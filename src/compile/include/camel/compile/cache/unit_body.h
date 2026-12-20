@@ -50,8 +50,10 @@ inline constexpr std::string_view kBodyMagic = "CAMELCMB";
 /// of another version is one this build does not read, which a reader answers as a miss. Version 2
 /// added the unit's interface bytes, one `unit_interface.h` interface; version 3 adds the unit's
 /// type table and names types in graph blocks by its indices; version 4 gives a function type's
-/// stable description its type function application. No body carries a top-level segment yet.
-inline constexpr std::uint32_t kBodyVersion = 4;
+/// stable description its type function application; version 5 carries graph blocks of version
+/// 3.0, whose node records no longer store a tangent-argument mask. No body carries a top-level
+/// segment yet.
+inline constexpr std::uint32_t kBodyVersion = 5;
 
 /// One graph a graph of this unit calls, as the reference table stores it.
 ///

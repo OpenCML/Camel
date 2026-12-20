@@ -77,6 +77,10 @@ class TypeCallType final : public OtherType {
     static Type *evaluateWithValues(
         std::string_view name, std::span<Type *const> arguments, std::span<const TypeValue> values,
         std::string &error);
+    /// Whether a module registered a value evaluator under `name`. A declaration without a body
+    /// that leaves value parameters to a module (`Jvp<F, m>`) is answered only where that module
+    /// is loaded; both the declaration's use and its application ask this one question.
+    static bool hasValueTypeFunction(std::string_view name);
     /// The type the function computes from concrete arguments; nullptr with `error` set when it
     /// does not accept them.
     static Type *

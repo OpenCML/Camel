@@ -108,22 +108,23 @@ Type *findTypeBinding(const type_bindings_t &bindings, const std::string &name) 
 
 TypeFunctionType::TypeFunctionType(
     const std::string &name, std::vector<std::string> params, std::vector<bool> valueParams,
-    Type *body)
+    Type *body, bool moduleProvided)
     : Type(TypeCode::TypeFunc), name_(name), params_(std::move(params)),
-      valueParams_(std::move(valueParams)), body_(body) {}
+      valueParams_(std::move(valueParams)), body_(body), moduleProvided_(moduleProvided) {}
 
 TypeFunctionType *TypeFunctionType::create(
     const std::string &name, std::vector<std::string> params, Type *body,
-    std::vector<bool> valueParams) {
+    std::vector<bool> valueParams, bool moduleProvided) {
     // One object per declaration of a parameterised type (see intern.h): its name, its parameter
     // names, which of them take a value, and its body. Two of them are equal when they are the
     // same object (see below), so a type function is its own canonical form: nothing compares it
     // by structure.
     valueParams.resize(params.size(), false);
     std::vector<uintptr_t> words;
-    words.reserve(2 + params.size() * 2);
+    words.reserve(3 + params.size() * 2);
     words.push_back(reinterpret_cast<uintptr_t>(TypeTable::instance().internText(name)));
     words.push_back(typeKeyWord(body));
+    words.push_back(moduleProvided ? 1 : 0);
     for (size_t i = 0; i < params.size(); ++i) {
         words.push_back(reinterpret_cast<uintptr_t>(TypeTable::instance().internText(params[i])));
         words.push_back(valueParams[i] ? 1 : 0);
@@ -131,13 +132,21 @@ TypeFunctionType *TypeFunctionType::create(
     return static_cast<TypeFunctionType *>(
         TypeTable::instance().intern(TypeTable::Shape::TypeFunc, words, [&]() -> Type * {
             void *mem = allocTypeStorage<TypeFunctionType>(TypeStorageKind::TypeVar);
-            return new (mem)
-                TypeFunctionType(name, std::move(params), std::move(valueParams), body);
+            return new (mem) TypeFunctionType(
+                name,
+                std::move(params),
+                std::move(valueParams),
+                body,
+                moduleProvided);
         }));
 }
 
 size_t TypeFunctionType::typeParamsCount() const {
     return static_cast<size_t>(std::count(valueParams_.begin(), valueParams_.end(), false));
+}
+
+bool TypeFunctionType::takesValueParameters() const {
+    return std::any_of(valueParams_.begin(), valueParams_.end(), [](bool takes) { return takes; });
 }
 
 const TypeValueParam *TypeFunctionType::valueParam(const std::string &name) const {
@@ -154,6 +163,54 @@ Type *TypeFunctionType::apply(
     GUARD(
         typeArguments.size() == typeParamsCount(),
         "Type function applied to a wrong number of type arguments.");
+    const bool takesValues = takesValueParameters();
+    if (moduleProvided_ && takesValues) {
+        // A declaration without a body that a module answers with value parameters (`Jvp<F, m>`):
+        // the module's evaluators compute the type from the type and value arguments. Values are
+        // the constant arguments in declaration order; an application whose values are all zero is
+        // the one written with the default and keeps the type-only application's identity, so a
+        // type that needs no constant argument is what it was before constant arguments existed.
+        //
+        // A declaration whose parameters are all types (`KeyOf<T>`, `WithOf<F>`, ...) still goes
+        // through the body substitution below. Its body is the type call that names it, and the use
+        // may be written with type variables (`KeyOf<T>` in a declaration's own body) which only a
+        // later binding resolves: evaluating it here would refuse a use that is not concrete yet.
+        std::vector<TypeValue> values;
+        bool anyNonZero = false;
+        for (size_t i = 0; i < params_.size(); ++i) {
+            if (!isValueParam(i)) {
+                continue;
+            }
+            const auto found = valueArguments.find(params_[i]);
+            if (found == valueArguments.end() || !found->second.isConstant()) {
+                return nullptr;
+            }
+            const int64_t number = found->second.constant();
+            values.push_back(TypeValue::ofInt(number));
+            anyNonZero = anyNonZero || number != 0;
+        }
+        if (std::any_of(typeArguments.begin(), typeArguments.end(), [](Type *argument) {
+                return containsTypeVar(argument);
+            })) {
+            // The type arguments are not concrete yet (`Jvp<F>` in the type of a generic function).
+            // Keep the module application and its values until the binding gives the type: the
+            // substitution in `substituteTypeVars` then evaluates it with the same values. An
+            // all-zero application keeps the type-only shape, as it does when concrete.
+            return anyNonZero ? TypeCallType::create(name_, typeArguments, values)
+                              : TypeCallType::create(name_, typeArguments);
+        }
+        if (!TypeCallType::hasValueTypeFunction(name_)) {
+            // No loaded module answers this declaration's value parameters: the application fails
+            // here, and its use reports that no module answers the type rather than that a value
+            // cannot stand where a body writes it.
+            return nullptr;
+        }
+        std::string error;
+        if (!anyNonZero) {
+            return TypeCallType::evaluate(name_, typeArguments, error);
+        }
+        return TypeCallType::evaluateWithValues(name_, typeArguments, values, error);
+    }
     // A value parameter is what the body reads where an extent stands. A value the use resolves
     // to a number is substituted as that number; a value the use writes as the name an enclosing
     // declaration binds is renamed, so `Buf<T, const m>` inside a declaration that takes `m` is
@@ -1179,12 +1236,13 @@ Type *substituteTypeVars(Type *type, const type_bindings_t &bindings) {
         // yet to give. It stays the application it is, values and all, and the build that binds
         // them computes it (typevar.h, `substituteTypeValues`).
         bool waitsForValues = false;
+        std::span<const TypeValue> heldValues;
         if (type->code() == TypeCallType::typeCode()) {
-            const std::span<const TypeValue> held =
-                static_cast<const TypeCallType *>(type)->valuesSpan();
-            waitsForValues = std::any_of(held.begin(), held.end(), [](const TypeValue &value) {
-                return value.isParam();
-            });
+            heldValues = static_cast<const TypeCallType *>(type)->valuesSpan();
+            waitsForValues =
+                std::any_of(heldValues.begin(), heldValues.end(), [](const TypeValue &value) {
+                    return value.isParam();
+                });
         }
         if (!waitsForValues && type->code() == TypeCallType::typeCode() &&
             std::none_of(params.begin(), params.end(), containsTypeVar)) {
@@ -1192,11 +1250,31 @@ Type *substituteTypeVars(Type *type, const type_bindings_t &bindings) {
             // does not accept stays a call, and is reported where the type is used). The
             // placeholder of a `typeof e` is a type variable to this layer, so an unresolved one
             // counts as not concrete: the front end resolves it before this call.
+            //
+            // A module application kept while its type arguments held type variables (`Jvp<F, m>`)
+            // carries concrete values by now: a nonzero constant is what the module's value
+            // evaluator reads, and `evaluate` alone would compute the zero default. The type-only
+            // evaluation remains the first answer for an application whose values are all zero or
+            // none (`Jvp<F>`), which keeps its old identity.
+            const auto *call = static_cast<const TypeCallType *>(type);
             std::string error;
-            if (Type *computed = TypeCallType::evaluate(
-                    static_cast<TypeCallType *>(type)->name(),
-                    arguments,
-                    error)) {
+            const bool anyNonZero =
+                std::any_of(heldValues.begin(), heldValues.end(), [](const TypeValue &value) {
+                    return value.isInt() && value.number != 0;
+                });
+            if (anyNonZero) {
+                if (Type *computed = TypeCallType::evaluateWithValues(
+                        call->name(),
+                        arguments,
+                        heldValues,
+                        error)) {
+                    if (gPackScope != nullptr && TypeCallType::isPack(computed)) {
+                        return packMemberFor(*gPackScope, type->toString(), computed);
+                    }
+                    return computed;
+                }
+            }
+            if (Type *computed = TypeCallType::evaluate(call->name(), arguments, error)) {
                 if (gPackScope != nullptr && TypeCallType::isPack(computed)) {
                     return packMemberFor(*gPackScope, type->toString(), computed);
                 }

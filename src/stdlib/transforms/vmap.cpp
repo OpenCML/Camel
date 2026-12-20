@@ -997,7 +997,7 @@ VmapGraph buildVmapGraph(
         "vmap_of_" + std::string(function->name()),
         "vmap_of_" + std::string(function->name()),
         function->nameComesFromSource());
-    WalkState state{context, program, group, os, {}, {}, {}, family};
+    WalkState state{context, program, group, os, {}, {}, {}, {}, family};
     VmapHost host(state);
     ReinterpWalk walk(state, host, *function, member, signature, captured);
     const auto asGraph = [&]() {

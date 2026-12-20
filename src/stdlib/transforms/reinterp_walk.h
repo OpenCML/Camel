@@ -69,6 +69,11 @@ struct WalkState {
     WalkStop stop;
     std::unordered_map<uint64_t, camel::runtime::GraphId> callees;
     std::unordered_map<uint64_t, camel::core::type::FunctionType *> calleeTypes;
+    /// The helper variant graphs this build made, keyed by `(helper, F, T)`: a rule's right side
+    /// calls the same helper at several sites, and every call names the one variant.
+    std::unordered_map<
+        std::string, std::pair<camel::runtime::GraphId, camel::core::type::FunctionType *>>
+        helperVariants;
     /// The family the walk asks its questions of, decided once for the whole build
     /// (`reinterp_operator.h#ruleFamilyOfCall`): the type of the rule set value the call carried,
     /// or, for a lift with no rule set value, the registration of the host that made it. It is a

@@ -331,38 +331,55 @@ bool MemberWalk::nodeCallFunc(
         return false;
     }
     std::vector<size_t> answersOf;
-    // A **rule kernel** call is linear in its tangents, and which arguments those are
-    // is the rule's own fact, recorded on this node when `reinterp` expanded it
-    // (`GCNode::tangentArgs`, one bit per argument): the values are the captures the
-    // rule bound, the tangents are the lambda's parameters. The positions are read and
-    // not counted -- a rule may write a tangent before a value (`index_into(dxs, i)`),
-    // and a run of trailing ones would call that call's value a tangent. The arm path
-    // has read the record since it existed; the straight-line body reads it here for
-    // the same reason -- a closed half's body is nothing but such calls, and a tangent
-    // has no value to forward.
-    const uint16_t tangentMask = function->callTangentArgsOf(ref);
+    // A **lifted call** is linear in its tangents, and which arguments those are
+    // follows from the callee's type application (`Jvp<F>` or `JvpTangent<F, T>`):
+    // the value segment is the one form the application's expansion names, and the
+    // tangents are the rest. The arm path reads the same answer through the same
+    // helper; the straight-line body reads it here for the same reason -- a closed
+    // half's body is nothing but such calls, and a tangent has no value to forward.
     std::vector<bool> participates;
-    if (tangentMask != 0) {
-        size_t tangentCount    = 0;
-        bool markedPastTheCall = false;
-        for (size_t i = 0; i < calleeParams; ++i) {
-            if (function->isTangentArgument(ref, i)) {
-                ++tangentCount;
-            }
-        }
-        for (size_t i = calleeParams; i < rt::kTangentArgumentBits; ++i) {
-            markedPastTheCall = markedPastTheCall || function->isTangentArgument(ref, i);
-        }
-        if (markedPastTheCall) {
-            refuse(TransposeRefusalCause::CallNoTranspose);
-            os << " node=" << ref << " callee=" << callee->name()
-               << " tangent-args=" << tangentCount << " params=" << calleeParams << '\n';
-            return false;
-        }
+    const FunctionType *const calleeType = callee->funcType();
+    const bool liftedCallee              = isLiftedCalleeType(calleeType);
+    const std::optional<LiftedCallLayout> callLayout =
+        liftedCallee ? liftedCallLayoutOf(calleeType, calleeParams) : std::nullopt;
+    if (liftedCallee && !callLayout.has_value()) {
+        refuse(TransposeRefusalCause::CallNoTranspose);
+        os << " node=" << ref << " callee=" << callee->name() << " params=" << calleeParams
+           << " kind=call-layout\n";
+        return false;
+    }
+    const bool hasTangents = callLayout.has_value() && callLayout->hasTangents();
+    if (hasTangents) {
         participates.assign(calleeParams, false);
-        for (size_t i = 0; i < calleeParams; ++i) {
-            if (function->isTangentArgument(ref, i)) {
-                participates[i] = true;
+        for (size_t i = callLayout->valueCount; i < calleeParams; ++i) {
+            participates[i] = true;
+        }
+    } else if (
+        function->funcType() != nullptr &&
+        function->funcType()->isInstanceOfTypeFunction("JvpTangent")) {
+        // A helper variant's adapter reads its own tangent ports and hands them to the helper it
+        // wraps. The adapter's label (`JvpTangent<F, T>`) says which of its ports are the linear
+        // arguments; a plain call inside it whose argument is one of those ports is that helper
+        // being asked to be linear in the argument. Naming those places here is what the helper's
+        // own transpose reads to answer a cotangent for each linear parameter and still receive
+        // the values it reads, without a per-call record on the node.
+        const std::optional<size_t> valueCount = jvpValueCountOf(function->funcType());
+        if (valueCount.has_value()) {
+            const std::span<const gc_node_ref_t> ports = function->normPorts();
+            participates.assign(calleeParams, false);
+            bool anyLinear = false;
+            for (size_t i = 0; i < calleeParams && argumentAt + i < inputs.size(); ++i) {
+                const gc_node_ref_t argument = inputs[argumentAt + i];
+                for (size_t at = *valueCount; at < ports.size(); ++at) {
+                    if (ports[at] == argument) {
+                        participates[i] = true;
+                        anyLinear       = true;
+                        break;
+                    }
+                }
+            }
+            if (!anyLinear) {
+                participates.clear();
             }
         }
     }
@@ -372,7 +389,7 @@ bool MemberWalk::nodeCallFunc(
     // straight-line body and an arm cannot answer the same shape differently. A
     // hand-written graph of the same content is answered here exactly as a lifted one
     // is.
-    if (tangentMask == 0 && answersAPair(callee)) {
+    if (!hasTangents && answersAPair(callee)) {
         // The cotangent this call's **tangent component** carries. The pair is read a
         // component at a time, so the cotangent is the tuple's slot 1 -- the slot the
         // component read put it in (`memberCotangents`), which is what the component
@@ -460,13 +477,13 @@ bool MemberWalk::nodeCallFunc(
             transposed = known->second;
         }
     }
-    FunctionType *calleeType = transposeSignature(
+    FunctionType *transposedType = transposeSignature(
         callee->funcType(),
         participates,
         &answersOf,
         &state.calleeNeeds[{callee, participates}],
         callee->lineage() != rt::kInvalidGraphId);
-    if (calleeType == nullptr || calleeType->normTypesCount() == 0) {
+    if (transposedType == nullptr || transposedType->normTypesCount() == 0) {
         refuse(TransposeRefusalCause::CallNoTranspose);
         os << " node=" << ref << " callee=" << callee->name() << " signature\n";
         return false;
@@ -477,7 +494,7 @@ bool MemberWalk::nodeCallFunc(
     // signature was built from: one value per *leading* parameter would hand it the
     // array where the index belongs, and `(xs, i)` is the shape where an answered
     // parameter stands before a value.
-    const size_t memberValues = calleeType->normTypesCount() - 1;
+    const size_t memberValues = transposedType->normTypesCount() - 1;
     // Which of the two shapes a value this call cannot hand over is. The call site has
     // one diagnostic for both, but they must not share a word, or a refusal that meant
     // the second would read like the first and look fixed:
@@ -563,11 +580,11 @@ bool MemberWalk::nodeCallFunc(
     // The callee's transpose stands where the call stood: it takes the arguments as the
     // call has them and then the cotangent, and answers one cotangent for each argument
     // -- a number for one parameter, one tuple for several.
-    // The answer is the signature's, not a second computation of it: `calleeType` is
+    // The answer is the signature's, not a second computation of it: `transposedType` is
     // what the transposed member answers, and building it again from the parameter
     // count is how a call site ends up saying `(float, float)` about a member that
     // answers `(float[])`.
-    Type *const answerType = calleeType->exitType();
+    Type *const answerType = transposedType->exitType();
     std::vector<gc_node_ref_t> callArgs;
     callArgs.reserve(arguments.size() + 2);
     // Where the callee stood at the call site, it stands in the transposed call: as the
@@ -578,7 +595,7 @@ bool MemberWalk::nodeCallFunc(
     if (isCall) {
         if (argumentAt == 1) {
             // Written in place: a FUNC node, whose type is the call's value -- which is
-            // the member's own type `calleeType`, the same one the static function
+            // the member's own type `transposedType`, the same one the static function
             // value below is written at. A `float` written here is a call whose callee
             // value is typed `float` while the call's answer is not.
             //
@@ -591,7 +608,7 @@ bool MemberWalk::nodeCallFunc(
             // writing a function value where the call's first argument goes; none of
             // the five `floatgate_f32_*` cases does, which is why it is unchanged in
             // reading and not because no such program can be written.
-            calleeValue = draft.addFuncNode(transposed, calleeType);
+            calleeValue = draft.addFuncNode(transposed, transposedType);
             callArgs.push_back(calleeValue);
         } else {
             // Taken as a value: it has to be a function value, a static function of the
@@ -606,7 +623,8 @@ bool MemberWalk::nodeCallFunc(
                 transposed,
                 closureType,
                 camel::core::mm::autoSpace());
-            calleeValue = draft.materializeStaticValue(toSlot<::Function *>(function), calleeType);
+            calleeValue =
+                draft.materializeStaticValue(toSlot<::Function *>(function), transposedType);
         }
     }
     callArgs.insert(callArgs.end(), arguments.begin(), arguments.end());

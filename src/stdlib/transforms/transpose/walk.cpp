@@ -1417,16 +1417,33 @@ bool buildTransposeMember(
                         armsOk = false;
                         return {};
                     }
-                    // A **rule kernel** call -- `mul_tangent(x, w, dx, dw)` -- is linear in its
-                    // tangents, so its transposition answers for the tangents only and takes the
-                    // values as ports. Which arguments are tangents is **the rule's** fact,
-                    // recorded on this node when `reinterp` expanded the rule that produced it
-                    // (`GCNode::tangentArgs`, `addFuncNode`'s last argument), one bit per argument
-                    // position: the values are the captures the rule bound, the tangents are the
-                    // lambda's own parameters, and the rule writes a tangent wherever its right
-                    // side writes it. The rule is the one source; nothing here re-derives the
-                    // split, and there is no second table to keep in step when a rule is added.
-                    const uint16_t tangentArgs = function->callTangentArgsOf(ref);
+                    // A **lifted call** -- a JVP-lifted function or a rule helper variant
+                    // -- is flat: the value projection's parameters first, the tangent arguments
+                    // after them. Which arguments are tangents follows from the callee's type
+                    // application (`Jvp<F>` or `JvpTangent<F, T>`), not from a record on this
+                    // node: `F`'s ordinary count says the values and `T`'s tuple (or the rest of
+                    // a `Jvp` call's arguments) says the tangents. The rule is the one source;
+                    // nothing here re-derives the split, and there is no second table to keep in
+                    // step when a rule is added.
+                    const auto callInputs     = function->normInputsOf(ref);
+                    const size_t calleeParams = callee != nullptr && callee->funcType() != nullptr
+                                                    ? callee->funcType()->normTypesCount()
+                                                    : callInputs.size();
+                    const FunctionType *const calleeType =
+                        callee != nullptr ? callee->funcType() : nullptr;
+                    const bool liftedCallee = isLiftedCalleeType(calleeType);
+                    const std::optional<LiftedCallLayout> callLayout =
+                        liftedCallee ? liftedCallLayoutOf(calleeType, callInputs.size())
+                                     : std::nullopt;
+                    if (liftedCallee && !callLayout.has_value()) {
+                        os << "TRANSPOSE function=" << function->name()
+                           << " arm-stop region=" << oldRegion << " node=" << ref
+                           << " callee=" << callee->name() << " args=" << callInputs.size()
+                           << " kind=call-layout\n";
+                        armsOk = false;
+                        return {};
+                    }
+                    const bool hasTangents = callLayout.has_value() && callLayout->hasTangents();
                     // The values a call inside an arm takes: a parameter (a stop), a residual
                     // projection, a constant, or a value the arm computes from those -- the shapes
                     // a cut half's arm has. A shape none of them covers still stops the arm by
@@ -1619,67 +1636,39 @@ bool buildTransposeMember(
                         }
                         continue;
                     }
-                    const auto callInputs = function->normInputsOf(ref);
                     // The graph whose transposition this call calls. A kernel and a plain call are
                     // transposed as themselves; a callee that answers the pair is transposed
                     // through its second half, and that branch answers and moves on before this is
                     // read.
                     auto *calleeToTranspose = callee;
                     // The parameters the transposition answers for. Empty = every parameter, which
-                    // is what a plain call needs; a kernel answers for its tangents.
+                    // is what a plain call needs; a lifted call answers for its tangents.
                     std::vector<bool> participates;
-                    const size_t calleeParams = callee->funcType()->normTypesCount();
-                    size_t valueCount         = calleeParams;
-                    size_t answerCount        = calleeParams;
+                    size_t valueCount  = calleeParams;
+                    size_t answerCount = calleeParams;
                     // Which argument each member of the callee's answer is the cotangent of, as a
                     // position among the call's normal inputs; and which arguments are values the
-                    // member reads. Both follow from the same predicate the member's signature was
-                    // built from: an answered parameter is passed no
-                    // value and answers one cotangent, and the two lists are the parameters'
-                    // places.
+                    // member reads. Both follow from the same reading the member's signature was
+                    // built from: the value segment comes from the lifted application's own
+                    // expansion, and the tangent positions are the rest.
                     std::vector<size_t> answerAt;
                     std::vector<size_t> valueAt;
-                    if (tangentArgs != 0) {
-                        size_t tangentCount = 0;
-                        for (size_t i = 0; i < calleeParams; ++i) {
-                            if (function->isTangentArgument(ref, i)) {
-                                ++tangentCount;
-                            }
-                        }
+                    if (hasTangents && callLayout.has_value()) {
                         os << "TRANSPOSE function=" << function->name()
                            << " arm-call region=" << oldRegion << " node=" << ref
                            << " callee=" << callee->name() << " args=" << callInputs.size()
-                           << " tangent-args=" << tangentCount << '\n';
-                        // A mark past the call's last argument says the record and the call do not
-                        // belong together: the rule's right side put a tangent somewhere this call
-                        // has no argument, and reading the rest of the marks would answer a shape
-                        // the call cannot fill.
-                        bool markedPastTheCall = false;
-                        for (size_t i = calleeParams; i < rt::kTangentArgumentBits; ++i) {
-                            markedPastTheCall =
-                                markedPastTheCall || function->isTangentArgument(ref, i);
-                        }
-                        if (markedPastTheCall) {
-                            os << "TRANSPOSE function=" << function->name()
-                               << " arm-stop region=" << oldRegion << " node=" << ref
-                               << " tangent-args=" << tangentCount << " params=" << calleeParams
-                               << '\n';
-                            armsOk = false;
-                            return {};
-                        }
-                        // Every mark is the position of a tangent, wherever the rule wrote it: the
-                        // answered parameters are the marked positions and the values are the rest.
+                           << " tangent-args=" << callLayout->tangentCount << '\n';
                         participates.assign(calleeParams, false);
                         for (size_t i = 0; i < calleeParams; ++i) {
-                            if (function->isTangentArgument(ref, i)) {
+                            if (i >= callLayout->valueCount && i < callInputs.size()) {
                                 participates[i] = true;
                                 answerAt.push_back(i);
                             } else {
                                 valueAt.push_back(i);
                             }
                         }
-                        valueCount  = valueAt.size();
-                        answerCount = answerAt.size();
+                        valueCount  = callLayout->valueCount;
+                        answerCount = callLayout->tangentCount;
                     } else if (answersAPair(callee)) {
                         // A callee that answers the pair (value, tangent). Transposed **by its
                         // content**: the cut is made, its second half is transposed, and this call
@@ -1723,7 +1712,7 @@ bool buildTransposeMember(
                             return {};
                         }
                         // A rule's own tangent call is taken by the branch above, which reads the
-                        // positions its expansion recorded (`isTangentArgument`): the two answer
+                        // callee's lifted label (`JvpTangent<F, T>`): the two answer
                         // different questions -- which arguments are tangents, and whether the
                         // callee answers the pair -- so neither contradicts the other.
                         continue;

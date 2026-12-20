@@ -906,7 +906,8 @@ gc_node_ref_t ruleCotangentOf(
         at,
         why,
         &noInstance,
-        &unbound);
+        &unbound,
+        &ctx.state.helperVariants);
     if (expanded == rt::kInvalidNodeRef && unbound != std::numeric_limits<size_t>::max()) {
         unboundSlot = unbound;
     }

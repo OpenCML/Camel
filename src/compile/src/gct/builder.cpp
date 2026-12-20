@@ -1871,11 +1871,11 @@ node_ptr_t Builder::visitTypeDecl(const AST::node_ptr_t &ast) {
     const bool declaresTypeExpression = declaredType != nullptr &&
                                         declaredType->typeType() != AST::TypeType::Enum &&
                                         declaredType->typeType() != AST::TypeType::Struct;
-    if (!valueParamNodes.empty() && !declaresTypeExpression) {
+    if (!valueParamNodes.empty() && !declaresTypeExpression && typeNode != nullptr) {
         // A value shapes the type the declaration computes, so it needs a right-hand side that is
-        // a type expression: a struct writes fields, an enum its variants, a native type is
-        // provided elsewhere, and a type function without a body is answered by a module
-        // (design principles 5.6).
+        // a type expression: a struct writes fields, an enum its variants, and a native type is
+        // provided elsewhere. A declaration without a body is answered by a module, and that
+        // module's evaluator may read its value parameters too (`Jvp<F, m>`).
         diags_->of(SemanticDiag::TypeFunctionArguments)
             .at(valueParamNodes.front()->load()->tokenRange())
             .commit(
@@ -1897,14 +1897,47 @@ node_ptr_t Builder::visitTypeDecl(const AST::node_ptr_t &ast) {
         struct TypeScopeGuard {
             Builder &self;
             scope_ptr_t<Reference, Type *> outer;
-            ~TypeScopeGuard() { self.typeScope_ = outer; }
+            std::shared_ptr<std::set<std::string>> names;
+            std::shared_ptr<std::set<std::string>> bound;
+            std::shared_ptr<std::set<std::string>> packs;
+            std::shared_ptr<std::map<std::string, size_t>> uses;
+            bool bind;
+            TypeScopeGuard(Builder &builder, scope_ptr_t<Reference, Type *> types)
+                : self(builder), outer(std::move(types)), names(builder.dimNames_),
+                  bound(builder.boundDims_), packs(builder.dimPacks_), uses(builder.dimUses_),
+                  bind(builder.dimBindAllowed_) {}
+            ~TypeScopeGuard() {
+                self.typeScope_      = outer;
+                self.dimNames_       = names;
+                self.boundDims_      = bound;
+                self.dimPacks_       = packs;
+                self.dimUses_        = uses;
+                self.dimBindAllowed_ = bind;
+            }
         } typeScopeGuard{*this, typeScope_};
         pushScope();
-        const std::vector<Type *> parameters = bindTypeParameters(typeLoad.get(), ast, typeName);
-        type                                 = TypeFunctionType::create(
+        const std::vector<Type *> parameters =
+            bindTypeParameters(typeLoad.get(), ast, typeName, &valueParams);
+        std::vector<TypeValueParam> valueDefs;
+        if (!valueParamNodes.empty()) {
+            // The value parameter names are read as names of values, not as types, while the
+            // declaration's constant arguments are checked and defaulted.
+            dimNames_  = std::make_shared<std::set<std::string>>();
+            boundDims_ = std::make_shared<std::set<std::string>>();
+            dimPacks_  = std::make_shared<std::set<std::string>>();
+            dimUses_   = std::make_shared<std::map<std::string, size_t>>();
+            valueDefs  = bindTypeValueParameters(ast, typeLoad.get(), valueParams);
+        }
+        TypeFunctionType *function = TypeFunctionType::create(
             typeName,
             typeLoad->params(),
-            TypeCallType::create(typeName, parameters));
+            TypeCallType::create(typeName, parameters),
+            valueParams,
+            true);
+        if (!valueDefs.empty()) {
+            function->setValueParamDefs(std::move(valueDefs));
+        }
+        type = function;
     } else if (!typeNode) {
         // `export type Graph`, `export type Txn<F>`: the type is provided by the C++ module of
         // the same name, under this name (design principles 10.4), like a function without a

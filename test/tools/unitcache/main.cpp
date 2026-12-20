@@ -25,7 +25,7 @@
  * the parse -- and the record itself, parsed by `parseUnitRecord` on its own, without asking the
  * keys.
  *
- * `--body` is the unit's own bytes (`unit_body.h`), version 4, with its type table and interface
+ * `--body` is the unit's own bytes (`unit_body.h`), version 5, with its type table and interface
  * (`unit_interface.h`): one body encoded, decoded and encoded again; its type table read back
  * unchanged; its interface with two overloads of one qualified name decoded and encoded again; a
  * body of version 1 and a body whose interface names another module, a graph outside its own graphs

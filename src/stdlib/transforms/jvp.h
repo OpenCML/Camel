@@ -41,6 +41,7 @@
 #include "camel/core/type/composite/func.h"
 #include "camel/runtime/graph.h"
 
+#include <cstdint>
 #include <string>
 #include <string_view>
 
@@ -76,9 +77,16 @@ struct JvpGraph {
 camel::core::type::FunctionType *jvpSignature(camel::core::type::FunctionType *function);
 
 /// The signature of the helper variant a lifted body calls for a value-only projection `function`:
-/// the values tuple and the tangents tuple in, the projected result out. The type function
-/// `JvpTangent<F>` expands to it; helper variants keep it as their application identity.
-camel::core::type::FunctionType *jvpTangentSignature(camel::core::type::FunctionType *function);
+/// `function`'s ordinary parameters (the values), then the tangent arguments `tangentArgs`'s tuple
+/// members (the linear arguments), and the helper's result out. The type function
+/// `JvpTangent<F, T, m>` expands to it and helper variants keep that application identity, so a
+/// call reader takes the value count from the label's own expansion and the tangent count from
+/// `T`. `movingCount` is the number of `F`'s `with` parameters that move (none for a helper
+/// variant's value projection); the value segment is then the one the lift with that many moved
+/// captures has.
+camel::core::type::FunctionType *jvpTangentSignature(
+    camel::core::type::FunctionType *function, camel::core::type::Type *tangentArgs,
+    uint32_t movingCount = 0);
 
 /// Builds the graph of `reinterp<jvp>(f)` for the graph `function` of `program`. The graph
 /// `function` is read, never changed; the new graph is a member of a program of its own, the way

@@ -560,13 +560,9 @@ struct Half {
         // is the value's own type (there is no graph yet).
         //
         // Neither a record of what the call passes nor a count is a reading here: the callee's
-        // signature already says which ports are values, and a second record of the same positions
-        // (`GCNode::tangentArgs`) would make the answer depend on which side wrote it -- a call a
-        // rule's expansion wrote and a call `jvp` built carry the record, a call this transform
-        // builds forwards whatever its source had, and none of that is what the seam is. And the
-        // position of the tangents in a call's argument list is not the signature's arithmetic
-        // either, because a function value passed as an argument is an ordinary data input and a
-        // call through a value has no callee among its data inputs at all.
+        // lifted label already says which ports are values and which are tangents, and the call
+        // node carries no split of its own. The label's expansion is the one source, so a call
+        // this transform copies reads the same layout as one `jvp` built.
         const camel::core::type::FunctionType *liftedType =
             callValueSignatureOf(source->view(), ref);
         const auto *callee = liftedType != nullptr ? nullptr : calleeOf(ref);
@@ -1278,25 +1274,15 @@ struct Half {
             if (answersAPairAt(*source, program, ref) && !tangent) {
                 return copyPairCall(ref, inputs, refusal);
             }
-            // A fact about the call, not about the half it is copied into: whatever the rule's
-            // expansion recorded on the call it produced, the copy is the same call and says the
-            // same thing. It is what `transpose` reads at a call inside an arm. The record is a
-            // **set of argument positions** -- one bit per position, bit `i` set when the call's
-            // i-th ordinary argument is a tangent (`GCNode::tangentArgs`,
-            // `GCGraph::callTangentArgsOf`) -- and not a count of a trailing run: the writer is the
-            // rule's own text, and a rule may put a tangent wherever its right side writes one
-            // (`mul_tangent(x, w, dx, dw)` ends with its two, `index_into(dxs, i)` begins with
-            // one), so what a reader needs is the position and not the total. `jvp` writes the
-            // same shape of record when it builds a lifted call, over the positions its tangent
-            // half occupies. The count of tangents is therefore derived from the set by whoever
-            // wants it (the number of set bits below `kTangentArgumentBits`), never read off the
-            // record.
+            // A call is copied as the same call: its callee and its arguments. What says which
+            // arguments are tangents is the callee's own lifted label (`Jvp<F, m>` /
+            // `JvpTangent<F, T, m>`), which both halves read through `liftedCallLayoutOf`; the
+            // call node carries no split of its own.
             const gc_node_ref_t made = draft.addFuncNode(
                 callee,
                 node->dataType(),
                 0,
-                draft.allocateRuntimeSlot(node->dataType()),
-                source->callTangentArgsOf(ref));
+                draft.allocateRuntimeSlot(node->dataType()));
             placeCallArguments(made, ref, inputs);
             draft.addDependency(callee);
             copyOf[ref] = made;

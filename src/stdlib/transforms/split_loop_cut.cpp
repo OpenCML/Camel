@@ -965,6 +965,29 @@ bool readLoopCut(
         // read is read above the cell all the same, and its product with the loop's value is a
         // tangent).
         std::unordered_map<gc_node_ref_t, char> taintMemo;
+        // A call hands tangents when its lifted callee's label states a tangent segment; the
+        // callee's own type says so (the one reading `jvpValueCountOf`), not a bit record on the
+        // call.
+        const auto callReadsTangents = [&](gc_node_ref_t node) -> bool {
+            if (node >= function->nodeCount() || function->node(node) == nullptr) {
+                return false;
+            }
+            const rt::GCNodeKind kind = function->node(node)->kind;
+            if (kind != rt::GCNodeKind::Func && kind != rt::GCNodeKind::Call) {
+                return false;
+            }
+            const auto *callee = calleeGraphOf(*function, program, node);
+            const camel::core::type::FunctionType *type =
+                callee != nullptr ? callee->funcType()
+                                  : callValueSignatureOf(function->view(), node);
+            if (!isLiftedCalleeType(type)) {
+                return false;
+            }
+            const size_t ordinary =
+                dataInputsOf(function->view(), node).size() - callCarriesOf(*function, node).size();
+            const auto layout = liftedCallLayoutOf(type, ordinary);
+            return layout.has_value() && layout->hasTangents();
+        };
         const std::span<const gc_node_ref_t> sourcePorts         = function->normPorts();
         const std::function<bool(gc_node_ref_t)> carriesATangent = [&](gc_node_ref_t node) -> bool {
             if (node >= function->nodeCount()) {
@@ -990,7 +1013,7 @@ bool readLoopCut(
                     cut.projections.begin(),
                     cut.projections.end(),
                     [node](const LoopProjection &one) { return one.tangent && one.node == node; });
-                tainted = tainted || function->callTangentArgsOf(node) != 0;
+                tainted = tainted || callReadsTangents(node);
                 if (!tainted && face->kind != rt::GCNodeKind::Loop) {
                     for (gc_node_ref_t input : dataInputsOf(function->view(), node)) {
                         if (carriesATangent(input)) {
@@ -1028,7 +1051,7 @@ bool readLoopCut(
                 // A call that is handed tangents -- of the loop, or of a parameter the loop never
                 // read
                 // (`sum(h * wo)` reads the tangent of `wo`) -- is a tangent computation too.
-                const bool readsATangent = function->callTangentArgsOf(ref) != 0 ||
+                const bool readsATangent = callReadsTangents(ref) ||
                                            std::any_of(reads.begin(), reads.end(), carriesATangent);
                 if (!readsATangent) {
                     above.push_back(ref);

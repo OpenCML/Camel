@@ -125,14 +125,14 @@ the last node closes the last run. Before step 3 every edge was stored twice
 struct GCNode {               // 28 bytes
     GCNodeKind kind;
     uint8_t flags;            // constant / macro / static-hold (a module's top-level value)
-    uint16_t tangentArgs;
+    uint16_t reserved_;       // keeps the record free of padding (chunks compare it bytewise)
     gc_slot_idx_t dataIndex;  // frame slot (> 0) or static slot (< 0) of the value
     TypeId typeId;            // type of the value (camel/core/type/intern.h); 0: none
     gc_off_t inBegin;         // first Norm input in the input table
     uint16_t withOff;         // first With input, from inBegin
     uint16_t syncOff;         // first Sync input, from inBegin
     uint16_t orderOff;        // first Order input (ends at the next record's inBegin)
-    uint16_t reserved_;       // keeps the record free of padding (chunks compare it bytewise)
+    uint16_t reservedTail_;   // keeps the record free of padding (chunks compare it bytewise)
     gc_off_t payload;         // word offset of the payload, kNoPayload when none
 
     Type *dataType() const;   // the type, through the type table

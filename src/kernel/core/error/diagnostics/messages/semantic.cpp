@@ -2118,14 +2118,6 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
-            SemanticDiag::CallTooManyArguments,
-            {
-                "CallTooManyArguments",
-                "The call to '{0}' passes {1} ordinary arguments; a call passes at most {2}.",
-                "A call records which of its arguments are tangents in one bit per argument position, so its first {2} ordinary arguments are the ones the record covers. Pass {2} or fewer: group related values into a tuple or a struct.",
-            },
-        },
-        {
             SemanticDiag::ExitInUnusedBranch,
             {
                 "ExitInUnusedBranch",

@@ -4,6 +4,7 @@
 #include "rule_expand.h"
 #include "camel/runtime/branch_draft.h"
 #include "camel/runtime/draft_types.h"
+#include "jvp.h"
 
 #include "camel/graph/graph_view.h"
 
@@ -729,6 +730,119 @@ ruleCotangentPortsOf(const camel::compile::gir::GenericRuleInstance &instance) {
     return ports;
 }
 
+/// The helper variant of a call the rule's right side writes with at least one tangent argument:
+/// the helper's value-only projection `F` (its ordinary parameters without the tangents), the tuple
+/// `T` of the tangent types, and the graph that reads `F`'s values first and `T`'s members after
+/// them from flat ports and calls the helper. The type is `JvpTangent<F, T>`; a second call with
+/// the same helper, projection and tangent tuple reuses the one graph.
+std::optional<std::pair<GraphId, camel::core::type::FunctionType *>> helperVariantOf(
+    camel::runtime::GraphDraftGroup &group, HelperVariantCache &cache, GraphId helperId,
+    const std::vector<gc_node_ref_t> &inputs, const std::vector<gc_node_ref_t> &tangents,
+    std::string &why) {
+    using camel::core::type::FunctionType;
+    using camel::core::type::param_vec_t;
+    using camel::core::type::TupleType;
+    using camel::core::type::Type;
+    const camel::runtime::Program *program = group.program();
+    const camel::runtime::GCGraph *helper = program != nullptr ? program->graph(helperId) : nullptr;
+    FunctionType *helperType              = helper != nullptr ? helper->funcType() : nullptr;
+    if (helperType == nullptr) {
+        why = "the helper variant's callee has no function type";
+        return std::nullopt;
+    }
+    if (helperType->normTypesCount() != inputs.size()) {
+        why = "the helper variant's call does not fill the helper's ordinary parameters";
+        return std::nullopt;
+    }
+    std::vector<bool> linear(inputs.size(), false);
+    for (size_t i = 0; i < inputs.size(); ++i) {
+        linear[i] = std::find(tangents.begin(), tangents.end(), inputs[i]) != tangents.end();
+    }
+    param_vec_t valueParams;
+    std::vector<Type *> tangentTypes;
+    for (size_t i = 0; i < inputs.size(); ++i) {
+        if (linear[i]) {
+            Type *const tangent = camel::core::gradientTypeOf(helperType->normTypeAt(i));
+            tangentTypes.push_back(tangent != nullptr ? tangent : TupleType::create());
+        } else {
+            valueParams.emplace_back(helperType->normTypeAt(i), false);
+        }
+    }
+    if (tangentTypes.empty()) {
+        why = "a helper variant was asked for a call with no linear argument";
+        return std::nullopt;
+    }
+    param_vec_t withs;
+    for (size_t i = 0; i < helperType->withTypesCount(); ++i) {
+        withs.emplace_back(helperType->withTypeAt(i), false);
+    }
+    FunctionType *const projection =
+        FunctionType::create(withs, valueParams, helperType->exitType())
+            ->withResources(helperType->resources());
+    Type *const tangentArgs         = TupleType::create(tangentTypes);
+    FunctionType *const variantType = jvpTangentSignature(projection, tangentArgs);
+    if (variantType == nullptr) {
+        why = "the helper variant has no lifted signature";
+        return std::nullopt;
+    }
+    // The variant's ports are the helper's inputs in their original order, split into values and
+    // tangents by these positions. Two calls can give the same projection and the same tangent
+    // tuple types while giving their tangents at different positions (two arguments of one type,
+    // each linear at a different call); they need two variants, not one graph read two ways.
+    std::string places;
+    places.reserve(inputs.size());
+    for (gc_node_ref_t input : inputs) {
+        places.push_back(
+            std::find(tangents.begin(), tangents.end(), input) != tangents.end() ? '1' : '0');
+    }
+    const std::string key = std::to_string(camel::runtime::toValue(helperId)) + ":" + places + ":" +
+                            projection->toString() + ":" + tangentArgs->toString();
+    if (const auto known = cache.find(key); known != cache.end()) {
+        return known->second;
+    }
+    const std::string variantName =
+        "jvp_tangent_of_" + std::string(helper->name()) + "_" + std::to_string(cache.size());
+    const GraphId variantId = group.reserve(variantName, variantName, false);
+    auto &draft             = group.transaction(variantId).edit();
+    draft.setFuncType(variantType);
+    std::vector<gc_node_ref_t> ports;
+    for (size_t i = 0; i < variantType->normTypesCount(); ++i) {
+        Type *const type = variantType->normTypeAt(i);
+        ports.push_back(draft.addPortNode(type, draft.allocateRuntimeSlot(type)));
+        draft.appendNormPort(ports.back());
+    }
+    std::vector<gc_node_ref_t> withPorts;
+    for (size_t i = 0; i < variantType->withTypesCount(); ++i) {
+        Type *const type = variantType->withTypeAt(i);
+        withPorts.push_back(draft.addPortNode(type, draft.allocateRuntimeSlot(type)));
+        draft.appendWithPort(withPorts.back());
+    }
+    std::vector<gc_node_ref_t> arguments;
+    size_t valueIndex   = 0;
+    size_t tangentIndex = 0;
+    for (size_t i = 0; i < inputs.size(); ++i) {
+        // The variant's ports are flat: a value parameter's port is the value itself and a linear
+        // one's is the tangent itself, so the call reads the port, not a member of a tuple. (The
+        // two-tuple adapter read its arguments out of two tuple ports; there is no tuple here.)
+        const bool isLinear = linear[i];
+        const size_t place  = isLinear ? valueParams.size() + tangentIndex++ : valueIndex++;
+        arguments.push_back(ports[place]);
+    }
+    Type *const exitType = helperType->exitType();
+    const gc_node_ref_t call =
+        draft.addFuncNode(helperId, exitType, 0, draft.allocateRuntimeSlot(exitType));
+    draft.setNormInputs(call, arguments);
+    if (!withPorts.empty()) {
+        draft.setWithInputs(call, withPorts);
+    }
+    draft.addDependency(helperId);
+    draft.setExitNode(call);
+    draft.setOutputNode(call);
+    draft.setReturnNode(call, rt::GCReturnKind::Self);
+    cache.emplace(key, std::pair<GraphId, FunctionType *>{variantId, variantType});
+    return std::pair<GraphId, FunctionType *>{variantId, variantType};
+}
+
 /// The rule's right side expanded at the match site: the body of the closure it answers with is
 /// copied into this graph, its captures bound to the operands and its parameters to the tangents,
 /// and the copy's exit is the operator's derivative.
@@ -742,7 +856,7 @@ gc_node_ref_t expandRuleRightSide(
     const camel::compile::gir::GenericRuleInstance &instance,
     const std::function<gc_node_ref_t(size_t)> &valueOf, const std::vector<gc_node_ref_t> &tangents,
     std::string &why, size_t position, const std::unordered_set<gc_node_ref_t> *structurallyZero,
-    std::vector<std::string> *omitted, size_t *unboundOperand) {
+    std::vector<std::string> *omitted, size_t *unboundOperand, HelperVariantCache *variants) {
     RuleRightSide right;
     if (!findRuleRightSide(instance, right, why)) {
         return rt::kInvalidNodeRef;
@@ -1363,54 +1477,65 @@ gc_node_ref_t expandRuleRightSide(
                     discardBranches();
                     return rt::kInvalidNodeRef;
                 }
-                // Which of the call's arguments are tangents -- the rule's own split, recorded on
-                // the call the rule produced as one bit per argument position. The right side binds
-                // the values as its captures and takes the tangents as its own parameters
+                // Which of the call's arguments are tangents -- the rule's own split. The right
+                // side binds the values as its captures and takes the tangents as its own
+                // parameters
                 // (`x * w => (dx, dw) => mul_tangent(x, w, dx, dw)`), so an argument that is one of
                 // this expansion's tangent ports is a tangent wherever the right side writes it:
                 // `mul_tangent` ends with its two, `index_into(dxs, i)` begins with one and puts a
-                // value last. The record is therefore the set of positions, not a run of trailing
-                // ones. This is the one place the fact exists in the tree: `transpose` reads the
-                // node rather than re-deriving the split from a name, and there is no second table
-                // to keep in step when a rule is added.
-                //
-                // The record is `GCNode::tangentArgs`, one bit per position. A tangent past its
-                // last bit cannot be written, and a call recorded as one of values only is a wrong
-                // split rather than a missing one, so such a right side is refused by name instead.
-                uint16_t tangentMask = 0;
-                if (!inputs.empty() && !tangents.empty()) {
-                    for (size_t i = 0; i < inputs.size(); ++i) {
-                        if (std::find(tangents.begin(), tangents.end(), inputs[i]) ==
-                            tangents.end()) {
-                            continue;
-                        }
-                        if (i >= rt::kTangentArgumentBits) {
-                            why = "the rule's right side passes a tangent as argument " +
-                                  std::to_string(i + 1) +
-                                  " of a call, and a call's tangent positions are "
-                                  "recorded for its first " +
-                                  std::to_string(rt::kTangentArgumentBits) + " arguments";
-                            discardBranches();
-                            return rt::kInvalidNodeRef;
-                        }
-                        tangentMask |= static_cast<uint16_t>(uint16_t{1} << i);
+                // value last. A call with at least one tangent argument names a helper variant: the
+                // flat `JvpTangent<F, T>` signature whose value segment is `F` and whose tangents
+                // are `T`. A call with no tangent argument stays an ordinary flat call and is not
+                // part of the variant set. The caller's arguments are reordered to the variant's
+                // flat order: values first, tangents after.
+                const bool hasTangents =
+                    !tangents.empty() &&
+                    std::any_of(inputs.begin(), inputs.end(), [&](gc_node_ref_t input) {
+                        return std::find(tangents.begin(), tangents.end(), input) != tangents.end();
+                    });
+                GraphId callCallee                    = callee;
+                std::vector<gc_node_ref_t> callInputs = inputs;
+                if (hasTangents) {
+                    if (variants == nullptr) {
+                        why = "the rule's right side calls a helper with a tangent and no variant "
+                              "builder was handed";
+                        discardBranches();
+                        return rt::kInvalidNodeRef;
                     }
+                    const auto variant =
+                        helperVariantOf(group, *variants, callee, inputs, tangents, why);
+                    if (!variant.has_value()) {
+                        discardBranches();
+                        return rt::kInvalidNodeRef;
+                    }
+                    std::vector<gc_node_ref_t> values;
+                    std::vector<gc_node_ref_t> linear;
+                    for (gc_node_ref_t input : inputs) {
+                        if (std::find(tangents.begin(), tangents.end(), input) != tangents.end()) {
+                            linear.push_back(input);
+                        } else {
+                            values.push_back(input);
+                        }
+                    }
+                    callCallee = variant->first;
+                    callInputs.clear();
+                    callInputs.insert(callInputs.end(), values.begin(), values.end());
+                    callInputs.insert(callInputs.end(), linear.begin(), linear.end());
                 }
                 const gc_node_ref_t made = draft.addFuncNode(
-                    callee,
+                    callCallee,
                     node->dataType(),
                     0,
-                    draft.allocateRuntimeSlot(node->dataType()),
-                    tangentMask);
-                if (!inputs.empty()) {
-                    draft.setNormInputs(made, inputs);
+                    draft.allocateRuntimeSlot(node->dataType()));
+                if (!callInputs.empty()) {
+                    draft.setNormInputs(made, callInputs);
                 }
                 if (!withs.empty()) {
                     draft.setWithInputs(made, withs);
                 }
                 // The call reaches its callee through this node, so that graph is a dependency of
                 // this one by the reference table's own rule (a FUNC node names its callee).
-                draft.addDependency(callee);
+                draft.addDependency(callCallee);
                 copied[ref] = made;
                 break;
             }
@@ -1522,7 +1647,7 @@ gc_node_ref_t expandRuleByName(
     camel::runtime::GraphTransaction &transaction, std::string_view ruleName,
     const std::function<gc_node_ref_t(size_t)> &valueOf, const std::vector<gc_node_ref_t> &tangents,
     size_t position, const std::vector<camel::core::type::Type *> &operandTypes, std::string &why,
-    bool *noInstanceAtOperands, size_t *unboundOperand) {
+    bool *noInstanceAtOperands, size_t *unboundOperand, HelperVariantCache *variants) {
     using camel::core::type::Type;
     if (noInstanceAtOperands != nullptr) {
         *noInstanceAtOperands = false;
@@ -1582,7 +1707,8 @@ gc_node_ref_t expandRuleByName(
         position,
         nullptr,
         nullptr,
-        unboundOperand);
+        unboundOperand,
+        variants);
 }
 
 } // namespace camel::transforms

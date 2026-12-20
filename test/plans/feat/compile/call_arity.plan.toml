@@ -2,15 +2,14 @@ id = "compile.call_arity"
 order = 325
 tier = "fast"
 tags = ["feat", "compile", "calls", "arity"]
-desc = "The number of arguments a call may pass: a call records which of its arguments are tangents in one bit per argument position, so a call that records them passes at most sixteen ordinary arguments, and a seventeenth is refused where the call is written, naming the callee and the count."
+desc = "The number of arguments a call may pass: a call carries no per-argument tangent record, so sixteen and seventeen ordinary arguments are both called and run on every back end."
 
-# A call's per-argument tangent record has one bit per argument position, so the first sixteen
-# ordinary arguments are the ones it covers. Sixteen are recorded and the call runs; the
-# seventeenth has no position and is refused at the call.
+# A call's value and tangent split is its lifted callee's label, not a bit record on the node.
+# Sixteen and seventeen ordinary arguments are both accepted and the sums are printed.
 
 [[tests]]
 name = "call_arity.sixteen_arguments"
-desc = "A function of sixteen ordinary parameters is called with sixteen arguments: each fills one recorded position, and the call runs on every back end with the sum of its arguments printed."
+desc = "A function of sixteen ordinary parameters is called with sixteen arguments: the call runs on every back end with the sum of its arguments printed."
 kind = "behavior"
 case = "../../../cases/compile/call_arity/sixteen_arguments.cml"
 args = ["${case}", "${backend}"]
@@ -29,16 +28,19 @@ timeout_ms = 30000
 
 [[tests]]
 name = "call_arity.seventeen_arguments"
-desc = "A function of seventeen ordinary parameters is called with seventeen arguments: the seventeenth has no position in the per-argument tangent record, so the call is refused where it is written, naming the callee and the number of arguments it passes."
-kind = "negative"
+desc = "A function of seventeen ordinary parameters is called with seventeen arguments: the call runs on every back end with the sum of its arguments printed."
+kind = "behavior"
 case = "../../../cases/compile/call_arity/seventeen_arguments.cml"
-args = ["${case}"]
-expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::CallTooManyArguments"
-expect_diagnostic_code = "0x03000244"
-expect_diagnostic_line = 31
-expect_diagnostic_column = 26
-expect_output_contains = ["The call to 'sum_seventeen' passes 17 ordinary arguments; a call passes at most 16.", "group related values into a tuple or a struct"]
-expect_output_not_contains = ["UnknownInternalError", "NoMatchingFunction"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout.trim()
+assert(out === '153', `unexpected output: ${out}`)
+}
+"""
+timeout_ms = 30000

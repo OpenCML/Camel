@@ -1388,7 +1388,6 @@ void emitDraftPayload(
         GCNode &record     = payload.nodes[planned.ref];
         record.kind        = draftHeader->kind;
         record.flags       = draftHeader->runtimeFlags;
-        record.tangentArgs = draftHeader->tangentArgs;
         record.dataIndex   = slotOf(planned.draftId);
         record.typeId      = typeIdOf(effectiveDraftNodeType(draft, *draftHeader));
         record.inBegin     = appendInputs(planned.ref, draft.normInputsOf(planned.draftId), "norm");
@@ -3537,7 +3536,6 @@ uint64_t GCGraph::nodeContentHash(gc_node_ref_t ref) const {
     };
     mixValue(n->kind);
     mixValue(n->flags);
-    mixValue(n->tangentArgs);
     mixValue(n->dataIndex);
     // The type enters as its canonical id: two records that name one structure, however their
     // keys spell the names in it, are the same content (camel/core/type/intern.h).
@@ -3593,19 +3591,6 @@ GraphId GCGraph::calleeIdOf(gc_node_ref_t ref) const {
     }
     const uint32_t index = nodeBodyAs<GCFuncRef>(ref)->ref;
     return index < refCount_ ? refs_[index] : kInvalidGraphId;
-}
-
-uint16_t GCGraph::callTangentArgsOf(gc_node_ref_t ref) const {
-    const GCNode *n = node(ref);
-    return n != nullptr && n->kind == GCNodeKind::Func ? n->tangentArgs : 0;
-}
-
-bool GCGraph::isTangentArgument(gc_node_ref_t ref, size_t index) const {
-    if (index >= kTangentArgumentBits) {
-        return false;
-    }
-    const uint16_t mask = callTangentArgsOf(ref);
-    return (mask & static_cast<uint16_t>(uint16_t{1} << index)) != 0;
 }
 
 std::string GCStaticFunctionAnswer::describe() const {

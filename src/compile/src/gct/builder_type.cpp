@@ -1789,6 +1789,17 @@ Type *Builder::visitSpecType(const AST::node_ptr_t &ast) {
                 });
             applied = typeFunc->apply(types, valueArguments);
             if (applied == nullptr) {
+                // A declaration without a body that a module answers with value parameters
+                // (`Jvp<F, m>`) is answered only where that module is loaded. The evaluator
+                // registry is the one source of that fact, and the use reports the missing module
+                // here rather than a value a body cannot write.
+                if (typeFunc->moduleProvided() && typeFunc->takesValueParameters() &&
+                    !TypeCallType::hasValueTypeFunction(typeFunc->name())) {
+                    diags_->of(SemanticDiag::TypeFunctionNotApplicable)
+                        .at(ast->load()->tokenRange())
+                        .commit(typeFunc->toString(), "no loaded module answers this type");
+                    throw BuildAbortException();
+                }
                 // The body writes the value where no extent can stand for it (a computed extent
                 // that would have to be rewritten, say), so the type cannot be computed.
                 diags_->of(SemanticDiag::TypeFunctionNotApplicable)

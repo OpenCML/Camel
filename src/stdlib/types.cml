@@ -263,18 +263,25 @@ export type Vjp<F> = <...WithOf<F>>(...ParamsOf<F>) => (ResultOf<F>, Pullback<F>
 /// type is answered by the transforms module -- the same function that builds `jvp(f)` -- and it is
 /// known where that module is loaded: it is the one definition of what `jvp` returns, and a result
 /// that holds a function lifts member by member.
+/// `m` is the number of `with` parameters that move at a call (none for `jvp(f)` itself): those
+/// captures are lifted into the value segment, so the label carries the count its expansion reads
+/// (`liftSignature(F, m)`). The default is the declared lift, and `Jvp<F>` and `Jvp<F, 0>` are the
+/// same application.
 /// @example-context import { jvp } from transforms
 /// @example is_same::<Jvp<(x: float) => float>, (x: float, d: float) => (float, float)>()    // true
-export type Jvp<F>
+export type Jvp<F, constas m: int = 0>
 
 /// The type of a helper variant a lifted body calls: the helper reads the values of its value-only
-/// projection, and its linear arguments are the matching tangents. Both are tuples, and the result
-/// is the helper's own result. It is a type function of its own, not another expansion of
-/// `Jvp<F>`: `Jvp<F>` stays the flat public type, and the helper variant is what a lifted call
-/// hands its values and tangents to.
+/// projection `F`, then its linear arguments `T` (the tuple of their tangent types), and answers
+/// the helper's own result. The parameters stay flat -- `F`'s value parameters first, then `T`'s
+/// members -- so a caller hands values and tangents without a pair or a tuple node between them.
+/// It is a type function of its own, not another expansion of `Jvp<F>`: `Jvp<F>` stays the flat
+/// public type, and the helper variant is what a lifted call hands its values and tangents to.
+/// `m` is the number of `F`'s `with` parameters that move, as in `Jvp<F, m>`; the helper's value
+/// segment is the one `liftSignature(F, m)` names.
 /// @example-context import { jvp } from transforms
-/// @example is_same::<JvpTangent<(x: float, w: float) => float>, ((float, float), (float, float)) => float>()    // true
-export type JvpTangent<F>
+/// @example is_same::<JvpTangent<(x: float, w: float) => float, (float, float)>, (x: float, w: float, dx: float, dw: float) => float>()    // true
+export type JvpTangent<F, T, constas m: int = 0>
 
 /// The batching transform's type: every parameter and the result take one dimension of unknown length
 /// in front (`RowsOf`), so `f: (f32) => f32` batches to `(f32[]) => f32[]`. Answered by the

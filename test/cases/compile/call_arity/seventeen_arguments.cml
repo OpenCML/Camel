@@ -1,8 +1,7 @@
 /**
- * A call records which of its arguments are tangents in one bit per argument position, so it
- * passes at most sixteen ordinary arguments; a seventeenth has no position in the record, so
- * the call is refused where it is written, naming the callee and the number of arguments it
- * passes.
+ * A call carries no per-argument tangent record: its value and tangent split is its lifted
+ * callee's label. The call below passes seventeen ordinary arguments and runs; the sum of its
+ * arguments is printed.
  */
 
 func sum_seventeen(

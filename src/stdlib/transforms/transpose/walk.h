@@ -16,6 +16,7 @@
 
 #include "camel/runtime/node_operator_view.h"
 #include "lift.h"
+#include "rule_expand.h"
 
 #include "camel/core/context/context.h"
 #include "camel/core/forward.h"
@@ -105,6 +106,8 @@ struct TransposeState {
     size_t shapeParam = 0;
     std::string shapeName;
     std::string shapeType;
+    /// The helper variant graphs this transposition made, shared by every member it builds.
+    HelperVariantCache helperVariants;
 };
 
 /// One call of a callee that answers the pair (value, tangent), as a call site describes it to

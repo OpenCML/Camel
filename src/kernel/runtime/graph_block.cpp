@@ -47,7 +47,7 @@ constexpr std::size_t kSectionTableOffset = 48;
 constexpr std::size_t kSectionEntryBytes  = 16;
 constexpr std::size_t kSectionTableBytes  = 13 * kSectionEntryBytes;
 constexpr std::size_t kFirstSectionOffset = kHeaderBytes + kSectionTableBytes;
-constexpr std::size_t kNodeRecordBytes    = 20;
+constexpr std::size_t kNodeRecordBytes    = 18;
 constexpr std::uint32_t kCountCeiling     = 1u << 20;
 constexpr std::uint32_t kKnownBlockFlags  = 0x3Fu;
 constexpr std::uint32_t kKnownRefRoles    = 0x1Fu;
@@ -208,7 +208,6 @@ class Reader {
 struct WireNode {
     GCNodeKind kind           = GCNodeKind::Data;
     std::uint8_t flags        = 0;
-    std::uint16_t tangentArgs = 0;
     std::int32_t dataIndex    = 0;
     std::uint32_t typeId      = 0;
     std::uint16_t normCount   = 0;
@@ -335,7 +334,6 @@ refTokenForEncode(GraphId id, std::string_view what, const GraphBlockEncodeConte
 void appendWireNode(std::string &out, const WireNode &node) {
     appendU8(out, static_cast<std::uint8_t>(node.kind));
     appendU8(out, node.flags);
-    appendU16(out, node.tangentArgs);
     appendU32(out, static_cast<std::uint32_t>(node.dataIndex));
     appendU32(out, node.typeId);
     appendU16(out, node.normCount);
@@ -569,7 +567,6 @@ std::string encodeNodes(
         WireNode wire;
         wire.kind        = node->kind;
         wire.flags       = node->flags;
-        wire.tangentArgs = node->tangentArgs;
         wire.dataIndex   = node->dataIndex;
         wire.typeId      = localTypeForEncode(context, node->typeId, "a node");
         wire.normCount   = static_cast<std::uint16_t>(normCount);
@@ -1168,7 +1165,6 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
         }
         node.kind        = static_cast<GCNodeKind>(kind);
         node.flags       = nodeReader.u8("a node flags byte");
-        node.tangentArgs = nodeReader.u16("a node tangent-argument mask");
         node.dataIndex   = std::bit_cast<std::int32_t>(nodeReader.u32("a node data index"));
         node.typeId = typeIdForDecode(context, nodeReader.u32("a node type id"), types, "a node");
         node.normCount   = nodeReader.u16("a node's normal-input count");
@@ -1496,7 +1492,7 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
     if (decoded.funcTypeId == 0 || types.get(decoded.funcTypeId)->code() != TypeCode::Function) {
         fail("the block's function type is not a function type");
     }
-    if (decoded.returnKind > static_cast<std::uint32_t>(GCReturnKind::LastCtrlInput)) {
+    if (decoded.returnKind > static_cast<std::uint32_t>(GCReturnKind::LastDataInput)) {
         fail("the block names a return kind this build does not know");
     }
     for (const auto ref : {decoded.entry, decoded.exit, decoded.output, decoded.returned}) {
@@ -1614,7 +1610,6 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
         GCNode &node         = nodes[ref];
         node.kind            = wire.kind;
         node.flags           = wire.flags;
-        node.tangentArgs     = wire.tangentArgs;
         node.dataIndex       = wire.dataIndex;
         node.typeId          = wire.typeId;
         node.inBegin         = edgeAt;
@@ -1622,7 +1617,8 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
         node.syncOff         = static_cast<std::uint16_t>(wire.normCount + wire.withCount);
         node.orderOff =
             static_cast<std::uint16_t>(wire.normCount + wire.withCount + wire.syncCount);
-        node.reserved_ = 0;
+        node.reserved_     = 0;
+        node.reservedTail_ = 0;
         edgeAt += static_cast<std::uint32_t>(wire.normCount) + wire.withCount + wire.syncCount +
                   wire.orderCount;
 
