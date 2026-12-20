@@ -1,0 +1,25 @@
+/**
+ * Three direct calls, each a call of a different kind of callee: `free` computes a value and holds
+ * nothing that has to run, `may_fail` converts a value (a conversion may fail), and `recursive`
+ * calls itself. Whether a direct call is a statement of its block is the callee's answer, and the
+ * sync-edge tests ask the three of them with a sync edge on either side.
+ */
+
+func free(x: int) => int {
+    return x + 1
+}
+
+func may_fail(x: float) => int {
+    return x as int
+}
+
+func recursive(n: int) => int {
+    return if n <= 0 then 0 else recursive(n - 1) + 1
+}
+
+func main() sync {
+    let a = free(1)
+    let b = may_fail(2.0)
+    let c = recursive(3)
+    println(a + b + c)
+}

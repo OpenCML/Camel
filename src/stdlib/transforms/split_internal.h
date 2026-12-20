@@ -187,22 +187,16 @@ inline StatementPreds statementPredsOf(const rt::GCGraph &graph, gc_node_ref_t r
     return preds;
 }
 
-/// The word for a construct a half does not carry, and empty for every node it does carry. Those
-/// three are refused at the node itself (`copyHalf`), so what fails to arrive at a reader is the
-/// construct and not one of its operands: a refusal that said "an operand of the node" named the
-/// place downstream of the thing the reader has to move.
+/// The kind word a half's refusal names: the kind's `displayName` (`node_kind.h`), or empty for a
+/// kind the table prints no word for (an each today, whose reader keeps the generic sentence).
+/// A half leaves a branch, a loop and a join out on purpose (`copyHalf`), so what fails to arrive
+/// at a reader is the construct and not one of its operands -- a refusal that said "an operand of
+/// the node" named the place downstream of the thing the reader has to move. The word is the
+/// kind's wherever the table has one (a data, port, operator, function, call, bind, gate or dead
+/// place included); whether the half carries a node at all stays the kind's own dispatch.
 inline std::string_view halfAbsentWordOf(const rt::GCNode *node) {
-    if (node == nullptr) {
-        return {};
-    }
-    switch (node->kind) {
-    case rt::GCNodeKind::Loop:
-        return "loop";
-    case rt::GCNodeKind::Pick:
-        return "branch";
-    default:
-        return {};
-    }
+    return node == nullptr ? std::string_view{}
+                           : std::string_view(rt::kindFactsOf(node->kind).displayName);
 }
 
 /// A `Tuple` fill of `members`, with the empty tuple as the static operand the fill reads.
@@ -879,11 +873,13 @@ struct Half {
             if (branchHook && source->view().isBranchValue(ref)) {
                 return branchHook(ref, refusal);
             }
+            // The word is the kind's (`node_kind.h`, `displayName`); the dispatch above and below
+            // stays the kind's own, because what the half copies is decided per kind.
             return refuseAt(
                 refusal,
                 source->view(),
                 ref,
-                "a branch",
+                std::string("a ") + rt::kindFactsOf(node->kind).displayName,
                 "the plumbing copies straight-line bodies");
         case rt::GCNodeKind::Loop:
             // A loop the cut can copy is one the exit reads through its two projections:
@@ -898,7 +894,7 @@ struct Half {
                 refusal,
                 source->view(),
                 ref,
-                "a loop",
+                std::string("a ") + rt::kindFactsOf(node->kind).displayName,
                 "this loop is on the chain the exit reads and neither half has a value for it: the "
                 "cut "
                 "copies a loop where the exit reads its two components through one projection "

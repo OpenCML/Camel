@@ -24,6 +24,7 @@ inline constexpr const char *kEdgeUsersTestPass          = "test:edge_users";
 inline constexpr const char *kEdgesEditOnlyTestPass      = "test:edges_edit_only";
 inline constexpr const char *kEdgesCommitDiffTestPass    = "test:edges_commit_differential";
 inline constexpr const char *kEdgesDeliveryCheckTestPass = "test:edges_delivery_check";
+inline constexpr const char *kEdgesChainCallsTestPass    = "test:edges_chain_calls";
 
 // Each adds nodes to the root graph, commits, and prints "EDGES accepted" or
 // "EDGES refused: <the commit's message>".
@@ -190,6 +191,23 @@ class EdgesCommitDifferentialTestPass : public RuntimeGraphRewritePass {
 // because a test asked for it, which is the point: the check reports a value, it is not an ASSERT
 // that a shipped build compiles out.
 class EdgesDeliveryCheckTestPass : public RuntimeGraphRewritePass {
+  public:
+    using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
+    const camel::runtime::Program *
+    apply(const camel::runtime::Program *program, std::ostream &os) override;
+};
+
+// A direct call is a statement of its block by what its callee holds (node_kind.h,
+// `CarriesOrder::Callee`): a callee that declares no effect and holds no chain statement in its
+// body is a value a pass may arrange freely, and a call of it carries no order, while a callee
+// that may fail or calls itself reads like a statement. The pass adds three direct calls to the
+// root graph -- of a free function, of one that may fail (a conversion) and of one that calls
+// itself -- and reads each on the frozen graph with the program its ids resolve in, on the same
+// graph's kind alone, and on the draft it decodes. It then gives each call a sync edge on either
+// side in its own session and prints whether the commit takes it: a free call may start a chain
+// and may not end one, and the other two read as statements on both sides. A reader that stopped
+// following the callee, or a seal that kept a call a chain statement by its kind, is red here.
+class EdgesChainCallsTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
     const camel::runtime::Program *

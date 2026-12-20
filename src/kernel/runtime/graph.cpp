@@ -25,6 +25,7 @@
 #include "camel/runtime/graph_txn.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/node_operator.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/region_roots.h"
 #include "graph/node_kind_table.h"
 #include "runtime/graph_build.h"
@@ -33,6 +34,7 @@
 #include "camel/core/mm.h"
 #include "camel/core/node_attrs.h"
 #include "camel/core/operator_table.h"
+#include "camel/core/resource_semantics.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/collection.h"
 #include "camel/core/rtdata/func.h"
@@ -41,6 +43,7 @@
 #include "camel/core/tags.h"
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/composite.h"
+#include "camel/core/type/composite/func.h"
 #include "camel/core/type/intern.h"
 #include "camel/graph/oper_shape.h"
 #include "camel/ops/operator_record.h"
@@ -204,20 +207,82 @@ bool nodeMayFault(
     return record->mayFault() && !(traits.has_value() && traits->elementwise && fixedShapes);
 }
 
+namespace {
+
+/// The reader the shared chain walk (`graph_placement.h`, `ChainStatementWalk`) reads frozen
+/// graphs through: the callee is the graph the `Program` holds under the id the call names, and the
+/// memo and the recursion set live for one walk. A graph the program does not hold -- and any graph
+/// when no program is given -- answers no callee, which the walk reads as "carries the chain": with
+/// nothing to say the body is free, the call keeps the chain.
+struct FrozenChainReader {
+    using Body = const GCGraph *;
+    using Node = gc_node_ref_t;
+
+    const Program *program = nullptr;
+    std::unordered_map<const GCGraph *, bool> freelyArranged;
+    std::unordered_set<const GCGraph *> active;
+
+    Body calleeOf(Body body, Node node) const {
+        return program != nullptr ? program->calleeOf(*body, node) : nullptr;
+    }
+    bool calleeIsReady(Body) const {
+        // A graph a program holds is committed: the kernel has no body still being built.
+        return true;
+    }
+    bool calleeDeclaresEffect(Body callee) const {
+        const camel::core::type::FunctionType *type = callee->funcType();
+        return type != nullptr &&
+               type->resources().mode == camel::core::sem::ResourceSignature::Mode::Concrete &&
+               !type->resources().pure();
+    }
+    std::optional<bool> freelyArrangedOf(Body callee) const {
+        const auto known = freelyArranged.find(callee);
+        return known != freelyArranged.end() ? std::optional<bool>(known->second) : std::nullopt;
+    }
+    void setFreelyArranged(Body callee, bool free) { freelyArranged[callee] = free; }
+    bool enterActive(Body callee) { return active.insert(callee).second; }
+    void leaveActive(Body callee) { active.erase(callee); }
+    std::vector<Node> bodyNodes(Body body) const {
+        std::vector<Node> nodes;
+        nodes.reserve(body->nodeCount());
+        for (gc_node_ref_t ref = 0; ref < body->nodeCount(); ++ref) {
+            const GCNode *record = body->node(ref);
+            if (record != nullptr && record->kind != GCNodeKind::Dead) {
+                nodes.push_back(ref);
+            }
+        }
+        return nodes;
+    }
+    GCNodeKind kindOf(Body body, Node node) const {
+        const GCNode *record = body->node(node);
+        return record != nullptr ? record->kind : GCNodeKind::Dead;
+    }
+    bool operatorIsChain(Body body, Node node) const {
+        return graph::is_chain_statement(*body, node, program);
+    }
+};
+
+} // namespace
+
 namespace graph {
 
 bool is_chain_statement(
     GCNodeKind kind, camel::core::OperId oper, const camel::core::type::Type *castTarget,
     const camel::core::type::Type *castSource, bool standsForRegion) {
     // Which order a kind carries, asked once in the table: Never, Always, a kind that owns a region
-    // (where the caller's standsForRegion is the answer), and the operator, whose answer is its
-    // record's and lives in the fact layer.
+    // (where the caller's standsForRegion is the answer), the operator, whose answer is its
+    // record's and lives in the fact layer, and a direct call, whose answer is its callee's.
     switch (kindFactsOf(kind).carriesOrder) {
     case CarriesOrder::Always:
-        // A call runs a graph: what it does is not in the operator table, and nothing says it
-        // cannot fail. Naming the callee directly changes neither its effects nor its faults. A
-        // GATE is where a sync block hands its value on and where the chain's wait reaches that
-        // value (edges.cn.md 5.3): the chain orders it though the gate computes nothing.
+        // A GATE is where a sync block hands its value on and where the chain's wait reaches that
+        // value (edges.cn.md 5.3): the chain orders it though the gate computes nothing. A CALL is
+        // one too: the graph it runs is not known here, and nothing says it cannot fail.
+        return true;
+    case CarriesOrder::Callee:
+        // A direct call: only a reader that holds the graph and the program can follow the callee
+        // (`is_chain_statement(const GCGraph&, ref, program)` and the draft overload below). This
+        // kind-only answer is the conservative one -- the same answer the table gave before the
+        // callee was followed -- and is not a final answer for a reader that knows the callee.
         return true;
     case CarriesOrder::WithRegion:
         // A branch, a loop or an each is a statement when it carries something: it stands on the
@@ -255,12 +320,20 @@ bool is_chain_statement(
     }
 }
 
-bool is_chain_statement(const GCGraph &graph, gc_node_ref_t ref) {
+bool is_chain_statement(const GCGraph &graph, gc_node_ref_t ref, const Program *program) {
     const GCNode *node = graph.node(ref);
     if (node == nullptr) {
         return false;
     }
     const bool standsForRegion = nodeStandsForItsRegion(graph, ref);
+    if (kindFactsOf(node->kind).carriesOrder == CarriesOrder::Callee) {
+        // A direct call: follow the graph it names, through the program the ids resolve in. With no
+        // program, or a callee the program does not hold, the walk's answer is true.
+        FrozenChainReader reader;
+        reader.program = program;
+        ChainStatementWalk<FrozenChainReader> walk(reader);
+        return walk.directCallCarriesChain(&graph, ref);
+    }
     if (node->kind == GCNodeKind::Oper) {
         const auto *body               = graph.nodeBodyAs<GCOperBody>(ref);
         const camel::core::OperId oper = body == nullptr ? camel::core::kNoOper : body->oper;
@@ -1871,6 +1944,16 @@ bool isChainStatement(const GraphDraft &draft, gc_node_ref_t id) {
             break;
         }
     }
+    if (kindFactsOf(header->kind).carriesOrder == CarriesOrder::Callee) {
+        // A direct call: the callee is the graph the draft names, resolved in the program the draft
+        // holds (`draft.calleeGraphOf`, `draft.program()`). A draft the front end builds has no
+        // program, and a callee the program does not hold is no callee this reader can see: both
+        // answer true, the conservative reading.
+        FrozenChainReader reader;
+        reader.program = draft.program();
+        ChainStatementWalk<FrozenChainReader> walk(reader);
+        return walk.callOfCalleeCarriesChain(draft.calleeGraphOf(id));
+    }
     if (draft.view().kindOf(id) == camel::graph::NodeKind::Oper) {
         const std::span<const std::byte> payload = draft.payloadOf(id);
         const camel::core::OperId oper =
@@ -2455,6 +2538,17 @@ bool carriesOrdering(const GraphDraft &draft, gc_node_ref_t node) {
         return true;
     case CarriesOrder::WithRegion:
         return true;
+    case CarriesOrder::Callee: {
+        // A direct call carries the order where its callee says so: the declaration names an
+        // effect or the callee's body holds a chain statement. A call of a freely arrangeable
+        // callee is a value a pass may compute for itself, so it carries none. The callee is the
+        // graph the draft names, resolved in the program the draft holds; without either, the
+        // answer is true (the same walk `isChainStatement` takes above).
+        FrozenChainReader reader;
+        reader.program = draft.program();
+        ChainStatementWalk<FrozenChainReader> walk(reader);
+        return walk.callOfCalleeCarriesChain(draft.calleeGraphOf(node));
+    }
     case CarriesOrder::FactLayer: {
         // Every other node carries the order when either of two questions is answered yes: whether
         // a pass may move it (`core.arrangeable`, design principles 3.4), which is the fact's

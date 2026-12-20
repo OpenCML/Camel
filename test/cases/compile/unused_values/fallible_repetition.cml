@@ -1,0 +1,27 @@
+/**
+ * A repetition written as a statement whose value nobody takes. A loop gives the sequence of its
+ * rounds and an each or a join gives the stream of its rounds or segments: none of them is one
+ * evaluation result a statement could drop as an unused `T!` (`producesOneEvaluationResult`,
+ * node_kind.h), and the fallible calls written inside a repetition are statements of their own.
+ * This case records the answers: a fallible call as a statement of a `sync` body is reported; the
+ * loop, the each and the join around it are not reported, and the calls inside their bodies are.
+ */
+
+func check_same(a: int, b: int) => bool! {
+    return if a == b then true else error('Mismatch', 'not the same')
+}
+
+func main() sync {
+    // Control: one fallible call as a statement, its value not used. It is an evaluation result.
+    check_same(1, 1)
+    // A loop statement whose body holds a fallible call: the loop gives a sequence, the call gives
+    // one result.
+    loop i = 0 while i < 2 do { check_same(i, 1); i + 1 }
+    // An each statement whose body holds a fallible call: the each gives an array of the rounds'
+    // results, the call gives one result.
+    each for x in [1, 2] do { check_same(x, 1); x }
+    // A join statement: a stream of the segments' values, no evaluation result of its own.
+    let s: int.. = [1, 2]->stream
+    [0, ...s, 9]
+    println('done')
+}

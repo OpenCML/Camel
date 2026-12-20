@@ -5232,10 +5232,12 @@ class Builder {
         // and it is not recursive, because a recursion may go deeper than the depth limit and so
         // counts as able to fault (design principles 3.4). Such a callee is one of "the
         // computations the compiler arranges freely", and a call of it is arranged freely too.
+        // The rule itself is not here: it is the shared `ChainStatementWalk`
+        // (`camel/graph/graph_placement.h`), which `callIsChainStatement` and this wrapper both
+        // instantiate with `CompilerChainReader` (`effect_analysis.cpp`) over this analysis's
+        // `freelyArrangedGraphs_`, `freelyArrangedActive_` and `effectfulGraphs_` facts. This entry
+        // stays for the `freelyArranged` cache (`builder_cache.cpp`), which asks the same walk.
         bool calleeIsFreelyArranged(DraftGraphBuilder *callee);
-        // The walk behind `calleeIsFreelyArranged`: one body's nodes, a direct call followed into
-        // the body it names, and nothing else looked at.
-        bool bodyHoldsNoChainStatement(DraftGraphBuilder *graph);
         // Builds the call graph of the bodies the settle walks: a direct call, a call through a
         // value and a higher-order operator's function operand each read the callee's footprint.
         // The graph is indexed in the order the bodies were built and kept for both settles.

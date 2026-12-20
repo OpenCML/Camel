@@ -229,3 +229,10 @@ verify_script = '''
     'the sentence does not say which side lost it: ' + refused)
 }
 '''
+
+[[tests]]
+name = "a_direct_call_carries_the_order_its_callee_holds"
+desc = "A direct call is a statement of its block by what its callee holds (node_kind.h, `CarriesOrder::Callee`): a callee that declares no effect and holds no chain statement in its body is a value a pass may arrange freely, so a call of it is no statement -- the frozen graph and the draft that decodes it say so, and the kind alone keeps the conservative yes. A sync edge may start a chain at such a call (nothing waits for it yet) and may not end one on it; a call of a callee that may fail (a conversion) or calls itself reads as a statement on either side. Each attempt is its own commit, so the two sides are read apart, and a reader that stopped following the callee or a seal that kept a call a chain statement by its kind is red here."
+case = "../../../cases/opt/edges/chain_calls.cml"
+args = ["${case}", "test::edges_chain_calls"]
+expect_stdout_contains = ["CHAIN free frozen=0 kind=1 draft=0 order=0", "CHAIN may_fail frozen=1 kind=1 draft=1 order=1", "CHAIN recursive frozen=1 kind=1 draft=1 order=1", "CALLSYNC free waits refused", "ends on a node that is not a statement", "CALLSYNC free starts accepted", "CALLSYNC may_fail waits accepted", "CALLSYNC may_fail starts accepted", "CALLSYNC recursive waits accepted", "CALLSYNC recursive starts accepted"]
