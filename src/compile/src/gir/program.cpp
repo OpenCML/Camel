@@ -2716,33 +2716,20 @@ std::string listText(const std::vector<std::string> &values) {
     return "[" + joinNames(values) + "]";
 }
 
-void appendKeyField(std::string &key, std::string_view field) {
-    key += std::to_string(field.size());
-    key.push_back(':');
-    key.append(field);
-}
-
 /// The environment-table key of an instance: the template's identity (declaration module
 /// identity, qualified name, declaration overload signature, and the template's ordinal among
 /// same-signature overloads), its type and constant arguments, and its kind, each field
 /// length-prefixed. The kind keeps an instance apart from a plain function with the same module
-/// and name.
-std::string instanceKeyOf(const Builder::UnitManifest::InstanceRow &row) {
-    std::string key;
-    appendKeyField(key, row.module);
-    appendKeyField(key, row.templateQualifiedName);
-    appendKeyField(key, row.templateSignature);
-    appendKeyField(key, row.templateOverload);
-    appendKeyField(key, std::to_string(row.typeArgs.size()));
-    for (const std::string &argument : row.typeArgs) {
-        appendKeyField(key, argument);
-    }
-    appendKeyField(key, std::to_string(row.constArgs.size()));
-    for (const std::string &argument : row.constArgs) {
-        appendKeyField(key, argument);
-    }
-    appendKeyField(key, "instance");
-    return key;
+/// and name. The spelling is the declaration side's encoder (typecheck/generics.h), which the
+/// instance table's keys are made with too.
+std::string manifestInstanceKeyOf(const Builder::UnitManifest::InstanceRow &row) {
+    return camel::compile::typecheck::encodeInstanceKey(
+        row.module,
+        row.templateQualifiedName,
+        row.templateSignature,
+        row.templateOverload,
+        row.typeArgs,
+        row.constArgs);
 }
 
 /// The manifest rows are asked for by name: a routine `-vv` build keeps its existing output, and
@@ -3162,7 +3149,7 @@ void Builder::fillUnitManifest(ModuleUnit &unit) {
         if (row.requesters.empty()) {
             row.requesters.push_back(row.ownerModule);
         }
-        row.key = instanceKeyOf(row);
+        row.key = manifestInstanceKeyOf(row);
         manifest.instanceRows.push_back(row);
     }
 

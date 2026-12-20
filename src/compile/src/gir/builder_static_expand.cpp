@@ -203,6 +203,21 @@ node_handle_t Builder::expandStaticCall(
         return nullptr;
     }
     const StaticBody &body = known->second;
+    // The body this call expands may be a generic instance's checked copy: the reads of its nodes
+    // during the expansion go through the instance table's record for the copy.
+    std::string bodyKey;
+    if (body.func != nullptr) {
+        if (const GCT::Tree *bodyTree = GCT::Tree::of(body.func); bodyTree != nullptr) {
+            if (camel::compile::typecheck::GenericsState *state = generics(); state != nullptr) {
+                if (const auto *record =
+                        state->table.findByBody(bodyTree, bodyTree->idOf(body.func));
+                    record != nullptr) {
+                    bodyKey = record->key.text;
+                }
+            }
+        }
+    }
+    InstanceReadScope instanceRead(*this, bodyKey);
     if (declaresFunction(body.func->at(1))) {
         reportStaticCallFailure(
             call,

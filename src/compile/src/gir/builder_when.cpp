@@ -948,10 +948,13 @@ WhenResult Builder::whenOfPredicateInstance(
     // is declared in `types` and asks `is_integer`, which `types` also declares, while the
     // consumer that selected it need not have imported `is_integer` at all. `ConditionContext` is
     // the scope switch that makes the callee's names the ones that are looked up.
-    const std::string bodyKey   = typedInstanceKey(tmpl, callBindings, nullptr);
+    const std::string bodyKey   = instanceKeyOf(tmpl, callBindings, nullptr);
     FunctionType *predicateType = instantiateFunctionType(tmpl->funcType, callBindings);
     const GCT::node_ptr_t predicateBody =
         typedInstanceFunction(tmpl, predicateType, callBindings, bodyKey);
+    // The predicate's checked body is consumed here: its node reads go through the instance
+    // table's record for it.
+    InstanceReadScope instanceRead(*this, bodyKey);
     try {
         ConditionContext body(*this, tmpl, nullptr);
         const data_ptr_t folded = ConstantEvaluator::runFunction(
@@ -1922,7 +1925,7 @@ std::optional<Builder::FoldTarget> Builder::bindFoldTemplate(
         why = "the call does not give its parameters";
         return std::nullopt;
     }
-    const std::string bodyKey = typedInstanceKey(tmpl, target.bindings, nullptr);
+    const std::string bodyKey = instanceKeyOf(tmpl, target.bindings, nullptr);
     if (const GCT::node_ptr_t checked =
             typedInstanceFunction(tmpl, target.signature, target.bindings, bodyKey);
         checked != nullptr) {
@@ -2605,6 +2608,12 @@ data_ptr_t Builder::evaluateMapClosure(const FoldTarget &target, const FoldReque
 
 void Builder::foldRunBody(
     const FoldTarget &target, const FoldRequest &request, FoldedCall &result) {
+    // A generic fold target's checked body is consumed here: its node reads go through the
+    // instance table's record for the instance's key.
+    const std::string bodyKey = target.declaring != nullptr
+                                    ? instanceKeyOf(target.declaring, target.bindings, nullptr)
+                                    : std::string();
+    InstanceReadScope instanceRead(*this, bodyKey);
     // A name the body reads is resolved only where the fold was given a resolver for it: it
     // would otherwise be looked up where the call is written, not where the body is (a local
     // of the caller can shadow a top-level value the callee uses), so the value read could be

@@ -1,0 +1,144 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+/*
+ * The declaration side's generic instances: the canonical instance key (the same fields and
+ * length-prefixed text as the program's instance manifest), the record of one checked instance
+ * body, and the table that holds one record per key for the whole program. Nothing here reads a
+ * graph or holds a graph builder: a record names the declaration template, and the records of its
+ * body copy are read through the accessor below, which the graph builder's read points ask for
+ * the current instance's copy (Shape A: the copy's records live in the declaration tree's typed
+ * table at the copy's node ids; moving the records changes only the accessor).
+ */
+
+#pragma once
+
+#include "camel/compile/gct/tree.h"
+#include "camel/compile/gct/typed_tree.h"
+#include "camel/compile/template.h"
+#include "camel/core/type/typevar.h"
+
+#include <cstddef>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <vector>
+
+namespace camel::compile::typecheck {
+
+/// The canonical text of one instance key: the declaration module's identity, the template's
+/// qualified name, declared signature and overload ordinal, its type and `constas` arguments, and
+/// its kind, each field length-prefixed -- the text the instance manifest row carries.
+std::string encodeInstanceKey(
+    std::string_view moduleIdentity, std::string_view qualifiedName,
+    std::string_view declaredSignature, std::string_view overload,
+    const std::vector<std::string> &typeArgs, const std::vector<std::string> &constArgs);
+
+/// One instance's identity and its argument texts in their canonical order.
+struct InstanceKey {
+    std::string text;
+    std::vector<std::string> typeArgs;
+    std::vector<std::string> constArgs;
+};
+
+/// The record of one generic instance body: its declaration template, key, bindings, concrete
+/// function type and the checked copy of its body. The copy is made in the declaration tree; its
+/// records are the declaration tree's records at the copy's node ids (see `instanceTyped`).
+struct InstanceRecord {
+    /// The declaration template; null when the function had no declaration template to name.
+    const camel::compile::Template *tmpl = nullptr;
+    InstanceKey key;
+    camel::core::type::type_bindings_t bindings;
+    /// The concrete function type of the instance, its declared exit type included.
+    camel::core::type::FunctionType *instanceType = nullptr;
+    /// The checked copy's root and the declaration tree it was cloned in.
+    gct::node_ptr_t body      = nullptr;
+    const gct::Tree *bodyTree = nullptr;
+    gct::Tree::NodeId bodyId  = 0;
+    /// The copy's node ids are one range: the clone is made from its root down, so every node of
+    /// the copy is a node whose id falls in [bodyBegin, bodyEnd).
+    gct::Tree::NodeId bodyBegin = 0;
+    gct::Tree::NodeId bodyEnd   = 0;
+    enum class State { Pending, Checking, Checked, Failed };
+    State state = State::Pending;
+    /// Why checking failed, kept with the record.
+    std::string failure;
+
+    /// Whether `(tree, id)` is a node of this instance's copy.
+    bool covers(const gct::Tree *tree, gct::Tree::NodeId id) const {
+        return bodyTree != nullptr && bodyTree == tree && id >= bodyBegin && id < bodyEnd;
+    }
+};
+
+/// The program's generic instances, one record per canonical key. A record's copy is made once:
+/// a later request for a checked key returns the copy already made. The table counts requests,
+/// copies, hits and checked or failed bodies.
+class InstanceTable {
+  public:
+    InstanceRecord *find(std::string_view key);
+    const InstanceRecord *find(std::string_view key) const;
+    /// The record of `key`: the existing one, or one created pending. Counted as a request.
+    InstanceRecord &request(const InstanceKey &key, const camel::compile::Template *tmpl);
+    /// The record whose copy covers `(tree, id)`, when a copy does.
+    const InstanceRecord *findByBody(const gct::Tree *tree, gct::Tree::NodeId id) const;
+    std::size_t size() const { return records_.size(); }
+
+    void noteClone();
+    void noteCacheHit();
+    void noteChecked();
+    void noteFailed();
+
+  private:
+    std::unordered_map<std::string, InstanceRecord> records_;
+};
+
+/// What the type checker holds of the program's generic instances: the table and the program's
+/// declaration templates by function node (a module's top-level templates, and a template written
+/// inside a body once the graph builder registers it).
+struct GenericsState {
+    InstanceTable table;
+    const camel::compile::TemplateStore *templates = nullptr;
+};
+
+/// The instance whose checked body the graph builder is consuming: one entry per instance entry
+/// point (the graph instance's body build, a predicate's constant run, a fold's constant run).
+struct InstanceEntry {
+    const InstanceTable *table   = nullptr;
+    const InstanceRecord *record = nullptr;
+};
+
+/// The entry on top of the current stack, or null outside every instance entry.
+const InstanceEntry *currentInstance();
+
+/// Puts an instance entry in force for the scope of one entry point; the entries nest, because
+/// one instance's body can ask for another instance while it is built.
+class InstanceScope {
+  public:
+    InstanceScope() = default;
+    InstanceScope(const InstanceTable *table, const InstanceRecord *record) {
+        enter(table, record);
+    }
+    ~InstanceScope();
+    InstanceScope(const InstanceScope &)            = delete;
+    InstanceScope &operator=(const InstanceScope &) = delete;
+
+    /// Puts the entry in force until this scope ends (once).
+    void enter(const InstanceTable *table, const InstanceRecord *record);
+
+  private:
+    bool entered_ = false;
+};
+
+/// The record of the copy node `(tree, id)` being read inside an instance entry: the current
+/// entry's record when the node is one of its copy's nodes, otherwise the table's record whose
+/// copy covers the node. Null when no entry is in force or no copy covers the node (the build is
+/// reading a node of the declaration tree itself).
+const InstanceRecord *currentInstanceRecordOf(const gct::Tree *tree, gct::Tree::NodeId id);
+
+/// The accessor of an instance copy's records, Shape A: the typed record of a copy node, read
+/// through the instance table's record (the copy's records are the declaration tree's records at
+/// the copy's node id). Counted as a table read by the read port that asks.
+const gct::TypedTree::TypedNode *instanceTyped(
+    const InstanceRecord &record, const gct::Tree *tree, gct::Tree::NodeId id, const char *port);
+
+} // namespace camel::compile::typecheck

@@ -219,7 +219,8 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
                     diagnostics,
                     *asModule(module),
                     camel::compile::gir::Builder::of(module.context()).nameTables(),
-                    frontEnd->declarationCandidates.get());
+                    frontEnd->declarationCandidates.get(),
+                    camel::compile::gir::Builder::of(module.context()).generics());
                 frontEnd->typeChecker->check();
             }
         }

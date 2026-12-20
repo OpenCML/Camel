@@ -3209,21 +3209,88 @@ std::map<std::string, camel::core::type::TypeValue> Builder::constasValueBinding
     return bound;
 }
 
-std::string Builder::typedInstanceKey(
-    const generic_template_ptr_t &tmpl, const type_bindings_t &bindings,
-    const ConstasValues *constas) const {
-    std::string key = std::format("{}", static_cast<const void *>(tmpl->func));
-    for (const std::string &name : typeParameterNames(tmpl)) {
-        Type *bound = findTypeBinding(bindings, name);
-        key += "|" + name + "=" + (bound != nullptr ? bound->toString() : std::string("?"));
+camel::compile::typecheck::GenericsState *Builder::generics() {
+    if (program_ == nullptr) {
+        return nullptr;
     }
-    if (constas != nullptr) {
-        for (const auto &[name, value] : *constas) {
-            key += "|c:" + name + "=" +
-                   (value.data != nullptr ? value.data->toString() : std::string("?"));
+    if (!program_->generics_) {
+        program_->generics_ = std::make_unique<camel::compile::typecheck::GenericsState>();
+        program_->generics_->templates = &program_->templateStore_;
+    }
+    return program_->generics_.get();
+}
+
+Builder::InstanceReadScope::InstanceReadScope(Builder &builder, const std::string &key) {
+    // The entry point's instance: the table's record for the key the copy was made under. A key
+    // with no record (a body that needed no copy, or a checker without the program's state) reads
+    // the declaration tree as it did; the entry is still one, so nested entries restore it.
+    if (!key.empty()) {
+        if (camel::compile::typecheck::GenericsState *state = builder.generics();
+            state != nullptr) {
+            scope.enter(&state->table, state->table.find(key));
+            return;
         }
     }
-    return key;
+    scope.enter(nullptr, nullptr);
+}
+
+Builder::InstanceArguments Builder::instanceArgumentsOf(
+    const generic_template_ptr_t &tmpl, const type_bindings_t &bindings,
+    const ConstasValues *constas) const {
+    // The program manifest's argument texts: the instance's own bindings in their binding order
+    // (the outer bindings of an enclosing instance are not its arguments, and a dependent value
+    // binding is not a type argument), and its `constas` values in the order the declaration
+    // writes them. The instance key and the manifest row both read this list, so they agree.
+    InstanceArguments arguments;
+    if (tmpl == nullptr) {
+        return arguments;
+    }
+    for (const auto &[name, bound] : bindings) {
+        if (findTypeBinding(tmpl->outerBindings, name) != nullptr) {
+            continue;
+        }
+        if (name.rfind(kValueBindingPrefix, 0) == 0 || name.rfind(kValueKeyBindingPrefix, 0) == 0) {
+            continue;
+        }
+        arguments.typeArgs.push_back(bound->toString());
+    }
+    if (constas == nullptr || tmpl->funcType == nullptr) {
+        return arguments;
+    }
+    const size_t withParams = tmpl->funcType->withTypesCount();
+    for (size_t i = 0; i < withParams + tmpl->funcType->normTypesCount(); ++i) {
+        if (i < withParams ? !tmpl->funcType->withIsConstasAt(i)
+                           : !tmpl->funcType->normIsConstasAt(i - withParams)) {
+            continue;
+        }
+        const std::string name(tmpl->funcType->argNameAt(i));
+        const auto found = constas->find(name);
+        if (found != constas->end()) {
+            arguments.constArgs.push_back(constasTextOf(found->second.data));
+        }
+    }
+    return arguments;
+}
+
+std::string Builder::instanceKeyOf(
+    const generic_template_ptr_t &tmpl, const type_bindings_t &bindings,
+    const ConstasValues *constas) const {
+    if (tmpl == nullptr || tmpl->funcType == nullptr) {
+        return {};
+    }
+    const InstanceArguments arguments            = instanceArgumentsOf(tmpl, bindings, constas);
+    const camel::core::module::Module *declaring = tmpl->module.get();
+    const std::string moduleIdentity =
+        context_ != nullptr && declaring != nullptr
+            ? context_->moduleIdentity(*declaring)
+            : (declaring != nullptr ? declaring->name() : std::string());
+    return camel::compile::typecheck::encodeInstanceKey(
+        moduleIdentity,
+        templateQualifiedNameOf(*tmpl),
+        tmpl->funcType->toString(),
+        tmpl->overload,
+        arguments.typeArgs,
+        arguments.constArgs);
 }
 
 GCT::node_ptr_t Builder::typedInstanceFunction(
@@ -3402,22 +3469,13 @@ compile_graph_ptr_t Builder::instantiateGeneric(
                                                                   : typeText + ", " + constasValues;
     const std::string instanceName      = std::format("{}<{}>", tmpl->name, instanceTypes);
     std::vector<std::string> instanceTypeArgs;
-    for (const auto &[name, bound] : bindings) {
-        if (!isDependentValueBinding(name)) {
-            instanceTypeArgs.push_back(bound->toString());
-        }
-    }
     std::vector<std::string> instanceConstArgs;
-    for (size_t i = 0; i < withParams + tmpl->funcType->normTypesCount(); ++i) {
-        if (i < withParams ? !tmpl->funcType->withIsConstasAt(i)
-                           : !tmpl->funcType->normIsConstasAt(i - withParams)) {
-            continue;
-        }
-        const std::string name(tmpl->funcType->argNameAt(i));
-        const auto found = constas.find(name);
-        if (found != constas.end()) {
-            instanceConstArgs.push_back(constasTextOf(found->second.data));
-        }
+    {
+        // The same argument texts the instance key is made of: the manifest row's type and
+        // `constas` arguments are this list, so the row's key and the table's key cannot differ.
+        const InstanceArguments arguments = instanceArgumentsOf(tmpl, bindings, &constas);
+        instanceTypeArgs                  = arguments.typeArgs;
+        instanceConstArgs                 = arguments.constArgs;
     }
     // A type argument built out of the one an instance on the call cycle already holds asks for
     // an instance at every level (`T`, then `T[]`, then `T[][]`), so the family of instances has
@@ -3723,9 +3781,12 @@ compile_graph_ptr_t Builder::instantiateGeneric(
             }
         }
         GuardValueScope bodyGuardScope(*this, std::move(bodyGuardValues));
-        const std::string bodyKey = typedInstanceKey(tmpl, bindings, &constas);
+        const std::string bodyKey = instanceKeyOf(tmpl, bindings, &constas);
         const GCT::node_ptr_t bodyFunction =
             typedInstanceFunction(tmpl, funcType, typeBindings_, bodyKey);
+        // The instance whose checked body this build consumes: the body's node reads go through
+        // the instance table's record for it.
+        InstanceReadScope instanceRead(*this, bodyKey);
         buildFuncBody(bodyFunction, graph, funcType, instanceName, tags);
         // The instance carries the generic declaration's facts on its exit node, the way a named
         // function's graph does: `#macro` is one of them (design principles 8), read back by

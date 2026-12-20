@@ -31,6 +31,7 @@
 #include "camel/utils/str.h"
 #include "camel/utils/type.h"
 #include "core/module/entity_internal.h"
+#include "typecheck/generics.h"
 #include "typecheck/instance_probe.h"
 
 #include "camel/core/operator_traits.h"
@@ -651,6 +652,21 @@ const GCT::TypedTree::TypedNode *Builder::typedRecordOf(const GCT::node_ptr_t &g
     const GCT::Tree::NodeId id = tree->idOf(gct);
     if (id == GCT::Tree::kInvalidNodeId) {
         return nullptr;
+    }
+    // A node of an instance's checked copy: its record is read through the instance table's
+    // accessor (the current instance entry names the copy). A read outside every instance entry
+    // keeps reading the declaration tree.
+    if (const auto *instance = camel::compile::typecheck::currentInstanceRecordOf(tree, id);
+        instance != nullptr) {
+        const GCT::TypedTree::TypedNode *record =
+            camel::compile::typecheck::instanceTyped(*instance, tree, id, "type");
+        camel::utils::phase::count(
+            record == nullptr ? (camel::compile::typecheck::instanceRecordInOverlay(tree, id)
+                                     ? "typecheck.instance.read.type_missing_overlay"
+                                     : "typecheck.instance.read.type_missing")
+                              : "typecheck.instance.read.type",
+            1);
+        return record;
     }
     const GCT::TypedTree::TypedNode *record = tree->typed().find(id);
     // Step-0 probe: how many records read here stand inside a generic instance copy.

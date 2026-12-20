@@ -64,6 +64,7 @@
 #include "candidate_source.h"
 #include "condition_oracle.h"
 #include "const_oracle.h"
+#include "generics.h"
 #include "instance_probe.h"
 #include "loop_types.h"
 #include "name_layers.h"
@@ -305,8 +306,9 @@ struct TypeChecker::Impl {
     /// The type variables an instance binds or a static fold's `F` names, used where a written
     /// type is read (a generic body is checked only in an instance's context, never as written).
     camel::core::type::type_bindings_t typeBindings_;
-    /// The checked copies of generic instance bodies, one per instance key.
-    std::unordered_map<std::string, gct::node_ptr_t> instanceFunctions_;
+    /// The program's generic instances: the checked copies of generic bodies live in its table,
+    /// one record per canonical key (null for a checker built without the program's state).
+    GenericsState *generics = nullptr;
     /// Whether an operator selection made while types stay in the private overlay is also put on
     /// the node's record in the tree. A generic instance copy and a static body have no types of
     /// their own in the tree, but the graph builder's take on the operator identity is the node's
@@ -538,9 +540,9 @@ struct TypeChecker::Impl {
     Impl(
         gct::Tree &treeIn, camel::core::error::diagnostics_ptr_t diagnosticsIn,
         const camel::core::module::Module &moduleIn, const camel::compile::name::NameTable &namesIn,
-        OverloadCandidateSource *candidatesIn)
+        OverloadCandidateSource *candidatesIn, GenericsState *genericsIn)
         : tree(treeIn), diagnostics(std::move(diagnosticsIn)), module(moduleIn), names(namesIn),
-          typed(&treeIn.typed()), candidates(candidatesIn) {}
+          typed(&treeIn.typed()), candidates(candidatesIn), generics(genericsIn) {}
 
     /// Where a node's record goes: the current tree's table in the normal pass, and the private
     /// overlay for a node a body check on demand walks. A node that already has a record in its
@@ -1445,10 +1447,32 @@ struct TypeChecker::Impl {
         walkFunctionBody(func, funcType, declaredExit, false, false);
     }
 
+    /// The declaration template of a function node: the module's name table names the module's
+    /// top-level templates; a template written inside a body is in the program's template store
+    /// once the graph builder registers it.
+    const camel::compile::Template *templateOfFunction(const gct::Node *func) const {
+        if (func == nullptr) {
+            return nullptr;
+        }
+        if (const camel::compile::name::ModuleNames *moduleNames = names.find(&module);
+            moduleNames != nullptr) {
+            for (const camel::compile::TemplatePtr &tmpl : moduleNames->templates) {
+                if (tmpl != nullptr && tmpl->func == func) {
+                    return tmpl.get();
+                }
+            }
+        }
+        return generics != nullptr && generics->templates != nullptr
+                   ? generics->templates->find(func)
+                   : nullptr;
+    }
+
     /// The checked copy of a generic function body in one instance's context. The copy is made
     /// in the same tree and checked with that instance's concrete function type and type bindings;
     /// the records the normal pass writes are written for the copy's own node ids, and the copy is
-    /// kept once per key.
+    /// kept in the program's instance table, one record per canonical key. The record names the
+    /// copy, its tree and its node-id range, and the graph builder's read points read the copy's
+    /// records through the table's accessor.
     gct::node_ptr_t instanceFunction(
         const gct::Node *func, Type *instanceType,
         const camel::core::type::type_bindings_t &bindings, const std::string &key) {
@@ -1456,10 +1480,23 @@ struct TypeChecker::Impl {
             gct::Tree::of(func) != &tree) {
             return nullptr;
         }
-        camel::utils::phase::count("typecheck.instance.request", 1);
-        if (const auto found = instanceFunctions_.find(key); found != instanceFunctions_.end()) {
-            camel::utils::phase::count("typecheck.instance.cache_hit", 1);
-            return found->second;
+        const camel::compile::Template *tmpl = templateOfFunction(func);
+        if (tmpl == nullptr) {
+            camel::utils::phase::count("typecheck.instance.untemplated", 1);
+        }
+        InstanceTable *table = generics != nullptr ? &generics->table : nullptr;
+        InstanceRecord scratch;
+        InstanceRecord *record = &scratch;
+        if (table != nullptr) {
+            record = &table->request(InstanceKey{key, {}, {}}, tmpl);
+            if (record->state == InstanceRecord::State::Checked && record->body != nullptr) {
+                table->noteCacheHit();
+                return record->body;
+            }
+        } else {
+            camel::utils::phase::count("typecheck.instance.request", 1);
+            scratch.key.text = key;
+            scratch.tmpl     = tmpl;
         }
         auto *funcType = camel::core::type::asFunctionType(instanceType);
         if (funcType == nullptr) {
@@ -1469,12 +1506,21 @@ struct TypeChecker::Impl {
         if (copy == nullptr) {
             return nullptr;
         }
-        camel::utils::phase::count("typecheck.instance.clone", 1);
+        if (table != nullptr) {
+            table->noteClone();
+        } else {
+            camel::utils::phase::count("typecheck.instance.clone", 1);
+        }
         // The copy is made from its root down, so its nodes take the node ids the tree had free
         // when the clone started, in one range.
         const gct::Tree::NodeId copyBegin = tree.idOf(copy);
         const gct::Tree::NodeId copyEnd   = static_cast<gct::Tree::NodeId>(tree.nodeCount());
         noteInstanceCopyRange(&tree, copyBegin, copyEnd);
+        record->tmpl         = tmpl;
+        record->bindings     = bindings;
+        record->instanceType = funcType;
+        record->state        = InstanceRecord::State::Checking;
+        record->failure.clear();
         const auto recordCounts = [&]() {
             const auto found = overlay_.find(&tree);
             return std::pair<size_t, size_t>{
@@ -1492,12 +1538,21 @@ struct TypeChecker::Impl {
             walkFunctionBody(copy, funcType, declaredExit, false, false, copy);
         } catch (...) {
             typeBindings_ = outerBindings;
-            camel::utils::phase::count("typecheck.instance.failed", 1);
+            record->state = InstanceRecord::State::Failed;
+            if (table != nullptr) {
+                table->noteFailed();
+            } else {
+                camel::utils::phase::count("typecheck.instance.failed", 1);
+            }
             throw;
         }
         typeBindings_ = outerBindings;
         const auto [typedAfter, overlayAfter] = recordCounts();
-        camel::utils::phase::count("typecheck.instance.checked", 1);
+        if (table != nullptr) {
+            table->noteChecked();
+        } else {
+            camel::utils::phase::count("typecheck.instance.checked", 1);
+        }
         camel::utils::phase::count("typecheck.instance.records.tree", typedAfter - typedBefore);
         camel::utils::phase::count(
             "typecheck.instance.records.overlay",
@@ -1523,7 +1578,12 @@ struct TypeChecker::Impl {
         camel::utils::phase::count("typecheck.instance.copy_records.tree", copyInTree);
         camel::utils::phase::count("typecheck.instance.copy_records.overlay", copyInOverlay);
         camel::utils::phase::count("typecheck.instance.copy_records.none", copyWithout);
-        instanceFunctions_.emplace(key, copy);
+        record->body      = copy;
+        record->bodyTree  = &tree;
+        record->bodyId    = copyBegin;
+        record->bodyBegin = copyBegin;
+        record->bodyEnd   = copyEnd;
+        record->state     = InstanceRecord::State::Checked;
         return copy;
     }
 
@@ -5209,8 +5269,10 @@ struct TypeChecker::Impl {
 TypeChecker::TypeChecker(
     gct::Tree &tree, camel::core::error::diagnostics_ptr_t diagnostics,
     const camel::core::module::Module &module, const camel::compile::name::NameTable &names,
-    OverloadCandidateSource *candidates)
-    : impl_(std::make_unique<Impl>(tree, std::move(diagnostics), module, names, candidates)) {
+    OverloadCandidateSource *candidates, GenericsState *generics)
+    : impl_(
+          std::make_unique<Impl>(
+              tree, std::move(diagnostics), module, names, candidates, generics)) {
     tree.setTypedBodySource(this);
 }
 
