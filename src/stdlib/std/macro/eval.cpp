@@ -1379,12 +1379,22 @@ struct MacroEvaluator::NodePolicy {
         return NodeOutcome::Continue;
     }
 
+    CAMEL_ALWAYS_INLINE NodeOutcome onData() { return NodeOutcome::Continue; }
+
+    CAMEL_ALWAYS_INLINE NodeOutcome onPort() { return NodeOutcome::Continue; }
+
+    CAMEL_ALWAYS_INLINE NodeOutcome onGate() { return NodeOutcome::Continue; }
+
     CAMEL_ALWAYS_INLINE NodeOutcome onUnsupported() {
         throw MacroExecutionError(
             std::format(
                 "Unsupported runtime node kind {} in macro execution.",
                 static_cast<int>(runtimeGraph.view().kindOf(runtimeNodeIndex))));
     }
+
+    // A JOIN carries no node instruction; a walk that delivers joins handles its recipe before
+    // dispatch. Keep the refusal for one that reaches here.
+    CAMEL_ALWAYS_INLINE NodeOutcome onJoin() { return onUnsupported(); }
 };
 
 slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
