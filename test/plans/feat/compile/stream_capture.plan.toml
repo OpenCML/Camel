@@ -1,0 +1,73 @@
+id = "compile.stream_capture"
+order = 1019
+tier = "fast"
+tags = ["feat", "compile", "stream", "capture"]
+desc = "A closure cannot capture a stream: the checker reports the capture at the value origin the old graph builder names. The four readings pin a reassigned local `var`, a loop's stream element, a `match` case binding and an unpacked component, each measured against the old builder."
+
+# The old builder reports these origins; the four are the resident cases. The loop case is 1:1
+# because its element is a region port with no source origin -- the old builder reads the same
+# 1:1 and the case pins that measured value.
+
+[[tests]]
+name = "stream_capture.var_origin"
+desc = "A local `var` that is reassigned to another stream before the closure reads it is refused at the current value (`count(5)` at 17:14), not at the declaration's first value."
+kind = "negative"
+case = "../../../cases/compile/stream/capture_var_origin.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::StreamCaptured"
+expect_diagnostic_code = "0x030001FA"
+expect_diagnostic_line = 17
+expect_diagnostic_column = 14
+expect_output_contains = ["cannot be captured", "a stream is a region's input"]
+expect_output_not_contains = ["UnknownInternalError"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
+name = "stream_capture.loop_origin"
+desc = "A stream loop element captured by a closure made in the loop body is refused at 1:1: the loop's element is a region port with no source origin, and the old builder reports the same 1:1."
+kind = "negative"
+case = "../../../cases/compile/stream/capture_loop_origin.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::StreamCaptured"
+expect_diagnostic_code = "0x030001FA"
+expect_diagnostic_line = 1
+expect_diagnostic_column = 1
+expect_output_contains = ["cannot be captured", "a stream is a region's input"]
+expect_output_not_contains = ["UnknownInternalError"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
+name = "stream_capture.match_origin"
+desc = "A stream bound by a `match` case and captured by a closure in that arm is refused at the case node's origin (24:9)."
+kind = "negative"
+case = "../../../cases/compile/stream/capture_match_origin.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::StreamCaptured"
+expect_diagnostic_code = "0x030001FA"
+expect_diagnostic_line = 24
+expect_diagnostic_column = 9
+expect_output_contains = ["cannot be captured", "a stream is a region's input"]
+expect_output_not_contains = ["UnknownInternalError"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
+name = "stream_capture.unpack_origin"
+desc = "A stream unpacked from a tuple and captured by a closure is refused at the unpacking declaration's start (19:5), the ACCS component read's origin."
+kind = "negative"
+case = "../../../cases/compile/stream/capture_unpack_origin.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::StreamCaptured"
+expect_diagnostic_code = "0x030001FA"
+expect_diagnostic_line = 19
+expect_diagnostic_column = 5
+expect_output_contains = ["cannot be captured", "a stream is a region's input"]
+expect_output_not_contains = ["UnknownInternalError"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000

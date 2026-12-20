@@ -1,0 +1,22 @@
+/**
+ * A loop stream element captured by a closure is refused at 1:1: the old builder's element is a
+ * region port with no source origin, and this pins that measured 1:1.
+ */
+
+func count(n: int) => int.. {
+    return loop i = 0 while i < n do i + 1
+}
+
+func sumOf(s: int..) => int {
+    return (loop acc = 0 for x in s do acc + x)->last_or<0>
+}
+
+func main() sync {
+    let outer = loop s = count(2) while false do s
+    loop for inner in outer do {
+        let pull = func () => int {
+            sumOf(inner)
+        }
+        println(pull())
+    }
+}

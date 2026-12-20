@@ -17,41 +17,13 @@
 #include "builder.h"
 #include "builder_support.h"
 
+#include "camel/compile/gct/stream_read.h"
 #include "camel/utils/assert.h"
 
 #include <cstdint>
 #include <format>
 
 using namespace camel::core::error;
-
-namespace {
-
-/// Whether a value of this type comes to hold a stream: a stream does (design principles 5.4), and
-/// so does the step function of a stream -- a function taking nothing whose answer carries one,
-/// because that is how a stream's value is spelled, so a slot of that shape starts the producer
-/// again every time it is called. A tuple or a struct that holds a stream is not a value of this
-/// kind: a member of one answer read twice reads two members, and neither of them starts the
-/// stream.
-bool streamReadOnce(const camel::core::type::Type *type, int depth = 0) {
-    using camel::core::type::FunctionType;
-    using camel::core::type::TypeCode;
-    if (type == nullptr || depth > 8) {
-        return false;
-    }
-    switch (type->code()) {
-    case TypeCode::Stream:
-        return true;
-    case TypeCode::Function: {
-        const auto *function = static_cast<const FunctionType *>(type);
-        return function->withTypesCount() == 0 && function->normTypesCount() == 0 &&
-               streamReadOnce(function->exitType(), depth + 1);
-    }
-    default:
-        return false;
-    }
-}
-
-} // namespace
 
 namespace camel::compile::gir {
 
