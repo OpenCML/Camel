@@ -1689,12 +1689,17 @@ loop_start: {
         // to its merge, the same node at its second position. Running this position's rows before
         // the arm applies nothing; the merge's own step runs its rows. The failure question in
         // `runNode` is still asked here, so an input failure the branch does not see stops it at
-        // the head as it does at every other node.
+        // the head as it does at every other node. A branch head's own slot is the branch result,
+        // which the merge writes; there is no produced value to hand to that question.
         if (!camel::runtime::rowsRunAtRegionExit(n->kind)) {
+            const bool branchHead = currPlan->step[i] == camel::runtime::ExecStep::BranchHead;
             (void)camel::execute::runNode(
                 {*currPlan, *currFrame, nodeRef, static_cast<uint32_t>(i)},
                 [&] {
-                    return n->dataIndex == 0 ? NullSlot : currFrame->get<slot_t>(n->dataIndex);
+                    if (branchHead || n->dataIndex == 0) {
+                        return NullSlot;
+                    }
+                    return currFrame->get<slot_t>(n->dataIndex);
                 });
         }
         EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
