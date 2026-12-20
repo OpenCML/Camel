@@ -1,0 +1,22 @@
+id = "feat.trans.s5_readings"
+order = 9999
+tier = "slow"
+tags = ["feat", "trans", "readings"]
+desc = "S5 acceptance readings for C-1216-195: link maps of the 190 cppexec programs, the per-module link report, compile time, binary size, rt.h closure, runtime proxy and the unchanged load-gauge probe. This is an on-demand reading, not a gate; it is not kept in the tree."
+
+[defaults]
+kind = "behavior"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
+[[tests]]
+name = "s5_readings"
+desc = "Read the S5 static link from the Release install: 190 programs' CAMEL_LINK manifest against their link maps, one report per module, compile/size/runtime proxy readings, the camel/rt.h closure, and the unchanged scripts/load-readings.mjs form-a compile probe. Writes test/results/s5-readings/readings.json."
+kind = "behavior"
+tool = "python"
+case = "../../../tools/cppexec/s5_readings.py"
+args = ["${case}", "--camel", "${camel}", "--jobs", "8", "--json", "test/results/s5-readings/readings.json"]
+expect_exit = 0
+expect_stdout_contains = ["PASS S5 readings:"]
+expect_output_not_contains = ["FAIL"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 2400000
