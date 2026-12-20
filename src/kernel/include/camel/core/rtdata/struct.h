@@ -59,7 +59,7 @@ class Struct : public rtdata::Object {
 
                 // Standard slot container: initialize everything to NullSlot (references are null;
                 // value types are overwritten by set).
-                std::fill(s->data_, s->data_ + fieldCount, NullSlot);
+                rtdata::initializeSlots(s->data_, fieldCount);
 
                 return s;
             },

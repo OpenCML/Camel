@@ -300,14 +300,11 @@ Array *Array::createSlotsRank(
                     // The backing store is a value of its own and records the caller's site.
                     array->fixedArray_ = FixedArray::createAt(site, array->capacity_, allocator);
                     array->dataPtr_    = reinterpret_cast<std::byte *>(array->fixedArray_->data());
-                    std::fill(
-                        array->fixedArray_->data(),
-                        array->fixedArray_->data() + array->capacity_,
-                        NullSlot);
+                    rtdata::initializeSlots(array->fixedArray_->data(), array->capacity_);
                 } else {
                     array->fixedArray_ = nullptr;
                     array->dataPtr_    = reinterpret_cast<std::byte *>(array->inlineData_);
-                    std::fill(array->inlineData_, array->inlineData_ + kInlineSlots, NullSlot);
+                    rtdata::initializeSlots(array->inlineData_, kInlineSlots);
                 }
                 return array;
             } catch (...) {
