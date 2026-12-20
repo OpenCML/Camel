@@ -5051,12 +5051,29 @@ class Sampler {
         if (!noZeros) {
             specials.push_back(-0.0);
         }
-        if (!accuracy && !noInfs && !constant) {
-            specials.push_back(std::numeric_limits<double>::infinity());
-            specials.push_back(-std::numeric_limits<double>::infinity());
+        // An accuracy rule's error is defined on finite values. Its slots for the infinite and
+        // NaN specials hold the type's near-overflow finite value instead: the domain is finite,
+        // and keeping the slots (rather than dropping them) leaves the finite sample sequence
+        // unchanged.
+        const double accuracyEdge = code == TypeCode::Float32    ? 3.4e38
+                                    : code == TypeCode::BFloat16 ? 3.3e38
+                                    : code == TypeCode::Float16  ? 65000.0
+                                                                 : 1.7e308;
+        if (!noInfs && !constant) {
+            if (accuracy) {
+                specials.push_back(accuracyEdge);
+                specials.push_back(-accuracyEdge);
+            } else {
+                specials.push_back(std::numeric_limits<double>::infinity());
+                specials.push_back(-std::numeric_limits<double>::infinity());
+            }
         }
-        if (!accuracy && !noNans && !constant) {
-            specials.push_back(std::numeric_limits<double>::quiet_NaN());
+        if (!noNans && !constant) {
+            if (accuracy) {
+                specials.push_back(accuracyEdge * 0.5);
+            } else {
+                specials.push_back(std::numeric_limits<double>::quiet_NaN());
+            }
         }
         const uint64_t roll = rng_() % 8;
         if (roll < 3) {
@@ -5716,6 +5733,11 @@ void checkOneRule(
     /// The condition was asked on the samples and held on none of them (`sampled`, not `refuted`).
     bool conditionNeverHeld = false;
     double worstRatio = 0.0;
+    // Samples whose reference is not finite are outside the comparison domain: the direct and
+    // engine comparison functions each report them as skipped, and the row says how many there
+    // were rather than letting them read as samples that were measured and agreed.
+    size_t skippedDirect = 0;
+    size_t skippedEngine = 0;
     std::set<std::vector<int64_t>> shapesSeen;
     std::set<int64_t> axesSeen;
     if (!bound.checkable) {
@@ -5765,6 +5787,7 @@ void checkOneRule(
                 right,
                 elementCodeOf(left));
             if (checked.skipped) {
+                ++skippedDirect;
                 continue;
             }
             worstRatio = std::max(worstRatio, checked.ratio);
@@ -5943,6 +5966,7 @@ void checkOneRule(
                     after,
                     elementCodeOf(before));
                 if (checked.skipped) {
+                    ++skippedEngine;
                     continue;
                 }
                 worstRatio = std::max(worstRatio, checked.ratio);
@@ -6079,6 +6103,13 @@ void checkOneRule(
         }
         if (!axesText.empty()) {
             detail += ", axes " + axesText;
+        }
+        if (skippedDirect + skippedEngine > 0) {
+            detail += std::format(
+                ", skipped {} sample(s) whose reference is not finite ({} direct, {} engine)",
+                skippedDirect + skippedEngine,
+                skippedDirect,
+                skippedEngine);
         }
         addRow(kVerdictSampled, std::format("samples {}", samples), "", detail);
     } else if (conditional) {
