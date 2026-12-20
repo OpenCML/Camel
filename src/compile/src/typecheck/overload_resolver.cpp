@@ -8,6 +8,7 @@
 #include "const_eval.h"
 #include "const_oracle.h"
 #include "name_table.h"
+#include "overload_binding.h"
 #include "type_oracle.h"
 
 #include "camel/compile/gct/argument_entering.h"
@@ -18,14 +19,18 @@
 #include "camel/core/module/module.h"
 #include "camel/core/operator_names.h"
 #include "camel/core/operator_table.h"
+#include "camel/core/resource_semantics.h"
 #include "camel/core/type/base.h"
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/resolver.h"
+#include "camel/core/type/typecall.h"
 #include "camel/core/type/typevar.h"
+#include "camel/utils/phase_timer.h"
 
 #include <algorithm>
+#include <format>
 #include <string>
 #include <utility>
 #include <vector>
@@ -33,6 +38,8 @@
 namespace camel::compile::typecheck {
 
 namespace {
+
+namespace sem = camel::core::sem;
 
 using camel::compile::name::Declaration;
 using camel::compile::name::ModuleNames;
@@ -278,6 +285,9 @@ struct Fit {
     /// signature): the resolved signature and its exit type, when the rule stated them.
     FunctionType *nativeSignature = nullptr;
     Type *nativeResult            = nullptr;
+    /// A partial application's resulting function type: the remaining `with` parameters then the
+    /// ordinary ones, built by the same factory the builder uses.
+    FunctionType *partialResult = nullptr;
 };
 
 enum class ConditionAnswer : std::uint8_t { Holds, Fails, Unknown };
@@ -292,6 +302,8 @@ bool mapWithArguments(
         return false;
     }
     const size_t withCount = signature->withTypesCount();
+    const bool withPack    = signature->hasWithRest();
+    const size_t fixedWith = withPack && withCount > 0 ? withCount - 1 : withCount;
     ordered.assign(withCount, nullptr);
     missing = false;
     for (size_t i = 0; i < site.withArgs.size(); ++i) {
@@ -302,7 +314,7 @@ bool mapWithArguments(
                 return false;
             }
             bool found = false;
-            for (size_t parameter = 0; parameter < withCount; ++parameter) {
+            for (size_t parameter = 0; parameter < fixedWith; ++parameter) {
                 if (std::string(signature->argNameAt(parameter)) == *arg.name) {
                     slot  = parameter;
                     found = true;
@@ -313,13 +325,20 @@ bool mapWithArguments(
                 return false;
             }
         }
+        if (withPack && slot >= fixedWith) {
+            // A `with` argument past the fixed prefix is a pack argument, not a parameter.
+            if (arg.name.has_value() || arg.left || arg.missing) {
+                return false;
+            }
+            continue;
+        }
         if (slot >= withCount || ordered[slot] != nullptr) {
             return false;
         }
         ordered[slot] = &arg;
     }
-    for (const ArgView *arg : ordered) {
-        if (arg == nullptr) {
+    for (size_t i = 0; i < fixedWith; ++i) {
+        if (ordered[i] == nullptr) {
             missing = true;
         }
     }
@@ -336,6 +355,11 @@ knownFor(const Candidate &candidate, const Fit &fit, const UseSite &site, const 
         return known;
     }
     const size_t withCount = signature->withTypesCount();
+    const bool withPack    = signature->hasWithRest();
+    const size_t fixedWith = withPack && withCount > 0 ? withCount - 1 : withCount;
+    const size_t normCount = signature->normTypesCount();
+    const size_t fixedNorm =
+        withPack ? normCount : (signature->hasRest() && normCount > 0 ? normCount - 1 : normCount);
     std::vector<const ArgView *> orderedWith;
     bool withMissing = false;
     if (!mapWithArguments(signature, site, orderedWith, withMissing) || withMissing) {
@@ -343,7 +367,9 @@ knownFor(const Candidate &candidate, const Fit &fit, const UseSite &site, const 
     }
     const auto addValue = [&](const ArgView &arg, Type *parameter, size_t argumentNameIndex) {
         ConstValue value = arg.value;
-        if (!value.known && env.constants != nullptr) {
+        // A completed default is known to a condition only when the default expression itself is
+        // a DATA literal; a computed one would need constant folding, which this stage does not do.
+        if (!value.known && !arg.fromDefault && env.constants != nullptr) {
             if (const auto read = env.constants->valueOf(arg.node, parameter); read.has_value()) {
                 value = *read;
             }
@@ -358,10 +384,12 @@ knownFor(const Candidate &candidate, const Fit &fit, const UseSite &site, const 
     // A `with` parameter is the call's compile-time input: a literal written for it is known to a
     // `when` condition whether or not the declaration marks it `constas`. An ordinary parameter is
     // known only where the declaration takes it as `constas`.
-    for (size_t i = 0; i < withCount; ++i) {
-        addValue(*orderedWith[i], signature->withTypeAt(i), i);
+    for (size_t i = 0; i < fixedWith; ++i) {
+        if (orderedWith[i] != nullptr) {
+            addValue(*orderedWith[i], signature->withTypeAt(i), i);
+        }
     }
-    for (size_t i = 0; i < site.normArgs.size() && i < signature->normTypesCount(); ++i) {
+    for (size_t i = 0; i < fixedNorm && i < site.normArgs.size(); ++i) {
         if (signature->normIsConstasAt(i)) {
             addValue(site.normArgs[i], signature->normTypeAt(i), withCount + i);
         }
@@ -457,6 +485,39 @@ bool valueFitsParameter(Type *parameter, Type *actual) {
             camel::core::type::isNumericScalar(actual->code()));
 }
 
+gct::EnteringEvidence enteringEvidenceFor(const ArgView &arg, const ResolveEnv &env);
+
+// Whether one written argument fits a parameter in an entering pass. This is the pure part of
+// the builder's entering check (implicit numeric entrance, a literal entering the parameter type,
+// a written composite literal entering it); it is used where the static signature resolver cannot
+// state the answer (rest calls and partial applications).
+bool argumentFitsParameter(
+    Type *parameter, const ArgView &arg, const ResolveEnv &env, bool entering) {
+    if (parameter == nullptr || arg.type == nullptr) {
+        return false;
+    }
+    if (parameter->assignableFrom(arg.type)) {
+        return true;
+    }
+    if (!entering) {
+        return false;
+    }
+    if (valueFitsParameter(parameter, arg.type)) {
+        return true;
+    }
+    const gct::EnteringEvidence evidence = enteringEvidenceFor(arg, env);
+    if (!evidence.literalValue && !evidence.compositeEnters) {
+        return false;
+    }
+    if (evidence.literalValue) {
+        const std::optional<literal::Value> value = evidence.literalValue();
+        if (value.has_value() && literal::kindEnters(*value, parameter)) {
+            return true;
+        }
+    }
+    return evidence.compositeEnters && evidence.compositeEnters(parameter, arg.type);
+}
+
 Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &env) {
     Fit fit;
     fit.generic = candidate.isGeneric();
@@ -469,16 +530,24 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
     if (signature == nullptr) {
         return fit;
     }
-    if (signature->hasWithRest() || signature->hasRest()) {
-        // A `with` pack and a rest pack are the binding stage's work.
-        fit.state = Fit::State::Undecided;
-        return fit;
-    }
     if (!explicitTypeArguments(site, candidate, env, fit, false)) {
         return fit;
     }
+    const size_t withCount = signature->withTypesCount();
+    const size_t normCount = signature->normTypesCount();
+    const bool withPack    = signature->hasWithRest();
+    const bool hasRest     = signature->hasRest();
+    const size_t fixedWith = withPack && withCount > 0 ? withCount - 1 : withCount;
+    const size_t fixedNorm =
+        withPack ? normCount : (hasRest && normCount > 0 ? normCount - 1 : normCount);
     for (const ArgView &arg : site.normArgs) {
-        if (arg.name.has_value() || arg.left || arg.missing) {
+        if (arg.name.has_value() || (!arg.fromDefault && (arg.left || arg.missing))) {
+            fit.state = Fit::State::Undecided;
+            return fit;
+        }
+    }
+    for (const ArgView &arg : site.withArgs) {
+        if (arg.name.has_value() || (!arg.fromDefault && (arg.left || arg.missing))) {
             fit.state = Fit::State::Undecided;
             return fit;
         }
@@ -486,25 +555,18 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
     if (fit.generic) {
         fit.typeNames = typeParametersOf(candidate, signature);
     }
-    const size_t withCount = signature->withTypesCount();
-    const size_t normCount = signature->normTypesCount();
     std::vector<const ArgView *> orderedWith;
     bool withMissing = false;
     if (!mapWithArguments(signature, site, orderedWith, withMissing)) {
         return fit;
     }
-    for (const ArgView *arg : orderedWith) {
-        if (arg != nullptr && (arg->left || arg->missing)) {
-            fit.state = Fit::State::Undecided;
-            return fit;
-        }
-    }
     if (withMissing) {
         // A `with` parameter left out takes a default, which the binding stage completes; a
-        // required one the call does not give makes the candidate not fit.
+        // required one the call does not give makes the candidate not fit. The pack position of a
+        // `with` rest is not a fixed parameter and is never reported missing here.
         bool allDefaulted =
-            candidate.defaults != nullptr && candidate.defaults->with.size() >= withCount;
-        for (size_t i = 0; i < withCount && allDefaulted; ++i) {
+            candidate.defaults != nullptr && candidate.defaults->with.size() >= fixedWith;
+        for (size_t i = 0; i < fixedWith && allDefaulted; ++i) {
             if (orderedWith[i] == nullptr && (i >= candidate.defaults->with.size() ||
                                               candidate.defaults->with[i].expr == nullptr)) {
                 allDefaulted = false;
@@ -515,17 +577,35 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
         }
         return fit;
     }
-    if (site.normArgs.size() != normCount) {
-        if (site.normArgs.size() < normCount && candidate.defaults != nullptr &&
-            !candidate.defaults->norm.empty()) {
-            fit.state = Fit::State::Undecided;
+    if (!hasRest && !withPack) {
+        if (site.normArgs.size() != normCount) {
+            if (site.normArgs.size() < normCount && candidate.defaults != nullptr &&
+                !candidate.defaults->norm.empty()) {
+                fit.state = Fit::State::Undecided;
+            }
+            return fit;
         }
-        return fit;
+    } else {
+        if (site.normArgs.size() < fixedNorm) {
+            if (candidate.defaults != nullptr && !candidate.defaults->norm.empty()) {
+                fit.state = Fit::State::Undecided;
+            }
+            return fit;
+        }
+        if (site.normArgs.size() > fixedNorm && withPack) {
+            // With a `with` rest the variable tail is the `with` pack; no extra ordinary arguments.
+            return fit;
+        }
     }
     // Bind the template's type variables from the argument types before checking the signature.
+    // A default-completed argument takes its declaration's parameter type and does not take part
+    // in inference: its type is the pattern, not an argument type the call wrote.
     if (fit.generic && site.explicitTypes.types.empty()) {
-        for (size_t i = 0; i < withCount; ++i) {
+        for (size_t i = 0; i < fixedWith; ++i) {
             const ArgView &arg = *orderedWith[i];
+            if (arg.fromDefault) {
+                continue;
+            }
             if (!isConcrete(arg.type)) {
                 fit.state = Fit::State::Undecided;
                 return fit;
@@ -538,8 +618,11 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
                 return fit;
             }
         }
-        for (size_t i = 0; i < normCount; ++i) {
+        for (size_t i = 0; i < fixedNorm; ++i) {
             const ArgView &arg = site.normArgs[i];
+            if (arg.fromDefault) {
+                continue;
+            }
             if (!isConcrete(arg.type)) {
                 fit.state = Fit::State::Undecided;
                 return fit;
@@ -552,17 +635,45 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
                 return fit;
             }
         }
+        // A type pack variable takes the pack of the arguments past the fixed positions.
+        if (Type *pack = signature->restPack()) {
+            const std::vector<ArgView> &packArgs = withPack ? site.withArgs : site.normArgs;
+            const size_t packStart               = withPack ? fixedWith : fixedNorm;
+            type_vec_t packTypes;
+            for (size_t i = packStart; i < packArgs.size(); ++i) {
+                if (!isConcrete(packArgs[i].type)) {
+                    fit.state = Fit::State::Undecided;
+                    return fit;
+                }
+                packTypes.push_back(packArgs[i].type);
+            }
+            fit.bindings.emplace_back(
+                static_cast<camel::core::type::TypeVarType *>(pack)->name(),
+                camel::core::type::TypeCallType::makePack(packTypes));
+        }
     }
-    for (const ArgView *arg : orderedWith) {
-        if (!isConcrete(arg->type)) {
+    for (size_t i = 0; i < fixedWith; ++i) {
+        const ArgView &arg = *orderedWith[i];
+        if (!arg.fromDefault && !isConcrete(arg.type)) {
             fit.state = Fit::State::Undecided;
             return fit;
         }
     }
-    for (const ArgView &arg : site.normArgs) {
-        if (!isConcrete(arg.type)) {
+    for (size_t i = 0; i < fixedNorm; ++i) {
+        const ArgView &arg = site.normArgs[i];
+        if (!arg.fromDefault && !isConcrete(arg.type)) {
             fit.state = Fit::State::Undecided;
             return fit;
+        }
+    }
+    if (hasRest || withPack) {
+        const std::vector<ArgView> &packArgs = withPack ? site.withArgs : site.normArgs;
+        const size_t packStart               = withPack ? fixedWith : fixedNorm;
+        for (size_t i = packStart; i < packArgs.size(); ++i) {
+            if (!isConcrete(packArgs[i].type)) {
+                fit.state = Fit::State::Undecided;
+                return fit;
+            }
         }
     }
     FunctionType *resolved = signature;
@@ -576,10 +687,64 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
         fit.state = Fit::State::Undecided;
         return fit;
     }
-    if (resolved->hasConstas()) {
+    if ((hasRest || withPack)) {
+        // A rest call is expanded by the builder, so its fixed arguments are checked here; the
+        // pack arguments are checked by their own element type when one is written. Entering is
+        // the caller's stage (a rest pack enters at its element type only in the builder), so a
+        // written pack element may enter here.
+        for (size_t i = 0; i < fixedWith; ++i) {
+            const ArgView &arg = *orderedWith[i];
+            if (arg.fromDefault) {
+                continue;
+            }
+            Type *parameter = resolved->withTypeAt(i);
+            if (resolved->withIsConstasAt(i)) {
+                if (!arg.literalData || arg.node == nullptr ||
+                    arg.node->type() != gct::NodeKind::DATA) {
+                    fit.state = Fit::State::Undecided;
+                    return fit;
+                }
+            }
+            if (parameter == nullptr || !parameter->assignableFrom(arg.type)) {
+                return fit;
+            }
+        }
+        for (size_t i = 0; i < fixedNorm; ++i) {
+            const ArgView &arg = site.normArgs[i];
+            if (arg.fromDefault) {
+                continue;
+            }
+            Type *parameter = resolved->normTypeAt(i);
+            if (resolved->normIsConstasAt(i)) {
+                if (!arg.literalData || arg.node == nullptr ||
+                    arg.node->type() != gct::NodeKind::DATA) {
+                    fit.state = Fit::State::Undecided;
+                    return fit;
+                }
+            }
+            if (parameter == nullptr || !parameter->assignableFrom(arg.type)) {
+                return fit;
+            }
+        }
+        if (withPack) {
+            Type *element = resolved->withRestType();
+            for (size_t i = fixedWith; element != nullptr && i < site.withArgs.size(); ++i) {
+                const ArgView &arg = site.withArgs[i];
+                if (arg.fromDefault) {
+                    continue;
+                }
+                if (!argumentFitsParameter(element, arg, env, true)) {
+                    return fit;
+                }
+            }
+        }
+    } else if (resolved->hasConstas()) {
         for (size_t i = 0; i < withCount; ++i) {
             const ArgView &arg = *orderedWith[i];
-            Type *parameter    = resolved->withTypeAt(i);
+            if (arg.fromDefault) {
+                continue;
+            }
+            Type *parameter = resolved->withTypeAt(i);
             if (resolved->withIsConstasAt(i)) {
                 if (!arg.literalData || arg.node == nullptr ||
                     arg.node->type() != gct::NodeKind::DATA) {
@@ -593,7 +758,10 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
         }
         for (size_t i = 0; i < normCount; ++i) {
             const ArgView &arg = site.normArgs[i];
-            Type *parameter    = resolved->normTypeAt(i);
+            if (arg.fromDefault) {
+                continue;
+            }
+            Type *parameter = resolved->normTypeAt(i);
             if (resolved->normIsConstasAt(i)) {
                 if (!arg.literalData || arg.node == nullptr ||
                     arg.node->type() != gct::NodeKind::DATA) {
@@ -725,9 +893,194 @@ Fit fitOperator(const UseSite &site, const Candidate &candidate, const ResolveEn
     return fit;
 }
 
-Fit fitValue(const UseSite &site, const Candidate &candidate, const ResolveEnv &env) {
+// The builder's partialApplicationOf builds the value a bound `with` expression stands for:
+// the remaining `with` parameters, then every ordinary parameter, with the callee's exit type
+// and a resource signature whose bound parameters became captures.
+FunctionType *partialResultType(FunctionType *resolved, size_t bound) {
+    if (resolved == nullptr || !resolved->hasExitType()) {
+        return nullptr;
+    }
+    camel::core::type::FunctionTypeFactory factory;
+    factory.setExitType(resolved->exitType());
+    const size_t withCount = resolved->withTypesCount();
+    const auto nameAt      = [&](size_t argIndex, const char *prefix, size_t i) {
+        return argIndex < resolved->argNamesCount() && !resolved->argNameAt(argIndex).empty()
+                   ? std::string(resolved->argNameAt(argIndex))
+                   : std::format("{}{}", prefix, i);
+    };
+    for (size_t i = bound; i < withCount; ++i) {
+        factory.addWithArg(
+            nameAt(i, "__w", i),
+            resolved->withTypeAt(i),
+            false,
+            resolved->withNeedsCompileTimeAt(i));
+    }
+    for (size_t i = 0; i < resolved->normTypesCount(); ++i) {
+        factory.addNormArg(
+            nameAt(withCount + i, "__n", i),
+            resolved->normTypeAt(i),
+            resolved->normIsVarAt(i));
+    }
+    const sem::ResourceSignature &sig = resolved->resources();
+    if (sig.mode == sem::ResourceSignature::Mode::Concrete) {
+        bool expressible                = sig.captures.empty();
+        sem::ResourceSignature remapped = sig;
+        remapped.params.clear();
+        for (const auto &use : sig.params) {
+            if (use.index < bound) {
+                expressible = false;
+                break;
+            }
+            sem::ResourceSignature::ParamUse moved = use;
+            moved.index                            = static_cast<uint8_t>(use.index - bound);
+            remapped.params.push_back(std::move(moved));
+        }
+        if (expressible) {
+            factory.setResources(remapped);
+        }
+    }
+    return factory.build();
+}
+
+bool partialExpectedMatches(FunctionType *resolved, size_t bound, FunctionType *expected) {
+    if (resolved == nullptr || expected == nullptr || !expected->hasExitType()) {
+        return false;
+    }
+    if (resolved->withTypesCount() - bound != expected->withTypesCount() ||
+        resolved->normTypesCount() != expected->normTypesCount()) {
+        return false;
+    }
+    for (size_t i = 0; i < expected->withTypesCount(); ++i) {
+        if (!resolved->withTypeAt(bound + i)->equals(expected->withTypeAt(i))) {
+            return false;
+        }
+    }
+    for (size_t i = 0; i < expected->normTypesCount(); ++i) {
+        if (!resolved->normTypeAt(i)->equals(expected->normTypeAt(i))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// A value made by binding `with` arguments: `f<w>`. It is a function value, not a call: no `when`
+// condition is asked, no default is filled (the function value carries what it was given), and a
+// generic name is excluded unless the expression explicitly instantiated it. Exact bound types are
+// tried before entering ones; the expected function type, when the position gives one, settles the
+// candidate as it does for the builder.
+Fit fitPartial(
+    const UseSite &site, const Candidate &candidate, const ResolveEnv &env, bool entering) {
     Fit fit;
     fit.generic = candidate.isGeneric();
+    if (candidate.decorated || candidate.form == Candidate::Form::OperatorGroup) {
+        return fit;
+    }
+    FunctionType *signature = signatureOf(candidate);
+    if (signature == nullptr) {
+        return fit;
+    }
+    if (candidate.form == Candidate::Form::OperatorRule && !signature->hasExitType()) {
+        return fit;
+    }
+    FunctionType *resolved = signature;
+    if (fit.generic) {
+        // A generic name is not a function value the builder binds; only an explicit type
+        // application has the instance's signature.
+        if (site.explicitTypes.types.empty()) {
+            if (site.explicitTypes.named || !site.explicitTypes.withTypes.empty()) {
+                fit.state = Fit::State::Undecided;
+            }
+            return fit;
+        }
+        if (!explicitTypeArguments(site, candidate, env, fit, true)) {
+            return fit;
+        }
+        resolved = substituteFunctionType(signature, fit.bindings);
+        if (resolved == nullptr || containsTypeVar(resolved)) {
+            fit.state = Fit::State::Undecided;
+            return fit;
+        }
+        // The explicit application produced one function value with no open type variables; it
+        // is not a pending generic value.
+        fit.generic = false;
+    } else if (
+        !site.explicitTypes.types.empty() || site.explicitTypes.named ||
+        !site.explicitTypes.withTypes.empty()) {
+        fit.state = Fit::State::Undecided;
+        return fit;
+    }
+    if (resolved->hasRest() || resolved->hasWithRest()) {
+        // The builder's partial application does not build a rest function value; a rest value's
+        // binding is left for the stage that can state it.
+        fit.state = Fit::State::Undecided;
+        return fit;
+    }
+    if (site.normArgs.size() != 0) {
+        fit.state = Fit::State::Undecided;
+        return fit;
+    }
+    const size_t bound = site.withArgs.size();
+    if (resolved->withTypesCount() < bound) {
+        return fit;
+    }
+    for (size_t i = 0; i < bound; ++i) {
+        const ArgView &arg = site.withArgs[i];
+        if (arg.name.has_value()) {
+            fit.state = Fit::State::Undecided;
+            return fit;
+        }
+        if (arg.left || arg.missing || !isConcrete(arg.type)) {
+            fit.state = Fit::State::Undecided;
+            return fit;
+        }
+        if (resolved->withIsVarAt(i)) {
+            // A `var` context parameter is written by the function, and the value a partial
+            // application makes has no call to hand it back to.
+            fit.state = Fit::State::Undecided;
+            return fit;
+        }
+        if (!argumentFitsParameter(resolved->withTypeAt(i), arg, env, entering)) {
+            return fit;
+        }
+    }
+    FunctionType *expected = nullptr;
+    if (site.expected != nullptr) {
+        if (!isConcrete(site.expected)) {
+            fit.state = Fit::State::Undecided;
+            return fit;
+        }
+        expected = asFunction(site.expected);
+        if (expected == nullptr || !expected->hasExitType() || expected->hasRest() ||
+            expected->hasWithRest()) {
+            if (expected != nullptr) {
+                fit.state = Fit::State::Undecided;
+            }
+            return fit;
+        }
+        if (!partialExpectedMatches(resolved, bound, expected)) {
+            return fit;
+        }
+    }
+    (void)expected;
+    FunctionType *result = partialResultType(resolved, bound);
+    if (result == nullptr || containsTypeVar(result)) {
+        fit.state = Fit::State::Undecided;
+        return fit;
+    }
+    fit.partialResult = result;
+    fit.state         = Fit::State::Yes;
+    return fit;
+}
+
+Fit fitValue(
+    const UseSite &site, const Candidate &candidate, const ResolveEnv &env, bool partialEntering) {
+    Fit fit;
+    fit.generic = candidate.isGeneric();
+    // A value made by binding `with` arguments is a partial application; an ordinary function
+    // value has no `with` arguments. Both carry `with` arguments only through the WITH node.
+    if (!site.withArgs.empty() && site.normArgs.empty()) {
+        return fitPartial(site, candidate, env, partialEntering);
+    }
     if (candidate.decorated || candidate.form == Candidate::Form::OperatorRule ||
         candidate.form == Candidate::Form::OperatorGroup) {
         return fit;
@@ -790,7 +1143,7 @@ Fit fitTypeApplication(const UseSite &site, const Candidate &candidate, const Re
         // A `constas` function is applied at a call, where its value arguments are written.
         return fit;
     }
-    if (signature->hasRest() || signature->hasWithRest() || signature->withTypesCount() > 0) {
+    if (signature->hasRest() || signature->hasWithRest()) {
         fit.state = Fit::State::Undecided;
         return fit;
     }
@@ -911,6 +1264,9 @@ bool resultTypeKnown(
     if (isConcrete(fit.nativeResult)) {
         return true;
     }
+    if (fit.partialResult != nullptr && isConcrete(fit.partialResult)) {
+        return true;
+    }
     if (fit.nativeSignature != nullptr && fit.nativeSignature->hasExitType() &&
         isConcrete(fit.nativeSignature->exitType())) {
         return true;
@@ -935,6 +1291,9 @@ bool resultTypeKnown(
 
 Type *selectedResultType(
     const UseSite &site, const Candidate &candidate, const Fit &fit, const ResolveEnv &env) {
+    if (fit.partialResult != nullptr && isConcrete(fit.partialResult)) {
+        return fit.partialResult;
+    }
     if (site.kind == UseSiteKind::Value) {
         return site.expected != nullptr && isConcrete(site.expected) ? site.expected : nullptr;
     }
@@ -1019,9 +1378,16 @@ void enterCallCandidate(
         return;
     }
     const bool streamsEnter = stage == 2;
-    const size_t withCount  = std::min(site.withArgs.size(), signature->withTypesCount());
-    for (size_t i = 0; i < withCount; ++i) {
-        ArgView &arg     = enteredSite.withArgs[i];
+    const size_t withCount   = signature->withTypesCount();
+    const bool withPack      = signature->hasWithRest();
+    const size_t fixedWith   = withPack && withCount > 0 ? withCount - 1 : withCount;
+    const size_t enteredWith = std::min(site.withArgs.size(), fixedWith);
+    for (size_t i = 0; i < enteredWith; ++i) {
+        ArgView &arg = enteredSite.withArgs[i];
+        if (arg.fromDefault) {
+            // A completed default already has its parameter's type.
+            continue;
+        }
         Type *param      = signature->withTypeAt(i);
         const bool isVar = signature->withIsVarAt(i);
         arg.type         = gct::enteringArgumentType(
@@ -1033,9 +1399,16 @@ void enterCallCandidate(
             enteringEvidenceFor(arg, env));
         arg.type = gct::declaredArgumentType(param, arg.type, arg.node);
     }
-    const size_t normCount = std::min(site.normArgs.size(), signature->normTypesCount());
-    for (size_t i = 0; i < normCount; ++i) {
-        ArgView &arg     = enteredSite.normArgs[i];
+    const size_t normCount = signature->normTypesCount();
+    const bool hasRest     = signature->hasRest();
+    const size_t fixedNorm =
+        withPack ? normCount : (hasRest && normCount > 0 ? normCount - 1 : normCount);
+    const size_t enteredNorm = std::min(site.normArgs.size(), fixedNorm);
+    for (size_t i = 0; i < enteredNorm; ++i) {
+        ArgView &arg = enteredSite.normArgs[i];
+        if (arg.fromDefault) {
+            continue;
+        }
         Type *param      = signature->normTypeAt(i);
         const bool isVar = signature->normIsVarAt(i);
         arg.type         = gct::enteringArgumentType(
@@ -1142,7 +1515,10 @@ Resolution undecidedResolution(std::vector<Candidate> candidates, std::uint8_t s
 
 } // namespace
 
-Resolution resolveStage(const UseSite &site, const ResolveEnv &env, int stage) {
+Resolution resolveStage(
+    const UseSite &site, const ResolveEnv &env, int stage,
+    const std::vector<Candidate> *prepared = nullptr, const BindingPlan *plan = nullptr,
+    bool partialEntering = false) {
     Resolution resolution;
     resolution.stage = static_cast<std::uint8_t>(stage);
     // `x != y` is `x == y` followed by `!` on the result; selection names the equality operator
@@ -1154,24 +1530,44 @@ Resolution resolveStage(const UseSite &site, const ResolveEnv &env, int stage) {
         effectiveSite.name = std::string(camel::core::equalityOperatorGroup());
         negated            = true;
     }
-    resolution.candidates = collectCandidates(effectiveSite, env);
+    resolution.candidates = prepared != nullptr ? *prepared : collectCandidates(effectiveSite, env);
 
     std::vector<Fit> fits;
     fits.reserve(resolution.candidates.size());
     for (const Candidate &candidate : resolution.candidates) {
         UseSite candidateSite = effectiveSite;
+        if (plan != nullptr && plan->applies && !plan->unresolved) {
+            BoundArguments bound;
+            if (!completeForCandidate(*plan, effectiveSite, candidate, bound)) {
+                // A rule with no written signature (a native rule whose result follows its
+                // arguments) has no parameter list to bind names or defaults against. It keeps the
+                // site it had: the fit reads its names and arity as it did before binding. A
+                // signature that exists but cannot place the call is the binding's decision.
+                if (candidate.signature == nullptr) {
+                    // Keep the original site for this candidate.
+                } else {
+                    fits.push_back(Fit{});
+                    continue;
+                }
+            } else {
+                candidateSite.withArgs = std::move(bound.withArgs);
+                candidateSite.normArgs = std::move(bound.normArgs);
+            }
+        }
         if (stage != 0 && effectiveSite.kind == UseSiteKind::Call) {
-            enterCallCandidate(effectiveSite, candidate, env, stage, candidateSite);
+            UseSite entered;
+            enterCallCandidate(candidateSite, candidate, env, stage, entered);
+            candidateSite = std::move(entered);
         }
         Fit fit;
         if (effectiveSite.kind == UseSiteKind::Value) {
-            fit = fitValue(effectiveSite, candidate, env);
+            fit = fitValue(effectiveSite, candidate, env, partialEntering);
         } else if (effectiveSite.kind == UseSiteKind::ExplicitTypeApplication) {
             fit = fitTypeApplication(effectiveSite, candidate, env);
         } else if (effectiveSite.kind == UseSiteKind::Predicate) {
             fit = fitPredicate(effectiveSite, candidate, env);
         } else if (effectiveSite.kind == UseSiteKind::Operator) {
-            fit = fitOperator(effectiveSite, candidate, env);
+            fit = fitOperator(candidateSite, candidate, env);
         } else {
             fit = fitCall(candidateSite, candidate, env);
         }
@@ -1286,6 +1682,10 @@ Resolution resolveStage(const UseSite &site, const ResolveEnv &env, int stage) {
     if (resolution.selected >= 0) {
         const Candidate &candidate = resolution.candidates[resolution.selected];
         Fit &fit                   = fits[static_cast<size_t>(resolution.selected)];
+        if (!site.explicitTypes.types.empty() && signatureOf(candidate) != nullptr &&
+            signatureOf(candidate)->withTypesCount() > 0) {
+            camel::utils::phase::count("typecheck.overload.binding_with_type", 1);
+        }
         if (fit.generic) {
             resolution.typeBindings.reserve(fit.typeNames.size());
             bool missingBinding = false;
@@ -1358,10 +1758,65 @@ bool operatorRangeCouldEnter(const Resolution &resolution, const std::vector<Arg
 } // namespace
 
 Resolution resolveOverload(const UseSite &site, const ResolveEnv &env) {
-    Resolution resolution = resolveStage(site, env, 0);
-    if (site.kind != UseSiteKind::Call && site.kind != UseSiteKind::Operator) {
-        return resolution;
+    // A standalone value made by binding `with` arguments (`f<w>`) is a partial application. It
+    // is not a call stage: its binding is one value, and its exact/entering passes are tried
+    // inside the value's own candidate set.
+    const bool partial =
+        site.kind == UseSiteKind::Value && !site.withArgs.empty() && site.normArgs.empty();
+    if (partial) {
+        camel::utils::phase::count("typecheck.overload.binding_partial", 1);
+        const std::vector<Candidate> candidates = collectCandidates(site, env);
+        for (const ArgView &arg : site.withArgs) {
+            if (arg.name.has_value()) {
+                camel::utils::phase::count("typecheck.overload.undecided_binding", 1);
+                return undecidedResolution(candidates, 0);
+            }
+        }
+        Resolution exact = resolveStage(site, env, 0, &candidates, nullptr, false);
+        if (exact.status == Resolution::Status::NoMatch) {
+            Resolution entering = resolveStage(site, env, 0, &candidates, nullptr, true);
+            if (entering.status != Resolution::Status::NoMatch) {
+                exact = std::move(entering);
+            }
+        }
+        if (exact.status == Resolution::Status::Undecided) {
+            camel::utils::phase::count("typecheck.overload.undecided_binding", 1);
+        }
+        return exact;
     }
+    if (site.kind != UseSiteKind::Call && site.kind != UseSiteKind::Operator) {
+        return resolveStage(site, env, 0);
+    }
+
+    // Binding happens once, before the overload stages, over the whole candidate set: names choose
+    // one position per argument and the plan records which positions each declaration's defaults
+    // may complete. No candidate is selected and no diagnostic is produced here; an unplaceable
+    // name is Undecided and the old builder keeps its own report.
+    UseSite collectSite = site;
+    if (site.kind == UseSiteKind::Operator && camel::core::isInequalityOperatorGroup(site.name)) {
+        collectSite.name = std::string(camel::core::equalityOperatorGroup());
+    }
+    const std::vector<Candidate> candidates = collectCandidates(collectSite, env);
+    BindingPlan plan                        = planBinding(site, candidates);
+    if (plan.applies && plan.unresolved) {
+        camel::utils::phase::count("typecheck.overload.undecided_binding", 1);
+        return undecidedResolution(candidates, 0);
+    }
+    if (plan.applies) {
+        if (plan.named) {
+            camel::utils::phase::count("typecheck.overload.binding_named", 1);
+        }
+        if (plan.hadOrdinaryDefaultFill) {
+            camel::utils::phase::count("typecheck.overload.binding_default", 1);
+        }
+        if (plan.hadWithDefaultFill) {
+            camel::utils::phase::count("typecheck.overload.binding_with_default", 1);
+        }
+        if (plan.hasRest) {
+            camel::utils::phase::count("typecheck.overload.binding_rest", 1);
+        }
+    }
+    Resolution resolution = resolveStage(site, env, 0, &candidates, &plan);
     if (site.kind == UseSiteKind::Call) {
         // Entering is tried only after the written types leave a definite no-match: a stage that
         // selects, is ambiguous, or cannot decide stops the stages, and an undecided candidate
@@ -1370,11 +1825,11 @@ Resolution resolveOverload(const UseSite &site, const ResolveEnv &env) {
             resolution.status != Resolution::Status::UnmetCondition) {
             return resolution;
         }
-        Resolution stage1 = resolveStage(site, env, 1);
+        Resolution stage1 = resolveStage(site, env, 1, &candidates, &plan);
         if (stage1.status != Resolution::Status::NoMatch) {
             return stage1;
         }
-        Resolution stage2 = resolveStage(site, env, 2);
+        Resolution stage2 = resolveStage(site, env, 2, &candidates, &plan);
         if (stage2.status != Resolution::Status::NoMatch) {
             return stage2;
         }
@@ -1405,7 +1860,7 @@ Resolution resolveOverload(const UseSite &site, const ResolveEnv &env) {
                     workingSite.normArgs[i].type = initial.types[i];
                 }
                 initialChanged = true;
-                resolution     = resolveStage(workingSite, env, 0);
+                resolution     = resolveStage(workingSite, env, 0, &candidates, &plan);
             }
         }
     }
@@ -1435,7 +1890,7 @@ Resolution resolveOverload(const UseSite &site, const ResolveEnv &env) {
             for (size_t i = 0; i < retriedLiteral.types.size(); ++i) {
                 literalSite.normArgs[i].type = retriedLiteral.types[i];
             }
-            Resolution retried = resolveStage(literalSite, env, 0);
+            Resolution retried = resolveStage(literalSite, env, 0, &candidates, &plan);
             if (retried.status != Resolution::Status::NoMatch &&
                 retried.status != Resolution::Status::UnmetCondition) {
                 return retried;
@@ -1455,7 +1910,7 @@ Resolution resolveOverload(const UseSite &site, const ResolveEnv &env) {
         for (size_t i = 0; i < formTypes.size(); ++i) {
             formSite.normArgs[i].type = formTypes[i];
         }
-        Resolution retried = resolveStage(formSite, env, 0);
+        Resolution retried = resolveStage(formSite, env, 0, &candidates, &plan);
         if (retried.status != Resolution::Status::NoMatch &&
             retried.status != Resolution::Status::UnmetCondition) {
             return retried;

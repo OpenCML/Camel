@@ -72,6 +72,13 @@ struct ArgView {
     bool literalData = false;                // the argument is a DATA literal
     ConstValue value;                        // the literal constant, when `literalData`
     bool missing = false; // omitted (a default or a `with` argument), later stages
+    // This argument stands for a declaration default completed at the call, not for an argument
+    // the program wrote. It is the parameter's own value: the first overload stage skips generic
+    // inference and
+    // literal/constas checks for it, and the argument's type is the parameter type. Readers are
+    // the binding completion (`overload_binding.cpp`) that sets it and the call fit that honours
+    // it; no other record or kind is introduced for defaults.
+    bool fromDefault = false;
 };
 
 /// The values an oracle may assume known for one candidate: a `constas` parameter's literal or a
