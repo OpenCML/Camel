@@ -1,10 +1,10 @@
 /**
- * `range` imported under another name is still the prelude's `range`: a `static loop` over it
- * gives integer rounds, as `a..b` does. Both the checker's round type and the builder's sequence
+ * `range` imported under another name still returns a `Range`: a `static loop` over it gives
+ * integer rounds, as `a..b` does. Both the checker's round type and the builder's sequence
  * recognition read the operand's type, not the callee's spelling, so the renamed import runs.
  */
 
-import { range as ints } from prelude
+import { range as ints } from static_loop_sequence_range_module
 
 func total() => int {
     return static loop acc = 0 for i in ints(0, 3, 1) do acc + i

@@ -623,7 +623,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "static_loop_sequence_custom_range"
-desc = "A function the program writes as `range` is the program's own function, not the prelude's: the round type of a `static loop` is read from the operand's type. This two-argument `range` returns strings, so the rounds are strings: the loop joins them and `typeof` of a round is `string`, not `int` as the callee's name would suggest."
+desc = "A function the program writes as `range` is the program's own function, not the prelude's: the round type of a `static loop` is read from the operand's type. This two-argument `range` returns strings, so the rounds are strings: the loop joins them, `typeof` of a round is `string`, and the string-only `len` accepts a round (its lengths add to 2), not `int` as the callee's name would suggest."
 kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_loop_sequence_custom_range.cml"
 args = ["${case}", "std::fvm"]
@@ -634,6 +634,7 @@ verify_script = """
 const want = [
   "ab",
   "stringstring",
+  "2",
 ].join(String.fromCharCode(10))
 assert(input.normalized.stdout.trim() === want, `static loop over the program's own range changed: ${input.normalized.stdout}`)
 }
@@ -642,7 +643,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "static_loop_sequence_renamed_range"
-desc = "`range` imported under another name is still the prelude's `range`, so a `static loop` over it gives integer rounds and adds them. Both the checker's round type and the builder's sequence recognition read the operand's type, so the renamed import runs exactly as the named one does."
+desc = "A module's `range`, returning the prelude's `Range`, imported under another name is still a range: a `static loop` over it gives integer rounds and adds them. Both the checker's round type and the builder's sequence recognition read the operand's type, so the renamed import runs exactly as the named one does."
 kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_loop_sequence_renamed_range.cml"
 args = ["${case}", "std::fvm"]

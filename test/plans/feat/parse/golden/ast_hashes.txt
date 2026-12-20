@@ -2130,10 +2130,13 @@ fad9f1b0d9e0d3ea ok test/cases/compile/static_expansion/static_loop_head_tags.cm
 f15319deabe454ae ok test/cases/compile/static_expansion/static_loop_name_repeated.cml
 812a25daf499cba5 ok test/cases/compile/static_expansion/static_loop_not_composite.cml
 731764f3ed653294 ok test/cases/compile/static_expansion/static_loop_sequence.cml
+56a3ef70780834c3 ok test/cases/compile/static_expansion/static_loop_sequence_custom_range.cml
 eb115945d2b776c4 ok test/cases/compile/static_expansion/static_loop_sequence_forms.cml
 2c4e0545f631a65c ok test/cases/compile/static_expansion/static_loop_sequence_graph.cml
+ed235de69634ddbf ok test/cases/compile/static_expansion/static_loop_sequence_range_module.cml
 a61ad46947155d16 ok test/cases/compile/static_expansion/static_loop_sequence_range_step_zero.cml
 0bef090bcf5e2d9f ok test/cases/compile/static_expansion/static_loop_sequence_range_two.cml
+81be28b2fe7c7ff7 ok test/cases/compile/static_expansion/static_loop_sequence_renamed_range.cml
 4de478265a7390ef ok test/cases/compile/static_expansion/static_loop_sequence_runtime_array.cml
 1f499a147299e9a5 ok test/cases/compile/static_expansion/static_loop_sequence_tuple.cml
 653c55d182cd711d ok test/cases/compile/static_expansion/static_loop_sequence_tuple_value.cml

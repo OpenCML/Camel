@@ -3453,8 +3453,9 @@ struct TypeChecker::Impl {
                 }
             }
             // A head with several names over a tuple space pairs one name with one sequence: a
-            // count that is not the tuple's leaves no order for the names (builder_control.cpp
-            // :4400). One name over the space takes the whole tuple and is not an unpack.
+            // count that is not the tuple's leaves no order for the names
+            // (`builder_control.cpp#Builder::visitLoopNode`). One name over the space takes the
+            // whole tuple and is not an unpack.
             if (elementCount > 1) {
                 gct::TypedTree::UnpackFacts unpack;
                 unpack.count      = elementCount;
@@ -3801,7 +3802,8 @@ struct TypeChecker::Impl {
                 }
             }
             // A tuple space pairs one name with one sequence: a different count leaves no order
-            // for the names and no component for one of them (builder_control.cpp :3253). One
+            // for the names and no component for one of them
+            // (`builder_control.cpp#Builder::visitEachNode`). One
             // name over the space takes the whole tuple and is not an unpack.
             if (nameCount > 1) {
                 gct::TypedTree::UnpackFacts unpack;
@@ -3821,7 +3823,7 @@ struct TypeChecker::Impl {
                 } else if (nameCount > 1) {
                     // Several names over one sequence read the round's tuple components. A round
                     // whose type is not a tuple of that many elements has no such order
-                    // (builder_control.cpp :3367).
+                    // (`builder_control.cpp#Builder::visitEachNode`).
                     bool countMatches = false;
                     if (*element != nullptr && (*element)->code() == TypeCode::Tuple) {
                         const auto *roundTuple = tt::as_ptr<TupleType>(*element);
