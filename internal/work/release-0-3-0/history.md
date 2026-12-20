@@ -460,3 +460,9 @@ ativeUri、isOperatorUse 只认符号组/operRefOf；concat 同候选、genericA
 - **S4-2/T1 第 5 次红、停**：`0808ee0968`，6 点名 239=232/7；`growing_rounds` 2 绿；剩 5 红（`state_from_a_return.{nvm,fvm,jit}`、`reinforce_episode.fvm`、`lang_column.reads`），`LoopStateWithoutType`；按 D-1220-109 不烧第 6 次；零构建诊断在办；待 DM 裁普通 Range 元素类型与第 6 次。
 - **D-1220-112（taken）**：S4-2/T1 第 6 次认；Range 元素类型=int 由类型层“元素类型”查询答（数组取元素/Range 取 int/元组逐项，同一查询），不在循环推导按名字补；带零构建诊断的其余根因；仍红停手交回、留卡。
 - **批 53 落 `86ff59f8ac`**（281 单枝：合并 `f63fc09940` p2 `fd5f940151` + 生成物笔 `cd23d976b7`；14 文件 +1956/−763；build 70.6 s；guards 292/300、79346/85000；moved 8747→8751 +4；seal 改 `test/selection/coverage-table.json` inputs.plans；TREE clean）。**C-1216-281 收**；**C-1216-282 开卡/派**（②-3/②-4 实例体/未走体捕获检查 + p6；`lane-kernel-tidy` 先零构建清点）。
+- **C-1216-207 交回**（`4b8b62ce86`；第 3 次 Release 9186=8925/175，175 红集合与 309 表相等 SHA256 `4af5bef62a5c…`，5 新用例全绿，7 条 `-NoBuild` 环境红本次 7/7 pass；AST 5912 0 stale；binary `4211f0eb57e6`）；批 54 中。
+- **R2a 定位**：`Program::holders()` 把 env-table 全 entry 当 holder/pass root；删 env-table holders，改由 `reachableFrom`/closure 沿 by-name 直调 + `retainNamedGraphs` 沿 `calleeOf` 保留；提交 `3d23ce8e81`；24 点名 205=187/3（3 红 309 表基线、`specialize_dim_name_grow.no_instance` PASS）；全快层中。
+- **C-1216-82 加注**：S4 Windows 静态链接读数未验归此卡（`-static` 库名；Linux 已验）。
+- **批 54 落 `2f2fd87cd2`**（C-207：合并 `64503c1342` p2 `4b8b62ce86` + 生成物笔 `a4640a28ea`；6 文件 +1136/−669〔车道 5 文件 +479/−12 + coverage-table 重生成〕；build 96.1 s；guards 292/300、79349/85000；moved 8751→8753 +2；无 exit=3）。**C-1216-207 收**。
+- **C-195 续**：S6 只读审计回（0 改）：被值表示硬挡（V8 不存在、V6a/V6d 未做、5.2 四样未到位），S6 暂停待裁（V8/V6a/V6d 归属报 DM）；S5 未落读数派 `lane-graph-fuse`（190 程序 link-map、逐模块链接报告、编译时间/rt.h 闭包/体积；`load-readings.mjs` 属元层不改）。
+- **C-200/T1 预算裁**：修前 `smoke/core` 全红（prelude 缺 OperatorGroup，已修）按开发构建、不计 Release 读数（同 281 作废节）；T1 仍 2 次读数（定向 1、修红后全量 2）；仍红停报。
