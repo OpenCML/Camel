@@ -1,0 +1,63 @@
+// A loop whose state starts as the empty array takes the union of the values its rounds hand on,
+// not one growing form: `append`, `a + [e]` through a program-defined concatenating operator, a
+// spread literal, a call returning a new array, `concat`, a branch that keeps the state on one
+// arm, and a tuple of states all give the state the same array type.
+//
+// `+` on numeric arrays is elementwise addition by design (design principles 3.5). A program
+// that grows an array with `a + [e]` declares a concatenating `+` for arrays; the loop below
+// uses one, so the operator-rule path is read exactly as the spread and generic-call paths are.
+
+func operator +::<T>(a: T[], b: T[]) => T[] {
+    return concat(a, b)
+}
+
+func grow(xs: int[], x: int) => int[] {
+    return [...xs, x]
+}
+
+func spread_rounds(items: int[]) => int[] sync {
+    let seq = loop acc = [] for i in items do [...acc, i * i]
+    return seq->last
+}
+
+func call_rounds(items: int[]) => int[] sync {
+    let seq = loop acc = [] for i in items do grow(acc, i * 2)
+    return seq->last
+}
+
+func concat_rounds(items: int[]) => int[] sync {
+    let seq = loop acc = [] for i in items do concat(acc, [i])
+    return seq->last
+}
+
+func conditional_rounds(items: int[]) => int[] sync {
+    let seq = loop acc = [] for i in items do if i % 2 == 0 then [...acc, i] else acc
+    return seq->last
+}
+
+func append_rounds(items: int[]) => int[] sync {
+    let seq = loop acc = [] for i in items do acc->append<i>
+    return seq->last
+}
+
+func plus_rounds(items: int[]) => int[] sync {
+    let seq = loop acc = [] for i in items do acc + [i]
+    return seq->last
+}
+
+func pair_rounds(items: int[]) => (int[], int) sync {
+    let rows = loop acc = [], sum = 0 for i in items do ([...acc, i], sum + i)
+    let last = rows->last
+    return (last.0, last.1)
+}
+
+func main() sync {
+    println(spread_rounds([0, 1, 2, 3]))
+    println(call_rounds([0, 1, 2, 3]))
+    println(concat_rounds([0, 1, 2, 3]))
+    println(conditional_rounds([0, 1, 2, 3]))
+    println(append_rounds([0, 1, 2, 3]))
+    println(plus_rounds([0, 1, 2, 3]))
+    let (xs, total) = pair_rounds([0, 1, 2, 3])
+    println(xs, total)
+}

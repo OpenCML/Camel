@@ -45,6 +45,7 @@
 #include "camel/core/error/diagnostics/messages/semantic.h"
 #include "camel/core/module/module.h"
 #include "camel/core/operator_names.h"
+#include "camel/core/operator_table.h"
 #include "camel/core/ref.h"
 #include "camel/core/resource_semantics.h"
 #include "camel/core/type/base.h"
@@ -1164,6 +1165,7 @@ struct TypeChecker::Impl {
             if (kind == UseSiteKind::Operator) {
                 selected.resolvedOperator = resolution.resolvedOperator;
             }
+            selected.nativeUri = candidate->nativeUri;
             recordSelected(node, selected);
             recordPending(node, resolution.pending);
         } else if (resolution.pending) {
@@ -2562,19 +2564,26 @@ struct TypeChecker::Impl {
                     if (operand->code() == TypeCode::Array) {
                         Type *element =
                             static_cast<const camel::core::type::ArrayType *>(operand)->elemType();
-                        if (elementType == nullptr) {
-                            elementType = element;
-                        } else if (!elementFromExpected && element != nullptr) {
-                            elementType = camel::core::type::joinTypes(elementType, element);
+                        // An untyped empty array has no element to contribute (the empty array
+                        // literal takes its element from the position): spreading it in a growing
+                        // value -- `[...xs, e]` -- leaves the element to the other items.
+                        if (element != nullptr && element->code() != TypeCode::Void) {
+                            if (elementType == nullptr) {
+                                elementType = element;
+                            } else if (!elementFromExpected) {
+                                elementType = camel::core::type::joinTypes(elementType, element);
+                            }
                         }
                     } else if (operand->code() == TypeCode::Stream) {
                         streamSpread = true;
                         Type *element =
                             static_cast<const camel::core::type::StreamType *>(operand)->elemType();
-                        if (elementType == nullptr) {
-                            elementType = element;
-                        } else if (!elementFromExpected && element != nullptr) {
-                            elementType = camel::core::type::joinTypes(elementType, element);
+                        if (element != nullptr && element->code() != TypeCode::Void) {
+                            if (elementType == nullptr) {
+                                elementType = element;
+                            } else if (!elementFromExpected) {
+                                elementType = camel::core::type::joinTypes(elementType, element);
+                            }
                         }
                     } else {
                         return nullptr;
@@ -3128,6 +3137,16 @@ struct TypeChecker::Impl {
             return;
         }
         const std::string &name = named->name();
+        if (name == camel::core::kCompositionCall) {
+            // `a..b` is the interval value (design principles 4.2, 5.4): its type is the library's
+            // named `Range`, never an array or a fabricated integer range. The bounds were walked
+            // above; the node's type is the only place the rounds are read from.
+            if (const auto range = module.getImportedType(Reference("Range")); range.has_value()) {
+                recordType(node, *range);
+                publishType(node, *range);
+            }
+            return;
+        }
         if (name.empty() || name.starts_with(camel::core::kBuiltinPrefix) ||
             tree.typeArgsOf(named) != nullptr) {
             return;
@@ -3633,22 +3652,29 @@ struct TypeChecker::Impl {
             }
         }
 
-        // The state types: written, else a non-empty first value, else (a single empty array) the
-        // element the body appends. An untyped empty array stays empty rather than becoming a
-        // placeholder type.
+        // The state types: written, else a non-empty first value, else the type the loop's
+        // position gives the state. A state whose first value is the empty array and which has
+        // no written type or position takes its type from the values its rounds hand on: the
+        // union of those types (design principles 3.5). The empty array walks with its own
+        // untyped type so the operations of the body can be resolved, and the union replaces it
+        // below; a body that never gives an element leaves the state without a type.
         std::vector<Type *> stateTypes(stateCount, nullptr);
-        std::vector<bool> emptyInitial(stateCount, false);
+        std::vector<bool> inferredEmpty(stateCount, false);
         for (size_t j = 0; j < stateCount; ++j) {
             const Type *initialType = initialTypes[j];
             const bool emptyArray   = initialType != nullptr &&
                                       initialType->code() == TypeCode::Array &&
                                       camel::core::type::isUntypedArrayType(initialType);
-            emptyInitial[j]         = emptyArray;
             if (written[j] != nullptr) {
                 stateTypes[j] = written[j];
             } else if (
                 initialType != nullptr && initialType->code() != TypeCode::Void && !emptyArray) {
                 stateTypes[j] = initialTypes[j];
+            } else if (loopExpected[j] != nullptr) {
+                stateTypes[j] = loopExpected[j];
+            } else if (emptyArray) {
+                stateTypes[j]    = initialTypes[j];
+                inferredEmpty[j] = true;
             } else {
                 stateTypes[j] = nullptr;
             }
@@ -3665,6 +3691,11 @@ struct TypeChecker::Impl {
             gct::node_ptr_t value;
             bool plainDirect = false;
         };
+        const auto skipNested = [](const gct::node_ptr_t &child) {
+            return child != nullptr &&
+                   (child->type() == gct::NodeKind::FUNC || child->type() == gct::NodeKind::SLOOP ||
+                    child->type() == gct::NodeKind::SFOR);
+        };
         std::vector<Carried> carried;
         {
             std::unordered_set<std::string> skipped;
@@ -3674,11 +3705,6 @@ struct TypeChecker::Impl {
             for (size_t i = 0; i < elementCount; ++i) {
                 skipped.insert(node->loopElementName(i));
             }
-            const auto skipNested = [](const gct::node_ptr_t &child) {
-                return child != nullptr && (child->type() == gct::NodeKind::FUNC ||
-                                            child->type() == gct::NodeKind::SLOOP ||
-                                            child->type() == gct::NodeKind::SFOR);
-            };
             std::unordered_set<std::string> declaredInBody;
             std::function<void(const gct::node_ptr_t &)> collectDeclarations =
                 [&](const gct::node_ptr_t &child) {
@@ -3755,12 +3781,19 @@ struct TypeChecker::Impl {
             }
         };
         const auto bodyExpected = [&]() -> Type * {
-            if (stateCount == 1) {
-                return stateTypes[0];
-            }
-            if (stateCount > 1) {
-                return loops::singleOrTuple(
-                    std::vector<Type *>(stateTypes.begin(), stateTypes.begin() + stateCount));
+            if (stateCount > 0) {
+                std::vector<Type *> expectedStates(
+                    stateTypes.begin(),
+                    stateTypes.begin() + stateCount);
+                for (size_t j = 0; j < stateCount; ++j) {
+                    // An empty-array state's untyped array type is what the body's operations
+                    // read; it is not a type the body's value stands in, or a spread literal
+                    // would take it for the position and stay untyped.
+                    if (inferredEmpty[j]) {
+                        expectedStates[j] = nullptr;
+                    }
+                }
+                return loops::singleOrTuple(expectedStates);
             }
             if (place.expected != nullptr) {
                 return loops::sequenceElement(place.expected).value_or(nullptr);
@@ -3800,46 +3833,328 @@ struct TypeChecker::Impl {
             }
         };
 
-        // The body is walked once with the initial types; a single empty-array state then reads
-        // the element its body appends (the builder's `inferLoopStateFromAppend`) and the parts
-        // are walked again with the inferred type, so every state use carries it. The loop's own
-        // counters count the record once, not the re-walk.
+        // The body is walked once with the initial types. An empty-array state that no written
+        // type or position typed walks with the empty array's own type; its type is then the
+        // union of the values its rounds hand on (the initial value, the body's value and a
+        // whole-name write), and the parts are walked again with that type. One growing form is
+        // not a special case: `append`, a spread, a call returning a new array and any other form
+        // that produces the next state all give the state the same union-derived type. A body
+        // that never gives an element leaves the state without a type. The loop's own counters
+        // count the record once, not the re-walk.
         walkParts();
-        if (stateCount == 1 && emptyInitial[0] && written[0] == nullptr) {
-            gct::node_ptr_t value = node->loopBody();
-            if (value != nullptr && value->type() == gct::NodeKind::EXEC && value->size() > 0) {
-                value = value->back();
-            }
-            while (value != nullptr && value->type() == gct::NodeKind::EXIT && value->size() > 0) {
-                value = value->at(0);
-            }
-            Type *appended = nullptr;
-            if (value != nullptr && value->type() == gct::NodeKind::LINK && value->size() >= 3) {
-                gct::node_ptr_t callee = value->at(0);
-                while (callee != nullptr && callee->type() == gct::NodeKind::TAPP &&
-                       callee->size() > 0) {
-                    callee = callee->at(0);
+        const auto anyInferredEmpty = [&]() {
+            for (const bool pending : inferredEmpty) {
+                if (pending) {
+                    return true;
                 }
-                const bool namedAppend = callee != nullptr &&
-                                         callee->type() == gct::NodeKind::DREF &&
-                                         callee->name() == "append";
-                const gct::TypedTree::TypedNode *callRecord = findRecord(value);
-                const bool resolvedAppend =
-                    callRecord != nullptr &&
-                    callRecord->selected.resolvedOperator.oper == camel::core::oper::Append;
-                const bool sameReceiver =
-                    value->at(1) != nullptr && value->at(1)->type() == gct::NodeKind::DREF &&
-                    moduleLevelName(value->at(1)->name()) == node->loopStateName(0);
-                if (sameReceiver && (resolvedAppend || namedAppend)) {
-                    Type *elementType = typeOfExpression(value->back());
-                    if (elementType != nullptr && elementType->code() != TypeCode::Void &&
-                        isConcrete(elementType)) {
-                        appended = elementType;
+            }
+            return false;
+        };
+        if (anyInferredEmpty()) {
+            const auto namedLoopState = [&](const gct::node_ptr_t &expression) {
+                if (expression == nullptr || expression->type() != gct::NodeKind::DREF) {
+                    return false;
+                }
+                const std::string name = moduleLevelName(expression->name());
+                for (size_t j = 0; j < stateCount; ++j) {
+                    if (name == node->loopStateName(j)) {
+                        return true;
                     }
                 }
-            }
-            if (appended != nullptr) {
-                stateTypes[0] = loops::arrayOf(appended);
+                return false;
+            };
+            // The type an `append` round value hands on: the record names the native declaration
+            // the call selected, and the element the call takes gives the array's element type.
+            // This is what that declaration's result type is for a state that starts empty; the
+            // state type itself is still the union below.
+            const auto appendRoundType = [&](const gct::node_ptr_t &expression,
+                                             size_t state) -> Type * {
+                if (expression == nullptr || expression->type() != gct::NodeKind::LINK ||
+                    expression->size() < 3) {
+                    return nullptr;
+                }
+                const gct::TypedTree::TypedNode *callRecord = findRecord(expression);
+                if (callRecord == nullptr ||
+                    (callRecord->selected.nativeUri != camel::core::uri::StructAppendArr &&
+                     callRecord->selected.nativeUri != camel::core::uri::StructAppendArrOwned)) {
+                    return nullptr;
+                }
+                const gct::node_ptr_t &receiver = expression->at(1);
+                if (receiver == nullptr || receiver->type() != gct::NodeKind::DREF ||
+                    moduleLevelName(receiver->name()) != node->loopStateName(state)) {
+                    return nullptr;
+                }
+                Type *elementType = typeOfExpression(expression->back());
+                if (elementType == nullptr || elementType->code() == TypeCode::Void ||
+                    !isConcrete(elementType)) {
+                    return nullptr;
+                }
+                return loops::arrayOf(elementType);
+            };
+            // A generic call whose result is still the untyped array (`concat(acc, [i])` binds
+            // its type parameter from the empty state before the non-empty argument is read, and
+            // an operator rule or function of the program can answer the same way): the round
+            // value is the array of the element types its array arguments carry, taking the
+            // element from the arguments that are not the loop's states. This is what the call
+            // hands on, not a type the state is given: the union below still decides the state
+            // type.
+            const auto genericArrayRoundType = [&](const gct::node_ptr_t &expression,
+                                                   size_t state) -> Type * {
+                (void)state;
+                if (expression == nullptr || expression->type() != gct::NodeKind::LINK ||
+                    expression->size() < 2) {
+                    return nullptr;
+                }
+                const gct::TypedTree::TypedNode *callRecord = findRecord(expression);
+                if (callRecord == nullptr) {
+                    return nullptr;
+                }
+                Type *element = nullptr;
+                for (size_t i = 1; i < expression->size(); ++i) {
+                    const gct::node_ptr_t &argument = expression->at(i);
+                    if (namedLoopState(argument)) {
+                        continue;
+                    }
+                    Type *argumentType = typeOfExpression(argument);
+                    if (argumentType != nullptr && argumentType->code() == TypeCode::Array &&
+                        camel::core::type::isUntypedArrayType(argumentType) &&
+                        argument->type() == gct::NodeKind::DATA) {
+                        // The call's position may have pinned an empty-array argument to its
+                        // untyped form; the argument's own items are still what it carries.
+                        argumentType = computedCompositeType(argument, nullptr);
+                    }
+                    if (argumentType == nullptr || argumentType->code() != TypeCode::Array) {
+                        continue;
+                    }
+                    Type *argumentElement =
+                        static_cast<const camel::core::type::ArrayType *>(argumentType)->elemType();
+                    if (argumentElement == nullptr || argumentElement->code() == TypeCode::Void ||
+                        !isConcrete(argumentElement)) {
+                        continue;
+                    }
+                    element = element == nullptr
+                                  ? argumentElement
+                                  : camel::core::type::joinTypes(element, argumentElement);
+                    if (element == nullptr) {
+                        return nullptr;
+                    }
+                }
+                return element == nullptr ? nullptr : loops::arrayOf(element);
+            };
+            // The type a value hands on, read from the value itself: a block and a `return` hand
+            // on their expression, an assignment its written value, a branch the join of its arms.
+            std::function<Type *(const gct::node_ptr_t &, size_t)> plainValueType =
+                [&](const gct::node_ptr_t &expression, size_t state) -> Type * {
+                if (expression == nullptr) {
+                    return nullptr;
+                }
+                if (expression->type() == gct::NodeKind::EXEC) {
+                    return expression->size() == 0 ? nullptr
+                                                   : plainValueType(expression->back(), state);
+                }
+                if (expression->type() == gct::NodeKind::EXIT) {
+                    return expression->size() == 0 ? nullptr
+                                                   : plainValueType(expression->at(0), state);
+                }
+                if (expression->type() == gct::NodeKind::ASSIGN && expression->size() >= 2) {
+                    // A plain whole-name assignment hands on its written value. A path or
+                    // compound write changes a part of the state or computes a new value through
+                    // an operator; its own record, when there is one, is what the value is.
+                    if (expression->assignmentForm() == gct::AssignmentForm::Plain &&
+                        expression->at(0) != nullptr &&
+                        expression->at(0)->type() == gct::NodeKind::DREF) {
+                        return plainValueType(expression->at(1), state);
+                    }
+                    if (Type *recorded = recordedTypeOf(expression); isConcrete(recorded)) {
+                        return recorded;
+                    }
+                    return nullptr;
+                }
+                Type *recorded = recordedTypeOf(expression);
+                const bool informative =
+                    isConcrete(recorded) && !(recorded->code() == TypeCode::Array &&
+                                              camel::core::type::isUntypedArrayType(recorded));
+                if (informative) {
+                    return recorded;
+                }
+                if (Type *appended = appendRoundType(expression, state)) {
+                    return appended;
+                }
+                if (Type *genericArray = genericArrayRoundType(expression, state)) {
+                    return genericArray;
+                }
+                if (expression->type() == gct::NodeKind::PICK && expression->size() > 1) {
+                    Type *joined = nullptr;
+                    for (size_t i = 1; i < expression->size(); ++i) {
+                        const gct::node_ptr_t &arm = expression->at(i);
+                        if (arm == nullptr || arm->size() == 0) {
+                            continue;
+                        }
+                        Type *armType = plainValueType(arm->at(0), state);
+                        if (armType == nullptr ||
+                            (armType->code() == TypeCode::Array &&
+                             camel::core::type::isUntypedArrayType(armType))) {
+                            // An arm that keeps the empty state gives no element to join; the
+                            // other arm names what the state grows by.
+                            continue;
+                        }
+                        joined = joined == nullptr ? armType
+                                                   : camel::core::type::joinTypes(joined, armType);
+                        if (joined == nullptr) {
+                            return nullptr;
+                        }
+                    }
+                    return joined;
+                }
+                if (recorded == nullptr || !isConcrete(recorded) ||
+                    (recorded->code() == TypeCode::Array &&
+                     camel::core::type::isUntypedArrayType(recorded))) {
+                    return nullptr;
+                }
+                return recorded;
+            };
+            // The value one state of a round hands on: for one state the body's value, for
+            // several the component of the body's tuple.
+            std::function<Type *(const gct::node_ptr_t &, size_t)> roundValueType =
+                [&](const gct::node_ptr_t &expression, size_t state) -> Type * {
+                if (expression == nullptr) {
+                    return nullptr;
+                }
+                if (stateCount == 1) {
+                    return plainValueType(expression, 0);
+                }
+                if (expression->type() == gct::NodeKind::EXEC) {
+                    return expression->size() == 0 ? nullptr
+                                                   : roundValueType(expression->back(), state);
+                }
+                if (expression->type() == gct::NodeKind::EXIT) {
+                    return expression->size() == 0 ? nullptr
+                                                   : roundValueType(expression->at(0), state);
+                }
+                if (Type *recorded = recordedTypeOf(expression);
+                    isConcrete(recorded) && recorded->code() == TypeCode::Tuple) {
+                    const auto *tuple = tt::as_ptr<TupleType>(recorded);
+                    if (state < tuple->size()) {
+                        return tuple->typeAt(state);
+                    }
+                }
+                if (expression->type() == gct::NodeKind::PICK && expression->size() > 1) {
+                    Type *joined = nullptr;
+                    for (size_t i = 1; i < expression->size(); ++i) {
+                        const gct::node_ptr_t &arm = expression->at(i);
+                        if (arm == nullptr || arm->size() == 0) {
+                            continue;
+                        }
+                        Type *armType = roundValueType(arm->at(0), state);
+                        if (armType == nullptr) {
+                            return nullptr;
+                        }
+                        joined = joined == nullptr ? armType
+                                                   : camel::core::type::joinTypes(joined, armType);
+                        if (joined == nullptr) {
+                            return nullptr;
+                        }
+                    }
+                    return joined;
+                }
+                return nullptr;
+            };
+            // A whole-name write inside the body is a round value as well: the body's value is
+            // what the graph hands on, and the write is what a later name read sees.
+            std::unordered_set<std::string> declaredInBody;
+            std::function<void(const gct::node_ptr_t &)> collectDeclarations =
+                [&](const gct::node_ptr_t &child) {
+                    if (child == nullptr || skipNested(child)) {
+                        return;
+                    }
+                    if (child->type() == gct::NodeKind::NREF) {
+                        declaredInBody.insert(child->name());
+                    }
+                    for (size_t i = 0; i < child->size(); ++i) {
+                        collectDeclarations(child->at(i));
+                    }
+                };
+            collectDeclarations(node->loopBody());
+            const auto assignedTypesOf = [&]() {
+                std::vector<std::vector<Type *>> types(stateCount);
+                std::function<void(const gct::node_ptr_t &)> scan =
+                    [&](const gct::node_ptr_t &child) {
+                        if (child == nullptr || skipNested(child)) {
+                            return;
+                        }
+                        if (child->type() == gct::NodeKind::ASSIGN && child->size() >= 2 &&
+                            child->assignmentForm() == gct::AssignmentForm::Plain &&
+                            child->at(0) != nullptr &&
+                            child->at(0)->type() == gct::NodeKind::DREF) {
+                            const std::string name = moduleLevelName(child->at(0)->name());
+                            if (!declaredInBody.contains(name)) {
+                                for (size_t j = 0; j < stateCount; ++j) {
+                                    if (!inferredEmpty[j] || name != node->loopStateName(j)) {
+                                        continue;
+                                    }
+                                    Type *type = plainValueType(child->at(1), j);
+                                    if (type != nullptr) {
+                                        types[j].push_back(type);
+                                    }
+                                }
+                            }
+                        }
+                        for (size_t i = 0; i < child->size(); ++i) {
+                            scan(child->at(i));
+                        }
+                    };
+                scan(node->loopBody());
+                return types;
+            };
+            for (int pass = 0; pass < 3 && anyInferredEmpty(); ++pass) {
+                const std::vector<std::vector<Type *>> assigned = assignedTypesOf();
+                bool changed                                    = false;
+                for (size_t j = 0; j < stateCount; ++j) {
+                    if (!inferredEmpty[j]) {
+                        continue;
+                    }
+                    Type *inferred     = nullptr;
+                    bool conflict      = false;
+                    const auto addType = [&](Type *type) {
+                        if (type == nullptr || !isConcrete(type) ||
+                            (type->code() == TypeCode::Array &&
+                             camel::core::type::isUntypedArrayType(type))) {
+                            // The empty array's untyped form is not an element type the union
+                            // can take; the round values give the state its element.
+                            return;
+                        }
+                        if (inferred == nullptr) {
+                            inferred = type;
+                            return;
+                        }
+                        Type *joined = camel::core::type::joinTypes(inferred, type);
+                        if (joined == nullptr) {
+                            conflict = true;
+                        } else {
+                            inferred = joined;
+                        }
+                    };
+                    addType(initialTypes[j]);
+                    addType(roundValueType(node->loopBody(), j));
+                    for (Type *type : assigned[j]) {
+                        addType(type);
+                    }
+                    if (conflict || inferred == nullptr ||
+                        camel::core::type::isUntypedArrayType(inferred)) {
+                        if (stateTypes[j] != nullptr) {
+                            stateTypes[j] = nullptr;
+                            changed       = true;
+                        }
+                        continue;
+                    }
+                    if (stateTypes[j] == nullptr || !stateTypes[j]->equals(inferred)) {
+                        stateTypes[j] = inferred;
+                        changed       = true;
+                    }
+                }
+                if (!changed) {
+                    break;
+                }
                 walkParts();
             }
         }
@@ -4897,27 +5212,15 @@ struct TypeChecker::Impl {
                 operandType = typeOfExpression(operand);
                 publishType(operand, operandType);
             }
-            // `a..b` is an interval expression, not a call of a named function: the parser writes
-            // it as the composition call whose two operands are the interval's ends, and the
-            // graph builder's interval path reads those ends as integers. Its node is not an
-            // expression this walk has a type for, so the interval syntax itself says the rounds
-            // are integers; a named call still has its rounds decided by the type it returns.
-            const bool interval = operand != nullptr && operand->size() == 3 &&
-                                  operand->at(0) != nullptr &&
-                                  operand->at(0)->type() == gct::NodeKind::DREF &&
-                                  operand->at(0)->name() == camel::core::kCompositionCall;
             if (byIndices) {
                 roundTypes.push_back(Type::Int64());
-            } else if (interval) {
-                roundTypes.push_back(Type::Int64());
-                rangeRounds = true;
             } else {
-                // A named call's round type is read from the type it returns. `Range` is not
-                // a TypeCode; its shape (start/stop nullable ints and an int step -- the kernel's
-                // `isRangeValueType`) says the rounds are its integer positions. An array gives
-                // its element type, a tuple one round per component, and anything the stage cannot
-                // type leaves the rounds undecided -- the operand's spelling, a function called
-                // `range` or anything else, does not decide it.
+                // The round type is read from the type the sequence returns, never from the
+                // operand's spelling. `Range` is not a TypeCode; its shape (start/stop nullable
+                // ints and an int step -- the kernel's `isRangeValueType`) says the rounds are its
+                // integer positions. An array gives its element type, a tuple one round per
+                // component, and anything the stage cannot type leaves the rounds undecided -- a
+                // function called `range` or an interval is not decided by how it is written.
                 if (operandType != nullptr && loops::isRangeType(operandType)) {
                     roundTypes.push_back(Type::Int64());
                     rangeRounds = true;

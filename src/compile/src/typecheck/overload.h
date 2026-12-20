@@ -178,6 +178,9 @@ struct Candidate {
     int layer             = 0;
     std::size_t ruleIndex = 0;
     std::string ruleUri;
+    /// The native implementation URI this candidate answers with (`std:struct/append_arr` and
+    /// the like), set for native declarations and operator rules whose rule names one.
+    std::string nativeUri;
     bool genericTemplate = false;
     bool decorated       = false;
     bool native          = false;

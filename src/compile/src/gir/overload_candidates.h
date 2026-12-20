@@ -94,7 +94,7 @@ class OverloadCandidates final : public camel::compile::typecheck::OverloadCandi
     bool appendNativeDeclaration(
         std::vector<camel::compile::typecheck::Candidate> &out,
         const camel::core::module::Module *owner, const gct::Node *declaration,
-        camel::core::type::FunctionType *signature, int layer) const;
+        camel::core::type::FunctionType *signature, int layer, const std::string &nativeUri) const;
 
     /// The body-less declarations of one module, by the name a call writes.
     void appendModuleNativeFunctions(

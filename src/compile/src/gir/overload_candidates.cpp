@@ -250,6 +250,7 @@ void OverloadCandidates::appendEntity(
                 rules[i].second != nullptr ? rules[i].second->fixedSignature() : nullptr;
             candidate.ruleIndex = i;
             candidate.ruleUri   = rules[i].first;
+            candidate.nativeUri = rules[i].first;
             candidate.layer     = layer;
             out.push_back(std::move(candidate));
         }
@@ -258,7 +259,8 @@ void OverloadCandidates::appendEntity(
 
 bool OverloadCandidates::appendNativeDeclaration(
     std::vector<Candidate> &out, const camel::core::module::Module *owner,
-    const gct::Node *declaration, camel::core::type::FunctionType *signature, int layer) const {
+    const gct::Node *declaration, camel::core::type::FunctionType *signature, int layer,
+    const std::string &nativeUri) const {
     if (owner == nullptr || declaration == nullptr || signature == nullptr) {
         return false;
     }
@@ -273,6 +275,7 @@ bool OverloadCandidates::appendNativeDeclaration(
     candidate.signature     = signature;
     candidate.module        = owner;
     candidate.moduleName    = owner->name();
+    candidate.nativeUri     = nativeUri;
     candidate.layer         = layer;
     candidate.native        = true;
     candidate.restParams    = signature->hasRest();
@@ -301,7 +304,17 @@ void OverloadCandidates::appendModuleNativeFunctions(
     if (signature == unit->second->nativeOperatorSignatures.end() || signature->second == nullptr) {
         return;
     }
-    (void)appendNativeDeclaration(out, owner, declaration->second, signature->second, layer);
+    std::string nativeUri;
+    if (const auto uri = builder_.nativeOperatorUri(declaration->second); uri.has_value()) {
+        nativeUri = *uri;
+    }
+    (void)appendNativeDeclaration(
+        out,
+        owner,
+        declaration->second,
+        signature->second,
+        layer,
+        nativeUri);
 }
 
 std::vector<Candidate> OverloadCandidates::nameCandidates(
