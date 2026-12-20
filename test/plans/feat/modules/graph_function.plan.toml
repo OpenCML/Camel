@@ -179,10 +179,12 @@ expect_stdout_exact = "[refused] GraphInvalid: 'graph::commit' committed a graph
 # primitive's other form and awaits a producer the compiler can build.
 [[tests]]
 name = "graph_function.fuse_primitive"
-desc = "`fuse` of an effect-only for loop over a stateful stream loop on the node VM: the fused loop takes the consumer's place, runs on the producer's state value as a plain loop, the producer's body before the consumer's in each round, the producer is kept while another reader remains and taken out after the last one; a stateful consumer whose value is read fuses into one loop and an EACH projection that keeps the value."
+desc = "`fuse` of an effect-only for loop over a stateful stream loop, and of a stateful consumer whose value is read: on the node VM, the bytecode VM, the JIT and the parallel scheduler the fused loop takes the consumer's place, runs on the producer's state value as a plain loop, the producer's body before the consumer's in each round, the producer is kept while another reader remains and taken out after the last one; a stateful consumer whose value is read fuses into one loop and an EACH projection that keeps the value, and all four back ends agree on the exit code and on what is printed."
 kind = "behavior"
 case = "../../../cases/modules/graph_function/fuse_primitive.cml"
-args = ["${case}", "std::nvm"]
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized", "stderr_normalized"]
 expect_exit = 0
 expect_stdout_contains = ["[one] before loops=2 consumers=1", "[one] fused=true mid_loops=1 mid_consumers=0 loops=1 consumers=0 type=int norm=1 with=3 value_users=0", "[one] after\n0\n1\n1\n2\n2\n3\n[two] before loops=3", "[two] made=true,true kept=true users=1 mid_loops=3 mid_consumers=1 gone=true loops=2 consumers=0", "[two] after\n0\na1\n1\na2\n2\na3\n3\na4\n0\nb1\n1\nb2\n2\nb3\n3\nb4", "[valued] null=false loops=1 consumers=0", "0\n1\n1\n2\n2\n3\n[valued] run=6"]
 
