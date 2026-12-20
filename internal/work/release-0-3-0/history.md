@@ -5857,3 +5857,13 @@ merge-batch: 1 lane(s) of the atomic batch were not merged, so nothing was pushe
 - **工具与 census**：`lane-fmt` census ②③④ 交回（`D:\Temp\c1216-218-b17\handback.md`；② as-is exit 2、夹具化 exit 0：2469 unit、21/152/10、8 new outside；③ 1968/1968、11 行、152/153；④ 旧新 9=9、88=88）；8 outside 逐站清单交回（`D:\Temp\c1216-218-b17-new-outside-sites.md`；倾向 7 入表 + `shape_metadata.cpp:79` 死代码）；D-1220-56 三工具修（fsh-dev `f92d1beb70`，header 缺被拒，待修）；卡 250/251（决策者）；C-1216-261（8 outside 归属，待判）。
 - **回归卡**：开 C-1216-253（fe-snapshot 槽树 `__cmc__/`，批 24 修、收）、254（const_eval 按名自算→按身份取内核；`lane-kernel-tidy`，FE-2 ① 后；D-1220-47/54）、256（prl 乱序=each；D-1220-51 不修 prl、测试每轮多重集；批 26 收）、257（原则 5.5:217 与 `5b158c89e2` 冲突；owner 负责人）、261（8 outside）；收 239/247/248/249/250/252/253/255/256/246；258–260 不开。
 - **卡表**：300 后清剩 1 行 `tools.facts	facts.inspect_both_libraries	C-1216-229`（292 起携带未读）；其余行已绿删。`item.toml` branches 去已合 6 条、留 `fe-s2`/`tangent-flat`。backlog +253/254/256/257/261 行与 10:00 注/收口。协调者报点页 10:00 续写（§十四–§二十二）。
+
+**10:10 补（09:05–10:10；上面 10:00 块只到 10:00 状态）**
+
+- **批 27 全落** \68483397ab\：T2 \6118d5fabb\（p1 \5b827141c0\/p2 \f2a649c96\，seal \383baa4d16\ = \9679651285\）+ fsh-dev 拆车（\58176bb0df\，merge \19a07ff64\，seal \8cb0786b45\）；**批 28** \1c0e4ec4d4\（fsh-dev 工具单车：\1f1063a668\ 晋级安装按 revision 留两份 + \camel-remote\ 最小运行通过 + \host-slots.sh self-test\ 18/0）。
+- **C-1216-251 收**（D-1220-59；宿主验证 ① self-test 过、② 等 promotion 301 后看日志行与 \etained/promotion/\ 两目录）。
+- **222 B**：票 6 读数 \9169/8896/178/90/5\（旧 177 全在、1 新红 \compile.constas/constas_type_no_body\、+3 总/+2 过 = \seventeen_arguments\）；D-1220-60 票 7 认；D-1220-61 取 B（声明期不拒、应用期查 evaluator 注册表、查不到用处报“没有模块回答这个类型”，不保留“未使用也拒”；\constas_type_no_body\ 负例期望改应用期诊断+desc）；AST 折进源/用例笔（改写只在票 7 读数前、在最终交车 sha 上读、读后不改写）；票 7 在跑，预期 \9169/8897/177/90/5\、新红 0、崩 0、无 vanished。
+- **T3** 提交 \43bff7c7c6\（父 \9679651285\，8 文件 +967/−118），读数中。
+- **判与卡**：D-1220-57（S3 五件默认、4 票、§7.3 加确定性“多错例两次逐字节同”；计划 569 行）；D-1220-58（C-1216-261 八处逐条：①②⑤⑥ 零构建随文档/小批、③④ 合成 1 票排 FE-2 后；taskflow 三执行路径内部重复开卡 C-1216-262 给 prl 重构）；D-1220-60（debugger 用例写 \__cmc__\ 开卡 C-1216-263，随下一个碰测试的票）。
+- **census ②**：批 28 落点 \1c0e4ec4d4\ 已给 lane-fmt 原样重跑（无夹具 \--changed-since 1fa97f84…\）；261 ①②⑤⑥ 随后开 \lane/release-0-3-0-kind-outside\。
+- **队列**：批 29 = 222 B 单车、批 30 = T3；两者落定后起 promotion 301。
