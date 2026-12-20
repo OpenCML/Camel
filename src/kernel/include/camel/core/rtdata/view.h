@@ -37,6 +37,11 @@ class Object;
 /// inline because making the box allocates, and the leaf read of every other type does not.
 slot_t readPureComplex(const std::byte *bytes, camel::core::type::TypeCode code);
 
+/// The same read with the caller's site and the allocator the resulting box is made in.
+slot_t readPureComplexAt(
+    const std::source_location &site, const std::byte *bytes, camel::core::type::TypeCode code,
+    camel::core::mm::IAllocator &allocator);
+
 /// The view of one compact pure-data aggregate element at `bytes`; `stride` is the element
 /// size of the array the element came from (the layout size for a nested field). Returns the
 /// view as a slot.

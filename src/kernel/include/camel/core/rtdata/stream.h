@@ -5,11 +5,13 @@
 
 #include "tuple.h"
 
+#include "camel/core/rt/make.h"
 #include "camel/core/slot.h"
 
 #include <cstddef>
 #include <cstdint>
 #include <new>
+#include <source_location>
 
 namespace camel::runtime {
 class Program;
@@ -87,21 +89,34 @@ class Stream : public rtdata::Object {
 
     /// A stream over the sequence `source`, which is an array or a range of `count` elements laid
     /// out as `sourceType` and whose elements are `elemType`. The stream holds `source`; it does
-    /// not copy it.
+    /// not copy it. The factory entry with the caller's site.
+    static Stream *createSequenceAt(
+        const std::source_location &site, rtdata::Object *source, const type::Type *sourceType,
+        const type::Type *elemType, size_t count, camel::core::mm::IAllocator &allocator);
     static Stream *createSequence(
         rtdata::Object *source, const type::Type *sourceType, const type::Type *elemType,
         size_t count, camel::core::mm::IAllocator &allocator);
 
     /// A recipe for the producer `construct` of the graph `graph` in its version `program`, holding
     /// the values captured out of the construct's body as the tuple `captures` of the layout
-    /// `captureType`. The values were already computed; nothing here executes `graph`.
+    /// `captureType`. The values were already computed; nothing here executes `graph`. The factory
+    /// entry with the caller's site.
+    static Stream *createRegionAt(
+        const std::source_location &site, const camel::runtime::Program *program,
+        camel::runtime::GraphId graph, uint32_t construct, Tuple *captures,
+        const type::TupleType *captureType, camel::core::mm::IAllocator &allocator);
     static Stream *createRegion(
         const camel::runtime::Program *program, camel::runtime::GraphId graph, uint32_t construct,
         Tuple *captures, const type::TupleType *captureType,
         camel::core::mm::IAllocator &allocator);
 
     /// A recipe for the join `construct` of the graph `graph` in its version `program`; the
-    /// values captured out of its segments are the tuple `captures` of `captureType`.
+    /// values captured out of its segments are the tuple `captures` of `captureType`. The factory
+    /// entry with the caller's site.
+    static Stream *createJoinAt(
+        const std::source_location &site, const camel::runtime::Program *program,
+        camel::runtime::GraphId graph, uint32_t construct, Tuple *captures,
+        const type::TupleType *captureType, camel::core::mm::IAllocator &allocator);
     static Stream *createJoin(
         const camel::runtime::Program *program, camel::runtime::GraphId graph, uint32_t construct,
         Tuple *captures, const type::TupleType *captureType,
@@ -110,12 +125,20 @@ class Stream : public rtdata::Object {
     /// A recipe for a fault boundary over a stream body: `child` is the body's recipe, `elemType`
     /// is the target stream's element type (the fallible form of the body's element), and
     /// `boxesNormals` says whether the child's elements are plain values to be boxed as success.
+    /// The factory entry with the caller's site.
+    static Stream *createTryAt(
+        const std::source_location &site, Stream *child, const type::Type *elemType,
+        bool boxesNormals, camel::core::mm::IAllocator &allocator);
     static Stream *createTry(
         Stream *child, const type::Type *elemType, bool boxesNormals,
         camel::core::mm::IAllocator &allocator);
 
     /// The recipe a fault boundary hands on when the body faulted before producing a stream:
     /// `errorElement` is one failed element of `elemType`, and the consumption yields it once.
+    /// The factory entry with the caller's site.
+    static Stream *createFailedAt(
+        const std::source_location &site, slot_t errorElement, const type::Type *elemType,
+        camel::core::mm::IAllocator &allocator);
     static Stream *createFailed(
         slot_t errorElement, const type::Type *elemType, camel::core::mm::IAllocator &allocator);
 

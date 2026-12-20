@@ -4,6 +4,7 @@
 #include "camel/core/rtdata/foreign.h"
 
 #include "camel/core/mm/deferred.h"
+#include "camel/core/rt/make.h"
 #include "camel/core/rtdata/ref.h"
 
 #include "camel/core/mm.h"
@@ -223,24 +224,40 @@ void ForeignResourceControlBlock::trace(
     descriptor_.trace(resource(), relocate, typeInfo);
 }
 
-
-ForeignResourceObject *ForeignResourceObject::create(
-    camel::core::mm::IAllocator &allocator, ForeignResourceDescriptor descriptor, void *resource) {
-    void *mem = allocator.alloc(sizeof(ForeignResourceObject), alignof(ForeignResourceObject));
-    if (!mem) {
-        if (resource != nullptr && descriptor.finalizable && descriptor.deleter) {
+ForeignResourceObject *ForeignResourceObject::createAt(
+    const std::source_location &site, camel::core::mm::IAllocator &allocator,
+    ForeignResourceDescriptor descriptor, void *resource) {
+    ForeignResourceDescriptor cleanup = descriptor;
+    bool constructed                  = false;
+    try {
+        auto *wrapper = camel::rt::makeSizedAt<ForeignResourceObject>(
+            site,
+            sizeof(ForeignResourceObject),
+            alignof(ForeignResourceObject),
+            [&descriptor, resource, &constructed](void *memory) -> ForeignResourceObject * {
+                auto *object = new (memory) ForeignResourceObject(std::move(descriptor), resource);
+                constructed  = true;
+                return object;
+            },
+            allocator);
+        // The collector does not look at dead young objects one by one; it must be told which
+        // of them have something to release.
+        allocator.noteFinalizable(wrapper);
+        return wrapper;
+    } catch (...) {
+        if (!constructed && resource != nullptr && cleanup.finalizable && cleanup.deleter) {
             try {
-                descriptor.deleter(resource);
+                cleanup.deleter(resource);
             } catch (...) {
             }
         }
-        throw std::bad_alloc();
+        throw;
     }
-    auto *wrapper = new (mem) ForeignResourceObject(std::move(descriptor), resource);
-    // The collector does not look at dead young objects one by one; it must be told which
-    // of them have something to release.
-    allocator.noteFinalizable(wrapper);
-    return wrapper;
+}
+
+ForeignResourceObject *ForeignResourceObject::create(
+    camel::core::mm::IAllocator &allocator, ForeignResourceDescriptor descriptor, void *resource) {
+    return createAt(std::source_location{}, allocator, std::move(descriptor), resource);
 }
 
 void ForeignResourceObject::dispose() noexcept { control_.dispose(); }

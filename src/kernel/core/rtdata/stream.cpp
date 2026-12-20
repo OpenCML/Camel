@@ -4,86 +4,148 @@
 #include "camel/core/rtdata/stream.h"
 
 #include "camel/core/mm.h"
+#include "camel/core/rt/make.h"
 
 #include <ostream>
+
+Stream *Stream::createSequenceAt(
+    const std::source_location &site, rtdata::Object *source, const type::Type *sourceType,
+    const type::Type *elemType, size_t count, camel::core::mm::IAllocator &allocator) {
+    if (source == nullptr) {
+        throw std::bad_alloc();
+    }
+    return camel::rt::makeSizedAt<Stream>(
+        site,
+        sizeof(Stream),
+        alignof(Stream),
+        [&](void *mem) -> Stream * {
+            Stream *stream        = new (mem) Stream(Form::Sequence);
+            stream->sequence_     = source;
+            stream->sequenceType_ = sourceType;
+            stream->elemType_     = elemType;
+            stream->count_        = count;
+            return stream;
+        },
+        allocator);
+}
 
 Stream *Stream::createSequence(
     rtdata::Object *source, const type::Type *sourceType, const type::Type *elemType, size_t count,
     camel::core::mm::IAllocator &allocator) {
-    if (source == nullptr) {
-        throw std::bad_alloc();
-    }
-    void *mem = allocator.alloc(sizeof(Stream), alignof(Stream));
-    if (!mem) {
-        throw std::bad_alloc();
-    }
-    Stream *stream        = new (mem) Stream(Form::Sequence);
-    stream->sequence_     = source;
-    stream->sequenceType_ = sourceType;
-    stream->elemType_     = elemType;
-    stream->count_        = count;
-    return stream;
+    return createSequenceAt(std::source_location{}, source, sourceType, elemType, count, allocator);
+}
+
+Stream *Stream::createRegionAt(
+    const std::source_location &site, const camel::runtime::Program *program,
+    camel::runtime::GraphId graph, uint32_t construct, Tuple *captures,
+    const type::TupleType *captureType, camel::core::mm::IAllocator &allocator) {
+    return camel::rt::makeSizedAt<Stream>(
+        site,
+        sizeof(Stream),
+        alignof(Stream),
+        [&](void *mem) -> Stream * {
+            Stream *stream       = new (mem) Stream(Form::Region);
+            stream->program_     = program;
+            stream->graphId_     = graph;
+            stream->construct_   = construct;
+            stream->captures_    = captures;
+            stream->captureType_ = captureType;
+            return stream;
+        },
+        allocator);
 }
 
 Stream *Stream::createRegion(
     const camel::runtime::Program *program, camel::runtime::GraphId graph, uint32_t construct,
     Tuple *captures, const type::TupleType *captureType, camel::core::mm::IAllocator &allocator) {
-    void *mem = allocator.alloc(sizeof(Stream), alignof(Stream));
-    if (!mem) {
-        throw std::bad_alloc();
-    }
-    Stream *stream       = new (mem) Stream(Form::Region);
-    stream->program_     = program;
-    stream->graphId_     = graph;
-    stream->construct_   = construct;
-    stream->captures_    = captures;
-    stream->captureType_ = captureType;
-    return stream;
+    return createRegionAt(
+        std::source_location{},
+        program,
+        graph,
+        construct,
+        captures,
+        captureType,
+        allocator);
+}
+
+Stream *Stream::createJoinAt(
+    const std::source_location &site, const camel::runtime::Program *program,
+    camel::runtime::GraphId graph, uint32_t construct, Tuple *captures,
+    const type::TupleType *captureType, camel::core::mm::IAllocator &allocator) {
+    return camel::rt::makeSizedAt<Stream>(
+        site,
+        sizeof(Stream),
+        alignof(Stream),
+        [&](void *mem) -> Stream * {
+            Stream *stream       = new (mem) Stream(Form::Join);
+            stream->program_     = program;
+            stream->graphId_     = graph;
+            stream->construct_   = construct;
+            stream->captures_    = captures;
+            stream->captureType_ = captureType;
+            return stream;
+        },
+        allocator);
 }
 
 Stream *Stream::createJoin(
     const camel::runtime::Program *program, camel::runtime::GraphId graph, uint32_t construct,
     Tuple *captures, const type::TupleType *captureType, camel::core::mm::IAllocator &allocator) {
-    void *mem = allocator.alloc(sizeof(Stream), alignof(Stream));
-    if (!mem) {
+    return createJoinAt(
+        std::source_location{},
+        program,
+        graph,
+        construct,
+        captures,
+        captureType,
+        allocator);
+}
+
+Stream *Stream::createTryAt(
+    const std::source_location &site, Stream *child, const type::Type *elemType, bool boxesNormals,
+    camel::core::mm::IAllocator &allocator) {
+    if (child == nullptr) {
         throw std::bad_alloc();
     }
-    Stream *stream       = new (mem) Stream(Form::Join);
-    stream->program_     = program;
-    stream->graphId_     = graph;
-    stream->construct_   = construct;
-    stream->captures_    = captures;
-    stream->captureType_ = captureType;
-    return stream;
+    return camel::rt::makeSizedAt<Stream>(
+        site,
+        sizeof(Stream),
+        alignof(Stream),
+        [&](void *mem) -> Stream * {
+            Stream *stream        = new (mem) Stream(Form::Try);
+            stream->child_        = child;
+            stream->elemType_     = elemType;
+            stream->boxesNormals_ = boxesNormals;
+            return stream;
+        },
+        allocator);
 }
 
 Stream *Stream::createTry(
     Stream *child, const type::Type *elemType, bool boxesNormals,
     camel::core::mm::IAllocator &allocator) {
-    if (child == nullptr) {
-        throw std::bad_alloc();
-    }
-    void *mem = allocator.alloc(sizeof(Stream), alignof(Stream));
-    if (!mem) {
-        throw std::bad_alloc();
-    }
-    Stream *stream        = new (mem) Stream(Form::Try);
-    stream->child_        = child;
-    stream->elemType_     = elemType;
-    stream->boxesNormals_ = boxesNormals;
-    return stream;
+    return createTryAt(std::source_location{}, child, elemType, boxesNormals, allocator);
+}
+
+Stream *Stream::createFailedAt(
+    const std::source_location &site, slot_t errorElement, const type::Type *elemType,
+    camel::core::mm::IAllocator &allocator) {
+    return camel::rt::makeSizedAt<Stream>(
+        site,
+        sizeof(Stream),
+        alignof(Stream),
+        [&](void *mem) -> Stream * {
+            Stream *stream    = new (mem) Stream(Form::Failed);
+            stream->error_    = errorElement;
+            stream->elemType_ = elemType;
+            return stream;
+        },
+        allocator);
 }
 
 Stream *Stream::createFailed(
     slot_t errorElement, const type::Type *elemType, camel::core::mm::IAllocator &allocator) {
-    void *mem = allocator.alloc(sizeof(Stream), alignof(Stream));
-    if (!mem) {
-        throw std::bad_alloc();
-    }
-    Stream *stream    = new (mem) Stream(Form::Failed);
-    stream->error_    = errorElement;
-    stream->elemType_ = elemType;
-    return stream;
+    return createFailedAt(std::source_location{}, errorElement, elemType, allocator);
 }
 
 bool Stream::equals(const rtdata::Object *other, const type::Type *type, bool deep) const {
