@@ -196,9 +196,19 @@ template <typename T> inline T fastFrameGet(Frame *frame, data_idx_t index) {
 }
 
 inline slot_t fastFrameGetSlot(Frame *frame, data_idx_t index) {
-
-    return LIKELY(index > 0) ? frame->slotBase()[static_cast<size_t>(index)]
-                             : frame->get<slot_t>(index);
+    if (!LIKELY(index > 0)) {
+        return frame->get<slot_t>(index);
+    }
+    const slot_t value = frame->slotBase()[static_cast<size_t>(index)];
+    EXEC_WHEN_DEBUG({
+        GUARD(
+            value != mm::kDebugUninitializedSlot && value != DeadSlot,
+            std::format(
+                "[{}] Accessing uninitialized slot: idx = {}",
+                mm::formatAddress(frame, true),
+                index));
+    });
+    return value;
 }
 
 template <typename T> inline void fastFrameSet(Frame *frame, data_idx_t index, T value) {
