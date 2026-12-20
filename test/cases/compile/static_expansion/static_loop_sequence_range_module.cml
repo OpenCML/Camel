@@ -1,0 +1,8 @@
+/**
+ * A module's own `range`, returning the prelude's `Range`: the value `a..b` with the step written
+ * out, through the one conversion from three numbers. A caller imports it under another name.
+ */
+
+export func range(a: int, b: int, step: int) => Range {
+    return to_range(a, b, step)
+}

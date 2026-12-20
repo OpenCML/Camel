@@ -1,0 +1,36 @@
+/**
+ * A function the program calls `range` is not the prelude's `range`: the round type of a
+ * `static loop` comes from the operand's type, not from the name of the function called. This
+ * two-argument `range` returns strings, so each round is a string: the loop joins the rounds and
+ * `typeof` of the round is `string`.
+ */
+
+func tag::<T>() => string {
+    return match type T {
+        case int => "int"
+        case string => "string"
+        case _ => "other"
+    }
+}
+
+func range(a: int, b: int) => string[] {
+    return ['a', 'b']
+}
+
+func join() => string {
+    return static loop acc = "" for s in range(0, 2) do acc + s
+}
+
+func kinds() => string {
+    return static loop acc = "" for s in range(0, 2) do acc + tag::<typeof(s)>()
+}
+
+func total_len() => int {
+    return static loop acc = 0 for s in range(0, 2) do acc + len(s)
+}
+
+func main() sync {
+    println(join())
+    println(kinds())
+    println(total_len())
+}

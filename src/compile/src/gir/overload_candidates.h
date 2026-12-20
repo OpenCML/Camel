@@ -77,6 +77,20 @@ class OverloadCandidates final : public camel::compile::typecheck::OverloadCandi
     void appendEntity(
         std::vector<camel::compile::typecheck::Candidate> &out, const void *entityHandle,
         int layer) const;
+
+    /// A body-less native declaration as an ordinary function candidate: it has a written
+    /// signature like any other function, and a call of its name resolves through the ordinary
+    /// call path. A native name that is also an operator keeps its rule candidates; this adds the
+    /// function form a call of the name uses.
+    bool appendNativeDeclaration(
+        std::vector<camel::compile::typecheck::Candidate> &out,
+        const camel::core::module::Module *owner, const gct::Node *declaration,
+        camel::core::type::FunctionType *signature, int layer) const;
+
+    /// The body-less declarations of one module, by the name a call writes.
+    void appendModuleNativeFunctions(
+        std::vector<camel::compile::typecheck::Candidate> &out, const std::string &name,
+        const camel::core::module::Module *owner, int layer) const;
 };
 
 } // namespace camel::compile::gir

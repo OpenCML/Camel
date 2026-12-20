@@ -12,6 +12,8 @@
 #include "builder_helpers.h"
 #include "builder_support.h"
 
+#include "../typecheck/loop_types.h"
+
 #include "camel/core/data/base.h"
 #include "camel/core/data/composite/array.h"
 #include "camel/core/data/composite/struct.h"
@@ -1218,20 +1220,21 @@ Builder::staticLoopSequenceOf(const GCT::node_ptr_t &subject) {
             }
         }
     }
-    // `range(a, b, step)` with constant arguments: the same integers the interval gives, on the
-    // step the program wrote -- the same path as `a..b`, read by the same reader and counted by
-    // the same walk, because `range` is what the interval lowers to (`intervalValue`) and the
-    // array it builds elsewhere is what these rounds are the elements of. The step has to be
-    // written -- a step of one is `a..b`, one thing one spelling -- so a two-argument call is
-    // not read here at all: it is left to the call path, which reports the ordinary no-match
-    // against the group's one signature (three parameters), as it does for any other call the
-    // set has no overload for. A step of zero, which names no sequence at
-    // all, is `RangeStepZero` here as it is there (design principles 4.2).
-    if (subject->type() == GCT::NodeKind::LINK && subject->size() >= 1) {
-        const GCT::node_ptr_t &callee = subject->at(0);
-        const bool namedRange =
-            callee != nullptr && callee->type() == GCT::NodeKind::DREF && callee->name() == "range";
-        if (namedRange && subject->size() - 1 == 3) {
+    // A call that returns a `Range` with constant arguments: the same integers the interval
+    // gives, on the step the program wrote -- the same path as `a..b`, read by the same reader
+    // and counted by the same walk, because a `Range` is what the interval lowers to
+    // (`intervalValue`) and the array it builds elsewhere is what these rounds are the elements
+    // of. The call is recognized by the type it returns, not by the spelling of its callee: a
+    // renamed import of the prelude's `range` still returns a `Range`, and a program's own
+    // `range` returning an array is a sequence of its elements. The step has to be written -- a
+    // step of one is `a..b`, one thing one spelling -- so a two-argument call is not read here at
+    // all: it is left to the call path, which reports the ordinary no-match against the group's
+    // one signature (three parameters), as it does for any other call the set has no overload
+    // for. A step of zero, which names no sequence at all, is `RangeStepZero` here as it is
+    // there (design principles 4.2).
+    if (subject->type() == GCT::NodeKind::LINK && subject->size() == 4) {
+        Type *operandType = typedTypeOf(subject);
+        if (operandType != nullptr && typecheck::loop_types::isRangeType(operandType)) {
             const GCT::node_ptr_t &stepNode   = subject->at(subject->size() - 1);
             const std::optional<int64_t> step = intBoundOf(stepNode);
             if (step.has_value() && *step == 0) {

@@ -42,6 +42,7 @@
 #include "camel/compile/gct/types.h"
 #include "camel/core/data/composite/composite.h"
 #include "camel/core/data/ref.h"
+#include "camel/core/error/diagnostics/messages/semantic.h"
 #include "camel/core/module/module.h"
 #include "camel/core/operator_names.h"
 #include "camel/core/ref.h"
@@ -63,6 +64,7 @@
 #include "candidate_source.h"
 #include "condition_oracle.h"
 #include "const_oracle.h"
+#include "loop_types.h"
 #include "name_layers.h"
 #include "name_table.h"
 #include "overload.h"
@@ -70,6 +72,7 @@
 #include "type_oracle.h"
 
 #include <algorithm>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -79,6 +82,10 @@
 #include <vector>
 
 namespace camel::compile::typecheck {
+
+using camel::core::error::SemanticDiag;
+using camel::core::type::ArrayType;
+using camel::core::type::TupleType;
 
 namespace {
 
@@ -90,6 +97,8 @@ using camel::core::type::Type;
 using camel::core::type::TypeCode;
 using camel::core::type::TypeFunctionType;
 using camel::core::type::VariantShape;
+
+namespace loops = loop_types;
 
 /// A type the stage can read as it is written: no type variable (which an instance binds), no
 /// unresolved `typeof`, and no type function left to apply. Everything else is checked by the
@@ -250,6 +259,19 @@ struct TypeChecker::Impl {
     size_t visited        = 0;
     size_t typedCount     = 0;
     size_t expectedCount  = 0;
+    size_t loopRecords_                    = 0;
+    size_t loopStates_                     = 0;
+    size_t loopElements_                   = 0;
+    size_t loopCarried_                    = 0;
+    size_t staticLoopRounds_               = 0;
+    size_t staticLoopRoundsInt_            = 0;
+    size_t staticLoopRoundsNonInt_         = 0;
+    size_t staticLoopRoundsRange_          = 0;
+    size_t eachRecords_                    = 0;
+    size_t unpackRecords_                  = 0;
+    size_t unpackReports_                  = 0;
+    size_t narrowingRecords_               = 0;
+    size_t narrowingReopen_                = 0;
     size_t resolverSites_      = 0;
     size_t resolverCandidates_ = 0;
     size_t resolverSelected_   = 0;
@@ -364,8 +386,13 @@ struct TypeChecker::Impl {
         /// order. The resolver reads these as the local row's candidates; the lookups above keep
         /// their own single-type answers.
         std::unordered_map<std::string, std::vector<const gct::Node *>> overloads;
+        /// Names a null test narrowed in this scope, so a `match` on the name sees the reopened
+        /// `T?` the builder rebuilds. This is the checker's own scope state, not a record.
+        std::unordered_set<std::string> narrowed;
     };
     std::vector<Scope> scopes_;
+    /// Names narrowed at the module's top level, where there is no scope record.
+    std::unordered_set<std::string> moduleNarrowed_;
     /// The names the module's top level has bound so far: a top-level value statement's bindings,
     /// which the builder inserts in the module's root node scope (and a nested let inside a
     /// top-level expression block, which has no scope of its own either). A `var` binding is
@@ -595,6 +622,31 @@ struct TypeChecker::Impl {
         record->type = type;
     }
 
+    /// A type the graph builder reads outside the private overlay. A static loop's sequence is
+    /// the one expression whose type decides how the fold is unrolled; the rest of the fold stays
+    /// private, so only that type is written where the builder looks. A type the normal pass (or
+    /// an instance walk) already wrote is kept.
+    void publishType(const gct::node_ptr_t &node, Type *type) {
+        if (node == nullptr || type == nullptr) {
+            return;
+        }
+        gct::Tree *owner = gct::Tree::of(node);
+        if (owner == nullptr) {
+            return;
+        }
+        const gct::Tree::NodeId id = owner->idOf(node);
+        if (id == gct::Tree::kInvalidNodeId) {
+            return;
+        }
+        gct::TypedTree::TypedNode *record = owner->typed().find(id);
+        if (record == nullptr) {
+            record = &owner->typed().entry(id);
+        }
+        if (record->type == nullptr) {
+            record->type = type;
+        }
+    }
+
     void recordExpected(const gct::node_ptr_t &node, Type *expected) {
         if (node == nullptr || expected == nullptr) {
             return;
@@ -640,6 +692,87 @@ struct TypeChecker::Impl {
         if (gct::TypedTree::TypedNode *record = writableRecord(node); record != nullptr) {
             record->pending = pending;
         }
+    }
+
+    /// Records a loop's or a static loop's facts once. The counters are events of a record, not of
+    /// a walk: a re-walk to fill in append-inferred state types does not count the loop again.
+    void recordLoopFacts(
+        const gct::node_ptr_t &node, gct::TypedTree::LoopFacts facts, bool staticLoop,
+        bool rangeRounds) {
+        gct::TypedTree::TypedNode *record = writableRecord(node);
+        if (record == nullptr) {
+            return;
+        }
+        if (!record->loop.has_value()) {
+            ++loopRecords_;
+            loopStates_ += facts.states.size();
+            loopElements_ += facts.elements.size();
+            for (const gct::TypedTree::LoopStateFact &state : facts.states) {
+                if (state.carried) {
+                    ++loopCarried_;
+                }
+            }
+            if (staticLoop) {
+                for (Type *round : facts.elements) {
+                    ++staticLoopRounds_;
+                    if (round != nullptr && round->code() == TypeCode::Int64) {
+                        ++staticLoopRoundsInt_;
+                    } else if (round != nullptr) {
+                        ++staticLoopRoundsNonInt_;
+                    }
+                }
+                if (rangeRounds) {
+                    ++staticLoopRoundsRange_;
+                }
+            }
+        }
+        record->loop = std::move(facts);
+    }
+
+    void recordEachFacts(const gct::node_ptr_t &node, gct::TypedTree::EachFacts facts) {
+        gct::TypedTree::TypedNode *record = writableRecord(node);
+        if (record == nullptr) {
+            return;
+        }
+        if (!record->each.has_value()) {
+            ++eachRecords_;
+        }
+        record->each = std::move(facts);
+    }
+
+    /// Records a destructuring's slots and, where the type checker has walked the point the old
+    /// GIR reports at, reports the count mismatch there. The old GIR keeps its report until S4;
+    /// a checker error prevents GIR construction, so the two never report the same run.
+    void
+    recordUnpackFacts(const gct::node_ptr_t &node, gct::TypedTree::UnpackFacts facts, bool report) {
+        gct::TypedTree::TypedNode *record = writableRecord(node);
+        if (record == nullptr) {
+            return;
+        }
+        if (report && overlayDepth_ == 0) {
+            ++unpackReports_;
+            diagnostics->of(SemanticDiag::TupleUnpackingCountMismatch)
+                .atOrigin(node->origin())
+                .commit();
+        }
+        if (!record->unpack.has_value()) {
+            ++unpackRecords_;
+        }
+        record->unpack = std::move(facts);
+    }
+
+    void recordNarrowingFacts(const gct::node_ptr_t &node, gct::TypedTree::NarrowingFacts facts) {
+        gct::TypedTree::TypedNode *record = writableRecord(node);
+        if (record == nullptr) {
+            return;
+        }
+        if (!record->narrowing.has_value()) {
+            ++narrowingRecords_;
+            if (facts.reopened != nullptr) {
+                ++narrowingReopen_;
+            }
+        }
+        record->narrowing = std::move(facts);
     }
 
     /// Add a named function/template node to a row's candidate list once, keeping declaration
@@ -1233,12 +1366,13 @@ struct TypeChecker::Impl {
     /// its block a function body). Shared by the normal walk and by a body checked on demand.
     void walkFunctionBody(
         const gct::Node *node, camel::core::type::FunctionType *funcType, Type *declaredExit,
-        bool dropsBodyValue, bool withDecorators) {
+        bool dropsBodyValue, bool withDecorators, const gct::node_ptr_t &functionRecord = nullptr) {
         // The body is a scope of its own: its parameters and its lets are names of the body, not
         // of the place the function is written in. A headed block's head module answers for the
         // names its body reads (`Builder::buildFuncBody`).
         ScopeGuard scope(*this);
         bindParameters(funcType, node);
+        bindTupleParameters(functionRecord, funcType);
         const std::shared_ptr<camel::core::module::Module> head = tree.blockHeadModuleOf(node);
         if (head != nullptr) {
             headStack_.push_back(head);
@@ -1321,7 +1455,7 @@ struct TypeChecker::Impl {
             Type *declaredExit = funcType->hasExitType() && isConcrete(funcType->exitType())
                                      ? funcType->exitType()
                                      : nullptr;
-            walkFunctionBody(copy, funcType, declaredExit, false, false);
+            walkFunctionBody(copy, funcType, declaredExit, false, false, copy);
         } catch (...) {
             typeBindings_ = outerBindings;
             throw;
@@ -1601,6 +1735,88 @@ struct TypeChecker::Impl {
         binding.type   = isConcrete(type) ? type : nullptr;
         binding.record = bindingRecord(BindingRef::Kind::Parameter, declaration, isVar);
         bindValue(std::string(name), binding);
+    }
+
+    /// The names a tuple parameter destructures into: each is a parameter of the body and reads
+    /// its component of the parameter's tuple. The old GIR reports a count mismatch at the
+    /// function (builder.cpp#Builder::buildFuncBody); this is that report point moved to the
+    /// checker's walk. A
+    /// parameter type that is not a tuple or not the count the names need leaves the names with
+    /// no type, not with a guess; no report is made from a private overlay walk.
+    void
+    bindTupleParameters(const gct::node_ptr_t &func, camel::core::type::FunctionType *funcType) {
+        if (func == nullptr || funcType == nullptr) {
+            return;
+        }
+        const auto *tuples = gct::Tree::of(func)->tupleParamsOf(func);
+        if (tuples == nullptr) {
+            return;
+        }
+        for (const gct::Tree::TupleParamBinding &tupleParam : *tuples) {
+            const size_t withCount = funcType->withTypesCount();
+            Type *paramType        = nullptr;
+            if (tupleParam.index < withCount) {
+                paramType = funcType->withTypeAt(tupleParam.index);
+            } else if (tupleParam.index - withCount < funcType->normTypesCount()) {
+                paramType = funcType->normTypeAt(tupleParam.index - withCount);
+            }
+            if (paramType == nullptr || !isConcrete(paramType)) {
+                continue;
+            }
+            const bool isTuple     = paramType->code() == TypeCode::Tuple;
+            const size_t tupleSize = isTuple ? tt::as_ptr<TupleType>(paramType)->size() : 0;
+            const bool mismatch    = !isTuple || tupleSize != tupleParam.names.size();
+            // A lambda's function type stands `void` at a parameter whose type it left out until
+            // its position fills it: `func ((a, b))` starts with one such parameter, not a tuple.
+            // The parameter is one value once the position has completed it, and a mismatch is
+            // reported then. Reading the unfilled slot as the parameter's type would report every
+            // correct lambda as a mismatch; the old GIR reports a real mismatch once the position
+            // has completed it. The names are still recorded, with no target type guessed for
+            // them.
+            const auto *unwritten = gct::Tree::of(func)->unwrittenParamsOf(func);
+            const bool deferredLambda =
+                func->name().empty() && !isTuple && unwritten != nullptr &&
+                std::ranges::any_of(*unwritten, [&](const gct::Tree::UnwrittenParam &param) {
+                    return param.index == tupleParam.index;
+                });
+            if (deferredLambda) {
+                gct::TypedTree::UnpackFacts unpack;
+                unpack.count = tupleParam.names.size();
+                recordUnpackFacts(func, std::move(unpack), false);
+                for (const std::string &name : tupleParam.names) {
+                    if (name.empty() || name == gct::kDiscardName) {
+                        continue;
+                    }
+                    Binding binding;
+                    binding.record = bindingRecord(BindingRef::Kind::Parameter, func, false);
+                    bindValue(name, binding);
+                }
+                continue;
+            }
+            gct::TypedTree::UnpackFacts unpack;
+            unpack.count      = tupleParam.names.size();
+            unpack.targetType = paramType;
+            if (isTuple) {
+                const auto *tuple = tt::as_ptr<TupleType>(paramType);
+                unpack.componentTypes.reserve(tuple->size());
+                for (size_t i = 0; i < tuple->size(); ++i) {
+                    unpack.componentTypes.push_back(tuple->typeAt(i));
+                }
+            }
+            recordUnpackFacts(func, std::move(unpack), mismatch);
+            for (size_t i = 0; i < tupleParam.names.size(); ++i) {
+                const std::string &name = tupleParam.names[i];
+                if (name.empty() || name == gct::kDiscardName) {
+                    continue;
+                }
+                Binding binding;
+                binding.type   = isTuple && i < tupleSize
+                                     ? tt::as_ptr<TupleType>(paramType)->typeAt(i)
+                                     : nullptr;
+                binding.record = bindingRecord(BindingRef::Kind::Parameter, func, false);
+                bindValue(name, binding);
+            }
+        }
     }
 
     /// The binding a name use resolved to is written on the use's record. Nothing is written when
@@ -2382,6 +2598,30 @@ struct TypeChecker::Impl {
         }
         walk(target, Place{});
         Type *targetType = recordedTypeOf(target);
+        // A destructuring declaration (`let (a, b) = x`, a with argument unpacked the same way)
+        // writes one access node per name, all carrying the declaration's written slot count and
+        // the same target type. The first slot records the layout and answers a count mismatch;
+        // the old GIR reports the same sentence at the same source until S4 deletes it.
+        const gct::Tree *accsTree = gct::Tree::of(node);
+        const size_t unpackNames  = accsTree != nullptr ? accsTree->unpackCount(node) : 0;
+        if (unpackNames != 0 && node->accessIndex() == 0) {
+            gct::TypedTree::UnpackFacts facts;
+            facts.count        = unpackNames;
+            facts.targetType   = targetType;
+            bool targetIsTuple = targetType != nullptr && isConcrete(targetType) &&
+                                 targetType->code() == TypeCode::Tuple &&
+                                 camel::core::type::asTagged(targetType) == nullptr;
+            size_t tupleSize   = 0;
+            if (targetIsTuple) {
+                const auto *tupleType = tt::as_ptr<camel::core::type::TupleType>(targetType);
+                tupleSize             = tupleType->size();
+                facts.componentTypes.reserve(tupleSize);
+                for (size_t i = 0; i < tupleSize; ++i) {
+                    facts.componentTypes.push_back(tupleType->typeAt(i));
+                }
+            }
+            recordUnpackFacts(node, std::move(facts), targetIsTuple && unpackNames != tupleSize);
+        }
         if (targetType == nullptr || !isConcrete(targetType) || !targetType->isComposite() ||
             camel::core::type::asTagged(targetType) != nullptr) {
             return;
@@ -3142,48 +3382,422 @@ struct TypeChecker::Impl {
     /// stands; the condition sees the state names, the filter and the body the state names and the
     /// element, each in a scope of its own (the builder opens one per part).
     void walkLoop(const gct::node_ptr_t &node, const Place &place) {
+        const bool iterable       = camel::core::loopHasIterable(node->loopKind());
+        const size_t stateCount   = node->loopStateCount();
+        const size_t elementCount = iterable ? node->loopElementCount() : 0;
+
+        // The written types of the head, then the types the position gives each state. This is
+        // the builder's `loopExpected`: an array position gives a single state its element type;
+        // several states take their component of a position tuple; a scalar state only takes the
+        // position when its first value is a literal that enters it; a written head type wins.
+        std::vector<Type *> written(stateCount, nullptr);
+        for (size_t j = 0; j < stateCount; ++j) {
+            if (const gct::node_ptr_t stated = node->loopStateType(j); stated != nullptr) {
+                written[j] = resolveTypeOf(stated->dataType(), stated);
+            }
+        }
+        std::vector<Type *> loopExpected(stateCount, nullptr);
+        for (size_t j = 0; j < stateCount; ++j) {
+            loopExpected[j] = written[j];
+        }
         if (place.expected != nullptr) {
+            if (stateCount == 1) {
+                if (place.expected->code() == TypeCode::Array) {
+                    if (loopExpected[0] == nullptr) {
+                        loopExpected[0] =
+                            tt::as_ptr<ArrayType>(place.expected)->firstDimensionElement();
+                    }
+                } else if (
+                    loopExpected[0] == nullptr && node->loopInitial(0) != nullptr &&
+                    gct::literalEntersPosition(node->loopInitial(0), place.expected)) {
+                    loopExpected[0] = place.expected;
+                }
+            } else if (stateCount > 1 && place.expected->code() == TypeCode::Tuple) {
+                const auto *positionTuple = tt::as_ptr<TupleType>(place.expected);
+                if (positionTuple->size() == stateCount) {
+                    for (size_t j = 0; j < stateCount; ++j) {
+                        if (loopExpected[j] == nullptr && node->loopInitial(j) != nullptr &&
+                            positionTuple->typeAt(j) != nullptr &&
+                            gct::literalEntersPosition(
+                                node->loopInitial(j),
+                                positionTuple->typeAt(j))) {
+                            loopExpected[j] = positionTuple->typeAt(j);
+                        }
+                    }
+                }
+            }
+        }
+        // The loop's record keeps `loopExpected` in its `expected`: one state's type, or the tuple
+        // of the states' expected types when several are known. A head of no state keeps the
+        // position the loop itself stands in.
+        if (stateCount == 0) {
             recordExpected(node, place.expected);
+        } else if (stateCount == 1) {
+            recordExpected(node, loopExpected[0]);
+        } else {
+            recordExpected(node, loops::singleOrTuple(loopExpected));
         }
-        const bool iterable = camel::core::loopHasIterable(node->loopKind());
-        for (size_t j = 0; j < node->loopStateCount(); ++j) {
-            walkDefaultChild(node->loopInitial(j), place);
+
+        // The first values and the sequence are evaluated before the head's names exist. A first
+        // value stands at its state's expectation; the sequence stands in no position.
+        std::vector<Type *> initialTypes(stateCount, nullptr);
+        for (size_t j = 0; j < stateCount; ++j) {
+            const gct::node_ptr_t initial = node->loopInitial(j);
+            if (initial == nullptr) {
+                continue;
+            }
+            if (loopExpected[j] != nullptr) {
+                recordExpected(initial, loopExpected[j]);
+            }
+            walk(initial, Place{loopExpected[j], false, place.declaredExit, false});
+            initialTypes[j] = typeOfExpression(initial);
         }
+        Type *sequenceType = nullptr;
         if (const gct::node_ptr_t sequence = node->loopSequence(); sequence != nullptr) {
-            walkDefaultChild(sequence, place);
+            walk(sequence, Place{});
+            sequenceType = typeOfExpression(sequence);
         }
+
+        // The round's element types, from the sequence's type. A tuple space gives one element per
+        // sequence component; one name over that space reads the tuple of elements. A range and a
+        // custom `__iter__` are left undecided (the lead's ruling), so the element stays empty.
+        std::vector<Type *> elements(elementCount, nullptr);
+        bool tupleSpace      = false;
+        Type *spaceTupleType = nullptr;
+        if (iterable && sequenceType != nullptr && isConcrete(sequenceType) &&
+            sequenceType->code() == TypeCode::Tuple) {
+            tupleSpace                           = true;
+            spaceTupleType                       = sequenceType;
+            const auto *spaceTuple               = tt::as_ptr<TupleType>(sequenceType);
+            const std::vector<Type *> components = loops::tupleComponents(sequenceType);
+            if (!components.empty()) {
+                if (elementCount == 1) {
+                    elements[0] = loops::singleOrTuple(components);
+                } else {
+                    for (size_t i = 0; i < elementCount && i < components.size(); ++i) {
+                        elements[i] = components[i];
+                    }
+                }
+            }
+            // A head with several names over a tuple space pairs one name with one sequence: a
+            // count that is not the tuple's leaves no order for the names
+            // (`builder_control.cpp#Builder::visitLoopNode`). One name over the space takes the
+            // whole tuple and is not an unpack.
+            if (elementCount > 1) {
+                gct::TypedTree::UnpackFacts unpack;
+                unpack.count      = elementCount;
+                unpack.targetType = spaceTupleType;
+                unpack.componentTypes.reserve(spaceTuple->size());
+                for (size_t i = 0; i < spaceTuple->size(); ++i) {
+                    unpack.componentTypes.push_back(spaceTuple->typeAt(i));
+                }
+                recordUnpackFacts(node, std::move(unpack), elementCount != spaceTuple->size());
+            }
+        } else if (iterable && sequenceType != nullptr && isConcrete(sequenceType)) {
+            if (const std::optional<Type *> element = loops::sequenceElement(sequenceType);
+                element.has_value()) {
+                if (elementCount == 1) {
+                    elements[0] = *element;
+                } else if (
+                    elementCount > 1 && *element != nullptr &&
+                    (*element)->code() == TypeCode::Tuple) {
+                    const auto *roundTuple = tt::as_ptr<TupleType>(*element);
+                    if (roundTuple->size() == elementCount) {
+                        for (size_t i = 0; i < elementCount; ++i) {
+                            elements[i] = roundTuple->typeAt(i);
+                        }
+                    }
+                }
+            }
+        }
+
+        // The state types: written, else a non-empty first value, else (a single empty array) the
+        // element the body appends. An untyped empty array stays empty rather than becoming a
+        // placeholder type.
+        std::vector<Type *> stateTypes(stateCount, nullptr);
+        std::vector<bool> emptyInitial(stateCount, false);
+        for (size_t j = 0; j < stateCount; ++j) {
+            const Type *initialType = initialTypes[j];
+            const bool emptyArray   = initialType != nullptr &&
+                                      initialType->code() == TypeCode::Array &&
+                                      camel::core::type::isUntypedArrayType(initialType);
+            emptyInitial[j]         = emptyArray;
+            if (written[j] != nullptr) {
+                stateTypes[j] = written[j];
+            } else if (
+                initialType != nullptr && initialType->code() != TypeCode::Void && !emptyArray) {
+                stateTypes[j] = initialTypes[j];
+            } else {
+                stateTypes[j] = nullptr;
+            }
+        }
+
+        // The outer `var`s the body writes become carried states (design principles 3.5): the
+        // builder's carried order is the order the writes appear. A write in a nested function,
+        // a static loop or a comprehension's static generator is not a write this loop can hand
+        // back and is skipped. The type comes from the S1 binding; no type stays empty.
+        struct Carried {
+            std::string name;
+            Type *type              = nullptr;
+            const void *declaration = nullptr;
+            gct::node_ptr_t value;
+            bool plainDirect = false;
+        };
+        std::vector<Carried> carried;
+        {
+            std::unordered_set<std::string> skipped;
+            for (size_t j = 0; j < stateCount; ++j) {
+                skipped.insert(node->loopStateName(j));
+            }
+            for (size_t i = 0; i < elementCount; ++i) {
+                skipped.insert(node->loopElementName(i));
+            }
+            const auto skipNested = [](const gct::node_ptr_t &child) {
+                return child != nullptr && (child->type() == gct::NodeKind::FUNC ||
+                                            child->type() == gct::NodeKind::SLOOP ||
+                                            child->type() == gct::NodeKind::SFOR);
+            };
+            std::unordered_set<std::string> declaredInBody;
+            std::function<void(const gct::node_ptr_t &)> collectDeclarations =
+                [&](const gct::node_ptr_t &child) {
+                    if (child == nullptr || skipNested(child)) {
+                        return;
+                    }
+                    if (child->type() == gct::NodeKind::NREF) {
+                        declaredInBody.insert(child->name());
+                    }
+                    for (size_t i = 0; i < child->size(); ++i) {
+                        collectDeclarations(child->at(i));
+                    }
+                };
+            collectDeclarations(node->loopBody());
+            std::unordered_set<std::string> seen;
+            std::function<void(const gct::node_ptr_t &)> scan = [&](const gct::node_ptr_t &child) {
+                if (child == nullptr || skipNested(child)) {
+                    return;
+                }
+                if (child->type() == gct::NodeKind::ASSIGN && child->size() >= 2) {
+                    gct::node_ptr_t root = child->at(0);
+                    while (root != nullptr && root->type() != gct::NodeKind::DREF) {
+                        if (root->type() == gct::NodeKind::ACCS) {
+                            root = root->at(0);
+                        } else if (isElementPlace(root)) {
+                            root = root->at(1);
+                        } else {
+                            root = nullptr;
+                        }
+                    }
+                    if (root != nullptr && root->type() == gct::NodeKind::DREF) {
+                        const std::string name = moduleLevelName(root->name());
+                        if (!skipped.contains(name) && !declaredInBody.contains(name)) {
+                            const Binding *binding = lookupValueBinding(name);
+                            if (binding != nullptr &&
+                                binding->record.kind == BindingRef::Kind::Variable) {
+                                if (seen.insert(name).second) {
+                                    const bool plainDirect =
+                                        child->assignmentForm() == gct::AssignmentForm::Plain &&
+                                        child->at(0)->type() == gct::NodeKind::DREF;
+                                    carried.push_back(
+                                        Carried{
+                                            name,
+                                            binding->type,
+                                            binding->record.declaration,
+                                            child->at(1),
+                                            plainDirect});
+                                }
+                            }
+                        }
+                    }
+                }
+                for (size_t i = 0; i < child->size(); ++i) {
+                    scan(child->at(i));
+                }
+            };
+            scan(node->loopBody());
+        }
+
         const auto bindHeads = [&](bool withElement) {
-            for (size_t j = 0; j < node->loopStateCount(); ++j) {
+            for (size_t j = 0; j < stateCount; ++j) {
                 Binding binding;
+                binding.type   = stateTypes[j];
                 binding.record = bindingRecord(BindingRef::Kind::LoopState, node, false);
                 bindValue(node->loopStateName(j), binding);
             }
             if (withElement && iterable) {
-                for (size_t i = 0; i < node->loopElementCount(); ++i) {
+                for (size_t i = 0; i < elementCount; ++i) {
                     Binding binding;
+                    binding.type   = elements[i];
                     binding.record = bindingRecord(BindingRef::Kind::LoopElement, node, false);
                     bindValue(node->loopElementName(i), binding);
                 }
             }
         };
-        if (const gct::node_ptr_t condition = node->loopCondition(); condition != nullptr) {
-            ScopeGuard scope(*this);
-            bindHeads(false);
-            walkDefaultChild(condition, place);
-        }
-        if (const gct::node_ptr_t filter = node->loopFilter(); filter != nullptr) {
-            ScopeGuard scope(*this);
-            bindHeads(true);
-            walkDefaultChild(filter, place);
-        }
-        {
-            ScopeGuard scope(*this);
-            bindHeads(true);
-            walkDefaultChild(node->loopBody(), place);
+        const auto bodyExpected = [&]() -> Type * {
+            if (stateCount == 1) {
+                return stateTypes[0];
+            }
+            if (stateCount > 1) {
+                return loops::singleOrTuple(
+                    std::vector<Type *>(stateTypes.begin(), stateTypes.begin() + stateCount));
+            }
+            if (place.expected != nullptr) {
+                return loops::sequenceElement(place.expected).value_or(nullptr);
+            }
+            return nullptr;
+        };
+        // A part of a loop stands at its own position: the condition and filter at `bool`, the body
+        // at its next state (or, for a head of no state, at the element the loop collects).
+        const auto walkPositioned = [&](const gct::node_ptr_t &part, Type *expected) {
+            if (part == nullptr) {
+                return;
+            }
+            if (expected != nullptr) {
+                recordExpected(part, expected);
+            }
+            if (part->type() == gct::NodeKind::EXEC) {
+                walkExec(part, Place{expected, false, place.declaredExit, false}, expected);
+            } else {
+                walk(part, Place{expected, false, place.declaredExit, false});
+            }
+        };
+        const auto walkParts = [&]() {
+            if (const gct::node_ptr_t condition = node->loopCondition(); condition != nullptr) {
+                ScopeGuard scope(*this);
+                bindHeads(false);
+                walkPositioned(condition, Type::Bool());
+            }
+            if (const gct::node_ptr_t filter = node->loopFilter(); filter != nullptr) {
+                ScopeGuard scope(*this);
+                bindHeads(true);
+                walkPositioned(filter, Type::Bool());
+            }
+            if (const gct::node_ptr_t body = node->loopBody(); body != nullptr) {
+                ScopeGuard scope(*this);
+                bindHeads(true);
+                walkPositioned(body, bodyExpected());
+            }
+        };
+
+        // The body is walked once with the initial types; a single empty-array state then reads
+        // the element its body appends (the builder's `inferLoopStateFromAppend`) and the parts
+        // are walked again with the inferred type, so every state use carries it. The loop's own
+        // counters count the record once, not the re-walk.
+        walkParts();
+        if (stateCount == 1 && emptyInitial[0] && written[0] == nullptr) {
+            gct::node_ptr_t value = node->loopBody();
+            if (value != nullptr && value->type() == gct::NodeKind::EXEC && value->size() > 0) {
+                value = value->back();
+            }
+            while (value != nullptr && value->type() == gct::NodeKind::EXIT && value->size() > 0) {
+                value = value->at(0);
+            }
+            Type *appended = nullptr;
+            if (value != nullptr && value->type() == gct::NodeKind::LINK && value->size() >= 3) {
+                gct::node_ptr_t callee = value->at(0);
+                while (callee != nullptr && callee->type() == gct::NodeKind::TAPP &&
+                       callee->size() > 0) {
+                    callee = callee->at(0);
+                }
+                const bool namedAppend = callee != nullptr &&
+                                         callee->type() == gct::NodeKind::DREF &&
+                                         callee->name() == "append";
+                const gct::TypedTree::TypedNode *callRecord = findRecord(value);
+                const bool resolvedAppend =
+                    callRecord != nullptr &&
+                    callRecord->selected.resolvedOperator.oper == camel::core::oper::Append;
+                const bool sameReceiver =
+                    value->at(1) != nullptr && value->at(1)->type() == gct::NodeKind::DREF &&
+                    moduleLevelName(value->at(1)->name()) == node->loopStateName(0);
+                if (sameReceiver && (resolvedAppend || namedAppend)) {
+                    Type *elementType = typeOfExpression(value->back());
+                    if (elementType != nullptr && elementType->code() != TypeCode::Void &&
+                        isConcrete(elementType)) {
+                        appended = elementType;
+                    }
+                }
+            }
+            if (appended != nullptr) {
+                stateTypes[0] = loops::arrayOf(appended);
+                walkParts();
+            }
         }
         for (size_t j = 0; j < node->loopStateTypeCount(); ++j) {
             walkDefaultChild(node->loopStateType(j), place);
         }
+        // A carried write's type can come from the value it wrote when the outer binding had none:
+        // a plain `x = e` writes the whole value, while a path or compound write does not.
+        for (Carried &write : carried) {
+            if (write.type == nullptr && write.plainDirect && write.value != nullptr) {
+                Type *valueType = typeOfExpression(write.value);
+                if (valueType != nullptr && isConcrete(valueType)) {
+                    write.type = valueType;
+                }
+            }
+        }
+
+        // The result: an array or stream of the declared states (one state, or the tuple of them),
+        // and with no state an array or stream of the body's value. A stream is delivered when the
+        // space is a stream or there is no finite space (`while`); the head's carried states are
+        // not positions the value hands out.
+        const bool streamSpace =
+            sequenceType != nullptr &&
+            (sequenceType->code() == TypeCode::Stream || (tupleSpace && [&]() {
+                 const auto *spaceTuple = tt::as_ptr<TupleType>(sequenceType);
+                 for (size_t i = 0; i < spaceTuple->size(); ++i) {
+                     Type *component = spaceTuple->typeAt(i);
+                     if (component != nullptr && component->code() == TypeCode::Stream) {
+                         return true;
+                     }
+                 }
+                 return false;
+             }()));
+        Type *bodyType = node->loopBody() != nullptr ? typeOfExpression(node->loopBody()) : nullptr;
+        const bool hasBodyValue =
+            stateCount > 0 || (bodyType != nullptr && bodyType->code() != TypeCode::Void);
+        const bool stream  = hasBodyValue && (streamSpace || !iterable);
+        Type *positionType = nullptr;
+        if (stateCount == 1) {
+            positionType = stateTypes[0];
+        } else if (stateCount > 1) {
+            positionType = loops::singleOrTuple(
+                std::vector<Type *>(stateTypes.begin(), stateTypes.begin() + stateCount));
+        }
+        Type *resultType = nullptr;
+        if (stateCount > 0) {
+            if (positionType != nullptr) {
+                if (stream) {
+                    Type *terminal = loops::singleOrTuple(stateTypes);
+                    resultType     = loops::streamOf(positionType, terminal);
+                } else {
+                    resultType = loops::arrayOf(positionType);
+                }
+            }
+        } else if (bodyType != nullptr) {
+            if (bodyType->code() == TypeCode::Void) {
+                resultType = Type::Void();
+            } else if (stream) {
+                resultType = loops::streamOf(bodyType);
+            } else {
+                resultType = loops::arrayOf(bodyType);
+            }
+        }
+        if (resultType != nullptr) {
+            recordType(node, resultType);
+        }
+
+        gct::TypedTree::LoopFacts facts;
+        facts.stream   = stream;
+        facts.elements = elements;
+        facts.states.reserve(stateCount + carried.size());
+        for (size_t j = 0; j < stateCount; ++j) {
+            facts.states.push_back(
+                gct::TypedTree::LoopStateFact{node, stateTypes[j], written[j] != nullptr, false});
+        }
+        for (const Carried &write : carried) {
+            facts.states.push_back(
+                gct::TypedTree::LoopStateFact{write.declaration, write.type, false, true});
+        }
+        recordLoopFacts(node, std::move(facts), false, false);
     }
 
     /// A repetition (`EACH` / `COMPREHENSION`, `Builder::visitEachNode` / `visitComprehension`):
@@ -3193,24 +3807,150 @@ struct TypeChecker::Impl {
         if (place.expected != nullptr) {
             recordExpected(node, place.expected);
         }
+        const size_t nameCount = node->eachNameCount();
+        // The space stands in no position of the repetition's own.
+        Type *spaceType = nullptr;
+        if (const gct::node_ptr_t space = node->eachSpace(); space != nullptr) {
+            walk(space, Place{});
+            spaceType = typeOfExpression(space);
+        }
+
+        std::vector<Type *> elements(nameCount, nullptr);
+        bool spaceIsTuple = false;
+        if (spaceType != nullptr && isConcrete(spaceType) && spaceType->code() == TypeCode::Tuple) {
+            spaceIsTuple                         = true;
+            const auto *spaceTuple               = tt::as_ptr<TupleType>(spaceType);
+            const std::vector<Type *> components = loops::tupleComponents(spaceType);
+            if (nameCount == 1) {
+                elements[0] = loops::singleOrTuple(components);
+            } else if (!components.empty()) {
+                for (size_t i = 0; i < nameCount && i < components.size(); ++i) {
+                    elements[i] = components[i];
+                }
+            }
+            // A tuple space pairs one name with one sequence: a different count leaves no order
+            // for the names and no component for one of them
+            // (`builder_control.cpp#Builder::visitEachNode`). One
+            // name over the space takes the whole tuple and is not an unpack.
+            if (nameCount > 1) {
+                gct::TypedTree::UnpackFacts unpack;
+                unpack.count      = nameCount;
+                unpack.targetType = spaceType;
+                unpack.componentTypes.reserve(spaceTuple->size());
+                for (size_t i = 0; i < spaceTuple->size(); ++i) {
+                    unpack.componentTypes.push_back(spaceTuple->typeAt(i));
+                }
+                recordUnpackFacts(node, std::move(unpack), nameCount != spaceTuple->size());
+            }
+        } else if (spaceType != nullptr && isConcrete(spaceType)) {
+            const std::optional<Type *> element = loops::sequenceElement(spaceType);
+            if (element.has_value()) {
+                if (nameCount == 1) {
+                    elements[0] = *element;
+                } else if (nameCount > 1) {
+                    // Several names over one sequence read the round's tuple components. A round
+                    // whose type is not a tuple of that many elements has no such order
+                    // (`builder_control.cpp#Builder::visitEachNode`).
+                    bool countMatches = false;
+                    if (*element != nullptr && (*element)->code() == TypeCode::Tuple) {
+                        const auto *roundTuple = tt::as_ptr<TupleType>(*element);
+                        countMatches           = roundTuple->size() == nameCount;
+                        if (countMatches) {
+                            for (size_t i = 0; i < nameCount; ++i) {
+                                elements[i] = roundTuple->typeAt(i);
+                            }
+                        }
+                    }
+                    gct::TypedTree::UnpackFacts unpack;
+                    unpack.count      = nameCount;
+                    unpack.targetType = *element;
+                    if (*element != nullptr && (*element)->code() == TypeCode::Tuple) {
+                        const auto *roundTuple = tt::as_ptr<TupleType>(*element);
+                        unpack.componentTypes.reserve(roundTuple->size());
+                        for (size_t i = 0; i < roundTuple->size(); ++i) {
+                            unpack.componentTypes.push_back(roundTuple->typeAt(i));
+                        }
+                    }
+                    recordUnpackFacts(node, std::move(unpack), !countMatches);
+                }
+            }
+        }
+
         const auto bindElements = [&] {
-            for (size_t i = 0; i < node->eachNameCount(); ++i) {
+            for (size_t i = 0; i < nameCount; ++i) {
                 Binding binding;
+                binding.type   = elements[i];
                 binding.record = bindingRecord(BindingRef::Kind::LoopElement, node, false);
                 bindValue(node->eachElementName(i), binding);
             }
         };
-        walkDefaultChild(node->eachSpace(), place);
+        // The body stands at the repetition's element position. A result position that is an array
+        // or stream gives its element; a void position takes no value. The guard is the round's
+        // condition and stands at `bool`.
+        Type *bodyExpected = nullptr;
+        if (place.expected != nullptr) {
+            if (place.expected->code() == TypeCode::Array) {
+                bodyExpected = tt::as_ptr<ArrayType>(place.expected)->firstDimensionElement();
+            } else if (place.expected->code() == TypeCode::Stream) {
+                bodyExpected =
+                    tt::as_ptr<camel::core::type::StreamType>(place.expected)->elemType();
+            }
+        }
+        const auto walkPart = [&](const gct::node_ptr_t &part, Type *expected) {
+            if (part == nullptr) {
+                return;
+            }
+            if (expected != nullptr) {
+                recordExpected(part, expected);
+            }
+            if (part->type() == gct::NodeKind::EXEC) {
+                walkExec(part, Place{expected, false, place.declaredExit, false}, expected);
+            } else {
+                walk(part, Place{expected, false, place.declaredExit, false});
+            }
+        };
         if (const gct::node_ptr_t condition = node->eachCondition(); condition != nullptr) {
             ScopeGuard scope(*this);
             bindElements();
-            walkDefaultChild(condition, place);
+            walkPart(condition, Type::Bool());
         }
-        {
+        if (const gct::node_ptr_t body = node->eachBody(); body != nullptr) {
             ScopeGuard scope(*this);
             bindElements();
-            walkDefaultChild(node->eachBody(), place);
+            walkPart(body, bodyExpected);
         }
+
+        const bool streamSpace =
+            spaceType != nullptr &&
+            (spaceType->code() == TypeCode::Stream || (spaceIsTuple && [&]() {
+                 const auto *spaceTuple = tt::as_ptr<TupleType>(spaceType);
+                 for (size_t i = 0; i < spaceTuple->size(); ++i) {
+                     Type *component = spaceTuple->typeAt(i);
+                     if (component != nullptr && component->code() == TypeCode::Stream) {
+                         return true;
+                     }
+                 }
+                 return false;
+             }()));
+        Type *bodyType = node->eachBody() != nullptr ? typeOfExpression(node->eachBody()) : nullptr;
+        Type *resultType = nullptr;
+        if (bodyType == nullptr) {
+            resultType = nullptr;
+        } else if (bodyType->code() == TypeCode::Void) {
+            resultType = Type::Void();
+        } else if (streamSpace) {
+            resultType = loops::streamOf(bodyType);
+        } else {
+            resultType = loops::arrayOf(bodyType);
+        }
+        if (resultType != nullptr) {
+            recordType(node, resultType);
+        }
+        gct::TypedTree::EachFacts facts;
+        facts.elements = elements;
+        facts.stream =
+            streamSpace && resultType != nullptr && resultType->code() == TypeCode::Stream;
+        recordEachFacts(node, std::move(facts));
     }
 
     /// The names a block's entry puts in force before its statements (`Builder::visitExecNode` /
@@ -3423,6 +4163,47 @@ struct TypeChecker::Impl {
         narrowed.type   = isConcrete(payload) ? payload : nullptr;
         narrowed.record = current != nullptr ? current->record : BindingRef{};
         bindValue(name, narrowed);
+        if (scopes_.empty()) {
+            moduleNarrowed_.insert(name);
+        } else {
+            scopes_.back().narrowed.insert(name);
+        }
+    }
+
+    /// Whether the name as written here is the value a null test narrowed: the binding lookup
+    /// finds is the one an enclosing arm's `narrowName` bound, not a shadow of it. Mirrors
+    /// `Builder::isNarrowedName` without the builder's SSA values.
+    bool isNarrowedValue(const gct::node_ptr_t &expr) const {
+        if (expr == nullptr || expr->type() != gct::NodeKind::DREF) {
+            return false;
+        }
+        const std::string &name = expr->name();
+        for (auto scope = scopes_.rbegin(); scope != scopes_.rend(); ++scope) {
+            if (scope->narrowed.contains(name)) {
+                return true;
+            }
+            if (scope->values.find(name) != scope->values.end()) {
+                return false;
+            }
+        }
+        return moduleNarrowed_.contains(name);
+    }
+
+    /// The narrowing a name would take in an arm: its payload when it is a nullable `let` or
+    /// parameter, null when the name is not narrowed by a null test. `hasNarrowing` says whether
+    /// the name is one the builder's `narrowName` would rebind at all, even if the payload has no
+    /// concrete type to record.
+    Type *narrowedPayloadType(const std::string &name, bool &hasNarrowing) const {
+        hasNarrowing                           = false;
+        const Binding *current                 = lookupValueBinding(name);
+        Type *type                             = current != nullptr ? current->type : nullptr;
+        camel::core::type::TupleType *nullable = camel::core::type::asNullable(type);
+        if (nullable == nullptr || lookupVar(name)) {
+            return nullptr;
+        }
+        hasNarrowing  = true;
+        Type *payload = nullable->payloadType();
+        return payload != nullptr && isConcrete(payload) ? payload : nullptr;
     }
 
     /// An arm's body (`Builder::visitBodyNode(arm.exec)`): it stands at the branch's position,
@@ -3542,7 +4323,7 @@ struct TypeChecker::Impl {
         // asks may resolve a call whose result type reaches this function, and that read has to
         // see the `Checking` fact to mark the recursion.
         walkConditionOf(node);
-        walkFunctionBody(node, funcType, declaredExit, dropsBodyValue, true);
+        walkFunctionBody(node, funcType, declaredExit, dropsBodyValue, true, node);
         walkedBodies_.insert(node);
         Type *exitType    = nullptr;
         bool inconclusive = false;
@@ -3726,6 +4507,23 @@ struct TypeChecker::Impl {
         walk(subject, Place{});
         Type *subjectType                    = recordedTypeOf(subject);
         camel::core::type::TupleType *tagged = camel::core::type::asTagged(subjectType);
+        // `??` on a value that cannot be null is still allowed and is built as an ordinary `??`
+        // on the value put back into its nullable form (Builder::visitTaggedPickNode /
+        // reopenKnownNotNull): the right side must still fit the payload and the result still
+        // follows the plain/chained rule. The reopened type is the fact; the warning the old
+        // builder reports stays with the builder until S4. `!!` does not reopen, and a `void`
+        // subject is no value to reopen.
+        if (kind == gct::BranchKind::NullThen && tagged == nullptr && subjectType != nullptr &&
+            isConcrete(subjectType) && subjectType->code() != TypeCode::Void) {
+            Type *reopened = camel::core::type::TupleType::nullable(subjectType);
+            if (reopened != nullptr) {
+                gct::TypedTree::NarrowingFacts facts;
+                facts.reopened = reopened;
+                recordNarrowingFacts(node, std::move(facts));
+                subjectType = reopened;
+                tagged      = camel::core::type::asTagged(subjectType);
+            }
+        }
         if (kind == gct::BranchKind::Unwrap) {
             if (tagged == nullptr || !isConcrete(subjectType)) {
                 return;
@@ -3774,6 +4572,25 @@ struct TypeChecker::Impl {
     /// none on, else the join of its arms' values (`Builder::visitPickNode`, `buildBranch`).
     void walkPick(const gct::node_ptr_t &node, const Place &place) {
         const auto kind = node->branchKind();
+        // The narrowing a set of names takes in one arm: the payload type of a nullable `let` or
+        // parameter, in the order the tests name them. A name the builder would not narrow (a
+        // `var`, a non-nullable type) is absent; a payload with no concrete type is present with
+        // no type, not with a guess.
+        const auto narrowedFacts = [&](const std::vector<std::string> &names) {
+            std::vector<gct::TypedTree::NarrowingFacts::NameType> facts;
+            std::unordered_set<std::string> seen;
+            for (const std::string &name : names) {
+                if (!seen.insert(name).second) {
+                    continue;
+                }
+                bool hasNarrowing = false;
+                Type *type        = narrowedPayloadType(name, hasNarrowing);
+                if (hasNarrowing) {
+                    facts.push_back(gct::TypedTree::NarrowingFacts::NameType{name, type});
+                }
+            }
+            return facts;
+        };
         if (kind == gct::BranchKind::NullThen || kind == gct::BranchKind::ErrorThen ||
             kind == gct::BranchKind::Unwrap) {
             walkTaggedPick(node, place, kind);
@@ -3797,6 +4614,12 @@ struct TypeChecker::Impl {
                         armCase->caseType() == gct::CaseType::True ? thenNarrowed : elseNarrowed;
                     walkArm(armCase->at(0), boolType, narrowed);
                 }
+            }
+            gct::TypedTree::NarrowingFacts narrowing;
+            narrowing.thenArm = narrowedFacts(thenNarrowed);
+            narrowing.elseArm = narrowedFacts(elseNarrowed);
+            if (!narrowing.thenArm.empty() || !narrowing.elseArm.empty()) {
+                recordNarrowingFacts(node, std::move(narrowing));
             }
             recordJoinType(node, place);
             return;
@@ -3830,16 +4653,50 @@ struct TypeChecker::Impl {
                     walkArm(armCase->at(0), place.expected, narrowed);
                 }
             }
+            gct::TypedTree::NarrowingFacts narrowing;
+            narrowing.thenArm = narrowedFacts(thenNarrowed);
+            narrowing.elseArm = narrowedFacts(elseNarrowed);
+            if (!narrowing.thenArm.empty() || !narrowing.elseArm.empty()) {
+                recordNarrowingFacts(node, std::move(narrowing));
+            }
         } else {
-            // A `match`: the value matched is of its own type; a guard is a `bool`.
+            // A `match`: the value matched is of its own type; a guard is a `bool`. A name an
+            // enclosing null test narrowed is handed to the match as its reopened nullable form
+            // (Builder::visitPickNode's `isNarrowedName` path); the pattern cases and the reopened
+            // type are then the tagged subject's. This is a record only: the old builder still
+            // reports the `KnownNotNull` warning for the reopen until S4 moves it.
             walk(node->at(0), Place{});
-            Type *subjectType = recordedTypeOf(node->at(0));
+            Type *subjectType      = recordedTypeOf(node->at(0));
+            Type *matchSubjectType = subjectType;
+            // The builder reopens a narrowed name's match only when the match writes a `case
+            // null`: a match without one is the ordinary match on the `T`.
+            bool nullCase = false;
+            for (size_t i = 1; i < node->size(); ++i) {
+                const gct::node_ptr_t &caseNode = node->at(i);
+                if (caseNode != nullptr && caseNode->caseType() == gct::CaseType::Value &&
+                    caseNode->size() > 0 && isNullLiteral(caseNode->at(0))) {
+                    nullCase = true;
+                    break;
+                }
+            }
+            if (nullCase && subjectType != nullptr && isConcrete(subjectType) &&
+                subjectType->code() != TypeCode::Void &&
+                camel::core::type::asTagged(subjectType) == nullptr &&
+                isNarrowedValue(node->at(0))) {
+                Type *reopened = camel::core::type::TupleType::nullable(subjectType);
+                if (reopened != nullptr) {
+                    gct::TypedTree::NarrowingFacts facts;
+                    facts.reopened = reopened;
+                    recordNarrowingFacts(node, std::move(facts));
+                    matchSubjectType = reopened;
+                }
+            }
             for (size_t i = 1; i < node->size(); ++i) {
                 const gct::node_ptr_t &caseNode = node->at(i);
                 if (caseNode == nullptr) {
                     continue;
                 }
-                walkMatchCase(caseNode, subjectType, place.expected, place);
+                walkMatchCase(caseNode, matchSubjectType, place.expected, place);
             }
         }
         recordJoinType(node, place);
@@ -3877,12 +4734,14 @@ struct TypeChecker::Impl {
         const bool byFields     = !byIndices && !bySequence;
         const size_t stateCount = node->staticLoopStateCount();
         std::vector<Type *> stateTypes(stateCount, nullptr);
+        std::vector<bool> stated(stateCount, false);
         // The first values stand outside the state's names, as the builder evaluates them.
         for (size_t j = 0; j < stateCount; ++j) {
             const gct::node_ptr_t initial = node->staticLoopInitial(j);
             const gct::node_ptr_t written = node->staticLoopStateType(j);
             Type *writtenType =
                 written != nullptr ? resolveTypeOf(written->dataType(), written) : nullptr;
+            stated[j] = written != nullptr && writtenType != nullptr;
             walk(initial, Place{writtenType, false, place.declaredExit, false});
             stateTypes[j] = writtenType != nullptr ? writtenType : typeOfExpression(initial);
         }
@@ -3893,6 +4752,7 @@ struct TypeChecker::Impl {
         const std::string &tagsName   = node->staticLoopTagsName();
         std::vector<Type *> fieldTypes;
         std::vector<Type *> roundTypes;
+        bool rangeRounds = false;
         if (byFields) {
             Type *subject = operand != nullptr && operand->type() == gct::NodeKind::TYPE
                                 ? resolveTypeOf(operand->dataType(), operand)
@@ -3913,18 +4773,20 @@ struct TypeChecker::Impl {
             if (operand != nullptr && operand->type() != gct::NodeKind::TYPE) {
                 walk(operand, Place{});
                 operandType = typeOfExpression(operand);
+                publishType(operand, operandType);
             }
             if (byIndices) {
                 roundTypes.push_back(Type::Int64());
             } else {
-                const bool interval  = operand != nullptr && operand->size() == 3 &&
-                                       operand->at(0)->type() == gct::NodeKind::DREF &&
-                                       operand->at(0)->name() == camel::core::kCompositionCall;
-                const bool rangeCall = operand != nullptr && operand->size() >= 1 &&
-                                       operand->at(0)->type() == gct::NodeKind::DREF &&
-                                       operand->at(0)->name() == "range";
-                if (interval || rangeCall) {
+                // The round type is read from the operand's type alone. `Range` is not
+                // a TypeCode; its shape (start/stop nullable ints and an int step -- the kernel's
+                // `isRangeValueType`) says the rounds are its integer positions. An array gives
+                // its element type, a tuple one round per component, and anything the stage cannot
+                // type leaves the rounds undecided -- the operand's spelling, `a..b` or a function
+                // called `range` or anything else, does not decide it.
+                if (operandType != nullptr && loops::isRangeType(operandType)) {
                     roundTypes.push_back(Type::Int64());
+                    rangeRounds = true;
                 } else if (operandType != nullptr && operandType->code() == TypeCode::Array) {
                     roundTypes.push_back(
                         static_cast<camel::core::type::ArrayType *>(operandType)->elemType());
@@ -3936,9 +4798,6 @@ struct TypeChecker::Impl {
                                 camel::core::type::tree::childType(operandType, i));
                         }
                     }
-                }
-                if (roundTypes.empty()) {
-                    roundTypes.push_back(nullptr);
                 }
             }
         }
@@ -3971,6 +4830,26 @@ struct TypeChecker::Impl {
                 walkRound(roundType, nullptr);
             }
         }
+        // A static fold's facts: its declared states and its round types, in round order. A
+        // `for n, F in fields T` round's value is the field's name; a `for j in indices` round's
+        // value is its index. A static fold hands out its states, not a sequence of rounds, so
+        // `stream` is false. The facts go into the overlay with the rest of this static form's
+        // records; the counters read the record once.
+        std::vector<Type *> elements;
+        if (byFields) {
+            elements.assign(fieldTypes.size(), Type::String());
+        } else {
+            elements = roundTypes;
+        }
+        gct::TypedTree::LoopFacts facts;
+        facts.stream   = false;
+        facts.elements = std::move(elements);
+        facts.states.reserve(stateCount);
+        for (size_t j = 0; j < stateCount; ++j) {
+            facts.states.push_back(
+                gct::TypedTree::LoopStateFact{node, stateTypes[j], stated[j], false});
+        }
+        recordLoopFacts(node, std::move(facts), true, rangeRounds);
     }
 
     /// A `static for` used by a comprehension: each round's body sees the walked entry under the
@@ -4237,6 +5116,19 @@ struct TypeChecker::Impl {
         camel::utils::phase::count("typecheck.overload.module_row", resolverModuleRow_);
         camel::utils::phase::count("typecheck.overload.import_row", resolverImportRow_);
         camel::utils::phase::count("typecheck.overload.prelude_row", resolverPreludeRow_);
+        camel::utils::phase::count("typecheck.loop.records", loopRecords_);
+        camel::utils::phase::count("typecheck.loop.states", loopStates_);
+        camel::utils::phase::count("typecheck.loop.elements", loopElements_);
+        camel::utils::phase::count("typecheck.loop.carried", loopCarried_);
+        camel::utils::phase::count("typecheck.loop.static_rounds", staticLoopRounds_);
+        camel::utils::phase::count("typecheck.loop.static_rounds_int", staticLoopRoundsInt_);
+        camel::utils::phase::count("typecheck.loop.static_rounds_nonint", staticLoopRoundsNonInt_);
+        camel::utils::phase::count("typecheck.loop.static_rounds_range", staticLoopRoundsRange_);
+        camel::utils::phase::count("typecheck.each.records", eachRecords_);
+        camel::utils::phase::count("typecheck.unpack.records", unpackRecords_);
+        camel::utils::phase::count("typecheck.unpack.reports", unpackReports_);
+        camel::utils::phase::count("typecheck.narrowing.records", narrowingRecords_);
+        camel::utils::phase::count("typecheck.narrowing.reopen", narrowingReopen_);
     }
 };
 

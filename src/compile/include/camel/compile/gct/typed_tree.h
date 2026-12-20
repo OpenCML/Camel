@@ -17,8 +17,10 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 #include "camel/compile/gct/tree.h"
 #include "camel/core/oper_id.h"
@@ -91,6 +93,58 @@ class TypedTree {
         Kind kind               = Kind::None;
         const void *declaration = nullptr;
         bool writable           = false;
+        /// A use of the declaration from inside a nested function body (S3-4 fills this).
+        bool captured = false;
+    };
+
+    /// One state of a loop: the declaration the state name is bound to, the type the state
+    /// stands for, whether the head stated it, and whether it is a `var` the body writes (a
+    /// carried state). For a declared state `declaration` is the loop node; for a carried
+    /// `var` it is the `var`'s declaration.
+    struct LoopStateFact {
+        const void *declaration = nullptr;
+        Type *type              = nullptr;
+        bool stated             = false;
+        bool carried            = false;
+    };
+
+    /// What a loop or a `static loop` carries: its states in the builder's state-then-carried
+    /// order, the round/element types in the head's order, and whether the value it hands out is
+    /// a stream. The result type and `loopExpected` stay in `TypedNode.type` / `.expected`.
+    struct LoopFacts {
+        std::vector<LoopStateFact> states;
+        std::vector<Type *> elements;
+        bool stream = false;
+    };
+
+    /// What an EACH or COMPREHENSION binds per round and whether its rounds are delivered as a
+    /// stream. Its result type and expected type stay in the node's record.
+    struct EachFacts {
+        std::vector<Type *> elements;
+        bool stream = false;
+    };
+
+    /// A destructuring: the written slot count (`unpackCount`), the target type and the type each
+    /// slot reads, in slot order. A slot the stage cannot type stays null rather than a guess.
+    struct UnpackFacts {
+        size_t count     = 0;
+        Type *targetType = nullptr;
+        std::vector<Type *> componentTypes;
+    };
+
+    /// A null test's narrowing: for each arm the names that stand for their payload there, the
+    /// reopened subject of `??` or a non-tagged `match`, and the narrowing in effect after the
+    /// branch. The stage records it; it does not report `KnownNotNull`.
+    struct NarrowingFacts {
+        struct NameType {
+            std::string name;
+            Type *type = nullptr;
+        };
+        std::vector<NameType> thenArm;
+        std::vector<NameType> elseArm;
+        std::vector<NameType> after;
+        std::vector<NameType> afterElse;
+        Type *reopened = nullptr;
     };
 
     /// What the type checker knows about one expression node.
@@ -107,6 +161,11 @@ class TypedTree {
         /// Only a generic candidate's record may wait on an instance; an ordinary expression
         /// is complete or it has no record.
         bool pending = false;
+        /// Repetition, unpacking and narrowing facts; empty where the node has none of that kind.
+        std::optional<LoopFacts> loop;
+        std::optional<EachFacts> each;
+        std::optional<UnpackFacts> unpack;
+        std::optional<NarrowingFacts> narrowing;
     };
 
     const TypedNode *find(NodeId id) const;
