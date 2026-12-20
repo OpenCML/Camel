@@ -23,6 +23,23 @@ import { DumpScanner } from './lib/kind-dump-scan.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const SCRIPT = path.join(ROOT, 'scripts', 'check-node-kind-switch.mjs')
+
+/** The `scripts/lib/` modules `file` loads, directly or through one another: names, sorted. */
+function libModulesOf(file) {
+    const found = new Set()
+    const pending = [file]
+    while (pending.length > 0) {
+        const text = fs.readFileSync(pending.pop(), 'utf8')
+        for (const match of text.matchAll(/['"]\.{1,2}\/(?:lib\/)?([\w.-]+\.mjs)['"]/g)) {
+            const name = match[1]
+            const local = path.join(ROOT, 'scripts', 'lib', name)
+            if (found.has(name) || !fs.existsSync(local)) continue
+            found.add(name)
+            pending.push(local)
+        }
+    }
+    return [...found].sort()
+}
 const UNREADABLE = path.join(ROOT, 'test', 'fixtures', 'census-unreadable-unit.cpp')
 const SIX = path.join(ROOT, 'test', 'fixtures', 'census-six-switches.cpp')
 const FAKE = path.join(ROOT, 'test', 'fixtures', 'census-fake-dump.js')
@@ -139,15 +156,9 @@ function batchTree(change) {
         'scripts/home-ownership.json',
         JSON.stringify({ schema: 1, scannedRoots: ['src'], extensions: ['.cpp', '.h'], splits: {}, enumHomes: { GCNodeKind: { declaredIn: ['src/a/h.h'], reason: 'the fixture' } }, knownOutside: {}, directoryHomes: {} }),
     )
-    for (const one of [
-        'child-process.mjs',
-        'guard-count.mjs',
-        'home-ownership.mjs',
-        'kind-prefilter.mjs',
-        'changed-base.mjs',
-        'kind-dump-scan.mjs',
-        'kind-dump-worker.mjs',
-    ])
+    // The modules the tool loads, read from its own imports and theirs (a worker it starts by file
+    // name included), so a module the tool starts to import reaches the copy without a list to keep.
+    for (const one of libModulesOf(SCRIPT))
         put(`scripts/lib/${one}`, fs.readFileSync(path.join(ROOT, 'scripts', 'lib', one)))
     put('src/a/h.h', 'enum class GCNodeKind { A };\n')
     put('src/a/a.cpp', '#include "h.h"\nint a() { return 0; }\n')
