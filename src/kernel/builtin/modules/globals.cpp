@@ -799,6 +799,16 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
         OperatorGroup::create("bf16", {}),
         // The rules of `f16` are the declarations of stdlib/prelude.cml.
         OperatorGroup::create("f16", {}),
+        // The six integer widths of release 0.3.0 are types a program writes and converts like
+        // i32 and int (design/release/operators/integers, sections 1 and 4). `i8` and `i16` are
+        // signed, `u8`, `u16`, `u32` and `u64` unsigned; `int` is i64. Their rules are the
+        // declarations of stdlib/prelude.cml.
+        OperatorGroup::create("i8", {}),
+        OperatorGroup::create("i16", {}),
+        OperatorGroup::create("u8", {}),
+        OperatorGroup::create("u16", {}),
+        OperatorGroup::create("u32", {}),
+        OperatorGroup::create("u64", {}),
         // The rules of `c64` are the declarations of stdlib/prelude.cml.
         OperatorGroup::create("c64", {}),
         // The rules of `c128` are the declarations of stdlib/prelude.cml.
