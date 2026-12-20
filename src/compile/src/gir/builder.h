@@ -2358,7 +2358,7 @@ class Builder {
     /// computed where the graph is built: these are the known parts of the expanded body
     /// (design principles 6.5). A body of its own built on the way (an instance the expansion
     /// asks for, a lambda written in it) is not part of the expansion and clears it.
-    GCT::node_ptr_t staticExpansionCall_;
+    GCT::node_ptr_t staticExpansionCall_ = nullptr;
     /// Whether `name` is the name of a rule's right side (`name__rhs`, an instance `name__rhs<T>`).
     static bool isRuleRightSideName(const std::string &name);
     /// Remembers the body being built and the place it is built in, for a later `static` call of
