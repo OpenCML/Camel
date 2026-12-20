@@ -120,6 +120,7 @@ struct BoxMaybe {
 struct BoxResult {
     bool ok;
     int64_t value;
+    heap::Str error;
 };
 
 namespace camel::rt::heap {
@@ -183,7 +184,11 @@ Object *box<BoxResult>(const BoxResult &value, camel::core::mm::IAllocator &allo
     Tuple *tuple = Tuple::createAt(std::source_location::current(), 2, allocator);
     tuple->setType(resultType());
     tuple->data()[0] = value.ok ? rtdata::toSlot(value.value) : NullSlot;
-    tuple->data()[1] = NullSlot;
+    ::String *error  = value.error.get();
+    if (error != nullptr) {
+        error->retainCount();
+    }
+    tuple->data()[1] = rtdata::toSlot(error);
     return tuple;
 }
 
@@ -264,7 +269,12 @@ template <> BoxResult unbox<BoxResult>(Object *boxed) {
     auto *tuple      = static_cast<Tuple *>(boxed);
     const bool direct = detail::boxOwnsFieldsDirectly(tuple);
     slot_t *slots    = tuple->data();
-    BoxResult out{slots[0] != NullSlot, 0};
+    Object *error    = rtdata::fromSlot<Object *>(slots[1]);
+    if (!direct && error != nullptr) {
+        error->retainCount();
+    }
+    BoxResult out{
+        slots[0] != NullSlot, 0, heap::Str(static_cast<::String *>(error))};
     if (out.ok) {
         out.value = rtdata::fromSlot<int64_t>(slots[0]);
     }
@@ -349,19 +359,29 @@ TEST(Box, EnumAndTaggedForms) {
     EXPECT_TRUE(presentOut.has);
     EXPECT_EQ(presentOut.value, 9);
 
-    BoxResult ok{true, 11};
+    BoxResult ok{true, 11, heap::Str{}};
     Object *okBox = heap::box<BoxResult>(ok);
     ASSERT_TRUE(okBox != nullptr);
     EXPECT_EQ(static_cast<Tuple *>(okBox)->type(), resultType());
+    EXPECT_EQ(static_cast<Tuple *>(okBox)->size(), 2u);
+    EXPECT_EQ(static_cast<Tuple *>(okBox)->data()[1], NullSlot);
     const BoxResult okOut = heap::unbox<BoxResult>(okBox);
     EXPECT_TRUE(okOut.ok);
     EXPECT_EQ(okOut.value, 11);
+    EXPECT_EQ(okOut.error.get(), nullptr);
 
-    BoxResult failed{false, 0};
+    BoxResult failed{
+        false, 0, heap::Str(::String::from("result error", camel::core::mm::autoSpace()))};
     Object *failedBox = heap::box<BoxResult>(failed);
     ASSERT_TRUE(failedBox != nullptr);
+    EXPECT_EQ(static_cast<Tuple *>(failedBox)->size(), 2u);
+    EXPECT_EQ(static_cast<Tuple *>(failedBox)->data()[0], NullSlot);
+    EXPECT_NE(static_cast<Tuple *>(failedBox)->data()[1], NullSlot);
+    EXPECT_EQ(failed.error.get()->count(), 2u);
     const BoxResult failedOut = heap::unbox<BoxResult>(failedBox);
     EXPECT_FALSE(failedOut.ok);
+    EXPECT_STREQ(failedOut.error.get()->data(), "result error");
+    EXPECT_EQ(failed.error.get()->count(), 2u);
 }
 
 TEST(Box, TaggedFormsSharedUnboxCopies) {
@@ -374,7 +394,7 @@ TEST(Box, TaggedFormsSharedUnboxCopies) {
     EXPECT_EQ(maybeOut.value, 13);
     maybeBox->releaseCount();
 
-    BoxResult ok{true, 17};
+    BoxResult ok{true, 17, heap::Str{}};
     Object *okBox = heap::box<BoxResult>(ok);
     ASSERT_TRUE(okBox != nullptr);
     okBox->retainCount();
@@ -382,6 +402,19 @@ TEST(Box, TaggedFormsSharedUnboxCopies) {
     EXPECT_TRUE(okOut.ok);
     EXPECT_EQ(okOut.value, 17);
     okBox->releaseCount();
+
+    BoxResult failed{
+        false, 0, heap::Str(::String::from("shared error", camel::core::mm::autoSpace()))};
+    Object *failedBox = heap::box<BoxResult>(failed);
+    ASSERT_TRUE(failedBox != nullptr);
+    failedBox->retainCount();
+    EXPECT_EQ(failed.error.get()->count(), 2u);
+    const BoxResult failedOut = heap::unbox<BoxResult>(failedBox);
+    EXPECT_FALSE(failedOut.ok);
+    EXPECT_STREQ(failedOut.error.get()->data(), "shared error");
+    EXPECT_EQ(failed.error.get()->count(), 3u);
+    failedBox->releaseCount();
+    EXPECT_EQ(failed.error.get()->count(), 2u);
 }
 
 TEST(Box, NestedAggregateUnboxTransfersCounts) {

@@ -7,6 +7,8 @@
 
 #include "camel/rt.h"
 
+#include "region_parent.h"
+
 #include <cstdio>
 
 using Object = camel::core::rtdata::Object;
@@ -100,6 +102,12 @@ int main() {
                                          static_cast<Struct *>(outerBox)->data()[0]);
             ok = ok && outerBox != nullptr && outerBox->isRegionObject() && outerBox->count() == 0 &&
                  child != nullptr && child->count() == 1 && !child->isRegionObject();
+
+            RegionParent *parent = RegionParent::make(region);
+            Object *constructorChild = parent == nullptr ? nullptr : parent->child();
+            ok = ok && parent != nullptr && parent->isRegionObject() && parent->count() == 0 &&
+                 constructorChild != nullptr && constructorChild->count() == 1 &&
+                 !constructorChild->isRegionObject() && constructorChild->isCountedAllocation();
         }
         region.reset();
 
