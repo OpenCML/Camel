@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "build_stamp.h"
+#include "cache_options.h"
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/mm.h"
 #include "camel/core/rtdata/collection.h"
@@ -342,15 +343,6 @@ const char *kMeasurementOptionsHelp =
     "        --time-phases         write the time of each phase of the run as JSON to stderr\n"
     "        --time-phases=<file>  write it to <file> (also: CAMEL_TIME_PHASES=<file>); with\n"
     "                              the counting allocator shim preloaded, also the allocations\n";
-
-/// `--no-cache` and `--cache-dir` are taken out of argv the same way, and for the same reason:
-/// they have to hold before the first module is loaded.
-const char *kCacheOptionsHelp =
-    "\nCACHING\n"
-    "        --no-cache            compile every unit and use no cache file: the module cache\n"
-    "                              (docs/design/module-cache) reads and writes nothing\n"
-    "        --cache-dir <path>    where the module cache writes (default: __cmc__ beside each\n"
-    "        --cache-dir=<path>    source); a unit lands at <path>/<stem>-<eight hex digits>.cmc\n";
 
 } // namespace
 
@@ -1176,7 +1168,7 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
         cout << subcommandUsage();
         cout << kWarningOptionsHelp;
         cout << kMeasurementOptionsHelp;
-        cout << kCacheOptionsHelp;
+        cout << camel_cli::cacheOptionsHelp();
     }
 
     if (showDocs) {

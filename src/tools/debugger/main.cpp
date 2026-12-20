@@ -13,6 +13,7 @@
  * - atexit + Job Object（spawn 内）确保主进程退出时子进程被系统回收，避免孤儿进程。
  */
 
+#include "cache_options.h"
 #include "camel/compile/windows_parser_guard.h"
 #include "camel/init.h"
 #include "camel/runtime/install.h"
@@ -39,6 +40,7 @@
 #include <iostream>
 #include <source_location>
 #include <string>
+#include <vector>
 
 namespace fs = std::filesystem;
 
@@ -66,16 +68,36 @@ static std::string resolveExePath(const char *argv0Text) {
 }
 
 int main(int argc, char *argv[]) {
+    // The cache switches are read before any mode does, and taken out before the startup options
+    // are read: a worker and an adapter have to start with the cache the user named, and a
+    // `--cache-dir` value must not be mistaken for the program to debug.
+    std::vector<std::string> arguments;
+    arguments.reserve(static_cast<size_t>(argc));
+    for (int i = 0; i < argc; ++i)
+        arguments.emplace_back(argv[i]);
+    camel_cli::CacheOptions cacheOptions;
+    std::string cacheError;
+    std::vector<std::string> remaining =
+        camel_cli::takeCacheOptions(arguments, cacheOptions, cacheError);
+    if (!cacheError.empty()) {
+        std::cerr << cacheError << std::endl;
+        return 1;
+    }
+    debugger::getStartupOptions().cache = cacheOptions;
+    if (!camel_cli::applyCacheOptions(cacheOptions, cacheError)) {
+        std::cerr << cacheError << std::endl;
+        return 1;
+    }
     // 子进程入口：由父进程 spawn 时传入 --run-worker <script>，此处直接进入 worker 模式并退出，
     // 不启动 REPL、不解析其它全局选项，保证子进程行为单一（只跑脚本 + HTTP 服务）。
-    for (int i = 1; i < argc; ++i) {
-        if (std::string(argv[i]) == "--run-worker")
+    for (const std::string &arg : remaining) {
+        if (arg == "--run-worker")
             return debugger::runWorkerMode(argc, argv);
     }
     // The debug adapter: the Debug Adapter Protocol on stdin/stdout, nothing else on stdout.
     // It only translates between an editor and a worker process, so it starts no runtime.
-    for (int i = 1; i < argc; ++i) {
-        if (std::string(argv[i]) == "--dap")
+    for (const std::string &arg : remaining) {
+        if (arg == "--dap")
             return debugger::dap::runAdapter(resolveExePath(argv[0]));
     }
 
@@ -145,8 +167,8 @@ int main(int argc, char *argv[]) {
 
     // 解析命令行填入 StartupOptions，REPL 启动时通过 printStartupBanner 派发
     // startServer/loadSource/configure/launch，统一走命令模式。
-    for (int i = 1; i < argc; ++i) {
-        std::string arg = argv[i];
+    for (size_t i = 1; i < remaining.size(); ++i) {
+        const std::string &arg = remaining[i];
         if (arg == "-h" || arg == "--help") {
             debugger::printHelp();
             return 0;
@@ -159,18 +181,18 @@ int main(int argc, char *argv[]) {
             opts.verbose = true;
         } else if (arg == "-s" || arg == "--serve") {
             opts.serve = true;
-            if (i + 1 < argc && isPositiveInt(argv[i + 1])) {
-                opts.port = std::atoi(argv[i + 1]);
+            if (i + 1 < remaining.size() && isPositiveInt(remaining[i + 1])) {
+                opts.port = std::atoi(remaining[i + 1].c_str());
                 ++i;
             }
         } else if (arg == "-f" || arg == "--file") {
-            if (i + 1 < argc)
-                opts.file = argv[++i];
+            if (i + 1 < remaining.size())
+                opts.file = remaining[++i];
         } else if (arg == "-r" || arg == "--run") {
             opts.run = true;
         } else if (arg == "--logfile") {
-            if (i + 1 < argc)
-                opts.logFile = argv[++i];
+            if (i + 1 < remaining.size())
+                opts.logFile = remaining[++i];
         } else if (!arg.empty() && arg[0] != '-') {
             if (opts.file.empty())
                 opts.file = arg;

@@ -19,6 +19,7 @@
 #include "nlohmann/json.hpp"
 
 #include "build_stamp.h"
+#include "cache_options.h"
 #include "camel/profile/build_mode.h"
 #include "command/dispatcher.h"
 #include "repl.h"
@@ -197,7 +198,9 @@ Options (startup):
   --dap                Serve the Debug Adapter Protocol on stdin/stdout (for editors)
   -h, --help           Show this help
   -v, --version        Show version
-
+)";
+    std::cout << camel_cli::cacheOptionsHelp();
+    std::cout << R"(
 REPL commands (after startup):
   serve [port]  (s)  Start API server (default 8765)
   file <path>   (f)  Load Camel source file to debug

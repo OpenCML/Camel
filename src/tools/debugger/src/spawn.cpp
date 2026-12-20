@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "spawn.h"
+#include "cache_options.h"
 #include "child_process.h"
 #include "state.h"
 
@@ -92,6 +93,7 @@ std::pair<bool, int> spawnWorker(const std::string &path, bool sendRun, int desi
     ProcessSpec spec;
     spec.exe  = getExePath();
     spec.args = {"--run-worker", pathForChild};
+    camel_cli::appendCacheOptions(spec.args, getStartupOptions().cache);
     spec.env  = {{"CAMEL_DB_WORKER_PORT", std::to_string(workerPort)}};
 
     auto splitter  = std::make_shared<LineSplitter>();

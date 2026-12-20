@@ -20,6 +20,7 @@
 #include "adapter.h"
 
 #include "../state.h"
+#include "cache_options.h"
 #include "child_process.h"
 #include "nlohmann/json.hpp"
 
@@ -1125,6 +1126,7 @@ class Adapter {
         ProcessSpec spec;
         spec.exe       = exePath_;
         spec.args      = {"--run-worker", program.string()};
+        camel_cli::appendCacheOptions(spec.args, getStartupOptions().cache);
         spec.cwd       = cwd;
         const int port = pickFreeLocalPort();
         if (port == 0) {

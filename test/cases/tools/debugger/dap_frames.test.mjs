@@ -9,21 +9,15 @@
 //    own; function breakpoints take them, or the name without the module when only one
 //    module has it; a captured value of a module is shown and found by its full name.
 
-import fs from 'node:fs'
-import path from 'node:path'
 import { runTest, check, checkEq, fixture, lineOf } from '../../../tools/debugger/client.mjs'
 
 const FOLDED = fixture('folded.cml')
+// The fixtures are read where they live; the module cache stays off so none is written beside them.
+const NO_CACHE = { args: ['--no-cache'] }
 
 await runTest(async (t) => {
-    // The compiler's module cache writes `__cmc__` beside each imported module. Run a copy of
-    // the fixture and its imports from the test's scratch directory, so no cache lands in the checkout.
-    const namesDir = t.dir()
-    for (const name of ['names.cml', 'names_lib.cml', 'names_other.cml']) {
-        fs.copyFileSync(fixture(name), path.join(namesDir, name))
-    }
-    const NAMES = path.join(namesDir, 'names.cml')
-    const NAMES_LIB = path.join(namesDir, 'names_lib.cml')
+    const NAMES = fixture('names.cml')
+    const NAMES_LIB = fixture('names_lib.cml')
     for (const backend of ['std::fvm', 'std::nvm']) {
         const on = (what) => `${backend}: ${what}`
         const at = (stop) => (stop ? `${stop.name}:${stop.line}` : 'no stop')
@@ -36,7 +30,7 @@ await runTest(async (t) => {
 
         // ---- frames of functions: line steps through the arms, skipped lines explained ----------
         {
-            const dap = await t.dap()
+            const dap = await t.dap(NO_CACHE)
             const s = await dap.launch(FOLDED, { passes: [backend] }, { [FOLDED]: [L('call'), L('unused')] })
             const [, unused] = s.breakpoints[FOLDED]
             checkEq(unused?.verified, false, on('a line nothing uses the value of holds no breakpoint'))
@@ -110,7 +104,7 @@ await runTest(async (t) => {
 
         // ---- full names: stack, captured values, evaluate, function breakpoints ------------------
         {
-            const dap = await t.dap()
+            const dap = await t.dap(NO_CACHE)
             const N = (mark) => lineOf(NAMES, `mark:${mark}`)
             const out = {}
             out.initialize = await dap.request('initialize', { clientID: 'test', adapterID: 'camel' })

@@ -3,26 +3,20 @@
 // 12.1): the arm of a branch is a region of the frame of its function; a line step that goes
 // past a line nothing uses the result of says so; functions are named and found by their full names.
 
-import fs from 'node:fs'
-import path from 'node:path'
 import { runTest, check, checkEq, fixture, lineOf } from '../../../tools/debugger/client.mjs'
 
 const FOLDED = fixture('folded.cml')
+// The fixtures are read where they live; the module cache stays off so none is written beside them.
+const NO_CACHE = { args: ['--no-cache'] }
 
 await runTest(async (t) => {
-    // The compiler's module cache writes `__cmc__` beside each imported module. Run a copy of
-    // the fixture and its imports from the test's scratch directory, so no cache lands in the checkout.
-    const namesDir = t.dir()
-    for (const name of ['names.cml', 'names_lib.cml', 'names_other.cml']) {
-        fs.copyFileSync(fixture(name), path.join(namesDir, name))
-    }
-    const NAMES = path.join(namesDir, 'names.cml')
+    const NAMES = fixture('names.cml')
     const L = (mark) => lineOf(FOLDED, `mark:${mark}`)
     for (const backend of ['std::fvm', 'std::nvm']) {
         const on = (what) => `${backend}: ${what}`
         const has = (out, re, what) => check(re.test(out || ''), on(what), out)
 
-        const repl = await t.repl()
+        const repl = await t.repl(NO_CACHE)
         has(await repl.command(`file ${FOLDED}`), /Loaded: .*folded\.cml \(task \d+\)\./, 'the file is loaded as a task')
         has(await repl.command(`break ${L('call')}`), new RegExp(`^Breakpoint \\d+ at folded\\.cml:${L('call')}$`, 'm'), 'a line breakpoint')
         has(
@@ -72,7 +66,7 @@ await runTest(async (t) => {
 
     // Full names across modules.
     {
-        const repl = await t.repl()
+        const repl = await t.repl(NO_CACHE)
         await repl.command(`file ${NAMES}`)
         has(await repl.command('break twice'), /not verified: `twice` is ambiguous: names_lib::twice, names_other::twice\. Write the full name\./, 'a name two modules have')
         has(await repl.command('break Config::clamp'), /^Breakpoint \d+ at names_lib::Config::clamp$/m, 'the module may be left out when one module has the name')
