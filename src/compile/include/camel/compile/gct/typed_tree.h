@@ -73,6 +73,9 @@ class TypedTree {
         Kind kind               = Kind::None;
         const void *declaration = nullptr;
         ResolvedOperator resolvedOperator{};
+        /// The native implementation URI the selected native declaration or operator rule names
+        /// (`std:struct/append_arr`), empty when the selection has none.
+        std::string nativeUri;
     };
 
     /// A name use's binding: the declaration that bound the name, how it was bound, and whether

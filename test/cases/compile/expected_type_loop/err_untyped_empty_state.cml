@@ -1,0 +1,4 @@
+func main() sync {
+    let rounds: int[][] = loop acc = [] for i in 0 .. 3 do acc->append<i>
+    println(rounds->last)
+}

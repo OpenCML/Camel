@@ -499,8 +499,8 @@ void retypeValueNode(DraftGraphBuilder *graph, node_handle_t node, Type *type) {
     draft.setNodeDataIndex(id, graph->addRuntimeSlot(type));
 }
 
-/// A state initialised by the empty array literal and nothing else: the only shape whose
-/// element type the loop may still have to learn from the body.
+/// A state initialised by the empty array literal and nothing else: the collection seed the loop
+/// may fill in place and hand out as its value.
 bool isEmptyArrayLiteral(node_handle_t node) {
     if (!isConstruction(node) && !nodeIsKind(node, runtime::GCNodeKind::Data)) {
         return false;
@@ -3829,9 +3829,9 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // A composite literal is not one of these, and neither is the empty array literal. A
     // composite has a shape of its own, and the loop's state keeps it: the position then converts
     // the loop's value (`loop s = {}` under `Nothing` keeps the state `{}` and a CAST names it;
-    // cases/linear/loops/zero_leaf_state.cml). The empty array literal has no element type at all,
-    // and takes the position's element type below, once the body is built and the elements it
-    // appends are known (inferLoopStateFromAppend).
+    // cases/linear/loops/zero_leaf_state.cml). A loop state that starts as the empty array has no
+    // type of its own: it is stated at the head, and a state whose first value is left without a
+    // type is reported as untyped.
     const auto literalEnters = [&](const GCT::node_ptr_t &expr, Type *type) -> bool {
         if (expr == nullptr || type == nullptr || asTagged(type) != nullptr) {
             return false;
@@ -3846,8 +3846,8 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // numeric literal written there takes the position's type (design principles 5.1): `let n:
     // f32 = loop s = 0.0 while s < 3.0 do s + 1.0` is a loop of `f32`, and the body's and the
     // condition's literals follow from the state's type. A state written as the empty literal is
-    // the other way round: it takes the element type of the position the loop's value goes to
-    // (`loop losses = [] for ...` where the loop gives a `float[]`; design principles 5.1, 5.2).
+    // not typed by the loop's position: an empty array has no type of its own, so the head states
+    // the state's type (`loop acc: int[] = []`), and a state left without one is reported untyped.
     // A state whose first value is anything else keeps its own type, whatever the position says.
     std::vector<Type *> stateExpected(k, nullptr);
     std::vector<bool> literalAtPosition(k, false);
@@ -3901,7 +3901,6 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     std::vector<node_handle_t> initial;
     std::vector<Type *> stateTypes;
     std::vector<bool> emptyInitial(k, false);
-    bool deferredEmpty = false;
     for (size_t j = 0; j < k; ++j) {
         const auto &expr   = gct->loopInitial(j);
         Type *loopExpected = statedTypes[j] != nullptr ? statedTypes[j] : stateExpected[j];
@@ -3929,14 +3928,8 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         const bool untyped =
             type == nullptr || type->code() == TypeCode::Void || isUntypedArrayType(type);
         if (untyped) {
-            // `loop losses = [] for ... do losses->append<l>`: the element type is the value
-            // the body appends, and it is known once the body is built (design principles 5.1,
-            // 5.2). One state gives the loop's value directly; with several, the loop's value
-            // is a tuple and does not say what this state's element type is, so it must be
-            // written.
-            if (k == 1 && isEmptyArrayLiteral(node)) {
-                deferredEmpty = true;
-            } else if (statedTypes[j] != nullptr) {
+            // The first value gives no type the state can have.
+            if (statedTypes[j] != nullptr) {
                 // The head stated the type, and the first value gives none that it holds.
                 diags_->of(SemanticDiag::LoopStateTypeMismatch)
                     .atOrigin(expr->origin())
@@ -4631,36 +4624,6 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                         stateTypes[declaredStates + j]);
                 }
             });
-    }
-    if (deferredEmpty) {
-        node_handle_t next = loopStateValueOf(bodyPart->value);
-        if (!inferLoopStateFromAppend(bodyPart, condPart, gct, initial, stateTypes, 0, next)) {
-            diags_->of(SemanticDiag::LoopStateWithoutType)
-                .atOrigin(gct->loopInitial(0)->origin())
-                .commit(
-                    gct->loopStateName(0),
-                    stateTypes.front() ? stateTypes.front()->toString() : std::string("void"));
-            throw BuildAbortException();
-        }
-        stateType = stateTypes.front();
-        if (statedTypes.front() != nullptr && !statedTypes.front()->assignableFrom(stateType)) {
-            // The head stated the type of the state, and the elements the body appends give
-            // another one.
-            diags_->of(SemanticDiag::LoopStateTypeMismatch)
-                .atOrigin(gct->loopInitial(0)->origin())
-                .commit(
-                    gct->loopStateName(0),
-                    stateType ? stateType->toString() : std::string("void"),
-                    statedTypes.front()->toString());
-            throw BuildAbortException();
-        }
-        refreshPorts(*bodyPart, hasIterable);
-        if (condPart) {
-            refreshPorts(*condPart, false);
-        }
-        if (filterPart) {
-            refreshPorts(*filterPart, hasIterable);
-        }
     }
     // The next state the body hands on: the declared states' next values followed by the value
     // each carried `var` was written with this round (design principles 3.5). A `var` the body did
@@ -5766,9 +5729,8 @@ node_handle_t Builder::buildCollectedLoop(
             linkNodes(LinkType::With, round, appended);
             // The node is `append` by the id it was made with, and the collection recogniser reads
             // a round's next state from the operator its record names -- the record a `->append<v>`
-            // call writes. Writing it here is the same step `inferLoopStateFromAppend` takes for a
-            // state whose type the append gives: one shape for the sentence the program wrote and
-            // the one the repetition stands for.
+            // call writes. Writing it here gives the sentence the repetition stands for the same
+            // operator identity as the `->append<v>` the program would write.
             if (const oper_group_ptr_t group = importedOperatorGroupNamed("append");
                 group != nullptr) {
                 const std::vector<StaticArg> statics(1);
@@ -5949,61 +5911,6 @@ node_handle_t Builder::buildCollectedLoop(
     }
     LEAVE("LOOP");
     return loopValue;
-}
-
-bool Builder::inferLoopStateFromAppend(
-    const arm_ptr_t &body, const arm_ptr_t &cond, const GCT::node_ptr_t &loop,
-    std::vector<node_handle_t> &initial, std::vector<Type *> &stateTypes, size_t index,
-    node_handle_t next) {
-    if (next == nullptr || !nodeIsKind(next, runtime::GCNodeKind::Oper)) {
-        return false;
-    }
-    const oper_idx_ptr_t *op = nodeGraphOf(next)->operTarget(next);
-    if (op == nullptr || (*op)->oper() != appendArrayOper()) {
-        return false;
-    }
-    const auto normIns = normInputsOf(next);
-    if (normIns.size() != 1) {
-        return false;
-    }
-    const size_t portAt = index + (camel::core::loopHasIterable(loop->loopKind()) ? 1 : 0);
-    node_handle_t port  = nodeDraftOf(next)->ref(normIns.front());
-    if (port == nullptr || portAt >= body->ports.size() || body->ports[portAt] != port) {
-        return false;
-    }
-    const auto withIns = withInputsOf(next);
-    if (withIns.size() != 1) {
-        return false;
-    }
-    Type *element = nodeTypeOf(nodeDraftOf(next)->ref(withIns.front()));
-    if (element == nullptr || element->code() == TypeCode::Void) {
-        return false;
-    }
-    Type *newType = ArrayType::create(element);
-    // The parts were built with the placeholder `void[]`: the append's operand, the ports it
-    // reads and the empty literal all have to become the element array's type, and the call is
-    // resolved again so its instance carries the element layout.
-    DraftGraphBuilder *graph = currGraph_.get();
-    retypeValueNode(graph, port, newType);
-    retypeValueNode(graph, next, newType);
-    retypeValueNode(nodeGraphOf(initial[index]), initial[index], newType);
-    if (body->output != nullptr && body->output != next) {
-        retypeValueNode(graph, body->output, newType);
-    }
-    body->type = newType;
-    if (cond && index < cond->ports.size()) {
-        retypeValueNode(graph, cond->ports[index], newType);
-    }
-    const auto group = importedOperatorGroupNamed("append");
-    if (group != nullptr) {
-        const std::vector<StaticArg> statics(1);
-        const auto resolved = group->resolve({element}, {newType}, statics);
-        if (resolved.has_value()) {
-            graph->retargetOperNode(next, group, *resolved);
-        }
-    }
-    stateTypes[index] = newType;
-    return true;
 }
 
 std::vector<Type *> Builder::collectLoopAppends(

@@ -1613,6 +1613,12 @@ bool bindTypeVars(Type *pattern, Type *actual, type_bindings_t &bindings) {
     }
     switch (pattern->code()) {
     case TypeCode::Array:
+        // An array whose element type nobody wrote (`[]` or a state that starts empty) gives no
+        // element to bind: a type parameter met at its element stays for the arguments that do
+        // carry one, instead of being fixed to the unknown element.
+        if (isUntypedArrayType(actual)) {
+            return true;
+        }
         return bindTypeVars(
             static_cast<ArrayType *>(pattern)->elemType(),
             static_cast<ArrayType *>(actual)->elemType(),
@@ -1894,6 +1900,11 @@ bool unifyTypeVars(Type *pattern, Type *actual, type_bindings_t &bindings) {
     }
     switch (pattern->code()) {
     case TypeCode::Array:
+        // The same rule as bindTypeVars: an array with no element written contributes no element
+        // to unify, so the type parameter is left to the other arguments.
+        if (isUntypedArrayType(actual)) {
+            return true;
+        }
         return unifyTypeVars(
             static_cast<ArrayType *>(pattern)->elemType(),
             static_cast<ArrayType *>(actual)->elemType(),

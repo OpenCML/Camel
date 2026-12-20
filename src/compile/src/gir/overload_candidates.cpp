@@ -9,6 +9,7 @@
 #include "camel/compile/gct/tree.h"
 #include "camel/core/module/module.h"
 #include "camel/core/ref.h"
+#include "camel/core/type/typevar.h"
 #include "camel/utils/phase_timer.h"
 
 #include <algorithm>
@@ -248,8 +249,16 @@ void OverloadCandidates::appendEntity(
             candidate.operGroup    = set.ops.get();
             candidate.signature =
                 rules[i].second != nullptr ? rules[i].second->fixedSignature() : nullptr;
+            // A native rule whose written signature is generic is a generic candidate like a
+            // program template: its type variables are bound from the call's arguments. A rule
+            // whose signature the layer computes has no type variables to bind here.
+            candidate.genericTemplate =
+                candidate.signature != nullptr &&
+                camel::core::type::containsTypeVar(
+                    const_cast<camel::core::type::FunctionType *>(candidate.signature));
             candidate.ruleIndex = i;
             candidate.ruleUri   = rules[i].first;
+            candidate.nativeUri = rules[i].first;
             candidate.layer     = layer;
             out.push_back(std::move(candidate));
         }
@@ -258,23 +267,50 @@ void OverloadCandidates::appendEntity(
 
 bool OverloadCandidates::appendNativeDeclaration(
     std::vector<Candidate> &out, const camel::core::module::Module *owner,
-    const gct::Node *declaration, camel::core::type::FunctionType *signature, int layer) const {
-    if (owner == nullptr || declaration == nullptr || signature == nullptr) {
+    const camel::compile::name::Declaration *declaration,
+    camel::core::type::FunctionType *signature, int layer, const std::string &nativeUri) const {
+    if (owner == nullptr || declaration == nullptr || declaration->node == nullptr ||
+        signature == nullptr) {
         return false;
     }
-    for (const Candidate &seen : out) {
-        if (seen.node == declaration) {
+    const gct::Node *node = declaration->node;
+    // A declaration whose written signature names type parameters is a generic candidate on the
+    // same binding path as a program generic: its variables are bound from the call's arguments,
+    // and its `when` condition is read from the declaration itself. The candidate form and the
+    // template flag say only what the declaration is; nothing here recognises a particular
+    // function.
+    const bool generic = camel::core::type::containsTypeVar(signature);
+    for (Candidate &seen : out) {
+        if (seen.node == node) {
+            if (seen.nativeUri.empty()) {
+                seen.nativeUri = nativeUri;
+            }
+            if (generic && !seen.isGeneric()) {
+                seen.genericTemplate = true;
+            }
+            if (seen.when == nullptr && declaration->when != nullptr) {
+                seen.when = declaration->when;
+            }
             return false;
         }
     }
     Candidate candidate;
-    candidate.form          = Candidate::Form::NativeFunction;
-    candidate.node          = declaration;
-    candidate.signature     = signature;
-    candidate.module        = owner;
-    candidate.moduleName    = owner->name();
-    candidate.layer         = layer;
-    candidate.native        = true;
+    candidate.form = generic ? Candidate::Form::NativeGeneric : Candidate::Form::NativeFunction;
+    candidate.genericTemplate = generic;
+    candidate.node            = node;
+    candidate.signature       = signature;
+    candidate.module          = owner;
+    candidate.moduleName      = owner->name();
+    candidate.nativeUri       = nativeUri;
+    candidate.layer           = layer;
+    candidate.native          = true;
+    candidate.when            = whenOfNode(node, declaration);
+    candidate.defaults        = defaultsOfNode(node, declaration);
+    if (const gct::Tree *tree = gct::Tree::of(node); tree != nullptr) {
+        if (const auto *head = tree->headTypeParamsOf(node); head != nullptr) {
+            candidate.headParams = *head;
+        }
+    }
     candidate.restParams    = signature->hasRest();
     candidate.constasParams = signature->hasConstas();
     candidate.withRest      = signature->hasWithRest();
@@ -292,6 +328,39 @@ void OverloadCandidates::appendModuleNativeFunctions(
     if (unit == builder_.program_->units_.end() || unit->second == nullptr) {
         return;
     }
+    bool added = false;
+    // A name can write several body-less declarations (overloads of different signatures, some
+    // generic and some not); every one of them is a candidate, on the same path as any other
+    // function of the name. Reading them from the module's name table keeps each declaration's
+    // own `when` and signature with its candidate.
+    if (const ModuleNames *names = builder_.nameTables().find(owner); names != nullptr) {
+        for (const auto &declared : names->declarations) {
+            if (declared == nullptr || declared->name != name || declared->node == nullptr ||
+                !declared->node->nativeDeclaration()) {
+                continue;
+            }
+            auto *signature = const_cast<camel::core::type::FunctionType *>(declared->signature);
+            if (signature == nullptr && declared->node->size() > 0 &&
+                declared->node->at(0) != nullptr) {
+                signature = camel::core::type::asFunctionType(declared->node->at(0)->dataType());
+            }
+            if (signature == nullptr) {
+                continue;
+            }
+            std::string nativeUri;
+            if (const auto uri = builder_.nativeOperatorUri(declared->node); uri.has_value()) {
+                nativeUri = *uri;
+            }
+            if (appendNativeDeclaration(out, owner, declared.get(), signature, layer, nativeUri)) {
+                added = true;
+            }
+        }
+    }
+    if (added) {
+        return;
+    }
+    // A native entity built without a source declaration (a C++ module's own function) is still
+    // read from the unit's declaration map.
     const auto declaration = unit->second->nativeOperatorDeclarations.find(name);
     if (declaration == unit->second->nativeOperatorDeclarations.end() ||
         declaration->second == nullptr) {
@@ -301,7 +370,19 @@ void OverloadCandidates::appendModuleNativeFunctions(
     if (signature == unit->second->nativeOperatorSignatures.end() || signature->second == nullptr) {
         return;
     }
-    (void)appendNativeDeclaration(out, owner, declaration->second, signature->second, layer);
+    camel::compile::name::Declaration fallback;
+    fallback.kind      = camel::compile::NameKind::Function;
+    fallback.name      = name;
+    fallback.module    = owner;
+    fallback.node      = declaration->second;
+    fallback.signature = signature->second;
+    fallback.when      = whenOfNode(declaration->second, nullptr);
+    fallback.defaults  = defaultsOfNode(declaration->second, nullptr);
+    std::string nativeUri;
+    if (const auto uri = builder_.nativeOperatorUri(declaration->second); uri.has_value()) {
+        nativeUri = *uri;
+    }
+    (void)appendNativeDeclaration(out, owner, &fallback, signature->second, layer, nativeUri);
 }
 
 std::vector<Candidate> OverloadCandidates::nameCandidates(
@@ -311,36 +392,22 @@ std::vector<Candidate> OverloadCandidates::nameCandidates(
         return out;
     }
     const Reference reference(name);
-    // A name's ordinary resolution uses the function form of a body-less native declaration the
-    // way it uses a function with a body: its written signature is a candidate. The name of an
-    // operator-only declaration is not an exported value name, so no entity above carries it; the
-    // declaration and its signature are still the module's own, and this is where they are read.
-    const auto hasCallable = [&out]() {
-        return std::ranges::any_of(out, [](const Candidate &candidate) {
-            return candidate.form != Candidate::Form::OperatorRule &&
-                   candidate.form != Candidate::Form::OperatorGroup;
-        });
-    };
     if (!imported && !builtin) {
         // The current module's own native entity (a C++ module, or a body-less native function):
         // the name table's value row does not spell these as declarations.
         if (const auto entity = user.getNativeEntity(reference); entity.has_value()) {
             appendEntity(out, &*entity, 0);
         }
-        if (!hasCallable()) {
-            appendModuleNativeFunctions(out, name, &user, 0);
-        }
+        appendModuleNativeFunctions(out, name, &user, 0);
     }
     if (imported) {
         if (const auto entity = builder_.exports().importedEntity(user, reference);
             entity.has_value()) {
             appendEntity(out, &*entity, 2);
         }
-        if (!hasCallable()) {
-            for (const auto &[source, sourceName] :
-                 user.importedSourcesOf(reference, camel::core::module::ImportLayer::All)) {
-                appendModuleNativeFunctions(out, sourceName.ident(), source.get(), 2);
-            }
+        for (const auto &[source, sourceName] :
+             user.importedSourcesOf(reference, camel::core::module::ImportLayer::All)) {
+            appendModuleNativeFunctions(out, sourceName.ident(), source.get(), 2);
         }
     }
     if (builtin) {
@@ -355,7 +422,7 @@ std::vector<Candidate> OverloadCandidates::nameCandidates(
                 }
             }
         }
-        if (!hasCallable() && builder_.context_ != nullptr) {
+        if (builder_.context_ != nullptr) {
             if (const auto prelude = builder_.context_->preludeModule(); prelude != nullptr) {
                 appendModuleNativeFunctions(out, name, prelude.get(), 3);
             }

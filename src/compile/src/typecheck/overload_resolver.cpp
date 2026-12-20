@@ -47,6 +47,7 @@ using camel::core::type::bindTypeVars;
 using camel::core::type::containsTypeVar;
 using camel::core::type::findTypeBinding;
 using camel::core::type::FunctionType;
+using camel::core::type::isUntypedArrayType;
 using camel::core::type::StaticFuncTypeResolver;
 using camel::core::type::substituteFunctionType;
 using camel::core::type::substituteTypeVars;
@@ -232,7 +233,23 @@ std::vector<Candidate> collectCandidates(const UseSite &site, const ResolveEnv &
         }
         if (candidate.declaration != nullptr || candidate.nativeRule != nullptr ||
             candidate.node != nullptr) {
-            for (const Candidate &seen : out) {
+            for (Candidate &seen : out) {
+                // A written declaration of an operator and its native function are the same
+                // declaration reached by two paths: the row carries the written signature, the
+                // native candidate the URI the declaration names. They are one candidate, with
+                // both facts; the written one keeps the form its call resolves through.
+                if (seen.node != nullptr && candidate.node != nullptr &&
+                    seen.node == candidate.node) {
+                    if (seen.nativeUri.empty()) {
+                        seen.nativeUri = candidate.nativeUri;
+                    }
+                    if (candidate.isGeneric() && !seen.isGeneric()) {
+                        // The same declaration reached by a path that names its written type
+                        // parameters: the one candidate binds them from the call's arguments.
+                        seen.genericTemplate = true;
+                    }
+                    return;
+                }
                 if (sameCandidate(seen, candidate)) {
                     return;
                 }
@@ -543,6 +560,22 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
     if (signature == nullptr) {
         return fit;
     }
+    // A generic call's `[]` argument (or a state that starts empty) carries no element type of
+    // its own. It contributes no binding for T, and once T is bound by the other arguments it
+    // takes the array position it is passed to, just as a literal does: that is the position's
+    // element type, not a fact this argument states. A non-generic call keeps its entering rules.
+    const auto untypedArrayFits = [&](Type *parameter, Type *actual) {
+        return fit.generic && parameter != nullptr && actual != nullptr &&
+               parameter->code() == TypeCode::Array && actual->code() == TypeCode::Array &&
+               isUntypedArrayType(actual);
+    };
+    const auto fitsParameter = [&](Type *parameter, Type *actual) {
+        return (parameter != nullptr && parameter->assignableFrom(actual)) ||
+               untypedArrayFits(parameter, actual);
+    };
+    const auto argumentForCheck = [&](Type *parameter, Type *actual) -> Type * {
+        return untypedArrayFits(parameter, actual) ? parameter : actual;
+    };
     if (!explicitTypeArguments(site, candidate, env, fit, false)) {
         return fit;
     }
@@ -718,7 +751,7 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
                     return fit;
                 }
             }
-            if (parameter == nullptr || !parameter->assignableFrom(arg.type)) {
+            if (!fitsParameter(parameter, arg.type)) {
                 return fit;
             }
         }
@@ -735,7 +768,7 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
                     return fit;
                 }
             }
-            if (parameter == nullptr || !parameter->assignableFrom(arg.type)) {
+            if (!fitsParameter(parameter, arg.type)) {
                 return fit;
             }
         }
@@ -746,7 +779,8 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
                 if (arg.fromDefault) {
                     continue;
                 }
-                if (!argumentFitsParameter(element, arg, env, true)) {
+                if (!fitsParameter(element, arg.type) &&
+                    !argumentFitsParameter(element, arg, env, true)) {
                     return fit;
                 }
             }
@@ -765,7 +799,7 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
                     return fit;
                 }
             }
-            if (!valueFitsParameter(parameter, arg.type)) {
+            if (!fitsParameter(parameter, arg.type) && !valueFitsParameter(parameter, arg.type)) {
                 return fit;
             }
         }
@@ -782,7 +816,7 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
                     return fit;
                 }
             }
-            if (!valueFitsParameter(parameter, arg.type)) {
+            if (!fitsParameter(parameter, arg.type) && !valueFitsParameter(parameter, arg.type)) {
                 return fit;
             }
         }
@@ -790,12 +824,13 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
         type_vec_t withActual;
         withActual.reserve(withCount);
         for (const ArgView *arg : orderedWith) {
-            withActual.push_back(arg->type);
+            const size_t index = withActual.size();
+            withActual.push_back(argumentForCheck(resolved->withTypeAt(index), arg->type));
         }
         type_vec_t actual;
         actual.reserve(normCount);
-        for (const ArgView &arg : site.normArgs) {
-            actual.push_back(arg.type);
+        for (size_t i = 0; i < normCount; ++i) {
+            actual.push_back(argumentForCheck(resolved->normTypeAt(i), site.normArgs[i].type));
         }
         if (!StaticFuncTypeResolver(resolved).resolve(withActual, actual).has_value()) {
             return fit;
@@ -1605,6 +1640,34 @@ Resolution resolveStage(
         }
     }
 
+    // A condition the checker cannot decide (or an argument whose type it does not yet know)
+    // leaves a candidate undecided, not applicable. When no candidate applies and every
+    // undecided candidate's result type is already fixed and the same, the call's result type is
+    // still known; the candidate choice stays for the builder. This is a result type, not a
+    // selection: the builder still decides which candidate the arguments and conditions name.
+    Type *provisionalResult = nullptr;
+    bool provisional        = false;
+    if (applicable.empty() && !resolution.undecided.empty() &&
+        (effectiveSite.kind == UseSiteKind::Call ||
+         effectiveSite.kind == UseSiteKind::ExplicitTypeApplication)) {
+        bool agreed = true;
+        for (size_t index : resolution.undecided) {
+            Type *result =
+                selectedResultType(effectiveSite, resolution.candidates[index], fits[index], env);
+            if (result == nullptr || !isConcrete(result)) {
+                agreed = false;
+                break;
+            }
+            if (provisionalResult == nullptr) {
+                provisionalResult = result;
+            } else if (!provisionalResult->equals(result)) {
+                agreed = false;
+                break;
+            }
+        }
+        provisional = agreed && provisionalResult != nullptr;
+    }
+
     if (!resolution.unmetConditions.empty() && applicable.empty() && resolution.undecided.empty()) {
         resolution.status = Resolution::Status::UnmetCondition;
     }
@@ -1740,7 +1803,10 @@ Resolution resolveStage(
             resolution.resolvedOperator = identity;
         }
     } else {
-        resolution.pending = anyGenericUndecided;
+        resolution.pending = anyGenericUndecided || provisional;
+        if (provisional) {
+            resolution.resultType = provisionalResult;
+        }
     }
     return resolution;
 }

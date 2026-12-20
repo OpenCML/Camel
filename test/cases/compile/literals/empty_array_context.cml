@@ -1,11 +1,10 @@
 /**
  * The empty array literal `[]` takes its type from the position it is written in (design
- * principles 5.1, 5.2): a cast, a declaration, the type of a loop's value. Nothing is written
- * in it, so the position is the only thing that decides its element type. A loop of one state
- * gives the sequence of its rounds, so the loop's own position is `int[][]` for a state of
- * `int[]`: that position's element types `loop acc = []`; where the position is open, the
- * appended value gives the state its element type, because an empty array has no type of its own
- * (5.1).
+ * principles 5.1, 5.2): a cast, a declaration, a struct field, a parameter. A loop state is not
+ * such a position: an empty array has no type of its own, so a state that starts as `[]` writes
+ * its type at the head (`loop acc: int[] = []`), and an unannotated state is refused. A loop of
+ * one state gives the sequence of its rounds, so the loop's value goes to the declared position
+ * (`int[][]` for a state of `int[]`).
  */
 
 type Box = { xs: int[] }
@@ -15,20 +14,19 @@ func takes(xs: float[]) => int {
 }
 
 func squares(n: int) => int[] sync {
-    // The function's declared return type is where the loop's value goes: a loop of one state
-    // gives the sequence of its rounds, so the position is `int[][]` and its element types `[]`.
-    let rounds: int[][] = loop acc = [] for i in 0 .. n do acc->append<i * i>
+    // The head states the state's type; the loop's value goes to the declared sequence type.
+    let rounds: int[][] = loop acc: int[] = [] for i in 0 .. n do acc->append<i * i>
     return rounds->last
 }
 
 func halves() => float[] sync {
-    let rounds: float[][] = loop acc = [] for x in [1.0, 2.0, 3.0] do acc->append<x / 2.0>
+    let rounds: float[][] = loop acc: float[] = [] for x in [1.0, 2.0, 3.0] do acc->append<x / 2.0>
     return rounds->last
 }
 
-func inferred(n: int) => int[] sync {
-    // No expected type here: the binding names the sequence, and the loop's state takes its element.
-    let rounds: int[][] = loop acc = [] for i in 0 .. n do acc->append<i * i>
+func fromHead(n: int) => int[] sync {
+    // The head states the state; the binding names the sequence the loop gives.
+    let rounds: int[][] = loop acc: int[] = [] for i in 0 .. n do acc->append<i * i>
     return rounds->last
 }
 
@@ -38,7 +36,7 @@ func main() sync {
     println(len(none))
     println(squares(4))
     println(halves())
-    println(inferred(4))
+    println(fromHead(4))
     
     // A declaration types it, and an array of it is an array of arrays.
     let empty: string[] = []

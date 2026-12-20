@@ -49,7 +49,7 @@ bool isRangeType(const Type *type) {
            record->typeAt(*step)->code() == TypeCode::Int64;
 }
 
-std::optional<Type *> sequenceElement(const Type *type, bool rangeRounds) {
+std::optional<Type *> sequenceElement(const Type *type) {
     if (type == nullptr) {
         return std::nullopt;
     }
@@ -62,7 +62,9 @@ std::optional<Type *> sequenceElement(const Type *type, bool rangeRounds) {
     if (type->code() == TypeCode::Stream) {
         return static_cast<const StreamType *>(type)->elemType();
     }
-    if (rangeRounds && isRangeType(type)) {
+    if (isRangeType(type)) {
+        // A Range's rounds are its integer positions: that is a fact of the Range type, like an
+        // array's element and a stream's element, not a rule about how a loop is written.
         return Type::Int64();
     }
     return std::nullopt;
@@ -80,19 +82,11 @@ std::vector<Type *> tupleComponents(const Type *type) {
         if (component == nullptr) {
             return {};
         }
-        // `iterableElements`' tuple space: an array along its first dimension, a string as its
-        // one-character strings, a stream by its element. A range or a custom `__iter__` is left
-        // undecided here (the lead's ruling), so the whole space is undecided rather than guessed.
-        std::optional<Type *> element;
-        if (component->code() == TypeCode::Array) {
-            element = static_cast<const ArrayType *>(component)->firstDimensionElement();
-        } else if (component->code() == TypeCode::String) {
-            element = Type::String();
-        } else if (component->code() == TypeCode::Stream) {
-            element = static_cast<const StreamType *>(component)->elemType();
-        } else {
-            return {};
-        }
+        // `iterableElements`' tuple space: one sequence element per component, read by the same
+        // query a single sequence uses (an array's element, a string's code point, a stream's
+        // element, a Range's integer position). A custom `__iter__` is left undecided here, so the
+        // whole space is undecided rather than guessed.
+        const std::optional<Type *> element = sequenceElement(component);
         if (!element.has_value()) {
             return {};
         }

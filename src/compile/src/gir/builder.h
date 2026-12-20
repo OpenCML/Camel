@@ -4159,14 +4159,6 @@ class Builder {
         size_t forceStates = 0, const SplitPart *rowRoot = nullptr,
         std::vector<bool> *sequenceFlags = nullptr, Type *noStateType = nullptr,
         node_handle_t noStateValue = nullptr);
-    /// Rewrites an empty-array state's `void[]` type once the body's append has told us the
-    /// element type it appends (design principles 5.1: `loop losses = [] for ...` infers from
-    /// the value appended), in the ports of the condition (when given) and of the body. Returns
-    /// false when the next value is not such an append.
-    bool inferLoopStateFromAppend(
-        const arm_ptr_t &body, const arm_ptr_t &cond, const GCT::node_ptr_t &loop,
-        std::vector<node_handle_t> &initial, std::vector<Type *> &stateTypes, size_t index,
-        node_handle_t next);
     /// The PICK/JOIN pair of a branch on `condNode`. The arms come from the CASE children of
     /// `gct`, or, when `arms` is given, are those arms in order (built by buildArm).
     /// No arm is added to those the program wrote (design principles 3.7).
