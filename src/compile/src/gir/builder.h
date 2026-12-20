@@ -396,6 +396,12 @@ class Builder {
     /// The cache is a feature of the context's own program: a program of its own numbers its
     /// graphs afresh and is not read back or written.
     bool cacheAppliesToThisBuilder() const;
+    /// Resolves one R1 module identity of a cached body's origin table to the source file this
+    /// program's module with that identity holds, for re-registering the body's origins. False
+    /// when no module of this program has the identity or its file cannot be read.
+    bool cachedOriginSource(
+        std::string_view identity, std::string &path, std::string &content,
+        std::string &detail) const;
     /// Resolves the named struct and enum declarations a cached body's type table describes
     /// against the modules of this program.
     camel::core::type::StableTypeContext stableTypeContext() const;

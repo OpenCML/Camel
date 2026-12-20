@@ -121,7 +121,8 @@ std::vector<UnitNumbering> LoadedUnits::numberings() const {
 UnitLinkResult linkUnitBodyIntoProgram(
     const UnitBody &body, GraphId firstGraphId, GraphId unitRoot, Program &program,
     LoadedUnits &loaded, std::span<const UnitNumbering> otherUnits,
-    const camel::core::type::StableTypeContext *typeContext) {
+    const camel::core::type::StableTypeContext *typeContext,
+    std::span<const std::uint32_t> originIds) {
     if (body.unit.empty()) {
         return refuse("the body names no unit");
     }
@@ -238,7 +239,8 @@ UnitLinkResult linkUnitBodyIntoProgram(
         program,
         unitRoot,
         std::span<const std::vector<UnitBodyCalleeTarget>>(resolved.data(), resolved.size()),
-        typeContext);
+        typeContext,
+        originIds);
     if (!load.loaded) {
         return refuse(std::move(load.detail));
     }

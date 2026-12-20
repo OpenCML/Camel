@@ -112,10 +112,16 @@ struct UnitLinkResult {
 /// the target's number from the unit's row. A callee of a unit neither table nor `otherUnits` holds
 /// is refused before a graph is bound. A function value or an object constant in a block is refused
 /// by the block format, as it was before this step.
+///
+/// `originIds` is the body's source-origin table materialized in this process (index 0 none), as
+/// `loadUnitBodyIntoProgram` takes it; the loaded graphs bind their node and region origins to
+/// these ids. The caller that also wants the graph entities' own origins registers them from
+/// `body.graphs[i].graphOrigin` after the link.
 UnitLinkResult linkUnitBodyIntoProgram(
     const UnitBody &body, camel::runtime::GraphId firstGraphId, camel::runtime::GraphId unitRoot,
     camel::runtime::Program &program, LoadedUnits &loaded,
     std::span<const UnitNumbering> otherUnits               = {},
-    const camel::core::type::StableTypeContext *typeContext = nullptr);
+    const camel::core::type::StableTypeContext *typeContext = nullptr,
+    std::span<const std::uint32_t> originIds                = {});
 
 } // namespace camel::compile::cache

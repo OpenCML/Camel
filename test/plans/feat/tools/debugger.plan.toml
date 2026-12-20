@@ -73,6 +73,14 @@ tier = "slow"
 timeout_ms = 300000
 
 [[tests]]
+name = "debugger.dap_cache_origins"
+desc = "A unit taken from the module cache carries the source origins of its graph nodes, regions and graph entities, so the debugger and positioned output agree cold and hot: on both debuggable back ends, line and function breakpoints hit the same functions and lines in a cold run and in a run that reads the cached body; a fault raised inside the cached unit prints the same diagnostic text and located position in the normal run (the debugger's exception stop is covered by dap_faults); and the positioned std::gir output is byte-identical apart from the process-local origin numbers, with the restored source positions and file identities compared node for node. Each hot run is checked not to rewrite the cache file it read."
+case = "../../../cases/tools/debugger/dap_cache_origins.test.mjs"
+# Slow layer: the reads start debug adapters over both back ends and two compiler runs.
+tier = "slow"
+timeout_ms = 300000
+
+[[tests]]
 name = "debugger.dap_protocol"
 desc = "DAP at its edges: error responses for unknown, malformed, mistimed and ill-formed requests; a program that does not compile; an unknown pass; pause, queries while running, terminate, disconnect and a closed input on a program that never ends; std::jit and std::prl running as std::fvm with a notice; breakpoints and names after optimisation passes; stopOnEntry; zero-based lines."
 case = "../../../cases/tools/debugger/dap_protocol.test.mjs"

@@ -22,6 +22,7 @@
 #include "camel/compile/cache/unit_cache.h"
 #include "camel/compile/cache/unit_interface.h"
 #include "camel/compile/cache/unit_link.h"
+#include "camel/compile/cache/unit_origins.h"
 #include "camel/core/rule_index.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/struct.h"
@@ -32,14 +33,20 @@
 #include "camel/runtime/graph_block.h"
 #include "camel/runtime/program.h"
 #include "camel/utils/log.h"
+#include "camel/utils/path.h"
 #include "camel/utils/sha256.h"
 
 #include <algorithm>
 #include <cstdint>
+#include <filesystem>
 #include <format>
+#include <fstream>
+#include <iterator>
+#include <limits>
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace camel::compile::gir {
@@ -120,6 +127,11 @@ bool preflightCachedBody(
         return static_cast<camel::runtime::GraphId>(first + local);
     };
     camel::runtime::Program scratch;
+    // Preflight binds no graph, so the body's origin indices are checked for shape and range
+    // only: every named table index has a stand-in id here. The real ids are materialized from
+    // the source origins after the hit is accepted.
+    std::vector<std::uint32_t> preflightOriginIds(body.origins.size() + 1, 1);
+    preflightOriginIds[0] = 0;
     for (std::size_t i = 0; i < body.graphs.size(); ++i) {
         const camel::compile::cache::UnitBodyGraph &graph = body.graphs[i];
         std::vector<camel::runtime::GraphId> refs;
@@ -136,6 +148,11 @@ bool preflightCachedBody(
         context.typeTable =
             std::span<const camel::core::type::TypeId>(typeIds.data(), typeIds.size());
         context.preflightOnly = true;
+        context.originsFromBody = true;
+        context.originIds =
+            std::span<const std::uint32_t>(preflightOriginIds.data(), preflightOriginIds.size());
+        context.nodeOrigins   = graph.nodeOrigins;
+        context.regionOrigins = graph.regionOrigins;
         const camel::runtime::GraphBlockLoad checked =
             camel::runtime::loadGraphBlock(graph.block, context);
         if (!checked.loaded) {
@@ -258,6 +275,45 @@ bool prepareCachedGraphEffects(
 }
 
 } // namespace
+
+bool Builder::cachedOriginSource(
+    std::string_view identity, std::string &path, std::string &content, std::string &detail) const {
+    if (context_ == nullptr || program_ == nullptr) {
+        detail = "the builder has no program to resolve a source file in";
+        return false;
+    }
+    for (ModuleUnit *unit : program_->unitOrder_) {
+        if (unit == nullptr || unit->module == nullptr) {
+            continue;
+        }
+        if (context_->moduleIdentity(*unit->module) != identity) {
+            continue;
+        }
+        path = unit->module->path();
+        if (path.empty()) {
+            detail = "module '" + unit->module->name() + "' names an identity but has no file";
+            return false;
+        }
+        if (const auto sourceContext = context_->sourceContext()) {
+            if (const auto fileId = sourceContext->findFileId(path)) {
+                if (const camel::source::SourceFile *file = sourceContext->sourceFile(*fileId);
+                    file != nullptr) {
+                    content = file->content;
+                    return true;
+                }
+            }
+        }
+        std::ifstream input(camel::utils::pathFromUtf8(path));
+        if (!input) {
+            detail = "source file '" + path + "' cannot be read";
+            return false;
+        }
+        content.assign(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
+        return true;
+    }
+    detail = "no module of this program has the identity '" + std::string(identity) + "'";
+    return false;
+}
 
 bool Builder::cacheAppliesToThisBuilder() const {
     return cacheProgram_ && context_ != nullptr && program_ != nullptr &&
@@ -629,6 +685,29 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
                         why = "the cached body cannot be read in this program: " + preflightWhy;
                     }
                 }
+                if (why.empty()) {
+                    std::vector<camel::compile::cache::UnitBodyOriginSource> originSources;
+                    std::string originWhy;
+                    if (!camel::compile::cache::resolveUnitBodyOriginSources(
+                            reading.body,
+                            [this](
+                                std::string_view identity,
+                                std::string &path,
+                                std::string &content,
+                                std::string &detail) {
+                                return cachedOriginSource(identity, path, content, detail);
+                            },
+                            originSources,
+                            originWhy) ||
+                        !camel::compile::cache::preflightUnitBodyOrigins(
+                            reading.body,
+                            originSources,
+                            originWhy)) {
+                        why = "the cached body's source origins cannot be restored in this "
+                              "program: " +
+                              originWhy;
+                    }
+                }
                 std::vector<PreparedGraphEffect> prepared;
                 if (why.empty() && !prepareCachedGraphEffects(
                                        unit.module->name(),
@@ -842,6 +921,55 @@ void Builder::loadCachedUnitBodies(camel::runtime::Program &program) {
             for (std::size_t i = 0; i < declared.size(); ++i) {
                 program.bind(declared[i], nullptr);
             }
+            const auto sourceContext = context_ ? context_->sourceContext() : nullptr;
+            if (!sourceContext) {
+                failLoad(
+                    unit->module->name(),
+                    "the cached body's source origins need the program's source context");
+            }
+            std::vector<camel::compile::cache::UnitBodyOriginSource> originSources;
+            std::string originWhy;
+            const auto lookup = [this](
+                                    std::string_view identity,
+                                    std::string &path,
+                                    std::string &content,
+                                    std::string &detail) {
+                return cachedOriginSource(identity, path, content, detail);
+            };
+            if (!camel::compile::cache::resolveUnitBodyOriginSources(
+                    info.body,
+                    lookup,
+                    originSources,
+                    originWhy) ||
+                !camel::compile::cache::preflightUnitBodyOrigins(
+                    info.body,
+                    originSources,
+                    originWhy)) {
+                failLoad(
+                    unit->module->name(),
+                    "the cached body's source origins cannot be restored: " + originWhy);
+            }
+            std::vector<camel::source::origin_id_t> originIds64;
+            if (!camel::compile::cache::materializeUnitBodyOrigins(
+                    info.body,
+                    originSources,
+                    *sourceContext,
+                    originIds64,
+                    originWhy)) {
+                failLoad(
+                    unit->module->name(),
+                    "the cached body's source origins cannot be restored: " + originWhy);
+            }
+            std::vector<std::uint32_t> originIds(originIds64.size(), 0);
+            for (std::size_t i = 0; i < originIds64.size(); ++i) {
+                if (originIds64[i] > std::numeric_limits<std::uint32_t>::max()) {
+                    failLoad(
+                        unit->module->name(),
+                        "a restored source origin is past the id a graph node can hold: " +
+                            std::to_string(originIds64[i]));
+                }
+                originIds[i] = static_cast<std::uint32_t>(originIds64[i]);
+            }
             std::vector<camel::compile::cache::UnitNumbering> otherUnits;
             const camel::core::type::StableTypeContext typeContext = stableTypeContext();
             const auto linked = camel::compile::cache::linkUnitBodyIntoProgram(
@@ -851,12 +979,36 @@ void Builder::loadCachedUnitBodies(camel::runtime::Program &program) {
                 program,
                 program_->loadedUnits_,
                 otherUnits,
-                &typeContext);
+                &typeContext,
+                std::span<const std::uint32_t>(originIds.data(), originIds.size()));
             if (!linked.linked) {
                 failLoad(
                     unit->module->name(),
                     "the cached body of unit '" + unit->module->name() +
                         "' cannot be loaded: " + linked.detail);
+            }
+            for (std::size_t i = 0; i < linked.graphs.size() && i < info.body.graphs.size(); ++i) {
+                const std::uint32_t localOrigin = info.body.graphs[i].graphOrigin;
+                if (localOrigin == 0) {
+                    continue;
+                }
+                if (localOrigin >= originIds64.size()) {
+                    failLoad(
+                        unit->module->name(),
+                        "a cached graph names source origin " + std::to_string(localOrigin) +
+                            ", which the body does not hold");
+                }
+                camel::runtime::GCGraph *graph  = linked.graphs[i];
+                camel::runtime::GraphId graphId = graph->id();
+                camel::source::DebugMap &map    = sourceContext->debugMap();
+                map.registerGraphOrigin(graphId, originIds64[localOrigin]);
+                const std::uint32_t unitIndex = unitIndexOf(unit);
+                if (unitIndex != kNoUnitIndex) {
+                    map.registerUnitGraphOrigin(
+                        unitIndex,
+                        info.body.graphs[i].localId,
+                        originIds64[localOrigin]);
+                }
             }
             info.loaded = true;
             fillUnitManifest(*unit);
@@ -873,6 +1025,47 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
     if (!cacheAppliesToThisBuilder() || !camel::compile::cache::enabled()) {
         return;
     }
+    // The origin table stores each source file by its R1 module identity, never by a host path.
+    // The writer knows the modules of this program, so this is the one point that can name an
+    // origin's file; a file no module owns leaves the unit uncached.
+    std::unordered_map<std::string, std::string> originIdentitiesByPath;
+    const auto normalPathKey = [](const std::string &text) -> std::string {
+        if (text.empty()) {
+            return text;
+        }
+        return camel::utils::genericPathToUtf8(
+            std::filesystem::absolute(camel::utils::pathFromUtf8(text)).lexically_normal());
+    };
+    for (ModuleUnit *known : program_->unitOrder_) {
+        if (known == nullptr || known->module == nullptr || known->module->path().empty()) {
+            continue;
+        }
+        const std::string identity = context_->moduleIdentity(*known->module);
+        originIdentitiesByPath.emplace(known->module->path(), identity);
+        originIdentitiesByPath.emplace(normalPathKey(known->module->path()), identity);
+    }
+    const auto identityForPath = [&originIdentitiesByPath, &normalPathKey](
+                                     std::string_view path,
+                                     std::string &identity,
+                                     std::string &detail) -> bool {
+        const std::string text(path);
+        if (const auto found = originIdentitiesByPath.find(text);
+            found != originIdentitiesByPath.end()) {
+            identity = found->second;
+            return true;
+        }
+        try {
+            if (const auto found = originIdentitiesByPath.find(normalPathKey(text));
+                found != originIdentitiesByPath.end()) {
+                identity = found->second;
+                return true;
+            }
+        } catch (const std::exception &) {
+            // A path the filesystem cannot normalise is simply not a module of this program.
+        }
+        detail = "it is not a file of a module of this program";
+        return false;
+    };
     for (ModuleUnit *unit : program_->unitOrder_) {
         if (unit == nullptr || unit->module == nullptr) {
             continue;
@@ -1060,6 +1253,33 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
             continue;
         }
         body.typeTable = typeWriter.entries();
+        const auto sourceContext = context_ ? context_->sourceContext() : nullptr;
+        if (!sourceContext) {
+            const std::string reason = "the program has no source context to take origins from";
+            CAMEL_LOG_INFO_S(
+                "Module",
+                "Module '{}' is not cached: {}.",
+                unit->module->name(),
+                reason);
+            camel::compile::cache::recordCacheMiss(unit->module->name(), reason);
+            continue;
+        }
+        if (!camel::compile::cache::attachUnitBodyOrigins(
+                body,
+                std::span<const camel::runtime::GCGraph *const>(graphs.data(), graphs.size()),
+                *sourceContext,
+                identityForPath,
+                why)) {
+            CAMEL_LOG_INFO_S(
+                "Module",
+                "Module '{}' is not cached: its source origins cannot be recorded: {}.",
+                unit->module->name(),
+                why);
+            camel::compile::cache::recordCacheMiss(
+                unit->module->name(),
+                "its source origins cannot be recorded: " + why);
+            continue;
+        }
         const camel::compile::cache::UnitBodyEncoding bodyEncoded =
             camel::compile::cache::encodeUnitBody(body);
         if (!bodyEncoded.encoded) {
