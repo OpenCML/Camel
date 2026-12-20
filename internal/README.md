@@ -213,6 +213,8 @@
 | `reports/2026-12-18-afternoon-coordinator.cn.md`、`reports/2026-12-18-early-coordinator.cn.md`、`reports/2026-12-19-coordinator.cn.md`、`reports/2026-12-19-early-coordinator.cn.md` | 254 | 删（报点页只当轮看；12-20 12-18 四份先例） | 提交历史 |
 | `plans/2026-12-04.cn.md` | 397 | 删（按日期写的计划页，16 天前；内容由 `release-0-3-0-plan.cn.md` 接替） | `Camel-Archive/internal/plans/` + 提交历史 |
 | `work/release-0-3-0/on-place-construction-list.cn.md`（C-1210-964 施工清单） | 267 | 删（不再被当前计划引用的工作页；全树只在 history 一处点名） | `Camel-Archive/internal/work/release-0-3-0/` + 提交历史 |
-| `work/release-0-3-0/cost-model.cn.md` | 88 | 删（不再被当前计划引用的工作页；全树只在 README 清理记录里点名） | 同上 |
+| `work/release-0-3-0/cost-model.cn.md` | 88 | **误删（D-1220-98 订正）：页首写着「负责人已审定」，是规格、不该归档**；内容已由决策者移入 `docs/design/release/internals/cost-model.cn.md`（fsh-dev `b8cb0e6f45`，引用改符号、过引用检查）；归档件留在 `Camel-Archive` 同路径 | `docs/design/release/internals/cost-model.cn.md` + 提交历史 |
 
 **数**：`internal/` 从 296 文件 / 84234 行 → 292 文件 / 约 84840 行（含 6 份计划页与本节；cap 300 / 85000）；`internal/reports/README.md` 索引重生成；`check-doc-links` 无断。余 8 文件 / 约 160 行的余量；S4 两份工作稿仍在 `D:\Temp`，下次让位再搬。
+
+**判据补（D-1220-98）**：清理前先看页首——写「已审定 / 定稿」的是规格，**不进归档**；要么并进 `docs/design/`，要么留。S4 两份工作稿（summary/d4-draft）留在 D:\Temp，帽不抬。
