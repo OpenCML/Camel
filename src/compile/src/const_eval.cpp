@@ -28,6 +28,58 @@ std::string plainName(const std::string &written) {
     return written;
 }
 
+namespace {
+
+const GCT::TypedTree::ResolvedOperator *operatorRecordOf(const GCT::node_ptr_t &node) {
+    if (node == nullptr) {
+        return nullptr;
+    }
+    const GCT::Tree *tree = GCT::Tree::of(node);
+    if (tree == nullptr) {
+        return nullptr;
+    }
+    const GCT::Tree::NodeId id = tree->idOf(node);
+    if (id == GCT::Tree::kInvalidNodeId) {
+        return nullptr;
+    }
+    const GCT::TypedTree::TypedNode *record = tree->typed().find(id);
+    if (record == nullptr) {
+        return nullptr;
+    }
+    const GCT::TypedTree::ResolvedOperator &identity = record->selected.resolvedOperator;
+    return identity.group != nullptr || !identity.uri.empty() ? &identity : nullptr;
+}
+
+} // namespace
+
+const GCT::TypedTree::ResolvedOperator *resolvedOperatorOf(const GCT::node_ptr_t &node) {
+    if (node == nullptr) {
+        return nullptr;
+    }
+    if (const auto *identity = operatorRecordOf(node); identity != nullptr) {
+        return identity;
+    }
+    // A call of a type-applied operator records the identity on the TAPP it calls; the call owns
+    // no identity of its own in that shape. Read that one, never the operator's written name.
+    if (node->type() == GCT::NodeKind::LINK && node->size() > 0) {
+        GCT::node_ptr_t callee = node->at(0);
+        while (callee != nullptr && callee->type() == GCT::NodeKind::WITH) {
+            callee = callee->at(0);
+        }
+        if (callee != nullptr && callee->type() == GCT::NodeKind::TAPP) {
+            if (const auto *identity = operatorRecordOf(callee); identity != nullptr) {
+                return identity;
+            }
+            if (callee->size() > 0) {
+                if (const auto *identity = operatorRecordOf(callee->at(0)); identity != nullptr) {
+                    return identity;
+                }
+            }
+        }
+    }
+    return nullptr;
+}
+
 data_ptr_t makeBool(bool value) { return std::make_shared<PrimaryData<bool>>(value); }
 
 bool asBool(const data_ptr_t &data, bool &value) {
@@ -212,22 +264,7 @@ uint16_t extraTypeShapes(const Type *type) {
     return 0;
 }
 
-bool isArithmeticOperator(const std::string &name) {
-    return name == "__add__" || name == "__sub__" || name == "__mul__" || name == "__div__" ||
-           name == "__mod__" || name == "__pow__" || name == "__neg__";
-}
 
-bool isOrderingOperator(const std::string &name) {
-    return name == "__lt__" || name == "__le__" || name == "__gt__" || name == "__ge__";
-}
-
-/// The operators the evaluator computes itself: a comparison, a logical operator, arithmetic, and
-/// the subscript of an array (its positions are the array's own).
-bool isBuiltinOperatorName(const std::string &name) {
-    return name == "__eq__" || name == "__ne__" || name == "__neq__" || name == "__not__" ||
-           name == "__and__" || name == "__or__" || name == "__idx__" || isOrderingOperator(name) ||
-           isArithmeticOperator(name);
-}
 
 /// The operators whose value over literals is computed here. `&&`, `||` and the branches are
 /// not calls. `~` is the one bitwise operator of the language (`&` and `|` are the eager
