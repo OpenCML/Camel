@@ -60,36 +60,14 @@ bool everyArgument(const rt::Program &program, const rt::GCGraph &target, Node p
 }
 
 bool integerMap(const rt::Program &program, const rt::GCGraph &graph, Node result) {
-    const auto &table    = core::OperatorTable::instance();
-    const auto *calls    = table.elementCalls(graph.nodeBodyAs<rt::GCOperBody>(result)->oper);
-    const auto callbacks = graph.withInputsOf(result);
+    (void)program;
+    (void)graph;
+    (void)result;
     // No operator declares the shape of a map any more: `map` is the library's function, written in
     // Camel, and the one shape an element call still has is `Isolate` (`ElementShape`,
     // operator_semantics.h). This path had a single object -- a map over a range -- and it is gone,
     // so the answer is no and the caller takes the ordinary device implementation.
-    (void)calls;
     return false;
-    const auto *callback = program.calleeOf(graph, callbacks.front());
-    if (!callback)
-        return false;
-    for (auto id : rt::liveNodesOf(*callback)) {
-        const auto *node = callback->node(id);
-        if (node->dataType() != ty::Type::Int64() && node->dataType() != ty::Type::Bool())
-            return false;
-        switch (node->kind) {
-        case Kind::Oper:
-            if (!touchesNothing(callback->nodeBodyAs<rt::GCOperBody>(id)->oper))
-                return false;
-            break;
-        case Kind::Pick:
-        case Kind::Data:
-        case Kind::Port:
-            break;
-        default:
-            return false;
-        }
-    }
-    return true;
 }
 
 bool hostExtent(const rt::GCGraph &graph, Node value) {

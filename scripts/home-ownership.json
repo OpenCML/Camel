@@ -21,8 +21,11 @@
   },
   "enumHomes": {
     "GCNodeKind": {
-      "declaredIn": ["src/kernel/graph/include/camel/graph/stored_kinds.h"],
-      "reason": "the enum's numbers are declared here and its kinds are tabled in src/kernel/graph/node_kind_table.h, which answers what a kind's ports, regions, letter and groups are; a switch over the stored kind belongs to that family, however the source spelled it"
+      "declaredIn": [
+        "src/kernel/graph/include/camel/graph/stored_kinds.h",
+        "src/kernel/graph/nodekind.cpp"
+      ],
+      "reason": "the enum's numbers are declared here and its kinds are tabled in src/kernel/graph/node_kind_table.h, which answers what a kind's ports, regions, letter and groups are; its reader nodeKindTag in nodekind.cpp is the implementation of camel/graph/nodekind.h and sits beside the declaration, so implementation and declaration are one home; a switch over the stored kind belongs to that family, however the source spelled it"
     }
   },
   "knownOutside": {
@@ -33,6 +36,18 @@
     "src/kernel/runtime/graph_edges.cpp": {
       "reason": "a fragment of `graph.cpp` (the `splits` row above says its edge bookkeeping and control decisions were split out of the class that declares the payload), so `checkNode` reads the state the class it belongs to declares.",
       "migration": "none: the fragment states the class's own storage, so the row ends with the split and not with a reader change"
+    },
+    "src/stdlib/std/prl/taskflow.cpp": {
+      "reason": "the parallel executor runs a node by its kind in its linear, prepared and task-building paths: the dispatch is execution policy, while the kind's structural facts come from the kind table; it is not a second statement of the kinds",
+      "migration": "none: the row ends when the three execution paths fold into one kind-step dispatch"
+    },
+    "src/stdlib/tiles/src/compiler.cpp": {
+      "reason": "the tiles backend evaluates and specializes a node by its kind: this is the backend's evaluation policy, while the kind's structural facts come from the kind table; it is not a second statement of the kinds",
+      "migration": "none: the row ends when the per-kind evaluation becomes a kind-step table"
+    },
+    "src/stdlib/transforms/split_internal.h": {
+      "reason": "the split copy walks a node by its kind (branch hooking and refusal, loop refusal) and names the construct a half does not carry: the copy policy is this file's, while the kind's structural facts come from the kind table",
+      "migration": "none: the row ends when the copy walk takes the kind's step and the word is read from the table"
     }
   },
   "directoryHomes": {
