@@ -7186,7 +7186,7 @@ build_started_s=`$(date +%s)
         rm -rf "`$kept_install.buildtree.new" && mkdir -p "`$kept_install.buildtree.new"
         # The one list of them: what an entry reads out of build/ beside the install. The restore
         # above puts back whatever was kept here, so a product added to this list needs nothing more.
-        for kept_path in "`$R/build/compile_commands.json" "`$R/build/test-modules" "`$R/build/camel-staticcheck.map" "`$R/build"/camel-module-links-*.txt; do
+        for kept_path in "`$R/build/compile_commands.json" "`$R/build/test-modules" "`$R/build/camel-staticcheck.map" "`$R/build"/camel-module-links-*.txt "`$R/build"/camel-module-outputs-*.txt; do
             [ -e "`$kept_path" ] && cp -a -- "`$kept_path" "`$kept_install.buildtree.new/"
         done
         rm -rf "`$kept_install.buildtree" && mv -- "`$kept_install.buildtree.new" "`$kept_install.buildtree" ||
