@@ -4458,7 +4458,7 @@ b7b89b25ea3ce54a ok test/cases/modules/rules/bench.cml
 d38bdec38d7ae86e ok test/cases/modules/rules/capture_pass.cml
 ff4f39abe0510ada ok test/cases/modules/rules/capture_pass_target.cml
 2bd702316299fa0e ok test/cases/modules/rules/check_accuracy.cml
-e18ed1008ff92776 ok test/cases/modules/rules/check_accuracy_library.cml
+d088ed85121523ac ok test/cases/modules/rules/check_accuracy_library.cml
 2d676a2ec29fa4d8 ok test/cases/modules/rules/check_bound.cml
 75057d3f47ffc833 ok test/cases/modules/rules/check_every_rule.cml
 01c57bd12bed5f6f ok test/cases/modules/rules/check_library.cml

@@ -4635,10 +4635,25 @@ double refErrorRatio(const WideReal &left, const WideReal &right, TypeCode code)
     return (right / std::max(left, floor)).toDouble();
 }
 
+/// Whether every value the reference produced is finite. A sample whose reference is not finite
+/// is outside the finite domain the accuracy proposition compares on.
+bool refValueIsFinite(const RefValue &value) {
+    if (!value.tensor) {
+        return value.scalar.isFinite();
+    }
+    for (const WideReal &element : value.t.values) {
+        if (!element.isFinite()) {
+            return false;
+        }
+    }
+    return true;
+}
+
 /// What the check reports for one sample of a rule that carries `refine_accuracy`.
 struct AccuracyResult {
     bool ok                 = true;
     bool referenceAvailable = true;
+    bool skipped            = false;
     WideReal leftError      = WideReal(0.0);
     WideReal rightError     = WideReal(0.0);
     double ratio            = 0.0;
@@ -4660,8 +4675,12 @@ AccuracyResult compareAgainstReference(
     try {
         const RefValue referenceLeft  = realValueOf(lhsGraph, values);
         const RefValue referenceRight = realValueOf(rhsGraph, values);
-        result.leftError              = refSampleError(left, referenceLeft);
-        result.rightError             = refSampleError(right, referenceRight);
+        if (!refValueIsFinite(referenceLeft) || !refValueIsFinite(referenceRight)) {
+            result.skipped = true;
+            return result;
+        }
+        result.leftError  = refSampleError(left, referenceLeft);
+        result.rightError = refSampleError(right, referenceRight);
     } catch (const std::exception &e) {
         result.ok                 = false;
         result.referenceAvailable = false;
@@ -4674,13 +4693,18 @@ AccuracyResult compareAgainstReference(
 }
 
 AccuracyResult compareBeforeAfter(
-    const camel::runtime::GCGraph &graph, const std::vector<Sample> &values, const Sample &before,
-    const Sample &after, TypeCode code) {
+    const camel::runtime::GCGraph &beforeGraph, const camel::runtime::GCGraph &afterGraph,
+    const std::vector<Sample> &values, const Sample &before, const Sample &after, TypeCode code) {
     AccuracyResult result;
     try {
-        const RefValue reference = realValueOf(graph, values);
-        result.leftError         = refSampleError(before, reference);
-        result.rightError        = refSampleError(after, reference);
+        const RefValue referenceBefore = realValueOf(beforeGraph, values);
+        const RefValue referenceAfter  = realValueOf(afterGraph, values);
+        if (!refValueIsFinite(referenceBefore) || !refValueIsFinite(referenceAfter)) {
+            result.skipped = true;
+            return result;
+        }
+        result.leftError  = refSampleError(before, referenceBefore);
+        result.rightError = refSampleError(after, referenceAfter);
     } catch (const std::exception &e) {
         result.ok                 = false;
         result.referenceAvailable = false;
@@ -4698,7 +4722,8 @@ TypeCode elementCodeOf(const Sample &sample) {
 }
 
 /// Random values of one parameter type (the scalar ones and the tensors the shape reader knows).
-/// Floats include the special values the permissions of the rule do not rule out.
+/// Floats include the special values the permissions of the rule do not rule out, except that an
+/// accuracy rule samples only finite values.
 class Sampler {
   public:
     Sampler(uint64_t seed, camel::core::sem::PermissionMask needs) : rng_(seed), needs_(needs) {}
@@ -4969,6 +4994,9 @@ class Sampler {
         // `(x * c) + (y * c) => (x + y) * c` is exact on finite values but not at an overflow, and
         // it does not claim to be.
         const bool accuracy = (needs_ & camel::core::sem::kRefineAccuracy) != 0;
+        // An accuracy rule's error is defined on finite values only: NaN and infinity are outside
+        // that proposition, so an accuracy sampler does not draw them even when the rule asks for
+        // neither `no_nans` nor `no_infs`.
         if (code == TypeCode::Float32 || code == TypeCode::BFloat16) {
             // bf16 has f32's exponent range and one byte of f32's significand: the same regions,
             // with the largest finite value of bf16 instead of f32's for the near-overflow probe.
@@ -5023,11 +5051,11 @@ class Sampler {
         if (!noZeros) {
             specials.push_back(-0.0);
         }
-        if (!noInfs && !constant) {
+        if (!accuracy && !noInfs && !constant) {
             specials.push_back(std::numeric_limits<double>::infinity());
             specials.push_back(-std::numeric_limits<double>::infinity());
         }
-        if (!noNans && !constant) {
+        if (!accuracy && !noNans && !constant) {
             specials.push_back(std::numeric_limits<double>::quiet_NaN());
         }
         const uint64_t roll = rng_() % 8;
@@ -5736,6 +5764,9 @@ void checkOneRule(
                 left,
                 right,
                 elementCodeOf(left));
+            if (checked.skipped) {
+                continue;
+            }
             worstRatio = std::max(worstRatio, checked.ratio);
             if (!checked.ok) {
                 std::string at;
@@ -5904,8 +5935,16 @@ void checkOneRule(
             const Sample after =
                 resultOf(vm.callGraph(rewritten, rewritten->graph(lhsId), args), resultType);
             if (accuracy) {
-                const AccuracyResult checked =
-                    compareBeforeAfter(*lhsGraph, values, before, after, elementCodeOf(before));
+                const AccuracyResult checked = compareBeforeAfter(
+                    *lhsGraph,
+                    *rewritten->graph(lhsId),
+                    values,
+                    before,
+                    after,
+                    elementCodeOf(before));
+                if (checked.skipped) {
+                    continue;
+                }
                 worstRatio = std::max(worstRatio, checked.ratio);
                 if (!checked.ok) {
                     std::string at;
