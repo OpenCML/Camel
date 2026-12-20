@@ -65,7 +65,11 @@ namespace {
 
 using runtime_data_idx_t = camel::runtime::gc_data_idx_t;
 
+using camel::execute::dispatchNode;
 using camel::execute::ExecutionPredecessor;
+using camel::execute::NodeAction;
+using camel::execute::nodeActionOf;
+using camel::execute::NodeOutcome;
 using camel::execute::RuntimeBranchArmRegion;
 using camel::runtime::gc_node_ref_t;
 using camel::runtime::GCGraph;
@@ -794,44 +798,6 @@ bool TaskflowExecSchedPass::boundedLight(GraphPlan &plan) {
     return bounded;
 }
 
-TaskflowExecSchedPass::LinearAction TaskflowExecSchedPass::linearActionOf(
-    GCGraph *graph, gc_node_ref_t ref, camel::runtime::ExecStep step) {
-    const auto *node = requireNode(graph, ref);
-    switch (node->kind) {
-    case GCNodeKind::Func:
-    case GCNodeKind::Call:
-        return LinearAction::Call;
-    case GCNodeKind::Data:
-    case GCNodeKind::Port:
-    case GCNodeKind::Loop:
-    case GCNodeKind::Each:
-    case GCNodeKind::Join:
-        return LinearAction::Skip;
-    case GCNodeKind::Pick:
-        // The head chooses the arm; the merge is an ordinary node that takes the arm's value.
-        return step == camel::runtime::ExecStep::BranchHead ? LinearAction::Pick
-                                                            : LinearAction::LinearNode;
-    case GCNodeKind::Oper: {
-        const auto &table              = OperatorTable::instance();
-        const camel::core::OperId oper = graph->nodeBodyAs<GCOperBody>(ref)->oper;
-        if (table.isMarked(oper)) {
-            return LinearAction::MarkedOper;
-        }
-        if (table.callsGraphs(oper)) {
-            return LinearAction::CallsGraphsOper;
-        }
-        return LinearAction::LinearOper;
-    }
-    // The kinds left over take the ordinary linear path. They are named one by one instead of
-    // being caught by a `default`: a kind added later has to say which action it takes, and a
-    // catch-all would let it run as a plain node without anyone deciding that.
-    case GCNodeKind::Bind:
-    case GCNodeKind::Gate:
-    case GCNodeKind::Dead:
-        return LinearAction::LinearNode;
-    }
-}
-
 std::unique_ptr<TaskflowExecSchedPass::GraphPlan>
 TaskflowExecSchedPass::buildGraphPlan(GCGraph *graph) {
     auto plan      = std::make_unique<GraphPlan>();
@@ -845,6 +811,10 @@ TaskflowExecSchedPass::buildGraphPlan(GCGraph *graph) {
         camel::runtime::printForkPoints(*plan->shared, stderr);
     }
     plan->topo     = plan->shared->topo;
+    // The ExecNode records of the linear order, read once here: the shared classifier takes one
+    // and the linear, range and node-body paths classify a node on every round or task. They
+    // borrow the graph and this plan's shared arrays, which the plan holds and keeps alive.
+    plan->execNodes = plan->shared->nodesOfTopo();
 
     // Tail position, by the rule every back end shares (ExecPlan::tailCalls).
     plan->lastNode       = plan->shared->tailValueRef;
@@ -885,33 +855,38 @@ TaskflowExecSchedPass::buildGraphPlan(GCGraph *graph) {
     // What the walk does at each node of the linear order, and -- for an operator whose function is
     // a plain pointer -- everything its call needs. Both are facts of this graph version, so they
     // are read once here, and a round reads them off the plan (see runNodesInRange). The `opers`
-    // table above is filled by this loop, so the steps that copy from it come after it.
+    // table above is filled by this loop, so the steps that copy from it come after it. The action
+    // is the shared classifier's answer; the operator declarations it was formerly sorted by are
+    // cached as `operMode`, which the range path still reads for a shaped operator.
     plan->linearSteps.resize(plan->topo.size());
     for (size_t i = 0; i < plan->topo.size(); ++i) {
-        const gc_node_ref_t ref   = plan->topo[i];
-        LinearStep &step          = plan->linearSteps[i];
-        const LinearAction action = linearActionOf(graph, ref, plan->shared->step[i]);
-        step.action               = static_cast<uint8_t>(action);
-        if (action != LinearAction::LinearOper && action != LinearAction::CallsGraphsOper &&
-            action != LinearAction::MarkedOper) {
+        LinearStep &step        = plan->linearSteps[i];
+        const NodeAction action = nodeActionOf(*graph, plan->execNodes[i], plan->shared->step[i]);
+        step.action             = action;
+        if (action != NodeAction::Oper && action != NodeAction::Shaped) {
             continue;
         }
-        const size_t position = ref < plan->shared->topoIndexByRef.size()
-                                    ? plan->shared->topoIndexByRef[ref]
-                                    : camel::runtime::ExecPlan::kNotInPlan;
-        step.resultSlot       = static_cast<uint32_t>(dataIndexOf(graph, ref));
-        step.resultType       = graph->node(ref)->dataType();
-        step.attrs            = graph->nodeAttrs(ref);
-        step.oper             = graph->nodeBodyAs<GCOperBody>(ref)->oper;
+        const gc_node_ref_t ref = plan->topo[i];
+        const size_t position   = ref < plan->shared->topoIndexByRef.size()
+                                      ? plan->shared->topoIndexByRef[ref]
+                                      : camel::runtime::ExecPlan::kNotInPlan;
+        step.resultSlot         = static_cast<uint32_t>(dataIndexOf(graph, ref));
+        step.resultType         = graph->node(ref)->dataType();
+        step.attrs              = graph->nodeAttrs(ref);
+        step.oper               = graph->nodeBodyAs<GCOperBody>(ref)->oper;
+        const auto &table       = OperatorTable::instance();
+        step.operMode           = table.isMarked(step.oper)      ? LinearOperMode::Marked
+                                  : table.callsGraphs(step.oper) ? LinearOperMode::CallsGraphs
+                                                                 : LinearOperMode::Plain;
         // A row at this position is a counted handle's hold or give-back (exec_plan.cpp,
         // applyRefEntriesAtPosition). Most positions have none, and a call with none is not one:
         // the table is the one `applyRefEntriesAtPosition` would walk, so skipping the call when it
         // is empty skips nothing that would have run.
         step.hasRows = !plan->shared->refActionsAt(position).empty();
         if (ref < plan->opers.size() && plan->opers[ref].prepared) {
-            step.withBegin = plan->opers[ref].withBegin;
-            step.normBegin = plan->opers[ref].normBegin;
-            step.end       = plan->opers[ref].end;
+            step.withBegin           = plan->opers[ref].withBegin;
+            step.normBegin           = plan->opers[ref].normBegin;
+            step.end                 = plan->opers[ref].end;
             step.outsideRegionKernel = plan->opers[ref].outsideRegionKernel;
         }
     }
@@ -2573,6 +2548,320 @@ class RegionHeld {
 
 } // namespace
 
+// ---------------------------------------------------------------------------------------------
+// The linear policies. `nodeActionOf` answers what a plan position asks for, and `dispatchNode`
+// calls one of these methods; the walks keep no node-kind switch of their own. The region
+// enters/leaves and the arm state stay where they were before the migration.
+struct TaskflowExecSchedPass::LinearWalkPolicy {
+    TaskflowExecSchedPass &pass;
+    GraphPlan &plan;
+    GCGraph *graph;
+    Frame *frame;
+    TaskflowGcRegion &region;
+    std::atomic<uint32_t> &tailNode;
+    std::atomic<uint32_t> &tailPosition;
+    size_t &tillPos;
+    size_t &skipPos;
+    size_t &mergePos;
+    std::vector<std::pair<size_t, size_t>> &enclosingArms;
+    uint32_t position     = 0;
+    gc_node_ref_t nodeRef = kInvalidNodeRef;
+
+    LinearWalkPolicy(
+        TaskflowExecSchedPass &p, GraphPlan &pl, GCGraph *g, Frame *f, TaskflowGcRegion &r,
+        std::atomic<uint32_t> &tn, std::atomic<uint32_t> &tp, size_t &till, size_t &skip,
+        size_t &merge, std::vector<std::pair<size_t, size_t>> &enclosing)
+        : pass(p), plan(pl), graph(g), frame(f), region(r), tailNode(tn), tailPosition(tp),
+          tillPos(till), skipPos(skip), mergePos(merge), enclosingArms(enclosing) {}
+
+    NodeOutcome onBind() {
+        region.enter();
+        (void)pass.executeLinearNode(graph, nodeRef, position, frame, &plan, &region);
+        return NodeOutcome::Continue;
+    }
+    NodeOutcome onShaped() {
+        // The shape fast path is in the node body, the same as every back end's shaped
+        // operator; the walk enters and leaves the region around it as it did for a plain OPER.
+        region.enter();
+        (void)pass.executeLinearNode(graph, nodeRef, position, frame, &plan, &region);
+        region.leave();
+        return NodeOutcome::Continue;
+    }
+    NodeOutcome onBranchHead() {
+        region.leave();
+        region.poll("taskflow branch boundary");
+        region.enter();
+        const size_t jumpIdx = camel::execute::selectRuntimeBranchArm(graph, nodeRef, frame);
+        const camel::runtime::ExecBranch *branch =
+            camel::execute::runtimeBranchOf(*plan.shared, nodeRef);
+        frame->set(branch->choiceSlot, static_cast<Int32>(jumpIdx));
+
+        GUARD(
+            branch != nullptr && jumpIdx < branch->armCount,
+            "Taskflow linear PICK arm index is out of range.");
+        // Same arm range as NodeVM: from the arm's first executable node in the linear order
+        // (nodes of an inlined arm can precede its recorded head) through its tail.
+        if (skipPos != SIZE_MAX) {
+            enclosingArms.emplace_back(skipPos, mergePos);
+        }
+        mergePos = branch->merge;
+        tillPos  = plan.shared->armEntriesOf(*branch)[jumpIdx];
+        skipPos  = tillPos == mergePos ? SIZE_MAX : plan.shared->armTailsOf(*branch)[jumpIdx];
+        return NodeOutcome::Continue;
+    }
+    NodeOutcome onBranchMerge() {
+        region.enter();
+        (void)pass.executeLinearNode(graph, nodeRef, position, frame, &plan, &region);
+        return NodeOutcome::Continue;
+    }
+    NodeOutcome onCall() { return call(); }
+    NodeOutcome onFunc() { return call(); }
+    NodeOutcome onOper() {
+        const camel::core::OperId oper = graph->nodeBodyAs<GCOperBody>(nodeRef)->oper;
+        if (OperatorTable::instance().isMarked(oper)) {
+            region.leave();
+            (void)pass.executeLinearMarkedOperator(graph, nodeRef, position, frame, plan.shared);
+            return NodeOutcome::Continue;
+        }
+        if (OperatorTable::instance().callsGraphs(oper)) {
+            region.leave();
+            (void)pass.executePreparedOperator(graph, nodeRef, position, frame, &plan);
+            return NodeOutcome::Continue;
+        }
+        region.enter();
+        (void)pass.executeLinearNode(graph, nodeRef, position, frame, &plan, &region);
+        region.leave();
+        return NodeOutcome::Continue;
+    }
+    NodeOutcome onLoop() { return NodeOutcome::Continue; }
+    NodeOutcome onEach() { return NodeOutcome::Continue; }
+    NodeOutcome onData() { return NodeOutcome::Continue; }
+    NodeOutcome onPort() { return NodeOutcome::Continue; }
+    NodeOutcome onGate() { return onBind(); }
+    NodeOutcome onJoin() { return NodeOutcome::Continue; }
+    NodeOutcome onUnsupported() {
+        // A PICK that is not a branch position: the walk sends it to the node body and keeps the
+        // same region hold around it.
+        region.enter();
+        (void)pass.executeLinearNode(graph, nodeRef, position, frame, &plan, &region);
+        return NodeOutcome::Continue;
+    }
+
+  private:
+    NodeOutcome call() {
+        if (plan.isTailCall(nodeRef)) {
+            tailPosition.store(position, std::memory_order_release);
+            tailNode.store(nodeRef, std::memory_order_release);
+            return NodeOutcome::TailCall;
+        }
+        (void)pass.executeCallNodeWithRows(graph, nodeRef, position, frame, region);
+        return NodeOutcome::Continue;
+    }
+};
+
+struct TaskflowExecSchedPass::LinearRangePolicy {
+    TaskflowExecSchedPass &pass;
+    GraphPlan &plan;
+    GCGraph *graph;
+    Frame *frame;
+    TaskflowGcRegion &region;
+    size_t &tillPos;
+    size_t &skipPos;
+    size_t &mergePos;
+    std::vector<std::pair<size_t, size_t>> &enclosingArms;
+    const LinearStep *step = nullptr;
+    uint32_t position      = 0;
+    gc_node_ref_t nodeRef  = kInvalidNodeRef;
+
+    LinearRangePolicy(
+        TaskflowExecSchedPass &p, GraphPlan &pl, GCGraph *g, Frame *f, TaskflowGcRegion &r,
+        size_t &till, size_t &skip, size_t &merge,
+        std::vector<std::pair<size_t, size_t>> &enclosing)
+        : pass(p), plan(pl), graph(g), frame(f), region(r), tillPos(till), skipPos(skip),
+          mergePos(merge), enclosingArms(enclosing) {}
+
+    NodeOutcome onBind() {
+        region.enter();
+        (void)pass.executeLinearNode(graph, nodeRef, position, frame, &plan, &region);
+        region.leave();
+        return NodeOutcome::Continue;
+    }
+    NodeOutcome onShaped() {
+        // The range path still sorts a shaped OPER by its declarations and runs the plain one
+        // through runLinearOperator, not through the shape fast path the whole walk and node
+        // body use. That difference is kept here, not unified in this change.
+        switch (step->operMode) {
+        case LinearOperMode::Marked:
+            region.leave();
+            (void)pass.executeLinearMarkedOperator(graph, nodeRef, position, frame, plan.shared);
+            return NodeOutcome::Continue;
+        case LinearOperMode::CallsGraphs:
+            region.leave();
+            (void)pass.executePreparedOperator(graph, nodeRef, position, frame, &plan);
+            return NodeOutcome::Continue;
+        case LinearOperMode::Plain:
+            region.enter();
+            (void)pass.runLinearOperator(plan, *step, position, nodeRef, frame);
+            region.leave();
+            return NodeOutcome::Continue;
+        }
+        return NodeOutcome::Continue;
+    }
+    NodeOutcome onBranchHead() {
+        region.leave();
+        region.poll("taskflow each branch boundary");
+        region.enter();
+        const size_t jumpIdx = camel::execute::selectRuntimeBranchArm(graph, nodeRef, frame);
+        const camel::runtime::ExecBranch *branch =
+            camel::execute::runtimeBranchOf(*plan.shared, nodeRef);
+        frame->set(branch->choiceSlot, static_cast<Int32>(jumpIdx));
+        GUARD(
+            branch != nullptr && jumpIdx < branch->armCount,
+            "Taskflow each PICK arm index is out of range.");
+        if (skipPos != SIZE_MAX) {
+            enclosingArms.emplace_back(skipPos, mergePos);
+        }
+        mergePos = branch->merge;
+        tillPos  = plan.shared->armEntriesOf(*branch)[jumpIdx];
+        skipPos  = tillPos == mergePos ? SIZE_MAX : plan.shared->armTailsOf(*branch)[jumpIdx];
+        return NodeOutcome::Continue;
+    }
+    NodeOutcome onBranchMerge() { return onBind(); }
+    NodeOutcome onCall() { return call(); }
+    NodeOutcome onFunc() { return call(); }
+    NodeOutcome onOper() {
+        switch (step->operMode) {
+        case LinearOperMode::Marked:
+            region.leave();
+            (void)pass.executeLinearMarkedOperator(graph, nodeRef, position, frame, plan.shared);
+            return NodeOutcome::Continue;
+        case LinearOperMode::CallsGraphs:
+            region.leave();
+            (void)pass.executePreparedOperator(graph, nodeRef, position, frame, &plan);
+            return NodeOutcome::Continue;
+        case LinearOperMode::Plain:
+            region.enter();
+            (void)pass.runLinearOperator(plan, *step, position, nodeRef, frame);
+            region.leave();
+            return NodeOutcome::Continue;
+        }
+        return NodeOutcome::Continue;
+    }
+    NodeOutcome onLoop() { return NodeOutcome::Continue; }
+    NodeOutcome onEach() { return NodeOutcome::Continue; }
+    NodeOutcome onData() { return NodeOutcome::Continue; }
+    NodeOutcome onPort() { return NodeOutcome::Continue; }
+    NodeOutcome onGate() { return onBind(); }
+    NodeOutcome onJoin() { return NodeOutcome::Continue; }
+    NodeOutcome onUnsupported() { return onBind(); }
+
+  private:
+    NodeOutcome call() {
+        (void)pass.executeCallNodeWithRows(graph, nodeRef, position, frame, region);
+        return NodeOutcome::Continue;
+    }
+};
+
+struct TaskflowExecSchedPass::LinearNodeBodyPolicy {
+    TaskflowExecSchedPass &pass;
+    const GraphPlan *plan;
+    const camel::runtime::ExecPlan *resolvedPlan;
+    const camel::runtime::ExecPlan *heldPlan;
+    GCGraph *graph;
+    gc_node_ref_t nodeRef;
+    uint32_t position;
+    Frame *frame;
+    camel::execute::OperShape shape = camel::execute::OperShape::None;
+    slot_t result                   = NullSlot;
+
+    LinearNodeBodyPolicy(
+        TaskflowExecSchedPass &p, const GraphPlan *pl, const camel::runtime::ExecPlan *resolved,
+        const camel::runtime::ExecPlan *held, GCGraph *g, gc_node_ref_t ref, uint32_t pos, Frame *f,
+        camel::execute::OperShape s)
+        : pass(p), plan(pl), resolvedPlan(resolved), heldPlan(held), graph(g), nodeRef(ref),
+          position(pos), frame(f), shape(s) {}
+
+    NodeOutcome onBind() {
+        result = camel::execute::runBind(pass.programs_.of(graph), *graph, nodeRef, *frame);
+        return NodeOutcome::Continue;
+    }
+    NodeOutcome onShaped() {
+        result = camel::execute::callOperator(
+            camel::execute::siteOfNode(graph, *frame, nodeRef, position),
+            [&]() -> slot_t {
+                if (shape == camel::execute::OperShape::Conversion) {
+                    // A checked conversion (`x as T` into a module type) that fails is an error
+                    // of the program, reported at the conversion like the fault of an operator.
+                    try {
+                        return camel::execute::runShapedOperator(*graph, nodeRef, *frame);
+                    } catch (const RuntimeFault &fault) {
+                        pass.raiseFault(fault, graph, nodeRef);
+                    }
+                }
+                return camel::execute::runShapedOperator(*graph, nodeRef, *frame);
+            });
+        return NodeOutcome::Continue;
+    }
+    NodeOutcome onBranchHead() {
+        result = NullSlot;
+        return NodeOutcome::Continue;
+    }
+    NodeOutcome onBranchMerge() {
+        // `runtimeBranchOf` is taken before dispatch (the early merge), so a merge that reaches
+        // the body has none of its own; a PICK that reaches here answers NullSlot.
+        result = NullSlot;
+        return NodeOutcome::Continue;
+    }
+    NodeOutcome onCall() { return call(); }
+    NodeOutcome onFunc() { return call(); }
+    NodeOutcome onOper() {
+        const auto *body = graph->nodeBodyAs<GCOperBody>(nodeRef);
+        if (OperatorTable::instance().isMarked(body->oper)) {
+            result =
+                pass.executeLinearMarkedOperator(graph, nodeRef, position, frame, resolvedPlan);
+            return NodeOutcome::Continue;
+        }
+        result = pass.executePreparedOperator(graph, nodeRef, position, frame, plan, heldPlan);
+        return NodeOutcome::Continue;
+    }
+    NodeOutcome onLoop() { return NodeOutcome::Continue; }
+    NodeOutcome onEach() { return NodeOutcome::Continue; }
+    NodeOutcome onData() {
+        result = nodeData();
+        return NodeOutcome::Continue;
+    }
+    NodeOutcome onPort() { return onData(); }
+    NodeOutcome onGate() {
+        const slot_t value = readForwardedRuntimeValue(graph, nodeRef, frame);
+        if (requireNode(graph, nodeRef)->dataIndex != 0) {
+            frame->set(requireNode(graph, nodeRef)->dataIndex, value);
+        }
+        result = value;
+        return NodeOutcome::Continue;
+    }
+    NodeOutcome onJoin() {
+        result = NullSlot;
+        return NodeOutcome::Continue;
+    }
+    NodeOutcome onUnsupported() {
+        result = NullSlot;
+        return NodeOutcome::Continue;
+    }
+
+  private:
+    NodeOutcome call() {
+        TaskflowGcRegion callRegion;
+        pass.executeCallNode(graph, nodeRef, position, frame, callRegion, false);
+        const auto *node = requireNode(graph, nodeRef);
+        result           = node->dataIndex == 0 ? NullSlot : frame->get<slot_t>(node->dataIndex);
+        return NodeOutcome::Continue;
+    }
+    slot_t nodeData() const {
+        const auto *node = requireNode(graph, nodeRef);
+        return node->dataIndex == 0 ? NullSlot : frame->get<slot_t>(node->dataIndex);
+    }
+};
+
 void TaskflowExecSchedPass::runLinearBody(
     GraphPlan &plan, Frame *frame, std::atomic<uint32_t> &tailNode,
     std::atomic<uint32_t> &tailPosition, TaskflowGcRegion &region, size_t from,
@@ -2587,6 +2876,18 @@ void TaskflowExecSchedPass::runLinearBody(
     size_t mergePos              = kNoPosition;
     // Same as NodeVM: the (tail, merge) pairs of the arms that enclose a nested branch.
     std::vector<std::pair<size_t, size_t>> enclosingArms;
+    LinearWalkPolicy policy(
+        *this,
+        plan,
+        graph,
+        frame,
+        region,
+        tailNode,
+        tailPosition,
+        tillPos,
+        skipPos,
+        mergePos,
+        enclosingArms);
 
     // The atomic blocks of the graph: the locks of a block are taken when the first node of its
     // region runs and given back after the last one, and by unwinding when the activation faults.
@@ -2630,7 +2931,8 @@ void TaskflowExecSchedPass::runLinearBody(
     }
     for (size_t i = from; i < nodes.size(); ++i) {
         const gc_node_ref_t nodeRef = nodes[i];
-        const auto *node            = requireNode(graph, nodeRef);
+        policy.position             = static_cast<uint32_t>(i);
+        policy.nodeRef              = nodeRef;
         if (!atomicLast.empty()) {
             const uint32_t block =
                 camel::runtime::atomicRegionAround(*graph, graph->nodeRegion(nodeRef));
@@ -2800,88 +3102,9 @@ void TaskflowExecSchedPass::runLinearBody(
             tillPos = mergePos;
         }
 
-        if (shared.step[i] == camel::runtime::ExecStep::BranchHead) {
-            region.leave();
-            region.poll("taskflow branch boundary");
-            region.enter();
-            const size_t jumpIdx = camel::execute::selectRuntimeBranchArm(graph, nodeRef, frame);
-            const camel::runtime::ExecBranch *branch =
-                camel::execute::runtimeBranchOf(*plan.shared, nodeRef);
-            frame->set(branch->choiceSlot, static_cast<Int32>(jumpIdx));
-
-            GUARD(
-                branch != nullptr && jumpIdx < branch->armCount,
-                "Taskflow linear PICK arm index is out of range.");
-            // Same arm range as NodeVM: from the arm's first executable node in the linear
-            // order (nodes of an inlined arm can precede its recorded head) through its tail.
-            if (skipPos != kNoPosition) {
-                enclosingArms.emplace_back(skipPos, mergePos);
-            }
-            mergePos = branch->merge;
-            tillPos  = shared.armEntriesOf(*branch)[jumpIdx];
-            skipPos  = tillPos == mergePos ? kNoPosition : shared.armTailsOf(*branch)[jumpIdx];
-            continue;
-        }
-
-        switch (node->kind) {
-        case GCNodeKind::Pick:
-            // Only the head position of a pick is taken above. The plan's second position of the
-            // same node is its merge (`ExecStep::BranchMerge`), and that one is an ordinary node:
-            // the arm was entered at the head, and this position takes the value it produced.
-            region.enter();
-            (void)
-                executeLinearNode(graph, nodeRef, static_cast<uint32_t>(i), frame, &plan, &region);
-            break;
-        case GCNodeKind::Func:
-        case GCNodeKind::Call:
-            if (plan.isTailCall(nodeRef)) {
-                tailPosition.store(static_cast<uint32_t>(i), std::memory_order_release);
-                tailNode.store(nodeRef, std::memory_order_release);
-                return;
-            }
-            (void)executeCallNodeWithRows(graph, nodeRef, static_cast<uint32_t>(i), frame, region);
-            break;
-        case GCNodeKind::Data:
-        case GCNodeKind::Port:
-            break;
-        case GCNodeKind::Loop:
-        case GCNodeKind::Each:
-        case GCNodeKind::Join:
-            // The rounds ran at the events of the plan; the state is the value. A JOIN is one
-            // construct: the walk that meets its first segment writes the recipe and skips it.
-            break;
-        case GCNodeKind::Oper:
-            if (OperatorTable::instance().isMarked(graph->nodeBodyAs<GCOperBody>(nodeRef)->oper)) {
-                region.leave();
-                (void)executeLinearMarkedOperator(
-                    graph,
-                    nodeRef,
-                    static_cast<uint32_t>(i),
-                    frame,
-                    plan.shared);
-                break;
-            }
-            if (OperatorTable::instance().callsGraphs(
-                    graph->nodeBodyAs<GCOperBody>(nodeRef)->oper)) {
-                region.leave();
-                (void)
-                    executePreparedOperator(graph, nodeRef, static_cast<uint32_t>(i), frame, &plan);
-                break;
-            }
-            region.enter();
-            (void)
-                executeLinearNode(graph, nodeRef, static_cast<uint32_t>(i), frame, &plan, &region);
-            region.leave();
-            break;
-        // What is left takes the ordinary node path: a bind writes the arguments its patch names,
-        // a gate forwards the value it reads, and a node a rewrite removed never reaches the plan.
-        case GCNodeKind::Bind:
-        case GCNodeKind::Gate:
-        case GCNodeKind::Dead:
-            region.enter();
-            (void)
-                executeLinearNode(graph, nodeRef, static_cast<uint32_t>(i), frame, &plan, &region);
-            break;
+        const NodeAction action = nodeActionOf(*graph, plan.execNodes[i], shared.step[i]);
+        if (dispatchNode(action, policy) == NodeOutcome::TailCall) {
+            return;
         }
     }
 }
@@ -3725,6 +3948,8 @@ void TaskflowExecSchedPass::runNodesInRange(
     size_t mergePos              = kNoPosition;
     // Same as the whole walk: the (tail, merge) pairs of the arms that enclose a nested branch.
     std::vector<std::pair<size_t, size_t>> enclosingArms;
+    LinearRangePolicy
+        policy(*this, plan, graph, frame, region, tillPos, skipPos, mergePos, enclosingArms);
 
     // The region is entered and left around each node's work, as it always was: when a node may be
     // collected is part of the scheduler's contract with the collector, not something a hoist
@@ -3751,56 +3976,13 @@ void TaskflowExecSchedPass::runNodesInRange(
         // What to do at this node was decided when the plan was built: the same nodes are met in
         // every round of an `each`, and looking the kind, the operator's declarations and the
         // places of its arguments up again in every round is what a repetition of tiny rounds
-        // paid a node for.
+        // paid a node for. The action is the shared classifier's cached answer; the walk hands it
+        // to its policy rather than switching on a kind or a private action table.
         const LinearStep &step = steps[i];
-        switch (static_cast<LinearAction>(step.action)) {
-        case LinearAction::Skip:
-            // A data node's value is in its slot already; a repetition inside this one is refused
-            // when the plan is built, so the only LOOP node met here is this one's own.
-            break;
-        case LinearAction::Call:
-            (void)executeCallNodeWithRows(graph, nodeRef, position, frame, region);
-            break;
-        case LinearAction::MarkedOper:
-            region.leave();
-            (void)executeLinearMarkedOperator(graph, nodeRef, position, frame, plan.shared);
-            break;
-        case LinearAction::CallsGraphsOper:
-            region.leave();
-            (void)executePreparedOperator(graph, nodeRef, position, frame, &plan);
-            break;
-        case LinearAction::LinearOper:
-            // Neither marked nor graph-calling: the prepared call is the whole of the work, done
-            // with what the plan already knows (runLinearOperator).
-            region.enter();
-            (void)runLinearOperator(plan, step, position, nodeRef, frame);
-            region.leave();
-            break;
-        case LinearAction::LinearNode:
-            region.enter();
-            (void)executeLinearNode(graph, nodeRef, position, frame, &plan, &region);
-            region.leave();
-            break;
-        case LinearAction::Pick: {
-            region.leave();
-            region.poll("taskflow each branch boundary");
-            region.enter();
-            const size_t jumpIdx = camel::execute::selectRuntimeBranchArm(graph, nodeRef, frame);
-            const camel::runtime::ExecBranch *branch =
-                camel::execute::runtimeBranchOf(*plan.shared, nodeRef);
-            frame->set(branch->choiceSlot, static_cast<Int32>(jumpIdx));
-            GUARD(
-                branch != nullptr && jumpIdx < branch->armCount,
-                "Taskflow each PICK arm index is out of range.");
-            if (skipPos != kNoPosition) {
-                enclosingArms.emplace_back(skipPos, mergePos);
-            }
-            mergePos = branch->merge;
-            tillPos  = plan.shared->armEntriesOf(*branch)[jumpIdx];
-            skipPos = tillPos == mergePos ? kNoPosition : plan.shared->armTailsOf(*branch)[jumpIdx];
-            break;
-        }
-        }
+        policy.step            = &step;
+        policy.position        = position;
+        policy.nodeRef         = nodeRef;
+        (void)dispatchNode(step.action, policy);
     }
 }
 
@@ -4400,36 +4582,8 @@ slot_t TaskflowExecSchedPass::executeLinearNode(
 slot_t TaskflowExecSchedPass::executeLinearNodeBody(
     GCGraph *graph, gc_node_ref_t nodeRef, uint32_t position, Frame *frame, const GraphPlan *plan,
     TaskflowGcRegion *region, const camel::runtime::ExecPlan *heldPlan) {
+    (void)region; // the outer executeLinearNode owns the count and the region around this body
     const auto *node = requireNode(graph, nodeRef);
-
-    if (node->kind == GCNodeKind::Bind) {
-        return camel::execute::runBind(programs_.of(graph), *graph, nodeRef, *frame);
-    }
-
-    // The shaped operators run through their own fast path, and this scheduler reads no node
-    // kind for them (camel/execute/shaped_operators.h). The path writes the node's slot itself, so
-    // its value goes to the count's rows here, at the node's own position, exactly as an
-    // operator's does through `callOperator`: a member read is a further holder of what it read
-    // (`takesTheReferenceForItsValue`), and a hold the plan laid at a position no back end applies
-    // is a box released while a later read still names it.
-    if (const camel::execute::OperShape shape = camel::runtime::inlineShapeOf(*graph, nodeRef);
-        shape != camel::execute::OperShape::None) {
-        return camel::execute::callOperator(
-            camel::execute::siteOfNode(graph, *frame, nodeRef, position),
-            [&]() -> slot_t {
-                if (shape == camel::execute::OperShape::Conversion) {
-                    // A checked conversion (`x as T` into a module type) that fails is an error of
-                    // the program, reported at the conversion like the fault of an operator: the
-                    // failure model is this back end's, so it stays here and not in the operator.
-                    try {
-                        return camel::execute::runShapedOperator(*graph, nodeRef, *frame);
-                    } catch (const RuntimeFault &fault) {
-                        raiseFault(fault, graph, nodeRef);
-                    }
-                }
-                return camel::execute::runShapedOperator(*graph, nodeRef, *frame);
-            });
-    }
 
     const camel::runtime::ExecPlan *resolvedPlan =
         plan != nullptr && plan->shared != nullptr ? plan->shared : heldPlan;
@@ -4444,77 +4598,33 @@ slot_t TaskflowExecSchedPass::executeLinearNodeBody(
         return camel::execute::mergeRuntimeBranch(*graph, *merge, *node, *frame);
     }
 
-    switch (node->kind) {
-    case GCNodeKind::Data:
-    case GCNodeKind::Port:
-        return node->dataIndex == 0 ? NullSlot : frame->get<slot_t>(node->dataIndex);
-
-    case GCNodeKind::Gate: {
-        const slot_t value = readForwardedRuntimeValue(graph, nodeRef, frame);
-        if (node->dataIndex != 0) {
-            frame->set(node->dataIndex, value);
-        }
-        return value;
+    // The classifier takes an ExecNode, the shape is an ExecNode fact. The plan keeps one record a
+    // topo index; the task path reaches here without the plan and asks the graph for the one fact
+    // the classifier reads of its position (the shape), as the old body did before its early shape
+    // branch. Its rows are the outer executeLinearNode's, not this body's.
+    camel::runtime::ExecNode fallbackNode;
+    const camel::runtime::ExecNode *execNode = nullptr;
+    if (plan != nullptr && position < plan->execNodes.size()) {
+        execNode = &plan->execNodes[position];
+    } else {
+        fallbackNode.ref   = nodeRef;
+        fallbackNode.node  = node;
+        fallbackNode.shape = camel::runtime::inlineShapeOf(*graph, nodeRef);
+        execNode           = &fallbackNode;
     }
-
-    case GCNodeKind::Func:
-    case GCNodeKind::Call: {
-        // The schedulers below run calls themselves (executeCallNode); this path serves the
-        // task-graph builder kept for the dump pass. There is no item list around it, so there is
-        // no caller's-next-step fact to pass on (`PlanItem::nextWaits` is the schedulers' answer).
-        TaskflowGcRegion region;
-        executeCallNode(graph, nodeRef, position, frame, region, false);
-        return node->dataIndex == 0 ? NullSlot : frame->get<slot_t>(node->dataIndex);
-    }
-
-    case GCNodeKind::Oper: {
-        const auto *body = graph->nodeBodyAs<GCOperBody>(nodeRef);
-        if (OperatorTable::instance().isMarked(body->oper)) {
-            return executeLinearMarkedOperator(graph, nodeRef, position, frame, resolvedPlan);
-        }
-        return executePreparedOperator(graph, nodeRef, position, frame, plan, heldPlan);
-    }
-
-    case GCNodeKind::Pick:
-        return NullSlot;
-
-    // The kinds above are the ones with a value of their own. What is left goes through the
-    // prepared-node path: its body runs as a flow on the executor and this thread waits for it,
-    // with the value left where the node put it.
-    case GCNodeKind::Loop:
-    case GCNodeKind::Each:
-    case GCNodeKind::Join:
-    case GCNodeKind::Bind:
-    case GCNodeKind::Dead: {
-        // The body runs as a flow on the executor and this thread waits for it. What that body
-        // produces is already in the node's own slot -- executePreparedNodeBody stores it there
-        // before every branch that has a value returns -- and every caller of executeLinearNode
-        // discards the answer, so no copy is carried across the wait here. Carrying one is what a
-        // raw `slot_t` on this thread's stack was: the wait is made with no region held (the
-        // callers leave theirs, see runItems and runLinearBody), so a collection can run while the
-        // other thread fills it in, and a stack no root reaches is exactly the value a poisoned
-        // collection moves out from under -- a silently wrong answer, not a crash. It does not blow
-        // up today only because the wait still holds the region, which is what this stops doing.
-        tf::Taskflow flow;
-        const camel::runtime::ExecPlan *execPlan =
-            plan != nullptr && plan->shared != nullptr ? plan->shared : heldPlan;
-        flow.emplace([this, graph, nodeRef, position, frame, execPlan](tf::Subflow &sf) {
-            (void)executePreparedNode(graph, nodeRef, position, frame, sf, nullptr, execPlan);
-        });
-        // The wait itself, made the way every wait of the scheduler is: the region is left for it
-        // and entered again after it. Holding the region is what kept a collector out until it gave
-        // up (gave_up) -- and what made the stack copy of the value safe, which is why that copy is
-        // gone above and the value is only where the node put it.
-        if (region != nullptr) {
-            region->leave();
-        }
-        runOnExecutor(flow);
-        if (region != nullptr) {
-            region->enter();
-        }
-        return NullSlot;
-    }
-    }
+    const NodeAction action = nodeActionOf(*graph, *execNode, execPlan.step[position]);
+    LinearNodeBodyPolicy policy(
+        *this,
+        plan,
+        resolvedPlan,
+        heldPlan,
+        graph,
+        nodeRef,
+        position,
+        frame,
+        execNode->shape);
+    (void)dispatchNode(action, policy);
+    return policy.result;
 }
 
 Frame *TaskflowExecSchedPass::acquirePreparedRuntimeCallFrame(
