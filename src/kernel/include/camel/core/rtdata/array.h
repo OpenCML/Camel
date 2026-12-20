@@ -215,7 +215,7 @@ class FixedArray : public rtdata::Object {
                         // Shallow copy: the new store, and the array that owns it, hold one more
                         // count of the same value.
                         dstArr[i] = const_cast<rtdata::Object *>(oriRef);
-                        dstArr[i]->retainCount();
+                        newArray->retainChild(dstArr[i]);
                     }
                 } else {
                     dstArr[i] = rtdata::NullRef;

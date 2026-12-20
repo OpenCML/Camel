@@ -81,7 +81,7 @@ void Variant::set(size_t index, slot_t value) {
         isGCTraced(type_->variant(tag_).fieldTypes[index]->code())) {
         if (oldRef != newRef) {
             if (newRef != nullptr) {
-                newRef->retainCount();
+                retainChild(newRef);
             }
             if (oldRef != nullptr) {
                 oldRef->releaseCount();
@@ -138,7 +138,7 @@ Object *Variant::clone(mm::IAllocator &allocator, const Type *type, bool deep) c
         } else {
             // A shallow copy holds one more count of the same value.
             if (ref != nullptr) {
-                const_cast<Object *>(ref)->retainCount();
+                copy->retainChild(const_cast<Object *>(ref));
             }
             copy->data_[i] = data_[i];
         }

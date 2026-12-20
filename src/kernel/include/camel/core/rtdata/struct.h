@@ -166,7 +166,7 @@ class Struct : public rtdata::Object {
             rtdata::Object *now = rtdata::fromSlot<rtdata::Object *>(slot);
             if (old != now) {
                 if (now != nullptr) {
-                    now->retainCount();
+                    retainChild(now);
                 }
                 if (old != nullptr) {
                     old->releaseCount();
@@ -210,7 +210,7 @@ class Struct : public rtdata::Object {
             rtdata::Object *now = rtdata::fromSlot<rtdata::Object *>(slot);
             if (old != now) {
                 if (now != nullptr) {
-                    now->retainCount();
+                    retainChild(now);
                 }
                 if (old != nullptr) {
                     old->releaseCount();
@@ -358,7 +358,7 @@ class Struct : public rtdata::Object {
                     } else {
                         // Shallow copy: the new struct holds one more count of the same value.
                         newRef = const_cast<rtdata::Object *>(oriRef);
-                        newRef->retainCount();
+                        newStruct->retainChild(newRef);
                     }
                 }
 

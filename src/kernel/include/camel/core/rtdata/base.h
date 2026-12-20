@@ -29,6 +29,30 @@ class Block;
 
 namespace camel::core::rtdata {
 
+namespace detail {
+
+/// Whether an object is being constructed in a region. A region owns the objects it holds, so
+/// their header starts with the region flag and no count; the construction scope says so before
+/// any constructor can store a child, and the value factory keeps it for the whole construction.
+inline thread_local bool regionObjectConstruction = false;
+
+inline bool constructingRegionObject() noexcept { return regionObjectConstruction; }
+
+class RegionConstructionScope {
+  public:
+    explicit RegionConstructionScope(bool region) noexcept : previous_(regionObjectConstruction) {
+        regionObjectConstruction = region;
+    }
+    ~RegionConstructionScope() noexcept { regionObjectConstruction = previous_; }
+    RegionConstructionScope(const RegionConstructionScope &)            = delete;
+    RegionConstructionScope &operator=(const RegionConstructionScope &) = delete;
+
+  private:
+    bool previous_;
+};
+
+} // namespace detail
+
 /// A new value's slots start empty. A setter reads the slot it replaces to release the reference
 /// it held, and the allocator may hand back memory that held a dead object; filling the slots
 /// before any setter runs keeps a fresh object from reading that memory
@@ -131,7 +155,12 @@ class Object {
 
     virtual ~Object() = default;
 
-    Object() = default;
+    Object() noexcept {
+        if (detail::constructingRegionObject()) {
+            count_ = 0;
+            flags_ = static_cast<uint8_t>(flags_ | kFlagRegion);
+        }
+    }
     /// A value names its kind where it is made, and states the fixed size of that kind -- the
     /// `sizeof` of the class that answers it. A release derives the size from the kind and, for a
     /// kind whose payload varies, from that value's own fields (mm/value_size.cpp, `sizeForFree`);
@@ -140,6 +169,10 @@ class Object {
     /// order, and no class that has to be remembered somewhere else.
     explicit Object(ValueKind kind, uint32_t kindSize) noexcept
         : kind_(static_cast<uint8_t>(kind)) {
+        if (detail::constructingRegionObject()) {
+            count_ = 0;
+            flags_ = static_cast<uint8_t>(flags_ | kFlagRegion);
+        }
         noteKindSize(kind, kindSize);
     }
 
@@ -167,6 +200,39 @@ class Object {
     bool holdsCountsInFrame() const noexcept { return (flags_ & kFlagFrameHoldsCounts) != 0; }
     void markHoldsCountsInFrame() noexcept {
         flags_ = static_cast<uint8_t>(flags_ | kFlagFrameHoldsCounts);
+    }
+
+    /// Whether this object belongs to a value region. A region owns the objects it holds: they
+    /// have no holder count, and the region releases their children when it is reset or destroyed.
+    bool isRegionObject() const noexcept { return (flags_ & kFlagRegion) != 0; }
+    void markRegionObject() noexcept {
+        count_ = 0;
+        flags_ = static_cast<uint8_t>(flags_ | kFlagRegion);
+    }
+
+    /// Whether this object's allocation is tracked by the allocation readings (a counted value the
+    /// value heap made). The flag is read by the release path and does not change the count.
+    bool isCountedAllocation() const noexcept { return (flags_ & kFlagCountedAllocation) != 0; }
+    void markCountedAllocation() noexcept {
+        flags_ = static_cast<uint8_t>(flags_ | kFlagCountedAllocation);
+    }
+
+    /// Holds one child from a container this object owns. A counted container may not hold a
+    /// region object: the counted container would keep a holder of an object whose region owns
+    /// its lifetime. Region containers hold their region children without a count (the region
+    /// releases them); children outside the region still take a count.
+    void retainChild(Object *child) noexcept {
+        if (child == nullptr) {
+            return;
+        }
+        if (child->isRegionObject()) {
+            ASSERT(
+                isRegionObject(),
+                "A region object cannot be retained by a counted container: the object belongs to "
+                "its region, not to a count the container can drop");
+            return;
+        }
+        child->retainCount();
     }
 
     /// One holder more.
@@ -330,6 +396,11 @@ class Object {
         /// The object is a frame whose slots hold the plan's producer reference until that row
         /// returns it (`holdsCountsInFrame`).
         kFlagFrameHoldsCounts = 0x10,
+        /// The object belongs to a value region: its count is zero and the region owns it.
+        kFlagRegion = 0x20,
+        /// The allocation readings count this object's allocation; its release drops the live
+        /// reading once.
+        kFlagCountedAllocation = 0x40,
     };
 
     // The object's own header (design section 1.2), after the vtable pointer: 8 bytes. `kind` is
@@ -348,6 +419,11 @@ class Object {
     uint32_t debugThread_ = 0;
 #endif
 };
+
+/// Releases the counted children and the external resources of the region objects named by
+/// `objects`, without freeing the objects themselves; the region frees their memory after this.
+/// A counted child that reaches zero is released through the ordinary release worklist.
+void releaseRegionObjects(Object *const *objects, size_t count) noexcept;
 
 // The value's public header is the 16 bytes of the design: the vtable pointer and the 8-byte word
 // above. A size recorded per object is not part of it -- the release derives the size from the kind

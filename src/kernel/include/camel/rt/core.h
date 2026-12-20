@@ -28,6 +28,10 @@
 
 #include "camel/utils/big_stack_thread.h"
 
+#ifdef CAMEL_RT_ALLOCATIONS
+#include "camel/core/rt/make.h"
+#endif
+
 #include <algorithm>
 #include <chrono>
 #include <cstddef>
@@ -273,6 +277,9 @@ template <typename Entry> int run(uint32_t translatedLimit, Entry &&entry) {
         const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(ended - began);
         std::fprintf(stderr, "camel-time exec_ns=%lld\n", static_cast<long long>(ns.count()));
     }
+#ifdef CAMEL_RT_ALLOCATIONS
+    detail::printAllocationReadings(stderr);
+#endif
     return code;
 }
 

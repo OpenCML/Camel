@@ -804,7 +804,7 @@ void Array::setSlotSlow(uint64_t flatIndex, slot_t value, const type::ArrayType 
         rtdata::Object *newRef = rtdata::fromSlot<rtdata::Object *>(value);
         if (oldRef != newRef && elementType != nullptr && type::isGCTraced(elementType->code())) {
             if (newRef != nullptr) {
-                newRef->retainCount();
+                this->retainChild(newRef);
             }
             if (oldRef != nullptr) {
                 oldRef->releaseCount();
@@ -1638,7 +1638,7 @@ Array *Array::cloneAt(
                 stored = deep ? oriRef->clone(allocator, arrayType->elemType(), true)
                               : const_cast<rtdata::Object *>(oriRef);
                 if (!deep) {
-                    stored->retainCount();
+                    copy->retainChild(stored);
                 }
             } else {
                 stored = rtdata::NullRef;
