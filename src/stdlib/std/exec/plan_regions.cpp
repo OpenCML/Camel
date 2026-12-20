@@ -876,16 +876,24 @@ void planRegions(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf &call
                 continue;
             }
 
-            switch (node->kind) {
-            case GCNodeKind::Func:
+            // Which effect a node contributes is the kind table's answer, and here that effect is
+            // what decides the item: a call through a value and a named function are call items; an
+            // operator is a leaf, or a marked or graph-calling step; every other contribution is a
+            // step of the region the plan records as one -- it names no callee, marks nothing,
+            // calls no graph and owns no branch. The five contributions are listed one by one
+            // rather than taken by a `default:` so that one the kind table gains later is a
+            // question the compiler asks here, beside the one it asks of the facts table in the
+            // header. Three kinds do not reach this switch at all -- a value and a port are elided
+            // before it, and a PICK is read as the branch it heads -- and their contributions are
+            // listed all the same: what this listing says is that the contributions have no other
+            // value, not that every one of them arrives.
+            switch (kindFactsOf(node->kind).effect) {
+            case EffectContribution::Callee:
+            case EffectContribution::Call:
                 item.kind     = ExecPlan::ExecItemKind::Call;
                 item.tailCall = plan.isTailCall(ref);
                 break;
-            case GCNodeKind::Call:
-                item.kind     = ExecPlan::ExecItemKind::Call;
-                item.tailCall = plan.isTailCall(ref);
-                break;
-            case GCNodeKind::Oper: {
+            case EffectContribution::Operator: {
                 const auto *body = mutableGraph.nodeBodyAs<GCOperBody>(ref);
                 item.kind = body == nullptr                 ? ExecPlan::ExecItemKind::Leaf
                             : table.isMarked(body->oper)    ? ExecPlan::ExecItemKind::Mark
@@ -894,22 +902,8 @@ void planRegions(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf &call
                 item.leaveAfter = body != nullptr && !table.isBuiltin(body->oper);
                 break;
             }
-            // Every other kind is a step of the region the plan records as one: it names no callee,
-            // marks nothing, calls no graph and owns no branch. They are listed one by one rather
-            // than taken by a `default:` so that a kind the enum gains later is a question the
-            // compiler asks here, as it asks it of the facts table in the header. Three of them do
-            // not reach this switch at all -- a value and a port are elided before it, and a PICK
-            // is read as the branch it heads -- and they are listed all the same: what this listing
-            // says is that the enum has no other kind, not that every listed kind arrives.
-            case GCNodeKind::Data:
-            case GCNodeKind::Port:
-            case GCNodeKind::Pick:
-            case GCNodeKind::Bind:
-            case GCNodeKind::Gate:
-            case GCNodeKind::Loop:
-            case GCNodeKind::Each:
-            case GCNodeKind::Join:
-            case GCNodeKind::Dead:
+            case EffectContribution::None:
+            case EffectContribution::Loop:
                 item.kind = ExecPlan::ExecItemKind::Leaf;
                 break;
             }

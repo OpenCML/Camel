@@ -1825,14 +1825,18 @@ void Builder::EffectAnalysis::buildCallGraph() {
                 continue;
             }
             const node_handle_t node = draft.ref(id);
-            switch (nodeKindOf(node)) {
-            case runtime::GCNodeKind::Func: {
+            // Which kinds reach another body is the kind's own effect contribution: a named
+            // function is a callee, a call through a value is a call, and an operator with a
+            // function operand is an operator's record. The listing is the kind table's, not a
+            // copy of it kept here.
+            switch (runtime::kindFactsOf(nodeKindOf(node)).effect) {
+            case runtime::EffectContribution::Callee: {
                 if (const compile_graph_ptr_t callee = graph->funcTarget(node); callee != nullptr) {
                     targets.push_back(callee.get());
                 }
                 break;
             }
-            case runtime::GCNodeKind::Call: {
+            case runtime::EffectContribution::Call: {
                 const auto value = functionValueAt(
                     transaction,
                     id,
@@ -1843,7 +1847,7 @@ void Builder::EffectAnalysis::buildCallGraph() {
                 }
                 break;
             }
-            case runtime::GCNodeKind::Oper: {
+            case runtime::EffectContribution::Operator: {
                 const oper_idx_ptr_t *op = graph->operTarget(node);
                 if (op == nullptr) {
                     break;
@@ -1863,7 +1867,8 @@ void Builder::EffectAnalysis::buildCallGraph() {
                 }
                 break;
             }
-            default:
+            case runtime::EffectContribution::None:
+            case runtime::EffectContribution::Loop:
                 break;
             }
         }
@@ -2338,14 +2343,14 @@ bool Builder::EffectAnalysis::writesForRegionOf(DraftGraphBuilder *graph, node_h
     }
     // The answer is the node's *effect as it is declared or inferred*, never the operator's name
     // (an operator, a call, a branch and a loop alike), and it is
-    // asked of the node's own kind, because the three kinds answer it from different places. Read
-    // once per node: the tables do not change while a body is laid out.
+    // asked through the node's effect contribution, because the three contributions answer it from
+    // different places. Read once per node: the tables do not change while a body is laid out.
     const auto answer = [&](bool writes) {
         regionWrites_.emplace(id, writes);
         return writes;
     };
-    switch (nodeKindOf(node)) {
-    case runtime::GCNodeKind::Oper: {
+    switch (runtime::kindFactsOf(nodeKindOf(node)).effect) {
+    case runtime::EffectContribution::Operator: {
         // The operator's declaration, which is the effect inference for an operator: what its
         // access list itemizes, and the conservative reading for one that declares an effect and
         // itemizes nothing (`OperatorSemantics::writesForTheRegion`, and the same call the
@@ -2359,8 +2364,8 @@ bool Builder::EffectAnalysis::writesForRegionOf(DraftGraphBuilder *graph, node_h
         const auto &table = camel::core::OperatorTable::instance();
         return answer(op != nullptr && table.writesForTheRegion((*op)->uri()));
     }
-    case runtime::GCNodeKind::Func:
-    case runtime::GCNodeKind::Call: {
+    case runtime::EffectContribution::Callee:
+    case runtime::EffectContribution::Call: {
         // A call is answered by the **signature of the function it calls** -- the clause it wrote,
         // or, when it wrote none, the set its body was measured to reach (design principles 3.3;
         // the same reading `reachOfFunc` takes).
@@ -2398,7 +2403,8 @@ bool Builder::EffectAnalysis::writesForRegionOf(DraftGraphBuilder *graph, node_h
         // written in (`test/cases/compile/ref/refwrite_shapes.cml`, line 53).
         return answer(true);
     }
-    default:
+    case runtime::EffectContribution::None:
+    case runtime::EffectContribution::Loop:
         // A branch, a loop and an EACH are writes of the region they are written in when the region
         // *they own* writes. That is not a fact about this node's own operands, so it is settled
         // over the region table once the whole body has been collected (`layRegionWriteEdges`),
@@ -2437,17 +2443,18 @@ void Builder::EffectAnalysis::settleAtomicBlock(AtomicBlock &block) {
         }
         walk.current = id;
         bool placed  = true;
-        switch (nodeKindOf(draft.ref(id))) {
-        case runtime::GCNodeKind::Oper:
+        switch (runtime::kindFactsOf(nodeKindOf(draft.ref(id))).effect) {
+        case runtime::EffectContribution::Operator:
             placed = reachOfOper(graph, transaction, walk, id);
             break;
-        case runtime::GCNodeKind::Func:
+        case runtime::EffectContribution::Callee:
             placed = reachOfFunc(graph, transaction, walk, id);
             break;
-        case runtime::GCNodeKind::Call:
+        case runtime::EffectContribution::Call:
             placed = reachOfCall(graph, transaction, walk, id);
             break;
-        default:
+        case runtime::EffectContribution::None:
+        case runtime::EffectContribution::Loop:
             break;
         }
         if (!placed) {
