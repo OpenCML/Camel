@@ -1,4 +1,4 @@
-# 180 failed in this layer; 5 taken in as known; 175 left in this table
+# 174 failed in this layer; 5 taken in as known; 169 left in this table
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
 compile.literal_context	context.loop_state.fvm	exit	expected exit 0, got exit 1
@@ -149,13 +149,7 @@ runtime.held_graphs	runtime.held_graphs.the_commit_retracts_no_body_the_program_
 runtime.held_graphs	runtime.held_graphs.the_four_bodies_the_program_holds	assertion	verification exited 1
 runtime.range_rounds	range_rounds.values.fvm	exit	expected exit 0, got exit 1
 runtime.range_rounds	range_rounds.values.nvm	exit	expected exit 0, got exit 1
-trans.cpp	empty_struct_text	exit	expected exit 0, got exit 1
-trans.cpp	iterate_rows	exit	expected exit 0, got exit 1
 trans.cpp	narrow_argmax	exit	expected exit 0, got exit 1
-trans.cpp	narrow_mean	exit	expected exit 0, got exit 1
-trans.cpp	narrow_reductions	exit	expected exit 0, got exit 1
-trans.cpp	recursive_enum_types	exit	expected exit 0, got exit 1
-trans.cpp	refuse_iterate_open	assertion	output does not contain 'walks a value whose rank is open'
 trans.pass_dump	dump_after_each_pass	exit	expected exit 0, got exit 1
 trans.topo_node_seq	closure.tns	assertion	snapshot differs from golden
 transforms	open_shape_loop_round_counts.fvm	exit	expected exit 0, got exit 1
