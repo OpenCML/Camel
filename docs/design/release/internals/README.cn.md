@@ -14,6 +14,7 @@
 | [graph-store.cn.md](graph-store.cn.md) | 图的存储：冻结图与草稿两种形态、版本线与编号、编码、编辑记录与撤销、图空间 |
 | [facts.cn.md](facts.cn.md) | 事实：种类、锚点、读记录与失效、执行计划与规范顺序等派生数据放在哪里 |
 | [rewrite.cn.md](rewrite.cn.md) | 改写：带多种写法的值、规则的编译与引擎、饱和与提取、`graph` 模块的句柄与编辑算子 |
+| [cost-model.cn.md](cost-model.cn.md) | 代价模型：提取与 `by:` 怎样判断一种写法贵不贵，代价是各目标库给的函数值，被多处读的值只算一次 |
 | [commit.cn.md](commit.cn.md) | 提交：会话怎样收口、封印检查查什么、按编辑种类分档的两项检查、遍的驱动在遍前遍后查什么 |
 | [exec-plan.cn.md](exec-plan.cn.md) | 执行计划：里面有什么、谁建谁读、引用计数的行、共用的执行基础设施 |
 | [nvm.cn.md](nvm.cn.md) | 节点虚拟机：参考执行器的走法、分支与尾调用的帧、对外入口 |
