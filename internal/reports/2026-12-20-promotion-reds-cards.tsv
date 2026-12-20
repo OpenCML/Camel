@@ -9,13 +9,7 @@
 # `tools.unitcache.body_bytes_survive_a_write_and_a_read`), so copy that column verbatim instead of
 # shortening it.
 #
-# Promotion 307 (2026-12-20 17:23-17:37, tip 55b9d13ce4, 9176 cases, 177 reds + 2 carried unread):
-# one new red, compile.static_expansion/static_accumulate -- the build-time evaluation of `squares`
-# fails with FoldCallNotEvaluable ("it calls '__mul__', which this build-time evaluation cannot
-# read"), which 306 had passing. C-1216-277 owns the fix.
-#
-# Carried unread from earlier readings: tools.facts/facts.inspect_both_libraries -- the case was
-# renamed and the new name reads green; the old name stays carried until a reading maps it through
-# moved-entries (the promotion fix in the next merge batch does that). C-1216-229 still owns it.
-compile.static_expansion	static_accumulate	C-1216-277
-tools.facts	facts.inspect_both_libraries	C-1216-229
+# Promotion 308 (2026-12-20 19:30-19:44, tip 2732293622e2, 175 reds, no carried unread): both rows of the
+# 307 table are resolved -- compile.static_expansion/static_accumulate passes, and
+# tools.facts/facts.inspect_both_libraries is mapped through moved-entries; no red
+# currently needs a card.
