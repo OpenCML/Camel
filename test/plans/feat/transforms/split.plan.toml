@@ -228,7 +228,7 @@ verify_script = """
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/<>/g, '\\d+')
 const field = (text, name) => Number(text.split(name + '=')[1].split(/[ ,\]]/)[0])
 const stderr = input.normalized.stderr
-for (const reading of ['TRANSPOSE function=split_of_jvp_of_f_backward arm-call region=1 node=<> callee=laws::mul_tangent<float> args=4 tangent-args=2', 'TRANSPOSE function=split_of_jvp_of_f_backward arm-call region=2 node=<> callee=laws::mul_tangent<float> args=4 tangent-args=2']) {
+for (const reading of ['TRANSPOSE function=split_of_jvp_of_f_backward arm-call region=1 node=<> callee=jvp_tangent_of_laws::mul_tangent<float>_0 args=4 tangent-args=2', 'TRANSPOSE function=split_of_jvp_of_f_backward arm-call region=2 node=<> callee=jvp_tangent_of_laws::mul_tangent<float>_0 args=4 tangent-args=2']) {
   const hits = stderr.split('\n').filter((l) => new RegExp('^' + esc(reading) + '$').test(l))
   assert(hits.length === 2, `two calls of vjp(f), so two lines like '${reading}', found ${hits.length}`)
 }
