@@ -133,12 +133,16 @@ template <typename Reader> class ChainStatementWalk {
     /// The rule `directCallCarriesChain` applies once the callee is found. A reader that resolved
     /// the callee itself (a draft, through its `Program`) asks this.
     bool callOfCalleeCarriesChain(Body callee) {
-        if (callee == nullptr || !reader_.calleeIsReady(callee)) {
-            return true; // not readable, or not finished: nothing says the body is free
+        if (callee == nullptr) {
+            return true; // not readable: nothing says the body is free
         }
         if (reader_.calleeDeclaresEffect(callee)) {
             return true; // the declaration is the whole truth a call site reads
         }
+        // The fact a reader already holds is asked before whether the body is finished here: a
+        // unit read back from the cache pre-seeds the fact its body gave, and a caller body has to
+        // lay the same graph whether that body was built in this run or loaded. A callee with no
+        // fact and no finished body is answered conservative by `calleeIsFreelyArranged`.
         return !calleeIsFreelyArranged(callee);
     }
 

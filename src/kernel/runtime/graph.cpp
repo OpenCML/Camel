@@ -1930,6 +1930,24 @@ void verifyDraftDelivery(
     }
 }
 
+/// The graph a direct call node of a draft names, when the draft holds it. The payload's index
+/// resolves in the draft's own reference table; a node whose index that table does not hold (a
+/// pass that wrote the payload and has not added the ref, or a node read against a table it was
+/// not built with) has no callee this reader can see, and the chain reading answers conservative
+/// for it (`node_kind.h`, `CarriesOrder::Callee`).
+static const GCGraph *draftChainCallee(const GraphDraft &draft, gc_node_ref_t id) {
+    const std::span<const std::byte> payload = draft.payloadOf(id);
+    if (payload.size() < sizeof(GCFuncRef)) {
+        return nullptr;
+    }
+    const uint32_t index = reinterpret_cast<const GCFuncRef *>(payload.data())->ref;
+    if (index >= draft.payloadGraphs().size()) {
+        return nullptr;
+    }
+    const Program *program = draft.program();
+    return program != nullptr ? program->graph(draft.payloadGraphs()[index]) : nullptr;
+}
+
 bool isChainStatement(const GraphDraft &draft, gc_node_ref_t id) {
     const DraftNodeHeader *header = draft.header(id);
     if (header == nullptr || !draft.alive(id)) {
@@ -1946,13 +1964,13 @@ bool isChainStatement(const GraphDraft &draft, gc_node_ref_t id) {
     }
     if (kindFactsOf(header->kind).carriesOrder == CarriesOrder::Callee) {
         // A direct call: the callee is the graph the draft names, resolved in the program the draft
-        // holds (`draft.calleeGraphOf`, `draft.program()`). A draft the front end builds has no
+        // holds (`draftChainCallee`, `draft.program()`). A draft the front end builds has no
         // program, and a callee the program does not hold is no callee this reader can see: both
         // answer true, the conservative reading.
         FrozenChainReader reader;
         reader.program = draft.program();
         ChainStatementWalk<FrozenChainReader> walk(reader);
-        return walk.callOfCalleeCarriesChain(draft.calleeGraphOf(id));
+        return walk.callOfCalleeCarriesChain(draftChainCallee(draft, id));
     }
     if (draft.view().kindOf(id) == camel::graph::NodeKind::Oper) {
         const std::span<const std::byte> payload = draft.payloadOf(id);
@@ -2547,7 +2565,7 @@ bool carriesOrdering(const GraphDraft &draft, gc_node_ref_t node) {
         FrozenChainReader reader;
         reader.program = draft.program();
         ChainStatementWalk<FrozenChainReader> walk(reader);
-        return walk.callOfCalleeCarriesChain(draft.calleeGraphOf(node));
+        return walk.callOfCalleeCarriesChain(draftChainCallee(draft, node));
     }
     case CarriesOrder::FactLayer: {
         // Every other node carries the order when either of two questions is answered yes: whether
