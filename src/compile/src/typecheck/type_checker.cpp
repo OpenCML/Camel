@@ -22,9 +22,11 @@
  * builder's answer stands for it.
  *
  * The records are the complete types of those nodes and the expectations those positions give;
- * they are kept in Tree::typed() under the tree's node numbers. The stage reports nothing, and
- * every type decision this coverage reads is still made by the graph builder on the same written
- * types: the records are what `Builder::expectedExitTypeHere`, `Builder::tailPositionType` and the
+ * they are kept in Tree::typed() under the tree's node numbers. Apart from the capture,
+ * closure-write and tuple-unpacking diagnostics its rules state, the stage reports nothing new, and
+ * every other type decision this coverage reads is still made by the graph builder on the same
+ * written types: the records are what `Builder::expectedExitTypeHere`, `Builder::tailPositionType`
+ * and the
  * expected-type channel give the same nodes, so a disagreement would show as a snapshot
  * difference rather than as a new diagnostic. It also types: a literal
  * that enters the type its position states (the same rule the graph builder converts it by,
@@ -325,8 +327,10 @@ struct TypeChecker::Impl {
     /// their own in the tree, but the graph builder's take on the operator identity is the node's
     /// record; this is the one field those contexts write there.
     bool captureIdentitiesToTree_ = false;
-    /// Capture analysis of the function bodies the normal walk reaches. On-demand bodies and
-    /// instance copies leave it untouched: their capture diagnostics stay with the graph builder.
+    /// Capture analysis of the function bodies the normal walk reaches, including a generic
+    /// instance body the checker walks at its own request. The builder's lazy instance walk and
+    /// the on-demand bodies leave it untouched: their capture diagnostics stay with the graph
+    /// builder while those paths remain.
     CaptureAnalysis capture_;
     bool captureNormal_ = false;
 
@@ -486,24 +490,35 @@ struct TypeChecker::Impl {
 
     /// A generic instance's own body copy: the builder builds it as it builds any body, so the
     /// records the normal pass writes for the declaration's body are written for the copy too.
-    /// The copy has its own node ids, so the declaration's tree records are not touched. No
-    /// diagnostic raised while checking the copy is reported; the builder gives that body's
-    /// answer.
-    struct PrivateInstanceGuard {
+    /// The copy has its own node ids, so the declaration's tree records are not touched.
+    ///
+    /// A checker-triggered walk is the instance body's normal check: its diagnostics go to the
+    /// declaring module's checker sink, and its capture analysis runs with the instance body as
+    /// the lexical root (the caller that asked for the instance is not an enclosing body of the
+    /// declaration). The builder's lazy fallback still checks a copy privately and discards what
+    /// it says; the builder gives that body's answer while the fallback remains.
+    struct InstanceGuard {
         Impl &self;
         camel::core::error::diagnostics_ptr_t outerDiagnostics;
         int outerOverlay;
         bool outerCapture;
-        explicit PrivateInstanceGuard(Impl &impl)
+        bool checkerTriggered;
+        std::optional<CaptureAnalysis::Isolation> isolation;
+        InstanceGuard(Impl &impl, bool checker)
             : self(impl), outerDiagnostics(impl.diagnostics), outerOverlay(impl.overlayDepth_),
-              outerCapture(impl.captureIdentitiesToTree_) {
+              outerCapture(impl.captureIdentitiesToTree_), checkerTriggered(checker) {
             self.overlayDepth_            = 0;
             self.captureIdentitiesToTree_ = false;
-            self.diagnostics              = std::make_shared<camel::core::error::Diagnostics>(
-                self.module.name(),
-                self.module.path());
+            if (checkerTriggered) {
+                isolation.emplace(self.capture_);
+            } else {
+                self.diagnostics = std::make_shared<camel::core::error::Diagnostics>(
+                    self.module.name(),
+                    self.module.path());
+            }
         }
-        ~PrivateInstanceGuard() {
+        ~InstanceGuard() {
+            isolation.reset();
             self.diagnostics              = outerDiagnostics;
             self.captureIdentitiesToTree_ = outerCapture;
             self.overlayDepth_            = outerOverlay;
@@ -1686,6 +1701,11 @@ struct TypeChecker::Impl {
     /// kept in the program's instance table, one record per canonical key. The record names the
     /// copy, its tree and its node-id range, and the graph builder's read points read the copy's
     /// records through the table's accessor.
+    ///
+    /// The checker's request is the instance body's check: its diagnostics go to the declaring
+    /// module's checker sink and its capture analysis runs with the instance body as the lexical
+    /// root. The builder's lazy request keeps the previous private, capture-free walk while it is
+    /// still the fallback for the forms the checker does not reach.
     gct::node_ptr_t instanceFunction(
         const gct::Node *func, Type *instanceType,
         const camel::core::type::type_bindings_t &bindings, const std::string &key) {
@@ -1745,14 +1765,15 @@ struct TypeChecker::Impl {
                 found == overlay_.end() ? size_t{0} : found->second.size()};
         };
         const auto [typedBefore, overlayBefore] = recordCounts();
-        PrivateInstanceGuard guard(*this);
+        const bool checkerTriggered             = origin == InstanceRequestOrigin::Checker;
+        InstanceGuard guard(*this, checkerTriggered);
         const auto outerBindings = typeBindings_;
         try {
             typeBindings_      = bindings;
             Type *declaredExit = funcType->hasExitType() && isConcrete(funcType->exitType())
                                      ? funcType->exitType()
                                      : nullptr;
-            walkFunctionBody(copy, funcType, declaredExit, false, false, copy);
+            walkFunctionBody(copy, funcType, declaredExit, false, false, copy, checkerTriggered);
         } catch (...) {
             typeBindings_ = outerBindings;
             record->state = InstanceRecord::State::Failed;
@@ -3072,7 +3093,13 @@ struct TypeChecker::Impl {
             recordExpected(node, place.expected);
         }
         const gct::node_ptr_t &operand = node->size() > 0 ? node->at(0) : nullptr;
-        if (Type *target = node->targetType(); isConcrete(target)) {
+        Type *target                   = node->targetType();
+        if (target != nullptr && !typeBindings_.empty() && !isConcrete(target)) {
+            if (Type *resolved = resolveTypeOf(target, node); resolved != nullptr) {
+                target = resolved;
+            }
+        }
+        if (isConcrete(target)) {
             recordType(node, target);
             if (operand != nullptr) {
                 recordExpected(operand, target);
@@ -3645,6 +3672,100 @@ struct TypeChecker::Impl {
         check(bound.normArgs, fixedNorm, false);
     }
 
+    /// A lambda whose parameter types were left unwritten and whose body has not been walked yet.
+    /// The call's children were walked before its overload was resolved, so an argument lambda
+    /// had no position then. Once a call is selected, this is the narrow set the p6 shape needs:
+    /// a lambda parameter destructured as a tuple, given the expected function type by the
+    /// selected signature. The body is walked again with that position, as the graph builder
+    /// would after completing the signature. Annotated lambdas and lambdas already walked keep
+    /// their earlier walk; an unwalked shape the completion does not cover still falls through
+    /// to the builder's own completion.
+    bool isDeferredLambdaArgument(const gct::node_ptr_t &argument) const {
+        if (argument == nullptr || argument->type() != gct::NodeKind::FUNC ||
+            !argument->name().empty() || walkedBodies_.contains(argument)) {
+            return false;
+        }
+        const auto *unwritten = tree.unwrittenParamsOf(argument);
+        const auto *tuples    = tree.tupleParamsOf(argument);
+        return unwritten != nullptr && !unwritten->empty() && tuples != nullptr && !tuples->empty();
+    }
+
+    /// Walk the deferred tuple-parameter lambdas of a selected call with the parameter types of
+    /// its signature. Only positional arguments are matched; names, defaults, packs, rest and
+    /// `with` lists keep the old path. A generic candidate's signature is instantiated with the
+    /// fit the resolver recorded, so `map<func ((a, b)) ...>` has the element type too. This
+    /// fills in the p6 position without widening the instance trigger's gate.
+    void completeDeferredLambdaArguments(
+        const gct::node_ptr_t &call, const gct::node_ptr_t *withNode,
+        const Resolution &resolution) {
+        if (call == nullptr || resolution.status != Resolution::Status::Selected ||
+            resolution.pending) {
+            return;
+        }
+        const Candidate *candidate = resolution.selectedCandidate();
+        if (candidate == nullptr || candidate->signature == nullptr ||
+            (candidate->form != Candidate::Form::CamelFunction &&
+             candidate->form != Candidate::Form::CamelGeneric) ||
+            candidate->decorated || candidate->restParams || candidate->constasParams ||
+            candidate->withRest) {
+            return;
+        }
+        const camel::core::type::FunctionType *signature = candidate->signature;
+        if (candidate->isGeneric()) {
+            camel::core::type::OpenFunctionType *instantiated =
+                camel::core::type::instantiateFunctionType(
+                    const_cast<camel::core::type::FunctionType *>(candidate->signature),
+                    resolution.instanceBindings,
+                    nullptr);
+            if (instantiated == nullptr) {
+                return;
+            }
+            signature = instantiated;
+        }
+        if (signature->hasRest() || signature->hasConstas() || signature->hasWithRest() ||
+            !isConcrete(const_cast<camel::core::type::FunctionType *>(signature))) {
+            return;
+        }
+        const auto positional = [&](const gct::node_ptr_t &owner,
+                                    size_t first,
+                                    const std::vector<std::optional<std::string>> *names) {
+            if (names != nullptr) {
+                for (const auto &name : *names) {
+                    if (name.has_value() && !name->empty()) {
+                        return false;
+                    }
+                }
+            }
+            return owner != nullptr && owner->size() > first;
+        };
+        if (withNode != nullptr && *withNode != nullptr) {
+            const auto *names = tree.argumentNamesOf(*withNode);
+            if (positional(*withNode, 1, names)) {
+                for (size_t i = 1; i < (*withNode)->size(); ++i) {
+                    if (i - 1 >= signature->withTypesCount()) {
+                        break;
+                    }
+                    const gct::node_ptr_t &argument = (*withNode)->at(i);
+                    if (isDeferredLambdaArgument(argument)) {
+                        walkFunction(argument, signature->withTypeAt(i - 1));
+                    }
+                }
+            }
+        }
+        const auto *names = tree.argumentNamesOf(call);
+        if (positional(call, 1, names)) {
+            for (size_t i = 1; i < call->size(); ++i) {
+                if (i - 1 >= signature->normTypesCount()) {
+                    break;
+                }
+                const gct::node_ptr_t &argument = call->at(i);
+                if (isDeferredLambdaArgument(argument)) {
+                    walkFunction(argument, signature->normTypeAt(i - 1));
+                }
+            }
+        }
+    }
+
     void walkLink(const gct::node_ptr_t &node, const Place &place) {
         if (place.expected != nullptr) {
             recordExpected(node, place.expected);
@@ -3774,6 +3895,7 @@ struct TypeChecker::Impl {
         }
         recordResolution(node, site.kind, resolution);
         if (site.kind == UseSiteKind::Call) {
+            completeDeferredLambdaArguments(node, withNode, resolution);
             reportVarArgWrites(site, resolution);
             requestInstanceAtUse(site, resolution);
         }
@@ -5080,6 +5202,61 @@ struct TypeChecker::Impl {
         conditionOwner_ = outerOwner;
     }
 
+    /// A lambda's parameters that left their type unwritten take it from the function type of the
+    /// position the lambda stands in (design principles 5.9). The graph builder completes the
+    /// written signature before building the body; the checker does the same for the narrow shape
+    /// whose body it can now walk: ordinary parameters, no `with` list, no rest or pack, and a
+    /// concrete function type at the position. Anything else is left to the builder's own
+    /// completion, so a refusal the builder gives there is not duplicated here.
+    camel::core::type::FunctionType *completeLambdaSignature(
+        const gct::node_ptr_t &node, camel::core::type::FunctionType *funcType, Type *position) {
+        if (node == nullptr || funcType == nullptr || !node->name().empty() ||
+            position == nullptr || !isConcrete(position)) {
+            return funcType;
+        }
+        const auto *expected = camel::core::type::asFunctionType(position);
+        if (expected == nullptr) {
+            return funcType;
+        }
+        const auto *unwritten = tree.unwrittenParamsOf(node);
+        if (unwritten == nullptr || unwritten->empty()) {
+            return funcType;
+        }
+        if (funcType->hasRest() || funcType->hasWithRest() || funcType->hasConstas() ||
+            expected->hasRest() || expected->hasWithRest() || expected->hasConstas() ||
+            funcType->withTypesCount() != 0 || expected->withTypesCount() != 0 ||
+            funcType->normTypesCount() != expected->normTypesCount() || !expected->hasExitType() ||
+            !isConcrete(expected->exitType())) {
+            return funcType;
+        }
+        std::vector<bool> holes(funcType->normTypesCount(), false);
+        for (const gct::Tree::UnwrittenParam &hole : *unwritten) {
+            if (hole.rest || hole.index >= funcType->normTypesCount() ||
+                (hole.index < funcType->withTypesCount())) {
+                return funcType;
+            }
+            holes[hole.index] = true;
+        }
+        for (size_t i = 0; i < holes.size(); ++i) {
+            if (holes[i] && !isConcrete(expected->normTypeAt(i))) {
+                return funcType;
+            }
+        }
+        camel::core::type::FunctionTypeFactory factory;
+        factory.setHasCompileInfo(funcType->hasArgNames());
+        factory.setExitType(funcType->hasExitType() ? funcType->exitType() : expected->exitType());
+        for (size_t i = 0; i < funcType->normTypesCount(); ++i) {
+            std::string argName =
+                funcType->hasArgNames() ? std::string(funcType->argNameAt(i)) : std::string();
+            factory.addNormArg(
+                argName,
+                holes[i] ? expected->normTypeAt(i) : funcType->normTypeAt(i),
+                funcType->normIsVarAt(i));
+        }
+        camel::core::type::FunctionType *completed = factory.build();
+        return completed != nullptr && isConcrete(completed) ? completed : funcType;
+    }
+
     void walkFunction(const gct::node_ptr_t &node, Type *position) {
         // The declaration is read where its statement stands: from there on the name means this
         // function in the scope around it (a block's generic templates were hoisted when the block
@@ -5090,7 +5267,39 @@ struct TypeChecker::Impl {
             return;
         }
         Type *declared = node->at(0) != nullptr ? node->at(0)->dataType() : nullptr;
+        // An instance or static fold binds the type variables the signature writes (T in a
+        // generic body's lambda annotation); read the declared type with those bindings.
+        if (declared != nullptr && !typeBindings_.empty()) {
+            if (Type *resolved = resolveTypeOf(declared, node); resolved != nullptr) {
+                declared = resolved;
+            }
+        }
         auto *funcType = camel::core::type::asFunctionType(declared);
+        // A lambda's unwritten parameters take their type from the position (design principles
+        // 5.9). Complete the narrow shape here, before the concrete check, so the body can be
+        // walked with the same signature the graph builder would complete there. Shapes left to
+        // the builder keep the old early return.
+        if (node->name().empty() && funcType != nullptr && position != nullptr) {
+            camel::core::type::FunctionType *completed =
+                completeLambdaSignature(node, funcType, position);
+            if (completed != funcType) {
+                funcType = completed;
+                declared = completed;
+            }
+        }
+        // An argument lambda stands before the call's overload is resolved, so its position is
+        // known only after the call is selected. A lambda that still has unwritten parameters
+        // waits for that position; the selected call's completion walks it again. Without a
+        // position the builder's completion and refusal stand, as before.
+        if (node->name().empty() && position == nullptr) {
+            const auto *unwritten = tree.unwrittenParamsOf(node);
+            const auto *tuples    = tree.tupleParamsOf(node);
+            if (unwritten != nullptr && !unwritten->empty() && tuples != nullptr &&
+                !tuples->empty()) {
+                walkConditionOf(node);
+                return;
+            }
+        }
         if (funcType == nullptr || !isConcrete(declared) || funcType->hasRest() ||
             funcType->hasConstas() || funcType->hasWithRest() ||
             gct::Tree::of(node)->headTypeParamsOf(node) != nullptr) {
@@ -5100,7 +5309,8 @@ struct TypeChecker::Impl {
         if (node->name().empty()) {
             // A lambda's value is the function type it writes (design principles 3.9, 5.9): the
             // parameters it leaves unwritten and the result the position decides stay the graph
-            // builder's until the body check and the call moves.
+            // builder's until the body check and the call moves. Where the narrow completion
+            // above filled the signature, the record is the completed type the builder would use.
             recordType(node, declared);
         }
         Type *declaredExit          = funcType->hasExitType() && isConcrete(funcType->exitType())

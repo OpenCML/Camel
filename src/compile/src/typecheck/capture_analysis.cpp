@@ -7,6 +7,7 @@
 #include "camel/core/error/diagnostics/messages/semantic.h"
 
 #include <algorithm>
+#include <utility>
 
 namespace camel::compile::typecheck {
 
@@ -31,6 +32,13 @@ void CaptureAnalysis::popFunction() {
 const gct::Node *CaptureAnalysis::currentFunction() const {
     return owners_.empty() ? nullptr : owners_.back();
 }
+
+CaptureAnalysis::Isolation::Isolation(CaptureAnalysis &analysis)
+    : analysis_(analysis), owners_(std::move(analysis_.owners_)) {
+    analysis_.owners_.clear();
+}
+
+CaptureAnalysis::Isolation::~Isolation() { analysis_.owners_ = std::move(owners_); }
 
 void CaptureAnalysis::declare(
     const void *declaration, const std::string &name, bool writable, camel::core::type::Type *type,
