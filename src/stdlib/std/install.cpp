@@ -37,8 +37,8 @@ std::once_flag stdOnce;
 } // namespace
 
 extern "C" void camel_install_std() {
-    // One registration per process; the kernel's half has its own flag, so a host that called
-    // `camel_install_kernel()` first registers only what is left.
+    // One registration per process; the kernel's own entries have their flags, so a host that
+    // called `camel_install_kernel()` first has nothing left for this entry's kernel step to add.
     std::call_once(stdOnce, [] {
         camel_install_kernel();
         // The kernel's built-in entry: it is defined by the block that carries those

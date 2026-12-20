@@ -8,12 +8,13 @@
 //
 // One entry per block, not one for the library: an entry that registers everything references
 // everything, so a static link keeps every translation unit the entry named, including the ones a
-// closed program never calls. `camel_install_kernel` is what a closed program calls; a host that
-// runs programs written in Camel calls `camel::boot()`, which installs `std` over the kernel and
-// hands the compiler's provider over (`camel_install_compiler_provider`). In the full-host shape
-// the provider is the compiler's own entry; in the component shape the start-up object beside the
-// kernel owns it and loads the compiler library on first need. `std` and boot name no compiler
-// symbol, so they stay loadable where the compiler is not.
+// closed program never calls. A generated closed program calls `camel_install_kernel` (and the
+// builtin entry its modules need); a host that runs programs written in Camel calls
+// `camel::boot()`, which installs `std` over the kernel and hands the compiler's provider over
+// (`camel_install_compiler_provider`). In the full-host shape the provider is the compiler's own
+// entry; in the component shape the start-up object beside the kernel owns it and loads the
+// compiler library on first need. `std` and boot name no compiler symbol, so they stay loadable
+// where the compiler is not.
 //
 // Every entry is idempotent: the second call registers nothing further and does not fail.
 // Registration is single-threaded by design (it happens at a block's or a module's load phase), so
@@ -34,9 +35,11 @@ void boot();
 
 extern "C" {
 
-/// Installs the kernel: the executor layer's pass-kernel store and lookup, and the pass kernels the
-/// kernel's own sources declare. What every program needs, and nothing that only an analysis or a
-/// compiler needs.
+/// Installs the kernel for a program that runs without analysis: marks the deployment runtime
+/// installed. Memory, the basic types, the fault exits and the entry arguments are the kernel's
+/// static code (`camel/rt`), so nothing is registered here. The executor layer's pass-kernel store
+/// and lookup, and the pass kernels the kernel's own sources declare, are analysis and compiler
+/// needs and are installed by `camel_install_kernel_analysis()`.
 void camel_install_kernel();
 
 /// Installs the builtin operators: the executors behind the `""` and `array` protocols, the builtin
@@ -46,9 +49,12 @@ void camel_install_kernel();
 /// over and nothing above it installs them.
 void camel_install_builtin();
 
-/// Installs what only an analysis needs, so a program that runs one does not pay for the rest: the
-/// four fact kinds today (`core.shape`, `core.permissions`, `core.instance`, `core.reorder`). They
-/// are the facts block's until they move; this entry is the name the caller is written against.
+/// Installs what only an analysis or a compiler needs, so a deployment program does not pay for
+/// it: the executor layer's pass-kernel store and lookup, the pass kernels the kernel's own sources
+/// declare (`std:run` today), and the fact kinds (`core.shape`, `core.permissions`,
+/// `core.instance`, `core.reorder`, `core.arrangeable` and the control-region kind). They are the
+/// facts block's and the executor layer's until they move; this entry is the name the caller is
+/// written against.
 void camel_install_kernel_analysis();
 
 /// Installs the compiler: the registrations the compile layer contributes to the kernel.
@@ -73,9 +79,9 @@ namespace detail {
 /// where a pass is filed. Defined in `src/kernel/execute/executor.cpp`.
 void installExecutorLayer();
 
-/// The kernel's own table of pass kernels, walked once. Defined in
+/// Marks the deployment runtime installed; it installs no table. Defined in
 /// `src/kernel/runtime/install.cpp`.
-void installKernelTable();
+void installKernel();
 
 /// The operator a pipeline's pass call is answered with, handed to the executor layer that files
 /// the pass kernels. Defined in `src/stdlib/std/exec/pass_call_operator.cpp`.

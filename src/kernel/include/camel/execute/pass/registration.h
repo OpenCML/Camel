@@ -181,8 +181,9 @@ size_t settleRunsOf(const PassArgs &args);
 /// This macro defines a function instead, and nothing runs at load time. `scripts/generate-pass-
 /// kernel-registry.mjs` reads every use of it under `src/` and writes one table per loader
 /// (`pass_kernels.<table>.generated.h` / `.cpp`): the kernel's own table, which
-/// `camel::boot()` walks, and the standard module's, which the module's load entry
-/// walks. The macro is the whole of the fact: there is no second list to keep in step, and a kernel
+/// `camel_install_kernel_analysis()` walks, and the standard module's, which `camel_install_std()`
+/// walks; a module's table is walked by the module's own load entry. The macro is the whole of the
+/// fact: there is no second list to keep in step, and a kernel
 /// whose macro the table does not carry is a check failure rather than a pass that quietly is not
 /// there.
 ///

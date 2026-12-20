@@ -9,7 +9,7 @@
         "passKernels": {
           "header": "src/kernel/include/camel/execute/pass_kernels.kernel.generated.h",
           "source": "src/kernel/execute/pass_kernels.kernel.generated.cpp",
-          "called": "camel_install_kernel()"
+          "called": "camel_install_kernel_analysis()"
         },
         "registrations": [
           {
