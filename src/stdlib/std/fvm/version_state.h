@@ -30,6 +30,9 @@
 
 namespace camel::runtime {
 
+class Program;
+class EnvTableSet;
+
 /// What the bytecode engine records about one graph version. Only this engine reads and writes it.
 struct FastVmVersionState {
     /// Where the version's bytecode starts and how long it is, each stored plus one (0 is "not
@@ -44,6 +47,14 @@ struct FastVmVersionState {
     /// process generation moves, a state from the earlier generation is rebuilt from the new plan
     /// rather than reused, and its old JIT entry is dropped.
     std::uint64_t planEpoch = 0;
+    /// The program whose table the bytecode was compiled under. The same graph version can be
+    /// held by an old and a new program with different bindings; bytecode made for one is not the
+    /// code the other runs, so an entry whose program differs is rebuilt (and its JIT entry
+    /// dropped) before it is used.
+    const Program *entryProgram = nullptr;
+    /// The table set of that program the code resolved its names in. A program can install a new
+    /// table without changing identity, so the table is part of what the entry was made for.
+    const EnvTableSet *entryTables = nullptr;
     /// Keeps the bytecode range of the version in the interpreter's code space, and gives it back
     /// when this state goes.
     std::shared_ptr<void> codeLease;

@@ -1194,6 +1194,9 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             GUARD(
                 runtimeTarget != nullptr,
                 "FastVM indirect CALL requires a materialized runtime graph target.");
+            // The value names the program whose table its calls resolve in; the bytecode for this
+            // version is that program's, not the first one that happened to compile it.
+            const size_t entryPc = graphEntryPc(runtimeTarget, function->program());
             if (tailReplacesActivation) {
                 // The target takes over this activation. Read the arguments and the closure before
                 // the caller frame goes back, then either enter the target's code or let the
@@ -1277,13 +1280,10 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
 
             _timer.pause();
             ++nestedCalls_;
-            const auto &result = jitEnabled() ? invokeCallOrJit(
-                                                    graphEntryPc(runtimeTarget),
-                                                    runtimeTarget,
-                                                    funcFrame,
-                                                    currentJitCtx_,
-                                                    callCount)
-                                              : call(graphEntryPc(runtimeTarget), funcFrame);
+            const auto &result =
+                jitEnabled()
+                    ? invokeCallOrJit(entryPc, runtimeTarget, funcFrame, currentJitCtx_, callCount)
+                    : call(entryPc, funcFrame);
             --nestedCalls_;
             _timer.resume();
 
