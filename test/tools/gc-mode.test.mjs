@@ -315,16 +315,29 @@ test('the aggregate keeps the largest report, counts re-runs, and does not turn 
     assert.equal(aggregate.directories.get('src/a.cpp').maxPremature, 2)
     assert.equal(aggregate.unknownDirectory.reports, 1)
     assert.equal(aggregate.unknownDirectory.maxPremature, 7)
-    assert.equal(aggregate.sites.get('src/a.cpp:10').maxPremature, 2)
-    assert.equal(aggregate.sites.get('src/a.cpp:10').reports, 2)
+    assert.equal(aggregate.sites.size, 1)
+    const siteBucket = [...aggregate.sites.values()][0]
+    assert.equal(siteBucket.site, 'src/a.cpp:10')
+    assert.equal(siteBucket.directory, 'src/a.cpp')
+    assert.equal(siteBucket.kindId, 1)
+    assert.equal(siteBucket.maxPremature, 2)
+    assert.equal(siteBucket.reports, 2)
 
     const lines = formatGcAttribution({ mode: 'counts', selected: 7, injected: 5, buildSkipped: 2, records })
     const heading = lines[0]
     assert.match(heading, /^\[gc-attribution\] mode=counts tests=7 injected=5 tests_with_report=2 tests_without_report=3 reports=3 /)
     assert.match(heading, /clean_reports=1 nonzero_reports=2 build_skipped=2$/)
-    assert.ok(lines.includes('[gc-attribution] directory=src/a.cpp tests=1 reports=2 max_premature=2 max_leak=1'))
-    assert.ok(lines.some((line) => line.startsWith('[gc-attribution] site=src/a.cpp:10 ')))
-    assert.ok(lines.includes('[gc-attribution] unknown-directory tests=1 reports=1 max_premature=7 max_leak=0'))
+    assert.ok(
+        lines.includes(
+            '[gc-attribution] directory src/a.cpp: tests=1 reports=2 max_premature=2 max_leak=1',
+        ),
+    )
+    assert.ok(
+        lines.includes(
+            '[gc-attribution] site src/a.cpp:10 directory=src/a.cpp kind=1: tests=1 reports=2 max_premature=2 max_leak=0',
+        ),
+    )
+    assert.ok(lines.includes('[gc-attribution] unknown-directory: tests=1 reports=1 max_premature=7 max_leak=0'))
     assert.ok(lines.includes('[gc-attribution] site-truncated-reports=1'))
     assert.ok(lines.some((line) => line.startsWith('[gc-attribution] not-observed: 3 injected test(s)')))
 })
@@ -333,8 +346,8 @@ test('no report prints no clean site and no zero', () => {
     const lines = formatGcAttribution({ mode: 'counts', selected: 3, injected: 3, buildSkipped: 0, records: [] })
     assert.match(lines[0], /tests_with_report=0 tests_without_report=3 reports=0 clean_reports=0 nonzero_reports=0/)
     assert.ok(lines.some((line) => line.startsWith('[gc-attribution] not-observed: no counts report')))
-    assert.ok(!lines.some((line) => line.startsWith('[gc-attribution] directory=')))
-    assert.ok(!lines.some((line) => line.startsWith('[gc-attribution] site=')))
+    assert.ok(!lines.some((line) => line.startsWith('[gc-attribution] directory ')))
+    assert.ok(!lines.some((line) => line.startsWith('[gc-attribution] site ')))
 })
 
 test('a clean report is still a report', () => {

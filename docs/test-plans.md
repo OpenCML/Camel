@@ -581,10 +581,10 @@ cases it injected:
 
 ```text
 [gc-attribution] mode=counts tests=7912 injected=799 tests_with_report=641 tests_without_report=158 reports=652 clean_reports=640 nonzero_reports=12 build_skipped=11
-[gc-attribution] directory=src/kernel/core/mm tests=31 reports=34 max_premature=2 max_leak=1
-[gc-attribution] site=src/kernel/core/mm/gen.cpp:123 tests=4 reports=4 max_premature=1 max_leak=0
-[gc-attribution] unknown-directory tests=0 reports=0 max_premature=0 max_leak=0
-[gc-attribution] unknown-site tests=2 reports=2 max_premature=1 max_leak=0
+[gc-attribution] directory src/kernel/core/mm: tests=31 reports=34 max_premature=2 max_leak=1
+[gc-attribution] site src/kernel/core/mm/gen.cpp:123 directory=src/kernel/core/mm kind=7: tests=4 reports=4 max_premature=1 max_leak=0
+[gc-attribution] unknown-directory: tests=0 reports=0 max_premature=0 max_leak=0
+[gc-attribution] unknown-site: tests=2 reports=2 max_premature=1 max_leak=0
 [gc-attribution] site-truncated-reports=0
 [gc-attribution] not-observed: 158 injected test(s) printed no counts report; they are not a zero and no site or directory is claimed clean for them
 ```

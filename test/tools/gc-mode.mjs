@@ -372,12 +372,19 @@ function bump(bucket, test, premature, leak) {
     bucket.maxLeak = Math.max(bucket.maxLeak, leak)
 }
 
-function siteLine(prefix, site, bucket) {
-    return `${prefix} site=${site} tests=${bucket.tests.size} reports=${bucket.reports} max_premature=${bucket.maxPremature} max_leak=${bucket.maxLeak}`
+function siteLine(bucket) {
+    return (
+        `[gc-attribution] site ${bucket.site} directory=${bucket.directory} kind=${bucket.kindId}: ` +
+        `tests=${bucket.tests.size} reports=${bucket.reports} ` +
+        `max_premature=${bucket.maxPremature} max_leak=${bucket.maxLeak}`
+    )
 }
 
 function directoryLine(directory, bucket) {
-    return `[gc-attribution] directory=${directory} tests=${bucket.tests.size} reports=${bucket.reports} max_premature=${bucket.maxPremature} max_leak=${bucket.maxLeak}`
+    return (
+        `[gc-attribution] directory ${directory}: tests=${bucket.tests.size} reports=${bucket.reports} ` +
+        `max_premature=${bucket.maxPremature} max_leak=${bucket.maxLeak}`
+    )
 }
 
 // Aggregates the reports by directory and by allocation site. A test that reported twice is counted
@@ -442,10 +449,19 @@ export function aggregateGcReports(records, selected) {
                 perSite.get(key)[row.kind] += 1
             }
             for (const row of perSite.values()) {
-                if (!sites.has(row.site)) {
-                    sites.set(row.site, { tests: new Set(), reports: 0, maxPremature: 0, maxLeak: 0 })
+                const key = `${row.site}\u0000${row.directory}\u0000${row.kindId}`
+                if (!sites.has(key)) {
+                    sites.set(key, {
+                        site: row.site,
+                        directory: row.directory,
+                        kindId: row.kindId,
+                        tests: new Set(),
+                        reports: 0,
+                        maxPremature: 0,
+                        maxLeak: 0,
+                    })
                 }
-                bump(sites.get(row.site), test, row.premature, row.leak)
+                bump(sites.get(key), test, row.premature, row.leak)
             }
         }
     }
@@ -508,16 +524,16 @@ export function formatGcAttribution({
     for (const [directory, bucket] of sortedEntries(aggregate.directories)) {
         lines.push(directoryLine(directory, bucket))
     }
-    for (const [site, bucket] of sortedEntries(aggregate.sites)) {
-        lines.push(siteLine('[gc-attribution]', site, bucket))
+    for (const [, bucket] of sortedEntries(aggregate.sites)) {
+        lines.push(siteLine(bucket))
     }
     lines.push(
-        `[gc-attribution] unknown-directory tests=${aggregate.unknownDirectory.tests.size} ` +
+        `[gc-attribution] unknown-directory: tests=${aggregate.unknownDirectory.tests.size} ` +
             `reports=${aggregate.unknownDirectory.reports} max_premature=${aggregate.unknownDirectory.maxPremature} ` +
             `max_leak=${aggregate.unknownDirectory.maxLeak}`,
     )
     lines.push(
-        `[gc-attribution] unknown-site tests=${aggregate.unknownSite.tests.size} ` +
+        `[gc-attribution] unknown-site: tests=${aggregate.unknownSite.tests.size} ` +
             `reports=${aggregate.unknownSite.reports} max_premature=${aggregate.unknownSite.maxPremature} ` +
             `max_leak=${aggregate.unknownSite.maxLeak}`,
     )
