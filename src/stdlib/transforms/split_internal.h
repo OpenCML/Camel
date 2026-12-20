@@ -187,22 +187,19 @@ inline StatementPreds statementPredsOf(const rt::GCGraph &graph, gc_node_ref_t r
     return preds;
 }
 
-/// The word for a construct a half does not carry, and empty for every node it does carry. Those
-/// three are refused at the node itself (`copyHalf`), so what fails to arrive at a reader is the
-/// construct and not one of its operands: a refusal that said "an operand of the node" named the
-/// place downstream of the thing the reader has to move.
+/// The kind word a half's refusal names: the kind's `displayName` (`node_kind.h`), and empty for a
+/// kind the table prints no word for (an each today), where the reader keeps the generic sentence
+/// "a node whose input was not copied". The word is the kind's wherever the table has one, and it
+/// is not the list of constructs a half leaves out: a branch and a loop are refused at the node
+/// itself (`copyHalf`), and a construct a half cannot copy is refused in `makeCopy`, so this
+/// sentence is reached only where the walk could not finish the graph at all -- a cycle, or a
+/// reference that is not a node -- which no graph a builder makes holds. A join is not seen by the
+/// cut either: `jvp` builds no join in a lifted graph (`split.cpp`, the Join exit shape). No plan
+/// locks a positive `a node reading a <kind>` sentence; what the half copies is still decided by
+/// the kind's own dispatch in `makeCopy`, not by the word.
 inline std::string_view halfAbsentWordOf(const rt::GCNode *node) {
-    if (node == nullptr) {
-        return {};
-    }
-    switch (node->kind) {
-    case rt::GCNodeKind::Loop:
-        return "loop";
-    case rt::GCNodeKind::Pick:
-        return "branch";
-    default:
-        return {};
-    }
+    return node == nullptr ? std::string_view{}
+                           : std::string_view(rt::kindFactsOf(node->kind).displayName);
 }
 
 /// A `Tuple` fill of `members`, with the empty tuple as the static operand the fill reads.
@@ -879,11 +876,13 @@ struct Half {
             if (branchHook && source->view().isBranchValue(ref)) {
                 return branchHook(ref, refusal);
             }
+            // The word is the kind's (`node_kind.h`, `displayName`); the dispatch above and below
+            // stays the kind's own, because what the half copies is decided per kind.
             return refuseAt(
                 refusal,
                 source->view(),
                 ref,
-                "a branch",
+                std::string("a ") + rt::kindFactsOf(node->kind).displayName,
                 "the plumbing copies straight-line bodies");
         case rt::GCNodeKind::Loop:
             // A loop the cut can copy is one the exit reads through its two projections:
@@ -898,7 +897,7 @@ struct Half {
                 refusal,
                 source->view(),
                 ref,
-                "a loop",
+                std::string("a ") + rt::kindFactsOf(node->kind).displayName,
                 "this loop is on the chain the exit reads and neither half has a value for it: the "
                 "cut "
                 "copies a loop where the exit reads its two components through one projection "
@@ -934,10 +933,13 @@ struct Half {
                 copyOf[input] = accs;
             }
             if (input >= source->nodeCount() || copyOf[input] == rt::kInvalidNodeRef) {
-                // The operand that failed to arrive is the answer, and it is usually not an operand
-                // at all: `copyHalf` leaves a loop, a branch and a join out of a half on purpose,
-                // so what a reader has to move is that construct, and a sentence about "an operand"
-                // names the thing downstream of it. The construct is named where it is known.
+                // The operand that failed to arrive is the answer: the walk could not finish the
+                // graph (a cycle, a reference that is not a node), which no graph a builder makes
+                // holds. A construct a half leaves out is refused before this line -- at the node
+                // (`copyHalf`'s refused-at-node rule, `makeCopy`'s cases) -- so this sentence names
+                // the kind of the operand whose producer never got copied, when there is one. The
+                // word is the kind's display word (`halfAbsentWordOf` above); a kind the table
+                // prints no word for keeps the generic sentence below.
                 const rt::GCNode *absent =
                     input < source->nodeCount() ? source->node(input) : nullptr;
                 const std::string_view word = halfAbsentWordOf(absent);

@@ -4,8 +4,12 @@
 // The deletion audit has `softmax` on its difference set. The engine answers it (`softmaxVjp`,
 // `modules/tensor/ops/reduction_ops.cpp`, registered by `setVjp(defs, "softmax", ...)`); the library
 // does not, and the neighbouring case records *where* it stops -- not at a missing `softmax_t`, but
-// one step earlier, in `split` (`skip=backward construct=a node whose input was not copied`). So this
-// case pins the engine's answer alone, whole array, and says so rather than pretending to compare.
+// one step earlier, in `split` (`skip=backward construct=a node whose input was not copied`).
+// The phrase a refusal used then is the generic sentence; a refusal names the construct by the
+// kind's `displayName` (`node_kind.h`) now, and keeps the generic sentence only for a kind the
+// table prints no word for.
+// So this case pins the engine's answer alone, whole array, and says so rather than pretending to
+// compare.
 //
 // The function is `sum(softmax<1>(x) * w)` with a fixed `w`: a bare `sum(softmax(x))` is the constant
 // 1 and its gradient is the zero vector, which would distinguish nothing. With `w` the gradient is

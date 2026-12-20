@@ -241,7 +241,11 @@ func atPure() => int spelling sync {
 
 /// `at` is the block's second print: a statement of the chain, so the body takes over its place. The
 /// print is gone, the exit gate is written after the body instead of after the print, and running
-/// the edited function prints `first` and no `5`.
+/// the edited function prints `first` and no `5`. The place is taken by a GATE: the call node the
+/// splice writes for a function whose body carries no chain of its own is no statement of the block
+/// (`isChainStatement`, `CarriesOrder::Callee`), so the place is written on the gate that reads the
+/// call, and the operator answers the node that holds the body's value -- what it answers at a pure
+/// node -- while the chain runs through the gate.
 func atStatement() => int spelling sync {
     let madeText = ref('')
     let made = edit d = subject {

@@ -1207,8 +1207,8 @@ std::vector<Builder::RuleCondition> Builder::ruleConditionsIn(
 std::string Builder::describeEffect(
     const compile_graph_ptr_t &inside, node_handle_t effect, bool insideACall) const {
     std::string subject;
-    switch (nodeKindOf(effect)) {
-    case runtime::GCNodeKind::Oper:
+    const runtime::GCNodeKind kind = nodeKindOf(effect);
+    if (kind == runtime::GCNodeKind::Oper) {
         // The name a declaration gives the call. A call a pass wrote by URI alone records no
         // declaration here, so the report names it the way it names a node of a kind it has no name
         // for -- the position the effect is reported at is the same either way.
@@ -1217,19 +1217,15 @@ std::string Builder::describeEffect(
         } else {
             subject = "The effect";
         }
-        break;
-    case runtime::GCNodeKind::Func:
+    } else if (kind == runtime::GCNodeKind::Func) {
         subject = std::format("The call of '{}'", inside->funcTarget(effect)->name());
-        break;
-    case runtime::GCNodeKind::Pick:
-        subject = "The branch";
-        break;
-    case runtime::GCNodeKind::Loop:
-        subject = "The loop";
-        break;
-    default:
+    } else if (kind == runtime::GCNodeKind::Pick || kind == runtime::GCNodeKind::Loop) {
+        // The two structural nouns the report names by their kind word, read from the table
+        // (`node_kind.h`, `displayName`): a call is named by its target instead, and what is left
+        // keeps the effect fallback.
+        subject = std::format("The {}", runtime::kindFactsOf(kind).displayName);
+    } else {
         subject = "The effect";
-        break;
     }
     if (insideACall) {
         // Inside a function the condition calls: the position of the effect is in that
@@ -1693,14 +1689,12 @@ void Builder::reportUnusedFallibleValues() {
                 continue;
             }
             node_handle_t node = draft.ref(id);
-            switch (nodeKindOf(node)) {
-            case runtime::GCNodeKind::Oper:
-            case runtime::GCNodeKind::Func:
-            case runtime::GCNodeKind::Call:
-            case runtime::GCNodeKind::Pick:
-                break;
-            default:
-                continue; // not the result of an evaluation
+            // The kinds that give one result: a call, direct or through a value, an operator and
+            // a branch's chosen arm (node_kind.h, `producesOneEvaluationResult`). A loop, an each
+            // and a join give a sequence or stream instead, and the fallible nodes inside them
+            // are their own nodes, which this walk visits one by one.
+            if (!runtime::kindFactsOf(nodeKindOf(node)).producesOneEvaluationResult) {
+                continue;
             }
             // "Ordered" here means a statement of a `sync` block: the edge that says so is a
             // sync edge.

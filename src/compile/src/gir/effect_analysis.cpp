@@ -27,6 +27,7 @@
 #include "camel/core/type/text.h"
 #include "camel/execute/entry_args.h"
 #include "camel/graph/draft_view.h"
+#include "camel/graph/graph_placement.h"
 #include "camel/runtime/atomic_region.h"
 #include "camel/runtime/control.h"
 #include "camel/runtime/graph.h"
@@ -37,10 +38,12 @@
 #include "camel/utils/str.h"
 #include "camel/utils/type.h"
 #include "core/module/entity_internal.h"
+#include "graph/node_kind_table.h"
 
 #include <algorithm>
 #include <cctype>
 #include <format>
+#include <functional>
 #include <map>
 #include <optional>
 #include <set>
@@ -1019,15 +1022,15 @@ bool Builder::EffectAnalysis::reachOfOper(
             return false;
         }
         const bool isWith = access.binding.kind == sem::ResourceBinding::Kind::With;
-        const auto inputs = isWith ? draft.withInputsOf(id) : draft.normInputsOf(id);
-        // A call through a value keeps the value itself as its first `with` input, so its `with`
-        // operands start after it. An operator node has no callee among its inputs -- what it calls
-        // is the operator the table holds -- and its `with` operands are the call's `with`
-        // arguments as written. Reading the node's kind is what runtime/resources.cpp does for the
-        // same mapping; counting the callee on an operator node costs the whole body its
-        // measurement (the operand lands past the last `with` input and the walk gives up).
-        const bool isCall = nodeKindOf(draft.ref(id)) == runtime::GCNodeKind::Call;
-        const size_t at   = size_t(access.binding.index) + (isWith && isCall ? 1 : 0);
+        // The operands are read from the named port groups of the kind table, not from a position
+        // in a run: an operator's `Args` and `ContextArgs` are its operands and its `with`
+        // arguments as written. (A call keeps its callee value apart, in the `Callee` group, so a
+        // `with` operand of a call is its `ContextArgs` at the same index the binding names.)
+        const auto inputs = graph::portsOf(
+            draft.view(),
+            id,
+            isWith ? graph::PortGroupId::ContextArgs : graph::PortGroupId::Args);
+        const size_t at = size_t(access.binding.index);
         if (at >= inputs.size()) {
             return false;
         }
@@ -1238,21 +1241,17 @@ bool Builder::EffectAnalysis::reachOfIterable(
     DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction, BodyReach &walk,
     draft_node_ref_t id) {
     (void)graph;
-    const auto &draft              = transaction.graph();
+    const auto &draft = transaction.graph();
+    // Which ports a repetition walks is the kind table's port group: a loop's `Iterable` (absent
+    // when the loop walks no collection -- the shape its form gives it), an each's `Spaces`. An
+    // each with more than one space reads only the first here: that is the answer this reading
+    // has always given, and this ticket keeps it rather than widening the footprint.
     const runtime::GCNodeKind kind = nodeKindOf(draft.ref(id));
-    bool iterates                  = kind == runtime::GCNodeKind::Each;
-    if (kind == runtime::GCNodeKind::Loop) {
-        const std::span<const std::byte> payload = draft.payloadOf(id);
-        if (payload.size() < sizeof(runtime::GCLoopBody)) {
-            return true;
-        }
-        iterates = camel::core::loopHasIterable(
-            reinterpret_cast<const runtime::GCLoopBody *>(payload.data())->kind);
-    }
-    if (!iterates) {
-        return true;
-    }
-    const auto inputs = draft.normInputsOf(id);
+    const graph::PortGroupId group =
+        runtime::kindFactsOf(kind).effect == runtime::EffectContribution::Loop
+            ? graph::PortGroupId::Iterable
+            : graph::PortGroupId::Spaces;
+    const auto inputs = graph::portsOf(draft.view(), id, group);
     if (inputs.empty()) {
         return true;
     }
@@ -1338,19 +1337,29 @@ std::optional<camel::core::sem::ResourceSignature> Builder::EffectAnalysis::foot
     // One node's own reach, asked for by the report of a violation or by the ordering of the
     // effects on one resource, is one node's walk: nothing else of the body is looked at.
     const auto walkNode = [&](draft_node_ref_t id) {
-        switch (nodeKindOf(draft.ref(id))) {
-        case runtime::GCNodeKind::Oper:
+        // Which reader a node's own reach is asked by is the table's `effect` column, and which
+        // region owners count is its `ownedRegions` column: an operator's clause, the graph a
+        // direct call names, the value a call runs, a loop's iterable, an each's spaces. Every
+        // other kind keeps the conservative answer of a whole footprint (`true`): a branch, a
+        // merge, a value, a gate and a binding are not measured here, and this reading is the same
+        // answer the kind switch gave before the columns carried it.
+        const runtime::KindFacts facts = runtime::kindFactsOf(nodeKindOf(draft.ref(id)));
+        switch (facts.effect) {
+        case runtime::EffectContribution::Operator:
             return reachOfOper(graph, transaction, walk, id);
-        case runtime::GCNodeKind::Func:
+        case runtime::EffectContribution::Callee:
             return reachOfFunc(graph, transaction, walk, id);
-        case runtime::GCNodeKind::Call:
+        case runtime::EffectContribution::Call:
             return reachOfCall(graph, transaction, walk, id);
-        case runtime::GCNodeKind::Loop:
-        case runtime::GCNodeKind::Each:
+        case runtime::EffectContribution::Loop:
             return reachOfIterable(graph, transaction, walk, id);
-        default:
+        case runtime::EffectContribution::None:
+            if (facts.ownedRegions == runtime::OwnedRegions::BodyAndCondition) {
+                return reachOfIterable(graph, transaction, walk, id);
+            }
             return true;
         }
+        return true;
     };
     if (only.has_value()) {
         if (!draft.alive(*only) || !walkNode(*only)) {
@@ -1999,8 +2008,14 @@ bool Builder::EffectAnalysis::isEffectNode(DraftGraphBuilder *graph, node_handle
                !func->resources().pure();
     };
     const auto calleeOf = [&](node_handle_t func) { return graph->funcTarget(func); };
-    switch (nodeKindOf(node)) {
-    case runtime::GCNodeKind::Oper: {
+    // Which reader a node's effect is asked by is the table's `effect` column and which region
+    // owners are involved is its `ownedRegions` column (design principles 3.3): an operator's
+    // clause, the graph a direct call names, the value a call runs, a loop's regions, the arms a
+    // branch chooses from, an each's space. The two columns answer for the kind, and no switch of
+    // kinds reads them.
+    const runtime::KindFacts facts = runtime::kindFactsOf(nodeKindOf(node));
+    switch (facts.effect) {
+    case runtime::EffectContribution::Operator: {
         const oper_idx_ptr_t *op = graph->operTarget(node);
         // A call a pass wrote by URI alone records no declaration: the question "does this node
         // carry an effect" is answered "no" for it here, as it is for the other kind with no
@@ -2040,7 +2055,7 @@ bool Builder::EffectAnalysis::isEffectNode(DraftGraphBuilder *graph, node_handle
         return effect == camel::core::sem::Effect::Effectful ||
                effect == camel::core::sem::Effect::Undeclared;
     }
-    case runtime::GCNodeKind::Func: {
+    case runtime::EffectContribution::Callee: {
         // A call of a function this compiler has a body for is judged by that body first
         // (effectfulGraphs_); its signature is the summary of the same body, so a clause that
         // names a resource says the same thing. A signature with no clause is one the measuring
@@ -2055,7 +2070,7 @@ bool Builder::EffectAnalysis::isEffectNode(DraftGraphBuilder *graph, node_handle
         const FunctionType *type = callee->funcType();
         return type != nullptr && clauseSaysEffect(type);
     }
-    case runtime::GCNodeKind::Call: {
+    case runtime::EffectContribution::Call: {
         // A call through a function value: the value's type is all there is to read at this call,
         // and one that writes no clause promises nothing -- what it reaches is fixed by the
         // instantiation, which may write a cell or print -- so it is read conservatively. Only a
@@ -2074,7 +2089,7 @@ bool Builder::EffectAnalysis::isEffectNode(DraftGraphBuilder *graph, node_handle
         }
         return !at->site.clause->pure();
     }
-    case runtime::GCNodeKind::Loop: {
+    case runtime::EffectContribution::Loop: {
         // A repetition whose value is a stream is a recipe (design/release reference
         // `streams` 3.4): meeting it runs no round. Its space's pull and its body's writes belong
         // to the consumer that runs it, so the recipe itself is not an effect of the region it is
@@ -2087,16 +2102,10 @@ bool Builder::EffectAnalysis::isEffectNode(DraftGraphBuilder *graph, node_handle
         if (iterableStreamTouchesResource(node)) {
             return true;
         }
-        // Each round runs the condition and the body, regions of the graph.
+        // Each round runs the condition, the filter and the body: the regions the kind table says
+        // a loop owns (`regionsOwnedBy`), which is the reading a reader of that table takes.
         const auto &draft = graph->transaction().graph();
-        for (auto part :
-             {runtime::GCRegionKind::LoopCond,
-              runtime::GCRegionKind::LoopFilter,
-              runtime::GCRegionKind::LoopBody}) {
-            const uint32_t region = draft.loopRegionOf(nodeIdOf(node), part);
-            if (region == 0) {
-                continue;
-            }
+        for (const uint32_t region : graph::regionsOwnedBy(draft.view(), nodeIdOf(node))) {
             for (draft_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
                 if (draft.alive(id) && draft.regionWithin(draft.nodeRegion(id), region) &&
                     isEffectNode(graph, draft.ref(id))) {
@@ -2106,20 +2115,22 @@ bool Builder::EffectAnalysis::isEffectNode(DraftGraphBuilder *graph, node_handle
         }
         return false;
     }
-    case runtime::GCNodeKind::Pick: {
+    case runtime::EffectContribution::None:
+        // A kind that adds no effect of its own: the question is what it owns. A direct call is
+        // above (`Callee`); here are a branch's arms and an each's space, and the kinds that own
+        // nothing (a merge, a gate, a value, a binding, a dead node) answer false.
+        break;
+    }
+    if (facts.ownedRegions == runtime::OwnedRegions::Arms) {
         // The branch is an effect when what an arm gives depends on one inside the arm.
-        const auto &draft           = graph->transaction().graph();
+        const auto &draft = graph->transaction().graph();
+        // The arms' values are the `ArmResults` port group; the arms' regions are the regions the
+        // kind table says a branch owns, in the arms' order.
+        const graph::GraphView &view = draft.view();
         const draft_node_ref_t join = nodeIdOf(node);
-        // The arms' values follow the selector in the branch's normal inputs.
-        const auto armValues = draft.normInputsOf(join).empty()
-                                   ? std::span<const runtime::gc_node_ref_t>{}
-                                   : draft.normInputsOf(join).subspan(1);
-        std::vector<uint32_t> arms;
-        for (size_t k = 0; k < armValues.size(); ++k) {
-            if (const uint32_t region = draft.armRegionOf(join, k); region != 0) {
-                arms.push_back(region);
-            }
-        }
+        const std::span<const runtime::gc_node_ref_t> armValues =
+            graph::portsOf(view, join, graph::PortGroupId::ArmResults);
+        const std::vector<uint32_t> arms = graph::regionsOwnedBy(view, join);
         const auto inArms = [&](draft_node_ref_t id) {
             const uint32_t region = draft.nodeRegion(id);
             return region != 0 && std::ranges::any_of(arms, [&](uint32_t arm) {
@@ -2145,13 +2156,12 @@ bool Builder::EffectAnalysis::isEffectNode(DraftGraphBuilder *graph, node_handle
         }
         return false;
     }
-    case runtime::GCNodeKind::Each: {
+    if (facts.ownedRegions == runtime::OwnedRegions::BodyAndCondition) {
         // `each` is a consumer: its space is a stream, and pulling it is the node's own effect.
+        // (A loop owns the same two regions and is answered above, by its own `effect`.)
         return iterableStreamTouchesResource(node);
     }
-    default:
-        return false;
-    }
+    return false;
 }
 
 bool Builder::EffectAnalysis::writesOutsideAtLoad(DraftGraphBuilder *graph, node_handle_t node) {
@@ -2234,106 +2244,109 @@ bool Builder::EffectAnalysis::writesOutsideAtLoad(DraftGraphBuilder *graph, node
            effect == camel::core::sem::Effect::Undeclared;
 }
 
+namespace {
+
+/// The reader the shared chain walk (`camel/graph/graph_placement.h`, `ChainStatementWalk`) reads
+/// this compiler's bodies through. The callee of a direct call is the body the builder recorded for
+/// it (`DraftGraphBuilder::funcTarget`); the memo and the recursion set are the effect analysis's
+/// own (`freelyArrangedGraphs_`, `freelyArrangedActive_`), the facts the `freelyArranged` cache
+/// reads and writes; "the declaration names an effect" is the analysis's Func answer
+/// (`effectfulGraphs_` and the signature's clause); and "finished" is `Builder::BodyState::Built`,
+/// handed in as a callback because the analysis, not this reader, may name that state.
+struct CompilerChainReader {
+    using Body = DraftGraphBuilder *;
+    using Node = node_handle_t;
+
+    std::unordered_map<DraftGraphBuilder *, bool> *freelyArranged = nullptr;
+    std::unordered_set<DraftGraphBuilder *> *active               = nullptr;
+    const std::unordered_set<DraftGraphBuilder *> *effectful      = nullptr;
+    std::function<bool(Body)> isBuilt;
+
+    Body calleeOf(Body body, Node node) const { return body->funcTarget(node).get(); }
+    bool calleeIsReady(Body callee) const { return isBuilt(callee); }
+    bool calleeDeclaresEffect(Body callee) const {
+        if (effectful->contains(callee)) {
+            return true;
+        }
+        const FunctionType *type = callee->funcType();
+        return type != nullptr &&
+               type->resources().mode == sem::ResourceSignature::Mode::Concrete &&
+               !type->resources().pure();
+    }
+    std::optional<bool> freelyArrangedOf(Body callee) const {
+        const auto known = freelyArranged->find(callee);
+        return known != freelyArranged->end() ? std::optional<bool>(known->second) : std::nullopt;
+    }
+    void setFreelyArranged(Body callee, bool free) const { (*freelyArranged)[callee] = free; }
+    bool enterActive(Body callee) const { return active->insert(callee).second; }
+    void leaveActive(Body callee) const { active->erase(callee); }
+    std::vector<Node> bodyNodes(Body body) const {
+        const auto &draft = body->transaction().graph();
+        std::vector<Node> nodes;
+        nodes.reserve(draft.nodeSlotCount());
+        for (draft_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
+            if (draft.alive(id)) {
+                nodes.push_back(draft.ref(id));
+            }
+        }
+        return nodes;
+    }
+    runtime::GCNodeKind kindOf(Body, Node node) const { return nodeKindOf(node); }
+    bool operatorIsChain(Body body, Node node) const {
+        return runtime::isChainStatement(body->transaction().graph(), nodeIdOf(node));
+    }
+};
+
+} // namespace
+
 bool Builder::EffectAnalysis::callIsChainStatement(
     DraftGraphBuilder *currentGraph, node_handle_t node) {
     // What a `sync` block's chain carries is decided by what a call runs (design principles 3.4:
     // "调用按被调函数推出的事实判：函数体含可能出故障的计算、或函数是递归的（递归可能超过深度上限）
-    // 就算可能出故障"). Everything but a direct call is asked of the node itself: an operator that
-    // is not pure, a cast that may fail, a branch or a loop that carries a region.
-    if (!runtime::isChainStatement(*nodeDraftOf(node), nodeIdOf(node))) {
-        return false;
-    }
+    // 就算可能出故障"). Everything but a direct call is asked of the node itself by the kernel's
+    // kind-and-graph reading: an operator that is not pure, a cast that may fail, a call through a
+    // function value, a branch or a loop that carries a region.
     if (!nodeIsKind(node, runtime::GCNodeKind::Func)) {
-        // An effect of its own, a computation that may fault, or a call through a function value:
-        // the last one runs something no body of this program names, and nothing says it cannot
-        // fault.
-        return true;
+        return runtime::isChainStatement(*nodeDraftOf(node), nodeIdOf(node));
     }
-    if (isEffectNode(currentGraph, node)) {
-        // The declaration is the whole truth a call site reads (design principles 3.3): a clause
-        // that names a resource, or a `var` parameter, says that a call of this reaches something
-        // which is not the graph -- and the body may well touch nothing, which is the promise the
-        // clause makes to its callers. `test/cases/effects/declared.cml` is that shape: `consume`
-        // writes the handle its clause names and its body only returns 0.
-        return true;
-    }
-    const compile_graph_ptr_t callee = nodeGraphOf(node)->funcTarget(node);
-    return callee == nullptr || !calleeIsFreelyArranged(callee.get());
-}
-
-bool Builder::EffectAnalysis::calleeIsFreelyArranged(DraftGraphBuilder *callee) {
-    const auto known = freelyArrangedGraphs_.find(callee);
-    if (known != freelyArrangedGraphs_.end()) {
-        return known->second;
-    }
-    const auto isBuilt = [&](DraftGraphBuilder *graph) {
+    // A direct call: the shared walk reads the callee the builder recorded and the rules that
+    // apply to it (declaration, body, recursion, unfinished body), with this analysis's memo and
+    // recursion set. The declaration is the whole truth a call site reads (design principles 3.3):
+    // a clause that names a resource, or a `var` parameter, says that a call of this reaches
+    // something which is not the graph -- and the body may well touch nothing, which is the
+    // promise the clause makes to its callers. `test/cases/effects/declared.cml` is that shape:
+    // `consume` writes the handle its clause names and its body only returns 0.
+    CompilerChainReader reader;
+    reader.freelyArranged = &freelyArrangedGraphs_;
+    reader.active         = &freelyArrangedActive_;
+    reader.effectful      = &effectfulGraphs_;
+    reader.isBuilt        = [this](DraftGraphBuilder *graph) {
         const auto state = host_->bodyStates_.find(graph);
         return state != host_->bodyStates_.end() && state->second == BodyState::Built;
     };
-    // A body that is not finished holds code this walk cannot see yet, so nothing is claimed about
-    // it (this is the recursive call, seen from inside the body it calls). A body the walk reaches
-    // a second time is one that reaches itself: that is a recursion, which may go deeper than the
+    runtime::ChainStatementWalk<CompilerChainReader> walk(reader);
+    return walk.directCallCarriesChain(currentGraph, node);
+}
+
+bool Builder::EffectAnalysis::calleeIsFreelyArranged(DraftGraphBuilder *callee) {
+    // The entry the `freelyArranged` fact cache asks (`builder_cache.cpp`): the same reader and the
+    // same walk `callIsChainStatement` uses, over this analysis's memo and recursion set. A body
+    // that is not finished holds code this walk cannot see yet, so nothing is claimed about it
+    // (this is the recursive call, seen from inside the body it calls). A body the walk reaches a
+    // second time is one that reaches itself: that is a recursion, which may go deeper than the
     // depth limit, so it is a call that may fault (design principles 3.4). Neither answer is
     // memoized -- the first is about a body that is not finished, and the second is about this walk
     // and not about the graph it names.
-    if (!isBuilt(callee) || !freelyArrangedActive_.insert(callee).second) {
-        return false;
-    }
-    const bool free = bodyHoldsNoChainStatement(callee);
-    freelyArrangedActive_.erase(callee);
-    freelyArrangedGraphs_[callee] = free;
-    return free;
-}
-
-bool Builder::EffectAnalysis::bodyHoldsNoChainStatement(DraftGraphBuilder *graph) {
-    const auto &draft = graph->transaction().graph();
-    for (draft_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
-        if (!draft.alive(id)) {
-            continue;
-        }
-        const node_handle_t node = draft.ref(id);
-        switch (nodeKindOf(node)) {
-        case runtime::GCNodeKind::Func: {
-            // A direct call: the body it names is what this call runs, so the walk follows it.
-            const compile_graph_ptr_t callee = graph->funcTarget(node);
-            if (callee == nullptr || !calleeIsFreelyArranged(callee.get())) {
-                return false;
-            }
-            break;
-        }
-        case runtime::GCNodeKind::Call:
-            // A call through a function value: whose body it runs is not known here, and nothing
-            // says that body cannot fault or reach a resource.
-            return false;
-        case runtime::GCNodeKind::Loop:
-            // A loop may run longer than the depth limit and may fault (camel/runtime/graph.cpp,
-            // `effectSummaryOf`): nothing says it does not, so a body holding one is not arranged
-            // freely. Its parts are nodes of this same draft and are walked as they come.
-            return false;
-        case runtime::GCNodeKind::Pick:
-            // A branch as a value: choosing an arm is nothing to keep. What the arms hold is nodes
-            // of this draft, and they are walked as they come.
-            break;
-        case runtime::GCNodeKind::Gate:
-            // A GATE computes nothing and cannot fault. Where one stands, the block that wrote it
-            // had a statement on its chain, and that statement is a node of this draft.
-            break;
-        case runtime::GCNodeKind::Data:
-        case runtime::GCNodeKind::Port:
-        case runtime::GCNodeKind::Bind:
-            // A constant, a port, a closure value: computed from what it reads, with
-            // nothing to fail and nothing to order.
-            break;
-        default:
-            // An operator or a conversion, asked exactly as the chain asks it: an effect, a
-            // computation that may fault, or (for a cast) a value check that cannot be moved.
-            if (runtime::isChainStatement(draft, id)) {
-                return false;
-            }
-            break;
-        }
-    }
-    return true;
+    CompilerChainReader reader;
+    reader.freelyArranged = &freelyArrangedGraphs_;
+    reader.active         = &freelyArrangedActive_;
+    reader.effectful      = &effectfulGraphs_;
+    reader.isBuilt        = [this](DraftGraphBuilder *graph) {
+        const auto state = host_->bodyStates_.find(graph);
+        return state != host_->bodyStates_.end() && state->second == BodyState::Built;
+    };
+    runtime::ChainStatementWalk<CompilerChainReader> walk(reader);
+    return walk.calleeIsFreelyArranged(callee);
 }
 
 bool Builder::EffectAnalysis::writesForRegionOf(DraftGraphBuilder *graph, node_handle_t node) {

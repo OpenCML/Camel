@@ -174,14 +174,21 @@ enum class ResourceAnswer : uint8_t {
 /// Whether a node holds a place in the program's order -- whether the sync chain carries it. The
 /// kinds that own a region answer the way `standsForRegion` states it: a structure carries the
 /// order where what it encloses does (`is_chain_statement`, `draft.cpp`; `carriesOrdering` answered
-/// unconditionally, which the same reading corrected). An operator is the one kind whose answer is
-/// not the kind's: it is the operator's clause (`core.arrangeable` beside `mayBeRecomputed`), which
-/// is what `FactLayer` says -- not `false`.
+/// unconditionally, which the same reading corrected). Two kinds answer from outside the table: an
+/// operator's answer is its clause (`core.arrangeable` beside `mayBeRecomputed`), which is what
+/// `FactLayer` says -- not `false`; and a direct call's answer is its callee's (`Callee`), the
+/// declaration's effect or a chain statement in the callee's body. A call of a callee whose body
+/// holds no chain statement and whose declaration names no effect is a value a pass may arrange
+/// freely; a reader that cannot see the callee answers `true`, the conservative reading.
 enum class CarriesOrder : uint8_t {
     Never      = 0,
     Always     = 1,
     WithRegion = 2,
     FactLayer  = 3,
+    /// The answer is the callee's: `is_chain_statement` follows the graph the call names, with the
+    /// `Program` the reader holds (`graph_placement.h`, `ChainStatementWalk`); with no callee the
+    /// call carries the order, since nothing says the body is free.
+    Callee = 4,
 };
 
 struct KindFacts {
@@ -201,6 +208,14 @@ struct KindFacts {
     /// a kind that prints none: an each has no word today, as it had none while that text's switch
     /// kept its own list -- adding one would change output, so it stays a gap and not a quiet fix.
     const char *displayName = "";
+    /// Whether one evaluation of a node of this kind gives one result a program can leave unused:
+    /// an operator, a function call (direct or through a value) and a branch's chosen arm give one
+    /// value, so an unused `T!` of them is a value nothing takes. A value and a port are handed
+    /// over and a bind and a gate hand a value on without evaluating; a dead place has no result. A
+    /// loop, an each and a join give the sequence or stream of their rounds or segments and not one
+    /// result (language rules 6.8.6, 6.8.7 and 7.3.1): the fallible nodes inside them are their own
+    /// nodes, which the same check visits.
+    bool producesOneEvaluationResult = false;
 
     /// The payload's fixed body (`NodeBody`), and its size in bytes. A kind with no payload answers
     /// `None` and 0; a kind whose payload a draft may extend past the record answers the record's
@@ -229,6 +244,7 @@ struct KindFacts {
                payloadCarriesReferences == other.payloadCarriesReferences &&
                isExecutableEntry == other.isExecutableEntry && effect == other.effect &&
                std::string_view(displayName) == std::string_view(other.displayName) &&
+               producesOneEvaluationResult == other.producesOneEvaluationResult &&
                body == other.body && bodyBytes == other.bodyBytes && identity == other.identity &&
                ownedRegions == other.ownedRegions && writesArgumentsBy == other.writesArgumentsBy &&
                resourceAnswerIn == other.resourceAnswerIn && carriesOrder == other.carriesOrder;
@@ -244,6 +260,7 @@ inline constexpr KindFacts kUnlistedKindFacts{
     true,
     EffectContribution::None,
     "",
+    false,
     NodeBody::None,
     0,
     ContentIdentity::None,
@@ -260,13 +277,14 @@ constexpr KindFacts kindFactsOf(GCNodeKind kind) {
     case GCNodeKind::Data:
         // A value: no payload to grow, no reference to rewrite, not a place a walk starts from, and
         // nothing of its own to add to an effect summary. Its content is its constant, and its type
-        // is the refinement of it.
+        // is the refinement of it. A value is not an evaluation.
         return KindFacts{
             0,
             false,
             false,
             EffectContribution::None,
             "data",
+            false,
             NodeBody::None,
             0,
             ContentIdentity::StaticSlot,
@@ -275,13 +293,15 @@ constexpr KindFacts kindFactsOf(GCNodeKind kind) {
             ResourceAnswer::None,
             CarriesOrder::Never};
     case GCNodeKind::Port:
-        // A parameter: its content is its place in the signature.
+        // A parameter: its content is its place in the signature. It is handed a value and
+        // evaluates nothing.
         return KindFacts{
             0,
             false,
             false,
             EffectContribution::None,
             "port",
+            false,
             NodeBody::None,
             0,
             ContentIdentity::ParamPosition,
@@ -293,13 +313,14 @@ constexpr KindFacts kindFactsOf(GCNodeKind kind) {
         // The operator and its boxed arguments are the payload; a 24-byte slack is what a rewrite
         // adds without moving it. Its effect is the operator's own clause, and so are its own
         // faults and its answer about the order -- three questions the record answers, not the
-        // kind (hence `FactLayer`, not a bool).
+        // kind (hence `FactLayer`, not a bool). Its evaluation gives one result.
         return KindFacts{
             24,
             false,
             true,
             EffectContribution::Operator,
             "oper",
+            true,
             NodeBody::OperBody,
             16,
             ContentIdentity::PayloadBytes,
@@ -310,13 +331,15 @@ constexpr KindFacts kindFactsOf(GCNodeKind kind) {
     case GCNodeKind::Pick:
         // The largest payload group, and its arms name nodes of the graph the branch came from.
         // What an arm runs is a region of this graph, so the branch itself adds nothing and does
-        // not fault by being a branch; it carries the order where its arms do.
+        // not fault by being a branch; it carries the order where its arms do. The chosen arm
+        // gives the one result.
         return KindFacts{
             24,
             true,
             true,
             EffectContribution::None,
             "branch",
+            true,
             NodeBody::PickBody,
             4,
             ContentIdentity::PayloadBytes,
@@ -326,13 +349,15 @@ constexpr KindFacts kindFactsOf(GCNodeKind kind) {
             CarriesOrder::WithRegion};
     case GCNodeKind::Call:
         // The callee's payload names a node; a call through a function value may fault and may not
-        // end, and its fault is the callee's answer, unknown at the call.
+        // end, and its fault is the callee's answer, unknown at the call. An evaluation of the
+        // function value gives one result.
         return KindFacts{
             24,
             true,
             true,
             EffectContribution::Call,
             "call",
+            true,
             NodeBody::CallBody,
             8,
             ContentIdentity::PayloadBytes,
@@ -342,28 +367,34 @@ constexpr KindFacts kindFactsOf(GCNodeKind kind) {
             CarriesOrder::Always};
     case GCNodeKind::Func:
         // A function node names a graph: its content, its faults and its type are that graph's, and
-        // its `var` parameters are what it writes in place.
+        // its `var` parameters are what it writes in place. A call evaluates the graph and gives
+        // one result. Whether it carries the order is the callee's answer, not the kind's: the
+        // declaration's effect or a chain statement in the callee's body (`CarriesOrder::Callee`),
+        // and a call of a callee that holds none is a value a pass may arrange freely.
         return KindFacts{
             12,
             true,
             true,
             EffectContribution::Callee,
             "func",
+            true,
             NodeBody::FuncRef,
             4,
             ContentIdentity::PayloadBytes,
             OwnedRegions::None,
             WritesArguments::CalleeVarParam,
             ResourceAnswer::CalleeSignature,
-            CarriesOrder::Always};
+            CarriesOrder::Callee};
     case GCNodeKind::Bind:
-        // A binding names a graph too, and carries the values it closed over.
+        // A binding names a graph too, and carries the values it closed over. It binds a value
+        // and evaluates nothing.
         return KindFacts{
             12,
             true,
             true,
             EffectContribution::None,
             "bind",
+            false,
             NodeBody::FuncRef,
             4,
             ContentIdentity::PayloadBytes,
@@ -374,13 +405,15 @@ constexpr KindFacts kindFactsOf(GCNodeKind kind) {
     case GCNodeKind::Loop:
         // Its condition and body are regions of this graph: the walk visits what faults there, the
         // loop itself faults nothing, and it is the one structure that may not end. A `with` input
-        // is a capture, which the loop writes.
+        // is a capture, which the loop writes. Its value is the sequence or stream of the
+        // rounds' states or results and not one result (rule 6.8.6).
         return KindFacts{
             12,
             true,
             true,
             EffectContribution::Loop,
             "loop",
+            false,
             NodeBody::LoopRef,
             8,
             ContentIdentity::PayloadBytes,
@@ -394,13 +427,15 @@ constexpr KindFacts kindFactsOf(GCNodeKind kind) {
         // `displayName`). It carries the order of its region (`WithRegion`): the words say the
         // rounds have no order among them, which is no order *between rounds*, and the repetition
         // still runs where the program wrote it -- so the write a round makes is a statement of the
-        // graph and not a value a pass may drop.
+        // graph and not a value a pass may drop. Its value is the sequence or stream of the
+        // rounds' results and not one result (rule 6.8.7).
         return KindFacts{
             12,
             false,
             true,
             EffectContribution::None,
             "",
+            false,
             NodeBody::EachRef,
             8,
             ContentIdentity::PayloadBytes,
@@ -411,13 +446,15 @@ constexpr KindFacts kindFactsOf(GCNodeKind kind) {
     case GCNodeKind::Join:
         // A join owns its segment regions and nothing else: the walk visits what runs inside them,
         // so it adds no line to a summary by itself. Its order is the order of its segments, which
-        // are written in the block where the literal stands.
+        // are written in the block where the literal stands. Its value is the stream the segments
+        // join and not one result (rule 7.3.1).
         return KindFacts{
             12,
             false,
             true,
             EffectContribution::None,
             "join",
+            false,
             NodeBody::None,
             0,
             ContentIdentity::None,
@@ -428,13 +465,15 @@ constexpr KindFacts kindFactsOf(GCNodeKind kind) {
     case GCNodeKind::Gate:
         // A gate hands a value on: no payload, nothing of its own to add to a summary, and no fault
         // of its own (the arm that reads it faults where it runs). It holds a place in the order
-        // because the chain is written through it.
+        // because the chain is written through it. It hands a value on; the evaluation is the
+        // node upstream.
         return KindFacts{
             12,
             false,
             true,
             EffectContribution::None,
             "gate",
+            false,
             NodeBody::None,
             0,
             ContentIdentity::None,
@@ -445,13 +484,15 @@ constexpr KindFacts kindFactsOf(GCNodeKind kind) {
     case GCNodeKind::Dead:
         // A removed place: no payload at all, and it is skipped before any of these questions is
         // asked of a real node; its other answers are what an unlisted kind would get, and it is
-        // the one kind besides a value that names itself in a reading.
+        // the one kind besides a value that names itself in a reading. A removed place has no
+        // result.
         return KindFacts{
             12,
             false,
             true,
             EffectContribution::None,
             "dead",
+            false,
             NodeBody::None,
             0,
             ContentIdentity::None,
@@ -541,6 +582,7 @@ static_assert(
                                          false,
                                          EffectContribution::None,
                                          "data",
+                                         false,
                                          NodeBody::None,
                                          0,
                                          ContentIdentity::StaticSlot,
@@ -555,6 +597,7 @@ static_assert(
                                          false,
                                          EffectContribution::None,
                                          "port",
+                                         false,
                                          NodeBody::None,
                                          0,
                                          ContentIdentity::ParamPosition,
@@ -569,6 +612,7 @@ static_assert(
                                          true,
                                          EffectContribution::None,
                                          "branch",
+                                         true,
                                          NodeBody::PickBody,
                                          4,
                                          ContentIdentity::PayloadBytes,
@@ -583,6 +627,7 @@ static_assert(
                                          true,
                                          EffectContribution::Call,
                                          "call",
+                                         true,
                                          NodeBody::CallBody,
                                          8,
                                          ContentIdentity::PayloadBytes,
@@ -597,6 +642,7 @@ static_assert(
                                          true,
                                          EffectContribution::None,
                                          "bind",
+                                         false,
                                          NodeBody::FuncRef,
                                          4,
                                          ContentIdentity::PayloadBytes,
@@ -611,13 +657,14 @@ static_assert(
                                          true,
                                          EffectContribution::Callee,
                                          "func",
+                                         true,
                                          NodeBody::FuncRef,
                                          4,
                                          ContentIdentity::PayloadBytes,
                                          OwnedRegions::None,
                                          WritesArguments::CalleeVarParam,
                                          ResourceAnswer::CalleeSignature,
-                                         CarriesOrder::Always});
+                                         CarriesOrder::Callee});
 static_assert(
     kindFactsOf(GCNodeKind::Oper) == KindFacts{
                                          24,
@@ -625,6 +672,7 @@ static_assert(
                                          true,
                                          EffectContribution::Operator,
                                          "oper",
+                                         true,
                                          NodeBody::OperBody,
                                          16,
                                          ContentIdentity::PayloadBytes,
@@ -639,6 +687,7 @@ static_assert(
                                          true,
                                          EffectContribution::None,
                                          "gate",
+                                         false,
                                          NodeBody::None,
                                          0,
                                          ContentIdentity::None,
@@ -653,6 +702,7 @@ static_assert(
                                          true,
                                          EffectContribution::Loop,
                                          "loop",
+                                         false,
                                          NodeBody::LoopRef,
                                          8,
                                          ContentIdentity::PayloadBytes,
@@ -667,6 +717,7 @@ static_assert(
                                          true,
                                          EffectContribution::None,
                                          "",
+                                         false,
                                          NodeBody::EachRef,
                                          8,
                                          ContentIdentity::PayloadBytes,
@@ -681,6 +732,7 @@ static_assert(
                                          true,
                                          EffectContribution::None,
                                          "join",
+                                         false,
                                          NodeBody::None,
                                          0,
                                          ContentIdentity::None,
@@ -695,6 +747,7 @@ static_assert(
                                          true,
                                          EffectContribution::None,
                                          "dead",
+                                         false,
                                          NodeBody::None,
                                          0,
                                          ContentIdentity::None,
@@ -708,8 +761,9 @@ static_assert(std::size(kAllKinds) == 12);
 /// The relations between the columns, which a row-by-row pin cannot state: a body is one record or
 /// nothing; only a kind with a payload says its content is those bytes; a value is the one kind
 /// that computes nothing of its own, and it is the one that cannot stand at an entry; a structure
-/// carries the order only where what it encloses does, and an operator's answer is the only
-/// `FactLayer` one.
+/// carries the order only where what it encloses does; an operator's answer is the only `FactLayer`
+/// one and a direct call's the only `Callee` one; a kind that gives one result is a call or a
+/// branch's chosen arm, and never a kind that adds nothing to a summary without owning an arm.
 constexpr bool kindFactsAreConsistent() {
     for (const GCNodeKind kind : kAllKinds) {
         const KindFacts facts = kindFactsOf(kind);
@@ -733,6 +787,17 @@ constexpr bool kindFactsAreConsistent() {
         }
         if ((facts.carriesOrder == CarriesOrder::FactLayer) !=
             (facts.effect == EffectContribution::Operator)) {
+            return false;
+        }
+        // The two answers that come from outside the kind are the operator's clause and the direct
+        // call's callee: each is the one kind whose `effect` names the same reader, so the pair
+        // cannot drift one row from the other.
+        if ((facts.carriesOrder == CarriesOrder::Callee) !=
+            (facts.effect == EffectContribution::Callee)) {
+            return false;
+        }
+        if (facts.producesOneEvaluationResult && facts.effect == EffectContribution::None &&
+            facts.ownedRegions != OwnedRegions::Arms) {
             return false;
         }
     }
