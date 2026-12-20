@@ -60,7 +60,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 
 | `ComparisonAcrossLines` | This '>' is read as a comparison with the next line, which starts with {0}: two statements may have been joined into one. |
 
-**Semantic — errors** (`SemanticDiag`) — 264
+**Semantic — errors** (`SemanticDiag`) — 263
 
 | `Redeclaration` | Redeclaration of reference: '{0}'. |
 | `ModuleNotFound` | Module '{0}' not found. {1} |
@@ -325,7 +325,6 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `ArrayLiteralSpreadElementType` | The items of this array literal and the elements of its '...' spread have no one type: the spread is a '{0}'. |
 | `LoopStateBodySpread` | A 'loop' whose head declares a state writes '...' where its body's value goes. |
 | `MetricRuleSetNotKnown` | The metric passed to '{0}' cannot be read: the rule set its parameter '{1}' names is not known at compile time. |
-| `CallTooManyArguments` | The call to '{0}' passes {1} ordinary arguments; a call passes at most {2}. |
 
 **Semantic — warnings** (`SemanticDiag`) — 17
 
