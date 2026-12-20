@@ -663,9 +663,12 @@ if (fs.existsSync(cacheFile('arity_lib'))) {
             secondLayer.stdout === '' &&
             !secondLayer.stderr.includes('internal error') &&
             secondLayer.stderr.startsWith(
-                'Uncaught diagnostic: error[SemanticDiag::CacheBodyLoadFailed]: '
+                'error[SemanticDiag::CacheBodyLoadFailed]: '
             ) &&
+            !secondLayer.stderr.includes('Uncaught diagnostic:') &&
+            !secondLayer.stderr.includes('():?:?:') &&
             secondLayer.stderr.includes('arity_lib') &&
+            secondLayer.stderr.includes('arity_main.cml') &&
             secondLayer.stderr.includes('which takes 1') &&
             secondLayer.stderr.includes('--no-cache'),
         `exit ${secondLayer.status}, signal ${secondLayer.signal}, stdout ${JSON.stringify(secondLayer.stdout)}, graphs ${JSON.stringify(before)} -> ${JSON.stringify(bodyGraphsOf(mutant))}, rows ${describe(cacheRows(secondLayer.stderr))}, stderr ${JSON.stringify(secondLayer.stderr)}`
@@ -687,8 +690,11 @@ if (fs.existsSync(cacheFile('arity_lib'))) {
             secondLayerJson.stdout === '' &&
             !secondLayerJson.stderr.includes('internal error') &&
             !secondLayerJson.stderr.includes('Uncaught diagnostic:') &&
+            !secondLayerJson.stderr.includes('():?:?:') &&
             jsonFound !== undefined &&
             jsonFound.data?.stage === 'typecheck' &&
+            jsonFound.data?.moduleName === 'arity_main' &&
+            String(jsonFound.data?.modulePath).endsWith('arity_main.cml') &&
             String(jsonFound.message).includes('arity_lib') &&
             String(jsonFound.message).includes('which takes 1') &&
             String(jsonFound.data?.suggestion).includes('--no-cache'),

@@ -1243,23 +1243,18 @@ int runCommand(int argc, char *argv[]) {
         compileSummary(true);
         return 1;
     } catch (Diagnostic &d) {
-        if (!parser) {
-            // Raised before anything was parsed -- a module whose load failed, say: there is no
-            // token position to convert and no pass to name, so the diagnostic is the whole report.
-            if (useJsonFormat) {
-                os << "[\n" << d.toJson() << "\n]" << endl;
-            } else {
-                diagOut << d.toText(diagOut) << endl;
-            }
-            return 1;
+        // The same report a diagnostic sink writes: one diagnostic in the text or JSON shape,
+        // not a separate frame for a diagnostic that happened to be raised out of the run. A
+        // token position is resolved when there is a parser to resolve it; a diagnostic raised
+        // before anything was parsed (a module whose load failed, say) has none to resolve. It is
+        // still the compiler's report, not an internal error of the build.
+        if (parser) {
+            RangeConverter conv(parser->tokenPositions());
+            d.fetchRange(conv);
         }
-        RangeConverter conv(parser->tokenPositions());
-        d.fetchRange(conv);
-        if (useJsonFormat) {
-            diagOut << "[\n" << d.toJson() << "\n]" << endl;
-        } else {
-            diagOut << "Uncaught diagnostic: " << d.toText(diagOut) << endl;
-        }
+        Diagnostics report(d.moduleName, d.modulePath, d.sourceContext);
+        report.add(std::move(d));
+        report.dump(diagOut, useJsonFormat);
         return 1;
     } catch (const mm::MemoryExhausted &e) {
         if (!ctx) {
