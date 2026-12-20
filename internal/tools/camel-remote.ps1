@@ -742,6 +742,13 @@ param(
     # given and a plan was selected, and the run's own narration is printed unchanged either way.
     # The rows are what a reader compares case by case; nothing in this script reads them.
     [switch]$ListKnown,
+    # Carry one whole-layer GC setting to the plan runner as `--gc-mode <value>`: `counts` adds the
+    # collector's count check and needs the Debug build, `count` sets the collector to Count and prints
+    # no counts report. It is a setting of a plan run, so it needs `-Plan` or `-Changed`; the runner
+    # owns the selection, the rewrite and the attribution block. It is forwarded only: the runner
+    # refuses a query form, and this script refuses it beside `-AsMerge`, `-ListKnown` or
+    # `-UpdateGolden`, whose runs carry no `--gc-mode`.
+    [ValidateSet('', 'counts', 'count')][string]$GcMode = '',
     # Run the repository's generated-file step on the host and send each file back. The step is
     # `scripts/generated-files.json`'s own: every entry marked `host` names a file whose generator
     # needs the built compiler (`docs/stdlib-reference.md` compiles the examples it documents), so a
@@ -1069,6 +1076,7 @@ if ($StackTrace) { $switchWords += 'StackTrace=' }
 if ($NoBuild) { $switchWords += 'NoBuild=' }
 if ($AllowStale) { $switchWords += 'AllowStale=' }
 if ($Kind) { $switchWords += "Kind=$Kind" }
+if ($GcMode) { $switchWords += "GcMode=$GcMode" }
 if (@($Entry).Count -gt 0) { $switchWords += "Entry=$(@($Entry) -join ',')" }
 if (@($Check).Count -gt 0) { $switchWords += "Check=$(@($Check) -join ',')" }
 if ($RunCamel -ne '') { $switchWords += "RunCamel=$RunCamel" }
@@ -1093,8 +1101,8 @@ if ($Tier -eq 'debug') {
 # own record of what it generates, so the mode needs no list of its own and cannot drift from it.
 $generatedHostEntries = @()
 if ($Generate) {
-    if ($Plan.Count -gt 0 -or $Changed -or $AsMerge -or $UpdateGolden -or $UpdateAstHashes -or $Check.Count -gt 0) {
-        Write-Host '[camel-remote] -Generate runs the generated-file step by itself; it excludes -Plan, -Changed, -AsMerge, -Check and the two recording modes, which name other work for this run.'
+    if ($Plan.Count -gt 0 -or $Changed -or $AsMerge -or $UpdateGolden -or $UpdateAstHashes -or $Check.Count -gt 0 -or $GcMode) {
+        Write-Host '[camel-remote] -Generate runs the generated-file step by itself; it excludes -Plan, -Changed, -AsMerge, -Check, the two recording modes and -GcMode, which name other work for this run.'
         exit 2
     }
     $generatedListPath = Join-Path $Path 'scripts/generated-files.json'
@@ -1133,7 +1141,7 @@ if ($PSBoundParameters.ContainsKey('RunCamelTimeoutSeconds') -and $RunCamel -eq 
 }
 if ($RunCamel -ne '') {
     $runCamelOthers = @('Plan', 'Entry', 'Check', 'ChangedArg', 'Tier', 'Generate', 'UpdateGolden', 'UpdateAstHashes',
-        'ListKnown', 'AsMerge', 'FetchFileArg', 'FromThisRunArg', 'Backends', 'ApprovedBy', 'KeepOutput') |
+        'ListKnown', 'AsMerge', 'FetchFileArg', 'FromThisRunArg', 'Backends', 'ApprovedBy', 'GcMode', 'KeepOutput') |
         Where-Object { $PSBoundParameters.ContainsKey($_) }
     if (@($runCamelOthers).Count -gt 0) {
         $runCamelNamed = (@($runCamelOthers) | ForEach-Object { if ($_ -eq 'ChangedArg') { '-Changed' } else { "-$_" } }) -join ', '
@@ -1484,6 +1492,25 @@ if ($planBackslashed.Count -gt 0) {
 # channel prints. A request that cannot be answered is refused here, where the answer is still known.
 if ($ListKnown -and $Plan.Count -eq 0 -and -not $Changed) {
     Write-Host '[camel-remote] -ListKnown needs -Plan or -Changed: the row channel reports the cases one plan run read, and this run would start no plan.'
+    exit 2
+}
+
+# -GcMode is a setting of an ordinary plan run: the runner rewrites the selected cases and reads
+# their reports. -AsMerge, -ListKnown and -UpdateGolden are other readings, and an update-golden run
+# starts the golden tool, not the runner, so none of them would carry the setting. The runner would
+# refuse the merge reading after the push; the other two would silently lose it. All three are
+# refused here, and a run with no plan at all is refused for the same reason as -ListKnown.
+if ($GcMode -and ($AsMerge -or $ListKnown -or $UpdateGolden)) {
+    $gcAlso = @(
+        $(if ($AsMerge) { '-AsMerge' }),
+        $(if ($ListKnown) { '-ListKnown' }),
+        $(if ($UpdateGolden) { '-UpdateGolden' })
+    ) | Where-Object { $_ }
+    Write-Host "[camel-remote] -GcMode is a setting of a plan run and cannot be given beside $($gcAlso -join ', '): that reading does not carry --gc-mode."
+    exit 2
+}
+if ($GcMode -and $Plan.Count -eq 0 -and -not $Changed) {
+    Write-Host '[camel-remote] -GcMode needs -Plan or -Changed: the switch rewrites the selected cases and reads their reports, and this run would start no plan.'
     exit 2
 }
 
@@ -2573,7 +2600,7 @@ if ($Clean -or $Cancel -or $CancelCheckout) {
     $cleanAlsoGiven = @(
         'Build', 'Plan', 'Entry', 'Check', 'ChangedArg', 'Tier', 'Generate', 'DryRun', 'UpdateGolden',
         'UpdateAstHashes', 'ListKnown', 'AsMerge', 'FetchFileArg', 'FromThisRunArg', 'NoBuild', 'Jobs',
-        'BuildJobs', 'Config', 'Kind', 'ApprovedBy', 'Backends', 'RunCamel', 'RunCamelTimeoutSeconds', 'KeepOutput'
+        'BuildJobs', 'Config', 'Kind', 'ApprovedBy', 'Backends', 'RunCamel', 'RunCamelTimeoutSeconds', 'GcMode', 'KeepOutput'
     ) | Where-Object { $PSBoundParameters.ContainsKey($_) }
     if (@($cleanAlsoGiven).Count -gt 0) {
         $cleanNamed = (@($cleanAlsoGiven) | ForEach-Object { if ($_ -eq 'ChangedArg') { '-Changed' } else { "-$_" } }) -join ', '
@@ -2591,7 +2618,7 @@ if ($InstallHostBareGuard) {
         'Build', 'Plan', 'Entry', 'Check', 'ChangedArg', 'Tier', 'Generate', 'DryRun', 'UpdateGolden',
         'UpdateAstHashes', 'ListKnown', 'AsMerge', 'FetchFileArg', 'FromThisRunArg', 'NoBuild', 'Jobs',
         'BuildJobs', 'Config', 'Kind', 'ApprovedBy', 'Backends', 'RunCamel', 'RunCamelTimeoutSeconds',
-        'Clean', 'Cancel', 'CancelCheckout', 'KeepOutput'
+        'Clean', 'Cancel', 'CancelCheckout', 'GcMode', 'KeepOutput'
     ) | Where-Object { $PSBoundParameters.ContainsKey($_) }
     if (@($guardAlsoGiven).Count -gt 0) {
         $guardNamed = (@($guardAlsoGiven) | ForEach-Object { if ($_ -eq 'ChangedArg') { '-Changed' } else { "-$_" } }) -join ', '
@@ -4161,6 +4188,10 @@ $liveTrustedFlag = if ($live.Trusted) { '1' } else { '0' }
     # three branches cannot drift into recording in one and not in another. Empty when the channel
     # was not asked for, which is what keeps the block out of an ordinary run's output.
     $listKnownArg = if ($ListKnown) { ' --list-known' } else { '' }
+    # The whole-layer GC switch reaches the runner in the same place on each plan command. The value
+    # is one of the two words the parameter accepts, so it needs no quoting beyond the single quotes
+    # that carry it through the host shell.
+    $gcModeArg = if ($GcMode) { " --gc-mode '$GcMode'" } else { '' }
     # A `-NoBuild` run reads an install this tree's own out/<tag> may not hold: the guard looks for a
     # build of these sources (by fingerprint) and exports the path it found as `CAMEL_PLAN_INSTALL`.
     # The plan then names that install rather than letting the runner default to out/<tag>, so the
@@ -4221,11 +4252,11 @@ $liveTrustedFlag = if ($live.Trusted) { '1' } else { '0' }
             # with the layer named, which is the one form the runner does not have to guess a layer
             # for. No `--changed-files`: the change is what selected nothing, and reading the layer
             # through it would be the widening this fallback is not.
-            "${crashPrefix}cd `$R/ && node scripts/test.js all --jobs " + "`$CAMEL_JOBS --tier 'fast'$tierArg$buildArg$listKnownArg$installArg"
+            "${crashPrefix}cd `$R/ && node scripts/test.js all --jobs " + "`$CAMEL_JOBS --tier 'fast'$tierArg$buildArg$listKnownArg$gcModeArg$installArg"
         } else {
             $selectFlag = if ($AsMerge) { '--as-merge' } else { '--changed' }
             $selectBase = if ($AsMerge) { $asMergeBase } else { $changedBaseRef }
-            "${crashPrefix}cd `$R/ && CAMEL_TEST_BASE='$selectBase' node scripts/test.js $selectFlag --changed-files '$remoteScratch/changed.txt' --jobs " + "`$CAMEL_JOBS$tierArg$buildArg$listKnownArg$installArg"
+            "${crashPrefix}cd `$R/ && CAMEL_TEST_BASE='$selectBase' node scripts/test.js $selectFlag --changed-files '$remoteScratch/changed.txt' --jobs " + "`$CAMEL_JOBS$tierArg$buildArg$listKnownArg$gcModeArg$installArg"
         }
     } elseif ($planArgs) {
         # No CAMEL_TEST_EXTRA_LIB_DIRS here any more: the install a 26888783c-or-later build writes
@@ -4236,7 +4267,7 @@ $liveTrustedFlag = if ($live.Trusted) { '1' } else { '0' }
         # change-scoped check inside a case asks the question against this side's base, and the host
         # cannot answer it. It stands after the run name and before the runner, which is the shape the
         # run-name check below reads: `CAMEL_TEST_RUN_NAME='...' WORD='...' node ...`.
-        "${crashPrefix}cd `$R/ && $($planBaseArg)node scripts/test.js $planArgs$(Get-EntryArgs -Entry $Entry) --jobs " + "`$CAMEL_JOBS$tierArg$buildArg$listKnownArg$installArg"
+        "${crashPrefix}cd `$R/ && $($planBaseArg)node scripts/test.js $planArgs$(Get-EntryArgs -Entry $Entry) --jobs " + "`$CAMEL_JOBS$tierArg$buildArg$listKnownArg$gcModeArg$installArg"
     } else {
         ':'
     }
