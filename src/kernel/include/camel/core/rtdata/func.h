@@ -36,7 +36,7 @@ class Function : public rtdata::Object {
     static Function *createAt(
         const std::source_location &site, const camel::runtime::Program *program,
         camel::runtime::GraphId graph, const type::Type *tupleType,
-        camel::core::mm::IAllocator &allocator);
+        camel::core::mm::IAllocator &allocator, const camel::runtime::EnvTable *envTable = nullptr);
 
     /// The graph the function value is of: the version `program()` holds of the graph
     /// `graphId()`. Two function values are of the same graph when their ids are equal.
