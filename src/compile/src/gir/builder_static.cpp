@@ -772,10 +772,10 @@ namespace {
 
 /// Inside the rounds of a `static for` a `t.[n]` may reuse the access an earlier round made
 /// (staticAccessCache_). Outside one the cache is not consulted.
-struct StaticExpansionScope {
+struct StaticAccessDepthScope {
     size_t &depth;
-    explicit StaticExpansionScope(size_t &d) : depth(d) { ++depth; }
-    ~StaticExpansionScope() { --depth; }
+    explicit StaticAccessDepthScope(size_t &d) : depth(d) { ++depth; }
+    ~StaticAccessDepthScope() { --depth; }
 };
 
 /// The tag a fact on a field belongs to: its attribute key is the tag's qualified name, and the
@@ -1019,7 +1019,7 @@ node_handle_t Builder::visitStaticForNode(
         node_handle_t value{};
         bool voidElement = false;
         {
-            StaticExpansionScope expansion(staticExpansionDepth_);
+            StaticAccessDepthScope expansion(staticExpansionDepth_);
             try {
                 value = visitExecNode(body);
             } catch (...) {
@@ -1548,7 +1548,7 @@ node_handle_t Builder::visitStaticLoopNode(const GCT::node_ptr_t &gct) {
             std::exchange(syncedBlockOverride_, synced_ ? body : nullptr);
         node_handle_t value{};
         {
-            StaticExpansionScope expansion(staticExpansionDepth_);
+            StaticAccessDepthScope expansion(staticExpansionDepth_);
             try {
                 value = visitExecNode(body);
             } catch (...) {
