@@ -513,6 +513,101 @@ Skipped entries are counted on the summary line as their own number, beside `ski
 [SUMMARY] total: 6203, pass: 6101, fail: 0, skip: 102, skipped by build: 88
 ```
 
+## Whole-layer GC settings
+
+`--gc-mode counts|count` puts one collector setting in front of every ordinary case of a selected
+layer, without editing a plan file. It is a switch of the runner, not a layer, a default, or a field
+of a plan: nothing in `test/vars.toml`, `[defaults]`, `[[sweeps]]`, the timer or the merge selection
+carries it, and it is never implied.
+
+| Mode | What the runner writes | Build | What it prints |
+|---|---|---|---|
+| `counts` | `--gc-check counts`, merged with any existing check words | Debug only | the collector's count reports and a closing `[gc-attribution]` block |
+| `count` | `--gc kind=count`, merged with any existing GC words | any | no counts reports and no attribution block |
+
+There is no `both`: the collector returns from a major collection in `Count` mode before it prints
+the counts report, so a run asking for both would read as clean while measuring no mismatch. The
+runner refuses `both` at argv time, and `test/runner.mjs#main` refuses to combine `--gc-mode` with
+the query forms `--list`, `--list-cases`, `--list-backends`, `--as-merge` and `--tier-report`.
+`test/tools/run-tests.mjs` refuses it with `--list-known`, `--print-time-sensitive`,
+`--selection-cases`, `--selection-empty`, `--list-cases`, `--compile-only` and `--update-golden`.
+The wrapper's own `--changed` narrowing is not a query: it runs the selected cases, so
+`--gc-mode --changed` is allowed.
+
+### What is selected
+
+The selection is taken after the tier, entry, back-end and sweep expansion. Only ordinary camel
+cases are rewritten: `tool` absent or `camel`, `kind` one of `behavior`, `negative`, `positive` or
+`snapshot`, no `known_fail`, no `sweep = false`, the expanded arguments contain the case path and
+the first word is not an information subcommand (`docs`, `about`, `zen`, `explain`, `check`,
+`inspect`) or `--version`/`--help`. Benchmarks, differential tests, non-camel tools and tests whose
+subject is a GC refusal (`argProblems` on `--gc` or `--gc-check`) are left out. `--gc-stress` is
+kept. The selection rule is `test/tools/gc-mode.mjs#classifyGcTest`.
+
+Two mode conflicts are excluded and counted rather than rewritten: `count` leaves out a case that
+already asks for `--gc-check counts`, and `counts` leaves out a case whose effective `kind` is
+`count`. A `build = [...]` entry this build skips is counted in the header and in the attribution's
+`build_skipped`, not injected: a test that did not start cannot produce a report.
+
+### What is rewritten
+
+`test/tools/gc-mode.mjs#rewriteGcArgs` removes every `--gc` and `--gc-check` from before the case,
+merges each option's words in argv order, and writes at most one of each at the front, before the
+case. Other options keep their order; the case and the pass words after it are untouched. The mode
+word is written last: `count` leaves one `kind=count`, and `counts` keeps one `counts` word, adding
+it at the end when the check words did not already have it. The function is idempotent: applying
+it to its own output returns the same arguments. A value of another option is not read as a GC
+setting, and GC words after the case are pass words rather than settings.
+
+`-GcMode counts|count` in `internal/tools/camel-remote.ps1` forwards this switch to the plan command.
+It is a setting of a plan run and needs `-Plan` or `-Changed`; the wrapper refuses it beside
+`-AsMerge`, `-ListKnown`, `-UpdateGolden`, `-Generate`, `-Clean`, `-Cancel`, `-CancelCheckout`,
+`-RunCamel` and the bare-guard install.
+
+### The two output blocks
+
+At the start of the plan output, before the cases, the runner prints which entries it selected:
+
+```text
+[gc-mode] counts | selected=7912 | injected=799 | excluded=7113 (kind-count=2, tool=101, kind=29, sweep=false=4, known_fail=5, build=11, not-run=6961, unparsed=0) | build=debug
+```
+
+The numbers in parentheses are the reasons the entry was left out; every selected entry is either
+injected or under one of them. `build=` is the build the binary answered with, through the same
+`buildWordOf` probe the build-skip gate uses.
+
+A `counts` reading ends beside `[SUMMARY]` with an attribution block read only from the stderr of the
+cases it injected:
+
+```text
+[gc-attribution] mode=counts tests=7912 injected=799 tests_with_report=641 tests_without_report=158 reports=652 clean_reports=640 nonzero_reports=12 build_skipped=11
+[gc-attribution] directory src/kernel/core/mm: tests=31 reports=34 max_premature=2 max_leak=1
+[gc-attribution] site src/kernel/core/mm/gen.cpp:123 directory=src/kernel/core/mm kind=7: tests=4 reports=4 max_premature=1 max_leak=0
+[gc-attribution] unknown-directory: tests=0 reports=0 max_premature=0 max_leak=0
+[gc-attribution] unknown-site: tests=2 reports=2 max_premature=1 max_leak=0
+[gc-attribution] site-truncated-reports=0
+[gc-attribution] not-observed: 158 injected test(s) printed no counts report; they are not a zero and no site or directory is claimed clean for them
+```
+
+`tests` is the selected count; `injected` is the count the switch rewrote; `tests_with_report` counts
+distinct cases that printed at least one report, and `tests_without_report` is the injected minus
+that, never a zero. A report is printed only after a major collection, and only in `CollectorMode::
+MarkSweep`; a case that collected nothing, a case that was skipped, and every case in `count` mode
+are in the unobserved set. The site lines the collector prints are capped at 64 per report and it
+prints directory totals only for a non-zero directory; `site-truncated-reports` counts reports whose
+summary carries `(first mismatches listed)`. A site or directory named `unknown` is kept in its own
+row: allocation from a direct `mm::autoSpace()` has no recorded site, and a directory the allocator
+cannot name is not a directory with zero mismatches. Per-test report counts are the largest report
+for that test and site, not a sum across a re-run; `reports` counts every report, so a retried case
+appears twice there and once in `tests_with_report`.
+
+`count` mode prints no second block: it has no counts report, and printing an empty one would read as
+a clean attribution. `--gc-mode` is a reading switch only; the run's `[SUMMARY]`, `[provenance]`,
+tree verdict, rosters, log directory and `summary.json` keep their shape. The closure of the block
+is a reading of the existing collector output, not a new diagnostic: positive per-site allocation
+counts, zero directory rows and a report from a case that never collects are not in this output and
+belong to the separate Debug diagnostic question.
+
 ## Parallel Execution
 
 Tests run in parallel by default, one per core (`--jobs N` overrides; `--jobs 1` is serial).

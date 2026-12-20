@@ -68,7 +68,7 @@ const DEFAULT_TARGETS = ['smoke', ...MIRRORED_KINDS]
     .filter((directory) => fs.existsSync(directory))
 
 // Options that take a value: the value belongs to the option, not to the target list.
-const VALUE_FLAGS = new Set(['--tier', '--jobs', '--build', '--camel', '--backends', '--approved-by', '--entry'])
+const VALUE_FLAGS = new Set(['--tier', '--jobs', '--build', '--camel', '--backends', '--approved-by', '--entry', '--gc-mode'])
 
 function resolvePlanPathFromSegments(segments) {
     if (segments.length === 0) return null
@@ -970,6 +970,18 @@ export function main(argv = process.argv.slice(2)) {
     // and stress plans; this is the one entry point that spells the whole tree as a flag.
     if (argv.includes('--all') && !options.runnerArgs.some((arg) => arg === '--approved-by' || arg.startsWith('--approved-by='))) {
         console.error('[拒绝] --all（整棵计划树）需要负责人批准：--approved-by 只填转达负责人这一次批准的那条派工号；没有负责人的批准，决策者或协调者自己的派工号不能顶')
+        process.exit(2)
+    }
+    if (
+        options.runnerArgs.some((arg) => arg === '--gc-mode' || arg.startsWith('--gc-mode=')) &&
+        (options.list || options.listCases || options.listBackends || options.asMerge || options.tierReport)
+    ) {
+        // A GC reading is a run of selected cases. The query forms print a selection or a plan-tree
+        // count and start no case, so a GC setting beside them would be accepted and never applied.
+        console.error(
+            '[拒绝] --gc-mode runs the selected cases and has no query form: it cannot be combined with ' +
+                '--list, --list-cases, --list-backends, --as-merge or --tier-report',
+        )
         process.exit(2)
     }
     if (options.changedFilesList && !options.changed && !options.asMerge) {
