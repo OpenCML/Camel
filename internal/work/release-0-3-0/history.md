@@ -458,3 +458,4 @@ ativeUri、isOperatorUse 只认符号组/operRefOf；concat 同候选、genericA
 - **C-1216-195 S4 收口**：`504ed694f0`（12-18 22:55）已在尖；310 `static_link` 2/2 PASS；0 改 0 票；S6 只读审计派 `lane-graph-fuse`；测试通道静态库留待裁、Windows 静态链接归 C-1216-82。
 - **C-1216-207 整层 fast（第 2 次，`-NoBuild`）**：175 旧红全在 + 7 条 `-NoBuild` 环境假红（无 `build/`）、5 新用例全绿；准第 3 次 `-Build` 整层 fast 复读。
 - **S4-2/T1 第 5 次红、停**：`0808ee0968`，6 点名 239=232/7；`growing_rounds` 2 绿；剩 5 红（`state_from_a_return.{nvm,fvm,jit}`、`reinforce_episode.fvm`、`lang_column.reads`），`LoopStateWithoutType`；按 D-1220-109 不烧第 6 次；零构建诊断在办；待 DM 裁普通 Range 元素类型与第 6 次。
+- **D-1220-112（taken）**：S4-2/T1 第 6 次认；Range 元素类型=int 由类型层“元素类型”查询答（数组取元素/Range 取 int/元组逐项，同一查询），不在循环推导按名字补；带零构建诊断的其余根因；仍红停手交回、留卡。
