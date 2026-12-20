@@ -1701,7 +1701,14 @@ loop_start: {
         // `runNode` is still asked here, so an input failure the branch does not see stops it at
         // the head as it does at every other node. A branch head's own slot is the branch result,
         // which the merge writes; there is no produced value to hand to that question.
-        if (!camel::runtime::rowsRunAtRegionExit(n->kind)) {
+        //
+        // A gate produces no value of its own at its position either: the value it hands on is its
+        // first ordinary input's, which every reader of a gate finds through
+        // `camel::runtime::valueBehindGates`, and a gate with no input is a join's terminal port,
+        // whose slot the join writes before the segment that reads it. FVM emits no instruction for
+        // a gate and runs no rows here; reading the gate's own slot would read the join's terminal
+        // before the join wrote it.
+        if (!camel::runtime::rowsRunAtRegionExit(n->kind) && n->kind != GCNodeKind::Gate) {
             const bool branchHead = currPlan->step[i] == camel::runtime::ExecStep::BranchHead;
             (void)camel::execute::runNode(
                 {*currPlan, *currFrame, nodeRef, static_cast<uint32_t>(i)},
