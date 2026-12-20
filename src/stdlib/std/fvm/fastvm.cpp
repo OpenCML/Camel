@@ -2257,7 +2257,7 @@ slot_t FastVMSchedPass::call(size_t pc, Frame *rootFrame, bool rootActivation) {
     // nested activation otherwise; the loop of a normal run has no hook at all.
     if (camel::execute::executionObserver() != nullptr) [[unlikely]] {
         camel::execute::ActivationScope observedActivation;
-        CallResult inspected = callBorrowedInspected(pc, rootFrame);
+        CallResult inspected = callBorrowedInspected(pc, rootFrame, rootActivation);
         if (inspected.rootFrame) {
             inspected.rootFrame->releaseHeldCounts(true);
             framePool_.release(inspected.rootFrame);
