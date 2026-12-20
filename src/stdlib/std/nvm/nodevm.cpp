@@ -1518,6 +1518,13 @@ loop_start: {
         if (hasLoops && !currPlan->elidedAt.empty() && currPlan->elidedAt[i]) [[unlikely]] {
             continue;
         }
+        // A Port node is the slot its region reads its value from: the binding that owns the port
+        // writes that slot (a function's parameters at call setup, a region's by the loop events).
+        // It runs no instruction and produces no value of its own, so reading its slot here would
+        // read a port before its binding has run; FVM emits no instruction for it either.
+        if (n->kind == GCNodeKind::Port) {
+            continue;
+        }
 
         // A fusion group a module registered (camel/execute/fusion_group.h): the members
         // before the group's tail are computed by the tail, so they are skipped, and the
@@ -1578,6 +1585,16 @@ loop_start: {
         // its selector given a value the head can compare) and still walked so the arm/merge
         // bookkeeping restores the enclosing arm. One implementation answers for all back ends.
         if (camel::execute::faultGateSkipsNode(*currFrame, *currRuntimeGraph, *currPlan, nodeRef)) {
+            continue;
+        }
+
+        // A blocked branch is prepared by marking its head, arms and merge and letting the head
+        // run; the merge itself has no value to hand on when an arm faulted, because the fault is
+        // recorded on the frame and the arm's result slot was never written. Running the merge
+        // would read that empty slot. Its dependants are gated by the fault, so skip it like any
+        // other node whose value a fault took.
+        if (currPlan->step[i] == camel::runtime::ExecStep::BranchMerge &&
+            camel::execute::nodeIsFaulted(*currFrame, nodeRef)) {
             continue;
         }
 
@@ -1682,12 +1699,17 @@ loop_start: {
         // to its merge, the same node at its second position. Running this position's rows before
         // the arm applies nothing; the merge's own step runs its rows. The failure question in
         // `runNode` is still asked here, so an input failure the branch does not see stops it at
-        // the head as it does at every other node.
+        // the head as it does at every other node. A branch head's own slot is the branch result,
+        // which the merge writes; there is no produced value to hand to that question.
         if (!camel::runtime::rowsRunAtRegionExit(n->kind)) {
+            const bool branchHead = currPlan->step[i] == camel::runtime::ExecStep::BranchHead;
             (void)camel::execute::runNode(
                 {*currPlan, *currFrame, nodeRef, static_cast<uint32_t>(i)},
                 [&] {
-                    return n->dataIndex == 0 ? NullSlot : currFrame->get<slot_t>(n->dataIndex);
+                    if (branchHead || n->dataIndex == 0) {
+                        return NullSlot;
+                    }
+                    return currFrame->get<slot_t>(n->dataIndex);
                 });
         }
         EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(

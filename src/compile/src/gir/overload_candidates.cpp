@@ -335,8 +335,16 @@ void OverloadCandidates::appendModuleNativeFunctions(
     // own `when` and signature with its candidate.
     if (const ModuleNames *names = builder_.nameTables().find(owner); names != nullptr) {
         for (const auto &declared : names->declarations) {
-            if (declared == nullptr || declared->name != name || declared->node == nullptr ||
-                !declared->node->nativeDeclaration()) {
+            if (declared == nullptr || declared->name != name || declared->node == nullptr) {
+                continue;
+            }
+            // The name table also holds top-level values, native values among them; only a
+            // function declaration has a native declaration flag.
+            if (declared->node->type() != gct::NodeKind::FUNC &&
+                declared->node->type() != gct::NodeKind::DECL) {
+                continue;
+            }
+            if (!declared->node->nativeDeclaration()) {
                 continue;
             }
             auto *signature = const_cast<camel::core::type::FunctionType *>(declared->signature);
