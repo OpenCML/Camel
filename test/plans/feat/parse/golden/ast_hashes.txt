@@ -5502,6 +5502,7 @@ f1b7ba6eee0311fe ok test/cases/para/core/scalar_recursion_inline.cml
 6af8582c52e24a1b ok test/cases/para/core/sync_order_with_tasks.cml
 98fc7dfb1341d94c ok test/cases/para/core/tail_chain_last.cml
 35544b4a37b5e718 ok test/cases/para/exec_pred/branch.cml
+4a65bd479d46323e ok test/cases/para/exec_pred/branch_nested_arm.cml
 03a48318a0bdeecf ok test/cases/para/exec_pred/fault.cml
 df0f577f1b7018cc ok test/cases/para/exec_pred/io.cml
 9d4269e31a341fbb ok test/cases/para/exec_pred/linear.cml
