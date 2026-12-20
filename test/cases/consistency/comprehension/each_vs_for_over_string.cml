@@ -8,7 +8,7 @@
  * the equality instead of the characters.
  */
 func walked_by_for(s: string) => string[] {
-    let out: string[][] = loop acc = [] for c in s do acc->append<c>
+    let out: string[][] = loop acc: string[] = [] for c in s do acc->append<c>
     return if len(out) == 0 then [] else out->last
 }
 
@@ -17,7 +17,7 @@ func walked_by_each(s: string) => string[] {
 }
 
 func lengths_by_for(s: string) => int[] {
-    let out: int[][] = loop acc = [] for c in s do acc->append<len(c)>
+    let out: int[][] = loop acc: int[] = [] for c in s do acc->append<len(c)>
     return out->last
 }
 
@@ -26,7 +26,7 @@ func lengths_by_each(s: string) => int[] {
 }
 
 func letters_by_for(s: string) => string[] {
-    let out: string[] = (loop acc = [] for c in s do if c != '€' then acc->append<c> else acc)->last
+    let out: string[] = (loop acc: string[] = [] for c in s do if c != '€' then acc->append<c> else acc)->last
     return out
 }
 

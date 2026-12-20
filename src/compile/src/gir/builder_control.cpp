@@ -499,8 +499,8 @@ void retypeValueNode(DraftGraphBuilder *graph, node_handle_t node, Type *type) {
     draft.setNodeDataIndex(id, graph->addRuntimeSlot(type));
 }
 
-/// A state initialised by the empty array literal and nothing else: the only shape whose
-/// element type the loop may still have to learn from the body.
+/// A state initialised by the empty array literal and nothing else: the collection seed the loop
+/// may fill in place and hand out as its value.
 bool isEmptyArrayLiteral(node_handle_t node) {
     if (!isConstruction(node) && !nodeIsKind(node, runtime::GCNodeKind::Data)) {
         return false;
@@ -3829,9 +3829,9 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // A composite literal is not one of these, and neither is the empty array literal. A
     // composite has a shape of its own, and the loop's state keeps it: the position then converts
     // the loop's value (`loop s = {}` under `Nothing` keeps the state `{}` and a CAST names it;
-    // cases/linear/loops/zero_leaf_state.cml). The empty array literal has no element type at all:
-    // it takes the position's element type; a state whose first value is left without a type is
-    // reported as untyped.
+    // cases/linear/loops/zero_leaf_state.cml). A loop state that starts as the empty array has no
+    // type of its own: it is stated at the head, and a state whose first value is left without a
+    // type is reported as untyped.
     const auto literalEnters = [&](const GCT::node_ptr_t &expr, Type *type) -> bool {
         if (expr == nullptr || type == nullptr || asTagged(type) != nullptr) {
             return false;
@@ -3846,8 +3846,8 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // numeric literal written there takes the position's type (design principles 5.1): `let n:
     // f32 = loop s = 0.0 while s < 3.0 do s + 1.0` is a loop of `f32`, and the body's and the
     // condition's literals follow from the state's type. A state written as the empty literal is
-    // the other way round: it takes the element type of the position the loop's value goes to
-    // (`loop losses = [] for ...` where the loop gives a `float[]`; design principles 5.1, 5.2).
+    // not typed by the loop's position: an empty array has no type of its own, so the head states
+    // the state's type (`loop acc: int[] = []`), and a state left without one is reported untyped.
     // A state whose first value is anything else keeps its own type, whatever the position says.
     std::vector<Type *> stateExpected(k, nullptr);
     std::vector<bool> literalAtPosition(k, false);

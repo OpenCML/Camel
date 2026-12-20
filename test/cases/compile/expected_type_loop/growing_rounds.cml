@@ -46,7 +46,7 @@ func plus_rounds(items: int[]) => int[] sync {
 }
 
 func pair_rounds(items: int[]) => (int[], int) sync {
-    let rows = loop acc: int[] = [], sum = 0 for i in items do ([...acc, i], sum + i)
+    let rows = loop acc: int[] = [], sum: int = 0 for i in items do ([...acc, i], sum + i)
     let last = rows->last
     return (last.0, last.1)
 }

@@ -39,11 +39,13 @@ assert(out === want, `unexpected output: ${out}`)
 timeout_ms = 8000
 
 # The empty array literal is the one whose type the position decides entirely (design principles
-# 5.1, 5.2): it holds nothing, so `[]` in a `T[]` position is the empty array of `T`.
+# 5.1, 5.2): it holds nothing, so `[]` in a `T[]` position is the empty array of `T`. A loop
+# state that starts as `[]` is not such a position: an empty array has no type of its own, so the
+# state writes its type at the head.
 
 [[tests]]
 name = "context.empty_array"
-desc = "`[]` in a position of type `T[]` is that type: a cast (`[] as int[]`), a declaration, an array of arrays, a struct field, a parameter, and the state of a loop (`loop acc = []` under a position of `int[][]`, since a loop of one state gives the sequence of its rounds, in a function and under an annotated `let`; the last round is the `int[]` read). When the loop's position is open too, the appended value gives the state its element type."
+desc = "`[]` in a position of type `T[]` is that type: a cast (`[] as int[]`), a declaration, an array of arrays, a struct field, and a parameter. A loop state that starts as `[]` writes its type at the head (`loop acc: int[] = []`), in a function and under an annotated `let`; the loop's value goes to its declared position and the last round is the `int[]` read. An empty loop state left without a written type is refused."
 kind = "behavior"
 case = "../../../cases/compile/literals/empty_array_context.cml"
 args = ["${case}", "${backend}"]

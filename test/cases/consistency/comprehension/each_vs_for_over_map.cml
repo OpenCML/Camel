@@ -6,7 +6,7 @@
  * whether they are equal, so the equality is read from text that is the assertion.
  */
 func walked_by_for(m: Map<string, int>) => (string, int)[] {
-    let out: (string, int)[][] = loop acc = [] for p in m do acc->append<p>
+    let out: (string, int)[][] = loop acc: (string, int)[] = [] for p in m do acc->append<p>
     return if len(out) == 0 then [] else out->last
 }
 
@@ -15,7 +15,7 @@ func walked_by_each(m: Map<string, int>) => (string, int)[] {
 }
 
 func keys_by_for(m: Map<string, int>) => string[] {
-    let out: string[][] = loop acc = [] for p in m do acc->append<p.0>
+    let out: string[][] = loop acc: string[] = [] for p in m do acc->append<p.0>
     return out->last
 }
 
@@ -24,7 +24,7 @@ func keys_by_each(m: Map<string, int>) => string[] {
 }
 
 func keys_above_one_by_for(m: Map<string, int>) => string[] {
-    let out: string[] = (loop acc = [] for p in m do if p.1 > 1 then acc->append<p.0> else acc)->last
+    let out: string[] = (loop acc: string[] = [] for p in m do if p.1 > 1 then acc->append<p.0> else acc)->last
     return out
 }
 
