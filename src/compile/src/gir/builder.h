@@ -2952,6 +2952,10 @@ class Builder {
         GCT::node_ptr_t callee = {};
         bool typeApplied       = false;
         std::string name;
+        /// The operator rule the use selected, when it selected one. `native` says it may run its
+        /// kernel; a program operator's identity has no kernel. Nothing means no operator use, not
+        /// an invitation to guess one from the written name.
+        const GCT::TypedTree::ResolvedOperator *identity = nullptr;
         const std::vector<data_ptr_t> *arguments = nullptr;
         std::vector<data_ptr_t> withArguments;
         const camel::core::type::type_bindings_t *vars = nullptr;
@@ -2982,6 +2986,16 @@ class Builder {
         const std::function<data_ptr_t(const GCT::node_ptr_t &)> &evalArgument,
         FoldRequest &request, FoldedCall &result);
     bool foldBuiltinOperator(const FoldRequest &request, FoldedCall &result);
+    /// Runs the kernel of the operator `identity` resolves to over constants, as the runtime call
+    /// would run it, and returns the result as compile-time data. The arguments are static slots
+    /// in the context's runtime space, and objects the kernel may collect are rooted across it.
+    /// No kernel, no purity, no constant value, or a fault is refused through `EvalFailure`.
+    data_ptr_t invokeOperatorKernel(
+        const GCT::TypedTree::ResolvedOperator &identity, const std::vector<data_ptr_t> &arguments);
+    /// The evaluator's channel to the kernel above, for the calls that read a body's expressions.
+    std::function<
+        data_ptr_t(const GCT::TypedTree::ResolvedOperator &, const std::vector<data_ptr_t> &)>
+    operatorKernelInvoker();
     std::optional<FoldTarget> bindFoldTemplate(
         const generic_template_ptr_t &tmpl, const FoldRequest &request, bool checkTypes,
         std::string &why);

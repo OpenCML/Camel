@@ -335,12 +335,16 @@ class DraftGraphBuilder {
     ::OperatorIndex *registerOperIndex(std::shared_ptr<::OperatorIndex> idx);
     std::shared_ptr<::OperatorIndex> lookupOperIndex(const ::OperatorIndex *raw) const;
 
+    /// The runtime slot of a compile-time constant served as an operand to a kernel. Objects the
+    /// slot names are allocated from `allocator`; a caller that holds them across a collection
+    /// roots them.
+    static slot_t makeStaticSlot(
+        const camel::core::data::data_ptr_t &data, camel::core::mm::IAllocator &allocator);
+
   private:
     /// The handle of live node `id`, naming this draft by its address and its epoch: a handle outlives
     /// the node only while the draft is the one it was made in.
     runtime::DraftNodeRef ref(runtime::gc_node_ref_t id) const { return draft().ref(id); }
-    static slot_t makeStaticSlot(
-        const camel::core::data::data_ptr_t &data, camel::core::mm::IAllocator &allocator);
 
     graph_arena_ptr_t arena_;
     /// The graph's owner. The builder holds it but does not own the graph's shape: it writes in
