@@ -169,17 +169,29 @@ await runTest(async (t) => {
         r = await dap.request('variables', { variablesReference: locals.xs?.variablesReference || 1 })
         check(!r.success, 'a variables reference is void once the program has resumed', r)
 
-        // Direction two: where their use runs, the same names have their values. The stop is at
-        // `println(later)`, so both `later` and the `table` used above it have been computed.
+        // Direction two: a value is read where its use runs. The map is read at `println(table)`,
+        // before that use has run; the later value is read at `println(later)`, by which point the
+        // map's last use has run and its slot has been handed back.
         const afterUses = await t.dap()
+        const tableLine = lineOf(VALUES, 'println(table)')
         const laterLine = lineOf(VALUES, 'println(later)')
-        await afterUses.launch(VALUES, { passes: ['std::fvm'] }, { [VALUES]: [laterLine] })
+        await afterUses.launch(VALUES, { passes: ['std::fvm'] }, { [VALUES]: [tableLine, laterLine] })
+        const tableStop = await afterUses.waitStop()
+        checkEq(tableStop?.line, tableLine, 'values: stopped at the line that uses table')
+        const atTable = (await afterUses.variables(tableStop?.top?.id)) || {}
+        const shownAtTable = (name) => (atTable[name] ? `${atTable[name].type} = ${atTable[name].value}` : 'missing')
+        checkEq(shownAtTable('table'), 'Map<string, int> = {a: 1, b: 2}', 'the map has its value at the line that uses it')
+        await afterUses.request('continue', { threadId: 1 })
         const laterStop = await afterUses.waitStop()
         checkEq(laterStop?.line, laterLine, 'values: stopped at the line that uses later')
         const after = (await afterUses.variables(laterStop?.top?.id)) || {}
         const shownAfter = (name) => (after[name] ? `${after[name].type} = ${after[name].value}` : 'missing')
         checkEq(shownAfter('later'), 'int = 43', 'a computation whose use runs has its value')
-        checkEq(shownAfter('table'), 'Map<string, int> = {a: 1, b: 2}', 'and so does the map used above it')
+        check(
+            /^Map<string, int> = 已交还（最后一次使用在 .*values\.cml:33）$/.test(shownAfter('table')),
+            'the map used above it has been handed back after its last use',
+            shownAfter('table'),
+        )
         await afterUses.request('continue', { threadId: 1 })
         check(await afterUses.waitEvent('terminated'), 'values: the session at the use runs to its end')
         await afterUses.stop()
