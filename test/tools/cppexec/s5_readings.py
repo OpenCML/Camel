@@ -246,6 +246,24 @@ def find_build_dir(install_root):
     return candidates[0] if os.path.isdir(candidates[0]) else None
 
 
+def repo_relative_dir(path):
+    """A compile-command source directory as the tree spells it (`src/...`).
+
+    The host's compile_commands.json names the slot's own source copy, which is not
+    this checkout's path; the `/src/` marker is the stable part, as in the S4 tool.
+    """
+    norm = path.replace("\\", "/")
+    for marker in ("/src/kernel/", "/src/stdlib/std/", "/src/compile/", "/src/std/"):
+        at = norm.find(marker)
+        if at >= 0:
+            return norm[at + 1:]
+    if norm.startswith("src/"):
+        return norm
+    if os.path.isabs(norm):
+        return os.path.relpath(norm, ROOT).replace("\\", "/")
+    return norm
+
+
 def object_dirs_from_build(build_dir):
     """member basename -> source directories, from the build's own compile commands."""
     mapping = {}
@@ -258,7 +276,7 @@ def object_dirs_from_build(build_dir):
         file_name = str(entry.get("file", "")).replace("\\", "/")
         output = str(entry.get("output", "")).replace("\\", "/")
         member = os.path.basename(output) if output else os.path.basename(file_name) + ".o"
-        source_dir = os.path.dirname(file_name)
+        source_dir = repo_relative_dir(os.path.dirname(file_name))
         mapping.setdefault(member, [])
         if source_dir and source_dir not in mapping[member]:
             mapping[member].append(source_dir)
