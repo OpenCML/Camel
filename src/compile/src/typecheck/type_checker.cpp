@@ -1766,15 +1766,19 @@ struct TypeChecker::Impl {
             const bool isTuple     = paramType->code() == TypeCode::Tuple;
             const size_t tupleSize = isTuple ? tt::as_ptr<TupleType>(paramType)->size() : 0;
             const bool mismatch    = !isTuple || tupleSize != tupleParam.names.size();
-            // A lambda's function type is written by its parameter names until its position
-            // completes it: `func ((a, b))` starts with two ordinary parameters. The tuple
-            // parameter one value is then the completed type's first parameter; a mismatch is
-            // reported there. Reading the uncompleted type as two separate parameters would
-            // report every correct lambda as a mismatch, and the old GIR reports a real mismatch
-            // once the position has completed it. The names are still recorded, with no target
-            // type guessed for them.
-            const bool deferredLambda = func->name().empty() && !isTuple &&
-                                        funcType->normTypesCount() == tupleParam.names.size();
+            // A lambda's function type stands `void` at a parameter whose type it left out until
+            // its position fills it: `func ((a, b))` starts with one such parameter, not a tuple.
+            // The parameter is one value once the position has completed it, and a mismatch is
+            // reported then. Reading the unfilled slot as the parameter's type would report every
+            // correct lambda as a mismatch; the old GIR reports a real mismatch once the position
+            // has completed it. The names are still recorded, with no target type guessed for
+            // them.
+            const auto *unwritten = gct::Tree::of(func)->unwrittenParamsOf(func);
+            const bool deferredLambda =
+                func->name().empty() && !isTuple && unwritten != nullptr &&
+                std::ranges::any_of(*unwritten, [&](const gct::Tree::UnwrittenParam &param) {
+                    return param.index == tupleParam.index;
+                });
             if (deferredLambda) {
                 gct::TypedTree::UnpackFacts unpack;
                 unpack.count = tupleParam.names.size();
