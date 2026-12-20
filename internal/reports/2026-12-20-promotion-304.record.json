@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 302,
-  "tip": "f7161ac7af37569592b8c800a08698e51d2660d7",
+  "promotion": 304,
+  "tip": "231e39fd1bde6b698e68a1261265809538222513",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/fvm/fastvm.cpp (fvm), src/stdlib/std/fvm/gotovm.cpp (fvm), src/stdlib/std/exec/plan_regions.cpp (exec), src/compile/src/gir/effect_analysis.cpp (shared) changed)",
-    "note": "1260 entries of the fast layer declare more than one back end (4286 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1260,
-    "copies": 4286,
+    "why": "all (because src/compile/src/gir/builder.h (shared), src/compile/src/gir/builder_cache.cpp (shared), src/compile/src/module_source.cpp (shared), src/kernel/core/error/diagnostics/messages/semantic.cpp (shared) changed)",
+    "note": "1261 entries of the fast layer declare more than one back end (4290 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1261,
+    "copies": 4290,
     "names": [
       "fvm",
       "inline_fvm",
@@ -519,15 +519,15 @@
       "test/plans/smoke/core.plan.toml"
     ],
     "count": 489,
-    "hash": "ae5c43a2cca49415ac5c454f1258a4470bdb695b3842a75c6ed4de8aa3565362"
+    "hash": "c33db1c3ab895a87d77bdb994c9e128f541e6179184c4e1fb720e0b7f7452c87"
   },
   "jobs": 8,
-  "measured_at": "2026-12-20T03:47:06.460Z",
+  "measured_at": "2026-12-20T06:33:33.832Z",
   "readings": {
-    "total": 9169,
-    "pass": 8905,
-    "fail": 178,
-    "red": 178,
+    "total": 9172,
+    "pass": 8907,
+    "fail": 179,
+    "red": 179,
     "not_run": 0,
     "skip": 81,
     "known": 5,
@@ -541,14 +541,16 @@
     ]
   },
   "comparison": {
-    "against": "2026-12-20-promotion-301-reds.tsv",
+    "against": "2026-12-20-promotion-303-reds.tsv",
     "baseline_note": null,
-    "new_reds": 0,
+    "new_reds": 1,
     "new_crashes": 0,
     "new_crash_names": [],
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [],
+    "unattributed_reds": [
+      "modules.graph stage_module_that_does_not_parse_through_a_module_root"
+    ],
     "vanished_reds": 0,
     "unread_reds": 1,
     "unread_red_names": [
@@ -559,7 +561,7 @@
     "unjudgeable_red_names": [],
     "known_by_card": [],
     "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-20-promotion-302-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-20-promotion-304-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -572,19 +574,38 @@
     ],
     "still_red_not_timeout": []
   },
-  "red_table": "internal/reports/2026-12-20-promotion-302-reds.tsv",
-  "red_table_rows": 178,
-  "durations_file": "internal/reports/2026-12-20-promotion-302-durations.tsv",
-  "durations_on": "record/promotion-302-f7161ac7af37",
-  "next_promotion_compares_against": "internal/reports/2026-12-20-promotion-302-reds.tsv",
-  "cards_read_at": "f7161ac7af37569592b8c800a08698e51d2660d7",
+  "missing_cases": [
+    "modules.graph_function/graph_function.fuse_primitive"
+  ],
+  "red_table": "internal/reports/2026-12-20-promotion-304-reds.tsv",
+  "red_table_rows": 179,
+  "durations_file": "internal/reports/2026-12-20-promotion-304-durations.tsv",
+  "durations_on": "record/promotion-304-231e39fd1bde",
+  "next_promotion_compares_against": "internal/reports/2026-12-20-promotion-304-reds.tsv",
+  "new_red_names": [
+    "modules.graph stage_module_that_does_not_parse_through_a_module_root"
+  ],
+  "merges_in_range": [
+    "231e39fd1b generated files checked and regenerated on the merged tree",
+    "2faa336633 Merge lane/release-0-3-0-graph-fuse-fvm into integration",
+    "94b422452f generated files checked and regenerated on the merged tree",
+    "c4cd617b0f Merge lane/release-0-3-0-cache-body-failure into integration",
+    "f9eff74777 docs: the 13:00 supplement, the third promotion, the cache and debugger landings, and the next three lanes",
+    "299bdf2c7e Merge record/promotion-303-9e2cf7cfe7e9 into integration"
+  ],
+  "cards_read_at": "56918bd7196b0b6052fe1e01e3dbe8923ed27e9e",
   "cards_at_publish": {
-    "read_at": "f7161ac7af37569592b8c800a08698e51d2660d7",
-    "known_by_card": [],
+    "read_at": "56918bd7196b0b6052fe1e01e3dbe8923ed27e9e",
+    "known_by_card": [
+      {
+        "case": "modules.graph stage_module_that_does_not_parse_through_a_module_root",
+        "card": "C-1216-272"
+      }
+    ],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "df5d5e14f50e0608ac28df4454a116d16937c0e6",
-  "pushed_develop_sha": "f7161ac7af37569592b8c800a08698e51d2660d7",
-  "published_by": "promote.mjs start --publish, after the measurement"
+  "develop_before": "9e2cf7cfe7e9500701b9303d2b710d33adfdc6cc",
+  "pushed_develop_sha": "231e39fd1bde6b698e68a1261265809538222513",
+  "published_by": "promote.mjs publish, after the measurement"
 }
