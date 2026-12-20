@@ -24,9 +24,11 @@
 # its row is carried from the baseline): still owned by C-1216-229. Remove this row once a reading
 # reads the case and it is green.
 # Promotion 304 (2026-12-20 14:33, tip 231e39fd1b, 9172 cases, 179 reds + 1 carried unread): one new
-# red, modules.graph/stage_module_that_does_not_parse_through_a_module_root -- the text form of an
-# invalid pass specification now carries the "Uncaught diagnostic: " prefix, raised by the move of
-# the pass-name check out of the pass try; C-1216-272 owns the fix. The 303 reading's single nvm
+# red, modules.graph/stage_module_that_does_not_parse_through_a_module_root -- an invalid pass
+# specification was reported through the outer path with the "Uncaught diagnostic: " prefix and an
+# empty position; C-1216-272 owns the fix, which gives the outer path the sink's formatter and the
+# tests follow that form. The 303 reading's single nvm
 # graph_function/fuse_primitive entry became four back-end entries in batch 37 (169) and is recorded
 # as absent, not red: the 304 red table carries the four passing names.
 tools.facts	facts.inspect_both_libraries	C-1216-229
+modules.graph	stage_module_that_does_not_parse_through_a_module_root	C-1216-272
