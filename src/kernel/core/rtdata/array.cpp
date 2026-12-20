@@ -466,7 +466,9 @@ using camel::core::type::TypeCode;
 
 /// Reads one pure-data leaf from its compact bytes. The slot carries the same low bytes that
 /// rtdata::toSlot gives the value, so this is the inverse of writeLeaf.
-slot_t readLeaf(const std::byte *at, TypeCode code, camel::core::mm::IAllocator &allocator) {
+slot_t readLeaf(
+    const std::source_location &site, const std::byte *at, TypeCode code,
+    camel::core::mm::IAllocator &allocator) {
     switch (code) {
     case TypeCode::Int32: {
         int32_t value = 0;
@@ -496,13 +498,13 @@ slot_t readLeaf(const std::byte *at, TypeCode code, camel::core::mm::IAllocator 
         float real = 0.0f, imaginary = 0.0f;
         std::memcpy(&real, at, sizeof(real));
         std::memcpy(&imaginary, at + sizeof(real), sizeof(imaginary));
-        return rtdata::toSlot(rtdata::Complex::create(real, imaginary, code, allocator));
+        return rtdata::toSlot(rtdata::Complex::createAt(site, real, imaginary, code, allocator));
     }
     case TypeCode::Complex128: {
         double real = 0.0, imaginary = 0.0;
         std::memcpy(&real, at, sizeof(real));
         std::memcpy(&imaginary, at + sizeof(real), sizeof(imaginary));
-        return rtdata::toSlot(rtdata::Complex::create(real, imaginary, code, allocator));
+        return rtdata::toSlot(rtdata::Complex::createAt(site, real, imaginary, code, allocator));
     }
     default:
         // Unreachable: the caller reads a leaf the layout names, and every leaf code has a case
@@ -689,12 +691,15 @@ rtdata::Object *materializeAggregateAt(
                     ? rtdata::toSlot(
                           static_cast<rtdata::Object *>(
                               rtdata::materializeAggregateAt(site, fieldBytes, field, allocator)))
-                    : readLeaf(fieldBytes, fieldLayout->scalar, allocator);
+                    : readLeaf(site, fieldBytes, fieldLayout->scalar, allocator);
             if (root) {
                 object = root->getAs<::Struct>();
             }
             object->set<slot_t>(i, value);
         }
+        // The fields hold the values made above; giving the parent its type here means releasing
+        // the value also releases the references those fields carry.
+        object->setType(static_cast<const type::StructType *>(type));
         return object;
     }
 
@@ -713,12 +718,15 @@ rtdata::Object *materializeAggregateAt(
                 ? rtdata::toSlot(
                       static_cast<rtdata::Object *>(
                           rtdata::materializeAggregateAt(site, fieldBytes, field, allocator)))
-                : readLeaf(fieldBytes, fieldLayout->scalar, allocator);
+                : readLeaf(site, fieldBytes, fieldLayout->scalar, allocator);
         if (root) {
             object = root->getAs<::Tuple>();
         }
         object->set<slot_t>(i, value);
     }
+    // The fields hold the values made above; giving the parent its type here means releasing
+    // the value also releases the references those fields carry.
+    object->setType(static_cast<const type::TupleType *>(type));
     return object;
 }
 

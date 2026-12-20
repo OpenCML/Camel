@@ -6,6 +6,7 @@
 #include "camel/core/error/runtime.h"
 #include "camel/core/mm.h"
 #include "camel/core/resource_semantics.h"
+#include "camel/core/rt/make.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/intern.h"
 #include "camel/core/type/stable.h"
@@ -364,9 +365,9 @@ HandleType::cloneWithArguments(std::span<const TypeArgument> arguments, std::str
 
 // ---- the object ----
 
-Handle *Handle::create(
-    HandleKind kind, const Program *program, GraphId graph, uint32_t index, Type *typeRef,
-    mm::IAllocator &allocator) {
+Handle *Handle::createAt(
+    const std::source_location &site, HandleKind kind, const Program *program, GraphId graph,
+    uint32_t index, Type *typeRef, mm::IAllocator &allocator) {
     // A handle that names a program names a node that program has. A node made in a draft is not
     // in the published graph yet, and a handle that claimed it would send every reader to a slot
     // the graph does not have -- so the mistake is refused here, where the handle is made, rather
@@ -380,53 +381,101 @@ Handle *Handle::create(
                 "the node is not in the program's graph");
         }
     }
-    void *mem = allocator.alloc(sizeof(Handle), alignof(Handle));
-    if (mem == nullptr) {
-        throw std::bad_alloc();
-    }
-    return new (mem) Handle(kind, program, nullptr, nullptr, graph, index, typeRef);
+    return camel::rt::makeSizedAt<Handle>(
+        site,
+        sizeof(Handle),
+        alignof(Handle),
+        [&](void *mem) -> Handle * {
+            return new (mem) Handle(kind, program, nullptr, nullptr, graph, index, typeRef);
+        },
+        allocator);
+}
+
+Handle *Handle::create(
+    HandleKind kind, const Program *program, GraphId graph, uint32_t index, Type *typeRef,
+    mm::IAllocator &allocator) {
+    return createAt(std::source_location{}, kind, program, graph, index, typeRef, allocator);
+}
+
+Handle *Handle::createInTransactionAt(
+    const std::source_location &site, const camel::runtime::GraphTransaction &transaction,
+    camel::runtime::gc_node_ref_t node, rtdata::Object *draft, mm::IAllocator &allocator) {
+    // A node handle names the transaction, and the value that holds the session the transaction
+    // belongs to: the draft is no argument of an edit, so the handle a node is read through is what
+    // carries it.
+    const auto &drafted = transaction.graph();
+    return camel::rt::makeSizedAt<Handle>(
+        site,
+        sizeof(Handle),
+        alignof(Handle),
+        [&](void *mem) -> Handle * {
+            return new (mem)
+                Handle(HandleKind::Node, nullptr, &transaction, draft, drafted.id(), node, nullptr);
+        },
+        allocator);
 }
 
 Handle *Handle::createInTransaction(
     const camel::runtime::GraphTransaction &transaction, camel::runtime::gc_node_ref_t node,
     rtdata::Object *draft, mm::IAllocator &allocator) {
-    void *mem = allocator.alloc(sizeof(Handle), alignof(Handle));
-    if (mem == nullptr) {
-        throw std::bad_alloc();
-    }
-    // A node handle names the transaction, and the value that holds the session the transaction
-    // belongs to: the draft is no argument of an edit, so the handle a node is read through is what
-    // carries it.
-    const auto &drafted = transaction.graph();
-    return new (mem)
-        Handle(HandleKind::Node, nullptr, &transaction, draft, drafted.id(), node, nullptr);
+    return createInTransactionAt(std::source_location{}, transaction, node, draft, allocator);
+}
+
+Handle *Handle::createDraftAt(
+    const std::source_location &site, const camel::runtime::GraphTransaction &transaction,
+    rtdata::Object *draft, const Program *program, GraphId graph, mm::IAllocator &allocator) {
+    // The graph the draft is of, and the value that holds the session editing it: the one handle
+    // that is `d`, and the only one that names the session a `commit` closes.
+    return camel::rt::makeSizedAt<Handle>(
+        site,
+        sizeof(Handle),
+        alignof(Handle),
+        [&](void *mem) -> Handle * {
+            return new (mem)
+                Handle(HandleKind::Graph, program, &transaction, draft, graph, 0, nullptr);
+        },
+        allocator);
 }
 
 Handle *Handle::createDraft(
     const camel::runtime::GraphTransaction &transaction, rtdata::Object *draft,
     const Program *program, GraphId graph, mm::IAllocator &allocator) {
-    void *mem = allocator.alloc(sizeof(Handle), alignof(Handle));
-    if (mem == nullptr) {
-        throw std::bad_alloc();
-    }
-    // The graph the draft is of, and the value that holds the session editing it: the one handle
-    // that is `d`, and the only one that names the session a `commit` closes.
-    return new (mem) Handle(HandleKind::Graph, program, &transaction, draft, graph, 0, nullptr);
+    return createDraftAt(std::source_location{}, transaction, draft, program, graph, allocator);
+}
+
+Handle *Handle::createRegionInTransactionAt(
+    const std::source_location &site, const camel::runtime::GraphTransaction &transaction,
+    rtdata::Object *draft, uint32_t region, mm::IAllocator &allocator) {
+    // A region of the draft is read through the draft: the record belongs to the transaction, and
+    // the published graph has no row for a region an edit added. The draft is named for the same
+    // reason a node handle names it -- it keeps the session alive while the handle is alive.
+    const auto &drafted = transaction.graph();
+    return camel::rt::makeSizedAt<Handle>(
+        site,
+        sizeof(Handle),
+        alignof(Handle),
+        [&](void *mem) -> Handle * {
+            return new (mem) Handle(
+                HandleKind::Region,
+                nullptr,
+                &transaction,
+                draft,
+                drafted.id(),
+                region,
+                nullptr);
+        },
+        allocator);
 }
 
 Handle *Handle::createRegionInTransaction(
     const camel::runtime::GraphTransaction &transaction, rtdata::Object *draft, uint32_t region,
     mm::IAllocator &allocator) {
-    void *mem = allocator.alloc(sizeof(Handle), alignof(Handle));
-    if (mem == nullptr) {
-        throw std::bad_alloc();
-    }
-    // A region of the draft is read through the draft: the record belongs to the transaction, and
-    // the published graph has no row for a region an edit added. The draft is named for the same
-    // reason a node handle names it -- it keeps the session alive while the handle is alive.
-    const auto &drafted = transaction.graph();
-    return new (mem)
-        Handle(HandleKind::Region, nullptr, &transaction, draft, drafted.id(), region, nullptr);
+    return createRegionInTransactionAt(
+        std::source_location{},
+        transaction,
+        draft,
+        region,
+        allocator);
 }
 
 bool Handle::equals(const rtdata::Object *other, const Type *type, bool deep) const {

@@ -4,8 +4,10 @@
 #pragma once
 
 #include "base.h"
+#include "camel/core/rt/make.h"
 
 #include <mutex>
+#include <source_location>
 
 namespace camel::core::rtdata {
 
@@ -17,6 +19,9 @@ class RefBox final : public Object {
     RefBox(const RefBox &)            = delete;
     RefBox &operator=(const RefBox &) = delete;
 
+    static RefBox *createAt(
+        const std::source_location &site, camel::core::mm::IAllocator &allocator,
+        const camel::core::type::Type *contentType, slot_t value);
     static RefBox *create(
         camel::core::mm::IAllocator &allocator, const camel::core::type::Type *contentType,
         slot_t value);

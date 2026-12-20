@@ -18,8 +18,10 @@
 #pragma once
 
 #include "base.h"
+#include "camel/core/rt/make.h"
 
 #include <new>
+#include <source_location>
 
 namespace camel::core::rtdata {
 
@@ -30,9 +32,9 @@ class Complex : public Object {
 
     /// A complex value of `code` (Complex64 or Complex128). A c64 rounds both parts to f32, so
     /// the value in the box is exactly a c64 value.
-    static Complex *create(
-        double real, double imaginary, camel::core::type::TypeCode code,
-        camel::core::mm::IAllocator &allocator) {
+    static Complex *createAt(
+        const std::source_location &site, double real, double imaginary,
+        camel::core::type::TypeCode code, camel::core::mm::IAllocator &allocator) {
         GUARD(
             camel::core::type::isComplex(code),
             std::format(
@@ -43,10 +45,20 @@ class Complex : public Object {
             real      = static_cast<float>(real);
             imaginary = static_cast<float>(imaginary);
         }
-        void *memory = allocator.alloc(sizeof(Complex), alignof(Complex));
-        if (!memory)
-            throw std::bad_alloc();
-        return new (memory) Complex(real, imaginary, code);
+        return camel::rt::makeSizedAt<Complex>(
+            site,
+            sizeof(Complex),
+            alignof(Complex),
+            [real, imaginary, code](void *memory) -> Complex * {
+                return new (memory) Complex(real, imaginary, code);
+            },
+            allocator);
+    }
+
+    static Complex *create(
+        double real, double imaginary, camel::core::type::TypeCode code,
+        camel::core::mm::IAllocator &allocator) {
+        return createAt(std::source_location{}, real, imaginary, code, allocator);
     }
 
     camel::core::type::TypeCode typeCode() const { return code_; }

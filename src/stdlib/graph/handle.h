@@ -14,11 +14,13 @@
 #pragma once
 
 #include "camel/core/graph_id.h"
+#include "camel/core/rt/make.h"
 #include "camel/core/rtdata/base.h"
 #include "camel/core/type/other.h"
 #include "camel/runtime/node_ref.h"
 
 #include <cstdint>
+#include <source_location>
 #include <string>
 
 namespace camel::runtime {
@@ -106,7 +108,11 @@ class Handle final : public rtdata::Object {
 
     /// A handle of `kind` into `program`. `graph` and `index` name the thing: a graph
     /// (`graph`), a node (`graph`, `index`), an operator (`index` is its OperId), a type
-    /// (`typeRef`). What a kind does not use is zero.
+    /// (`typeRef`). What a kind does not use is zero. The factory entry with the caller's site.
+    static Handle *createAt(
+        const std::source_location &site, HandleKind kind, const camel::runtime::Program *program,
+        camel::runtime::GraphId graph, uint32_t index, type::Type *typeRef,
+        mm::IAllocator &allocator);
     static Handle *create(
         HandleKind kind, const camel::runtime::Program *program, camel::runtime::GraphId graph,
         uint32_t index, type::Type *typeRef, mm::IAllocator &allocator);
@@ -125,6 +131,9 @@ class Handle final : public rtdata::Object {
     ///   tracing.
     /// - **Identity.** Two handles name the same node when they name the same owner — the same
     ///   transaction pointer, or the same Program — and the same node in it.
+    static Handle *createInTransactionAt(
+        const std::source_location &site, const camel::runtime::GraphTransaction &transaction,
+        camel::runtime::gc_node_ref_t node, rtdata::Object *draft, mm::IAllocator &allocator);
     static Handle *createInTransaction(
         const camel::runtime::GraphTransaction &transaction, camel::runtime::gc_node_ref_t node,
         rtdata::Object *draft, mm::IAllocator &allocator);
@@ -134,6 +143,10 @@ class Handle final : public rtdata::Object {
     /// that holds the session (`TxnState`), which is what `commit` and `abort` are given. A
     /// handle that names a draft is the one thing `edit`'s `d` is (design 15.1): the root query
     /// reads it and every edit op reaches the transaction through the nodes it names.
+    static Handle *createDraftAt(
+        const std::source_location &site, const camel::runtime::GraphTransaction &transaction,
+        rtdata::Object *draft, const camel::runtime::Program *program,
+        camel::runtime::GraphId graph, mm::IAllocator &allocator);
     static Handle *createDraft(
         const camel::runtime::GraphTransaction &transaction, rtdata::Object *draft,
         const camel::runtime::Program *program, camel::runtime::GraphId graph,
@@ -144,6 +157,9 @@ class Handle final : public rtdata::Object {
     /// node of the draft names one of them -- so the handle names the transaction the same way a
     /// node handle does, and `region_kind` reads the draft's record rather than the published
     /// graph's (a region `inline` made has no record there at all).
+    static Handle *createRegionInTransactionAt(
+        const std::source_location &site, const camel::runtime::GraphTransaction &transaction,
+        rtdata::Object *draft, uint32_t region, mm::IAllocator &allocator);
     static Handle *createRegionInTransaction(
         const camel::runtime::GraphTransaction &transaction, rtdata::Object *draft, uint32_t region,
         mm::IAllocator &allocator);

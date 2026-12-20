@@ -137,18 +137,24 @@ slot_t materializeIfViewAt(const std::source_location &site, slot_t value, const
     return value;
 }
 
-slot_t readPureComplex(const std::byte *bytes, type::TypeCode code) {
+slot_t readPureComplexAt(
+    const std::source_location &site, const std::byte *bytes, type::TypeCode code,
+    camel::core::mm::IAllocator &allocator) {
     if (code == type::TypeCode::Complex64) {
         float real = 0.0f, imaginary = 0.0f;
         std::memcpy(&real, bytes, sizeof(real));
         std::memcpy(&imaginary, bytes + sizeof(real), sizeof(imaginary));
-        return toSlot(Complex::create(real, imaginary, code, mm::autoSpace()));
+        return toSlot(Complex::createAt(site, real, imaginary, code, allocator));
     }
     GUARD(code == type::TypeCode::Complex128, "A complex code is c64 or c128, and this one is neither: the two components would be read as one value");
     double real = 0.0, imaginary = 0.0;
     std::memcpy(&real, bytes, sizeof(real));
     std::memcpy(&imaginary, bytes + sizeof(real), sizeof(imaginary));
-    return toSlot(Complex::create(real, imaginary, code, mm::autoSpace()));
+    return toSlot(Complex::createAt(site, real, imaginary, code, allocator));
+}
+
+slot_t readPureComplex(const std::byte *bytes, type::TypeCode code) {
+    return readPureComplexAt(std::source_location{}, bytes, code, mm::autoSpace());
 }
 
 bool isViewSlot(slot_t slot, const type::Type *type) {

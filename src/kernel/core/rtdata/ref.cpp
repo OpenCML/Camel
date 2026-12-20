@@ -4,6 +4,7 @@
 #include "camel/core/rtdata/ref.h"
 
 #include "camel/core/mm.h"
+#include "camel/core/rt/make.h"
 #include "camel/core/rtdata/equality.h"
 #include "camel/core/rtdata/foreign.h"
 #include "camel/core/rtdata/tagged.h"
@@ -17,16 +18,25 @@ namespace {
 namespace type = camel::core::type;
 }
 
+RefBox *RefBox::createAt(
+    const std::source_location &site, camel::core::mm::IAllocator &allocator,
+    const camel::core::type::Type *contentType, slot_t value) {
+    auto *box = camel::rt::makeSizedAt<RefBox>(
+        site,
+        sizeof(RefBox),
+        alignof(RefBox),
+        [contentType, value](void *memory) -> RefBox * {
+            return new (memory) RefBox(contentType, value);
+        },
+        allocator);
+    noteRefBoxCreated(box);
+    return box;
+}
+
 RefBox *RefBox::create(
     camel::core::mm::IAllocator &allocator, const camel::core::type::Type *contentType,
     slot_t value) {
-    void *memory = allocator.alloc(sizeof(RefBox), alignof(RefBox));
-    if (!memory) {
-        throw std::bad_alloc();
-    }
-    auto *box = new (memory) RefBox(contentType, value);
-    noteRefBoxCreated(box);
-    return box;
+    return createAt(std::source_location{}, allocator, contentType, value);
 }
 
 RefBox::RefBox(const camel::core::type::Type *contentType, slot_t value)

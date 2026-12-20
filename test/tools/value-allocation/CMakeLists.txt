@@ -12,3 +12,17 @@ target_link_libraries(camel-value-allocation-test PRIVATE
     camel-kernel-static
     GTest::gtest
 )
+
+# The module value factories (graph Handle and JSON JsonValue) link their module archives as well;
+# the module values live beside the kernel values, so this is a separate binary and plan.
+if(TARGET camel-module-graph-static AND TARGET camel-module-json-static)
+    add_executable(camel-value-allocation-modules-test main.cpp test_module_values.cpp)
+    target_libcamel_tool_options(camel-value-allocation-modules-test)
+    target_camel_stack_size(camel-value-allocation-modules-test)
+    target_link_libraries(camel-value-allocation-modules-test PRIVATE
+        camel-module-graph-static
+        camel-module-json-static
+        camel-kernel-static
+        GTest::gtest
+    )
+endif()

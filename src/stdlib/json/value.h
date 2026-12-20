@@ -34,6 +34,7 @@
 #pragma once
 
 #include "camel/core/mm.h"
+#include "camel/core/rt/make.h"
 #include "camel/core/rtdata/base.h"
 #include "camel/core/type/collection.h"
 #include "camel/core/type/composite/array.h"
@@ -42,6 +43,7 @@
 #include <nlohmann/json.hpp>
 
 #include <cstdint>
+#include <source_location>
 #include <span>
 #include <string>
 
@@ -83,7 +85,10 @@ class JsonValue : public rtdata::Object {
     JsonValue(const JsonValue &)            = delete;
     JsonValue &operator=(const JsonValue &) = delete;
 
-    /// A value of `kind` holding `payload` (of payloadType(kind)).
+    /// A value of `kind` holding `payload` (of payloadType(kind)). The factory entry with the
+    /// caller's site.
+    static JsonValue *createAt(
+        const std::source_location &site, Kind kind, slot_t payload, mm::IAllocator &allocator);
     static JsonValue *create(Kind kind, slot_t payload, mm::IAllocator &allocator);
     /// The value a parsed JSON document describes, built in the auto space. An integer that
     /// does not fit an `int` becomes a Float.

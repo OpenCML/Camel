@@ -7,6 +7,7 @@
 
 #include "value.h"
 
+#include "camel/core/rt/make.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/collection.h"
 #include "camel/core/rtdata/string.h"
@@ -85,13 +86,18 @@ MapType *jsonObjectType() {
 
 // ---- the object ----
 
+JsonValue *JsonValue::createAt(
+    const std::source_location &site, Kind kind, slot_t payload, mm::IAllocator &allocator) {
+    return camel::rt::makeSizedAt<JsonValue>(
+        site,
+        sizeof(JsonValue),
+        alignof(JsonValue),
+        [kind, payload](void *mem) -> JsonValue * { return new (mem) JsonValue(kind, payload); },
+        allocator);
+}
+
 JsonValue *JsonValue::create(Kind kind, slot_t payload, mm::IAllocator &allocator) {
-    void *mem = allocator.alloc(sizeof(JsonValue), alignof(JsonValue));
-    if (mem == nullptr) {
-        throw std::bad_alloc();
-    }
-    auto *value = new (mem) JsonValue(kind, payload);
-    return value;
+    return createAt(std::source_location{}, kind, payload, allocator);
 }
 
 JsonValue *JsonValue::fromJson(const nlohmann::json &document) {

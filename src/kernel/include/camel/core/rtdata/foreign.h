@@ -5,11 +5,13 @@
 
 #include "base.h"
 #include "camel/core/mm/alloc/allocator.h"
+#include "camel/core/rt/make.h"
 
 #include <atomic>
 #include <cstdint>
 #include <functional>
 #include <mutex>
+#include <source_location>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -122,6 +124,9 @@ class ForeignResourceObject final : public Object {
     ForeignResourceObject(const ForeignResourceObject &)            = delete;
     ForeignResourceObject &operator=(const ForeignResourceObject &) = delete;
 
+    static ForeignResourceObject *createAt(
+        const std::source_location &site, camel::core::mm::IAllocator &allocator,
+        ForeignResourceDescriptor descriptor, void *resource);
     static ForeignResourceObject *create(
         camel::core::mm::IAllocator &allocator, ForeignResourceDescriptor descriptor,
         void *resource);
