@@ -588,5 +588,6 @@
   "pushed_as": "develop",
   "develop_before": "fc62c05f8d83c8beb8da2bec873d90594e72e634",
   "pushed_develop_sha": "285da315d5f1859d84038de4c82a1d22e545eab8",
+  "timing_note": "This promotion was built as a plain Release (build-info options 90b3433c9306, defaults; no stack-trace diagnostic and no stack trace compiled in). Promotion 313 was measured with the Release+StackTrace diagnostic configuration (options eefbbca0ff79), so the build and plan times of the two promotions are not comparable.",
   "published_by": "promote.mjs start --publish, after the measurement"
 }
