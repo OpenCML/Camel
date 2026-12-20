@@ -4022,7 +4022,7 @@ c21c3ac315f3945c ok test/cases/modules/graph_function/eval_node.cml
 bc067d796f7865b1 ok test/cases/modules/graph_function/fuse_jgir.cml
 96657189e0b17e10 ok test/cases/modules/graph_function/fuse_not_loop.cml
 dacdf8e2988d5515 ok test/cases/modules/graph_function/fuse_primitive.cml
-081e7ad8b4ad46b9 ok test/cases/modules/graph_function/inline.cml
+db5aae494e91e897 ok test/cases/modules/graph_function/inline.cml
 584986c19362f435 ok test/cases/modules/graph_function/inline_args.cml
 0ce3924b0b2e57e7 ok test/cases/modules/graph_function/inline_args_arities.cml
 d1ea0128fb28527f ok test/cases/modules/graph_function/inline_args_type_refused.cml

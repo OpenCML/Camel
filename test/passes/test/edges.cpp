@@ -1323,8 +1323,10 @@ EdgesChainCallsTestPass::apply(const camel::runtime::Program *program, std::ostr
             added.push_back(call);
         }
         try {
+            // The runtime ref of every draft node, read before the commit, which encodes the
+            // drafts as they are now.
+            const std::vector<gc_node_ref_t> refs = session.committedNodeRefs(program->root());
             const Program *next                  = session.commit();
-            const std::vector<gc_node_ref_t> refs = session.committedNodeRefs(next->root());
             committed                            = next;
             for (size_t at = 0; at < added.size(); ++at) {
                 if (added[at] == kInvalidNodeRef) {
