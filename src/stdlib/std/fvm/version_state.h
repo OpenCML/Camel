@@ -92,20 +92,12 @@ struct FastVmVersionState {
     size_t activeEntry          = 0;
     uintptr_t indirectCallCount = 0;
 
-    /// The entry compiled for this program and table in this generation, or null when this program
-    /// has not compiled the version yet.
-    FastVmCodeEntry *
-    findEntry(const Program *program, const EnvTableSet *tables, std::uint64_t epoch) {
-        for (FastVmCodeEntry &entry : entries) {
-            if (entry.program == program && entry.tables == tables && entry.planEpoch == epoch) {
-                return &entry;
-            }
-        }
-        return nullptr;
-    }
-    /// The entry for this program and table whatever generation it was made in; a compile for a
-    /// new generation replaces it in place.
-    FastVmCodeEntry *findEntryFor(const Program *program, const EnvTableSet *tables) {
+    /// The entry compiled for this program and table, or null when this program has not compiled
+    /// the version yet. The entry is keyed by the program's table and not by the process-wide
+    /// generation: another program installing a table moves the generation, and that must not
+    /// rebuild this program's bytecode and move its entry pc under call sites already using it.
+    /// The generation is what a compile checks before it keeps JIT code for the new table.
+    FastVmCodeEntry *findEntry(const Program *program, const EnvTableSet *tables) {
         for (FastVmCodeEntry &entry : entries) {
             if (entry.program == program && entry.tables == tables) {
                 return &entry;
@@ -118,7 +110,7 @@ struct FastVmVersionState {
     /// compiler invalidates it, so the invalidation sees the old JIT entry it has to drop.
     FastVmCodeEntry &
     ensureEntryForCompile(const Program *program, const EnvTableSet *tables, std::uint64_t epoch) {
-        if (FastVmCodeEntry *found = findEntryFor(program, tables)) {
+        if (FastVmCodeEntry *found = findEntry(program, tables)) {
             activeEntry = static_cast<size_t>(found - entries.data());
             return *found;
         }

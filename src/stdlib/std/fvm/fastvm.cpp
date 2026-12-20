@@ -86,16 +86,16 @@ inline std::optional<size_t> fastVmEntryPcOf(camel::runtime::GCGraph *graph) {
     return static_cast<size_t>(entry->entryPc - 1);
 }
 
-/// The entry for this program and table in the current environment generation, without selecting
-/// it. A caller that is about to run the entry selects it, so the JIT and flags it reads are this
-/// entry's rather than whichever program ran last.
+/// The entry for this program and table, without selecting it. A caller that is about to run the
+/// entry selects it, so the JIT and flags it reads are this entry's rather than whichever program
+/// ran last.
 inline std::optional<size_t> fastVmEntryPcFor(
     camel::runtime::GCGraph *graph, const camel::runtime::Program *program,
-    const camel::runtime::EnvTableSet *tables, std::uint64_t epoch) {
+    const camel::runtime::EnvTableSet *tables) {
     if (!graph) {
         return std::nullopt;
     }
-    auto *entry = camel::runtime::fastVmStateOf(*graph).findEntry(program, tables, epoch);
+    auto *entry = camel::runtime::fastVmStateOf(*graph).findEntry(program, tables);
     if (entry == nullptr || entry->entryPc == 0) {
         return std::nullopt;
     }
@@ -766,8 +766,8 @@ void FastVMSchedPass::compileLate(
         if (candidate == nullptr) {
             return std::nullopt;
         }
-        auto *entry = camel::runtime::fastVmStateOf(*candidate)
-                          .findEntry(&resolved, resolved.envTables(), epoch);
+        auto *entry =
+            camel::runtime::fastVmStateOf(*candidate).findEntry(&resolved, resolved.envTables());
         if (entry == nullptr || entry->entryPc == 0) {
             return std::nullopt;
         }
@@ -1245,12 +1245,7 @@ slot_t FastVMSchedPass::invoke(
     // earlier call and this call compiles nothing. A version the collector freed is gone with its
     // entries, and the version made in its place is compiled on its own first call -- the state
     // follows the graph, not this pass's table.
-    const bool prepared = fastVmEntryPcFor(
-                              graph,
-                              program,
-                              program->envTables(),
-                              camel::runtime::environmentTableEpoch())
-                              .has_value();
+    const bool prepared = fastVmEntryPcFor(graph, program, program->envTables()).has_value();
     if (prepared) {
         ++invokeReuse_;
         CAMEL_LOG_INFO_S("invoke", "graph '{}' reused its prepared version", graph->name());
@@ -2480,9 +2475,7 @@ size_t FastVMSchedPass::graphEntryPc(
     // the table of the program that is running. Each program's bytecode is kept in its own entry;
     // this call uses the entry made for this program's table.
     camel::runtime::FastVmVersionState &state = camel::runtime::fastVmStateOf(*graph);
-    std::uint64_t epoch                       = camel::runtime::environmentTableEpoch();
-    camel::runtime::FastVmCodeEntry *entry =
-        state.findEntry(&resolved, resolved.envTables(), epoch);
+    camel::runtime::FastVmCodeEntry *entry    = state.findEntry(&resolved, resolved.envTables());
     if (entry == nullptr || entry->entryPc == 0) [[unlikely]] {
         // The "first execution of a new version" phase: a version that has no entry point has never
         // run, so this call is its first execution, and the phase measures what that first
@@ -2496,8 +2489,7 @@ size_t FastVMSchedPass::graphEntryPc(
             firstExecutionPhase.emplace("first_execution");
         }
         compileLate(graph, &resolved);
-        epoch = camel::runtime::environmentTableEpoch();
-        entry = state.findEntry(&resolved, resolved.envTables(), epoch);
+        entry = state.findEntry(&resolved, resolved.envTables());
     }
     GUARD(
         entry != nullptr && entry->entryPc != 0,
