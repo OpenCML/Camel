@@ -333,6 +333,15 @@ struct TypeChecker::Impl {
     /// builder while those paths remain.
     CaptureAnalysis capture_;
     bool captureNormal_ = false;
+    /// Where capture diagnostics are reported when the body being walked checks into a private
+    /// sink. A generic instance body the checker walks reports its captures to the declaring
+    /// module's checker sink while the body's other diagnostics stay private for the builder's
+    /// answer; outside such a walk this is null and the current sink is used.
+    camel::core::error::diagnostics_ptr_t captureDiagnostics_;
+
+    camel::core::error::Diagnostics &captureSink() const {
+        return captureDiagnostics_ != nullptr ? *captureDiagnostics_ : *diagnostics;
+    }
 
     static const gct::TypedTree::ResolvedOperator *
     operatorIdentityOf(void *context, const gct::Node *node) {
@@ -492,34 +501,38 @@ struct TypeChecker::Impl {
     /// records the normal pass writes for the declaration's body are written for the copy too.
     /// The copy has its own node ids, so the declaration's tree records are not touched.
     ///
-    /// A checker-triggered walk is the instance body's normal check: its diagnostics go to the
-    /// declaring module's checker sink, and its capture analysis runs with the instance body as
-    /// the lexical root (the caller that asked for the instance is not an enclosing body of the
-    /// declaration). The builder's lazy fallback still checks a copy privately and discards what
-    /// it says; the builder gives that body's answer while the fallback remains.
+    /// A checker-triggered walk runs its capture analysis with the instance body as the lexical
+    /// root (the caller that asked for the instance is not an enclosing body of the declaration)
+    /// and reports capture diagnostics to the declaring module's checker sink. The body's other
+    /// diagnostics stay private for the builder's answer, as in the lazy fallback; only the
+    /// capture rules are in the checker sink while the remaining checks are still the builder's.
+    /// The builder's lazy fallback checks a copy privately and discards what it says.
     struct InstanceGuard {
         Impl &self;
         camel::core::error::diagnostics_ptr_t outerDiagnostics;
+        camel::core::error::diagnostics_ptr_t outerCaptureDiagnostics;
         int outerOverlay;
         bool outerCapture;
-        bool checkerTriggered;
         std::optional<CaptureAnalysis::Isolation> isolation;
         InstanceGuard(Impl &impl, bool checker)
-            : self(impl), outerDiagnostics(impl.diagnostics), outerOverlay(impl.overlayDepth_),
-              outerCapture(impl.captureIdentitiesToTree_), checkerTriggered(checker) {
+            : self(impl), outerDiagnostics(impl.diagnostics),
+              outerCaptureDiagnostics(impl.captureDiagnostics_), outerOverlay(impl.overlayDepth_),
+              outerCapture(impl.captureIdentitiesToTree_) {
             self.overlayDepth_            = 0;
             self.captureIdentitiesToTree_ = false;
-            if (checkerTriggered) {
+            self.diagnostics              = std::make_shared<camel::core::error::Diagnostics>(
+                self.module.name(),
+                self.module.path());
+            if (checker) {
                 isolation.emplace(self.capture_);
-            } else {
-                self.diagnostics = std::make_shared<camel::core::error::Diagnostics>(
-                    self.module.name(),
-                    self.module.path());
+                self.captureDiagnostics_ =
+                    outerCaptureDiagnostics != nullptr ? outerCaptureDiagnostics : outerDiagnostics;
             }
         }
         ~InstanceGuard() {
             isolation.reset();
             self.diagnostics              = outerDiagnostics;
+            self.captureDiagnostics_      = outerCaptureDiagnostics;
             self.captureIdentitiesToTree_ = outerCapture;
             self.overlayDepth_            = outerOverlay;
         }
@@ -1702,10 +1715,11 @@ struct TypeChecker::Impl {
     /// copy, its tree and its node-id range, and the graph builder's read points read the copy's
     /// records through the table's accessor.
     ///
-    /// The checker's request is the instance body's check: its diagnostics go to the declaring
-    /// module's checker sink and its capture analysis runs with the instance body as the lexical
-    /// root. The builder's lazy request keeps the previous private, capture-free walk while it is
-    /// still the fallback for the forms the checker does not reach.
+    /// The checker's request runs the capture analysis with the instance body as the lexical root
+    /// and sends its capture diagnostics to the declaring module's checker sink; the body's other
+    /// diagnostics stay private for the builder's answer. The builder's lazy request keeps the
+    /// previous private, capture-free walk while it is still the fallback for the forms the
+    /// checker does not reach.
     gct::node_ptr_t instanceFunction(
         const gct::Node *func, Type *instanceType,
         const camel::core::type::type_bindings_t &bindings, const std::string &key) {
@@ -3376,7 +3390,7 @@ struct TypeChecker::Impl {
             info != nullptr && info->type != nullptr) {
             valueType = info->type;
         }
-        capture_.noteWrite(form, root.binding->record, root.name, at, valueType, *diagnostics);
+        capture_.noteWrite(form, root.binding->record, root.name, at, valueType, captureSink());
     }
 
     /// A compound write (`+=`) is the plain operator over the place's value when the builder
@@ -4221,7 +4235,7 @@ struct TypeChecker::Impl {
                         binding->record,
                         bindingName,
                         useType,
-                        *diagnostics,
+                        captureSink(),
                         viewType,
                         viewOrigin)) {
                     if (gct::TypedTree::TypedNode *record = writableRecord(node);
