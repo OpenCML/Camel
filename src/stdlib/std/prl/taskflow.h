@@ -586,9 +586,9 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     /// One topo index, prepared: what the walk does there and everything the call needs, read
     /// from the graph version once when the plan is built rather than once per node per round.
     /// `action` is the shared classifier's answer (`nodeActionOf`), so the linear paths dispatch
-    /// through `dispatchNode` rather than a kind switch of their own. A data node is `Data` and
-    /// its step is left empty; the walk still meets it in `topo` (the arms' till/skip bookkeeping
-    /// counts positions), so there is one step a topo index.
+    /// through `dispatchNode` rather than a kind switch of their own. A data or port node is
+    /// `Value` and its step is left empty; the walk still meets it in `topo` (the arms' till/skip
+    /// bookkeeping counts positions), so there is one step a topo index.
     ///
     /// What the operator call would otherwise re-derive per call, per round: the data slot the
     /// result is published in (`dataIndexOf`), the two argument spans (`plan.opers`), the result
@@ -606,7 +606,7 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         uint32_t end                        = 0;
         uint32_t attrs                      = 0; // the node's attributes, as read then
         camel::core::OperId oper            = camel::core::kNoOper;
-        camel::execute::NodeAction action   = camel::execute::NodeAction::Data;
+        camel::execute::NodeAction action   = camel::execute::NodeAction::Value;
         LinearOperMode operMode             = LinearOperMode::Plain;
         bool hasRows                        = false; // refActionsAt its position is not empty
         // Its declaration says the kernel may run outside the GC region
@@ -1090,14 +1090,9 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         std::vector<uint8_t> &taskBuilt);
 
     template <typename FlowT>
-    tf::Task buildDataTask(
+    tf::Task buildValueTask(
         FlowT &flowLike, camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef,
-        ctx::Frame *frame);
-
-    template <typename FlowT>
-    tf::Task buildPortTask(
-        FlowT &flowLike, camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef,
-        ctx::Frame *frame);
+        ctx::Frame *frame, const char *label);
 
     /// The task of one of the four shaped operators (CAST, COPY, FILL, ACCS): one builder, named by
     /// the operator, because how the scheduler runs them is the same and the name a dump shows is
