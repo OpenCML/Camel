@@ -6,6 +6,7 @@
 #include "camel/core/context/context.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/mm.h"
+#include "camel/core/rt/make.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/struct.h"
 #include "camel/core/rtdata/tuple.h"
@@ -17,6 +18,7 @@
 #include "camel/utils/type.h"
 
 #include <format>
+#include <source_location>
 
 namespace mm = camel::core::mm;
 using namespace camel::core::context;
@@ -114,7 +116,9 @@ slot_t __builtin__set_field__(ArgsView &with, ArgsView &norm, Context &) {
         if (raw < 0 || static_cast<size_t>(raw) >= structType->size()) {
             throwRuntimeFault(RuntimeDiag::IndexOutOfRange, raw, "a struct", structType->size());
         }
-        auto *copy = static_cast<Struct *>(source->clone(mm::autoSpace(), structType, false));
+        // The generic clone has no site-aware entry; the copy stays on the value heap.
+        auto *copy = static_cast<Struct *>(
+            source->clone(camel::rt::detail::valueAllocator(), structType, false));
         copy->set<slot_t>(static_cast<size_t>(raw), val, structType);
         return toSlot(copy);
     }
@@ -124,7 +128,8 @@ slot_t __builtin__set_field__(ArgsView &with, ArgsView &norm, Context &) {
     if (raw < 0 || static_cast<size_t>(raw) >= tupleType->size()) {
         throwRuntimeFault(RuntimeDiag::IndexOutOfRange, raw, "a tuple", tupleType->size());
     }
-    auto *copy = static_cast<Tuple *>(source->clone(mm::autoSpace(), tupleType, false));
+    auto *copy =
+        static_cast<Tuple *>(source->clone(camel::rt::detail::valueAllocator(), tupleType, false));
     copy->set<slot_t>(static_cast<size_t>(raw), val, tupleType);
     return toSlot(copy);
 }
@@ -147,7 +152,11 @@ slot_t __builtin__set_index__(ArgsView &with, ArgsView &norm, Context &) {
     const Int64 raw       = norm.get<Int64>(1);
     const slot_t val      = norm.slot(2);
     checkElementIndex(source, raw);
-    auto *copy = static_cast<Array *>(source->clone(mm::autoSpace(), arrayType, false));
+    auto *copy = static_cast<Array *>(source->cloneAt(
+        std::source_location::current(),
+        camel::rt::detail::valueAllocator(),
+        arrayType,
+        false));
     copy->setSlot(static_cast<size_t>(raw), val, arrayType);
     return toSlot(copy);
 }
@@ -168,7 +177,11 @@ slot_t __builtin__set_index_in_place__(ArgsView &with, ArgsView &norm, Context &
         array->setSlot(index, val, arrayType);
         return toSlot(array);
     }
-    auto *copy = static_cast<Array *>(array->clone(mm::autoSpace(), arrayType, false));
+    auto *copy = static_cast<Array *>(array->cloneAt(
+        std::source_location::current(),
+        camel::rt::detail::valueAllocator(),
+        arrayType,
+        false));
     copy->setSlot(index, val, arrayType);
     return toSlot(copy);
 }

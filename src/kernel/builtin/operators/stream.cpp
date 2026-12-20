@@ -4,10 +4,12 @@
 #include "stream.h"
 
 #include <cstdint>
+#include <source_location>
 
 #include "camel/core/error/runtime.h"
 #include "camel/core/exec/stream_activity.h"
 #include "camel/core/mm.h"
+#include "camel/core/rt/make.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/stream.h"
 #include "camel/core/rtdata/tuple.h"
@@ -39,15 +41,19 @@ slot_t __stream__(ArgsView &with, ArgsView &norm, camel::core::context::Context 
         // The sequence the program wrote is empty and was handed on as no array at all: a stream
         // of no element still has a sequence to read no position from, and an array of no element
         // is that sequence.
-        sequence = Array::create(camel::core::mm::autoSpace(), 0);
+        sequence = Array::createAt(
+            std::source_location::current(),
+            camel::rt::detail::valueAllocator(),
+            0);
     }
     const auto *arrayType = static_cast<const ArrayType *>(sequenceType);
-    Stream *stream        = Stream::createSequence(
+    Stream *stream        = Stream::createSequenceAt(
+        std::source_location::current(),
         sequence,
         sequenceType,
         arrayType->firstDimensionElement(),
         sequence->size(),
-        camel::core::mm::autoSpace());
+        camel::rt::detail::valueAllocator());
     return toSlot(static_cast<Object *>(stream));
 }
 
@@ -65,7 +71,8 @@ slot_t __followed_by__(ArgsView &with, ArgsView &norm, camel::core::context::Con
 namespace {
 
 slot_t emptyEnding() {
-    Tuple *tuple = Tuple::create(0, camel::core::mm::autoSpace());
+    Tuple *tuple =
+        Tuple::createAt(std::source_location::current(), 0, camel::rt::detail::valueAllocator());
     tuple->setType(camel::core::type::TupleType::create());
     return toSlot(tuple);
 }
@@ -169,7 +176,8 @@ endingRecord(slot_t terminal, std::int64_t rounds, const camel::core::type::Tupl
             camel::core::error::RuntimeDiag::RuntimeError,
             {"ending did not receive its (terminal, rounds) result type"});
     }
-    Tuple *record = Tuple::create(2, camel::core::mm::autoSpace());
+    Tuple *record =
+        Tuple::createAt(std::source_location::current(), 2, camel::rt::detail::valueAllocator());
     record->setType(recordType);
     record->set<slot_t>(0, terminal);
     record->set<std::int64_t>(1, rounds);

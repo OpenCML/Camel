@@ -5,9 +5,12 @@
 
 #include "camel/core/mm.h"
 #include "camel/core/mm/block.h"
+#include "camel/core/rt/make.h"
 #include "camel/core/rtdata/struct.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/utils/assert.h"
+
+#include <source_location>
 
 using namespace camel::core::type;
 
@@ -32,7 +35,10 @@ slot_t __builtin__mem_blocks__(ArgsView &with, ArgsView &norm, camel::core::cont
     ASSERT(
         structType != nullptr && structType->size() == 4,
         "std::mem::blocks() must have its four-field struct as its result type");
-    Struct *result = Struct::create(structType->size(), camel::core::mm::autoSpace());
+    Struct *result = Struct::createAt(
+        std::source_location::current(),
+        structType->size(),
+        camel::rt::detail::valueAllocator());
     result->set<rtdata::Int64>(
         0,
         static_cast<rtdata::Int64>(camel::core::mm::blockCreations()),
