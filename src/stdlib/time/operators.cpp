@@ -110,7 +110,11 @@ slot_t __time_strftime__(ArgsView &with, ArgsView &norm, Context &ctx) {
                 fmt,
                 sizeof(buffer) - 1));
     }
-    return toSlot(String::from(buffer, mm::autoSpace()));
+    return toSlot(
+        String::fromAt(
+            std::source_location::current(),
+            buffer,
+            camel::rt::detail::valueAllocator()));
 }
 
 // The fields of the text are taken as UTC, so the moment does not depend on the time zone of

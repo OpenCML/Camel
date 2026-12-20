@@ -33,10 +33,16 @@ namespace {
 // A String holds its length in 32 bits.
 constexpr size_t kMaxStringBytes = std::numeric_limits<uint32_t>::max();
 
-slot_t makeString(const std::string &text) { return toSlot(String::from(text, mm::autoSpace())); }
+slot_t makeString(const std::string &text) {
+    return toSlot(
+        String::fromAt(std::source_location::current(), text, camel::rt::detail::valueAllocator()));
+}
 
 slot_t makeIntArray(const std::vector<Int64> &values) {
-    Array *res = Array::create(mm::autoSpace(), values.size());
+    Array *res = Array::createAt(
+        std::source_location::current(),
+        camel::rt::detail::valueAllocator(),
+        values.size());
     for (size_t i = 0; i < values.size(); ++i)
         res->set<Int64>(i, values[i]);
     return toSlot(res);
@@ -67,7 +73,10 @@ slot_t __str_split__(ArgsView &with, ArgsView &norm, Context &ctx) {
             parts.push_back(s.substr(at, len));
             at += len;
         }
-        Array *res = Array::create(mm::autoSpace(), parts.size());
+        Array *res = Array::createAt(
+            std::source_location::current(),
+            camel::rt::detail::valueAllocator(),
+            parts.size());
         for (size_t i = 0; i < parts.size(); ++i)
             res->set<slot_t>(i, makeString(parts[i]), resultType);
         return toSlot(res);
@@ -82,7 +91,10 @@ slot_t __str_split__(ArgsView &with, ArgsView &norm, Context &ctx) {
         parts.push_back(s.substr(from, at - from));
         from = at + sep.size();
     }
-    Array *res = Array::create(mm::autoSpace(), parts.size());
+    Array *res = Array::createAt(
+        std::source_location::current(),
+        camel::rt::detail::valueAllocator(),
+        parts.size());
     for (size_t i = 0; i < parts.size(); ++i)
         res->set<slot_t>(i, makeString(parts[i]), resultType);
     return toSlot(res);

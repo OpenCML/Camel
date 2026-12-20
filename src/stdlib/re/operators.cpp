@@ -208,7 +208,10 @@ std::string cut(std::string_view text, int64_t from, int64_t to) {
     return std::string(text.substr(a, b - a));
 }
 
-slot_t stringSlot(const std::string &text) { return toSlot(String::from(text, mm::autoSpace())); }
+slot_t stringSlot(const std::string &text) {
+    return toSlot(
+        String::fromAt(std::source_location::current(), text, camel::rt::detail::valueAllocator()));
+}
 
 } // namespace
 
@@ -239,7 +242,10 @@ slot_t __re_find__(ArgsView &with, ArgsView &norm, Context &) {
     auto *elemType   = static_cast<TupleType *>(groupsType->elemType());
     const size_t groupCount = spans.size() / 2 - 1;
 
-    Array *groups = Array::create(mm::autoSpace(), groupCount);
+    Array *groups = Array::createAt(
+        std::source_location::current(),
+        camel::rt::detail::valueAllocator(),
+        groupCount);
     for (size_t i = 0; i < groupCount; ++i) {
         const int64_t from = spans[2 * (i + 1)];
         const int64_t to   = spans[2 * (i + 1) + 1];
@@ -252,7 +258,8 @@ slot_t __re_find__(ArgsView &with, ArgsView &norm, Context &) {
         }
         groups->set<slot_t>(i, element, groupsType);
     }
-    Struct *match = Struct::create(4, mm::autoSpace());
+    Struct *match =
+        Struct::createAt(std::source_location::current(), 4, camel::rt::detail::valueAllocator());
     match->set<int64_t>(0, spans[0], matchType);
     match->set<int64_t>(1, spans[1], matchType);
     match->set<slot_t>(2, stringSlot(cut(text, spans[0], spans[1])), matchType);

@@ -78,7 +78,11 @@ RefBox &boxOf(ArgsView &norm, size_t index) {
 /// `ref(v)`: a new box holding `v`, and a handle to it. The result is fresh, which is what makes
 /// two references two resources (resources.h, `ResultAlias`).
 slot_t refKernel(ArgsView &, ArgsView &norm, Context &) {
-    auto *box = RefBox::create(mm::autoSpace(), norm.type(0), norm.slot(0));
+    auto *box = RefBox::createAt(
+        std::source_location::current(),
+        camel::rt::detail::valueAllocator(),
+        norm.type(0),
+        norm.slot(0));
     return rtdata::toSlot(box);
 }
 

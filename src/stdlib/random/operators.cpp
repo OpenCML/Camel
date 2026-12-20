@@ -47,7 +47,8 @@ namespace {
 
 /// A Key struct value: `{ hi, lo }` in the canonical field order (key.h).
 Struct *makeKey(const philox::Key &key) {
-    Struct *value = Struct::create(2, mm::autoSpace());
+    Struct *value =
+        Struct::createAt(std::source_location::current(), 2, camel::rt::detail::valueAllocator());
     value->set<Int64>(0, static_cast<Int64>(key.hi));
     value->set<Int64>(1, static_cast<Int64>(key.lo));
     return value;
@@ -251,7 +252,11 @@ template <typename T> slot_t shuffleOf(ArgsView &with, ArgsView &norm) {
     ::Array *xs           = norm.get<::Array *>(0);
     const auto *arrType   = tt::as_ptr<camel::core::type::ArrayType>(norm.type(0));
     const size_t n        = xs->size();
-    ::Array *out          = ::Array::create(mm::autoSpace(), arrType, n);
+    ::Array *out          = ::Array::createAt(
+        std::source_location::current(),
+        camel::rt::detail::valueAllocator(),
+        arrType,
+        n);
     if (n == 0) {
         return toSlot(out);
     }
@@ -316,8 +321,9 @@ slot_t __rand_next_key__(ArgsView &with, ArgsView &norm, Context &ctx) {
 slot_t __rand_philox__(ArgsView &with, ArgsView &norm, Context &ctx) {
     const philox::Key key = readKey(norm.get<Struct *>(0));
     const philox::Block w = blockOf(key, static_cast<philox::u64>(norm.get<Int64>(1)));
-    Array *result         = Array::create(
-        mm::autoSpace(),
+    Array *result         = Array::createAt(
+        std::source_location::current(),
+        camel::rt::detail::valueAllocator(),
         camel::core::type::ArrayType::create(camel::core::type::Type::Int64()),
         4);
     for (size_t i = 0; i < 4; ++i) {

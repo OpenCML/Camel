@@ -326,7 +326,11 @@ slot_t readImpl(const std::string &location, String *path, int64_t offset, int64
     if (offset >= fileSize || size == 0)
         return makeOkAt(
             std::source_location::current(),
-            toSlot(BytesObject::from("", mm::autoSpace())),
+            toSlot(
+                BytesObject::fromAt(
+                    std::source_location::current(),
+                    "",
+                    camel::rt::detail::valueAllocator())),
             resultType);
     const int64_t remaining = fileSize - offset;
     const size_t length     = static_cast<size_t>(size < 0 ? remaining : std::min(size, remaining));
@@ -343,7 +347,11 @@ slot_t readImpl(const std::string &location, String *path, int64_t offset, int64
                 location);
         return makeOkAt(
             std::source_location::current(),
-            toSlot(BytesObject::from(buffer, mm::autoSpace())),
+            toSlot(
+                BytesObject::fromAt(
+                    std::source_location::current(),
+                    buffer,
+                    camel::rt::detail::valueAllocator())),
             resultType);
     }
     // Past the inline threshold the bytes are read into the block the Bytes value adopts: the
@@ -362,7 +370,12 @@ slot_t readImpl(const std::string &location, String *path, int64_t offset, int64
     block->setBytes(read);
     return makeOkAt(
         std::source_location::current(),
-        toSlot(BytesObject::adopt(block, read, mm::autoSpace())),
+        toSlot(
+            BytesObject::adoptAt(
+                std::source_location::current(),
+                block,
+                read,
+                camel::rt::detail::valueAllocator())),
         resultType);
 }
 
@@ -468,11 +481,14 @@ slot_t __fs_list_dir__(ArgsView &with, ArgsView &norm, Context &ctx) {
     std::sort(names.begin(), names.end());
     // The strings are allocated before the array that holds them is, and rooted by it only once
     // it is filled, so each is made after the array exists.
-    Array *list = Array::create(mm::autoSpace(), names.size());
+    Array *list = Array::createAt(
+        std::source_location::current(),
+        camel::rt::detail::valueAllocator(),
+        names.size());
     for (size_t i = 0; i < names.size(); ++i)
         list->set<slot_t>(
             i,
-            toSlot(checkedString(names[i], mm::autoSpace(), "fs.list_dir")),
+            toSlot(checkedString(names[i], camel::rt::detail::valueAllocator(), "fs.list_dir")),
             listType);
     return makeOkAt(std::source_location::current(), toSlot(list), resultType);
 }

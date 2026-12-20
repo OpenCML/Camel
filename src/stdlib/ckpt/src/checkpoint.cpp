@@ -247,8 +247,16 @@ slot_t rebuild(Type *type, const NativeNode &node) {
         if (!count)
             mismatch("", "a checkpoint rebuild needs a struct or a tuple, got " + type->toString());
         const auto object = type->code() == TypeCode::Struct
-                                ? toSlot(::Struct::create(*count, mm::autoSpace()))
-                                : toSlot(::Tuple::create(*count, mm::autoSpace()));
+                                ? toSlot(
+                                      ::Struct::createAt(
+                                          std::source_location::current(),
+                                          *count,
+                                          camel::rt::detail::valueAllocator()))
+                                : toSlot(
+                                      ::Tuple::createAt(
+                                          std::source_location::current(),
+                                          *count,
+                                          camel::rt::detail::valueAllocator()));
         for (size_t i = 0; i < *count; ++i) {
             const auto child = rebuild(childType(type, i), node.children[i]);
             if (type->code() == TypeCode::Struct)
@@ -263,7 +271,7 @@ slot_t rebuild(Type *type, const NativeNode &node) {
     }
     const auto path = node.spec.at("path").get<std::string>();
     if (tag == "tensor") {
-        auto decoded = tensor::decodeNpyExact(node.payload, mm::autoSpace());
+        auto decoded = tensor::decodeNpyExact(node.payload, camel::rt::detail::valueAllocator());
         if (node.spec.at("dtype") != std::string(tensor::dtypeName(decoded->dtype())) ||
             node.spec.at("shape") != decoded->shapeVector())
             mismatch(path, "NPY dtype or shape differs from manifest");
@@ -280,8 +288,16 @@ slot_t rebuild(Type *type, const NativeNode &node) {
     if (tag == "bool")
         return toSlot(node.payload == "true");
     if (tag == "string")
-        return toSlot(::String::from(node.payload, mm::autoSpace()));
-    return toSlot(BytesObject::from(node.payload, mm::autoSpace()));
+        return toSlot(
+            ::String::fromAt(
+                std::source_location::current(),
+                node.payload,
+                camel::rt::detail::valueAllocator()));
+    return toSlot(
+        BytesObject::fromAt(
+            std::source_location::current(),
+            node.payload,
+            camel::rt::detail::valueAllocator()));
 }
 
 // The kind of a failed file operation, the same three as `fs` (design principles 3.9): the path is
