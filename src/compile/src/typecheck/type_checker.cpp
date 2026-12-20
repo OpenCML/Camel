@@ -1023,6 +1023,18 @@ struct TypeChecker::Impl {
             return arg;
         }
         arg.type = recordedTypeOf(child);
+        if (arg.type == nullptr && child->type() == gct::NodeKind::EXEC && child->operands()) {
+            // An operand block (`[i]` with a computed element) hands on its last child, and the
+            // block itself records no type: the value node is where the type the call matches is.
+            gct::node_ptr_t value = child;
+            while (value != nullptr && value->type() == gct::NodeKind::EXEC && value->operands() &&
+                   value->size() > 0) {
+                value = value->back();
+            }
+            if (value != nullptr) {
+                arg.type = recordedTypeOf(value);
+            }
+        }
         arg.name = name;
         arg.left = child->type() == gct::NodeKind::SPRD;
         ConstValue value;
@@ -3898,7 +3910,7 @@ struct TypeChecker::Impl {
             const auto appendRoundType = [&](const gct::node_ptr_t &expression,
                                              size_t state) -> Type * {
                 if (expression == nullptr || expression->type() != gct::NodeKind::LINK ||
-                    expression->size() < 3) {
+                    expression->size() < 2) {
                     return nullptr;
                 }
                 const gct::TypedTree::TypedNode *callRecord = findRecord(expression);
@@ -3912,7 +3924,21 @@ struct TypeChecker::Impl {
                     moduleLevelName(receiver->name()) != node->loopStateName(state)) {
                     return nullptr;
                 }
-                Type *elementType = typeOfExpression(valueUnderOperands(expression->back()));
+                // `acc->append<i>` is one written call: the receiver is the ordinary argument
+                // and the value keeps under the callee `append<i>`, a WITH. A call that gives
+                // the value as its last ordinary argument keeps it there.
+                const gct::node_ptr_t &callee = expression->at(0);
+                gct::node_ptr_t elementExpression;
+                if (callee != nullptr && callee->type() == gct::NodeKind::WITH &&
+                    callee->size() > 1) {
+                    elementExpression = callee->back();
+                } else if (expression->size() >= 3) {
+                    elementExpression = expression->back();
+                }
+                if (elementExpression == nullptr) {
+                    return nullptr;
+                }
+                Type *elementType = typeOfExpression(valueUnderOperands(elementExpression));
                 if (elementType == nullptr || elementType->code() == TypeCode::Void ||
                     !isConcrete(elementType)) {
                     return nullptr;
