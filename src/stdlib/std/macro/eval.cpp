@@ -1379,9 +1379,7 @@ struct MacroEvaluator::NodePolicy {
         return NodeOutcome::Continue;
     }
 
-    CAMEL_ALWAYS_INLINE NodeOutcome onData() { return NodeOutcome::Continue; }
-
-    CAMEL_ALWAYS_INLINE NodeOutcome onPort() { return NodeOutcome::Continue; }
+    CAMEL_ALWAYS_INLINE NodeOutcome onValue() { return NodeOutcome::Continue; }
 
     CAMEL_ALWAYS_INLINE NodeOutcome onGate() { return NodeOutcome::Continue; }
 
