@@ -1340,7 +1340,11 @@ inline bool loopTest(camel::core::context::Frame &frame, const camel::runtime::E
                         stop = true;
                     }
                 }
-                element = frame.get<slot_t>(loop.slots[loop.bodyPortsOffset]);
+                // A pull that found the space over leaves the body's element port unwritten:
+                // the round stops here and reads no element.
+                if (!stop) {
+                    element = frame.get<slot_t>(loop.slots[loop.bodyPortsOffset]);
+                }
             } else if (tupleSpace) {
                 // The space is several sequences, one of them a stream: the round's number goes
                 // into the body's first port and every stream component is pulled into a port of
