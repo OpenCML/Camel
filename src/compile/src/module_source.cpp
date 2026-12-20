@@ -43,6 +43,7 @@
 #include "src/compile/src/gct/builder.h"
 #include "src/compile/src/gir/builder.h"
 #include "src/compile/src/gir/overload_candidates.h"
+#include "src/compile/src/typecheck/declaration_candidates.h"
 
 #include "camel/core/error/diagnostics.h"
 
@@ -85,6 +86,9 @@ struct UserDefinedModuleFrontEnd {
     /// graph builder asks the checker for a checked copy of a generic body in each instance,
     /// after the module loading step has returned.
     std::shared_ptr<camel::compile::gir::OverloadCandidates> overloadCandidates;
+    /// The composite candidate source the checker reads: generic templates from the declaration
+    /// side, everything else from `overloadCandidates` (the graph builder's adapter).
+    std::shared_ptr<camel::compile::typecheck::DeclarationCandidates> declarationCandidates;
     std::shared_ptr<camel::compile::typecheck::TypeChecker> typeChecker;
     /// compileAsLibrary(): the graph builder the module was built by, kept with it. It is the
     /// program's builder (Context::graphBuildSession), shared rather than owned: see
@@ -204,12 +208,18 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
                     std::make_shared<camel::compile::gir::OverloadCandidates>(
                         camel::compile::gir::Builder::of(module.context()),
                         *asModule(module));
+                frontEnd->declarationCandidates =
+                    std::make_shared<camel::compile::typecheck::DeclarationCandidates>(
+                        *module.context(),
+                        camel::compile::gir::Builder::of(module.context()).nameTables(),
+                        camel::compile::gir::Builder::of(module.context()).exports());
+                frontEnd->declarationCandidates->setRest(frontEnd->overloadCandidates.get());
                 frontEnd->typeChecker = std::make_shared<camel::compile::typecheck::TypeChecker>(
                     *frontEnd->tree,
                     diagnostics,
                     *asModule(module),
                     camel::compile::gir::Builder::of(module.context()).nameTables(),
-                    frontEnd->overloadCandidates.get());
+                    frontEnd->declarationCandidates.get());
                 frontEnd->typeChecker->check();
             }
         }

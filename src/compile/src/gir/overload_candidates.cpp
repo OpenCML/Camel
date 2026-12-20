@@ -65,6 +65,14 @@ defaultsOfNode(const gct::Node *node, const Declaration *declaration) {
 OverloadCandidates::OverloadCandidates(Builder &builder, const camel::core::module::Module &user)
     : builder_(builder), user_(user) {}
 
+void OverloadCandidates::setTemplateProvider(TemplateCandidateProvider provider) {
+    templateProvider_ = std::move(provider);
+}
+
+void OverloadCandidates::setTemplatesFromDeclarations(bool fromDeclarations) {
+    templatesFromDeclarations_ = fromDeclarations;
+}
+
 const Declaration *OverloadCandidates::declarationOf(
     const camel::core::module::Module *owner, const gct::Node *node) const {
     if (owner == nullptr || node == nullptr) {
@@ -171,7 +179,7 @@ bool OverloadCandidates::appendGraph(
 }
 
 bool OverloadCandidates::appendTemplate(
-    std::vector<Candidate> &out, const void *templateHandle, int layer) const {
+    std::vector<Candidate> &out, const void *templateHandle, int layer, bool operatorPath) const {
     if (templateHandle == nullptr) {
         return false;
     }
@@ -185,7 +193,11 @@ bool OverloadCandidates::appendTemplate(
     Candidate candidate;
     candidate.form            = Candidate::Form::CamelGeneric;
     candidate.genericTemplate = true;
+    candidate.templateDecl    = tmpl->decl.get();
     camel::utils::phase::count("typecheck.candidates.generic.from_gir", 1);
+    if (operatorPath) {
+        camel::utils::phase::count("typecheck.candidates.generic.from_gir_operator", 1);
+    }
     candidate.node            = node;
     candidate.module          = owner;
     candidate.moduleName      = owner->name();
@@ -211,12 +223,18 @@ void OverloadCandidates::appendEntity(
     }
     const auto &entity = *static_cast<const camel::core::module::Entity *>(entityHandle);
     Builder::OperatorOverloads set;
-    builder_.gatherOverloads(entity, set);
+    builder_.gatherOverloads(entity, set, !templatesFromDeclarations_);
     for (const auto &graph : set.graphs) {
         appendGraph(out, graph.get(), layer);
     }
-    for (const auto &tmpl : set.templates) {
-        appendTemplate(out, tmpl.get(), layer);
+    if (templatesFromDeclarations_) {
+        if (templateProvider_) {
+            templateProvider_(entity, layer, out);
+        }
+    } else {
+        for (const auto &tmpl : set.templates) {
+            appendTemplate(out, tmpl.get(), layer, true);
+        }
     }
     if (set.ops != nullptr) {
         operatorGroups_.push_back(set.ops);
@@ -426,6 +444,7 @@ bool OverloadCandidates::appendDeclaration(
     candidate.module      = declaration.module;
     candidate.moduleName =
         declaration.module != nullptr ? declaration.module->name() : std::string();
+    candidate.templateDecl    = declaration.templateDecl;
     candidate.signature       = signature;
     candidate.when            = whenOfNode(node, &declaration);
     candidate.defaults        = defaultsOfNode(node, &declaration);

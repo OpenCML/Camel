@@ -287,7 +287,8 @@ Builder::overloadsOfLayer(const camel::core::module::entity &e) {
     return out;
 }
 
-void Builder::gatherOverloads(const camel::core::module::entity &e, OperatorOverloads &out) {
+void Builder::gatherOverloads(
+    const camel::core::module::entity &e, OperatorOverloads &out, bool includeTemplates) {
     // What one entity carries of a name, into a set being assembled: the rules of a body-less
     // `#op` declaration of it (`ops`), the functions of it with a body (`graphs`), the generic
     // ones (`templates`). No completeness check -- a caller that joins two halves of one layer
@@ -314,7 +315,7 @@ void Builder::gatherOverloads(const camel::core::module::entity &e, OperatorOver
             }
         }
     }
-    if (EntityAccess::isGenericTemplate(e)) {
+    if (includeTemplates && EntityAccess::isGenericTemplate(e)) {
         for (const generic_template_ptr_t &tmpl : girTemplatesOfEntity(e)) {
             if (std::ranges::find(out.templates, tmpl) == out.templates.end()) {
                 out.templates.push_back(tmpl);

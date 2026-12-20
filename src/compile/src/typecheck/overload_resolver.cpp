@@ -128,6 +128,12 @@ Candidate candidateFromNode(const gct::Node *node, const ResolveEnv &env, int la
     candidate.genericTemplate = generic;
     candidate.native          = node->nativeDeclaration();
     candidate.decorated       = node->size() > 2;
+    if (env.templateOf != nullptr && node->type() == gct::NodeKind::FUNC) {
+        candidate.templateDecl = env.templateOf(env.templateContext, node);
+    }
+    if (generic && candidate.templateDecl == nullptr) {
+        camel::utils::phase::count("typecheck.candidates.generic.template_missing", 1);
+    }
     if (tree != nullptr) {
         if (const auto *head = tree->headTypeParamsOf(node); head != nullptr) {
             candidate.headParams = *head;
@@ -181,6 +187,7 @@ candidateFromDeclaration(const Declaration &declaration, const ResolveEnv &env, 
     candidate.layer           = layer;
     candidate.genericTemplate = generic;
     candidate.native   = declaration.node != nullptr && declaration.node->nativeDeclaration();
+    candidate.templateDecl    = declaration.templateDecl;
     candidate.when     = declaration.when;
     candidate.defaults = declaration.defaults;
     if (candidate.when == nullptr && tree != nullptr) {

@@ -4415,7 +4415,8 @@ class Builder {
     /// `#op` declaration, the functions of the name with a body, the generic ones. Unlike
     /// `overloadsOfLayer` it asks for no completeness: a caller joining two halves of one layer
     /// needs each half as it is, and one half alone is what an entity of one form holds.
-    void gatherOverloads(const camel::core::module::entity &e, OperatorOverloads &out);
+    void gatherOverloads(
+        const camel::core::module::entity &e, OperatorOverloads &out, bool includeTemplates = true);
     /// The built-in layer's name, assembled from the two places its halves live: the rules of the
     /// built-in module's group of `name` and the functions the prelude declares under it. The
     /// prelude IS the built-in layer (design principles 10.2), and a `#op` declaration of the

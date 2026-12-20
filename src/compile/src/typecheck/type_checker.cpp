@@ -1046,6 +1046,24 @@ struct TypeChecker::Impl {
             return static_cast<Impl *>(context)->exitTypeForCandidate(candidate);
         };
         env.exitContext = this;
+        env.templateOf  = [](void *context,
+                             const gct::Node *function) -> const camel::compile::Template  *{
+            auto *self = static_cast<Impl *>(context);
+            if (function == nullptr) {
+                return nullptr;
+            }
+            const camel::compile::name::ModuleNames *moduleNames = self->names.find(&self->module);
+            if (moduleNames == nullptr) {
+                return nullptr;
+            }
+            for (const camel::compile::TemplatePtr &tmpl : moduleNames->templates) {
+                if (tmpl != nullptr && tmpl->func == function) {
+                    return tmpl.get();
+                }
+            }
+            return nullptr;
+        };
+        env.templateContext = this;
         if (!site.localCandidates.empty()) {
             ++resolverLocalRow_;
         } else if (site.row.own) {

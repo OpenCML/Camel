@@ -651,6 +651,15 @@ std::unique_ptr<camel::compile::name::ModuleNames> Builder::buildModuleNames(
             program_->templateStore_.add(tmpl);
             names->templates.push_back(tmpl);
         }
+        // The other side of the pairing: a generic declaration record left without a template.
+        for (const auto &[name, declarations] : names->generics) {
+            (void)name;
+            for (const Declaration *declaration : declarations) {
+                if (declaration != nullptr && declaration->templateDecl == nullptr) {
+                    camel::utils::phase::count("typecheck.templates.decl_records_unpaired", 1);
+                }
+            }
+        }
     }
     names->readExports();
     return names;

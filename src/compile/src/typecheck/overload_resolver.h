@@ -46,6 +46,11 @@ struct ResolveEnv {
     /// the declaration has no body this stage can read or the exit type cannot be stated.
     camel::core::type::Type *(*exitTypeOf)(void *context, const Candidate &candidate) = nullptr;
     void *exitContext                                                                 = nullptr;
+    /// The declaration template of a generic function node, supplied by the checker. Null for a
+    /// node that has no template yet (a generic written inside a body).
+    const camel::compile::Template *(*templateOf)(void *context, const gct::Node *function) =
+        nullptr;
+    void *templateContext = nullptr;
 };
 
 /// Resolve one use site against its first name row and candidate source.
