@@ -6163,7 +6163,16 @@ Model exportBound(
     const auto context = ctx.shared_from_this();
     const camel::runtime::Program *prepared = nullptr;
     {
-        camel::runtime::RuntimeGraphDraftSession session(context, fn->program(), graph);
+        // A function value names the program it was made in. The graph may since have been taken
+        // over by a newer program whose tables resolve the names the function calls; the export
+        // reads the function as the newest program that holds this graph, so an export of a value
+        // that outlived a commit resolves the same callees the running program does.
+        const camel::runtime::Program *program = fn->program();
+        if (const camel::runtime::Program *newest = ctx.programOfRuntimeGraph(*graph);
+            newest != nullptr && newest->graph(graph->id()) == graph) {
+            program = newest;
+        }
+        camel::runtime::RuntimeGraphDraftSession session(context, program, graph);
         if (!captures.empty()) {
             bindCaptures(session.rootDraft(), captures);
         }

@@ -39,6 +39,11 @@ struct FastVmVersionState {
     uintptr_t jitEntry          = 0;
     uintptr_t flags             = 0;
     uintptr_t indirectCallCount = 0;
+    /// The environment-table generation the bytecode (and the JIT entry made from it) was
+    /// compiled under. A by-name call's target is a table binding a commit may replace; when the
+    /// process generation moves, a state from the earlier generation is rebuilt from the new plan
+    /// rather than reused, and its old JIT entry is dropped.
+    std::uint64_t planEpoch = 0;
     /// Keeps the bytecode range of the version in the interpreter's code space, and gives it back
     /// when this state goes.
     std::shared_ptr<void> codeLease;

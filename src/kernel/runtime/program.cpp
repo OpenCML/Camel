@@ -40,6 +40,23 @@
 
 namespace camel::runtime {
 
+namespace {
+
+std::atomic<std::uint64_t> &environmentTableEpochCell() {
+    static std::atomic<std::uint64_t> epoch{1};
+    return epoch;
+}
+
+} // namespace
+
+std::uint64_t environmentTableEpoch() {
+    return environmentTableEpochCell().load(std::memory_order_acquire);
+}
+
+void noteEnvironmentTablesChanged() {
+    environmentTableEpochCell().fetch_add(1, std::memory_order_release);
+}
+
 namespace mm = camel::core::mm;
 using camel::core::rtdata::Object;
 using camel::core::rtdata::RefTraceInfo;

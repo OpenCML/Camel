@@ -25,6 +25,7 @@
 #include "camel/runtime/specializations.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <memory>
 #include <span>
 #include <unordered_map>
@@ -38,6 +39,15 @@ class Context;
 namespace camel::runtime {
 
 class GCGraphManager;
+
+/// The process-wide generation of the environment-table bindings: every time a program installs
+/// a different table set, by-name resolutions may answer differently. A cached consumer of such
+/// a resolution -- a version's borrowed execution plan, the bytecode a back end compiled from it
+/// -- compares this number with the one it recorded and rebuilds when it moved. Seeing a change
+/// is enough; the table set itself stays the authority.
+std::uint64_t environmentTableEpoch();
+/// Records that a table set was installed (called by `Program::setEnvTables`).
+void noteEnvironmentTablesChanged();
 
 class Program final : public camel::core::rtdata::Object {
   public:
@@ -465,7 +475,12 @@ class Program final : public camel::core::rtdata::Object {
     /// including a cache hit -- is loaded. This is the authority a by-name reference resolves
     /// through; a function value carries the table of its own module as a value.
     const EnvTableSet *envTables() const { return envTables_.get(); }
-    void setEnvTables(std::shared_ptr<const EnvTableSet> tables) { envTables_ = std::move(tables); }
+    void setEnvTables(std::shared_ptr<const EnvTableSet> tables) {
+        if (envTables_ != tables) {
+            noteEnvironmentTablesChanged();
+        }
+        envTables_ = std::move(tables);
+    }
     /// A working copy of another program holds the same graphs and the same names: a session's
     /// work table answers a by-name call through the tables of the program it copies, exactly as
     /// that program does. It is not a load of its own, so it does not build a second table set.

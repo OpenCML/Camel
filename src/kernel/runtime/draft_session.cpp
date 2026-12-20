@@ -2201,7 +2201,7 @@ void RuntimeGraphDraftSession::encodeChangedGraphs(
         }
         replaced.push_back(graph);
     }
-    if (!replaced.empty()) {
+    if (!encoding.fresh.empty()) {
         // A function value names a graph in the program it was made in, and runs what that
         // program holds of everything the graph calls. So a graph that reaches a graph with a
         // new version -- by calling it, or by holding a function value of it -- needs a new
@@ -2210,6 +2210,16 @@ void RuntimeGraphDraftSession::encodeChangedGraphs(
         // (it is one graph version in two programs), and its calls would name the old callees
         // there. The graphs that reach a new version are found backwards over the calls and the
         // function values of the closure.
+        //
+        // A by-name direct call is different in one respect: the caller keeps its graph and its
+        // old holder and resolves the callee through the table of the program that runs it, so
+        // replacing the binding must not give the caller a new graph version. Its holder is
+        // another matter. A graph that holds a function value of the caller runs the caller in
+        // the program the value was made in, and that program's table still names the old callee;
+        // such a holder does need a new version, made in the new program, or the by-name call it
+        // reaches would never see the replacement. So a by-name call passes the reach backwards
+        // to the caller without versioning it, and the value-holding references pass it on to the
+        // graphs that hold that caller.
         constexpr uint32_t kNone = UINT32_MAX;
         uint32_t maxId           = 0;
         for (auto *graph : closure) {
@@ -2222,55 +2232,132 @@ void RuntimeGraphDraftSession::encodeChangedGraphs(
         const auto indexOfId = [&](GraphId id) {
             return toValue(id) < indexOf.size() ? indexOf[toValue(id)] : kNone;
         };
-        constexpr uint8_t kRoles = kGraphRefCallee | kGraphRefStatic | kGraphRefRule;
-        // A by-name direct call reaches its target through the environment table, not through a
-        // graph reference, so it has no edge to walk backwards along here. Replacing the binding
-        // must not give the caller a new graph version: by name means the caller keeps its graph
-        // and its old holder, and resolves the new version through the table. A plan or fact that
-        // cached the previously resolved target is a cache to invalidate, not a reason to re-encode
-        // the caller.
-        std::vector<uint32_t> first(closure.size() + 1, 0), callers;
-        for (auto *graph : closure) {
-            for (size_t r = 0; r < graph->refs().size(); ++r) {
-                if (graph->refRoles(r) & kRoles) {
-                    if (const uint32_t to = indexOfId(graph->refs()[r]); to != kNone) {
-                        ++first[to + 1];
+        constexpr uint8_t kRoles      = kGraphRefCallee | kGraphRefStatic | kGraphRefRule;
+        constexpr uint8_t kValueRoles = kGraphRefStatic | kGraphRefRule;
+        // Incoming edges of each graph, split by what the edge says about the caller: any
+        // reference makes the caller's program depend on the callee, a value-holding reference
+        // makes the caller's function value run in this program, and a by-name call works only
+        // through the table the running program holds.
+        struct Edges {
+            std::vector<uint32_t> first;
+            std::vector<uint32_t> from;
+            std::vector<uint32_t> filled;
+
+            void add(uint32_t at, uint32_t caller) { from[filled[at]++] = caller; }
+            uint32_t begin(uint32_t at) const { return first[at]; }
+            uint32_t end(uint32_t at) const { return first[at + 1]; }
+        };
+        const auto buildEdges = [&](auto &&forEach) {
+            Edges edges;
+            edges.first.assign(closure.size() + 1, 0);
+            forEach([&](uint32_t, uint32_t to) { ++edges.first[to + 1]; });
+            for (size_t i = 0; i < closure.size(); ++i) {
+                edges.first[i + 1] += edges.first[i];
+            }
+            edges.from.resize(edges.first.back());
+            edges.filled.assign(edges.first.begin(), edges.first.end() - 1);
+            forEach([&](uint32_t from, uint32_t to) { edges.add(to, from); });
+            return edges;
+        };
+        const Edges callers      = buildEdges([&](auto &&visit) {
+            for (uint32_t from = 0; from < closure.size(); ++from) {
+                auto *graph = closure[from];
+                for (size_t r = 0; r < graph->refs().size(); ++r) {
+                    if (graph->refRoles(r) & kRoles) {
+                        if (const uint32_t to = indexOfId(graph->refs()[r]); to != kNone) {
+                            visit(from, to);
+                        }
                     }
                 }
             }
-        }
-        for (size_t i = 0; i < closure.size(); ++i) {
-            first[i + 1] += first[i];
-        }
-        callers.resize(first.back());
-        std::vector<uint32_t> fill(first.begin(), first.end() - 1);
-        for (uint32_t from = 0; from < closure.size(); ++from) {
-            auto *graph = closure[from];
-            for (size_t r = 0; r < graph->refs().size(); ++r) {
-                if (graph->refRoles(r) & kRoles) {
-                    if (const uint32_t to = indexOfId(graph->refs()[r]); to != kNone) {
-                        callers[fill[to]++] = from;
+        });
+        const Edges valueCallers = buildEdges([&](auto &&visit) {
+            for (uint32_t from = 0; from < closure.size(); ++from) {
+                auto *graph = closure[from];
+                for (size_t r = 0; r < graph->refs().size(); ++r) {
+                    if (graph->refRoles(r) & kValueRoles) {
+                        if (const uint32_t to = indexOfId(graph->refs()[r]); to != kNone) {
+                            visit(from, to);
+                        }
                     }
                 }
             }
-        }
-        std::vector<uint8_t> reaches(closure.size(), 0);
+        });
+        // A by-name call is a node, not a reference-table id: the callee is the entry the
+        // program this session started from names for the call's key. A key that program does
+        // not name is a callee this commit adds, so its caller's program changed as well.
+        std::vector<uint32_t> addedCallers;
+        const Edges namedCallers = buildEdges([&](auto &&visit) {
+            for (uint32_t from = 0; from < closure.size(); ++from) {
+                auto *graph = closure[from];
+                if (!graph->hasNodePayload()) {
+                    continue;
+                }
+                for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
+                    const camel::core::SymId name = graph->calleeNameOf(it.ref());
+                    if (name == camel::core::kEmptySym) {
+                        continue;
+                    }
+                    const GCGraph *target = program_->calleeOfName(name);
+                    if (target == nullptr) {
+                        addedCallers.push_back(from);
+                        continue;
+                    }
+                    const uint32_t to = indexOfId(target->id());
+                    if (to != kNone) {
+                        visit(from, to);
+                    }
+                }
+            }
+        });
+        std::vector<uint8_t> reaches(closure.size(), 0), reencode(closure.size(), 0);
         std::vector<uint32_t> work;
-        for (auto *graph : replaced) {
-            const uint32_t at = indexOfId(graph->id());
-            if (at != kNone && !reaches[at]) {
+        const auto markReaches = [&](uint32_t at) {
+            if (!reaches[at]) {
                 reaches[at] = 1;
                 work.push_back(at);
             }
+        };
+        const auto markReencode = [&](uint32_t at) {
+            if (!reencode[at]) {
+                reencode[at] = 1;
+                markReaches(at);
+            }
+        };
+        for (auto *graph : replaced) {
+            if (const uint32_t at = indexOfId(graph->id()); at != kNone) {
+                markReencode(at);
+            }
+        }
+        for (const auto &[oldGraph, newGraph] : encoding.fresh) {
+            (void)newGraph;
+            // A graph this commit encoded is where the new call targets are; a caller that
+            // reaches it must be told, but the graph itself is already encoded.
+            if (const uint32_t at = indexOfId(oldGraph->id()); at != kNone) {
+                markReaches(at);
+            }
+        }
+        for (const uint32_t from : addedCallers) {
+            markReaches(from);
         }
         while (!work.empty()) {
             const uint32_t at = work.back();
             work.pop_back();
-            for (uint32_t k = first[at]; k < first[at + 1]; ++k) {
-                if (!reaches[callers[k]]) {
-                    reaches[callers[k]] = 1;
-                    work.push_back(callers[k]);
+            // A caller whose callee has a new version needs one too, and so does a holder of a
+            // function value whose program changed; a by-name caller only learns that its
+            // program changed, because it resolves the callee through the table.
+            for (uint32_t k = callers.begin(at); k < callers.end(at); ++k) {
+                if (reencode[at]) {
+                    markReencode(callers.from[k]);
+                } else {
+                    markReaches(callers.from[k]);
                 }
+            }
+            for (uint32_t k = valueCallers.begin(at); k < valueCallers.end(at); ++k) {
+                markReencode(valueCallers.from[k]);
+            }
+            for (uint32_t k = namedCallers.begin(at); k < namedCallers.end(at); ++k) {
+                markReaches(namedCallers.from[k]);
             }
         }
         for (auto *holder : closure) {
@@ -2278,7 +2365,7 @@ void RuntimeGraphDraftSession::encodeChangedGraphs(
                 continue;
             }
             const uint32_t at = indexOfId(holder->id());
-            if (at == kNone || !reaches[at]) {
+            if (at == kNone || !reencode[at]) {
                 continue;
             }
             allocate(holder);

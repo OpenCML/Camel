@@ -1421,7 +1421,11 @@ rewriteTargets(camel::runtime::RuntimeGraphDraftSession &session, camel::runtime
                 continue;
             }
             if (header->kind == camel::runtime::GCNodeKind::Func) {
-                if (camel::runtime::GCGraph *callee = session.work().calleeOf(*graph, ref)) {
+                // The target is the one the draft calls now, not the one the committed graph named
+                // before this pass specialized the call: specialization retargets a FUNC node to a
+                // copy that is neither a graph of the base program nor in its reach set, and the
+                // committed call still names the declaration it replaced.
+                if (camel::runtime::GCGraph *callee = draft.calleeGraphOf(ref)) {
                     push(callee);
                 }
                 continue;
@@ -1454,7 +1458,11 @@ rewriteTargets(camel::runtime::RuntimeGraphDraftSession &session, camel::runtime
                 continue;
             }
             if (valueHeader->kind == camel::runtime::GCNodeKind::Bind) {
-                push(session.work().graph(draft.namedGraphOf(value)));
+                // A BIND carries its target the same way a FUNC does, by value or by name; the
+                // draft's resolver answers both, and follows a BIND that a specialization retired.
+                if (camel::runtime::GCGraph *callee = draft.calleeGraphOf(value)) {
+                    push(callee);
+                }
                 continue;
             }
             if (valueHeader->kind != camel::runtime::GCNodeKind::Data ||

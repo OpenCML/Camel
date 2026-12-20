@@ -24,6 +24,7 @@
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/formal_slot.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"
 #include "camel/utils/log.h"
 #include "camel/utils/phase_timer.h"
@@ -634,9 +635,26 @@ void FastVMSchedPass::precompile(
     bytecodes_.reserve(bytecodes_.size() + std::max(kLateBytecodeReserve, bytecodes_.size() * 4));
     offsetMap_ = std::move(linked.offsetMap);
     loopPcs_   = std::move(linked.loopPcs);
+    const std::uint64_t epoch = camel::runtime::environmentTableEpoch();
     for (const auto &[offset, length, runtimeGraph] : linked.graphs) {
         if (!runtimeGraph) {
             continue;
+        }
+        // The bytecode was compiled from the plans of the current generation. A state from an
+        // earlier generation was compiled against an earlier environment table, and a by-name
+        // call in it may name a different callee now: its JIT entry is dropped and the flags that
+        // describe the old image are cleared.
+        camel::runtime::FastVmVersionState &state = camel::runtime::fastVmStateOf(*runtimeGraph);
+        if (state.planEpoch != epoch) {
+#if ENABLE_FASTVM_JIT
+            if (state.jitEntry != 0 && jitCache_) {
+                std::lock_guard lock(jitCache_->mutex);
+                jitCache_->byFn.erase(reinterpret_cast<JitEntryFn>(state.jitEntry));
+            }
+            state.jitEntry = 0;
+#endif
+            state.flags     = 0;
+            state.planEpoch = epoch;
         }
         setFastVmEntryPcOf(runtimeGraph, offset);
         setFastVmGraphLengthOf(runtimeGraph, length);
@@ -702,7 +720,23 @@ void FastVMSchedPass::compileLate(camel::runtime::GCGraph *graph) {
     if (!inGap) {
         bytecodes_.insert(bytecodes_.end(), linked.codes.begin(), linked.codes.end());
     }
+    const std::uint64_t epoch = camel::runtime::environmentTableEpoch();
     for (const auto &[offset, length, runtimeGraph] : linked.graphs) {
+        if (runtimeGraph != nullptr) {
+            camel::runtime::FastVmVersionState &state =
+                camel::runtime::fastVmStateOf(*runtimeGraph);
+            if (state.planEpoch != epoch) {
+#if ENABLE_FASTVM_JIT
+                if (state.jitEntry != 0 && jitCache_) {
+                    std::lock_guard lock(jitCache_->mutex);
+                    jitCache_->byFn.erase(reinterpret_cast<JitEntryFn>(state.jitEntry));
+                }
+                state.jitEntry = 0;
+#endif
+                state.flags     = 0;
+                state.planEpoch = epoch;
+            }
+        }
         setFastVmEntryPcOf(runtimeGraph, offset);
         setFastVmGraphLengthOf(runtimeGraph, length);
         leaseCode(runtimeGraph, offset, length);
