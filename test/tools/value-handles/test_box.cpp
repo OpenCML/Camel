@@ -423,13 +423,16 @@ TEST(Box, NestedAggregateUnboxTransfersCounts) {
     Object *outerBox = heap::box<BoxOuter>(outerValue);
     ASSERT_TRUE(outerBox != nullptr);
     EXPECT_EQ(static_cast<Struct *>(outerBox)->type(), outerType());
-    EXPECT_EQ(inner.s.get()->count(), 2u);
+    // inner's field, outerValue's field and the box's nested pair each hold the string.
+    EXPECT_EQ(inner.s.get()->count(), 3u);
 
     BoxOuter out = heap::unbox<BoxOuter>(outerBox);
     EXPECT_EQ(out.n, 2);
     EXPECT_EQ(out.inner.x, 5);
     EXPECT_STREQ(out.inner.s.get()->data(), "inner");
-    EXPECT_EQ(inner.s.get()->count(), 2u);
+    // The unique unbox transfers the fields: out now holds the third count and the released
+    // boxes drop none, so the total stays 3.
+    EXPECT_EQ(inner.s.get()->count(), 3u);
 }
 
 TEST(Box, RegionChildIsCountedAndReleased) {
@@ -440,7 +443,8 @@ TEST(Box, RegionChildIsCountedAndReleased) {
     ASSERT_TRUE(outerBox != nullptr);
     ASSERT_TRUE(outerBox->isRegionObject());
     EXPECT_EQ(outerBox->count(), 0);
-    EXPECT_EQ(inner.s.get()->count(), 2u);
+    // The region box holds its nested pair, which holds the string; inner and outerValue also do.
+    EXPECT_EQ(inner.s.get()->count(), 3u);
 
     Object *child = rtdata::fromSlot<Object *>(static_cast<Struct *>(outerBox)->data()[0]);
     ASSERT_TRUE(child != nullptr);
@@ -449,7 +453,8 @@ TEST(Box, RegionChildIsCountedAndReleased) {
 
     region.reset();
     EXPECT_TRUE(region.empty());
-    EXPECT_EQ(inner.s.get()->count(), 1u);
+    // The reset releases the box and its pair; outerValue still holds the string and so does inner.
+    EXPECT_EQ(inner.s.get()->count(), 2u);
 }
 
 } // namespace
