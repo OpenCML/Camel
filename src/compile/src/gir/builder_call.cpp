@@ -432,6 +432,26 @@ camel::core::type::type_vec_t Builder::explicitTypesOf(node_handle_t target) con
     return {};
 }
 
+Type *Builder::editBlockResultType(Type *fallback) const {
+    if (currGraph_ == nullptr || currGraph_->funcType() == nullptr ||
+        !currGraph_->funcType()->hasExitType()) {
+        return fallback;
+    }
+    Type *payload = determinedByPosition(currGraph_->funcType()->exitType());
+    if (payload == nullptr) {
+        return fallback;
+    }
+    if (containsTypeVar(payload)) {
+        payload = substituteTypeVars(payload, typeBindings_);
+    }
+    if (payload != nullptr && payload->code() == TypeCode::Function && !containsTypeVar(payload)) {
+        return payload;
+    }
+    // A position that still holds a type variable states no function the block must give;
+    // its result is the function the draft was opened on.
+    return fallback;
+}
+
 void Builder::checkReferenceWriteSource(
     node_handle_t target, const std::vector<Argument> &normInputs) {
     if (!referenceWriteTargets_.erase(target)) {
@@ -502,20 +522,11 @@ Builder::CallResolutionInputs Builder::takeCallResolutionInputs(
         }
         if (draft != nullptr) {
             Type *opened = draft->paramsSpan()[0];
-            Type *result = opened;
             // The block closure's declared result is the type the position outside the block
             // states. A call clears the expected type while its arguments are built, so the
             // expectation is read from the closure graph the commit call is being built in.
-            if (currGraph_ != nullptr && currGraph_->funcType() != nullptr &&
-                currGraph_->funcType()->hasExitType()) {
-                Type *payload = determinedByPosition(currGraph_->funcType()->exitType());
-                if (payload != nullptr &&
-                    (payload->code() == TypeCode::Function || containsTypeVar(payload))) {
-                    result = payload;
-                }
-            }
             inputs.explicitTypes.insert(inputs.explicitTypes.begin(), opened);
-            inputs.explicitTypes.push_back(result);
+            inputs.explicitTypes.push_back(editBlockResultType(opened));
         }
     }
     return inputs;
@@ -2119,16 +2130,44 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             gct);
         // A call an edit block's lowering makes to its commit answers for the block's result:
         // the operator's result type is the function the block yields, and the arguments state
-        // only the function the draft was opened on. Read that result from the closure graph,
-        // whose declared exit is the position outside the block (`R!`), so the result type is
-        // the payload there. Any other call keeps the position it was written in.
+        // only the function the draft was opened on. The block's position states that result
+        // when it states a function type; without one it is the function the draft was opened
+        // on. Any other call keeps the position it was written in.
         Type *overloadExpected = expectedResult;
-        if (blockCommitTargets_.contains(targetNode) && currGraph_ != nullptr &&
-            currGraph_->funcType() != nullptr && currGraph_->funcType()->hasExitType()) {
-            Type *payload = determinedByPosition(currGraph_->funcType()->exitType());
-            if (payload != nullptr && payload->code() != TypeCode::Void) {
-                overloadExpected =
-                    containsTypeVar(payload) ? substituteTypeVars(payload, typeBindings_) : payload;
+        if (blockCommitTargets_.contains(targetNode)) {
+            const camel::core::type::OtherType *draft = nullptr;
+            Type *sourceFunction                      = nullptr;
+            for (const Argument &input : normInputs) {
+                if (input.left || input.node == nullptr) {
+                    continue;
+                }
+                Type *inputType = nodeTypeOf(input.node);
+                if (inputType == nullptr) {
+                    continue;
+                }
+                if (sourceFunction == nullptr && inputType->code() == TypeCode::Function) {
+                    sourceFunction = inputType;
+                }
+                const auto *candidate =
+                    dynamic_cast<const camel::core::type::OtherType *>(inputType);
+                if (draft == nullptr && candidate != nullptr && candidate->typeArguments() &&
+                    candidate->paramCount() >= 1 &&
+                    candidate->mangle().rfind("graph.Draft", 0) == 0) {
+                    draft = candidate;
+                }
+            }
+            if (draft != nullptr) {
+                // The graph commit's declaration is the function the draft was opened on; a
+                // reference commit has no draft and keeps the position it was written in.
+                Type *opened   = draft->paramsSpan()[0];
+                Type *fallback = sourceFunction != nullptr ? sourceFunction : opened;
+                if (containsTypeVar(fallback)) {
+                    fallback = substituteTypeVars(fallback, typeBindings_);
+                }
+                if (fallback == nullptr || containsTypeVar(fallback)) {
+                    fallback = opened;
+                }
+                overloadExpected = editBlockResultType(fallback);
             }
         }
         operatorOverload = chooseOperatorOverload(
