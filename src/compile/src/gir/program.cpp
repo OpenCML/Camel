@@ -1706,6 +1706,41 @@ void Builder::buildModuleBody(ModuleUnit &unit) {
     }
 }
 
+void Builder::buildTopLevelValues(ModuleUnit &unit) {
+    // A unit taken from the cache keeps its function graphs in the body, which carries no
+    // top-level segment: the values are built from their declarations here, so the nodes a
+    // cached function's captures and another unit's reads name exist before the program is
+    // encoded. The function declarations are already Built and are skipped.
+    UnitContext context(*this, unit);
+    droppedBodies_.clear();
+    droppedByPosition_.clear();
+    for (const auto &declaration : unit.declarations) {
+        if (declaration == nullptr || declaration->graph != nullptr) {
+            continue;
+        }
+        try {
+            buildTopLevelValue(*declaration);
+        } catch (const BuildAbortException &) {
+            // Reported where it was raised; the next declaration is still built.
+        } catch (Diagnostic &d) {
+            diags_->add(std::move(d));
+        }
+    }
+    try {
+        exportDeclarations(true);
+    } catch (const BuildAbortException &) {
+    }
+    // Every exported value is built by now; its entity says which node it is (the language
+    // service reads its type there).
+    for (const auto &value : unit.exportedValues) {
+        if (value->node == nullptr) {
+            if (const auto node = unit.nodeScope->get(value->name, false); node.has_value()) {
+                value->node = *node;
+            }
+        }
+    }
+}
+
 // ---- Steps two and three for the program ----
 
 bool Builder::buildProgram() {
@@ -3261,7 +3296,9 @@ void Builder::fillUnitManifest(ModuleUnit &unit) {
             }
         }
         for (const CapturedValue &value : captured) {
-            std::uint32_t portId = nodeIdOf(value.port);
+            // A cached graph's captures are ports of its body, not nodes of the compile graph: the
+            // row names the value and its root node, with no port to name.
+            const std::uint32_t portId = value.port != nullptr ? nodeIdOf(value.port) : 0;
             node_handle_t target = value.origin;
             for (int depth = 0; depth < 64 && target != nullptr; ++depth) {
                 const auto origin = captureOriginOf_.find(target);

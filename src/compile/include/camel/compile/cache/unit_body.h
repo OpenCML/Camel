@@ -60,8 +60,9 @@ inline constexpr std::string_view kBodyMagic = "CAMELCMB";
 /// body of another version is one this build does not read, which a reader answers as a miss.
 /// Version 2 added the unit's interface bytes, one `unit_interface.h` interface; version 3 adds
 /// the unit's type table and names types in graph blocks by its indices; version 4 gives a
-/// function type's stable description its type function application; version 5 carries graph
-/// blocks of version 3.0, whose node records no longer store a tangent-argument mask; version 6
+/// function type's stable description its type function application; version 5 carries the unit's
+/// function graphs as graph blocks, whose node records no longer store a tangent-argument mask
+/// (the blocks carry a format version of their own); version 6
 /// adds the source-origin table and the per-graph node, region and graph origin indices, so a
 /// cache hit binds the same source positions as a cold compile; version 7 adds the encoded
 /// environment-table key of a by-name callee to each reference entry, with the entry's graph id

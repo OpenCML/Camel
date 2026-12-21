@@ -5,7 +5,7 @@
  * One frozen graph as a block of bytes: what a unit body carries and what a loader turns back into
  * a graph of a target program.
  *
- * The block is self-describing and versioned. Version 3.0 freezes the columns a GCGraph has
+ * The block is self-describing and versioned. Version 3.1 freezes the columns a GCGraph has
  * today: a 28-byte node record without a tangent-argument mask, the four input groups Norm, With,
  * Sync and Order, 8-byte payload words, and the permission, attribute and region columns. It is
  * deliberately not the target layout of the
@@ -48,6 +48,8 @@
  * interns the entries into its own type table and hands the block the local-index-to-`TypeId` map.
  * A block cannot be read or written without that map. Graph names, the mangled name, capture
  * names, the implementation kernel URI and the declaration facts are kept in the block's metadata.
+ * Capture names are text, as the graph's name is: version 3.0 wrote them as symbol ids of the
+ * writing process, which name unrelated symbols in the process that reads the block.
  *
  * What encoding refuses, instead of dropping it: the unit root graph itself (a graph with no
  * owner), a graph in the non-executable state (one that has writings), an object constant in the
@@ -78,12 +80,13 @@ inline constexpr std::string_view kGraphBlockMagic = "\x89"
                                                      "CGB"
                                                      "\r\n\x1a\n";
 
-/// The block format this build writes and reads. Version 3.0 is the frozen current-column block
+/// The block format this build writes and reads. Version 3.1 is the frozen current-column block
 /// described above; it is not the target block of the graph model's section 4.1. It names types by
-/// local index in its unit body's type table; version 2 wrote the tangent-argument mask, and
-/// version 1 wrote raw process TypeIds.
+/// local index in its unit body's type table and captures as text; version 3.0 wrote captures as
+/// process-local symbol ids, version 2 wrote the tangent-argument mask, and version 1 wrote raw
+/// process TypeIds.
 inline constexpr std::uint16_t kGraphBlockMajorVersion = 3;
-inline constexpr std::uint16_t kGraphBlockMinorVersion = 0;
+inline constexpr std::uint16_t kGraphBlockMinorVersion = 1;
 
 /// A graph-scoped reference in the block's metadata: a local graph of the unit, the unit root, or
 /// no graph.

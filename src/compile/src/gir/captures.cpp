@@ -268,6 +268,10 @@ void Builder::addCaptureSite(node_handle_t call, const compile_graph_ptr_t &call
     site.caller = currGraph_;
     site.call   = call;
     site.callee = callee;
+    // A callee taken from the cache has its captures by the names its body recorded, not in a
+    // build table yet: their values are built and entered here, before the call's `with` inputs
+    // are made below.
+    restoreCachedCaptures(callee.get());
     // The captures the callee has now are the call's `with` inputs from here on: the value a call is
     // handed is an edge of the graph, so the fold and the erasure follow it and no node has to be
     // kept alive beside the graph. A copy: capturing into the caller may add to the table.

@@ -403,7 +403,9 @@ class Builder {
     /// Takes the cache's answer for this unit, after the module is declared and its imports are
     /// known. A `Hit` is accepted only when the body names the unit's own declared function graphs
     /// and its interface is the one this source exports; the unit's function bodies are then not
-    /// built and the body is loaded at the unit's graph numbers after the program is encoded.
+    /// built and the body is loaded at the unit's graph numbers after the program is encoded. A
+    /// unit whose top level holds values is taken too: the body carries its function graphs only,
+    /// so the values are built from their declarations while the function bodies stay unbuilt.
     /// Returns true when the unit was taken from the cache. Opens the unit's `cache.*` row; a unit
     /// this slice does not cache says why in that row.
     bool readUnitFromTheCache(ModuleUnit &unit);
@@ -427,6 +429,16 @@ class Builder {
     /// cached interface has been checked): the fingerprint an importer keys on, and whether the
     /// unit's graphs are exactly its declared function graphs, which is what a body can carry.
     void finishUnitCache(ModuleUnit &unit);
+    /// Builds the unit's top-level values from their declarations, leaving its function graphs
+    /// alone: the values a hit needs (a cached function's captures, another unit's reads) are
+    /// program nodes the declarations make, and the body carries no top-level segment.
+    void buildTopLevelValues(ModuleUnit &unit);
+    /// Turns the capture names a hit read from a cached function graph into the entries its
+    /// callers link as With inputs. Each name is a top-level value of the capturing module or of
+    /// another module written `module::name`; the value is built if it is not. A graph that
+    /// already holds captures (one whose body a caller built from source before the hit) keeps
+    /// them.
+    void restoreCachedCaptures(DraftGraphBuilder *callee);
     /// The graph ids of the unit's declarations that are function graphs, sorted by id.
     std::vector<camel::runtime::GraphId> declaredFunctionGraphs(const ModuleUnit &unit) const;
     /// The graphs the unit owns under the root, sorted by id.
@@ -446,10 +458,13 @@ class Builder {
     /// Tries a cached body in the context-reserved program this builder keeps, at the graph
     /// numbers its declarations gave it. The body is decoded, bound and validated by the same
     /// `loadUnitBodyIntoProgram` a hit uses; a refusal is not a hit. The trial leaves no graph
-    /// bound in the scratch program.
+    /// bound in the scratch program. `captures` receives, per body graph in the body's order, the
+    /// capture names the loaded graph holds: a hit needs them to restore the captures its callers
+    /// pass, and a trial that fails leaves it empty.
     bool trialLoadCachedBody(
         const camel::compile::cache::UnitBody &body, camel::runtime::GraphId firstGraphId,
-        camel::runtime::GraphId unitRoot, std::string &why);
+        camel::runtime::GraphId unitRoot, std::vector<std::vector<std::string>> &captures,
+        std::string &why);
     /// Resolves the named struct and enum declarations a cached body's type table describes
     /// against the modules of this program.
     camel::core::type::StableTypeContext stableTypeContext() const;
@@ -471,6 +486,13 @@ class Builder {
         // The graph of a function (made when the module was declared).
         compile_graph_ptr_t graph;
     };
+
+    /// The top-level value a cached function's capture name names: a value of the capturing
+    /// module when the name has no module part, or a value of the one module named before `::`.
+    /// False with `detail` when this program has no one such value.
+    bool cachedCaptureValue(
+        const ModuleUnit &capturing, const std::string &name, TopLevelDeclaration *&declaration,
+        std::string &detail) const;
 
   public:
     /// The manifest of one unit: what the build installed for it and the tables its module keeps.
@@ -5630,6 +5652,11 @@ class Builder {
         std::unordered_set<node_handle_t> topLevelEffectsReported_;
         std::unordered_set<const void *> failedBodies_;
         std::unordered_map<DraftGraphBuilder *, std::vector<CapturedValue>> capturedValues_;
+        // A cached function graph's capture names, as its body recorded them (`module::name` for a
+        // value of another module), until the values they name are built and the names become
+        // `capturedValues_` entries. Only a hit leaves names here; `restoreCachedCaptures` takes
+        // them out.
+        std::unordered_map<const DraftGraphBuilder *, std::vector<std::string>> cachedCaptureNames_;
         std::unordered_map<node_handle_t, node_handle_t> captureOriginOf_;
         std::unordered_map<node_handle_t, camel::source::origin_id_t> captureCheckerOrigins_;
         // A capture the checker reported: the instance walk ended on that diagnostic, and the
