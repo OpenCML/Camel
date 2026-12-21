@@ -748,9 +748,18 @@ expect_output_not_contains = ["FACTS upstream seeded none", "FACTS upstream chec
 
 [[tests]]
 name = "sequence_use_of_first_reader"
-desc = "test::sequence_use reads `core.sequenceUse` for every function graph whose answer is not `none`. `prelude::first` is a body over an `if`: its condition asks whether the sequence is empty, its taken arm reads position 0 through `std:op/enter`, and its other arm is the default `null`. The fact must answer `first` for the array readers (the type parameter varies): before the entering operator was followed, the arm's answer was `none` and the reader was indistinguishable from a function that reads its sequence whole."
+desc = "test::sequence_use reads `core.sequenceUse` for every function graph whose answer is not `none`, as `SEQUENCE_USE <graph> <first ordinary parameter type> <question>`, so the array and stream overloads of one reader are told apart. `prelude::first` is a body over an `if`: its condition asks whether the sequence is empty, its taken arm reads position 0 through `std:op/enter`, and its other arm is the default `null`. The fact must answer `first` for the array readers (`int[]` and `string[]`): before the entering operator was followed, the arm's answer was `none` and the reader was indistinguishable from a function that reads its sequence whole."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/first_over_sequence.cml"
 args = ["${case}", "test::sequence_use"]
 expect_exit = 0
-expect_stdout_contains = ["SEQUENCE_USE prelude::first<int> first", "SEQUENCE_USE prelude::first<string> first"]
+expect_stdout_contains = ["SEQUENCE_USE prelude::first<int> int[] first", "SEQUENCE_USE prelude::first<string> string[] first"]
+
+[[tests]]
+name = "sequence_use_of_last_or_reader"
+desc = "test::sequence_use reads `core.sequenceUse` with the first ordinary parameter type, so the array and stream overloads of one reader are told apart. The stream `last_or` reads its stream through `collect`, whose comprehension appends each round unchanged to an empty array; the fact must answer `last_or` for the stream overload as it does for the array overload. Before that call was followed, the stream answer was `none` and a loop read through it was refused as reading the sequence whole."
+kind = "behavior"
+case = "../../../cases/compile/transforms/jvp_loop_terminal_stream.cml"
+args = ["${case}", "test::sequence_use"]
+expect_exit = 0
+expect_stdout_contains = ["SEQUENCE_USE prelude::last_or<(float[], int)> (float[], int)[] last_or", "SEQUENCE_USE prelude::last_or<(float[], int)> (float[], int).. last_or"]

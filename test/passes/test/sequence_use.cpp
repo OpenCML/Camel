@@ -4,6 +4,7 @@
 #include "camel/passes/test/sequence_use.h"
 
 #include "camel/core/sequence_use.h"
+#include "camel/core/type/composite/func.h"
 #include "camel/execute/pass/registration.h"
 #include "camel/facts/facts.h"
 #include "camel/runtime/graph.h"
@@ -34,8 +35,14 @@ SequenceUseTestPass::apply(const camel::runtime::Program *program, std::ostream 
         if (!use || *use == camel::core::SequenceUse::None) {
             continue;
         }
+        const auto *type = graph->funcType();
+        const auto *first =
+            type != nullptr && type->normTypesCount() > 0 ? type->normTypeAt(0) : nullptr;
         os << std::format(
-            "SEQUENCE_USE {} {}\n", graph->name(), camel::core::sequenceUseName(*use));
+            "SEQUENCE_USE {} {} {}\n",
+            graph->name(),
+            first != nullptr ? first->toString() : std::string("?"),
+            camel::core::sequenceUseName(*use));
     }
     return program;
 }
