@@ -623,7 +623,6 @@ class EncodeSession {
                 subPtrs,
                 staticGraphPtrs,
                 ruleGraphPtrs,
-                {},
                 namedRefs,
                 nullptr);
             prepared.bytes = GCGraphBuildAccess::requiredBytes(

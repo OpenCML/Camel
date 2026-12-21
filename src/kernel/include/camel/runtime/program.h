@@ -196,7 +196,10 @@ class Program final : public camel::core::rtdata::Object {
     template <typename Visitor> void traceGraphs(const GCGraph &graph, Visitor &&visitor) const {
         const auto refs = graph.refs();
         for (size_t i = 0; i < refs.size(); ++i) {
-            if ((graph.refRoles(i) & camel::runtime::kGraphRefNested) != 0) {
+            // A by-value reference with no role is a graph the graph holds as a value (a
+            // lambda, a branch arm, a nested declaration): only such a reference is an ordinary
+            // nested entry, and a static, callee or rule reference still reaches the body.
+            if (graph.refRoles(i) == 0) {
                 const GCGraph *target = this->graph(refs[i]);
                 if (target != nullptr && target->isImplBody()) {
                     continue;

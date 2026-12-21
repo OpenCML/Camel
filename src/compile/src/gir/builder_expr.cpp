@@ -626,13 +626,11 @@ node_handle_t Builder::visitNRefNode(const GCT::node_ptr_t &gct) {
     if (atTopLevel() && !ident.empty() &&
         !std::isdigit(static_cast<unsigned char>(ident.front())) && ident.front() != '$') {
         // A value of the top level of the module: what the functions that use it capture. The
-        // program's static area holds it from here to the program's end (`kGCNodeFlagStaticHold`),
-        // which is the ownership fact the plan reads instead of working the hold out from the
-        // tail-call chain (`exec_plan.cpp`, `keptByProgram`): the value outlives every read of it
-        // in this graph, so a give-back at its last use here would release a box the binding's slot
-        // still names.
+        // program's static area holds it from here to the program's end, which is the ownership
+        // fact the plan reads instead of working the hold out from the tail-call chain
+        // (`exec_plan.cpp`, `keptByProgram`): the value outlives every read of it in this graph, so
+        // a give-back at its last use here would release a box the binding's slot still names.
         program_->topLevelValues_[bound] = {module_.get(), ident};
-        setNodeStaticHold(bound, true);
     }
     if (recorder_ && !isDrefNode(bound)) {
         recordDeclaration(ident, bound, gct);

@@ -44,7 +44,7 @@ void chainAndBudget() {
     const auto frontier = waitFrontier(*owner, before);
     check(frontier.size() == 1 && frontier.front() == c, "rewrite frontier retained ancestors");
     check(!appendWait(*owner, a, d), "rewrite reinserted an implied edge");
-    check(draft.orderInputsOf(d).size() == 2, "an implied wait changed the order run");
+    check(draft.view().predecessors(d, camel::graph::EdgeKind::Order).size() == 2, "an implied wait changed the order run");
 }
 void mandatoryDataPaths() {
     auto owner = camel::runtime::GraphTransaction::open(static_cast<camel::runtime::GraphId>(1));
@@ -65,8 +65,8 @@ void mandatoryDataPaths() {
     // The wait is written as the call's place on the chain when it has none and the statement it
     // waits for is free to be followed, and as an order edge otherwise.
     check(
-        (draft.orderInputsOf(call).size() == 1 && draft.orderInputsOf(call).front() == a) ||
-            (draft.syncInputsOf(call).size() == 1 && draft.syncInputsOf(call).front() == a),
+        (draft.view().predecessors(call, camel::graph::EdgeKind::Order).size() == 1 && draft.view().predecessors(call, camel::graph::EdgeKind::Order).front() == a) ||
+            (draft.view().predecessors(call, camel::graph::EdgeKind::Sync).size() == 1 && draft.view().predecessors(call, camel::graph::EdgeKind::Sync).front() == a),
         "a wait on a call was written as neither an order edge nor a chain place");
 }
 void waitsOnAGate() {
@@ -82,12 +82,12 @@ void waitsOnAGate() {
     check(appendWait(*owner, a, gate), "a gate did not take a wait");
     // A gate waits through the sync edge: that is what keeps what it waits for used.
     check(
-        draft.syncInputsOf(gate).size() == 1 && draft.syncInputsOf(gate).front() == a &&
-            draft.orderInputsOf(gate).empty(),
+        draft.view().predecessors(gate, camel::graph::EdgeKind::Sync).size() == 1 && draft.view().predecessors(gate, camel::graph::EdgeKind::Sync).front() == a &&
+            draft.view().predecessors(gate, camel::graph::EdgeKind::Order).empty(),
         "the wait of a gate is not a sync edge");
     const auto b = camel::passes::test::anchorNode(*owner);
     check(appendWait(*owner, b, gate), "a gate that ends its chain took one wait only");
-    check(draft.syncInputsOf(gate).size() == 2, "a gate that ends its chain waits for several nodes");
+    check(draft.view().predecessors(gate, camel::graph::EdgeKind::Sync).size() == 2, "a gate that ends its chain waits for several nodes");
 }
 void branchBoundaries() {
     auto owner = camel::runtime::GraphTransaction::open(static_cast<camel::runtime::GraphId>(1));
@@ -105,7 +105,7 @@ void branchBoundaries() {
     // membership is the place, so there is no edge to write.
     check(!appendWait(*owner, branch, inArm), "a wait on a PICK was written as an edge");
     check(
-        draft.orderInputsOf(inArm).empty() && draft.syncInputsOf(inArm).empty(),
+        draft.view().predecessors(inArm, camel::graph::EdgeKind::Order).empty() && draft.view().predecessors(inArm, camel::graph::EdgeKind::Sync).empty(),
         "a node of an arm was ordered after its own branch");
 }
 /// A node with many readers: the readers are added and erased in an order unlike the order they
@@ -201,7 +201,7 @@ void syncChainOrdering() {
         draft.setOrderInputs(user, ordered);
         check(reduceOrderDependencies(*owner) == 1, "the pass did not read the sync chain");
         check(
-            draft.orderInputsOf(user).size() == 1 && draft.orderInputsOf(user).front() == next,
+            draft.view().predecessors(user, camel::graph::EdgeKind::Order).size() == 1 && draft.view().predecessors(user, camel::graph::EdgeKind::Order).front() == next,
             "the pass dropped the order the chain does not give");
     }
     // The block above is what keeps the reduction from falling back to order edges alone, and the
@@ -229,7 +229,7 @@ void documentOrdering() {
         draft.setOrderInputs(write, std::span<const gc_node_ref_t>(&read, 1));
         check(reduceOrderDependencies(*owner) == 0, "the pass dropped a single order edge");
         check(reduceDocumentOrdering(*owner) == 1, "a data path did not cover an order edge");
-        check(draft.orderInputsOf(write).empty(), "the covered order edge was kept");
+        check(draft.view().predecessors(write, camel::graph::EdgeKind::Order).empty(), "the covered order edge was kept");
     }
     // A `sync` edge a data path covers: a document reads the chain link the same way, and the pass
     // never considers a sync edge.
@@ -243,7 +243,7 @@ void documentOrdering() {
         check(draft.setSyncPredecessor(next, first), "a node did not take a sync predecessor");
         check(reduceOrderDependencies(*owner) == 0, "the pass touched a sync edge");
         check(reduceDocumentOrdering(*owner) == 1, "a data path did not cover a sync edge");
-        check(draft.syncInputsOf(next).empty(), "the covered sync edge was kept");
+        check(draft.view().predecessors(next, camel::graph::EdgeKind::Sync).empty(), "the covered sync edge was kept");
     }
     // What nothing implies stays: a direct pair is one ordering, and the reduction needs a path of
     // at least two edges to drop one.
@@ -252,7 +252,7 @@ void documentOrdering() {
         auto &draft = owner->edit();
         const auto first = node(*owner), second = node(*owner, {first});
         check(reduceDocumentOrdering(*owner) == 0, "a direct pair was reduced away");
-        check(draft.orderInputsOf(second).size() == 1, "a direct pair lost its edge");
+        check(draft.view().predecessors(second, camel::graph::EdgeKind::Order).size() == 1, "a direct pair lost its edge");
     }
 }
 

@@ -404,7 +404,7 @@ gc_node_ref_t statedExtentsNodeOf(camel::runtime::GraphDraft &draft, Type *type)
     return draft.materializeStaticValue(
         camel::core::rtdata::toSlot<::Array *>(stated),
         intArrayType,
-        rt::kGCNodeFlagConstant);
+        0);
 }
 
 /// The shape of a parameter as a value: `tensor:shape` is not needed here and this is **not** a

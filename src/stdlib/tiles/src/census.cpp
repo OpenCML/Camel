@@ -58,7 +58,7 @@ OperatorSurface operatorSurface(const rt::Program &program) {
                 continue;
             const auto oper        = graph->nodeBodyAs<rt::GCOperBody>(ref)->oper;
             const std::string name(table.uri(oper));
-            if (!onSurface(name) || node->isMacro())
+            if (!onSurface(name) || table.isMacro(oper))
                 continue;
             const auto adam = classifyAdamOperator(oper);
             if (adam == AdamOperator::HostMetadata)

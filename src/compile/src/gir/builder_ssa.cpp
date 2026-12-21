@@ -314,10 +314,7 @@ node_handle_t Builder::unassignedValueOf(const std::string &name) {
         entry != nullptr && entry->type != nullptr,
         "A `var` declared with only its type is read before it is written: " + name);
     const auto slot = currGraph_->addStaticSlot(slot_t{}, entry->type);
-    const auto ref  = currGraph_->edit().addDataNode(
-        entry->type,
-        slot,
-        static_cast<uint8_t>(runtime::kGCNodeFlagConstant));
+    const auto ref  = currGraph_->edit().addDataNode(entry->type, slot, static_cast<uint8_t>(0));
     return currGraph_->view().ref(ref);
 }
 

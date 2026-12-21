@@ -452,12 +452,13 @@ MacroOperandGraphs collectMacroOperandGraphs(
         }
         for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
             const auto *node = *it;
-            if (!node || node->kind != GCNodeKind::Oper || !node->isMacro()) {
+            if (!node || node->kind != GCNodeKind::Oper) {
                 continue;
             }
             const auto *operBody = graph->nodeBodyAs<camel::runtime::GCOperBody>(it.ref());
-            if (operBody == nullptr ||
-                !camel::core::OperatorTable::instance().keepsOperandAsCompiled(operBody->oper)) {
+            const auto &operators = camel::core::OperatorTable::instance();
+            if (operBody == nullptr || !operators.isMacro(operBody->oper) ||
+                !operators.keepsOperandAsCompiled(operBody->oper)) {
                 continue;
             }
             result.present = true;
@@ -467,8 +468,11 @@ MacroOperandGraphs collectMacroOperandGraphs(
                     if (!operand->dataType() || operand->dataType()->code() != TypeCode::Function) {
                         continue;
                     }
-                    if (operand->kind == GCNodeKind::Oper && operand->isMacro()) {
-                        continue; // the result of another macro operator, handled at that one
+                    if (operand->kind == GCNodeKind::Oper) {
+                        const auto *body = graph->nodeBodyAs<camel::runtime::GCOperBody>(input);
+                        if (body != nullptr && operators.isMacro(body->oper)) {
+                            continue; // the result of another macro operator, handled at that one
+                        }
                     }
                     auto *target = functionConstantGraph(session.work(), graph, input);
                     if (!target) {

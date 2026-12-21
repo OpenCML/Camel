@@ -139,27 +139,17 @@ enum class PortRole : uint8_t {
 };
 
 enum GCNodeFlag : uint8_t {
-    kGCNodeFlagMacro    = 1 << 0,
-    kGCNodeFlagConstant = 1 << 1,
-    /// The value this node makes is a **module's top-level value** (design principles 10.1): the
-    /// program's static area holds it from the module's initialization to the program's end, so
-    /// that every function capturing it can read it there. The plan gives the reference back when
-    /// the program ends, not at the value's last use in the root graph (`exec_plan.cpp`,
-    /// `keptByProgram`); the builder sets it where a name of the root graph's top level is bound
-    /// (`builder_expr.cpp`, `topLevelValues_`). It is an ownership fact and not a scheduling one:
-    /// the graph neither moves the value out of the slot the binding writes nor reads it there.
-    kGCNodeFlagStaticHold = 1 << 2,
     /// A call written `static f(...)`: a rule side reads it as a call to expand when its code is
     /// built. It is a property of the call node, kept beside its kind so a direct call (a FUNC)
     /// and a call through a function value (a CALL) carry the same mark, and so it survives the
     /// graph's encoding.
-    kGCNodeFlagStaticCall = 1 << 3,
+    kGCNodeFlagStaticCall = 1 << 0,
     /// A LOOP or EACH whose value is the terminal record `(terminal, delivered rounds)` instead of
     /// the sequence of the values its rounds deliver (`camel/execute/loop_frame.h`,
     /// `ExecLoop::terminalRecord`). The producer that gives a loop this form sets the mark beside
     /// the record type it writes; the plan reads the mark, not the type, so a terminal record is
     /// never mistaken for an ordinary tuple or array value.
-    kGCNodeFlagTerminalRecord = 1 << 4,
+    kGCNodeFlagTerminalRecord = 1 << 1,
 };
 
 class GCGraph;
@@ -351,11 +341,6 @@ struct GCNode {
     }
 
     constexpr bool hasFlag(uint8_t mask) const { return (flags & mask) != 0; }
-    constexpr bool isMacro() const { return hasFlag(kGCNodeFlagMacro); }
-    constexpr bool isConstant() const { return hasFlag(kGCNodeFlagConstant); }
-    /// Whether the value this node makes is held by the program's static area (a module's top-level
-    /// value): kGCNodeFlagStaticHold.
-    constexpr bool isStaticHold() const { return hasFlag(kGCNodeFlagStaticHold); }
     /// Whether a LOOP or EACH makes the terminal record `(terminal, delivered rounds)` instead of
     /// the sequence of its rounds' values: kGCNodeFlagTerminalRecord.
     constexpr bool isTerminalRecord() const { return hasFlag(kGCNodeFlagTerminalRecord); }
@@ -370,12 +355,13 @@ using gc_payload_word_t                   = uint64_t;
 inline constexpr size_t kPayloadWordBytes = sizeof(gc_payload_word_t);
 
 /// The roles of an entry of a graph's reference table (bit flags; one graph can have several).
+/// A by-value entry no role names is a graph this one holds as a value (a lambda, a branch arm, a
+/// nested declaration): the table says what it refers to, and "which one is a subgraph" is read
+/// from the graph's cold record (`subGraphs`), not from a role.
 enum GCGraphRefRole : uint8_t {
-    kGraphRefCallee  = 1 << 0, // called directly by a FUNC node (a dependency)
-    kGraphRefNested  = 1 << 1, // written inside this graph (a lambda, a branch arm)
-    kGraphRefStatic  = 1 << 2, // the graph of a function constant of the static area
-    kGraphRefRule    = 1 << 3, // the graph a declaration tag of the graph names (a derivative rule)
-    kGraphRefLineage = 1 << 4, // the graph this one was derived from (a lift of it: `jvp`)
+    kGraphRefCallee = 1 << 0, // called directly by a FUNC node (a dependency)
+    kGraphRefStatic = 1 << 2, // the graph of a function constant of the static area
+    kGraphRefRule   = 1 << 3, // the graph a declaration tag of the graph names (a derivative rule)
 };
 
 /// One entry of a graph's reference table as a builder supplies it. A by-value entry names the
@@ -841,6 +827,14 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     /// capture is bound to at run time is the closure tuple and the with-inputs of a call.
     /// Not part of the function type (camel/core/type/composite/func.h).
     std::span<const camel::core::SymId> captureNames() const;
+    /// The pass of the pipeline that made this version; empty for a graph built from source or read
+    /// from a unit body. It is cold provenance beside `valueMoves`: a reader names which pass
+    /// changed a graph along the version chain, and a graph whose revision did not move keeps the
+    /// pass that last changed it.
+    std::string_view passName() const;
+    /// Records `pass` as the pass that made this version. The pipeline's own call, made on every
+    /// graph whose content a pass changed (`pass.cpp`); no edit interface sets it.
+    void setProvenancePass(std::string pass);
     /// The values the edits that made this version moved, in edit order, `(from, to)`: `to` carries
     /// what `from` computed, and a `to` of kInvalidNodeRef says the edit erased the value and
     /// nothing carries it (the rewrite record of
@@ -887,8 +881,9 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     /// more than once, or the tag's argument names no function of the program. The one reader of
     /// "which rule does this declaration give": `graph::rule_of` and the transforms ask it.
     std::optional<GraphId> declaredRule(std::string_view tagName) const;
-    /// The graph this one is written in, invalid for a root graph.
-    GraphId outerGraphId() const { return outerGraphId_; }
+    /// The graph this one is written in, invalid for a root graph. Cold derivation data (the
+    /// debug record), not graph content.
+    GraphId outerGraphId() const;
     /// The graph's revision (graph facts, camel/facts/facts.h): a process-wide number. A
     /// commit keeps it for a graph it did not change and gives a new one to a graph a pass edited
     /// into different content. It says nothing about the graphs this one refers to
@@ -896,8 +891,9 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     uint64_t revision() const { return revision_; }
     /// The function this graph is a type-only specialization of, or was derived from a
     /// specialization of (std::opt's recursion bound counts them): the first function in the
-    /// chain that is not one itself. kInvalidGraphId for a graph that has no such ancestor.
-    GraphId typeSpecializationRoot() const { return typeSpecializationRoot_; }
+    /// chain that is not one itself. kInvalidGraphId for a graph that has no such ancestor. Cold
+    /// derivation data, not graph content.
+    GraphId typeSpecializationRoot() const;
     /// GCGraphFlag bits.
     uint8_t flags() const { return flags_; }
     /// What the graph does with a fault that reaches its exit (design principles 3.9,
@@ -943,7 +939,11 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     /// constant, and named by a declaration tag of the graph (a derivative rule): views of the
     /// reference table by role.
     std::vector<GraphId> dependencies() const { return refsWithRole(kGraphRefCallee); }
-    std::vector<GraphId> subGraphs() const { return refsWithRole(kGraphRefNested); }
+    /// The graphs written inside this one (a lambda, a branch arm, a declaration the module keeps),
+    /// in the order the graph was built with them. Cold derivation data: the reference table holds
+    /// the same graphs by value with no role, and this list is the graph's own answer to "which
+    /// graphs does it hold", not a role read off a reference.
+    std::vector<GraphId> subGraphs() const;
     std::vector<GraphId> staticGraphRefs() const { return refsWithRole(kGraphRefStatic); }
     std::vector<GraphId> ruleGraphs() const { return refsWithRole(kGraphRefRule); }
     /// True when a declaration tag of this graph names a graph (`#vjp(rule)`, `#jvp(rule)`,
@@ -966,11 +966,11 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     /// The graph this one was derived from, and kInvalidGraphId for a graph that was not derived:
     /// the graph model's `lineage`. `jvp` writes it on every graph it builds from a primal, so a
     /// transform looking at a call of a lifted graph can reach the function the call meant without
-    /// guessing from the name.
-    GraphId lineage() const {
-        const auto refs = refsWithRole(kGraphRefLineage);
-        return refs.empty() ? kInvalidGraphId : refs.front();
-    }
+    /// guessing from the name. Cold derivation data, not a reference role.
+    GraphId lineage() const;
+    /// The graphs this one was lifted from, in the order they were written (the lineage list the
+    /// reference table no longer carries as a role).
+    std::vector<GraphId> lineageRefs() const;
     std::span<const slot_t> staticSlots() const;
 
     bool hasNodePayload() const;
@@ -1288,7 +1288,6 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
         gc_cnt_t refCount, const GCGraphNativePayload &payload, ::Tuple *staticArea);
 
     GraphId id_                                = kInvalidGraphId;
-    GraphId typeSpecializationRoot_            = kInvalidGraphId; // see typeSpecializationRoot()
     uint8_t flags_                             = 0;               // see flags()
     GCGraphDebugRecord *debug_                 = nullptr;
     camel::core::type::FunctionType *funcType_ = nullptr;
@@ -1296,7 +1295,7 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     camel::core::type::TupleType *staticDataType_  = nullptr;
     camel::core::type::TupleType *closureType_     = nullptr;
     mutable std::atomic<const camel::core::type::TupleType *> closureTupleCache_{nullptr};
-    GraphId outerGraphId_                          = kInvalidGraphId;
+
     uint64_t revision_                             = 0; // see revision()
     GraphId *refs_                                 = nullptr;
     uint8_t *refRoles_                             = nullptr;
@@ -1696,12 +1695,11 @@ class ProgramRunScope {
 /// `kInvalidNodeRef`.
 ///
 /// This is **the** reading of a gate, stated once for every reader of a graph: a GATE orders the
-/// value it reads after other nodes -- an inlined call gates its arguments after what the call
-/// waited for -- and changes nothing else (design principles 3.1: a gate's
-/// trailing input is a wait rather than a use). The value is the **first** ordinary input, and
-/// everything after it in that list is a wait. Resolving a forwarded value reference, emitting the
-/// draft payload and asking a node for its result type all read `front()`; `back()` is the last
-/// wait and answers nothing about the value a gate passes on.
+/// value it reads after the statements it waits for and changes nothing else (design principles
+/// 3.1; graph model 4.1: a gate has exactly one data input and its waits are sync edges). The value
+/// is the first ordinary input; a gate has no second data input, and the waits are its sync
+/// predecessors (`gateWaitsOf`), never trailing ordinary inputs. Resolving a forwarded value
+/// reference, emitting the draft payload and asking a node for its result type all read `front()`.
 ///
 /// It is a template over the reader rather than a function of `GCGraph` because a draft hands out
 /// its own reader while it is being written: the methods asked for here -- `node`, `nodeCount`,
@@ -1752,8 +1750,9 @@ inline gc_node_ref_t valueBehindGates(const Reader &graph, gc_node_ref_t ref) {
 /// that forwards no value, the statement it waits on.
 gc_node_ref_t resolveRuntimeTailValueRef(const GCGraph *graph);
 
-/// The statements a gate waits on: every ordinary input after the value it forwards. Empty when
-/// `ref` is not a gate, or a gate that waits on nothing (the same reading as `forwardedInputOf`).
+/// The statements a gate waits on: its sync predecessors. Empty when `ref` is not a gate, or a gate
+/// that waits on nothing. A gate enters with exactly one data input; what orders it after other
+/// statements is a sync edge (graph model 4.1, evaluation 6.9), not a second ordinary input.
 ///
 /// It answers with a vector rather than a view: a reader may hand out a span over its own storage
 /// or a vector it built, and a view over the second would outlive nothing.
@@ -1766,11 +1765,8 @@ inline std::vector<gc_node_ref_t> gateWaitsOf(const Reader &graph, gc_node_ref_t
     if (node == nullptr || node->kind != GCNodeKind::Gate) {
         return {};
     }
-    const auto norm = graph.normInputsOf(ref);
-    if (norm.size() <= 1) {
-        return {};
-    }
-    return std::vector<gc_node_ref_t>(norm.begin() + 1, norm.end());
+    const auto sync = graph.syncInputsOf(ref);
+    return std::vector<gc_node_ref_t>(sync.begin(), sync.end());
 }
 
 } // namespace camel::runtime

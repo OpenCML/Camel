@@ -379,19 +379,38 @@ EditRecordTestPass::apply(const camel::runtime::Program *program, std::ostream &
     size_t graphs            = 0;
     size_t graphsWithMoves   = 0;
     size_t movesInChain      = 0;
+    size_t graphsWithPass    = 0;
+    bool sawOpt              = false;
+    bool sawInline           = false;
+    std::string firstPass;
     for (const camel::runtime::GCGraph *graph : program->graphs()) {
         ++graphs;
         if (!graph->valueMoves().empty()) {
             ++graphsWithMoves;
             movesInChain += graph->valueMoves().size();
         }
+        // The same record names the pass that made each version: a graph a pass changed carries
+        // that pass, so reading the versions in order names the chain that produced them.
+        if (!graph->passName().empty()) {
+            ++graphsWithPass;
+            if (firstPass.empty()) {
+                firstPass = graph->passName();
+            }
+            sawOpt    = sawOpt || graph->passName() == "std::opt";
+            sawInline = sawInline || graph->passName() == "std::cxx::inline";
+        }
     }
     say(os,
         std::format(
-            "chain graphs={} graphs_with_moves={} moves={}",
+            "chain graphs={} graphs_with_moves={} moves={} with_pass={} saw_opt={} saw_inline={} "
+            "first_pass={}",
             graphs,
             graphsWithMoves,
-            movesInChain));
+            movesInChain,
+            graphsWithPass,
+            sawOpt ? 1 : 0,
+            sawInline ? 1 : 0,
+            firstPass.empty() ? "none" : firstPass));
     if (!movedFromIsOld || !movedToIsNew) {
         say(os, "MISSING the record does not name the value the edit moved");
         return program;
@@ -402,6 +421,12 @@ EditRecordTestPass::apply(const camel::runtime::Program *program, std::ostream &
     }
     if (unmoved->edit().valueMoveCount() != 0) {
         say(os, "MISSING a draft that moved no value recorded a move");
+        return program;
+    }
+    // A program whose versions moved through edits has a pass chain to name; one the witness
+    // itself edits only has its draft records, and its graphs were built, not made by a pass.
+    if (graphsWithMoves > 0 && graphsWithPass == 0) {
+        say(os, "MISSING the provenance record does not name the pass that made the version");
         return program;
     }
     // A witness that could not run its own case must say so instead of reporting nothing wrong.

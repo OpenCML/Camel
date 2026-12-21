@@ -131,7 +131,7 @@ ViewPortsTestPass::apply(const camel::runtime::Program *program, std::ostream &o
             for (camel::runtime::gc_node_ref_t edgeUser = 0; edgeUser < target->nodeCount();
                  ++edgeUser) {
                 for (const camel::runtime::gc_node_ref_t edgePred :
-                     target->syncInputsOf(edgeUser)) {
+                     target->view().predecessors(edgeUser, EdgeKind::Sync)) {
                     expected.push_back({edgePred, edgeUser});
                 }
             }
@@ -144,7 +144,7 @@ ViewPortsTestPass::apply(const camel::runtime::Program *program, std::ostream &o
             for (camel::runtime::gc_node_ref_t edgeUser = 0; edgeUser < target->nodeCount();
                  ++edgeUser) {
                 for (const camel::runtime::gc_node_ref_t edgePred :
-                     target->orderInputsOf(edgeUser)) {
+                     target->view().predecessors(edgeUser, EdgeKind::Order)) {
                     expected.push_back({edgePred, edgeUser});
                 }
             }

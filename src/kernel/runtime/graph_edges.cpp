@@ -40,6 +40,7 @@
 #include "camel/runtime/graph_ref_check.h"
 #include "camel/runtime/node_operator.h"
 #include "camel/runtime/program.h"
+#include "camel/runtime/resources.h"
 #include "camel/runtime/type_agreement.h"
 #include "camel/utils/assert.h"
 
@@ -549,6 +550,23 @@ class EdgeChecker {
                 (node->kind != GCNodeKind::Gate && graph::is_chain_statement(graph, ref)));
     }
 
+    /// A node that only reads the resources it reaches. A read after a write waits on the write by
+    /// a sync edge (evaluation 6.9), but that edge is the read's wait and not a link of the
+    /// statement chain: several reads may wait on one write, and a read does not continue the
+    /// chain the write stands on. `resourcesOf` is the fact's own reading of the node's accesses.
+    bool isReadOnlyAccess(gc_node_ref_t ref) const {
+        const NodeResources resources = resourcesOf(program_, graph_, ref);
+        if (resources.accesses.empty()) {
+            return false;
+        }
+        for (const NodeAccess &access : resources.accesses) {
+            if (access.mode != sem::AccessMode::Read) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     void checkSyncEdges() {
         if (!graph_.hasSyncEdges()) {
             return;
@@ -583,7 +601,7 @@ class EdgeChecker {
                 // the block's or the region's own affair: it takes sync edges from any statement of
                 // its region, in any number, and it is not a link of a statement chain.
                 const bool toGate = user->kind == GCNodeKind::Gate;
-                if (!toGate && !canEndSyncEdge(graph_, edgeUser)) {
+                if (!toGate && !isReadOnlyAccess(edgeUser) && !canEndSyncEdge(graph_, edgeUser)) {
                     bad(std::format(
                         "ends on a node that is not a statement, a chain GATE, or the block's "
                         "value "
@@ -683,9 +701,9 @@ class EdgeChecker {
                 if (user->kind == GCNodeKind::Dead || pred->kind == GCNodeKind::Dead) {
                     continue; // reported by checkSyncEdges
                 }
-                if (user->kind == GCNodeKind::Gate || !continuesSyncChain(graph_, edgeUser) ||
-                    !canStartSyncEdge(graph_, edgePred)) {
-                    continue; // a block value receives the tail but does not continue the chain
+                if (user->kind == GCNodeKind::Gate || isReadOnlyAccess(edgeUser) ||
+                    !continuesSyncChain(graph_, edgeUser) || !canStartSyncEdge(graph_, edgePred)) {
+                    continue; // a block value or a read waits but does not continue the chain
                 }
                 if (controlBlockOf(edgeUser) != controlBlockOf(edgePred)) {
                     continue; // reported by checkSyncEdges

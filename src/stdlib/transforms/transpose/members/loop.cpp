@@ -379,7 +379,7 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
                         camel::core::rtdata::toSlot<camel::core::rtdata::Int64>(
                             static_cast<int64_t>(i)),
                         Type::Int64(),
-                        rt::kGCNodeFlagConstant)};
+                        0)};
                 draft.setNormInputs(slot, std::span<const gc_node_ref_t>(at.data(), at.size()));
                 seeds.push_back(ArmSeed{members[i], slot});
             }
@@ -929,10 +929,8 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
                     nullptr,
                     camel::core::uri::RangeInts);
                 draft.setNormInputs(shape, countUp);
-                const gc_node_ref_t zeroElement = draft.materializeStaticValue(
-                    *element->zero,
-                    arrayOfSum->elemType(),
-                    rt::kGCNodeFlagConstant);
+                const gc_node_ref_t zeroElement =
+                    draft.materializeStaticValue(*element->zero, arrayOfSum->elemType(), 0);
                 componentZero = draft.addOperNode(componentType, nullptr, "tensor:full");
                 const std::array<gc_node_ref_t, 2> fullOf{shape, zeroElement};
                 draft.setNormInputs(componentZero, fullOf);
@@ -970,10 +968,7 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
                 const std::optional<slot_t> constant =
                     camel::core::zeroTangentConstantOf(elementType);
                 if (constant.has_value()) {
-                    return draft.materializeStaticValue(
-                        *constant,
-                        elementType,
-                        rt::kGCNodeFlagConstant);
+                    return draft.materializeStaticValue(*constant, elementType, 0);
                 }
                 // A member whose type states its shape (`f32[4, 4]`) writes its own
                 // zero.
@@ -1018,7 +1013,7 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
         const gc_node_ref_t roundValue = draft.materializeStaticValue(
             camel::core::rtdata::toSlot<camel::core::rtdata::Int64>(0),
             Type::Int64(),
-            rt::kGCNodeFlagConstant);
+            0);
         const std::array<gc_node_ref_t, 2> loopWith{regionResult, roundValue};
         draft.setWithInputs(loopNode, std::span<const gc_node_ref_t>(loopWith));
     } else {

@@ -53,6 +53,22 @@ struct GCGraphDebugRecord {
     // empty when no node has one (GCGraph::nodeName). Cold debug data like the names above:
     // it is not a column of the graph and not part of the canonical document.
     std::vector<camel::core::SymId> nodeNames;
+    // The graph this one is written in, invalid for a root graph; the graph this one is a type-only
+    // specialization of; and the graphs this one was lifted from. These are cold derivation data,
+    // not graph content: a reader names them for the debugger or a transform, and the graph's
+    // reference table carries no role for them.
+    camel::runtime::GraphId outerGraph             = kInvalidGraphId;
+    camel::runtime::GraphId typeSpecializationRoot = kInvalidGraphId;
+    std::vector<camel::runtime::GraphId> lineageRefs;
+    // The graphs written inside this graph (a lambda, a branch arm, a declaration the module
+    // keeps). They are also entries of the reference table by value, with no role; this list is
+    // what a reader asks for "the graphs this one holds" without walking its nodes.
+    std::vector<camel::runtime::GraphId> subGraphs;
+    // The pass that made this version, when a pass of the pipeline produced it; empty for a graph
+    // built from source or read from a unit body. The record is the version's cold provenance: a
+    // reader names the pass that changed a graph along the version chain, and a graph whose
+    // revision did not move keeps the pass that last changed it.
+    std::string passName;
     // The values the edits that made this version moved, in edit order (GCGraph::valueMoves): `to`
     // carries what `from` computed, and a `to` of kInvalidNodeRef says the edit erased the value
     // and nothing carries it. `from` is the id the old node had in the draft that made this version
@@ -177,8 +193,7 @@ using FrameSlotTypes = std::optional<std::span<camel::core::type::Type *const>>;
 std::vector<GCGraphRef> mergeGraphRefs(
     std::span<const GraphId> dependencies, std::span<const GraphId> subGraphs,
     std::span<const GraphId> staticGraphRefs, std::span<const GraphId> ruleGraphs,
-    std::span<const GraphId> lineageRefs, std::span<const GCGraphRef> namedRefs = {},
-    const GCGraph *base = nullptr);
+    std::span<const GCGraphRef> namedRefs = {}, const GCGraph *base = nullptr);
 
 struct GCGraphBuildAccess {
     static size_t requiredBytes(
