@@ -324,10 +324,11 @@ void Frame::releaseHeldCounts(bool normalEnd) noexcept {
 /// not wait for the walk to do it. The plan's compute is a fact of the graph (its own state and the
 /// program's callees; it reads no frame and asks for no other plan), the store keeps it once for
 /// the graph, and a layout that cannot run -- no graph, or a graph with several writings -- gets no
-/// plan here, as before; a refusal the store would raise for any other reason is left for the walk
-/// that asks, which reports it where the ask is made. Defined here rather than in frame.cpp because
-/// the plan's types live in the runtime layer.
-void Frame::initializeLoopRounds() noexcept {
+/// plan here, as before. Any other refusal of the store is the walk's to report and is reported
+/// where the walk is: it rises out of the acquisition nothing here swallows, and the pass that
+/// acquired the frame for the walk is the one that reports it. Defined here rather than in
+/// frame.cpp because the plan's types live in the runtime layer.
+void Frame::initializeLoopRounds() {
     if (layout_ == nullptr) {
         return;
     }
@@ -337,11 +338,7 @@ void Frame::initializeLoopRounds() noexcept {
             camel::runtime::execPlanKind() == camel::facts::kNoKind) {
             return;
         }
-        try {
-            (void)camel::runtime::execPlanAtVersion(*layout_);
-        } catch (...) {
-            return;
-        }
+        (void)camel::runtime::execPlanAtVersion(*layout_);
     }
     const camel::runtime::ExecPlan &plan = camel::runtime::execPlanAtVersion(*layout_);
     for (const camel::runtime::ExecLoop &loop : plan.loops) {

@@ -701,6 +701,18 @@ static bytecode_vec_t compileRuntimeGraph(
                 withOps,
                 true,
                 {.pType = record->dataType()});
+        } else if (
+            const camel::runtime::PositionValue producedAtPosition =
+                camel::runtime::positionValueAt(record->kind, plan.step[i]);
+            producedAtPosition == camel::runtime::PositionValue::NoSlot) {
+            // A PORT: the node runs nothing at its position and has no value of its own, so there
+            // is no instruction of its own and no place of its own to name for a fault.
+            continue;
+        } else if (producedAtPosition == camel::runtime::PositionValue::Forwarded) {
+            // A GATE: the value it hands on is its first normal input (design principles 3.1); the
+            // inputs after it are the reads of the region's writes and are not what it produces.
+            // The position emits no instruction of its own -- the value is the input's slot -- and
+            // the origins and the place among faults named below are still this position's.
         } else
             switch (nodeKindOrBind) {
 
@@ -862,18 +874,12 @@ static bytecode_vec_t compileRuntimeGraph(
                 // the plan's, not this file's.
                 break;
 
-            case camel::graph::NodeKind::Data:
-                [[fallthrough]];
-            case camel::graph::NodeKind::Gate: {
-                // The value a GATE hands on is its first normal input (design principles 3.1);
-                // the inputs after it are the reads of the region's writes and are not what it
-                // produces. The node emits no instruction of its own: the value is the input's
-                // slot.
+            case camel::graph::NodeKind::Data: {
+                // A DATA node's value stands in its slot when the frame is made: the position emits
+                // no instruction of its own, and the origins and the place among faults named below
+                // are still this position's own.
                 break;
             }
-
-            case camel::graph::NodeKind::Port:
-                continue;
 
             default:
                 // The number printed here is the record's own byte, not the view's word: this arm
