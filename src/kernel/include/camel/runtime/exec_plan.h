@@ -905,6 +905,13 @@ class ExecPlan {
     /// retains a copy at the call and hands that copy off. Marked so the executor reaches its rows
     /// (at the call positions) rather than skipping them as "not a value this graph makes".
     std::vector<uint8_t> refExternalAt;
+    /// By node reference: the value is one the graph reads but does not own and that can carry a
+    /// count -- a capture port or a trailing `with` port (the plan's external values). A graph that
+    /// hands such a value back as its result takes one reference at the return for the caller; the
+    /// rule is `retainBorrowedGraphReturn` (camel/execute/graph_runtime_support.h). Static
+    /// constants are not here: the graph arena keeps the compile-time values it makes for the
+    /// program, so the graph neither takes nor gives a reference for them.
+    std::vector<uint8_t> refBorrowedAt;
     /// By topo index: refGiveBacks[refGiveBackOffsets[i] ..< refGiveBackOffsets[i + 1]] come back
     /// once the node at that position has run, in the order the producing values are laid out.
     std::vector<uint32_t> refGiveBackOffsets;

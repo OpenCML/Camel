@@ -2649,6 +2649,16 @@ void planRefRows(
     plan.refKeptAt.assign(count, 0);
     plan.refIncomingAt.assign(nodeCount, 0);
     plan.refExternalAt.assign(nodeCount, 0);
+    plan.refBorrowedAt.assign(nodeCount, 0);
+    // A value the graph reads but does not own and that can carry a count is borrowed from its
+    // owner (a closure capture or a trailing `with` port); the graph's return rule reads this fact.
+    // A constant is the program's and is not one of these: the graph arena keeps its compile-time
+    // values for the life of the program, so a return of one takes no reference.
+    for (size_t value = 0; value < nodeCount; ++value) {
+        if (externalValue[value] != 0 && valueIsCounted(graph.view(), value)) {
+            plan.refBorrowedAt[value] = 1;
+        }
+    }
     plan.refGiveBackOffsets.assign(count + 1, 0);
     plan.refEntryOffsets.assign(count + 1, 0);
     plan.refEntries.clear();

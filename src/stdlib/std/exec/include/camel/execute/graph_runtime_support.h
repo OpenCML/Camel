@@ -284,6 +284,16 @@ size_t selectRuntimeBranchArm(
 size_t selectRuntimeBranchArm(
     const camel::runtime::ExecPlan &plan, const camel::runtime::ExecNode &pick,
     camel::core::context::Frame *frame);
+/// Takes the one reference a borrowed result needs at handback. A value the graph reads but does
+/// not own and that carries a count is borrowed from its holder -- a closure capture or a trailing
+/// `with` port (the plan's external values); when the graph hands that value to its caller as its
+/// result, the caller needs a reference of its own, so this takes it once before the frame goes.
+/// A value the graph produced, and a formal whose reference the graph transfers, already carry the
+/// caller's reference and take none here. The rule is this function's one implementation; every
+/// back end calls it at the graph's return. It reads the plan's `refBorrowedAt` fact and follows
+/// the chosen branch arm when the returned value is a branch.
+void retainBorrowedGraphReturn(
+    camel::runtime::GCGraph *graph, camel::core::context::Frame *frame, slot_t result);
 slot_t readRuntimeGraphReturn(camel::runtime::GCGraph *graph, camel::core::context::Frame *frame);
 
 
