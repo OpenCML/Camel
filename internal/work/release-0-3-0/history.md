@@ -807,3 +807,12 @@ ativeUri、isOperatorUse 只认符号组/operRefOf；concat 同候选、genericA
 - **docs 批落定 `f15f0a6e1a`（19:17:16）**：基 `02b6f55b83`、p2 `8a295107d3`；17 files +942/−42 全 docs/internal；`is-ancestor a461c094d2/fb6e99fafc/8ab6bdb444/109712ab56/5e0d1ecb2a/02b6f55b83` 全 rc=0。含报告续、impl-debts 卡 346–376 + 3/4 档顺序、英文原则、debugger/constas 两页、impl-debts 交接页、卡表（`opt.regions regions.owner_refused`→C-1216-377、`para.core merge_sort_small.prl`→C-1216-345）、C-343 换底读数、324 崩记录、D-1221-69/70。**途中 `check-internal-files` 301/300 拒一次** → 按留存退役已结事项 `work/try-exit-boundary`（归档 `Camel-Archive` 核 SHA256 后删；README 记 12-21 清理节）→ 299 文件/82624 行。
 - **C-340 交回（19:15，lane-prl-each，`f8cc6d1034`）接受**：A 达成（按 D-1221-69 正确性/结构）；`para -Tier all` 229/146/10/73；10 红 = V5 5（fast 4 + slow 1）+ 非 P4 slow 5（`02b6f55b83` install 同红基线核既有）；`fanout_all` 只签默认路径（fib fanout_all 新路径 SIGABRT → V5 归 C-1216-345）；明界 TSan/CPU/入口/merge_sort；对 `f15f0a6e1a` 冲突 `handoff.cpp` → 换底 + 第 6 次 build（记协调者）。
 - **82 起（19:20，seat-1）**：只 C-343 `9f10a38dc6`（merge-tree rc=0 `cb75fc48`）；待落点。**83 预告**：C-317 修复 `lane/C-1216-317-frame-shape-skip-broken-loop` @ `b6cf87ce2b`（`lane-loop-delivery`，`frameOwnershipShapeOf` 遇无体区域 LOOP 跳过）+ C-340 换底新 pin；之后重起 324。
+
+- **83 落定 `a0a6fd31d4`（19:48）**：C-317 修复 `505261b9a6` + C-340 `17295f2a4b`；18 files +819/−714；build 143.6 s。
+- **324 第 2 趟（尖 `a0a6fd31d4`，20:05–20:19）未发布**：verdict `new red and new crash`；`new_reds 44`、`new_crashes 8`、`vanished 0`；归因：C-340 → 8 崩 + prl 新红 + `rnn_residual*` ×8 + `debugger.explain`；C-343 → `generic_tree*` ×4（81 绿→82 红）。
+- **D-1221-73**：C-340 由 84 单笔撤回（`git revert -m 1 17295f2a4b`）；车道留原枝修；非 `.prl` 新红逐级归因；84 落点后立即重起 324。
+- **84 落定 `99e8b46cbb`（20:42）**：只撤 C-340（17 files +714/−805，`graph.cpp` 未动）；首起被 trace 门跳过（revert 说明带 lane 名）→ 只改说明重起。
+- **docs/记录批落定 `39f8a1a4a1`（20:46）**：`fd86f9894b` 7 笔（backlog 行 + `item.toml` 枝清单），2 files +8/−7。
+- **C-353 交回收、排 85**（`dd6a7dc798`，基 `a0a6fd31d4`，range-diff `=`；spread 23/23；AF 213/2 全 323 表内）。
+- **C-343 回归修复加塞**（`lane-kernel-tidy`；C-347 停 `fb6af0b03e`，新枝 `lane/C-1216-343-generic-enum-type-ref`；铁律 5 二次确认已发，按默认开工）。
+- **324 第 3 趟 20:46 起**：job `20261221-124606-39f8a1a4`，尖 `39f8a1a4a1`，带发布。
