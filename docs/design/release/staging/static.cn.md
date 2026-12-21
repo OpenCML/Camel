@@ -1,6 +1,6 @@
-# `static` 与 `constas`：造图时做掉的事
+# `static`：造图时做掉的事
 
-本页写"在造这段图时做掉"的设计：`static` 为什么在三处是同一个意思，造图时的求值为什么只有一个求值器，`constas` 为什么是值进入类型的唯一入口。写法与诊断见 [参考：`static`](../reference/expressions.cn.md) 第 10 节与 [参考：类型](../reference/types.cn.md)；`#macro` 的提前求值是另一件事，见 [macro.cn.md](macro.cn.md)。
+本页写"在造这段图时做掉"的设计：`static` 为什么在三处是同一个意思，造图时的求值为什么只有一个求值器，值进入类型的唯一入口 `constas` 见 [constas.cn.md](constas.cn.md)。写法与诊断见 [参考：`static`](../reference/expressions.cn.md) 第 10 节与 [参考：类型](../reference/types.cn.md)；`#macro` 的提前求值是另一件事，见 [macro.cn.md](macro.cn.md)。
 
 ## 1. 同一个意思，三处造图
 
@@ -21,10 +21,6 @@
 
 造图时的求值只有一个求值器：`static`、`when` 条件、类型函数、常量形参都经它，结果与运行时相同（原则 9.7）。不为类型层另写一个"编译期解释器"，也不让类型计算建立在 `#macro` 之上（[tags.cn.md](tags.cn.md) 第 5 节）：同一个问题（例如 `is_numeric`）在值层与类型层得到同一个回答。它是遍在运行，与 `std::macro` 无关。
 
-## 4. `constas`：值进入类型的唯一入口
+## 4. 值进入类型
 
-语言不做依赖类型。数组的维度、卷积的步长这类值要进入类型，只经 `constas` 参数（原则 7.4）：
-
-- **`constas` 可以写在任何参数上**，普通参数与 `with` 参数一样：参数能否进入类型只看它是不是 `constas`，与写在 `with` 还是普通参数里无关（[函数与参数的写法](../types/functions.cn.md)）。
-- **编译期的值是一个封闭集合**：`constas` 参数与规则的 `with` 实参必须是编译期能算出、比较、存进缓存、在诊断里打印的值，因为它们进入实例的键（原则 7.6；[泛型](../types/generics.cn.md)）。
-- **按这个入口检查始终确定、可判定**：查不了的推到运行时的一个转换上（[值与内存](../values/README.cn.md)）。
+语言不做依赖类型，值进入类型只经 `constas` 参数；它的设计、与 `with` 参数和实例键的关系、编译期的值为什么是封闭集合见 [constas.cn.md](constas.cn.md)。

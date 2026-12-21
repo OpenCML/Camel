@@ -18,7 +18,7 @@
 |---|---|
 | [cli.cn.md](cli.cn.md) | 命令的形状、子命令、程序的输入输出与退出码、进程级选项、单字母 |
 | [diagnostics.cn.md](diagnostics.cn.md) | 诊断是什么、格式与去处、位置映射、多个错误的报告、登记与解释、诊断读数的开关 |
-| [debugger.cn.md](debugger.cn.md) | 调试器的两种视图与单步、语言服务器的悬停与按位置的查询 |
+| [debugger.cn.md](debugger.cn.md) | 调试器的两种视图与单步、规则的 `explain` 与 `why_not`、语言服务器的悬停与按位置的查询 |
 
 ## 与相邻组的边界
 
