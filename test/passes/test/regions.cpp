@@ -28,6 +28,7 @@
 #include <exception>
 #include <format>
 #include <functional>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -133,12 +134,12 @@ RegionsTestPass::apply(const camel::runtime::Program *program, std::ostream &os)
            << " named_reader=" << (namedReader ? 1 : 0) << "\n";
     }
     // The shape the owner's exception is drawn around: the node that owns a region reading a port
-    // of it that is **not** its exit. The tree has one owner read -- a LOOP consuming its body's
-    // exit port, `loop_parts.cml` / `through_match`, `g6n10` reading `g6n9` of `g6r2` -- so the
-    // shape is built by taking that exit away: the body's result becomes invalid, and the loop's
-    // read of the port is then a read of a port the region no longer ends in. Under the wider
-    // exception (the owner reads any port of its region) this draft would commit; a rule that asks
-    // "is this port the region's exit" refuses it.
+    // of it that is **not** its exit. A loop in an arm whose body ends at its state port has the
+    // loop reading that port (`owner_refused.cml`), so the shape is built by taking that exit away:
+    // the body's result becomes invalid, and the loop's read of the port is then a read of a port
+    // the region no longer ends in. Under the wider exception (the owner reads any port of its
+    // region) this draft would commit; a rule that asks "is this port the region's exit" refuses
+    // it.
     const GCGraph *looped  = nullptr;
     uint32_t bodyRegion    = 0;
     gc_node_ref_t loopNode = kInvalidNodeRef;
@@ -156,7 +157,7 @@ RegionsTestPass::apply(const camel::runtime::Program *program, std::ostream &os)
             }
             // The check walks the readers that are in a region; an owner in the body is not one of
             // them, so the shape has to be a loop that is itself inside a region (a loop in an arm,
-            // which is where `loop_parts.cml` and `zero_leaf_state.cml` put theirs).
+            // which is where `owner_refused.cml` puts its loop).
             if (graph->nodeRegion(body->owner) == 0) {
                 continue;
             }
@@ -180,7 +181,29 @@ RegionsTestPass::apply(const camel::runtime::Program *program, std::ostream &os)
             break;
         }
     }
+    // A program with a loop is a case for this probe: the loop has to show the shape the owner
+    // rule reads. Programs without a loop -- the other region cases -- have nothing to find and
+    // keep reporting `none`. A loop that cannot show the shape is a case defect, so it fails
+    // rather than letting the probe read as a pass.
+    bool hasLoop = false;
+    for (auto *graph : program->graphs()) {
+        for (gc_node_ref_t ref = 0; ref < graph->nodeCount(); ++ref) {
+            const GCNode *node = graph->node(ref);
+            if (node != nullptr && node->kind == GCNodeKind::Loop) {
+                hasLoop = true;
+                break;
+            }
+        }
+        if (hasLoop) {
+            break;
+        }
+    }
     if (looped == nullptr) {
+        if (hasLoop) {
+            throw std::runtime_error(
+                "test::regions: the case has a loop but no loop in a region whose owner reads its "
+                "body's exit port");
+        }
         os << "REGIONS owner_refused=none\n";
     } else {
         RuntimeGraphDraftSession ownerRead(context_, program);

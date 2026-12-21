@@ -5405,6 +5405,7 @@ aecedae6f6161cf2 ok test/cases/opt/generic/generic_passes.cml
 7d46b2e0d7fe92a3 ok test/cases/opt/generic/hang_branch_00017.cml
 0ae5fd5da8cb0db5 ok test/cases/opt/generic/interval_bounds_computed.cml
 4db6167fceb1a871 ok test/cases/opt/generic/interval_bounds_constant.cml
+cc77bb9f33ecf722 ok test/cases/opt/generic/owner_refused.cml
 fc9b4d972177d043 ok test/cases/opt/generic/pruned_branch_keeps_condition_effect.cml
 ce4a3ce1904df3a8 ok test/cases/opt/generic/recursion_unroll.cml
 b4229257cfb07117 ok test/cases/opt/generic/rounds_exhausted.cml
