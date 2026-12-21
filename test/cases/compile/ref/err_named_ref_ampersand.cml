@@ -1,0 +1,18 @@
+/**
+ * A named reference is written `Counter` in a use; `Counter&` makes a reference whose content is
+ * the reference type `Counter`, and a reference may hold no reference. The `&` is only on the
+ * declaration (`type Counter& = int`), where it says the name is a reference type.
+ */
+
+import state
+
+type Counter& = int
+
+func read_it(c: Counter&) => int {
+    return state::get(c)
+}
+
+func main() sync {
+    let c: Counter = state::ref(7)
+    println(read_it(c))
+}

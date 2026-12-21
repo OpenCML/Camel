@@ -9,7 +9,7 @@
 
 import state
 
-func first(r: state::Ref<int>) => int pure {
+func first(r: int&) => int pure {
     return state::get(r)
 }
 

@@ -7,13 +7,13 @@
 import state
 import { with_grad } from vjp
 
-func note(tag: int, writes: state::Ref<int>) => int sync {
+func note(tag: int, writes: int&) => int sync {
     state::set(writes, state::get(writes) + 1)
     return tag
 }
 
 with <w: float>
-func looped(x: float, writes: state::Ref<int>) => float sync {
+func looped(x: float, writes: int&) => float sync {
     let t = note(1, writes)
     return loop s = x for i in [1.0, 2.0] do s * w + i
 }

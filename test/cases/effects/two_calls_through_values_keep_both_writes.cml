@@ -13,7 +13,7 @@
 
 import state
 
-func run(a: () => void, b: () => void, counter: state::Ref<int>) => int {
+func run(a: () => void, b: () => void, counter: int&) => int {
     state::set(counter, 1)
     a()
     b()

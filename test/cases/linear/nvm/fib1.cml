@@ -5,7 +5,7 @@
 import state
 import { now } from time
 
-func fibonacci(n: int, cnt: state::Ref<int>) => int sync {
+func fibonacci(n: int, cnt: int&) => int sync {
     state::set(cnt, state::get(cnt) + 1)
     return match n {
         case 0 => 0

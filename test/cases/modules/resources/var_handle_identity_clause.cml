@@ -9,19 +9,19 @@
 import state
 
 /// The cell the parameter names: its clause names the console only.
-func cell_only(var c: state::Ref<int>) => int uses var console {
+func cell_only(var c: int&) => int uses var console {
     return 0
 }
 
 /// Reaches the parameter as a cell and as a handle.
-func both(var r: state::Ref<int>) => int {
+func both(var r: int&) => int {
     let a = cell_only(r)
     let b = state::get(r)
     return a + b
 }
 
 /// Names the handle and the console: the cell `both` reaches through `r` is not promised.
-func caller(var r: state::Ref<int>) => int uses r, var console {
+func caller(var r: int&) => int uses r, var console {
     return both(r)
 }
 

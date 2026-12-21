@@ -10,14 +10,14 @@ import state
 import { with_grad } from vjp
 
 with <w: float>
-func no_loop(x: float, writes: state::Ref<int>) => float sync {
+func no_loop(x: float, writes: int&) => float sync {
     state::set(writes, state::get(writes) + 1)
     println('no_loop body')
     return w * x
 }
 
 with <w: float>
-func counted(x: float, writes: state::Ref<int>) => float sync {
+func counted(x: float, writes: int&) => float sync {
     state::set(writes, state::get(writes) + 1)
     println('loop body')
     return loop s = x for i in [1.0, 2.0] do s * w + i
@@ -29,7 +29,7 @@ func rounds(i: int, x: float) => float {
 }
 
 with <w: float>
-func recursed(x: float, writes: state::Ref<int>) => float sync {
+func recursed(x: float, writes: int&) => float sync {
     state::set(writes, state::get(writes) + 1)
     println('recursion body')
     return rounds<w>(0, x)

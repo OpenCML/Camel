@@ -131,12 +131,10 @@ class StateExecutor final : public Executor {
 class StateModule final : public BuiltinModule {
   public:
     explicit StateModule(context_ptr_t ctx) : BuiltinModule("state", std::move(ctx)) {
-        // The type of the module is the module's (design principles 10.4): `Ref<T>` is written in
-        // stdlib/state.cml without a body, and what it is -- a handle, one resource per value --
-        // is the core's type (camel/core/type/ref.h). The module declares it as its own, so
-        // `uses state::Ref` names it and the compiler's rules about a reference are rules about
-        // this type wherever it is written.
-        camel::core::type::registerNativeType("state", "Ref", camel::core::type::RefType::get());
+        // References are the core handle type (`T&` and named `type X&`): each value is one
+        // resource, and a named reference declaration gives its type an identity of its own. The
+        // state module declares its operators over `T&` in stdlib/state.cml; there is no native
+        // `Ref<T>` name any more.
     }
 
     bool load() override {

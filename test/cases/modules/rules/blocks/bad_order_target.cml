@@ -1,7 +1,7 @@
 /** Two conflicting writes in a sync block, in the order the refused rule would reverse. */
 import state
 
-func bad_order_target(a: state::Ref<int>, b: state::Ref<int>, v: int) => int sync {
+func bad_order_target(a: int&, b: int&, v: int) => int sync {
     state::set(a, v)
     state::set(b, v)
     return state::get(a)

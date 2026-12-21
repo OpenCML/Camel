@@ -131,6 +131,13 @@ class TypeDeclLoad : public StmtLoad {
     /// an ordinary type declaration.
     const std::vector<std::string> &params() const { return params_; }
     void setParams(std::vector<std::string> params) { params_ = std::move(params); }
+    /// Whether the declaration writes `&` after its name: `type X& = T`, `type X&`, or
+    /// `type X& of P`. The name is then a reference type of its own, used bare (`X`).
+    bool reference() const { return reference_; }
+    void setReference(bool reference) { reference_ = reference; }
+    /// Whether the right-hand side names the owner of a derived reference (`type X& of P`).
+    bool derived() const { return derived_; }
+    void setDerived(bool derived) { derived_ = derived; }
 
     const std::string toString() const override;
     const std::string geneCode() const override;
@@ -138,6 +145,8 @@ class TypeDeclLoad : public StmtLoad {
   private:
     Reference ref_;
     std::vector<std::string> params_;
+    bool reference_ = false;
+    bool derived_   = false;
 };
 
 /// A resource declaration (design effects plan 3.1, design principles 3.3, 9.12):

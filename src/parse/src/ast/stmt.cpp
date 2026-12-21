@@ -91,6 +91,9 @@ const std::string DataDeclLoad::toString() const {
 const std::string TypeDeclLoad::toString() const {
     std::string result = "TypeDecl: ";
     result += ref_.toString();
+    if (reference_) {
+        result += "&";
+    }
     if (!params_.empty()) {
         result += "<";
         for (size_t i = 0; i < params_.size(); ++i) {
@@ -160,6 +163,9 @@ const std::string FuncDeclLoad::geneCode() const {
 const std::string TypeDeclLoad::geneCode() const {
     std::string result = "type ";
     result += ref_.toString();
+    if (reference_) {
+        result += "&";
+    }
     if (!params_.empty()) {
         result += "<";
         for (size_t i = 0; i < params_.size(); ++i) {

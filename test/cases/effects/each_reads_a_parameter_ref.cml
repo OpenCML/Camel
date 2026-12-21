@@ -14,7 +14,7 @@
 
 import state
 
-func read_one_round(counter: state::Ref<int>) => int[] sync {
+func read_one_round(counter: int&) => int[] sync {
     each for round in [0] do state::get(counter)
 }
 

@@ -9,12 +9,12 @@
  */
 import state
 
-func straight(f: () => void, counter: state::Ref<int>) => int {
+func straight(f: () => void, counter: int&) => int {
     f()
     return state::get(counter)
 }
 
-func through_a_closure(f: () => void, counter: state::Ref<int>) => int {
+func through_a_closure(f: () => void, counter: int&) => int {
     f()
     let read = func () {
         state::get(counter)

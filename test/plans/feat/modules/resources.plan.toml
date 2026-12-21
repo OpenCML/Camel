@@ -392,7 +392,7 @@ expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
   const out = input.normalized.stdout
-  const said = out.split('\n').filter((l) => l.includes('Ref<int>') && l.includes('uses'))
+  const said = out.split('\n').filter((l) => l.includes('int&') && l.includes('uses'))
   assert(said.length === 2, `two signatures were printed: ${said.join(' | ')}`)
   for (const line of said) {
     // The cell a `var` parameter hands back is a value moving, not an effect (design principles
@@ -431,7 +431,7 @@ expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
   const out = input.normalized.stdout
-  const said = out.split('\n').filter((l) => l.includes('Ref<int>') && l.includes('uses'))
+  const said = out.split('\n').filter((l) => l.includes('int&') && l.includes('uses'))
   assert(said.length === 2, `two declarations were printed: ${said.join(' | ')}`)
   // The two declarations differ in which resource the clause reaches. The printed lines carry no
   // function name, so they are told apart by that.
@@ -463,7 +463,7 @@ expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
   const out = input.normalized.stdout
-  const said = out.split('\n').filter((l) => l.includes('Ref<int>') && l.includes('uses'))
+  const said = out.split('\n').filter((l) => l.includes('int&') && l.includes('uses'))
   assert(said.length === 1, `one declaration was printed: ${said.join(' | ')}`)
   assert(said[0].includes('uses var c handle state::Ref'),
     `the second writing widens the promise to a write of the handle: ${said[0]}`)

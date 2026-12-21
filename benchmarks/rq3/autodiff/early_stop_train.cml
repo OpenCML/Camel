@@ -44,7 +44,7 @@ func core(X: f64[...], y: f64[...], Xv: f64[...], yv: f64[...]) => float {
 }
 
 with <p: P>
-func loss(X: f64[...], y: f64[...], Xv: f64[...], yv: f64[...], writes: state::Ref<int>) => float sync {
+func loss(X: f64[...], y: f64[...], Xv: f64[...], yv: f64[...], writes: int&) => float sync {
     state::set(writes, state::get(writes) + 1)
     println('training body')
     return core<p>(X, y, Xv, yv)

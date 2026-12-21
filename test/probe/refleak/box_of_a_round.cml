@@ -7,7 +7,7 @@ import state
 // This is the other half of `call_box_loop_outer.cml`, and the one the count has to answer
 // per round rather than per graph: the producing node runs three times, so the three references
 // are three and not one.
-func escaped_box(i: int) => state::Ref<int> {
+func escaped_box(i: int) => int& {
     return state::ref(i)
 }
 

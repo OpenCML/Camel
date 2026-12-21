@@ -195,9 +195,15 @@ Value Builder::visitTypeExpr(cst::TypeExpr context) {
             }
             continue;
         }
-        const std::string mark    = child.text();
-        node_ptr_t markedTypeNode = mark == ".." ? createNodeAs<StreamTypeLoad>()
-                                                 : createNodeAs<NullableTypeLoad>(mark == "!");
+        const std::string mark = child.text();
+        node_ptr_t markedTypeNode;
+        if (mark == "..") {
+            markedTypeNode = createNodeAs<StreamTypeLoad>();
+        } else if (mark == "&") {
+            markedTypeNode = createNodeAs<RefTypeLoad>();
+        } else {
+            markedTypeNode = createNodeAs<NullableTypeLoad>(mark == "!");
+        }
         setNodeTokenRangeByContext(markedTypeNode, context);
         *markedTypeNode << lhsNode;
         lhsNode = markedTypeNode;

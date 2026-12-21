@@ -13,7 +13,7 @@ func send(x: int) => int uses var session {
     return x
 }
 
-func listed(a: state::Ref<int>) sync {
+func listed(a: int&) sync {
     each for round in [0] do atomic (a, session) {
         state::set(a, send(1))
     }

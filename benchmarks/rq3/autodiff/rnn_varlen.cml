@@ -50,7 +50,7 @@ func core(h0: f64[...], a: float[], b: float[], c: float[]) => float {
 }
 
 with <m: M>
-func loss(h0: f64[...], a: float[], b: float[], c: float[], writes: state::Ref<int>) => float sync {
+func loss(h0: f64[...], a: float[], b: float[], c: float[], writes: int&) => float sync {
     state::set(writes, state::get(writes) + 1)
     println('rnn body: three sequences')
     return core<m>(h0, a, b, c)

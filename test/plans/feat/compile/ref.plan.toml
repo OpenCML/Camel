@@ -158,7 +158,7 @@ verify_script = '''
 ({ input, assert }) => {
   const text = ((input.normalized && input.normalized.stderr) || input.stderr || '').replace(/\s+/g, ' ')
   assert(text.includes("cannot be the content of a reference"), 'the report states the rule: ' + text)
-  assert(text.includes('it holds a Ref'), 'the reason is a Ref inside the content: ' + text)
+  assert(text.includes('it holds a reference'), 'the reason is a Ref inside the content: ' + text)
   assert(text.includes('reclaimed by counting'), 'the consequence is named: ' + text)
 }
 '''
@@ -176,7 +176,7 @@ verify_script = '''
 ({ input, assert }) => {
   const text = ((input.normalized && input.normalized.stderr) || input.stderr || '').replace(/\s+/g, ' ')
   assert(text.includes("cannot be the content of a reference"), 'the report states the rule: ' + text)
-  assert(text.includes('it holds a Ref'), 'the reason is a Ref inside the content: ' + text)
+  assert(text.includes('it holds a reference'), 'the reason is a Ref inside the content: ' + text)
   assert(text.includes('captures'), 'the report names the closure capture the Ref is reached through: ' + text)
 }
 '''
@@ -194,7 +194,7 @@ verify_script = '''
 ({ input, assert }) => {
   const text = ((input.normalized && input.normalized.stderr) || input.stderr || '').replace(/\s+/g, ' ')
   assert(text.includes("cannot be the content of a reference"), 'the report states the rule: ' + text)
-  assert(text.includes('it holds a Ref'), 'the reason is a Ref inside the content: ' + text)
+  assert(text.includes('it holds a reference'), 'the reason is a Ref inside the content: ' + text)
   assert(text.includes('captures'), 'the report names the closure capture the Ref is reached through: ' + text)
   assert(text.includes("'n'"),
     'the report names the value the reference is reached through, three closures down: ' + text)
@@ -262,7 +262,7 @@ verify_script = '''
 ({ input, assert }) => {
   const text = ((input.normalized && input.normalized.stderr) || input.stderr || '').replace(/\s+/g, ' ')
   assert(text.includes("cannot be the content of a reference"), 'the report states the rule: ' + text)
-  assert(text.includes('it holds a Ref'), 'the reason is a Ref inside the content: ' + text)
+  assert(text.includes('it holds a reference'), 'the reason is a Ref inside the content: ' + text)
   assert(text.includes("'n'"),
     'the report names the value the reference is reached through: ' + text)
   assert(text.includes("in field 'cb'"),
@@ -1259,7 +1259,7 @@ expect_diagnostic_name = "SemanticDiag::WhenConditionUnmet"
 verify_script = '''
 ({ input, assert }) => {
   const text = ((input.normalized && input.normalized.stderr) || input.stderr || '').replace(/\s+/g, ' ')
-  assert(text.includes('Ref<int[]>'), 'the report names the type: ' + text)
+  assert(text.includes('int[]&'), 'the report names the type: ' + text)
   assert(text.includes('is_supported_yet_by_compare_and_set'), 'the report names the condition: ' + text)
 }
 '''
@@ -1275,7 +1275,7 @@ expect_diagnostic_name = "SemanticDiag::WhenConditionUnmet"
 verify_script = '''
 ({ input, assert }) => {
   const text = ((input.normalized && input.normalized.stderr) || input.stderr || '').replace(/\s+/g, ' ')
-  assert(text.includes('Ref<{ a: int, b: int }>'), 'the report names the type: ' + text)
+  assert(text.includes('{ a: int, b: int }&'), 'the report names the type: ' + text)
 }
 '''
 
@@ -1412,3 +1412,126 @@ expect_exit = 0
 expect_stdout_contains = ["2\n", "created=1 counted=1 released=0 live=1 disposed=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
+
+# ---- a named reference type: `type X& = T`, `type X&`, `type X& of P` ----
+
+[[tests]]
+name = "ref.named_counter"
+desc = "`type Counter& = Cell` gives a reference its own identity: `Counter` names the handle, `get` reads the cell and `set` writes it. The box is made by the visible `ref`, and the name alone is used at every use."
+kind = "behavior"
+case = "../../../cases/compile/ref/ref_named_counter.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["1\n2\n2\n"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "ref.named_ref_ampersand"
+desc = "A named reference is written `Counter` in a use; `Counter&` makes a reference whose content is the named reference, which the content rule refuses at the type expression."
+kind = "negative"
+case = "../../../cases/compile/ref/err_named_ref_ampersand.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::RefContentHoldsRef"
+expect_diagnostic_code = "0x03000211"
+verify_script = '''
+({ input, assert }) => {
+  const text = ((input.normalized && input.normalized.stderr) || input.stderr || '').replace(/\s+/g, ' ')
+  assert(text.includes("cannot be the content of a reference"), 'the report states the rule: ' + text)
+  assert(text.includes('it holds a reference'), 'the reason is a reference in the content: ' + text)
+}
+'''
+
+[[tests]]
+name = "ref.named_ref_decl_holds_ref"
+desc = "A named reference declaration whose content holds the reference itself (`Node&` with a `Node?` field) is refused at the declaration, before any write."
+kind = "negative"
+case = "../../../cases/compile/ref/err_ref_decl_holds_ref.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::RefContentHoldsRef"
+expect_diagnostic_code = "0x03000211"
+verify_script = '''
+({ input, assert }) => {
+  const text = ((input.normalized && input.normalized.stderr) || input.stderr || '').replace(/\s+/g, ' ')
+  assert(text.includes("cannot be the content of a reference"), 'the report states the rule: ' + text)
+  assert(text.includes('it holds a reference'), 'the reason is the reference in the content: ' + text)
+}
+'''
+
+[[tests]]
+name = "ref.named_ref_decl_holds_named"
+desc = "A state type whose content holds a named reference (`Holder&` with a `Counter` field) is refused at the declaration, not only the self-recursive content."
+kind = "negative"
+case = "../../../cases/compile/ref/err_ref_decl_holds_named.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::RefContentHoldsRef"
+expect_diagnostic_code = "0x03000211"
+verify_script = '''
+({ input, assert }) => {
+  const text = ((input.normalized && input.normalized.stderr) || input.stderr || '').replace(/\s+/g, ' ')
+  assert(text.includes("cannot be the content of a reference"), 'the report states the rule: ' + text)
+  assert(text.includes('it holds a reference'), 'the reason is the named reference in the content: ' + text)
+}
+'''
+
+[[tests]]
+name = "ref.named_holder_clean"
+desc = "The control of `ref.named_ref_set_holds_ref_closure`: a named state type whose content is a record holding a function accepts a function that captures a value but no reference, at both `ref` and `set`."
+kind = "behavior"
+case = "../../../cases/compile/ref/ref_named_holder_clean.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["2\n"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "ref.named_ref_set_holds_ref_closure"
+desc = "A named state type whose content is a record holding a function accepts a clean function and refuses a write of a function that captures a reference. The report is at the write site, where the value enters the box."
+kind = "negative"
+case = "../../../cases/compile/ref/err_ref_set_holds_ref_closure.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::RefContentHoldsRef"
+expect_diagnostic_code = "0x03000211"
+expect_diagnostic_line = 21
+verify_script = '''
+({ input, assert }) => {
+  const text = ((input.normalized && input.normalized.stderr) || input.stderr || '').replace(/\s+/g, ' ')
+  assert(text.includes("cannot be the content of a reference"), 'the report states the rule: ' + text)
+  assert(text.includes('it holds a reference'), 'the reason is a captured reference: ' + text)
+}
+'''
+
+[[tests]]
+name = "ref.named_derived"
+desc = "`type Fd&` names a reference whose state is outside the program and `type Node& of Graph` is a derived reference; both are written by name alone (`Fd`, `Node`) after the declaration."
+kind = "behavior"
+case = "../../../cases/compile/ref/ref_named_derived.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["0\n"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "ref.anonymous_structural"
+desc = "Anonymous `Cell&` is structural: an alias `type Alias = Cell&` and a written `Cell&` are the same type in one place, and a box bound at one can be passed to the other."
+kind = "behavior"
+case = "../../../cases/compile/ref/ref_anonymous_structural.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["5\n6\n"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000

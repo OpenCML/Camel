@@ -298,16 +298,16 @@ timeout_ms = 10000
 
 [[tests]]
 name = "syntax.no_type_inter"
-desc = "A type expression has no operators: `A & B` is not a type, so the `&` is refused where the declaration asks for its `=`. `&` is the expression's operator. The type operators the grammar reserved left the language in the item-5 clearance, where the `TypeOp::Inter` refusal stood."
+desc = "A type expression has no infix operator: in a type position `&` is the reference mark now, so `A & B` is read as `A&` followed by `B`, and the `B` is refused where the declaration asks for its `=`. In an expression `&` is still the operator that evaluates both sides. The type operators the grammar reserved left the language in the item-5 clearance, where the `TypeOp::Inter` refusal stood."
 kind = "negative"
 case = "../../../cases/parse/syntax/no_type_inter.cml"
 args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::UnexpectedToken"
 expect_diagnostic_code = "0x0200000A"
-expect_diagnostic_line = 9
-expect_diagnostic_column = 14
-expect_output_contains = ["Unexpected '&'; expected '='."]
+expect_diagnostic_line = 10
+expect_diagnostic_column = 16
+expect_output_contains = ["Unexpected 'B'; expected '='."]
 expect_output_not_contains = ["never printed", "UnknownInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000

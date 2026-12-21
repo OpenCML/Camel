@@ -8,7 +8,7 @@
 
 import state
 
-func withdraw(account: state::Ref<int>) sync {
+func withdraw(account: int&) sync {
     each for round in [0] do atomic {
         state::set(account, state::get(account) + 1)
     }

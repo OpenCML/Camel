@@ -263,7 +263,7 @@ func wide(
     p253: int,
     p254: int,
     p255: int,
-    q: state::Ref<int>
+    q: int&
 ) => int
     uses var fs {
     state::set(q, 1)

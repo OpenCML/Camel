@@ -1,0 +1,12 @@
+/**
+ * A state type whose content holds a named reference is refused at the declaration, not only a
+ * self-recursive one: `Holder&` holds `Counter`, and `Counter` is a reference.
+ */
+
+type Cell = { n: int }
+type Counter& = Cell
+type Holder& = { c: Counter }
+
+func main() sync {
+    println(0)
+}

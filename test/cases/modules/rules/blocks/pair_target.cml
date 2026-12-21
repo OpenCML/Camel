@@ -6,26 +6,26 @@
  */
 import state
 
-func contiguous(a: state::Ref<int>, b: state::Ref<int>) => int {
+func contiguous(a: int&, b: int&) => int {
     state::set(a, 1)
     state::set(b, state::get(a))
     return state::get(b)
 }
 
-func interrupted(a: state::Ref<int>, b: state::Ref<int>) => int {
+func interrupted(a: int&, b: int&) => int {
     state::set(a, 1)
     state::set(a, 2)
     state::set(b, state::get(a))
     return state::get(b)
 }
 
-func sync_contiguous(a: state::Ref<int>, b: state::Ref<int>) => int sync {
+func sync_contiguous(a: int&, b: int&) => int sync {
     state::set(a, 1)
     state::set(b, state::get(a))
     return state::get(b)
 }
 
-func sync_interrupted(a: state::Ref<int>, b: state::Ref<int>) => int sync {
+func sync_interrupted(a: int&, b: int&) => int sync {
     state::set(a, 1)
     state::set(a, 2)
     state::set(b, state::get(a))
@@ -37,13 +37,13 @@ func sync_interrupted(a: state::Ref<int>, b: state::Ref<int>) => int sync {
 /// `put_p` is the positive instance: the two accesses and the read between them are one contiguous
 /// run. `put_q` is the negative one: the middle write of 2 is a statement outside the run, so the
 /// rule must not merge across it (doing so would close a cycle once `put_q`'s argument is read).
-func put_p(a: state::Ref<int>, b: state::Ref<int>) => int {
+func put_p(a: int&, b: int&) => int {
     state::set(a, 1)
     state::set(b, state::get(a))
     return state::get(b)
 }
 
-func put_q(a: state::Ref<int>, b: state::Ref<int>) => int {
+func put_q(a: int&, b: int&) => int {
     state::set(a, 1)
     state::set(a, 2)
     state::set(b, state::get(a))

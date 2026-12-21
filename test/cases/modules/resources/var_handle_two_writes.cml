@@ -8,7 +8,7 @@
 
 import state
 
-func twice(var c: state::Ref<int>) => int uses c, var c {
+func twice(var c: int&) => int uses c, var c {
     return 0
 }
 

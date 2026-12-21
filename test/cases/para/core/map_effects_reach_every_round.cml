@@ -8,7 +8,7 @@
 
 import state
 
-func counted::<T>(x: T, seen: state::Ref<int>, n: int) => T sync {
+func counted::<T>(x: T, seen: int&, n: int) => T sync {
     state::fetch_add(seen, n)
     return x
 }

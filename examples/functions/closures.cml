@@ -18,7 +18,7 @@
 //
 // The report names three rewrites, and the counter below uses the second: pass the state as a
 // value, in as a parameter and back out as the result. A cell a program really must share, rather
-// than thread, is written with `Ref<T>`.
+// than thread, is written with `T&`.
 
 type IntFn = (x: int) => int
 

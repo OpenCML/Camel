@@ -14,12 +14,12 @@
 import state
 
 /// The clause names the parameter: the handle. The cell the parameter names is its other resource.
-func as_handle(var c: state::Ref<int>) => int uses c {
+func as_handle(var c: int&) => int uses c {
     return state::get(c)
 }
 
 /// The clause names the console only, so the parameter itself is the resource.
-func cell_only(var c: state::Ref<int>) => int uses var console {
+func cell_only(var c: int&) => int uses var console {
     return 0
 }
 

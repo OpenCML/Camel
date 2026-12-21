@@ -35,7 +35,7 @@
 
 import state
 
-func reader_of(r: state::Ref<int>) => int {
+func reader_of(r: int&) => int {
     return state::get(r)
 }
 
@@ -66,7 +66,7 @@ func written_here() => int {
 }
 
 /// The box escapes through `return`, and the caller reads it.
-func escaped_box() => state::Ref<int> {
+func escaped_box() => int& {
     let c = state::ref(0)
     state::set(c, 3)
     return c
@@ -92,7 +92,7 @@ func read_on_a_later_call() => int {
 }
 
 /// Two names of one box: the write through one is what the other reads (3.3, the written order).
-func write_one_read_the_other(a: state::Ref<int>, b: state::Ref<int>) => int {
+func write_one_read_the_other(a: int&, b: int&) => int {
     state::set(a, 6)
     return state::get(b)
 }

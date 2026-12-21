@@ -1,0 +1,20 @@
+/**
+ * The control of `err_ref_set_holds_ref_closure`: a named state type whose content is a record
+ * holding a function accepts a function that captures a value but no reference, at both `ref`
+ * and `set`.
+ */
+
+import state
+
+type Callback = (x: int) => int
+type Box = { cb: Callback, n: int }
+type Holder& = Box
+
+func main() sync {
+    let base = 1
+    let clean: Callback = func (x: int) { x + base }
+    let cleanBox: Box = { cb: clean, n: 1 }
+    let h: Holder = state::ref(cleanBox)
+    state::set(h, cleanBox)
+    println(state::get(h).cb(1))
+}

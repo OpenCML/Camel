@@ -1,0 +1,24 @@
+/**
+ * An anonymous reference `T&` is compared structurally. Here `Alias` is an alias for `Cell&`;
+ * a box bound at `Alias` and a `Cell&` parameter/name are the same reference type in one place.
+ */
+
+import state
+
+type Cell = { n: int }
+type Alias = Cell&
+
+func bump(c: Cell&) => int sync {
+    let current = state::get(c)
+    state::set(c, { n: current.n + 1 })
+    return state::get(c).n
+}
+
+func main() sync {
+    let initial: Cell = { n: 1 }
+    let a: Alias = state::ref(initial)
+    let b: Cell& = a
+    state::set(b, { n: 5 })
+    println(state::get(a).n)
+    println(bump(a))
+}
