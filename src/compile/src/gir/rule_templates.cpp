@@ -264,6 +264,9 @@ RuleConditionAt ruleConditionAt(
         why = "the builder that declared it is gone";
         return RuleConditionAt::Unknown;
     }
+    // A pass may ask this from a worker of the scheduler, where no Builder guard is stack-active:
+    // the registry the owner's handles name is the context's, and this thread reads it only here.
+    DraftOwnersScope ownersScope(ensureDraftOwners(context));
     return owner->ruleConditionVerdict(*entry, types, why);
 }
 
@@ -364,6 +367,9 @@ size_t instanceAt(
     camel::core::context::Context &context, uint64_t ruleId, GenericRuleEntry &entry,
     const std::vector<Type *> &types, const RuleWithArguments &with, const StaticBindings &bindings,
     bool bound) {
+    // A transform running on a scheduler worker can demand a rule instance without a Builder guard
+    // being stack-active on that thread: the owner builder's handles name the context's registry.
+    DraftOwnersScope ownersScope(ensureDraftOwners(context));
     const std::string withKey   = withArgumentsKey(with);
     const std::string withText = withArgumentsText(with, entry.withParams);
     const std::string boundKey  = bound ? boundArgumentsKey(entry, bindings) : std::string();
