@@ -4148,7 +4148,7 @@ ebe5910a5295d327 ok test/cases/modules/graph_function/inline_leaves_the_writes_u
 26a084421deca105 ok test/cases/modules/graph_function/loop_return_in_edit.cml
 be4349345c3b6c4e ok test/cases/modules/graph_function/nested_view_println.cml
 5d3f572de6bf96dc ok test/cases/modules/graph_function/open_not_function.cml
-566269400e6adfa5 ok test/cases/modules/graph_function/outline.cml
+8860a254b5c7addf ok test/cases/modules/graph_function/outline.cml
 7dd91de121e65c0d ok test/cases/modules/graph_function/reads.cml
 269038f1509f5200 ok test/cases/modules/graph_function/replace_exit.cml
 a5b42b93decbeea1 ok test/cases/modules/graph_pass/arm_join_target.cml

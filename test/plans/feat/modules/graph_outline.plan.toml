@@ -7,13 +7,17 @@
 #
 # The reading that decides is not "the commit did not refuse": a graph the edit *made* was in no
 # program before it, so a commit that walked only what the drafts reach left it out in silence
-# ( 5, and the reading:
-# `only_adopted_delivered=0 noted_delivered=1`). So the program prints the ids the committed function
-# reaches before and after the edit and names the id that is in the second list and not the first --
-# a graph the committed program holds because this edit made it -- and then calls the edited function
-# and prints what it computes, which is the same number the unedited one computes.
+# (section 5, and the reading:
+# `only_adopted_delivered=0 noted_delivered=1`). So the reading compares structure and relations
+# instead of a creation number: before the edit the function reaches one graph and after the commit
+# it reaches two; the call the edit left names the made graph as its `callee`, so that graph is
+# reachable from the committed function; the group's addition stands only in the made graph (none in
+# the edited original, one in the made graph); and the made graph's nodes have the group's shape.
+# Graph ids are creation numbers, which are *spelling* (design principles 10.4 and 9.5), so the
+# reading neither prints nor compares one. Then the case calls the edited function and prints what it
+# computes, which is the same number the unedited one computes.
 #
-# The control is the same commit with no `outline`: same function, same transaction, no new id.
+# The control is the same commit with no `outline`: one graph before and one after.
 #
 # The second test runs the same case on the bytecode VM, which refuses to compile a graph that has no
 # value return node. It is the reading that keeps the made graph whole: an exit alone leaves a call
@@ -25,20 +29,20 @@ tags = ["feat", "modules", "graph", "edit", "outline"]
 
 [[tests]]
 name = "outline_delivers_the_graph_it_makes"
-desc = "a group of the graph's nodes becomes a graph of its own; the committed function reaches an id it did not hold before, the call the edit left reads the group's entries, the group's code stands there once, the edited function prints what it printed, and the same commit without `outline` adds no id. The exact-output snapshot pins an absolute node id (`new_id=92`), which moves whenever the tree allocates one node more. Taking the id out is a normalizer (`normalize_new_ids`); until it lands, this number is re-recorded rather than compared loosely."
+desc = "a group of the graph's nodes becomes a graph of its own; the committed function reaches one graph before and two after the edit, the call the edit left names the made graph as its callee, that graph is reachable from the committed function, the group's addition stands only in the made graph (0 in the edited original, 1 in the made graph), the made graph's nodes have the group's shape, the edited function prints what it printed, and the same commit without `outline` reaches one graph before and after. The reading is structural and prints or compares no absolute graph id, since an id is creation spelling (design principles 10.4 and 9.5)."
 kind = "behavior"
 case = "../../../cases/modules/graph_function/outline.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
-expect_stdout_exact = "[run] subject, before any edit\nfirst\n55\n[shape]  0/10:! 1/0: 2/3: 3/4:std:op/mul_l 4/5: 5/6:std:op/add_l 6/7: 7/8:std:op/mul_l 8/1: 9/2:std:io/println 10/9:std:io/println 11/11:!\n[outline] graphs=1->2 new_id=92 in_committed=true group=5:std:op/add_l\n[outline] call is_call=true call_reads=2\n[outline] made_graph=subject$outline6 nodes=3 exit_reads=2\n[outline] made kinds: 0/0:NodeKind::Port: 1/1:NodeKind::Port: 2/2:NodeKind::Oper:std:op/add_l!\n[outline] subject after: 0/10:! 1/0: 2/3: 3/4:std:op/mul_l 4/5: 5/12: 6/7: 7/8:std:op/mul_l 8/1: 9/2:std:io/println 10/9:std:io/println 11/11:!\n[outline] the edited function runs:\nfirst\n55\n[control] graphs=1->1 new_id=-1\n"
+expect_stdout_exact = "[run] subject, before any edit\nfirst\n55\n[shape]  0/10:! 1/0: 2/3: 3/4:std:op/mul_l 4/5: 5/6:std:op/add_l 6/7: 7/8:std:op/mul_l 8/1: 9/2:std:io/println 10/9:std:io/println 11/11:!\n[outline] graphs=1->2 group=5:std:op/add_l\n[outline] call is_call=true call_reads=2\n[outline] made nodes=3 exit_reads=2 reachable=true add_ops original=0 made=1\n[outline] made kinds: 0/0:NodeKind::Port: 1/1:NodeKind::Port: 2/2:NodeKind::Oper:std:op/add_l!\n[outline] subject after: 0/10:! 1/0: 2/3: 3/4:std:op/mul_l 4/5: 5/12: 6/7: 7/8:std:op/mul_l 8/1: 9/2:std:io/println 10/9:std:io/println 11/11:!\n[outline] the edited function runs:\nfirst\n55\n[control] graphs=1->1\n"
 timeout_ms = 20000
 
 [[tests]]
 name = "outline_delivers_a_graph_the_bytecode_vm_can_compile"
-desc = "the same case on std::fvm: the delivered graph is whole enough for the bytecode VM to compile it, so the call it stands under has a value to take out. The snapshot pins the same absolute node id as the entry above (`new_id=92`) for the same reason: the normalizer that would take the id out does not exist yet."
+desc = "the same case on std::fvm: the delivered graph is whole enough for the bytecode VM to compile it, so the call it stands under has a value to take out. It compares the same structural relations as the entry above and pins no absolute graph id, since an id is creation spelling (design principles 10.4 and 9.5)."
 kind = "behavior"
 case = "../../../cases/modules/graph_function/outline.cml"
 args = ["${case}", "std::fvm"]
 expect_exit = 0
-expect_stdout_exact = "[run] subject, before any edit\nfirst\n55\n[shape]  0/10:! 1/0: 2/3: 3/4:std:op/mul_l 4/5: 5/6:std:op/add_l 6/7: 7/8:std:op/mul_l 8/1: 9/2:std:io/println 10/9:std:io/println 11/11:!\n[outline] graphs=1->2 new_id=92 in_committed=true group=5:std:op/add_l\n[outline] call is_call=true call_reads=2\n[outline] made_graph=subject$outline6 nodes=3 exit_reads=2\n[outline] made kinds: 0/0:NodeKind::Port: 1/1:NodeKind::Port: 2/2:NodeKind::Oper:std:op/add_l!\n[outline] subject after: 0/10:! 1/0: 2/3: 3/4:std:op/mul_l 4/5: 5/12: 6/7: 7/8:std:op/mul_l 8/1: 9/2:std:io/println 10/9:std:io/println 11/11:!\n[outline] the edited function runs:\nfirst\n55\n[control] graphs=1->1 new_id=-1\n"
+expect_stdout_exact = "[run] subject, before any edit\nfirst\n55\n[shape]  0/10:! 1/0: 2/3: 3/4:std:op/mul_l 4/5: 5/6:std:op/add_l 6/7: 7/8:std:op/mul_l 8/1: 9/2:std:io/println 10/9:std:io/println 11/11:!\n[outline] graphs=1->2 group=5:std:op/add_l\n[outline] call is_call=true call_reads=2\n[outline] made nodes=3 exit_reads=2 reachable=true add_ops original=0 made=1\n[outline] made kinds: 0/0:NodeKind::Port: 1/1:NodeKind::Port: 2/2:NodeKind::Oper:std:op/add_l!\n[outline] subject after: 0/10:! 1/0: 2/3: 3/4:std:op/mul_l 4/5: 5/12: 6/7: 7/8:std:op/mul_l 8/1: 9/2:std:io/println 10/9:std:io/println 11/11:!\n[outline] the edited function runs:\nfirst\n55\n[control] graphs=1->1\n"
 timeout_ms = 20000
