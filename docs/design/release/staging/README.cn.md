@@ -18,7 +18,8 @@
 |---|---|
 | [tags.cn.md](tags.cn.md) | 标签与装饰器：为什么是两种机制，标签属于声明，区域上的事实累积，关键字与标签的分界 |
 | [macro.cn.md](macro.cn.md) | `#macro` 与 `std::macro`：为什么先执行掉，它做什么，为什么不是编译期，预算与参数 |
-| [static.cn.md](static.cn.md) | `static` 与 `constas`：同一个意思的三处造图、做不了就是错误、只有一个求值器、值进入类型的唯一入口 |
+| [static.cn.md](static.cn.md) | `static`：同一个意思的三处造图、做不了就是错误、只有一个求值器 |
+| [constas.cn.md](constas.cn.md) | `constas`：值进入类型的唯一入口、与 `with` 参数和 `static` 的关系、实例的键、编译期的值为什么是封闭集合 |
 
 ## 与相邻组的边界
 

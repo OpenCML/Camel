@@ -218,3 +218,5 @@
 **数**：`internal/` 从 296 文件 / 84234 行 → 292 文件 / 约 84840 行（含 6 份计划页与本节；cap 300 / 85000）；`internal/reports/README.md` 索引重生成；`check-doc-links` 无断。余 8 文件 / 约 160 行的余量；S4 两份工作稿仍在 `D:\Temp`，下次让位再搬。
 
 **判据补（D-1220-98）**：清理前先看页首——写「已审定 / 定稿」的是规格，**不进归档**；要么并进 `docs/design/`，要么留。S4 两份工作稿（summary/d4-draft）留在 D:\Temp，帽不抬。
+## 2026-12-21 internal 留存清理：退役已结事项 `try-exit-boundary`（为 impl-debts 交接页让出文件上限）
+本次不是到期清理：`check-internal-files` 301/300——02b6f55b83 已 300（文件帽），docs 批新增 `work/release-0-3-0/impl-debts.cn.md` +1。按「留存」表清：六条是上限不是目标、能更早就更早；今天 12-21，14 天线 12-07。判据（12-21 19:16）：① 最后写 12-11（`history.md` 956 B、`item.toml` 141 B），状态「完成」；② 引用：`git grep` 除 `internal/README.md` 自身历史节（12-14 节）外 0 命中，backlog / plans / docs / release 事项 history 均无点名；③ 面板此刻无引用它的车道（已结、无在跑枝）；④ 不动名单：`release-0-3-0` 事项、`reports/`、`*-promotion-reds-cards.tsv`、归档仓库、其余已结事项。**退役**：`work/try-exit-boundary/`（2 文件）——内容先复制到 `D:\Projects\Camel-Archive\internal\work\try-exit-boundary\`（SHA256 逐个核对一致）后删树里目录。**数**：`internal/` 从 301 文件 / 82647 行（本页写前）降到 299 文件 / 约 82630 行（含本节）；cap 300 / 85000。本批新增的 `impl-debts.cn.md` 已在 299 之内。
