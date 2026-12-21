@@ -586,13 +586,12 @@ GraphArenaLayout planGraphArenaLayout(
 std::vector<GCGraphRef> mergeGraphRefs(
     std::span<const GraphId> dependencies, std::span<const GraphId> subGraphs,
     std::span<const GraphId> staticGraphRefs, std::span<const GraphId> ruleGraphs,
-    std::span<const GraphId> lineageRefs, std::span<const GCGraphRef> namedRefs,
-    const GCGraph *base) {
+    std::span<const GCGraphRef> namedRefs, const GCGraph *base) {
     std::vector<GCGraphRef> refs;
     std::unordered_map<GraphId, uint32_t> valueIndex;
     std::unordered_map<camel::core::SymId, uint32_t> nameIndex;
     const auto addValue = [&](GraphId id, uint8_t roles) {
-        if (!isValid(id) || roles == 0) {
+        if (!isValid(id)) {
             return;
         }
         const auto [it, added] = valueIndex.emplace(id, static_cast<uint32_t>(refs.size()));
@@ -626,8 +625,7 @@ std::vector<GCGraphRef> mergeGraphRefs(
                std::find(subGraphs.begin(), subGraphs.end(), id) != subGraphs.end() ||
                std::find(staticGraphRefs.begin(), staticGraphRefs.end(), id) !=
                    staticGraphRefs.end() ||
-               std::find(ruleGraphs.begin(), ruleGraphs.end(), id) != ruleGraphs.end() ||
-               std::find(lineageRefs.begin(), lineageRefs.end(), id) != lineageRefs.end();
+               std::find(ruleGraphs.begin(), ruleGraphs.end(), id) != ruleGraphs.end();
     };
     // A graph made from another keeps that graph's table order for the references it still
     // makes. Both kinds of entry keep their places; a by-name entry is matched by its name.
@@ -651,16 +649,15 @@ std::vector<GCGraphRef> mergeGraphRefs(
         addValue(id, kGraphRefCallee);
     }
     for (GraphId id : subGraphs) {
-        addValue(id, kGraphRefNested);
+        // A graph the graph holds as a value is a reference-table entry with no role. Which of the
+        // entries are its subgraphs is cold data (`GCGraphDebugRecord::subGraphs`), not a role.
+        addValue(id, 0);
     }
     for (GraphId id : staticGraphRefs) {
         addValue(id, kGraphRefStatic);
     }
     for (GraphId id : ruleGraphs) {
         addValue(id, kGraphRefRule);
-    }
-    for (GraphId id : lineageRefs) {
-        addValue(id, kGraphRefLineage);
     }
     return refs;
 }
@@ -2717,6 +2714,8 @@ void recordDraftDebugData(
     record->implKernelUri    = draft.implKernelUri();
     record->declarationFacts = draft.declarationFacts();
     record->captureNames.assign(draft.captureNames().begin(), draft.captureNames().end());
+    record->subGraphs.assign(draft.subGraphs().begin(), draft.subGraphs().end());
+    record->lineageRefs.assign(draft.lineageRefs().begin(), draft.lineageRefs().end());
     record->nodeNames.clear();
     record->valueMoves.clear();
     const bool moved = !draft.valueMoves().empty();
@@ -3166,7 +3165,7 @@ GCGraph *GCGraphBuildAccess::constructInPlace(
         GUARD(
             entry.byName() || isValid(entry.id),
             "a graph reference is neither a valid graph id nor a by-name reference");
-        GUARD(entry.roles != 0, "a graph reference has no role");
+        GUARD(!entry.byName() || entry.roles != 0, "a by-name graph reference has no role");
         refStorage[i]     = entry.byName() ? kInvalidGraphId : entry.id;
         refRoleStorage[i] = entry.roles;
         refNameStorage[i] = entry.name;
@@ -3323,15 +3322,19 @@ GCGraph::GCGraph(
     camel::core::type::TupleType *staticDataType, camel::core::type::TupleType *closureType,
     GraphId outerGraph, GraphId *refs, uint8_t *refRoles, camel::core::SymId *refNames,
     gc_cnt_t refCount, const GCGraphNativePayload &payload, ::Tuple *staticArea)
-    : id_(id), typeSpecializationRoot_(derivation.typeSpecializationRoot),
-      flags_(
-          static_cast<uint8_t>(
-              (derivation.flags & ~kGraphFlagHasWritings) |
-              (payload.writingCount != 0 ? kGraphFlagHasWritings : 0))),
+    : id_(id), flags_(
+                   static_cast<uint8_t>(
+                       (derivation.flags & ~kGraphFlagHasWritings) |
+                       (payload.writingCount != 0 ? kGraphFlagHasWritings : 0))),
       debug_(debugRecord), funcType_(funcType), runtimeDataType_(runtimeDataType),
-      staticDataType_(staticDataType), closureType_(closureType), outerGraphId_(outerGraph),
-      refs_(refs), refRoles_(refRoles), refNames_(refNames), refCount_(refCount),
-      nativePayload_(payload), staticArea_(staticArea) {
+      staticDataType_(staticDataType), closureType_(closureType), refs_(refs), refRoles_(refRoles),
+      refNames_(refNames), refCount_(refCount), nativePayload_(payload), staticArea_(staticArea) {
+    // The graph's derivation (owner and type-specialization root) is cold data in its debug
+    // record, not a column of the graph or a role of its reference table.
+    if (debug_ != nullptr) {
+        debug_->outerGraph             = outerGraph;
+        debug_->typeSpecializationRoot = derivation.typeSpecializationRoot;
+    }
     // A new graph: a revision of its own (graph facts, facts.h). A commit that encoded it as
     // the copy of an unchanged graph replaces it (GCGraphBuildAccess::inheritRevision).
     static std::atomic<uint64_t> revisions{0};
@@ -3543,6 +3546,37 @@ std::span<const camel::core::SymId> GCGraph::captureNames() const {
                   : std::span<const camel::core::SymId>();
 }
 
+GraphId GCGraph::outerGraphId() const {
+    return debug_ != nullptr ? debug_->outerGraph : kInvalidGraphId;
+}
+
+GraphId GCGraph::typeSpecializationRoot() const {
+    return debug_ != nullptr ? debug_->typeSpecializationRoot : kInvalidGraphId;
+}
+
+std::vector<GraphId> GCGraph::subGraphs() const {
+    return debug_ != nullptr ? debug_->subGraphs : std::vector<GraphId>{};
+}
+
+GraphId GCGraph::lineage() const {
+    return debug_ != nullptr && !debug_->lineageRefs.empty() ? debug_->lineageRefs.front()
+                                                             : kInvalidGraphId;
+}
+
+std::vector<GraphId> GCGraph::lineageRefs() const {
+    return debug_ != nullptr ? debug_->lineageRefs : std::vector<GraphId>{};
+}
+
+std::string_view GCGraph::passName() const {
+    return debug_ ? std::string_view(debug_->passName) : std::string_view();
+}
+
+void GCGraph::setProvenancePass(std::string pass) {
+    if (debug_ != nullptr) {
+        debug_->passName = std::move(pass);
+    }
+}
+
 std::span<const std::pair<gc_node_ref_t, gc_node_ref_t>> GCGraph::valueMoves() const {
     return debug_ ? std::span<const std::pair<gc_node_ref_t, gc_node_ref_t>>(debug_->valueMoves)
                   : std::span<const std::pair<gc_node_ref_t, gc_node_ref_t>>();
@@ -3641,7 +3675,7 @@ bool GCGraph::isMacro() const {
     return false;
 }
 
-bool GCGraph::isRoot() const { return !isValid(outerGraphId_); }
+bool GCGraph::isRoot() const { return !isValid(outerGraphId()); }
 
 std::vector<GraphId> GCGraph::refsWithRole(uint8_t role) const {
     std::vector<GraphId> graphs;
@@ -4441,13 +4475,13 @@ camel::core::rtdata::Object *GCGraph::clone(
     }
     auto *graph = new (mem) GCGraph(
         id_,
-        GCGraphDerivation{typeSpecializationRoot_, flags_},
+        GCGraphDerivation{typeSpecializationRoot(), flags_},
         debug_,
         funcType_,
         runtimeDataType_,
         staticDataType_,
         closureType_,
-        outerGraphId_,
+        outerGraphId(),
         refs_,
         refRoles_,
         refNames_,

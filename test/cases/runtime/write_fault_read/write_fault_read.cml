@@ -1,0 +1,17 @@
+/**
+ * A read waits for the write it reads. The first write makes a file, the second write fails because
+ * its parent is that file, and the read after both would print the first write's text if it ran.
+ */
+
+import { get_env } from env
+import { write_text, read_text, mkdirs } from fs
+
+func main() sync {
+    let dir = get_env('CAMEL_TEST_DIR') ?? ''
+    let _ = dir->mkdirs
+    let path = dir + '/' + (get_env('CAMEL_TEST_FILE') ?? '')
+    let _ = 'held'->write_text<path>
+    let child = path + '/child'
+    let _ = ('blocked'->write_text<child>)!
+    println(path->read_text !! '')
+}

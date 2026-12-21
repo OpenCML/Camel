@@ -3563,10 +3563,8 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                             "gir.build.settled");
                     }
                     auto &draft               = currGraph_->transaction().edit();
-                    node_handle_t settledNode = draft.ref(draft.materializeStaticValue(
-                        settled->value,
-                        answerType,
-                        runtime::kGCNodeFlagConstant));
+                    node_handle_t settledNode =
+                        draft.ref(draft.materializeStaticValue(settled->value, answerType, 0));
                     registerNodeOrigin(context_, settledNode, gct->at(0), "gir.link.oper");
                     LEAVE("LINK");
                     return settledNode;
@@ -3610,11 +3608,6 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 }
             }
             stampPermissions(targetNode);
-            // An operator declared macro runs in std::macro once its inputs are static, like a call
-            // of a macro function.
-            if (targetIsMacro) {
-                setNodeMacro(targetNode, true);
-            }
             registerNodeOrigin(context_, targetNode, gct->at(0), "gir.link.oper");
             targetFuncType = targetOperator->funcType();
             // A result that the argument types fix (the shape of a tensor whose type carries

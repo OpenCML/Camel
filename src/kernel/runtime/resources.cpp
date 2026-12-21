@@ -180,9 +180,8 @@ namespace {
 // ---- Small helpers ----------------------------------------------------------------------------
 
 /// The value a GATE forwards is camel::runtime::valueBehindGates: its first normal input, then its
-/// first context input, then nothing (design principles 3.1;
-/// camel/runtime/graph.h). What follows the value in the input list is the reads a region's writes
-/// are held by, which gateWaitsOf answers.
+/// first context input, then nothing (design principles 3.1; camel/runtime/graph.h). The
+/// statements it waits on are its sync predecessors, which gateWaitsOf answers.
 using camel::runtime::valueBehindGates;
 
 /// The union of two modes of access to one resource.

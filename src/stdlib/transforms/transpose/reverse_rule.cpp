@@ -112,8 +112,7 @@ bool buildReverseRuleMember(
             }
             ++next;
         } else if (const auto zero = camel::core::discreteZeroSlot(stubType->normTypeAt(i))) {
-            answers.push_back(
-                draft.materializeStaticValue(*zero, gradientType, rt::kGCNodeFlagConstant));
+            answers.push_back(draft.materializeStaticValue(*zero, gradientType, 0));
         } else {
             return refuse("a parameter without a tangent space has no zero to answer");
         }

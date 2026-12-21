@@ -77,16 +77,19 @@ ResourceKeys resourceKeysOf(const camel::core::sem::ResourceSignature &reach) {
         // two resources. A key on the number alone made them one, and ordered an effect on the cell
         // against an effect on the box as if they were one thing.
         //
-        // The entry's mode and modifiers stay off the key: they are not what the walk reads it for.
-        // A cell is ordered by its value (a data edge), and a handle names a box the access itself
-        // places -- `handleOrderKeyOf` is that key, and it is not this one.
+        // The mode is not part of the key (read and write of one resource are one key), but the
+        // walk needs it to tell a read after a write from a write after a read or a write after a
+        // write: the first is a sync edge, the other two order edges (evaluation 6.9). The
+        // modifiers stay off the key for the same reason.
         out.keys.push_back(
             ResourceKey{
                 .key = std::format(
                     "p{}:{}:{}",
                     static_cast<int>(use.index),
                     static_cast<int>(use.cls),
-                    use.name)});
+                    use.name),
+                .mode      = use.mode,
+                .modifiers = {}});
     }
     for (const auto &use : reach.ambient) {
         out.keys.push_back(
@@ -110,10 +113,13 @@ struct OpenAccess {
     sem::ResourceModifiers modifiers;
 };
 
-// The accesses still free to run in either order on each resource of one block, and the last effect
-// whose resources could not be named (it stands for all of them).
+// The accesses still free to run in either order on each resource of one block, the latest write
+// of each resource the reads must wait on, and the last effect whose resources could not be named
+// (it stands for all of them). The write is kept apart because the open list drops an access once
+// a later read is ordered after it, while every later read of the resource still waits on it.
 struct BlockEffectOrder {
     std::map<std::string, std::vector<OpenAccess>> open;
+    std::map<std::string, OpenAccess> lastWrite;
     draft_node_ref_t lastUnnamed = 0;
 };
 
@@ -121,15 +127,18 @@ struct BlockEffectOrder {
 
 void Builder::orderEffectsOnOneResource() {
     // Design principles 3.3: "同一资源自动有序" -- within one function body, effects that really
-    // run and reach one resource run in the order they are written, and the compiler writes an
-    // order edge between them. Without it, `let x = println(9); let y = println(0)` is left to the
-    // schedule, and the node VM prints `0` before `9`.
+    // run and reach one resource run in the order they are written, and the compiler writes the
+    // edge between them. A write and a later write, and a write after an earlier read, keep their
+    // place by an order edge; a read after the write it consumes is joined by a sync edge
+    // (evaluation 6.9), because only a sync edge makes the read wait for the write's fault.
+    // Without these, `let x = println(9); let y = println(0)` is left to the schedule, and the
+    // node VM prints `0` before `9`.
     //
-    // The edge is an order edge, not a version of the resource: the console is ambient state
-    // (design principles 3.3), so there is no value that one write hands to the next one, and a
-    // data edge would carry "used" with it -- it would make the earlier effect run merely because
-    // a later one does, which is exactly what 3.1 refuses ("顺序不决定是否执行"). A `var` cell
-    // does have a version: its writes and reads are data edges already (recordWrite,
+    // The edges are not a version of the resource: the console is ambient state (design
+    // principles 3.3), so there is no value that one write hands to the next one, and a data edge
+    // would carry "used" with it -- it would make the earlier effect run merely because a later
+    // one does, which is exactly what 3.1 refuses ("顺序不决定是否执行"). A `var` cell does have
+    // a version: its writes and reads are data edges already (recordWrite,
     // collapseNonEscapingVariableReads), so a cell write or read reaching this walk is a pair that
     // is ordered by its value, and no edge is added beside it.
     //
@@ -209,11 +218,25 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
                             const ResourceKeys &named,
                             bool orderedAtItsRegion) {
         BlockEffectOrder &block = blocks[blockRegion];
-        std::vector<draft_node_ref_t> before;
-        const auto addBefore = [&](draft_node_ref_t from) {
-            if (from != 0 && from != stands && std::ranges::find(before, from) == before.end()) {
-                before.push_back(from);
+        // Each predecessor also says whether the pair wants a sync edge: a read after the write
+        // it consumes is ordered by a sync edge, not by an order edge (evaluation 6.9). An order
+        // edge would leave the read running when the write faults.
+        struct Predecessor {
+            draft_node_ref_t node = 0;
+            bool sync             = false;
+        };
+        std::vector<Predecessor> before;
+        const auto addBefore = [&](draft_node_ref_t from, bool sync = false) {
+            if (from == 0 || from == stands) {
+                return;
             }
+            for (Predecessor &previous : before) {
+                if (previous.node == from) {
+                    previous.sync = previous.sync || sync;
+                    return;
+                }
+            }
+            before.push_back(Predecessor{.node = from, .sync = sync});
         };
         if (named.unnamed) {
             // Everything written before it in the block is before it, whatever it touched.
@@ -237,7 +260,24 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
                             .node      = stands,
                             .mode      = key.mode,
                             .modifiers = key.modifiers}});
+                    if (key.mode != sem::AccessMode::Read) {
+                        block.lastWrite[key.key] = OpenAccess{
+                            .node      = stands,
+                            .mode      = key.mode,
+                            .modifiers = key.modifiers};
+                    }
                     continue;
+                }
+                // Every read waits on the latest write, even when a read already followed that
+                // write and took its place in the open list. The wait is sync so the write's fault
+                // keeps the read from running (evaluation 6.9); a write only keeps its place and
+                // updates the latest write the next read waits on.
+                const bool readsResource = key.mode != sem::AccessMode::Write;
+                if (readsResource) {
+                    const auto lastWrite = block.lastWrite.find(key.key);
+                    if (lastWrite != block.lastWrite.end()) {
+                        addBefore(lastWrite->second.node, true);
+                    }
                 }
                 std::vector<OpenAccess> keep;
                 for (const OpenAccess &previous : found->second) {
@@ -252,7 +292,12 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
                         keep.push_back(previous);
                         continue;
                     }
-                    addBefore(previous.node);
+                    // Read after write: the read consumes the version that write left, so the
+                    // pair is joined by a sync edge (evaluation 6.9). A write after a read or a
+                    // write after a write only has to keep its place: an order edge.
+                    const bool readAfterWrite = key.mode != sem::AccessMode::Write &&
+                                                previous.mode != sem::AccessMode::Read;
+                    addBefore(previous.node, readAfterWrite);
                 }
                 // The accesses that stay unordered stand for the resource now, together with this
                 // one: an edge to the newest alone would let the older ones run after something
@@ -260,11 +305,16 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
                 keep.push_back(
                     OpenAccess{.node = stands, .mode = key.mode, .modifiers = key.modifiers});
                 found->second = std::move(keep);
+                if (key.mode != sem::AccessMode::Read) {
+                    block.lastWrite[key.key] =
+                        OpenAccess{.node = stands, .mode = key.mode, .modifiers = key.modifiers};
+                }
             }
             addBefore(block.lastUnnamed);
         }
         const node_handle_t target = draft.ref(stands);
-        for (draft_node_ref_t from : before) {
+        for (const Predecessor &predecessor : before) {
+            const draft_node_ref_t from = predecessor.node;
             const node_handle_t source = draft.ref(from);
             // The block's last effect runs after everything else the block wrote, whatever order
             // the two nodes were recorded in: the direction here is the block boundary's, and the
@@ -301,6 +351,17 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
             // ordered by the value, not by a second edge).
             if (hasDirectDataDependency(source, target) || dataPathReaches(source, target) ||
                 dataPathReaches(target, source)) {
+                continue;
+            }
+            if (predecessor.sync) {
+                // A read that already has a sync predecessor is ordered by the chain or by the
+                // wait that gave it that place; its read edge to the write is then either the
+                // same edge or already implied by a sync path. A non-gate statement can have
+                // only one sync predecessor, so the chain's edge is not replaced.
+                if (!draft.syncInputsOf(nodeIdOf(target)).empty()) {
+                    continue;
+                }
+                linkNodes(LinkType::Sync, source, target);
                 continue;
             }
             // A path from that node to this one already exists: the graph says the order

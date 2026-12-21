@@ -1203,7 +1203,14 @@ const ExecPlan &execPlanAtVersion(const FrameLayout &layout, bool *asked = nullp
 /// whoever holds it (`facts::GraphAccess::callee`), so it is handed in; a caller that has none
 /// leaves every such part reading as a value the callee made, which is what the plan did before it
 /// could tell them apart.
-std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph, const CalleeGraphOf &calleeOf = {});
+///
+/// `isProgramRoot` says whether `graph` is the program's root graph: its top-level values are what
+/// the program's static area holds from initialization to the end (design principles 5.1), so the
+/// plan keeps them instead of giving them back at their last use in the root. The owner answers it
+/// (`facts::GraphAccess::isProgramRoot`); a caller that does not know passes false, and the plan
+/// treats the graph as a function graph, whose values come home at their last use.
+std::unique_ptr<ExecPlan>
+buildExecPlan(const GCGraph &graph, const CalleeGraphOf &calleeOf = {}, bool isProgramRoot = false);
 
 /// Fills the region columns of `plan` (`items`, `regions`, `regionItems`, `regionChains`, the chain
 /// facts `itemHeadPlaces`, `itemAfterPlaces`, `regionChainHeadPlaces` and `regionChainAfterPlaces`,

@@ -131,7 +131,7 @@ FillProjection projectFillCotangent(
                 camel::core::rtdata::toSlot<camel::core::rtdata::Int64>(
                     static_cast<int64_t>(fillPayload->slotOf(i))),
                 Type::Int64(),
-                rt::kGCNodeFlagConstant);
+                0);
             const std::array<gc_node_ref_t, 2> indexed{whole, at};
             member = ctx.draft->addOperNode(indexedElement, nullptr, camel::core::uri::IndexArr);
             ctx.draft->setNormInputs(
