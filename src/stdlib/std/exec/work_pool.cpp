@@ -3,6 +3,7 @@
 
 #include "camel/execute/work_pool.h"
 
+#include "camel/execute/limits.h"
 #include "camel/utils/big_stack_thread.h"
 
 #include <algorithm>
@@ -40,6 +41,24 @@ std::uint64_t sinceNanos(Clock::time_point start) noexcept {
 /// How long a worker spins before it blocks. A token is usually pushed and taken in the same
 /// instant; a few thousand pauses cover that and cost nothing when it does not happen.
 constexpr unsigned kSpinRounds = 2000;
+
+/// True once the calling thread has used a quarter of its native stack. Helping at a join runs
+/// another chain on this stack; when the stack is this full, wait for the others instead of
+/// stacking a second activation on it (the scheduler's native-stack rule, 1.6).
+bool nativeStackIsTightForHelp() {
+    uintptr_t low  = 0;
+    uintptr_t high = 0;
+    camel::execute::nativeStackBounds(low, high);
+    if (low == 0) {
+        return false; // stack bounds are not read on this platform: no guard
+    }
+    volatile char marker = 0;
+    const uintptr_t here = reinterpret_cast<uintptr_t>(&marker);
+    if (here <= low || here > high) {
+        return false;
+    }
+    return (high - here) > (high - low) / 4;
+}
 
 } // namespace
 
@@ -577,10 +596,14 @@ void WorkPool::join(JoinGroup &group, bool helpOwn) {
         // With helpOwn false the caller does not pop its own queue: it helps with the oldest token
         // of another queue and waits. A pool of one has no such token, so it keeps the old path.
         if (!helpOwn && started_ != 0) {
-            WorkToken token;
-            if (trySteal(token)) {
-                runToken(token, true);
-                continue;
+            // When the stack is tight, helping would stack another chain on this one: wait for the
+            // thread that is already running it instead (1.6).
+            if (!nativeStackIsTightForHelp()) {
+                WorkToken token;
+                if (trySteal(token)) {
+                    runToken(token, true);
+                    continue;
+                }
             }
         } else if (runOne()) {
             continue;
