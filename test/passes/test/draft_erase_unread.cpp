@@ -66,9 +66,10 @@ int aliveAs(auto &draft, camel::runtime::gc_node_ref_t id) {
 
 const camel::runtime::Program *
 DraftEraseUnreadTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
-    const auto make = []() {
+    DraftOwners owners;
+    const auto make = [&owners]() {
         return std::make_shared<DraftGraphBuilder>(camel::runtime::GraphTransaction::open(
-            static_cast<camel::runtime::GraphId>(1), camel::core::type::FunctionType::create()), testSources());
+            static_cast<camel::runtime::GraphId>(1), camel::core::type::FunctionType::create()), testSources(), owners);
     };
 
     compile_graph_ptr_t builder = make();

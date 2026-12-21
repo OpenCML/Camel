@@ -22,6 +22,7 @@
 #include "camel/runtime/graph_txn.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <span>
 #include <string>
@@ -36,7 +37,65 @@ namespace camel::source {
 class SourceContext;
 } // namespace camel::source
 
+namespace camel::core::context {
+class Context;
+} // namespace camel::core::context
+
 namespace camel::compile::gir {
+
+class DraftGraphBuilder;
+
+/// The compile-time draft-ownership table: which builder made the draft at an address, and the
+/// epoch it was made with. One belongs to each `Context`; the graph builders of its program and of
+/// the programs its modules compile share it, and it is released with the context after the
+/// builders and the exports that may still name their graphs.
+///
+/// Registration, withdrawal and lookup all happen under one mutex. A lookup reads the handle's
+/// address and epoch only -- never the draft the handle names, which may already be released -- so
+/// an entry can only be withdrawn while the builder that wrote it is alive; the builder is what a
+/// lookup returns, and callers use it while the compilation that owns it is running.
+class DraftOwners {
+  public:
+    DraftOwners();
+    ~DraftOwners();
+    DraftOwners(const DraftOwners &)            = delete;
+    DraftOwners &operator=(const DraftOwners &) = delete;
+    DraftOwners(DraftOwners &&)                 = delete;
+    DraftOwners &operator=(DraftOwners &&)      = delete;
+
+    void add(const runtime::GraphDraft *draft, DraftGraphBuilder *builder, uint64_t epoch);
+    void remove(const runtime::GraphDraft *draft);
+    DraftGraphBuilder *find(const runtime::DraftNodeRef &node) const;
+
+  private:
+    struct State;
+    std::unique_ptr<State> state_;
+};
+
+/// Makes the registry of the builder being constructed the one the builder's free helpers read,
+/// and puts the previous one back when the builder goes away. The registry is owned by the
+/// `Context`, never by this scope; the scope only carries the pointer for its builder's lifetime.
+class DraftOwnersScope {
+  public:
+    explicit DraftOwnersScope(DraftOwners &owners);
+    ~DraftOwnersScope();
+    DraftOwnersScope(const DraftOwnersScope &)            = delete;
+    DraftOwnersScope &operator=(const DraftOwnersScope &) = delete;
+
+  private:
+    DraftOwners *previous_ = nullptr;
+};
+
+/// The registry of the builder this thread is constructing or using. A guard: no builder, no
+/// answer. A caller that reaches a draft lookup without one is a defect, not a handle without a
+/// draft, so this reports it instead of returning an empty answer.
+DraftOwners &currentDraftOwners();
+
+/// The registry a context already holds, or null when no graph has been built on it. A reader
+/// outside a builder (the semantic catalog) asks through this rather than creating a builder.
+DraftOwners *draftOwnersOf(const camel::core::context::Context &context);
+/// The context's registry, created on first use by the builder of its program.
+DraftOwners &ensureDraftOwners(camel::core::context::Context &context);
 
 class DraftGraphBuilder {
   public:
@@ -46,9 +105,11 @@ class DraftGraphBuilder {
     /// A builder for the graph `transaction` owns: the front end never makes a graph of its own,
     /// it writes in the one it was handed. `sources` is the record of where the nodes come from:
     /// the builder is told it when it is made, and tells it the draft is gone when it dies.
+    /// `owners` is the context's registry the builder registers itself in; it must outlive the
+    /// builder, which it does by belonging to the context that owns every graph builder.
     explicit DraftGraphBuilder(
         std::shared_ptr<runtime::GraphTransaction> transaction,
-        camel::source::SourceContext &sources);
+        camel::source::SourceContext &sources, DraftOwners &owners);
     ~DraftGraphBuilder();
 
     DraftGraphBuilder(const DraftGraphBuilder &)            = delete;
@@ -90,13 +151,16 @@ class DraftGraphBuilder {
     auto edit() -> decltype(draft()) { return draft(); }
     /// The transaction the graph belongs to: the only handle to the graph being built.
     runtime::GraphTransaction &transaction() const { return *transaction_; }
-    /// The builder that owns the draft `node` names, or null: no registration at the address, because
-    /// the draft was released with its builder, or a registration made by a draft of another epoch,
-    /// because the allocator put a later draft at the address. Both are answered from the
-    /// registration alone, which carries the epoch its draft was made with: the draft the handle
-    /// names is never read. A handle outlives that draft, so nothing at its address is this call's to
-    /// read -- not even the epoch that decides whether the address still names the handle's draft.
-    static DraftGraphBuilder *fromRef(const runtime::DraftNodeRef &node);
+    /// The builder that owns the draft `node` names, or null: no registration at the address,
+    /// because the draft was released with its builder, or a registration made by a draft of
+    /// another epoch, because the allocator put a later draft at the address. Both are answered
+    /// from the registration alone, which carries the epoch its draft was made with: the draft the
+    /// handle names is never read. A handle outlives that draft, so nothing at its address is this
+    /// call's to read -- not even the epoch that decides whether the address still names the
+    /// handle's draft. The `owners` registry is the one of the context the graph was built on; it
+    /// is passed in rather than found from the handle, because the handle can outlive the draft it
+    /// names.
+    static DraftGraphBuilder *fromRef(const runtime::DraftNodeRef &node, const DraftOwners &owners);
     graph_arena_ptr_t arena() const { return arena_; }
     const std::string &name() const { return name_; }
     /// Whether that name traces to one place in the source (`GraphView::nameComesFromSource`):
@@ -355,6 +419,9 @@ class DraftGraphBuilder {
     /// Where this draft's nodes came from: the record the builder tells the draft is gone when it
     /// dies. A reference, not a pointer: a draft without one is not a state this code has.
     camel::source::SourceContext &sources_;
+    /// The context's draft registry. A pointer, not a reference: the builder is constructed with
+    /// it and registers there for its whole life; the registry outlives every builder.
+    DraftOwners *owners_ = nullptr;
     std::string name_;
     bool nameComesFromSource_ = true;
     /// The enclosing graph holds its subgraphs through `subGraphs_`; keeping this link weak is

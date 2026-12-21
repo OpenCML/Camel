@@ -100,10 +100,11 @@ std::string regionsOf(const camel::runtime::GraphDraft &draft) {
 
 const camel::runtime::Program *
 EditRecordTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
-    const auto make = []() {
+    DraftOwners owners;
+    const auto make = [&owners]() {
         return std::make_shared<DraftGraphBuilder>(camel::runtime::GraphTransaction::open(
             static_cast<camel::runtime::GraphId>(1),
-            camel::core::type::FunctionType::create()), testSources());
+            camel::core::type::FunctionType::create()), testSources(), owners);
     };
 
     // ---- both entries on one draft -----------------------------------------------------------

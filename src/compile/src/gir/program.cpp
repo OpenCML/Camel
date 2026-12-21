@@ -243,7 +243,9 @@ Builder &Builder::builderFor(ModuleUnit &unit) {
 }
 
 Builder::Builder(ProgramState &program, const context_ptr_t &context, ModuleUnit &unit)
-    : context_(camel::core::context::Context::handleOf(context)), program_(&program) {
+    : context_(camel::core::context::Context::handleOf(context)),
+      draftOwners_(&ensureDraftOwners(*context_)), draftOwnersScope_(*draftOwners_),
+      program_(&program) {
     enterUnitTopLevel(unit);
     // The unit's scopes and tree stay with it, but outside a build scope it holds no report sink:
     // a rule instantiated after the build reports to the run's channel, as it did with one builder.

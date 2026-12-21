@@ -58,11 +58,11 @@ constexpr camel::source::origin_id_t kAlpha = 900001;
 constexpr camel::source::origin_id_t kBeta  = 900002;
 constexpr camel::source::origin_id_t kGamma = 900003;
 
-compile_graph_ptr_t makeDraft() {
+compile_graph_ptr_t makeDraft(DraftOwners &owners) {
     return std::make_shared<DraftGraphBuilder>(
         camel::runtime::GraphTransaction::open(
             static_cast<camel::runtime::GraphId>(1), camel::core::type::FunctionType::create()),
-        testSources());
+        testSources(), owners);
 }
 
 /// The origin a node reads back, or 0 when the draft that holds it bound none. One number either
@@ -83,10 +83,14 @@ const void *addressOf(node_handle_t node) { return static_cast<const void *>(nod
 
 const camel::runtime::Program *
 DraftOriginIdentityTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+    // The test builds drafts of its own, so it keeps the registry they register in and points this
+    // thread's lookups at it, as a context's builder would.
+    DraftOwners owners;
+    DraftOwnersScope activeOwners(owners);
     // Two drafts, alive at once, each with its own node 0: the number is the same and the node is
     // not, which is the whole question.
-    compile_graph_ptr_t draftA = makeDraft();
-    compile_graph_ptr_t draftB = makeDraft();
+    compile_graph_ptr_t draftA = makeDraft(owners);
+    compile_graph_ptr_t draftB = makeDraft(owners);
     const node_handle_t nodeA = draftA->addOperNode(camel::core::type::Type::Float32(), camel::core::compilerNamedOperator("copy"));
     const node_handle_t nodeB = draftB->addOperNode(camel::core::type::Type::Float32(), camel::core::compilerNamedOperator("copy"));
     if (!nodeA || !nodeB) {
@@ -118,7 +122,7 @@ DraftOriginIdentityTestPass::apply(const camel::runtime::Program *program, std::
     compile_graph_ptr_t landed;
     std::size_t attempt = 0;
     for (; attempt < 64; ++attempt) {
-        compile_graph_ptr_t candidate = makeDraft();
+        compile_graph_ptr_t candidate = makeDraft(owners);
         if (addressOf(candidate->view().ref(0)) == addressA ||
             static_cast<const void *>(&candidate->view()) == addressA) {
             landed = std::move(candidate);
@@ -152,7 +156,7 @@ DraftOriginIdentityTestPass::apply(const camel::runtime::Program *program, std::
     kept.clear();
     draftB.reset();
 
-    compile_graph_ptr_t writer = makeDraft();
+    compile_graph_ptr_t writer = makeDraft(owners);
     const node_handle_t writerNode =
         writer->addOperNode(camel::core::type::Type::Float32(), camel::core::compilerNamedOperator("copy"));
     bindOrigin(writerNode, kGamma);
@@ -161,12 +165,12 @@ DraftOriginIdentityTestPass::apply(const camel::runtime::Program *program, std::
 
     constexpr int kDrafts = 4;
     for (int i = 0; i < kDrafts; ++i) {
-        compile_graph_ptr_t draft = makeDraft();
+        compile_graph_ptr_t draft = makeDraft(owners);
         const node_handle_t node =
             draft->addOperNode(camel::core::type::Type::Float32(), camel::core::compilerNamedOperator("copy"));
         bindOrigin(node, kAlpha);
     }
-    compile_graph_ptr_t later = makeDraft();
+    compile_graph_ptr_t later = makeDraft(owners);
     const node_handle_t laterNode =
         later->addOperNode(camel::core::type::Type::Float32(), camel::core::compilerNamedOperator("copy"));
     const unsigned long long laterOrigin = originOf(laterNode);
