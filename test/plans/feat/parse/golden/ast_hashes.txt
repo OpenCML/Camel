@@ -4328,7 +4328,7 @@ b3f62a36b355370e ok test/cases/modules/nn/bn_train_f64.cml
 d628fd8cf435aee5 ok test/cases/modules/nn/bn_train_grad_sanity.cml
 569f52c022ad678f ok test/cases/modules/nn/checkpoint_fixture_load.cml
 efa03abd779991e9 ok test/cases/modules/nn/checkpoint_interrupted.cml
-1b15b99e4195a3c6 ok test/cases/modules/nn/checkpoint_roundtrip.cml
+4cef12e25b46d951 ok test/cases/modules/nn/checkpoint_roundtrip.cml
 82196bd43f225dd9 ok test/cases/modules/nn/checkpoint_tensor.cml
 8a8da8530d7d07cf ok test/cases/modules/nn/checkpoint_unsupported_leaf.cml
 402cb9225b95dcad ok test/cases/modules/nn/checkpoint_unsupported_load.cml

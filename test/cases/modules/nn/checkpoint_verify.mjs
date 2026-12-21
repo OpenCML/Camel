@@ -13,6 +13,8 @@ const runtime = process.env.CAMEL_HOME || path.join(repo, 'out/latest')
 const camel = path.join(runtime, 'bin', process.platform === 'win32' ? 'camel.exe' : 'camel')
 const parent = fs.realpathSync(process.env.CAMEL_TEST_TMPDIR || os.tmpdir())
 const root = fs.mkdtempSync(path.join(parent, 'camel-checkpoint-'))
+const cache = path.join(root, 'cache')
+fs.mkdirSync(cache, { recursive: true })
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex')
 // The previous checkpoint is a hidden sibling of the checkpoint, not the checkpoint itself:
 // `out/ckpt` keeps it at `out/.ckpt.ckpt-previous`.
@@ -78,7 +80,7 @@ function denyWrites(directory) {
 }
 const privileged = process.platform !== 'win32' && typeof process.getuid === 'function' && process.getuid() === 0
 function invoke(source, pass, mode, directory, extraEnv = {}, exit = 0, options = []) {
-    const result = spawnSync(camel, [...options, path.join(cases, source), pass, '--arg', `mode=${mode}`, '--arg', `dir=${directory}`], {
+    const result = spawnSync(camel, ['--cache-dir', cache, ...options, path.join(cases, source), pass, '--arg', `mode=${mode}`, '--arg', `dir=${directory}`], {
         env: { ...process.env, ...extraEnv }, encoding: 'utf8', timeout: 30000
     })
     assert.ifError(result.error)
