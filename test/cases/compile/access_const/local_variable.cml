@@ -1,0 +1,8 @@
+// The position a member read names is a compile-time parameter of the call: a local `let` is a
+// runtime variable even when its initializer is a literal, so it cannot select the member. The
+// value must be written as the compile-time value itself (`<1>`) or as a `constas` name.
+func main() => int sync {
+    let i = 1
+    println(access::<(int, int), int><i>((10, 20)))
+    return 0
+}

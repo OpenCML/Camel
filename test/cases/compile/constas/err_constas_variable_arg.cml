@@ -1,0 +1,14 @@
+/**
+ * A `constas` argument is a compile-time value, and a local variable is a runtime value even when
+ * the builder can fold its initializer into a constant node. The compiler must not guess that a
+ * variable happens to hold a value that could enter the type (design principles 5.4, 5.6): `pick(n)`
+ * is refused as `ConstasValueNotConstant`. The literal `pick(4)` names the value itself.
+ */
+func pick(constas n: int) => int {
+    return n
+}
+
+func main() sync {
+    let n = 4
+    println(pick(n))
+}

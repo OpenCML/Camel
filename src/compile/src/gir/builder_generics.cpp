@@ -295,6 +295,14 @@ data_ptr_t Builder::constantOfNode(node_handle_t node) const {
     return behind != constantNodes_.end() ? behind->second : nullptr;
 }
 
+bool Builder::compileTimeNameOf(const GCT::node_ptr_t &expression) {
+    if (expression == nullptr || expression->type() != GCT::NodeKind::DREF) {
+        return false;
+    }
+    const std::string &name = expression->name();
+    return staticValueNamed(name).has_value() && !nodeAt(name).has_value();
+}
+
 void Builder::registerGenericTemplates(const GCT::node_ptr_t &exec) {
     std::unordered_set<std::string> plainNames;
     for (size_t i = 0; i < exec->size(); ++i) {
@@ -1391,17 +1399,22 @@ void Builder::takeConstasValues(
     // The value of one argument written at the position of a `constas` parameter: a literal, a
     // compile-time value handed on from another node (the `n` of a `static for`, a `constas`
     // forwarded to another `constas`, the `j` of `indices`), or a call of a pure function that
-    // reduces to one. Anything else is refused where the argument is written.
+    // reduces to one. A local `let` is a variable even when the builder folded its value into a
+    // constant node; the compiler must not guess it. Anything else is refused where the argument
+    // is written.
     const auto take = [&](Argument &argument, const std::string &name, Type *declared) {
         const GCT::node_ptr_t &expr = argument.expr;
         Type *valueType =
             argument.node != nullptr ? valueTypeOf(nodeTypeOf(argument.node)) : nullptr;
+        const bool directNameIsCompileTime =
+            expr == nullptr || expr->type() != GCT::NodeKind::DREF || compileTimeNameOf(expr);
         data_ptr_t data =
             expr != nullptr && expr->type() == GCT::NodeKind::DATA ? expr->data() : nullptr;
-        if (data == nullptr && argument.node != nullptr) {
+        if (data == nullptr && directNameIsCompileTime && argument.node != nullptr) {
             data = constantOfNode(argument.node);
         }
-        if (data == nullptr && valueType != nullptr && argument.node != nullptr) {
+        if (data == nullptr && directNameIsCompileTime && valueType != nullptr &&
+            argument.node != nullptr) {
             if (const StaticArg constant = staticArgOf(argument.node); constant.value) {
                 data = dataOfStaticValue(valueType, *constant.value);
             }

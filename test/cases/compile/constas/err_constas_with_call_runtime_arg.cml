@@ -1,0 +1,18 @@
+/**
+ * A `with <constas k: int>` argument is folded from a pure call only when the call's arguments
+ * are compile-time constants. `half(m)` reads a local variable, so `scaled<half(m)>(4)` is
+ * refused as `FoldCallArgumentNotConstant` (design principles 4.4, 5.4, 6.5).
+ */
+func half(n: int) => int {
+    return n / 2
+}
+
+with <constas k: int>
+func scaled(x: int) => int {
+    return k * x
+}
+
+func main() sync {
+    let m = 6
+    println(scaled<half(m)>(4))
+}

@@ -1,0 +1,18 @@
+/**
+ * A pure call is folded when every argument is a compile-time constant. A call that reads a
+ * runtime value cannot be evaluated at build time and is refused by its own name,
+ * `FoldCallArgumentNotConstant`, naming `half` and the name it reads (design principles 5.4, 6.5);
+ * it is not the value of `pick`'s `constas` parameter.
+ */
+func half(n: int) => int {
+    return n / 2
+}
+
+func pick(constas n: int) => int {
+    return n
+}
+
+func main() sync {
+    let m = 4
+    println(pick(half(m)))
+}
