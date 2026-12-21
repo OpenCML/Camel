@@ -251,6 +251,21 @@ node_handle_t Builder::addCallSite(const compile_graph_ptr_t &graph, Type *exitT
     return graph->addCallNode(exitType);
 }
 
+void Builder::parameterizeCallee(DraftGraphBuilder *callee) {
+    if (callee == nullptr || callee->parameterized()) {
+        return;
+    }
+    const std::vector<draft_node_ref_t> closureNodes(
+        callee->view().closureNodes().begin(),
+        callee->view().closureNodes().end());
+    for (draft_node_ref_t closureId : closureNodes) {
+        callee->edit().removeNormPort(closureId);
+        callee->edit().appendWithPort(closureId);
+        callee->edit().removeClosureNode(closureId);
+    }
+    callee->setParameterized(true);
+}
+
 node_handle_t Builder::createFuncDataNode(
     const graph_ptr_t &graph, bool callableAsResult, bool allowParameterization) {
     GUARD(
@@ -285,17 +300,7 @@ node_handle_t Builder::createFuncDataNode(
         // passes its captures as With inputs after the declared `with` arguments: linked as edges
         // where the call is built (addCaptureSite) and placed there by the link step
         // (linkCaptureSites).
-        if (!graph->parameterized()) {
-            const std::vector<draft_node_ref_t> closureNodes(
-                graph->view().closureNodes().begin(),
-                graph->view().closureNodes().end());
-            for (draft_node_ref_t closureId : closureNodes) {
-                graph->edit().removeNormPort(closureId);
-                graph->edit().appendWithPort(closureId);
-                graph->edit().removeClosureNode(closureId);
-            }
-            graph->setParameterized(true);
-        }
+        parameterizeCallee(graph.get());
         node_handle_t funcNode = addCallNodeOf(graph);
         markMacroNode(funcNode);
         addCaptureSite(funcNode, graph);

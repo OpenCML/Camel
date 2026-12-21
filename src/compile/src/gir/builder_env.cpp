@@ -44,17 +44,21 @@ std::string instanceName(const Builder::UnitManifest::InstanceRow &row) {
 
 } // namespace
 
-std::unordered_map<camel::runtime::GraphId, std::string> Builder::environmentKeysByGraph() {
-    std::unordered_map<camel::runtime::GraphId, std::string> keys;
+std::unordered_map<std::string, DraftGraphBuilder *>
+Builder::environmentGraphsByKey(bool tableEntriesOnly) {
+    std::unordered_map<std::string, DraftGraphBuilder *> graphs;
     if (program_ == nullptr) {
-        return keys;
+        return graphs;
     }
-    // The table is built from the program manifest. A key this map names but that manifest has no
-    // row for -- an instance whose owner is not a unit of this program -- is a call no table can
-    // resolve, so it stays by value and the graph keeps the graph id it was built with.
-    const ProgramManifest manifest = programManifest();
-    const auto identityOf          = [&](const camel::core::module::Module *module,
-                                         std::string_view fallback) -> std::string {
+    // A key this map names but the manifest has no row for -- an instance whose owner is not a
+    // unit of this program -- is a call no table can resolve, so it stays by value and the graph
+    // keeps the graph id it was built with.
+    ProgramManifest manifest;
+    if (tableEntriesOnly) {
+        manifest = programManifest();
+    }
+    const auto identityOf = [&](const camel::core::module::Module *module,
+                                std::string_view fallback) -> std::string {
         return module != nullptr && context_ != nullptr ? context_->moduleIdentity(*module)
                                                         : std::string(fallback);
     };
@@ -73,8 +77,7 @@ std::unordered_map<camel::runtime::GraphId, std::string> Builder::environmentKey
             if (name.empty()) {
                 continue;
             }
-            const camel::runtime::GraphId id = declaration->graph->graphId();
-            if (!camel::runtime::isValid(id)) {
+            if (!camel::runtime::isValid(declaration->graph->graphId())) {
                 continue;
             }
             const FunctionType *type    = declaration->graph->funcType();
@@ -87,7 +90,7 @@ std::unordered_map<camel::runtime::GraphId, std::string> Builder::environmentKey
             key.signature     = signature;
             key.overload      = std::to_string(overloadCounts[overloadGroup]++);
             key.kind          = camel::runtime::EnvEntryKind::Plain;
-            keys.try_emplace(id, camel::runtime::envEntryKey(key));
+            graphs.try_emplace(camel::runtime::envEntryKey(key), declaration->graph.get());
         }
     }
     for (const auto &record : program_->genericInstances_) {
@@ -109,10 +112,20 @@ std::unordered_map<camel::runtime::GraphId, std::string> Builder::environmentKey
         key.constArguments        = record.constArgs;
         key.kind                  = camel::runtime::EnvEntryKind::Instance;
         const std::string encoded = camel::runtime::envEntryKey(key);
-        if (!manifest.mergedInstances.contains(encoded)) {
+        if (tableEntriesOnly && !manifest.mergedInstances.contains(encoded)) {
             continue;
         }
-        keys.try_emplace(record.graph->graphId(), encoded);
+        graphs.try_emplace(encoded, record.graph.get());
+    }
+    return graphs;
+}
+
+std::unordered_map<camel::runtime::GraphId, std::string> Builder::environmentKeysByGraph() {
+    std::unordered_map<camel::runtime::GraphId, std::string> keys;
+    for (const auto &[encoded, graph] : environmentGraphsByKey(true)) {
+        if (graph != nullptr) {
+            keys.try_emplace(graph->graphId(), encoded);
+        }
     }
     return keys;
 }
