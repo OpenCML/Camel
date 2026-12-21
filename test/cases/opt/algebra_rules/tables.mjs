@@ -43,7 +43,9 @@ const TABLES = {
     },
     // The nineteen forms of this corpus. The reference mode performs the five integer neutral
     // identities only, so it leaves the combine, the coefficient fold, the doubling and every
-    // floating-point form as written; the library carries the laws for them.
+    // floating-point form as written; the library carries the laws for them. A floating-point
+    // division cannot fault, so it takes no order edge on the sync chain: the `div_one_d` graph
+    // has five edges, with its `div_d` node still in it.
     'algebra_rules.library_only.table': {
         reference: 'algebra_rules.library_only.cpp.txt',
         graphs: 19,
