@@ -83,6 +83,11 @@ class WorkDeque {
     /// Pop at the bottom: the newest token, or nothing. Only the owning worker calls this.
     bool pop(WorkToken &out);
 
+    /// Pop at the bottom if the newest token is the one with `payload`; false leaves the queue as
+    /// it was. A caller that offers several tokens and takes back only the one its join names
+    /// needs this: another thread may have taken that one while a later offer still waits.
+    bool popIf(void *payload, WorkToken &out);
+
     /// Take at the top: the oldest token, or nothing. Any thread may call this.
     bool steal(WorkToken &out);
 
@@ -138,6 +143,14 @@ class WorkPool {
     static constexpr unsigned kNotAWorker = ~0u;
     unsigned currentWorker() const noexcept;
 
+    /// Let the calling thread take part as a worker without a thread of its own: it gets its own
+    /// queue (the bottom of that queue is what a caller that hands segments over pops at its
+    /// joins) and is counted with the pool's workers. False for a pool of one thread, which has
+    /// no second thread to take anything, and for a thread already in a pool. The caller detaches
+    /// before the pool is destroyed.
+    bool attachCurrentThread();
+    void detachCurrentThread();
+
     // -- the low level: tokens and queues --------------------------------------------------------
 
     /// Push a token with no group: the caller's own queue when it is a worker, the shared outside
@@ -151,6 +164,17 @@ class WorkPool {
 
     /// Pop the caller's newest token. Only meaningful on a worker thread.
     bool tryPop(WorkToken &out);
+
+    /// Pop the caller's newest token only if its payload is `payload`; false otherwise. Used by a
+    /// caller's join to keep a token the thread offered (the one its record names) and leave any
+    /// later offer in the queue.
+    bool tryPop(void *payload, WorkToken &out);
+
+    /// Finish a token the caller popped and ran itself instead of leaving it to `run`: lower the
+    /// pool's outstanding count and the token's join group, exactly as `runOne` would have after
+    /// the run. The caller ran the work between the pop and this call; the token is not queued
+    /// anywhere any more.
+    void completeOwned(const WorkToken &token);
 
     /// Take the oldest token of a queue that is not the caller's, or nothing. A worker looks first
     /// at the queue of whoever last took one of its own tokens (1.6).
@@ -188,8 +212,10 @@ class WorkPool {
     void fork(JoinGroup &group, std::function<void()> body);
 
     /// Wait until every token pushed into `group`, by `fork` or `push(token, group)`, has
-    /// finished, helping with whatever is on the pool's queues meanwhile.
-    void join(JoinGroup &group);
+    /// finished, helping with whatever is on the pool's queues meanwhile. With `helpOwn` false the
+    /// caller helps only with tokens taken from other queues and never pops its own: the
+    /// `fanout_all` reading, where every forked token is to run on another thread.
+    void join(JoinGroup &group, bool helpOwn = true);
 
     /// The numbers.
     WorkPoolStats stats() const;

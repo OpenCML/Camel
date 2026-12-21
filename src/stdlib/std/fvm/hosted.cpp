@@ -31,6 +31,10 @@ FastVmSafepointHook &fastVmSafepointHook() noexcept {
     return hook;
 }
 
+FastVmChainHook &fastVmChainHook() noexcept {
+    thread_local FastVmChainHook hook;
+    return hook;
+}
 
 void fastVmSafepointSlowPath() {
     const FastVmSafepointHook &hook = fastVmSafepointHook();
@@ -190,19 +194,24 @@ void FastVMSchedPass::beginHostedRun(const camel::runtime::Program &program) {
     }
 }
 
-FastVMSchedPass::CallResult FastVMSchedPass::callChainEntry(size_t pc, ctx::Frame *frame) {
-    const bool savedStop   = chainEntryStop_;
-    ctx::Frame *savedFrame = chainEntryFrame_;
-    chainEntryStop_        = true;
-    chainEntryFrame_       = frame;
+FastVMSchedPass::CallResult
+FastVMSchedPass::callChainEntry(size_t pc, ctx::Frame *frame, size_t openCalls) {
+    const bool savedStop     = chainEntryStop_;
+    ctx::Frame *savedFrame   = chainEntryFrame_;
+    const size_t savedNested = nestedCalls_;
+    chainEntryStop_          = true;
+    chainEntryFrame_         = frame;
+    nestedCalls_             = openCalls;
     try {
         CallResult result = callBorrowed(pc, frame);
         chainEntryStop_   = savedStop;
         chainEntryFrame_  = savedFrame;
+        nestedCalls_      = savedNested;
         return result;
     } catch (...) {
         chainEntryStop_  = savedStop;
         chainEntryFrame_ = savedFrame;
+        nestedCalls_     = savedNested;
         throw;
     }
 }

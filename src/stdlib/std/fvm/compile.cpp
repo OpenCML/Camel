@@ -289,15 +289,23 @@ static bytecode_vec_t compileRuntimeGraph(
     // difference between the image the parallel scheduler compiles and the one std::fvm and
     // std::jit compile.
     struct ChainMark {
-        OpCode op = OpCode::FORK;
-        /// The place whose pc the instruction names (FORK: the chain's head; JOINCHAIN: where a
-        /// thread goes on). The pc is not known until the walk reaches that place.
-        std::optional<size_t> targetPlace;
+        OpCode op      = OpCode::FORK;
+        size_t column  = 0; // the chain column this mark belongs to
+        uint32_t depth = 0; // the region's nesting depth
+        size_t region  = 0; // the region in the plan, for a stable order
     };
     unordered_map<size_t, vector<ChainMark>> chainMarksAt;
-    unordered_map<size_t, vector<size_t>> chainMarksNamed; // place -> instructions naming it
+    // FORK instructions that name a chain whose head has not been reached yet. The target is the
+    // pc just after all JOINCHAIN marks at that head: a thread that takes the chain starts its
+    // segment there, with the join that offered it already answered.
+    unordered_map<size_t, vector<size_t>> forkInstructions;
+    // JOINCHAIN instructions by chain column: their target is the pc just after the chain's own
+    // ENDCHAIN mark, so a thread that waited for a taken chain goes on where its segment ended.
+    unordered_map<size_t, size_t> joinInstructions;
+
     if (opt.emitForkPoints && plan.regionsBuilt) {
-        for (const auto &region : plan.regions) {
+        for (size_t r = 0; r < plan.regions.size(); ++r) {
+            const auto &region = plan.regions[r];
             if (region.chainCount < 2) {
                 continue;
             }
@@ -316,7 +324,7 @@ static bytecode_vec_t compileRuntimeGraph(
                     continue;
                 }
                 chainMarksAt[plan.regionChainHeadPlaces[firstChain]].push_back(
-                    {OpCode::FORK, plan.regionChainHeadPlaces[firstChain + c]});
+                    {OpCode::FORK, firstChain + c, region.depth, r});
             }
             for (size_t c = 1; c < chainCount; ++c) {
                 if (!offered(c)) {
@@ -324,34 +332,96 @@ static bytecode_vec_t compileRuntimeGraph(
                 }
                 const size_t head  = plan.regionChainHeadPlaces[firstChain + c];
                 const size_t after = plan.regionChainAfterPlaces[firstChain + c];
-                chainMarksAt[head].push_back({OpCode::JOINCHAIN, after});
-                chainMarksAt[after].push_back({OpCode::ENDCHAIN, std::nullopt});
+                chainMarksAt[head].push_back({OpCode::JOINCHAIN, firstChain + c, region.depth, r});
+                chainMarksAt[after].push_back({OpCode::ENDCHAIN, firstChain + c, region.depth, r});
             }
         }
     }
 
-    // The marks that stand before a place's first instruction, and the pcs that name that place.
-    // Called at the top of the walk for each place, and once more after the last place: a fork
-    // point at a region's exit stands before the exit's instruction, which is RETN's.
+    // The marks that stand before a place's first instruction. A place can be both the end of
+    // one chain and the head of the next; the order there is what makes the thread that runs one
+    // chain go on to join the next, while a worker that took the chain stops at its end:
+    //
+    //   ENDCHAIN ...   chain segments that end here, innermost first, so the marker of each
+    //                  segment is the one on top of its stack when its end is met
+    //   JOINCHAIN ...  chains that start here, waiting for or running the next chain
+    //   FORK ...       a region that starts here, offering its chains before its own runs
+    //
+    // A thread that waited for a taken chain goes to the pc just after that chain's own ENDCHAIN
+    // (so an enclosing segment's ENDCHAIN at the same place still runs after it), and a worker
+    // that took a chain starts just after the joins of its head (so a region opening there still
+    // forks). Called at the top of the walk for each place, and once more after the last place: a
+    // fork point at a region's exit stands before the exit's instruction, which is RETN's.
     const auto emitChainMarksAt = [&](size_t place) {
-        if (auto marks = chainMarksAt.find(place); marks != chainMarksAt.end()) {
-            for (const ChainMark &mark : marks->second) {
-                const size_t index = bytecodes.size();
-                appendBytecode(bytecodes, mark.op, 0, {0, 0}, {}, {}, false, {});
-                if (mark.targetPlace) {
-                    chainMarksNamed[*mark.targetPlace].push_back(index);
-                }
-            }
-            chainMarksAt.erase(marks);
+        const auto found = chainMarksAt.find(place);
+        if (found == chainMarksAt.end()) {
+            return;
         }
-        if (auto named = chainMarksNamed.find(place); named != chainMarksNamed.end()) {
-            // After the marks above, so a chain's head is the instruction a thread starts at and
-            // not the join that waits for it.
-            for (const size_t index : named->second) {
+        vector<ChainMark> &marks = found->second;
+        const auto category      = [](OpCode op) {
+            return op == OpCode::ENDCHAIN ? 0 : op == OpCode::JOINCHAIN ? 1 : 2;
+        };
+        std::stable_sort(marks.begin(), marks.end(), [&](const ChainMark &a, const ChainMark &b) {
+            const int ca = category(a.op);
+            const int cb = category(b.op);
+            if (ca != cb) {
+                return ca < cb;
+            }
+            if (a.depth != b.depth) {
+                // Ends are innermost first; joins and forks are outermost first.
+                return a.op == OpCode::ENDCHAIN ? a.depth > b.depth : a.depth < b.depth;
+            }
+            if (a.region != b.region) {
+                return a.region < b.region;
+            }
+            return a.column < b.column;
+        });
+
+        vector<size_t> joins;
+        for (const ChainMark &mark : marks) {
+            if (mark.op != OpCode::ENDCHAIN) {
+                continue;
+            }
+            appendBytecode(bytecodes, mark.op, 0, {0, 0}, {}, {}, false, {});
+            const size_t cont = bytecodes.size();
+            if (const auto join = joinInstructions.find(mark.column);
+                join != joinInstructions.end()) {
+                bytecodes[join->second].fastop[0] = as_index(cont);
+            }
+        }
+        for (const ChainMark &mark : marks) {
+            if (mark.op != OpCode::JOINCHAIN) {
+                continue;
+            }
+            const size_t index = bytecodes.size();
+            appendBytecode(bytecodes, mark.op, 0, {0, 0}, {}, {}, false, {});
+            joinInstructions[mark.column] = index;
+            joins.push_back(mark.column);
+        }
+        // A worker starts after every join mark at its head; a join at a shared place is the
+        // offering's, not part of the segment that worker runs.
+        for (const size_t column : joins) {
+            for (const size_t index : forkInstructions[column]) {
                 bytecodes[index].fastop[0] = as_index(bytecodes.size());
             }
-            chainMarksNamed.erase(named);
+            forkInstructions.erase(column);
         }
+        // The entry of a chain whose head also opens a region: after its join marks and before the
+        // forks that open the region.
+        const size_t entryPc = bytecodes.size();
+        for (const ChainMark &mark : marks) {
+            if (mark.op != OpCode::FORK) {
+                continue;
+            }
+            const size_t index = bytecodes.size();
+            appendBytecode(bytecodes, mark.op, 0, {0, 0}, {}, {}, false, {});
+            if (joinInstructions.find(mark.column) != joinInstructions.end()) {
+                bytecodes[index].fastop[0] = as_index(entryPc);
+            } else {
+                forkInstructions[mark.column].push_back(index);
+            }
+        }
+        chainMarksAt.erase(found);
     };
 
     for (size_t i = 0; i < topoSortedIndices.size(); ++i) {
@@ -912,7 +982,7 @@ static bytecode_vec_t compileRuntimeGraph(
     // RETN, so the mark stands just before it.
     emitChainMarksAt(topoSortedIndices.size());
     GUARD(
-        chainMarksAt.empty() && chainMarksNamed.empty(),
+        chainMarksAt.empty() && forkInstructions.empty(),
         "A chain mark names a place the walk never reaches: the fork point would run wrong.");
 
     appendBytecode(
