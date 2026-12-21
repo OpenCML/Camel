@@ -1541,8 +1541,12 @@ struct TypeChecker::Impl {
             skip("source");
             return;
         }
-        const std::string guardKey =
-            "rest:" + tmpl->qualifiedName + "#" + tmpl->overload + ":" + signature->toString();
+        const std::string declaringModule =
+            tmpl->module->context() != nullptr
+                ? tmpl->module->context()->moduleIdentity(*tmpl->module)
+                : tmpl->module->name();
+        const std::string guardKey = "rest:" + declaringModule + ":" + tmpl->qualifiedName + "#" +
+                                     tmpl->overload + ":" + signature->toString();
         if (!canWalkInstance(guardKey, tmpl)) {
             camel::utils::phase::count("typecheck.rest.guard.deferred", 1);
             return;
