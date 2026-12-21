@@ -12,6 +12,7 @@
 
 #include <atomic>
 #include <source_location>
+#include <utility>
 
 #include "../inline/engine.h"
 
@@ -2284,12 +2285,15 @@ const camel::runtime::Program *simplifyGraph(
     RewriteMemo memo;
     /// The contents of every graph `p` reaches, by name (see graphContentHash). Two graphs of one
     /// name -- a graph and a newer version of it are one name -- are one entry, sorted, so a name
-    /// that appears twice is compared as a set.
+    /// that appears twice is compared as a set. A graph's revision is part of the reading: a round
+    /// that changes a reference table entry (a call's callee, a by-name reference) without
+    /// changing a node record or an edge still changed that graph, and the warning names a graph
+    /// the round changed, not a graph whose nodes differ.
     const auto graphContentsOf = [&](const camel::runtime::Program *p) {
-        std::map<std::string, std::vector<uint64_t>> contents;
+        std::map<std::string, std::vector<std::pair<uint64_t, uint64_t>>> contents;
         camel::runtime::RuntimeGraphDraftSession session(context, p);
         for (auto *graph : session.collectReachableRuntimeGraphs()) {
-            contents[graph->name()].push_back(graphContentHash(*graph));
+            contents[graph->name()].emplace_back(graphContentHash(*graph), graph->revision());
         }
         for (auto &entry : contents) {
             std::sort(entry.second.begin(), entry.second.end());
@@ -2327,7 +2331,7 @@ const camel::runtime::Program *simplifyGraph(
         // What the last round changes is what the message about a bound reached says, so its
         // contents are taken before the round (a round is every stage below, and the graphs a
         // stage adds -- a specialization of a call -- are graphs the round changed).
-        std::map<std::string, std::vector<uint64_t>> contentsBefore;
+        std::map<std::string, std::vector<std::pair<uint64_t, uint64_t>>> contentsBefore;
         if (lastRound) {
             contentsBefore = graphContentsOf(program);
         }
