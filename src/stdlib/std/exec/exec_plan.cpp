@@ -3583,7 +3583,8 @@ void applyRefActions(
         }
         // A frame that holds counts returns the slot's own reference at the value's last use or
         // hands its base off to the callee: the slot is empty from here on. A frame that does not
-        // hold counts (fvm, JIT, prl) keeps the slot as it was; its rows are the pre-counting ones.
+        // hold counts (fvm and JIT, and prl outside count mode) keeps the slot as it was; its rows
+        // are the pre-counting ones.
         if (holdsCounts && frameSlot &&
             (action.kind == ExecPlan::RefEntryKind::GiveBack ||
              action.kind == ExecPlan::RefEntryKind::Handoff) &&
@@ -4275,19 +4276,34 @@ void rebuildLoopTablesForTests(const GCGraph &graph, ExecPlan &plan) {
     checkLoopBodyRanges(graph, plan);
 }
 
+namespace {
+
+void noteCountedCreationInPlan(const ExecPlan *plan, gc_node_ref_t node, uint64_t boxes) noexcept {
+    if (plan == nullptr || boxes == 0) {
+        return;
+    }
+    // A node the plan names no position for is not a producing row either: the same answer an
+    // unknown pc gets, and not an excuse to skip the question.
+    const size_t position =
+        node < plan->topoIndexByRef.size() ? plan->topoIndexByRef[node] : plan->topo.size();
+    const bool named = position < plan->refProducedAt.size() && plan->refProducedAt[position] != 0;
+    camel::core::rtdata::recordCountedCreation(named, boxes);
+}
+
+} // namespace
+
 void noteCountedCreationForNode(const void *graph, gc_node_ref_t node, uint64_t boxes) noexcept {
     if (graph == nullptr || boxes == 0) {
         return;
     }
-    const auto *version  = static_cast<const GCGraph *>(graph);
-    const auto heldPlan  = version->execPlan();
-    const ExecPlan &plan = *heldPlan;
-    // A node the plan names no position for is not a producing row either: the same answer an
-    // unknown pc gets, and not an excuse to skip the question.
-    const size_t position =
-        node < plan.topoIndexByRef.size() ? plan.topoIndexByRef[node] : plan.topo.size();
-    const bool named = position < plan.refProducedAt.size() && plan.refProducedAt[position] != 0;
-    camel::core::rtdata::recordCountedCreation(named, boxes);
+    const auto *version = static_cast<const GCGraph *>(graph);
+    const auto heldPlan = version->execPlan();
+    noteCountedCreationInPlan(heldPlan.get(), node, boxes);
+}
+
+void noteCountedCreationForNodeInPlan(
+    const ExecPlan *plan, gc_node_ref_t node, uint64_t boxes) noexcept {
+    noteCountedCreationInPlan(plan, node, boxes);
 }
 
 // `noteCountedCreationAt` -- the same question for a back end that holds a pc rather than a node --

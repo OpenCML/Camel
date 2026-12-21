@@ -835,6 +835,7 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
     const std::optional<camel::core::OperId> intToFloatId = operatorTable.lookup(camel::core::uri::IntToFloat);
     const std::optional<camel::core::OperId> sqrtId       = operatorTable.lookup("math:sqrt_d");
     const uint64_t helperDirectCall = reinterpret_cast<uint64_t>(&jitHelperDirectCall);
+    const uint64_t helperTailSelf   = reinterpret_cast<uint64_t>(&jitHelperTailSelf);
     // Whether every argument of the call is a scalar: no object travels into a frame the collector
     // does not see.
     const auto *runtimeLayout = unit.runtimeGraph->runtimeDataType();
@@ -1770,9 +1771,10 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
             break;
         }
         case OpCode::TAIL: {
-            // A self tail call is "rewrite the parameter slots and jump to the entry", on
-            // every ABI: no call instruction, no new frame, the recursion stays in the current
-            // activation, whether its frame came from the pool or is on the machine stack.
+            // A self tail call reuses its activation and jumps to the entry: no new frame, the
+            // recursion stays in the current activation, whether its frame came from the pool or
+            // is on the machine stack. Framed code runs the tail rows and binds the arguments
+            // through the helper; frameless code moves the scalar parameter slots itself.
             const bool selfTail = getFuncExtraRuntimeGraph(&bc) == unit.runtimeGraph;
             if (!selfTail && !framed)
                 return fail("pc=" + std::to_string(pc) + " TAIL targets another graph");
@@ -1804,6 +1806,13 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
                         reinterpret_cast<uint64_t>(unit.safepointFlagAddr));
                     slotCache.clear();
                 }
+                // The activation stays, so the rows of the tail position, the binding of the new
+                // arguments and the incoming rows of the next activation are the helper's; it
+                // runs them as the interpreter's tail replacement does before the entry runs.
+                build.emitCallHelper(static_cast<uint32_t>(pc), helperTailSelf);
+                slotCache.clear();
+                build.emitJmpRel32(static_cast<uint32_t>(entryPc));
+                break;
             }
             // All sources are read before any parameter slot is written: an argument may be
             // another parameter (`f(b, a)`).

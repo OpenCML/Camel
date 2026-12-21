@@ -1935,8 +1935,12 @@ slot_t TaskflowExecSchedPass::evalGraph(
         std::array<Entry, 4> entries{};
         size_t count  = 0;
         size_t victim = 0;
+        // The frame the activation ends on, when this walk took it: its kept references transfer to
+        // the caller. Every other frame here was left by a tail call and gives everything back.
+        Frame *normalFrame = nullptr;
         ~TailFrames() {
             for (size_t i = 1; i < count; ++i) {
+                entries[i].frame->releaseHeldCounts(entries[i].frame == normalFrame);
                 pool.release(entries[i].frame);
             }
         }
@@ -2022,7 +2026,10 @@ slot_t TaskflowExecSchedPass::evalGraph(
         // callee whose exit turns faults into errors opens a boundary of its own: neither is a
         // replacement. Both run the call position as an ordinary call, with its rows and count.
         if (region.thread().callDepth == 0 || opensFaultBoundary(target)) {
-            return executeCallNodeWithRows(callerGraph, tailRef, tailPos, currFrame, region);
+            const slot_t result =
+                executeCallNodeWithRows(callerGraph, tailRef, tailPos, currFrame, region);
+            tailFrames.normalFrame = currFrame;
+            return result;
         }
         // What the call writes into the target frame is read before the caller frame may be
         // reused or released; a self call would otherwise overwrite its own arguments.
@@ -2074,6 +2081,10 @@ slot_t TaskflowExecSchedPass::evalGraph(
             tailNode != nullptr && tailNode->dataIndex != 0) {
             currFrame->set(tailNode->dataIndex, NullSlot);
         }
+        // The source activation ends at its tail call: the rows above handed the arguments on and
+        // what the frame still holds is not the target's. Its target is filled from the staged
+        // values, so nothing of this frame is read after this point.
+        lastFrame->releaseHeldCounts(false);
         if (target == callerGraph) {
             fill(currFrame);
             camel::execute::applyCalleeIncoming(*targetPlan->shared, currFrame);
@@ -2118,6 +2129,7 @@ slot_t TaskflowExecSchedPass::evalGraph(
                     tailFrames.victim = tailFrames.victim % (tailFrames.entries.size() - 1) + 1;
                     entry             = &tailFrames.entries[tailFrames.victim];
                 } while (entry->frame == lastFrame);
+                entry->frame->releaseHeldCounts(false);
                 framePool_.release(entry->frame);
                 // Keep the table consistent should the two calls below throw.
                 *entry = tailFrames.entries[tailFrames.count - 1];
@@ -2134,7 +2146,9 @@ slot_t TaskflowExecSchedPass::evalGraph(
     }
 
     region.enter();
-    return camel::execute::readRuntimeGraphReturn(plan->graph, currFrame);
+    const slot_t result    = camel::execute::readRuntimeGraphReturn(plan->graph, currFrame);
+    tailFrames.normalFrame = currFrame;
+    return result;
 }
 
 void TaskflowExecSchedPass::runScope(
@@ -3946,9 +3960,12 @@ bool TaskflowExecSchedPass::runEachInBlocks(
         }
     }
 
-    const auto releaseFrames = [&] {
+    const auto releaseFrames = [&](Frame *normalFrame) {
         for (Block &block : blockRecords) {
             if (block.frame != nullptr) {
+                // The block whose state the loop keeps transfers that reference to the calling
+                // frame; every other block, and every block on a fault, gives all it holds back.
+                block.frame->releaseHeldCounts(block.frame == normalFrame);
                 framePool_.release(block.frame);
                 block.frame = nullptr;
             }
@@ -3956,7 +3973,7 @@ bool TaskflowExecSchedPass::runEachInBlocks(
     };
 
     if (fault && (!haveHit || faultAt < hitAt)) {
-        releaseFrames();
+        releaseFrames(nullptr);
         std::rethrow_exception(fault);
     }
     if (haveHit) {
@@ -3972,7 +3989,7 @@ bool TaskflowExecSchedPass::runEachInBlocks(
             markSlotHandedOver(state, won->typeAt<camel::core::type::Type>(loop.stateSlot));
         }
         frame->set(loop.stateSlot, state);
-        releaseFrames();
+        releaseFrames(won);
         return true;
     }
     if (collects && !eachGivesNothing) {
@@ -4047,7 +4064,7 @@ bool TaskflowExecSchedPass::runEachInBlocks(
             }
         }
     }
-    releaseFrames();
+    releaseFrames(nullptr);
     return true;
 }
 
@@ -4094,7 +4111,15 @@ slot_t TaskflowExecSchedPass::runLinearOperator(
             raiseFault(fault, graph, nodeRef);
         }
         if (anchorWanted) {
-            camel::runtime::noteCountedCreationForNode(graph, nodeRef, boxes.sinceBegin());
+            const camel::runtime::ExecPlan *anchorPlan = plan.execPlan.get();
+            if (anchorPlan != nullptr) {
+                camel::runtime::noteCountedCreationForNodeInPlan(
+                    anchorPlan,
+                    nodeRef,
+                    boxes.sinceBegin());
+            } else {
+                camel::runtime::noteCountedCreationForNode(graph, nodeRef, boxes.sinceBegin());
+            }
         }
         return result;
     };
@@ -4470,6 +4495,7 @@ bool TaskflowExecSchedPass::startPendingCall(
             });
     } catch (...) {
         if (callee != nullptr) {
+            callee->releaseHeldCounts(false);
             framePool_.release(callee);
         }
         taskGraphsInFlight_.fetch_sub(1, std::memory_order_relaxed);
@@ -4510,6 +4536,7 @@ void TaskflowExecSchedPass::joinPendingCall(
     } catch (...) {
         taskGraphsInFlight_.fetch_sub(1, std::memory_order_relaxed);
         if (callee != nullptr) {
+            callee->releaseHeldCounts(false);
             framePool_.release(callee);
         }
         throw;
@@ -4525,15 +4552,18 @@ void TaskflowExecSchedPass::joinPendingCall(
     // frame is what keeps the value alive until the frame is given back (a collection may run
     // between the worker's last write and this join), and where the lambda is skipped the failure
     // is already in the call's slot.
-    const auto releaseCallee = [this, callee] {
+    const auto releaseCallee = [this, callee](bool resultTransferred) {
         if (callee != nullptr) {
+            callee->releaseHeldCounts(resultTransferred);
             framePool_.release(callee);
         }
     };
+    bool copied = false;
     try {
         (void)camel::execute::runNode(
             camel::execute::siteOfNode(plan.graph, *frame, item.node, item.position),
             [&] {
+                copied = true;
                 region.enter();
                 // The activation ran on a worker: the value it returned is another task's until
                 // this copy, and the caller goes on with it here. The mark is made before the copy,
@@ -4545,10 +4575,10 @@ void TaskflowExecSchedPass::joinPendingCall(
                 return pending.slot == 0 ? NullSlot : frame->get<slot_t>(pending.slot);
             });
     } catch (...) {
-        releaseCallee();
+        releaseCallee(false);
         throw;
     }
-    releaseCallee();
+    releaseCallee(copied);
 }
 
 void TaskflowExecSchedPass::abandonPendingCall(TaskflowGcRegion &region, PendingCall &pending) {
@@ -4572,6 +4602,7 @@ void TaskflowExecSchedPass::abandonPendingCall(TaskflowGcRegion &region, Pending
     }
     taskGraphsInFlight_.fetch_sub(1, std::memory_order_relaxed);
     if (callee != nullptr) {
+        callee->releaseHeldCounts(false);
         framePool_.release(callee);
     }
 }
@@ -4660,6 +4691,7 @@ slot_t TaskflowExecSchedPass::callGraph(
                         // `applyRefEntriesOfOpenLoops`). The fault itself is the boundary's to
                         // turn, and it is turned after the frame is given back.
                         camel::runtime::applyRefEntriesOfOpenLoops(callee);
+                        callee->releaseHeldCounts(false);
                         framePool_.release(callee);
                         throw;
                     }
@@ -4673,12 +4705,14 @@ slot_t TaskflowExecSchedPass::callGraph(
         // that did not, and the box that could not be made.
         if (!boundary) {
             camel::runtime::applyRefEntriesOfOpenLoops(callee);
+            callee->releaseHeldCounts(false);
             framePool_.release(callee);
         }
         throw;
     }
     // evalGraph returns inside the region and giving the frame back polls nothing: the value
     // is still safe when the caller stores it.
+    callee->releaseHeldCounts(true);
     framePool_.release(callee);
     return result;
 }
@@ -4729,10 +4763,12 @@ slot_t TaskflowExecSchedPass::runPreparedSubgraph(
     const InheritedProgram programScope(TaskflowGcGate::instance().self(), program);
     try {
         slot_t result = evalGraphTF(graph, frame);
+        frame->releaseHeldCounts(true);
         framePool_.release(frame);
         return result;
     } catch (...) {
         camel::runtime::applyRefEntriesOfOpenLoops(frame);
+        frame->releaseHeldCounts(false);
         framePool_.release(frame);
         throw;
     }
@@ -4992,7 +5028,10 @@ slot_t TaskflowExecSchedPass::executePreparedOperator(
             });
         }();
         if (anchorWanted) {
-            camel::runtime::noteCountedCreationForNode(graph, nodeRef, boxes.sinceBegin());
+            camel::runtime::noteCountedCreationForNodeInPlan(
+                resolvedPlan,
+                nodeRef,
+                boxes.sinceBegin());
         }
         // Publish before this region is released, including on the task-graph path.
         frame->set(dataIndexOf(graph, nodeRef), result);
