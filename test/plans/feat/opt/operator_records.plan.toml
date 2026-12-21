@@ -22,7 +22,7 @@ does not read as agreement; a run that asked no OPER node says `ok=0` and the en
 **N is the denominator, and the answer is counted against it.** A node the adapter folds into
 `NodeKind::Oper` is counted in `oper` whether or not it carries an operator, so a program whose four
 kinds are all answered reads `answered == oper` without `oper` moving. The entries below pin both
-halves: `missing=0` on all four programs, and the four denominators `11`, `22`, `28` and `13` over
+halves: `missing=0` on all four programs, and the four denominators `11`, `22`, `28` and `10` over
 `4`, `8`, `9` and `2` graphs. A reading that reached every node of a smaller population would not
 print the same numbers.
 
@@ -76,12 +76,12 @@ timeout_ms = 20000
 
 [[tests]]
 name = "operator_records.conversions"
-desc = "The control: `conversion_functions.cml` converts both ways and every one of its 13 OPER nodes over 2 graphs names an operator (`missing=0`, `answered=13`). A conversion is the first of the four that the front end stopped building as a kind, so this entry says the reading can reach `M == N` on a program -- and that the other three entries' numbers are not a limit of the probe."
+desc = "The control: `conversion_functions.cml` converts both ways and every one of its 10 OPER nodes over 2 graphs names an operator (`missing=0`, `answered=10`); the three same-type conversions (`n as int`, `x as float`, `f as f32`) add no node, since a conversion to the type a value already has is the value itself. A conversion is the first of the four that the front end stopped building as a kind, so this entry says the reading can reach `M == N` on a program -- and that the other three entries' numbers are not a limit of the probe."
 kind = "behavior"
 case = "../../../cases/compile/casts/conversion_functions.cml"
 args = ["${case}", "test::operator_records", "std::nvm"]
 
 expect_exit = 0
-expect_output_contains = ["[OO] oper=13 answered=13 missing=0 graphs=2 ok=1"]
+expect_output_contains = ["[OO] oper=10 answered=10 missing=0 graphs=2 ok=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
