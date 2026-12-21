@@ -81,6 +81,7 @@ let c = a + b
 | 声明里的子句 | `widen` | 事实声明的尾子句：循环加速的写法 |
 | 声明里的子句 | `narrow` | 事实声明的尾子句：加速之后再收紧的写法 |
 | 声明里的子句 | `operator` | 紧跟 `func` 之后、后面是一个运算符时（`func operator +(a: V, b: V) => V`） |
+| 类型与模式位置 | `of` | 命名引用类型声明里，`&` 后指明所属的类型（`type Node& of Graph`） |
 | 类型与模式位置 | `struct` | `match type` 的 `case` 模式里，命名结构体这种形状 |
 | 类型与模式位置 | `tuple` | `match type` 的 `case` 模式里，命名元组这种形状 |
 | 类型与模式位置 | `array` | `match type` 的 `case` 模式里，命名数组这种形状 |

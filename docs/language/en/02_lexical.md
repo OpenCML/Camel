@@ -81,6 +81,7 @@ The other way round, `func` and `type` among the position names are reserved wor
 | Clauses of a declaration | `widen` | a trailing clause of a fact declaration: the widening of a loop |
 | Clauses of a declaration | `narrow` | a trailing clause of a fact declaration: the tightening that follows widening |
 | Clauses of a declaration | `operator` | directly after `func` when an operator follows (`func operator +(a: V, b: V) => V`) |
+| Type and pattern positions | `of` | after the `&` of a named reference type declaration, names the type it is derived from (`type Node& of Graph`) |
 | Type and pattern positions | `struct` | in a `match type` case pattern: names the shape of a struct |
 | Type and pattern positions | `tuple` | in a `match type` case pattern: names the shape of a tuple |
 | Type and pattern positions | `array` | in a `match type` case pattern: names the shape of an array |
