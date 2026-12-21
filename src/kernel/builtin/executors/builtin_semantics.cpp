@@ -423,6 +423,17 @@ void declareBuiltinOperatorFaults() {
         {"std:op/pow_z_l", false},
         {"std:op/pow_bf", false},
         {"std:op/pow_f6", false},
+        // Division of two floats is its IEEE quotient: a zero divisor gives an infinity or a NaN
+        // and raises nothing (design principles 7.1), so no width of it can fault. The semantic
+        // declarations state the empty fault table for the scalar and the complex widths and the
+        // Camel declarations of the two half widths state no `panic`; this entrance states the same
+        // item, which the node reading (`runtime::nodeMayFault`, the record's `panic`) asks.
+        {"std:op/div_f", false},
+        {"std:op/div_d", false},
+        {"std:op/div_bf", false},
+        {"std:op/div_f6", false},
+        {"std:op/div_c", false},
+        {"std:op/div_z", false},
         // A compound assignment on a float or a complex value: the divisor is that type's own
         // division, so a zero one is an infinity or a NaN and there is no fault path (design
         // principles 7.1). Only the integer forms can fault, and they state that below.
