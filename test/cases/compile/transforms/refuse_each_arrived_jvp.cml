@@ -1,0 +1,16 @@
+// `jvp` refuses an `each arrived` comprehension by name, at the construct, before its walk reaches
+// the operators of the body: the rounds' answers are listed in the order they finish, not by
+// position in the iteration space, so a round's answer and its direction cannot be paired by
+// position.
+import rulesets.jvp
+import { jvp } from transforms
+
+func f(xs: float[]) => float[] {
+    return each arrived for x in xs do x * 2.0
+}
+
+func main() sync {
+    let (value, tangent) = jvp(f)([1.0, 2.0], [1.0, 0.0])
+    println(`value={value}`)
+    println(`tangent={tangent}`)
+}

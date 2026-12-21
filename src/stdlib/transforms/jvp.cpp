@@ -18,6 +18,7 @@
 
 #include "fold_loop.h"
 #include "law_readings.h"
+#include "named_refusals.h"
 #include "refusal_readings.h"
 #include "rule_expand.h"
 #include "rule_types.h"
@@ -589,25 +590,20 @@ JvpGraph buildJvpGraph(
     if (function == nullptr || program == nullptr) {
         return JvpGraph{};
     }
-    // Differentiation reads only fused streams (streams note 2.10/R7): a stream still delivered by
-    // its own construct, or a loop/EACH whose iteration space is a stream, is refused by name
-    // before the walk reaches a primitive it has no rule for. A loop whose delivered sequence is
-    // read only by terminal readers is not such a construct: its rounds reach the cut as the final
-    // state, and the shared reader question is asked by the lift's loop-value rule too.
-    // Running the library pass is the caller's step (`opt::fuse` or `std::opt`); the entry does
-    // not run it, and the refusal names the pass to run first.
-    if (const auto stream = camel::runtime::firstStreamConstructForDerivative(
+    // The shapes the forward transform refuses by name before the walk reaches a primitive it has
+    // no rule for: `each arrived`, a `->first` read and a stream (`named_refusals.h`). A stream
+    // still delivered by its own construct, or a loop/EACH whose iteration space is a stream, is
+    // refused at its producer with the pass that removes it named (`opt::fuse` or `std::opt`,
+    // streams note 2.10/R7): the entry does not run the pass, and a loop whose delivered sequence
+    // is read only by terminal readers is not such a construct -- its rounds reach the cut as the
+    // final state, which the lift's loop-value rule reads.
+    if (const auto named = firstNamedRefusal(
             *function,
             program,
-            &context->factsStore());
-        stream.found()) {
-        WalkStop stop;
-        stop.origin    = function->nodeOrigin(stream.node);
-        stop.construct = stream.construct;
-        stop.why       = "the stream is not fused: run the function through `opt::fuse` (or "
-                         "`std::opt`) first; a derivative reads only fused streams (streams note "
-                         "2.10/R7)";
-        return JvpGraph{camel::runtime::ProgramHold{}, nullptr, stop};
+            &context->factsStore(),
+            StreamQuestion::Derivative);
+        named.has_value()) {
+        return JvpGraph{camel::runtime::ProgramHold{}, nullptr, *named};
     }
     const std::string_view name = function->name();
     FunctionType *signature     = jvpSignature(function->funcType());
@@ -2367,11 +2363,24 @@ struct JvpLift {
     }
     bool liftFuncValue(gc_node_ref_t ref) {
         const GraphId calleeId = calleeIdAt(ref);
-        if (!rt::isValid(calleeId)) {
-            return false;
-        }
-        auto *callee = program->graph(calleeId);
+        auto *callee           = rt::isValid(calleeId) ? program->graph(calleeId) : nullptr;
         if (callee == nullptr) {
+            // The node names a function whose code this program does not hold: there is no
+            // candidate graph to lift and no function value to hand the run-time lift, so the
+            // shape is refused by name here rather than left to the generic "no forward
+            // transform for this function" sentence an empty refusal prints (skeleton section 7:
+            // a callee whose code the transform cannot name is refused, and the message names
+            // the construct and the reason).
+            refusal.stop.origin = static_cast<camel::source::origin_id_t>(function.nodeOrigin(ref));
+            refusal.stop.construct =
+                "a call through a function value whose code this program does not hold";
+            refusal.stop.why = "the callee's graph is not among the graphs of the program the "
+                               "transform reads, so there is no candidate function to lift or "
+                               "dispatch on; keep the function's code in the program, or call it "
+                               "directly so its graph is one of the program's own";
+            os << "REINTERP jvp function=" << name
+               << " skip=" << refusalCauseName(RefusalCause::Callee) << '\n';
+            noteRefusal(RefusalReading("jvp", name, RefusalCause::Callee));
             return false;
         }
         // A function that declares a rule other than `#vjp` has the derivative that rule gives
@@ -4080,6 +4089,58 @@ std::optional<bool> JvpLift::liftCall(
     }
     FunctionType *jvpType = liftedOperatorType(calleeType);
     if (jvpType == nullptr) {
+        if (!answerLiftsByComponent && calleeType->normTypesCount() == 0) {
+            // A call through a function value of no ordinary parameter is a constant of this
+            // lift, the same reading the pre-pass takes for a direct call to a function of no
+            // ordinary parameters (`liftFuncValue`, `constantCalls`): the callee takes no tangent
+            // to hand in, so nothing the call reads moves and the lift never needs the callee's
+            // code. The call is copied, the value half of each argument as it is, and the
+            // answer's tangent is the zero of its own type.
+            //
+            // This is the candidate reading of skeleton section 7 where it can be answered: a
+            // callee with no ordinary parameter has the same constant value whichever function
+            // the value names, so every candidate passes and none has to be refused. A call that
+            // *can* move is lifted above as `jvp(v)`, which reads the graph the value names when
+            // the call runs -- a function that arrives as a parameter has no callers in the
+            // program facts and so no candidates at build time, and refusing that shape would
+            // refuse the run-time lift the transform already writes (`jvp_lifts_a_call_through_a
+            // _value`). Only a callee whose graph the program does not hold, or a body the walk
+            // cannot lift at all, is refused, and it is refused by name where the walk stops.
+            const auto valueHalfOf = [&](gc_node_ref_t input) {
+                return valueOf[input] != rt::kInvalidNodeRef ? valueOf[input] : copyOf[input];
+            };
+            std::vector<gc_node_ref_t> callArguments;
+            for (gc_node_ref_t input : function.normInputsOf(ref)) {
+                if (input >= function.nodeCount() || !copied[input]) {
+                    discardBranches();
+                    return std::optional<bool>(fail(refusal));
+                }
+                callArguments.push_back(valueHalfOf(input));
+            }
+            std::vector<gc_node_ref_t> callCarries;
+            for (gc_node_ref_t input : function.withInputsOf(ref)) {
+                if (input >= function.nodeCount() || !copied[input]) {
+                    discardBranches();
+                    return std::optional<bool>(fail(refusal));
+                }
+                callCarries.push_back(valueHalfOf(input));
+            }
+            const gc_node_ref_t made = transaction.edit().addCallNode(node->dataType());
+            if (!callArguments.empty()) {
+                transaction.edit().setNormInputs(made, callArguments);
+            }
+            transaction.edit().setWithInputs(made, callCarries);
+            copyOf[ref] = made;
+            copied[ref] = true;
+            ++copiedKinds;
+            if (camel::core::tangentSpaceOf(node->dataType()).hasSpace()) {
+                const gc_node_ref_t constantZero = zeroConstantFor(node->dataType());
+                tangentOf[ref] = constantZero != rt::kInvalidNodeRef
+                                     ? constantZero
+                                     : zeroOfValueAtRunTime(made, node->dataType());
+            }
+            return std::nullopt;
+        }
         // `jvp` takes a function of at least one ordinary parameter whose result has a
         // tangent space; a value outside that shape has no forward transform to reach,
         // and the operator says so itself where a program asks for it.

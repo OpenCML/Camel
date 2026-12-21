@@ -1,0 +1,14 @@
+// `vjp` composes `split` and `transpose` over `jvp`, so the same `each arrived` is refused by the
+// same sentence through the reverse transform.
+import { vjp } from vjp
+
+func f(xs: float[]) => float {
+    let ys = each arrived for x in xs do x * 2.0
+    return ys[0]
+}
+
+func main() sync {
+    let (value, pullback) = vjp(f)([1.0, 2.0])
+    println(`value={value}`)
+    println(pullback(1.0))
+}

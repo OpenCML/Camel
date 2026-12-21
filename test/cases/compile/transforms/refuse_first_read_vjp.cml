@@ -1,0 +1,14 @@
+// `vjp` reads the same `->first` through `jvp`, so the reverse transform refuses it by the same
+// sentence.
+import { vjp } from vjp
+
+func f(xs: float[]) => float {
+    let ys = [x * 2.0 for x in xs]
+    return ys->first ?? 0.0
+}
+
+func main() sync {
+    let (value, pullback) = vjp(f)([1.0, 2.0])
+    println(`value={value}`)
+    println(pullback(1.0))
+}
