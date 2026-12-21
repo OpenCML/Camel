@@ -1553,8 +1553,7 @@ size_t selectRuntimeBranchArm(camel::runtime::GCGraph *graph, gc_node_ref_t pick
             return node->dataIndex;
         },
         frame);
-    const auto heldPlan                  = graph->execPlan();
-    const camel::runtime::ExecPlan &plan = *heldPlan;
+    const camel::runtime::ExecPlan &plan = camel::runtime::execPlanAtVersion(*frame->frameLayout());
     if (const camel::runtime::ExecBranch *branch = plan.branchOfNode(pickRef)) {
         camel::runtime::releaseUnselectedArmRefs(plan, frame, *branch, chosen);
     }
@@ -1581,11 +1580,10 @@ void retainBorrowedGraphReturn(camel::runtime::GCGraph *graph, Frame *frame, slo
     if (graph == nullptr || frame == nullptr || result == NullSlot) {
         return;
     }
-    const auto heldPlan = graph->execPlan();
-    if (!heldPlan || heldPlan->refBorrowedAt.empty()) {
+    const camel::runtime::ExecPlan &plan = camel::runtime::execPlanAtVersion(*frame->frameLayout());
+    if (plan.refBorrowedAt.empty()) {
         return;
     }
-    const camel::runtime::ExecPlan &plan = *heldPlan;
     gc_node_ref_t value = resolveRuntimeForwardedValueRef(graph, plan.tailValueRef);
     if (value == camel::runtime::kInvalidNodeRef || value >= plan.refBorrowedAt.size()) {
         return;
