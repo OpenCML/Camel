@@ -6,7 +6,7 @@
 
 ### 1.1 调用风格
 
-被处理的值是普通参数，配置是 `with` 参数（原则 4.4、11.4）。所以一次调用写成管道，参数在尖括号里：
+被处理的值是普通参数，配置是 `with` 参数（原则 6.4、11.4）。所以一次调用写成管道，参数在尖括号里：
 
 ```camel
 let top = scores->filter<func (s: int) => bool { s >= 60 }>->sort->take<3>
@@ -17,18 +17,18 @@ let ids = 'a,b,c'->split<','>->map<func (s: string) => string { s->to_upper }>
 
 ### 1.2 返回新值
 
-标准库的运算一律返回新值，不改参数，也不另设就地的版本（`docs/design/release/modules/stdlib.cn.md` 第 3 节）。要"追加到名字上"，写 `acc = acc->append<5>`；`xs = xs->sort` 在旧值不再被用到时，实现可以就地排序（原则 10.5）。纯运算的结果没有被使用（如单独一条语句 `xs->append<5>`）是编译期错误 `UnusedPureResult`。
+标准库的运算一律返回新值，不改参数，也不另设就地的版本（`docs/design/release/modules/stdlib.cn.md` 第 3 节）。要"追加到名字上"，写 `acc = acc->append<5>`；`xs = xs->sort` 在旧值不再被用到时，实现可以就地排序（原则 3.5）。纯运算的结果没有被使用（如单独一条语句 `xs->append<5>`）是编译期错误 `UnusedPureResult`。
 
 ### 1.3 `T?`、`T!` 与故障
 
 - **结果可能不存在**是 `T?`：`index_of`、`strip_prefix`、`first`、`find`、映射的 `get`。用 `??` 给默认值。
 - **输入来自程序之外、可能不合法**是 `T!`：`parse_int`、`parse_float`、`from_codepoints`、`bytes::decode`、`json::decode`。用 `!!` 给默认值，或后缀 `!` 变成故障。
-- **调用者违反前提**是故障：下标越界、除以零、空数组上的归约、非法参数。标准库的函数不为这些返回错误值（原则 3.9）。故障的种类是 `IndexOutOfRange`、`SliceOutOfRange`、`DivisionByZero`、`InvalidArgument`、`ConversionOutOfRange`、`InvalidNumberText`、`FormatFailed` 等，见各条。
-- 浮点运算一律按 IEEE 754：定义域之外得 NaN 或无穷，不是故障（原则 7.1）。
+- **调用者违反前提**是故障：下标越界、除以零、空数组上的归约、非法参数。标准库的函数不为这些返回错误值（原则 3.6）。故障的种类是 `IndexOutOfRange`、`SliceOutOfRange`、`DivisionByZero`、`InvalidArgument`、`ConversionOutOfRange`、`InvalidNumberText`、`FormatFailed` 等，见各条。
+- 浮点运算一律按 IEEE 754：定义域之外得 NaN 或无穷，不是故障（原则 8.1）。
 
 ### 1.4 纯度与资源
 
-没有写 `uses` 的函数不访问资源。原生算子在签名里声明：`pure`、`uses 资源`、`uses var 资源`（写）、`panic`（可能故障）；Camel 写的函数的资源与是否可能故障由图推出（原则 3.3、3.9），本篇在"效应"一栏写出结果。本篇没有标注的函数都是纯的、不会故障。`console`、`fs`、`clock`、`env` 是默认可见的资源，`print` 系列写 `console`。
+没有写 `uses` 的函数不访问资源。原生算子在签名里声明：`pure`、`uses 资源`、`uses var 资源`（写）、`panic`（可能故障）；Camel 写的函数的资源与是否可能故障由图推出（原则 3.3、3.6），本篇在"效应"一栏写出结果。本篇没有标注的函数都是纯的、不会故障。`console`、`fs`、`clock`、`env` 是默认可见的资源，`print` 系列写 `console`。
 
 ### 1.5 输出跟着输入走
 
@@ -36,7 +36,7 @@ let ids = 'a,b,c'->split<','>->map<func (s: string) => string { s->to_upper }>
 
 ### 1.6 数值契约
 
-- 数组的浮点归约（`sum`、`mean`、`variance` 等）在 f64 中累加、舍入一次；整数求和回绕（原则 7.7）。
+- 数组的浮点归约（`sum`、`mean`、`variance` 等）在 f64 中累加、舍入一次；整数求和回绕（原则 8.7）。
 - `max`、`min` 是 IEEE 754-2019 的 `maximum`、`minimum`：NaN 传播，-0 小于 +0，满足结合律与交换律。
 - 超越函数在 f64 里算、舍入一次，误差不超过 2 ulp，不承诺各设备逐位相同；`sqrt`、取整函数、`min`、`max` 是精确的。
 
@@ -89,7 +89,7 @@ println<'{:.2f}'>(2.5)                // 2.50
 
 ### 2.4 范围
 
-`a .. b`、`range(a, b, s)` 的值是 `Range`，不是数组，也不建数组（原则 4.2、5.4；`types.cn.md` 第 5 节）。
+`a .. b`、`range(a, b, s)` 的值是 `Range`，不是数组，也不建数组（原则 6.2、7.4；`types.cn.md` 第 5 节）。
 
 | 签名 | 效应 | 说明 |
 |---|---|---|
@@ -133,7 +133,7 @@ println<'{:.2f}'>(2.5)                // 2.50
 | `append<value: T>(xs: T[]) => T[]` | 纯 | 末尾加一个元素，交出新数组 |
 | `contains<value: T>(xs: T[]) => bool` | 纯 | 按 `==` 比较，NaN 不等于任何值 |
 | `zip(xs, ys, ...) => (T, U, ...)[]` | `panic` | 同位置的元素组成元组；多个数组时按最短的算 |
-| `stream(xs: T[]) => T..` | 纯 | 数组作为流，已有的元素不再计算（原则 5.4） |
+| `stream(xs: T[]) => T..` | 纯 | 数组作为流，已有的元素不再计算（原则第 5 节） |
 
 ### 2.6 流
 
@@ -403,7 +403,7 @@ m->max              // 4.0
 
 ## 9. `types`
 
-类型谓词与类型函数，是原则 5.6 的类型层库。导入：`import { is_float, ElementOf } from types`。谓词是普通函数，调用时写类型实参，结果在编译期定下，没有运行期的类型检查：`func f::<T>(x: T) => T when is_float::<T>()` 只适用于浮点类型。类型函数写在类型位置，`F<...>`。
+类型谓词与类型函数，是原则 7.6 的类型层库。导入：`import { is_float, ElementOf } from types`。谓词是普通函数，调用时写类型实参，结果在编译期定下，没有运行期的类型检查：`func f::<T>(x: T) => T when is_float::<T>()` 只适用于浮点类型。类型函数写在类型位置，`F<...>`。
 
 ### 9.1 类型谓词
 

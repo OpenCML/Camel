@@ -4,7 +4,7 @@
 
 ## 1. 职责
 
-编译只有一件事：把源码变成图（原则 8、9.1）。源码保留书写形态（链式管道、复合赋值、推导式、`&&`、`||`、格式化字符串），图只有少数几种节点；中间隔着名字、类型、重载、泛型实例与捕获这些决定。前端分五个阶段，每个决定只在一处做：
+编译只有一件事：把源码变成图（原则 8、10.1）。源码保留书写形态（链式管道、复合赋值、推导式、`&&`、`||`、格式化字符串），图只有少数几种节点；中间隔着名字、类型、重载、泛型实例与捕获这些决定。前端分五个阶段，每个决定只在一处做：
 
 ```
 源码 ─词法、语法→ CST ─AST 构建→ AST ─GCT 降低→ GCT ─名字阶段→ 名字表 ─类型检查→ 树＋旁表 ─建图→ 草稿图 ─链接、全程序分析→ 冻结的图
@@ -25,7 +25,7 @@
 - `src/compile/include/camel/compile/gir/encode.h#encodeToRuntimeProgram`：草稿编码成冻结图，前端交给图存储的唯一出口。
 - `src/compile/include/camel/compile/semantic_recorder.h#SemanticRecorder`：可选观察口，语言服务器经它得到按位置的语义模型。
 
-前端向下用内核的类型、算子表、模块与导出表、`SourceContext`，向上只交出图与各模块的导出。遍只看图，不读语法树、不调解析或编译（`abstractions.cn.md` 第 9 节）；编译器不引用执行器与遍。规则、遍声明、遍参数需要解析器与 AST，由解析层实现、装载时登记给执行层，执行层不引用解析器（原则 9.3）。
+前端向下用内核的类型、算子表、模块与导出表、`SourceContext`，向上只交出图与各模块的导出。遍只看图，不读语法树、不调解析或编译（`abstractions.cn.md` 第 9 节）；编译器不引用执行器与遍。规则、遍声明、遍参数需要解析器与 AST，由解析层实现、装载时登记给执行层，执行层不引用解析器（原则 8.8）。
 
 模块的装载是一台按阶段推进的状态机（`src/kernel/core/module/userdef.cpp#UserDefinedModule::compile`，`CompileStage { None, AST, GCT, Declared, Done }`）：`AST` 解析；`GCT` 建 GCT、读名字表、类型检查；`Declared` 声明；`Done` 建图并链接。只有入口模块驱动最后一步，别的模块停在 `Declared`，由入口模块连同整个导入闭包一次建出。
 
@@ -39,25 +39,25 @@
 
 ## 4. 解析
 
-文法由写在解析器里的规则决定，不由对剩余输入的预测决定（原则 4.1）。每条产生式是一个解析函数，上方注释就是产生式本身，语言参考的文法块与记号表由 `scripts/check-grammar.mjs` 对着注释生成与核对。
+文法由写在解析器里的规则决定，不由对剩余输入的预测决定（原则 6.1）。每条产生式是一个解析函数，上方注释就是产生式本身，语言参考的文法块与记号表由 `scripts/check-grammar.mjs` 对着注释生成与核对。
 
 **记号与两条版面规则。** `src/parse/include/camel/parse/syntax/lexer.h#Lexer` 给每个记号两位标志：`SpaceBefore`、`NewlineBefore`，版面规则只看这两位；注释是缓冲里的记号，由解析器跳过，记号缓冲加源文本无损。`token_kinds.def` 是唯一拼写关键字与运算符的地方。`>` 总是单独的记号。词法错误记在 `TokenBuffer::errors`，出错文本保留为 `Error` 记号，有词法错误的文件不再报语法错误。
 
 - **尖括号紧贴**：`with` 实参与类型实参的 `<` 紧贴前一个记号。词法分析器据此把 `<` 分成 `LAngle`（`lexer.cpp#endsAngleHost`）与比较的 `Lt`；比较要在 `<` 前留空格，否则报 `SyntaxDiag::ComparisonNeedsSpace`。闭合方向由解析器按位置判定（`parser_impl.h#ParserImpl::angle_` 记当前直接所处的 `<`，进入括号或块时清空），`f<a, b >` 报 `SyntaxDiag::AngleCloseAfterSpace`。
 - **换行结束语句**：文法要求下一个成分时不论换行都照取；只有各层二元运算符的循环才看换行（`parser_impl.h#lineBreak`）。括号与结构体字面量之内换行无意义；行尾是运算符、`,`、`=>` 等的续行；下一行以能开始语句的记号开头是新语句；以 `else`、`then`、`catch`、`case`、`from`、`)` 等开头的续行；行首的 `+` 报 `SyntaxDiag::LineStartsWithOperator`。
 
-**产生式与前瞻。** 解析器分在 `src/parse/src/syntax/parser.cpp`（程序、声明、语句）、`parser_expr.cpp`（表达式，文件头有优先级表）、`parser_type.cpp`（类型）。一元负号自成一级，比 `->` 紧、比 `^` 松（原则 4.2）；`&&`、`||` 保留给分支。解析不回溯：定不下读法时只向后看有限个记号（`peek`），嵌套超过 `ParserImpl::kMaxDepth`（400）层时报错。
+**产生式与前瞻。** 解析器分在 `src/parse/src/syntax/parser.cpp`（程序、声明、语句）、`parser_expr.cpp`（表达式，文件头有优先级表）、`parser_type.cpp`（类型）。一元负号自成一级，比 `->` 紧、比 `^` 松（原则 6.2）；`&&`、`||` 保留给分支。解析不回溯：定不下读法时只向后看有限个记号（`peek`），嵌套超过 `ParserImpl::kMaxDepth`（400）层时报错。
 
 **恢复。** 解析器总是交出一棵覆盖全部记号的树：遇错记一条 `SyntaxError`，展开到最近的语句循环重新同步，被跳过的部分成为 `Error` 节点，每处独立的错误报一条（`src/parse/src/syntax/report.cpp#reportSyntaxErrors`）。
 
 **CST 与 AST。** CST（`src/parse/include/camel/parse/syntax/cst.h#Tree`）持有记号缓冲与三个向量，节点定长，子树是连续区间，没有每节点一个对象。保留具象树的理由：格式化器与语言服务器要每个记号与每条注释在原位，有错误的文件也一样，而 AST 丢掉两者且只从正确的文件建出。AST（`src/parse/include/camel/parse/ast/builder.h#Builder`，形式描述 `docs/Camel.asdl`）一个产生式一个 `visit`，并做这些脱糖：
 
-- 命名空间限定：顶层声明按外围路径限定名字（`qualifyRef`，原则 10.2），之后所有阶段只面对完整名字。
+- 命名空间限定：顶层声明按外围路径限定名字（`qualifyRef`，原则 14.2），之后所有阶段只面对完整名字。
 - 规则与事实：`rule`、`fact` 补出导入与制造函数的调用（`src/parse/src/ast/builder_rule.cpp#visitRuleDecl`），之后是普通声明与调用。
 - 标签与权限：`#` 标签挂在声明或块上作为 `TagUse` 孩子；许可组先于声明收集（`collectProgramPermissionGroups`）。
 - 作废写法与负字面量：装饰器在这里被拒绝（`rejectDecorator`）；作用于数字字面量的一元负号折成负字面量。
 
-**与解析器共用文法的两处读取**：资源子句（`src/parse/include/camel/parse/resource_clause.h`）读成唯一的表示（`camel/core/resource_set.h`）并能写回文本，解析器、格式化器、代码生成、遍声明都调这一处；遍声明与遍参数（`src/parse/src/pass_declarations.cpp`、`pass_spec_reader.cpp`）供流水线知道哪些无体声明是遍、把命令行 `key=value` 按声明类型读成常量（原则 9.3）。
+**与解析器共用文法的两处读取**：资源子句（`src/parse/include/camel/parse/resource_clause.h`）读成唯一的表示（`camel/core/resource_set.h`）并能写回文本，解析器、格式化器、代码生成、遍声明都调这一处；遍声明与遍参数（`src/parse/src/pass_declarations.cpp`、`pass_spec_reader.cpp`）供流水线知道哪些无体声明是遍、把命令行 `key=value` 按声明类型读成常量（原则 10.3）。
 
 **不变式**：
 
@@ -68,7 +68,7 @@
 
 命名空间没有对象：`namespace A { namespace B { … } }` 里的 `f` 就是名字 `A::B::f`，限定在 AST 构建时完成，解析的规则只回答"一个写下的名字指哪条路径"。
 
-**一条优先级规则，只写在一处。** 原则 10.2：局部 > 本模块 > 按名字导入 > `using namespace` > 内建。它只在 `src/compile/src/name_layers.h#nameRows` 写一次，一个按顺序列出的行数组：`Local`、`Module`、`BlockHead`（带头的块的头所指模块的导出）、`ImportedByName`（含经导入前缀 `m::f` 够得到的名字）、`UsingNamespace`、`EveryImport`（一个步骤而非一层：运算符重载来自每一层）、`AmbientImport`、`Prelude`。取第一个持有这个名字的行（`firstRowHolding`）；一行说"有但给不出东西"时查找停在这行，由调用者报告。**值与类型的名字读同一张行表**：两条链都经 `src/compile/src/name_resolver.h#NameResolver::resolve`，各用自己那类的表回答。同一行内同名函数合成重载集，行与行之间先到先得；运算符例外，重载来自各层并包括命名类型声明模块导出的重载（原则 5.7）。
+**一条优先级规则，只写在一处。** 原则 14.2：局部 > 本模块 > 按名字导入 > `using namespace` > 内建。它只在 `src/compile/src/name_layers.h#nameRows` 写一次，一个按顺序列出的行数组：`Local`、`Module`、`BlockHead`（带头的块的头所指模块的导出）、`ImportedByName`（含经导入前缀 `m::f` 够得到的名字）、`UsingNamespace`、`EveryImport`（一个步骤而非一层：运算符重载来自每一层）、`AmbientImport`、`Prelude`。取第一个持有这个名字的行（`firstRowHolding`）；一行说"有但给不出东西"时查找停在这行，由调用者报告。**值与类型的名字读同一张行表**：两条链都经 `src/compile/src/name_resolver.h#NameResolver::resolve`，各用自己那类的表回答。同一行内同名函数合成重载集，行与行之间先到先得；运算符例外，重载来自各层并包括命名类型声明模块导出的重载（原则 7.7）。
 
 **名字表。** 名字阶段（`src/compile/src/name_table.cpp#Builder::declareNames`，由 `SourceModuleFrontEnd::buildConstructionTree` 调用）在 GCT 建好之后、类型检查之前，把每个模块的顶层读进程序的名字表（`src/compile/src/name_table.h#NameTable`，每个模块一份 `ModuleNames`），使"一个名字指什么"一次定下，后两个阶段只问表。`ModuleNames` 记声明（`Declaration`：种类、模块、GCT 节点、写下的签名、`when`、默认值，泛型另带 `src/compile/include/camel/compile/template.h#Template`）与导出集（`ExportEntry`，只在 `ModuleNames::readExports` 决定）。导入的各行向表问（`importedRow`、`headAnswer`、`exportAnswer`），答案区分"没有"、"有并给出声明"、"有但导入的模块没导出"（`RowResult`）；C++ 模块由它自己的实体回答。每次查找留一条观察记录（`NameResolution`），不改变解析。
 
@@ -79,7 +79,7 @@
 **不变式**：
 
 8. 名字落到哪里只由 `nameRows` 的次序与各行内容决定，次序不在别处再写；名字含义只由名字表与行表回答，导出集只在 `readExports` 决定。
-9. 解析只看定义处的词法环境与定义处模块的导入，不看调用者导入了什么（原则 5.7、10.3）；模块的身份是文件，名字只用来显示。
+9. 解析只看定义处的词法环境与定义处模块的导入，不看调用者导入了什么（原则 7.7、14.3）；模块的身份是文件，名字只用来显示。
 
 ## 6. 类型检查
 
@@ -87,11 +87,11 @@
 
 **输出是旁表，不是新树**：`src/compile/include/camel/compile/gct/typed_tree.h#TypedTree`，以节点编号为键。一条记录（`TypedNode`）有：`type`（值的类型）、`expected`（所在位置期望的类型，位置不期望什么时为空）、`selected`（选中的声明，选的是源码声明，从不是图节点；算子规则带身份与解出的签名 `ResolvedOperator`）、`binding`（名字解析到的局部声明、能否被写穿、是否被捕获）、`loop`、`each`、`unpack`、`narrowing`，以及只属于泛型候选的 `pending`。没有记录的节点是检查器没有下结论的节点；"没有记录"与"记了错误的结论"是两回事，后者是缺陷。`Tree::clone` 不复制记录，副本是另一个上下文里的节点；按需检查的函数体（推导没写返回类型的函数、`when` 条件、静态展开的体）写检查器私有的覆盖层，所以树里的记录只来自正常的一遍与实例副本。函数的类型在这里一次定下，建图器不带着开放类型边建边改。
 
-**重载解析。** 所有使用点（调用、运算符、把名字当值读、显式类型实参、`when` 与 `match type` 守卫里的谓词调用）经唯一的 `src/compile/src/typecheck/overload_resolver.h#resolveOverload`：输入 `UseSite`，输出 `Resolution`，结论 `Status` 是 `Selected`、`Ambiguous`、`NoMatch`、`UnmetCondition` 或 `Undecided`；有任何一个候选未决，这个使用点就什么也不选。两个候选对同一次调用都适用就是歧义，不按书写次序取舍、不设优先级（原则 4.4）；候选只按签名与 `when` 判断，选定之后函数体编不过是这个调用的错误，不是换下一个候选的理由。候选（`Candidate`）是声明级的，不是图；收集不去重也不预先按层遮蔽，由"适用"决定。绑定在整个候选集上做一次（`overload_binding.h#planBinding`），适配分三段：按写下的类型精确适配并判条件；实参进入形参位置（`gct/argument_entering.h#enteringArgumentType`，字面量取形参类型）；流的入口；原则 5.1 的"先精确，再让字面量取类型"就是前两段的先后。"进入"的规则放在 `compile/gct/` 的共用头里，检查器与建图器读同一份。`when` 与守卫由 `ConditionOracle`、`ConstOracle`、`TypeOracle` 回答"成立、不成立、不知道"，"不知道"让候选未决而不是猜。
+**重载解析。** 所有使用点（调用、运算符、把名字当值读、显式类型实参、`when` 与 `match type` 守卫里的谓词调用）经唯一的 `src/compile/src/typecheck/overload_resolver.h#resolveOverload`：输入 `UseSite`，输出 `Resolution`，结论 `Status` 是 `Selected`、`Ambiguous`、`NoMatch`、`UnmetCondition` 或 `Undecided`；有任何一个候选未决，这个使用点就什么也不选。两个候选对同一次调用都适用就是歧义，不按书写次序取舍、不设优先级（原则 6.4）；候选只按签名与 `when` 判断，选定之后函数体编不过是这个调用的错误，不是换下一个候选的理由。候选（`Candidate`）是声明级的，不是图；收集不去重也不预先按层遮蔽，由"适用"决定。绑定在整个候选集上做一次（`overload_binding.h#planBinding`），适配分三段：按写下的类型精确适配并判条件；实参进入形参位置（`gct/argument_entering.h#enteringArgumentType`，字面量取形参类型）；流的入口；原则 7.1 的"先精确，再让字面量取类型"就是前两段的先后。"进入"的规则放在 `compile/gct/` 的共用头里，检查器与建图器读同一份。`when` 与守卫由 `ConditionOracle`、`ConstOracle`、`TypeOracle` 回答"成立、不成立、不知道"，"不知道"让候选未决而不是猜。
 
-**泛型：由检查器发起实例化。** 泛型函数在调用给出类型之前不检查、不建图（原则 5.5），给出之后函数体按类型绑定检查一份并建成普通的图；图上没有泛型。类型层的表示在 `src/kernel/include/camel/core/type/typevar.h`（`TypeVarType`、`TypeFunctionType` 与 `substituteTypeVars`、`bindTypeVars`、`unifyTypeVars` 等；没有要换的变量时必须返回同一对象，建图器按指针比较类型）。声明模板 `Template` 由名字阶段读出，建图器另配图模板 `src/compile/src/gir/builder_types.h#GenericTemplate`。一个使用点选中泛型候选且绑定、`constas` 值与函数类型都已具体时，`TypeChecker::Impl::requestInstanceAtUse` 向实例表要实例：绑定取自解析器对泛型候选的整套拟合，`instanceKeyOf` 造键，键已有检查过的副本就复用，否则 `TypeChecker::instanceFunction` 克隆模板函数节点并在绑定下检查，记录写在声明所在树的副本节点编号上。不满足发起条件的使用点由建图器在建图时要同一个键的实例；两边用同一个键与同一张表（`src/compile/src/typecheck/generics.h#InstanceTable`，值 `InstanceRecord`），不会造出两份。实例的键只有 `src/compile/src/typecheck/instantiation.h#instanceKeyOf` 一个产生函数：声明模块的身份、限定名、声明签名、重载序号、类型实参、`constas` 值与种类标记；声明里未定的 extent、命名维度、`with` 实参的值不进键。类型实参无界增长、实例嵌套过深或实例化成环由原则 5.11 的诊断报（`GenericTypeArgumentGrows`、`GenericInstantiationTooDeep`、`GenericInstantiationCycle`），上限在 `src/compile/src/gir/builder.h#Builder::kMaxOpenInstancesOfOne`、`kMaxInstantiationDepth`，检查器的遍历用同样两个数，越过时把请求留给建图器去报。泛型函数可以出现在任何期望函数的位置，类型变量由位置定下后才实例化（原则 5.5），其余位置报 `GenericFunctionAsValue`；内建高阶算子在建实例**之前**先把候选函数类型交给算子问，被拒绝的实例的函数体不被建出。
+**泛型：由检查器发起实例化。** 泛型函数在调用给出类型之前不检查、不建图（原则 7.5），给出之后函数体按类型绑定检查一份并建成普通的图；图上没有泛型。类型层的表示在 `src/kernel/include/camel/core/type/typevar.h`（`TypeVarType`、`TypeFunctionType` 与 `substituteTypeVars`、`bindTypeVars`、`unifyTypeVars` 等；没有要换的变量时必须返回同一对象，建图器按指针比较类型）。声明模板 `Template` 由名字阶段读出，建图器另配图模板 `src/compile/src/gir/builder_types.h#GenericTemplate`。一个使用点选中泛型候选且绑定、`constas` 值与函数类型都已具体时，`TypeChecker::Impl::requestInstanceAtUse` 向实例表要实例：绑定取自解析器对泛型候选的整套拟合，`instanceKeyOf` 造键，键已有检查过的副本就复用，否则 `TypeChecker::instanceFunction` 克隆模板函数节点并在绑定下检查，记录写在声明所在树的副本节点编号上。不满足发起条件的使用点由建图器在建图时要同一个键的实例；两边用同一个键与同一张表（`src/compile/src/typecheck/generics.h#InstanceTable`，值 `InstanceRecord`），不会造出两份。实例的键只有 `src/compile/src/typecheck/instantiation.h#instanceKeyOf` 一个产生函数：声明模块的身份、限定名、声明签名、重载序号、类型实参、`constas` 值与种类标记；声明里未定的 extent、命名维度、`with` 实参的值不进键。类型实参无界增长、实例嵌套过深或实例化成环由原则 7.11 的诊断报（`GenericTypeArgumentGrows`、`GenericInstantiationTooDeep`、`GenericInstantiationCycle`），上限在 `src/compile/src/gir/builder.h#Builder::kMaxOpenInstancesOfOne`、`kMaxInstantiationDepth`，检查器的遍历用同样两个数，越过时把请求留给建图器去报。泛型函数可以出现在任何期望函数的位置，类型变量由位置定下后才实例化（原则 7.5），其余位置报 `GenericFunctionAsValue`；内建高阶算子在建实例**之前**先把候选函数类型交给算子问，被拒绝的实例的函数体不被建出。
 
-**捕获分析。** 闭包捕获的是值，不能给外面的名字赋值（原则 3.5）；流不能被捕获去多次读（原则 5.4）。这两条在 `src/compile/src/typecheck/capture_analysis.h#CaptureAnalysis` 里查（`StreamCaptured`、`ClosureAssignsCapturedName`）。检查器与建图器报的位置可能不同，`typecheck/capture_coverage.h#CaptureCoverage` 记着检查器已报的每一条，建图器遇到同一条只挂自己的位置作次要位置，不再报一条。
+**捕获分析。** 闭包捕获的是值，不能给外面的名字赋值（原则 3.5）；流不能被捕获去多次读（原则第 5 节）。这两条在 `src/compile/src/typecheck/capture_analysis.h#CaptureAnalysis` 里查（`StreamCaptured`、`ClosureAssignsCapturedName`）。检查器与建图器报的位置可能不同，`typecheck/capture_coverage.h#CaptureCoverage` 记着检查器已报的每一条，建图器遇到同一条只挂自己的位置作次要位置，不再报一条。
 
 **不变式**：
 
@@ -102,12 +102,12 @@
 
 ## 7. 建图
 
-**GCT。** GCT 管"这是什么"：把书写形态降成三十种以内的节点（`src/compile/include/camel/compile/gct/types.h#NodeKind`），把类型表达式解析成 `Type`，定下名字所属的模块与命名空间；它不定表达式类型，不选重载。二元与一元运算降成对运算符的调用，`&&`、`||` 是 `BranchKind::LogicalAnd/LogicalOr` 的分支（原则 4.2）。一个模块的 GCT 由 `src/compile/include/camel/compile/gct/tree.h#Tree` 持有：节点定长、无虚函数、从树的竞技场分配；一个节点至多是一个节点的孩子，要用两处时 `Tree::clone`；不属于每个节点的事实放旁表（标签用法、`do atomic` 的资源列表、`using`、带头块所读的模块），类型检查的记录 `Tree::typed()` 是另一张。构建器（`src/compile/src/gct/builder.h#Builder`）：先声明本模块的类型，再把被导入的 Camel 模块编译到 `Declared`，之后降低其余部分，互相导入的类型成环报 `ModuleTypeCycle`（原则 10.1）；脱糖：格式化字符串、推导式（建图时是没有状态的 `LOOP`，原则 3.6）、`??`、`!!`、`x!`、`&&`、`||`（降成 `PICK`）、复合赋值与路径写入；字面量按写下的值保存，类型到建图才定（原则 5.1）。
+**GCT。** GCT 管"这是什么"：把书写形态降成三十种以内的节点（`src/compile/include/camel/compile/gct/types.h#NodeKind`），把类型表达式解析成 `Type`，定下名字所属的模块与命名空间；它不定表达式类型，不选重载。二元与一元运算降成对运算符的调用，`&&`、`||` 是 `BranchKind::LogicalAnd/LogicalOr` 的分支（原则 6.2）。一个模块的 GCT 由 `src/compile/include/camel/compile/gct/tree.h#Tree` 持有：节点定长、无虚函数、从树的竞技场分配；一个节点至多是一个节点的孩子，要用两处时 `Tree::clone`；不属于每个节点的事实放旁表（标签用法、`do atomic` 的资源列表、`using`、带头块所读的模块），类型检查的记录 `Tree::typed()` 是另一张。构建器（`src/compile/src/gct/builder.h#Builder`）：先声明本模块的类型，再把被导入的 Camel 模块编译到 `Declared`，之后降低其余部分，互相导入的类型成环报 `ModuleTypeCycle`（原则 14.1）；脱糖：格式化字符串、推导式（建图时是没有状态的 `LOOP`，原则 4.2）、`??`、`!!`、`x!`、`&&`、`||`（降成 `PICK`）、复合赋值与路径写入；字面量按写下的值保存，类型到建图才定（原则 7.1）。
 
-**声明、建图、链接。** `src/compile/src/gir/builder.h#Builder` 为一个程序建图：每个模块的函数各是自己的图，每个模块的顶层值在自己的顶层图里，装进程序时并入根图 `__root__`，根图的出口是对入口模块 `main` 的调用（原则 10.1）。每个编译单位（`ModuleUnit`）一个建图器，共享程序的名字表、导出表、实例表。
+**声明、建图、链接。** `src/compile/src/gir/builder.h#Builder` 为一个程序建图：每个模块的函数各是自己的图，每个模块的顶层值在自己的顶层图里，装进程序时并入根图 `__root__`，根图的出口是对入口模块 `main` 的调用（原则 14.1）。每个编译单位（`ModuleUnit`）一个建图器，共享程序的名字表、导出表、实例表。
 
 1. **声明**（`declareModule`）：把根下的 `DECL` 建成没有函数体的函数图，登记泛型模板、顶层值与类型，按导出集造导出实体；这一步不看别的模块的任何东西，所以模块可以互相导入。
-2. **建图**（`buildProgram` → `buildUnits`）：函数体与顶层值在第一次被用到时才建，谁先用到谁建（跨模块也一样），所以顶层与书写顺序无关；正在建的值又被用到是 `ModuleValueCycle`（原则 10.1）；导入的模块有错误时导入方不建，只在 `import` 处报 `ImportedModuleHasErrors`；一个单位命中模块缓存时函数体从缓存读回（见 [模块、单位与缓存](modules-units.cn.md)）。
+2. **建图**（`buildProgram` → `buildUnits`）：函数体与顶层值在第一次被用到时才建，谁先用到谁建（跨模块也一样），所以顶层与书写顺序无关；正在建的值又被用到是 `ModuleValueCycle`（原则 14.1）；导入的模块有错误时导入方不建，只在 `import` 处报 `ImportedModuleHasErrors`；一个单位命中模块缓存时函数体从缓存读回（见 [模块、单位与缓存](modules-units.cn.md)）。
 3. **链接**：按端口次序给直接调用接上还欠的捕获（`linkCaptureSites`，最小不动点），建对 `main` 的调用，各单位的图编号并成一套，再做全程序分析。
 
 建图器在模块之间切换时整个保存再恢复"当前在哪里"（`program.cpp#UnitContext`）。用 Camel 写的遍自成一个程序，另开自己的建图器（`SourceModuleFrontEnd::buildProgramOfItsOwn`）。
@@ -115,7 +115,7 @@
 **翻译的规则。**
 
 - **按记录翻译**：类型与位置期望的类型读检查器的记录（`src/compile/src/gir/builder_literal.cpp#typedTypeOf`、`typedExpectedOf`），选中的声明读 `selected`，泛型实例取检查过的副本（`builder_generics.cpp#typedInstanceFunction`）。
-- **字面量**保留写下的精确值直到上下文定出类型（原则 5.1），只含字面量的表达式精确折叠。建图时的编译期求值（类型函数、`when`、静态循环界、`static` 调用）只有一个求值器 `src/compile/src/const_eval.h`，规则与执行器一致，不一致按缺陷处理。
+- **字面量**保留写下的精确值直到上下文定出类型（原则 7.1），只含字面量的表达式精确折叠。建图时的编译期求值（类型函数、`when`、静态循环界、`static` 调用）只有一个求值器 `src/compile/src/const_eval.h`，规则与执行器一致，不一致按缺陷处理。
 - **捕获按值绑定**：函数用到外层图的值经捕获端口取得（`src/compile/src/gir/captures.cpp`）；端口记着它代表的节点即"来源"，调用者按同一个来源取值（`captureInto`），不按名字重找，捕获沿调用链向上传到计算这个值的图。
 - **`var` 与 SSA**：`var` 没有单元，每次写是一个新值，名字重新绑定到它（原则 3.5）。`src/compile/src/gir/ssa_env.h#SsaEnv` 的信息单位是声明不是名字，`rebind` 是写动绑定的唯一地方；分支的臂各记自己的写、臂结束时还原再按写入合流，循环头把声明作为端口携带。
 - **编译期展开**：`match type` 只建被形状选中的分支，`static for`、`static loop` 按字段展开，`static` 调用与带 `..ts` 的调用就地展开，图里不留下它们（`src/compile/src/gir/builder_static.cpp#Builder::visitTypeMatchNode`、`src/compile/include/camel/compile/gir/static_expand.h`）。
@@ -130,7 +130,7 @@
 
 ## 8. 全程序分析
 
-跨函数的性质（捕获的不动点、效应与资源）写成事实，用工作队列推进，不按轮重扫整个程序（`abstractions.cn.md` 第 8 节）。函数的资源由函数体推出（原则 3.3），资源又是函数类型的一部分（原则 5.2），所以前端按调用图的强连通分量自下而上逐个推进各阶段。链接时求捕获的不动点；测量各函数体触碰的资源、求效应摘要的不动点，再做依赖摘要的检查与警告（被丢弃的效应、`do atomic`、引用的状态规则、句柄的范围）。判定归事实层（[事实](facts.cn.md)），不在建图的翻译里；分析的结果是函数类型里的资源分量与警告，不是建图的输入，建图的翻译不因效应而改变形状。
+跨函数的性质（捕获的不动点、效应与资源）写成事实，用工作队列推进，不按轮重扫整个程序（`abstractions.cn.md` 第 8 节）。函数的资源由函数体推出（原则 3.3），资源又是函数类型的一部分（原则 7.2），所以前端按调用图的强连通分量自下而上逐个推进各阶段。链接时求捕获的不动点；测量各函数体触碰的资源、求效应摘要的不动点，再做依赖摘要的检查与警告（被丢弃的效应、`do atomic`、引用的状态规则、句柄的范围）。判定归事实层（[事实](facts.cn.md)），不在建图的翻译里；分析的结果是函数类型里的资源分量与警告，不是建图的输入，建图的翻译不因效应而改变形状。
 
 ## 9. 位置映射与诊断
 

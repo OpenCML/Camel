@@ -4,7 +4,7 @@
 
 ## 1. 职责
 
-内核与标准核心不知道自己被谁启动。启动者是宿主：`camel`、`camel-cpp`、Python 扩展、`std::cpp` 生成的程序。宿主装好内核与 `std`、找到安装、把外部输入交给程序、把诊断写到该写的地方、给出退出码；内核里没有"谁在调我"的分支。环境只说一次运行是什么，行为来自命令行与遍的参数，改变程序含义或输出的设置不进环境变量（原则 9.3）。工具不带编译器或求值器的第二份实现（原则 12）。原生模块里，签名在 `.cml`，C++ 只提供内核、只有 C++ 知道的事实、模块自带的类型，每项信息一个来源。
+内核与标准核心不知道自己被谁启动。启动者是宿主：`camel`、`camel-cpp`、Python 扩展、`std::cpp` 生成的程序。宿主装好内核与 `std`、找到安装、把外部输入交给程序、把诊断写到该写的地方、给出退出码；内核里没有"谁在调我"的分支。环境只说一次运行是什么，行为来自命令行与遍的参数，改变程序含义或输出的设置不进环境变量（原则 10.3）。工具不带编译器或求值器的第二份实现（原则 12）。原生模块里，签名在 `.cml`，C++ 只提供内核、只有 C++ 知道的事实、模块自带的类型，每项信息一个来源。
 
 ## 2. 边界与接口
 
@@ -31,13 +31,13 @@
 
 `bindEntryArguments` 是对入口图的部分应用：按声明类型读值，物化为常量、改接端口的用处、删端口、重建函数类型并重新推断类型；驱动在第一个遍之前调它（`--arg`）。标量按语言的整词文法在声明宽度读，装不下就拒绝，措辞属于诊断本身，`std::cpp` 生成的程序说的一字不差；结构体与元组是一个目录，每叶一个文件；模块自定类型由模块登记的读取器读（`tensor` 读 `.npy`）。未绑定检查在驱动、在调度遍之前，对每个调度遍成立。
 
-`main` 的返回值经 `-o` 输出，是普通函数的值而不是程序的结果（原则 9.8）：声明了返回类型即要求写出；没声明或 `void` 时写文件报 `EntryResultNotWritten`；写出的值可再作参数读回；退出码只由 `process::exit` 给出。
+`main` 的返回值经 `-o` 输出，是普通函数的值而不是程序的结果（原则 10.6）：声明了返回类型即要求写出；没声明或 `void` 时写文件报 `EntryResultNotWritten`；写出的值可再作参数读回；退出码只由 `process::exit` 给出。
 
 ## 5. Python 与嵌入的解释器
 
 绑定 `_camel` 用稳定 ABI，与命令行同级。`Session` 持有进程里唯一的 `Context`，由模块 `_camel` 持有而非 C++ 静态对象，模块释放时在解释器与运行时静态对象都还活着时放掉。`Session.call` 经 `Definitions::libraryFunction` 取非泛型 `export func` 的图，经 `std::nvm` 的 `callGraph` 执行，是运行时已有的"原生调用方运行 Camel 函数"的那扇门，不另开路。数组以 DLPack 零拷贝交换，要求连续、单通道、宿主内存。诊断与故障映射成 `CamelError`/`DiagnosticError`/`FaultError`，位置由编译器给，绑定不拼，文本一字不改。`pip install` 之后不设环境变量：包内 `_native.py` 预载 `libcamel` 并把 `CAMEL_HOME` 指到包内。
 
-嵌入的 CPython（模块 `python`、`pyplot`）：`import` 不执行代码（原则 10.1），解释器在第一个用到它的算子里初始化。入口先看 `Py_IsInitialized()`，已初始化就什么都不做；进程级的一次由内核里的 `src/kernel/include/camel/utils/once.h#runOnce` 守（各 `.cmo` 是 `RTLD_LOCAL`，守在模块里守不住进程级），抛异常时可重试。初始化失败在首次使用处成为运行期诊断；仍在导入期的只有选择哪个二进制：缺对应的 `libpy_bridge<标签>` 时报 `ModuleNotFound`。
+嵌入的 CPython（模块 `python`、`pyplot`）：`import` 不执行代码（原则 14.1），解释器在第一个用到它的算子里初始化。入口先看 `Py_IsInitialized()`，已初始化就什么都不做；进程级的一次由内核里的 `src/kernel/include/camel/utils/once.h#runOnce` 守（各 `.cmo` 是 `RTLD_LOCAL`，守在模块里守不住进程级），抛异常时可重试。初始化失败在首次使用处成为运行期诊断；仍在导入期的只有选择哪个二进制：缺对应的 `libpy_bridge<标签>` 时报 `ModuleNotFound`。
 
 ## 6. 安装布局与 C++ 运行时
 
@@ -56,7 +56,7 @@
 
 七个可执行文件：`camel`、`camel-cpp`、`camel-ls`、`camel-db`、`camel-format`、`camel-codegen`、`camel-profiler`（`src/tools/CMakeLists.txt`）。每个工具的 `main` 第一件事调 `camel::initialize()`，之前不得触及 `libcamel` 的静态初始化。
 
-**调试器 `camel-db`**（`src/tools/debugger/`，原则 12.1）：被调试的程序总在单独的 worker 进程里；`DebugCore`（`src/tools/debugger/src/core/debug_core.h`）是控制一个程序的唯一地方，是 worker 里调度器的 `ExecutionObserver`，不认识 HTTP 与 DAP；DAP 适配器与网关只翻译与转发，里面没有调试逻辑，核心里没有传输。要点：程序只在一个节点运行之前（或故障处）停下；行与节点是多对多，断点按节点 origin 绑定，没有节点的行标为未验证并说明原因；呈现时默认一个函数的一次激活一帧，分支的臂折进函数帧，已算出的值按激活保存。不能被观察的后端（`std::jit` 机器码没有钩子，`std::prl` 无单一当前节点）由 `src/tools/debugger/src/run.cpp#debuggablePasses` 换成 `std::fvm` 并告诉用户；`std::fvm` 的顺序是并行调度器可选的一种合法顺序。编译边界停点停在两遍之间，用发行构建也有的遍后快照钩子，历史快照不可变。
+**调试器 `camel-db`**（`src/tools/debugger/`，原则 15.1）：被调试的程序总在单独的 worker 进程里；`DebugCore`（`src/tools/debugger/src/core/debug_core.h`）是控制一个程序的唯一地方，是 worker 里调度器的 `ExecutionObserver`，不认识 HTTP 与 DAP；DAP 适配器与网关只翻译与转发，里面没有调试逻辑，核心里没有传输。要点：程序只在一个节点运行之前（或故障处）停下；行与节点是多对多，断点按节点 origin 绑定，没有节点的行标为未验证并说明原因；呈现时默认一个函数的一次激活一帧，分支的臂折进函数帧，已算出的值按激活保存。不能被观察的后端（`std::jit` 机器码没有钩子，`std::prl` 无单一当前节点）由 `src/tools/debugger/src/run.cpp#debuggablePasses` 换成 `std::fvm` 并告诉用户；`std::fvm` 的顺序是并行调度器可选的一种合法顺序。编译边界停点停在两遍之间，用发行构建也有的遍后快照钩子，历史快照不可变。
 
 **对观察者的要求**：调度器对观察者的全部要求就是 `ExecutionObserver` 的几个钩子（节点开始、结束、故障、效应），没有观察者时多一次指针读，别无代价；`std::fvm` 的指令按编译器记在 pc 上的 origin 与它写的槽位映射到节点，没有节点的指令不是停点（见 [fvm-jit.cn.md](fvm-jit.cn.md)）。观察者不重排求值顺序，不为了能停而改变程序含义。
 
@@ -80,9 +80,9 @@
 
 **`state`**（`src/stdlib/state/module.cpp`）：引用是盒子加句柄，存储是内核的 `RefBox`，按句柄计数回收；引用的状态里不放引用，编译器在声明与写入处逐层拒绝。资源契约写在算子契约里：`ref` 造新资源（`ResultAlias::Fresh`），`get` 读、不声明 `pure`，`set` 与原子操作写；一个值一个资源，同一引用上的操作按书写次序。
 
-**`ckpt`**（`src/stdlib/ckpt/`，原则 13.5）：编码解码（`src/stdlib/ckpt/src/checkpoint.cpp`）与文件系统发布（`src/stdlib/ckpt/src/checkpoint_io.cpp`）分两层，发布层只接收原生持有的字节快照，不碰 Camel 堆；树与叶子由 `core::type::tree` 统一回答；载入先验后建，失败带路径、不发布半棵树；发布时读者始终只看到完整的旧版或新版，跨卷拒绝、不退化为复制，同一目标同时两次保存其中一次明确失败。
+**`ckpt`**（`src/stdlib/ckpt/`，原则 14.6）：编码解码（`src/stdlib/ckpt/src/checkpoint.cpp`）与文件系统发布（`src/stdlib/ckpt/src/checkpoint_io.cpp`）分两层，发布层只接收原生持有的字节快照，不碰 Camel 堆；树与叶子由 `core::type::tree` 统一回答；载入先验后建，失败带路径、不发布半棵树；发布时读者始终只看到完整的旧版或新版，跨卷拒绝、不退化为复制，同一目标同时两次保存其中一次明确失败。
 
-**`nn`**（`src/stdlib/nn/`）：优化器作用在参数树上，更新是函数式的，`OptimizerState` 是不透明值；优化器答的就是它拿到的树，内存计划据此把调用当作更新（`optimizerReusingUris`，原则 10.5）；Adam 偏置修正由 C++ 优化器与 tiles 代码生成共用同一份逐步不融合的步骤（`src/stdlib/nn/adam_correction_steps.h#CAMEL_ADAM_CORRECTION`，见 [transforms-tiles.cn.md](transforms-tiles.cn.md)），主机与设备逐位一致。
+**`nn`**（`src/stdlib/nn/`）：优化器作用在参数树上，更新是函数式的，`OptimizerState` 是不透明值；优化器答的就是它拿到的树，内存计划据此把调用当作更新（`optimizerReusingUris`，原则 3.5）；Adam 偏置修正由 C++ 优化器与 tiles 代码生成共用同一份逐步不融合的步骤（`src/stdlib/nn/adam_correction_steps.h#CAMEL_ADAM_CORRECTION`，见 [transforms-tiles.cn.md](transforms-tiles.cn.md)），主机与设备逐位一致。
 
 **其余**：`random` 的带键随机是键的纯函数，由 Philox 同一份头文件产出，各调度器与 `std::cpp` 逐位一致；全局流是对资源 `rng` 的写，保持书写次序。`sim` 是实参的纯内核，可并发。`fs`、`io`、`process`、`env` 的算子碰外部环境资源，有效应，只有从 `sync` 可达才运行。`json`、`re`、`hash`、`str`、`math`、`bytes` 是纯内核；`json::decode` 的坏文本得到错误值而非故障（原则 11.2）。
 ## 10. 不变式

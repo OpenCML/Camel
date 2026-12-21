@@ -13,7 +13,7 @@
 
 - 只写 0.3.0 发布时成立的规则与设计。要落地的特性直接写成规则，不写"暂定""将来""现状"。
 - 不写日期、署名与来历；裁定的来历记在 `docs/design-principles-log.cn.md`。
-- 设计原则保留现有的节号：代码、测试与文档里按"design principles N.M"引用它。条目可以合并、重写；作废的节保留标题，写"已取消"。
+- 设计原则的节号固定：代码、测试与文档里按"design principles N.M"引用它。条目可以合并、重写；删去的节不复用它的号。
 - 层级：设计原则是语言规则，其余都服从它。原则只写对整个语言成立的规则与取舍，一句到一小段；具体写法、边界情况、诊断名放在主题文档里，原则一句指过去。主题文档写一个主题的设计与取舍，引用原则，不重复它。实现的形态不写在这里，写在 `docs/internals/`（下节）。
 - 中文为准；英文译本在中文审定后整篇译出。
 
@@ -52,7 +52,7 @@
 | [types/](types/README.cn.md) 类型 | 类型的身份、泛型实例、类型函数、按结构展开、可空与失败 | generic-structure、generic-values |
 | [values/](values/README.cn.md) 值与内存 | 数组与张量、值的身份与复制、原地更新、回收、数据块 | arrays-memory |
 | [operators/](operators/README.cn.md) 算子与数值 | 算子定义、性质与定律、整数与浮点、数值许可 | op-semantics |
-| [staging/](staging/README.cn.md) 分阶段 | 标签与装饰器、`macro`、`static` 与 `constas`、造图时的求值器 | 散在原则第 6、8 节与 types、pipeline 各组 |
+| [staging/](staging/README.cn.md) 分阶段 | 标签与装饰器、`macro`、`static` 与 `constas`、造图时的求值器 | 散在原则第 9 节与 types、pipeline 各组 |
 
 系统：
 

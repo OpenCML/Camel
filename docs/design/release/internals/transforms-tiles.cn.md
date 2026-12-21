@@ -4,7 +4,7 @@
 
 ## 1. 职责
 
-- **程序变换**：难处在结构（调用、分支、循环、闭包、效应），不在原语的数学。原语的含义由规则集给出，结构由少数通用图算子各处理一次（原则 9.9）。
+- **程序变换**：难处在结构（调用、分支、循环、闭包、效应），不在原语的数学。原语的含义由规则集给出，结构由少数通用图算子各处理一次（原则 12.1）。
 - **求导库**：`vjp`、`grad`、`with_grad` 是 Camel 写的组合，建在 `reinterp`、`split`、`transpose` 上。加一个原语只写它的规则；换求导风格只改组合。
 - **目标库**：tiles 把被认领的计算子图编成设备内核；ONNX 导出把函数翻译成模型；`std::cpp` 把程序翻译成一份 C++。三者读图与图上的事实，决定图怎样在目标上表达，不改语义。
 
@@ -21,7 +21,7 @@
 变换与求导：
 
 1. 变换的结构（读体顺序、端口与闭包、元组、函数值、调用、分支、循环、门与同步链）只在共用走图里写一份；规则集只回答 `WalkHost` 的问题。节点按"每个节点在它读的节点之后"的次序读（`node_order.h`），不按编号。
-2. 四个算子入口先调 `requireSingleWriting`：多写法的函数在入口失败并提示先 `rewrite::extract`；变换不隐式提取（原则 9.12）。
+2. 四个算子入口先调 `requireSingleWriting`：多写法的函数在入口失败并提示先 `rewrite::extract`；变换不隐式提取（原则 11.3）。
 3. 产物是新函数，原图不动，产物图在变换自己的草稿组（`GraphDraftGroup`）里建，由 `ProgramHold` 持有到函数值造好；读直接调用经 `Program::calleeOf`、`GraphDraft::calleeGraphOf` 问环境表。
 4. 缺规则必须拒绝：原语在规则集里没有规则，变换在这个节点按名停下，不猜。拒绝是停点记录（`walk_stop.h#WalkStop`），变成句子只有一处（`refusal_text.cpp`）；机器可读记录（`READING_REFUSAL`、`LAW_APPLIED`）供测试读，读数只在 `--trace transforms` 时写标准错误。
 5. 类型解析器与内核用同一个键（规则集类型所属的模块）查同一个宿主；"族"由类型上的标记 `ruleset` 判定（`src/compile/src/gir/builder_tags.cpp#declarationIsARuleSet`），不读名字或形状；族内同一算子同一参数类型清单写两条规则是 `DuplicateRuleForOperator`。规则按元素类型实例化，`jvp` 与 `vmap` 同经 `rule_types.h#ruleElementTypeOf`。
