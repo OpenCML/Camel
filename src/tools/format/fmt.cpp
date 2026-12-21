@@ -449,13 +449,15 @@ any Formatter::visitFuncData(cst::FuncData context) {
 }
 
 /*
-funcAnno   : '@' identRef (angledValues | parentIdents)? ;
+funcAnno   : '@' identRef (angledValues | angledTypes | parentIdents)? ;
 */
 any Formatter::visitFuncAnno(cst::FuncAnno context) {
     string result = "@";
     result += any_cast<string>(visitIdentRef(context->get<cst::IdentRef>()));
     if (context->get<cst::AngledValues>()) {
         result += any_cast<string>(visitAngledValues(context->get<cst::AngledValues>()));
+    } else if (context->get<cst::AngledTypes>()) {
+        result += any_cast<string>(visitAngledTypes(context->get<cst::AngledTypes>()));
     } else if (context->get<cst::ParentIdents>()) {
         result += any_cast<string>(visitParentIdents(context->get<cst::ParentIdents>()));
     }
@@ -1031,7 +1033,28 @@ any Formatter::visitTypeDecl(cst::TypeDecl context) {
         result += any_cast<string>(visitTagUse(tagUse)) +
                   commentsInFrontMatter(tagUse->lastToken()->index());
     }
+    for (const auto &funcAnno : context->all<cst::FuncAnno>()) {
+        // Type decorators stand before the declaration, each on its own line, as annotations of
+        // a function declaration do.
+        result += any_cast<string>(visitFuncAnno(funcAnno)) +
+                  commentsInFrontMatter(funcAnno->lastToken()->index());
+    }
     result += "type " + any_cast<string>(visitIdentRef(context->get<cst::IdentRef>()));
+    const bool reference = context->has(TK::Amp);
+    bool derived         = false;
+    if (reference) {
+        for (size_t i = 0; i < context->childCount(); ++i) {
+            const syn::Child child = context->child(i);
+            if (!child.isNode() && child.text() == "of") {
+                derived = true;
+                break;
+            }
+        }
+        result += "&";
+        if (derived) {
+            result += " of " + any_cast<string>(visitType(context->type()));
+        }
+    }
     if (const auto params = context->all<cst::TypeParam>(); !params.empty()) {
         result += "<";
         for (size_t i = 0; i < params.size(); ++i) {
@@ -1039,10 +1062,11 @@ any Formatter::visitTypeDecl(cst::TypeDecl context) {
         }
         result += ">";
     }
-    // An opaque type has no right side: `export type Graph`.
-    if (context->type()) {
+    // An opaque type has no right side: `export type Graph`. A derived reference writes its
+    // owner (`of`), not a right side.
+    if (!derived && context->type()) {
         result += " = " + any_cast<string>(visitType(context->type()));
-    } else if (context->tokCount(TK::String) > 0) {
+    } else if (!derived && context->tokCount(TK::String) > 0) {
         result += " = " + formatStringLiteral(context->tok(TK::String)->text());
     } else if (context->tokCount(TK::RawString) > 0) {
         // A raw string's text is its value; re-quoting it or touching its delimiters would
@@ -1360,6 +1384,14 @@ any Formatter::visitAngledValues(cst::AngledValues context) {
                 ? any_cast<string>(visitArgumentList(context->get<cst::ArgumentList>()))
                 : "") +
            ">";
+}
+
+/*
+angledTypes : '<' typeOrData (',' typeOrData)* '>' ;
+The arguments of a type decorator, written as the type arguments of a specialization are.
+*/
+any Formatter::visitAngledTypes(cst::AngledTypes context) {
+    return "<" + formatList(vec(context->types()), context, ", ", ",", PushScope) + ">";
 }
 
 /*
