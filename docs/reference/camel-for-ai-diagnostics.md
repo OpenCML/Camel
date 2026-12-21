@@ -61,7 +61,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 
 | `ComparisonAcrossLines` | This '>' is read as a comparison with the next line, which starts with {0}: two statements may have been joined into one. |
 
-**Semantic — errors** (`SemanticDiag`) — 267
+**Semantic — errors** (`SemanticDiag`) — 268
 
 | `Redeclaration` | Redeclaration of reference: '{0}'. |
 | `ModuleNotFound` | Module '{0}' not found. {1} |
@@ -329,6 +329,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `SpreadRoundNotSequence` | A round's '...' spreads a '{0}', which is not a sequence this build can spread. |
 | `MetricRuleSetNotKnown` | The metric passed to '{0}' cannot be read: the rule set its parameter '{1}' names is not known at compile time. |
 | `CacheBodyLoadFailed` | The cached body of unit '{0}' cannot be loaded: {1} |
+| `ReferenceWriteRootNotReference` | `:=` writes through a reference; '{0}' is not one. |
 | `DimensionNameIsVariable` | The dimension name '{0}' is also the name of a runtime variable here. |
 
 **Semantic — warnings** (`SemanticDiag`) — 17
