@@ -37,7 +37,7 @@
 
 | 文件 | 内容 |
 |---|---|
-| [`values.cn.md`](values.cn.md) | 重复交出什么：重复的值是各轮的值按位置排成的序列；三件事分开（依赖、位置、交付）；交付跟着迭代空间走；`each arrived` 与取第一个 |
+| [`values.cn.md`](values.cn.md) | 重复交出什么：重复的值是各轮的值按位置排成的序列；三件事分开（依赖、位置、交付）；交付由期望类型定、没有期望类型时跟着迭代空间走，推导式总交出数组；`each arrived` 与取第一个 |
 | [`repetition.cn.md`](repetition.cn.md) | 两种重复的语义：`each`、`loop`、推导式；`EACH` 节点；`LOOP` 改写成 `EACH`；库里的重复怎样写；归约的分组 |
 | [`scheduling.cn.md`](scheduling.cn.md) | 各后端怎样跑重复；`std::prl` 的两层分工、粒度、结果与故障、运行时数据；驻留执行；怎样量并行做得好不好 |
 

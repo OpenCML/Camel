@@ -214,7 +214,7 @@ rule relu_to_max(x: float) { my_relu(x) => max(x, 0.0) }
 rule mul_one::<T>(x: T) when is_real::<T>() { x * 1 => x }
 #requires(contract)
 rule fma_of(a: f32, b: f32, c: f32) { a * b + c => fma(a, b, c) }
-rule forward(r: Ref<int>, v: int) { { set(r, v); get(r) } => { set(r, v); v } }
+rule forward(r: int&, v: int) { { set(r, v); get(r) } => { set(r, v); v } }
 ```
 
 ## 7. 调度与意图标签

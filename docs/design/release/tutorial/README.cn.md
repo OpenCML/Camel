@@ -17,7 +17,7 @@ Camel 是一门图原生的通用编程语言，为异构并行的硬件而设�
 | 7 | [结构体、元组、`enum`、映射与集合](07_structs_and_enums.cn.md) | 把几个值组成一个值；`enum` 与 `match`；`==` 比内容 |
 | 8 | [缺失、错误与故障](08_missing_and_errors.cn.md) | `T?` 与 `T!`；`??`、`!!`、`->`；故障；`x!`；`try` |
 | 9 | [流](09_streams.cn.md) | `T..`；无限序列；生成器；`->stream`、`->collect`、`->first`；递归地摊开；`each arrived` |
-| 10 | [效应、资源与 `sync`](10_effects_and_order.cn.md) | 读是依赖、写是效应；`sync`；`uses` 与 `pure`；`Ref` 与句柄；`atomic` |
+| 10 | [效应、资源与 `sync`](10_effects_and_order.cn.md) | 读是依赖、写是效应；`sync`；`uses` 与 `pure`；引用 `T&` 与句柄；`atomic` |
 | 11 | [和外界打交道](11_outside_world.cn.md) | 文件、网络、子进程、事务怎么写；流是往来，`edit` 是事务；对照 Python |
 | 12 | [模块与库](12_modules_and_libraries.cn.md) | 文件即模块；导入与导出；标准库；一个词频统计小工具 |
 | 13 | [图与遍入门](13_graphs_and_passes.cn.md) | 遍与流水线；图是唯一的中间表示；改写规则；事实；标签；`edit` 改图；图原生意味着什么 |

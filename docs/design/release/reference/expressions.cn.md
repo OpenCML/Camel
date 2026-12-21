@@ -77,7 +77,7 @@
 
 - 进入可空或可能出错的形式：`5 as int?`、`null as int?`、`v as int!`（目标类型已知的位置不必写）；
 - 构造映射与集合：`[...] as Map<K, V>`、`[...] as Set<T>`；
-- 把有限流收成数组：`s as T[]`，按类型而不按名字认，库函数 `collect` 的体就是它；对数组是恒等，对范围是展开；
+- 给重复一个期望类型：`s as T[]` 是用 `as` 给出期望类型的一例，有限流读完收成数组，等价于推导式 `[x for x in s]`（库函数 `collect` 的体），对数组是恒等，对范围是展开；重复交出什么由所在位置的期望类型定（`repetition.cn.md` 第 5 节）；
 - 命名类型之间按名字逐字段对应：`p as Spot`；
 - 形状断言：`x as f32[n, 3]`，在转换处检查，不符是故障；
 - 把值转成它自己的类型，什么也不做。
@@ -267,7 +267,7 @@ func (s: string) sync { println(s) }  // 同步块作函数体
 
 函数的名字可以用在任何能写值的位置：实参、`with` 实参、`let g = f`、`return f`、数组或元组的元素、分支臂的值。函数类型写作 `(x: T) => R`，形参要写名字。
 
-- **闭包捕获的是值**：lambda 提到外面的名字，拿到的是 lambda 创建时这个名字的值。lambda 不能给外面的名字赋值（`ClosureAssignsCapturedName`），诊断给出三种改法：把新值作为结果返回、写成循环的状态、用 `Ref`。外面在 lambda 创建之后再给这个名字赋值不是错误，lambda 仍持有创建时的值：`var count = 0; let show = func () { println(count) }; count = 5; show()` 打出 0。
+- **闭包捕获的是值**：lambda 提到外面的名字，拿到的是 lambda 创建时这个名字的值。lambda 不能给外面的名字赋值（`ClosureAssignsCapturedName`），诊断给出三种改法：把新值作为结果返回、写成循环的状态、用引用 `T&`。外面在 lambda 创建之后再给这个名字赋值不是错误，lambda 仍持有创建时的值：`var count = 0; let show = func () { println(count) }; count = 5; show()` 打出 0。
 - **函数值没有身份**：不能比较两个函数值是否相等，也不能取地址。`println` 一个函数值打出它的签名。
 - 对函数值的每一次调用都是图上的调用节点。
 
