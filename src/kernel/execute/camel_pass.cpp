@@ -100,7 +100,7 @@ void registerCamelPass(
                     return makeCamelPassApplier(ctx, module, function, genericParams, args);
                 };
                 // The URI the operator table files it under: a pass written in Camel declares its
-                // `with` list in its own signature and no `#op`, so its operator is its own
+                // `with` list in its own signature and no `from`, so its operator is its own
                 // `module:name`
                 // (`pass_declarations.h`, and `operatorUriOf` in pass.cpp).
                 registerModulePass(module + ":" + function, std::move(generic));

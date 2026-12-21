@@ -50,7 +50,7 @@
 /// result with respect to its first `with` parameter, in the type of that parameter.
 /// @example let loss_grad = grad(func <w: float>(x: float) { w * x })
 ///     loss_grad<3.0>(2.0)    // 2.0: the derivative of w * x with respect to w is x
-export func grad::<F>(f: F) => Gradient<F> when is_function::<F>()
+export native func grad::<F>(f: F) => Gradient<F> when is_function::<F>() from 'autodiff:grad'
 
 /// The same over a function whose result is the pair `(value, aux)`: the first element is
 /// differentiated and the second is handed back unchanged, so the gradient function gives
@@ -74,7 +74,7 @@ export native func grad::<F>(f: F, constas has_aux: bool = false) => Gradient<F>
 /// the pair a training step needs from one evaluation. The same compile-time refusals as `grad`.
 /// @example let step = with_grad(func <w: float>(x: float) { w * x })
 ///     step<3.0>(2.0)    // (6.0, 2.0): the value at w = 3, then the derivative x = 2
-export func with_grad::<F>(f: F) => ValueAndGradient<F> when is_function::<F>()
+export native func with_grad::<F>(f: F) => ValueAndGradient<F> when is_function::<F>() from 'autodiff:with_grad'
 
 /// The value, the auxiliary value and the gradient of a function whose result is `(value, aux)`:
 /// the pair the function gives is returned whole, followed by the gradient --

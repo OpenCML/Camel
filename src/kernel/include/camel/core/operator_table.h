@@ -745,7 +745,7 @@ class OperatorTable {
     ///
     /// Two declarations answer it, both written where the operator is registered: the call shape of
     /// the operator itself (`stdlib/prelude.cml` declares `export func append::<T>(xs: T[])` with
-    /// `#op('std:struct/append_arr')`, so `append` is a fact of that declaration and not of the
+    /// `from 'std:struct/append_arr'`, so `append` is a fact of that declaration and not of the
     /// URI's tail; `array:sort_i` answers `sort_i` the same way, as does the loop-state append,
     /// which states its own shape `:struct/append_arr_owned`), and for a form a program cannot
     /// write, the operator that form stands for (`plainForm`), whose call shape is then the name:
@@ -956,14 +956,14 @@ class OperatorTable {
         /// prefix), whose names every program has in scope.
         bool declaredByModule = false;
         /// Whether the declaration this shape was read off is body-less: a kernel the module
-        /// declares for its C++ side (`#impl(sum_kernel)` and the `#op('array:sum_l')` that names
+        /// declares for its C++ side (`#impl(sum_kernel)` and the `from 'array:sum_l'` that names
         /// one instance), whose name is not one a program writes. Such an operator has a name in
         /// this table and no name in the language, which is a different thing from an operator
         /// nobody declared, so the printer says which (design principles 6.4).
         bool kernelDeclaration = false;
         /// Whether the module that declared this shape exports the name. A body-less declaration
         /// is not the same thing as a private one: the body says where the implementation is, the
-        /// export says whether a program may write the name (`shl` is `#op('math:shl_i')` with no
+        /// export says whether a program may write the name (`shl` is `from 'math:shl_i'` with no
         /// body and `export func shl::<T>(x: T)`, so `1->shl<4>` is a call a program writes; the
         /// kernel of an `#impl` function is declared without exporting and is not). Filled at
         /// export, so the printer reads a fact about the program rather than guessing one from the
@@ -992,7 +992,7 @@ class OperatorTable {
 
     /// The operator a declaration's call shape names, asked from the name: which operator is a
     /// program writing when a declaration calls it `name` with `operandCount` operands. The name
-    /// comes from the declaration that gave the operator that name (`#op('std:op/idx_arr')` on
+    /// comes from the declaration that gave the operator that name (`from 'std:op/idx_arr'` on
     /// `index_into_axis`), so this reads the declarations' own statement of what an operator is
     /// called, not a spelling a reader guesses from a URI.
     ///
@@ -1003,10 +1003,10 @@ class OperatorTable {
 
     /// Records that a declaration names the operator `uri` as a function `name` taking
     /// `operandCount` ordinary arguments, for a declaration whose shape the table cannot otherwise
-    /// print: a body-less generic declaration (`#op('std:op/idx_arr') export func
+    /// print: a body-less generic declaration (`from 'std:op/idx_arr' export func
     /// index_into_axis::<T>(x, i, at)`) is instantiated by its resolver rather than from a
     /// template, so `declareCallForm` is not reached for it, and this keeps the name it states. The
-    /// name is the declaration's own (`#op` names the operator, the function names the call); a
+    /// name is the declaration's own (`from` names the operator, the function names the call); a
     /// reader holding the name asks `uriOfCallForm`.
     void declareNameForm(
         std::string_view uri, std::string_view name,
@@ -1143,6 +1143,12 @@ class OperatorTable {
     const sem::OperatorSemantics *semantics(OperId id) const {
         return entries_[id].declared.load(std::memory_order_acquire);
     }
+
+    /// The operator's facts record, traits included, or nullptr when nothing is declared of it.
+    /// The record a body-less declaration states its resources against: a trait (`set`) that says
+    /// the operator is pure states the empty access list there, the same statement a module's
+    /// resource declaration makes, so both entrances are read from one record.
+    const sem::OperatorSemantics *facts(OperId id) const { return record(id); }
 
     /// Whether running the operator writes the resource the ordinary (or with) operand `index`
     /// names: from its resource declaration (design principles 3.3), the one source of what

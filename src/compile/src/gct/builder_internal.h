@@ -501,10 +501,10 @@ template <typename T> inline data_ptr_t makeDataFromLiteral(const T &value) {
  *
  * `nullptr` means the type has no such value, and the slot keeps its cell instead. Those types are
  * a function type (a closure needs a graph and a resource set, not a constant), `Ref` and a
- * `#resource` (their value is a box a call makes), `T!` and an enum (`int!`, `Option`: a member has
- * to be chosen, which is the program's decision and not the machine's), and a type variable. If one
- * of them is ever to get an "unwritten" form, this is the door: one place decides, and the state
- * tuple stops needing the cell.
+ * a named reference type (their value is a box a call makes), `T!` and an enum (`int!`, `Option`: a
+ * member has to be chosen, which is the program's decision and not the machine's), and a type
+ * variable. If one of them is ever to get an "unwritten" form, this is the door: one place decides,
+ * and the state tuple stops needing the cell.
  */
 inline data_ptr_t zeroValueOf(Type *type) {
     if (type == nullptr) {

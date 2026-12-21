@@ -578,7 +578,7 @@ void Builder::recordOperatorResolution(
     for (const auto &tmpl : set.templates) {
         bindings.push_back(NameBinding{NameKind::Generic, tmpl->decl.get(), layerOf(tmpl.get())});
     }
-    // The rules of the operator group. A group the program's own `#op` declarations made is the
+    // The rules of the operator group. A group the program's own `from` declarations made is the
     // own layer's; one an import brings (or the merged group of both) is the every-import layer.
     const bool ownRules = [&] {
         if (module_ == nullptr || !set.ops) {
@@ -755,7 +755,7 @@ Builder::ValueLookup Builder::resolveValueName(
         return out;
     }
 
-    // A name a body-less `#op` declaration and a declaration with a body both write is one
+    // A name a body-less `from` declaration and a declaration with a body both write is one
     // overload set (design principles 6.4). A name a nested scope declares is that scope's
     // before it is the module's or an import's, so the set is asked only where no scope inside
     // the module has the name.

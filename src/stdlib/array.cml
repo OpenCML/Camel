@@ -312,11 +312,11 @@ export func argmin::<T>(xs: T[...]) => int[...]
 
 /// The extents of an array, in order.
 /// @example shape([[1.0, 2.0], [3.0, 4.0]] as f32[2, 2])    // [2, 2]
-export func shape::<T>(xs: T[...]) => int[]
+export native func shape::<T>(xs: T[...]) => int[] from 'array:shape'
 
 /// The number of elements of an array: the product of its extents.
 /// @example numel([[1.0, 2.0], [3.0, 4.0]] as f32[2, 2])    // 4
-export func numel::<T>(xs: T[...]) => int
+export native func numel::<T>(xs: T[...]) => int from 'array:numel'
 
 /// The extent of one axis: the axis is a position counted from 0, and the operator is the one
 /// `tensor` declares, so that a name has one implementation.

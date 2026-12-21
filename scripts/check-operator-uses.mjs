@@ -8,7 +8,7 @@
  *
  * --- why the reading is taken from the record ---------------------------------
  * The effect of an operator is stated at one of two equal entrances (design principles 9.3): the
- * Camel declaration under `#op('<uri>')`, and the operator table a module declares it in
+ * Camel declaration that names the operator with a `from` clause, and the operator table a module declares it in
  * (`OperatorTable::declare` / `declareResources` / `set` / `setResolver`, or the record API's
  * `CppRegistration`). Both entrances write the operator record, and the record is what a reader of
  * the effect asks (`camel/ops/operator_record.h`, item `uses`; `core.arrangeable`,

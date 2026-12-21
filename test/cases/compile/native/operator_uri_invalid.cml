@@ -1,6 +1,5 @@
-/// '#op' names an operator by URI: a URI without 'protocol:path' is refused.
-#op('stdadd')
-func add(a: int, b: int) => int
+/// 'from' names an operator by URI: a URI without 'protocol:path' is refused.
+func add(a: int, b: int) => int from 'stdadd'
 
 func main() sync {
     add(1, 2)

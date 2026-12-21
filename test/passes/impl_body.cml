@@ -15,10 +15,9 @@
  */
 
 /// The body of `impl_body_beyond`, which writes what it was given: the kernel is the divide and the
-/// body is the product, and the write is an effect the declaration beside it does not name.
-/// @effect writes the console
-#op('impl_body:op/impl_body_beyond_div_d')
-func impl_body_beyond_kernel(a: f64, b: f64) => f64 panic
+/// body is the product, and the write of the console is an effect the declaration beside it does not
+/// name.
+func impl_body_beyond_kernel(a: f64, b: f64) => f64 panic from 'impl_body:op/impl_body_beyond_div_d'
 
 #impl(impl_body_beyond_kernel)
 export func impl_body_beyond(a: f64, b: f64) => f64 sync {

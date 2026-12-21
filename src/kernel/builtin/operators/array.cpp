@@ -72,7 +72,7 @@ template <typename T> bool numberLess(T a, T b) {
 // (keys: number[] | bool[] | string[]) => int[]: the positions of the keys in ascending order of
 // key. Equal keys keep their order (a stable sort), so sorting by one key and then by another
 // works. One executor per key element type: which one runs is fixed by the declaration the call
-// compiled through (`#op('array:argsort_i')` and its siblings, stdlib/array.cml), so nothing here
+// compiled through (`from 'array:argsort_i'` and its siblings, stdlib/array.cml), so nothing here
 // asks the array which element type it holds and an element type with no declaration is refused
 // where the call is written rather than here.
 
@@ -191,7 +191,7 @@ constexpr size_t kOutsideRegionMinElements = 4096;
 // in stdlib/array.cml is the second).
 //
 // The element type is a template parameter, because it is fixed where the executor is chosen: the
-// declaration a call compiled through names its own element type (`#op('array:sort_i')`, ...).
+// declaration a call compiled through names its own element type (`from 'array:sort_i'`, ...).
 // Nothing here reads the element type code, so there is no run-time switch on it and no default
 // arm that could guess: an element type no declaration names never reaches an executor at all.
 template <typename T> Array *sortedSlots(Array *arr, const ArrayType *arrType, bool inPlace) {
@@ -415,7 +415,7 @@ std::unordered_map<std::string, operator_t> getArrayOpsMap() {
     ops["merge_sorted_d"] = __array_merge_d__;
     // The reductions' kernels (builtin/operators/array_reduce.cpp): one executor per element
     // type, named after the element type it takes. Each body-less declaration in stdlib/array.cml
-    // names one of them with its `#op` tag and admits exactly that element type with its own
+    // names one of them with its `from` clause and admits exactly that element type with its own
     // `when` (`Builder::declaredRuleApplies`), so the element type is known where the executor is
     // chosen and no executor asks an array what it holds. An element type no declaration admits
     // has no executor and runs the Camel body (: one operator, per-type executors).

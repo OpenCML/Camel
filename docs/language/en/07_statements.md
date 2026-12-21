@@ -625,8 +625,7 @@ A parameter may also be a function: it is declared as a type parameter with the 
 **`#impl(f)`: the Camel body is the semantics, the native kernel is the execution** (design principles 10.4). It is written before a function declaration that has a body:
 
 ```cml
-#op(':op/add_l')
-func add_kernel(a: int, b: int) => int          // a body-less declaration of this module, the kernel
+func add_kernel(a: int, b: int) => int from 'std:op/add_l'   // a body-less declaration of this module, the kernel
 
 #impl(add_kernel)
 export func add(a: int, b: int) => int {
@@ -648,8 +647,7 @@ export func add(a: int, b: int) => int {
       }
   }
 
-  #op(':op/add_i')
-  func add_kernel::<T>(a: T, b: T) => T when is_armed::<T>()   // implements the i32 instances alone
+  func add_kernel::<T>(a: T, b: T) => T when is_armed::<T>() from 'std:op/add_i'   // implements the i32 instances alone
 
   #impl(add_kernel)
   func add::<T>(a: T, b: T) => T { return a - (0 - b) }        // an int instance has no executor: it runs the body
@@ -673,11 +671,9 @@ export func add(a: int, b: int) => int {
       }
   }
 
-  #op(':op/add_i')
-  func add_kernel::<T>(a: T, b: T) => T when is_armed::<T>()   // an i32 instance takes :op/add_i
+  func add_kernel::<T>(a: T, b: T) => T when is_armed::<T>() from 'std:op/add_i'   // an i32 instance takes :op/add_i
 
-  #op(':op/add_f')
-  func add_kernel::<T>(a: T, b: T) => T when is_f32::<T>()     // an f32 instance takes :op/add_f
+  func add_kernel::<T>(a: T, b: T) => T when is_f32::<T>() from 'std:op/add_f'   // an f32 instance takes :op/add_f
 
   #impl(add_kernel)
   export func add::<T>(a: T, b: T) => T {

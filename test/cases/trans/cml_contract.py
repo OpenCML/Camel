@@ -374,12 +374,12 @@ def main():
         ("std::cxx::inline", "std::cml"),
     )
     # A named struct type whose declaration cannot be written is still a refusal, and the message
-    # says which half is missing: this one is a `#resource` declaration, whose tag is not readable
-    # from the type, so the printer can write neither the declaration nor an import.
+    # says which half is missing: this one is a generic declaration, and the printer writes no
+    # type parameters, so it can write neither the declaration nor an import.
     check_refusal(
-        CASES / "effects/declared.cml",
+        CML / "refuse/generic_named_type.cml",
         "CmlUnsupportedConstruct",
-        contains=("named type", "declaration cannot be printed", "#resource"),
+        contains=("named type", "declaration cannot be printed", "generic declaration"),
     )
 
     # The declaration is load-bearing, not decoration: the same printed program with its `type`

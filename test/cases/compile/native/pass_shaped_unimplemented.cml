@@ -1,5 +1,5 @@
 /**
- * A body-less declaration shaped like a pass, written under another spelling (`#op`), naming an
+ * A body-less declaration shaped like a pass, written with `from`, naming an
  * operator no loaded module implements.
  *
  * The shape is the pipeline's -- one ordinary parameter, the same type failable as the result, and
@@ -9,8 +9,7 @@
  * taken for the pipeline's own because it can also be named as a pass.
  */
 
-#op('nowhere:reshape')
-export func reshape::<F>(f: F) => F! when is_function::<F>()
+export func reshape::<F>(f: F) => F! when is_function::<F>() from 'nowhere:reshape'
 
 func main() {
 }

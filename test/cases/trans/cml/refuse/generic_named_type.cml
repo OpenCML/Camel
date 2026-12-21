@@ -1,0 +1,10 @@
+// A generic named type: the printer writes no type parameters, so a program that mentions one
+// cannot be printed, and the refusal says which declaration and which reason.
+type Box<T> = {
+    value: T
+}
+
+func main() => int {
+    let box: Box<int> = { value: 1 }
+    return box.value
+}

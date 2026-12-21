@@ -1126,8 +1126,8 @@ function docAngleEnd(text, start) {
     return -1
 }
 
-// The declaration a `///` block belongs to. The block may be followed by blank lines, a `#op(...)`
-// tag and a `with <...>` list -- all of them the declaration's front matter -- and the parameter
+// The declaration a `///` block belongs to. The block may be followed by blank lines, a tag line
+// and a `with <...>` list -- all of them the declaration's front matter -- and the parameter
 // list itself may run over several lines, which is how the formatter writes a long one.
 function docDeclarationBelow(lines, start) {
     let k = start

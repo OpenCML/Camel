@@ -158,7 +158,7 @@ SemanticDiag::GenericInstantiationTooDeep	test/cases/compile/generics/err_deep_t
 SemanticDiag::GenericTypeArgumentGrows	test/cases/compile/generics/err_deep.cml
 SemanticDiag::HandleLeavesBlock	test/cases/modules/graph_scope/leaves_as_value.cml
 SemanticDiag::HandleOutsideBlock	test/cases/modules/graph_scope/held_outside.cml
-SemanticDiag::HandleTypeNotNominal	test/cases/effects/err_handle_not_nominal.cml
+
 SemanticDiag::IdentifierPatternNeedsNullableOrErrorType	test/cases/compile/not_supported/pattern_identifier.cml
 SemanticDiag::IfWithoutElseAsValue	test/cases/consistency/if_without_else/as_value_let.cml
 SemanticDiag::ImmutablePassedToVarParam	test/cases/linear/byref/let_to_var_param.cml

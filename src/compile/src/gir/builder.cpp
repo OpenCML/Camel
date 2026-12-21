@@ -13,7 +13,9 @@
 #include "camel/core/rtdata/string.h"
 #include "camel/core/slot.h"
 #include "camel/execute/entry_args.h"
+#include "camel/execute/executor.h"
 #include "camel/execute/limits.h"
+#include "camel/execute/pass/params.h"
 #include "camel/runtime/control.h"
 #include "camel/runtime/graph.h"
 #include "camel/utils/log.h"
@@ -1143,10 +1145,10 @@ bool Builder::isPassDeclaration(const GCT::node_ptr_t &gct) {
     });
 }
 
-/// Whether the module implements the operator this body-less declaration names (`#op`, or the
+/// Whether the module implements the operator this body-less declaration names (`from`, or the
 /// declaration's own `module:name`) for it. A name declared more than once is an operator beside
 /// something else of the same name (`export_model`: the operator takes the function and an example,
-/// the pass takes the function), and then the operator is the declaration that writes `#op`.
+/// the pass takes the function), and then the operator is the declaration that writes `from`.
 bool Builder::declarationHasOperator(const GCT::node_ptr_t &gct) {
     std::string uri   = currentUnit()->module->name() + ":" + gct->name();
     const auto tagged = nativeOperatorUri(gct);
@@ -1189,10 +1191,25 @@ void_ptr_t Builder::visitDeclNode(const GCT::node_ptr_t &gct) {
             // the whole module rather than about this declaration alone.
             currentUnit()->passDeclarations.insert(gct->name());
             currentUnit()->passDeclarationNodes[gct->name()] = gct;
-            // A declaration that names the operator it stands for (`#op`) is a declaration like any
-            // other, and an operator nothing implements is refused below, where it is written --
-            // that the name may also be used as a pass does not decide whether it is checked.
-            if (!declarationHasOperator(gct) && !nativeOperatorUri(gct).has_value()) {
+            // A pass-shaped declaration is also the operator it names when the operator table has
+            // traits for that URI: those are the passes a program may call as a function through
+            // the general pass-call entry (design principles 9.1, 9.3). A declaration whose `from`
+            // names no such operator is the pass alone: its `from` names the kernel the pipeline's
+            // word runs, checked where it is written, and no operator rule is made for it.
+            if (!declarationHasOperator(gct)) {
+                if (const auto uri = nativeOperatorUri(gct);
+                    context_ != nullptr && uri.has_value()) {
+                    // The URI names the kernel the pipeline's word runs, or an operator some module
+                    // implements; one that names neither is refused where it is written.
+                    const auto id     = camel::core::OperatorTable::instance().lookup(*uri);
+                    const bool kernel = id.has_value() && passKernelOf(*id) != nullptr;
+                    if (!kernel && !context_->execMgr().findWithoutImport(*uri).has_value()) {
+                        diags_->of(SemanticDiag::NativeDeclarationNotLoaded)
+                            .atOrigin(gct->origin())
+                            .commit(gct->name(), *uri);
+                        throw BuildAbortException();
+                    }
+                }
                 LEAVE("DECL");
                 return nullptr;
             }

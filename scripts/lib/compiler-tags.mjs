@@ -11,7 +11,7 @@
  *
  *     standard tags:
  *       nondeterministic on nodes
- *       op on func<uri: string>
+ *       impl on func<kernel: string>
  *     tags of <module>:
  *       <module>::<name> on <position>, <position>
  *

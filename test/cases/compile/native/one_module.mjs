@@ -42,12 +42,11 @@ fs.writeFileSync(
 /// registers it under the same name.
 export type Json
 
-#op('json:kind')
-export func kind_of(value: Json) => string
+export native func kind_of(value: Json) => string from 'json:kind'
 
 /// A name the C++ module implements, declared here because the declaration module is the
 /// module's signature: the C++ resolver is the kernel, not a second set of names.
-export func decode(text: string) => Json!
+export native func decode(text: string) => Json! from 'json:decode'
 
 /// A type this file adds to the module, beside the C++ module's types.
 export type Tag = { level: int, text: string }

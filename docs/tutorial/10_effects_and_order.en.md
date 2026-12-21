@@ -39,7 +39,7 @@ Both lines are printed. The `1` that `greet` returns still does not depend on th
 `greet`'s body is a region, so it runs -- no `sync` needed. What really is dropped for lack of a reader? A **read**:
 an external read whose result nobody uses does not run, and nothing is reported for it
 ([language reference 4.2](../language/en/04_execution_model.md#42-evaluation-by-dependency)). A write of a handle
-(`Ref` and the other `#resource` types) has been on that same rule since the ruling of 2026-11-16
+(`Ref` and the other named reference types) follows that same rule
 ([design principles 3.1](../design-principles.en.md#31-evaluation-by-dependency),
 [3.3](../design-principles.en.md#33-resources-uses-and-pure)), for the reason the outside write has: its reader may
 stand in the caller, in a closure called later, or behind another name of the same box, and this graph cannot see all
@@ -330,13 +330,18 @@ records it in the function type it displays. This program puts the forms side by
 // it is handed and every clause here names exactly what its body reaches.
 // Run: camel docs/tutorial/examples/10_resources.cml
 
+import state
+
 resource db
 resource io = [db, console]
 
-#resource type Stream = { id: int }
+/// The content of the handle, and the handle type naming it: `type Stream& = Slot` declares a
+/// named reference type whose values are handles (design principles 3.3, 3.5).
+type Slot = { id: int }
+type Stream& = Slot
 
 func read_id(s: Stream) => int uses s {
-    return s.id
+    return state::get(s).id
 }
 
 func tick() => void uses var io {
@@ -348,7 +353,8 @@ func bump(var cell: int) => int sync {
 }
 
 func main() sync {
-    let s: Stream = { id: 7 }
+    let initial: Slot = { id: 7 }
+    let s: Stream = state::ref(initial)
     println(read_id(s))
     tick()
     var cell = 0
@@ -386,8 +392,10 @@ What may follow `uses`: the grammar is `resourceClause` in
   place -- the `var` in a parameter list, the `var` of a module declaration, the `var` or `let` that binds it -- and
   which calls touch it, reading or writing, is measured from the body and printed in the signature the compiler
   derives. `bump` above is that case: its clause is empty and its type still reads `uses var cell`.
-- **A handle type declared with `#resource type`**: `#resource type Stream = { id: int }`. **Every value** of it is a
-  resource of its own, so `read_id` claims "I touch the `Stream` you give me", not "I touch all streams".
+- **A named reference type is a handle type**: `type Stream& = Slot` declares a named reference type (`Slot` is its
+  content). **Every value** of it is a resource of its own (design principles 3.3, 3.5), so `read_id` claims "I touch
+  the `Stream` you give me", not "I touch all streams". A handle is made by `state::ref` (the `state` module, see the
+  [standard library reference](../stdlib-reference.md)), and `state::get` reads its content.
 
 Draw the graph of this program and the `tooltip` of a function node is the resource set the compiler inferred:
 

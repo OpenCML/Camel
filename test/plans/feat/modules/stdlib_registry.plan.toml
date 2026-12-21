@@ -88,7 +88,7 @@ timeout_ms = 20000
 [[tests]]
 name = "registry.signatures_match"
 tier = "slow"
-desc = "The declaration files (stdlib/*.cml and stdlib/signatures/*.cml) list exactly the operators the modules register: every registered operator is declared, every declaration names a registered operator, the parameter counts agree, @pure / @effect is the declared purity, and no signature-file declaration carries a body."
+desc = "The declaration files (stdlib/*.cml and stdlib/signatures/*.cml) list exactly the operators the modules register: every registered operator is declared, every declaration names a registered operator, the parameter counts agree, the declaration's `pure`/`uses` clause is the declared purity, and no signature-file declaration carries a body."
 kind = "behavior"
 tool = "node"
 case = "../../../../scripts/stdlib-reference.mjs"

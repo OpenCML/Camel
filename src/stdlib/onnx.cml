@@ -27,9 +27,8 @@ import { ResultOf, is_function } from types
 /// Lists the operator URIs the ONNX backend can lower at its default opset, in the order the
 /// lowering table reports them. A capability report only: it reads the table compiled into the
 /// module and never touches the file system or the ONNX runtime.
-/// @pure
 /// @example let uris = supported_operators()
-export func supported_operators() => string[]
+export native func supported_operators() => string[] pure from 'onnx:supported_operators'
 
 // -----------------------------------------------------------------------------
 // Passes: functions the pipeline applies to the program
@@ -49,7 +48,7 @@ export func supported_operators() => string[]
 // is for the generator to read the block form. Do not
 // read this as the house style for pass parameters.
 with <out: string = '', target: string = '', trace: bool = false, dump: bool = false, prep_stats: bool = false>
-export func export_model::<F>(f: F) => F! when is_function::<F>()
+export native func export_model::<F>(f: F) => F! when is_function::<F>() from 'onnx:export_model'
 
 export type Model<F>
 
@@ -57,11 +56,10 @@ export type Model<F>
 /// of what writing a model is once the translation is done: `save` of what `model` answered, and
 /// the export pass for the same translation, write the same file. `out` is a `with` parameter
 /// because it decides which file, not what is written.
-/// @effect writes a file
 /// @fails error value `IOError` when the file cannot be written
 /// @example let m = model(func (x: float) { x * 2.0 }, 2.0); m->save<out: "/tmp/model.onnx">
 with <out: string>
-export native func save::<F>(m: Model<F>) => void! from 'onnx:save'
+export native func save::<F>(m: Model<F>) => void! uses var fs from 'onnx:save'
 
 /// Translates `fn` applied to arguments like `example` into an ONNX model, at the backend's
 /// default opset. `example` is one argument of a one-parameter `fn`, or a tuple with one example
@@ -90,11 +88,10 @@ export native func model::<F, E>(fn: F, example: E) => Model<F>! when is_functio
 /// The result type is the function's own (`ResultOf<F>!`). `A` stands for the argument list: a
 /// declaration cannot write a rest parameter with a type, so the declaration names one parameter and
 /// the kernel reads the arguments as the function's parameter list.
-/// @effect the effect of the model's function
 /// @fails error value `ExportUnsupported` when the runtime the model targets is unavailable, or its session cannot be loaded or run
 /// @example match model(func (x: float) { x * 2.0 }, 2.0) {
 ///         case error e => { }
 ///         case m => 2.0->run<model: m>    // what the model answers: 4.0, read by the runtime it targets
 ///     }
 with <model: Model<F>>
-export native func run::<F, A>(args: A) => ResultOf<F>! when is_function::<F>() from 'onnx:run'
+export native func run::<F, A>(args: A) => ResultOf<F>! uses var fs when is_function::<F>() from 'onnx:run'

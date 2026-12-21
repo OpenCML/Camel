@@ -26,11 +26,11 @@ void declareArrayOperatorFacts();
 // The reductions' kernels, in builtin/operators/array_reduce.cpp: one executor per element type,
 // named after the element type it takes, as `math:min_i` names its own (`_i` i32, `_l` int, `_f`
 // f32, `_d` float). Each body-less declaration in
-// stdlib/array.cml names one of them with its `#op` tag and admits exactly that element type with
-// its own `when` (`Builder::declaredRuleApplies`), so the element type is known where the executor
-// is chosen: an element type no declaration admits has no executor and runs the Camel body, and the
-// executor of an admitted type runs every call of that type (design principles 5.5, 10.4; one
-// operator, per-type executors).
+// stdlib/array.cml names one of them with its `from` clause and admits exactly that element type
+// with its own `when` (`Builder::declaredRuleApplies`), so the element type is known where the
+// executor is chosen: an element type no declaration admits has no executor and runs the Camel
+// body, and the executor of an admitted type runs every call of that type (design
+// principles 5.5, 10.4; one operator, per-type executors).
 
 // `sum`, one per element type that has an executor:
 slot_t __array_sum_i__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);

@@ -11,7 +11,7 @@
  * --- what the two sides are -------------------------------------------------
  * The **declaration** side is where an operator says `panic`:
  *
- *   1. a Camel declaration of an operator, `#op('<uri>')` and the `export func` line under it, the
+ *   1. a Camel declaration of an operator, its `from '<uri>'` clause and the `panic` it states,
  *      keyword written beside `pure` and `uses` (`src/stdlib/**\/*.cml`);
  *   2. the C++ entrance, `CppRegistration`'s second argument, which is required and has no default
  *      (`src/kernel/ops/include/camel/ops/operator_record.h`), written as a call with literals;
@@ -1219,7 +1219,7 @@ function uriKey(uri) {
 
 /**
  * The `panic` a declaration states, by `module:name`. The Camel entrance writes the keyword in the
- * declaration under `#op('<uri>')`; the C++ entrance passes it as the second argument, which has no
+ * declaration that names its operator with `from '<uri>'`; the C++ entrance passes it as the second argument, which has no
  * default, either as a call with literals or as a table of `CppPanicStatement` entries.
  */
 function readDeclarations(cmlFiles, sourceFiles) {
@@ -1232,35 +1232,21 @@ function readDeclarations(cmlFiles, sourceFiles) {
   for (const file of cmlFiles) {
     const lines = readTracked(file).split('\n')
     for (let i = 0; i < lines.length; i++) {
-      const marker = /^\s*#op\(\s*'([^']+)'\s*\)/.exec(lines[i])
-      // A declaration that names its implementation in a clause writes the same fact: the URI is
-      // the clause at the end of the signature, and the line it is written on starts the
-      // declaration (the two spellings are read, not one of them).
-      if (!marker && /^\s*(?:export\s+)?native\s+func\b/.test(lines[i])) {
-        let text = ''
-        let uri = null
-        for (let k = i; k < Math.min(i + 8, lines.length); k++) {
-          if (/^\s*$/.test(lines[k])) break
-          text += (k > i ? ' ' : '') + lines[k]
-          const clause = /\bfrom\s+'([^']+)'/.exec(lines[k])
-          if (clause) {
-            uri = clause[1]
-            break
-          }
-        }
-        if (uri) record(uri, /\bpanic\b/.test(text), file, i + 1)
-        continue
-      }
-      if (!marker) continue
-      // The declaration is the `func` line under the marker, up to its body (an operator has none)
-      // or the first blank line: `panic` is written among `pure`, `uses` and the result type.
-      const declaration = []
-      for (let k = i + 1; k < Math.min(i + 8, lines.length); k++) {
+      // A declaration names its implementation in the `from` clause at the end of its signature:
+      // the clause carries the URI and the line it is written on starts the declaration.
+      if (!/^\s*(?:export\s+)?native\s+func\b/.test(lines[i])) continue
+      let text = ''
+      let uri = null
+      for (let k = i; k < Math.min(i + 8, lines.length); k++) {
         if (/^\s*$/.test(lines[k])) break
-        declaration.push(lines[k])
-        if (/[{(]/.test(lines[k])) break
+        text += (k > i ? ' ' : '') + lines[k]
+        const clause = /\bfrom\s+'([^']+)'/.exec(lines[k])
+        if (clause) {
+          uri = clause[1]
+          break
+        }
       }
-      record(marker[1], /\bpanic\b/.test(declaration.join(' ')), file, i + 1)
+      if (uri) record(uri, /\bpanic\b/.test(text), file, i + 1)
     }
   }
   let calls = 0

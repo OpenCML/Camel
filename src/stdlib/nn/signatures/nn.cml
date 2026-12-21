@@ -34,31 +34,27 @@
 /// computed where the call stands: `[N, O, OH, OW]` f32 with `OH = (H + 2*padding - KH) / stride + 1`
 /// and `OW` likewise. A call writes both. An input or kernel that is not rank 4, or a
 /// window that does not fit, is refused when the call is compiled.
-/// @pure
 /// @example conv2d<1, 0>(input, kernel, bias)    // [N, O, OH, OW]
 with <stride: int, padding: int>
-export func conv2d(input: f32[...], kernel: f32[...], bias: f32[...]) => f32[...]
+export native func conv2d(input: f32[...], kernel: f32[...], bias: f32[...]) => f32[...] pure from 'nn:conv2d'
 
 /// The gradient of `conv2d` with respect to its input, given the upstream gradient `dy` shaped
 /// like the convolution's result; the result is shaped like `input`. The window is the call's, as
 /// on `conv2d`: `conv2d_input_grad<2, 1>(input, kernel, dy)`.
-/// @pure
 /// @example conv2d_input_grad<1, 0>(input, kernel, dy)    // like x
 with <stride: int, padding: int>
-export func conv2d_input_grad(input: f32[...], kernel: f32[...], dy: f32[...]) => f32[...]
+export native func conv2d_input_grad(input: f32[...], kernel: f32[...], dy: f32[...]) => f32[...] pure from 'nn:conv2d_input_grad'
 
 /// The gradient of `conv2d` with respect to its kernel, given `dy` shaped like the convolution's
 /// result; the result is shaped like `kernel`. The window is the call's, as on `conv2d`.
-/// @pure
 /// @example conv2d_kernel_grad<1, 0>(input, kernel, dy)    // like w
 with <stride: int, padding: int>
-export func conv2d_kernel_grad(input: f32[...], kernel: f32[...], dy: f32[...]) => f32[...]
+export native func conv2d_kernel_grad(input: f32[...], kernel: f32[...], dy: f32[...]) => f32[...] pure from 'nn:conv2d_kernel_grad'
 
 /// The gradient of `conv2d` with respect to its bias: the sum of `dy` over the batch and the
 /// spatial axes, shaped like `bias`.
-/// @pure
 /// @example conv2d_bias_grad(bias, dy)    // like b
-export func conv2d_bias_grad(bias: f32[...], dy: f32[...]) => f32[...]
+export native func conv2d_bias_grad(bias: f32[...], dy: f32[...]) => f32[...] pure from 'nn:conv2d_bias_grad'
 
 // ---- the stated twins of the three gradients ----
 
@@ -68,22 +64,19 @@ export func conv2d_bias_grad(bias: f32[...], dy: f32[...]) => f32[...]
 /// geometry -- so a caller that holds the shape and not the tensor can still ask this. It exists for
 /// the reverse rule of `conv2d` (`src/stdlib/rulesets/transpose.cml#conv2d_t`), which is handed the
 /// cotangent of one operand and no value of it.
-/// @pure
 /// @example conv2d_input_grad_shaped(kernel, dy, 1, 0)    // the shape dy and the kernel imply
-export func conv2d_input_grad_shaped(kernel: f32[...], dy: f32[...], stride?: int, padding?: int) => f32[...]
+export native func conv2d_input_grad_shaped(kernel: f32[...], dy: f32[...], stride?: int, padding?: int) => f32[...] pure from 'nn:conv2d_input_grad_shaped'
 
 /// `conv2d_kernel_grad` with the kernel's extents **derived** from the input and `dy`, the same
 /// inversion the input's twin makes. The kernel's values are never read -- `dw` is accumulated over
 /// every element and starts at zero -- so the shape is all this needs of it.
-/// @pure
 /// @example conv2d_kernel_grad_shaped(input, dy, 1, 0)    // the shape input and dy imply
-export func conv2d_kernel_grad_shaped(input: f32[...], dy: f32[...], stride?: int, padding?: int) => f32[...]
+export native func conv2d_kernel_grad_shaped(input: f32[...], dy: f32[...], stride?: int, padding?: int) => f32[...] pure from 'nn:conv2d_kernel_grad_shaped'
 
 /// `conv2d_bias_grad`'s answer is the channels of `dy` alone -- the bias's values are never read --
 /// so this is the same operator under the name a rule answers its third cotangent with.
-/// @pure
 /// @example conv2d_bias_grad_shaped(dy)    // like [O]
-export func conv2d_bias_grad_shaped(dy: f32[...]) => f32[...]
+export native func conv2d_bias_grad_shaped(dy: f32[...]) => f32[...] pure from 'nn:conv2d_bias_grad_shaped'
 
 // ---- pooling ----
 
@@ -93,81 +86,71 @@ export func conv2d_bias_grad_shaped(dy: f32[...]) => f32[...]
 /// call stands: `[N, C, OH, OW]` with `OH = (H + 2*padding - kernel) / stride + 1`. A call writes
 /// all three. A window that lies entirely in the padding contributes -inf (the identity of the
 /// maximum).
-/// @pure
 /// @example max_pool2d<2, 2, 0>(input)    // [N, C, H/2, W/2]
 with <kernel: int, stride: int, padding: int>
-export func max_pool2d(input: f32[...]) => f32[...]
+export native func max_pool2d(input: f32[...]) => f32[...] pure from 'nn:max_pool2d'
 
 /// Average pooling over a square window of `kernel`: the window's elements plus +0 for those in
 /// the padding are summed in an f64 accumulator and divided by `kernel*kernel`. The window is the
 /// call's compile-time configuration, as on `max_pool2d`, and the extents of the result are computed
 /// from it.
-/// @pure
 /// @example avg_pool2d<2, 2, 0>(input)    // [N, C, H/2, W/2]
 with <kernel: int, stride: int, padding: int>
-export func avg_pool2d(input: f32[...]) => f32[...]
+export native func avg_pool2d(input: f32[...]) => f32[...] pure from 'nn:avg_pool2d'
 
 /// `avg_pool2d`, with the extents of the input stated beside it: `avg_pool2d_stated<k, s, p>(input,
 /// extents)` is `avg_pool2d<k, s, p>(input)` and `extents` is the shape of `input`. Two input sizes
 /// pool to one output size, so the adjoint -- a spread over the input's own shape -- needs the extents
 /// from a known operand; `rulesets.transpose`'s `avg_pool2d_stated_t` reads them and nothing of `input`.
-/// @pure
 /// @fails fault `RuntimeError` when `extents` disagrees with the tensor's shape
 /// @example avg_pool2d_stated<2, 2, 0>(input, [2, 3, 8, 8])    // the extents are input's [N, C, H, W]; the result is [N, C, H/2, W/2]
 with <kernel: int, stride: int, padding: int>
-export func avg_pool2d_stated(input: f32[...], extents: int[]) => f32[...]
+export native func avg_pool2d_stated(input: f32[...], extents: int[]) => f32[...] pure from 'nn:avg_pool2d_stated'
 
 /// The gradient of `max_pool2d` with respect to its input, given `dy` shaped like the pooling
 /// result; the result is shaped like `input`. The window is the call's, as on `max_pool2d`.
-/// @pure
 /// @example max_pool2d_grad<2, 2, 0>(input, dy)    // like x
 with <kernel: int, stride: int, padding: int>
-export func max_pool2d_grad(input: f32[...], dy: f32[...]) => f32[...]
+export native func max_pool2d_grad(input: f32[...], dy: f32[...]) => f32[...] pure from 'nn:max_pool2d_grad'
 
 /// The gradient of `avg_pool2d` with respect to its input, given `dy` shaped like the pooling
 /// result; the result is shaped like `input`. The window is the call's, as on `avg_pool2d`.
-/// @pure
 /// @example avg_pool2d_grad<2, 2, 0>(input, dy)    // like x
 with <kernel: int, stride: int, padding: int>
-export func avg_pool2d_grad(input: f32[...], dy: f32[...]) => f32[...]
+export native func avg_pool2d_grad(input: f32[...], dy: f32[...]) => f32[...] pure from 'nn:avg_pool2d_grad'
 
 // ---- batch normalization ----
 
 /// Inference-mode batch normalization: `(input - mean) / sqrt(var + eps) * gamma + beta`, with
 /// `eps` defaulting to 1e-5. Every tensor is f32 and the result is shaped like `input`.
-/// @pure
 /// @example batch_norm(input, running_mean, running_var, gamma, beta)
-export func batch_norm(input: f32[...], mean: f32[...], var: f32[...], gamma: f32[...], beta: f32[...], eps?: number) => f32[...]
+export native func batch_norm(input: f32[...], mean: f32[...], var: f32[...], gamma: f32[...], beta: f32[...], eps?: number) => f32[...] pure from 'nn:batch_norm'
 
 /// Training-mode batch normalization: normalizes `input` with the batch statistics, and answers
 /// `(y, new_running_mean, new_running_var)`, where `y` is shaped like `input` and the running
 /// statistics are shaped like `running_mean`/`running_var`. `momentum` defaults to 0.1 and `eps`
 /// to 1e-5.
-/// @pure
 /// @example let (y, mean, variance) = batch_norm_train(input, gamma, beta, running_mean, running_var)
-export func batch_norm_train(input: f32[...], gamma: f32[...], beta: f32[...], running_mean: f32[...], running_var: f32[...], momentum?: number, eps?: number) => (f32[...], f32[...], f32[...])
+export native func batch_norm_train(input: f32[...], gamma: f32[...], beta: f32[...], running_mean: f32[...], running_var: f32[...], momentum?: number, eps?: number) => (f32[...], f32[...], f32[...]) pure from 'nn:batch_norm_train'
 
 /// The gradients of training-mode batch normalization: `(dx, dgamma, dbeta)`, shaped like
 /// `input`, `gamma` and `beta`. Only `y` carries gradient; the running-statistics blend is not
 /// differentiated, so the operator takes `dy` (the gradient of `y`) and `eps`.
-/// @pure
 /// @example let (dx, dgamma, dbeta) = batch_norm_train_grad(input, gamma, dy)
-export func batch_norm_train_grad(input: f32[...], gamma: f32[...], dy: f32[...], eps?: number) => (f32[...], f32[...], f32[...])
+export native func batch_norm_train_grad(input: f32[...], gamma: f32[...], dy: f32[...], eps?: number) => (f32[...], f32[...], f32[...]) pure from 'nn:batch_norm_train_grad'
 
 // ---- embedding ----
 
 /// Gathers rows of the rank-2 int-or-float table `[rows, dim]` by the rank-1 integer indices; the
 /// result is `[indices.length, dim]`. An index outside `[0, rows)` is a fault.
-/// @pure
 /// @fails fault `RuntimeError` when an index is outside the table
 /// @example embedding(table, indices)    // [2, dim]
-export func embedding(table: f32[...], indices: f32[...]) => f32[...]
+export native func embedding(table: f32[...], indices: f32[...]) => f32[...] pure from 'nn:embedding'
 
 /// The gradient of `embedding` with respect to its table: unvisited rows stay zero, and the
 /// result is shaped like `table`.
-/// @pure
 /// @example embedding_table_grad(table, indices, dy)    // like table
-export func embedding_table_grad(table: f32[...], indices: f32[...], dy: f32[...]) => f32[...]
+export native func embedding_table_grad(table: f32[...], indices: f32[...], dy: f32[...]) => f32[...] pure from 'nn:embedding_table_grad'
 
 // ---- loss ----
 
@@ -175,37 +158,32 @@ export func embedding_table_grad(table: f32[...], indices: f32[...], dy: f32[...
 /// target distribution. When the target is an integer array or a rank-1 integer tensor it is
 /// read as one class label per row (the URI `nn:softmax_cross_entropy_labels`), and the value is
 /// the same as the one-hot form's.
-/// @pure
 /// @fails fault `IndexOutOfRange` at the first label outside `[0, classes)`
 /// @example softmax_cross_entropy(logits, target)    // a float
-export func softmax_cross_entropy(logits: f32[...], target: f32[...]) => float
+export native func softmax_cross_entropy(logits: f32[...], target: f32[...]) => float pure from 'nn:softmax_cross_entropy'
 export native func softmax_cross_entropy(logits: f32[...], target: f32[...] | number[]) => float from 'nn:softmax_cross_entropy_labels'
 
 /// The gradient of `softmax_cross_entropy` with respect to `logits`, scaled by `dy`; the result is
 /// shaped like `logits`. The label form (the URI `nn:softmax_cross_entropy_labels_grad`) takes
 /// integer class labels instead of a target distribution and answers the same shape.
-/// @pure
 /// @fails fault `IndexOutOfRange` at the first label outside `[0, classes)`
 /// @example softmax_cross_entropy_grad(logits, target, 1.0)    // like logits
-export func softmax_cross_entropy_grad(logits: f32[...], target: f32[...], dy: number) => f32[...]
+export native func softmax_cross_entropy_grad(logits: f32[...], target: f32[...], dy: number) => f32[...] pure from 'nn:softmax_cross_entropy_grad'
 export native func softmax_cross_entropy_grad(logits: f32[...], target: f32[...] | number[], dy: number) => f32[...] from 'nn:softmax_cross_entropy_labels_grad'
 
 // ---- optimizers ----
 
 /// One step of stochastic gradient descent on a parameter tree: `params - grads * lr`, with the
 /// result shaped like `params`. `grads` must be the gradient of `params` and `lr` is a number.
-/// @pure
 /// @example let next = sgd({ w: 1.0 }, { w: 0.1 }, 0.1)
-export func sgd(params: P, grads: P, lr: float) => P
+export native func sgd(params: P, grads: P, lr: float) => P pure from 'nn:sgd'
 
 /// The initial `OptimizerState` of a parameter tree: zero first and second moments, and step 0.
 /// The state's moment trees are shaped like `params`.
-/// @pure
 /// @example let state = adam_state({ w: 1.0 })
-export func adam_state(params: P) => OptimizerState
+export native func adam_state(params: P) => OptimizerState pure from 'nn:adam_state'
 
 /// One step of Adam on a parameter tree: answers `(new_params, new_state)`, both shaped like
 /// `params`/`state`. `beta1` defaults to 0.9, `beta2` to 0.999 and `eps` to 1e-8.
-/// @pure
 /// @example let (next, state) = adam({ w: 1.0 }, { w: 0.1 }, adam_state({ w: 1.0 }), 0.001)
-export func adam(params: P, grads: P, state: OptimizerState, lr: float, beta1?: number, beta2?: number, eps?: number) => (P, OptimizerState)
+export native func adam(params: P, grads: P, state: OptimizerState, lr: float, beta1?: number, beta2?: number, eps?: number) => (P, OptimizerState) pure from 'nn:adam'

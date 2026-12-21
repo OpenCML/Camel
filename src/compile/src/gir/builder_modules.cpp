@@ -398,14 +398,14 @@ void Builder::reportImportNameConflicts() {
 }
 
 std::optional<std::string> Builder::nativeOperatorUri(const GCT::node_ptr_t &gct) {
-    // `#op('module:function')` names the operator when the name of the declaration is not the
+    // `from 'module:function'` names the operator when the name of the declaration is not the
     // name of the function: an operator of another module under a name of this one, or a
     // function whose name is not a Camel identifier (design principles 6.2, 6.4).
     const TagFacts tags = tagFactsOf(gct, camel::core::tag::Func);
     if (tags.declaration == camel::core::attr::kNoAttrs) {
         return std::nullopt;
     }
-    const auto value = camel::core::attr::valueOf(tags.declaration, camel::core::attr::key("op"));
+    const auto value = camel::core::attr::valueOf(tags.declaration, camel::core::attr::key("from"));
     if (value == camel::core::attr::kNoValue) {
         return std::nullopt;
     }
@@ -694,7 +694,10 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
     const camel::core::sem::ResourceSignature written = funcType->resources();
     const auto *declaredFacts = [&]() -> const camel::core::sem::OperatorSemantics * {
         if (const auto id = camel::core::OperatorTable::instance().lookup(uri); id.has_value()) {
-            return camel::core::OperatorTable::instance().semantics(*id);
+            // The whole record, traits included: a built-in registered with `pure` states the
+            // empty access list there, and that is the record a declaration's clause is checked
+            // against.
+            return camel::core::OperatorTable::instance().facts(*id);
         }
         return nullptr;
     }();
@@ -765,7 +768,7 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
     // (design principles 4.4): the declaration is where they are written, and the
     // rule the call resolves to is what names them. Evaluated here, once, so that a call that
     // leaves a parameter out takes the one value. The owner is the declared signature: a call to
-    // a native operator recovers it from the operator group, which is all a `#op` line leaves.
+    // a native operator recovers it from the operator group, which is all a `from` clause leaves.
     if (GCT::Tree::of(gct)->parameterDefaultsOf(gct) != nullptr) {
         evaluateDefaults(gct, funcType, funcType, false);
         if (const auto found = defaults_.find(funcType); found != defaults_.end()) {
@@ -1391,7 +1394,7 @@ void Builder::resolveImplDeclarations(const GCT::node_ptr_t &root) {
             const std::string kernelName = localName(tag->kernel);
             const auto declared          = currentUnit()->nativeOperatorGroups.find(kernelName);
             if (declared == currentUnit()->nativeOperatorGroups.end()) {
-                // The kernel's own declaration is still written down when its `#op` names an
+                // The kernel's own declaration is still written down when its `from` names an
                 // operator no loaded module implements (`NativeDeclarationNotLoaded`): the group
                 // is never made, but the rule the declaration wrote, and so its signature, is
                 // here. The signature comparison reads the two written signatures and needs
@@ -1632,7 +1635,7 @@ void Builder::exportDeclarations(bool decorated) {
             continue;
         }
         if (entry.form == camel::compile::name::ExportForm::Skip) {
-            // A name whose rules are the built-in operator's own (the prelude's `#op`
+            // A name whose rules are the built-in operator's own (the prelude's `from`
             // declarations): the module exports no entity under it.
             continue;
         }

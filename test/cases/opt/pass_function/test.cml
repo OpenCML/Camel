@@ -13,4 +13,4 @@ with <
     cost: (n: int) => int,
     flag: bool = false
 >
-export func declared::<F>(f: F) => F! when is_function::<F>()
+export func declared::<F>(f: F) => F! when is_function::<F>() from 'test:declared'

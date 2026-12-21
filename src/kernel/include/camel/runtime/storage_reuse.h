@@ -51,7 +51,7 @@ class Program;
  * `<update>` is the name the program writes, read off the operator table and not derived from the
  * URI's spelling: the call shape the operator's declaration
  * states (`OperatorTable::callFormOf` -- `append` for `:struct/append_arr` from
- * `stdlib/prelude.cml`'s `#op`, `sort_i` for `array:sort_i`), so the copying form of an operator
+ * `stdlib/prelude.cml`'s `from`, `sort_i` for `array:sort_i`), so the copying form of an operator
  * and the plain operator print the same name, and a form a program cannot write prints the name of
  * the operator it stands for (`OperatorTable::plainForm`: the in-place form
  * `:op/set_index_in_place` prints `set_index`). The loop-state append states its own shape for the

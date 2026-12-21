@@ -2290,7 +2290,7 @@ bool Builder::foldCheckResultType(
 bool Builder::isKnownNativeRead(const GCT::node_ptr_t &func) {
     // A graph's body-less function is a FUNC node, while a native operator declaration kept in
     // `nativeOperatorDeclarations` is the DECL node the module was built from: both carry the
-    // same `nativeDeclaration` mark and `#op` identity, and this test is about that identity.
+    // same `nativeDeclaration` mark and `from` identity, and this test is about that identity.
     if (func == nullptr || !func->nativeDeclaration()) {
         return false;
     }

@@ -2157,7 +2157,7 @@ class CmlPrinter {
     //     operators as `rand:...` (`modules/random/module.h`) -- so the printed `import rand` was
     //     `ModuleNotFound` (`resources/conflict_per_resource.cml`);
     //   * the core's namespace is where an *implementation* lives, not where the name does: a
-    //     module's declaration may tag its body `#op('...')`, and the name a program writes is that
+    //     module's declaration may tag its body `from '...'`, and the name a program writes is that
     //     module's. Printed bare, with no import, it was `UnresolvedReference`
     //     (`compile/native/para_declaration_import.cml`).
     //
@@ -2387,9 +2387,6 @@ class CmlPrinter {
         }
         if (!isIdentifier(decl->name())) {
             return std::format("a name that is not a source identifier ('{}')", decl->name());
-        }
-        if (decl->handle()) {
-            return "a `#resource` declaration, and the tag is not readable from the type";
         }
         for (size_t i = 0; i < record->size(); ++i) {
             if (!isIdentifier(record->fieldName(i))) {

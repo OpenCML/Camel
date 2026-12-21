@@ -447,7 +447,7 @@ lookupPassKernel(const context_ptr_t &ctx, const std::string &operatorUri) {
 
 namespace {
 
-/// The operator a pass's declaration names: the URI the declaration writes (`#op('module:name')`)
+/// The operator a pass's declaration names: the URI the declaration writes (`from 'module:name'`)
 /// when it writes one, and its own `module:name` otherwise (pass_declarations.h). This is the one
 /// derivation of the URI a kernel is filed under from the name a pipeline writes; the module is the
 /// part before the first `::` and the function is what follows (`cxx::cse` keeps its `::`, which is
@@ -565,7 +565,7 @@ std::optional<FoundPass> findDescriptor(const context_ptr_t &ctx, const std::str
         const auto *declaration =
             camel::execute::detail::findPassDeclaration(module, function, ctx);
         // The name is resolved to the operator in one place: the declaration names it
-        // (`#op('module:name')`, design principles 6.2) and a declaration that writes none names
+        // (`from 'module:name'`, design principles 6.2) and a declaration that writes none names
         // its operator by its own `module:name` (`operatorUriOf`); a pass no declaration covers --
         // a test-only pass, a pass written in Camel -- names its own. The kernel is filed on that
         // operator's entry, so the table is asked by id from here on, and a program that calls the
@@ -1097,7 +1097,7 @@ std::string providedPassesText(const std::vector<std::string> &passes) {
 
 /// The source spelling of an operator URI, for help text: a pipeline writes `std::opt` for the
 /// operator `std:opt`, and the rest of the URI (`cxx::cse`) keeps its `::`. The module separator is
-/// the first colon (pass_declarations.h: a declaration with no `#op` names its operator by its own
+/// the first colon (pass_declarations.h: a declaration with no `from` names its operator by its own
 /// `module:name`), so this is the same rule read backwards and not a second convention.
 std::string passDisplayName(std::string_view operatorUri) {
     const size_t separator = operatorUri.find(':');

@@ -20,14 +20,13 @@
 
 /// The code points of s, as numbers.
 /// @example codepoints('h€')    // [104, 8364]
-/// @pure
-export func codepoints(s: string) => int[]
+export native func codepoints(s: string) => int[] pure from 'str:codepoints'
 
 /// The string made of the given code points.
 /// @fails error `EncodingError` when an element is not a code point (negative, above 0x10FFFF, or a surrogate), or when the result is longer than a string can be
 /// @example from_codepoints([104, 8364]) !! ''    // 'h€'
 /// @pure
-export native func from_codepoints(xs: int[]) => string! from 'str:from_codepoints'
+export native func from_codepoints(xs: int[]) => string! pure from 'str:from_codepoints'
 
 /// s with every letter in upper case, by the Unicode case mapping that does not depend on a
 /// language or on the context: a letter may become several (`'ß'` is `'SS'`), and a letter
@@ -35,14 +34,12 @@ export native func from_codepoints(xs: int[]) => string! from 'str:from_codepoin
 /// are not applied: `'i'` is `'I'` and a dotless `'ı'` is also `'I'`, and Greek `'Σ'` is always `'σ'` in lower case,
 /// even at the end of a word.
 /// @example to_upper('straße')    // 'STRASSE'
-/// @pure
-export func to_upper(s: string) => string
+export native func to_upper(s: string) => string pure from 'str:to_upper'
 
 /// s with every letter in lower case, by the same mapping as `to_upper`: `'İ'` is `'i'` followed
 /// by a combining dot above, and `'I'` is `'i'`.
 /// @example to_lower('ÀÉÎ Привет')    // 'àéî привет'
-/// @pure
-export func to_lower(s: string) => string
+export native func to_lower(s: string) => string pure from 'str:to_lower'
 
 // The kernels of `index_of`, `split` and `repeat`: the operators `str:find`, `str:split` and
 // `str:repeat`, private to this module. They answer exactly what the bodies below say.

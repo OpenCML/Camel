@@ -212,7 +212,7 @@ const Program *foldTypeOf(
     return program;
 }
 
-/// The console a case prints to. `println` in the prelude is `#op('std:io/println')`
+/// The console a case prints to. `println` in the prelude is `from 'std:io/println'`
 /// (stdlib/prelude.cml), so a node with this uri is the program's own write of `stdout` and a node
 /// this file adds with the same uri writes it too: one resource, two writers, which is what the
 /// order check is about.
@@ -228,7 +228,7 @@ struct ConsoleWrite {
 };
 
 /// Whether `ref` is a node of `graph` that writes the console. `println` in the prelude is
-/// `#op('std:io/println')` (stdlib/prelude.cml), so a node that names that operator writes `stdout`,
+/// `from 'std:io/println'` (stdlib/prelude.cml), so a node that names that operator writes `stdout`,
 /// and a node this file adds with the same uri writes it too: one resource, two writers. The
 /// question is the node's operator, asked of the graph's face, rather than a payload read.
 bool writesTheConsole(const camel::graph::GraphView &graph, gc_node_ref_t ref) {

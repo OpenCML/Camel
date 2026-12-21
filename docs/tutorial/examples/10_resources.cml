@@ -4,14 +4,18 @@
 // it is handed and every clause here names exactly what its body reaches.
 // Run: camel docs/tutorial/examples/10_resources.cml
 
+import state
+
 resource db
 resource io = [db, console]
 
-#resource
-type Stream = { id: int }
+/// The content of the handle, and the handle type naming it: `type Stream& = Slot` declares a
+/// named reference type whose values are handles (design principles 3.3, 3.5).
+type Slot = { id: int }
+type Stream& = Slot
 
 func read_id(s: Stream) => int uses s {
-    return s.id
+    return state::get(s).id
 }
 
 func tick() => void uses var io {}
@@ -22,7 +26,8 @@ func bump(var cell: int) => int sync {
 }
 
 func main() sync {
-    let s: Stream = { id: 7 }
+    let initial: Slot = { id: 7 }
+    let s: Stream = state::ref(initial)
     println(read_id(s))
     tick()
     var cell = 0

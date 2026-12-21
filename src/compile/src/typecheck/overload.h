@@ -52,7 +52,7 @@ namespace camel::compile::typecheck {
 
 /// What a use site is.
 enum class UseSiteKind : std::uint8_t {
-    Call,     // an ordinary call (`f(a)`), including an operator-named `#op` function
+    Call,     // an ordinary call (`f(a)`), including an operator-named `from` function
     Operator, // an operator use, including a subscript read and a compound write
     Value,    // a name read as a value (a function value, an operator group, a predicate)
     ExplicitTypeApplication, // `f::<T>(a)`

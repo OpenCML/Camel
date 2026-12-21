@@ -47,12 +47,10 @@ ast::node_ptr_t funcDataOf(const ast::node_ptr_t &declare) {
     return nullptr;
 }
 
-/// The URI a declaration writes, when it writes one: the first argument of `#op('module:name')`,
-/// or the `from 'module:name'` of a `native` declaration, as the text it is. Both spellings say
-/// the same thing -- which implementation computes the declaration -- and they are read here as
-/// one fact, so a declaration that moves from one to the other keeps the operator it names.
-/// Nothing here derives a URI: a declaration with no `#op` and no `from` has none, and the
-/// pipeline names that declaration's operator by its own `module:name`.
+/// The URI a declaration writes, when it writes one: the `from 'module:name'` of a declaration
+/// without a body, as the text it is. Nothing here derives a URI: a declaration with no `from` has
+/// none (one without a body cannot be written without it), and the pipeline names that
+/// declaration's operator by its own `module:name`.
 std::optional<std::string> operatorUriOf(const ast::node_ptr_t &declaration) {
     for (size_t i = 0; i < declaration->size(); ++i) {
         const ast::node_ptr_t &child = declaration->at(i);
@@ -72,35 +70,6 @@ std::optional<std::string> operatorUriOf(const ast::node_ptr_t &declaration) {
                 const std::string &text = literal->value().data();
                 if (!text.empty()) {
                     return text;
-                }
-            }
-            continue;
-        }
-        if (childName != "TagUse") {
-            continue;
-        }
-        for (const ast::node_ptr_t &useAst : *child) {
-            const auto use = useAst->loadAs<ast::TagUseLoad>();
-            if (use == nullptr || use->name().toString() != "op") {
-                continue;
-            }
-            // A use's arguments are a list of `Data` lists, one per use (the GCT builder reads
-            // them the same way).
-            for (size_t a = 0; a < useAst->size(); ++a) {
-                const ast::node_ptr_t &dataList = useAst->at(a);
-                for (const ast::node_ptr_t &argument : *dataList) {
-                    if (argument->type() != ast::LoadType::Data) {
-                        continue;
-                    }
-                    const auto literal =
-                        std::dynamic_pointer_cast<ast::LiteralLoad>(argument->load());
-                    if (literal == nullptr || literal->value().type() != LiteralType::String) {
-                        continue;
-                    }
-                    const std::string &text = literal->value().data();
-                    if (!text.empty()) {
-                        return text;
-                    }
                 }
             }
         }
@@ -155,7 +124,7 @@ void collectDeclarations(
             }
             declaration.doc  = stmt->doc();
             declaration.when = data->whenText();
-            // `#op('module:name')`: the URI of the operator this declaration stands for, when the
+            // `from 'module:name'`: the URI of the operator this declaration stands for, when the
             // name written here is not that URI (design principles 6.2). The declaration is where
             // a source name and an operator meet; the pipeline reads both from this record.
             declaration.operatorUri = operatorUriOf(node);

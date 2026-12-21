@@ -628,8 +628,7 @@ func main() {
 **`#impl(f)`：Camel 函数体是语义，原生内核是执行**（设计原则 10.4）。它写在带函数体的函数声明之前：
 
 ```cml
-#op(':op/add_l')
-func add_kernel(a: int, b: int) => int          // 本模块的无体声明，内核
+func add_kernel(a: int, b: int) => int from 'std:op/add_l'   // 本模块的无体声明，内核
 
 #impl(add_kernel)
 export func add(a: int, b: int) => int {
@@ -651,8 +650,7 @@ export func add(a: int, b: int) => int {
       }
   }
 
-  #op(':op/add_i')
-  func add_kernel::<T>(a: T, b: T) => T when is_armed::<T>()   // 只实现 i32 的实例
+  func add_kernel::<T>(a: T, b: T) => T when is_armed::<T>() from 'std:op/add_i'   // 只实现 i32 的实例
 
   #impl(add_kernel)
   func add::<T>(a: T, b: T) => T { return a - (0 - b) }        // int 的实例没有执行器，走函数体
@@ -676,11 +674,9 @@ export func add(a: int, b: int) => int {
       }
   }
 
-  #op(':op/add_i')
-  func add_kernel::<T>(a: T, b: T) => T when is_armed::<T>()   // i32 的实例走 :op/add_i
+  func add_kernel::<T>(a: T, b: T) => T when is_armed::<T>() from 'std:op/add_i'   // i32 的实例走 :op/add_i
 
-  #op(':op/add_f')
-  func add_kernel::<T>(a: T, b: T) => T when is_f32::<T>()     // f32 的实例走 :op/add_f
+  func add_kernel::<T>(a: T, b: T) => T when is_f32::<T>() from 'std:op/add_f'   // f32 的实例走 :op/add_f
 
   #impl(add_kernel)
   export func add::<T>(a: T, b: T) => T {

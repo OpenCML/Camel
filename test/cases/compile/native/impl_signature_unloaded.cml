@@ -6,8 +6,7 @@
  * the comparison reads the two written signatures and needs nothing of the operator.
  */
 
-#op('std:op/add_l_missing')
-func add_kernel(a: int, b: int) => int
+func add_kernel(a: int, b: int) => int from 'std:op/add_l_missing'
 
 #impl(add_kernel)
 func add(a: float, b: float) => float {

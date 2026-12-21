@@ -1110,14 +1110,6 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
-            SemanticDiag::HandleTypeNotNominal,
-            {
-                "HandleTypeNotNominal",
-                "'{0}' is not a nominal type declaration, so '#resource' says nothing about it.",
-                "A handle is a type with an identity of its own, one resource per value. Write the tag before a struct or an enum declaration (a `type` that names its fields or variants), not before an alias or a type function.",
-            },
-        },
-        {
             SemanticDiag::NativeResourceMismatch,
             {
                 "NativeResourceMismatch",

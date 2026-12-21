@@ -214,8 +214,8 @@ std::string_view numericClassName(NumericClass cls) {
 
 std::string_view effectName(Effect effect) {
     // The four answers, spelled once: `camel inspect --ops` prints this word as its "purity"
-    // column, and the reference checker compares a declaration's `@pure`/`@effect` with it. There
-    // is no second spelling of the effect anywhere (operator_record.h, `Record::effect`).
+    // column, and the reference checker compares a declaration's `pure`/`uses` clause with it.
+    // There is no second spelling of the effect anywhere (operator_record.h, `Record::effect`).
     switch (effect) {
     case Effect::Pure:
         return "pure";

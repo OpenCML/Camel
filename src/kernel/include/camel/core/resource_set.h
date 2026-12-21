@@ -11,7 +11,7 @@
  * Three kinds of key, and no fourth:
  *
  *   external   a resource a declaration names: the console, the file system, a module's device
- *   handle     a value of a `Ref` or `#resource` type, told apart by the origin it was made by
+ *   handle     a value of a `Ref` or named reference type, told apart by the origin it was made by
  *   parameter  the resources carried by parameter i of a function (this is the resource variable)
  *
  * There is no class for `var` cells and none for objects: a `var` parameter hands one more value
@@ -86,7 +86,7 @@ class ResourceKey {
   public:
     /// A resource a declaration names, by the qualified name it is declared under.
     static ResourceKey external(std::string qualifiedName);
-    /// A value of a `Ref` or `#resource` type, told apart by the origin it was made by.
+    /// A value of a `Ref` or named reference type, told apart by the origin it was made by.
     static ResourceKey handle(size_t origin);
     /// The resources carried by parameter `index` of a function: the resource variable.
     static ResourceKey parameter(size_t index);

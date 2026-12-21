@@ -655,7 +655,7 @@ const std::vector<FateRow> &fateTable() {
             "a declaration fact (a resource name): no node carries it.");
         add("op",
             "*",
-            "#op (a declaration)",
+            "from (a declaration)",
             notNode,
             notNode,
             notNode,

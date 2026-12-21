@@ -56,7 +56,7 @@ class RefType final : public OtherType {
 
     /// A reference is a state its operations change: a handle type, one resource per value. An
     /// anonymous `T&` is named `state::Ref` in a signature's `uses` clause; a named reference is
-    /// named by its declaration (`main::Counter`), the way a `#resource` type is.
+    /// named by its declaration (`main::Counter`), the way a named reference type is.
     bool isResourceHandle() const override { return true; }
     std::string resourceHandleName() const override {
         return resourceName_.empty() ? std::string("state::Ref") : resourceName_;

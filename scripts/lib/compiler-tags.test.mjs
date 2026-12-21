@@ -20,7 +20,7 @@ const check = (name, holds, detail) => checks.push({ name, holds: Boolean(holds)
 const TABLE = `standard tags:
   nondeterministic on nodes
   strict on func, nodes
-  op on func<uri: string>
+  impl on func<kernel: string>
   finite_math on  = [no_nans, no_infs]
 tags of probe:
   probe::shape on type, field
@@ -31,7 +31,7 @@ check('the table has the listed tags', table.size === 5 && table.has('nondetermi
 check('a declaration fact line is not a tag', !table.has('Bits'))
 
 check('a listed nodes tag is allowed on a function', refusedOnFunction(table, '#nondeterministic').length === 0)
-check('a group tag with an argument list is allowed', refusedOnFunction(table, '#[strict, op("x:y")]').length === 0)
+check('a group tag with an argument list is allowed', refusedOnFunction(table, '#[strict, impl("bit_count")]').length === 0)
 const unknown = refusedOnFunction(table, '#nondeterminstic')
 check('an unlisted tag is refused by name', unknown.length === 1 && /not in the compiler's tag table/.test(unknown[0].reason), JSON.stringify(unknown))
 const typeOnly = refusedOnFunction(table, '#shape')
