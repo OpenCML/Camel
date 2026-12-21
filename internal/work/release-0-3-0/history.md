@@ -816,3 +816,11 @@ ativeUri、isOperatorUse 只认符号组/operRefOf；concat 同候选、genericA
 - **C-353 交回收、排 85**（`dd6a7dc798`，基 `a0a6fd31d4`，range-diff `=`；spread 23/23；AF 213/2 全 323 表内）。
 - **C-343 回归修复加塞**（`lane-kernel-tidy`；C-347 停 `fb6af0b03e`，新枝 `lane/C-1216-343-generic-enum-type-ref`；铁律 5 二次确认已发，按默认开工）。
 - **324 第 3 趟 20:46 起**：job `20261221-124606-39f8a1a4`，尖 `39f8a1a4a1`，带发布。
+- **85 落定 `5538e0a81b`（21:36）**：5 枝（C-343 回归修复 `da99bdf2a9`、C-356 `c1fa7db36b`、C-363 `89c29bd833`、C-1210-1050 `85a947707b`、C-353 `dd6a7dc798`）；build 1266.4 s；41 files +1539/−833；guards 299/300、82658/85000；moved 8848→8859。
+- **记录批 `7417004df0`（22:12）**：`7edb5d3ec7` 单笔（`item.toml` 枝清单 +2）。
+- **324 第 4 趟 21:39–22:09（尖 `5538e0a81b`，未发布）**：verdict `new red`（0 崩）；`9383 / 9123 pass / 171 red / 84 skip / known 5`；3 新红 = `graph_outline` ×2（graph id 92→93）+ `operator_faults declared_traits`（第 16 项 `div_float` 0→1）；`vanished 1` = `opt.regions regions.owner_refused` 回绿；`generic_tree` ×4 绿。
+- **裁定 D-1221-78**（ack taken）：① `operator_faults` 改代码不改 golden（浮点 `/` 不故障，8.1）→ `lane-fact-layer` 修（实为入口六处 `panic=false` 未陈述），`02a4900a6d`；② `graph_outline` 用例不钉绝对 graph id → `lane-loop-delivery` 改结构比 + 查多造图；③ 两修进 87 → 第 5 趟。
+- **86 在编 22:21 起**（基 `7417004df0`）：C-347 `fab5ca3006` + C-354 `9a47cda707` + C-352 `f436181af7`；38/133 文件到 build、1051 单元全量重编；ETA 落点 23:00–23:06。
+- **C-361 判据①撤回**（D-1221-77）：不做见证；c0688 的 32 位偏移/block v4 回退 `af485c70f2`（block v3/body v7）；②–⑤ 交回中；命名计划 3 红（`parse.frontend` ×2 装饰器语料、`opt.effects_kept pass_written.inventory.nvm` 疑基线 slow）。
+- **C-358 首读**（5 pass / 3 fail，`->first` 因 `answerOf` 不跟 branch 臂→`sequenceUse` None）；存 `f5ba3a69c1`；记 C-1216-381。
+- **C-347/C-354/C-352 换底 pin**：`fab5ca3006`（C-347）、`9a47cda707`（C-354，`ast_hashes` 5998 行、AST 1/1）、`f436181af7`（C-352，Release 重读 6/6、三 plan 222/2、AST 1/1、grammar 142/40）。
