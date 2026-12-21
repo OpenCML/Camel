@@ -39,7 +39,7 @@ template <typename Draft> class DraftAdapter final : public WalkDraft {
   public:
     explicit DraftAdapter(Draft &draft) : draft_(draft), branches_(draft) {}
     gc_node_ref_t staticValue(slot_t value, Type *type, bool constant) override {
-        return constant ? draft_.materializeStaticValue(value, type, 0)
+        return constant ? draft_.materializeStaticValue(value, type, rt::kGCNodeFlagConstant)
                         : draft_.materializeStaticValue(value, type);
     }
     gc_node_ref_t call(
@@ -446,7 +446,7 @@ bool ReinterpWalk::run() {
                         draft.materializeStaticValue(
                             toSlot<::Function *>(named),
                             liftedSignature,
-                            0),
+                            rt::kGCNodeFlagConstant),
                         rt::kInvalidNodeRef,
                         true};
                     return true;
