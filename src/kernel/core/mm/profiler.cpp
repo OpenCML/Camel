@@ -20,12 +20,13 @@ using json = nlohmann::json;
 
 namespace {
 
-/// The size a walked block occupies, from the source its space declares. A space that holds values
+/// The size of a walked block when the walk has no checked-build record to give. A value space
 /// reads the kind table (the design's replacement for the allocator's own size field); a space
 /// whose payloads are not values -- the meta space's arena blocks, the perm space's types -- has
 /// no kind to ask, and the length is the one its space recorded when it handed the block out.
-/// Which one a walk takes is the caller's statement about the space, not a guess from the bytes at
-/// the block's start.
+/// A checked build walks value spaces by the allocator's record, so it can inspect a block whose
+/// value is still being formed at an allocation stop; this fallback serves a shipping build,
+/// which keeps no record of a value block's length.
 size_t walkedSize(void *payload, size_t blockBytes, bool holdsValues) {
     if (!holdsValues) {
         return blockBytes;
@@ -84,8 +85,7 @@ static json freeListRegionToJson(
     std::vector<json> objects;
     size_t objectBytes = 0;
     size_t objectCount = 0;
-    alloc.iterateAllocated([&](void *payload, size_t blockBytes) {
-        const size_t size = walkedSize(payload, blockBytes, holdsValues);
+    const auto add     = [&](void *payload, size_t size) {
         objectBytes += size;
         ++objectCount;
         if (detailed)
@@ -93,7 +93,20 @@ static json freeListRegionToJson(
                 {"addr", reinterpret_cast<uintptr_t>(payload)},
                 {"size", size},
             });
-    });
+    };
+    bool recorded = false;
+    if (holdsValues) {
+        // At an allocation boundary stop the newest value block is allocated but its kind is not
+        // written yet. The checked build records each block's length, so a snapshot can walk a
+        // value that is still being formed; the shipping build falls back to the kind below.
+        recorded = alloc.iterateAllocatedRecorded(
+            [&](void *payload, size_t blockBytes) { add(payload, blockBytes); });
+    }
+    if (!recorded) {
+        alloc.iterateAllocated([&](void *payload, size_t blockBytes) {
+            add(payload, walkedSize(payload, blockBytes, holdsValues));
+        });
+    }
 
     return {
         {"name", name},
@@ -139,8 +152,7 @@ static json largeObjRegionToJson(const LargeObjectAllocator &alloc, bool detaile
     std::vector<json> objects;
     size_t objectBytes = 0;
     size_t objectCount = 0;
-    alloc.iterateObjects([&](rtdata::Object *object) {
-        const size_t size = static_cast<size_t>(sizeForFree(object->kind(), object));
+    const auto add     = [&](rtdata::Object *object, size_t size) {
         objectBytes += size;
         ++objectCount;
         if (detailed)
@@ -149,7 +161,16 @@ static json largeObjRegionToJson(const LargeObjectAllocator &alloc, bool detaile
                 {"size", size},
                 {"kind", static_cast<int>(object->kind())},
             });
-    });
+    };
+    // A large value at an allocation boundary stop has its block already in the space but its
+    // kind is not written yet. The checked build records the payload length it asked for, so the
+    // snapshot walks that record; the shipping build derives the size from the kind instead.
+    if (!alloc.iterateObjectsWithRecordedSize(
+            [&](rtdata::Object *object, size_t bytes) { add(object, bytes); })) {
+        alloc.iterateObjects([&](rtdata::Object *object) {
+            add(object, static_cast<size_t>(sizeForFree(object->kind(), object)));
+        });
+    }
 
     return {
         {"name", "largeObj"},
