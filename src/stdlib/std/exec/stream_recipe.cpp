@@ -323,6 +323,18 @@ void putRecipeCapturesBack(
     for (size_t i = 0; i < inputSlots.size(); ++i) {
         frame.set(inputSlots[i], captures->slotAt(parameterSlots.size() + i));
     }
+    // The recipe holds these values for the whole run of its region; the region's frame has only
+    // borrowed them. The plan's rows for a graph parameter assume the caller transferred a base,
+    // which is true for an ordinary call and false here. Mark the slots so a base give-back row
+    // leaves the reference alone (a base handoff takes its own copy instead).
+    if (frame.holdsCounts()) {
+        for (const camel::runtime::gc_data_idx_t slot : parameterSlots) {
+            frame.markSlotBorrowed(slot);
+        }
+        for (const camel::runtime::gc_data_idx_t slot : inputSlots) {
+            frame.markSlotBorrowed(slot);
+        }
+    }
 }
 
 void writeJoinRecipe(
@@ -400,6 +412,18 @@ void putRecipeCapturesBack(
     }
     for (size_t i = 0; i < inputSlots.size(); ++i) {
         frame.set(inputSlots[i], captures->slotAt(parameterSlots.size() + i));
+    }
+    // The recipe holds these values for the whole run of its region; the region's frame has only
+    // borrowed them. The plan's rows for a graph parameter assume the caller transferred a base,
+    // which is true for an ordinary call and false here. Mark the slots so a base give-back row
+    // leaves the reference alone (a base handoff takes its own copy instead).
+    if (frame.holdsCounts()) {
+        for (const camel::runtime::gc_data_idx_t slot : parameterSlots) {
+            frame.markSlotBorrowed(slot);
+        }
+        for (const camel::runtime::gc_data_idx_t slot : inputSlots) {
+            frame.markSlotBorrowed(slot);
+        }
     }
 }
 

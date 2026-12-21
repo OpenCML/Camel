@@ -3279,6 +3279,56 @@ GCGraph *GCGraphBuildAccess::constructInPlace(
     return graph;
 }
 
+namespace {
+
+/// The frame's plan-shaped ownership tail, read from the graph's own structure because a frame is
+/// created before the plan is built. A loop that hands its state over by round
+/// (`loopHandsStateOverByRound`) is one candidate base; a delivering loop or a join hands its
+/// region recipe captures to a frame of its own, which borrows the slots the recipe puts back.
+/// The plan's own count is never larger than this candidate count; a graph without either shape
+/// keeps the base frame size.
+struct FrameOwnershipShape {
+    uint32_t loopOwnedSlots = 0;
+    bool loopBorrowedFlags  = false;
+};
+
+FrameOwnershipShape frameOwnershipShapeOf(const GCGraph &graph) {
+    FrameOwnershipShape shape;
+    if (graph.runtimeDataType() == nullptr) {
+        return shape;
+    }
+    const camel::graph::GraphView &view = graph.view();
+    for (auto it = graph.nodes().begin(); it != graph.nodes().end(); ++it) {
+        const gc_node_ref_t ref           = it.ref();
+        const camel::graph::NodeKind kind = view.kindOf(ref);
+        if (kind == camel::graph::NodeKind::Join) {
+            shape.loopBorrowedFlags = true;
+            continue;
+        }
+        if (kind != camel::graph::NodeKind::Loop && kind != camel::graph::NodeKind::Each) {
+            continue;
+        }
+        const camel::core::type::Type *valueType = view.typeOf(ref);
+        if (valueType != nullptr && valueType->code() == camel::core::type::TypeCode::Stream) {
+            shape.loopBorrowedFlags = true;
+        }
+        if (kind != camel::graph::NodeKind::Loop) {
+            continue;
+        }
+        const GCNode *node = graph.node(ref);
+        if (node == nullptr || node->isTerminalRecord()) {
+            continue;
+        }
+        const LoopView loopView(view, ref);
+        if (loopView.stateCount() > 0 && loopView.collectionCount() == 0) {
+            ++shape.loopOwnedSlots;
+        }
+    }
+    return shape;
+}
+
+} // namespace
+
 GCGraph::GCGraph(
     GraphId id, const GCGraphDerivation &derivation, GCGraphDebugRecord *debugRecord,
     camel::core::type::FunctionType *funcType, camel::core::type::TupleType *runtimeDataType,
@@ -3303,11 +3353,14 @@ GCGraph::GCGraph(
     // value of the graph, so it stays where it is made when a collection moves the graph and a
     // frame can hold a pointer to it for a whole call. The record keeps its `graph` field
     // current; every other field is final as of here.
+    const FrameOwnershipShape frameOwnership = frameOwnershipShapeOf(*this);
     frameLayout_                  = new FrameLayout{};
     frameLayout_->graph           = this;
     frameLayout_->runtimeDataType = runtimeDataType;
     frameLayout_->staticDataType  = staticDataType;
     frameLayout_->staticArea      = staticArea;
+    frameLayout_->loopOwnedSlots             = frameOwnership.loopOwnedSlots;
+    frameLayout_->loopBorrowedFlags          = frameOwnership.loopBorrowedFlags;
     frameLayout_->finalized       = runtimeDataType != nullptr;
     frameLayout_->frameSize       = frameLayout_->finalized ? frameSize() : 0;
     if (debugRecord != nullptr) {
@@ -3570,7 +3623,7 @@ bool GCGraph::hasFrameLayout() const { return runtimeDataType() != nullptr; }
 
 size_t GCGraph::frameSize() const {
     ASSERT(hasFrameLayout(), "Runtime graph frame layout is not available.");
-    return camel::core::context::ActiveFrameStore::frameBytesOf(runtimeDataType()->size());
+    return camel::core::context::ActiveFrameStore::frameBytesOf(frameLayout_);
 }
 
 bool GCGraph::isMacro() const {
