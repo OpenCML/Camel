@@ -21,6 +21,7 @@ integration    `ed7b33f9c1`（fsh-dev 工具批落点 09:19:50；320 测此尖�
 C-326 单批      `f39552416a`（13:17；test-only，builds 0、total 112.1 s；p1 `e2219118e8`、p2 `bf56c6872b`）
 批 74          `6f52522cab`（基 `f39552416a`；C-314 `9e4c0b7600` + ②-4c `6b05fea59a`；generated 2 笔 `4b146dcee5`/`6f52522cab`；builds 1/1095.5 s、total 1447.2 s；trace 8798→8812 +14；p2=`4b146dcee5`；不含 C-322/C-323/C-327/C-317）
 批 75          `af8415dcc9`（基 `c923dbb819`；C-322 `6988a9f4bb` + C-323 `040d6de372`；generated 2 笔 `9693351644`/`af8415dcc9`；builds 1/873.9 s、total 1133.1 s；trace moved 8812→8812 0；p2=`9693351644`）
+批 76a         `41ca88ea1f`（基 `af8415dcc9`；C-330 并 `9ebfb331b8`；generated 2 笔 `ea16105c01`/`41ca88ea1f`；builds 0，test-only 单枝）
 ```
 
 ## 二、发布（312–321）
