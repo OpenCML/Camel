@@ -1,13 +1,13 @@
 {
   "kind": "promotion",
-  "promotion": 318,
-  "tip": "cf1c79be481ddf617c64cedd2e3fa7ead3e69ca8",
+  "promotion": 320,
+  "tip": "1d138583b1e77b8c6c581e3fc532c17cebe38d8f",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/fvm/bytecode_semantics.h (fvm), src/stdlib/std/cxx/opt/generic/generic.cpp (cxx), src/kernel/execute/camel_pass_applier.cpp (exec), src/kernel/execute/fault_isolation.cpp (exec), src/stdlib/std/exec/include/camel/execute/stream_activity_impl.h (exec), src/stdlib/std/exec/pass_call_operator.cpp (exec) and 13 more changed)",
+    "why": "all (because src/stdlib/std/fvm/fastvm.cpp (fvm), src/stdlib/std/cpp/cpp_types.cpp (cpp), src/stdlib/std/cpp/cpp_types.h (cpp), src/stdlib/std/cpp/program_emitter.cpp (cpp), src/compile/include/camel/compile/gct/typed_tree.h (shared), src/compile/include/camel/compile/gir/draft_graph_builder.h (shared) and 17 more changed)",
     "note": "1277 entries of the fast layer declare more than one back end (4352 copies); the reading names all, so the other copies are not read",
     "entries_declaring_more_than_one": 1277,
     "copies": 4352,
@@ -525,15 +525,15 @@
       "test/plans/smoke/core.plan.toml"
     ],
     "count": 495,
-    "hash": "382ea968e84dc42556c94ca60a40f1eee49d1945e6a1efc905572fc04b30ade7"
+    "hash": "3b03aadb7502d9b1e9c5f4e67598e51a8aa2bbd3b5e94518f3863562316baf38"
   },
   "jobs": 8,
-  "measured_at": "2026-12-20T23:14:39.039Z",
+  "measured_at": "2026-12-21T02:52:12.749Z",
   "readings": {
-    "total": 9265,
-    "pass": 9006,
-    "fail": 169,
-    "red": 169,
+    "total": 9273,
+    "pass": 9013,
+    "fail": 170,
+    "red": 170,
     "not_run": 0,
     "skip": 85,
     "known": 5,
@@ -544,17 +544,25 @@
       "compositions compositions.grad_vmap_f.fvm",
       "compositions compositions.grad_vmap_f.nvm",
       "modules.graph view_node_count_builds"
-    ]
+    ],
+    "crashed": 1,
+    "hung": 0,
+    "load_induced": 0,
+    "unmeasured": 0
   },
   "comparison": {
-    "against": "2026-12-21-promotion-317-reds.tsv",
+    "against": "2026-12-21-promotion-319-reds.tsv",
     "baseline_note": null,
-    "new_reds": 0,
-    "new_crashes": 0,
-    "new_crash_names": [],
+    "new_reds": 1,
+    "new_crashes": 1,
+    "new_crash_names": [
+      "feat.bindings.python python_binding.boundary"
+    ],
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [],
+    "unattributed_reds": [
+      "feat.bindings.python python_binding.boundary"
+    ],
     "vanished_reds": 0,
     "unread_reds": 0,
     "unread_red_names": [],
@@ -563,7 +571,7 @@
     "unjudgeable_red_names": [],
     "known_by_card": [],
     "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-21-promotion-318-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-21-promotion-320-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -572,23 +580,46 @@
     "run_alone": true,
     "limit_factor": 2,
     "green": [
-      "opt.budget_bound/budget_bound.2048"
+      "opt.camel_optimize/camel_optimize.program_form"
     ],
     "still_red_not_timeout": []
   },
-  "red_table": "internal/reports/2026-12-21-promotion-318-reds.tsv",
-  "red_table_rows": 169,
-  "durations_file": "internal/reports/2026-12-21-promotion-318-durations.tsv",
-  "durations_on": "record/promotion-318-cf1c79be481d",
-  "next_promotion_compares_against": "internal/reports/2026-12-21-promotion-318-reds.tsv",
-  "cards_read_at": "cf1c79be481ddf617c64cedd2e3fa7ead3e69ca8",
-  "cards_at_publish": {
-    "read_at": "cf1c79be481ddf617c64cedd2e3fa7ead3e69ca8",
-    "known_by_card": [],
-    "unowned": []
+  "host_fate": {
+    "judged_by": "the layer's rows: `signal`, `timed_out`, and `cpu_ms` against `child_ms`",
+    "rule": "crashed: a signal ended it. hung: timed out with cpu/wall < 0.25. load-induced: timed out with cpu/wall >= 0.25, or passed once alone. unmeasured: no CPU reading on this host -- neither red nor green.",
+    "hung_cpu_share": 0.25,
+    "memory_reason": "absent: the runner reports no memory figure, and a host memory reading would be a new instrument in this flow",
+    "crashed": [
+      {
+        "case": "feat.bindings.python/python_binding.boundary",
+        "signal": "SIGSEGV"
+      }
+    ],
+    "hung": [],
+    "load_induced": [],
+    "unmeasured": []
   },
-  "pushed_as": "develop",
-  "develop_before": "b3872cb84a553dffe7ab42d845c5dd95b3a53e35",
-  "pushed_develop_sha": "cf1c79be481ddf617c64cedd2e3fa7ead3e69ca8",
-  "published_by": "promote.mjs start --publish, after the measurement"
+  "red_table": "internal/reports/2026-12-21-promotion-320-reds.tsv",
+  "red_table_rows": 170,
+  "durations_file": "internal/reports/2026-12-21-promotion-320-durations.tsv",
+  "durations_on": "record/promotion-320-1d138583b1e7",
+  "next_promotion_compares_against": "internal/reports/2026-12-21-promotion-320-reds.tsv",
+  "new_red_names": [
+    "feat.bindings.python python_binding.boundary"
+  ],
+  "merges_in_range": [
+    "1d138583b1 Merge lane/C-1216-320-cpp-timed into integration",
+    "b9e8b7bf2f Merge lane/C-1216-310-count-free-list into integration",
+    "3cc702a62f Merge lane/C-1216-315-facts-store-reach into integration",
+    "aa9071f96a Merge lane/C-1216-311-asan-preflight-leak into integration",
+    "0b1e2b33a1 Merge lane/C-1216-316-jit-frame-release into integration",
+    "91602481d3 Merge lane/C-1216-282-capture-4b into integration",
+    "88a7012855 Merge lane/C-1216-300-limit-diagnostics into integration",
+    "e4e7f9d964 Merge fsh-dev into integration",
+    "011445ec3b internal: the tools batch and the 320 promotion reading; cards 317-320; the release-0-3-0 history and the work item branch list",
+    "ed7b33f9c1 Make room on the build host before a build; make-room self-test counts only its own installs",
+    "187883e470 generated files checked and regenerated on the merged tree",
+    "a5083cb9a4 Merge lane/C-1216-283-v8-3 into integration",
+    "bd28c7745f Merge record/promotion-319-23886b9b3048 into integration"
+  ]
 }
