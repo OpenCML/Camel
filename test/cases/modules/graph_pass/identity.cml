@@ -1,4 +1,4 @@
-import { nodes, name, graphs } from graph
+import { nodes, name, graphs, Graph } from graph
 
 export func keep::<F>(p: F) => F! {
     return p
@@ -8,7 +8,7 @@ export func report::<F>(p: F) => F! sync {
     view d = p {
         let all = graphs(d)
         println(len(all))
-        println(all->map<name>)
+        println(all->map<graph_name>)
     }
     return p
 }
@@ -23,4 +23,8 @@ export func helper(x: int) => int {
 
 export func broken::<F>(p: F) => int {
     return 1
+}
+
+func graph_name(g: Graph) => string spelling {
+    return name(g)
 }

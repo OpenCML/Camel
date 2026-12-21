@@ -7481,6 +7481,10 @@ handle is good for as long as its block runs. The root queries take the block's 
 `replace(old, new)`, `erase(n)`. The draft is reached through the nodes, so a second argument
 naming it is not needed and not offered (docs/design/graph-editing/README.cn.md 2, 4).
 
+A block is not needed to read facts. `size`, `recursive`, `effects` and `name` take a function
+value and answer an ordinary value; those reads carry `uses graph`, `name` also `spelling`, and
+no node or graph handle is handed out. A node's identity lives only in a rule or an edit block.
+
 A pass is a function from a function to a function of the same type, `(f: F) => F!`, so it
 applies to one function, `loss->opt::fold`, or to the program's entry on the pipeline,
 `camel prog.cml opt::fold std::nvm`. A pass written in Camel is an `edit` block over `f` that
@@ -7920,17 +7924,6 @@ one has to say which part of it it means.
 - Example (a fragment, not compiled): `bit_pattern(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
-#### `size`
-
-```camel
-size: (g: Graph) => int
-```
-
-How many nodes the graph has, the whole body of a function: the size a rewrite metric uses to
-order candidates and to charge the budget of an expansion (graph-editing design 2.11).
-
-- Example: `view d = (func (x: int) => int { x + 1 }) { size(d) }`
-
 #### `foldable`
 
 ```camel
@@ -7944,12 +7937,6 @@ place. This is the condition the fold rules use to recognise an operation they m
 
 - Example (a fragment, not compiled): `foldable(n)`
 - Why it is not compiled: n is a node of the surrounding pass
-
-#### `recursive`
-
-```camel
-recursive: (g: Graph) => bool
-```
 
 #### `recursive`
 
@@ -8089,11 +8076,13 @@ function value instead.
 
 ```camel
 name: (g: Graph) => string spelling
+name: (f: F) => string spelling when is_function::<F>()
 ```
 
 The name of the graph. This is *spelling*: it is the identifier the source wrote, so reading it
 needs a declaration that writes `spelling` in its clause (design principles 9.5). A transform
-that would pick a function by its name takes the function value instead.
+that would pick a function by its name takes the function value instead, and the function
+value answers the name of its graph outside a block.
 
 - Example: `view d = (func (x: int) => int { x + 1 }) { name(d) }`
 
@@ -8203,16 +8192,38 @@ writes `spelling` in its clause (design principles 9.5); to order two nodes, use
 
 - Example: `view d = (func (x: int) => int { x + 1 }) { creation_id(nodes(d)[0]) }`
 
+#### `size`
+
+```camel
+size: (g: Graph) => int
+size: (f: F) => int when is_function::<F>()
+```
+
+How many nodes the graph has, the whole body of a function: the size a rewrite metric uses to
+order candidates and to charge the budget of an expansion (graph-editing design 2.11). A
+function value is read outside a block and answers the same count.
+
+- Example: `view d = (func (x: int) => int { x + 1 }) { size(d) }`
+
+#### `recursive`
+
+```camel
+recursive: (g: Graph) => bool
+recursive: (f: F) => bool when is_function::<F>()
+```
+
 ### Facts
 
 #### `effects`
 
 ```camel
 effects: (g: Graph) => Effects
+effects: (f: F) => Effects when is_function::<F>()
 ```
 
 What running the graph once does besides computing its value: `external`, `writes_variables`,
-`may_fault`, `may_not_terminate`.
+`may_fault`, `may_not_terminate`. A function value is read outside a block and answers the
+same summary.
 
 - Example: `view d = (func (x: int) => int { x + 1 }) { effects(d).external }`
 

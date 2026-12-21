@@ -327,6 +327,16 @@ bool compiledRuleTypes(
     std::vector<const camel::core::type::Type *> &parameterTypes,
     const camel::core::type::FunctionType *&condition);
 
+/// The same answer for the rule registered under `ruleId`, not for a name: a rule name two modules
+/// of the context share (a ruleset a case shadows) is still answered for the rule the value holds.
+/// The parameter types stand in the order the declaration writes them, and `condition` is the
+/// condition's compiled signature, null when the rule has none. Answers false when the context
+/// holds no such rule or its left side has no signature; neither out parameter is written then.
+bool ruleParameterTypes(
+    camel::core::context::Context &context, uint64_t ruleId,
+    std::vector<const camel::core::type::Type *> &parameterTypes,
+    const camel::core::type::FunctionType *&condition);
+
 /// Registers the templates of one generic rule and answers the id its value keeps: ids start at 1,
 /// and 0 means "not a generic rule" everywhere. `owner` is the builder the templates belong to,
 /// `typeParams` the type parameters of the rule's head, and `withParams` the names of its `with`

@@ -2150,8 +2150,10 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
     }
         }
     } catch (const camel::execute::PropagatedFault &) {
-        // A fault a nested activation passed out of this interpreter: release what this run held
+        // A fault a nested activation passed out of this interpreter: let every chain this
+        // activation offered finish while its frames still exist, release what this run held,
         // and let the caller's call node take it.
+        fastVmUnwindChains();
         camel::execute::giveBackOpenLoopsOfEveryFrame(framePool_);
 #if (defined(__x86_64__) || defined(_M_X64)) && defined(__clang__) && defined(_WIN32)
         s_jit_save_depth = jitSaveBase;
@@ -2182,6 +2184,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         }
         throw;
     } catch (const RuntimeFault &fault) {
+        fastVmUnwindChains();
         camel::execute::giveBackOpenLoopsOfEveryFrame(framePool_);
         OBSERVE_RUNTIME_FAULT(fault);
         activeWait_.reset();
@@ -2226,6 +2229,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             fault,
             makePcExecutionSite(context_->sourceContext(), siteFrame, pc));
     } catch (Diagnostic &) {
+        fastVmUnwindChains();
         activeWait_.reset();
         camel::execute::giveBackOpenLoopsOfEveryFrame(framePool_);
 #if (defined(__x86_64__) || defined(_M_X64)) && defined(__clang__) && defined(_WIN32)
