@@ -52,6 +52,7 @@
 #include "camel/core/type/enum.h"
 #include "camel/core/type/resolver.h"
 #include "camel/execute/executor.h"
+#include "camel/execute/observer.h"
 #include "camel/execute/pass/opt.h"
 #include "camel/execute/pass/params.h"
 #include "camel/execute/pass/registration.h"
@@ -2709,15 +2710,17 @@ slot_t rewriteKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
 /// are built in the declaration's order, which is the only place their names and positions are
 /// decided together with `Run`.
 ///
-/// `explain` opens the attribution record (rewrite design 8.7). Only then is a record kept and a
-/// `Proof` made and put in the struct; without it the field is null and no step was recorded, so a
+/// `explain` opens the attribution record (rewrite design 8.7); a run the debugger starts opens it
+/// too, because the debugger is asking about it. Only when either asks is a record kept and a
+/// `Proof` made and put in the struct; otherwise the field is null and no step was recorded, so a
 /// plain run pays nothing for a reader that never comes.
 /// Only this module's own rule errors become error values (see `rewriteKernel`).
 slot_t runKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     const auto *base     = subjectOf(norm)->program();
     const int64_t rounds = with.size() > 1 ? with.get<Int64>(1) : 16;
     const bool strict    = with.size() > 2 && with.get<Bool>(2);
-    const bool explain   = with.size() > 3 && with.get<Bool>(3);
+    const bool explain =
+        (with.size() > 3 && with.get<Bool>(3)) || camel::execute::executionObserver() != nullptr;
     TupleType *proofType = TupleType::nullable(ProofType::get());
     StructTypeFactory factory;
     factory.add("result", norm.type(0));

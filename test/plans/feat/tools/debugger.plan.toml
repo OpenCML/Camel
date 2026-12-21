@@ -139,3 +139,9 @@ name = "debugger.explain_returned"
 desc = "A stop after the last use of a formal and of a local: the returned slots show `已交还（最后一次使用在 文件:行）` in `print` and `locals` (the display path DAP uses) while a live true null stays `null`; commands that need a returned name (`explain`, `why_not`) refuse it by name and last use, and the worker stays paused and usable for the later reads and `continue`."
 case = "../../../cases/tools/debugger/explain_returned.test.mjs"
 timeout_ms = 300000
+
+[[tests]]
+name = "debugger.explain_opened"
+desc = "The debugger opens attribution for the run it starts: a program whose `run` does not write `explain: true` still leaves a record, so the program's own print, the debugger's `explain` and its `why_not` all read it. The same fixture run directly with the command line opens no record: it still prints its ordinary value and the library's `NoAttribution`, so the program's own `run` is unchanged."
+case = "../../../cases/tools/debugger/explain_opened.test.mjs"
+timeout_ms = 300000
