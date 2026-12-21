@@ -2436,6 +2436,20 @@ bool Builder::buildFrom(ModuleUnit &unit) {
             // (`forward.cpp`'s rows), and a law no operator is about keeps its written name.
             rule.lhsOperatorUris.push_back(rule.head);
         }
+        // The head a declaration wrote, recorded beside the templates it compiled to: the match
+        // site files an engine instance at the node it is matched at, and the node's root is its
+        // operator or its call. For an operator token the head names the operator group's URIs;
+        // for a call it names the callee, whether a function of the program or a function-typed
+        // parameter of the law.
+        for (const camel::core::RuleObject &rule : rules) {
+            camel::compile::gir::attachRuleHead(
+                *context_,
+                rule.name,
+                rule.head,
+                rule.arity,
+                camel::core::overloadableOperatorGroup(rule.head, rule.arity).has_value(),
+                rule.lhsOperatorUris);
+        }
         // The key is the operator and how many operands it was given, not the token alone:
         // `-x` and `x - w` are two primitives (`__neg__` and `__sub__`) that write the same
         // token, so a key without the count files two rules as one and refuses the second.

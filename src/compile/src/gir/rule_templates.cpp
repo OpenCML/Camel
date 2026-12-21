@@ -28,8 +28,10 @@
 #include "camel/core/rtdata/string.h"
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/type/composite/array.h"
+#include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/native.h"
+#include "camel/core/type/typevar.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program.h"
 #include "camel/utils/assert.h"
@@ -37,6 +39,7 @@
 
 #include <algorithm>
 #include <format>
+#include <unordered_set>
 #include <utility>
 
 namespace camel::compile::gir {
@@ -342,6 +345,263 @@ bool ruleParameterTypes(
         return false;
     }
     return ruleTypesOf(*found, parameterTypes, condition);
+}
+
+bool ruleLhsSignature(
+    camel::core::context::Context &context, uint64_t ruleId,
+    const camel::core::type::FunctionType *&lhs,
+    const camel::core::type::FunctionType *&condition) {
+    GenericRuleEntry *found = genericRuleEntry(context, ruleId);
+    if (found == nullptr) {
+        return false;
+    }
+    lhs = signatureOf(found->lhs, found->lhsTemplate);
+    if (lhs == nullptr) {
+        return false;
+    }
+    condition = signatureOf(found->when, found->whenTemplate);
+    return true;
+}
+
+void attachRuleHead(
+    camel::core::context::Context &context, std::string_view name, std::string head, uint32_t arity,
+    bool operatorHead, const std::vector<std::string> &operatorUris) {
+    Table &table            = rulesOf(context);
+    GenericRuleEntry *found = nullptr;
+    for (const auto &entry : table) {
+        if (entry != nullptr && entry->name == name) {
+            found = entry.get();
+        }
+    }
+    if (found == nullptr) {
+        return;
+    }
+    found->head.head         = std::move(head);
+    found->head.arity        = arity;
+    found->head.operatorHead = operatorHead;
+    found->head.operatorUris = operatorUris;
+    found->headKnown         = true;
+}
+
+bool ruleHead(camel::core::context::Context &context, uint64_t ruleId, GenericRuleHead &head) {
+    GenericRuleEntry *found = genericRuleEntry(context, ruleId);
+    if (found == nullptr || !found->headKnown) {
+        return false;
+    }
+    head = found->head;
+    return true;
+}
+
+namespace {
+
+using camel::core::type::FunctionType;
+using camel::core::type::TupleType;
+using camel::core::type::Type;
+using camel::core::type::TypeCode;
+
+/// A type an instance can be made at: a node's type is built from concrete ones. A variable a node
+/// still carries says nothing about a tuple, so it is not a candidate.
+bool concreteType(const Type *type) {
+    return type != nullptr && type->code() != TypeCode::TypeVar &&
+           type->code() != TypeCode::TypeFunc && type->code() != TypeCode::EnumHole;
+}
+
+/// Adds `type` and the types its parts are built from to `out`: the element of an array, the
+/// fields of a tuple or tagged form, and the parameters and result of a function. A type parameter
+/// that names a rule's function-typed parameter is bound by that parameter's signature; one that
+/// only names a part of a node's type is found by walking that type.
+void collectNodeTypes(
+    Type *type, std::vector<Type *> &out, std::unordered_set<const Type *> &seen, int depth) {
+    if (!concreteType(type) || depth < 0 || !seen.insert(type).second) {
+        return;
+    }
+    out.push_back(type);
+    if (const auto *array = camel::core::type::asArrayType(type)) {
+        collectNodeTypes(array->elemType(), out, seen, depth - 1);
+    } else if (const auto *function = camel::core::type::asFunctionType(type)) {
+        for (Type *part : function->withTypesSpan()) {
+            collectNodeTypes(part, out, seen, depth - 1);
+        }
+        for (Type *part : function->normTypesSpan()) {
+            collectNodeTypes(part, out, seen, depth - 1);
+        }
+        if (function->hasExitType()) {
+            collectNodeTypes(function->exitType(), out, seen, depth - 1);
+        }
+    } else if (type->code() == TypeCode::Tuple) {
+        auto *tuple = static_cast<TupleType *>(type);
+        if (tuple->isTagged()) {
+            collectNodeTypes(tuple->payloadType(), out, seen, depth - 1);
+        } else {
+            for (size_t i = 0; i < tuple->size(); ++i) {
+                collectNodeTypes(tuple->typeAt(i), out, seen, depth - 1);
+            }
+        }
+    }
+}
+
+/// The function type of the rule parameter the head calls, when the head is written as a call and
+/// names a function-typed parameter (`op(...)` for a fold, `h(...)` for an unfold). A parameter
+/// list without names cannot answer which parameter the head is, so it is not assumed.
+const FunctionType *calledParameterOf(const FunctionType &lhs, const GenericRuleHead &head) {
+    if (head.operatorHead || head.head.empty() || !lhs.hasArgNames() ||
+        lhs.argNamesCount() < lhs.withTypesCount() + lhs.normTypesCount()) {
+        return nullptr;
+    }
+    const size_t withCount = lhs.withTypesCount();
+    for (size_t i = 0; i < lhs.normTypesCount(); ++i) {
+        if (lhs.argNameAt(withCount + i) == head.head) {
+            return camel::core::type::asFunctionType(lhs.normTypeAt(i));
+        }
+    }
+    return nullptr;
+}
+
+bool sameType(Type *left, Type *right) {
+    return left == right || (left != nullptr && right != nullptr && left->equals(right));
+}
+
+void addCandidate(std::vector<Type *> &out, Type *type) {
+    for (Type *known : out) {
+        if (sameType(known, type)) {
+            return;
+        }
+    }
+    out.push_back(type);
+}
+
+/// The node's type tuple candidates: the declared type parameters in their declaration order, with
+/// bound ones fixed and the rest chosen from the types the node itself has. The condition is asked
+/// at the compile-time level, so a tuple the law is not written for is not offered.
+std::vector<std::vector<Type *>> nodeTypeTuples(
+    camel::core::context::Context &context, uint64_t ruleId, const GenericRuleEntry &entry,
+    const GenericRuleHead &head, const FunctionType &lhs, const RuleNodeTypes &node,
+    std::string &unsupported) {
+    static const char *const kNoParameterNames =
+        "the left side records no parameter names; a head that calls a function parameter cannot "
+        "be read";
+
+    camel::core::type::type_bindings_t bindings;
+    if (node.result != nullptr) {
+        if (const Type *result = lhs.exitType(); result != nullptr) {
+            camel::core::type::type_bindings_t trial = bindings;
+            if (camel::core::type::unifyTypeVars(const_cast<Type *>(result), node.result, trial)) {
+                bindings = std::move(trial);
+            }
+        }
+    }
+
+    if (!head.operatorHead && !head.head.empty() && lhs.normTypesCount() != 0 &&
+        !lhs.hasArgNames()) {
+        unsupported = "rule `" + entry.name + "` (head `" + head.head + "`, arity " +
+                      std::to_string(head.arity) + "): " + kNoParameterNames;
+        return {};
+    }
+
+    if (const FunctionType *called = calledParameterOf(lhs, head); called != nullptr) {
+        if (node.operands.size() != called->normTypesCount()) {
+            return {};
+        }
+        camel::core::type::type_bindings_t trial = bindings;
+        for (size_t i = 0; i < node.operands.size(); ++i) {
+            if (node.operands[i] == nullptr ||
+                !camel::core::type::unifyTypeVars(called->normTypeAt(i), node.operands[i], trial)) {
+                return {};
+            }
+        }
+        if (called->hasExitType()) {
+            if (node.result == nullptr ||
+                !camel::core::type::unifyTypeVars(called->exitType(), node.result, trial)) {
+                return {};
+            }
+        }
+        bindings = std::move(trial);
+    }
+
+    std::vector<std::vector<Type *>> choices;
+    choices.reserve(entry.typeParams.size());
+    for (const std::string &param : entry.typeParams) {
+        Type *bound = camel::core::type::findTypeBinding(bindings, param);
+        if (concreteType(bound)) {
+            choices.push_back({bound});
+            continue;
+        }
+        std::vector<Type *> candidates;
+        std::unordered_set<const Type *> seen;
+        if (node.result != nullptr) {
+            collectNodeTypes(node.result, candidates, seen, 4);
+        }
+        for (Type *operand : node.operands) {
+            collectNodeTypes(operand, candidates, seen, 4);
+        }
+        collectNodeTypes(node.callee, candidates, seen, 4);
+        if (candidates.empty()) {
+            return {};
+        }
+        choices.push_back(std::move(candidates));
+    }
+
+    std::vector<std::vector<Type *>> tuples;
+    std::vector<Type *> tuple(entry.typeParams.size(), nullptr);
+    const auto visit = [&](auto &self, size_t index) -> void {
+        if (index == entry.typeParams.size()) {
+            std::string why;
+            if (ruleConditionAt(context, ruleId, tuple, why) == RuleConditionAt::Fails) {
+                return;
+            }
+            for (const auto &known : tuples) {
+                if (sameTuple(known, tuple)) {
+                    return;
+                }
+            }
+            tuples.push_back(tuple);
+            return;
+        }
+        for (Type *candidate : choices[index]) {
+            tuple[index] = candidate;
+            self(self, index + 1);
+        }
+    };
+    visit(visit, 0);
+    return tuples;
+}
+
+} // namespace
+
+bool ruleNodeTypeTuples(
+    camel::core::context::Context &context, uint64_t ruleId, const RuleNodeTypes &node,
+    std::vector<std::vector<camel::core::type::Type *>> &tuples, std::string &unsupported) {
+    GenericRuleEntry *entry = genericRuleEntry(context, ruleId);
+    if (entry == nullptr) {
+        unsupported = "the rule registered under its id is gone";
+        return false;
+    }
+    if (!entry->headKnown) {
+        unsupported = "rule `" + entry->name + "` has no recorded head";
+        return false;
+    }
+    const FunctionType *lhs       = nullptr;
+    const FunctionType *condition = nullptr;
+    if (!ruleLhsSignature(context, ruleId, lhs, condition)) {
+        unsupported = "left side of rule `" + entry->name + "` has no signature";
+        return false;
+    }
+    GenericRuleHead head;
+    if (!ruleHead(context, ruleId, head)) {
+        unsupported = "rule `" + entry->name + "` has no recorded head";
+        return false;
+    }
+    if (head.head.empty()) {
+        unsupported = "rule `" + entry->name + "` has no root head";
+        return false;
+    }
+    if (head.operatorHead && head.operatorUris.empty()) {
+        unsupported =
+            "operator head `" + head.head + "` of rule `" + entry->name + "` names no operator";
+        return false;
+    }
+    tuples = nodeTypeTuples(context, ruleId, *entry, head, *lhs, node, unsupported);
+    return unsupported.empty();
 }
 
 namespace {
