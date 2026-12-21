@@ -81,6 +81,42 @@ using camel::runtime::GCPickBody;
 using camel::runtime::shouldTraverseStaticSlotType;
 using camel::runtime::validateRuntimeGraphPayload;
 
+/// The program's storage for the runtime copies of compile-time static slot values.
+///
+/// A static slot value is part of the program's static area, not a value the plan counts: a caller
+/// that gives back a returned value must not take the last count of a static string and free it.
+/// These copies live in the value space so the program's graph traces them like any other value it
+/// reaches and the collector reclaims them in mark-sweep, but their storage source is static: they
+/// have no count, exactly as the compile-time graph arena's values have none.
+class ProgramStaticValueAllocator final : public camel::core::mm::IAllocator {
+  public:
+    void *alloc(size_t size, size_t align = alignof(slot_t)) override {
+        return camel::core::mm::autoSpace().alloc(size, align);
+    }
+    void free(void *payload, size_t payloadSize) override {
+        camel::core::mm::autoSpace().free(payload, payloadSize);
+    }
+    bool isStaticValueStorage() const noexcept override { return true; }
+    void noteFinalizable(void *payload) override {
+        camel::core::mm::autoSpace().noteFinalizable(payload);
+    }
+    void forgetFinalizable(void *payload) override {
+        camel::core::mm::autoSpace().forgetFinalizable(payload);
+    }
+    void noteBlockHeld(camel::core::rtdata::Object *owner, camel::core::mm::Block *block) override {
+        camel::core::mm::autoSpace().noteBlockHeld(owner, block);
+    }
+    bool contains(void *ptr) const override { return camel::core::mm::autoSpace().contains(ptr); }
+    size_t available() const override { return camel::core::mm::autoSpace().available(); }
+};
+
+ProgramStaticValueAllocator &programStaticValues() {
+    // The values can outlive the encoding, so their allocator must outlive it too; the value
+    // spaces themselves are process-lifetime singletons for the same reason.
+    static auto *allocator = new ProgramStaticValueAllocator();
+    return *allocator;
+}
+
 bool canEncodeRuntimeStaticSlotType(Type *type) {
     if (type == nullptr || type->code() == TypeCode::Ref) {
         return false;
@@ -640,7 +676,7 @@ class EncodeSession {
                     programFunc->program(),
                     programFunc->graphId(),
                     programFunc->tupleType(),
-                    camel::core::mm::autoSpace());
+                    programStaticValues());
                 objectCache.emplace(object, runtimeFunc);
                 return toSlot<Object *>(runtimeFunc);
             }
@@ -650,7 +686,7 @@ class EncodeSession {
                 &program_,
                 resolvePreparedGraph(funcObj->graph())->runtimeId,
                 funcObj->tupleType(),
-                camel::core::mm::autoSpace());
+                programStaticValues());
             objectCache.emplace(object, runtimeFunc);
             if (::Tuple *closure = funcObj->tuple()) {
                 ::Tuple *runtimeClosure             = runtimeFunc->tuple();
@@ -671,7 +707,7 @@ class EncodeSession {
         case TypeCode::Tuple: {
             auto *tuple     = fromSlot<::Tuple *>(slot);
             auto *tupleType = static_cast<TupleType *>(type);
-            auto *cloned    = ::Tuple::create(tupleType->size(), camel::core::mm::autoSpace());
+            auto *cloned    = ::Tuple::create(tupleType->size(), programStaticValues());
             objectCache.emplace(object, cloned);
             for (size_t i = 0; i < tupleType->size(); ++i) {
                 cloned->set<slot_t>(
@@ -690,8 +726,7 @@ class EncodeSession {
             auto *arrayType = static_cast<ArrayType *>(type);
             // As in draft_session's cloneStaticSlot: the copy is of the whole value's shape, which
             // is part of the value (design principles 5.4), and holds every element.
-            auto *cloned =
-                ::Array::create(camel::core::mm::autoSpace(), arrayType, array->shapeSpan());
+            auto *cloned = ::Array::create(programStaticValues(), arrayType, array->shapeSpan());
             objectCache.emplace(object, cloned);
             for (size_t i = 0; i < array->numel(); ++i) {
                 cloned->set<slot_t>(
@@ -708,7 +743,7 @@ class EncodeSession {
         case TypeCode::Struct: {
             auto *st         = fromSlot<::Struct *>(slot);
             auto *structType = static_cast<StructType *>(type);
-            auto *cloned     = ::Struct::create(structType->size(), camel::core::mm::autoSpace());
+            auto *cloned     = ::Struct::create(structType->size(), programStaticValues());
             objectCache.emplace(object, cloned);
             for (size_t i = 0; i < structType->size(); ++i) {
                 cloned->set<slot_t>(
@@ -731,17 +766,17 @@ class EncodeSession {
                 Object *cloned   = rtdata::table::withSlots(
                     table,
                     coll,
-                    camel::core::mm::autoSpace(),
+                    programStaticValues(),
                     [&](slot_t inner, Type *innerType) {
                         return canonicalizeStaticSlot(inner, innerType, sourceGraph, objectCache);
                     });
                 if (cloned == object) {
-                    cloned = object->clone(camel::core::mm::autoSpace(), type, false);
+                    cloned = object->clone(programStaticValues(), type, false);
                 }
                 objectCache.emplace(object, cloned);
                 return toSlot<Object *>(cloned);
             }
-            Object *cloned = object->clone(camel::core::mm::autoSpace(), type, false);
+            Object *cloned = object->clone(programStaticValues(), type, false);
             objectCache.emplace(object, cloned);
             return toSlot<Object *>(cloned);
         }
