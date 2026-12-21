@@ -194,6 +194,8 @@ class GraphModule final : public BuiltinModule {
                 {"graphs", true},
                 {"check_pass_boundary", true},
                 {"name", true},
+                {"size", true},
+                {"recursive", true},
                 {"nodes", true},
                 {"nodes_before_edits", true},
                 {"params", true},
@@ -244,6 +246,7 @@ class GraphModule final : public BuiltinModule {
                 {"creation_id", true},
                 {"constant", true},
                 {"effects", true},
+                {"effects_function", true},
                 {"shape_text", true},
                 {"shape_dims", true},
                 {"permissions", true},
@@ -340,6 +343,12 @@ class GraphModule final : public BuiltinModule {
                 0,
                 AccessMode::Read,
                 camel::core::sem::kGraphDraftResourceName));
+            // Every query reads the graph it is handed, whether a draft or a published graph: the
+            // access is to the readonly `graph` resource, inferred rather than written at the
+            // call, so the type says the answer depends on how the function was written. A caller
+            // imports this module's resource as `graph::graph`, so that is the ambient name its
+            // promise names; the bare `graph` names the resource only inside this module.
+            readsDraft.accesses.push_back(ambientAccess("graph::graph", AccessMode::Read));
             table.declareResources(
                 "graph",
                 {
@@ -389,6 +398,26 @@ class GraphModule final : public BuiltinModule {
                     {"permissions", readsDraft},
                     {"range", readsDraft},
                 });
+            // The remaining queries and the graph a function value is: they read the readonly
+            // `graph` resource and no draft operand. `size` and `recursive` take either a handle or
+            // a function value under one operator; `effects_function` is the function-value form of
+            // `effects`, whose handle form also reads the draft it is handed.
+            ResourceSpec readsGraph;
+            readsGraph.accesses.push_back(ambientAccess("graph::graph", AccessMode::Read));
+            table.declareResources(
+                "graph",
+                {
+                    {"graph_of", readsGraph},
+                    {"recursive_graph", readsGraph},
+                    {"size", readsGraph},
+                    {"recursive", readsGraph},
+                    {"effects_function", readsGraph},
+                    {"reads_written_slot", readsGraph},
+                    {"attributes_merge", readsGraph},
+                    {"ungated", readsGraph},
+                    {"reaches", readsGraph},
+                    {"control_regions", readsGraph},
+                });
         }
         // What the operators that read the *spelling* of the program say about themselves (design
         // principles 9.5): a graph's or a function's name, a node's source position, the text it
@@ -400,6 +429,11 @@ class GraphModule final : public BuiltinModule {
         {
             camel::core::sem::ResourceSpec readsTheSpelling;
             readsTheSpelling.spelling = true;
+            // The same imported ambient name as the other two graph reads: `graph::graph`.
+            readsTheSpelling.accesses.push_back(
+                camel::core::sem::ambientAccess(
+                    "graph::graph",
+                    camel::core::sem::AccessMode::Read));
             table.declareResources(
                 "graph",
                 {

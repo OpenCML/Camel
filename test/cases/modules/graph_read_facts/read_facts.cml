@@ -1,0 +1,41 @@
+/**
+ * A function value answers the facts of its graph outside a block: how many nodes it has, whether
+ * it reaches itself, what running it does besides computing a value, and its name. Each helper
+ * takes the function value and returns an ordinary value; no node or graph handle appears in its
+ * signature.
+ */
+
+import { graph, size, recursive, effects, name, Effects } from graph
+
+func twice(x: int) => int {
+    return x + x
+}
+
+func loops(x: int) => int {
+    return loops(x)
+}
+
+func count_nodes(f: (x: int) => int) => int uses graph {
+    return size(f)
+}
+
+func is_recursive(f: (x: int) => int) => bool uses graph {
+    return recursive(f)
+}
+
+func effect_summary(f: (x: int) => int) => Effects uses graph {
+    return effects(f)
+}
+
+func graph_name(f: (x: int) => int) => string spelling uses graph {
+    return name(f)
+}
+
+func main() spelling sync {
+    println(count_nodes(twice) > 0)
+    println(is_recursive(loops))
+    println(!is_recursive(twice))
+    let e = effect_summary(twice)
+    println(!e.external && !e.writes_variables && !e.may_fault && !e.may_not_terminate)
+    println(len(graph_name(twice)) > 0)
+}

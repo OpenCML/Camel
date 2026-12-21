@@ -212,7 +212,16 @@ uint32_t canonicalNumberOf(const Handle *handle) {
 }
 
 slot_t nameKernel(ArgsView &, ArgsView &norm, Context &) {
+    if (norm.type(0)->code() == TypeCode::Function) {
+        return stringSlot(graphOfFunction(norm.get<::Function *>(0), "graph.name").name());
+    }
     return stringSlot(graphOf(norm.get<Handle *>(0), "graph.name").name());
+}
+
+/// The number of nodes of the graph a function value is, asked without making the graph a handle.
+slot_t functionSizeKernel(ArgsView &, ArgsView &norm, Context &) {
+    const auto *function = norm.get<::Function *>(0);
+    return toSlot<Int64>(static_cast<Int64>(graphOfFunction(function, "graph.size").nodeCount()));
 }
 
 slot_t nodesKernel(ArgsView &, ArgsView &norm, Context &) {
@@ -523,12 +532,9 @@ slot_t constantBytesKernel(ArgsView &, ArgsView &norm, Context &) {
 }
 /// Whether a graph is recursive: a call in it reaches the graph itself through the graphs its
 /// calls name. The facts of the graph module (`recursive`), used by the inline rule's condition.
-slot_t recursiveGraphKernel(ArgsView &, ArgsView &norm, Context &) {
-    const auto *handle     = norm.get<Handle *>(0);
-    const GCGraph &graph   = graphOf(handle, "graph.recursive");
-    const Program *program = handle->program();
+bool graphIsRecursive(const Program *program, const GCGraph &graph) {
     if (program == nullptr || graph.id() == kInvalidGraphId) {
-        return toSlot<Bool>(false);
+        return false;
     }
     const GraphId start = graph.id();
     std::unordered_set<uint32_t> seen;
@@ -597,10 +603,22 @@ slot_t recursiveGraphKernel(ArgsView &, ArgsView &norm, Context &) {
             }
         }
         if (callee != kInvalidGraphId && reachesStart(callee)) {
-            return toSlot<Bool>(true);
+            return true;
         }
     }
-    return toSlot<Bool>(false);
+    return false;
+}
+
+slot_t recursiveGraphKernel(ArgsView &, ArgsView &norm, Context &) {
+    const auto *handle = norm.get<Handle *>(0);
+    return toSlot<Bool>(graphIsRecursive(handle->program(), graphOf(handle, "graph.recursive")));
+}
+
+/// `recursive` of a function value, asked without making the graph a handle.
+slot_t recursiveKernel(ArgsView &, ArgsView &norm, Context &) {
+    const auto *function = norm.get<::Function *>(0);
+    return toSlot<Bool>(
+        graphIsRecursive(function->program(), graphOfFunction(function, "graph.recursive")));
 }
 
 /// The bit pattern of a scalar float constant, as an integer: `f64` read as its 64 bits, `f32` as
@@ -1622,6 +1640,8 @@ struct ReadOp {
 const std::vector<ReadOp> &readOps() {
     static const std::vector<ReadOp> ops = {
         {"name", nameKernel},
+        {"size", functionSizeKernel},
+        {"recursive", recursiveKernel},
         {"nodes", nodesKernel},
         {"nodes_before_edits", nodesBeforeEditsKernel},
         {"graphs", graphsKernel},

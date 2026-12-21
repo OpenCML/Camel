@@ -28,6 +28,7 @@
 #include "handle.h"
 
 #include "camel/core/error/runtime.h"
+#include "camel/core/rtdata/func.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_txn.h"
@@ -44,6 +45,21 @@ inline const camel::runtime::GCGraph &graphOf(const Handle *handle, const char *
             camel::core::error::RuntimeDiag::InvalidArgument,
             site,
             "the graph is not in its program");
+    }
+    return *graph;
+}
+
+/// The graph a function value is, read without making a handle for it: a query that takes a
+/// function value answers a fact and never hands the graph itself out. A native function value
+/// names no graph, and a graph not yet bound in its program is refused rather than read.
+inline const camel::runtime::GCGraph &
+graphOfFunction(const ::Function *function, const char *site) {
+    const auto *graph = function != nullptr ? function->graph() : nullptr;
+    if (graph == nullptr) {
+        camel::core::error::throwRuntimeFault(
+            camel::core::error::RuntimeDiag::InvalidArgument,
+            site,
+            "the function value is not a graph of a program");
     }
     return *graph;
 }

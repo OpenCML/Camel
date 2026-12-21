@@ -13,6 +13,10 @@
  * `replace(old, new)`, `erase(n)`. The draft is reached through the nodes, so a second argument
  * naming it is not needed and not offered (docs/design/graph-editing/README.cn.md 2, 4).
  *
+ * A block is not needed to read facts. `size`, `recursive`, `effects` and `name` take a function
+ * value and answer an ordinary value; those reads carry `uses graph`, `name` also `spelling`, and
+ * no node or graph handle is handed out. A node's identity lives only in a rule or an edit block.
+ *
  * A pass is a function from a function to a function of the same type, `(f: F) => F!`, so it
  * applies to one function, `loss->opt::fold`, or to the program's entry on the pipeline,
  * `camel prog.cml opt::fold std::nvm`. A pass written in Camel is an `edit` block over `f` that
@@ -323,13 +327,6 @@ export func constant_bytes(n: Node) => int
 /// @example bit_pattern(n)
 export func bit_pattern(n: Node) => int?
 
-/// How many nodes the graph has, the whole body of a function: the size a rewrite metric uses to
-/// order candidates and to charge the budget of an expansion (graph-editing design 2.11).
-/// @example view d = (func (x: int) => int { x + 1 }) { size(d) }
-export func size(g: Graph) => int {
-    return len(nodes(g))
-}
-
 /// Whether an operator node is a computation a pass may replace by a constant: pure and foldable,
 /// not one whose result is its holder's private storage, and not an anchor or a value written in
 /// place. This is the condition the fold rules use to recognise an operation they may evaluate
@@ -338,14 +335,6 @@ export func size(g: Graph) => int {
 /// @example foldable(n)
 export func foldable(n: Node) => bool {
     return kind(n) == NodeKind::Oper && may_be_recomputed(n) && !fresh_result(n) && !is_anchor(n) && !is_written_slot(n)
-}
-
-/// Whether the graph reaches itself through the graphs its calls name (direct recursion, or a cycle
-/// through other functions). The inline rule leaves a call whose callee recurses as it is.
-/// @example view d = (func (x: int) => int { x + 1 }) { recursive(d) }
-func recursive_graph(g: Graph) => bool
-export func recursive(g: Graph) => bool {
-    return recursive_graph(g)
 }
 
 /// The same for a call or function node: whether the graph of its callee reaches itself.
@@ -432,10 +421,12 @@ export func rule_of(g: Graph, name: string) => Graph?
 
 /// The name of the graph. This is *spelling*: it is the identifier the source wrote, so reading it
 /// needs a declaration that writes `spelling` in its clause (design principles 9.5). A transform
-/// that would pick a function by its name takes the function value instead.
+/// that would pick a function by its name takes the function value instead, and the function
+/// value answers the name of its graph outside a block.
 /// @example-clause spelling
 /// @example view d = (func (x: int) => int { x + 1 }) { name(d) }
 export func name(g: Graph) => string spelling
+export native func name::<F>(f: F) => string spelling when is_function::<F>() from 'graph:name'
 
 /// The source origin id of the node, 0 when unknown. This is *spelling*: it is where the node was
 /// written, so reading it needs a declaration that writes `spelling` in its clause (design
@@ -498,12 +489,35 @@ export native func creation_id(h: Graph) => int spelling from 'graph:creation_id
 export native func creation_id(h: Node) => int spelling from 'graph:creation_id'
 export native func creation_id(h: Op) => int spelling from 'graph:creation_id'
 
+/// How many nodes the graph has, the whole body of a function: the size a rewrite metric uses to
+/// order candidates and to charge the budget of an expansion (graph-editing design 2.11). A
+/// function value is read outside a block and answers the same count.
+/// @example view d = (func (x: int) => int { x + 1 }) { size(d) }
+export func size(g: Graph) => int {
+    return len(nodes(g))
+}
+export native func size::<F>(f: F) => int when is_function::<F>() from 'graph:size'
+
+/// Whether the graph reaches itself through the graphs its calls name (direct recursion, or a cycle
+/// through other functions). The inline rule leaves a call whose callee recurses as it is. A
+/// function value is read outside a block and answers the same question.
+/// @example view d = (func (x: int) => int { x + 1 }) { recursive(d) }
+func recursive_graph(g: Graph) => bool
+export func recursive(g: Graph) => bool {
+    return recursive_graph(g)
+}
+export native func recursive::<F>(f: F) => bool when is_function::<F>() from 'graph:recursive'
+
 // ---- facts ----
 
 /// What running the graph once does besides computing its value: `external`, `writes_variables`,
-/// `may_fault`, `may_not_terminate`.
+/// `may_fault`, `may_not_terminate`. A function value is read outside a block and answers the
+/// same summary.
 /// @example view d = (func (x: int) => int { x + 1 }) { effects(d).external }
 export func effects(g: Graph) => Effects
+// The handle form of `effects` reads the draft it is handed, so it stays before the commit. A
+// function value has no draft, so its read is an operator of its own naming only the graph.
+export native func effects::<F>(f: F) => Effects when is_function::<F>() from 'graph:effects_function'
 
 /// The shape of the node's value as text, null when its value is no array of known element type.
 /// @example-fragment n is a node of the surrounding pass

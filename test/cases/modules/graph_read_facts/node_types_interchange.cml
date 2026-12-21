@@ -1,0 +1,27 @@
+/**
+ * The node identity an edit draft binds (`Node`, the node of its graph) and the node identity a
+ * rule or helper names by its value type (`Node<T>`) are one kind of identity: a node read from
+ * the draft is passed where `Node<int>` is expected, and what that returns is passed back as
+ * `Node`. The comparison is a plain fact, and the edit still commits to the function it was given.
+ */
+
+import { Node, exit } from graph
+
+func subject(x: int) => int {
+    return x + 1
+}
+
+func keep_int(n: Node<int>) => Node<int> {
+    return n
+}
+
+func main() sync {
+    let edited = (edit d = subject {
+        let read: Node = exit(d)
+        let typed: Node<int> = read
+        let back: Node = typed
+        let again: Node<int> = keep_int(back)
+        println(again == read)
+    }) !! subject
+    println(edited(1))
+}

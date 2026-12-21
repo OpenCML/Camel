@@ -721,7 +721,7 @@ bb59fea2d00363e0 ok src/stdlib/ckpt.cml
 c82f8dd149c75eb3 ok src/stdlib/debug.cml
 091e49283aec1438 ok src/stdlib/env.cml
 4cfccef4752cca7f ok src/stdlib/fs.cml
-8ccc71ca330abcf1 ok src/stdlib/graph.cml
+2420cd9ee696e5e1 ok src/stdlib/graph.cml
 797181c6950ffd98 ok src/stdlib/hash.cml
 6e8aeda32f00ec96 ok src/stdlib/hot.cml
 fadf31a71f3640e0 ok src/stdlib/io.cml
@@ -3863,7 +3863,7 @@ accd7ac5f4065ed0 ok test/cases/modules/dup_protocol.cml
 57a055d848fee750 ok test/cases/modules/graph_facts.cml
 280dfb073fc34047 ok test/cases/modules/graph_function.cml
 ee407bffb3363d2a ok test/cases/modules/graph_handles_compare.cml
-e4b8add8ff8f56a9 ok test/cases/modules/graph_kinds.cml
+5d245963cea769e8 ok test/cases/modules/graph_kinds.cml
 582e1f7ec90cf0ee ok test/cases/modules/graph_read.cml
 6a1cc1e619ff48ed ok test/cases/modules/graph_types.cml
 11f6ec77a17e89d2 ok test/cases/modules/graph_view_node_count.cml
@@ -4184,7 +4184,7 @@ ebe5910a5295d327 ok test/cases/modules/graph_function/inline_leaves_the_writes_u
 be4349345c3b6c4e ok test/cases/modules/graph_function/nested_view_println.cml
 5d3f572de6bf96dc ok test/cases/modules/graph_function/open_not_function.cml
 8860a254b5c7addf ok test/cases/modules/graph_function/outline.cml
-7dd91de121e65c0d ok test/cases/modules/graph_function/reads.cml
+8d195bf7f013c1fa ok test/cases/modules/graph_function/reads.cml
 269038f1509f5200 ok test/cases/modules/graph_function/replace_exit.cml
 a5b42b93decbeea1 ok test/cases/modules/graph_pass/arm_join_target.cml
 8788b3baf259b176 ok test/cases/modules/graph_pass/camel_import_values.cml
@@ -4200,7 +4200,7 @@ e834628718064b4e ok test/cases/modules/graph_pass/entry_target.cml
 556b5ec807139f63 ok test/cases/modules/graph_pass/fold_constants.cml
 91dd37f80341446a ok test/cases/modules/graph_pass/fold_target.cml
 6ab6cccf6f2d2be2 ok test/cases/modules/graph_pass/gl.cml
-aecbcf61a27e8eea ok test/cases/modules/graph_pass/identity.cml
+abd4e63d82a4b1d6 ok test/cases/modules/graph_pass/identity.cml
 4d2660d9d44e3821 ok test/cases/modules/graph_pass/imported_values.cml
 cc5f9fd6115e4198 ok test/cases/modules/graph_pass/imports.cml
 e75f109b24c04be0 ok test/cases/modules/graph_pass/imports_unparsable.cml
@@ -4232,6 +4232,9 @@ c2d2177e9dfe63bd ok test/cases/modules/graph_pass/unused_target.cml
 3f7311c80d527aab ok test/cases/modules/graph_pass/valuelib.cml
 78c57c20b14705d4 ok test/cases/modules/graph_pass/valuereader.cml
 73e10bd0c6cd8cf8 ok test/cases/modules/graph_pass/values.cml
+cead4eacb0dcb221 ok test/cases/modules/graph_read_facts/node_identity_outside.cml
+95363c7792fca80f ok test/cases/modules/graph_read_facts/node_types_interchange.cml
+5599da1d84bdc341 ok test/cases/modules/graph_read_facts/read_facts.cml
 96de79ee9eb7ee38 ok test/cases/modules/graph_scope/allowed.cml
 337fd253d7f0b25e ok test/cases/modules/graph_scope/edit_in_view.cml
 0569d1e04b35819d ok test/cases/modules/graph_scope/held_outside.cml

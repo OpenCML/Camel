@@ -69,21 +69,8 @@ Anchor publishedAnchor(const Handle *handle, const char *site, bool node) {
 
 /// What running the graph once does besides computing its value: an effect outside the
 /// program's variables, a write to a variable, a possible fault, a possible non-termination.
-slot_t effectsKernel(ArgsView &, ArgsView &norm, Context &ctx) {
-    const Handle *handle = norm.get<Handle *>(0);
-    // A draft's effects are refused rather than answered. `effectwalk` walks a published GCGraph
-    // and a draft is not one, and resolving the handle the old way would take the draft's GraphId
-    // to the program it was opened on: the summary printed would be the one of the graph *before*
-    // the edits, with no diagnostic and exit 0 -- a silently wrong answer, which is worse than a
-    // refusal. A walk that reads the draft is a change of its own, not smaller than this one.
-    if (handle->transaction() != nullptr) {
-        err::throwRuntimeFault(
-            err::RuntimeDiag::InvalidArgument,
-            "graph.effects",
-            "the effects of a draft are not computed: a draft has no published graph to walk");
-    }
-    const Anchor published = publishedAnchor(handle, "graph.effects", false);
-    const camel::facts::Anchor anchor{published.graph, camel::facts::kWholeGraph};
+slot_t effectsOfGraph(const camel::runtime::GCGraph &graph, Context &ctx) {
+    const camel::facts::Anchor anchor{&graph, camel::facts::kWholeGraph};
     const auto summary =
         ctx.factsStore().obtain<EffectSummary>(camel::facts::effectsKind(), anchor);
     if (!summary) {
@@ -96,6 +83,25 @@ slot_t effectsKernel(ArgsView &, ArgsView &norm, Context &ctx) {
     out->set<bool>(2, summary->mayFault, type);
     out->set<bool>(3, summary->mayNotTerminate, type);
     return toSlot(out);
+}
+
+slot_t effectsKernel(ArgsView &, ArgsView &norm, Context &ctx) {
+    if (norm.type(0)->code() == TypeCode::Function) {
+        return effectsOfGraph(graphOfFunction(norm.get<::Function *>(0), "graph.effects"), ctx);
+    }
+    const Handle *handle = norm.get<Handle *>(0);
+    // A draft's effects are refused rather than answered. `effectwalk` walks a published GCGraph
+    // and a draft is not one, and resolving the handle the old way would take the draft's GraphId
+    // to the program it was opened on: the summary printed would be the one of the graph *before*
+    // the edits, with no diagnostic and exit 0 -- a silently wrong answer, which is worse than a
+    // refusal. A walk that reads the draft is a change of its own, not smaller than this one.
+    if (handle->transaction() != nullptr) {
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            "graph.effects",
+            "the effects of a draft are not computed: a draft has no published graph to walk");
+    }
+    return effectsOfGraph(graphOf(handle, "graph.effects"), ctx);
 }
 
 /// The tensor shape of the node's value as text (`f32[2, 3]`), null when its value is no tensor.
@@ -286,6 +292,10 @@ struct FactOp {
 const std::vector<FactOp> &factOps() {
     static const std::vector<FactOp> ops = {
         {"effects", effectsKernel},
+        // The function-value read takes no handle operand, so it is an operator of its own: the
+        // handle read orders itself before the commit that writes the draft, which a function
+        // value has no part in.
+        {"effects_function", effectsKernel},
         {"shape_text", shapeKernel},
         {"shape_dims", shapeDimsKernel},
         {"permissions", permissionsKernel},
