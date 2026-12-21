@@ -98,14 +98,20 @@ T *makeSizedAt(
             "A value allocation cannot be smaller than the value's own fields");
     }
     const bool region = allocator.isRegionAllocator();
-    void *memory      = allocator.alloc(size, align);
+    const camel::core::rtdata::MemorySource source =
+        region ? camel::core::rtdata::MemorySource::Region
+               : camel::core::rtdata::MemorySource::Counted;
+    void *memory = allocator.alloc(size, align);
     if (memory == nullptr) {
         throw std::bad_alloc();
     }
     T *value = nullptr;
     try {
-        camel::core::rtdata::detail::RegionConstructionScope regionScope(region);
-        value = std::forward<Init>(init)(memory);
+        if constexpr (std::is_invocable_v<Init &, void *, camel::core::rtdata::MemorySource>) {
+            value = std::forward<Init>(init)(memory, source);
+        } else {
+            value = std::forward<Init>(init)(memory);
+        }
     } catch (...) {
         allocator.free(memory, size);
         throw;

@@ -49,9 +49,8 @@ class Complex : public Object {
             site,
             sizeof(Complex),
             alignof(Complex),
-            [real, imaginary, code](void *memory) -> Complex * {
-                return new (memory) Complex(real, imaginary, code);
-            },
+            [real, imaginary, code](void *memory, camel::core::rtdata::MemorySource source)
+                -> Complex * { return new (memory) Complex(real, imaginary, code, source); },
             allocator);
     }
 
@@ -109,8 +108,12 @@ class Complex : public Object {
     }
 
   private:
-    Complex(double real, double imaginary, camel::core::type::TypeCode code)
-        : Object(camel::core::rtdata::ValueKind::Complex, static_cast<uint32_t>(sizeof(Complex))),
+    Complex(
+        double real, double imaginary, camel::core::type::TypeCode code,
+        camel::core::rtdata::MemorySource source = camel::core::rtdata::MemorySource::Counted)
+        : Object(
+              camel::core::rtdata::ValueKind::Complex, static_cast<uint32_t>(sizeof(Complex)),
+              source),
           real_(real), imaginary_(imaginary), code_(code) {}
 
     double real_;

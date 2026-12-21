@@ -8,8 +8,9 @@ tags = ["feat", "trans", "value-handles"]
 # and fault through the visitor's site with the interpreter's index values; an update writes in
 # place only when the array has one handle and otherwise returns a copy. The region tests cover
 # the inline and overflow storage, the zero-count region objects, the counted children a region
-# releases, and the Debug refusal of a region object in a counted container; the hand-written
-# program uses handles and a region, links the kernel archive alone and prints its exit readings.
+# releases, and the Debug refusal of a region object in a counted container; the box tests cover
+# the aggregate box/unbox layouts, counts and unique/shared unboxing; the hand-written program
+# uses handles and a region, links the kernel archive alone and prints its exit readings.
 # The tests set the collector to Count before the first value is made.
 
 [[tests]]
@@ -27,13 +28,13 @@ timeout_ms = 30000
 
 [[tests]]
 name = "region.gtest"
-desc = "A region hands out aligned inline and overflow-block storage, marks every region object with no count, releases counted children on reset and destruction, and poisons released storage in Debug; the nine handle types have a region construction entry."
+desc = "A region hands out aligned inline and overflow-block storage, marks every region object with no count, releases counted children on reset and destruction, and poisons released storage in Debug; the nine handle types have a region construction entry, and a region value whose own constructor allocates a child on the counted heap leaves that child counted and outside the region."
 kind = "behavior"
 tool = "camel-value-handles-test"
 case = "../../../tools/value-handles/test_region.cpp"
 args = ["--gtest_color=no", "--gtest_filter=Region.*-Region.CountedContainerRefusesARegionObject"]
 expect_exit = 0
-expect_stdout_contains = ["VALUE_HANDLES_OK", "[  PASSED  ] 4 tests."]
+expect_stdout_contains = ["VALUE_HANDLES_OK", "[  PASSED  ] 5 tests."]
 expect_output_not_contains = ["[  FAILED  ]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 30000
@@ -53,8 +54,21 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 30000
 
 [[tests]]
+name = "box.gtest"
+desc = "The aggregate box/unbox specializations keep one slot per field, count handle fields and nested aggregate boxes, use the enum variant's tag and field count, represent T? and T! as the nullable and fallible tuple forms (T!'s value and error slots, with a handle in the error slot counted on shared unbox), transfer fields on a unique unbox and copy them on a shared one, and keep a region box's nested aggregate a counted child that the region's reset releases."
+kind = "behavior"
+tool = "camel-value-handles-test"
+case = "../../../tools/value-handles/test_box.cpp"
+args = ["--gtest_color=no", "--gtest_filter=Box.*"]
+expect_exit = 0
+expect_stdout_contains = ["VALUE_HANDLES_OK", "[  PASSED  ] 5 tests."]
+expect_output_not_contains = ["[  FAILED  ]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000
+
+[[tests]]
 name = "mini"
-desc = "The hand-written program includes only camel/rt.h, links the static kernel archive and no libcamel, selects Count mode before any space is made, uses handles and a region, reset the region before exit, and prints exit allocations with live 0."
+desc = "The hand-written program includes the public runtime facade, links the static kernel archive and no libcamel, selects Count mode before any space is made, uses handles and a region, constructs a region value whose constructor allocates a counted child, resets the region before exit, and prints exit allocations with live 0."
 kind = "behavior"
 tool = "camel-value-handles"
 case = "../../../tools/value-handles/main.cpp"

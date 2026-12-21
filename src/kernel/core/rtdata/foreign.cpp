@@ -234,8 +234,11 @@ ForeignResourceObject *ForeignResourceObject::createAt(
             site,
             sizeof(ForeignResourceObject),
             alignof(ForeignResourceObject),
-            [&descriptor, resource, &constructed](void *memory) -> ForeignResourceObject * {
-                auto *object = new (memory) ForeignResourceObject(std::move(descriptor), resource);
+            [&descriptor, resource, &constructed](
+                void *memory,
+                camel::core::rtdata::MemorySource source) -> ForeignResourceObject * {
+                auto *object =
+                    new (memory) ForeignResourceObject(std::move(descriptor), resource, source);
                 constructed  = true;
                 return object;
             },

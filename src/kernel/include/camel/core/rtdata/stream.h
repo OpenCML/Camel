@@ -190,8 +190,12 @@ class Stream : public rtdata::Object {
     updateRefs(const rtdata::Object::RefRelocator &relocate, const type::Type *type) override;
 
   private:
-    explicit Stream(Form form)
-        : Object(camel::core::rtdata::ValueKind::Stream, static_cast<uint32_t>(sizeof(Stream))),
+    explicit Stream(
+        Form form,
+        camel::core::rtdata::MemorySource source = camel::core::rtdata::MemorySource::Counted)
+        : Object(
+              camel::core::rtdata::ValueKind::Stream, static_cast<uint32_t>(sizeof(Stream)),
+              source),
           form_(form) {}
 
     Form form_;

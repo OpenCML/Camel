@@ -20,6 +20,8 @@
 #include "camel/core/type/composite/tuple.h"
 #include "camel/runtime/program.h"
 
+#include "region_parent.h"
+
 #include <gtest/gtest.h>
 
 #include <cstdint>
@@ -184,6 +186,23 @@ TEST(Region, ResetReleasesCountedChildren) {
     EXPECT_EQ(released, 0);
     region.reset();
     EXPECT_EQ(released, 1);
+    EXPECT_TRUE(region.empty());
+}
+
+TEST(Region, ConstructorChildIsCounted) {
+    Region region;
+    RegionParent *parent = RegionParent::make(region);
+    ASSERT_NE(parent, nullptr);
+    EXPECT_TRUE(parent->isRegionObject());
+    EXPECT_EQ(parent->count(), 0);
+
+    ::String *child = parent->child();
+    ASSERT_NE(child, nullptr);
+    EXPECT_FALSE(child->isRegionObject());
+    EXPECT_EQ(child->count(), 1);
+    EXPECT_TRUE(child->isCountedAllocation());
+
+    region.reset();
     EXPECT_TRUE(region.empty());
 }
 

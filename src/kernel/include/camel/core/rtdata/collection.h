@@ -121,8 +121,11 @@ class Table final : public Object {
     void setType(const type::CollectionType *collectionType) noexcept { type_ = collectionType; }
 
   private:
-    Table(size_t size, size_t slotCount, size_t height, size_t count)
-        : Object(camel::core::rtdata::ValueKind::Table, static_cast<uint32_t>(sizeof(Table))),
+    Table(
+        size_t size, size_t slotCount, size_t height, size_t count,
+        camel::core::rtdata::MemorySource source = camel::core::rtdata::MemorySource::Counted)
+        : Object(
+              camel::core::rtdata::ValueKind::Table, static_cast<uint32_t>(sizeof(Table)), source),
           size_(static_cast<uint32_t>(size)), slotCount_(static_cast<uint32_t>(slotCount)),
           height_(static_cast<uint16_t>(height)), count_(static_cast<uint16_t>(count)) {}
 

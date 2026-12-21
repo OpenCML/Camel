@@ -25,8 +25,8 @@ RefBox *RefBox::createAt(
         site,
         sizeof(RefBox),
         alignof(RefBox),
-        [contentType, value](void *memory) -> RefBox * {
-            return new (memory) RefBox(contentType, value);
+        [contentType, value](void *memory, camel::core::rtdata::MemorySource source) -> RefBox * {
+            return new (memory) RefBox(contentType, value, source);
         },
         allocator);
     noteRefBoxCreated(box);
@@ -39,8 +39,10 @@ RefBox *RefBox::create(
     return createAt(std::source_location{}, allocator, contentType, value);
 }
 
-RefBox::RefBox(const camel::core::type::Type *contentType, slot_t value)
-    : Object(camel::core::rtdata::ValueKind::Ref, static_cast<uint32_t>(sizeof(RefBox))),
+RefBox::RefBox(
+    const camel::core::type::Type *contentType, slot_t value,
+    camel::core::rtdata::MemorySource source)
+    : Object(camel::core::rtdata::ValueKind::Ref, static_cast<uint32_t>(sizeof(RefBox)), source),
       contentType_(contentType), content_(NullSlot) {
     ASSERT(contentType_ != nullptr, "ref: the content has no type");
     setLocked(value);

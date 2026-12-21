@@ -7,8 +7,10 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 class String;
@@ -499,6 +501,60 @@ template <typename T> Array<T> set(Array<T> array, int64_t index, T value, const
         return array;
     }
     return Array<T>(result);
+}
+
+namespace detail {
+
+/// Whether an unbox may take the box's fields without retaining them first: the sole holder's
+/// box, or a region's box (the region owns it and will not free it here).
+inline bool boxOwnsFieldsDirectly(const camel::core::rtdata::Object *boxed) noexcept {
+    return boxed != nullptr && (boxed->count() == 1 || boxed->isRegionObject());
+}
+
+/// Releases a box whose fields an unbox took. A region object stays owned by its region.
+inline void releaseTakenBox(camel::core::rtdata::Object *boxed) noexcept {
+    if (boxed != nullptr && !boxed->isRegionObject()) {
+        boxed->releaseCount();
+    }
+}
+
+} // namespace detail
+
+/// Boxes one aggregate value into a runtime object. The value's aggregate form decides the
+/// object: a tuple or struct becomes a `Tuple` or `Struct` with one slot per field, an enum a
+/// `Variant` with its variant's field slots, and `T?` / `T!` a nullable or fallible `Tuple` (a
+/// null optional is the null pointer). Handle fields store their object pointer and take one
+/// count; nested aggregates are boxed recursively. The translator emits one specialization per
+/// generated aggregate type; ordinary callers use the one-argument or `Region` form below.
+///
+/// `allocator` is the source of the box object itself. Nested aggregates are boxed on the
+/// counted heap, not the outer allocator, so a region object's construction may allocate
+/// counted children that the region later drops.
+template <typename T>
+camel::core::rtdata::Object *box(const T &value, camel::core::mm::IAllocator &allocator);
+
+/// Boxes `value` on the counted value heap. One sized allocation; the matching `unbox` takes
+/// the fields directly when the box has one holder and copies them (retaining each handle) when
+/// it is shared.
+template <typename T> camel::core::rtdata::Object *box(const T &value) {
+    return box<T>(value, camel::rt::detail::valueAllocator());
+}
+
+/// Boxes `value` into `region`; the box object belongs to the region, while its nested aggregate
+/// fields are counted children of it.
+template <typename T> camel::core::rtdata::Object *box(Region &region, const T &value) {
+    return box<T>(value, region);
+}
+
+/// The inverse of `box`. The translator emits one specialization per generated aggregate type.
+/// A null box is the null optional. No box or field is allocated by this operation.
+template <typename T> T unbox(camel::core::rtdata::Object *boxed);
+
+/// The box a recursive enum's field holds (a shared pointer), kept apart from the aggregate
+/// `box` so that the generator can switch its recursive fields to this name before the heap
+/// handles become `rt` at S6.
+template <typename T, typename V> std::shared_ptr<T> boxShared(V &&value) {
+    return std::make_shared<T>(std::forward<V>(value));
 }
 
 } // namespace camel::rt::heap

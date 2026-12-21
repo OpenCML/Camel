@@ -16,8 +16,10 @@
 #include <stdexcept>
 #include <string>
 namespace camel::core::rtdata {
-BytesObject::BytesObject(size_t length, mm::Block *block)
-    : Object(camel::core::rtdata::ValueKind::Bytes, static_cast<uint32_t>(sizeof(BytesObject))),
+BytesObject::BytesObject(size_t length, mm::Block *block, MemorySource source)
+    : Object(
+          camel::core::rtdata::ValueKind::Bytes, static_cast<uint32_t>(sizeof(BytesObject)),
+          source),
       length_(length), block_(block) {}
 BytesObject *BytesObject::from(std::string_view bytes, mm::IAllocator &allocator) {
     return fromAt(std::source_location{}, bytes, allocator);
@@ -34,8 +36,8 @@ BytesObject *BytesObject::fromAt(
             site,
             BytesObject::allocSize(copy.size()),
             alignof(BytesObject),
-            [&](void *memory) -> BytesObject * {
-                auto *out = new (memory) BytesObject(copy.size(), nullptr);
+            [&](void *memory, MemorySource source) -> BytesObject * {
+                auto *out = new (memory) BytesObject(copy.size(), nullptr, source);
                 if (!copy.empty())
                     std::memcpy(out->data_, copy.data(), copy.size());
                 return out;
@@ -62,8 +64,8 @@ BytesObject *BytesObject::adoptAt(
             site,
             sizeof(BytesObject),
             alignof(BytesObject),
-            [&](void *memory) -> BytesObject * {
-                auto *out = new (memory) BytesObject(length, block);
+            [&](void *memory, MemorySource source) -> BytesObject * {
+                auto *out = new (memory) BytesObject(length, block, source);
                 try {
                     allocator.noteFinalizable(out);
                     allocator.noteBlockHeld(out, block);
