@@ -1,0 +1,9 @@
+/**
+ * A rule declaration takes tags, not a decorator.
+ */
+@D
+rule plus_zero(x: int) { x + 0 => x }
+
+func main() sync {
+    println(1 + 0)
+}

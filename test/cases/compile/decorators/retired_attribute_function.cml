@@ -1,0 +1,11 @@
+/**
+ * The retired attribute decorator `@kernel` is refused at the annotation on a function.
+ */
+@kernel
+func kerneled(x: int) => int {
+    return x
+}
+
+func main() sync {
+    println(kerneled(1))
+}

@@ -218,12 +218,26 @@ applyExactOperator(const std::string &group, const std::vector<literal::Value> &
 /// The value a comparison of two exact values gives; nothing for any other group.
 std::optional<bool>
 compareExact(const std::string &group, const literal::Value &left, const literal::Value &right);
-/// The exact value of an expression written of literals only, or nothing when it is not one (a
-/// name, a call, an operator the program overloads). `hasProgramOverloads` says whether the
-/// program declares its own operator of that group, which the folder must leave alone.
+/// The exact arithmetic value of an expression written of literals only, or nothing when it is
+/// not one (a name, a call, an operator the program overloads). A comparison is a boolean and
+/// is returned by `foldLiteralCall`, not here. `hasProgramOverloads` says whether the program
+/// declares its own operator of that group, which the folder must leave alone.
 std::optional<literal::Value> foldLiteralExpression(
     const GCT::node_ptr_t &gct,
     const std::function<bool(const std::string &)> &hasProgramOverloads);
+
+/// The exact value of a literal expression or a foldable call over literals: an arithmetic
+/// operator's value, or a comparison's boolean. Nothing when the node is not one of those, an
+/// operator the program overloads, or the operator has no exact value here.
+using FoldedLiteral = std::variant<literal::Value, bool>;
+std::optional<FoldedLiteral> foldLiteralCall(
+    const GCT::node_ptr_t &gct,
+    const std::function<bool(const std::string &)> &hasProgramOverloads);
+
+/// Whether a call of `group` with `operandCount` operands lets a literal operand take the other
+/// operand's type: a folded operator, or a named operator call. A call with fewer than two
+/// operands has no sibling to take a type from.
+bool literalOperandsRelate(const std::string &group, size_t operandCount, bool anyOperatorCall);
 
 /// A condition may call a function of the library: a `match type` predicate is one, and its
 /// body is ordinary Camel. The instance's graph answers it when the result is a constant of the

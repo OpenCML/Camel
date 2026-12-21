@@ -1,0 +1,13 @@
+/**
+ * The retired attribute decorator `@kernel` is refused at the annotation on a block.
+ */
+func f(x: int) => int {
+    @kernel
+    {
+        return x
+    }
+}
+
+func main() sync {
+    println(f(1))
+}

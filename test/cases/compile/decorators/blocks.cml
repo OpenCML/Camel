@@ -1,0 +1,138 @@
+/**
+ * A decorated block is the block as a function of no parameters, passed to its decorators and
+ * called where it is written (language reference 7.6). It behaves as the same block without
+ * decorators: its scope, its `return` (the value of the block), its value; and a block's writes to
+ * the world run with the region around it, `sync` or not (design principles 3.1: a write to a
+ * resource outside the program is used by the region it is written in), while a `sync` block also
+ * orders them. Each case is written twice, without and with a
+ * decorator: one that answers the block's function unchanged, and one that answers a wrapper.
+ */
+
+/// A decorator of the program that answers the block's function unchanged.
+func same(f: () => int) => () => int {
+    return f
+}
+func same_void(f: () => void) => () => void {
+    return f
+}
+func same_console(f: (() => void uses var console)) => (() => void uses var console) {
+    return f
+}
+func same_var(f: (var v: int) => int) => (var v: int) => int {
+    return f
+}
+
+/// A decorator of the program: the function, its result doubled.
+func doubled(f: () => int) => () => int {
+    return func () {
+        f() * 2
+    }
+}
+
+func value_of(x: int) => int {
+    let y = x + 1
+    {
+        return y * 10
+    }
+}
+func value_of_d(x: int) => int {
+    let y = x + 1
+    @same
+    {
+        return y * 10
+    }
+}
+
+func middle(x: int) => int {
+    {
+        return 100
+    }
+    return x
+}
+func middle_d(x: int) => int {
+    @same_void
+    {
+        return 100
+    }
+    return x
+}
+
+func unused(tag: string) => int sync {
+    {
+        println(tag + ' a')
+        println(tag + ' b')
+    }
+    println(tag + ' after')
+    return 0
+}
+func unused_d(tag: string) => int sync {
+    @same_console
+    {
+        println(tag + ' a')
+        println(tag + ' b')
+    }
+    println(tag + ' after')
+    return 0
+}
+
+func synced(tag: string) => int sync {
+    sync {
+        println(tag + ' a')
+        println(tag + ' b')
+    }
+    println(tag + ' after')
+    return 0
+}
+func synced_d(tag: string) => int sync {
+    @same_console
+    sync {
+        println(tag + ' a')
+        println(tag + ' b')
+    }
+    println(tag + ' after')
+    return 0
+}
+
+func writes(x: int) => int sync {
+    var v = x
+    sync {
+        v = v + 10
+    }
+    return v
+}
+func writes_d(x: int) => int sync {
+    var v = x
+    @same_var
+    sync {
+        v = v + 10
+    }
+    return v
+}
+
+func scoped(x: int) => int {
+    let y = 1
+    @same_void
+    {
+        let y = 2
+    }
+    return x + y
+}
+
+func by_program(x: int) => int {
+    @doubled
+    {
+        return x + 1
+    }
+}
+
+func main() sync {
+    println(value_of(1), value_of_d(1))
+    println(middle(7), middle_d(7))
+    unused('plain')
+    unused_d('decorated')
+    synced('plain')
+    synced_d('decorated')
+    println(writes(5), writes_d(5))
+    println(scoped(3))
+    println(by_program(4))
+}

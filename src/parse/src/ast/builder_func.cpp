@@ -185,22 +185,54 @@ bool Builder::rejectVjpAnnotation(cst::FuncAnno context) {
     return true;
 }
 
-bool Builder::rejectDecorator(cst::FuncAnno context) {
-    // The attribute-decorator mechanism is removed in release 0.3.0: the `@name` spelling is still
-    // parsed, and every use is refused here -- a tag (`#name`) is how a program writes what a
-    // decorator used to grant. The two spellings removed earlier keep their own explanation.
-    if (rejectParenthesizedName(context) || rejectVjpAnnotation(context)) {
+bool Builder::rejectRetiredAttribute(cst::FuncAnno context) {
+    const std::string annotation = context->get<cst::IdentRef>()->text();
+    if (annotation != "kernel" || context->get<cst::AngledValues>()) {
+        return false;
+    }
+    diags_->of(SemanticDiag::InvalidAnnotation)
+        .at(rangeOf(context->firstToken(), context->lastToken()))
+        .commit(
+            annotation,
+            "the attribute-decorator mechanism is gone: '@kernel' grants nothing; write the tag "
+            "'#kernel' on the function or block instead");
+    return true;
+}
+
+bool Builder::rejectDecoratorOnDeclaration(cst::FuncAnno context, const std::string &why) {
+    if (rejectParenthesizedName(context) || rejectVjpAnnotation(context) ||
+        rejectRetiredAttribute(context)) {
         return true;
     }
     const std::string annotation = context->get<cst::IdentRef>()->text();
     diags_->of(SemanticDiag::InvalidAnnotation)
         .at(rangeOf(context->firstToken(), context->lastToken()))
-        .commit(
-            annotation,
-            "the attribute-decorator mechanism is gone: '@" + annotation +
-                "' grants nothing; write the tag '#" + annotation +
-                "' on the function or block instead");
+        .commit(annotation, why);
     return true;
+}
+
+/*
+funcAnno   : '@' identRef (angledValues | parentIdents)? ;
+A decorator: the value that transforms the function or block it is written on (design principles
+6.1). `@name` is the decorator itself, `@name<args>` the decorator bound to its with-arguments.
+*/
+Value Builder::visitFuncAnno(cst::FuncAnno context) {
+    ENTER("FuncAnno");
+    Reference ref = value_cast<Reference>(visitIdentRef(context->get<cst::IdentRef>()));
+    if (!context->get<cst::AngledValues>()) {
+        node_ptr_t refNode = createNodeAs<RefDataLoad>(ref);
+        setNodeTokenRangeByContext(refNode, context);
+        LEAVE("FuncAnno");
+        return refNode;
+    }
+    node_ptr_t annoNode = createNodeAs<ReservedExprLoad>(ReservedDataOp::Bind);
+    setNodeTokenRangeByContext(annoNode, context);
+    *annoNode << createNodeAs<RefDataLoad>(ref);
+    const ArgumentValues values =
+        value_cast<ArgumentValues>(visitAngledValues(context->get<cst::AngledValues>()));
+    *annoNode << values.data << values.named;
+    LEAVE("FuncAnno");
+    return annoNode;
 }
 
 /*
@@ -215,10 +247,19 @@ is refused at the `:`.
 Value Builder::visitFuncDecl(cst::FuncDecl context) {
     ENTER("FuncDecl");
 
-    // Decorators are refused: the attribute-decorator mechanism is gone, and a tag is what a
-    // program writes instead (design principles 6.2, 7.2, 8).
+    // A decorator transforms the function (design principles 6.1): `@d f` is `let f = d(f0)`,
+    // where f0 is the function as declared. The removed `@name(args)` and `@vjp`/`@jvp`
+    // spellings keep their own explanation, and the retired attribute `@kernel` is refused.
+    node_ptr_t annoListNode = nullptr;
     for (const auto &funcAnno : context->all<cst::FuncAnno>()) {
-        rejectDecorator(funcAnno);
+        if (rejectParenthesizedName(funcAnno) || rejectVjpAnnotation(funcAnno) ||
+            rejectRetiredAttribute(funcAnno)) {
+            continue;
+        }
+        if (!annoListNode) {
+            annoListNode = createNodeAs<RepeatedLoad>("FuncAnno");
+        }
+        *annoListNode << any2node(visitFuncAnno(funcAnno));
     }
 
     // A function written without a body is a declaration of an operator of a C++ module (design
@@ -343,11 +384,14 @@ Value Builder::visitFuncDecl(cst::FuncDecl context) {
     }
 
     node_ptr_t funcDeclNode = createNodeAs<FuncDeclLoad>(ref);
-    funcDeclNode->reserveChildren(3);
+    funcDeclNode->reserveChildren(4);
     unwrapNodeAs<FuncDeclLoad>(funcDeclNode)->setDoc(docOf(context));
     unwrapNodeAs<FuncDeclLoad>(funcDeclNode)->setOperatorSymbol(operatorSymbol);
     if (!operatorSymbol.empty()) {
         unwrapNodeAs<FuncDeclLoad>(funcDeclNode)->setDeclaredIn(namespaceStack_);
+    }
+    if (annoListNode) {
+        *funcDeclNode << annoListNode;
     }
     // The tag uses written before the function. They are read when the
     // function is compiled: a tag declared `on func` belongs to the declaration, one declared

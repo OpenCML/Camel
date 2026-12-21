@@ -497,8 +497,6 @@ func main() sync {
 10
 ```
 
-A library can declare an annotation that **grants an attribute** to the code it is written on, instead of wrapping it: written with constant arguments, it is applied as the graph is built, and the nodes of that function or block (with the branch arms, loop bodies and lambdas written in it, not the functions they call) carry the attribute, which passes and back ends of that library read; the library declares the kind of the attribute's values and how they combine and merge (`camel/core/node_attrs.h`). Such an annotation does not change what the code computes.
-
 ### 7.6.1 Numeric permission tags
 
 Numeric permissions are tags (design principles 7.2, 7.5): `#reassociate`, `#contract` and the others, written before a function declaration or a block, grant that code permission to change floating-point results. They are not decorators: they do not change the function's value, they only relax the canonical algorithm ([3.2.1](03_data_model.md#321-the-numeric-contract-of-floating-point)).

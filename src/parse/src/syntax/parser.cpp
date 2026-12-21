@@ -402,7 +402,9 @@ void ParserImpl::parseDecl() {
     case TK::KwType:
         return parseTypeDecl();
     case TK::Hash:
-        // A tagged function, type or block declaration (the tags come first).
+    case TK::At:
+        // A decorated or tagged function, type, rule, fact, namespace or block declaration (the
+        // annotations and tags come first); the declaration word decides which one it is.
         return parseAnnotatedStmt();
     case TK::KwExport: {
         const TK next = peek(1);

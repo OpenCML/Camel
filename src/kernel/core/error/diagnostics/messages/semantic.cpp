@@ -318,6 +318,14 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
+            SemanticDiag::GenericFunctionUnsupported,
+            {
+                "GenericFunctionUnsupported",
+                "The generic function '{0}' cannot be {1}.",
+                "A decorator is applied where the declaration is: '@d func f' is 'let f = d(f0)', and d takes the function as its value (design principles 6.1). A function that declares type parameters is instantiated where a call fixes them (design principles 5.5); a decorated declaration fixes none, so the decorator has no instance to take.",
+            },
+        },
+        {
             SemanticDiag::PackExpansionNeedsOnePack,
             {
                 "PackExpansionNeedsOnePack",
@@ -546,7 +554,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "InvalidAnnotation",
                 "The annotation '@{0}' is not accepted: {1}.",
-                "A line that starts with '@' annotates the function declaration or the block that follows. The attribute-decorator mechanism is removed (release 0.3.0): '@name' and '@name<args>' are still parsed and refused, because an attribute is written with a tag now -- '#name', '#name(args)' or '#[a, b(v)]' (design principles 6.2). '@name(args)' is no longer accepted either (numeric permissions are tags, design principles 7.2).",
+                "A line that starts with '@' decorates the function declaration or the block that follows; '@name' and '@name<args>' are transformations, each called with the function or block as a value (design principles 6.1). Attributes are facts written as tags: '#name', '#name(args)' or '#[a, b(v)]' (design principles 6.2); the retired attribute '@kernel' is the tag '#kernel'. '@name(args)' is no longer accepted (numeric permissions are tags, design principles 7.2), and '@vjp'/'@jvp' are declaration tags (design principles 8).",
             },
         },
         {

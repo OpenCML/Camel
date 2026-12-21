@@ -366,12 +366,22 @@ blockStmt  : stmtBlock ;
 Value Builder::visitBlockStmt(cst::BlockStmt context) {
     ENTER("BlockStmt");
     node_ptr_t res = any2node(visitStmtBlock(context->get<cst::StmtBlock>()));
-    // A decorator before a block used to decorate the block as a function of no parameters called
-    // where it is written (language reference 7.6). The attribute-decorator mechanism is removed in
-    // release 0.3.0: the `@name` spelling is still parsed, and every use is refused here -- a tag
-    // (`#name`) is how a program writes what a decorator used to grant.
+    // A decorator before a block decorates the block as a function of no parameters called where
+    // it is written (language reference 7.6): the decorators are the block's second child. The
+    // removed spellings and the retired attribute keep their own explanation.
+    node_ptr_t decorators = nullptr;
     for (const auto &anno : context->all<cst::FuncAnno>()) {
-        rejectDecorator(anno);
+        if (rejectParenthesizedName(anno) || rejectVjpAnnotation(anno) ||
+            rejectRetiredAttribute(anno)) {
+            continue;
+        }
+        if (!decorators) {
+            decorators = createNodeAs<RepeatedLoad>("FuncAnno");
+        }
+        *decorators << any2node(visitFuncAnno(anno));
+    }
+    if (decorators) {
+        *res << decorators;
     }
     // The tag uses written before the block (`#tag { ... }`, design principles 6.2): a third
     // child, after the decorators.
@@ -638,6 +648,13 @@ namespaceDecl : frontMatter? 'namespace' identRef '{' SEP? (namespaceItem SEP?)*
 */
 Value Builder::visitNamespaceDecl(cst::NamespaceDecl context) {
     ENTER("NamespaceDecl");
+    // A namespace carries facts as tags, never a decorator (design principles 6.1, 6.2).
+    for (const auto &funcAnno : context->all<cst::FuncAnno>()) {
+        rejectDecoratorOnDeclaration(
+            funcAnno,
+            "a decorator decorates a function or a block, not a namespace declaration; a "
+            "namespace takes tags");
+    }
     const Reference nsRef = value_cast<Reference>(visitIdentRef(context->get<cst::IdentRef>()));
 
     // Tags written before the block are read in the scope that encloses it, and hold for the
@@ -893,6 +910,14 @@ Value Builder::visitResourceClause(cst::ResourceClause context) {
 
 Value Builder::visitTypeDecl(cst::TypeDecl context) {
     ENTER("TypeDecl");
+    // A decorator before a type declaration names a type function (design principles 6.1), whose
+    // form is not available yet. Refuse it where it is written instead of dropping it silently.
+    for (const auto &funcAnno : context->all<cst::FuncAnno>()) {
+        rejectDecoratorOnDeclaration(
+            funcAnno,
+            "a type decorator is not supported yet: write the right-hand side as the type "
+            "function applied to the declared type");
+    }
     Reference ref = qualifyRef(value_cast<Reference>(visitIdentRef(context->get<cst::IdentRef>())));
 
     node_ptr_t typeDeclNode = createNodeAs<TypeDeclLoad>(ref);

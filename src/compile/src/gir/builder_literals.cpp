@@ -124,54 +124,31 @@ std::optional<literal::Value> Builder::foldedLiteralValue(const GCT::node_ptr_t 
 }
 
 node_handle_t Builder::foldLiteralCall(const GCT::node_ptr_t &gct, Type *expected) {
-    if (gct == nullptr || gct->type() != GCT::NodeKind::LINK || gct->size() < 2) {
+    const std::optional<FoldedLiteral> folded =
+        const_eval::foldLiteralCall(gct, [this](const std::string &group) {
+            return hasProgramOperatorOverloads(group);
+        });
+    if (!folded.has_value()) {
         return nullptr;
     }
-    const GCT::node_ptr_t &callee = gct->at(0);
-    if (callee->type() != GCT::NodeKind::DREF) {
-        return nullptr;
-    }
-    const std::string &group = callee->name();
-    if (!isFoldedOperator(group) || hasProgramOperatorOverloads(group)) {
-        return nullptr;
-    }
-    std::vector<literal::Value> values;
-    for (size_t i = 1; i < gct->size(); ++i) {
-        std::optional<literal::Value> operand = foldedLiteralValue(gct->at(i));
-        if (!operand.has_value()) {
-            return nullptr;
-        }
-        values.push_back(std::move(*operand));
-    }
-    if (isComparisonOperator(group)) {
-        if (values.size() != 2) {
-            return nullptr;
-        }
-        const std::optional<bool> folded = compareExact(group, values[0], values[1]);
-        if (!folded.has_value()) {
-            return nullptr;
-        }
+    if (const bool *comparison = std::get_if<bool>(&*folded)) {
         const GCT::node_ptr_t literal =
-            tree_->makeData(tt::as_shared<Data>(std::make_shared<BoolData>(*folded)));
+            tree_->makeData(tt::as_shared<Data>(std::make_shared<BoolData>(*comparison)));
         literal->setOrigin(gct->origin());
         return visitDataNode(literal);
     }
-    const std::optional<literal::Value> value = applyExactOperator(group, values);
-    if (!value.has_value()) {
-        return nullptr;
-    }
+    const literal::Value &value = std::get<literal::Value>(*folded);
     // The expected type decides, and only then the default type of the kind (design
     // principles 5.1). A value the expected type cannot hold is an error at the expression.
-    Type *type = expected != nullptr && literal::kindEnters(*value, expected)
-                     ? expected
-                     : defaultTypeOf(*value);
-    return makeLiteralNode(*value, type, gct);
+    Type *type = expected != nullptr && literal::kindEnters(value, expected) ? expected
+                                                                             : defaultTypeOf(value);
+    return makeLiteralNode(value, type, gct);
 }
 
 void Builder::adaptLiteralOperands(
     const std::string &group, std::vector<Argument> &inputs, type_vec_t &types,
     const GCT::node_ptr_t &call, bool anyOperatorCall) {
-    if (inputs.size() < 2 || (!anyOperatorCall && !isFoldedOperator(group))) {
+    if (!const_eval::literalOperandsRelate(group, inputs.size(), anyOperatorCall)) {
         return;
     }
     // The value of the other operand decides the literal's type ("二元运算中另一个操作数的
