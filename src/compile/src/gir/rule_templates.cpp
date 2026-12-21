@@ -296,6 +296,26 @@ const camel::core::type::FunctionType *signatureOf(
 
 } // namespace
 
+/// The parameter list and the condition of one registered rule, read off the signatures its sides
+/// were built with.
+static bool ruleTypesOf(
+    const GenericRuleEntry &entry, std::vector<const camel::core::type::Type *> &parameterTypes,
+    const camel::core::type::FunctionType *&condition) {
+    const camel::core::type::FunctionType *left = signatureOf(entry.lhs, entry.lhsTemplate);
+    if (left == nullptr) {
+        // The left side is the one that has them: a rule whose left side is not a signature has no
+        // parameter list, and "no list" is not "no parameters".
+        return false;
+    }
+    parameterTypes.clear();
+    parameterTypes.reserve(left->normTypesCount());
+    for (size_t i = 0; i < left->normTypesCount(); ++i) {
+        parameterTypes.push_back(left->normTypeAt(i));
+    }
+    condition = signatureOf(entry.when, entry.whenTemplate);
+    return true;
+}
+
 bool compiledRuleTypes(
     camel::core::context::Context &context, std::string_view rule,
     std::vector<const camel::core::type::Type *> &parameterTypes,
@@ -310,19 +330,18 @@ bool compiledRuleTypes(
     if (found == nullptr) {
         return false;
     }
-    const camel::core::type::FunctionType *left = signatureOf(found->lhs, found->lhsTemplate);
-    if (left == nullptr) {
-        // The left side is the one that has them: a rule whose left side is not a signature has no
-        // parameter list, and "no list" is not "no parameters".
+    return ruleTypesOf(*found, parameterTypes, condition);
+}
+
+bool ruleParameterTypes(
+    camel::core::context::Context &context, uint64_t ruleId,
+    std::vector<const camel::core::type::Type *> &parameterTypes,
+    const camel::core::type::FunctionType *&condition) {
+    GenericRuleEntry *found = genericRuleEntry(context, ruleId);
+    if (found == nullptr) {
         return false;
     }
-    parameterTypes.clear();
-    parameterTypes.reserve(left->normTypesCount());
-    for (size_t i = 0; i < left->normTypesCount(); ++i) {
-        parameterTypes.push_back(left->normTypeAt(i));
-    }
-    condition = signatureOf(found->when, found->whenTemplate);
-    return true;
+    return ruleTypesOf(*found, parameterTypes, condition);
 }
 
 namespace {

@@ -410,7 +410,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `RangeWithoutEnd` | {0} |
 | `SeveralWritings` | '{0}' reads only a function in which every value has one writing; number of values with several writings: {1} (first: {2}). |
 
-**Run time and passes — warnings** (`RuntimeDiag`) — 7
+**Run time and passes — warnings** (`RuntimeDiag`) — 8
 
 | `PassesNeverRun` | Pass '{0}' answered with an empty graph, so {1} written after it will not run. |
 | `ConstantExpressionFaults` | This constant expression faults whenever it is evaluated ({0}); it is not folded. |
@@ -419,4 +419,5 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `JitWithoutCodeGenerator` | `std::jit` has no native code generator in this build; the program runs on the bytecode interpreter, as under `std::fvm`, and the result is the same. |
 | `OptimizationStoppedShort` | `std::opt` stopped short of a fixed point: {0}. |
 | `RuleActionVoided` | {0} |
+| `RuleTuplesCapped` | {0} |
 <!-- camel-for-ai end: diagnostics -->
