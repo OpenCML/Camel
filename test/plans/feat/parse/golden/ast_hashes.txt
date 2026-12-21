@@ -1025,7 +1025,7 @@ b2b17de5eecc1a9b ok test/cases/compile/contextual_empty_array/still_refused.cml
 22a53ddac51719de ok test/cases/compile/conversions/type_variable.cml
 d5e818c2eca46e88 ok test/cases/compile/copy_identity/plain.cml
 225f13c336a8001f ok test/cases/compile/copy_identity/shadowed.cml
-3ab991ab4bc246b1 no test/cases/compile/decorators/block_mismatch.cml
+a8c53e1aea2bceaa ok test/cases/compile/decorators/block_mismatch.cml
 aa3a386a662625b4 ok test/cases/compile/decorators/blocks.cml
 fd9bb0047c2bde14 no test/cases/compile/decorators/decorated_block_type_refused.cml
 b86eb5d48810a281 no test/cases/compile/decorators/decorated_fact_refused.cml
@@ -1242,7 +1242,7 @@ e0d04b12e0d7ad93 ok test/cases/compile/generics/dependent_names.cml
 3d6b74d542a341a5 ok test/cases/compile/generics/err_body.cml
 9cd61697e269d8f8 ok test/cases/compile/generics/err_count.cml
 34b29da3066fa951 ok test/cases/compile/generics/err_decl_name.cml
-be501588a6fbca47 no test/cases/compile/generics/err_decorated.cml
+fa116b13a39fa1c2 ok test/cases/compile/generics/err_decorated.cml
 f3c2116852d6c138 ok test/cases/compile/generics/err_deep.cml
 dbaf386878238320 ok test/cases/compile/generics/err_deep_types.cml
 ceacf8595504d754 ok test/cases/compile/generics/err_export_body.cml
@@ -2054,7 +2054,7 @@ ccbf8203941d39af ok test/cases/compile/semantic/body_gives_no_value.cml
 733bd9ec1ded4ce6 ok test/cases/compile/semantic/body_gives_no_value_void_tail.cml
 8de963b81f0366e6 ok test/cases/compile/semantic/branch_element_type_mismatch.cml
 c74661fe0eceb49e ok test/cases/compile/semantic/branch_return_mismatch.cml
-3b577992d7299734 no test/cases/compile/semantic/decorator_nonfunc_return.cml
+bbad8b887b06e75d ok test/cases/compile/semantic/decorator_nonfunc_return.cml
 58550f9812a59cd9 ok test/cases/compile/semantic/duplicate_struct_field.cml
 ad2df6df7de458d7 ok test/cases/compile/semantic/enum_where_type_expected.cml
 03ce476584a4ed32 ok test/cases/compile/semantic/field_type_forward_reference.cml
@@ -5677,7 +5677,7 @@ d925b325424b6a5c ok test/cases/tools/facts/range_widen.cml
 c1cbb5e9f643b1b4 ok test/cases/tools/facts/value_facts.cml
 3d745e647211d229 ok test/cases/tools/grammar/comments.cml
 37fcc88b5bb3b3c2 no test/cases/tools/grammar/context_keywords.cml
-194b9a1b8816d3ec no test/cases/tools/grammar/functions.cml
+6024145b1d660aa6 ok test/cases/tools/grammar/functions.cml
 909b245118d0752a ok test/cases/tools/grammar/keywords.cml
 6506b80e4d556aab no test/cases/tools/grammar/literals.cml
 d815d2e33168dc60 ok test/cases/tools/grammar/modules.cml
