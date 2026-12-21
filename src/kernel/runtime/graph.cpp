@@ -3555,7 +3555,20 @@ GraphId GCGraph::typeSpecializationRoot() const {
 }
 
 std::vector<GraphId> GCGraph::subGraphs() const {
-    return debug_ != nullptr ? debug_->subGraphs : std::vector<GraphId>{};
+    if (debug_ != nullptr && !debug_->subGraphs.empty()) {
+        return debug_->subGraphs;
+    }
+    // The cold record is the list a loaded block rebuilds; a graph the compiler built in memory
+    // has its by-value entries only in the reference table, and a reference with no role is the
+    // by-value entry that is a subgraph. Reading them from the table keeps a declaration a root
+    // of what the program keeps even before the graph has crossed a block.
+    std::vector<GraphId> subGraphs;
+    for (size_t i = 0; i < refs().size(); ++i) {
+        if (refRoles(i) == 0 && isValid(refs()[i])) {
+            subGraphs.push_back(refs()[i]);
+        }
+    }
+    return subGraphs;
 }
 
 GraphId GCGraph::lineage() const {
