@@ -30,6 +30,20 @@ void printAllocationReadings(std::FILE *out) noexcept;
 
 } // namespace detail
 
+/// The storage source a value factory gives the values it makes with `allocator`: a value region
+/// owns them and marks them, static storage owns them without a count, and any other allocator is
+/// the counted value heap. One answer for every factory keeps the three sources from disagreeing.
+inline camel::core::rtdata::MemorySource
+memorySourceOf(const camel::core::mm::IAllocator &allocator) noexcept {
+    if (allocator.isRegionAllocator()) {
+        return camel::core::rtdata::MemorySource::Region;
+    }
+    if (allocator.isStaticValueStorage()) {
+        return camel::core::rtdata::MemorySource::Static;
+    }
+    return camel::core::rtdata::MemorySource::Counted;
+}
+
 /// The allocation target a later value-region entry can name. Only the value heap exists now, so
 /// a non-null target is refused rather than silently allocated there.
 struct AllocationTarget;
@@ -97,10 +111,8 @@ T *makeSizedAt(
         throw std::invalid_argument(
             "A value allocation cannot be smaller than the value's own fields");
     }
-    const bool region = allocator.isRegionAllocator();
-    const camel::core::rtdata::MemorySource source =
-        region ? camel::core::rtdata::MemorySource::Region
-               : camel::core::rtdata::MemorySource::Counted;
+    const camel::core::rtdata::MemorySource source = memorySourceOf(allocator);
+    const bool region = source == camel::core::rtdata::MemorySource::Region;
     void *memory = allocator.alloc(size, align);
     if (memory == nullptr) {
         throw std::bad_alloc();

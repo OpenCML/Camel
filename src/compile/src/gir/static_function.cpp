@@ -12,6 +12,7 @@
 
 #include "camel/compile/gir/static_function.h"
 
+#include "camel/core/rt/make.h"
 #include "camel/core/type/composite/tuple.h"
 
 namespace camel::compile::gir {
@@ -36,7 +37,7 @@ StaticFunction *StaticFunction::create(
         throw std::bad_alloc();
     }
 
-    auto *fn     = new (mem) StaticFunction(graph, tt);
+    auto *fn     = new (mem) StaticFunction(graph, tt, camel::rt::memorySourceOf(allocator));
     fn->closure_ = ::Tuple::create(tt->size(), allocator);
     return fn;
 }
@@ -74,7 +75,8 @@ camel::core::rtdata::Object *StaticFunction::clone(
         throw std::bad_alloc();
     }
 
-    auto *fnNew = new (mem) StaticFunction(graph_, tupleType_);
+    auto *fnNew =
+        new (mem) StaticFunction(graph_, tupleType_, camel::rt::memorySourceOf(allocator));
     if (closure_) {
         const type::TupleType *tupleTypePtr = tupleType();
         fnNew->closure_ = static_cast<::Tuple *>(closure_->clone(allocator, tupleTypePtr, deep));
@@ -121,7 +123,8 @@ StaticProgramFunction *StaticProgramFunction::create(
     if (!mem) {
         throw std::bad_alloc();
     }
-    return new (mem) StaticProgramFunction(program, graph, type);
+    return new (mem)
+        StaticProgramFunction(program, graph, type, camel::rt::memorySourceOf(allocator));
 }
 
 const type::TupleType *StaticProgramFunction::tupleType() const { return type::TupleType::create(); }
