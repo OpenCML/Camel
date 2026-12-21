@@ -45,7 +45,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "jvp_refuses_first_read"
-desc = "`jvp` refuses a `->first` read by name: `transforms: jvp cannot differentiate through a `->first` read`, at the reader, with the reason (the reader asks only for the first position of a sequence and stops there, while a transform reads the whole sequence a repetition delivers) and the rewrite (return the sequence from the transformed function and take its first position outside it). It used to fail inside `prelude::first<float>` on `std:op/enter` with no rule; `prelude::first` and `std:op/enter` are `not_contains`, so the reader is named at the call the program wrote."
+desc = "`jvp` refuses a `->first` read by name: `transforms: jvp cannot differentiate through a `->first` read`, at the reader, with the reason (the reader asks only for the first position of a sequence and stops there, while a transform reads the whole sequence a repetition delivers) and the rewrite (return the sequence from the transformed function and take its first position outside it). A failure inside `prelude::first<float>` on `std:op/enter` names no rule; `prelude::first` and `std:op/enter` are `not_contains`, so the reader is named at the call the program wrote."
 kind = "negative"
 case = "../../../cases/compile/transforms/refuse_first_read_jvp.cml"
 args = ["${case}"]
