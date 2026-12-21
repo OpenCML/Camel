@@ -1,0 +1,27 @@
+id = "compile.module_cache_invalidation"
+tier = "fast"
+tags = ["feat", "compile", "module-cache"]
+desc = "The module cache's invalidation table, as a run shows it: a change to a library that leaves its interface and arrangement facts alone keeps the dependent unit's entry, a comment added elsewhere keeps it, a change to the interface refuses it, a change to the arrangement facts of a declared function refuses it while the interface bytes stay the same, and a change to the interface of a module two imports away refuses it even when the unit in between keeps its interface and the dependent's own source does not move."
+
+build = ["release"]
+
+# The table is `test/tools/module-cache-invalidation.test.mjs`. Each row compiles a three-unit
+# program cold, reads it back warm, changes one library source, and reads the fate of the unit in
+# between off `--time-phases`: `cache.hit` when the change must not invalidate, `cache.keymismatch`
+# when it must. The arrangement row reads the library's `interface` and its per-function
+# `freelyArranged` flag out of the containers the run wrote, so it holds the interface still and
+# shows the arrangement facts moving. The closure row has `x` import `y` which imports `z`: `x`'s
+# own interface and `y`'s interface stay the same while `z`'s interface changes, and `x`'s entry is
+# refused because its imports key names the interfaces of its whole import closure.
+
+[[tests]]
+name = "table.readback_invalidation"
+desc = "the invalidation table runs: every row's cold run misses, its warm run reads both units back, and after the change the dependent's entry is still taken when the change only moves a function body or adds a comment, and is refused when the interface moves, when the arrangement facts move, or when an interface two imports away moves"
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/module-cache-invalidation.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["checks, 0 failed", "排布事实变了"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000

@@ -49,6 +49,7 @@
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace camel::compile::gir {
@@ -450,29 +451,49 @@ bool Builder::importsFingerprintOf(const ModuleUnit &unit, std::string &fingerpr
         std::string arrangementKey;
     };
     std::vector<Entry> entries;
+    // A unit's key names every unit whose interface its compile can depend on, not only the units
+    // it imports itself: the declarations an imported unit exports can name types and templates its
+    // own imports brought in, so the closure of the import graph is what a cached body was built
+    // against. Every unit in that closure must have its interface and arrangement facts
+    // fingerprinted before this unit's key can be computed; a closure member that has none yet
+    // leaves the key unavailable and the unit compiles from its source.
+    std::vector<const camel::core::module::Module *> pending;
+    std::unordered_set<const camel::core::module::Module *> visited;
+    const auto enqueue = [&](const camel::core::module::Module *module) {
+        // A module that imports itself, directly or through the cycle it is part of, does not
+        // read its own interface: the unit is what is being keyed, not something it depends on.
+        if (module != nullptr && module != unit.module.get() && visited.insert(module).second) {
+            pending.push_back(module);
+        }
+    };
     if (unit.module != nullptr) {
         for (const auto &site : unit.module->importSites()) {
-            if (site.mod == nullptr) {
-                continue;
+            enqueue(site.mod.get());
+        }
+    }
+    while (!pending.empty()) {
+        const camel::core::module::Module *module = pending.back();
+        pending.pop_back();
+        const auto imported = program_->units_.find(module);
+        if (imported != program_->units_.end()) {
+            const auto found = program_->cacheUnits_.find(imported->second.get());
+            if (found == program_->cacheUnits_.end() || !found->second.interfaceReady ||
+                !found->second.arrangementReady) {
+                return false;
             }
-            const auto imported = program_->units_.find(site.mod.get());
-            if (imported != program_->units_.end()) {
-                const auto found = program_->cacheUnits_.find(imported->second.get());
-                if (found == program_->cacheUnits_.end() || !found->second.interfaceReady ||
-                    !found->second.arrangementReady) {
-                    return false;
-                }
-                entries.push_back(
-                    {site.mod->name(),
-                     found->second.interfaceFingerprint,
-                     found->second.arrangementFingerprint});
-            } else {
-                // A module the compiler is built with, not one of this program's units: its
-                // identity is the module's, and the compiler's build fingerprint already covers
-                // the binary that carries it.
-                entries.push_back(
-                    {site.mod->name(), "module:" + site.mod->name() + ":" + site.mod->path(), {}});
+            entries.push_back(
+                {module->name(),
+                 found->second.interfaceFingerprint,
+                 found->second.arrangementFingerprint});
+            for (const auto &site : module->importSites()) {
+                enqueue(site.mod.get());
             }
+        } else {
+            // A module the compiler is built with, not one of this program's units: its identity
+            // is the module's, and the compiler's build fingerprint already covers the binary that
+            // carries it and the modules it imports in turn.
+            entries.push_back(
+                {module->name(), "module:" + module->name() + ":" + module->path(), {}});
         }
     }
     std::sort(entries.begin(), entries.end(), [](const Entry &a, const Entry &b) {

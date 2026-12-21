@@ -423,8 +423,8 @@ class Builder {
     std::vector<camel::runtime::GraphId> declaredFunctionGraphs(const ModuleUnit &unit) const;
     /// The graphs the unit owns under the root, sorted by id.
     std::vector<const DraftGraphBuilder *> ownedGraphs(const ModuleUnit &unit) const;
-    /// The canonical fingerprint of the units this one imports, or false when one of their
-    /// interfaces is not known yet.
+    /// The canonical fingerprint of the units this one imports, directly or through the imports
+    /// of those units, or false when one of their interfaces is not known yet.
     bool importsFingerprintOf(const ModuleUnit &unit, std::string &fingerprint) const;
     /// The cache is a feature of the context's own program: a program of its own numbers its
     /// graphs afresh and is not read back or written.
