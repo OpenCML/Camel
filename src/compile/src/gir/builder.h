@@ -80,6 +80,7 @@ class Builder {
     /// A builder for a program of its own: it owns the program's export table (ProgramExports).
     explicit Builder(const camel::core::context::context_ptr_t &context)
         : context_(camel::core::context::Context::handleOf(context)),
+          draftOwners_(&ensureDraftOwners(*context_)), draftOwnersScope_(*draftOwners_),
           programStorage_(std::make_unique<ProgramState>()), program_(programStorage_.get()) {}
 
     /// A builder that declares its modules into `exports`: the program the table belongs to
@@ -88,6 +89,7 @@ class Builder {
         const camel::core::context::context_ptr_t &context,
         camel::core::module::ProgramExports &exports)
         : context_(camel::core::context::Context::handleOf(context)),
+          draftOwners_(&ensureDraftOwners(*context_)), draftOwnersScope_(*draftOwners_),
           programStorage_(std::make_unique<ProgramState>(&exports)),
           program_(programStorage_.get()) {}
 
@@ -104,6 +106,12 @@ class Builder {
     /// program's table, not this one (task).
     camel::core::module::ProgramExports &exports() { return *program_->exports_; }
     const camel::core::module::ProgramExports &exports() const { return *program_->exports_; }
+
+    /// The context's registry of the drafts this builder and its unit builders made. The
+    /// constructor makes this builder's registry the current one for its free helpers and
+    /// restores the previous one when the builder is destroyed.
+    DraftOwners &draftOwners() { return *draftOwners_; }
+    const DraftOwners &draftOwners() const { return *draftOwners_; }
 
     /// The program's declaration-side generic instance state (the instance table the type
     /// checker fills and the graph builder reads), made on first use.
@@ -1095,6 +1103,12 @@ class Builder {
     std::unordered_map<std::string, std::vector<compile_graph_ptr_t>> preRegisteredGraphs_;
 
     camel::core::context::context_ptr_t context_;
+    /// The context's draft registry, and the scope that makes it the current one for this
+    /// builder's free helpers while the builder is alive. The scope is declared after the pointer
+    /// so that it outlives it, and before the program's storage so that it is still current while
+    /// the graphs that storage owns are destroyed.
+    DraftOwners *draftOwners_ = nullptr;
+    DraftOwnersScope draftOwnersScope_;
     /// The context's reserved program this builder tries a cached body in before accepting a hit
     /// (see trialLoadCachedBody); made on first use and kept for the builder's life.
     camel::runtime::Program *trialProgram_ = nullptr;
@@ -3133,7 +3147,7 @@ class Builder {
                         os << "<invalid>";
                         return;
                     }
-                    auto *graph = DraftGraphBuilder::fromRef(value);
+                    auto *graph = DraftGraphBuilder::fromRef(value, draftOwners());
                     os << (graph ? graph->name() : std::string{"<detached>"}) << "#" << value.id;
                 });
             CAMEL_LOG_DEBUG_S("GIR Builder", "Accessing node '{}' from scope {}", name, ss.str());

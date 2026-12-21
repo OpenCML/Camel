@@ -172,6 +172,12 @@ class Context : public std::enable_shared_from_this<Context> {
     std::unordered_map<std::string, std::shared_ptr<const void>> passFacts_;
     /// See setSemanticRecorder. Opaque: the semantic recorder's type is the compiler's.
     void *semanticRecorder_ = nullptr;
+    /// The compiler's registry of the drafts its graph builders made, keyed by draft address.
+    /// Opaque here: the compiler's GIR builder owns the type and creates it on first use. Declared
+    /// before the exports and the builder sessions so that it is destroyed after both: a graph an
+    /// export still names, or a builder the sessions release, is unregistered while the registry
+    /// still exists.
+    std::shared_ptr<void> draftOwners_;
     /// The exported entities of the program this context is building (see programExports).
     /// Declared before the builder session so that the builder, which refers to it, is
     /// destroyed first.
@@ -576,6 +582,15 @@ class Context : public std::enable_shared_from_this<Context> {
      */
     void setSemanticRecorder(void *recorder) { semanticRecorder_ = recorder; }
     void *semanticRecorder() const { return semanticRecorder_; }
+
+    /**
+     * The registry of the compile-time drafts built on this context, shared by the graph builder
+     * of its program and by the builders of the programs its modules compile of their own. Opaque
+     * here: the compiler's GIR builder owns the type and creates it on first use. It is declared
+     * before the program's exports and builder sessions, so it outlives every graph they hold.
+     */
+    std::shared_ptr<void> &draftOwners() { return draftOwners_; }
+    const std::shared_ptr<void> &draftOwners() const { return draftOwners_; }
 
     /**
      * The graph builder of the program compiled on this context: one for all of its modules,

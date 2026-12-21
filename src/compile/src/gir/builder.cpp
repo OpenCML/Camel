@@ -48,6 +48,7 @@ void Builder::ensureRootGraph() {
         return;
     }
     program_->rootGraph_ = createCompileGraph(
+        draftOwners(),
         *context_->sourceContext(),
         context_->graphIds().allocate(),
         FunctionType::create(),
@@ -87,6 +88,7 @@ compile_graph_ptr_t Builder::ensureUnitTopGraph(ModuleUnit &unit) {
     }
     const auto id = static_cast<camel::runtime::GraphId>(program_->nextUnitTopGraphId_++);
     auto graph    = createCompileGraph(
+        draftOwners(),
         *context_->sourceContext(),
         id,
         FunctionType::create(),
@@ -415,6 +417,7 @@ compile_graph_ptr_t Builder::enterScope(
     const compile_graph_ptr_t outer = topLevel ? program_->rootGraph_ : currGraph_;
     if (name.empty()) {
         currGraph_ = createCompileGraph(
+            draftOwners(),
             *context_->sourceContext(),
             context_->graphIds().allocate(),
             funcType,
@@ -442,6 +445,7 @@ compile_graph_ptr_t Builder::enterScope(
         }
         if (!found) {
             found = createCompileGraph(
+                draftOwners(),
                 *context_->sourceContext(),
                 context_->graphIds().allocate(),
                 funcType,

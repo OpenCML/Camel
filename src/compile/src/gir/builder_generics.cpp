@@ -3686,15 +3686,19 @@ compile_graph_ptr_t Builder::instantiateGeneric(
         const bool topLevelInstance = atTopLevel();
         const compile_graph_ptr_t instanceOuter =
             topLevelInstance ? program_->rootGraph_ : currGraph_;
-        graph =
-            tmpl->name.empty()
-                ? createCompileGraph(*context_->sourceContext(), graphId, funcType, instanceOuter)
-                : createCompileGraph(
-                      *context_->sourceContext(),
-                      graphId,
-                      funcType,
-                      instanceOuter,
-                      instanceName);
+        graph = tmpl->name.empty() ? createCompileGraph(
+                                         draftOwners(),
+                                         *context_->sourceContext(),
+                                         graphId,
+                                         funcType,
+                                         instanceOuter)
+                                   : createCompileGraph(
+                                         draftOwners(),
+                                         *context_->sourceContext(),
+                                         graphId,
+                                         funcType,
+                                         instanceOuter,
+                                         instanceName);
         if (const auto declaring = program_->units_.find(tmpl->module.get());
             declaring != program_->units_.end() && !tmpl->name.empty()) {
             // Shown with the module that declares it (design principles 10.2).
@@ -3867,6 +3871,7 @@ Type *Builder::inferTypeOf(const GCT::node_ptr_t &expression) {
     FunctionType *scratchSignature =
         signatureScope ? OpenFunctionType::copyOf(savedGraph->funcType()) : FunctionType::create();
     const compile_graph_ptr_t scratch = createCompileGraph(
+        draftOwners(),
         *context_->sourceContext(),
         context_->graphIds().allocate(),
         scratchSignature,

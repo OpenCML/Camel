@@ -879,7 +879,8 @@ class ModelBuilder {
 
     // ---- what the entry module can name without declaring it ----
 
-    ExternalName describe(const std::string &name, const camel::core::module::entity &entity) {
+    ExternalName
+    describe(const std::string &name, const camel::core::module::entity &entity, Context *context) {
         using camel::core::module::detail::EntityAccess;
         ExternalName ext;
         ext.name = name;
@@ -955,8 +956,12 @@ class ModelBuilder {
             // epoch down while the draft was alive; asking the draft whether the handle names it
             // would read the very memory whose ownership is the question.
             const camel::runtime::DraftNodeHeader *header = nullptr;
-            if (auto *owner = camel::compile::gir::DraftGraphBuilder::fromRef(node)) {
-                header = owner->view().header(node.id);
+            auto *owners =
+                context != nullptr ? camel::compile::gir::draftOwnersOf(*context) : nullptr;
+            if (owners != nullptr) {
+                if (auto *owner = camel::compile::gir::DraftGraphBuilder::fromRef(node, *owners)) {
+                    header = owner->view().header(node.id);
+                }
             }
             if (header != nullptr && header->dataType != nullptr) {
                 ext.signatures.push_back(sourceSpelling(header->dataType->toString()));
@@ -984,7 +989,7 @@ class ModelBuilder {
                 // What the name means is the program's: its exported entities are the graphs
                 // this compilation made (one table per program, task).
                 if (auto entity = context->programExports().importedEntity(module, ref)) {
-                    ext = describe(name, *entity);
+                    ext = describe(name, *entity, context);
                 }
             }
             bool isType = false;
@@ -1094,7 +1099,7 @@ class ModelBuilder {
                     }
                     space += "::" + part;
                 }
-                ExternalName ext = describe(ref.ident(), entity);
+                ExternalName ext = describe(ref.ident(), entity, context);
                 ext.module       = mod->name();
                 model_->namespaces_[space].push_back(std::move(ext));
             };

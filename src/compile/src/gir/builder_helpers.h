@@ -715,8 +715,8 @@ inline void setNodeStaticCall(node_handle_t node, bool enabled) {
 }
 
 inline compile_graph_ptr_t createCompileGraph(
-    camel::source::SourceContext &sources, runtime::GraphId id, FunctionType *funcType,
-    const compile_graph_ptr_t &outer, std::string name = "",
+    DraftOwners &owners, camel::source::SourceContext &sources, runtime::GraphId id,
+    FunctionType *funcType, const compile_graph_ptr_t &outer, std::string name = "",
     const std::vector<camel::source::origin_id_t> &parameterOrigins = {},
     bool nameComesFromSource                                        = true) {
     // The graph is handed the record of where its nodes come from: the draft it is built in tells
@@ -725,7 +725,8 @@ inline compile_graph_ptr_t createCompileGraph(
     // compile graph comes into being, and it comes into being inside a transaction.
     auto graph = std::make_shared<DraftGraphBuilder>(
         runtime::GraphTransaction::open(id, funcType ? funcType : FunctionType::create()),
-        sources);
+        sources,
+        owners);
     if (name.empty()) {
         name = runtime::generatedGraphName(id);
         // A name the compiler made up is the one case the caller cannot have supplied: no source

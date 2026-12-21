@@ -10,16 +10,20 @@
  */
 
 #include "camel/compile/gir/draft_graph_builder.h"
+#include "camel/core/context/context.h"
 #include "camel/core/operator_table.h"
 
 #include "camel/core/rtdata/conv.h"
 #include "camel/core/source/manager.h"
 #include "camel/core/symbol.h"
 #include "camel/core/type/composite/func.h"
+#include "camel/utils/assert.h"
 
 #include <algorithm>
 #include <format>
 #include <limits>
+#include <memory>
+#include <mutex>
 #include <unordered_map>
 
 namespace camel::compile::gir {
@@ -43,33 +47,37 @@ struct DraftRegistration {
     uint64_t epoch             = 0;
 };
 
-/// A draft in this registry is only an identity, never a type: what the table answers is which
-/// builder a handle's address belongs to, and the address is all it is asked. The key keeps its
-/// own type -- `const runtime::GraphDraft *` -- so a pointer of another type cannot be handed to
-/// the table, and that check stays in the compiler rather than in a convention about addresses.
-std::unordered_map<const runtime::GraphDraft *, DraftRegistration> &draftOwners() {
-    static std::unordered_map<const runtime::GraphDraft *, DraftRegistration> owners;
-    return owners;
-}
+/// The registry the builder on this thread is using. A pointer only: the registry itself lives in
+/// the context, and the Builder that pushed it puts the previous one back when it is destroyed.
+thread_local DraftOwners *activeDraftOwners = nullptr;
 
 } // namespace
 
-DraftGraphBuilder::DraftGraphBuilder(
-    std::shared_ptr<runtime::GraphTransaction> transaction, camel::source::SourceContext &sources)
-    : arena_(std::make_shared<GraphArena>(kInitialArenaBlockBytes)),
-      transaction_(std::move(transaction)), sources_(sources) {
-    GUARD(transaction_ != nullptr, "A compile graph is built in a transaction.");
-    // The front end places every node itself, so a read across the border of an arm is left for
-    // the validator to report rather than moving the reader into the arm.
-    draft().setInheritsRegions(false);
-    // The epoch goes into the registration: it is read here, while the draft is this builder's, and
-    // it is the only place a later lookup reads it from.
-    draftOwners()[&draft()] = DraftRegistration{this, draft().epoch()};
+/// A draft in the registry is only an identity, never a type: what the table answers is which
+/// builder a handle's address belongs to, and the address is all it is asked. The key keeps its
+/// own type -- `const runtime::GraphDraft *` -- so a pointer of another type cannot be handed to
+/// the table, and that check stays in the compiler rather than in a convention about addresses.
+struct DraftOwners::State {
+    mutable std::mutex mutex;
+    std::unordered_map<const runtime::GraphDraft *, DraftRegistration> owners;
+};
+
+DraftOwners::DraftOwners() : state_(std::make_unique<State>()) {}
+
+DraftOwners::~DraftOwners() = default;
+
+void DraftOwners::add(
+    const runtime::GraphDraft *draft, DraftGraphBuilder *builder, uint64_t epoch) {
+    std::lock_guard lock(state_->mutex);
+    state_->owners[draft] = DraftRegistration{builder, epoch};
 }
 
-DraftGraphBuilder::~DraftGraphBuilder() { draftOwners().erase(&draft()); }
+void DraftOwners::remove(const runtime::GraphDraft *draft) {
+    std::lock_guard lock(state_->mutex);
+    state_->owners.erase(draft);
+}
 
-DraftGraphBuilder *DraftGraphBuilder::fromRef(const runtime::DraftNodeRef &node) {
+DraftGraphBuilder *DraftOwners::find(const runtime::DraftNodeRef &node) const {
     if (node.draft == nullptr) {
         return nullptr;
     }
@@ -79,11 +87,59 @@ DraftGraphBuilder *DraftGraphBuilder::fromRef(const runtime::DraftNodeRef &node)
     // wrote down while it was alive -- the address and the epoch its draft was made with -- and
     // never from the draft the handle names: a handle outlives that draft, so nothing at the
     // address is this call's to read, not even for the epoch.
-    auto it = draftOwners().find(node.draft);
-    if (it == draftOwners().end() || it->second.epoch != node.epoch) {
+    std::lock_guard lock(state_->mutex);
+    auto it = state_->owners.find(node.draft);
+    if (it == state_->owners.end() || it->second.epoch != node.epoch) {
         return nullptr;
     }
     return it->second.builder;
+}
+
+DraftOwnersScope::DraftOwnersScope(DraftOwners &owners) : previous_(activeDraftOwners) {
+    activeDraftOwners = &owners;
+}
+
+DraftOwnersScope::~DraftOwnersScope() { activeDraftOwners = previous_; }
+
+DraftOwners &currentDraftOwners() {
+    GUARD(
+        activeDraftOwners != nullptr,
+        "A draft lookup needs the builder whose graph registry is current; no builder is active on "
+        "this thread.");
+    return *activeDraftOwners;
+}
+
+DraftOwners *draftOwnersOf(const camel::core::context::Context &context) {
+    return static_cast<DraftOwners *>(context.draftOwners().get());
+}
+
+DraftOwners &ensureDraftOwners(camel::core::context::Context &context) {
+    auto &slot = context.draftOwners();
+    if (!slot) {
+        slot = std::make_shared<DraftOwners>();
+    }
+    return *static_cast<DraftOwners *>(slot.get());
+}
+
+DraftGraphBuilder::DraftGraphBuilder(
+    std::shared_ptr<runtime::GraphTransaction> transaction, camel::source::SourceContext &sources,
+    DraftOwners &owners)
+    : arena_(std::make_shared<GraphArena>(kInitialArenaBlockBytes)),
+      transaction_(std::move(transaction)), sources_(sources), owners_(&owners) {
+    GUARD(transaction_ != nullptr, "A compile graph is built in a transaction.");
+    // The front end places every node itself, so a read across the border of an arm is left for
+    // the validator to report rather than moving the reader into the arm.
+    draft().setInheritsRegions(false);
+    // The epoch goes into the registration: it is read here, while the draft is this builder's, and
+    // it is the only place a later lookup reads it from.
+    owners_->add(&draft(), this, draft().epoch());
+}
+
+DraftGraphBuilder::~DraftGraphBuilder() { owners_->remove(&draft()); }
+
+DraftGraphBuilder *
+DraftGraphBuilder::fromRef(const runtime::DraftNodeRef &node, const DraftOwners &owners) {
+    return owners.find(node);
 }
 
 void DraftGraphBuilder::setFuncType(camel::core::type::FunctionType *funcType) {
