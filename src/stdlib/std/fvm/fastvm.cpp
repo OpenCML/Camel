@@ -878,9 +878,15 @@ void FastVMSchedPass::push(size_t pc, Frame *frame) {
     if (chainOpenCalls() >= maxRecursionDepth_ + camel::execute::kEntryCalls) {
         camel::execute::throwRecursionLimitReached(frame->graphName(), maxRecursionDepth_);
     }
-    if (stackDepth_ == pcStack_.size()) [[unlikely]] {
-        const size_t grown =
-            std::min(pcStack_.size() * 2, maxRecursionDepth_ + camel::execute::kEntryCalls);
+    if (stackDepth_ >= pcStack_.size()) [[unlikely]] {
+        // A chain run by a worker that helped at a join starts below the frames of the chain that
+        // was already running; `chainBaseDepth_` is that floor, and the limit is on the calls
+        // above it (chainOpenCalls). The arrays therefore hold the floor plus the whole limit,
+        // not the limit alone.
+        const size_t needed = std::max(
+            stackDepth_ + 1,
+            chainBaseDepth_ + maxRecursionDepth_ + camel::execute::kEntryCalls);
+        const size_t grown = std::max(pcStack_.size() * 2, needed);
         pcStack_.resize(grown);
         frameStack_.resize(grown);
     }
