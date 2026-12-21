@@ -1,13 +1,13 @@
 {
   "kind": "promotion",
-  "promotion": 320,
-  "tip": "1d138583b1e77b8c6c581e3fc532c17cebe38d8f",
+  "promotion": 322,
+  "tip": "c772a031eb9dd5abd10e19ecad34337249cf88f8",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/fvm/fastvm.cpp (fvm), src/stdlib/std/cpp/cpp_types.cpp (cpp), src/stdlib/std/cpp/cpp_types.h (cpp), src/stdlib/std/cpp/program_emitter.cpp (cpp), src/compile/include/camel/compile/gct/typed_tree.h (shared), src/compile/include/camel/compile/gir/draft_graph_builder.h (shared) and 17 more changed)",
+    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/fvm/compile.cpp (fvm), src/stdlib/std/cxx/opt/generic/generic.cpp (cxx), src/stdlib/std/exec/exec_plan.cpp (exec), src/stdlib/std/exec/graph_runtime_support.cpp (exec), src/compile/include/camel/compile/gir/arena.h (shared) and 26 more changed)",
     "note": "1277 entries of the fast layer declare more than one back end (4352 copies); the reading names all, so the other copies are not read",
     "entries_declaring_more_than_one": 1277,
     "copies": 4352,
@@ -40,6 +40,7 @@
       "test/plans/feat/compile/broadcast_product_gradient.plan.toml",
       "test/plans/feat/compile/call_arity.plan.toml",
       "test/plans/feat/compile/call_syntax.plan.toml",
+      "test/plans/feat/compile/capture_forms.plan.toml",
       "test/plans/feat/compile/capture_order.plan.toml",
       "test/plans/feat/compile/casts.plan.toml",
       "test/plans/feat/compile/chain.plan.toml",
@@ -524,18 +525,18 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 495,
-    "hash": "3b03aadb7502d9b1e9c5f4e67598e51a8aa2bbd3b5e94518f3863562316baf38"
+    "count": 496,
+    "hash": "7e6b2a6742a8cdf72a1ce6e98e2a395307c274ef064f89f444184098d9c30807"
   },
   "jobs": 8,
-  "measured_at": "2026-12-21T02:52:12.749Z",
+  "measured_at": "2026-12-21T07:38:15.377Z",
   "readings": {
-    "total": 9273,
-    "pass": 9013,
-    "fail": 170,
-    "red": 170,
+    "total": 9289,
+    "pass": 9023,
+    "fail": 168,
+    "red": 168,
     "not_run": 0,
-    "skip": 85,
+    "skip": 93,
     "known": 5,
     "host": "tangshan88",
     "known_names": [
@@ -544,82 +545,51 @@
       "compositions compositions.grad_vmap_f.fvm",
       "compositions compositions.grad_vmap_f.nvm",
       "modules.graph view_node_count_builds"
-    ],
-    "crashed": 1,
-    "hung": 0,
-    "load_induced": 0,
-    "unmeasured": 0
+    ]
   },
   "comparison": {
-    "against": "2026-12-21-promotion-319-reds.tsv",
+    "against": "2026-12-21-promotion-321-reds.tsv",
     "baseline_note": null,
-    "new_reds": 1,
-    "new_crashes": 1,
-    "new_crash_names": [
-      "feat.bindings.python python_binding.boundary"
-    ],
+    "new_reds": 0,
+    "new_crashes": 0,
+    "new_crash_names": [],
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [
-      "feat.bindings.python python_binding.boundary"
-    ],
+    "unattributed_reds": [],
     "vanished_reds": 0,
-    "unread_reds": 0,
-    "unread_red_names": [],
-    "unread_note": null,
+    "unread_reds": 1,
+    "unread_red_names": [
+      "gpu.block_residency adam_three_rounds_cuda"
+    ],
+    "unread_note": "baseline read all, this reading read all; 1 red copies of the baseline were not read here and are not in the comparison",
     "unjudgeable_reds": 0,
     "unjudgeable_red_names": [],
     "known_by_card": [],
     "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-21-promotion-320-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-21-promotion-322-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
     "promotion_reran_plans": false,
-    "count": 1,
+    "count": 0,
     "run_alone": true,
     "limit_factor": 2,
-    "green": [
-      "opt.camel_optimize/camel_optimize.program_form"
-    ],
+    "green": [],
     "still_red_not_timeout": []
   },
-  "host_fate": {
-    "judged_by": "the layer's rows: `signal`, `timed_out`, and `cpu_ms` against `child_ms`",
-    "rule": "crashed: a signal ended it. hung: timed out with cpu/wall < 0.25. load-induced: timed out with cpu/wall >= 0.25, or passed once alone. unmeasured: no CPU reading on this host -- neither red nor green.",
-    "hung_cpu_share": 0.25,
-    "memory_reason": "absent: the runner reports no memory figure, and a host memory reading would be a new instrument in this flow",
-    "crashed": [
-      {
-        "case": "feat.bindings.python/python_binding.boundary",
-        "signal": "SIGSEGV"
-      }
-    ],
-    "hung": [],
-    "load_induced": [],
-    "unmeasured": []
+  "red_table": "internal/reports/2026-12-21-promotion-322-reds.tsv",
+  "red_table_rows": 168,
+  "durations_file": "internal/reports/2026-12-21-promotion-322-durations.tsv",
+  "durations_on": "record/promotion-322-c772a031eb9d",
+  "next_promotion_compares_against": "internal/reports/2026-12-21-promotion-322-reds.tsv",
+  "cards_read_at": "c772a031eb9dd5abd10e19ecad34337249cf88f8",
+  "cards_at_publish": {
+    "read_at": "c772a031eb9dd5abd10e19ecad34337249cf88f8",
+    "known_by_card": [],
+    "unowned": []
   },
-  "red_table": "internal/reports/2026-12-21-promotion-320-reds.tsv",
-  "red_table_rows": 170,
-  "durations_file": "internal/reports/2026-12-21-promotion-320-durations.tsv",
-  "durations_on": "record/promotion-320-1d138583b1e7",
-  "next_promotion_compares_against": "internal/reports/2026-12-21-promotion-320-reds.tsv",
-  "new_red_names": [
-    "feat.bindings.python python_binding.boundary"
-  ],
-  "merges_in_range": [
-    "1d138583b1 Merge lane/C-1216-320-cpp-timed into integration",
-    "b9e8b7bf2f Merge lane/C-1216-310-count-free-list into integration",
-    "3cc702a62f Merge lane/C-1216-315-facts-store-reach into integration",
-    "aa9071f96a Merge lane/C-1216-311-asan-preflight-leak into integration",
-    "0b1e2b33a1 Merge lane/C-1216-316-jit-frame-release into integration",
-    "91602481d3 Merge lane/C-1216-282-capture-4b into integration",
-    "88a7012855 Merge lane/C-1216-300-limit-diagnostics into integration",
-    "e4e7f9d964 Merge fsh-dev into integration",
-    "011445ec3b internal: the tools batch and the 320 promotion reading; cards 317-320; the release-0-3-0 history and the work item branch list",
-    "ed7b33f9c1 Make room on the build host before a build; make-room self-test counts only its own installs",
-    "187883e470 generated files checked and regenerated on the merged tree",
-    "a5083cb9a4 Merge lane/C-1216-283-v8-3 into integration",
-    "bd28c7745f Merge record/promotion-319-23886b9b3048 into integration"
-  ]
+  "pushed_as": "develop",
+  "develop_before": "637e3b83d84a878cfe1f0e44a6587c3058bc93a5",
+  "pushed_develop_sha": "c772a031eb9dd5abd10e19ecad34337249cf88f8",
+  "published_by": "promote.mjs start --publish, after the measurement"
 }
