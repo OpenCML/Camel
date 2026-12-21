@@ -1,0 +1,8 @@
+/**
+ * A type declaration does not take a decorator yet; the decorator is refused where it is written.
+ */
+@D type T = int
+
+func main() sync {
+    println(1)
+}

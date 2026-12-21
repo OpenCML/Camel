@@ -130,16 +130,21 @@ class Builder {
     Value visitBlockStmt(syntax::cst::BlockStmt context);
     Value visitStmtBlock(syntax::cst::StmtBlock context);
     Value visitFuncData(syntax::cst::FuncData context);
-    /// Refuses a decorator (`@name`, `@name<args>`): the attribute-decorator mechanism is gone in
-    /// release 0.3.0, and a tag (`#name`) is how a program writes what a decorator used to grant.
-    /// The two spellings removed earlier keep their own explanation.
-    bool rejectDecorator(syntax::cst::FuncAnno context);
+    /// Refuses a decorator where one is not accepted: a declaration that takes only tags reports
+    /// the retirement of the attribute decorator at the annotation, and a declaration no decorator
+    /// belongs to reports `why`. The removed spellings keep their own explanation.
+    bool rejectDecoratorOnDeclaration(syntax::cst::FuncAnno context, const std::string &why);
     /// Rejects the removed `@name(args)` spelling at the annotation, naming the tag form that
     /// replaced it (design principles 7.2: a numeric permission is a tag).
     bool rejectParenthesizedName(syntax::cst::FuncAnno context);
     /// Rejects the removed `@vjp<rule>` decorator at the annotation, naming the declaration tag
     /// that replaced it (design principles 6.2, 8: a custom derivative rule is a tag).
     bool rejectVjpAnnotation(syntax::cst::FuncAnno context);
+    /// Rejects the retired attribute-decorator spelling `@kernel` (design principles 6.2: the
+    /// attribute is the tag `#kernel`; a decorator is a transformation and names a function).
+    bool rejectRetiredAttribute(syntax::cst::FuncAnno context);
+    /// A decorator (`@name`, `@name<args>`): the value that transforms a function or block.
+    Value visitFuncAnno(syntax::cst::FuncAnno context);
     Value visitFuncDecl(syntax::cst::FuncDecl context);
     Value visitTagDecl(syntax::cst::TagDecl context);
     /// The permission groups the program declares (`tag fast = [reassociate, contract]`), by

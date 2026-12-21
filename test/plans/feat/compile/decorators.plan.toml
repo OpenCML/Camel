@@ -1,21 +1,122 @@
 id = "compile.decorators"
 order = 215
 tier = "fast"
-tags = ["feat", "compile", "decorators", "attributes", "semantics"]
-desc = "The attribute-decorator mechanism is removed (release 0.3.0): a decorator used to grant an attribute on the nodes written in the function or block it decorated, and attributes are written with tags now (design principles 6.2). The '@name' spelling is still parsed, so a program that writes one is refused at the annotation and told what to write instead."
+tags = ["feat", "compile", "decorators", "semantics"]
+desc = "A decorator before a function or block is a transformation: the decorator is called with the function, or with the block as a function of no parameters, and what it answers is what the name and the call use (design principles 6.1, language reference 7.6)."
 
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
+name = "blocks"
+desc = "Each block is written without and with a decorator and prints the same on the four back ends: the value of the block and its `return`, a `return` in the middle of a function, its scope, a decorator of the program, and a block's prints run with the region around it, `sync` or not (design principles 3.1: a write to a resource outside the program is used by the region it is written in), while a `sync` block also orders them."
+kind = "behavior"
+case = "../../../cases/compile/decorators/blocks.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "20 20\n7 7\nplain a\nplain b\nplain after\ndecorated a\ndecorated b\ndecorated after\nplain a\nplain b\nplain after\ndecorated a\ndecorated b\ndecorated after\n15 15\n4\n10\n"
+
+[[tests]]
+name = "blocks.trees"
+desc = "The AST keeps a block's decorators; the GCT lowers the block to a call of the function it is."
+kind = "behavior"
+case = "../../../cases/compile/decorators/blocks.cml"
+args = ["inspect", "--ast", "--gct", "${case}"]
+expect_exit = 0
+expect_stdout_contains = ["FuncAnno*", "FUNC: (decorated block)"]
+
+[[tests]]
 name = "block_mismatch"
-desc = "A decorator on a block is refused at the annotation: the mechanism is gone, and the message names the tag form that writes the same facts."
+desc = "A decorator that does not accept a function of no parameters is an ordinary error of its call, at the decorator."
 kind = "negative"
 case = "../../../cases/compile/decorators/block_mismatch.cml"
 args = ["${case}"]
 expect_exit = 1
+expect_output_contains = ["NoMatchingFunction", "block_mismatch.cml:13:"]
+
+[[tests]]
+name = "retired_attribute_function"
+desc = "The attribute `@kernel` is a tag: writing it as a decorator is refused at the annotation on a function and names the tag to write."
+kind = "negative"
+case = "../../../cases/compile/decorators/retired_attribute_function.cml"
+args = ["${case}"]
+expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::InvalidAnnotation"
-expect_diagnostic_line = 13
+expect_diagnostic_line = 4
+expect_diagnostic_column = 1
+expect_output_contains = ["retired_attribute_function.cml:4:1", "grants nothing", "#kernel"]
+
+[[tests]]
+name = "retired_attribute_block"
+desc = "The retired `@kernel` on a block is refused at the annotation and names the tag to write."
+kind = "negative"
+case = "../../../cases/compile/decorators/retired_attribute_block.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::InvalidAnnotation"
+expect_diagnostic_line = 5
 expect_diagnostic_column = 5
-expect_output_contains = ["InvalidAnnotation", "block_mismatch.cml:13:", "write the tag '#twice'"]
+expect_output_contains = ["retired_attribute_block.cml:5:5", "grants nothing", "#kernel"]
+
+[[tests]]
+name = "type_decorator_refused"
+desc = "A decorator on a type declaration is refused at the annotation, where it is written; the form is not available yet."
+kind = "negative"
+case = "../../../cases/compile/decorators/decorated_type_refused.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::InvalidAnnotation"
+expect_diagnostic_line = 4
+expect_diagnostic_column = 1
+expect_output_contains = ["decorated_type_refused.cml:4:1", "not supported yet", "type function"]
+
+[[tests]]
+name = "block_type_decorator_refused"
+desc = "A decorator on a block-local type declaration is refused at the annotation, where it is written."
+kind = "negative"
+case = "../../../cases/compile/decorators/decorated_block_type_refused.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::InvalidAnnotation"
+expect_diagnostic_line = 5
+expect_diagnostic_column = 5
+expect_output_contains = ["decorated_block_type_refused.cml:5:5", "not supported yet", "type function"]
+
+[[tests]]
+name = "rule_decorator_refused"
+desc = "A decorator on a rule declaration is refused at the annotation: a rule takes tags."
+kind = "negative"
+case = "../../../cases/compile/decorators/decorated_rule_refused.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::InvalidAnnotation"
+expect_diagnostic_line = 4
+expect_diagnostic_column = 1
+expect_output_contains = ["decorated_rule_refused.cml:4:1", "not a rule declaration"]
+
+[[tests]]
+name = "fact_decorator_refused"
+desc = "A decorator on a fact declaration is refused at the annotation: a fact takes tags."
+kind = "negative"
+case = "../../../cases/compile/decorators/decorated_fact_refused.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::InvalidAnnotation"
+expect_diagnostic_line = 4
+expect_diagnostic_column = 1
+expect_output_contains = ["decorated_fact_refused.cml:4:1", "not a fact declaration"]
+
+[[tests]]
+name = "namespace_decorator_refused"
+desc = "A decorator on a namespace declaration is refused at the annotation: a namespace takes tags."
+kind = "negative"
+case = "../../../cases/compile/decorators/decorated_namespace_refused.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::InvalidAnnotation"
+expect_diagnostic_line = 4
+expect_diagnostic_column = 1
+expect_output_contains = ["decorated_namespace_refused.cml:4:1", "not a namespace declaration"]

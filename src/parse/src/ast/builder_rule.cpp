@@ -239,6 +239,13 @@ and gives the `Rule`, and `tile_matmul` alone does too when every parameter has 
 */
 Value Builder::visitRuleDecl(cst::RuleDecl context) {
     ENTER("RuleDecl");
+    // A rule carries facts as tags, never a decorator (design principles 6.1, 6.2).
+    for (const auto &funcAnno : context->all<cst::FuncAnno>()) {
+        rejectDecoratorOnDeclaration(
+            funcAnno,
+            "a decorator decorates a function or a block, not a rule declaration; a rule takes "
+            "tags");
+    }
     const std::string name = std::string(context->get<cst::IdentDef>()->text());
     const Reference ref    = qualifyRef(Reference(name));
     if (context->has(TK::KwExport)) {
@@ -1171,6 +1178,13 @@ part of which fact this is: two queries at two types are two instances, computed
 */
 Value Builder::visitFactDecl(cst::FactDecl context) {
     ENTER("FactDecl");
+    // A fact carries facts as tags, never a decorator (design principles 6.1, 6.2).
+    for (const auto &funcAnno : context->all<cst::FuncAnno>()) {
+        rejectDecoratorOnDeclaration(
+            funcAnno,
+            "a decorator decorates a function or a block, not a fact declaration; a fact takes "
+            "tags");
+    }
     if (!factImportAdded_) {
         factImportAdded_   = true;
         auto rewriteImport = std::make_shared<ImportLoad>();

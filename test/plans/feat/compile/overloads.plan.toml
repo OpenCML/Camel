@@ -269,6 +269,45 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
+name = "decorated_overloads"
+desc = "Overloads of which some are decorated are chosen by the parameters of what the decorators return, exact matches first. The same on the four back ends."
+kind = "behavior"
+case = "../../../cases/compile/overloads/decorated_overloads.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout.trim()
+const want = [
+  "3 2.5",
+  "18 3.0",
+  "3 4.5",
+  "21 21 21 21",
+].join('\n')
+assert(out === want, `unexpected output: ${out}`)
+}
+"""
+timeout_ms = 20000
+
+[[tests]]
+name = "decorated_call_mismatch"
+desc = "A call of a decorated function with an argument its decorated form does not take is rejected at the call."
+kind = "negative"
+case = "../../../cases/compile/overloads/decorated_call_mismatch.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ArgumentsMismatch"
+expect_diagnostic_line = 18
+expect_diagnostic_column = 18
+expect_output_contains = ["Function of type '(x: int) => int' cannot be called with argument types: <> (float)."]
+expect_output_not_contains = ["never printed"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
 name = "op_body_no_match"
 desc = "One overload set is not every call: a call that fits neither the body-less declaration of the name nor its body declaration is still refused at the call, and the report lists both. The set is the one `test_support` declares beside the core operator it implements, which is where a declaration of a name that answers with a kernel has to be written -- a program file has no operator of its own to declare."
 kind = "negative"
