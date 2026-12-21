@@ -12,3 +12,4 @@ para.core	keep_keeps_every_round.two_threads	C-1216-345
 para.core	concurrent_alloc.prl_gc_stress	C-1216-345
 opt.regions	regions.owner_refused	C-1210-1050
 para.core	merge_sort_small.prl	C-1216-345
+para.core	map_chunks.prl	C-1216-378
