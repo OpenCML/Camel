@@ -1,0 +1,10 @@
+/**
+ * A parameterised declaration without a right-hand side is a type function a module may answer;
+ * a use that no loaded module answers is refused where the type is used (design principles 5.6).
+ */
+type Missing<T>
+
+func main() {
+    let x: Missing<int> = 1
+    println(x)
+}
