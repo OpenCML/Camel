@@ -1,0 +1,16 @@
+func outer::<T>(x: T) => T {
+    func inner::<U>(u: U) => U {
+        var total: U = u
+        let bump = func () {
+            total = total + u
+        }
+        bump()
+        let keep: T = x
+        return total
+    }
+    return inner(x)
+}
+
+func main() sync {
+    println(outer(1))
+}

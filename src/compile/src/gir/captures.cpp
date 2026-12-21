@@ -24,6 +24,7 @@
 #include <format>
 
 using namespace camel::core::error;
+using camel::compile::typecheck::CaptureCoverage;
 
 namespace camel::compile::gir {
 
@@ -150,6 +151,8 @@ node_handle_t Builder::captureInto(
     }
 
     const std::string shown = captureNameOf(origin, name.empty() ? originNames_[origin] : name);
+    const camel::source::origin_id_t oldOrigin = nodeDraftOf(origin)->nodeOrigin(nodeIdOf(origin));
+    const camel::source::origin_id_t checkerOrigin = captureCheckerOriginOf(origin);
     // A capture is a value port: it carries the value the name had where the capture is written,
     // its type is that value's, and nothing that reads the port can write the name (design
     // principles 3.5).
@@ -165,6 +168,9 @@ node_handle_t Builder::captureInto(
     graph->addCaptureName(shown);
     capturedValues_[graph.get()].push_back({origin, port, shown});
     captureOriginOf_[port] = origin;
+    if (checkerOrigin != oldOrigin) {
+        program_->captureCheckerOrigins_[port] = checkerOrigin;
+    }
     // A stream a closure captures is refused where the closure is built (design principles 5.4): a
     // stream is an input of the region that reads it, so it travels as a parameter of the call that
     // reads it, while the body of a closure runs outside the path that made the closure. It is
@@ -172,12 +178,79 @@ node_handle_t Builder::captureInto(
     // stream itself, or the step function a stream is spelled as.
     if (streamReadOnce(nodeTypeOf(origin))) {
         Type *valueType = valueTypeOf(nodeTypeOf(origin));
-        diags_->of(SemanticDiag::StreamCaptured)
-            .atOrigin(nodeDraftOf(origin)->nodeOrigin(nodeIdOf(origin)))
-            .commit(valueType != nullptr ? valueType->toString() : std::string("a stream"));
+        const std::string typeText =
+            valueType != nullptr ? valueType->toString() : std::string("a stream");
+        const auto *coverage =
+            program_->generics_ != nullptr ? &program_->generics_->captureCoverage : nullptr;
+        camel::utils::phase::count(
+            coverage != nullptr ? "capture.coverage.present" : "capture.coverage.null",
+            1);
+        if (coverage != nullptr) {
+            const CaptureCoverage::Entry *entry = coverage->findStream(checkerOrigin, typeText);
+            if (entry != nullptr) {
+                camel::utils::phase::count("capture.coverage.exact_hit", 1);
+            } else {
+                entry = coverage->findStreamByName(shown, typeText);
+                camel::utils::phase::count(
+                    entry != nullptr ? "capture.coverage.name_hit" : "capture.coverage.miss",
+                    1);
+            }
+            if (entry != nullptr) {
+                if (oldOrigin != camel::source::kInvalidOriginId && oldOrigin != checkerOrigin) {
+                    entry->sink->addRelatedAt(
+                        entry->index,
+                        DiagLabel{SourceRange{oldOrigin}, "the captured value is here", ""});
+                }
+                captureCoverageSuppressed_ = true;
+                throw BuildAbortException();
+            }
+        }
+        diags_->of(SemanticDiag::StreamCaptured).atOrigin(oldOrigin).commit(typeText);
         throw BuildAbortException();
     }
     return port;
+}
+
+void Builder::pushCaptureCheckerOrigins(
+    std::unordered_map<node_handle_t, camel::source::origin_id_t> origins) {
+    program_->captureCheckerOriginScopes_.push_back(std::move(origins));
+}
+
+void Builder::popCaptureCheckerOrigins() {
+    if (!program_->captureCheckerOriginScopes_.empty()) {
+        program_->captureCheckerOriginScopes_.pop_back();
+    }
+}
+
+camel::source::origin_id_t Builder::captureCheckerOriginOf(node_handle_t origin) const {
+    if (origin == nullptr) {
+        return camel::source::kInvalidOriginId;
+    }
+    if (const auto found = program_->captureCheckerOrigins_.find(origin);
+        found != program_->captureCheckerOrigins_.end()) {
+        return found->second;
+    }
+    const auto originOf = [](node_handle_t node) {
+        return node != nullptr ? nodeDraftOf(node)->nodeOrigin(nodeIdOf(node))
+                               : camel::source::kInvalidOriginId;
+    };
+    const camel::source::origin_id_t originAt = originOf(origin);
+    for (auto scope = program_->captureCheckerOriginScopes_.rbegin();
+         scope != program_->captureCheckerOriginScopes_.rend();
+         ++scope) {
+        if (const auto found = scope->find(origin); found != scope->end()) {
+            return found->second;
+        }
+        if (originAt != camel::source::kInvalidOriginId) {
+            for (const auto &[port, declaration] : *scope) {
+                if (port != nullptr && declaration != camel::source::kInvalidOriginId &&
+                    originOf(port) == originAt) {
+                    return declaration;
+                }
+            }
+        }
+    }
+    return originAt;
 }
 
 void Builder::noteMachinePortOrigin(node_handle_t port, node_handle_t origin) {
@@ -296,6 +369,12 @@ void Builder::requireCapturedNameWritable(
     }
     const node_handle_t origin = captureOriginOf_.at(cell);
     const std::string shown    = originNames_.contains(origin) ? originNames_.at(origin) : name;
+    const auto *coverage =
+        program_->generics_ != nullptr ? &program_->generics_->captureCoverage : nullptr;
+    if (coverage != nullptr && coverage->findWrite(at) != nullptr) {
+        captureCoverageSuppressed_ = true;
+        throw BuildAbortException();
+    }
     diags_->of(SemanticDiag::ClosureAssignsCapturedName).atOrigin(at).commit(shown);
     throw BuildAbortException();
 }

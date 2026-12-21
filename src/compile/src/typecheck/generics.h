@@ -18,6 +18,8 @@
 #include "camel/compile/template.h"
 #include "camel/core/type/typevar.h"
 
+#include "capture_coverage.h"
+
 #include <cstddef>
 #include <string>
 #include <string_view>
@@ -98,6 +100,7 @@ class InstanceTable {
 struct GenericsState {
     InstanceTable table;
     const camel::compile::TemplateStore *templates = nullptr;
+    CaptureCoverage captureCoverage;
 };
 
 /// The instance whose checked body the graph builder is consuming: one entry per instance entry
