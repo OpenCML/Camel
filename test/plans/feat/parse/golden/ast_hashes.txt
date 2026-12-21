@@ -5718,6 +5718,7 @@ cf94722575bf0639 ok test/cases/tools/debugger/fixtures/cache_origins_lib.cml
 7b8e2f9a75c959f7 ok test/cases/tools/debugger/fixtures/closures.cml
 605c622f1da543cf ok test/cases/tools/debugger/fixtures/exit_code.cml
 9e7f29abad94710f ok test/cases/tools/debugger/fixtures/explain.cml
+3d18f0ab04f63190 ok test/cases/tools/debugger/fixtures/explain_opened.cml
 6733f872aa0701ec ok test/cases/tools/debugger/fixtures/faults.cml
 3a5101108e04e610 ok test/cases/tools/debugger/fixtures/folded.cml
 0f0ec8b78c36ad5e ok test/cases/tools/debugger/fixtures/fusion_group.cml
