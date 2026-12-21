@@ -1,0 +1,19 @@
+// `vmap` refuses an unfused stream by name ahead of its loop refusal: the stream `p` is delivered
+// by a while loop and read by the `for` over it, and the message names the stream and the pass
+// (`opt::fuse` or `std::opt`) that would fuse it, not the loop's round count.
+import { vmap } from transforms
+
+func f(x: float) => float {
+    let p: int.. = loop i = 0 while i < 3 do sync {
+        i + 1
+    }
+    let total = loop acc = 0 for y in p do sync {
+        acc + y
+    }
+    return x * x + float(total->last)
+}
+
+func main() sync {
+    let out = vmap(f)([1.0, 2.0])
+    println(out)
+}

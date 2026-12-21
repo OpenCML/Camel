@@ -9,6 +9,7 @@
 
 #include "camel/runtime/node_operator_view.h"
 #include "law_readings.h"
+#include "named_refusals.h"
 #include "node_order.h"
 #include "refusal_readings.h"
 #include "rule_expand.h"
@@ -957,6 +958,17 @@ VmapGraph buildVmapGraph(
     // built yet. The three sentences below say which shape this loop would need and that it is not
     // built; they are a reading of the tier as it stands, not a statement that the design forbids
     // the loop.
+    // A construct this transform has no reading for is refused at the construct, by name, before
+    // the walk: `each arrived`, a `->first` read and a stream (`named_refusals.h`). The stream is
+    // asked before the loop refusal below so a stream-delivering loop is named as the stream it
+    // delivers; a loop that is not a stream is still refused by the loop sentences below.
+    if (const auto named =
+            firstNamedRefusal(*function, program, &context->factsStore(), StreamQuestion::Any);
+        named.has_value()) {
+        VmapGraph built;
+        built.stop = *named;
+        return built;
+    }
     if (const std::optional<gc_node_ref_t> loop = loopOf(*function); loop.has_value()) {
         std::string construct;
         std::string why;

@@ -1,0 +1,14 @@
+// `vmap` refuses `->first` by name ahead of its loop refusal: the comprehension over `0..3` is a
+// loop this tier cannot batch either, but the reader the function actually asks for is `->first`,
+// and that is the construct the message must name.
+import { vmap } from transforms
+
+func f(x: float) => float {
+    let ys = [x * float(i) for i in 0..3]
+    return ys->first ?? 0.0
+}
+
+func main() sync {
+    let out = vmap(f)([1.0, 2.0])
+    println(out)
+}

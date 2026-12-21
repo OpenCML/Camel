@@ -297,6 +297,21 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
 [[tests]]
+name = "refuse_each_arrived"
+desc = "The exporter lowers a comprehension only with join `collect` and an array space, and it names `each arrived` for what it cannot lower: the export of a function answering `each arrived for x in xs do x * 2.0` is the error value of `model(...)->save` (`ExportUnsupported`) -- exit 1, `RuntimeDiag::UnhandledError`, `0x04000051` -- whose sentence says `the export lowers a comprehension only with join `collect`, the array of every round's result by position; this is an `each arrived`, whose value lists the rounds' answers in the order they finish, not by their positions in the iteration space`. The old sentence named the join only (`this one's join is `arrived``), which is `not_contains`. Collect comprehensions over arrays still export (`export_each_map` above), so this is a refusal of the arrival join and not of `each`."
+kind = "behavior"
+case = "../../../cases/modules/onnx/refuse_each_arrived.cml"
+args = ["${case}"]
+envs = ["ONNX_OUT=${test_tmp}/refuse_each_arrived.onnx"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::UnhandledError"
+expect_diagnostic_code = "0x04000051"
+expect_output_contains = ["ExportUnsupported", "the export lowers a comprehension only with join `collect`, the array of every round's result by position; this is an `each arrived`, whose value lists the rounds' answers in the order they finish, not by their positions in the iteration space"]
+expect_output_not_contains = ["this one's join is `arrived`"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
 name = "ort_each_map"
 tier = "slow"
 desc = "The rounds the EACH node is exported as, run on ONNX Runtime: the model of export_each_map.cml doubles an array of four elements and the result is compared with the analytic `2 * x` within 1e-6, for the program's own array, one with negative elements and one with fractions. The comparison does not go through Camel's own run of the comprehension."

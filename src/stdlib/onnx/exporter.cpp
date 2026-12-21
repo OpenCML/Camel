@@ -3432,6 +3432,17 @@ Value Evaluator::evalEachNode(Activation &act, gc_node_ref_t ref) {
     // node's `with` input (`graph_runtime_support.cpp` lays the plan out by that). Only the form
     // whose value is what every round gives is lowered here: the array of the rounds' results.
     if (each.join != camel::runtime::EachJoin::Collect) {
+        // `each arrived` is named as the construct it is: its value lists the rounds' answers in
+        // the order they finish, which is no array position, so a model cannot give each round's
+        // answer a place in the result. Every other join keeps the generic sentence with its name.
+        if (each.join == camel::runtime::EachJoin::Arrived) {
+            unsupported(
+                act,
+                "the export lowers a comprehension only with join `collect`, the array of every "
+                "round's result by position; this is an `each arrived`, whose value lists the "
+                "rounds' answers in the order they finish, not by their positions in the "
+                "iteration space");
+        }
         unsupported(
             act,
             std::string(

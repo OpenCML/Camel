@@ -1,0 +1,13 @@
+// `vmap` refuses `each arrived` by name too: the batch would have to know which round's answer
+// sits at a position of the value, and the arrival order names none.
+import { vmap } from transforms
+
+func f(x: float) => float {
+    let ys = each arrived for i in [1.0, 2.0] do x * i
+    return ys[0]
+}
+
+func main() sync {
+    let out = vmap(f)([1.0, 2.0])
+    println(out)
+}

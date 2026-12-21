@@ -1,0 +1,31 @@
+// A call through a **parameter of `with`-function type**: the differentiated function takes
+// `(g: <k: float> () => float, w: float)` and calls `g<2.0>()`.
+//
+// The callee takes no ordinary parameter, so the call is a constant of the lift whichever
+// function `g` names: there is no tangent to hand in, the with value `k = 2.0` is a constant of
+// the body, and nothing the call reads moves. The forward lift therefore copies the call with the
+// value half of each argument and gives the answer the zero tangent of its own type, the same
+// reading it takes for a direct call to a function of no ordinary parameters
+// (`modules/transforms/jvp.cpp`, `liftFuncValue`'s `constantCalls`). `square<2.0>()` is 4.0, so
+// the value is 12.0 and the weight's cotangent is 4.0; `g`'s is `()`, the tangent space of a
+// function type.
+//
+// A call through a parameter of *plain* function type is lifted by the run-time `jvp(v)` lift
+// (test/cases/compile/transforms/value_call_with_a_function_parameter.cml), and so is a call
+// through a **named** `with` function where the lambda is written
+// (test/cases/compile/transforms/library_grad_of_a_with_weight.cml). This is the shape in between:
+// a function value that arrives as a parameter and takes no ordinary parameter.
+import { vjp } from vjp
+
+with <k: float>
+func square() => float {
+    return k * k
+}
+
+func main() sync {
+    let (value, pullback) = vjp(func (g: <k: float>() => float, w: float) => float {
+        g<2.0>() * w
+    })(square, 3.0)
+    let cotangents = pullback(1.0)
+    println('value={} cotangents={}'->format<value, cotangents>)
+}

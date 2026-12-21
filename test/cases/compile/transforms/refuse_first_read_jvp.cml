@@ -1,0 +1,16 @@
+// `jvp` refuses a `->first` read by name, at the reader, before its walk reaches the operators
+// inside the reader: the reader answers only the first position and stops, while the transform
+// reads the whole sequence the comprehension delivers.
+import rulesets.jvp
+import { jvp } from transforms
+
+func f(xs: float[]) => float {
+    let ys = [x * 2.0 for x in xs]
+    return ys->first ?? 0.0
+}
+
+func main() sync {
+    let (value, tangent) = jvp(f)([1.0, 2.0], [1.0, 0.0])
+    println(`value={value}`)
+    println(`tangent={tangent}`)
+}

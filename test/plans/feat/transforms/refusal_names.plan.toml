@@ -1,0 +1,92 @@
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
+# The constructs the transforms refuse by name (design principles 9.9; 0.3.0 skeleton section 7):
+# an `each arrived`, a `->first` read and an unfused stream. Each is a registered refusal -- the
+# sentence names the construct and the reason and carries `RuntimeDiag::RuntimeError` -- raised at
+# the construct, before the walk reaches an operator, a port or a loop it would otherwise fall
+# back to naming. The negative entries pin what is said and what is not: the old fallbacks are
+# `not_contains`, so a green run cannot come from a message that changed back or widened.
+[[tests]]
+name = "jvp_refuses_each_arrived"
+desc = "`jvp` of a function that answers an `each arrived` comprehension refuses it by name: `transforms: jvp cannot differentiate through an `each arrived` comprehension` with the arrival-order reason -- the value lists the rounds' answers in the order they finish, not by position in the iteration space, so a round's answer and its direction cannot be paired by position. The old refusal was the lift's operator fallback (`std:op/mul_d` reading a value the lift could not make), which is `not_contains`; the diagnostic carries `name=RuntimeDiag::RuntimeError, code=0x04000000`."
+kind = "negative"
+case = "../../../cases/compile/transforms/refuse_each_arrived_jvp.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_output_contains = ["transforms: jvp cannot differentiate through an `each arrived` comprehension", "its value lists the rounds' answers in the order they finish, not by their positions in the iteration space", "name=RuntimeDiag::RuntimeError, code=0x04000000"]
+expect_output_not_contains = ["std:op/mul_d", "that reads a value the lift could not make"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000
+
+[[tests]]
+name = "vjp_refuses_each_arrived"
+desc = "`vjp` composes `split` and `transpose` over `jvp`, so an `each arrived` inside the function it differentiates is refused with the forward transform's sentence (`transforms: jvp cannot differentiate through an `each arrived` comprehension`), at the comprehension, with `RuntimeDiag::RuntimeError`; the pullback never runs."
+kind = "negative"
+case = "../../../cases/compile/transforms/refuse_each_arrived_vjp.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_output_contains = ["transforms: jvp cannot differentiate through an `each arrived` comprehension", "its value lists the rounds' answers in the order they finish, not by their positions in the iteration space", "name=RuntimeDiag::RuntimeError, code=0x04000000"]
+expect_output_not_contains = ["std:op/mul_d", "that reads a value the lift could not make"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000
+
+[[tests]]
+name = "vmap_refuses_each_arrived"
+desc = "`vmap` refuses `each arrived` by name: `transforms: vmap does not batch an `each arrived` comprehension yet`, with the arrival-order reason and `RuntimeDiag::RuntimeError`. The old refusal was the walk's `vmap has no batching for this function` at `a port`, which is `not_contains`; the batch would need to know which round's answer sits at a position of the value."
+kind = "negative"
+case = "../../../cases/compile/transforms/refuse_each_arrived_vmap.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_output_contains = ["transforms: vmap does not batch an `each arrived` comprehension yet", "its value lists the rounds' answers in the order they finish, not by their positions in the iteration space", "name=RuntimeDiag::RuntimeError, code=0x04000000"]
+expect_output_not_contains = ["vmap has no batching for this function", "a port"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000
+
+[[tests]]
+name = "jvp_refuses_first_read"
+desc = "`jvp` refuses a `->first` read by name: `transforms: jvp cannot differentiate through a `->first` read`, at the reader, with the reason (the reader asks only for the first position of a sequence and stops there, while a transform reads the whole sequence a repetition delivers) and the rewrite (return the sequence from the transformed function and take its first position outside it). A failure inside `prelude::first<float>` on `std:op/enter` names no rule; `prelude::first` and `std:op/enter` are `not_contains`, so the reader is named at the call the program wrote."
+kind = "negative"
+case = "../../../cases/compile/transforms/refuse_first_read_jvp.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_output_contains = ["transforms: jvp cannot differentiate through a `->first` read", "the reader asks only for the first position of a sequence and stops there", "return the sequence from the transformed function and take its first position outside it", "name=RuntimeDiag::RuntimeError, code=0x04000000"]
+expect_output_not_contains = ["std:op/enter", "prelude::first"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000
+
+[[tests]]
+name = "vjp_refuses_first_read"
+desc = "`vjp` reads the same `->first` through `jvp` and refuses it by the same sentence (`transforms: jvp cannot differentiate through a `->first` read`) at the reader, with `RuntimeDiag::RuntimeError`; the failure is the named refusal and not a rule lookup inside the library reader."
+kind = "negative"
+case = "../../../cases/compile/transforms/refuse_first_read_vjp.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_output_contains = ["transforms: jvp cannot differentiate through a `->first` read", "the reader asks only for the first position of a sequence and stops there", "name=RuntimeDiag::RuntimeError, code=0x04000000"]
+expect_output_not_contains = ["std:op/enter", "prelude::first"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000
+
+[[tests]]
+name = "vmap_refuses_first_read"
+desc = "`vmap` refuses `->first` by name ahead of its loop refusal: `transforms: vmap does not batch a `->first` read yet`, at the reader, with the same reason and rewrite as the forward derivative and `RuntimeDiag::RuntimeError`. The comprehension over `0..3` is a loop this tier cannot batch either; the old message named the loop (`does not batch a loop yet`), which is `not_contains`, because the function asks for `->first`."
+kind = "negative"
+case = "../../../cases/compile/transforms/refuse_first_read_vmap.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_output_contains = ["transforms: vmap does not batch a `->first` read yet", "the reader asks only for the first position of a sequence and stops there", "return the sequence from the transformed function and take its first position outside it", "name=RuntimeDiag::RuntimeError, code=0x04000000"]
+expect_output_not_contains = ["does not batch a loop yet", "a loop whose round count"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000
+
+[[tests]]
+name = "vmap_refuses_a_stream"
+desc = "`vmap` refuses an unfused stream by name ahead of its loop refusal: the while loop delivers the stream `p` and the `for` over it reads the stream, so the message is `transforms: vmap does not batch a stream-delivering loop yet`, with the stream not fused, the pass to run first (`opt::fuse` or `std::opt`) and the streams note (2.10/R7), with `RuntimeDiag::RuntimeError`. The old message named a loop whose round count is computed from the values it carries; `does not batch a loop whose round count` is `not_contains`."
+kind = "negative"
+case = "../../../cases/compile/transforms/refuse_stream_vmap.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_output_contains = ["transforms: vmap does not batch a stream-delivering loop yet", "the stream is not fused", "opt::fuse", "streams note 2.10/R7", "name=RuntimeDiag::RuntimeError, code=0x04000000"]
+expect_output_not_contains = ["does not batch a loop whose round count", "does not batch a loop yet"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000
