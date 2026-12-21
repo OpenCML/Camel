@@ -1,6 +1,6 @@
 # 调度重复与并行
 
-本页写同一个重复在各后端怎样跑，并行调度器 `std::prl` 怎样决定并发、怎样切、怎样交回结果。语义见 [`repetition.cn.md`](../structures/repetition.cn.md)：这里的每一条都只是"怎么跑"，不改变结果。涉及流的图的驻留执行见 [resident.cn.md](resident.cn.md)。
+本页写同一个重复在各后端怎样跑，并行调度器 `std::prl` 怎样决定并发、怎样切、怎样交回结果。语义见 [`docs/design/release/structures/repetition.cn.md`](../structures/repetition.cn.md)：这里的每一条都只是"怎么跑"，不改变结果。涉及流的图的驻留执行见 [resident.cn.md](resident.cn.md)。
 
 ## 1. 各后端怎样跑同一个重复
 

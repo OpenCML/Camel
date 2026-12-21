@@ -1,6 +1,6 @@
 # `std::cpp`：部署出去的程序
 
-本页写 `std::cpp`：它写出什么，Camel 的值在生成的程序里是什么样，内存怎样安排，控制流、故障与递归上限怎样译，算子怎样译，生成的程序怎样链接内核与 `std`、什么时候开放并链接 `compiler` 块，带着运行时改图的程序怎样转译，以及程序形式与模块形式。执行后端共同守的规则见 [backends.cn.md](../execution/execution.cn.md)，生成的程序同样守它们。
+本页写 `std::cpp`：它写出什么，Camel 的值在生成的程序里是什么样，内存怎样安排，控制流、故障与递归上限怎样译，算子怎样译，生成的程序怎样链接内核与 `std`、什么时候开放并链接 `compiler` 块，带着运行时改图的程序怎样转译，以及程序形式与模块形式。执行后端共同守的规则见 [`docs/design/release/execution/execution.cn.md`](../execution/execution.cn.md)，生成的程序同样守它们。
 
 ## 1. 定位
 

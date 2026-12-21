@@ -1,6 +1,6 @@
 # 流水线
 
-本页写一行命令怎样读成一次函数组合：流水线的规则、空图与 `std::run`、`.opencmlrc`、写在源码里的组合遍。遍本身怎样声明、命名、带参数、在运行前怎样检查，见 [passes.cn.md](passes.cn.md)；命令的形状与进程级选项见 [cli.cn.md](../tooling/cli.cn.md)。
+本页写一行命令怎样读成一次函数组合：流水线的规则、空图与 `std::run`、`.opencmlrc`、写在源码里的组合遍。遍本身怎样声明、命名、带参数、在运行前怎样检查，见 [passes.cn.md](passes.cn.md)；命令的形状与进程级选项见 [`docs/design/release/tooling/cli.cn.md`](../tooling/cli.cn.md)。
 
 ## 1. 一行命令是一次函数组合
 

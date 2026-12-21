@@ -10,7 +10,7 @@
 
 - 命令行：`src/tools/camel-cli/main.cpp#runCommand`、`src/tools/camel-cli/config.cpp#parseArgs`、`src/tools/camel-cli/opencmlrc.cpp#resolvePassListWithRc`。
 - 内核的宿主接口：`src/stdlib/std/install.cpp`（`camel::boot`）、`src/kernel/include/camel/utils/install_layout.h`（`resolveInstallRoot`、`buildModuleSearchPaths`、`camelHomeProblem`）、`src/kernel/include/camel/execute/entry_args.h`（`bindEntryArguments`、`unboundEntryParameters`、`registerEntryArgumentLoader`、`registerEntryResultSaver`）、`src/kernel/include/camel/execute/pass/base.h`（`applyPassesDetailed`、`requireKnownPasses`）。
-- Python：`src/bindings/python/module.cpp`；嵌入解释器 `src/stdlib/python/embed.h#camel::pyembed::ensureInitialized`。
+- Python：`src/bindings/python/module.cpp`；嵌入解释器 `src/stdlib/python/embed.h#ensureInitialized`。
 - 工具读内核只经两份只读接口（架构第 19 节）：`src/kernel/include/camel/execute/observer.h#ExecutionObserver` 与 `src/compile/include/camel/service/semantic/model.h#SemanticModel`。
 - 剖析：`src/kernel/include/camel/profile/profile.h` 等；遍 `std::profile` 在 `src/stdlib/std/profile/profile.cpp`。
 - 原生模块：`src/stdlib/<模块>/module.cpp` 与 `CAMEL_EXECUTOR_FACTORY`；通用形状见 [operators.cn.md](operators.cn.md)。
