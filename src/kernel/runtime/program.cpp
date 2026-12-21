@@ -200,26 +200,34 @@ const Program *makeProgram(
 }
 
 void GCGraphManager::noteGraph(GCGraph *graph, GraphId id) {
-    std::lock_guard lock(mutex_);
-    boundIds_[graph] = id;
-    graphs_.insert(graph);
-    unbound_.erase(graph);
-    mm::noteGraphVersionCount(graphs_.size() - unbound_.size());
+    {
+        std::lock_guard lock(mutex_);
+        boundIds_[graph] = id;
+        graphs_.insert(graph);
+        unbound_.erase(graph);
+        mm::noteGraphVersionCount(graphs_.size() - unbound_.size());
+    }
     // The context's store is told about every graph it will be asked about, here rather than by
-    // each reader: a graph belongs to the store of the context that made it (facts.h).
+    // each reader: a graph belongs to the store of the context that made it (facts.h). The store's
+    // own lock is taken outside the manager's: a reader holding the store may ask this manager
+    // which program holds a graph (`programOf`), and taking the two in the other order here would
+    // deadlock with it.
     if (factsStore_ != nullptr && graph != nullptr) {
         camel::facts::holdGraph(*factsStore_, *graph, toValue(id));
     }
 }
 
 void GCGraphManager::forget(GCGraph *graph, GraphId id) {
-    std::lock_guard lock(mutex_);
-    graphs_.erase(graph);
-    unbound_.erase(graph);
-    boundIds_.erase(graph);
-    mm::noteGraphVersionCount(graphs_.size() - unbound_.size());
+    {
+        std::lock_guard lock(mutex_);
+        graphs_.erase(graph);
+        unbound_.erase(graph);
+        boundIds_.erase(graph);
+        mm::noteGraphVersionCount(graphs_.size() - unbound_.size());
+    }
     // The graph leaves the books without being destructed, so its own announcement (~GCGraph)
-    // never comes: it is made here.
+    // never comes: it is made here, outside the manager's lock for the same reason as in
+    // `noteGraph`.
     camel::facts::forgetGraph(graph, isValid(id) ? toValue(id) : 0);
 }
 
@@ -246,12 +254,15 @@ void Program::abandonConstruction(std::span<GCGraph *const> unconstructed) {
 }
 
 void GCGraphManager::noteUnbound(GCGraph *graph) {
-    std::lock_guard lock(mutex_);
-    graphs_.insert(graph);
-    unbound_.insert(graph);
-    mm::noteGraphVersionCount(graphs_.size() - unbound_.size());
+    {
+        std::lock_guard lock(mutex_);
+        graphs_.insert(graph);
+        unbound_.insert(graph);
+        mm::noteGraphVersionCount(graphs_.size() - unbound_.size());
+    }
     // A rewrite's encoded graph is read by the passes that follow before any program binds it, so
-    // it is told to the store here, as a bound one is (see noteGraph).
+    // it is told to the store here, as a bound one is (see noteGraph); the store's lock is taken
+    // outside the manager's for the same lock-order reason.
     if (factsStore_ != nullptr && graph != nullptr) {
         camel::facts::holdGraph(*factsStore_, *graph, toValue(graph->id()));
     }
