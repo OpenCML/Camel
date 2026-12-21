@@ -48,10 +48,11 @@ class StaticFunction : public camel::core::rtdata::Object {
 
   private:
     explicit StaticFunction(
-        std::shared_ptr<DraftGraphBuilder> graph, const camel::core::type::TupleType *tupleType)
+        std::shared_ptr<DraftGraphBuilder> graph, const camel::core::type::TupleType *tupleType,
+        camel::core::rtdata::MemorySource source)
         : Object(
               camel::core::rtdata::ValueKind::StaticFunction,
-              static_cast<uint32_t>(sizeof(StaticFunction))),
+              static_cast<uint32_t>(sizeof(StaticFunction)), source),
           graph_(std::move(graph)), closure_(nullptr), tupleType_(tupleType) {}
 
     std::shared_ptr<DraftGraphBuilder> graph_;
@@ -104,10 +105,10 @@ class StaticProgramFunction : public camel::core::rtdata::Object {
   private:
     StaticProgramFunction(
         const camel::runtime::Program *program, camel::runtime::GraphId graph,
-        const camel::core::type::FunctionType *type)
+        const camel::core::type::FunctionType *type, camel::core::rtdata::MemorySource source)
         : Object(
               camel::core::rtdata::ValueKind::StaticProgramFunction,
-              static_cast<uint32_t>(sizeof(StaticProgramFunction))),
+              static_cast<uint32_t>(sizeof(StaticProgramFunction)), source),
           program_(program), graph_(graph), type_(type) {}
 
     // program-holder-exempt: kept-by-another-root -- the program is the context's, which keeps

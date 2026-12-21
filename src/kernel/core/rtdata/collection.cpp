@@ -50,15 +50,13 @@ Table *Table::create(
     size_t size, size_t slotCount, mm::IAllocator &allocator,
     const type::CollectionType *collectionType) {
     GUARD(slotCount >= size, "A leaf has one or two slots per entry, and this leaf declares fewer slots than entries: two entries would share a slot and the second write would be read back as the first");
-    const bool region  = allocator.isRegionAllocator();
     const size_t bytes = Table::allocSize(slotCount);
     void *memory       = allocator.alloc(bytes, alignof(Table));
     if (!memory) {
         throw std::bad_alloc();
     }
-    const camel::core::rtdata::MemorySource source =
-        region ? camel::core::rtdata::MemorySource::Region
-               : camel::core::rtdata::MemorySource::Counted;
+    const camel::core::rtdata::MemorySource source = camel::rt::memorySourceOf(allocator);
+    const bool region = source == camel::core::rtdata::MemorySource::Region;
     Table *t = new (memory) Table(size, slotCount, 0, 0, source);
     t->type_ = collectionType;
     std::fill(t->data_, t->data_ + slotCount, NullSlot);
@@ -71,15 +69,13 @@ Table *Table::createBranch(
     const type::CollectionType *collectionType) {
     GUARD(height > 0 && count > 0 && count <= width, "Not the shape of a branch: a branch needs a positive height, at least one entry, and no more entries than its width, because the walk uses the count as the number of live arms");
     const size_t slotCount = 2 * width;
-    const bool region      = allocator.isRegionAllocator();
     const size_t bytes     = Table::allocSize(slotCount);
     void *memory           = allocator.alloc(bytes, alignof(Table));
     if (!memory) {
         throw std::bad_alloc();
     }
-    const camel::core::rtdata::MemorySource source =
-        region ? camel::core::rtdata::MemorySource::Region
-               : camel::core::rtdata::MemorySource::Counted;
+    const camel::core::rtdata::MemorySource source = camel::rt::memorySourceOf(allocator);
+    const bool region = source == camel::core::rtdata::MemorySource::Region;
     Table *t = new (memory) Table(size, slotCount, height, count, source);
     t->type_ = collectionType;
     std::fill(t->data_, t->data_ + slotCount, NullSlot);

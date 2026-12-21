@@ -118,9 +118,7 @@ Function::clone(camel::core::mm::IAllocator &allocator, const type::Type *type, 
     if (!mem) {
         throw std::bad_alloc();
     }
-    const camel::core::rtdata::MemorySource source =
-        allocator.isRegionAllocator() ? camel::core::rtdata::MemorySource::Region
-                                      : camel::core::rtdata::MemorySource::Counted;
+    const camel::core::rtdata::MemorySource source = camel::rt::memorySourceOf(allocator);
     auto *target = new (static_cast<std::byte *>(mem) + sizeof(Function)) FunctionTarget(*target_);
     auto *fnNew  = new (mem) Function(tupleType_, target, source);
     const auto finish = [&]() -> rtdata::Object * {

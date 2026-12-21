@@ -199,9 +199,7 @@ Stream::clone(camel::core::mm::IAllocator &allocator, const type::Type *type, bo
     if (!mem) {
         throw std::bad_alloc();
     }
-    const camel::core::rtdata::MemorySource source =
-        allocator.isRegionAllocator() ? camel::core::rtdata::MemorySource::Region
-                                      : camel::core::rtdata::MemorySource::Counted;
+    const camel::core::rtdata::MemorySource source = camel::rt::memorySourceOf(allocator);
     Stream *copy        = new (mem) Stream(form_, source);
     copy->sequenceType_ = sequenceType_;
     copy->elemType_     = elemType_;
