@@ -271,11 +271,19 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
                 // Every read waits on the latest write, even when a read already followed that
                 // write and took its place in the open list. The wait is sync so the write's fault
                 // keeps the read from running (evaluation 6.9); a write only keeps its place and
-                // updates the latest write the next read waits on.
+                // updates the latest write the next read waits on. A pair the resource declares
+                // may stand in either order does not wait: two calls on one `unordered` resource
+                // keep no written order, and an access that merely reads and writes its own state
+                // does not consume the version another call left (the pair rule is the same one
+                // the open list asks just below).
                 const bool readsResource = key.mode != sem::AccessMode::Write;
                 if (readsResource) {
                     const auto lastWrite = block.lastWrite.find(key.key);
-                    if (lastWrite != block.lastWrite.end()) {
+                    if (lastWrite != block.lastWrite.end() && sem::accessesConflict(
+                                                                  lastWrite->second.modifiers,
+                                                                  lastWrite->second.mode,
+                                                                  key.modifiers,
+                                                                  key.mode)) {
                         addBefore(lastWrite->second.node, true);
                     }
                 }
