@@ -321,29 +321,13 @@ expect_output_not_contains = ["done", "Segmentation fault", "dumped core"]
 # These successful runs measure the configurable call count independently of the native-stack
 # guard. Its platform-specific unwinding reserve can stop a Windows run before count 4000;
 # the separate native-stack cases keep checking that protection with the guard enabled.
-# A Debug build's native frames are larger, so the back ends that recurse on the native stack
-# (std::nvm, std::prl) cannot hold depth(4000) with the guard off. The Release/Profile entry
-# measures the raised count on all four; the Debug entry below keeps the same raised limit and
-# depth on std::fvm, whose calls use heap frames. The six default-limit cases below remain a
-# build-sensitive diagnostic and are not adapted here.
 
 [[tests]]
 name = "limit.raised.option"
-build = ["release", "profile"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
-desc = "depth(4000) does not run with the default limit (1000) and runs on all four with --max-recursion-depth 5000 in Release and Profile."
+desc = "depth(4000) does not run with the default limit (1000) and runs on all four with --max-recursion-depth 5000."
 args = ["--native-stack-guard", "off", "--max-recursion-depth", "5000", "${case}", "${backend}"]
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-envs = ["N=4000"]
-expect_exit = 0
-expect_stdout_starts_with = "start\n4000\ndone\n"
-
-[[tests]]
-name = "limit.raised.option.debug"
-build = ["debug"]
-desc = "The Debug reading of the raised limit: with --max-recursion-depth 5000 and the native-stack guard off, depth(4000) runs on std::fvm, whose calls use heap frames. The Release/Profile entry above measures the same count on all four back ends."
-backends = ["fvm"]
-args = ["--native-stack-guard", "off", "--max-recursion-depth", "5000", "${case}", "${backend}"]
 envs = ["N=4000"]
 expect_exit = 0
 expect_stdout_starts_with = "start\n4000\ndone\n"
