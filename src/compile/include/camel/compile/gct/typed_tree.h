@@ -150,6 +150,13 @@ class TypedTree {
     /// what its sources, leaves, key and projections are; the graph builder reads these to build
     /// the key and condition regions and the projection loops.
     struct EachFacts {
+        /// A key problem the stage records but does not report: the graph builder reports it.
+        enum class KeyProblem : uint8_t {
+            None = 0,
+            NotInPattern,
+            ReadsOutsidePattern,
+            CoGroupNotShared,
+        };
         std::vector<Type *> elements;
         bool stream = false;
         bool keyed      = false;
@@ -159,6 +166,8 @@ class TypedTree {
         std::string keyName;
         Type *keyType  = nullptr;
         Type *bodyType = nullptr;
+        KeyProblem keyProblem = KeyProblem::None;
+        std::string keyProblemName;
         std::vector<EachSourceFact> sources;
         std::vector<EachLeafFact> leaves;
         std::vector<EachLeafFact> projections;

@@ -1415,6 +1415,26 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
     if (plan.loops.empty()) {
         return;
     }
+    // A keyed EACH's stream body is produced directly by a repetition in the body region when the
+    // body's result slot is that repetition's own value and its end stands inside the body. Such a
+    // body reads its group substreams through loops of this graph, which can suspend in place and
+    // answer Pending; a body whose stream comes from a callee's repetition does not, and waits for
+    // its sources to end (streams spec 2.9, repetition 6.3).
+    for (ExecLoop &loop : plan.loops) {
+        if (!loop.keyed || !loop.delivers) {
+            continue;
+        }
+        for (const ExecLoop &inner : plan.loops) {
+            if (&inner == &loop || !inner.delivers || inner.position < loop.keyedBodyBegin ||
+                inner.position >= loop.keyedBodyEnd) {
+                continue;
+            }
+            if (inner.stateSlot == loop.bodyResultSlot) {
+                loop.keyedDirect = true;
+                break;
+            }
+        }
+    }
     for (ExecLoop &loop : plan.loops) {
         loop.slots = plan.loopSlots.data() + loop.slotsOffset;
         if (loop.stateComponents) {

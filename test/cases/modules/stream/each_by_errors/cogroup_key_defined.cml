@@ -1,4 +1,4 @@
 /** Co-group keys are shared names of the patterns, not a key expression defined by `=`. */
 func main() {
-    println(each (k, a) in [(1, 10)] for (k, b) in [(2, 20)] by e = k do a->collect)
+    println(each for ((k, a), (k, b)) in ([(1, 10)], [(2, 20)]) by e = k do a->collect)
 }

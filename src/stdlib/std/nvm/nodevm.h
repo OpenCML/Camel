@@ -21,6 +21,7 @@
 #include "camel/runtime/graph.h"
 
 #include <atomic>
+#include <deque>
 #include <limits>
 #include <memory>
 #include <unordered_map>
@@ -32,29 +33,75 @@ using gc_node_ref_t      = camel::runtime::gc_node_ref_t;
 
 #include "camel/execute/stream_runtime.h"
 
-/// The run state of one keyed EACH producer. The sources are grouped once; the state then keeps
-/// the groups' elements and, for a delivered stream, the opened body-stream consumptions. It is an
-/// external GC root: the group elements and the values made for the groups are held only here
+/// One group's substream queue: the producer side of the `Queue` recipe its body receives. The
+/// router fills it as source elements arrive for this key; the body's loop pulls it and answers
+/// Pending while it is open and empty. Its elements are traced by the state that owns the queue.
+struct KeyedQueue final : ::StreamQueue {
+    std::deque<slot_t> elements;
+    const camel::core::type::Type *elementType = nullptr;
+    bool closed                                = false;
+
+    ::StreamQueueAnswer pull(std::size_t &cursor, slot_t &out) override {
+        if (cursor < elements.size()) {
+            out = elements[cursor++];
+            return ::StreamQueueAnswer::Element;
+        }
+        return closed ? ::StreamQueueAnswer::End : ::StreamQueueAnswer::Pending;
+    }
+};
+
+/// The run state of one keyed EACH producer. A value or void body groups the sources once and runs
+/// the body for each group after they end; a stream body whose producer is written directly in the
+/// body region keeps one queue per source and one body-stream consumption per group, and resumes a
+/// group's consumption only while that group has input or its sources have ended. It is an
+/// external GC root: the queued elements and the values made for the groups are held only here
 /// between the region runs that compute them.
 struct KeyedEachRunState {
     struct Group {
         slot_t key = NullSlot;
-        std::vector<std::vector<slot_t>> elements; // one vector per source
+        std::vector<std::vector<slot_t>> elements; // materialized body: one vector per source
+        // Incremental stream body: one queue per source and the opened body-stream consumption.
+        std::vector<KeyedQueue *> queues;
+        std::unique_ptr<camel::core::exec::StreamActivity> body;
+        bool bodyOpen = false;
+        bool done     = false;
+        bool waiting  = false;
     };
     struct LiveArray {
-        camel::core::rtdata::Array *array        = nullptr;
+        ::Array *array                           = nullptr;
         const camel::core::type::ArrayType *type = nullptr;
     };
+    struct SourceCursor {
+        bool stream                                   = false;
+        const camel::core::type::Type *elementType    = nullptr;
+        ::Array *array                                = nullptr;
+        const camel::core::type::ArrayType *arrayType = nullptr;
+        std::size_t index                             = 0;
+        std::unique_ptr<camel::core::exec::StreamActivity> activity;
+        bool ended   = false;
+        bool pending = false;
+    };
     const camel::runtime::ExecLoop *loop = nullptr;
+    // The queues are declared before the groups that hold body activities reading them, so a
+    // group's activity is destroyed before the queue storage it points at.
+    std::deque<KeyedQueue> queues; // stable addresses for the queue recipes
     std::vector<Group> groups;
-    std::vector<std::vector<slot_t>> sourceElements; // one vector per source, while grouping
+    std::vector<SourceCursor> sources; // incremental stream body: one cursor per source
+    std::vector<std::vector<slot_t>> sourceElements; // materialized body: one vector per source
     std::vector<slot_t> values;
     std::vector<LiveArray> arrays;
     std::vector<std::unique_ptr<camel::core::exec::StreamActivity>> streams;
     std::size_t currentGroup = 0;
+    std::size_t sourceCursor = 0;
     bool initialized         = false;
     bool grouped             = false;
+    bool incremental         = false;
     slot_t map               = NullSlot;
+    // The element and key whose region runs may trigger a collection; kept rooted across those
+    // runs and relocated before they are stored in a group.
+    slot_t pendingElement                             = NullSlot;
+    const camel::core::type::Type *pendingElementType = nullptr;
+    slot_t pendingKey                                 = NullSlot;
 
     KeyedEachRunState();
     ~KeyedEachRunState();
@@ -129,6 +176,10 @@ class NodeVMSchedPass : public RuntimeGraphSchedulePass {
         /// A keyed EACH whose groups this walk is producing: the state a pull after the first
         /// resumes. Null on every walk that is not producing one.
         std::shared_ptr<KeyedEachRunState> keyedRun;
+        /// The keyed EACH whose key or condition region this walk runs, when it runs one of those
+        /// regions rather than the EACH itself. The EACH's own start is the region's first node,
+        /// so it is not a construct to begin here; a repetition inside the region still is.
+        const camel::runtime::ExecLoop *keyedRegionOf = nullptr;
 
         /// The frames of this call: the one the graph was entered with, and the two a tail call may
         /// take over (see the comment above call() in nodevm.cpp).
@@ -200,12 +251,21 @@ class NodeVMSchedPass : public RuntimeGraphSchedulePass {
     // not a stream; the delivering producer uses the groups and opens one body stream per group.
     void keyedGroupSources(
         NodeWalk &walk, const camel::runtime::ExecLoop &loop, KeyedEachRunState &state);
+    // Opens the source cursors of a keyed EACH whose body reads its group substreams directly.
+    void keyedInitIncremental(
+        NodeWalk &walk, const camel::runtime::ExecLoop &loop, KeyedEachRunState &state);
+    // Runs the body for one incremental group with fresh queue-backed substreams and opens the
+    // body-stream consumption the router resumes.
+    void keyedOpenIncrementalBody(
+        NodeWalk &walk, const camel::runtime::ExecLoop &loop, KeyedEachRunState &state,
+        std::size_t group);
     slot_t keyedBodyResult(
         NodeWalk &walk, const camel::runtime::ExecLoop &loop, KeyedEachRunState &state,
         std::size_t group);
     slot_t keyedRunRegion(
         NodeWalk &walk, uint32_t begin, uint32_t end, slot_t element,
-        camel::runtime::gc_data_idx_t portSlot, camel::runtime::gc_data_idx_t resultSlot);
+        camel::runtime::gc_data_idx_t portSlot, camel::runtime::gc_data_idx_t resultSlot,
+        const camel::runtime::ExecLoop *keyedRegionOf = nullptr);
     // Raises MaxRecursionDepthExceeded when one more non-tail call would exceed the limit, or
     // would not fit the native stack (every call() nests on it). It is checked in the caller,
     // before the call, so the diagnostic points at the call expression (as FastVM's does) and

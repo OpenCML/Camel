@@ -1334,7 +1334,7 @@ void KeyedEachRunState::trace(const Object::RefRelocator &relocate) {
             object,
             type,
             RefTraceInfo{
-                .owner     = this,
+                .owner     = nullptr,
                 .ownerType = nullptr,
                 .slotType  = type,
                 .ownerKind = "KeyedEachRunState",
@@ -1351,7 +1351,32 @@ void KeyedEachRunState::trace(const Object::RefRelocator &relocate) {
                 relocateSlot(element, elementType);
             }
         }
+        for (KeyedQueue *queue : group.queues) {
+            if (queue == nullptr) {
+                continue;
+            }
+            for (slot_t &element : queue->elements) {
+                relocateSlot(element, queue->elementType);
+            }
+        }
     }
+    for (SourceCursor &source : sources) {
+        if (source.array != nullptr && source.arrayType != nullptr) {
+            source.array = static_cast<Array *>(relocate(
+                static_cast<Object *>(source.array),
+                source.arrayType,
+                RefTraceInfo{
+                    .owner     = nullptr,
+                    .ownerType = nullptr,
+                    .slotType  = source.arrayType,
+                    .ownerKind = "KeyedEachRunState",
+                    .slotName  = {},
+                    .slotIndex = RefTraceInfo::npos,
+                }));
+        }
+    }
+    relocateSlot(pendingElement, pendingElementType);
+    relocateSlot(pendingKey, loop->keyedKeyType);
     for (size_t s = 0; s < sourceElements.size(); ++s) {
         const Type *elementType =
             s < loop->keyedSources.size() ? loop->keyedSources[s].elementType : nullptr;
@@ -1375,7 +1400,7 @@ void KeyedEachRunState::trace(const Object::RefRelocator &relocate) {
             static_cast<Object *>(live.array),
             live.type,
             RefTraceInfo{
-                .owner     = this,
+                .owner     = nullptr,
                 .ownerType = nullptr,
                 .slotType  = live.type,
                 .ownerKind = "KeyedEachRunState",
@@ -1387,27 +1412,32 @@ void KeyedEachRunState::trace(const Object::RefRelocator &relocate) {
 
 namespace {
 
+/// What one pull of a keyed EACH's stream consumption found: an element, the end, or an open
+/// consumption with nothing to hand over yet.
+enum class KeyedPull { Element, End, Pending };
+
 /// Pulls the next element of a stream consumption through the common activity protocol. A
 /// sequence reads its array at the position the activity names; every other form is asked to
 /// resume, hands over to its child when it reaches the stream it ends with, and yields the value
-/// it delivered. Returns false at the end.
-bool pullKeyedActivity(
+/// it delivered. Pending is forwarded for the router; every other consumption an existing caller
+/// opens is a materialized sequence and never answers it.
+KeyedPull pullKeyedActivity(
     std::unique_ptr<camel::core::exec::StreamActivity> &holder, const Type *elementType,
     slot_t &out) {
     for (;;) {
         auto *activity = holder.get();
         if (activity == nullptr || activity->done()) {
-            return false;
+            return KeyedPull::End;
         }
         if (auto *sequence = dynamic_cast<camel::core::exec::SequenceActivity *>(activity);
             sequence != nullptr) {
             std::size_t at = 0;
             if (!sequence->nextIndex(at)) {
-                return false;
+                return KeyedPull::End;
             }
             auto *array = reinterpret_cast<Array *>(sequence->recipe()->sequence());
             out         = camel::execute::loopRoundValue(array, at, elementType);
-            return true;
+            return KeyedPull::Element;
         }
         const camel::core::exec::StreamAnswer answer = activity->resume();
         if (answer == camel::core::exec::StreamAnswer::Fault) {
@@ -1416,8 +1446,11 @@ bool pullKeyedActivity(
             GUARD(hasFault, "A stream consumption answered Fault without its diagnostic.");
             throw fault;
         }
+        if (answer == camel::core::exec::StreamAnswer::Pending) {
+            return KeyedPull::Pending;
+        }
         if (answer == camel::core::exec::StreamAnswer::End) {
-            return false;
+            return KeyedPull::End;
         }
         if (std::unique_ptr<camel::core::exec::StreamActivity> child = activity->handover()) {
             holder = std::move(child);
@@ -1426,7 +1459,7 @@ bool pullKeyedActivity(
         slot_t pulled = NullSlot;
         if (activity->delivered(pulled)) {
             out = elementType != nullptr ? materializeCallResult(pulled, elementType) : pulled;
-            return true;
+            return KeyedPull::Element;
         }
     }
 }
@@ -1435,7 +1468,7 @@ bool pullKeyedActivity(
 
 slot_t NodeVMSchedPass::keyedRunRegion(
     NodeWalk &walk, uint32_t begin, uint32_t end, slot_t element, gc_data_idx_t portSlot,
-    gc_data_idx_t resultSlot) {
+    gc_data_idx_t resultSlot, const camel::runtime::ExecLoop *keyedRegionOf) {
     Frame *frame     = walk.frame != nullptr ? walk.frame : walk.rootFrame;
     Frame *rootFrame = walk.rootFrame != nullptr ? walk.rootFrame : frame;
     if (portSlot != 0) {
@@ -1450,6 +1483,14 @@ slot_t NodeVMSchedPass::keyedRunRegion(
     sub.position     = begin;
     sub.stopPosition = end;
     sub.started      = true;
+    sub.keyedRegionOf = keyedRegionOf;
+    // A key region may start at the same node as its keyed EACH. The outer construct is already
+    // running and must not start again; the resumed record suppresses its Begin event.
+    if (keyedRegionOf != nullptr && walk.plan != nullptr &&
+        keyedRegionOf >= walk.plan->loops.data() &&
+        keyedRegionOf < walk.plan->loops.data() + walk.plan->loops.size()) {
+        sub.resumedLoop = static_cast<uint32_t>(keyedRegionOf - walk.plan->loops.data());
+    }
     run(sub);
     releaseTailFrames(sub.tailLow, sub.tailHigh);
     return resultSlot != 0 ? frame->get<slot_t>(resultSlot) : NullSlot;
@@ -1469,7 +1510,7 @@ void NodeVMSchedPass::keyedGroupSources(
     }
     state.sourceElements.assign(sourceCount, {});
     for (size_t s = 0; s < sourceCount; ++s) {
-        const ExecEachKeyedSource &source = loop.keyedSources[s];
+        const camel::runtime::ExecEachKeyedSource &source = loop.keyedSources[s];
         const slot_t sourceValue          = frame->get<slot_t>(source.slot);
         if (source.stream) {
             auto *stream = dynamic_cast<Stream *>(fromSlot<Object *>(sourceValue));
@@ -1481,8 +1522,19 @@ void NodeVMSchedPass::keyedGroupSources(
                 camel::execute::openStreamActivity(*stream);
             GUARD(activity != nullptr, "A keyed EACH has no producer for a stream source.");
             slot_t element = NullSlot;
-            while (pullKeyedActivity(activity, source.elementType, element)) {
-                state.sourceElements[s].push_back(element);
+            for (;;) {
+                const KeyedPull pulled = pullKeyedActivity(activity, source.elementType, element);
+                if (pulled == KeyedPull::Element) {
+                    state.sourceElements[s].push_back(element);
+                    continue;
+                }
+                if (pulled == KeyedPull::Pending) {
+                    // A materialized body runs only after its sources end. An open source with no
+                    // element is not the end; wait for its producer to yield. This route has no way
+                    // to suspend the whole body, so an infinite source makes no output here.
+                    continue;
+                }
+                break;
             }
         } else {
             auto *array = dynamic_cast<Array *>(fromSlot<Object *>(sourceValue));
@@ -1494,43 +1546,50 @@ void NodeVMSchedPass::keyedGroupSources(
     }
     state.groups.clear();
     for (size_t s = 0; s < sourceCount; ++s) {
-        const ExecEachKeyedRegion &keyRegion = loop.keyedKeys[s];
-        const ExecEachKeyedRegion *condRegion =
+        const camel::runtime::ExecEachKeyedRegion &keyRegion = loop.keyedKeys[s];
+        const camel::runtime::ExecEachKeyedRegion *condRegion =
             s < loop.keyedConds.size() ? &loop.keyedConds[s] : nullptr;
         for (slot_t element : state.sourceElements[s]) {
-            const slot_t key = keyedRunRegion(
-                walk,
-                keyRegion.begin,
-                keyRegion.end,
-                element,
-                loop.slots[keyRegion.portOffset],
-                keyRegion.resultSlot);
+            state.pendingElement     = element;
+            state.pendingElementType = loop.keyedSources[s].elementType;
             if (condRegion != nullptr) {
                 const slot_t condition = keyedRunRegion(
                     walk,
                     condRegion->begin,
                     condRegion->end,
-                    element,
+                    state.pendingElement,
                     loop.slots[condRegion->portOffset],
-                    condRegion->resultSlot);
+                    condRegion->resultSlot,
+                    &loop);
                 if (condition == 0) {
+                    state.pendingElement = NullSlot;
                     continue;
                 }
             }
+            state.pendingKey = keyedRunRegion(
+                walk,
+                keyRegion.begin,
+                keyRegion.end,
+                state.pendingElement,
+                loop.slots[keyRegion.portOffset],
+                keyRegion.resultSlot,
+                &loop);
             size_t group = state.groups.size();
             for (size_t g = 0; g < state.groups.size(); ++g) {
-                if (valuesEqual(state.groups[g].key, key, loop.keyedKeyType)) {
+                if (valuesEqual(state.groups[g].key, state.pendingKey, loop.keyedKeyType)) {
                     group = g;
                     break;
                 }
             }
             if (group == state.groups.size()) {
                 KeyedEachRunState::Group entry;
-                entry.key = key;
+                entry.key = state.pendingKey;
                 entry.elements.assign(sourceCount, {});
                 state.groups.push_back(std::move(entry));
             }
-            state.groups[group].elements[s].push_back(element);
+            state.groups[group].elements[s].push_back(state.pendingElement);
+            state.pendingElement = NullSlot;
+            state.pendingKey     = NullSlot;
         }
     }
     state.grouped = true;
@@ -1542,6 +1601,32 @@ slot_t NodeVMSchedPass::keyedBodyResult(
     Frame *frame                          = walk.frame != nullptr ? walk.frame : walk.rootFrame;
     const KeyedEachRunState::Group &entry = state.groups[group];
     frame->set(loop.slots[loop.bodyPortsOffset], entry.key);
+    if (state.incremental) {
+        // The substreams of an incremental group are queue recipes: the body's loop pulls each
+        // queue and answers Pending while it is empty and still open.
+        for (size_t s = 0; s < loop.keyedSources.size(); ++s) {
+            if (s >= entry.queues.size() || entry.queues[s] == nullptr) {
+                throw std::logic_error(
+                    "An incremental keyed EACH group has no queue for one of its sources. This is "
+                    "a defect of the compiler, not an error of the program.");
+            }
+            const Type *elementType = loop.keyedSources[s].elementType;
+            Stream *queueRecipe =
+                Stream::createQueue(entry.queues[s], elementType, camel::core::mm::autoSpace());
+            frame->set(
+                loop.slots[loop.bodyPortsOffset + 1 + s],
+                toSlot(static_cast<Object *>(queueRecipe)));
+        }
+        const slot_t bodyResult = keyedRunRegion(
+            walk,
+            loop.keyedBodyBegin,
+            loop.keyedBodyEnd,
+            NullSlot,
+            0,
+            loop.bodyResultSlot,
+            &loop);
+        return bodyResult;
+    }
     for (size_t s = 0; s < loop.keyedSources.size(); ++s) {
         const Type *elementType             = loop.keyedSources[s].elementType;
         auto *arrayType                     = ArrayType::create(const_cast<Type *>(elementType));
@@ -1567,7 +1652,66 @@ slot_t NodeVMSchedPass::keyedBodyResult(
         loop.keyedBodyEnd,
         NullSlot,
         0,
-        loop.bodyResultSlot);
+        loop.bodyResultSlot,
+        &loop);
+}
+
+void NodeVMSchedPass::keyedInitIncremental(
+    NodeWalk &walk, const camel::runtime::ExecLoop &loop, KeyedEachRunState &state) {
+    Frame *frame             = walk.frame != nullptr ? walk.frame : walk.rootFrame;
+    state.loop               = &loop;
+    state.incremental        = true;
+    const size_t sourceCount = loop.keyedSources.size();
+    state.sources.reserve(sourceCount);
+    for (size_t s = 0; s < sourceCount; ++s) {
+        const camel::runtime::ExecEachKeyedSource &source = loop.keyedSources[s];
+        KeyedEachRunState::SourceCursor cursor;
+        cursor.stream            = source.stream;
+        cursor.elementType       = source.elementType;
+        const slot_t sourceValue = frame->get<slot_t>(source.slot);
+        if (source.stream) {
+            auto *stream = dynamic_cast<Stream *>(fromSlot<Object *>(sourceValue));
+            GUARD(
+                stream != nullptr,
+                "A keyed EACH source typed as a stream holds no stream value.");
+            setRegionOpener(&openRegionOnReferenceExecutor);
+            cursor.activity = camel::execute::openStreamActivity(*stream);
+            GUARD(cursor.activity != nullptr, "A keyed EACH has no producer for a stream source.");
+        } else {
+            auto *array = dynamic_cast<Array *>(fromSlot<Object *>(sourceValue));
+            GUARD(array != nullptr, "A keyed EACH source typed as an array holds no array value.");
+            cursor.array     = array;
+            cursor.arrayType = dynamic_cast<const ArrayType *>(
+                frame->typeAt<camel::core::type::Type>(source.slot));
+        }
+        state.sources.push_back(std::move(cursor));
+    }
+    state.sourceCursor = 0;
+}
+
+void NodeVMSchedPass::keyedOpenIncrementalBody(
+    NodeWalk &walk, const camel::runtime::ExecLoop &loop, KeyedEachRunState &state,
+    std::size_t group) {
+    KeyedEachRunState::Group &entry = state.groups[group];
+    const slot_t recipe             = keyedBodyResult(walk, loop, state, group);
+    auto *stream                    = dynamic_cast<Stream *>(fromSlot<Object *>(recipe));
+    if (stream == nullptr) {
+        throw camel::core::error::RuntimeFault(
+            camel::core::error::RuntimeDiag::RuntimeError,
+            {"a keyed EACH body that delivers a stream did not make a stream recipe for one of "
+             "its groups"});
+    }
+    setRegionOpener(&openRegionOnReferenceExecutor);
+    std::unique_ptr<camel::core::exec::StreamActivity> activity =
+        camel::execute::openStreamActivity(*stream);
+    if (activity == nullptr) {
+        throw camel::core::error::RuntimeFault(
+            camel::core::error::RuntimeDiag::RuntimeError,
+            {"a keyed EACH body stream has no consumption in this run"});
+    }
+    entry.body     = std::move(activity);
+    entry.bodyOpen = true;
+    entry.waiting  = false;
 }
 
 void NodeVMSchedPass::runKeyedCollect(NodeWalk &walk, const camel::runtime::ExecLoop &loop) {
@@ -1611,45 +1755,227 @@ NodeVMSchedPass::WalkOutcome NodeVMSchedPass::runKeyedProducer(NodeWalk &walk) {
         auto state    = std::make_shared<KeyedEachRunState>();
         state->loop   = &loop;
         walk.keyedRun = state;
-        keyedGroupSources(walk, loop, *state);
         const auto *streamType = dynamic_cast<const StreamType *>(loop.keyedResultType);
         if (streamType == nullptr) {
             throw std::logic_error(
                 "A delivering keyed EACH names no stream type, so its body streams have no "
                 "element type. This is a defect of the compiler, not an error of the program.");
         }
-        setRegionOpener(&openRegionOnReferenceExecutor);
-        for (size_t g = 0; g < state->groups.size(); ++g) {
-            const slot_t recipe = keyedBodyResult(walk, loop, *state, g);
-            auto *stream        = dynamic_cast<Stream *>(fromSlot<Object *>(recipe));
-            if (stream == nullptr) {
-                throw camel::core::error::RuntimeFault(
-                    camel::core::error::RuntimeDiag::RuntimeError,
-                    {"a keyed EACH body that delivers a stream did not make a stream recipe for "
-                     "one of its groups"});
+        if (loop.keyedDirect) {
+            keyedInitIncremental(walk, loop, *state);
+        } else {
+            keyedGroupSources(walk, loop, *state);
+            setRegionOpener(&openRegionOnReferenceExecutor);
+            for (size_t g = 0; g < state->groups.size(); ++g) {
+                const slot_t recipe = keyedBodyResult(walk, loop, *state, g);
+                auto *stream        = dynamic_cast<Stream *>(fromSlot<Object *>(recipe));
+                if (stream == nullptr) {
+                    throw camel::core::error::RuntimeFault(
+                        camel::core::error::RuntimeDiag::RuntimeError,
+                        {"a keyed EACH body that delivers a stream did not make a stream recipe "
+                         "for one of its groups"});
+                }
+                std::unique_ptr<camel::core::exec::StreamActivity> activity =
+                    camel::execute::openStreamActivity(*stream);
+                if (activity == nullptr) {
+                    throw camel::core::error::RuntimeFault(
+                        camel::core::error::RuntimeDiag::RuntimeError,
+                        {"a keyed EACH body stream has no consumption in this run"});
+                }
+                state->streams.push_back(std::move(activity));
             }
-            std::unique_ptr<camel::core::exec::StreamActivity> activity =
-                camel::execute::openStreamActivity(*stream);
-            if (activity == nullptr) {
-                throw camel::core::error::RuntimeFault(
-                    camel::core::error::RuntimeDiag::RuntimeError,
-                    {"a keyed EACH body stream has no consumption in this run"});
-            }
-            state->streams.push_back(std::move(activity));
         }
         state->initialized = true;
     }
     KeyedEachRunState &state = *walk.keyedRun;
     const auto *streamType   = dynamic_cast<const StreamType *>(loop.keyedResultType);
     const Type *elementType  = streamType != nullptr ? streamType->elemType() : nullptr;
-    while (state.currentGroup < state.streams.size()) {
-        slot_t element = NullSlot;
-        if (pullKeyedActivity(state.streams[state.currentGroup], elementType, element)) {
-            return WalkOutcome{WalkAnswer::Yielded, element};
+    if (!state.incremental) {
+        while (state.currentGroup < state.streams.size()) {
+            slot_t element = NullSlot;
+            const KeyedPull pulled =
+                pullKeyedActivity(state.streams[state.currentGroup], elementType, element);
+            if (pulled == KeyedPull::Element) {
+                return WalkOutcome{WalkAnswer::Yielded, element};
+            }
+            if (pulled == KeyedPull::Pending) {
+                return WalkOutcome{WalkAnswer::Blocked, NullSlot};
+            }
+            ++state.currentGroup;
         }
-        ++state.currentGroup;
+        return WalkOutcome{WalkAnswer::Done, NullSlot};
     }
-    return WalkOutcome{WalkAnswer::Done, NullSlot};
+
+    // Incremental grouping (streams spec 2.9): resume the group consumptions first; when every
+    // active group waits on its substreams, pull one element from a source, compute its key and
+    // enqueue it for that key. On source End close the queues and let the waiting bodies finish.
+    const size_t sourceCount = state.sources.size();
+    auto pullSource          = [&](size_t s, slot_t &out) -> KeyedPull {
+        KeyedEachRunState::SourceCursor &cursor = state.sources[s];
+        if (cursor.ended) {
+            return KeyedPull::End;
+        }
+        if (cursor.stream) {
+            if (cursor.activity == nullptr) {
+                cursor.ended = true;
+                return KeyedPull::End;
+            }
+            const KeyedPull answer = pullKeyedActivity(cursor.activity, cursor.elementType, out);
+            cursor.pending         = answer == KeyedPull::Pending;
+            if (answer == KeyedPull::End) {
+                cursor.ended = true;
+            }
+            return answer;
+        }
+        if (cursor.array == nullptr || cursor.index >= cursor.array->size()) {
+            cursor.ended = true;
+            return KeyedPull::End;
+        }
+        out = cursor.array->firstDimensionElement(cursor.index++);
+        return KeyedPull::Element;
+    };
+    const auto allSourcesEnded = [&] {
+        for (const KeyedEachRunState::SourceCursor &cursor : state.sources) {
+            if (!cursor.ended) {
+                return false;
+            }
+        }
+        return true;
+    };
+    const auto closeQueuesOfSource = [&](size_t s) {
+        for (KeyedEachRunState::Group &group : state.groups) {
+            if (s < group.queues.size() && group.queues[s] != nullptr) {
+                group.queues[s]->closed = true;
+            }
+            if (!group.done) {
+                group.waiting = false;
+            }
+        }
+    };
+    for (;;) {
+        // Resume groups first: each group has its own body-stream consumption.
+        bool allDone      = true;
+        bool madeProgress = false;
+        for (size_t g = 0; g < state.groups.size(); ++g) {
+            KeyedEachRunState::Group &group = state.groups[g];
+            if (group.done) {
+                continue;
+            }
+            allDone = false;
+            if (!group.bodyOpen) {
+                keyedOpenIncrementalBody(walk, loop, state, g);
+                madeProgress = true;
+            }
+            if (group.waiting) {
+                continue;
+            }
+            slot_t element         = NullSlot;
+            const KeyedPull pulled = pullKeyedActivity(group.body, elementType, element);
+            madeProgress           = true;
+            if (pulled == KeyedPull::Element) {
+                return WalkOutcome{WalkAnswer::Yielded, element};
+            }
+            if (pulled == KeyedPull::Pending) {
+                group.waiting = true;
+                continue;
+            }
+            group.done    = true;
+            group.waiting = false;
+        }
+        if (allDone && allSourcesEnded()) {
+            return WalkOutcome{WalkAnswer::Done, NullSlot};
+        }
+        // Pull one source element, cycling through sources. A source that ended closes its queues
+        // for every group; a pending source is tried again after another source or later.
+        bool enqueued    = false;
+        bool queueClosed = false;
+        for (size_t step = 0; sourceCount > 0 && step < sourceCount; ++step) {
+            const size_t s = (state.sourceCursor + step) % sourceCount;
+            if (state.sources[s].ended) {
+                continue;
+            }
+            slot_t element         = NullSlot;
+            const KeyedPull answer = pullSource(s, element);
+            if (answer == KeyedPull::End) {
+                closeQueuesOfSource(s);
+                queueClosed = true;
+                continue;
+            }
+            if (answer == KeyedPull::Pending) {
+                continue;
+            }
+            state.sourceCursor       = (s + 1) % sourceCount;
+            state.pendingElement     = element;
+            state.pendingElementType = state.sources[s].elementType;
+
+            const camel::runtime::ExecEachKeyedRegion &keyRegion = loop.keyedKeys[s];
+            const camel::runtime::ExecEachKeyedRegion *condRegion =
+                s < loop.keyedConds.size() ? &loop.keyedConds[s] : nullptr;
+            if (condRegion != nullptr) {
+                const slot_t condition = keyedRunRegion(
+                    walk,
+                    condRegion->begin,
+                    condRegion->end,
+                    state.pendingElement,
+                    loop.slots[condRegion->portOffset],
+                    condRegion->resultSlot,
+                    &loop);
+                if (condition == 0) {
+                    state.pendingElement = NullSlot;
+                    enqueued             = true; // an element was consumed; try the groups again
+                    break;
+                }
+            }
+            state.pendingKey = keyedRunRegion(
+                walk,
+                keyRegion.begin,
+                keyRegion.end,
+                state.pendingElement,
+                loop.slots[keyRegion.portOffset],
+                keyRegion.resultSlot,
+                &loop);
+            size_t group = state.groups.size();
+            for (size_t g = 0; g < state.groups.size(); ++g) {
+                if (valuesEqual(state.groups[g].key, state.pendingKey, loop.keyedKeyType)) {
+                    group = g;
+                    break;
+                }
+            }
+            if (group == state.groups.size()) {
+                KeyedEachRunState::Group entry;
+                entry.key = state.pendingKey;
+                entry.queues.assign(sourceCount, nullptr);
+                state.groups.push_back(std::move(entry));
+                for (size_t source = 0; source < sourceCount; ++source) {
+                    state.queues.emplace_back();
+                    KeyedQueue &queue                  = state.queues.back();
+                    queue.elementType                  = state.sources[source].elementType;
+                    queue.closed                       = state.sources[source].ended;
+                    state.groups[group].queues[source] = &queue;
+                }
+            }
+            state.groups[group].queues[s]->elements.push_back(state.pendingElement);
+            state.groups[group].waiting = false;
+            state.pendingElement        = NullSlot;
+            state.pendingKey            = NullSlot;
+            enqueued                    = true;
+            break;
+        }
+        if (enqueued) {
+            continue;
+        }
+        if (allSourcesEnded()) {
+            // Closing the sources woke the groups; their next pull drains what is left. If no
+            // group was resumed or woken in this pass, the stream is over.
+            if (!madeProgress && !queueClosed) {
+                return WalkOutcome{WalkAnswer::Done, NullSlot};
+            }
+            continue;
+        }
+        // Every group waits and every source still open answered Pending: the whole keyed EACH
+        // waits for its own producer to yield more.
+        return WalkOutcome{WalkAnswer::Blocked, NullSlot};
+    }
 }
 
 NodeVMSchedPass::WalkOutcome NodeVMSchedPass::run(NodeWalk &walk) {
@@ -1739,7 +2065,7 @@ loop_start: {
     // stopped after up again: the loop it is in the middle of is the one its round's end named, and
     // starting the loop again would give every round the first state. Every other entry into this
     // function -- a round of a whole graph, and a tail call -- begins outside every loop.
-    if (walk.producing == nullptr) {
+    if (walk.producing == nullptr && walk.keyedRegionOf == nullptr) {
         resumedLoop = camel::execute::kNoLoop;
     }
 
@@ -1820,7 +2146,8 @@ loop_start: {
             // on by the delivering path below and pulled by its consumption.
             if (walk.producing == nullptr) {
                 for (const camel::runtime::ExecLoop &keyed : currPlan->loops) {
-                    if (keyed.keyed && !keyed.delivers && keyed.begin == static_cast<uint32_t>(i)) {
+                    if (keyed.keyed && !keyed.delivers && keyed.begin == static_cast<uint32_t>(i) &&
+                        &keyed != walk.keyedRegionOf) {
                         runKeyedCollect(walk, keyed);
                         tillPos = static_cast<size_t>(keyed.position) + 1;
                         break;
@@ -1841,7 +2168,8 @@ loop_start: {
             // which a consumer refuses (it is not a recipe).
             const camel::runtime::ExecLoop *delivers =
                 camel::execute::deliveringLoopAt(*currPlan, i);
-            if (delivers != nullptr && walk.producing != delivers) {
+            if (delivers != nullptr && walk.producing != delivers &&
+                delivers != walk.keyedRegionOf) {
                 camel::execute::writeRegionRecipe(
                     *currFrame,
                     *currPlan,
@@ -1854,12 +2182,24 @@ loop_start: {
             // Opening a region consumption is this executor's own answer, given where it opens
             // one instead of installed for the whole program (stream_activity.h, loopBegin).
             camel::core::exec::setRegionOpener(&openRegionOnReferenceExecutor);
+            bool pendingLoop    = false;
             const size_t resume = camel::execute::stepLoops(
                 *currPlan,
                 i,
                 *currFrame,
                 resumedLoop,
-                camel::execute::loopRoundSafepoint([&] { gcSafepoint("nodevm loop round"); }));
+                camel::execute::loopRoundSafepoint([&] { gcSafepoint("nodevm loop round"); }),
+                &pendingLoop);
+            if (pendingLoop) {
+                if (walk.producing != nullptr && walk.producing->keyed) {
+                    // A keyed EACH's router saw one of its groups' bodies wait for a substream:
+                    // its own pull answers Blocked and keeps its place at the construct's start.
+                    return WalkOutcome{WalkAnswer::Blocked, NullSlot};
+                }
+                // The test stays at this node; `resumedLoop` already names the loop it belongs
+                // to, so a later `run` asks the same test again without starting the loop over.
+                return WalkOutcome{WalkAnswer::Blocked, NullSlot};
+            }
             if (walk.producing != nullptr && i == walk.producing->position) {
                 // A walk of a construct is over at the event that ends its round: a round that ran
                 // hands its value out and the walk keeps the place it would go back to, so the next
@@ -2344,6 +2684,11 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
                 for (;;) {
                     outcome_ = owner_->run(walk_);
                     started_ = true;
+                    if (outcome_.answer == WalkAnswer::Blocked) {
+                        // One of the loops this producer reads is still open and has no element
+                        // yet: keep the walk where it stopped and answer Pending to the consumer.
+                        return camel::core::exec::StreamAnswer::Pending;
+                    }
                     if (outcome_.answer != WalkAnswer::Yielded || walk_.producing == nullptr) {
                         if (outcome_.answer != WalkAnswer::Yielded) {
                             // S6: a producer's fault ends its stream at the position it reached.
@@ -2443,7 +2788,7 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
             }
         }
         bool done() const override {
-            return faulted_ || (started_ && outcome_.answer != WalkAnswer::Yielded);
+            return faulted_ || (started_ && outcome_.answer == WalkAnswer::Done);
         }
         bool fault(Diagnostic &diagnosed) const override {
             if (!faulted_) {
@@ -2479,6 +2824,9 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
                     }
                     outcome_ = owner_->run(walk_);
                     started_ = true;
+                    if (outcome_.answer == WalkAnswer::Blocked) {
+                        return camel::core::exec::StreamAnswer::Pending;
+                    }
                     if (outcome_.answer != WalkAnswer::Yielded || walk_.producing == nullptr) {
                         exhausted_ = true;
                         break;

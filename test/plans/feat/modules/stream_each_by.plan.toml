@@ -32,14 +32,27 @@ timeout_ms = 20000
 
 [[tests]]
 name = "each_by.running_total"
-desc = "A stream body over a group's amount substream: a `loop` in the body, `scan` on the substream, and an ordinary function taking that substream all give the group's running totals; for the finite input the outer stream collects to [10, 30, 5] on the four schedulers. The order between groups is not pinned, and an infinite input is the subject of the separate work on incremental grouping."
+desc = "A stream body over a group's amount substream: a `loop` written directly in the body reads the substream incrementally, so the finite input collects to [10, 5, 30] on the four schedulers; `scan` and an ordinary function taking the substream run after the finite sources end and collect to [10, 30, 5]. The direct-loop infinite form is the next test; the infinite form of the callee shape is separate work. The order between groups is not pinned."
 kind = "behavior"
 case = "../../../cases/modules/stream/each_by_running_total.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "[10, 30, 5]\n[10, 30, 5]\n[10, 30, 5]\n"
+expect_stdout_exact = "[10, 5, 30]\n[10, 30, 5]\n[10, 30, 5]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "each_by.infinite_stream_body"
+desc = "An infinite source over two keys with a stream body written directly as a `loop`: each group's running total is produced as its elements arrive, and taking the first ten stops the source. The interleaving follows the elements' arrival on the sequential backends; an out-of-order arrival pin for native parallel EACH is separate work."
+kind = "behavior"
+case = "../../../cases/modules/stream/each_by_infinite.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[1, 2, 4, 6, 9, 12, 16, 20, 25, 30]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 

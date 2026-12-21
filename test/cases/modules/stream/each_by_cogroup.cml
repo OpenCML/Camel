@@ -6,6 +6,8 @@
 func main() {
     let payments = [(1, 100), (2, 200), (3, 300)]
     let orders = [(2, 50), (3, 70), (3, 20), (4, 90)]
-    println(each (id, amount) in payments for (id, other) in orders by id do (amount->collect, other->collect))
-    println(each (id, amount) in stream(payments) for (id, other) in stream(orders) by id do (amount->collect, other->collect))
+    let paymentStream = stream(payments)
+    let orderStream = stream(orders)
+    println(each for ((id, amount), (id, other)) in (payments, orders) by id do (amount->collect, other->collect))
+    println(each for ((id, amount), (id, other)) in (paymentStream, orderStream) by id do (amount->collect, other->collect))
 }

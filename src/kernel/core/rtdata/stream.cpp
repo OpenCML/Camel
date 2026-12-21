@@ -148,6 +148,30 @@ Stream *Stream::createFailed(
     return createFailedAt(std::source_location{}, errorElement, elemType, allocator);
 }
 
+Stream *Stream::createQueueAt(
+    const std::source_location &site, StreamQueue *queue, const type::Type *elemType,
+    camel::core::mm::IAllocator &allocator) {
+    if (queue == nullptr) {
+        throw std::bad_alloc();
+    }
+    return camel::rt::makeSizedAt<Stream>(
+        site,
+        sizeof(Stream),
+        alignof(Stream),
+        [&](void *mem, camel::core::rtdata::MemorySource memorySource) -> Stream * {
+            Stream *stream    = new (mem) Stream(Form::Queue, memorySource);
+            stream->queue_    = queue;
+            stream->elemType_ = elemType;
+            return stream;
+        },
+        allocator);
+}
+
+Stream *Stream::createQueue(
+    StreamQueue *queue, const type::Type *elemType, camel::core::mm::IAllocator &allocator) {
+    return createQueueAt(std::source_location{}, queue, elemType, allocator);
+}
+
 bool Stream::equals(const rtdata::Object *other, const type::Type *type, bool deep) const {
     if (this == other) {
         return true;
@@ -178,6 +202,9 @@ bool Stream::equals(const rtdata::Object *other, const type::Type *type, bool de
     }
     if (form_ == Form::Failed) {
         return elemType_ == streamOther->elemType_ && error_ == streamOther->error_;
+    }
+    if (form_ == Form::Queue) {
+        return queue_ == streamOther->queue_ && elemType_ == streamOther->elemType_;
     }
     if (program_ != streamOther->program_ || !(graphId_ == streamOther->graphId_) ||
         construct_ != streamOther->construct_) {
@@ -213,6 +240,7 @@ Stream::clone(camel::core::mm::IAllocator &allocator, const type::Type *type, bo
     copy->child_        = child_;
     copy->boxesNormals_ = boxesNormals_;
     copy->error_        = error_;
+    copy->queue_                                   = queue_;
     (void)deep;
     if (allocator.isRegionAllocator()) {
         copy->markRegionObject();
@@ -233,6 +261,10 @@ void Stream::print(std::ostream &os, const type::Type *type) const {
     }
     if (form_ == Form::Failed) {
         os << "stream that failed before it began";
+        return;
+    }
+    if (form_ == Form::Queue) {
+        os << "stream over a group's substream queue";
         return;
     }
     os << "stream recipe of graph " << static_cast<uint32_t>(graphId_) << ", construct "

@@ -3067,6 +3067,33 @@ node_handle_t Builder::visitKeyedEachNode(const GCT::node_ptr_t &gct) {
         diags_->of(SemanticDiag::ByKeyNotInPattern).atOrigin(gct->origin()).commit(std::string());
         throw BuildAbortException();
     }
+    // The type stage records which key the written form cannot use; the report and the stop are
+    // the graph builder's, as for every other type decision this stage does not report itself.
+    {
+        using KeyProblem              = gct::TypedTree::EachFacts::KeyProblem;
+        const gct::node_ptr_t keyExpr = gct->eachKeyExpr();
+        const auto keyOrigin =
+            keyExpr != nullptr && keyExpr->origin() != 0 ? keyExpr->origin() : gct->origin();
+        switch (facts->keyProblem) {
+        case KeyProblem::None:
+            break;
+        case KeyProblem::NotInPattern:
+            diags_->of(SemanticDiag::ByKeyNotInPattern)
+                .atOrigin(keyOrigin)
+                .commit(facts->keyProblemName);
+            throw BuildAbortException();
+        case KeyProblem::ReadsOutsidePattern:
+            diags_->of(SemanticDiag::ByKeyReadsOutsidePattern)
+                .atOrigin(keyOrigin)
+                .commit(facts->keyProblemName);
+            throw BuildAbortException();
+        case KeyProblem::CoGroupNotShared:
+            diags_->of(SemanticDiag::CoGroupKeyNotShared)
+                .atOrigin(keyOrigin)
+                .commit(facts->keyProblemName);
+            throw BuildAbortException();
+        }
+    }
     const size_t sourceCount  = facts->sources.size();
     const auto &eachFacts     = *facts;
     const std::string keyName = eachFacts.keyName;
@@ -3212,7 +3239,7 @@ node_handle_t Builder::visitKeyedEachNode(const GCT::node_ptr_t &gct) {
         for (size_t s = 0; s < sourceCount; ++s) {
             keyParts.push_back(buildArm(
                 gct->eachKeyExpr(),
-                {},
+                [&]() -> node_handle_t { return valueNodeOf(visit(gct->eachKeyExpr())); },
                 runtime::GCRegionKind::EachKey,
                 [&](ArmBuild &part) { sourcePorts(part, s, eachFacts.sources[s].element); }));
         }
@@ -3220,7 +3247,7 @@ node_handle_t Builder::visitKeyedEachNode(const GCT::node_ptr_t &gct) {
             for (size_t s = 0; s < sourceCount; ++s) {
                 condParts.push_back(buildArm(
                     gct->eachCondition(),
-                    {},
+                    [&]() -> node_handle_t { return valueNodeOf(visit(gct->eachCondition())); },
                     runtime::GCRegionKind::EachCond,
                     [&](ArmBuild &part) { sourcePorts(part, s, eachFacts.sources[s].element); }));
             }
@@ -3239,7 +3266,7 @@ node_handle_t Builder::visitKeyedEachNode(const GCT::node_ptr_t &gct) {
         ExpectedValueScope partScope(expectedValueType_, nullptr);
         bodyPart = buildArm(
             gct->eachBody(),
-            [&](ArmBuild &part) -> node_handle_t {
+            [&]() -> node_handle_t {
                 for (size_t i = 0;
                      i < eachFacts.projections.size() && i < gct->eachProjectionCount();
                      ++i) {
@@ -3247,7 +3274,7 @@ node_handle_t Builder::visitKeyedEachNode(const GCT::node_ptr_t &gct) {
                     if (leaf.name == "_" || leaf.name == keyName) {
                         continue;
                     }
-                    node_handle_t projection = visit(gct->eachProjection(i));
+                    node_handle_t projection = valueNodeOf(visit(gct->eachProjection(i)));
                     if (projection != nullptr) {
                         insertNode(leaf.name, projection);
                     }
@@ -3263,7 +3290,11 @@ node_handle_t Builder::visitKeyedEachNode(const GCT::node_ptr_t &gct) {
                 FunctionTypeFactory params;
                 params.addNormArg("$key", keyType, false);
                 for (size_t s = 0; s < sourceCount; ++s) {
-                    Type *streamType       = eachFacts.sources[s].type;
+                    Type *streamType =
+                        eachFacts.sources[s].element != nullptr
+                            ? static_cast<Type *>(camel::core::type::StreamType::create(
+                                  eachFacts.sources[s].element))
+                            : eachFacts.sources[s].type;
                     const std::string name = "$sub" + std::to_string(s);
                     node_handle_t port     = currGraph_->addRegionPortNode(streamType, name);
                     part.graph->edit().setNodeRegion(nodeIdOf(port), part.region);

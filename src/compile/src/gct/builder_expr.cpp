@@ -2081,7 +2081,7 @@ node_ptr_t Builder::visitEachExpr(const AST::node_ptr_t &ast) {
     EachPattern keyedPattern = eachPatternFromAst(load->pattern());
     keyedPattern.keyName     = load->byName();
     keyedPattern.keyDefined  = load->byDefined();
-    tree_->setEachPattern(eachNode.get(), std::move(keyedPattern));
+    tree_->setEachPattern(eachNode, std::move(keyedPattern));
     const ValueUseScope valueUseScope(*this);
     valueUse_ = {};
     *eachNode << visitData(spaces->at(0));
@@ -2093,10 +2093,10 @@ node_ptr_t Builder::visitEachExpr(const AST::node_ptr_t &ast) {
     enterArmOf(ast, false);
     *eachNode << visitStmtBlock(ast->atAs<AST::StmtBlockLoad>(2));
     if (load->hasBy()) {
-        // The key is evaluated per round with the pattern names in scope, like the body; the
-        // projections and the key region are made by the typechecker, which knows the pattern's
-        // leaves and the source element types.
-        *eachNode << visitData(ast->optAtAs<AST::DataLoad>(3));
+        // The key is the child the AST documents for `by`; the projections and the key region are
+        // made by the typechecker and the graph builder, which know the pattern's leaves and the
+        // source element types.
+        *eachNode << visitData(ast->atAs<AST::DataLoad>(3));
     }
     registerGctSemantic(context_, eachNode, ast);
     LEAVE("EachExpr");

@@ -56,6 +56,50 @@ class FailedStreamActivity final : public camel::core::exec::StreamActivity {
     bool ended_     = false;
 };
 
+/// One consumption of a `Queue` recipe: an element while the router has one queued, Pending while
+/// the queue is open and empty, End after the router closed it and the queue is drained.
+class QueueStreamActivity final : public camel::core::exec::StreamActivity {
+  public:
+    explicit QueueStreamActivity(::StreamQueue *queue) : queue_(queue) {
+        GUARD(queue_ != nullptr, "A queue recipe names the queue it reads from.");
+    }
+
+    camel::core::exec::StreamAnswer resume() override {
+        if (pending_) {
+            pending_ = false;
+        }
+        if (ended_) {
+            return camel::core::exec::StreamAnswer::End;
+        }
+        const ::StreamQueueAnswer answer = queue_->pull(cursor_, element_);
+        if (answer == ::StreamQueueAnswer::Element) {
+            pending_ = true;
+            noteDelivered();
+            return camel::core::exec::StreamAnswer::Element;
+        }
+        if (answer == ::StreamQueueAnswer::Pending) {
+            return camel::core::exec::StreamAnswer::Pending;
+        }
+        ended_ = true;
+        return camel::core::exec::StreamAnswer::End;
+    }
+    bool done() const override { return ended_ && !pending_; }
+    bool delivered(slot_t &element) const override {
+        if (!pending_) {
+            return false;
+        }
+        element = element_;
+        return true;
+    }
+
+  private:
+    ::StreamQueue *queue_ = nullptr;
+    std::size_t cursor_   = 0;
+    slot_t element_       = NullSlot;
+    bool pending_         = false;
+    bool ended_           = false;
+};
+
 /// One consumption of a `Try` recipe: the child's elements, boxed into the fallible element type
 /// when the child's elements are plain values, and a fault of the child turned into one failed
 /// element at the position it reached. The fault boundary is open while the child is opened and
@@ -113,6 +157,9 @@ class TryStreamActivity final : public camel::core::exec::StreamActivity {
                         "A stream consumption answered Fault without the diagnostic it was "
                         "carrying.");
                     return fail(fault);
+                }
+                if (answer == camel::core::exec::StreamAnswer::Pending) {
+                    return camel::core::exec::StreamAnswer::Pending;
                 }
                 if (std::unique_ptr<camel::core::exec::StreamActivity> handed =
                         child_->handover()) {
@@ -198,6 +245,8 @@ openStreamActivity(const ::Stream &recipe) {
             const_cast<::Stream *>(&recipe));
     case ::Stream::Form::Failed:
         return std::make_unique<FailedStreamActivity>(recipe.failedElement());
+    case ::Stream::Form::Queue:
+        return std::make_unique<QueueStreamActivity>(recipe.queue());
     case ::Stream::Form::Try: {
         try {
             core::error::FaultIsolationScope boundary;

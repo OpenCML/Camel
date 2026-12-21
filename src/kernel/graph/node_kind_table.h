@@ -114,8 +114,9 @@ struct PortGroupDecl {
 
 inline constexpr size_t kMaxPortGroups = 6;
 
-/// A region a node of the kind owns, and whether it owns one per arm of the node (PICK): every
-/// other region a structural node owns is at most one.
+/// A region a node of the kind owns, and whether it owns many of that kind, read in the order of
+/// the region's own index: one per arm of a PICK, or one condition and one key region per source of
+/// a keyed EACH. Every other region a structural node owns is at most one.
 struct RegionOwned {
     RegionKind kind;
     bool perArm = false;
@@ -223,7 +224,9 @@ constexpr NodeKindInfo kindInfo(NodeKind kind) {
             true,
             'E',
             {{PortGroupId::Spaces, N, kPortRest}, {PortGroupId::RoundResults, C, kPortRest}},
-            {{RegionKind::EachCond}, {RegionKind::EachBody}, {RegionKind::EachKey}});
+            // A keyed EACH owns one condition and one key region per source, in source order:
+            // their region index is that order, so a reader sees them by index like a PICK's arms.
+            {{RegionKind::EachCond, true}, {RegionKind::EachBody}, {RegionKind::EachKey, true}});
     case NodeKind::Join:
         // A join has no input of its own: every value its segments read is named by the segment
         // regions, and what they read from outside is what the recipe captures.

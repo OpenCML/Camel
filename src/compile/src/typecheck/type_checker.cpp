@@ -54,6 +54,7 @@
 #include "camel/core/ref.h"
 #include "camel/core/resource_semantics.h"
 #include "camel/core/type/base.h"
+#include "camel/core/type/collection.h"
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/composite.h"
 #include "camel/core/type/composite/func.h"
@@ -5075,7 +5076,7 @@ struct TypeChecker::Impl {
     void collectDrefNames(
         const gct::node_ptr_t &node, std::vector<std::string> &names,
         std::unordered_set<const gct::Node *> &seen) {
-        if (node == nullptr || !seen.insert(node.get()).second) {
+        if (node == nullptr || !seen.insert(node).second) {
             return;
         }
         if (node->type() == gct::NodeKind::DREF) {
@@ -5111,14 +5112,14 @@ struct TypeChecker::Impl {
         }
         if (pattern.kind == EachPattern::Kind::Tuple) {
             if (type == nullptr || !isConcrete(type) || type->code() != TypeCode::Tuple) {
-                diags_->of(SemanticDiag::TupleUnpackingCountMismatch)
+                diagnostics->of(SemanticDiag::TupleUnpackingCountMismatch)
                     .atOrigin(node->origin())
                     .commit();
                 return false;
             }
             const auto *tuple = tt::as_ptr<TupleType>(type);
             if (tuple->size() != pattern.children.size()) {
-                diags_->of(SemanticDiag::TupleUnpackingCountMismatch)
+                diagnostics->of(SemanticDiag::TupleUnpackingCountMismatch)
                     .atOrigin(node->origin())
                     .commit();
                 return false;
@@ -5139,7 +5140,9 @@ struct TypeChecker::Impl {
             return true;
         }
         if (type == nullptr || !isConcrete(type) || type->code() != TypeCode::Struct) {
-            diags_->of(SemanticDiag::TupleUnpackingCountMismatch).atOrigin(node->origin()).commit();
+            diagnostics->of(SemanticDiag::TupleUnpackingCountMismatch)
+                .atOrigin(node->origin())
+                .commit();
             return false;
         }
         const auto *structType = tt::as_ptr<StructType>(type);
@@ -5147,7 +5150,7 @@ struct TypeChecker::Impl {
             const std::string &field       = pattern.fieldNames[i];
             const std::optional<size_t> at = structType->findField(field);
             if (!at.has_value()) {
-                diags_->of(SemanticDiag::TupleUnpackingCountMismatch)
+                diagnostics->of(SemanticDiag::TupleUnpackingCountMismatch)
                     .atOrigin(node->origin())
                     .commit();
                 return false;
@@ -5173,8 +5176,8 @@ struct TypeChecker::Impl {
     /// source's whole-element substream.
     void walkKeyedRepetition(const gct::node_ptr_t &node, const Place &place, Type *spaceType) {
         using camel::compile::gct::EachPattern;
-        using camel::compile::gct::TypedTree::EachLeafFact;
-        const EachPattern *head = tree.eachPatternOf(node.get());
+        using EachLeafFact      = camel::compile::gct::TypedTree::EachLeafFact;
+        const EachPattern *head = tree.eachPatternOf(node);
         EachPattern fallback;
         if (head == nullptr) {
             fallback.kind = EachPattern::Kind::Name;
@@ -5271,7 +5274,7 @@ struct TypeChecker::Impl {
                 }
                 Binding binding;
                 binding.type   = leaf.type;
-                binding.record = bindingRecord(BindingRef::Kind::LoopElement, node.get(), false);
+                binding.record = bindingRecord(BindingRef::Kind::LoopElement, node, false);
                 bindValue(leaf.name, binding);
                 if (recordsCapture()) {
                     capture_.declare(
@@ -5292,31 +5295,30 @@ struct TypeChecker::Impl {
             return nullptr;
         };
 
-        const auto keyOrigin =
-            keyExpr != nullptr && keyExpr->origin() != 0 ? keyExpr->origin() : node->origin();
         bool keyFound = keyExpr != nullptr && !keyName.empty();
         if (keyFound) {
             if (pairSpace && head->keyDefined) {
-                diags_->of(SemanticDiag::CoGroupKeyNotShared).atOrigin(keyOrigin).commit(keyName);
-                keyFound = false;
+                facts.keyProblem     = gct::TypedTree::EachFacts::KeyProblem::CoGroupNotShared;
+                facts.keyProblemName = keyName;
+                keyFound             = false;
             } else if (pairSpace) {
                 for (size_t s = 0; s < sources.size(); ++s) {
                     if (findLeaf(keyName, s) == nullptr) {
-                        diags_->of(SemanticDiag::CoGroupKeyNotShared)
-                            .atOrigin(keyOrigin)
-                            .commit(keyName);
-                        keyFound = false;
+                        facts.keyProblem = gct::TypedTree::EachFacts::KeyProblem::CoGroupNotShared;
+                        facts.keyProblemName = keyName;
+                        keyFound             = false;
                         break;
                     }
                 }
             } else if (!head->keyDefined && findLeaf(keyName, 0) == nullptr) {
-                diags_->of(SemanticDiag::ByKeyNotInPattern).atOrigin(keyOrigin).commit(keyName);
-                keyFound = false;
+                facts.keyProblem     = gct::TypedTree::EachFacts::KeyProblem::NotInPattern;
+                facts.keyProblemName = keyName;
+                keyFound             = false;
             }
         } else {
-            diags_->of(SemanticDiag::ByKeyNotInPattern).atOrigin(node->origin()).commit(keyName);
+            facts.keyProblem     = gct::TypedTree::EachFacts::KeyProblem::NotInPattern;
+            facts.keyProblemName = keyName;
         }
-
         Type *keyType = nullptr;
         const auto keyLeaf =
             pairSpace ? (sources.empty() ? nullptr : findLeaf(keyName, 0)) : findLeaf(keyName, 0);
@@ -5349,9 +5351,11 @@ struct TypeChecker::Impl {
                     continue;
                 }
                 if (localValueBinding(name) != nullptr) {
-                    diags_->of(SemanticDiag::ByKeyReadsOutsidePattern)
-                        .atOrigin(keyOrigin)
-                        .commit(name);
+                    if (facts.keyProblem == gct::TypedTree::EachFacts::KeyProblem::None) {
+                        facts.keyProblem =
+                            gct::TypedTree::EachFacts::KeyProblem::ReadsOutsidePattern;
+                        facts.keyProblemName = name;
+                    }
                     break;
                 }
             }
@@ -5366,7 +5370,7 @@ struct TypeChecker::Impl {
 
         Type *bodyExpected = nullptr;
         if (place.expected != nullptr) {
-            if (place.expected->code() == TypeCode::Map) {
+            if (place.expected->code() == camel::core::type::MapType::typeCode()) {
                 bodyExpected = tt::as_ptr<camel::core::type::MapType>(place.expected)->valueType();
             } else if (place.expected->code() == TypeCode::Stream) {
                 bodyExpected =
@@ -5409,7 +5413,7 @@ struct TypeChecker::Impl {
             ScopeGuard scope(*this);
             Binding keyBinding;
             keyBinding.type   = keyType;
-            keyBinding.record = bindingRecord(BindingRef::Kind::LoopElement, node.get(), false);
+            keyBinding.record = bindingRecord(BindingRef::Kind::LoopElement, node, false);
             bindValue(keyName, keyBinding);
             if (recordsCapture()) {
                 capture_.declare(
@@ -5422,7 +5426,7 @@ struct TypeChecker::Impl {
             for (const EachLeafFact &leaf : projLeaves) {
                 Binding binding;
                 binding.type   = loops::streamOf(leaf.type);
-                binding.record = bindingRecord(BindingRef::Kind::LoopElement, node.get(), false);
+                binding.record = bindingRecord(BindingRef::Kind::LoopElement, node, false);
                 bindValue(leaf.name, binding);
                 if (recordsCapture()) {
                     capture_.declare(
@@ -5478,8 +5482,9 @@ struct TypeChecker::Impl {
             {
                 ScopeGuard scope(*this);
                 Binding subBinding;
-                subBinding.type   = loops::streamOf(leaf.type);
-                subBinding.record = bindingRecord(BindingRef::Kind::LoopElement, node.get(), false);
+                subBinding.type = loops::streamOf(
+                    leaf.source < sources.size() ? sources[leaf.source].element : nullptr);
+                subBinding.record = bindingRecord(BindingRef::Kind::LoopElement, node, false);
                 bindValue(subName, subBinding);
                 walk(projection, Place{});
             }

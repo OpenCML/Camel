@@ -10465,7 +10465,7 @@ A 'loop' carries one state from round to round and has no groups to make; `each`
 
 ```camel
 func main() {
-    loop x in [1, 2] by k do x
+    loop for x in [1, 2] by k do x
 }
 ```
 
@@ -10550,7 +10550,7 @@ When an `each` walks several sequences at once, its groups hold the rounds of ev
 
 ```camel
 func main() {
-    println(each (k, a) in [(1, 10)] for (j, b) in [(2, 20)] by k do a->collect)
+    println(each for ((k, a), (j, b)) in ([(1, 10)], [(2, 20)]) by k do a->collect)
 }
 ```
 

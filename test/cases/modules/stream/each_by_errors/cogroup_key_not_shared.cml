@@ -1,4 +1,4 @@
 /** Co-group by key name: both patterns must name the shared key. */
 func main() {
-    println(each (k, a) in [(1, 10)] for (j, b) in [(2, 20)] by k do a->collect)
+    println(each for ((k, a), (j, b)) in ([(1, 10)], [(2, 20)]) by k do a->collect)
 }

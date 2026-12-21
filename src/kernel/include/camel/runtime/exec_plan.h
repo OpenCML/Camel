@@ -420,6 +420,12 @@ struct ExecLoop {
     uint32_t keyedBodyEnd                          = 0; // exclusive
     const camel::core::type::Type *keyedKeyType    = nullptr;
     const camel::core::type::Type *keyedResultType = nullptr;
+    /// Whether a stream body is produced by a repetition written directly in the body region of
+    /// this graph, rather than by a function the body calls. Only that shape hands its group
+    /// substream directly to a loop the router can suspend in place (streams spec 2.9); a body
+    /// that first consumes the substream through an ordinary function call is run after its
+    /// sources end. Filled once, after every repetition record is in the plan.
+    bool keyedDirect                               = false;
     uint64_t origin                                = 0;
 };
 

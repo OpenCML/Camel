@@ -924,22 +924,45 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
             }
         }
 
-        // An EACH is one piece for the same reason: its condition's nodes and its body's nodes are
-        // one range ending at the node (buildExecPlan requires that range), so what either region
-        // reads from outside -- and the round port, which is the node's with input and no node of a
-        // region
-        // -- is laid out before the range, never between the range and the node. The condition's
-        // nodes come first: a round runs the `if` before the body it decides on, and the plan's
-        // Test fires where the condition's nodes have run (ExecLoop::condEnd).
+        // An EACH is one piece for the same reason: its condition's, key's and body's nodes are
+        // one range ending at the node (buildExecPlan requires that range), so what any of those
+        // regions reads from outside -- and the round port, which is the node's with input and no
+        // node of a region -- is laid out before the range, never between the range and the node.
+        // The condition's and key's nodes come first: a round runs the `if` before the body it
+        // decides on, and the plan's Test fires where those nodes have run
+        // (ExecLoop::condEnd); a keyed EACH reads its key in that same place.
         if (graph->view().kindOf(index) == camel::graph::NodeKind::Each) {
             const uint32_t body = regions.eachBodyOf(index);
             const uint32_t cond = regions.eachCondOf(index);
-            const auto inPart   = [&](gc_node_ref_t input) {
+            // Each key region is part of the piece too: a keyed EACH's plan range covers the
+            // condition, the keys and the body in one unbroken span. Without the keys here their
+            // nodes are laid out as ordinary With inputs after the round port, and the round port
+            // (no node of any region) stands inside the range the plan refuses.
+            std::vector<uint32_t> parts;
+            if (cond != 0) {
+                parts.push_back(cond);
+            }
+            for (const uint32_t region : graph->view().regionsOwnedBy(index)) {
+                if (region != 0 && region != cond && region != body) {
+                    const camel::runtime::GCRegion *part = graph->region(region);
+                    if (part != nullptr && part->kind == camel::runtime::GCRegionKind::EachKey) {
+                        parts.push_back(region);
+                    }
+                }
+            }
+            if (body != 0) {
+                parts.push_back(body);
+            }
+            const auto inPart = [&](gc_node_ref_t input) {
                 const uint32_t control = regions.controlOf(input);
-                return (body != 0 && regions.within(control, body)) ||
-                       (cond != 0 && regions.within(control, cond));
+                for (const uint32_t part : parts) {
+                    if (part != 0 && regions.within(control, part)) {
+                        return true;
+                    }
+                }
+                return false;
             };
-            for (const uint32_t part : {cond, body}) {
+            for (const uint32_t part : parts) {
                 if (part == 0) {
                     continue;
                 }
@@ -957,7 +980,7 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
             // making it a member, for the reason the LOOP case above writes out: a node a member
             // runs after runs before the range the EACH's part is laid out as, and only a node the
             // layout holds is visited.
-            for (const uint32_t part : {cond, body}) {
+            for (const uint32_t part : parts) {
                 if (part == 0) {
                     continue;
                 }
@@ -989,7 +1012,7 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
                     visit(input);
                 }
             }
-            for (const uint32_t part : {cond, body}) {
+            for (const uint32_t part : parts) {
                 if (part == 0) {
                     continue;
                 }
