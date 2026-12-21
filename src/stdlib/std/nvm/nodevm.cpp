@@ -1518,11 +1518,14 @@ loop_start: {
         if (hasLoops && !currPlan->elidedAt.empty() && currPlan->elidedAt[i]) [[unlikely]] {
             continue;
         }
-        // A Port node is the slot its region reads its value from: the binding that owns the port
-        // writes that slot (a function's parameters at call setup, a region's by the loop events).
-        // It runs no instruction and produces no value of its own, so reading its slot here would
-        // read a port before its binding has run; FVM emits no instruction for it either.
-        if (n->kind == GCNodeKind::Port) {
+        // A position whose value is its region's binding's rather than the node's own (a Port: the
+        // slot is written by the binding that owns the port -- a function's parameters at call
+        // setup, a region's by the loop events) is not a node this loop runs: reading its slot
+        // here would read a port before its binding has run, and FVM emits no instruction for it
+        // either. Which positions those are is the plan's and the runtime's answer
+        // (`camel::runtime::positionValueAt`), asked here and not listed by kind.
+        if (camel::runtime::positionValueAt(n->kind, currPlan->step[i]) ==
+            camel::runtime::PositionValue::NoSlot) {
             continue;
         }
 
@@ -1694,26 +1697,29 @@ loop_start: {
         // has from the call to each reader is also what runs this node first
         // (camel/execute/operator_call.h, `runNode`).
         //
-        // A branch head is this loop's node too: the plan leaves its position without rows (the
-        // unselected arm is released by the branch selector), and the rows a PICK carries belong
-        // to its merge, the same node at its second position. Running this position's rows before
-        // the arm applies nothing; the merge's own step runs its rows. The failure question in
-        // `runNode` is still asked here, so an input failure the branch does not see stops it at
-        // the head as it does at every other node. A branch head's own slot is the branch result,
-        // which the merge writes; there is no produced value to hand to that question.
-        //
-        // A gate produces no value of its own at its position either: the value it hands on is its
-        // first ordinary input's, which every reader of a gate finds through
-        // `camel::runtime::valueBehindGates`, and a gate with no input is a join's terminal port,
-        // whose slot the join writes before the segment that reads it. FVM emits no instruction for
-        // a gate and runs no rows here; reading the gate's own slot would read the join's terminal
-        // before the join wrote it.
-        if (!camel::runtime::rowsRunAtRegionExit(n->kind) && n->kind != GCNodeKind::Gate) {
-            const bool branchHead = currPlan->step[i] == camel::runtime::ExecStep::BranchHead;
+        // A position that produces no value of its own is `camel::runtime::positionValueAt`'s
+        // answer and not a list of kinds here. A branch head (`AtAnotherStep`) is this loop's node
+        // too: the plan leaves its position without rows (the unselected arm is released by the
+        // branch selector), and the rows a PICK carries belong to its merge, the same node at its
+        // second position. Running this position's rows before the arm applies nothing; the
+        // merge's own step runs its rows. The failure question in `runNode` is still asked here,
+        // so an input failure the branch does not see stops it at the head as it does at every
+        // other node; the produced value handed to it is the null slot -- a branch head's own slot
+        // is the branch result, which the merge writes, so there is no produced value to hand to
+        // that question. A gate (`Forwarded`) emits no instruction in FVM and runs no rows here:
+        // the value it hands on is its first ordinary input's, which every reader of a gate finds
+        // through `camel::runtime::valueBehindGates`, and a gate with no input is a join's terminal
+        // port, whose slot the join writes before the segment that reads it -- reading the gate's
+        // own slot would read the join's terminal before the join wrote it.
+        const camel::runtime::PositionValue producedAtPosition =
+            camel::runtime::positionValueAt(n->kind, currPlan->step[i]);
+        if (!camel::runtime::rowsRunAtRegionExit(n->kind) &&
+            producedAtPosition != camel::runtime::PositionValue::Forwarded) {
             (void)camel::execute::runNode(
                 {*currPlan, *currFrame, nodeRef, static_cast<uint32_t>(i)},
                 [&] {
-                    if (branchHead || n->dataIndex == 0) {
+                    if (producedAtPosition != camel::runtime::PositionValue::Own ||
+                        n->dataIndex == 0) {
                         return NullSlot;
                     }
                     return currFrame->get<slot_t>(n->dataIndex);

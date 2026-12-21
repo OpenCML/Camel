@@ -1280,6 +1280,41 @@ constexpr bool rowsRunAtRegionExit(GCNodeKind kind) noexcept {
     return kind == GCNodeKind::Oper || kind == GCNodeKind::Loop || kind == GCNodeKind::Each;
 }
 
+// A node's own slot holds the value of its plan position only where the node makes that value or
+// stands for a value that was made for it: a GATE forwards its first ordinary input's slot
+// (`valueBehindGates`), a PICK's head holds the branch's value only once its merge has written it,
+// and a PORT's slot belongs to the region's binding (the node runs nothing at its position). A
+// back end that reads the value a position produced asks this and nothing else, and a bytecode
+// compiler asks it for whether a position needs an instruction that writes its node's slot, so
+// that a kind added later is decided in one place (`rowsRunAtRegionExit` above is the same kind of
+// answer for where a node's rows run).
+/// What the value of a plan position is:
+///   `Own`           -- the node's own slot holds it: the node makes it here (an instruction writes
+///                      it), or a DATA's value stands there since the frame was made;
+///   `Forwarded`     -- a GATE: the value is its first ordinary input's slot, which is not the
+///                      gate's own slot and is where the position's rows are read;
+///   `AtAnotherStep` -- a PICK's head: the branch's value is written into its slot at the merge;
+///   `NoSlot`        -- a PORT: the slot is the region's binding's, and the node runs nothing at
+///                      its position.
+enum class PositionValue : uint8_t {
+    Own,
+    Forwarded,
+    AtAnotherStep,
+    NoSlot,
+};
+constexpr PositionValue positionValueAt(GCNodeKind kind, ExecStep step) noexcept {
+    if (step == ExecStep::BranchHead) {
+        return PositionValue::AtAnotherStep;
+    }
+    if (kind == GCNodeKind::Port) {
+        return PositionValue::NoSlot;
+    }
+    if (kind == GCNodeKind::Gate) {
+        return PositionValue::Forwarded;
+    }
+    return PositionValue::Own;
+}
+
 /// The rows at `position` that run after the node there has run, with the value that run made.
 /// The position is the one the back end ran; a position no node occupies (`kNotInPlan`) runs
 /// nothing. This is the post-call half at an operator or call position and the whole of every other

@@ -1415,15 +1415,18 @@ slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
     auto executeNode = [&](uint32_t runtimeNodeIndex, size_t at) {
         const auto *node = runtimeGraph->node(runtimeNodeIndex);
         GUARD(node != nullptr, "Macro execution encountered a null runtime node.");
-        // A Port node is the slot its region reads its value from: the binding that owns the port
-        // writes that slot (a function's parameters at call setup, a region's by the loop events).
-        // It runs no instruction and produces no value of its own, so reading its slot here would
-        // read a port before its binding has run; FVM emits no instruction for it either.
-        if (node->kind == camel::runtime::GCNodeKind::Port) {
+        const auto &execPlan = *runtimePlan;
+        // A position whose value is its region's binding's rather than the node's own (a Port: the
+        // slot is written by the binding that owns the port -- a function's parameters at call
+        // setup, a region's by the loop events) is not a node this loop runs: reading its slot
+        // here would read a port before its binding has run, and FVM emits no instruction for it
+        // either. Which positions those are is the plan's and the runtime's answer
+        // (`camel::runtime::positionValueAt`), asked here and not listed by kind.
+        if (camel::runtime::positionValueAt(node->kind, execPlan.step[at]) ==
+            camel::runtime::PositionValue::NoSlot) {
             return;
         }
-        const auto &execPlan = *runtimePlan;
-        const auto &en       = runtimeRecords[at];
+        const auto &en = runtimeRecords[at];
         const NodeAction action =
             camel::execute::nodeActionOf(*runtimeGraph, en, execPlan.step[at]);
         NodePolicy policy{*this, *runtimeGraph, *frame, node, runtimeNodeIndex, at};
@@ -1434,19 +1437,24 @@ slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
         // The rows the plan has at this node's position, as every other back end runs them: an
         // operator's inside `callOperator` (its `onOper` above); a LOOP's and an EACH's at the exit
         // the loop driver reaches; every other node's after the node stored its value. A branch
-        // head is this loop's node too: the plan leaves its position without rows (the unselected
-        // arm is released by the branch selector), and the rows a PICK carries belong to its merge,
-        // the same node at its second position. The failure question in `runNode` is still asked
-        // here, so an input failure the branch does not see stops it at the head as it does at
-        // every other node. A branch head's own slot is the branch result, which the merge writes;
-        // there is no produced value to hand to that question.
+        // head (`camel::runtime::positionValueAt` answers `AtAnotherStep`) is this loop's node too:
+        // the plan leaves its position without rows (the unselected arm is released by the branch
+        // selector), and the rows a PICK carries belong to its merge, the same node at its second
+        // position. The failure question in `runNode` is still asked here, so an input failure the
+        // branch does not see stops it at the head as it does at every other node; a branch head's
+        // own slot is the branch result, which the merge writes, so there is no produced value to
+        // hand to that question. Every other position reads its own slot as before: a gate's slot
+        // is the value it forwards (the node a rewrite leaves in place of a value keeps that
+        // value's slot, camel/runtime/draft.cpp), which is what the gate's value is.
         if (node->kind != camel::runtime::GCNodeKind::Oper &&
             !camel::runtime::rowsRunAtRegionExit(node->kind)) {
-            const bool branchHead = execPlan.step[at] == camel::runtime::ExecStep::BranchHead;
+            const bool atAnotherPosition =
+                camel::runtime::positionValueAt(node->kind, execPlan.step[at]) ==
+                camel::runtime::PositionValue::AtAnotherStep;
             (void)camel::execute::runNode(
                 {execPlan, *frame, runtimeNodeIndex, static_cast<uint32_t>(at)},
                 [&] {
-                    if (branchHead || node->dataIndex == 0) {
+                    if (atAnotherPosition || node->dataIndex == 0) {
                         return NullSlot;
                     }
                     return frame->get<slot_t>(node->dataIndex);
