@@ -1,0 +1,25 @@
+// An `edit` block's head may write the type its commit answers for (design 15.1): here `G` names
+// the `console` effect, while the function the block opens reaches nothing. A function that writes
+// nothing fits where `console` is allowed, so the written declaration is a promise this body keeps
+// and the commit publishes the function. Nothing outside the block writes a type.
+import { println } from io
+import { exit } from graph
+
+func plain(x: float) => float {
+    return x + 1.0
+}
+
+func edited(f: (x: float) => float) => ((x: float) => float uses var console)! {
+    let g = edit d from f => ((x: float) => float uses var console) {
+        let out = exit(d)
+        out
+    }
+    return g
+}
+
+func main() sync {
+    println(match edited(plain) {
+        case error e => `[head] refused: ${e}`
+        case h => `[head] committed: ${h(2.5)}`
+    })
+}
