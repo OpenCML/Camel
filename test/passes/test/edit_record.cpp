@@ -383,22 +383,8 @@ EditRecordTestPass::apply(const camel::runtime::Program *program, std::ostream &
     bool sawOpt              = false;
     bool sawInline           = false;
     std::string firstPass;
-    size_t maxInputs        = 0;
-    size_t maxNormInputs    = 0;
     for (const camel::runtime::GCGraph *graph : program->graphs()) {
         ++graphs;
-        for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
-            const size_t normInputs = graph->normInputsOf(it.ref()).size();
-            if (normInputs > maxNormInputs) {
-                maxNormInputs = normInputs;
-            }
-            const size_t allInputs = normInputs + graph->withInputsOf(it.ref()).size() +
-                                     graph->syncInputsOf(it.ref()).size() +
-                                     graph->orderInputsOf(it.ref()).size();
-            if (allInputs > maxInputs) {
-                maxInputs = allInputs;
-            }
-        }
         if (!graph->valueMoves().empty()) {
             ++graphsWithMoves;
             movesInChain += graph->valueMoves().size();
@@ -425,7 +411,6 @@ EditRecordTestPass::apply(const camel::runtime::Program *program, std::ostream &
             sawOpt ? 1 : 0,
             sawInline ? 1 : 0,
             firstPass.empty() ? "none" : firstPass));
-    say(os, std::format("inputs max={} norm={}", maxInputs, maxNormInputs));
     if (!movedFromIsOld || !movedToIsNew) {
         say(os, "MISSING the record does not name the value the edit moved");
         return program;

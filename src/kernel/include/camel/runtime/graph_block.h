@@ -5,10 +5,10 @@
  * One frozen graph as a block of bytes: what a unit body carries and what a loader turns back into
  * a graph of a target program.
  *
- * The block is self-describing and versioned. Version 4.0 freezes the columns a GCGraph has
- * today: a 32-byte node record without a tangent-argument mask, the four input groups Norm, With,
- * Sync and Order with 32-bit group counts, 8-byte payload words, and the permission, attribute and
- * region columns. It is deliberately not the target layout of the
+ * The block is self-describing and versioned. Version 3.0 freezes the columns a GCGraph has
+ * today: a 28-byte node record without a tangent-argument mask, the four input groups Norm, With,
+ * Sync and Order, 8-byte payload words, and the permission, attribute and region columns. It is
+ * deliberately not the target layout of the
  * graph model's section 4.1 (a 16-byte node, Norm/With and 4-byte payload words): that layout
  * is the graph model's step 3 and is not the storage this tree has. A tree that stores graph
  * blocks under the target layout writes a later version.
@@ -22,12 +22,12 @@
  *
  * References
  * ----------
- * A graph's reference table is a list of roles (callee, nested, static constant, rule, lineage),
- * one per entry. The block stores only the roles. Which graph an entry names is the unit body's
- * business (`UnitBodyGraph::callees`), because a program graph number is not stable across loads;
- * the loader hands the resolved graph ids to `loadGraphBlock` in that same order. A graph's owner,
- * its type-specialization root and an inline region's source graph are not entries of that table:
- * the block stores them as a unit-local graph id, the unit-root sentinel, or none.
+ * A graph's reference table is a list of roles (callee, static constant, rule; a by-value entry
+ * carries no role), one per entry. The block stores only the roles. Which graph an entry names is
+ * the unit body's business (`UnitBodyGraph::callees`), because a program graph number is not stable
+ * across loads; the loader hands the resolved graph ids to `loadGraphBlock` in that same order. A
+ * graph's owner, its type-specialization root and an inline region's source graph are not entries
+ * of that table: the block stores them as a unit-local graph id, the unit-root sentinel, or none.
  *
  * A loader that has no unit root yet (a program that loads a unit's function graphs before its
  * top-level segment exists) passes `kInvalidGraphId` as the unit root. A graph whose owner is the
@@ -78,11 +78,11 @@ inline constexpr std::string_view kGraphBlockMagic = "\x89"
                                                      "CGB"
                                                      "\r\n\x1a\n";
 
-/// The block format this build writes and reads. Version 4.0 is the frozen current-column block
+/// The block format this build writes and reads. Version 3.0 is the frozen current-column block
 /// described above; it is not the target block of the graph model's section 4.1. It names types by
-/// local index in its unit body's type table; version 3 wrote 16-bit group counts in its node
-/// records, version 2 wrote the tangent-argument mask, and version 1 wrote raw process TypeIds.
-inline constexpr std::uint16_t kGraphBlockMajorVersion = 4;
+/// local index in its unit body's type table; version 2 wrote the tangent-argument mask, and
+/// version 1 wrote raw process TypeIds.
+inline constexpr std::uint16_t kGraphBlockMajorVersion = 3;
 inline constexpr std::uint16_t kGraphBlockMinorVersion = 0;
 
 /// A graph-scoped reference in the block's metadata: a local graph of the unit, the unit root, or

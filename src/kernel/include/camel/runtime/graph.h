@@ -9,7 +9,7 @@
  * graph objects. Runtime execution then consumes GCGraph directly.
  *
  * The frozen layout (docs/design/graph-model, section 4.1; migration step 3):
- * 1. A node is a fixed 32-byte record (GCNode) in one array; its NodeId (gc_node_ref_t) is its
+ * 1. A node is a fixed 28-byte record (GCNode) in one array; its NodeId (gc_node_ref_t) is its
  *    index in that array, from 0 to nodeCount() - 1. A sentinel record follows the last node.
  * 2. Each edge is stored once, as an entry of the input table: a node's inputs are one run of
  *    it, its Norm inputs, then its With inputs; the record keeps the starts and the next
@@ -305,8 +305,8 @@ inline const std::string kYieldOperatorUriText{camel::core::uri::Yield};
 inline const std::string_view kYieldOperatorUri{kYieldOperatorUriText};
 inline constexpr gc_off_t kNoPayload = static_cast<gc_off_t>(-1);
 
-/// One node of a frozen graph: a fixed 32-byte record. Its inputs and its payload are found
-/// through the graph (GCGraph::normInputsOf, nodeBodyAs).
+/// One node of a frozen graph: a fixed 28-byte record (docs/design/graph-model, 4.1). Its inputs
+/// and its payload are found through the graph (GCGraph::normInputsOf, nodeBodyAs).
 struct GCNode {
     GCNodeKind kind = GCNodeKind::Data;
     uint8_t flags   = 0;
@@ -319,11 +319,13 @@ struct GCNode {
     /// two roles, the sync edges, the order edges). The Order inputs end where the next record's
     /// Norm inputs begin, or where the chunk's table ends.
     gc_off_t inBegin = 0;
-    /// Where the With, Sync and Order groups begin, as offsets from `inBegin`. The offsets are
-    /// 32-bit like the input table itself, so a node is not capped at 65535 inputs.
-    gc_off_t withOff  = 0;
-    gc_off_t syncOff  = 0;
-    gc_off_t orderOff = 0;
+    /// Where the With, Sync and Order groups begin, as offsets from `inBegin`. A graph is 16-bit
+    /// addressed in what one node holds (graph-model R4), so a node has at most 65535 inputs.
+    uint16_t withOff  = 0;
+    uint16_t syncOff  = 0;
+    uint16_t orderOff = 0;
+    uint16_t reservedTail_ =
+        0; // keeps the record free of padding bytes (records are compared bytewise)
     /// Offset of the payload in the payload area, in 8-byte words; kNoPayload when none.
     gc_off_t payload = kNoPayload;
 
@@ -344,7 +346,7 @@ struct GCNode {
     constexpr bool isTerminalRecord() const { return hasFlag(kGCNodeFlagTerminalRecord); }
     constexpr bool hasPayload() const { return payload != kNoPayload; }
 };
-static_assert(sizeof(GCNode) == 32, "A frozen node record is 32 bytes.");
+static_assert(sizeof(GCNode) == 28, "A frozen node record is 28 bytes.");
 static_assert(std::is_trivially_copyable_v<GCNode>);
 
 /// The unit the payload area is addressed in. Payload bodies hold pointers (the callee of a

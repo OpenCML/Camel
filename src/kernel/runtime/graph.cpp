@@ -1554,19 +1554,19 @@ void emitDraftPayload(
         const gc_off_t orderAt = planned.dropsOrder
                                      ? static_cast<gc_off_t>(inputCursor)
                                      : appendSorted(draft.orderInputsOf(planned.draftId), true);
-        // The groups are told apart by offsets from the first input; the offsets are 32-bit like
-        // the input table itself, so only a run the table cannot index is refused.
-        if (CAMEL_UNLIKELY(inputCursor - record.inBegin > std::numeric_limits<gc_off_t>::max())) {
+        // The groups are told apart by offsets from the first input: a node holds at most 65535
+        // inputs (graph-model R4), and a node past it is a graph the encoding cannot write.
+        if (CAMEL_UNLIKELY(inputCursor - record.inBegin > std::numeric_limits<uint16_t>::max())) {
             throw std::runtime_error(
                 std::format(
-                    "Node {} of this graph has {} inputs, past the range a node record can "
+                    "Node {} of this graph has {} inputs, past the 65535 a node record can "
                     "address.",
                     planned.ref,
                     inputCursor - record.inBegin));
         }
-        record.withOff  = static_cast<gc_off_t>(withAt - record.inBegin);
-        record.syncOff  = static_cast<gc_off_t>(syncAt - record.inBegin);
-        record.orderOff = static_cast<gc_off_t>(orderAt - record.inBegin);
+        record.withOff  = static_cast<uint16_t>(withAt - record.inBegin);
+        record.syncOff  = static_cast<uint16_t>(syncAt - record.inBegin);
+        record.orderOff = static_cast<uint16_t>(orderAt - record.inBegin);
         record.payload = planned.payload;
         // Origin ids index the origin table of the source manager, a vector of records: they
         // fit 32 bits long before memory runs out (design 3.8: a 32-bit OriginId per node).
