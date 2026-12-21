@@ -738,6 +738,16 @@ class EdgeChecker {
                     !continuesSyncChain(graph_, edgeUser) || !canStartSyncEdge(graph_, edgePred)) {
                     continue; // a block value or a read waits but does not continue the chain
                 }
+                // A direct call's callee is a by-name reference. The encoder checks the structure
+                // before the program's environment table is attached, so a call there has no
+                // footprint to read: its wait on a write and its chain place look alike, and its
+                // resources are empty rather than read-only. The compiled program is checked again
+                // once the table is attached (`validateRuntimeGraphCalls`, after `builder_env`),
+                // where the call resolves; a call that cannot be followed here is not counted as
+                // one of the statements that follow `pred`.
+                if (user->kind == GCNodeKind::Func && program_.envTables() == nullptr) {
+                    continue;
+                }
                 if (controlBlockOf(edgeUser) != controlBlockOf(edgePred)) {
                     continue; // reported by checkSyncEdges
                 }
