@@ -28,6 +28,7 @@
 
 #include "camel/core/oper_shape.h"
 #include "camel/core/operator_table.h"
+#include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/base.h"
 #include "camel/core/type/base.h"
 #include "camel/facts/core_kinds.h"
@@ -1694,10 +1695,12 @@ struct SequenceUseAnalysis {
                                    type->code() == camel::core::type::TypeCode::Stream);
     }
 
-    /// The value is the parameter itself, seen through gates and casts that only view the sequence
-    /// in the order it was delivered.
-    static bool fromParameter(
-        const graph::GraphView &view, graph::NodeRef ref, graph::NodeRef parameter, int depth) {
+    /// The value is the parameter itself, seen through gates, casts, calls that only pass the
+    /// sequence on, and a collecting loop that keeps the rounds unchanged. Every view preserves the
+    /// elements and their order.
+    bool fromParameter(
+        const Function &function, const graph::GraphView &view, graph::NodeRef ref,
+        graph::NodeRef parameter, int depth) {
         if (ref == parameter) {
             return true;
         }
@@ -1708,14 +1711,26 @@ struct SequenceUseAnalysis {
         if (kind == graph::NodeKind::Gate) {
             const std::span<const graph::NodeRef> inputs =
                 view.inputs(ref, graph::PortGroup::Normal);
-            return !inputs.empty() && fromParameter(view, inputs.front(), parameter, depth + 1);
+            return !inputs.empty() &&
+                   fromParameter(function, view, inputs.front(), parameter, depth + 1);
         }
         if (kind == graph::NodeKind::Oper) {
             const camel::core::OperId oper = view.operatorOf(ref);
             if (oper == camel::core::constructedOperators().cast) {
                 const std::span<const graph::NodeRef> inputs =
                     view.inputs(ref, graph::PortGroup::Normal);
-                return !inputs.empty() && fromParameter(view, inputs.front(), parameter, depth + 1);
+                return !inputs.empty() &&
+                       fromParameter(function, view, inputs.front(), parameter, depth + 1);
+            }
+            if (view.shapeOf(ref) == camel::ops::OperShape::Access) {
+                const std::span<const graph::NodeRef> norm =
+                    view.inputs(ref, graph::PortGroup::Normal);
+                const std::span<const graph::NodeRef> member =
+                    view.inputs(ref, graph::PortGroup::Context);
+                return norm.size() == 1 && member.size() == 1 &&
+                       view.kindOf(norm.front()) == graph::NodeKind::Loop &&
+                       isZeroIndex(view, member.front()) && isSequence(view.typeOf(ref)) &&
+                       identityCollection(function, view, norm.front(), parameter, depth + 1);
             }
         }
         if (kind == graph::NodeKind::Each) {
@@ -1726,7 +1741,8 @@ struct SequenceUseAnalysis {
             // not such a view and is not followed.
             const std::span<const graph::NodeRef> inputs =
                 view.inputs(ref, graph::PortGroup::Normal);
-            if (inputs.empty() || !fromParameter(view, inputs.front(), parameter, depth + 1)) {
+            if (inputs.empty() ||
+                !fromParameter(function, view, inputs.front(), parameter, depth + 1)) {
                 return false;
             }
             const std::vector<graph::RegionId> regions = view.regionsOwnedBy(ref);
@@ -1746,7 +1762,97 @@ struct SequenceUseAnalysis {
                    source->code() == camel::core::type::TypeCode::Stream &&
                    result->code() == camel::core::type::TypeCode::Array;
         }
+        if (kind == graph::NodeKind::Func) {
+            const std::span<const graph::NodeRef> inputs =
+                view.inputs(ref, graph::PortGroup::Normal);
+            if (inputs.empty() ||
+                !fromParameter(function, view, inputs.front(), parameter, depth + 1)) {
+                return false;
+            }
+            const std::optional<std::uint64_t> callee = calleeIdentity(function, view, ref);
+            if (!callee) {
+                return false;
+            }
+            const auto found = program.functions.find(*callee);
+            if (found == program.functions.end() || found->second.view == nullptr) {
+                return false;
+            }
+            const Function &called                  = found->second;
+            const graph::GraphView &calledView      = *called.view;
+            const std::vector<graph::NodeRef> ports = calledView.ports(graph::PortGroup::Normal);
+            if (ports.size() != 1 || !calledView.ports(graph::PortGroup::Context).empty()) {
+                return false;
+            }
+            const graph::NodeRef exit = calledView.exit();
+            return exit != graph::kNoNode && isSequence(calledView.typeOf(exit)) &&
+                   fromParameter(called, calledView, exit, ports.front(), depth + 1);
+        }
         return false;
+    }
+
+    /// A collecting loop over the sequence parameter is that same sequence read as an array when
+    /// each round appends the element it was given unchanged to the empty array the loop starts
+    /// from, and the body hands that array out. A loop that changes the round, appends something
+    /// else, or starts from other elements is not this view.
+    bool identityCollection(
+        const Function &function, const graph::GraphView &view, graph::NodeRef loop,
+        graph::NodeRef parameter, int depth) {
+        if (depth > 32 || loop == graph::kNoNode || view.kindOf(loop) != graph::NodeKind::Loop) {
+            return false;
+        }
+        const graph::LoopForm form = view.loopFormOf(loop);
+        if (form.kind != camel::core::LoopKind::For ||
+            form.iterableForm != camel::core::LoopIterableForm::Array) {
+            return false;
+        }
+        const std::span<const graph::NodeRef> inputs = view.inputs(loop, graph::PortGroup::Normal);
+        if (inputs.size() != 2 ||
+            !fromParameter(function, view, inputs.front(), parameter, depth + 1)) {
+            return false;
+        }
+        const camel::core::type::Type *initialType = view.typeOf(inputs[1]);
+        const std::optional<slot_t> initial        = view.constantOf(inputs[1]);
+        const Array *initialArray =
+            initial ? camel::core::rtdata::fromSlot<::Array *>(*initial) : nullptr;
+        if (initialType == nullptr || initialType->code() != camel::core::type::TypeCode::Array ||
+            initialArray == nullptr || initialArray->size() != 0) {
+            return false;
+        }
+        const std::vector<graph::RegionId> regions = view.regionsOwnedBy(loop);
+        if (regions.size() != 1) {
+            return false;
+        }
+        const graph::RegionId bodyId                = regions.front();
+        const graph::RegionRecord body              = view.region(bodyId);
+        const std::span<const graph::NodeRef> ports = view.regionParameters(bodyId);
+        if (body.kind != graph::RegionKind::LoopBody || body.result == graph::kNoNode ||
+            ports.size() != 2) {
+            return false;
+        }
+        graph::NodeRef appended = graph::kNoNode;
+        for (const graph::NodeRef node : view.regionNodes(bodyId)) {
+            if (view.kindOf(node) != graph::NodeKind::Oper ||
+                view.operatorOf(node) != camel::core::oper::Append) {
+                continue;
+            }
+            if (appended != graph::kNoNode) {
+                return false;
+            }
+            appended = node;
+        }
+        if (appended == graph::kNoNode) {
+            return false;
+        }
+        const std::span<const graph::NodeRef> state =
+            view.inputs(appended, graph::PortGroup::Normal);
+        const std::span<const graph::NodeRef> round =
+            view.inputs(appended, graph::PortGroup::Context);
+        if (state.size() != 1 || round.size() != 1 ||
+            !fromParameter(function, view, state.front(), ports[1], depth + 1) ||
+            !fromParameter(function, view, round.front(), ports[0], depth + 1)) {
+            return false;
+        }
+        return dependsOn(view, body.result, appended, 0);
     }
 
     /// Whether the value's inputs include the sequence parameter. A port other than the parameter
@@ -1834,13 +1940,14 @@ struct SequenceUseAnalysis {
             const std::span<const graph::NodeRef> norm = view.inputs(ref, graph::PortGroup::Normal);
             const camel::core::SequenceUse use         = table.sequenceUseOf(oper);
             if (use != camel::core::SequenceUse::None && !norm.empty() &&
-                fromParameter(view, norm.front(), parameter, 0)) {
+                fromParameter(function, view, norm.front(), parameter, 0)) {
                 return use;
             }
             const std::optional<camel::core::OperId> indexArr =
                 table.lookup(camel::core::uri::IndexArr);
             if (indexArr.has_value() && oper == *indexArr && norm.size() >= 2 &&
-                fromParameter(view, norm[0], parameter, 0) && isZeroIndex(view, norm[1])) {
+                fromParameter(function, view, norm[0], parameter, 0) &&
+                isZeroIndex(view, norm[1])) {
                 return camel::core::SequenceUse::First;
             }
             if (!norm.empty() && camel::ops::takesItsOperandAsItsType(view.shapeOf(ref))) {
@@ -1850,7 +1957,7 @@ struct SequenceUseAnalysis {
         }
         if (kind == graph::NodeKind::Func) {
             const std::span<const graph::NodeRef> norm = view.inputs(ref, graph::PortGroup::Normal);
-            if (norm.empty() || !fromParameter(view, norm.front(), parameter, 0)) {
+            if (norm.empty() || !fromParameter(function, view, norm.front(), parameter, 0)) {
                 return camel::core::SequenceUse::None;
             }
             const std::optional<std::uint64_t> callee = calleeIdentity(function, view, ref);
