@@ -30,10 +30,12 @@ class Block;
 namespace camel::core::rtdata {
 
 /// Where an object's storage comes from. A region owns the objects it holds, so their header
-/// starts with the region flag and no count; the constructor receives the source explicitly from
-/// the entry that allocates the storage, so a child allocated on the counted heap while another
-/// object is constructed remains counted. There is no ambient construction state.
-enum class MemorySource : uint8_t { Counted, Region };
+/// starts with the region flag and no count; static storage is an arena that owns the values it
+/// holds for its whole life, so those values have no count and no region flag. The constructor
+/// receives the source explicitly from the entry that allocates the storage, so a child allocated
+/// on the counted heap while another object is constructed remains counted. There is no ambient
+/// construction state.
+enum class MemorySource : uint8_t { Counted, Region, Static };
 
 /// A new value's slots start empty. A setter reads the slot it replaces to release the reference
 /// it held, and the allocator may hand back memory that held a dead object; filling the slots
@@ -364,6 +366,8 @@ class Object {
         if (source == MemorySource::Region) {
             count_ = 0;
             flags_ = static_cast<uint8_t>(flags_ | kFlagRegion);
+        } else if (source == MemorySource::Static) {
+            count_ = 0;
         }
     }
 

@@ -103,6 +103,11 @@ class IAllocator {
     // together, so a value factory records the object in it instead of counting it.
     virtual bool isRegionAllocator() const noexcept { return false; }
 
+    // Whether this allocator is static value storage: it owns the values it hands out for the
+    // arena's whole life, so a value factory gives them no count. Static values are not region
+    // objects: a counted container may hold one, and the arena frees their storage when it goes.
+    virtual bool isStaticValueStorage() const noexcept { return false; }
+
     // Tells a region about an object it holds, after the object is constructed. A region keeps the
     // list so that a reset or a destruction can release the children and external resources of
     // its objects before it frees their memory. Other allocators ignore it.

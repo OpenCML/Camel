@@ -1921,21 +1921,41 @@ StagedIndirectCall stageIndirectCall(
         targetGraph->withPorts().size(),
         targetClosureNodes.size());
 
-    // Indirect calls reserve with-input slot 0 for the callee function object itself.
-    // Any remaining caller with-inputs are explicit with-arguments and must be copied
-    // into the target graph's with-ports before closure tuple materialization.
-    const auto targetWithPorts        = targetGraph->withPorts();
-    const size_t explicitWithArgCount = callerWithInputs.empty() ? 0 : callerWithInputs.size() - 1;
-    if (explicitWithArgCount != targetWithPorts.size()) {
+    // Indirect calls reserve with-input slot 0 for the callee function object itself. The
+    // shared rule reads the callee function type from that value and names how many explicit
+    // with-inputs are declared `with` formals (handed off) and how many are captures; all of
+    // them are copied into the target's with-ports before closure tuple materialization.
+    const auto targetWithPorts = targetGraph->withPorts();
+    const camel::core::type::Type *calleeType =
+        callerGraph->view().typeOf(callerWithInputs.front());
+    const auto *calleeSignature =
+        calleeType != nullptr && calleeType->code() == camel::core::type::TypeCode::Function
+            ? static_cast<const camel::core::type::FunctionType *>(calleeType)
+            : nullptr;
+    const auto withArguments =
+        camel::runtime::indirectCallWithArguments(*callerGraph, callNodeIndex, calleeSignature);
+    if (withArguments.supplied != targetWithPorts.size()) {
         throw std::runtime_error(
             std::format(
                 "Runtime indirect call with-arity mismatch: caller graph '{}' node {} has {} "
                 "explicit with args, target graph '{}' has {} with ports.",
                 callerGraph->name(),
                 callNodeIndex,
-                explicitWithArgCount,
+                withArguments.supplied,
                 targetGraph->name(),
                 targetWithPorts.size()));
+    }
+    const size_t targetDeclaredWiths = camel::runtime::declaredWithPorts(*targetGraph);
+    if (withArguments.handedOff != targetDeclaredWiths) {
+        throw std::runtime_error(
+            std::format(
+                "Runtime indirect call with-handoff mismatch: caller graph '{}' node {} hands off "
+                "{} declared with formals, target graph '{}' declares {}.",
+                callerGraph->name(),
+                callNodeIndex,
+                withArguments.handedOff,
+                targetGraph->name(),
+                targetDeclaredWiths));
     }
     for (size_t i = 0; i < targetWithPorts.size(); ++i) {
         const auto *argRecord  = callerGraph->node(callerWithInputs[i + 1]);

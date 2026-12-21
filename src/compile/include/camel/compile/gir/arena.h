@@ -108,6 +108,9 @@ class GraphArena {
         }
         size_t available() const override { return arena_->availableInRegion(region_); }
         bool contains(void *ptr) const override { return arena_->containsInRegion(region_, ptr); }
+        // The arena owns the compile-time values it hands out for its whole life: static storage,
+        // not a value region.
+        bool isStaticValueStorage() const noexcept override { return true; }
 
       private:
         GraphArena *arena_;
