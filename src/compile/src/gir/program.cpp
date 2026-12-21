@@ -203,6 +203,33 @@ bool familyCallsOnlyItsCallee(const camel::core::module::Module &module) {
 
 } // namespace
 
+Builder::ProgramState::~ProgramState() {
+    // The unit builders hold the scopes and graphs of the units they built; they go first. The
+    // scope trees they leave behind are released next: a scope owns the scopes entered under it,
+    // each of those owns its parent, and the generic templates a template scope holds own the
+    // scopes and graphs of their declarations. A tree no builder holds any more would keep all of
+    // that alive after the program is done.
+    unitBuilders_.clear();
+    for (auto &entry : units_) {
+        ModuleUnit *unit = entry.second.get();
+        if (unit == nullptr) {
+            continue;
+        }
+        if (unit->nodeScope) {
+            unit->nodeScope->releaseTree();
+        }
+        if (unit->graphScope) {
+            unit->graphScope->releaseTree();
+        }
+        if (unit->decoratedScope) {
+            unit->decoratedScope->releaseTree();
+        }
+        if (unit->templateScope) {
+            unit->templateScope->releaseTree();
+        }
+    }
+}
+
 std::string Builder::qualifiedName(const ModuleUnit &unit, const std::string &name) {
     return unit.entry ? name : std::format("{}::{}", unit.module->name(), name);
 }
