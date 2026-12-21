@@ -19,7 +19,7 @@ integration    `ed7b33f9c1`（fsh-dev 工具批落点 09:19:50；320 测此尖�
 批 73          `637e3b83d8`（C-324 `481ce1fd40`；基 `204f2c7dfb`；builds 1/133.8 s、total 359.3 s；p2=`481ce1fd40`；其后 record 合并 `e2219118e8`）
 321 晋级        测 `637e3b83d8`：12:54:41→13:08:57（14m15s）**no new red**、new_crashes 0；基线 319 表（320 未发不作基线）→ 对 320 表 new=0、vanished=1（`python_binding.boundary` 消失）；`9275/9017/169/0/84/known 5`；develop `23886b9b30`→`637e3b83d8`；tag `promotion/321`；record `ddd376f95a` 合并 `e2219118e8`；下一趟 322、基线 321 表
 C-326 单批      `f39552416a`（13:17；test-only，builds 0、total 112.1 s；p1 `e2219118e8`、p2 `bf56c6872b`）
-批 74         起批（13:16；基 `f39552416a`；C-314、②-4c；C-322/C-323 未并入、C-327 排 75）
+批 74          `6f52522cab`（基 `f39552416a`；C-314 `9e4c0b7600` + ②-4c `6b05fea59a`；generated 2 笔 `4b146dcee5`/`6f52522cab`；builds 1/1095.5 s、total 1447.2 s；trace 8798→8812 +14；p2=`4b146dcee5`；不含 C-322/C-323/C-327/C-317）
 ```
 
 ## 二、发布（312–321）
@@ -58,7 +58,7 @@ C-326 单批      `f39552416a`（13:17；test-only，builds 0、total 112.1 s；
 - **72**（起 11:55，seat-2，基 `f5c7c25126`）：候选 3 枝 C-283 V8-4 `63a63dd52d` + C-322 `54e4414a8e` + C-300 `00b04fee4c`；C-322 与 V8-4 在 `func.cpp`/`stream.cpp` 冲突被拿下（→换底后批 74）；主批 2 枝编过 1455.5 s 后 host `-Generate` 无法在中间树归名（exit 2，既定回退 split）→ 会话重启杀主批（无最终 `MERGE_BATCH_RESULT`）→ split 两笔：**V8-4 `a65bd5973a`**（p1 `f5c7c25126`、p2 `63a63dd52d`；+生成 `2f464a0b0d` → `0f5c7376cd`）→ **C-300 `39e455c9f4`**（p1 `0f5c7376cd`、p2 `00b04fee4c`；单枝 `--lane`；builds 1/112.1 s；+生成 `bec725ed8e` → `204f2c7dfb`）；fsh-dev 跳过（D-1221-47 冻结）。
 - **73** `637e3b83d84a`（12:54，seat-1；单枝 C-324 `481ce1fd40`，基 `204f2c7dfb`；builds 1/133.8 s（ccache 949/3）、total 359.3 s；p2 `481ce1fd40`；moved 8798→8798；diff 1 文件 39+/5−）。
 - **C-326 test-only 单批** `f39552416a`（13:17，seat-2；枝 `lane/C-1216-326-draw-classes-guard` @ `bf56c6872b`，基 `e2219118e8`；`no compile`、builds 0/0.0 s、total 112.1 s；diff 1 文件 1+/1−；生成步跳过；check 全 exit 0；moved 8798→8798）。
-- **批 74**（起 13:16，seat-1；基 `f39552416a`；2 枝：C-314 `d8d18e94dd` + ②-4c `efd3c5de5d`；C-322/C-323 未放行未并入，C-327/C-317 按令不进；落点即报）。
+- **批 74**（起 13:16，seat-1；基 `f39552416a`；2 枝：C-314 `d8d18e94dd` + ②-4c `efd3c5de5d`；C-322/C-323 未放行未并入，C-327/C-317 按令不进；落点即报）。 → **落定 `6f52522cab`（13:40）**：p1 `6b05fea59a`（②-4c）、p2 `4b146dcee5`（generated）；合并 `9e4c0b7600`（C-314）、`6b05fea59a`（②-4c）；基祖先 rc=0、两枝 `is-ancestor` rc=0；merged 2/skipped 0；builds 1（1095.5 s，全量重编，ccache hits 344/misses 608）；generated 2（`coverage-table.json` 本地 13.6 s + host regen 172.5 s、`ast_hashes.txt`）；diff 36 文件 +1750/−821（内容 34 +1026/−113、generated 2 +724/−708）；guards 全 0/0 未超；trace 8 笔 5 读 3 合、moved 8798→8812（+14）；未带 C-326/C-322/C-323/C-327/C-317。
 
 
 ## 四、车道与交回
@@ -91,7 +91,7 @@ C-326 单批      `f39552416a`（13:17；test-only，builds 0、total 112.1 s；
 - **C-326**（`lane-exec-unify`）：`draw_classes.mjs` `REPO_ROOT` 5→4 层（`bf56c6872b`，1 文件 +1/−1）；slow named `[PASS] draw_classes.guard 414.79 ms`（run `20261221_124112_35400_se38`；`-NoBuild` 先 exit 4 因 V8-4 装差 6 源文件 → 1 次 Release 重建 590.5 s）；test-only 单批 `f39552416a` 落 13:17。
 - **C-327**（`lane-graph-fuse`）：`draftOwners()` 进程级 static 归 `Context`（`DraftOwners` mutex 由 Context 经 opaque `shared_ptr<void>` 持有；`DraftGraphBuilder` ctor 取 `DraftOwners&`、dtor 注销；`fromRef(..., const DraftOwners&)`；`Builder::draftOwners()`；`semantic/analyze.cpp` `describe` 取 `Context*`；`builder_support.h` 3 个 `fromRef` 走 TLS 当前注册表指针、空时断言）；`d3618b3e94`（15 文件 259+/72−）；1R → 目标（`compile/gir`、`trans`、`modules`、`runtime/{draft_node_owner,draft_origin_identity,draft_erase_unread,edit_record}`、`bindings/python_binding`）→ 整层 fast 对 320 表；在途；排 75。
 - **C-317**（`lane-loop-delivery`）：per-round 持有账；build #1–#3 问题修后 #4b 失败：`tuple_state` 仅 LSan 泄漏（去漏 count 复跑 exit 0）、`var.loop_state_starts_from_the_last_write.fvm` ASan UAF `Array::createCompact ← startEachValue ← loopBegin`，count 直跑 exit 134 `free_list.h(102)`；隔离 `first loop + ->last` ASan UAF `giveBackTracedCount ← Frame::releaseHeldCounts ← ActiveFrameStore::~`（C-310 签名、投影态）；**裁 13:20：准 #4c 一次 ASan 重建**（焦点：额外非位置 state + `->last`/`last_or` 收集投影流）；#4c 全 PASS 才 #5；不进批 74。
-- **C-325 / C-329**（`lane-moved-witness` 停；`lane-prl-each` 接只读）：poison 复跑首错 `valuesEqualByContent ← __builtin__eq__`（`use-after-poison` READ 8；栈 `FreeListAllocator::releaseBlockLocked ← Object::release ← giveBackTracedCount ← applyRefActions ← runNode<onOper>`）；Handle 证明受阻 → C-325 停；**C-329** 只读：free 调用者 run PC 是 `onCall`（间接 CALL），读链 lambda 经 filter 间接调用；倾向 `std:graph/name(g)` 新 autoSpace String 在 post-row give-back 释放后被 `std:op/eq_s` 读；准树切 `1d138583b1` 用 `-NoBuild` 只读 `test::plan_refs`/`std::gir`（不绕守卫）；仍拒 → 该源 1 次 ASan+count 构建。
+- **C-325 / C-329**（`lane-moved-witness` 停；`lane-prl-each` 接只读）：poison 复跑首错 `valuesEqualByContent ← __builtin__eq__`（`use-after-poison` READ 8；栈 `FreeListAllocator::releaseBlockLocked ← Object::release ← giveBackTracedCount ← applyRefActions ← runNode<onOper>`）；Handle 证明受阻 → C-325 停；**C-329** 只读：free 调用者 run PC 是 `onCall`（间接 CALL），读链 lambda 经 filter 间接调用；倾向 `std:graph/name(g)` 新 autoSpace String 在 post-row give-back 释放后被 `std:op/eq_s` 读；准树切 `1d138583b1` 用 `-NoBuild` 只读 `test::plan_refs`/`std::gir`（不绕守卫）；仍拒 → 该源 1 次 ASan+count 构建。 **归因（13:48）**：free 不是 `graph/name` post-row 也不是中间算子转手——`__g_356__`（`opText` lambda）里 `eq_s` 的 post-row `at 3 give value 1 x1`，被释放的是 `opText` `case null => '` 的**静态空串**（单 DATA 节点跨调用复用）；read 是同 eq 下一次调用读同一静态串。机制：函数返回 external/static 值未替调用者取引用（callee 尾 PICK 静态 arm 无 plan value/no retain）→ caller 把 call result 当 produced 在末次使用后 give；非 C-310/C-311，不并 C-325（C-325 仍停，其 ASan 目标被本 UAF 挡）。**裁：准修**（`exec_plan.cpp` tail/tail-branch 规划对 external chosen tail 补一次 Retain；fresh 不变；最小正例/负例；预算 1 ASan+count+1R targeted）。
 - **②-4c**（`lane-kernel-tidy`）：`efd3c5de5d`（`da6bafcd4c`+`efd3c5de5d`，基 `1d138583b1`；29 文件 894+/54−；14 新用例 `test/cases/compile/capture_forms/` + `capture_forms.plan.toml`（order 1020）+ AST +14）；targeted 14/14 PASS；整层 fast `-Backends all`（`20261221_125006_14832_dzdm`）：9027/170/85/0，对 320 表 matched=170/new=0/vanished=0；C1..C12 表（C5 old-GIR-only 裁决、C7 已知缺口）；进批 74。
 - **C-310/311/315A/316/320**：10:00 前交回，落批 71；**C-318② / C-319**：只读结（既有 count 持有缺陷；LSan 5 块=声明期函数图持根图/不可达 SCC）。
 
@@ -126,7 +126,7 @@ C-326 单批      `f39552416a`（13:17；test-only，builds 0、total 112.1 s；
 - **裁 12:53**：C-317 #4 编译失败（`isCountedType` 未限定名）作无读数、按原 #4 重跑（#4b）。
 - **裁 13:12**：C-323 定向 jit/prl count 崩按既有另记（C-328/C-332），不改修；继续 default 四后端 + `modules.nn` golden + 整层 fast `-Backends all`。
 - **裁 13:14/13:27**：C-314 D 表外 26 条分流（C-330/C-331/C-333 新卡；rollbackTo/autodiff/uninit 并既有；probe 8 条记跑法；`-NoBuild` 5 条不记卡）；C-329 只读口径——树切 `1d138583b1` 用 `-NoBuild` 跑 `test::plan_refs`（**不绕守卫**），仍拒则 1 次 ASan+count 构建。
-- **裁 13:28**：C-330 测试口径选 A（基线线程数 	hreads == baseline + 2*(budget-1)）；C-331 选 A（oldDraft 不折叠 pass 调用、assert 保留）；debugger.dap_memory 稳定红 2/2 → C-334。
+- **裁 13:28**：C-330 测试口径选 A（基线线程数 	hreads == baseline + 2*(budget-1)）；C-331 选 A（oldDraft 不折叠 pass 调用、assert 保留）；debugger.dap_memory 稳定红 2/2 → C-334。 **裁 13:44/13:48**：批 74 落定 `6f52522cab`；批 75 = C-322+C-323（文档批先推）；C-327 TLS 守卫修后 2R、排批 76；C-317 #4c 按 no-UAF 放行 #5；C-329 归因结+准修（external tail 补 Retain）。
 
 
 ## 六、卡与已知项
@@ -146,7 +146,7 @@ C-326 单批      `f39552416a`（13:17；test-only，builds 0、total 112.1 s；
 - **C-322**（GIR 静态所有权，`lane-fmt`）：换底 `bd984d11d0`；在途。
 - **C-323**（`lane-stream-s3-fuse`）：`0b524edae0`；在途。
 - **C-324**（`lane-graph-fuse`）：① `481ce1fd40` 落批 73、321 发布；② → C-327。
-- **C-325**（NVM plan give-back → eq UAF；停）、**C-329**（`lane-prl-each` 只读 0 构建：free 调用者 `onCall`；倾向 `std:graph/name` 新 String 在 post-row give-back 释放后被 `std:op/eq_s` 读）。
+- **C-325**（NVM plan give-back → eq UAF；停）、**C-329**（`lane-prl-each` 只读 0 构建：free 调用者 `onCall`；倾向 `std:graph/name` 新 String 在 post-row give-back 释放后被 `std:op/eq_s` 读）。 **13:48 归因**：`opText` 静态空串经 external tail 返回未取引用；准修 1 ASan+count+1R targeted；C-325 仍停。
 - **C-326**（`lane-exec-unify`）：`draw_classes.mjs` `REPO_ROOT`；slow PASS；落 13:17。
 - **C-327**（`lane-graph-fuse`）：`draftOwners` 归 Context；`d3618b3e94`；在途。
 - **C-328**（PRL `TaskflowFramePool` 不记持有账 → count prl 崩）、**C-332**（jit count `free_list.h(101)` 崩，来自 C-323；旧装同形）——待派。
@@ -182,3 +182,5 @@ C-326 单批      `f39552416a`（13:17；test-only，builds 0、total 112.1 s；
 - **清理（13:20 前）**：D 面已合枝按规矩；`test/c317-diag` 暂留（C-317 诊断，交回前删）。
 
 - **C-322 读数**：整层 fast 9275/9016/170/84（对 320 表 matched=170/new=0/vanished=0）；count 2：gpu_scope PASS（340.31 ms）、discarded SIGABRT `free_list(102)`（`graph.cmo Handle::createAt`）——既有 flaky（基反向）。
+
+- 批 74 落定 `6f52522cab`（13:40）：build 1095.5 s、total 1447.2 s；merged 2 + generated 2；trace +14；guards 全 0/0；13:4x 推文档批（本页 + backlog/history/item.toml）；批 75 起（C-322+C-323）；C-327 排 76；C-317 #5 中。
