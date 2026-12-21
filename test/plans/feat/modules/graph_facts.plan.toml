@@ -508,7 +508,7 @@ assert(/FACTS verify equal=\d+ differ=0\n/.test(out), 'every fact that verifies 
 [[tests]]
 name = "anchors_closure"
 tier = "slow"
-desc = "test::facts_closure: a fact of an Anchors kind on main, when main calls f, carries f's identity and revision in its stamp: the closure of Dependence::Anchors reaches the graphs a fact's graph reaches at any depth, so a callee's change is in the caller's stamp even though main's revision is kept. The test reads that stamp from the stored fact. A commit that changes f makes new main and f objects; the store matches a fact's anchors by graph object, not by identity (`facts.cpp#sameAnchors`), so the probes on the new objects read absent. The old expectation of stale on the new objects was written for the old store, which carried a fact across a graph's versions by its identity."
+desc = "test::facts_closure: a fact of an Anchors kind on main, when main calls f, carries f's identity and revision in its stamp: the closure of Dependence::Anchors reaches the graphs a fact's graph reaches at any depth, so a callee's change is in the caller's stamp even though main's revision is kept. The test reads that stamp from the stored fact. A commit that changes f makes a new f object but leaves main the object it was, because main's call names f through the environment table, which names every top-level function the unit declares; the store matches a fact's anchors by graph object, not by identity (`facts.cpp#sameAnchors`), so the probe on main reads stale while the probe on f's new object reads absent. The old expectation of absent on main was written when the caller itself was replaced by the commit."
 kind = "behavior"
 case = "../../../cases/tools/facts/two_functions.cml"
 args = ["${case}", "test::facts_closure"]
@@ -523,7 +523,7 @@ for (const l of [
   'FACTS closure_reads_f yes',
   'FACTS closure_main_revision kept',
   'FACTS closure_f_revision new',
-  'FACTS closure_main absent',
+  'FACTS closure_main stale',
   'FACTS closure_f absent',
 ]) line(l)
 }
