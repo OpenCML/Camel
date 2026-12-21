@@ -1257,25 +1257,19 @@ std::vector<uint32_t> chainsInRunOrder(const ExecPlan &plan, const ExecPlan::Exe
     }
     std::vector<uint32_t> order;
     order.reserve(chains);
-    std::vector<uint32_t> level(chains, 0);
-    std::priority_queue<
-        std::pair<uint32_t, uint32_t>,
-        std::vector<std::pair<uint32_t, uint32_t>>,
-        std::greater<std::pair<uint32_t, uint32_t>>>
-        ready;
+    std::priority_queue<uint32_t, std::vector<uint32_t>, std::greater<uint32_t>> ready;
     for (uint32_t c = 0; c < chains; ++c) {
         if (c != tail && waiting[c] == 0) {
-            ready.emplace(0, c);
+            ready.push(c);
         }
     }
     while (!ready.empty()) {
-        const auto [chainLevel, chain] = ready.top();
+        const uint32_t chain = ready.top();
         ready.pop();
         order.push_back(chain);
         for (const uint32_t after : successors[chain]) {
-            level[after] = std::max(level[after], chainLevel + 1);
             if (--waiting[after] == 0) {
-                ready.emplace(level[after], after);
+                ready.push(after);
             }
         }
     }
