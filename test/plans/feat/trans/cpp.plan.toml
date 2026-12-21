@@ -35,6 +35,30 @@ timeout_ms = 8000
 # question about two entries and one discarded value.
 
 [[tests]]
+name = "slot_entry_for_scalar_function"
+desc = "A function whose parameter and result cross the slot interface as scalars gets an inline slot-interface entry next to its direct definition: the entry has the native target ABI, reads its normal argument from the borrowed span, returns the scalar in a slot, and leaves the direct call spelling in the generated body unchanged; the entry carries no native target object and no function handle."
+kind = "behavior"
+case = "../../../cases/trans/cpp/exec_mod_scalar.cml"
+args = ["${case}", "std::cpp", "std::nop"]
+expect_exit = 0
+expect_stdout_contains = ["fib_slot_entry", "static_assert(std::is_same_v<decltype(&fib_slot_entry), ::NativeFunctionEntry>", "return fib(depth, 4);", "rt::tailRun(fib(depth, arg_0))"]
+expect_output_not_contains = ["TranslationRefused", "NativeFunctionTarget", "createNative", "heap::Fn", "camel_box_type_"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
+name = "slot_entry_skips_unsupported_types"
+desc = "Functions whose signature carries a handle, a `never` result or a `T!` do not get a slot-interface entry, while a scalar function of the same program does; skipping them adds no box/unbox specialization and no native target object."
+kind = "behavior"
+case = "../../../cases/trans/cpp/fail_program.cml"
+args = ["${case}", "std::cpp", "std::nop"]
+expect_exit = 0
+expect_stdout_contains = ["limit_slot_entry", "static_assert(std::is_same_v<decltype(&limit_slot_entry), ::NativeFunctionEntry>"]
+expect_output_not_contains = ["TranslationRefused", "stop_slot_entry", "kind_slot_entry", "NativeFunctionTarget", "createNative", "heap::Fn", "camel_box_type_"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
 name = "agree_with_fvm"
 # The default layer. It is the only test of the tree that catches a generated C++ program that
 # builds and runs but prints what the interpreter does not -- a format specification that reached

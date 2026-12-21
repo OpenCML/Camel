@@ -8,23 +8,35 @@
 #include "camel/runtime/program.h"
 
 camel::runtime::GCGraph *Function::graph() const {
-    return program_ != nullptr ? program_->graph(graphId_) : nullptr;
+    if (target_->kind != FunctionTargetKind::Graph || target_->graph.program == nullptr) {
+        return nullptr;
+    }
+    return target_->graph.program->graph(target_->graph.graphId);
 }
 
 const camel::runtime::EnvTable *Function::envTable() const {
-    if (envTable_ != nullptr) {
-        return envTable_;
+    if (target_->kind == FunctionTargetKind::Native) {
+        return target_->native.envTable;
     }
-    return program_ != nullptr ? program_->envTableOfGraph(graphId_) : nullptr;
+    if (target_->graph.envTable != nullptr) {
+        return target_->graph.envTable;
+    }
+    return target_->graph.program != nullptr
+               ? target_->graph.program->envTableOfGraph(target_->graph.graphId)
+               : nullptr;
 }
 
 void Function::rebind(const camel::runtime::Program *program, camel::runtime::GraphId graph) {
+    GUARD(
+        target_->kind == FunctionTargetKind::Graph,
+        "Runtime Function native target has no graph to rebind: a native function value names its "
+        "entry, not a program graph");
     GUARD(program != nullptr, "Runtime Function program cannot be null, and the call passed none: a function value with no program has no graphs to name");
     GUARD(program->graph(graph) != nullptr, "Runtime Function graph must be in its program, and that graph is not one its program holds");
-    program_ = program;
-    graphId_ = graph;
+    target_->graph.program = program;
+    target_->graph.graphId = graph;
     if (const camel::runtime::EnvTable *table = program->envTableOfGraph(graph)) {
-        envTable_ = table;
+        target_->graph.envTable = table;
     }
 }
 
@@ -32,12 +44,14 @@ void Function::updateRefs(const rtdata::Object::RefRelocator &relocate, const ty
     (void)type;
     // The Program the function was made in lives as long as the function does. A function the
     // collector reaches after the program was freed (a dead one, not yet swept) names nothing.
+    const camel::runtime::Program *program =
+        target_->kind == FunctionTargetKind::Graph ? target_->graph.program : nullptr;
     const bool programLive =
-        program_ != nullptr &&
-        camel::core::mm::graphSpace().isAllocated(const_cast<camel::runtime::Program *>(program_));
+        program != nullptr &&
+        camel::core::mm::graphSpace().isAllocated(const_cast<camel::runtime::Program *>(program));
     if (programLive) {
         relocate(
-            static_cast<rtdata::Object *>(const_cast<camel::runtime::Program *>(program_)),
+            static_cast<rtdata::Object *>(const_cast<camel::runtime::Program *>(program)),
             nullptr,
             rtdata::RefTraceInfo{
                 .owner     = this,
@@ -69,9 +83,9 @@ void Function::updateRefs(const rtdata::Object::RefRelocator &relocate, const ty
     if (closure_) {
         // The closure's layout, not the one the program's graph would answer: this walk also
         // reaches function values whose program the collector already freed (that is what the
-        // check above is for), and `tupleType()` reads `program_->graph(graphId_)` first -- through
-        // a pointer this walk may no longer use. The closure is inline in this allocation, so it
-        // is not an object of its own to relocate; its capture slots are traced in place.
+        // check above is for), and `tupleType()` reads the graph target's program first -- through
+        // a pointer this walk may no longer use. The closure is inline in this allocation, so it is
+        // not an object of its own to relocate; its capture slots are traced in place.
         const type::TupleType *tupleTypePtr = closureType();
         closure_->updateRefs(relocate, tupleTypePtr);
     }
@@ -99,23 +113,34 @@ rtdata::Object *
 Function::clone(camel::core::mm::IAllocator &allocator, const type::Type *type, bool deep) const {
     (void)type;
     const size_t slots = closure_ != nullptr ? closure_->size() : 0;
-    void *mem = allocator.alloc(sizeof(Function) + Tuple::allocSize(slots), alignof(Function));
+    const size_t bytes = sizeof(Function) + sizeof(FunctionTarget) + Tuple::allocSize(slots);
+    void *mem          = allocator.alloc(bytes, alignof(Function));
     if (!mem) {
         throw std::bad_alloc();
     }
     const camel::core::rtdata::MemorySource source =
         allocator.isRegionAllocator() ? camel::core::rtdata::MemorySource::Region
                                       : camel::core::rtdata::MemorySource::Counted;
-    auto *fnNew = new (mem) Function(program_, graphId_, tupleType_, envTable_, source);
-    if (closure_ == nullptr) {
+    auto *target = new (static_cast<std::byte *>(mem) + sizeof(Function)) FunctionTarget(*target_);
+    auto *fnNew  = new (mem) Function(tupleType_, target, source);
+    const auto finish = [&]() -> rtdata::Object * {
+        if (allocator.isRegionAllocator()) {
+            fnNew->markRegionObject();
+            allocator.noteRegionObject(fnNew, bytes);
+        }
         return reinterpret_cast<rtdata::Object *>(fnNew);
+    };
+    if (closure_ == nullptr) {
+        return finish();
     }
-    Tuple *dst =
-        Tuple::initInPlace(reinterpret_cast<std::byte *>(fnNew) + sizeof(Function), slots, source);
+    Tuple *dst = Tuple::initInPlace(
+        reinterpret_cast<std::byte *>(fnNew) + sizeof(Function) + sizeof(FunctionTarget),
+        slots,
+        source);
     fnNew->closure_                     = dst;
     const type::TupleType *tupleTypePtr = closureType();
     if (tupleTypePtr == nullptr) {
-        return reinterpret_cast<rtdata::Object *>(fnNew);
+        return finish();
     }
     // The new function owns one count of each reference it holds: a shallow copy takes one more
     // holder, a deep copy keeps the one the clone returned. Pure-data fields are copied as they
@@ -138,11 +163,16 @@ Function::clone(camel::core::mm::IAllocator &allocator, const type::Type *type, 
             dst->data()[i] = source;
         }
     }
-    return reinterpret_cast<rtdata::Object *>(fnNew);
+    return finish();
 }
 
 const type::TupleType *Function::tupleType() const {
-    GUARD(graph() != nullptr, "Runtime Function graph cannot be null: this function value names no graph, so there is nothing to run");
+    if (target_->kind == FunctionTargetKind::Graph) {
+        GUARD(
+            graph() != nullptr,
+            "Runtime Function graph cannot be null: this function value names no graph, so there "
+            "is nothing to run");
+    }
     return tupleType_;
 }
 
@@ -165,18 +195,55 @@ Function *Function::createAt(
         "would be read through field types that do not describe them");
     const type::TupleType *tt = static_cast<const type::TupleType *>(tupleType);
 
-    // The captures live in the function allocation itself, after the function fields and the tuple
-    // header: a function value is one object and one release.
-    const camel::runtime::EnvTable *resolvedTable =
-        envTable != nullptr ? envTable : program->envTableOfGraph(graph);
+    // The captures live in the function allocation itself, after the function fields, the target
+    // descriptor and the tuple header: a function value is one object and one release.
+    FunctionTarget target;
+    target.kind           = FunctionTargetKind::Graph;
+    target.graph.program  = program;
+    target.graph.graphId  = graph;
+    target.graph.envTable = envTable != nullptr ? envTable : program->envTableOfGraph(graph);
     return camel::rt::makeSizedAt<Function>(
         site,
-        sizeof(Function) + Tuple::allocSize(tt->size()),
+        sizeof(Function) + sizeof(FunctionTarget) + Tuple::allocSize(tt->size()),
         alignof(Function),
         [&](void *memory, camel::core::rtdata::MemorySource source) -> Function * {
-            auto *fn     = new (memory) Function(program, graph, tt, resolvedTable, source);
+            auto *targetPtr =
+                new (static_cast<std::byte *>(memory) + sizeof(Function)) FunctionTarget(target);
+            auto *fn     = new (memory) Function(tt, targetPtr, source);
             fn->closure_ = Tuple::initInPlace(
-                reinterpret_cast<std::byte *>(fn) + sizeof(Function),
+                reinterpret_cast<std::byte *>(fn) + sizeof(Function) + sizeof(FunctionTarget),
+                tt->size(),
+                source);
+            return fn;
+        },
+        allocator);
+}
+
+Function *Function::createNative(
+    const NativeFunctionTarget &target, const type::Type *tupleType,
+    camel::core::mm::IAllocator &allocator) {
+    GUARD(
+        target.entry != nullptr,
+        "Runtime native Function target must have an entry: a native function value with no "
+        "slot-interface entry cannot be called");
+    GUARD(
+        tupleType && tupleType->code() == type::TypeCode::Tuple,
+        "Type must be TupleType, and this call passed none or another kind: the closure's slots "
+        "would be read through field types that do not describe them");
+    const type::TupleType *tt = static_cast<const type::TupleType *>(tupleType);
+    FunctionTarget full;
+    full.kind   = FunctionTargetKind::Native;
+    full.native = target;
+    return camel::rt::makeSizedAt<Function>(
+        std::source_location{},
+        sizeof(Function) + sizeof(FunctionTarget) + Tuple::allocSize(tt->size()),
+        alignof(Function),
+        [&](void *memory, camel::core::rtdata::MemorySource source) -> Function * {
+            auto *targetPtr =
+                new (static_cast<std::byte *>(memory) + sizeof(Function)) FunctionTarget(full);
+            auto *fn     = new (memory) Function(tt, targetPtr, source);
+            fn->closure_ = Tuple::initInPlace(
+                reinterpret_cast<std::byte *>(fn) + sizeof(Function) + sizeof(FunctionTarget),
                 tt->size(),
                 source);
             return fn;
@@ -186,6 +253,12 @@ Function *Function::createAt(
 
 void Function::print(std::ostream &os, const type::Type *type) const {
     (void)type;
+    if (target_->kind == FunctionTargetKind::Native) {
+        os << "Function(native, tupleSlots=";
+        os << (closure_ ? std::to_string(closure_->size()) : "null");
+        os << ")";
+        return;
+    }
     const camel::runtime::GCGraph *runtimeGraph = graph();
     GUARD(runtimeGraph != nullptr, "Function print requires graph identity, and this function value has no runtime graph to name");
     os << "Function(graph=" << runtimeGraph->name() << ", tupleSlots=";

@@ -241,6 +241,12 @@ template struct Access<::camel::core::rtdata::Table>;
 template struct Access<::Struct>;
 template struct Access<::camel::core::rtdata::ForeignResourceObject>;
 
+::Function *makeNativeFunctionInRegion(
+    Region &region, const NativeFunctionTarget &target,
+    const camel::core::type::Type *closureType) {
+    return ::Function::createNative(target, closureType, region);
+}
+
 ::Function *makeFunctionInRegion(
     Region &region, const camel::runtime::Program *program, camel::runtime::GraphId graph,
     const camel::core::type::Type *closureType) {
