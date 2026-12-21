@@ -2477,10 +2477,44 @@ const camel::runtime::Program *simplifyGraph(
     // the graphs the last round changed, which is the question the user asks ("which function?"),
     // and the entry wrapper is left out: `__root__` is where the run starts, not a function of the
     // program, so naming it says nothing about what did not settle.
+    //
+    // Once `main` is inlined into it, though, the entry wrapper is the only graph left holding
+    // that function's body, and the last round changes it for `main`'s sake. The environment table
+    // still names the entry function, and its graph shares the entry origin the compiler recorded
+    // for the wrapper (`buildEntryCall`): the wrapper then speaks for that function, and the
+    // warning names it rather than dropping the only changed graph.
+    std::string entryFunction;
+    if (context != nullptr && program != nullptr) {
+        const auto source = context->sourceContext();
+        if (source != nullptr && program->envTables() != nullptr) {
+            const auto entryOrigin = source->debugMap().entryOrigin();
+            if (entryOrigin != camel::source::kInvalidOriginId) {
+                for (const auto &table : program->envTables()->all()) {
+                    for (const auto &entry : table->entries()) {
+                        if (entry.graph != nullptr &&
+                            source->debugMap().graphOrigin(entry.graph->id()) == entryOrigin) {
+                            entryFunction = entry.key.qualifiedName;
+                            break;
+                        }
+                    }
+                    if (!entryFunction.empty()) {
+                        break;
+                    }
+                }
+            }
+        }
+    }
     std::vector<std::string> settled;
     for (const std::string &graph : stoppedShort) {
-        if (graph != "__root__") {
-            settled.push_back(graph);
+        std::string name = graph;
+        if (name == "__root__") {
+            if (entryFunction.empty()) {
+                continue;
+            }
+            name = entryFunction;
+        }
+        if (std::find(settled.begin(), settled.end(), name) == settled.end()) {
+            settled.push_back(std::move(name));
         }
     }
     std::string where;
