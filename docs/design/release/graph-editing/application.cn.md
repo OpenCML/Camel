@@ -13,7 +13,8 @@
 | `f->extract<cost>` | 按给定的代价为每个值挑一种写法（`optimizer/saturation.cn.md`） |
 | `f->run<rules>` | 把轮数与代价显式带出来，`explain`、`why_not` 读它 |
 | `rules->check<samples, seed>` | 抽样检验规则（`rule-effects.cn.md` 第 6 节） |
-| `matches<r>(f)` | 取出规则 `r` 的全部匹配，用普通代码挑选（第 4 节） |
+| `matches<r>(d)` | 在 `edit` 块的草稿 `d` 上取出规则 `r` 的全部匹配，用普通代码挑选（第 4 节） |
+| `seq`、`fixpoint`、`try`、`first`、`within` | 策略组合子：把遍组合成遍（第 8 节） |
 | `apply<r>(n)` | 以写法 `n` 为根试规则 `r` 一次（第 3 节） |
 
 `rewrite`、`run`、`saturate` 接受 `ordered: bool = false`：开启时嵌套模式节点都保持位置，条件失败也不触发操作数交换。`rewrite`/`run`、`saturate`/`extract` 与 C++ 写的优化遍共用一个重写核心，动作规则也建在它上面。
@@ -47,13 +48,13 @@ let g = edit d from f {
 
 ## 4. `matches` 与 `at:`
 
-`matches<r>(f)` 取出规则 `r` 的全部匹配，结果是普通的值：
+`matches<r>(d)` 在 `edit` 块的草稿上取出规则 `r` 的全部匹配。匹配与节点一样是图内部的身份，只活在 `edit` 块与规则里，类型检查保证它离不开作用域（原则 9.11、9.12）；块外读图交出的是事实，不是匹配。匹配可以像普通的值一样在块里存进数组、排序、过滤：
 
 - 交回 `Match<r>[]`：每个匹配的位置加形参的绑定，与 `rewrite` 用同一个原生匹配器。
 - `Match<r>` 是规则 `r` 的形参组成的记录：值形参与体变量是能查事实的句柄，常量形参是值，函数形参是函数值（函数按图的内容比，原则 2.3、9.5）。规则集上的 `Match<rules>` 是各条规则的 `Match` 组成的 `enum`，变体以规则名为名，用 `match` 分开；只有一条规则时就是那条规则的 `Match`。`matches<r>`、`apply<r>` 接受单个规则，视为一元集合。
 - 带多种写法的函数上，`matches` 在每种写法上找：一个匹配是（根，绑定），根是被匹配的那种写法，同一个根上绑定相同的只出一个，次序先按根的规范顺序、再按绑定。
 
-`rewrite<r, at: picks>` 只在挑出的匹配上施加 `r`。每个匹配记着它所对的图，交给另一个函数的 `rewrite` 就报错；带多种写法的函数上按根对回去，根还在、绑定仍匹配才施加。挑出的匹配里有两个在同一处的，按第 6 节挑。
+`rewrite<r, at: picks>(d)` 在同一个块里只在挑出的匹配上施加 `r`。匹配出不了块，所以不会把一版上取出的匹配用到另一版上，不需要记版本；带多种写法的函数上按根对回去，根还在、绑定仍匹配才施加。挑出的匹配里有两个在同一处的，按第 6 节挑。
 
 **语义与实现分开。** `rewrite<r, at: ms>` 在语义上定义成：一个 `edit` 块里，按规范顺序对每个挑出的匹配的根各 `apply<r>` 一次；前面的施加改掉了后面某个匹配时，那一次 `apply` 交回 `false`，跳过。实现走原生的批量路径：一份草稿、一次提交、原生匹配，不经 Camel 层的循环。这样两种写法只有一套含义，而性能不取决于写法；性能热点在匹配器（按根算子建索引、只看改动过的节点），不在 `edit` 与 `rewrite` 之分。
 
@@ -105,10 +106,12 @@ export func specialize_calls::<F>(f: F) => F! when is_function::<F>() {
 
 ```camel
 func specialize_some::<F>(f: F) => F! when is_function::<F>() {
-    let ms = matches<specialize>(f)                      // 原生匹配器，结果是普通的值
-    let picks = knapsack(ms, func (m: Match<specialize>) => int { calls(m.h) },
-                             func (m: Match<specialize>) => int { size(m.h) }, 2048)
-    return f->rewrite<[specialize], at: picks>           // 只在挑出的这些地方改
+    return edit d from f {
+        let ms = matches<specialize>(d)                  // 原生匹配器，匹配只活在这个块里
+        let picks = knapsack(ms, func (m: Match<specialize>) => int { calls(m.h) },
+                                 func (m: Match<specialize>) => int { size(m.h) }, 2048)
+        rewrite<[specialize], at: picks>(d)              // 只在挑出的这些地方改
+    }
 }
 ```
 
@@ -162,3 +165,24 @@ rule log_saves(m: Model, p: string) {
 ```
 
 **分工**：逐处的、右边写不成代码的动作，写动作规则；右边写得成代码的（折叠、展开、特化、展开循环、融合），写声明式的右边，它能在定义处检查，引擎能编成模板。
+
+## 8. 策略组合子
+
+策略就是遍，遍就是函数 `(f: F) => F!`（原则 9.1），所以策略组合子是标准库里的普通高阶函数，语言不增加任何东西（声明在 `reference/stdlib-system.cn.md` 第 13 节）：
+
+<!-- camel-snippet: fragment: combinators over passes; algebra_rules and gpu_cost are the surrounding program's -->
+
+```camel
+let simplify = fixpoint<rewrite<[mul_one, sub_self, fold_mul]>, 20>   // 反复直到不变，至多 20 轮
+let optimize = seq<simplify, saturate<algebra_rules>, extract<gpu_cost>>
+```
+
+| 组合子 | 含义 |
+|---|---|
+| `seq<t1, t2, ...>` | 依次执行，任一失败则整体失败 |
+| `fixpoint<t, n>` | 反复执行直到图不再变化，至多 `n` 轮 |
+| `try<t>` | 失败就当作没做 |
+| `first<t1, t2>` | 先试 `t1`，失败再试 `t2` |
+| `within<pred, t>` | 只作用于满足条件的节点所在的区域 |
+
+结果确定，规则与预算的含义同前；组合出来的仍是一个遍，可以写进流水线（原则 9.2）。

@@ -298,7 +298,7 @@ export type Match = { start: int, end: int, text: string, groups: (string?)[] }
 | `set_if_null::<T>(r: T?&, v: T) => bool` | `uses var r`，原子 | 内容是 `null` 时写入 `v`，交回有没有写；几个调用争一份空状态，恰有一个交回 `true`，状态保留那一个的值 |
 | `compare_and_set::<T>(r: T&, expected: T, new: T) => bool` | `uses var r`，原子 | 内容按 `==` 等于 `expected` 时换成 `new`，交回有没有换。读、算、写循环到它交回 `true` 就不丢更新。`T` 是数值、`bool` 或 `string`，其他类型在调用处编译期拒绝 |
 
-三个原子操作各自在一次访问里完成读与写，只收值，不收函数。原子操作在同一函数里与别的访问按书写顺序；在 `each` 的不同轮之间，同一个原子操作不与自己冲突（`evaluation.cn.md` 第 9 节）。几次访问要连成一个整体用 `do atomic`。
+三个原子操作各自在一次访问里完成读与写，只收值，不收函数。原子操作在同一函数里与别的访问按书写顺序；在 `each` 的不同轮之间，一个原子操作与自己不冲突，当且仅当它与自己可交换、且交回值不依赖资源此前的状态（`evaluation.cn.md` 第 9 节）。几次访问要连成一个整体用 `do atomic`。
 
 ```camel
 let count = ref(0)
@@ -350,7 +350,7 @@ stream([1, 2])->debug::print->collect     // 写出 1 与 2，结果 [1, 2]
 
 - 句柄类型：`Graph`、`Node<T>`（不带实参的 `Node` 是值类型未知的节点；`Value` 是它的别名）、`Region`、`TypeRef`、`Op`、`Tag`、`NodeKind`、`RegionKind`、`Effects`；`Draft<F>` 是 `edit` 块为类型 `F` 的函数打开的草稿，可以像 `Graph` 一样读与改。同一个函数的图里的句柄之间用 `==`、`!=` 比较。
 - **草稿与它的派生引用出不了块**：不能作为块的值、存到块外，或被离开块的闭包带走。
-- **读图是带 `uses graph` 的普通函数调用，读出的节点是值**：`graph` 是只读资源，下面的查询都是 `uses graph`（推出，调用处一般不写）；读图不产生顺序、不影响 `pure`，只在类型里标出"结果取决于函数怎么写"。**读拼写**（创建编号、名字、源码位置、显示文本）是对只读资源 `spelling` 的访问，下表标作 `uses spelling`。
+- **图内部的身份不出作用域，块外读图只交出事实**：`Node<T>`（规则形参）与 `edit` 里的 `Node of Graph` 是同一个作用域内的节点身份类型，`T` 是它交出的值的类型；节点、区域、匹配只活在规则与 `edit` 块里。块外读图仍是带 `uses graph` 的普通函数调用、不要块，收函数值，交回普通的值——算子名、形状、个数、效应、可否自由安排等事实，不带节点身份（下表中收 `Graph` 或函数值、交回数、布尔、文字的查询：`size`、`recursive`、`effects`、`name` 等）；返回节点或匹配的查询（`nodes`、`inputs`、`users`、`matches` 等）只在块里与规则里用，作用在块的草稿上。`graph` 是只读资源，下面的查询都是 `uses graph`（推出，调用处一般不写）；读图不产生顺序、不影响 `pure`，只在类型里标出"结果取决于函数怎么写"。**读拼写**（创建编号、名字、源码位置、显示文本）是对只读资源 `spelling` 的访问，下表标作 `uses spelling`。
 - 默认的查询按规范顺序给出，规范顺序只由图的结构定出，与节点的创建顺序无关。
 
 ```camel
@@ -501,7 +501,7 @@ export func simplify::<F>(p: F) => F! when is_function::<F>() { return p->rewrit
 
 - `score`、`charge`、`key`、`budget`：候选在实例化右边之后度量，`score` 按值降序排候选（默认相等），`charge` 是它花的预算（默认 1），`key` 相同的候选只在第一个被选时花预算（默认各用各的），`budget` 是各轮合计的预算（`-1` 不限）。预算只计轮数与节点数，不提供按时间截断；用完交回已达到的状态，不报错。
 - `by: (n: Node) => float`：同一个根上不同规则碰撞、每个候选只添一种写法时，按结果的总价比（每个可达节点计一次），价相同取靠前的规范形式；没有 `by` 的碰撞是错误。
-- `at: Match<rules>[]`：只在 `matches` 取出的这些根上改写，按匹配的规范顺序；已被前面的施加改掉的匹配跳过；匹配记着它是从哪张图读出的，别的函数的集合被拒绝；空集什么都不施加，交回原函数。
+- `at: Match<rules>[]`：只在 `matches` 取出的这些根上改写，按匹配的规范顺序；已被前面的施加改掉的匹配跳过；匹配只活在 `edit` 块里、出不了块，所以 `at` 只在同一个块里用，不会把一版上的匹配用到另一版上；空集什么都不施加，交回原函数。
 
 `run` 的 `explain: true` 打开归因记录，之后 `explain`、`explain_all`、`why_not` 才能读它；不要求时不付任何代价。
 
@@ -518,8 +518,20 @@ let h = s->extract<size_cost> !! s
 
 | 函数 | 含义 |
 |---|---|
-| `matches<rules: Rule[]>(d: Graph) => Match<rules>[]`；`matches<rules: Rule>(d)` | 草稿 `d` 里规则的全部匹配，每个带根与绑定，按根的规范顺序、再按绑定排；值里是块的句柄，出不了块，交给同一个块里的 `rewrite<rules, at: …>` |
+| `matches<rules: Rule[]>(d: Graph) => Match<rules>[]`；`matches<rules: Rule>(d)` | 草稿 `d` 里规则的全部匹配，每个带根与绑定，按根的规范顺序、再按绑定排；值里是块的句柄（图内部的身份），出不了块，交给同一个块里的 `rewrite<rules, at: …>` |
 | `apply<rules: Rule[]>(n: Node) => bool`；`apply<rules: Rule[], by: (n: Node) => float>(n)`；`apply<rules: Rule>(n)` | 在 `edit` 块的节点 `n`（它当前的写法）上把规则施加一次，交回是否生效；取第一个有效的规范候选的第一个绑定；碰撞由 `by` 定，没有 `by` 而有几种添加的写法是错误；不匹配、条件为假、或施加被拒绝时草稿不变，交回 `false` |
+
+### 13.3.1 策略组合子
+
+策略就是遍，组合子是普通的高阶函数：参数是遍，交回遍；写法见 `graph-editing/application.cn.md` 第 8 节。
+
+| 函数 | 含义 |
+|---|---|
+| `seq<t1, t2, ...>(f: F) => F!` | 依次执行，任一失败则整体失败 |
+| `fixpoint<t, n: int>(f: F) => F!` | 反复执行 `t` 直到图不再变化，至多 `n` 轮 |
+| `try<t>(f: F) => F!` | `t` 失败就当作没做，交回 `f` |
+| `first<t1, t2>(f: F) => F!` | 先试 `t1`，失败再试 `t2` |
+| `within<pred: (n: Node) => bool, t>(f: F) => F!` | `t` 只作用于满足 `pred` 的节点所在的区域 |
 
 ### 13.4 检验
 

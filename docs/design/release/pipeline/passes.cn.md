@@ -29,8 +29,8 @@ export func fold_twice::<F>(f: F) => F! when is_function::<F>() {
 
 遍有三个来源，用起来没有区别：
 
-- **核心的遍**：`std.cml` 里的无函数体声明，名字、参数、说明都写在声明上，实现是内核里按 URI 登记的 C++（`std::nvm`、`std::fvm`、`std::macro`、`std::gir`、`std::cpp`、`std::nop`、`std::run`……）。C++ 一侧不另写一份名字、参数或说明。
-- **模块用 C++ 实现的遍**：模块 `.cml` 里的无函数体声明，加模块加载时登记的实现（`tiles::compile`、`onnx::export_model`）；也可以完全经 C++ 的登记接口定义，不写 Camel 声明（原则 9.3"两个平等的入口"）。一条无函数体的声明是模块的算子还是遍，由算子表回答，不看它的类型形状（原则 9.1）。
+- **核心的遍**：`std.cml` 里的 `native func … from 'uri'` 声明，名字、参数、说明都写在声明上，实现是内核里按 URI 登记的 C++（`std::nvm`、`std::fvm`、`std::macro`、`std::gir`、`std::cpp`、`std::nop`、`std::run`……）。C++ 一侧不另写一份名字、参数或说明。
+- **模块用 C++ 实现的遍**：模块 `.cml` 里的 `native func … from 'uri'` 声明，加模块加载时登记的实现（`tiles::compile`、`onnx::export_model`）；也可以完全经 C++ 的登记接口定义，不写 Camel 声明（原则 9.3"两个平等的入口"）。遍与原生算子的声明形式相同，不另设语法、不查算子表区分，流水线按类型认出遍（原则 9.1）。
 - **用 Camel 写的遍**：模块导出的普通函数，有函数体（`opt::fold`、用户写的组合遍）。
 
 名字：

@@ -51,10 +51,10 @@ rule mul_one(x: int) { x * 1 => x }
 **引擎算子**（`rewrite` 模块，声明 `src/stdlib/rewrite.cml`，内核 `src/stdlib/rewrite/module.cpp`）：
 
 - `rewrite<规则集>`：单向、就地、到不动点；`by` 给撞车时比较候选的代价，`at` 只在 `matches` 取出的那些匹配处应用，`score`、`charge`、`key`、`budget` 选择与限制应用哪些匹配；
-- `matches<规则集>(d)`：取出图里全部匹配（根与绑定，规范顺序），值带着读出它们的那一版的句柄，交给同一函数上的 `rewrite<…, at: …>`；`apply<规则集>(n)`：在 `edit` 块里的一个节点上应用一次；
+- `matches<规则集>(d)`：取出草稿里全部匹配（根与绑定，规范顺序）；匹配是图内部的身份，只活在 `edit` 块里，类型检查保证它离不开块，交给同一个块里的 `rewrite<…, at: …>`，所以不需要记版本；`apply<规则集>(n)`：在 `edit` 块里的一个节点上应用一次；
 - `saturate<规则集, 轮数>`：两个方向都用，结果带多种写法；
 - `extract<代价>`：选一种；
-- `run<规则集, rounds, strict, explain>`：带轮数预算的 `rewrite`，答一个 `Run`（`result`、`rewrites`、`rounds`、`visited`、`erased`、`fixpoint`、`seconds`、`proof`），调度组合子（`seq`、`first`、`repeat`、`until`、`alternate`）是 `src/stdlib/rules.cml` 里的普通 Camel 函数；
+- `run<规则集, rounds, strict, explain>`：带轮数预算的 `rewrite`，答一个 `Run`（`result`、`rewrites`、`rounds`、`visited`、`erased`、`fixpoint`、`seconds`、`proof`），策略组合子（`seq`、`fixpoint`、`try`、`first`、`within`）是 `src/stdlib/rules.cml` 里的普通 Camel 函数；
 - `explain`、`explain_all`、`why_not`：因果；
 - `check`、`check_over`、`check_text`：规则的验证，判决只有三个词，`proved`、`refuted`、`sampled`（`src/stdlib/rewrite/checkreport.h`）；证明路径经 `src/stdlib/rewrite/verify/translate.h` 把规则翻译成整数标量片段的逻辑项，翻译不了的规则一律标 `sampled` 并写原因，不猜；
 - `fact`：事实声明的内核（`src/stdlib/rewrite/fact.h`）；一个事实声明由前端编成函数与一次 `__fact` 调用，登记为种类 `user.fact.<键>`（[facts.cn.md](facts.cn.md) 第 4 节）。
@@ -67,7 +67,7 @@ rule mul_one(x: int) { x * 1 => x }
 
 `src/stdlib/graph.cml` 声明、`src/stdlib/graph/*.cpp` 实现：Camel 程序读图与编辑图的唯一入口。
 
-**句柄**（`src/stdlib/graph/handle.h#HandleKind`）：`Program`、`Graph`、`Node<T>`、`Region`、`TypeRef`、`Op`、`Tag`，还有 `Draft<F>`（开在函数类型 `F` 上的草稿，也是一个 `Graph` 句柄，`F` 是它的提交交出的类型）。一个句柄是种类加图内的编号，并持有读出它的那一版，所以经句柄读到的永远是它来自的那一版；两个句柄相等当且仅当它们指同一个东西。节点句柄在草稿里的则指向事务（`GraphTransaction`）并持有开这个草稿的值，句柄活着会话就活着；块尾提交或中途放弃结束会话，之后再读或编辑一个还指着它的句柄是错误（`src/stdlib/graph/read.cpp#requireOpenDraft`）。
+**句柄**（`src/stdlib/graph/handle.h#HandleKind`）：`Program`、`Graph`、`Node<T>`（规则形参的 `Node<T>` 与 `edit` 里的 `Node of Graph` 是同一个作用域内的节点身份类型，`T` 是它交出的值的类型）、`Region`、`TypeRef`、`Op`、`Tag`，还有 `Draft<F>`（开在函数类型 `F` 上的草稿，也是一个 `Graph` 句柄，`F` 是它的提交交出的类型）。一个句柄是种类加图内的编号，并持有读出它的那一版，所以经句柄读到的永远是它来自的那一版；两个句柄相等当且仅当它们指同一个东西。节点句柄在草稿里的则指向事务（`GraphTransaction`）并持有开这个草稿的值，句柄活着会话就活着；块尾提交或中途放弃结束会话，之后再读或编辑一个还指着它的句柄是错误（`src/stdlib/graph/read.cpp#requireOpenDraft`）。
 
 **读**：`inputs`、`with_inputs`、`sync_inputs`、`order_inputs`、`users`、`kind`、`op`、`type_of`、`callee`、`region_of`、`tags` 与一批事实查询（`is_pure`、`may_fault`、`may_be_rearranged`、`is_anchor`、`reaches`、`shape_text`、`shape_dims`、`relative_cost`、`effects` 等）。所有读都经 `src/stdlib/graph/resolve.h#viewOf` 一次解析：一个节点句柄指向已提交图的节点还是草稿的节点，两种都得到一个图视图（`GraphView`），读者不关心。`nodes` 给规范顺序（[graph-model.cn.md](graph-model.cn.md) 第 6 节），草稿没有规范顺序，答它自己的创建顺序，所以对草稿里的节点问规范编号 `id` 是错误；`nodes_before_edits` 给打开时那张图的规范顺序，在第一次编辑前读就是全部。
 
@@ -75,6 +75,6 @@ rule mul_one(x: int) { x * 1 => x }
 
 **编辑**：`replace`、`replace_input`、`erase`、`eval`、`order`、`inline`、`inline_call`、`outline`、`fuse`、`add_param`、`add_constant`、`merge_attributes`、`equate`，每个在块里当场检查并在失败时指出这一步的源码位置（`src/kernel/include/camel/runtime/draft.h#NamedEdit`）；块尾提交。其中 `equate(a, b)` 把纯值 `b` 记为 `a` 的另一种写法，与 `saturate` 同一契约；带多种写法的草稿上，除加写法与并类外的编辑当场失败（第 2 节）。
 
-**块怎样降低**：读图是带 `uses graph` 的普通函数调用，不需要块，读出的节点是值；`edit d from f { … }` 对被编辑值的类型调 `operator edit` 解冻出草稿，块体里每次修改交出草稿的下一个版本、由编译器接上，块尾调 `operator commit` 冻结（`src/stdlib/graph.cml` 里 `open`、`commit` 无人能直接写出名字）。草稿与派生引用出不了块，冻结恰好一次，块体失败则不冻结。`edit` 交出的是新函数值：同一类型、捕获的值照旧、没改的图共享，原函数不变。
+**块怎样降低**：块外读图是带 `uses graph` 的普通函数调用，不需要块，交回的是事实（算子名、形状、个数、效应），不带节点身份；节点与匹配只活在 `edit` 块与规则里，类型检查保证它们离不开作用域；`edit d from f { … }` 对被编辑值的类型调 `operator edit` 解冻出草稿，块体里每次修改交出草稿的下一个版本、由编译器接上，块尾调 `operator commit` 冻结（`src/stdlib/graph.cml` 里 `open`、`commit` 无人能直接写出名字）。草稿与派生引用出不了块，冻结恰好一次，块体失败则不冻结。`edit` 交出的是新函数值：同一类型、捕获的值照旧、没改的图共享，原函数不变。
 
 **与内核的边界**：句柄不暴露草稿的存放；一个 Camel 遍只经这些算子改图，所以它建不出带访问的新节点，"不新增访问、不丢顺序"对它是定理，提交时的效应与顺序检查按构建档位问或不问（[commit.cn.md](commit.cn.md) 第 4 节）。`check_pass_boundary` 比较一遍之前与之后的函数，是流水线边界检查的 Camel 入口。
