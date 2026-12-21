@@ -1671,11 +1671,12 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                         bc->directCallSrcArgs(),
                         bc->directCallDstSlots(),
                         bc->directCallArgTypes());
-                    const auto targetPlan = target->execPlan();
+                    const auto &targetPlan =
+                        camel::runtime::execPlanAtVersion(*callee->frameLayout());
                     camel::execute::prepareCallFrameForSlot(
                         *caller,
                         bc->result,
-                        *targetPlan,
+                        targetPlan,
                         callee);
                     if (auto value = startCallee(target, callee, entry, framedEntry)) {
                         result          = *value;
@@ -1705,8 +1706,9 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                         bc->directCallDstSlots(),
                         bc->directCallArgTypes(),
                         tailArgValuesScratch_);
-                    const auto targetPlan = target->execPlan();
-                    camel::execute::applyCalleeIncoming(*targetPlan, callee);
+                    const auto &targetPlan =
+                        camel::runtime::execPlanAtVersion(*callee->frameLayout());
+                    camel::execute::applyCalleeIncoming(targetPlan, callee);
                     if (auto value = startCallee(target, callee, entry, framedEntry)) {
                         result          = *value;
                         activationEnded = true;
@@ -1792,8 +1794,9 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                             framePool_.release(cur);
                             Frame *callee = framePool_.acquire(target->frameLayout());
                             fillIndirectCallFrameFromValues(site, callee, function, values);
-                            const auto targetPlan = target->execPlan();
-                            camel::execute::applyCalleeIncoming(*targetPlan, callee);
+                            const auto &targetPlan =
+                                camel::runtime::execPlanAtVersion(*callee->frameLayout());
+                            camel::execute::applyCalleeIncoming(targetPlan, callee);
                             cur                    = callee;
                             const JitEntryFn entry = jitFnOf(target);
                             const bool framedEntry = entry != nullptr && fastVmJitFramedOf(target);
@@ -1807,11 +1810,12 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                         requireNestedCallRoom(cur);
                         Frame *callee = framePool_.acquire(target->frameLayout());
                         populateIndirectCallFrame(cur, callee, function, nargs, wargs, bc->result);
-                        const auto targetPlan = target->execPlan();
+                        const auto &targetPlan =
+                            camel::runtime::execPlanAtVersion(*callee->frameLayout());
                         camel::execute::prepareCallFrameForSlot(
                             *cur,
                             bc->result,
-                            *targetPlan,
+                            targetPlan,
                             callee);
                         ++nestedCalls_;
                         const slot_t value =
