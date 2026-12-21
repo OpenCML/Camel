@@ -2721,6 +2721,11 @@ class Builder {
     CallResolutionInputs takeCallResolutionInputs(
         node_handle_t target, const std::vector<Argument> &withInputs,
         const std::vector<Argument> &normInputs);
+    /// The result an edit block's commit hands back before the fault boundary. A position that
+    /// states a function type gives the block its result (design `graph-editing` 2); a position
+    /// that holds an unbound type variable states no type, and the block's result is the
+    /// function its draft was opened on. `fallback` is that original function type.
+    Type *editBlockResultType(Type *fallback) const;
     /// The root of a `:=` write must be a reference. The write is lowered to an edit block whose
     /// head calls `operator edit`; the source's own type is the thing the refusal is about, and it
     /// has to be asked before the operator overload set is even looked at -- otherwise a plain
