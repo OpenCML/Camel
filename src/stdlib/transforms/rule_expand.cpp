@@ -609,7 +609,7 @@ gc_node_ref_t statedExtentsValue(
     return draft.materializeStaticValue(
         camel::core::rtdata::toSlot<::Array *>(value),
         extentsType,
-        0);
+        rt::kGCNodeFlagConstant);
 }
 
 } // namespace
@@ -682,7 +682,7 @@ gc_node_ref_t staticZeroOf(camel::runtime::GraphDraft &draft, camel::core::type:
     if (!zero.has_value()) {
         return rt::kInvalidNodeRef;
     }
-    return draft.materializeStaticValue(*zero, type, 0);
+    return draft.materializeStaticValue(*zero, type, rt::kGCNodeFlagConstant);
 }
 
 /// Writes nodes into `region` while it is alive. A copy that walks a branch's arm writes that arm's
@@ -1406,7 +1406,7 @@ gc_node_ref_t expandRuleRightSide(
                 copied[ref] = draft.materializeStaticValue(
                     *constant,
                     const_cast<camel::core::type::Type *>(body->view().typeOf(ref)),
-                    0);
+                    rt::kGCNodeFlagConstant);
                 break;
             }
             case NodeCase::Oper: {

@@ -271,11 +271,6 @@ struct GraphAccess {
     /// the view's, because only the owner can resolve a callee id to the graph it holds.
     std::function<const graph::Graph *(const graph::Graph &, NodeId)> callee;
 
-    /// Whether `graph` is the program's root graph, the one whose top-level values the program
-    /// holds from the module's initialization to its end. The owner answers: a graph does not
-    /// know whether it is the root, and the program that holds it does. Null when no owner says.
-    std::function<bool(const graph::Graph &)> isProgramRoot;
-
     /// The graph the function value at `NodeId` of `graph` denotes, when the program names it
     /// statically: a function constant's graph, or the body a closure runs, or the value a gate
     /// forwards there. Null when the value names no graph this owner holds -- a parameter, a
@@ -1101,8 +1096,7 @@ GraphAccess frozenGraphs(
     std::function<const graph::Graph *(const graph::Graph &, NodeId)> functionTarget  = {},
     std::function<FunctionBinding(const graph::Graph &)> functionBinding              = {},
     std::function<std::vector<const graph::Graph *>(const graph::Graph &)> references = {},
-    std::function<const graph::Graph *(const graph::Graph &, std::string_view)> name  = {},
-    std::function<bool(const graph::Graph &)> isProgramRoot                           = {});
+    std::function<const graph::Graph *(const graph::Graph &, std::string_view)> name  = {});
 
 /**
  * The access a store reads a *draft* through -- the graph an editing session is building or

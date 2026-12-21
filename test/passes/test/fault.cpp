@@ -151,10 +151,8 @@ OrderOnlyEffectTestPass::apply(const camel::runtime::Program *program, std::ostr
             // The predecessor this effect waits for, asked of the chain that carries a wait rather
             // than of the control kind: a control link is written as a sync edge once P0-2 lands,
             // and then the branch below would be empty for every node (P0-2 report, fault sample).
-            const std::vector<camel::runtime::gc_node_ref_t> syncPreds =
-                draft.view().predecessors(id, camel::graph::EdgeKind::Sync);
-            if (!syncPreds.empty()) {
-                anchor = syncPreds.front();
+            if (!draft.syncInputsOf(id).empty()) {
+                anchor = draft.syncInputsOf(id).front();
             } else if (!draft.normInputsOf(id).empty()) {
                 anchor = draft.normInputsOf(id).front();
             }
@@ -171,8 +169,7 @@ OrderOnlyEffectTestPass::apply(const camel::runtime::Program *program, std::ostr
             for (camel::runtime::gc_node_ref_t pred : draft.withInputsOf(id)) {
                 draft.unlinkInput(DraftEdgeKind::Data, id, pred, camel::runtime::PortRole::Context);
             }
-            for (camel::runtime::gc_node_ref_t pred :
-                 draft.view().predecessors(id, camel::graph::EdgeKind::Sync)) {
+            for (camel::runtime::gc_node_ref_t pred : draft.syncInputsOf(id)) {
                 draft.unlinkInput(DraftEdgeKind::Sync, id, pred);
             }
             // Both directions: an effect another node reads, or a chain that holds it as its
@@ -201,8 +198,7 @@ OrderOnlyEffectTestPass::apply(const camel::runtime::Program *program, std::ostr
                 other = candidate;
                 break;
             }
-            if (other != camel::runtime::kInvalidNodeRef &&
-                draft.view().predecessors(other, camel::graph::EdgeKind::Order).empty()) {
+            if (other != camel::runtime::kInvalidNodeRef && draft.orderInputsOf(other).empty()) {
                 const camel::runtime::gc_node_ref_t orders[1] = {id};
                 draft.setOrderInputs(other, orders);
             }
