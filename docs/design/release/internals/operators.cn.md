@@ -12,7 +12,7 @@
 
 - 记录与登记：`src/kernel/ops/include/camel/ops/operator_record.h#Record`、`CppRegistration`、`Stated`；`src/kernel/ops/operator_registry.cpp`。
 - 查询门面：`src/kernel/include/camel/core/operator_table.h#OperatorTable`（`intern`、`lookup`、`recordOf` 与各问题各一个读法）。核心算子名：`src/kernel/include/camel/core/operator_names.h`（`isCoreOperatorUri`、`coreOperatorUri`、`kCoreOperatorProtocol`）。
-- 执行器：`src/kernel/include/camel/execute/executor.h#Executor`、`src/kernel/execute/executor.cpp#ExecutorManager`。内建算子：`src/kernel/builtin/`（内核分层最上，`install.cpp#camel_install_builtin` 是安装入口）。
+- 执行器：`src/kernel/include/camel/execute/executor.h#Executor`、`src/kernel/execute/executor.cpp#ExecutorManager`。内建算子：`src/kernel/builtin/`（内核分层最上，`src/kernel/builtin/install.cpp#camel_install_builtin` 是安装入口）。
 - 定义图：`src/kernel/include/camel/runtime/definitions.h#DefinitionStore`。资源表示：`src/kernel/include/camel/core/resource_set.h`；子句解析与打印：`src/parse/include/camel/parse/resource_clause.h`。
 - 下标语义：`src/kernel/include/camel/core/index_semantics.h`；语义记录：`src/kernel/include/camel/core/operator_semantics.h#OperatorSemantics`。
 - 张量栈：`src/stdlib/tensor/ops/op_def.h#OpDef`、`src/stdlib/tensor/ops/registry.h`。
@@ -64,7 +64,7 @@
 
 ### 5.2 下标语义
 
-后端与遍常要问"结果的这个元素由哪些操作数的哪些元素算出"。算子**用数据说明自己的下标语义**（设计组 `op-semantics/README.cn.md`），消费者不认识名字也能读出；数据只写逻辑映射，不知存储，后端把它与自己的存储映射复合。
+后端与遍常要问"结果的这个元素由哪些操作数的哪些元素算出"。算子**用数据说明自己的下标语义**（设计组 `docs/design/release/operators/README.cn.md`），消费者不认识名字也能读出；数据只写逻辑映射，不知存储，后端把它与自己的存储映射复合。
 
 - 结构：拟仿射表达式池（`ExprPool`）；域 `Domain`（各维范围与角色 `Parallel`、`Reduction`、`Sequential`，符号参数，先决条件，守卫，点按字典序即规范次序）；每操作数的访问 `Access`（含失效处置 `OnInvalid`、间接访问）；写 `Write`；进入检查 `OperandCheck`；对一次调用的汇总 `IndexedInstance`。
 - 算子声明实例化函数 `InstantiateFn`，在一次调用已知的事实 `InstanceContext` 上调用，返回实例或**什么也没有**（秩未知、广播某轴不定、常量实参非常量）；入口 `instantiate(oper, context)`。

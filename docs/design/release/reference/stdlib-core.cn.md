@@ -1,6 +1,6 @@
 # 标准库参考（一）：前奏与基础模块
 
-本篇是标准库公开接口与契约的查阅页，覆盖前奏（内建函数，无需导入）与 `str`、`bytes`、`array`、`math`、`statistics`、`random`、`types`、`tree`。每个函数给出签名、纯度或资源、失败时的行为（`T?`、`T!` 还是故障、哪一种故障）与最小例子。标准库的约定与理由在 `modules/stdlib.cn.md` 与 `modules/libraries.cn.md` 第 6 节；类型、错误、重复、流的语言规则在本组其余各篇；领域库（`tensor`、`nn`、`onnx`、`tiles`、`optim`、`python`、`pyplot`、`ckpt` 等）另篇。
+本篇是标准库公开接口与契约的查阅页，覆盖前奏（内建函数，无需导入）与 `str`、`bytes`、`array`、`math`、`statistics`、`random`、`types`、`tree`。每个函数给出签名、纯度或资源、失败时的行为（`T?`、`T!` 还是故障、哪一种故障）与最小例子。标准库的约定与理由在 `docs/design/release/modules/stdlib.cn.md` 与 `docs/design/release/modules/libraries.cn.md` 第 6 节；类型、错误、重复、流的语言规则在本组其余各篇；领域库（`tensor`、`nn`、`onnx`、`tiles`、`optim`、`python`、`pyplot`、`ckpt` 等）另篇。
 
 ## 1. 约定
 
@@ -17,7 +17,7 @@ let ids = 'a,b,c'->split<','>->map<func (s: string) => string { s->to_upper }>
 
 ### 1.2 返回新值
 
-标准库的运算一律返回新值，不改参数，也不另设就地的版本（`modules/stdlib.cn.md` 第 3 节）。要"追加到名字上"，写 `acc = acc->append<5>`；`xs = xs->sort` 在旧值不再被用到时，实现可以就地排序（原则 10.5）。纯运算的结果没有被使用（如单独一条语句 `xs->append<5>`）是编译期错误 `UnusedPureResult`。
+标准库的运算一律返回新值，不改参数，也不另设就地的版本（`docs/design/release/modules/stdlib.cn.md` 第 3 节）。要"追加到名字上"，写 `acc = acc->append<5>`；`xs = xs->sort` 在旧值不再被用到时，实现可以就地排序（原则 10.5）。纯运算的结果没有被使用（如单独一条语句 `xs->append<5>`）是编译期错误 `UnusedPureResult`。
 
 ### 1.3 `T?`、`T!` 与故障
 
@@ -32,7 +32,7 @@ let ids = 'a,b,c'->split<','>->map<func (s: string) => string { s->to_upper }>
 
 ### 1.5 输出跟着输入走
 
-对序列的库函数有数组与流两个重载，数组进数组出、流进流出，定义是同一个（`reference/repetition.cn.md` 第 10 节）。元素函数的参数写成 `with` 参数，`map`、`filter` 是 `each` 写的库函数，元素函数不要求纯，各轮之间先后不定；要按顺序执行效应，用 `foreach` 或推导式。
+对序列的库函数有数组与流两个重载，数组进数组出、流进流出，定义是同一个（`docs/design/release/reference/repetition.cn.md` 第 10 节）。元素函数的参数写成 `with` 参数，`map`、`filter` 是 `each` 写的库函数，元素函数不要求纯，各轮之间先后不定；要按顺序执行效应，用 `foreach` 或推导式。
 
 ### 1.6 数值契约
 
@@ -65,7 +65,7 @@ let ids = 'a,b,c'->split<','>->map<func (s: string) => string { s->to_upper }>
 | `println<fmt: string>(x: T, ...rest) => void` | `uses var console` | 同上，并写一个换行 |
 | `eprintln<fmt: string>(x: T, ...rest) => void` | `uses var console` | 写到标准错误，同一个 `console` |
 
-输出是效应，不是值：三者都交回 `void`。在管道里观察一个值用 `debug::print(x)`，它交回 `x`（`reference/evaluation.cn.md` 第 10 节）。同样的值在各平台写成相同的字节，行尾只写 `\n`。
+输出是效应，不是值：三者都交回 `void`。在管道里观察一个值用 `debug::print(x)`，它交回 `x`（`docs/design/release/reference/evaluation.cn.md` 第 10 节）。同样的值在各平台写成相同的字节，行尾只写 `\n`。
 
 ```camel
 println('loss', 0.25)                 // loss 0.25
@@ -74,7 +74,7 @@ println<'{:.2f}'>(2.5)                // 2.50
 
 ### 2.3 字符串与格式
 
-`string` 是合法的 UTF-8，长度与下标按码点计（`modules/stdlib.cn.md` 第 1 节）。
+`string` 是合法的 UTF-8，长度与下标按码点计（`docs/design/release/modules/stdlib.cn.md` 第 1 节）。
 
 | 签名 | 效应 | 说明 |
 |---|---|---|
@@ -137,7 +137,7 @@ println<'{:.2f}'>(2.5)                // 2.50
 
 ### 2.6 流
 
-流的语义见 `reference/streams.cn.md`。下面是前奏里只用于流的函数（`map`、`filter`、`fold`、`scan`、`find`、`any`、`all`、`first_of`、`first`、`last`、`take`、`drop`、`chunks` 对数组与流是同一份定义，见第 2.5 节）。
+流的语义见 `docs/design/release/reference/streams.cn.md`。下面是前奏里只用于流的函数（`map`、`filter`、`fold`、`scan`、`find`、`any`、`all`、`first_of`、`first`、`last`、`take`、`drop`、`chunks` 对数组与流是同一份定义，见第 2.5 节）。
 
 | 签名 | 说明 |
 |---|---|

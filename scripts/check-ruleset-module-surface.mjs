@@ -7,7 +7,7 @@
 // 正如一个模块不兼任库和规则集". A ruleset module therefore files rules and holds the value a
 // transform passes as its `with` parameter, and nothing else: the pattern and the arithmetic are two
 // families, and the arithmetic has its own module (`laws.cml`, `docs/design/release/internals/
-// transforms.cn.md:16`).
+// transforms-tiles.cn.md`).
 //
 // This check is that surface as a number: the names a ruleset module exports that are neither a rule
 // nor one of the four names a ruleset's caller reads by contract.

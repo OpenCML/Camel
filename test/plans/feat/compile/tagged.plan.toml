@@ -1644,7 +1644,7 @@ timeout_ms = 10000
 
 # ---- The gate on a call whose input carries a failure ----
 
-# `faults.cn.md`, section 3: every node asks about its inputs before it executes; an input that
+# `docs/design/release/internals/exec-relation.cn.md`: every node asks about its inputs before it executes; an input that
 # carries a failure is written into the node's own slot and the node does not run -- unless the
 # position it arrives at declares `T!`, where the consumer reads the failure itself. For a call the
 # consumer is its callee, so the gate asks the callee's parameter at that input position: the

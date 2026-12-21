@@ -85,7 +85,7 @@
 
 ## 3. 求值与效应
 
-参考：`docs/design/release/reference/evaluation.cn.md`、`statements.cn.md`、`errors.cn.md`、`repetition.cn.md`（同目录）；设计：`docs/design/release/evaluation/README.cn.md`、`docs/design/release/structures/README.cn.md`、`docs/design/release/execution/README.cn.md`。
+参考：`docs/design/release/reference/evaluation.cn.md`、`docs/design/release/reference/statements.cn.md`、`docs/design/release/reference/errors.cn.md`、`docs/design/release/reference/repetition.cn.md`（同目录）；设计：`docs/design/release/evaluation/README.cn.md`、`docs/design/release/structures/README.cn.md`、`docs/design/release/execution/README.cn.md`。
 
 ### 3.1 按依赖求值
 
@@ -198,7 +198,7 @@
 
 ## 5. 类型系统
 
-参考：`docs/design/release/reference/types.cn.md`、`streams.cn.md`（同目录）；设计：`docs/design/release/types/README.cn.md`、`docs/design/release/values/README.cn.md`、`docs/design/release/streams/README.cn.md`。
+参考：`docs/design/release/reference/types.cn.md`、`docs/design/release/reference/streams.cn.md`；设计：`docs/design/release/types/README.cn.md`、`docs/design/release/values/README.cn.md`、`docs/design/release/streams/README.cn.md`。
 
 ### 5.1 基本类型与数值类型
 
