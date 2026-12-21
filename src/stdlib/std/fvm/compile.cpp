@@ -374,7 +374,9 @@ static bytecode_vec_t compileRuntimeGraph(
             if (a.region != b.region) {
                 return a.region < b.region;
             }
-            return a.column < b.column;
+            // Forks are offered in reverse chain order: the chain the thread joins first is pushed
+            // last, so it is the one on top of the fork stack when its join is reached.
+            return a.op == OpCode::FORK ? a.column > b.column : a.column < b.column;
         });
 
         vector<size_t> joins;
