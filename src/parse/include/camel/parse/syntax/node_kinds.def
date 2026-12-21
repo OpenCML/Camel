@@ -103,8 +103,8 @@ CAMEL_NODE(LoopIf, Other)              // 'if' logicalOrExpr
 CAMEL_NODE(EachExpr, Expr)             // 'each' 'arrived'? eachFor eachIf? ('do' blockExpr)?
 CAMEL_NODE(EachFor, Other)             // 'for'? (identDef | enumTuplePattern) 'in' logicalOrExpr
 CAMEL_NODE(EachIf, Other)              // 'if' logicalOrExpr
-CAMEL_NODE(EditExpr, Expr)             // 'edit' identDef '=' logicalOrExpr blockExpr
-CAMEL_NODE(ViewExpr, Expr)             // 'view' identDef '=' logicalOrExpr blockExpr
+CAMEL_NODE(EditExpr, Expr)             // 'edit' identDef 'from' logicalOrExpr ('=>' typeExpr)? stmtBlock
+CAMEL_NODE(ViewExpr, Expr)             // 'view' identDef '=' logicalOrExpr ('=>' typeExpr)? stmtBlock
 CAMEL_NODE(EditActionExpr, Expr)       // 'edit' stmtBlock: the right side of an action rule (graph-editing README 16)
 CAMEL_NODE(TryExpr, Expr)              // 'try' blockExpr
 CAMEL_NODE(AssignExpr, Expr)           // assignStmt: logicalOrExpr (('=' | '+=' | ...) logicalOrExpr)

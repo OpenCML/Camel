@@ -1,0 +1,27 @@
+// The type a head writes is the declaration the commit answers for, over the type the position
+// outside the block states (design 15.1). The position here allows `console`; the head promises
+// `pure`; the function the block opens writes `console`. A declaration read from the position
+// would publish it; the head's declaration refuses, naming the resource it does not cover.
+import { println } from io
+import { exit } from graph
+
+func loud(x: float) => float {
+    println(`loud ${x}`)
+    return x + 2.0
+}
+
+func narrowed(f: (x: float) => float uses var console) => ((x: float) => float uses var console)! {
+    let g: ((x: float) => float uses var console)! =
+        edit d from f => ((x: float) => float pure) {
+            let out = exit(d)
+            out
+        }
+    return g
+}
+
+func main() sync {
+    println(match narrowed(loud) {
+        case error e => `[head-wins] refused: ${e}`
+        case h => `[head-wins] committed: ${h(2.5)}`
+    })
+}

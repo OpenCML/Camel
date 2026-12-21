@@ -1,0 +1,12 @@
+// A `view` block's head may write the type its body delivers (design 15.1). The `let` and the
+// function's return write no type, so the head is the only declaration; the body's `1` is an
+// integer until the written `float` gives it a type, and the function cannot return that body's
+// `int` otherwise.
+func as_float(g: (x: float) => float) => float {
+    let n = view d = g => float { 1 }
+    return n
+}
+
+func main() sync {
+    println(`[view] ${as_float(func (x: float) => float { x })}`)
+}

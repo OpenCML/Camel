@@ -232,6 +232,12 @@ node_ptr_t Builder::visitBlockHeaded(const AST::node_ptr_t &ast, Type *expected)
     if (headModule) {
         blockHeadModules_.push_back(headModule);
     }
+    // The type a head writes is the declaration the block answers for (design 15.1); it is read
+    // before the body, so a type it cannot resolve is reported where the head stands.
+    Type *writtenResult = nullptr;
+    if (ast->size() > 3) {
+        writtenResult = visitType(ast->at(3));
+    }
     node_ptr_t execNode = visitStmtBlock(ast->atAs<AST::StmtBlockLoad>(2), false);
     if (headModule) {
         blockHeadModules_.pop_back();
@@ -350,14 +356,25 @@ node_ptr_t Builder::visitBlockHeaded(const AST::node_ptr_t &ast, Type *expected)
     if (hasRootParam) {
         factory.addNormArg(headRoot, rootType, false);
     }
-    // The block's value is the type the position outside gives it (design `2`, `15.1`): the block
-    // is where the declaration is written, so the closure's result is `G`, the expectation's
-    // payload, and the fault boundary hands out `G!`. Without a position the result stays open and
-    // the commit's `F!` is the value -- the page's fallback. A function edit's payload is a
-    // function type; a reference edit yields `void`, and its `void!` is read from the commit when
-    // the body is built, so a `void` position leaves the closure open.
+    // The block's value is the type it answers for (design `2`, `15.1`). A written head states
+    // that type itself: an edit writes `G`, the function its commit answers for, and the fault
+    // boundary hands out `G!`; a view writes the type its body delivers. A written head stands
+    // over the position outside, which still judges the value the block hands there. Without a
+    // written type the position gives it: the closure's result is the expectation's payload for
+    // a function edit, the expectation itself for a view, and the fault boundary hands out `G!`.
+    // Without a written type and without a position the result stays open and the commit's `F!`
+    // is the value -- the page's fallback. A function edit's payload is a function type; a
+    // reference edit yields `void`, and its `void!` is read from the commit when the body is
+    // built, so a `void` position leaves the closure open.
     Type *declaredResult = nullptr;
-    if (expected != nullptr) {
+    if (ast->size() > 3) {
+        // A type the head wrote is the declaration, even when it could not be resolved; the
+        // unresolved type has already been reported and the closure is not asked to fall back to
+        // the position.
+        if (writtenResult != nullptr) {
+            declaredResult = isEdit ? TupleType::fallible(writtenResult) : writtenResult;
+        }
+    } else if (expected != nullptr) {
         // The expectation itself, not its payload: an edit block's body ends with the commit, whose
         // value is `F!`, and the fault boundary adds no second `!` -- so declaring the closure's
         // result `G!` is what makes the block's value `G!`. A view block's value is its body's,

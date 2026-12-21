@@ -1136,6 +1136,8 @@ b8e2ff48bebd4dc7 ok test/cases/compile/edit_view/commit_of_user_visible.cml
 5328beda185a3ec3 ok test/cases/compile/edit_view/declared_signature_mismatch.cml
 59b57c6477fd389b ok test/cases/compile/edit_view/declared_signature_more_resources.cml
 28d2175d1d502926 ok test/cases/compile/edit_view/draft_base_overlay.cml
+4a5b171efba858ed ok test/cases/compile/edit_view/edit_head_type_wins_over_position.cml
+1721a90b55e724c0 ok test/cases/compile/edit_view/edit_head_writes_the_committed_type.cml
 55ceae7fb6bea121 ok test/cases/compile/edit_view/edit_operator_direct_use.cml
 a87db8a834d4405b ok test/cases/compile/edit_view/edit_value.cml
 c81950f6d24eec5b ok test/cases/compile/edit_view/generic_block.cml
@@ -1168,6 +1170,7 @@ ced6eab1d83fb047 ok test/cases/compile/edit_view/sec2_log.cml
 89ee2a86b3ac4056 ok test/cases/compile/edit_view/sec2_log_effect_exceeds_declared.cml
 73bc3e8974402496 ok test/cases/compile/edit_view/sec2_log_no_expected_type.cml
 47f1aa710d272a53 ok test/cases/compile/edit_view/syntax_only.cml
+00665af3ee996626 ok test/cases/compile/edit_view/view_head_writes_the_body_type.cml
 981a2b9e85954048 ok test/cases/compile/edit_view/view_only.cml
 6ac021df26b03660 ok test/cases/compile/edit_view/view_value.cml
 880e193a7c753d55 ok test/cases/compile/edit_view/view_value_is_a_plain_value.cml

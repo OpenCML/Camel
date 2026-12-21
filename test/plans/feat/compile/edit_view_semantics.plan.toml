@@ -308,6 +308,42 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
+name = "editview.edit_head_writes_the_committed_type"
+desc = "An `edit` block's head writes the function type `G`, naming the `console` effect while the function the block opens reaches nothing and nothing outside the block writes a type. A body that writes nothing fits where `console` is allowed, so the head's wider declaration is a promise the commit publishes the function under; the block's value is that committed function, and the program calls it."
+kind = "behavior"
+case = "../../../cases/compile/edit_view/edit_head_writes_the_committed_type.cml"
+args = ["${case}", "std::nvm"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_contains = ["[head] committed: 3.5"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "editview.edit_head_type_wins_over_position"
+desc = "The head's written type is the declaration over the position's type: the position allows `console`, the head promises `pure`, and the edited function writes `console`. A commit reading the position would publish it; the head's promise makes the commit refuse and name the resource the declaration does not cover."
+kind = "behavior"
+case = "../../../cases/compile/edit_view/edit_head_type_wins_over_position.cml"
+args = ["${case}", "std::nvm"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_contains = ["[head-wins] refused", "GraphInvalid", "console"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "editview.view_head_writes_the_body_type"
+desc = "A `view` block's head writes the type its body delivers. The body's `1` is an integer by itself, and the written `float` is the only type the block and the function's return have to go on, so the block's value is a `float` and the function returns it."
+kind = "behavior"
+case = "../../../cases/compile/edit_view/view_head_writes_the_body_type.cml"
+args = ["${case}", "std::nvm"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_contains = ["[view] 1.0"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
 name = "editview.sec2_log_effect_exceeds_declared"
 desc = "Design section 8, the effect half: the head declares no effect while the body inlines a printing closure, so the commit refuses the block. The check that answers is the one every commit owes (`reaches past the effect its own type declares`), not the one the block's declaration adds: this block states no type, so its declaration is the function that was opened and the two questions have one answer -- and the commit's own question is asked first (`CommitCheck::Effect`, then `DeclaredEffect`). The program answers for the refused value and prints it, which is exit 0 and stdout: an `edit` block commits at the end of the block, and if any step fails the whole draft is dropped and the block's value is an error (all or nothing, design principles 9.12), so a refusal the program catches is a value, and exit 1 with stderr is for a program that hands it out through `!` or lets it leave `main`. The program is run, not checked: a block is committed while it runs, so only running it reaches the commit."
 kind = "behavior"

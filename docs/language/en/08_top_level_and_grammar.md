@@ -244,8 +244,8 @@ eachExpr           : 'each' 'arrived'? eachFor eachIf?
                      ('do' ('atomic' ('(' dataList ')')? blockBody | loopBody))?
 eachFor            : 'for'? (identDef | enumTuplePattern) 'in' logicalOrExpr
 eachIf             : 'if' logicalOrExpr
-editExpr           : 'edit' identDef 'from' logicalOrExpr stmtBlock
-viewExpr           : 'view' identDef '=' logicalOrExpr stmtBlock
+editExpr           : 'edit' identDef 'from' logicalOrExpr ('=>' typeExpr)? stmtBlock
+viewExpr           : 'view' identDef '=' logicalOrExpr ('=>' typeExpr)? stmtBlock
 tryExpr            : 'try' stmtBlock
 typeExpr           : '...' typeExpr | arrayType ('?' | '!' | '..' resourceClause?)*
 arrayType          : specType arrayDim+

@@ -468,15 +468,23 @@ class EachExprLoad : public DataLoad {
     bool arrived_ = false;
 };
 
-/// `edit d from s { 语句 }` and `view d = f { 表达式 }` (graph-editing design 15.1): a block over a
-/// draft. The head binds the name the body reads the block's draft by, and the draft is what the
-/// body's operations query or change; the braces are the body, always a block, whose last
-/// expression is the block's value and whose `return` ends the block itself.
+/// `edit d from s { 语句 }`, `view d = f { 表达式 }`, and the typed heads `edit d from s => T { …
+/// }` and `view d = f => T { … }` (graph-editing design 15.1): a block over a draft. The head binds
+/// the name the body reads the block's draft by, and the draft is what the body's operations query
+/// or change; the braces are the body, always a block, whose last expression is the block's value
+/// and whose `return` ends the block itself.
 ///   [0] the source the draft is thawed from (the `s` of `edit d from s`, the function of `view`);
-///   [1] StmtBlock the body, one block whether the source wrote statements or one expression.
-/// `edit`'s value is what the source's `operator commit` returns (the new function for a function
-/// value, `void` for a reference), `view`'s is the body's value; the kind of the node says which of
-/// the two was written, and neither head writes a type (design 15.1).
+///   [1] StmtBlock the body, one block whether the source wrote statements or one expression;
+///   [2] the block the head stands for: for an edit, the body as a block followed by the hand-over
+///       of the draft name; for a view, the body's statements. The graph builder reads this child;
+///   [3] the type the head writes after `=>`, when it writes one.
+/// `edit`'s value is the error form of the function its commit publishes (`G!` for a function, or
+/// `void!` for a reference), and `view`'s is the body's value. A written head states the
+/// declaration the block answers for: for `edit` that is `G`, the new function type its commit
+/// checks; for `view` it is the type the body delivers. A head that writes no type takes its type
+/// from the block's position; an `edit` with neither answers for the function it opened, and a
+/// `view` without either stands for its body's value. The kind of the node says which of the two
+/// was written.
 class BlockHeadLoad : public DataLoad {
   public:
     BlockHeadLoad(DataType type, Reference root) : DataLoad(type), root_(std::move(root)) {}

@@ -1873,17 +1873,19 @@ void ParserImpl::parseEachExpr() {
     close(m, NK::EachExpr);
 }
 
-/// editExpr : 'edit' identDef 'from' logicalOrExpr stmtBlock
-/// viewExpr : 'view' identDef '=' logicalOrExpr stmtBlock
+/// editExpr : 'edit' identDef 'from' logicalOrExpr ('=>' typeExpr)? stmtBlock
+/// viewExpr : 'view' identDef '=' logicalOrExpr ('=>' typeExpr)? stmtBlock
 /// A block over a draft (graph-editing design 15.1). `edit d from s` reads as "a draft `d` thawed
 /// from `s`": the source is a function value, a reference `T&`, or a writable handle a library
 /// hands out. A `view` block still opens its root from a read and keeps `=`. The name is visible in
 /// the block and nowhere else, and the head is not an assignment.
 /// The braces are the body and are always a block: what follows `then` and `do` may be a struct
 /// literal, but here the block is the construct, so `{ name: ... }` is not a struct.
-/// Neither head writes a result type: an `edit` block's is what its source's `operator commit`
-/// returns (the new function for a function value, `void` for a reference), a `view` block's is
-/// the body's (design 15.1).
+/// A head may write the type the block answers for after `=>` (design 15.1): an `edit` block writes
+/// `G`, the new function type its commit answers for, and the block's value is `G!`; a `view` block
+/// writes the type its body delivers. A head without one takes its type from the position outside
+/// the block, and an `edit` with neither answers for the function it opened; a `view` without
+/// either stands for its body's value.
 void ParserImpl::parseEditExpr() { parseBlockHeaded(NK::EditExpr); }
 void ParserImpl::parseViewExpr() { parseBlockHeaded(NK::ViewExpr); }
 
@@ -1895,6 +1897,9 @@ void ParserImpl::parseBlockHeaded(NK kind) {
         return close(m, kind);
     }
     parseLogicalOr();
+    if (!panic_ && eat(TK::FatArrow)) {
+        parseType();
+    }
     if (!panic_) {
         parseStmtBlock();
     }

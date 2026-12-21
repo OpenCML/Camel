@@ -1631,14 +1631,15 @@ any Formatter::visitStaticCallExpr(cst::StaticCallExpr context) {
 }
 
 /*
-editExpr   : 'edit' identDef 'from' logicalOrExpr stmtBlock ;
-viewExpr   : 'view' identDef '=' logicalOrExpr stmtBlock ;
+editExpr   : 'edit' identDef 'from' logicalOrExpr ('=>' typeExpr)? stmtBlock ;
+viewExpr   : 'view' identDef '=' logicalOrExpr ('=>' typeExpr)? stmtBlock ;
 A block over a draft: the head binds the name the body reads the draft by, and the block after the
 source is what the head's commit returns. `edit` writes its source after `from`; `view` still opens
 its root with `=`. The two kinds are one shape (`BlockHeadLoad`) and share the header printer: the
-word, the binding, the separator and the source, then the block. A comment written between the
-binding and the separator stands in no gap a list reaches, so it is written here; the ones before
-the source and before the block are written by the visits that start them.
+word, the binding, the separator and the source, then the type the head writes after `=>` when it
+writes one, then the block. A comment written between the binding and the separator stands in no
+gap a list reaches, so it is written here; a comment between the source and `=>` is written here
+too; the ones before the source, the type and the block are written by the visits that start them.
 */
 any Formatter::visitEditExpr(cst::EditExpr context) { return formatBlockHeaded(context, "edit"); }
 
@@ -1685,8 +1686,24 @@ string Formatter::formatBlockHeaded(syn::Node context, const char *word) {
             name->lastToken()->endLine());
         result += nameLineEnds ? lineEnd() : " ";
     }
-    result += string(isEdit ? "from " : "= ") + any_cast<string>(visitExpr(context.expr())) + " " +
-              any_cast<string>(visitBlockExpr(context.lastChild().node()));
+    result += string(isEdit ? "from " : "= ") + any_cast<string>(visitExpr(context.expr()));
+    if (const syn::Node resultType = context.type(); resultType) {
+        const syn::Node source = context.expr();
+        bool sourceLineEnds    = false;
+        if (source) {
+            const size_t sourceEnd = source->lastToken()->index();
+            if (const auto arrow = context.tok(TK::FatArrow)) {
+                sourceLineEnds = writeInlineComments(
+                    result,
+                    sourceEnd,
+                    arrow.index(),
+                    tokens[sourceEnd].line() + countLines(tokens[sourceEnd].text()));
+            }
+        }
+        result += sourceLineEnds ? lineEnd() : " ";
+        result += "=> " + any_cast<string>(visitType(resultType));
+    }
+    result += " " + any_cast<string>(visitBlockExpr(context.lastChild().node()));
     return result;
 }
 
