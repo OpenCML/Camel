@@ -317,6 +317,7 @@ prints one entry.
 | `0x03000243` | [SemanticDiag::MetricRuleSetNotKnown](#metricrulesetnotknown) | Error | no |
 | `0x03000244` | [SemanticDiag::CacheBodyLoadFailed](#cachebodyloadfailed) | Error | no |
 | `0x03000245` | [SemanticDiag::SpreadRoundNotSequence](#spreadroundnotsequence) | Error | no |
+| `0x03000248` | [SemanticDiag::DimensionNameIsVariable](#dimensionnameisvariable) | Error | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
 | `0x03100110` | [SemanticDiag::NullTestNeverNull](#nulltestnevernull) | Warn | no |
@@ -10375,6 +10376,38 @@ func main() sync {
 }
 ```
 
+### DimensionNameIsVariable
+
+`0x03000248` · Error · `SemanticDiag::DimensionNameIsVariable`
+
+**Fix**
+
+None: choice: which name to write is the writer's
+
+**Message**
+
+```text
+The dimension name '{0}' is also the name of a runtime variable here.
+```
+
+**Help**
+
+```text
+A dimension name lives only in types (design principles 5.4): it cannot name a parameter or a local variable of the same function. Write another name for the extent or for the variable.
+```
+
+**Example** (`test/cases/compile/array_shape/err_dimension_name_is_parameter.cml`, run as `camel test/cases/compile/array_shape/err_dimension_name_is_parameter.cml std::nvm`)
+
+```camel
+func f(x: f32[n], y: f32[n], n: int) => int {
+    return n
+}
+
+func main() sync {
+    println(f([1.0, 2.0], [3.0, 4.0], 3))
+}
+```
+
 ### ExitInUnusedBranch
 
 `0x03100090` · Warn · `SemanticDiag::ExitInUnusedBranch`
@@ -11081,7 +11114,7 @@ Ensure the index is within the valid range of the collection.
 
 ```camel
 func f(n: int) => int {
-    let xs = [1, 2, 3]
+    let xs: int[] = [1, 2, 3]
     return match n {
         case 1 when xs[5] > 0 => 1
         case _ => 0

@@ -29,7 +29,7 @@ func main() sync {
     // The value appended is read from the variable itself.
     var grid: int[][] = [[0]]
     grid = grid->append<grid[0]>
-    grid = grid->append<[len(grid)]>
+    grid = grid->append<[len(grid)] as int[]>
     println(grid)
     
     let _ = xs->append<9> // dropped on purpose: allowed

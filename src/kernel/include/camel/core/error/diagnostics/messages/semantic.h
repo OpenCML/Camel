@@ -549,6 +549,8 @@ enum class SemanticDiag : uint32_t {
     /// A cached unit body that passed every check made before the program existed could not be bound
     /// into the program it was read for.
     CacheBodyLoadFailed = 0x000244,
+    /// A dimension name bound by a signature is written for a runtime variable of the same function.
+    DimensionNameIsVariable = 0x000248,
 
     // Warnings
     // 0x90 and up, clear of the warnings above.

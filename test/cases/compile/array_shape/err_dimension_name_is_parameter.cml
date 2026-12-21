@@ -1,0 +1,11 @@
+/**
+ * The dimension name `n` lives only in the types of `x` and `y`; a runtime parameter of the same
+ * signature may not have that name (design principles 5.4; types.cn.md 5.2).
+ */
+func f(x: f32[n], y: f32[n], n: int) => int {
+    return n
+}
+
+func main() sync {
+    println(f([1.0, 2.0], [3.0, 4.0], 3))
+}

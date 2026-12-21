@@ -20,9 +20,9 @@
  * over eight elements read 1.0 + 2.0 + 3.0 and then stop at the two-element array's first element.
  */
 
-func walk(n: int, xs: f32[n]) => f32 {
+func walk(levels: int, xs: f32[n]) => f32 {
     let h = len(xs) / 2
-    return if n <= 0 then xs[0] else xs[0] + walk(n - 1, xs[0..h])
+    return if levels <= 0 then xs[0] else xs[0] + walk(levels - 1, xs[0..h])
 }
 
 func main() sync {

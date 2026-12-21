@@ -26,13 +26,13 @@ func main() sync {
     println(n0, n1, s, acc, len(s))
     let e = acc[0] // an int: cannot keep it
     acc = acc->append<4>
-    let same = acc == [1, 2, 3, 4]
+    let same = acc == ([1, 2, 3, 4] as int[])
     println(e, acc, '{}'->format<len(acc)>, same)
     
     var grid: int[][] = [[1]]
-    grid = grid->append<[2]>
+    grid = grid->append<[2] as int[]>
     let row = grid[0] // an array: kept
-    grid = grid->append<[3]>
+    grid = grid->append<[3] as int[]>
     println(row, grid)
     
     var xs: int[] = [5]

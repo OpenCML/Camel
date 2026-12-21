@@ -12,7 +12,7 @@ import { grad, with_grad } from autodiff
 
 with <w: float>
 func growLiteral() => float {
-    let xs = (loop xs = [0.0] while len(xs) < 3 do xs->append<w>)->last_or<[0.0]>
+    let xs = (loop xs: float[] = [0.0] while len(xs) < 3 do xs->append<w>)->last_or<[0.0]>
     return xs[1] + xs[2]
 }
 

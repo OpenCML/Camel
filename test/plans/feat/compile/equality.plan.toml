@@ -83,12 +83,12 @@ expect_output_contains = ["err_not_equal_function.cml:6:25: [Error]: No matching
 
 [[tests]]
 name = "equality.err_types_differ"
-desc = "Both sides must have the same type: int[] against float[] is a compile-time error, nothing is converted."
+desc = "Both sides must have the same type: int[2] against float[2] is a compile-time error, nothing is converted."
 kind = "negative"
 case = "../../../cases/compile/equality/err_types_differ.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_output_contains = ["err_types_differ.cml:2:23: [Error]: No matching function found", "(name=SemanticDiag::NoMatchingFunction, code=0x0300000F)", "(int[], float[])"]
+expect_output_contains = ["err_types_differ.cml:2:23: [Error]: No matching function found", "(name=SemanticDiag::NoMatchingFunction, code=0x0300000F)", "(int[2], float[2])"]
 
 [[tests]]
 name = "equality.null_test_never_null"

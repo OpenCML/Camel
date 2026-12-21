@@ -678,7 +678,7 @@ node_handle_t Builder::visitArrayLiteralWithSpreads(const GCT::node_ptr_t &gct) 
             // The spread's elements have to be elements of the literal's array: an array of another
             // element type would have to have its elements turned into this one, one at a time, and
             // the graph has no operator that does that.
-            if (!valueTypeOf(nodeTypeOf(operand))->equals(arrayType)) {
+            if (!arrayType->assignableFrom(valueTypeOf(nodeTypeOf(operand)))) {
                 refuseSpreadElementType(i);
             }
             pieces.push_back(operand);

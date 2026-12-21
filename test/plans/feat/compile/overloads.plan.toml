@@ -241,7 +241,7 @@ expect_diagnostic_name = "SemanticDiag::AmbiguousCall"
 expect_diagnostic_code = "0x030000F4"
 expect_diagnostic_line = 16
 expect_diagnostic_column = 17
-expect_output_contains = ["The call to 'pick' with (int[])", "(xs: f32[]) => f32", "(xs: float[]) => float", "annotate the literal with its type", "2 as f32"]
+expect_output_contains = ["The call to 'pick' with (int[1])", "(xs: f32[]) => f32", "(xs: float[]) => float", "annotate the literal with its type", "2 as f32"]
 expect_output_not_contains = ["never printed", "UnknownInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
@@ -367,7 +367,7 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::NoMatchingFunction"
 expect_diagnostic_line = 13
 expect_diagnostic_column = 16
-expect_output_contains = ["SemanticDiag::NoMatchingFunction", "(int[])", "len: (s: string) => int"]
+expect_output_contains = ["SemanticDiag::NoMatchingFunction", "(int[3])", "len: (s: string) => int"]
 expect_output_not_contains = ["never printed", "UnknownInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000

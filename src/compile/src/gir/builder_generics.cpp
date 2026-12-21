@@ -1585,7 +1585,7 @@ bool Builder::genericCandidateBinds(
     const generic_template_ptr_t &tmpl, const std::vector<Argument> &withInputs,
     const std::vector<Argument> &normInputs, const type_vec_t &withTypes,
     const type_vec_t &normTypes, std::vector<std::string> *unmetConditions, type_bindings_t *bound,
-    std::string *rejectReason) {
+    std::string *rejectReason, bool rangesEnter) {
     // The literal rule set a call writes binds the declaration's dependent types for this
     // candidate too, so a metric argument is matched against the record or enum it is.
     FunctionType *signature = resolveDependentSignature(tmpl->funcType, withInputs);
@@ -1681,7 +1681,11 @@ bool Builder::genericCandidateBinds(
         if (i < withInputs.size() && genericDrefs_.contains(withInputs[i].node)) {
             continue;
         }
-        if (!bindTypeVars(signature->withTypeAt(i), valueTypeOf(withTypes[i]), bindings)) {
+        Type *withActual = valueTypeOf(withTypes[i]);
+        if (rangesEnter && rangeEntersArray(signature->withTypeAt(i), withActual)) {
+            withActual = rangeArrayType();
+        }
+        if (!bindTypeVars(signature->withTypeAt(i), withActual, bindings)) {
             if (containsTypeCall(signature->withTypeAt(i))) {
                 waitsForComputedType.push_back(i);
                 continue;
@@ -1691,7 +1695,7 @@ bool Builder::genericCandidateBinds(
                 i,
                 i,
                 substituteTypeVars(signature->withTypeAt(i), bindings),
-                valueTypeOf(withTypes[i])));
+                withActual));
         }
     }
     for (int pass = 0; pass < 2; ++pass) {
@@ -1701,6 +1705,9 @@ bool Builder::genericCandidateBinds(
                 continue;
             }
             Type *actual = valueTypeOf(normTypes[written]);
+            if (rangesEnter && rangeEntersArray(signature->normTypeAt(i), actual)) {
+                actual = rangeArrayType();
+            }
             ++written;
             if (isUnnamedStructArgument(actual) != (pass == 1)) {
                 continue;
@@ -1720,13 +1727,17 @@ bool Builder::genericCandidateBinds(
             (i < withInputs.size() && genericDrefs_.contains(withInputs[i].node))) {
             continue;
         }
-        if (!bindTypeVars(signature->withTypeAt(i), valueTypeOf(withTypes[i]), bindings)) {
+        Type *withActual = valueTypeOf(withTypes[i]);
+        if (rangesEnter && rangeEntersArray(signature->withTypeAt(i), withActual)) {
+            withActual = rangeArrayType();
+        }
+        if (!bindTypeVars(signature->withTypeAt(i), withActual, bindings)) {
             return fail(describeArgument(
                 true,
                 i,
                 i,
                 substituteTypeVars(signature->withTypeAt(i), bindings),
-                valueTypeOf(withTypes[i])));
+                withActual));
         }
     }
     size_t written = 0;
@@ -1736,9 +1747,12 @@ bool Builder::genericCandidateBinds(
         }
         const size_t at = written++;
         Type *pattern   = signature->normTypeAt(i);
-        unifyTypeVars(pattern, valueTypeOf(normTypes[at]), bindings);
+        Type *actual    = valueTypeOf(normTypes[at]);
+        if (rangesEnter && rangeEntersArray(pattern, actual)) {
+            actual = rangeArrayType();
+        }
+        unifyTypeVars(pattern, actual, bindings);
         Type *wanted = substituteTypeVars(pattern, bindings);
-        Type *actual = valueTypeOf(normTypes[at]);
         if (entersImplicitly(wanted, actual)) {
             continue;
         }
@@ -1776,6 +1790,9 @@ bool Builder::genericCandidateBinds(
             continue;
         }
         Type *actual = valueTypeOf(withTypes[i]);
+        if (rangesEnter && rangeEntersArray(signature->withTypeAt(i), actual)) {
+            actual = rangeArrayType();
+        }
         Type *wanted = substituteTypeVars(signature->withTypeAt(i), bindings);
         // A parameter or an argument that still names a type variable says nothing here: what is
         // open is the call's to report ("cannot be determined from the arguments or expected
@@ -1847,7 +1864,9 @@ generic_template_ptr_t Builder::chooseGenericOverload(
     // arguments, with the argument types first exactly as they are, and then with the literals
     // entering the parameter types. Two that fit are an ambiguity, not a matter of the order
     // they are declared in.
-    const auto binds = [&](const generic_template_ptr_t &tmpl, std::string *rejectReason) {
+    const auto binds = [&](const generic_template_ptr_t &tmpl,
+                           std::string *rejectReason,
+                           bool rangesEnter) {
         return genericCandidateBinds(
             tmpl,
             withInputs,
@@ -1856,7 +1875,8 @@ generic_template_ptr_t Builder::chooseGenericOverload(
             normTypes,
             &unmetConditions,
             nullptr,
-            rejectReason);
+            rejectReason,
+            rangesEnter);
     }; // A name with one generic function keeps it, and its own report when the arguments do not
     // fit; only a name with several needs the choice made here.
     if (candidates.size() == 1) {
@@ -1867,8 +1887,33 @@ generic_template_ptr_t Builder::chooseGenericOverload(
     // reports every one of them with the reason it did not fit.
     std::vector<std::string> reasons(candidates.size());
     for (size_t i = 0; i < candidates.size(); ++i) {
-        if (binds(candidates[i], &reasons[i])) {
+        if (binds(candidates[i], &reasons[i], false)) {
             fits.push_back(candidates[i]);
+        }
+    }
+    // A Range in a position a candidate states as an array enters it only where no candidate
+    // takes the Range itself: the Range's own overload (`map(r: Range)`) is the direct reading,
+    // and the array overload (`map(xs: T[])`) is what the conversion reaches when that direct
+    // reading is not there (`sort(0..n)`). Trying both readings at once would make every Range
+    // call ambiguous.
+    const auto hasRange = [&](const type_vec_t &types) {
+        Type *rangeType = rangeValueType();
+        if (rangeType == nullptr) {
+            return false;
+        }
+        return std::any_of(types.begin(), types.end(), [&](Type *type) {
+            return type != nullptr && type->equals(rangeType);
+        });
+    };
+    if (fits.empty() && (hasRange(withTypes) || hasRange(normTypes))) {
+        const size_t beforeUnmet = unmetConditions.size();
+        for (size_t i = 0; i < candidates.size(); ++i) {
+            if (binds(candidates[i], &reasons[i], true)) {
+                fits.push_back(candidates[i]);
+            }
+        }
+        if (fits.empty()) {
+            unmetConditions.resize(beforeUnmet);
         }
     }
     if (fits.size() == 1) {

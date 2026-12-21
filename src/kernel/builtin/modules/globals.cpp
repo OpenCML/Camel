@@ -216,10 +216,11 @@ std::optional<int64_t> constantArg(static_args_t statics, size_t index) {
 /// Whether `t` is a tensor the module that owns tensors slices: a numeric array that is
 /// open-rank (`f32[..]`), of rank 2 or more, or rank 1 with a stated extent (`f32[6]`, what a
 /// tensor operator returns). What stays the core's is the program's own array of values: rank 1
-/// with no extent stated (`T[]`) -- the form an array literal has and the form the core's array
-/// operators build and take -- because the programs that subscript one without importing the
-/// tensor module must keep working (design principles 5.4: the same narrowing `t[idx]` already
-/// has on this line, where a rank-2 array is refused by the core).
+/// with no extent stated (`T[]`) -- the form the core's array operators build and take -- because
+/// the programs that subscript one without importing the tensor module must keep working (design
+/// principles 5.4: the same narrowing `t[idx]` already has on this line, where a rank-2 array is
+/// refused by the core). An array literal's type now states its length (`[1, 2]` is `int[2]`); the
+/// core still reads it here and checks its constant positions.
 
 /// The extent the type states for `axis` of `type`, when it states one. `std::nullopt` when the
 /// type does not state the extent (an open rank, or an extent only the run knows), which is the

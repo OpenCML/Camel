@@ -777,3 +777,5 @@ semantic	MetricRuleSetNotKnown	0x000243	error	The metric passed to '{0}' cannot 
 #/ A cached unit body that passed every check made before the program existed could not be bound
 #/ into the program it was read for.
 semantic	CacheBodyLoadFailed	0x000244	error	The cached body of unit '{0}' cannot be loaded: {1}	The entry passed the checks that need no program, but linking it into this program failed. Run with --no-cache, or remove the unit's cache entry, to compile the unit from source.	none: context: the cache entry and this program do not fit together, and compiling the unit from source writes one that does	gir
+#/ A dimension name bound by a signature is written for a runtime variable of the same function.
+semantic	DimensionNameIsVariable	0x000248	error	The dimension name '{0}' is also the name of a runtime variable here.	A dimension name lives only in types (design principles 5.4): it cannot name a parameter or a local variable of the same function. Write another name for the extent or for the variable.	none: choice: which name to write is the writer's	gct

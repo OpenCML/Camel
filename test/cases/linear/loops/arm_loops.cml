@@ -52,7 +52,7 @@ func two_arms(flag: bool, xs: int[]) => int {
 }
 
 func collecting(flag: bool, n: int) => int[] {
-    if flag then (loop xs = [0] while len(xs) < n do xs->append<7>)->last else [9]
+    if flag then (loop xs: int[] = [0] while len(xs) < n do xs->append<7>)->last else [9]
 }
 
 func main() sync {

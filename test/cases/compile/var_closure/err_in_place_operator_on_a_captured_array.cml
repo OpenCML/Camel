@@ -12,7 +12,7 @@
 import { sort } from array
 
 func main() sync {
-    var xs = [3, 1, 2]
+    var xs: int[] = [3, 1, 2]
     let f = func () sync {
         xs = xs->sort
         xs

@@ -1,0 +1,15 @@
+/**
+ * A flat array literal's length is static and enters its type: `[1, 2, 3]` is an `int[3]`, so it
+ * can stand where an `int[3]` is declared. The same literal still enters an open `int[]` position,
+ * whose length is not part of the type (design principles 5.4; expressions 7.2).
+ */
+func main() sync {
+    let xs = [1, 2, 3]
+    let exact: int[3] = xs
+    println(len(exact))
+    println(xs[2])
+    let open: int[] = [4, 5]
+    println(open[1])
+    let grown = open->append<6>
+    println(len(grown))
+}

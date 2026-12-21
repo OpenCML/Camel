@@ -44,7 +44,7 @@ func main() sync {
     let u = s->add<206>
     println(len(a), len(b), len(c), len(s), len(t))
     // arrays of collections
-    println([a, b] == [b, c], [a, b] != [b, c], [a, d] == [b, c], [a] == [a, b])
+    println([a, b] == [b, c], [a, b] != [b, c], [a, d] == [b, c], ([a] as Map<int, string>[]) == ([a, b] as Map<int, string>[]))
     println([s, t] == [t, s], [s, u] == [t, s], [s, u] != [t, s])
     // tuples and nested arrays
     println((a, s, 1) == (c, t, 1), (a, s, 1) == (d, t, 1), (a, s, 1) == (c, u, 1), [[a], [b, c]] == [[c], [a, b]])

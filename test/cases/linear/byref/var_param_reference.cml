@@ -130,7 +130,7 @@ func main() sync {
     move_to(p, 4)
     println(p.x + p.y)
     
-    var xs = [1, 2, 3]
+    var xs: int[] = [1, 2, 3]
     let n = push(xs, 4)
     println('{} {}'->format<xs, n>)
     reset(xs)

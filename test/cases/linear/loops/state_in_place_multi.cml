@@ -24,24 +24,24 @@
 //   arrayLast    the appended array is the third state, the first two are constants (199 blocks)
 //   sameLiteral  two states from the same literal: each gets its own private copy (398 blocks)
 func threeTyped(n: int) => (int[], int, bool, float) {
-    let states = loop xs = [0], count = 0, flip = true, total = 0.0 while len(xs) < n do (xs->append<count>, count + 1, !flip, total + 0.25)
-    return states->last_or<([0], 0, true, 0.0)>
+    let states = loop xs: int[] = [0], count: int = 0, flip: bool = true, total: float = 0.0 while len(xs) < n do (xs->append<count>, count + 1, !flip, total + 0.25)
+    return states->last_or<([0] as int[], 0, true, 0.0)>
 }
 
 func growMixed(n: int) => (int[], float[]) {
-    let states = loop xs = [0], ys = [0.5] while len(xs) < n do (xs->append<1>, ys->append<0.25>)
-    return states->last_or<([0], [0.5])>
+    let states = loop xs: int[] = [0], ys: float[] = [0.5] while len(xs) < n do (xs->append<1>, ys->append<0.25>)
+    return states->last_or<([0] as int[], [0.5] as float[])>
 }
 
 func growStructState(n: int) => (int, int) {
-    let init = { xs: [0], n: 0 }
+    let init: { xs: int[], n: int } = { xs: [0], n: 0 }
     let states = loop s = init while len(s.xs) < n do { xs: s.xs->append<7>, n: s.n + 1 }
     let s = states->last_or<init>
     return (len(s.xs), s.n)
 }
 
 func growPairs(n: int) => (int, int) {
-    let ps = (loop ps = [{ a: 0 }] while len(ps) < n do ps->append<{ a: 1 }>)->last
+    let ps = (loop ps: { a: int }[] = [{ a: 0 }] while len(ps) < n do ps->append<{ a: 1 }>)->last
     return (len(ps), ps[n - 1].a)
 }
 
@@ -50,31 +50,31 @@ func growFromElement(rows: int[][], n: int) => int[] {
 }
 
 func peekOld(n: int) => (int[], int) {
-    let states = loop xs = [0], seen = -1 while len(xs) < n do (xs->append<7>, len(xs))
-    return states->last_or<([0], -1)>
+    let states = loop xs: int[] = [0], seen: int = -1 while len(xs) < n do (xs->append<7>, len(xs))
+    return states->last_or<([0] as int[], -1)>
 }
 
 func readStateAfter(n: int) => int {
-    let states = loop xs = [0], c = 0 while len(xs) < n do (xs->append<c>, c + 1)
-    let last = states->last_or<([0], 0)>
+    let states = loop xs: int[] = [0], c: int = 0 while len(xs) < n do (xs->append<c>, c + 1)
+    let last = states->last_or<([0] as int[], 0)>
     let xs = last.0
     let count = last.1
     return xs[0] + xs[len(xs) - 1] + count
 }
 
 func constMiddle(n: int) => (int[], int, int[]) {
-    let states = loop xs = [0], c = 5, zs = [10] while len(xs) < n do (xs->append<1>, 0, zs->append<2>)
-    return states->last_or<([0], 5, [10])>
+    let states = loop xs: int[] = [0], c: int = 5, zs: int[] = [10] while len(xs) < n do (xs->append<1>, 0, zs->append<2>)
+    return states->last_or<([0] as int[], 5, [10] as int[])>
 }
 
 func arrayLast(n: int) => (int, int, int[]) {
-    let states = loop a = 3, b = 4, xs = [0] while len(xs) < n do (0, 0, xs->append<7>)
-    return states->last_or<(3, 4, [0])>
+    let states = loop a: int = 3, b: int = 4, xs: int[] = [0] while len(xs) < n do (0, 0, xs->append<7>)
+    return states->last_or<(3, 4, [0] as int[])>
 }
 
 func sameLiteral(n: int) => (int[], int[]) {
-    let states = loop a = [0], b = [0] while len(a) < n do (a->append<1>, b->append<2>)
-    return states->last_or<([0], [0])>
+    let states = loop a: int[] = [0], b: int[] = [0] while len(a) < n do (a->append<1>, b->append<2>)
+    return states->last_or<([0] as int[], [0] as int[])>
 }
 
 func main() sync {

@@ -40,7 +40,7 @@ func main() sync {
     xs = sort(xs)
     println(kept, xs)
     
-    var zs = [9, 8, 7]
+    var zs: int[] = [9, 8, 7]
     let n = sorted_param(zs)
     println(n, zs)
     
@@ -51,7 +51,7 @@ func main() sync {
     let sorted_fs = resort()
     println(len(sorted_fs), sorted_fs, fs)
     
-    var gs = [2.5, -1.0, 0.5]
+    var gs: float[] = [2.5, -1.0, 0.5]
     gs = gs->sort
     println(len(gs), gs)
 }

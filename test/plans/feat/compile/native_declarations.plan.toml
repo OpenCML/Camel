@@ -294,7 +294,7 @@ kind = "negative"
 case = "../../../cases/compile/native/array_arity.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_output_contains = ["SemanticDiag::NoMatchingFunction", "code=0x0300000F", "array_arity.cml:10:20", "(int[], int)", "<array:argsort_i>: (keys: i32[]) => int[]"]
+expect_output_contains = ["SemanticDiag::NoMatchingFunction", "code=0x0300000F", "array_arity.cml:10:20", "(int[2], int)", "<array:argsort_i>: (keys: i32[]) => int[]"]
 
 [[tests]]
 name = "native.array_wrong_type"
@@ -307,21 +307,21 @@ expect_output_contains = ["SemanticDiag::NoMatchingFunction", "code=0x0300000F",
 
 [[tests]]
 name = "native.array_sort_wrong_arity"
-desc = "`sort` is a generic function of one array argument: a second one is refused at the call, by name, with the number of arguments it takes (`SemanticDiag::GenericArgumentsMismatch`)."
+desc = "`sort` has one array argument in each of its two declarations (the elements and the rows): a second argument is refused at the call (`SemanticDiag::NoMatchingFunction`), and the report lists each candidate with the number of arguments it takes."
 kind = "negative"
 case = "../../../cases/compile/native/array_sort_arity.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_output_contains = ["SemanticDiag::GenericArgumentsMismatch", "array_sort_arity.cml:8:17", "(int[], int)", "takes 1 argument(s) and 2 were given"]
+expect_output_contains = ["SemanticDiag::NoMatchingFunction", "code=0x0300000F", "array_sort_arity.cml:9:17", "argument types: int[3], int", "sort: (xs: T[]) => T[]", "it takes 1 argument(s) and 2 were given", "sort: (xs: E[][]) => E[][]"]
 
 [[tests]]
 name = "native.array_sort_wrong_type"
-desc = "A number where `sort` takes an array: refused at the parameter's form, and the message names the parameter (`xs: T[]`) of the declaration in `stdlib/array.cml`."
+desc = "A number where `sort` takes an array: refused at the call (`SemanticDiag::NoMatchingFunction`), and the report names the parameter (`xs: T[]`) of the element declaration and the parameter (`xs: E[][]`) of the row declaration in `stdlib/array.cml`."
 kind = "negative"
 case = "../../../cases/compile/native/array_sort_type.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_output_contains = ["SemanticDiag::GenericArgumentsMismatch", "array_sort_type.cml:9:17", "(int)", "xs: T[]"]
+expect_output_contains = ["SemanticDiag::NoMatchingFunction", "code=0x0300000F", "array_sort_type.cml:9:17", "argument types: int", "xs: T[]", "xs: E[][]"]
 
 #  ---- A declaration the module does not export is private ----
 
@@ -955,7 +955,7 @@ kind = "negative"
 case = "../../../cases/compile/native/pyplot_arity.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_output_contains = ["SemanticDiag::NoMatchingFunction", "code=0x0300000F", "pyplot_arity.cml:11:5", "argument types: <> (float[], string, int)", "<pyplot:plot>: (data: float[], filename: string) => void"]
+expect_output_contains = ["SemanticDiag::NoMatchingFunction", "code=0x0300000F", "pyplot_arity.cml:11:5", "argument types: <> (float[2], string, int)", "<pyplot:plot>: (data: float[], filename: string) => void"]
 
 [[tests]]
 name = "native.pyplot_wrong_type"

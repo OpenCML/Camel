@@ -1,0 +1,10 @@
+/**
+ * The literal's length is 3 in its type and the slice end is the constant 4, a bound past the
+ * axis: the slice operator rejects the constant bounds at compile time, not as a runtime fault
+ * (design principles 5.4; expressions 7.1). A bound is a sequence end, so 3 itself is allowed and
+ * 4 is not.
+ */
+func main() sync {
+    let xs = [1, 2, 3]
+    println(xs[0..4])
+}

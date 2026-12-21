@@ -34,6 +34,21 @@ func is_compact_array::<A>() => bool {
     }
 }
 
+// Whether an array type states no rank (`float[...]`); a known rank, even one without lengths
+// (`float[]`), and a type that is not an array are not this. A Range subscript keeps the rank of
+// the value it cuts, so its overloads are chosen by rank: the known ranks each have their own
+// pattern, and this predicate takes an open-rank value.
+// `bool` for an array type that states its rank, `int` for one that does not; only which of the
+// two the answer is is read. A type that is not an array states a rank in this sense too.
+type RankStatement<A> = match type A {
+    case E[...Dims] => bool
+    case E[...] => int
+    case _ => bool
+}
+func has_open_rank::<A>() => bool {
+    return is_same::<RankStatement<A>, int>()
+}
+
 /// The value an error carries: its kind, its message and the position it was made at. `error(...)`
 /// makes one, and a `T!` that failed holds one. The module provides the type.
 export type Error
@@ -1579,7 +1594,7 @@ export func pairwise_fold::<T>(xs: T[]) => T when is_array::<T[]>() {
 with <op: (a: T, b: T) => T>
 export func pairwise_scan::<T>(xs: T[]) => T[] when is_array::<T[]>() {
     return if len(xs) <= 1 then xs else {
-        let states = loop acc = [xs] while len(acc->last) > 1 do {
+        let states = loop acc = [xs] as T[][] while len(acc->last) > 1 do {
             let layer = acc->last
             let pairs = each for i in 0 .. len(layer) / 2 do op(layer[2 * i], layer[2 * i + 1])
             let next = if len(layer) % 2 == 1 then pairs->append<last(layer)> else pairs
@@ -1883,6 +1898,60 @@ export native func slice(x: string) => string panic from 'std:op/slice_str'
 /// @example-fragment the example names `encode`, which is `bytes`'s, and a doc example is compiled with this module's names only
 with <axis: int, start: int? = null, end: int? = null, step: int = 1>
 export native func slice(x: Bytes) => Bytes panic from 'std:op/slice_bytes'
+
+// A subscript takes what the value written in that dimension is, not how it is written
+// (design principles 5.4): a Range -- whether written `a..b`, `range(a, b, s)`, or reached
+// through a name -- slices the axis, while an int takes a position and an int[] takes indices.
+// A range written directly at the brackets is the slice node the parser builds; these
+// overloads give a range value the same slice, so `let r = 2..5; t[r]` is `t[2..5]`. A Range
+// carries its bounds as values, so the length of the axis it cuts is not known at compile
+// time; the rank is, and the patterns below keep it for each known rank and for an open-rank
+// array.
+/// The positions of the Range r along the first dimension of xs; the same slice as `xs[r.start..r.stop]`.
+/// @example [10, 20, 30, 40][range(1, 3, 1)]    // [20, 30]
+export func operator []::<T>(xs: T[], r: Range) => T[] {
+    return slice<0, r.start, r.stop, r.step>(xs)
+}
+
+/// The positions of the Range r along the first dimension of a rank-2 xs.
+export func operator []::<T>(xs: T[?, ?], r: Range) => T[?, ?] {
+    return slice<0, r.start, r.stop, r.step>(xs)
+}
+
+/// The positions of the Range r along the first dimension of a rank-3 xs.
+export func operator []::<T>(xs: T[?, ?, ?], r: Range) => T[?, ?, ?] {
+    return slice<0, r.start, r.stop, r.step>(xs)
+}
+
+/// The positions of the Range r along the first dimension of a rank-4 xs.
+export func operator []::<T>(xs: T[?, ?, ?, ?], r: Range) => T[?, ?, ?, ?] {
+    return slice<0, r.start, r.stop, r.step>(xs)
+}
+
+/// The positions of the Range r along the first dimension of an xs whose rank is open.
+export func operator []::<A>(xs: A, r: Range) => A when has_open_rank::<A>() {
+    return slice<0, r.start, r.stop, r.step>(xs)
+}
+
+/// The positions of the Range r along the named axis of a rank-2 xs.
+export func operator []::<T>(xs: T[?, ?], r: Range, axis: int) => T[?, ?] {
+    return slice<axis, r.start, r.stop, r.step>(xs)
+}
+
+/// The positions of the Range r along the named axis of a rank-3 xs.
+export func operator []::<T>(xs: T[?, ?, ?], r: Range, axis: int) => T[?, ?, ?] {
+    return slice<axis, r.start, r.stop, r.step>(xs)
+}
+
+/// The positions of the Range r along the named axis of a rank-4 xs.
+export func operator []::<T>(xs: T[?, ?, ?, ?], r: Range, axis: int) => T[?, ?, ?, ?] {
+    return slice<axis, r.start, r.stop, r.step>(xs)
+}
+
+/// The positions of the Range r along the named axis of an xs whose rank is open.
+export func operator []::<A>(xs: A, r: Range, axis: int) => A when has_open_rank::<A>() {
+    return slice<axis, r.start, r.stop, r.step>(xs)
+}
 
 /// The elements of xs followed by those of ys, as a new array.
 /// @example concat([1], [2, 3])    // [1, 2, 3]

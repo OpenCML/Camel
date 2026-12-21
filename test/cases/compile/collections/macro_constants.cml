@@ -15,7 +15,7 @@ func names() => Set<string> {
 
 #macro
 func nested() => Map<string, Map<string, int[]>> {
-    return [('outer', [('xs', [1, 2, 3])] as Map<string, int[]>)] as Map<string, Map<string, int[]>>
+    return [('outer', [('xs', [1, 2, 3] as int[])] as Map<string, int[]>)] as Map<string, Map<string, int[]>>
 }
 
 #macro

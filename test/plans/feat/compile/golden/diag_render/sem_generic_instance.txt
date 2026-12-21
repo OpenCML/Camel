@@ -1,9 +1,9 @@
-error[SemanticDiag::NoMatchingFunction]: No matching function found for argument types: <> (int[], int[]); operator '+' is not defined for these operand types.
+error[SemanticDiag::NoMatchingFunction]: No matching function found for argument types: <> (int[1], int[1]); operator '+' is not defined for these operand types.
   --> <ROOT>/test/cases/compile/diag_render/sem_generic_instance.cml:2:17
    |
  2 |     let n = x + x
    |                 ^
-note: in the instance 'twice<int[]>' of the generic function 'twice' with T = int[], instantiated by the call
+note: in the instance 'twice<int[1]>' of the generic function 'twice' with T = int[1], instantiated by the call
   --> <ROOT>/test/cases/compile/diag_render/sem_generic_instance.cml:8:18
    |
  8 |     println(twice([1]))

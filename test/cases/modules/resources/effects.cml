@@ -38,7 +38,7 @@ func main() sync {
     }
     inc()
     c = state::get(r)
-    var xs = [3, 1, 2]
+    var xs: int[] = [3, 1, 2]
     xs = xs->sort
     seed(4)
     println(rand() < 1.0)

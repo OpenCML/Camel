@@ -137,7 +137,7 @@ position, and `!!` cannot catch them. Here is `xs[5]` on a three-element array:
 // Run: camel docs/tutorial/examples/07_fault.cml
 
 func main() sync {
-    let xs = [1, 2, 3]
+    let xs: int[] = [1, 2, 3]
     println('before')
     println(xs[5])
     println('after')

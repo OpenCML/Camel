@@ -603,12 +603,12 @@ timeout_ms = 8000
 
 [[tests]]
 name = "context.argument_name"
-desc = "An element of a composite literal argument that is a name is a value of its own type, never converted: `pick([n])` with `n: int` and `xs: f32[]` is still `NoMatchingFunction` for `(int[])`."
+desc = "An element of a composite literal argument that is a name is a value of its own type, never converted: `pick([n])` with `n: int` and `xs: f32[]` is still `NoMatchingFunction` for `(int[1])`."
 kind = "negative"
 case = "../../../cases/compile/literals/context_argument_name.cml"
 args = ["--diag-format", "short", "${case}"]
 expect_exit = 1
-expect_output_contains = ["context_argument_name.cml:13:17: [Error]: No matching function found", "(name=SemanticDiag::NoMatchingFunction, code=0x0300000F)", "(int[])", "pick: (xs: f32[]) => f32"]
+expect_output_contains = ["context_argument_name.cml:13:17: [Error]: No matching function found", "(name=SemanticDiag::NoMatchingFunction, code=0x0300000F)", "(int[1])", "pick: (xs: f32[]) => f32"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
@@ -779,7 +779,7 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::DeclaredTypeMismatch"
 expect_diagnostic_line = 7
 expect_diagnostic_column = 5
-expect_output_contains = ["This value has type 'int[]', which is not the declared type 'string'"]
+expect_output_contains = ["This value has type 'int[2]', which is not the declared type 'string'"]
 expect_output_not_contains = ["LiteralNotRepresentable", "cannot be represented"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000

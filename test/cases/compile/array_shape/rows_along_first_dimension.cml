@@ -1,0 +1,17 @@
+/**
+ * A value of rows is processed along its first dimension (arrays 6.2): `map` hands each row to
+ * its function, `filter` keeps whole rows, and `sort` orders the rows lexicographically. A row
+ * that is a prefix of another comes first, and equal rows keep their order. The input is not
+ * changed (design principles 5.4; stdlib-core 5.5).
+ */
+import { sort } from array
+
+func main() sync {
+    let rows = [[3, 1], [1, 2], [2, 0]]
+    println(rows->map<func (row: int[]) => int { len(row) }>)
+    println(rows->filter<func (row: int[]) => bool { row[0] > 1 }>)
+    println(rows->sort)
+    println(rows)
+    let ragged = [[1, 2], [1], [1, 2, 0], [1, 2]]
+    println(ragged->sort)
+}

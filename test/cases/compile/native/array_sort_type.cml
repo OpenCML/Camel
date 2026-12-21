@@ -1,6 +1,6 @@
 /**
  * `sort` takes an array argument: a number is refused at the call, and the message names the
- * declaration's parameter (`stdlib/array.cml`).
+ * declarations' parameters (`stdlib/array.cml`).
  */
 
 import { sort } from array

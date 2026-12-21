@@ -132,7 +132,7 @@ warning[SemanticDiag::UnusedFallibleValue]: This value has type 'int!' and nothi
 // Run: camel docs/tutorial/examples/07_fault.cml
 
 func main() sync {
-    let xs = [1, 2, 3]
+    let xs: int[] = [1, 2, 3]
     println('before')
     println(xs[5])
     println('after')

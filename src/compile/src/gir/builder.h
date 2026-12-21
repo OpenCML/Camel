@@ -4702,7 +4702,8 @@ class Builder {
         const generic_template_ptr_t &tmpl, const std::vector<Argument> &withInputs,
         const std::vector<Argument> &normInputs, const camel::core::type::type_vec_t &withTypes,
         const camel::core::type::type_vec_t &normTypes, std::vector<std::string> *unmetConditions,
-        camel::core::type::type_bindings_t *bound = nullptr, std::string *rejectReason = nullptr);
+        camel::core::type::type_bindings_t *bound = nullptr, std::string *rejectReason = nullptr,
+        bool rangesEnter = false);
     /// A candidate as a report names it: its name, its type, and the condition it wrote.
     std::string describeGenericCandidate(const generic_template_ptr_t &tmpl);
     /// OperatorOverloadConflict when the overload `funcType` of the operator `group` takes

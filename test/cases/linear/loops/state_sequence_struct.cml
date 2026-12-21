@@ -17,7 +17,7 @@
 // position's two numbers.
 
 func main() sync {
-    let states = loop s = { xs: [0], n: 0 } while s.n < 4 do { xs: s.xs->append<7>, n: s.n + 1 }
+    let states = loop s: { xs: int[], n: int } = { xs: [0], n: 0 } while s.n < 4 do { xs: s.xs->append<7>, n: s.n + 1 }
     let seq = states->collect
     println(len(seq))
     println(seq[0].n, len(seq[0].xs))

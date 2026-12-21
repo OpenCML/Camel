@@ -1,0 +1,25 @@
+/**
+ * A subscript dispatches on the type of the value written in the dimension, not on how it is
+ * spelled (design principles 5.4): an `int` takes a position, a `Range` value slices, and an
+ * `int[]` takes the listed positions. `let r = 1..4; xs[r]` is the same slice as `xs[1..4]`, and a
+ * range with a step slices by that step. The range written directly at the brackets and the range
+ * held in a name are the same value and the same slice.
+ */
+func main() sync {
+    let xs = [10, 20, 30, 40, 50]
+    let r = 1..4
+    println(xs[r])
+    println(xs[1..4])
+    let stepped = range(0, 5, 2)
+    println(xs[stepped])
+    let i = 2
+    println(xs[i])
+    println(xs[[0, 2]])
+    let rows = [[1, 2], [3, 4], [5, 6]]
+    let row_range = 1..3
+    println(rows[row_range])
+    let matrix: int[3, 2] = [[1, 2], [3, 4], [5, 6]]
+    let all_rows = 0..3
+    let column = 1..2
+    println(matrix[all_rows, column])
+}
