@@ -201,3 +201,5 @@
 | 66 | `std::cpp` 独立部署、发射函数值 | 全 | `trans/cpp.plan.toml:38` `slot_entry_for_scalar_function`；`:348` `--standalone` 清单；`bridged.txt` 仅 `re:test` 声明例外；`63a63dd52d` | 独立部署只剩 regex 桥例外（设计声明）；函数值槽入口只覆盖标量／纯聚合 |
 | 67 | 编译期求值器合一 | 全 | `src/compile/src/const_eval.h:5–17`；`fold_calls.plan.toml`；`when.plan.toml` | 旧三套已收为 `ConstantEvaluator` |
 | 68 | 原则第 15 节未决问题 | 部 | 12-05 日志已裁：类型运算（`log:885`）、`typeof`（`:886`）、他人声明补贴标签（`:883`）、`pipeline`（`:884`）；但 `docs/design-principles.cn.md:953–968` 仍列旧问；内建算子的实参自动装入（`:965`）仍开放 | 部分问题已裁但原则 §15 未清；自动装入／`T ! E` 等仍无定论；日志与文档正文矛盾 |
+
+**补记（12-21 16:35，D-1221-58）**：本表把 #42 记成“已删”有误——12-06 只取消属性装饰器（`@kernel`→`#kernel`），装饰器作为变换（`@d<a> func f` ≡ `let f = d<a>(f₀)`，原则 6.1）仍是语言特性；清单第 42 项状态为「全」，缺的只是类型装饰器未核实。以清单为准；核实并入 C-1216-343。
