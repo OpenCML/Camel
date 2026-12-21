@@ -126,8 +126,9 @@ void Builder::buildEnvTables(camel::runtime::Program &program) {
         builder.addModule(moduleKey);
     }
 
-    // The manifest names every top-level function a unit declares. The program holds the graphs
-    // reachability kept: an imported module's unused top-level function has no graph. Such a row
+    // The manifest names every top-level function a unit declares, and the program holds a graph
+    // for each declared function: a unit's top-level functions are encoded whether or not anything
+    // calls them, so a row normally names a graph of its own. A row the program has no graph for
     // is skipped here (it has no entry to name), and the check below refuses a skipped row whose
     // number an installed graph still refers to. A by-name read of a skipped name is a miss; the
     // resolver diagnoses the reference instead of a table guessing a graph.

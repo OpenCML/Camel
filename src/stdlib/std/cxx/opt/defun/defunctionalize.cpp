@@ -45,7 +45,9 @@
  *
  * A family that is no value's business is left out of the count rather than refused: the entry
  * function's own value is the shell's, which builds it and calls it, so no program gets its entry
- * point re-encoded.
+ * point re-encoded, and a type that only a parameter carries -- no value built, no call through
+ * it, such as a `with` parameter of a function type in a declared function nothing calls -- has
+ * nothing to lower and is no family the pass gave up on.
  *
  * The rewrite is one session, and a session whose commit would break an invariant leaves the
  * program as it was: a lowering step that cannot lower a program must not break it. Those are the
@@ -1114,6 +1116,21 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
             family.refuse = "the type has no value the program builds";
         }
     }
+
+    // A family that only a parameter's type brings into being -- no value of it is built and no
+    // call goes through it -- is nobody's business: there is nothing for the pass to lower, and
+    // leaving it out of the count rather than refusing it is what the entry's own type gets
+    // below. A program can have one without writing any function value: a unit's output is all
+    // its declared function graphs, whether or not anything calls them, and a `with` parameter of
+    // a function type is a Port of that type in the callee's graph. Refusing it would report a
+    // family the program never used as one the pass could not see whole. A family the pass met a
+    // value of and could not lower keeps its reason and is still reported: only the empty family
+    // (and the reason that says it is empty) is left out.
+    std::erase_if(families, [](const Family &family) {
+        const bool noValueReason =
+            family.refuse.empty() || family.refuse == "the type has no value the program builds";
+        return family.values == 0 && family.calls == 0 && noValueReason;
+    });
 
     // ---------------------------------------------------------------------------------------
     // (5) The entry function.

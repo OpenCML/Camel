@@ -2684,10 +2684,13 @@ bool Builder::buildUnits(ModuleUnit &entry, bool callEntry) {
         ok = std::none_of(spliceUnits.begin(), spliceUnits.end(), inError);
     }
 
-    // The functions of an imported module are part of the program as far as something calls
-    // them or makes their value, like any function the program does not use: they are not
-    // the root graph's own functions, which every reachability walk (encoding, the passes)
-    // starts from.
+    // The functions of an imported module are not the root graph's own functions: the walk from
+    // the root that the passes start from does not reach them unless something calls them or
+    // makes their value. The encoding is not that walk: it encodes each source-built unit's
+    // declared top-level functions beside what the entry reaches, so an imported function nothing
+    // calls is still a graph of the program, named by the environment table, even though the
+    // root's walk does not reach it. Erasing the nested reference below keeps the root's walk
+    // what it was.
     //
     // The semantic body of an `#impl` function is the exception (design principles 10.4): it is
     // the meaning of the function even when the only call is a direct one, which runs the kernel
