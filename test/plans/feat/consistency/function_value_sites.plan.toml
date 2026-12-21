@@ -23,3 +23,9 @@ name = "function_value_sites.callees_built_at_run_time"
 desc = "One site reaches function values committed at run time, a new graph each, alternately times three and times five: the call runs the graph it is given, not one that stood at the same address"
 case = "../../../cases/consistency/function_value_sites/callees_built_at_run_time.cml"
 expect_stdout_exact = "179550\n"
+
+[[tests]]
+name = "function_value_sites.returned_values"
+desc = "A call's result is owned by its caller: static strings and static branch values, a captured counted string and a branch of captures, a formal passed through, and a call in return position can each be read twice and compared after the call"
+case = "../../../cases/consistency/function_value_sites/returned_values.cml"
+expect_stdout_exact = "x x true true\nyes no true true false\ntrue true true\n5 5 true true\ncapture-7 capture-7 true true true\ncapture-7 other-8 true true false\ncapture-7 true true\ncapture-7 capture-7 true true\n"

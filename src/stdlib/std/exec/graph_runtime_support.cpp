@@ -21,6 +21,7 @@
 
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/array_handoff.h"
+#include "camel/core/rtdata/foreign.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/struct.h"
 #include "camel/core/rtdata/tuple.h"
@@ -1573,6 +1574,55 @@ size_t selectRuntimeBranchArm(
     return chosen;
 }
 
+/// The rule is stated where it is declared (`retainBorrowedGraphReturn`, graph_runtime_support.h);
+/// this is its one implementation. The value the graph returns is the plan's tail value or, for a
+/// tail branch, the result of the chosen arm; what is borrowed is the plan's `refBorrowedAt` fact.
+void retainBorrowedGraphReturn(camel::runtime::GCGraph *graph, Frame *frame, slot_t result) {
+    if (graph == nullptr || frame == nullptr || result == NullSlot) {
+        return;
+    }
+    const auto heldPlan = graph->execPlan();
+    if (!heldPlan || heldPlan->refBorrowedAt.empty()) {
+        return;
+    }
+    const camel::runtime::ExecPlan &plan = *heldPlan;
+    gc_node_ref_t value = resolveRuntimeForwardedValueRef(graph, plan.tailValueRef);
+    if (value == camel::runtime::kInvalidNodeRef || value >= plan.refBorrowedAt.size()) {
+        return;
+    }
+    for (;;) {
+        const camel::runtime::ExecBranch *branch = plan.branchOfNode(value);
+        if (branch == nullptr) {
+            break;
+        }
+        const auto armResults = graph->view().armResultsOf(branch->pick);
+        const int32_t chosen  = frame->get<int32_t>(branch->choiceSlot);
+        if (chosen < 0 || static_cast<size_t>(chosen) >= armResults.size()) {
+            return;
+        }
+        const gc_node_ref_t armValue = armResults[static_cast<size_t>(chosen)];
+        if (armValue == camel::runtime::kInvalidNodeRef || armValue >= graph->nodeCount()) {
+            return;
+        }
+        value = resolveRuntimeForwardedValueRef(graph, armValue);
+        if (value == camel::runtime::kInvalidNodeRef || value >= plan.refBorrowedAt.size()) {
+            return;
+        }
+    }
+    if (plan.refBorrowedAt[value] == 0) {
+        return;
+    }
+    auto *object = camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(result);
+    if (object == nullptr) {
+        return;
+    }
+    if (frame->holdsCounts()) {
+        camel::core::rtdata::retainTracedCount(object);
+    } else {
+        camel::core::rtdata::retainCountNow(object);
+    }
+}
+
 slot_t readRuntimeGraphReturn(camel::runtime::GCGraph *graph, Frame *frame) {
     GUARD(graph != nullptr, "Runtime graph return read requires a graph.");
     GUARD(frame != nullptr, "Runtime graph return read requires a frame.");
@@ -1600,7 +1650,9 @@ slot_t readRuntimeGraphReturn(camel::runtime::GCGraph *graph, Frame *frame) {
 
     if (returnKind == camel::runtime::GCReturnKind::Self) {
         GUARD(returnNode->dataIndex != 0, "Runtime graph return slot resolved to slot 0.");
-        return frame->get<slot_t>(returnNode->dataIndex);
+        const slot_t result = frame->get<slot_t>(returnNode->dataIndex);
+        retainBorrowedGraphReturn(graph, frame, result);
+        return result;
     }
 
     gc_node_ref_t currentIndex = resolveRuntimeForwardedValueRef(graph, returnNodeRef);
@@ -1611,7 +1663,9 @@ slot_t readRuntimeGraphReturn(camel::runtime::GCGraph *graph, Frame *frame) {
     const auto *current = graph->node(currentIndex);
     GUARD(current != nullptr, "Runtime graph return forwarding chain resolved to null.");
     GUARD(current->dataIndex != 0, "Runtime graph return forwarding chain resolved to slot 0.");
-    return frame->get<slot_t>(current->dataIndex);
+    const slot_t result = frame->get<slot_t>(current->dataIndex);
+    retainBorrowedGraphReturn(graph, frame, result);
+    return result;
 }
 
 const std::vector<camel::runtime::gc_slot_idx_t> *

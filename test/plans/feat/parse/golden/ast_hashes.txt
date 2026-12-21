@@ -3157,6 +3157,7 @@ f53fe6fc63ca619b ok test/cases/consistency/faults/struct_field_static.cml
 3f582b07ec2138b6 ok test/cases/consistency/faults/zip_many_lengths.cml
 5b69482c5de8943c ok test/cases/consistency/function_value_sites/callees_at_one_site.cml
 423d7dee0f6b3c35 ok test/cases/consistency/function_value_sites/callees_built_at_run_time.cml
+dc4b21f15a1141ec ok test/cases/consistency/function_value_sites/returned_values.cml
 5dccaa58f6fb6309 ok test/cases/consistency/generic_values/candidate_body_fails.cml
 f5db8e8ce558029a ok test/cases/consistency/generic_values/err_declared_type.cml
 01bb4cd54bb1271f ok test/cases/consistency/generic_values/err_each_waits.cml
