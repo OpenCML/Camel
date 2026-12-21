@@ -169,7 +169,6 @@ enum class RuntimeDiag : uint32_t {
     // own business and the program still runs, so it is a warning: the user asked for the rule. A saturation
     // reports a rule that never succeeded at all, because a rule that changes nothing is usually a mistake.
     RuleActionVoided = 0x10001A,
-    RuleTuplesCapped = 0x10001B,
 };
 
 constexpr DiagType diagTypeOf(RuntimeDiag) { return DiagType::RuntimeDiag; }

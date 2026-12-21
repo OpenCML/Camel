@@ -26,7 +26,7 @@ func touch(x: Vec) => Vec {
 func main() sync {
     // `over` left out: the law is checked at the types the registered operator groups give.
     // The explicit call spells the defaults (samples 100, seed 0), so the third report below
-    // must read the same even when the candidate set is larger than the check's tuple cap.
+    // must read the same as this one.
     println(check_text([add_zero, sum_swap]->check<100, 0>))
     // `over` given: the program's own types join the candidate set.
     println(check_text([add_zero, sum_swap]->check<100, 1>(main)))

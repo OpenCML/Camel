@@ -236,9 +236,6 @@ const at = /json_kind_no_document[.]cml:([0-9]+):([0-9]+): .Warn/.exec(stderr)
 assert(at, `the warning has no position: ${stderr}`)
 assert(at[1] + ':' + at[2] === '14:19', `warned at ${at[1]}:${at[2]}, not where kind(v) stands`)
 assert(stderr.includes('name=RuntimeDiag::ConstantExpressionFaults, code=0x04100015'), `the warning is not the constant-expression one: ${stderr}`)
-const capped = /\[Warn\]: The type tuples of rule 'fold_unary' \(id [0-9]+\) reached the cap of 64; ([0-9]+) tuple\(s\) its calls realize were past the cap and are added from the calls/.exec(stderr)
-assert(capped, `the cap on the rule tuples is not reported: ${stderr}`)
-assert(stderr.includes('name=RuntimeDiag::RuleTuplesCapped, code=0x0410001B'), `the cap warning is not the rule-tuples one: ${stderr}`)
 assert(input.normalized.stdout.trim() === 'error', `the run printed: ${input.normalized.stdout}`)
 }
 """
@@ -288,16 +285,11 @@ expect_output_not_contains = ["Segmentation fault", "core dumped", "terminate ca
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 verify_script = """
 ({ input, assert }) => {
-// `RuleTuplesCapped` is the rule-tuples cap reported while a generic rule is still instantiated
-// from the product of the program's types; it is a fact about the engine and not about this
-// program, so it is tolerated here until the cap is removed and generic rules are instantiated
-// at their match sites; this tolerance goes with it.
 const stderr = input.stderr
 const lines = input.normalized.stdout.trim().split(/[\r\n]+/)
 assert(lines.length === 2 && lines[0] === 'error' && lines[1] === 'error', `the run printed: ${input.normalized.stdout}`)
-assert(!stderr.includes('ConstantExpressionFaults'), `the fold reached the operand after all, so this shape is no longer the defensible one: ${stderr}`)
-const others = input.diagnostics.filter((d) => d.name !== 'RuntimeDiag::RuleTuplesCapped')
-assert(others.length === 0, `the run reported a diagnostic: ${JSON.stringify(input.diagnostics)}`)
+assert(!stderr.includes('[Warn]'), `the fold reached the operand after all, so this shape is no longer the defensible one: ${stderr}`)
+assert(input.diagnostics.length === 0, `the run reported a diagnostic: ${JSON.stringify(input.diagnostics)}`)
 }
 """
 timeout_ms = 20000

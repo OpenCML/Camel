@@ -420,5 +420,4 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `JitWithoutCodeGenerator` | `std::jit` has no native code generator in this build; the program runs on the bytecode interpreter, as under `std::fvm`, and the result is the same. |
 | `OptimizationStoppedShort` | `std::opt` stopped short of a fixed point: {0}. |
 | `RuleActionVoided` | {0} |
-| `RuleTuplesCapped` | {0} |
 <!-- camel-for-ai end: diagnostics -->
