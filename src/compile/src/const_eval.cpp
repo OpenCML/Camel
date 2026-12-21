@@ -445,17 +445,14 @@ const literal::Value *literalValueIn(const GCT::node_ptr_t &gct) {
 
 } // namespace
 
-std::optional<literal::Value> foldLiteralExpression(
+bool literalOperandsRelate(const std::string &group, size_t operandCount, bool anyOperatorCall) {
+    return operandCount >= 2 && (anyOperatorCall || isFoldedOperator(group));
+}
+
+std::optional<FoldedLiteral> foldLiteralCall(
     const GCT::node_ptr_t &gct,
     const std::function<bool(const std::string &)> &hasProgramOverloads) {
-    if (gct == nullptr) {
-        return std::nullopt;
-    }
-    // A literal written in the program, exactly as written.
-    if (const literal::Value *written = literalValueIn(gct); written != nullptr) {
-        return *written;
-    }
-    if (gct->type() != GCT::NodeKind::LINK || gct->size() < 2) {
+    if (gct == nullptr || gct->type() != GCT::NodeKind::LINK || gct->size() < 2) {
         return std::nullopt;
     }
     const GCT::node_ptr_t &callee = gct->at(0);
@@ -467,6 +464,7 @@ std::optional<literal::Value> foldLiteralExpression(
         return std::nullopt;
     }
     std::vector<literal::Value> values;
+    values.reserve(gct->size() - 1);
     for (size_t i = 1; i < gct->size(); ++i) {
         std::optional<literal::Value> operand =
             foldLiteralExpression(gct->at(i), hasProgramOverloads);
@@ -475,10 +473,41 @@ std::optional<literal::Value> foldLiteralExpression(
         }
         values.push_back(std::move(*operand));
     }
-    // A comparison is a boolean, not a number; only its own call can fold it.
+    // A comparison is a boolean, not a number; the expression folder only returns numbers.
     if (isComparisonOperator(group)) {
+        if (values.size() != 2) {
+            return std::nullopt;
+        }
+        const std::optional<bool> folded = compareExact(group, values[0], values[1]);
+        if (!folded.has_value()) {
+            return std::nullopt;
+        }
+        return FoldedLiteral{*folded};
+    }
+    std::optional<literal::Value> value = applyExactOperator(group, values);
+    if (!value.has_value()) {
         return std::nullopt;
     }
-    return applyExactOperator(group, values);
+    return FoldedLiteral{std::move(*value)};
+}
+
+std::optional<literal::Value> foldLiteralExpression(
+    const GCT::node_ptr_t &gct,
+    const std::function<bool(const std::string &)> &hasProgramOverloads) {
+    if (gct == nullptr) {
+        return std::nullopt;
+    }
+    // A literal written in the program, exactly as written.
+    if (const literal::Value *written = literalValueIn(gct); written != nullptr) {
+        return *written;
+    }
+    const std::optional<FoldedLiteral> folded = foldLiteralCall(gct, hasProgramOverloads);
+    if (!folded.has_value()) {
+        return std::nullopt;
+    }
+    if (const literal::Value *value = std::get_if<literal::Value>(&*folded)) {
+        return *value;
+    }
+    return std::nullopt;
 }
 } // namespace camel::compile::const_eval
