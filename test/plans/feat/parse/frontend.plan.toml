@@ -90,6 +90,18 @@ tier = "slow"
 
 
 [[tests]]
+name = "frontend.format_match_comment_before_arrow"
+desc = "A `//` comment between a match case's last pattern and its `=>`: the formatter writes the arrow on the next line instead of after the comment, so the arm still parses to the same AST and every comment stays in place. This is the shape the fuzz seed table exposed at seed 5679, pinned as one file so the round trip has a red/green reading of its own."
+kind = "behavior"
+tool = "python"
+case = "../../../tools/parsecheck/check.py"
+args = ["${case}", "format", "--only", "*match_comment_before_arrow*"]
+expect_exit = 0
+expect_stdout_contains = ["changed=0", "unstable=0", "dropped=0", "duplicated=0", "unplaced=0"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 30000
+
+[[tests]]
 name = "frontend.fuzz_lossless_tree"
 # Slow layer: measured 9.7 s in the full serial run.
 tier = "slow"

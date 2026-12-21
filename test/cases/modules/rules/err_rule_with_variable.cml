@@ -1,0 +1,18 @@
+/**
+ * A rule's `with` value selects the instance its sides are made at, so it is a compile-time
+ * value (design principles 5.4, 5.5). A local `let` is a runtime variable even when the builder
+ * can fold its initializer; binding it to `add_tile` is refused as RuleWithArgumentNotConstant.
+ */
+
+import { rewrite } from rewrite
+
+with <tile: int>
+rule add_tile(x: int) when tile > 0 { x + tile => x }
+
+func apply(p: () => int) => (() => int)! {
+    let k = 4
+    return p->rewrite<[add_tile<k>]>
+}
+
+func main() sync {
+}

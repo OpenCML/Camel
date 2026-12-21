@@ -745,6 +745,8 @@ class Formatter {
 
     std::any visitAngledValues(cst::AngledValues context);
 
+    std::any visitAngledTypes(cst::AngledTypes context);
+
     std::any visitPattern(cst::Pattern context);
 
     std::any visitMatchCase(cst::MatchCase context);

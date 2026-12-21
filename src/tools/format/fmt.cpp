@@ -449,13 +449,15 @@ any Formatter::visitFuncData(cst::FuncData context) {
 }
 
 /*
-funcAnno   : '@' identRef (angledValues | parentIdents)? ;
+funcAnno   : '@' identRef (angledValues | angledTypes | parentIdents)? ;
 */
 any Formatter::visitFuncAnno(cst::FuncAnno context) {
     string result = "@";
     result += any_cast<string>(visitIdentRef(context->get<cst::IdentRef>()));
     if (context->get<cst::AngledValues>()) {
         result += any_cast<string>(visitAngledValues(context->get<cst::AngledValues>()));
+    } else if (context->get<cst::AngledTypes>()) {
+        result += any_cast<string>(visitAngledTypes(context->get<cst::AngledTypes>()));
     } else if (context->get<cst::ParentIdents>()) {
         result += any_cast<string>(visitParentIdents(context->get<cst::ParentIdents>()));
     }
@@ -1031,7 +1033,28 @@ any Formatter::visitTypeDecl(cst::TypeDecl context) {
         result += any_cast<string>(visitTagUse(tagUse)) +
                   commentsInFrontMatter(tagUse->lastToken()->index());
     }
+    for (const auto &funcAnno : context->all<cst::FuncAnno>()) {
+        // Type decorators stand before the declaration, each on its own line, as annotations of
+        // a function declaration do.
+        result += any_cast<string>(visitFuncAnno(funcAnno)) +
+                  commentsInFrontMatter(funcAnno->lastToken()->index());
+    }
     result += "type " + any_cast<string>(visitIdentRef(context->get<cst::IdentRef>()));
+    const bool reference = context->has(TK::Amp);
+    bool derived         = false;
+    if (reference) {
+        for (size_t i = 0; i < context->childCount(); ++i) {
+            const syn::Child child = context->child(i);
+            if (!child.isNode() && child.text() == "of") {
+                derived = true;
+                break;
+            }
+        }
+        result += "&";
+        if (derived) {
+            result += " of " + any_cast<string>(visitType(context->type()));
+        }
+    }
     if (const auto params = context->all<cst::TypeParam>(); !params.empty()) {
         result += "<";
         for (size_t i = 0; i < params.size(); ++i) {
@@ -1039,10 +1062,11 @@ any Formatter::visitTypeDecl(cst::TypeDecl context) {
         }
         result += ">";
     }
-    // An opaque type has no right side: `export type Graph`.
-    if (context->type()) {
+    // An opaque type has no right side: `export type Graph`. A derived reference writes its
+    // owner (`of`), not a right side.
+    if (!derived && context->type()) {
         result += " = " + any_cast<string>(visitType(context->type()));
-    } else if (context->tokCount(TK::String) > 0) {
+    } else if (!derived && context->tokCount(TK::String) > 0) {
         result += " = " + formatStringLiteral(context->tok(TK::String)->text());
     } else if (context->tokCount(TK::RawString) > 0) {
         // A raw string's text is its value; re-quoting it or touching its delimiters would
@@ -1363,6 +1387,14 @@ any Formatter::visitAngledValues(cst::AngledValues context) {
 }
 
 /*
+angledTypes : '<' typeOrData (',' typeOrData)* '>' ;
+The arguments of a type decorator, written as the type arguments of a specialization are.
+*/
+any Formatter::visitAngledTypes(cst::AngledTypes context) {
+    return "<" + formatList(vec(context->types()), context, ", ", ",", PushScope) + ">";
+}
+
+/*
 pattern
     : identRef identDef?
     | literal
@@ -1439,8 +1471,8 @@ any Formatter::visitMatchCase(cst::MatchCase context) {
     vector<pair<size_t, size_t>> patternRanges;
     patternRanges.reserve(patterns.size() + 1);
     for (size_t i = 0; i < patterns.size(); i++) {
-        const size_t end =
-            i + 1 < patterns.size() ? patterns[i + 1]->firstToken().index() : patternsEnd;
+        const size_t end = i + 1 < patterns.size() ? patterns[i + 1]->firstToken().index()
+                                                   : patterns[i]->lastToken()->index();
         patternRanges.push_back({patterns[i]->lastToken()->index(), end});
     }
     // The reverse lookup: the gap before the first pattern, which starts after `case` and holds
@@ -1450,8 +1482,22 @@ any Formatter::visitMatchCase(cst::MatchCase context) {
         {context->firstToken().index(),
          patterns.empty() ? context->firstToken().index() : patterns[0]->firstToken().index()});
     string result = "case " + formatList(patterns, context, " | ", " |", 0, 2, patternRanges);
+    // A comment between the last pattern and the guard or the `=>` is in no list's range either:
+    // the last pattern's range ends at its own last token, so this gap is written here. A `//`
+    // comment would otherwise swallow the guard or the `=>` written after it; the token goes on
+    // the next line when a line comment ends the one it stands on.
+    bool patternEndsLine = false;
+    if (!patterns.empty()) {
+        const syn::Node last = patterns.back();
+        patternEndsLine      = writeInlineComments(
+            result,
+            last->lastToken()->index(),
+            patternsEnd,
+            last->lastToken()->endLine());
+    }
     if (guard) {
-        result += " " + any_cast<string>(visitWhenClause(guard));
+        result += patternEndsLine ? lineEnd() : " ";
+        result += any_cast<string>(visitWhenClause(guard));
         // A comment between the guard and the `=>` is in no list's range: it stands on the arm's
         // own line, between two tokens the arm writes itself. Written here, it stays where it stood
         // and no other range claims it.
@@ -1465,6 +1511,10 @@ any Formatter::visitMatchCase(cst::MatchCase context) {
             // commented out.
             result += lineEnd();
         }
+        return result + " => " + any_cast<string>(visitBlockExpr(body));
+    }
+    if (patternEndsLine) {
+        return result + lineEnd() + "=> " + any_cast<string>(visitBlockExpr(body));
     }
     return result + " => " + any_cast<string>(visitBlockExpr(body));
 }

@@ -1527,12 +1527,16 @@ data_ptr_t Builder::ruleWithArgumentValue(
     Type *valueType = argument.node != nullptr ? valueTypeOf(nodeTypeOf(argument.node)) : nullptr;
     data_ptr_t data =
         expr != nullptr && expr->type() == GCT::NodeKind::DATA ? expr->data() : nullptr;
-    if (data == nullptr && argument.node != nullptr) {
+    const bool directNameIsCompileTime =
+        expr == nullptr || expr->type() != GCT::NodeKind::DREF || compileTimeNameOf(expr);
+    if (data == nullptr && directNameIsCompileTime && argument.node != nullptr) {
         // A compile-time value handed on from another node: a name bound to a constant, the `n` of
-        // a `static for`, a `constas` value forwarded.
+        // a `static for`, a `constas` value forwarded. A local `let` is a variable even when the
+        // builder folded its initializer into a constant node; the compiler must not guess it.
         data = constantOfNode(argument.node);
     }
-    if (data == nullptr && valueType != nullptr && argument.node != nullptr) {
+    if (data == nullptr && directNameIsCompileTime && valueType != nullptr &&
+        argument.node != nullptr) {
         if (const StaticArg constant = staticArgOf(argument.node); constant.value) {
             data = dataOfStaticValue(valueType, *constant.value);
         }
