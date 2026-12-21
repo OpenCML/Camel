@@ -88,12 +88,24 @@ struct FastVmChainHook {
     /// and activation the ENDCHAIN belongs to; a chain of a nested call ends its own segment, not
     /// the entry's, and a chain that was never offered (the tail chain) has no segment to end.
     bool (*end)(void *host, ctx::Frame *frame, uint32_t chain) = nullptr;
+    /// The activation is unwinding on a fault: wait for every chain offered in its scope before
+    /// the activation's frames are released. Called before the frames go back, so a pending chain
+    /// never runs on a frame that has already returned to the pool.
+    void (*unwind)(void *host) = nullptr;
     /// ATOMICLOCK/ATOMICUNLOCK of the atomic block `block` on `frame`.
     void (*atomicLock)(void *host, uint32_t block, ctx::Frame *frame) = nullptr;
     void (*atomicUnlock)(void *host)                                  = nullptr;
     void *host                                                        = nullptr;
 };
 FastVmChainHook &fastVmChainHook() noexcept;
+/// A fault is unwinding this activation: let the host wait for the chains it offered while its
+/// frames still exist.
+inline void fastVmUnwindChains() {
+    FastVmChainHook &hook = fastVmChainHook();
+    if (hook.unwind != nullptr) {
+        hook.unwind(hook.host);
+    }
+}
 class FastVmChainScope {
   public:
     explicit FastVmChainScope(FastVmChainHook hook) : saved_(fastVmChainHook()) {

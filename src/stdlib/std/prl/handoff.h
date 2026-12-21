@@ -203,6 +203,7 @@ class TaskflowBytecodeHandoff::ChainScope {
         std::optional<uint32_t> offeredChain);
     static bool onJoin(void *host, ctx::Frame *frame, uint32_t chain);
     static bool onEnd(void *host, ctx::Frame *frame, uint32_t chain);
+    static void onUnwind(void *host);
     static void onAtomicLock(void *host, uint32_t block, ctx::Frame *frame);
     static void onAtomicUnlock(void *host);
     /// Waits for every task still pending and lets whatever error they hold out after all of them
