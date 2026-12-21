@@ -336,6 +336,36 @@ assert(join === 'arrived', `the line names the join '${join}', expected 'arrived
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
 [[tests]]
+cores = 8
+name = "each.fault_stops_rounds_above.parallel"
+desc = "A fault that is known stops the rounds above it before they start. A collecting `each` over sixty-four rounds runs in at most eight blocks of contiguous rounds; round 60 faults at once, and its block is the last block for every block count from two to eight, so no block above it can start a round before the fault is known. Rounds 0 through 59 still start, round 60 starts and faults, and rounds 61 through 63 do not start: the scheduler line reads 61 of 64 rounds started. The report is round 60's fault; a round above it would fail with a different message. What makes it red: a started count above 61 (a round above the fault started), below 61 (a round below the fault did not start), or a report that is not round 60's."
+kind = "negative"
+case = "../../../cases/consistency/comprehension/fault_stops_rounds_above.cml"
+args = ["--threads", "${cores}", "${case}", "std::prl diag=true"]
+backends = ["prl"]
+expect_exit = 1
+expect_output_contains = ["round 60 faults"]
+expect_output_not_contains = ["a round above the fault started", "Segmentation fault", "dumped core"]
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stderr.split(String.fromCharCode(10)).map((l) => l.trim())
+const blocks = /^\[taskflow\] each '[^']+' at origin [0-9]+: ([0-9]+) of ([0-9]+) round[(]s[)] started, ([0-9]+) block[(]s[)], ([a-z]+)$/
+const ranInBlocks = lines.filter((one) => blocks.test(one))
+assert(ranInBlocks.length === 1, `expected one block line, got ${ranInBlocks.length}: ${input.normalized.stderr}`)
+const parts = blocks.exec(ranInBlocks[0])
+const started = Number(parts[1])
+const rounds = Number(parts[2])
+const blockCount = Number(parts[3])
+const join = parts[4]
+assert(rounds === 64, `the line names ${rounds} round(s), expected 64`)
+assert(blockCount >= 2 && blockCount <= 8, `the line names ${blockCount} block(s), expected 2 to 8`)
+assert(join === 'collect', `the line names the join '${join}', expected 'collect'`)
+assert(started === 61, `expected rounds 0 through 60 to start and no round above 60, got ${started} of ${rounds}`)
+}
+"""
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
+[[tests]]
 name = "each.err_without_for"
 desc = "`each` not followed by `for` is an ordinary name, so `each x in xs` is a syntax error and not a repetition."
 kind = "negative"

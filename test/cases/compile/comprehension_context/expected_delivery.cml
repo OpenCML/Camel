@@ -1,0 +1,12 @@
+/**
+ * A round takes the delivery its position asks for: an array position collects, a stream
+ * position hands the rounds on, and `as int[]` only supplies the expected array type -- it adds
+ * no cast node and no second, collecting EACH of its own. The graph of this program therefore
+ * holds three EACH nodes: two array valued (`a` and the `as` form) and one stream valued (`c`).
+ */
+func main() sync {
+    let a: int[] = each for x in 0 .. 5 do x * 2
+    let b = (each for x in 0 .. 5 do x + 1) as int[]
+    let c: int.. = each for x in 0 .. 5 do x - 1
+    println(a, b, c->collect)
+}

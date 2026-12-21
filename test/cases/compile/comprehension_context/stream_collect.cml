@@ -1,0 +1,22 @@
+/**
+ * A comprehension is an array whatever its source: over a finite stream `[x for x in s]` reads
+ * the stream to its end and gives the array, which `len` accepts. `collect` is the ordinary
+ * library function with that body, so `stream([...])->collect` is the same call, and `last` and
+ * `last_or` read a stream through it. An `each` takes the delivery its position asks for: an
+ * array position collects its rounds and a stream position hands them on as a stream
+ * (design principles 3.6).
+ */
+func main() sync {
+    let s = stream([1, 2, 3])
+    let xs = [x * 2 for x in s]
+    println(xs, len(xs))
+    let ys = stream([4, 5, 6])->collect
+    println(ys, len(ys))
+    println(stream([7, 8])->last, stream([] as int[])->last_or<0>)
+    let zs: int[] = each for x in stream([9, 10]) do x + 1
+    println(zs)
+    let ws = (each for x in 0 .. 4 do x * 3) as int[]
+    println(ws)
+    let ts: int.. = each for x in [1, 2, 3] do x * 4
+    println(ts->collect)
+}

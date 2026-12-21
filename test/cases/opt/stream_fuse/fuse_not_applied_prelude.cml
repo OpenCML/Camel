@@ -1,6 +1,7 @@
-// The prelude's EACH chain: a sequence enters a stream, passes through map and filter, and is
-// collected back into an array. The prelude's stream map and filter are EACH nodes, which the
-// fusion stage does not fuse; the stream values therefore stay between the chain's links.
+// The prelude's stream chain: a sequence enters a stream, passes through map and filter, and is
+// collected back into an array by `collect`'s collecting LOOP. The prelude's stream map and filter
+// are EACH nodes, which the fusion stage does not fuse; the stream values therefore stay between
+// the chain's links.
 
 func dbl(x: int) => int {
     return x * 2

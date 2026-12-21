@@ -3572,25 +3572,16 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     // synchronous predecessor whatever its value is.
     const bool keepsNothing = resultType == nullptr || resultType->code() == TypeCode::Void;
 
-    // A comprehension over a stream stays refused here, and its report is the one a source without
-    // elements gets: a comprehension is built as the LOOP that collects its rounds in order, and
-    // that node's delivery is the LOOP's own rule, not this one's. Opening it means opening the
-    // LOOP's stream delivery for a collected sequence, which is where a space that is a stream is
-    // consumed.
-    if (streamWalk && gct->eachForm() == camel::core::RepetitionForm::Comprehension) {
-        diags_->of(SemanticDiag::ComprehensionSourceRefused)
-            .atOrigin(gct->eachSpace()->origin())
-            .commit(spaceType != nullptr ? spaceType->toString() : std::string("void"));
-        throw BuildAbortException();
-    }
     // A comprehension is the sugar for "the value of each round, by position", and its rounds are
-    // ordered: it is built as the LOOP that collects them, and the unordered shape is a pass's
-    // answer for the rounds it can show do not meet (design principles 3.6). Nothing is reported:
-    // the shape is the meaning the program wrote, not a lowering it was talked out of, and a round
-    // that writes is no reason to demote it either -- the LOOP it is built as already has the order
-    // a write would need. The arms are built once, as the regions the ports and the reports need;
-    // the ordered lowering takes the nodes they made and builds the LOOP's own regions from them,
-    // because a region's kind cannot change once it is made.
+    // ordered: it is built as the LOOP that collects them, whatever the space is, and the unordered
+    // shape is a pass's answer for the rounds it can show do not meet (design principles 3.6). A
+    // stream space is walked the same way: the LOOP pulls one element a round and its collected
+    // value is the array of the rounds' results. Nothing is reported: the shape is the meaning the
+    // program wrote, not a lowering it was talked out of, and a round that writes is no reason to
+    // demote it either -- the LOOP it is built as already has the order a write would need. The
+    // arms are built once, as the regions the ports and the reports need; the ordered lowering
+    // takes the nodes they made and builds the LOOP's own regions from them, because a region's
+    // kind cannot change once it is made.
     if (gct->eachForm() == camel::core::RepetitionForm::Comprehension) {
         const draft_node_ref_t first = condPart != nullptr
                                            ? std::min(bodyPart->firstNode, condPart->firstNode)
@@ -3621,14 +3612,22 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     // join comes from the combiner, the one place this builder decides it; nothing below names a
     // second source for the same fact.
     //
-    // Delivery follows the space (design principles 5.4;
-    // docs/design/release/reference/streams.cn.md section 1): the values of the rounds are taken as
-    // they arrive, so the sequence is a stream and its type is `T..`, not an array of them.
+    // Delivery follows the position the repetition stands in: an array position takes the array of
+    // the rounds' results, a stream position the stream they make as they arrive. Without a
+    // position it follows the space (design principles 3.6, 5.4; the repetition reference, delivery
+    // section): a space that is a stream is delivered as a stream, and a counted space as an array.
     Type *valueElement = spreadBody ? spreadRunElementType : resultType;
     // A round's spread can itself be a stream, and then the EACH delivers its elements as a
     // stream even over an array space: its value is the concatenation of the runs, in round order.
     const bool spreadStream =
         spreadBody && spreadRunType != nullptr && spreadRunType->code() == TypeCode::Stream;
+    const Type *positionType = valueTypeOf(expectedValueType_);
+    const bool expectedArray =
+        !keepsNothing && positionType != nullptr && positionType->code() == TypeCode::Array;
+    const bool expectedStream =
+        !keepsNothing && positionType != nullptr && positionType->code() == TypeCode::Stream;
+    const bool deliversStream =
+        expectedArray ? false : (expectedStream || streamWalk || spreadStream);
     // An EACH has no state of its own: the value a stream it delivers ends with is the one its
     // iteration space ends with. A single stream hands its terminal over; a tuple space hands the
     // tuple of its components' terminals, a counted component handing the empty tuple; a counted
@@ -3660,14 +3659,14 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
         }
         return TupleType::create(parts);
     };
-    Type *valueTerminal = (streamWalk || spreadStream) ? terminalOfSpace(spaceType) : nullptr;
-    Type *valueType = keepsNothing ? static_cast<Type *>(Type::Void())
-                                   : ((streamWalk || spreadStream)
-                                          ? static_cast<Type *>(StreamType::create(
-                                                valueElement,
-                                                camel::core::sem::ResourceSignature{},
-                                                valueTerminal))
-                                          : static_cast<Type *>(ArrayType::create(valueElement)));
+    Type *valueTerminal = deliversStream ? terminalOfSpace(spaceType) : nullptr;
+    Type *valueType = keepsNothing
+                          ? static_cast<Type *>(Type::Void())
+                          : (deliversStream ? static_cast<Type *>(StreamType::create(
+                                                  valueElement,
+                                                  camel::core::sem::ResourceSignature{},
+                                                  valueTerminal))
+                                            : static_cast<Type *>(ArrayType::create(valueElement)));
     // A counted tuple space walks the interval `0 .. shortest - 1`, so it is the interval form of
     // the EACH too: the round's element is the round's number, and the components are read at it in
     // the body (the port is that number). A pulled tuple space is the tuple itself, so it keeps the

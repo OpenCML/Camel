@@ -429,8 +429,7 @@ noteLoopTerminalRound(camel::core::context::Frame &frame, const camel::runtime::
 }
 
 /// An EACH's kept body round delivered its body's result (or, for a spread body, the run's
-/// elements). A `void` body delivers nothing, and a one-round join's null result is a round that
-/// kept nothing; neither changes the record.
+/// elements). A `void` body delivers nothing and does not change the record.
 inline void
 noteEachTerminalRound(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
     const auto *bodyType = frame.typeAt<camel::core::type::Type>(loop.bodyResultSlot);
@@ -450,14 +449,6 @@ noteEachTerminalRound(camel::core::context::Frame &frame, const camel::runtime::
         return;
     }
     const slot_t result = frame.get<slot_t>(loop.bodyResultSlot);
-    const bool bodyCanBeNull =
-        camel::core::type::asNullable(frame.typeAt<camel::core::type::Type>(loop.bodyResultSlot)) !=
-        nullptr;
-    if (bodyCanBeNull && result == NullSlot &&
-        (loop.join == camel::runtime::ExecLoop::Join::First ||
-         loop.join == camel::runtime::ExecLoop::Join::Fastest)) {
-        return;
-    }
     noteTerminalDelivery(frame, loop, result, 1);
 }
 
@@ -1125,16 +1116,6 @@ startEachValue(camel::core::context::Frame &frame, const camel::runtime::ExecLoo
                 0));
         return;
     }
-    // The joins whose value is one round's result have no array to start: their value is a `T?`,
-    // whose layout is one slot -- the null slot when nothing has been kept yet, an ordinary
-    // one-slot tuple when something has
-    // (`docs/technical/29_nullable_and_fallible_values.md:65-81`). Nothing is allocated here, and
-    // "was anything found?" is a null test, not a length.
-    if (loop.join == camel::runtime::ExecLoop::Join::First ||
-        loop.join == camel::runtime::ExecLoop::Join::Fastest) {
-        frame.set(loop.stateSlot, NullSlot);
-        return;
-    }
     const auto *arrayType = frame.typeAt<camel::core::type::ArrayType>(loop.stateSlot);
     // The number of rounds is the number of elements of the space: the array's length, or -- for a
     // range -- the difference of its two bounds, taken the way the round loop takes it, so no
@@ -1226,30 +1207,6 @@ inline void joinEachRound(
                 loopRoundValue(run, i, arrayType->firstDimensionElement()),
                 arrayType);
         }
-        return;
-    }
-    if (loop.join == camel::runtime::ExecLoop::Join::First ||
-        loop.join == camel::runtime::ExecLoop::Join::Fastest) {
-        // The value is one round's result, and a round keeps nothing only when its body's own type
-        // says it can hand out `null` and it did: a null body value is a round that kept nothing
-        // and the slot is left alone. A body of type `T` always gave a value, and `0` is a value --
-        // the null slot is also what an ordinary zero holds, so asking the slot alone would read
-        // `0` as "nothing kept" and skip the round that found it (`find for x in [0, 1, 2] if x >=
-        // 0` answered `1`, and the same round of a `race` lost to the next one). What the round
-        // gave is boxed as the one-slot tuple a `T?` is, in the slot that stands for the value,
-        // whether or not the body could have been null. The rounds stop after it (`loopEnd` writes
-        // the stop, the same one an exhausted space writes).
-        const slot_t result = frame.get<slot_t>(loop.bodyResultSlot);
-        const bool bodyCanBeNull =
-            camel::core::type::asNullable(
-                frame.typeAt<camel::core::type::Type>(loop.bodyResultSlot)) != nullptr;
-        if (bodyCanBeNull && result == NullSlot) {
-            return;
-        }
-        const auto *boxType = frame.typeAt<camel::core::type::TupleType>(loop.stateSlot);
-        ::Tuple *boxed      = ::Tuple::create(1, camel::core::mm::autoSpace());
-        boxed->set(0, result, boxType);
-        frame.set(loop.stateSlot, camel::core::rtdata::toSlot(boxed));
         return;
     }
     const auto *arrayType = frame.typeAt<camel::core::type::ArrayType>(loop.stateSlot);
@@ -1854,25 +1811,7 @@ inline bool loopEnd(
         // `loopTest` and the body never ran, so there is no result to join: the condition's verdict
         // is what says which of the two this round was.
         if (!loop.hasCond || fromSlot<bool>(frame.get<slot_t>(loop.condResultSlot))) {
-            const int64_t before =
-                loop.terminalRecord ? detail::terminalRoundsOf(frame, loop) : int64_t{0};
             detail::joinEachRound(frame, loop, round);
-            // A round that kept a value ends the EACH: the stop is the same one `loopTest` writes
-            // when the space runs out (`roundSlot` = -1), which the exit below reads -- the value
-            // is final there, and so is the count the plan applies at the loop's exit. A terminal
-            // record carries its rounds, not the round's value in a slot a null test would read:
-            // the round kept something exactly when its count grew (a null result of a one-round
-            // join keeps nothing, and a delivered zero is a value the old slot test could not tell
-            // from the null slot).
-            const bool kept = loop.terminalRecord
-                                  ? detail::terminalRoundsOf(frame, loop) > before
-                                  : frame.get<slot_t>(detail::roundValueSlotOf(loop)) != NullSlot;
-            if ((loop.join == camel::runtime::ExecLoop::Join::First ||
-                 loop.join == camel::runtime::ExecLoop::Join::Fastest) &&
-                kept) {
-                frame.set(loop.roundSlot, toSlot(int64_t{-1}));
-                return loopEnd(frame, loop, roundDone, heldPlan);
-            }
         }
         frame.set(loop.roundSlot, toSlot(round + 1));
         roundDone(loop, static_cast<size_t>(round + 1));
