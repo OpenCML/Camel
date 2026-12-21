@@ -1,0 +1,22 @@
+/**
+ * Only a pure call is evaluated at build time. `noisy` declares an effect, so
+ * `add_tile<noisy(3)>` is refused as FoldCallHasEffects and its body does not run while the
+ * program is built.
+ */
+
+import { rewrite } from rewrite
+
+func noisy(s: int) => int uses var console {
+    println(s)
+    return s
+}
+
+with <tile: int>
+rule add_tile(x: int) when tile > 0 { x + tile => x }
+
+func apply(p: () => int) => (() => int)! {
+    return p->rewrite<[add_tile<noisy(3)>]>
+}
+
+func main() sync {
+}
