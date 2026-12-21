@@ -17,11 +17,15 @@ func kinds(g: Graph) => NodeKind[] {
     return nodes(g)->map<kind>
 }
 
+func graph_name(g: Graph) => string spelling {
+    return name(g)
+}
+
 func main() sync {
     view d = main {
         println(total([1, 5, 9]))
         let all = graphs(d)
-        println(all->map<name>)
+        println(all->map<graph_name>)
         println(all->map<kinds>)
     }
 }

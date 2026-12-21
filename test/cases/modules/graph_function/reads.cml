@@ -1,4 +1,8 @@
-import { graphs, name, nodes, inputs, kind } from graph
+import { graphs, name, nodes, inputs, kind, Graph } from graph
+
+func graph_name(g: Graph) => string spelling {
+    return name(g)
+}
 
 func helper(x: int) => int {
     return x * 2
@@ -12,7 +16,7 @@ func main() spelling sync {
     view d = f {
         let gs = graphs(d)
         println(len(gs))
-        println(gs->map<name>)
+        println(gs->map<graph_name>)
         println(name(d))
     }
     println(view d = helper { len(nodes(d)) > 0 })

@@ -1,0 +1,36 @@
+id = "modules.graph_read_facts"
+order = 304
+tier = "fast"
+tags = ["modules", "graph", "facts"]
+# Reading a graph outside a block hands out facts, not node identity: function-value queries return
+# ordinary values, and the node identity type is one type in rules and edit blocks.
+
+[[tests]]
+name = "graph_read_facts.a_function_value_answers_facts"
+desc = "`size`, `recursive`, `effects` and `name` take a function value and return ordinary values; the helpers declare `uses graph`, `name` also declares `spelling`, and no graph or node handle appears in their signatures."
+kind = "behavior"
+case = "../../../cases/modules/graph_read_facts/read_facts.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "true\ntrue\ntrue\ntrue\ntrue\n"
+timeout_ms = 20000
+
+[[tests]]
+name = "graph_read_facts.node_identity_does_not_leave_a_block"
+desc = "A function outside a block cannot return a node read in its view block: the block's value is node identity, so the compiler refuses it."
+kind = "negative"
+case = "../../../cases/modules/graph_read_facts/node_identity_outside.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::HandleLeavesBlock"
+timeout_ms = 20000
+
+[[tests]]
+name = "graph_read_facts.node_types_interchange"
+desc = "A node read from an `edit` draft (`Node`, the node of its graph) is assigned to `Node<int>` and a `Node<int>` is passed where `Node` is expected; the identity comparison and the committed function both answer."
+kind = "behavior"
+case = "../../../cases/modules/graph_read_facts/node_types_interchange.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "true\n2\n"
+timeout_ms = 20000

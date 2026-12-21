@@ -1,0 +1,18 @@
+/**
+ * A function outside any block cannot hand out node identity: it may read facts of the function
+ * value it is given, but a node made in a block is not the block's value.
+ */
+
+import { graph, Node, nodes } from graph
+
+func f(x: int) => int {
+    return x
+}
+
+func first_node(source: (x: int) => int) => Node uses graph {
+    return view d = source { nodes(d)[0] }
+}
+
+func main() sync {
+    println(first_node(f) == first_node(f))
+}
