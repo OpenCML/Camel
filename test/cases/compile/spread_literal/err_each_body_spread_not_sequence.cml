@@ -1,0 +1,8 @@
+/**
+ * The `each` half of the round spread's sequence rule: an each round hands on a run where the
+ * body's value goes, so `...x` with the round's integer is refused by name
+ * (`SemanticDiag::SpreadRoundNotSequence`) at the each body too.
+ */
+func main() sync {
+    println(each for x in [1, 2] do ...x)
+}

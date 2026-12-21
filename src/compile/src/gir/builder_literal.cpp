@@ -402,6 +402,104 @@ node_handle_t Builder::rangeArrayNode(node_handle_t node, const GCT::node_ptr_t 
     return value;
 }
 
+node_handle_t Builder::rangeStreamNode(node_handle_t node, const GCT::node_ptr_t &origin) {
+    // The call is the one `rangeArrayNode` writes, with the prelude's stream declaration instead
+    // of the conversion to an array: the declaration is found by its one Range parameter and its
+    // stream exit, and is called through its own graph, so no name of the program is read.
+    Type *rangeType = rangeValueType();
+    if (rangeType == nullptr) {
+        return nullptr;
+    }
+    compile_graph_ptr_t streamGraph;
+    for (const compile_graph_ptr_t &candidate :
+         preludeOperatorOverloadsOf(std::string("range_stream"), true).graphs) {
+        FunctionType *type = candidate != nullptr ? candidate->funcType() : nullptr;
+        if (type == nullptr || type->normTypesCount() != 1 || !type->hasExitType()) {
+            continue;
+        }
+        Type *param = type->normTypeAt(0);
+        Type *exit  = type->exitType();
+        if (param != nullptr && param->equals(rangeType) && exit != nullptr &&
+            exit->code() == TypeCode::Stream) {
+            streamGraph = candidate;
+            break;
+        }
+    }
+    if (streamGraph == nullptr) {
+        return nullptr;
+    }
+    const auto make = [&](GCT::node_ptr_t made) {
+        if (origin != nullptr) {
+            made->setOrigin(origin->origin());
+        }
+        return made;
+    };
+    node_handle_t callee = createFuncDataNode(streamGraph, true, false);
+    if (callee == nullptr) {
+        return nullptr;
+    }
+    const std::string calleeName = bindTemporary(callee);
+    const std::string argName    = bindTemporary(node);
+    GCT::node_ptr_t call         = make(tree_->makeLink(1));
+    *call << make(tree_->makeDRef(calleeName)) << make(tree_->makeDRef(argName));
+    node_handle_t value = visitLinkNode(call);
+    nodeScope_->erase(calleeName, false);
+    nodeScope_->erase(argName, false);
+    return value;
+}
+
+node_handle_t Builder::spreadPieceOf(
+    node_handle_t operand, Type *type, const GCT::node_ptr_t &expr, bool &streams) {
+    streams = false;
+    if (operand == nullptr || type == nullptr) {
+        return nullptr;
+    }
+    if (type->code() == TypeCode::Array) {
+        return operand;
+    }
+    if (type->code() == TypeCode::Stream) {
+        streams = true;
+        return operand;
+    }
+    if (type->code() == TypeCode::String) {
+        // A string's elements are the one-character strings its `__iter__` operator answers;
+        // taking that array here is what a repetition over a string already does.
+        node_handle_t iterable = operand;
+        node_handle_t streamed = nullptr;
+        Type *element = iterableElements(iterable, type, expr, streamed, "gir.spread.string");
+        if (element == nullptr) {
+            return nullptr;
+        }
+        if (streamed != nullptr) {
+            streams = true;
+            return streamed;
+        }
+        return iterable;
+    }
+    if (rangeValueType() != nullptr && type->equals(rangeValueType())) {
+        // A range whose stop is left out has no end to count to: its elements are the stream
+        // `range_stream` produces, one pull per round, not an array this build would materialize.
+        // A range whose stop is written (its start may be left out; it counts from zero) is the
+        // array `to_array` answers.
+        bool stopsOpen = false;
+        if (isOpenIntervalExpr(expr) && expr->size() == 3) {
+            const GCT::node_ptr_t &right = expr->at(2);
+            stopsOpen = right != nullptr && right->type() == GCT::NodeKind::DATA &&
+                        right->data() != nullptr && right->data()->type()->code() == TypeCode::Void;
+        }
+        if (stopsOpen) {
+            node_handle_t value = rangeStreamNode(operand, expr);
+            if (value == nullptr) {
+                return nullptr;
+            }
+            streams = true;
+            return value;
+        }
+        return rangeArrayNode(operand, expr);
+    }
+    return nullptr;
+}
+
 compile_graph_ptr_t Builder::shortestGraph() {
     // The prelude's `shortest(a, b)`, read the way the range helpers are (`helperOf` below): the
     // overload of that name with two parameters, and the first one that has them. It answers the

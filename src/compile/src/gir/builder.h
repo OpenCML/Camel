@@ -4897,6 +4897,18 @@ class Builder {
     /// the way a program writes it (`to_array(r)`) except that its callee is the declaration
     /// itself and not a name of the program.
     node_handle_t rangeArrayNode(node_handle_t node, const GCT::node_ptr_t &origin);
+    /// A range read as the stream of its integers: the loop the prelude's `range_stream`
+    /// declaration builds, called through its own graph. The call is written the way
+    /// `rangeArrayNode` writes the conversion to an array.
+    node_handle_t rangeStreamNode(node_handle_t node, const GCT::node_ptr_t &origin);
+    /// What a spread operand contributes to its position: an array or a stream as written; a
+    /// string and a finite range as the array of their elements; an open-ended range as the
+    /// stream of its integers. `streams` is set when the piece delivers as a stream, so the
+    /// literal that holds it delivers a stream too. nullptr when the operand is not a sequence
+    /// this build can spread.
+    node_handle_t spreadPieceOf(
+        node_handle_t operand, camel::core::type::Type *type, const GCT::node_ptr_t &expr,
+        bool &streams);
     /// `s->followed_by<f>`: the stream of what `f` answers for the terminal value of `s`, lowered
     /// to a two-segment JOIN. The terminal is the value of a gate the second segment reads: the
     /// JOIN writes the value the first segment ends with into that gate before the second segment
