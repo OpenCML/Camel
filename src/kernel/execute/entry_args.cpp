@@ -813,7 +813,8 @@ const camel::runtime::Program *bindEntryArguments(
     for (auto &[formal, loaded] : bound) {
         const gc_node_ref_t port = draft.draftIdOfSourceRef(formal->port);
         const slot_t value       = loaded.slot();
-        const gc_node_ref_t node = draft.materializeStaticValue(value, loaded.type, 0);
+        const gc_node_ref_t node =
+            draft.materializeStaticValue(value, loaded.type, camel::runtime::kGCNodeFlagConstant);
         draft.replaceAllValueUses(port, node);
         if (formal->isWith) {
             draft.removeWithPort(port);

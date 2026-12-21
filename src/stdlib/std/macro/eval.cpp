@@ -806,13 +806,11 @@ bool MacroEvaluator::macroCallsFunctionParam(GCGraph *graph) const {
 std::optional<MacroEvalResult>
 MacroEvaluator::tryExecuteDirectFunc(GCGraph *ownerGraph, gc_node_ref_t nodeRef, std::ostream &os) {
     const auto *node = ownerGraph ? ownerGraph->node(nodeRef) : nullptr;
-    if (!node || ownerGraph->view().kindOf(nodeRef) != camel::graph::NodeKind::Func) {
+    if (!node || ownerGraph->view().kindOf(nodeRef) != camel::graph::NodeKind::Func ||
+        !node->isMacro()) {
         return std::nullopt;
     }
     auto *calleeGraph = program_->calleeOf(*ownerGraph, nodeRef);
-    if (calleeGraph == nullptr || !calleeGraph->isMacro()) {
-        return std::nullopt;
-    }
     if (!areStaticRuntimeDataInputs(*program_, ownerGraph, ownerGraph->withInputsOf(nodeRef)) ||
         !areStaticRuntimeDataInputs(*program_, ownerGraph, ownerGraph->normInputsOf(nodeRef))) {
         noteNotStatic(
@@ -924,7 +922,7 @@ MacroEvaluator::tryExecuteStaticOper(GCGraph *ownerGraph, gc_node_ref_t nodeRef,
         return std::nullopt;
     }
     const auto *body = ownerGraph->nodeBodyAs<GCOperBody>(nodeRef);
-    if (!body || !camel::core::OperatorTable::instance().isMacro(body->oper)) {
+    if (!body || !node->isMacro()) {
         return std::nullopt;
     }
     // One operand may be a closure over run-time values: a macro operator reads the code of the

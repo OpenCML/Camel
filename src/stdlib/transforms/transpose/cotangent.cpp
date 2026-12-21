@@ -292,7 +292,7 @@ zeroOfSpaceOf(camel::runtime::GraphDraft &draft, Type *space, gc_node_ref_t shap
         return rt::kInvalidNodeRef;
     }
     if (registered->zero.has_value()) {
-        return draft.materializeStaticValue(*registered->zero, space, 0);
+        return draft.materializeStaticValue(*registered->zero, space, rt::kGCNodeFlagConstant);
     }
     if (registered->zerosLikeUri.empty()) {
         return rt::kInvalidNodeRef;
@@ -322,8 +322,10 @@ gc_node_ref_t zeroOfOpenRankSum(camel::runtime::GraphDraft &draft, Type *space) 
     if (element == nullptr || !element->zero.has_value()) {
         return rt::kInvalidNodeRef;
     }
-    const gc_node_ref_t zero =
-        draft.materializeStaticValue(*element->zero, arrayType->elemType(), 0);
+    const gc_node_ref_t zero = draft.materializeStaticValue(
+        *element->zero,
+        arrayType->elemType(),
+        rt::kGCNodeFlagConstant);
     // The rank-zero zero reads as the open-rank array it is by the entering: the operator a value
     // takes to an array type of its element, which is not a conversion and cannot fault.
     const gc_node_ref_t entered =
