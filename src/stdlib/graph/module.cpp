@@ -403,7 +403,10 @@ class GraphModule final : public BuiltinModule {
             // a function value under one operator; `effects_function` is the function-value form of
             // `effects`, whose handle form also reads the draft it is handed.
             ResourceSpec readsGraph;
-            readsGraph.accesses.push_back(ambientAccess("graph::graph", AccessMode::Read));
+            readsGraph.accesses.push_back(ambientAccess(
+                "graph::graph",
+                AccessMode::Read,
+                camel::core::sem::ResourceModifiers{.readonly = true}));
             table.declareResources(
                 "graph",
                 {
@@ -433,7 +436,8 @@ class GraphModule final : public BuiltinModule {
             readsTheSpelling.accesses.push_back(
                 camel::core::sem::ambientAccess(
                     "graph::graph",
-                    camel::core::sem::AccessMode::Read));
+                    camel::core::sem::AccessMode::Read,
+                    camel::core::sem::ResourceModifiers{.readonly = true}));
             table.declareResources(
                 "graph",
                 {

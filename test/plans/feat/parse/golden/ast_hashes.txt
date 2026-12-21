@@ -722,7 +722,7 @@ bb59fea2d00363e0 ok src/stdlib/ckpt.cml
 c82f8dd149c75eb3 ok src/stdlib/debug.cml
 091e49283aec1438 ok src/stdlib/env.cml
 4cfccef4752cca7f ok src/stdlib/fs.cml
-854814ee062be2f7 ok src/stdlib/graph.cml
+4aa71967d44d72a5 ok src/stdlib/graph.cml
 797181c6950ffd98 ok src/stdlib/hash.cml
 6e8aeda32f00ec96 ok src/stdlib/hot.cml
 fadf31a71f3640e0 ok src/stdlib/io.cml
@@ -4247,7 +4247,8 @@ c2d2177e9dfe63bd ok test/cases/modules/graph_pass/unused_target.cml
 78c57c20b14705d4 ok test/cases/modules/graph_pass/valuereader.cml
 73e10bd0c6cd8cf8 ok test/cases/modules/graph_pass/values.cml
 cead4eacb0dcb221 ok test/cases/modules/graph_read_facts/node_identity_outside.cml
-32256f4b2687212d no test/cases/modules/graph_read_facts/node_types_interchange.cml
+5785627ba548e538 ok test/cases/modules/graph_read_facts/node_types_interchange.cml
+0ec02c098a7930cc ok test/cases/modules/graph_read_facts/pure_function_reads_graph.cml
 5599da1d84bdc341 ok test/cases/modules/graph_read_facts/read_facts.cml
 96de79ee9eb7ee38 ok test/cases/modules/graph_scope/allowed.cml
 337fd253d7f0b25e ok test/cases/modules/graph_scope/edit_in_view.cml

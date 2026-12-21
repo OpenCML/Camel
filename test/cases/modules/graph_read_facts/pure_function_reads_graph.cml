@@ -1,0 +1,22 @@
+/**
+ * `size(f)` reads the graph of the function value through the `graph` resource. A function with
+ * no resource clause carries what its body reads, so the footprint of `count` records the read of
+ * `graph`. `pure` promises that a function writes nothing, not that it reads nothing, so
+ * `count_pure` may call `size(f)` as well; the read is the body's, and the promise is kept.
+ */
+
+import { graph, size } from graph
+
+/// The body calls `size`; with no clause, the read of `graph` is inferred for `count`.
+func count(f: (x: int) => int) => int {
+    return size(f)
+}
+
+/// The body calls `size`; `pure` forbids writes and allows this read.
+func count_pure(f: (x: int) => int) => int pure {
+    return size(f)
+}
+
+func main() sync {
+    println(count(func (x: int) => int { x + 1 }) + count_pure(func (x: int) => int { x + 1 }))
+}
