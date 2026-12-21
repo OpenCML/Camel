@@ -73,7 +73,7 @@ verify_script = '''
 [[tests]]
 name = "inspect.loop_state.agrees_with_the_form"
 build = ["release"]
-desc = "The rule's answer and the form the plan's decision names for a state's chain agree, for every value of a loop's state in this case -- `states` is 21, the case's whole state family, and `not-compared` is 0, so every value is answered and compared rather than skipped; each of the 21 agrees, `agree + disagree + not-compared === states`, the compared rows are `agree + disagree`, the reasoned rows are `not-compared`, and `disagree` is 0. Each number counts values, not lines or decisions: `states` is the count of `state <j>` rows the reading enumerated (one per value of one loop's state, so a two-state loop contributes two), `agree` the enumerated values whose `plan` and `form` words are the same, `disagree` the ones whose words part, and `not-compared` the ones the reading could not read at all -- the three partition `states`, and the rows printed must be exactly `states`."
+desc = "The rule's answer and the form the plan's decision names for a state's chain agree, for every value of a loop's state in the program -- `states` is 25: the case's 21 state values plus one collecting state for each of the four `collect` graphs the stream `last`/`last_or` reads reach, because a comprehension is built as the collecting LOOP and `collect` is a library function; `not-compared` is 0, so every value is answered and compared rather than skipped; each of the 25 agrees, `agree + disagree + not-compared === states`, the compared rows are `agree + disagree`, the reasoned rows are `not-compared`, and `disagree` is 0. Each number counts values, not lines or decisions: `states` is the count of `state <j>` rows the reading enumerated (one per value of one loop's state, so a two-state loop contributes two), `agree` the enumerated values whose `plan` and `form` words are the same, `disagree` the ones whose words part, and `not-compared` the ones the reading could not read at all -- the three partition `states`, and the rows printed must be exactly `states`."
 case = "../../../cases/linear/loops/state_in_place.cml"
 args = ["inspect", "--loop-state", "${case}"]
 expect_exit = "script"
@@ -92,10 +92,12 @@ verify_script = '''
   const notCompared = at('not-compared')
   assert(agree + disagree + notCompared === states,
     'every enumerated state is agreed, disagreed or reasoned: ' + line)
-  // The case's whole state family, and the reading has to reach it: "not in place" is an answer, so
-  // a value the graph speaks for must be compared. A round whose update is in another function's
-  // graph is compared too: the walk passes the hop and answers with the forms the graph holds.
-  assert(states === 21, 'the case has 21 values of loop state: ' + line)
+  // The program's whole state family, and the reading has to reach it: "not in place" is an answer,
+  // so a value the graph speaks for must be compared. A round whose update is in another function's
+  // graph is compared too: the walk passes the hop and answers with the forms the graph holds. The
+  // case has 21 state values; the four collecting `collect` graphs the stream readers reach add one
+  // collecting state each, for 25.
+  assert(states === 25, 'the program has 25 values of loop state: ' + line)
   assert(notCompared === 0, 'every value of the state is compared: ' + line)
   assert(agree === states, 'every value of the state agrees: ' + line)
   const rows = out.filter(l => l.startsWith('LOOPSTATE ') && l !== line)
@@ -160,9 +162,10 @@ verify_script = '''
   const notHandedOver = inPlace.filter(l => word(l, 'initial') !== 'reused')
   assert(notHandedOver.length === 0,
     'every in-place state hands its first value over as its own name: ' + notHandedOver.join(' | ') + ' ' + said)
-  // A graph name may hold a space (`prelude::last_or<(int[], int)>`), so the shapes are matched as
-  // whole lines rather than as columns split on spaces.
-  const update = /^COPIES \S+ \S+ (by-count|in-place|declared|copied|undecided)$/
+  // A graph name may hold a space (`prelude::last_or<(int[], int)>`), and a synthetic update's
+  // place is the graph name, so an update row is matched as a whole line: its place may hold
+  // spaces before the update's name and the verdict word.
+  const update = /^COPIES .+ (by-count|in-place|declared|copied|undecided)$/
   const summary = /^COPIES (.+) updates (\d+) in-place (\d+) by-count (\d+) declared (\d+) copied (\d+) undecided (\d+)$/
   const noPlan = /^COPIES .+ no-plan$/
   const copies = out.filter(l => l.startsWith('COPIES '))
@@ -194,7 +197,7 @@ verify_script = '''
   assert(leaked.length === 0, 'no LOOPSTATE line in --copies output: ' + leaked.join(' | '))
   const out = input.normalized.stdout.split('\n').filter(l => l.startsWith('COPIES '))
   assert(out.length > 0, 'the old reading still prints: ' + said)
-  const update = /^COPIES \S+ \S+ (by-count|in-place|declared|copied|undecided)$/
+  const update = /^COPIES .+ (by-count|in-place|declared|copied|undecided)$/
   const summary = /^COPIES (.+) updates (\d+) in-place (\d+) by-count (\d+) declared (\d+) copied (\d+) undecided (\d+)$/
   const noPlan = /^COPIES .+ no-plan$/
   const updates = out.filter(l => update.test(l))
