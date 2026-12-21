@@ -399,7 +399,7 @@ These two come from the sources the compiler itself reads, so they cannot drift 
 ```text
  1  dataExpr            -                                  -
  2  ctrlExpr            if then else                       construct
- 3  assignExpr          = += -= *= /= %= ^= @= &= |=       one
+ 3  assignStmt          = += -= *= /= %= ^= @= &= |=       -
  4  logicalOrExpr       ||                                 repeat, left
  5  logicalAndExpr      &&                                 repeat, left
  6  orExpr              |                                  repeat, left
@@ -424,7 +424,7 @@ function that parses it:
 ```text
 dataExpr           : ctrlExpr | loopExpr | editExpr | viewExpr | tryExpr
 ctrlExpr           : 'if' logicalOrExpr 'then' blockExpr ('else' blockExpr)?
-assignExpr         : logicalOrExpr (('=' | '+=' | '-=' | '*=' | '/=' | '%=' | '^=' | '@=' | '&=' | '|=') logicalOrExpr)?
+assignStmt         : logicalOrExpr (('=' | '+=' | '-=' | '*=' | '/=' | '%=' | '^=' | '@=' | '&=' | '|=') logicalOrExpr)
 logicalOrExpr      : logicalAndExpr ('||' logicalAndExpr)*
 logicalAndExpr     : orExpr ('&&' orExpr)*
 orExpr             : andExpr ('|' andExpr)*
