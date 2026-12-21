@@ -1511,6 +1511,26 @@ verify_script = '''
 '''
 
 [[tests]]
+name = "ref.named_function_ref_holds_closure"
+desc = "A named reference whose content is a function type accepts a closure that captured no reference and refuses a write of a closure that captured a reference. A function type does not spell its captures, so the refusal follows the write into the closure and names the reference it captured."
+kind = "negative"
+case = "../../../cases/compile/ref/err_named_function_ref_holds_closure.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::RefContentHoldsRef"
+expect_diagnostic_code = "0x03000211"
+expect_diagnostic_line = 18
+verify_script = '''
+({ input, assert }) => {
+  const text = ((input.normalized && input.normalized.stderr) || input.stderr || '').replace(/\s+/g, ' ')
+  assert(text.includes("cannot be the content of a reference"), 'the report states the rule: ' + text)
+  assert(text.includes('it holds a reference'), 'the reason is a captured reference: ' + text)
+  assert(text.includes('the closure captures'), 'the report says the reference is reached through a closure capture: ' + text)
+  assert(text.includes("'r'"), 'the report names the captured reference: ' + text)
+}
+'''
+
+[[tests]]
 name = "ref.named_derived"
 desc = "`type Fd&` names a reference whose state is outside the program and `type Node& of Graph` is a derived reference; both are written by name alone (`Fd`, `Node`) after the declaration."
 kind = "behavior"

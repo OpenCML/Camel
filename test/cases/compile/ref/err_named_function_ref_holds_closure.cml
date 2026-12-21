@@ -1,0 +1,20 @@
+/**
+ * A named reference whose content is a function type accepts a closure that captures no reference
+ * and refuses a write of a closure that captures one. A function type does not spell its captures,
+ * so the refusal follows the write into the closure it is and names the reference it captured.
+ */
+
+import state
+
+type Box& = (() => int)
+
+func main() sync {
+    let r = state::ref(0)
+    let clean = func () => int { 1 }
+    let box: Box = state::ref(clean)
+    let dirty = func () => int {
+        state::get(r)
+    }
+    state::set(box, dirty)
+    println(state::get(box)())
+}

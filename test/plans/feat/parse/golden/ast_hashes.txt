@@ -1974,6 +1974,7 @@ c03db13bdba07cf4 ok test/cases/compile/ref/err_holds_ref_closure.cml
 62d71ac438a9fc41 ok test/cases/compile/ref/err_holds_ref_closure_in_struct.cml
 f0a74eeb62471fb8 ok test/cases/compile/ref/err_holds_ref_closure_in_struct_unread.cml
 672c9bc0f62965ca ok test/cases/compile/ref/err_holds_ref_closure_unread.cml
+e193b78856016d77 ok test/cases/compile/ref/err_named_function_ref_holds_closure.cml
 f5169c427b37d6a8 ok test/cases/compile/ref/err_named_ref_ampersand.cml
 88eafe71e528ad61 ok test/cases/compile/ref/err_ref_decl_holds_named.cml
 2a205141415d4e84 ok test/cases/compile/ref/err_ref_decl_holds_ref.cml
