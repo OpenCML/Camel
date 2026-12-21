@@ -567,6 +567,37 @@ class EdgeChecker {
         return true;
     }
 
+    /// Whether the sync edge `pred -> user` is only a read's wait on a write. A node that reads
+    /// one resource and writes another still waits on the write by a sync edge (evaluation 6.9);
+    /// that edge is not a link of the statement chain, however that statement uses other
+    /// resources. The wait is one on a resource both accesses name, and the later side must not
+    /// write it: a later write is the chain's next statement, not a read waiting on the write.
+    bool readsOnlyTheWrite(gc_node_ref_t pred, gc_node_ref_t user) const {
+        const NodeResources earlier = resourcesOf(program_, graph_, pred);
+        const NodeResources later   = resourcesOf(program_, graph_, user);
+        bool waits                  = false;
+        for (const NodeAccess &written : earlier.accesses) {
+            if (!sem::writes(written.mode) || written.anyValue) {
+                continue;
+            }
+            for (const NodeAccess &access : later.accesses) {
+                if (access.anyValue || written.resource.cls != access.resource.cls ||
+                    !(written.resource == access.resource)) {
+                    continue;
+                }
+                if (written.resource.cls != sem::ResourceClass::Ambient &&
+                    written.value != access.value) {
+                    continue;
+                }
+                if (sem::writes(access.mode)) {
+                    return false;
+                }
+                waits = true;
+            }
+        }
+        return waits;
+    }
+
     void checkSyncEdges() {
         if (!graph_.hasSyncEdges()) {
             return;
@@ -601,7 +632,8 @@ class EdgeChecker {
                 // the block's or the region's own affair: it takes sync edges from any statement of
                 // its region, in any number, and it is not a link of a statement chain.
                 const bool toGate = user->kind == GCNodeKind::Gate;
-                if (!toGate && !isReadOnlyAccess(edgeUser) && !canEndSyncEdge(graph_, edgeUser)) {
+                if (!toGate && !isReadOnlyAccess(edgeUser) &&
+                    !readsOnlyTheWrite(edgePred, edgeUser) && !canEndSyncEdge(graph_, edgeUser)) {
                     bad(std::format(
                         "ends on a node that is not a statement, a chain GATE, or the block's "
                         "value "
@@ -702,6 +734,7 @@ class EdgeChecker {
                     continue; // reported by checkSyncEdges
                 }
                 if (user->kind == GCNodeKind::Gate || isReadOnlyAccess(edgeUser) ||
+                    readsOnlyTheWrite(edgePred, edgeUser) ||
                     !continuesSyncChain(graph_, edgeUser) || !canStartSyncEdge(graph_, edgePred)) {
                     continue; // a block value or a read waits but does not continue the chain
                 }
