@@ -1,8 +1,8 @@
 /**
- * Not one of the two generic overloads compiles for the types the position fixes: the name cannot
- * be given its types, and what the attempts made is what says why. The candidate search is quiet
- * while it might succeed -- the errors of a candidate nobody wanted are not the program's -- and
- * what it collected is reported when there is no candidate left.
+ * Two generic overloads of one name both apply to the function type the position fixes, by signature and by `when`; each body would fail for these types (`len` of an `int`).
+ * A candidate is selected by its signature and its `when` condition before its body is compiled (generics 6), so neither failing body removes its candidate:
+ * two candidates applying to the same position are an error, not resolved by written order (design principles 6.4), and the name is refused as GenericFunctionAsValue
+ * with both candidates listed.
  */
 func pick::<T>(x: T, y: T) => T {
     return len(x)
