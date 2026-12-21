@@ -800,6 +800,7 @@ ec9ac090fd1c95bd ok test/cases/compile/let_unpack_wildcard.cml
 1c3fad0be82cbf71 ok test/cases/compile/access_const/at_runtime.cml
 8ec3dc3a2c122257 ok test/cases/compile/access_const/key_runtime.cml
 1248d91fd7116c6f ok test/cases/compile/access_const/literal.cml
+75d9229524935784 ok test/cases/compile/access_const/local_variable.cml
 5179e1b5c3816657 ok test/cases/compile/any_typing/array_literal.cml
 12f4690acf9fc831 ok test/cases/compile/any_typing/array_literal_string.cml
 5786d754a7b1444f ok test/cases/compile/any_typing/cast_out.cml
@@ -985,6 +986,7 @@ f2538f47e52810a4 ok test/cases/compile/constas/constas_argument_shape.cml
 ee98b3a9bd3c927c ok test/cases/compile/constas/constas_bool.cml
 3c106b38084eae41 ok test/cases/compile/constas/constas_bool_default.cml
 fe3717733b24f73a ok test/cases/compile/constas/constas_bool_value.cml
+110f7564842589a6 ok test/cases/compile/constas/constas_call_pure_args.cml
 7b419e69d6e3cc9f ok test/cases/compile/constas/constas_column.cml
 0fc31602a9ecc411 ok test/cases/compile/constas/constas_dimension_name.cml
 8e1b0886aecd8f30 ok test/cases/compile/constas/constas_forward.cml
@@ -1017,6 +1019,8 @@ dce734fd38dc09af ok test/cases/compile/constas/constas_value_result_true.cml
 a6a02c47f2a38986 ok test/cases/compile/constas/constas_with_param.cml
 9734e4841f851e56 ok test/cases/compile/constas/constas_with_rest.cml
 ba866b2e2dd16469 ok test/cases/compile/constas/err_constas_bool_not_constant.cml
+603f188116d1d866 ok test/cases/compile/constas/err_constas_call_effect.cml
+d7efbfb42d648151 ok test/cases/compile/constas/err_constas_call_runtime_arg.cml
 16a94935db004cea ok test/cases/compile/constas/err_constas_map_not_value.cml
 1fd732f0a7351756 no test/cases/compile/constas/err_constas_type_arg_literal.cml
 185f4ec169499a0e ok test/cases/compile/constas/err_constas_type_arg_not_const.cml
@@ -1025,6 +1029,11 @@ c83e7189a126b4cb ok test/cases/compile/constas/err_constas_type_no_body.cml
 f79eee316e8925a7 ok test/cases/compile/constas/err_constas_type_value_as_type.cml
 98a0031912b871f2 ok test/cases/compile/constas/err_constas_type_value_missing.cml
 7fca3da04414b177 ok test/cases/compile/constas/err_constas_type_value_not_constant.cml
+b35c79ad7712eb87 ok test/cases/compile/constas/err_constas_variable_alias.cml
+14b7e62de9be21c3 ok test/cases/compile/constas/err_constas_variable_arg.cml
+45667dfd176d762c ok test/cases/compile/constas/err_constas_variable_with_arg.cml
+f86bb495977adbb6 ok test/cases/compile/constas/err_constas_with_call_effect.cml
+344535d6c668ec2c ok test/cases/compile/constas/err_constas_with_call_runtime_arg.cml
 974a855eea2f230e ok test/cases/compile/contextual_empty_array/all_literal.cml
 3703dcf15d767e2f ok test/cases/compile/contextual_empty_array/named_sibling.cml
 b2b17de5eecc1a9b ok test/cases/compile/contextual_empty_array/still_refused.cml
@@ -2662,6 +2671,13 @@ f3155ad7468e0e86 ok test/cases/compile/transforms/pow_gradient_through_the_libra
 348e1d8439b1b42e ok test/cases/compile/transforms/recursion_not_in_tail_position.cml
 45e8d0633946deed ok test/cases/compile/transforms/recursion_refused_mutual.cml
 09a9c05b8464adca ok test/cases/compile/transforms/recursion_refused_two_calls.cml
+d62a827719934717 ok test/cases/compile/transforms/refuse_each_arrived_jvp.cml
+78945f6932b9a75b ok test/cases/compile/transforms/refuse_each_arrived_vjp.cml
+de0fa91e1afc5d65 ok test/cases/compile/transforms/refuse_each_arrived_vmap.cml
+3297dec12fa9a7e3 ok test/cases/compile/transforms/refuse_first_read_jvp.cml
+14fab7d58cfe9033 ok test/cases/compile/transforms/refuse_first_read_vjp.cml
+4bd0ab82956df12d ok test/cases/compile/transforms/refuse_first_read_vmap.cml
+9d530188c2892ab8 ok test/cases/compile/transforms/refuse_stream_vmap.cml
 05999307f3fb8f7b ok test/cases/compile/transforms/reinterp_not_a_rule_set.cml
 a4a36916c462e6be ok test/cases/compile/transforms/relu_gradient_of_a_stated_shape.cml
 479f57e9fc8b9c46 ok test/cases/compile/transforms/relu_gradient_through_the_engine.cml
@@ -2824,7 +2840,7 @@ b739119632ccc4db ok test/cases/compile/transforms/with_grad_case_study.cml
 7ad921d1f58068de ok test/cases/compile/transforms/with_grad_composition_meets_the_split_wall.cml
 029cdadf06aa1b85 ok test/cases/compile/transforms/with_grad_from_the_library.cml
 0d27ef6070b36018 ok test/cases/compile/transforms/with_grad_library_matches_engine.cml
-ccf309385ee64f25 ok test/cases/compile/transforms/with_value_call_is_not_lifted.cml
+dc01cf7379cde4d1 ok test/cases/compile/transforms/with_value_call_is_lifted.cml
 e99398e986355a43 ok test/cases/compile/transforms/with_weights_through_calls.cml
 9649bec449f1a803 ok test/cases/compile/transforms/law_answer_shape/transpose_refuses_a_law_that_answers_the_wrong_shape.cml
 fc3b7b65100876ba ok test/cases/compile/transforms/law_answer_shape/rulesets/transpose.cml
@@ -4454,6 +4470,7 @@ df65373927e6c053 ok test/cases/modules/onnx/ort_struct_loop.cml
 b888350986af4d10 ok test/cases/modules/onnx/ort_time_axis.cml
 2ae897231f18a241 ok test/cases/modules/onnx/ort_train_dynamic.cml
 18fc33a46b7dcd0b ok test/cases/modules/onnx/pass_diagnostics.cml
+5fa6ccf7cf73a787 ok test/cases/modules/onnx/refuse_each_arrived.cml
 77e94273ec9b568d ok test/cases/modules/onnx/refuse_each_string_element.cml
 35b5399bbaa65ae7 ok test/cases/modules/onnx/cc/backward_collect.cml
 c2cb88d456da9840 ok test/cases/modules/onnx/cc/model_absent_runtime.cml
