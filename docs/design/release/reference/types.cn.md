@@ -262,7 +262,7 @@ int[][]          // 数组的数组：每一行是独立的数组，可以长短
 - **`func` 与 `type` 按结果区分**：结果是类型的用 `type`、以 `F<…>` 调用，只出现在类型位置；结果是值的（包括编译期的判断 `is_numeric::<T>()`）用 `func`。
 - **原语**只用于主体语言写不出的事：`::<T>`、`constas`、`typeof e`（表达式的静态类型；没有值是 `TypeOfNotAValue`，`typeof 3` 是 `int`）、`fields T`（作用于 `enum` 时给出变体表，`static for` 按变体展开）、`ParamsOf<F>`、`WithOf<F>`、`ResultOf<F>`、`PayloadOf<T>`、`KeyOf<T>`、`ValueOf<T>`。其余写在库里，是类型函数或普通函数。
 - 函数类型的拆与拼：`ParamsOf<F>`、`WithOf<F>`、`ResultOf<F>` 拆，`(...P) => R`、`<...W>(...P) => R` 拼；类型表达式里 `...` 后面跟一个用到参数包的类型表达式，对包的每个成员各展开一次。
-- **类型装饰器是类型函数**：`@D type T = E` 即 `type T = D<T₀>`，与类型函数一样大写（原则 9.1）。
+- **类型装饰器是类型函数**：`@D type T = E` 即 `type T = D<T₀>`，与类型函数一样大写；带实参、装饰泛型类型与装饰 `struct`、`enum` 的写法见 `docs/design/release/reference/tags.cn.md`（原则 9.1）。
 - **尖括号里的值实参写 `const <表达式>`**：如 `Buf<f32, const 4>`、`Buf<T, const n>`；不带 `const` 的一律按类型读，值与类型在尖括号里一眼分开（原则 6.4、7.6）。
 - **编译期的值是一个封闭集合**：`constas` 参数的实参必须是编译期能算出、比较、存进模块缓存、在诊断里打印的值（原则 7.6）。
 
