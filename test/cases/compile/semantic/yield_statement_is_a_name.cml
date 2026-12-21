@@ -1,0 +1,14 @@
+/**
+ * `yield` is not a keyword and not a statement: it is an ordinary name, and nothing declares
+ * it, so an old generator's `yield` statement is read as an expression and reported at the
+ * name (design principles 3.9). A stream is made by a repetition instead.
+ */
+
+func gen() => int.. {
+    yield 0
+    return stream([1])
+}
+
+func main() sync {
+    println(gen()->collect)
+}

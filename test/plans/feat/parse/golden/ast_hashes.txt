@@ -2119,6 +2119,8 @@ b5482fb4205d14b5 ok test/cases/compile/semantic/type_alias_recursion_array.cml
 421fe6cddc6bc67a ok test/cases/compile/semantic/type_contains_itself.cml
 4853d1124f13093a ok test/cases/compile/semantic/type_recursion_through_map.cml
 696866559af70064 ok test/cases/compile/semantic/unresolved_reference.cml
+9250c0d76fa401d5 ok test/cases/compile/semantic/yield_is_a_name.cml
+ea9df5fff492d768 ok test/cases/compile/semantic/yield_statement_is_a_name.cml
 db556e1b3e4993f9 ok test/cases/compile/slot_encoding/negative_int_argument.cml
 22de3bdc39527153 ok test/cases/compile/slot_encoding/wrong_argument_type.cml
 6210d0963b72cd0f ok test/cases/compile/spread_literal/array_spread.cml
