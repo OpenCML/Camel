@@ -1,0 +1,19 @@
+/**
+ * A loop that writes a resource, written as a statement with no consumer of its stream: the
+ * stream is a recipe, so the writes its elements would do never happen, and the compiler places
+ * StreamWritesUnread at the loop (design principles 3.1 and 5.3; streams reference section 9).
+ */
+resource mark
+
+func mark_it(x: int) => int uses var mark {
+    return x
+}
+
+func main() {
+    var n = 0
+    loop i = 0 while i < 3 do {
+        n = mark_it(i)
+        i + 1
+    }
+    println('done')
+}

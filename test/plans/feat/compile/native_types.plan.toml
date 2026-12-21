@@ -27,6 +27,17 @@ expect_diagnostic_name = "SemanticDiag::NativeTypeNotProvided"
 expect_output_contains = ["'Nope'", "'not_provided'"]
 
 [[tests]]
+name = "native_types.type_function_no_body"
+desc = "A parameterised declaration without a right side is a type function a module may answer; a use that no loaded module answers is refused at the use, not at the declaration (design principles 5.6)."
+kind = "negative"
+case = "../../../cases/compile/native_types/type_function_no_body.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::TypeFunctionNotApplicable"
+expect_diagnostic_line = 8
+expect_output_contains = ["Missing<int>"]
+
+[[tests]]
 name = "native_types.identity_is_module_and_name"
 desc = "Another module that writes `export type Graph` has no such type: the identity is the module and the name, not the name."
 kind = "negative"
