@@ -2358,12 +2358,24 @@ Type *Builder::declareEnumType(
             parameters.push_back(TypeVarType::create(param, false));
         }
         EnumType *body = EnumType::get(declaration, parameters);
+        // The name is in scope before the variants are read, so that a field can hold an
+        // instance of the enum being declared (`type Tree<T> = enum { Node { left: Tree<T> } }`).
+        Type *function = TypeFunctionType::create(name, decl->params(), body);
+        typeScope_->insert(decl->ref(), function);
         declaration->define(buildEnumVariants(ast, body));
         // Decoration is per instance: the body with the type parameters as type variables is
         // what each use's `Name<arguments>` replaces, so the decorator applies to every instance.
-        Type *function =
-            TypeFunctionType::create(name, decl->params(), applyTypeDecorators(body, decorators));
-        typeScope_->insert(decl->ref(), function);
+        // The name bound while the variants were read is replaced by the decorated function; the
+        // fields that named the enum itself already resolved to its undecorated body.
+        if (!decorators.empty()) {
+            Type *decorated = TypeFunctionType::create(
+                name,
+                decl->params(),
+                applyTypeDecorators(body, decorators));
+            typeScope_->erase(decl->ref(), false);
+            typeScope_->insert(decl->ref(), decorated);
+            function = decorated;
+        }
         result = function;
     }
     if (generic) {
