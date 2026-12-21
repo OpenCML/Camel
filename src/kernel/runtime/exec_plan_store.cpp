@@ -284,9 +284,6 @@ void Frame::releaseHeldCounts(bool normalEnd) noexcept {
             continue;
         }
         const uint32_t copies   = takeUnreturnedCopies(slot);
-        const uint32_t base     = held < heldBase.size() && heldBase[held] != 0 ? 1u : 0u;
-        const uint32_t total    = base + copies;
-        const bool keepOnNormal = normalEnd && held < heldKept.size() && heldKept[held] != 0;
         const size_t slotIndex  = static_cast<size_t>(slot);
         const slot_t value      = dynamicArea_[slotIndex];
         if (value == ::NullSlot || value == ::DeadSlot ||
@@ -294,12 +291,24 @@ void Frame::releaseHeldCounts(bool normalEnd) noexcept {
             dynamicArea_[slotIndex] = ::NullSlot;
             continue;
         }
-        auto *object = camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(value);
+        auto *object         = camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(value);
+        const bool borrowed  = slotIsBorrowed(slot);
+        const bool loopOwned = loopOwnsBase(object);
+        const uint32_t base =
+            held < heldBase.size() && heldBase[held] != 0 && !borrowed && !loopOwned ? 1u : 0u;
+        const uint32_t total    = base + copies;
+        const bool keepOnNormal = normalEnd && held < heldKept.size() && heldKept[held] != 0;
         if (keepOnNormal) {
             // The caller takes the one reference the slot holds over; the rest of what the frame
             // still counted comes back. A producing value's base is that one reference; a further
-            // holder's own reference is among its copies.
-            const uint32_t giveBacks = total > 0 ? total - 1 : 0;
+            // holder's own reference is among its copies. When the loop-owned base is the one
+            // transferred, the loop's registration ends here and the frame-end release skips it.
+            const bool baseKeptHere      = held < heldBase.size() && heldBase[held] != 0;
+            const bool transferOwnedBase = loopOwned && baseKeptHere;
+            if (transferOwnedBase) {
+                removeLoopOwnedBase(object);
+            }
+            const uint32_t giveBacks = transferOwnedBase ? total : (total > 0 ? total - 1 : 0);
             if (object != nullptr) {
                 for (uint32_t i = 0; i < giveBacks; ++i) {
                     camel::core::rtdata::giveBackTracedCount(object);
@@ -313,6 +322,27 @@ void Frame::releaseHeldCounts(bool normalEnd) noexcept {
                 camel::core::rtdata::giveBackTracedCount(object);
             }
         }
+    }
+    // A loop that delivers its rounds keeps its final state base until the frame that ran its
+    // rounds ends; the held slots above did not release it while registered. Give back what is
+    // still registered now, once per current state, whether the loop reached its end or a fault
+    // abandoned it.
+    if (uint32_t *count = loopOwnedCountBase(); count != nullptr && *count != 0) {
+        for (uint32_t i = 0; i < *count; ++i) {
+            auto *object = loopOwnedBasesBase()[i];
+            if (object == nullptr) {
+                continue;
+            }
+            camel::core::rtdata::giveBackTracedCount(object);
+            // Two loops may name the same state object; it has one base, so it comes back once.
+            for (uint32_t j = i + 1; j < *count; ++j) {
+                if (loopOwnedBasesBase()[j] == object) {
+                    loopOwnedBasesBase()[j] = nullptr;
+                }
+            }
+            loopOwnedBasesBase()[i] = nullptr;
+        }
+        *count = 0;
     }
 }
 

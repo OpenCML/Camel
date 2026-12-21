@@ -20,6 +20,7 @@
 #include "camel/core/exec/stream_activity.h"
 #include "camel/core/mm.h"
 #include "camel/core/rtdata/aggregate.h"
+#include "camel/core/rtdata/foreign.h"
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/stream.h"
 #include "camel/core/type/composite/tuple.h"
@@ -138,6 +139,113 @@ roundValueSlotOf(const camel::runtime::ExecLoop &loop) {
         return loop.roundValueSlot;
     }
     return loop.delivers && loop.roundValueSlot != 0 ? loop.roundValueSlot : loop.stateSlot;
+}
+
+/// A non-collecting loop whose state is one value (or a tuple the plan could not elide) replaces
+/// its state object every round. The writing loop's handover is where the state base changes
+/// hands: the old state's base comes back, the body result's base becomes the loop's own, and the
+/// loop's own base is what survives until the next handover or the exit. A collecting loop keeps
+/// its state tuple and tapes in place and never takes this path; a loop whose state is held as
+/// components updates one tuple in place and does not change state object per round either.
+inline bool loopHandsStateOverByRound(const camel::runtime::ExecLoop &loop) {
+    return loop.join == camel::runtime::ExecLoop::Join::Loop && loop.stateCount > 0 &&
+           loop.collectionCount == 0 && !loop.stateComponents && !loop.terminalRecord;
+}
+
+/// The state object a counted slot holds, or null when the slot's type is an immediate value (an
+/// integer, a float, a bool): such a slot has no base to own, and its bits are not a pointer.
+inline camel::core::rtdata::Object *
+loopStateObject(camel::core::context::Frame &frame, camel::runtime::gc_data_idx_t slot) {
+    if (!camel::runtime::isCountedType(frame.typeAt<camel::core::type::Type>(slot))) {
+        return nullptr;
+    }
+    return camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(frame.get<slot_t>(slot));
+}
+
+/// Takes the state object a frame has when a repetition begins. A one-value writing loop's
+/// initial state is the plan's own value: the plan's exit rows give that base back, so the loop
+/// does not own it. A multi-value loop's initial state is the tuple `startLoopState` makes: that
+/// object has no plan value, and the loop owns its base. A delivering loop's one-value initial
+/// state is a recipe capture, borrowed by the region; it is not the loop's base to give back.
+inline void
+registerLoopInitialState(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
+    if (!loopHandsStateOverByRound(loop) || !frame.holdsCounts()) {
+        return;
+    }
+    const camel::runtime::gc_data_idx_t slot = roundValueSlotOf(loop);
+    if (loop.delivers && loop.stateCount == 1) {
+        frame.markSlotBorrowed(slot);
+        return;
+    }
+    if (loop.stateCount > 1) {
+        auto *state = loopStateObject(frame, slot);
+        frame.addLoopOwnedBase(state, static_cast<uint32_t>(loop.position));
+    }
+}
+
+/// Takes the state object the loop is leaving at a handover out of the loop-owned table, without
+/// giving its base back yet: the caller settles it after the state update, because a body that
+/// returns the state it was given hands the same base over rather than giving it back and taking
+/// a new one. The state is found by the loop's node because a delivering loop's round has already
+/// written its result into the slot the state lived in. The initial one-value state of a writing
+/// loop and the borrowed initial state of a delivering loop are not registered, so null is
+/// answered for them.
+inline camel::core::rtdata::Object *
+takeLoopStateOnHandover(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
+    if (!loopHandsStateOverByRound(loop) || !frame.holdsCounts()) {
+        return nullptr;
+    }
+    return frame.takeLoopOwnedBaseAt(static_cast<uint32_t>(loop.position));
+}
+
+/// Settles the handover after the state update: the new state replaces the old in the loop-owned
+/// table. A body that returned the very state it was given still holds the one base, so that base
+/// stays registered and is not given back and taken again. Otherwise the old base comes back and
+/// the body result's base becomes the loop's state base for the next round. A delivering one-value
+/// loop's state slot stops being a borrowed capture at the first handover: the body made this
+/// value, and the loop owns its base.
+inline void settleLoopStateAfterHandover(
+    camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop,
+    camel::core::rtdata::Object *oldState) {
+    if (!loopHandsStateOverByRound(loop) || !frame.holdsCounts()) {
+        return;
+    }
+    const camel::runtime::gc_data_idx_t slot = roundValueSlotOf(loop);
+    if (loop.delivers && loop.stateCount == 1) {
+        frame.markSlotBorrowed(slot, false);
+    }
+    auto *state = loopStateObject(frame, slot);
+    if (state != nullptr && state == oldState) {
+        frame.addLoopOwnedBase(state, static_cast<uint32_t>(loop.position));
+        return;
+    }
+    if (oldState != nullptr) {
+        camel::core::rtdata::giveBackTracedCount(oldState);
+    }
+    frame.addLoopOwnedBase(state, static_cast<uint32_t>(loop.position));
+}
+
+/// The loop has left its rounds. Its final state base stays registered: a reader after the loop
+/// is still using the loop's value, and a delivering loop's consumer is still pulling elements.
+/// The frame that ran the rounds gives the base back when it ends (or transfers it when the frame
+/// reaches a normal end keeping the loop's value). The plan's exit rows skip the state value's
+/// inside-loop base row, so there is one base and one owner for it, wherever the loop is read.
+inline void
+releaseLoopStateAtExit(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
+    // A one-value writing loop that ran no round still has its initial state in the loop's slot:
+    // that value is the loop's own here, so the exit rows must not give its base back while a
+    // reader after the loop is about to use it. Register it now; the frame gives it back at its
+    // end like any other loop-owned final state. A loop that ran a round registered its final state
+    // at the last handover, and a delivering loop's initial state is a borrowed capture.
+    if (!loopHandsStateOverByRound(loop) || loop.delivers || loop.stateCount != 1 ||
+        !frame.holdsCounts()) {
+        return;
+    }
+    const camel::runtime::gc_data_idx_t slot = roundValueSlotOf(loop);
+    auto *state                              = loopStateObject(frame, slot);
+    if (state != nullptr && !frame.loopOwnsBase(state)) {
+        frame.addLoopOwnedBase(state, static_cast<uint32_t>(loop.position));
+    }
 }
 
 /// The services the state of a loop needs from the frame the loop runs in.
@@ -1245,6 +1353,7 @@ inline void loopBegin(camel::core::context::Frame &frame, const camel::runtime::
     if (loop.hasCond) {
         detail::bindLoopState(frame, loop, loop.stateCount);
     }
+    detail::registerLoopInitialState(frame, loop);
 }
 
 /// True when the condition has no value. The plan's condition result answers in the common case;
@@ -1733,6 +1842,7 @@ inline bool loopEnd(
         // is the moment it means: the loop is leaving, so what the rounds held a value for comes
         // back (camel/runtime/exec_plan.h, `applyRefEntriesForLoopExit`, the give-back at the loop's exit). The loop's value is final here, which is why
         // this runs after the tuple above was brought up to date.
+        detail::releaseLoopStateAtExit(frame, loop);
         if (heldPlan != nullptr) {
             camel::runtime::applyRefEntriesForLoopExit(*heldPlan, &frame, loop.position);
         }
@@ -1806,6 +1916,10 @@ inline bool loopEnd(
         }
         return true;
     }
+    // The state object the round is about to replace is taken out of the loop-owned table; the
+    // state update below decides whether its base comes back or is handed to the same object.
+    // This is after the filter's refusal: a refused round leaves the state, and its base, alone.
+    auto *oldState = detail::takeLoopStateOnHandover(frame, loop);
     if (loop.terminalRecord) {
         // The body's result slot is already the state storage (`roundValueSlot`): the next round
         // reads its state from there. Nothing is collected -- a terminal record has no delivery
@@ -1830,6 +1944,7 @@ inline bool loopEnd(
             takeLoopRound(detail::loopShapeOf(loop), host, frame.get<slot_t>(loop.bodyResultSlot));
         }
     }
+    detail::settleLoopStateAfterHandover(frame, loop, oldState);
     if (heldPlan != nullptr) {
         camel::runtime::applyRefEntriesForLoopRound(*heldPlan, &frame, loop);
     }

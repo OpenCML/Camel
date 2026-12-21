@@ -3514,7 +3514,8 @@ void applyRefActions(
     camel::core::context::Frame *frame, std::span<const ExecPlan::RefAction> actions,
     slot_t produced, bool preCallOnly = false, bool postCallOnly = false, bool skipProduced = false,
     const ExecPlan *valuePlan = nullptr, const camel::runtime::ExecLoop *valueLoop = nullptr,
-    bool insideLoop = true, gc_node_ref_t useNode = kInvalidNodeRef) noexcept {
+    bool insideLoop = true, gc_node_ref_t useNode = kInvalidNodeRef,
+    bool outsideOnly = false) noexcept {
     if (frame == nullptr || actions.empty()) {
         return;
     }
@@ -3534,12 +3535,23 @@ void applyRefActions(
             // the round: its rows are the exit's (an unused loop value gives its base back there),
             // and running them at the end of every round releases the state the next round reads.
             // Only positions before the loop node are the round's own values.
-            const bool inLoop = action.value < valuePlan->topoIndexByRef.size() &&
-                                valuePlan->topoIndexByRef[action.value] != ExecPlan::kNotInPlan &&
-                                valuePlan->topoIndexByRef[action.value] >= valueLoop->begin &&
-                                valuePlan->topoIndexByRef[action.value] < valueLoop->position;
-            if (inLoop != insideLoop) {
-                continue;
+            const uint32_t valuePosition = action.value < valuePlan->topoIndexByRef.size()
+                                               ? valuePlan->topoIndexByRef[action.value]
+                                               : ExecPlan::kNotInPlan;
+            if (outsideOnly) {
+                // A delivering loop's region runs the values made outside it as captured
+                // parameters; the loop node's own value in the region is the state, not the
+                // recipe the caller holds, so only positions before the loop are its exit rows.
+                if (valuePosition == ExecPlan::kNotInPlan || valuePosition >= valueLoop->begin) {
+                    continue;
+                }
+            } else {
+                const bool inLoop = valuePosition != ExecPlan::kNotInPlan &&
+                                    valuePosition >= valueLoop->begin &&
+                                    valuePosition < valueLoop->position;
+                if (inLoop != insideLoop) {
+                    continue;
+                }
             }
         }
         if (skipProduced && action.usesProduced) {
@@ -3581,6 +3593,29 @@ void applyRefActions(
         // `returnsBase` is the plan's static answer for that one row. A static constant has no
         // frame slot and no copy tail: the retained copy lives in the callee's formal.
         const bool frameSlot = !staticRow;
+        // A captured value in a recipe frame and the initial state of a delivering round are
+        // borrowed: the frame has no base reference to give back, whatever the static plan says
+        // about the parameter. A loop's current state base is owned by the loop until its handover
+        // or frame end, so its base rows are the loop's to answer as well. A base handoff still
+        // needs a reference for the callee: the frame takes that one from its own count (the
+        // borrowed owner keeps its own), and the callee's normal end gives it back.
+        const bool borrowed  = holdsCounts && frameSlot && frame->slotIsBorrowed(action.slot);
+        const bool loopOwned = holdsCounts && frame->loopOwnsBase(object);
+        // The loop keeps the state in its round slot, and a further holder's terminal give-back
+        // (`returnsBase` false, `releasesSlot` true) returns a copy while the loop still owns the
+        // base the state names. Giving that copy back is right; emptying the slot would leave the
+        // next round reading a null state, so the slot stays for the loop's own handover.
+        const bool loopStateSlot =
+            loopOwned && valueLoop != nullptr &&
+            action.slot ==
+                (valueLoop->roundValueSlot != 0 ? valueLoop->roundValueSlot : valueLoop->stateSlot);
+        if ((borrowed || loopOwned) && action.returnsBase &&
+            action.kind != ExecPlan::RefEntryKind::Retain) {
+            if (action.kind == ExecPlan::RefEntryKind::Handoff) {
+                camel::core::rtdata::retainTracedCount(object);
+            }
+            continue;
+        }
         if (holdsCounts && frameSlot) {
             if (action.kind == ExecPlan::RefEntryKind::Retain) {
                 frame->retainUnreturnedCopies(action.slot, action.count);
@@ -3608,7 +3643,7 @@ void applyRefActions(
         // hands its base off to the callee: the slot is empty from here on. A frame that does not
         // hold counts (fvm and JIT, and prl outside count mode) keeps the slot as it was; its rows
         // are the pre-counting ones.
-        if (holdsCounts && frameSlot &&
+        if (holdsCounts && frameSlot && !loopStateSlot &&
             (action.kind == ExecPlan::RefEntryKind::GiveBack ||
              action.kind == ExecPlan::RefEntryKind::Handoff) &&
             action.releasesSlot) {
@@ -3726,16 +3761,6 @@ void applyRefEntriesForLoopExit(
     if (frame == nullptr || plan.graph == nullptr || position >= plan.topo.size()) {
         return;
     }
-    // A construct that delivers its sequence as a stream has no value at this moment: the recipe
-    // that names the stream is written when the construct's value is asked for
-    // (`writeRegionRecipe`), and that write is where the rows laid at this position run
-    // (`applyRefEntriesForDeliveredValue`). Running them here would read the round's state -- the
-    // one value this slot holds while the rounds run -- as the loop's value.
-    for (const camel::runtime::ExecLoop &loop : plan.loops) {
-        if (loop.position == position && loop.delivers) {
-            return;
-        }
-    }
     // The rows the rounds held a value for are laid at the LOOP node's own position, and this is
     // the only moment that position is run: `loop.position` runs every round, so the rows there
     // are not an operator's rows but the loop's own exit (exec_plan.cpp, `loopRepeatingOver`). The
@@ -3743,15 +3768,35 @@ void applyRefEntriesForLoopExit(
     // up to date -- so it is read from the frame here, not passed in as a call's result. In a
     // collecting loop the rows for values the round itself made have run at the end of each round
     // (`applyRefEntriesForLoopRound`); what is left here is the value the loop held from outside.
+    // A delivering loop's region runs the same exit for the values it captured from outside; its
+    // loop-node value in the region is the state, not the caller's recipe, so only positions before
+    // the loop are exit rows there.
     const gc_node_ref_t node = plan.topo[position];
     const gc_data_idx_t slot = node < plan.dataIndexByRef.size() ? plan.dataIndexByRef[node] : 0;
     const slot_t own         = slot != 0 ? frame->get<slot_t>(slot) : NullSlot;
+    const bool holdsCounts   = frame->holdsCounts();
     const camel::runtime::ExecLoop *loop = nullptr;
+    bool outsideOnly                     = false;
     for (const camel::runtime::ExecLoop &candidate : plan.loops) {
-        if (candidate.position == position && candidate.collectionCount != 0 &&
-            !candidate.delivers && !candidate.terminalRecord) {
-            loop = &candidate;
+        if (candidate.position != position ||
+            candidate.join != camel::runtime::ExecLoop::Join::Loop || candidate.stateComponents ||
+            candidate.terminalRecord) {
+            continue;
+        }
+        if (candidate.delivers) {
+            // A frame that does not hold counts keeps the pre-ownership behaviour: the whole
+            // recipe is written from its main frame and the region's exit runs no row here.
+            if (!holdsCounts) {
+                return;
+            }
+            loop        = &candidate;
+            outsideOnly = true;
             break;
+        }
+        // Only a frame that holds counts runs the round's rows per round and leaves the values
+        // the round made to those rows; a frame that does not keeps the exit running them all.
+        if (loop == nullptr && (holdsCounts || candidate.collectionCount != 0)) {
+            loop = &candidate;
         }
     }
     applyRefActions(
@@ -3764,15 +3809,75 @@ void applyRefEntriesForLoopExit(
         loop != nullptr ? &plan : nullptr,
         loop,
         false,
-        node);
+        node,
+        outsideOnly);
 }
 
 void applyRefEntriesForLoopRound(
     const ExecPlan &plan, camel::core::context::Frame *frame,
     const camel::runtime::ExecLoop &loop) noexcept {
     if (frame == nullptr || plan.graph == nullptr || loop.position >= plan.topo.size() ||
-        loop.delivers || loop.collectionCount == 0 || loop.terminalRecord) {
+        loop.join != camel::runtime::ExecLoop::Join::Loop || loop.stateComponents ||
+        loop.terminalRecord) {
         return;
+    }
+    // A delivering loop whose state is not owned by the round (no state, or state held in its
+    // collection slots) hands its round value to the consumer as the run. Its rows at the loop
+    // position release that value, so they must not run before the run is consumed; the loop keeps
+    // its round tuple until the back end has delivered it, as it did before the state handover.
+    if (loop.delivers && (loop.stateCount == 0 || loop.collectionCount != 0)) {
+        return;
+    }
+    // A collecting loop has always run its round's rows here. A non-collecting or delivering loop
+    // does so only where the frame holds counts: there the loop owns the state base and gives it
+    // back at the handover, and the rows answer the values the round made. A frame that does not
+    // hold counts (prl's ordinary frames) keeps the old exit-only rows.
+    if ((loop.collectionCount == 0 || loop.delivers) && !frame->holdsCounts()) {
+        return;
+    }
+    // The body result leaves its region through a GATE/PORT node, and no back end runs a row at
+    // that node: the body result's give-back there is the round's, not an operator's. It is the
+    // last gate before the loop node, and it names the body result's slot. A round applies those
+    // rows here, after the handover and before the loop node's own, so the state value's copy and
+    // the loop's base are both accounted for. Without this a further holder's copy stayed on the
+    // frame until the frame ended, where the held slot and the loop-owned base were both given
+    // back and the value was released twice.
+    if (frame->holdsCounts() && loop.bodyResultSlot != 0 && plan.graph != nullptr) {
+        for (uint32_t position = loop.position; position-- > loop.begin;) {
+            const gc_node_ref_t at = plan.topo[position];
+            if (at >= plan.graph->nodeCount()) {
+                continue;
+            }
+            const camel::runtime::GCNode *atNode = plan.graph->node(at);
+            if (atNode == nullptr || (atNode->kind != camel::runtime::GCNodeKind::Gate &&
+                                      atNode->kind != camel::runtime::GCNodeKind::Port)) {
+                continue;
+            }
+            bool namesBody = false;
+            for (const ExecPlan::RefAction &action : plan.refActionsAt(position)) {
+                if (action.slot == loop.bodyResultSlot) {
+                    namesBody = true;
+                    break;
+                }
+            }
+            if (namesBody) {
+                const gc_data_idx_t nodeSlot =
+                    at < plan.dataIndexByRef.size() ? plan.dataIndexByRef[at] : 0;
+                const slot_t nodeOwn = nodeSlot != 0 ? frame->get<slot_t>(nodeSlot) : NullSlot;
+                applyRefActions(
+                    frame,
+                    plan.refActionsAt(position),
+                    nodeOwn,
+                    false,
+                    false,
+                    false,
+                    &plan,
+                    &loop,
+                    true,
+                    at);
+            }
+            break;
+        }
     }
     const gc_node_ref_t node = plan.topo[loop.position];
     const gc_data_idx_t slot = node < plan.dataIndexByRef.size() ? plan.dataIndexByRef[node] : 0;
@@ -3796,7 +3901,30 @@ void applyRefEntriesForDeliveredValue(
     if (frame == nullptr || plan.graph == nullptr || position >= plan.topo.size()) {
         return;
     }
-    applyRefRowsAtPosition(plan, frame, position, produced);
+    const camel::runtime::ExecLoop *loop = nullptr;
+    for (const camel::runtime::ExecLoop &candidate : plan.loops) {
+        if (candidate.position == position && candidate.delivers) {
+            loop = &candidate;
+            break;
+        }
+    }
+    if (loop != nullptr && !frame->holdsCounts()) {
+        // A frame that does not hold counts writes the recipe and runs every row there, as it did
+        // before the round owned the state base.
+        applyRefRowsAtPosition(plan, frame, position, produced);
+        return;
+    }
+    applyRefActions(
+        frame,
+        plan.refActionsAt(position),
+        produced,
+        false,
+        false,
+        false,
+        loop != nullptr ? &plan : nullptr,
+        loop,
+        false,
+        position < plan.topo.size() ? plan.topo[position] : kInvalidNodeRef);
 }
 
 void applyRefEntriesOfOpenLoops(camel::core::context::Frame *frame) noexcept {
