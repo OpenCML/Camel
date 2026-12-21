@@ -1,6 +1,7 @@
-# 173 failed in this layer; 5 taken in as known; 169 left in this table, 1 not read here and carried from the baseline
+# 209 failed in this layer; 5 taken in as known; 204 left in this table
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
+benchmarks.smoke	benchmarks.rq3.tuple_state_while_loop	exit	expected exit 0, got exit 1
 compile.literal_context	context.loop_state.fvm	exit	expected exit 0, got exit 1
 compile.literal_context	context.loop_state.jit	exit	expected exit 0, got exit 1
 compile.literal_context	context.loop_state.nvm	exit	expected exit 0, got exit 1
@@ -28,12 +29,23 @@ consistency.function_value_sites	function_value_sites.callees_built_at_run_time.
 consistency.function_value_sites	function_value_sites.callees_built_at_run_time.jit	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 7 chars, got 2076 chars): expected "179550\\n", got "[0, 5, 11, 26, 38, 63, 81, 116, 140, 185, 215, 270, 306, 371, 413, 488..."
 consistency.function_value_sites	function_value_sites.callees_built_at_run_time.nvm	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 7 chars, got 2076 chars): expected "179550\\n", got "[0, 5, 11, 26, 38, 63, 81, 116, 140, 185, 215, 270, 306, 371, 413, 488..."
 consistency.function_value_sites	function_value_sites.callees_built_at_run_time.prl	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 7 chars, got 2076 chars): expected "179550\\n", got "[0, 5, 11, 26, 38, 63, 81, 116, 140, 185, 215, 270, 306, 371, 413, 488..."
+defun	defun.captured.lowered	assertion	verification exited 1
+defun	defun.closure_dispatch.lowered	assertion	verification exited 1
+defun	defun.effects.kept	assertion	verification exited 1
+defun	defun.family_shape.by_structure	assertion	verification exited 1
+defun	defun.fold_and_dispatch.folded	assertion	verification exited 1
+defun	defun.native_map.kept	assertion	verification exited 1
+defun	defun.nested_signature.lowered	assertion	verification exited 1
+defun	defun.stream.pull_lowered	assertion	verification exited 1
+defun	defun.value_tag.tag	assertion	verification exited 1
+defun	defun.widened_parameter.merged	assertion	verification exited 1
+defun	defun.widened_parameter.wrapped	assertion	verification exited 1
 feat.modules.onnx_cc_backward	cc_backward_export.ort	exit	expected exit 0, got exit 1
 feat.modules.onnx_cc_backward	cc_backward_residuals.nvm	exit	expected exit 0, got exit 1
 feat.tools.cpu_report_termination	runner.timeout_records_the_cpu_of_a_busy_case	exit	expected exit 0, got exit 1
 feat.tools.selftest	selftest.hook_checker_contract	exit	expected exit 0, got exit 1
 floatgate	floatgate.f32_loop_state_cotangent_port.nvm	exit	expected exit 0, got exit 1
-gpu.block_residency	adam_three_rounds_cuda	unread	the baseline held this as a red; this reading did not read it, so it stays a red until a reading finds it green
+gpu.block_residency	adam_three_rounds_cuda	assertion	verification exited 1
 gpu.tiles	resident_loop_declares_its_blocks	exit	expected exit 0, got exit 1
 linear.jit_framed	framed.loops.regions.compiled.inline	assertion	output does not contain 'OnDemand: compiled & cached graph 'main' as framed code; loop rounds: helper: the round takes the next element of a sequence (8 loops), helper: the round collects the values it produces (3 loops), native rounds\n'
 linear.loop_collect	loops.collect.shapes.fvm	exit	expected exit 0, got exit 1
@@ -48,14 +60,16 @@ linear.loops	loops.hof_compact_element_view.nvm	assertion	expect_stdout_exact di
 linear.loops_in_arms	loops_in_arms.regions	assertion	stdout does not contain 'breaks the branch-arm invariant'
 linear.order_edges_regions	order_edges_regions.interp	assertion	verification exited 1
 linear.order_edges_regions	order_edges_regions.nvm	assertion	verification exited 1
+lit2.graph_identity	graph_identity.program	assertion	output does not contain '[PI] graph 3 holds=1 program=1 nodes=5'
+lit2.graph_identity	graph_identity.types	assertion	output does not contain '[VT] graph 3 nodes=5 static=1 static-untyped=0 typed=5'
 loop_gradient	loop_gradient.body_effect_runs_once_per_round.fvm	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.body_effect_runs_once_per_round.nvm	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.for_while.fvm	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.for_while.nvm	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.loop_array_append_gradient.fvm	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.loop_array_append_gradient.nvm	exit	expected exit 0, got exit 1
-loop_gradient	loop_gradient.mixed_loop_answer_gradient.fvm	assertion	output does not contain '(12.0, 12.0)'
-loop_gradient	loop_gradient.mixed_loop_answer_gradient.nvm	assertion	output does not contain '(12.0, 12.0)'
+loop_gradient	loop_gradient.mixed_loop_answer_gradient.fvm	exit	expected exit 0, got exit 1
+loop_gradient	loop_gradient.mixed_loop_answer_gradient.nvm	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.struct_weight.fvm	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.struct_weight.nvm	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.two_states.fvm	exit	expected exit 0, got exit 1
@@ -64,6 +78,7 @@ loop_gradient	loop_gradient.two_tangent_states.fvm	exit	expected exit 0, got exi
 loop_gradient	loop_gradient.two_tangent_states.nvm	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.while_condition.fvm	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.while_condition.nvm	exit	expected exit 0, got exit 1
+loop_terminal_lift	loop_terminal_lift.stream_tuple_last_or.nvm	exit	expected exit 0, got exit 1
 modules.autodiff	loop_grad_closure_in_body.fvm	exit	expected exit 0, got exit 1
 modules.autodiff	loop_grad_closure_in_body.jit	exit	expected exit 0, got exit 1
 modules.autodiff	loop_grad_closure_in_body.nvm	exit	expected exit 0, got exit 1
@@ -83,6 +98,8 @@ modules.autodiff	loop_grad_tuple_state	exit	expected exit 0, got exit 1
 modules.autodiff	loop_grad_zero_rounds	exit	expected exit 0, got exit 1
 modules.autodiff	loop_residual_grad.macro.nvm	exit	expected exit 0, got exit 1
 modules.autodiff	loop_residual_grad.runtime.nvm	exit	expected exit 0, got exit 1
+modules.autodiff_library_reverse	autodiff.int_array_state_last.fvm	assertion	output does not contain 'split does not build this function'
+modules.autodiff_library_reverse	autodiff.int_array_state_last.nvm	assertion	output does not contain 'split does not build this function'
 modules.autodiff_library_reverse	autodiff.loop_branch.fvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.loop_branch.nvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.loop_branch_in_machine.fvm	exit	expected exit 0, got exit 1
@@ -99,9 +116,21 @@ modules.autodiff_library_reverse	autodiff.struct_discrete_member.fvm	exit	expect
 modules.autodiff_library_reverse	autodiff.struct_discrete_member.nvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.struct_loop_state.fvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.struct_loop_state.nvm	exit	expected exit 0, got exit 1
+modules.autodiff_library_reverse	autodiff.tuple_state_while_write.fvm	exit	expected exit 0, got exit 1
+modules.autodiff_library_reverse	autodiff.tuple_state_while_write.nvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.two_loops.fvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.two_loops.nvm	exit	expected exit 0, got exit 1
+modules.checkpoints	committed_checkpoint_fixture_loads	exit	expected exit 0, got exit 1
+modules.graph_facts	rewrite_inline	assertion	verification exited 1
 modules.index_semantics	declaration_evaluator	assertion	verification exited 1
+modules.json_value	json.decode_as.no_document.fvm	assertion	verification exited 1
+modules.json_value	json.decode_as.no_document.jit	assertion	verification exited 1
+modules.json_value	json.decode_as.no_document.nvm	assertion	verification exited 1
+modules.json_value	json.decode_as.no_document.prl	assertion	verification exited 1
+modules.json_value	json.kind.no_document.fvm	assertion	verification exited 1
+modules.json_value	json.kind.no_document.jit	assertion	verification exited 1
+modules.json_value	json.kind.no_document.nvm	assertion	verification exited 1
+modules.json_value	json.kind.no_document.prl	assertion	verification exited 1
 modules.onnx	export_array_fold	exit	expected exit 0, got exit 1
 modules.onnx	export_collect_reverse_refused_by_name	assertion	output does not contain ''std:tangent/last_arr': the cotangent of an appended array is one-dimensional, this one has rank 2'
 modules.onnx	export_each_if	exit	expected exit 0, got exit 1
@@ -135,7 +164,6 @@ opt.cxx_isolation	cxx_isolation.inline_figure1.by_cpp	assertion	verification exi
 opt.generic	fold_cast.failing_is_kept	assertion	verification exited 1
 opt.inline_cycle	inline_cycle.within_call_fold_then_inline	assertion	verification exited 1
 opt.inline_cycle	inline_cycle.within_call_no_pass	assertion	verification exited 1
-opt.regions	regions.owner_refused	assertion	output does not contain 'REGIONS owner_refused=1 port=8 owner=9 region=2 rule=1 named_port=1 named_reader=1 violations=1'
 regress.extract_cycle_wait_closure	extract.cycle_wait_closure.default_cost	exit	expected exit 0, got exit 1
 regress.extract_cycle_wait_closure	extract.cycle_wait_closure.nodes	exit	expected exit 0, got exit 1
 regress.extract_cycle_wait_closure	extract.cycle_wait_closure.plain	exit	expected exit 0, got exit 1
@@ -149,6 +177,13 @@ runtime.held_graphs	runtime.held_graphs.the_commit_retracts_no_body_the_program_
 runtime.held_graphs	runtime.held_graphs.the_four_bodies_the_program_holds	assertion	verification exited 1
 runtime.range_rounds	range_rounds.values.fvm	exit	expected exit 0, got exit 1
 runtime.range_rounds	range_rounds.values.nvm	exit	expected exit 0, got exit 1
+tools.envtable	1a.import_reads_target_table	exit	expected exit 0, got exit 1
+tools.envtable	1a.table_build_adds_no_graph	exit	expected exit 0, got exit 1
+tools.envtable	1a.table_membership	exit	expected exit 0, got exit 1
+tools.envtable	1b.callee_ref_name	exit	expected exit 0, got exit 1
+tools.envtable	1b.function_table_pointer	exit	expected exit 0, got exit 1
+tools.envtable	1b.rebind_direct_call	exit	expected exit 0, got exit 1
+tools.envtable	1b.table_call_resolves	exit	expected exit 0, got exit 1
 trans.cpp	narrow_argmax	exit	expected exit 0, got exit 1
 trans.pass_dump	dump_after_each_pass	exit	expected exit 0, got exit 1
 trans.topo_node_seq	closure.tns	assertion	snapshot differs from golden
