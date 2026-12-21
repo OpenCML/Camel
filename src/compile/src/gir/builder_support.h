@@ -85,7 +85,7 @@ inline runtime::PortRole toPortRole(LinkType type) {
 /// here rather than answered with a draft nobody owns.
 inline runtime::GraphDraft *nodeDraftOf(node_handle_t node) {
     GUARD(node != nullptr, "Draft node is null.");
-    DraftGraphBuilder *owner = DraftGraphBuilder::fromRef(node);
+    DraftGraphBuilder *owner = DraftGraphBuilder::fromRef(node, currentDraftOwners());
     GUARD(
         owner != nullptr,
         std::format(
@@ -105,7 +105,11 @@ inline runtime::GraphDraft *nodeDraftOf(node_handle_t node) {
 /// alive: asking the draft whether it is the one the handle names would read the very memory whose
 /// ownership is the question, and a released draft's leftover bytes answer "yes".
 inline bool nodeIsCurrent(node_handle_t node) {
-    return node != nullptr && node.draft != nullptr && DraftGraphBuilder::fromRef(node) != nullptr;
+    // The registry is asked even for an empty handle: a lookup with no current builder is a
+    // defect, and answering "no" here would hide it as a handle that names no draft.
+    const DraftOwners &owners = currentDraftOwners();
+    return node != nullptr && node.draft != nullptr &&
+           DraftGraphBuilder::fromRef(node, owners) != nullptr;
 }
 
 /// The origin a pass bound to a draft node, read from the draft that holds it. A handle left over a
@@ -164,7 +168,7 @@ inline DraftGraphBuilder *nodeGraphOf(node_handle_t node) {
     // nodeDraftOf states the identity of the handle first, so that a handle that outlived its graph
     // is reported as that and not as a graph that has no builder.
     (void)nodeDraftOf(node);
-    auto *builder = DraftGraphBuilder::fromRef(node);
+    auto *builder = DraftGraphBuilder::fromRef(node, currentDraftOwners());
     GUARD(builder != nullptr, "Draft node is not owned by a compile graph builder.");
     return builder;
 }

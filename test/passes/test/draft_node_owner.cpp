@@ -52,9 +52,14 @@ void say(std::ostream &os, std::string_view line) { os << "[DRAFT_NODE_OWNER] " 
 
 const camel::runtime::Program *
 DraftNodeOwnerTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
-    const auto make = []() {
+    // A registry of its own, with this thread's lookups pointed at it, as a context's builder
+    // would point them at the context's: the test builds graphs by hand and has no Context to
+    // take one from, but every builder it makes registers in this same table.
+    DraftOwners owners;
+    DraftOwnersScope activeOwners(owners);
+    const auto make = [&owners]() {
         return std::make_shared<DraftGraphBuilder>(camel::runtime::GraphTransaction::open(
-            static_cast<camel::runtime::GraphId>(1), camel::core::type::FunctionType::create()), testSources());
+            static_cast<camel::runtime::GraphId>(1), camel::core::type::FunctionType::create()), testSources(), owners);
     };
 
     // A builder, and a handle taken out of it: node 0 of its draft, a Copy.
@@ -68,7 +73,7 @@ DraftNodeOwnerTestPass::apply(const camel::runtime::Program *program, std::ostre
     // The first question, asked while the address belongs to no draft at all: it has no owner, and
     // the answer must not be obtained by reading what is left at the address. The two states of the
     // code are compared on this line, and on the `[from_ref_probe]` line the old one prints.
-    const bool releasedHasOwner = DraftGraphBuilder::fromRef(stale) != nullptr;
+    const bool releasedHasOwner = DraftGraphBuilder::fromRef(stale, owners) != nullptr;
     say(os, std::format("released_owner={}", releasedHasOwner ? "live" : "none"));
 
     // The question a table of handles is asked before it is walked, asked while the address belongs
@@ -103,7 +108,7 @@ DraftNodeOwnerTestPass::apply(const camel::runtime::Program *program, std::ostre
     }
 
     // The control: a node of the graph that holds the address resolves to that graph.
-    const bool liveOwned = DraftGraphBuilder::fromRef(liveB) == builderB;
+    const bool liveOwned = DraftGraphBuilder::fromRef(liveB, owners) == builderB;
     say(os, std::format("live_owner={}", liveOwned ? "yes" : "no"));
 
     // The case: the same address, a different draft. `same_address=1` is the point of the whole
@@ -112,7 +117,7 @@ DraftNodeOwnerTestPass::apply(const camel::runtime::Program *program, std::ostre
     say(os, std::format("reused=1 attempt={} same_address={}", attempt, sameAddress ? 1 : 0));
 
     const bool staleIsNamed    = builderB->view().isNamedBy(stale);
-    const bool staleHasOwner   = DraftGraphBuilder::fromRef(stale) != nullptr;
+    const bool staleHasOwner   = DraftGraphBuilder::fromRef(stale, owners) != nullptr;
     const int kindAtTheAddress = static_cast<int>(nodeKindOf(liveB));
     // The kinds are numbers that move with the enum (`GCNodeKind`): the copy kind this case was
     // written with is deleted, and a copy is a call of `:op/copy` now, so the number the node was

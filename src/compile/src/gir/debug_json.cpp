@@ -35,7 +35,6 @@ namespace debugger {
 namespace {
 
 using json = nlohmann::json;
-using camel::compile::gir::boundNodeOrigin;
 using camel::compile::gir::draft_node_ref_t;
 using camel::compile::gir::DraftGraphBuilder;
 using camel::runtime::GCNodeKind;
@@ -116,9 +115,13 @@ json nodeToJson(const DraftGraphBuilder *graph, draft_node_ref_t nodeId) {
         j["loopBodyRegion"] = draft.loopRegionOf(nodeId, camel::runtime::GCRegionKind::LoopBody);
     }
     if (auto *sourceContext = sourceContextForGraph(graph)) {
-        // The node's own binding, read from the draft that holds it: a handle left over a released
-        // draft names no draft, so there is nothing to read and the origin is the invalid one.
-        auto origin   = boundNodeOrigin(graph->transaction().graph().ref(nodeId));
+        // The node's own binding, read from the draft that holds it. `graph` is the live draft this
+        // reader was handed, so the node id is read from that draft directly; a released node has
+        // no binding and the stored zero is reported as the invalid origin, as the shared reader
+        // does (`boundNodeOrigin` in builder_support.h).
+        const uint64_t bound = graph->view().boundNodeOrigin(nodeId);
+        const auto origin    = bound == 0 ? camel::source::kInvalidOriginId
+                                          : static_cast<camel::source::origin_id_t>(bound);
         j["originId"] = origin;
         // Resolve the origin to a source span so debugger clients can map nodes to editor
         // locations. Lines/characters are 0-based (LSP convention); DAP adapters convert.
