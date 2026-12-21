@@ -16,6 +16,7 @@
 #include "camel/core/type.h"
 #include "camel/execute/devices.h"
 #include "camel/execute/entry_args.h"
+#include "camel/execute/limits.h"
 #include "camel/execute/pass/base.h"
 #include "camel/execute/pass/params.h"
 #include "camel/execute/pass/snapshot.h"
@@ -56,6 +57,7 @@
 #include "src/tools/codegen/source/generator.h"
 #include "timeit.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdlib>
 #include <filesystem>
@@ -266,6 +268,66 @@ void writeProfileReportOnce() {
 }
 
 } // namespace
+
+#if !defined(NDEBUG)
+namespace {
+
+// A debug build runs an interpreted call on about 8 KiB of native stack on x86-64, and builds
+// one nested static expansion in about 64-67 KiB (docs/cli.md, "Resource limits"). The measured
+// worst case is rounded up here; the limits themselves are fixed numbers (1000 open calls, 128
+// nested static expansions, 448 expression layers).
+inline constexpr size_t kDebugStackBytesPerOpenCall = std::size_t{8} * 1024;
+inline constexpr size_t kDebugStackCompileBytes     = std::size_t{128} * 68 * 1024;
+inline constexpr size_t kDebugStackMarginBytes      = std::size_t{8} * 1024 * 1024;
+inline constexpr size_t kDebugStackMinBytes         = std::size_t{32} * 1024 * 1024;
+inline constexpr size_t kDebugStackMaxBytes         = std::size_t{64} * 1024 * 1024;
+
+// The stack the command thread gets. The default and smaller limits keep the 32 MiB floor that
+// the fixed compile-time limits need; a raised limit adds the tested per-call upper bound and
+// compile reserve. The cap keeps a native recursion of 900000 levels under a limit of 1000000
+// from finishing: 32 MiB already meets the guard at about 392000 calls, while 128 MiB was
+// measured to finish the recursion (docs/cli.md, "Resource limits").
+size_t debugCommandStackBytes(size_t maxRecursionDepth) {
+    const size_t byLimit = maxRecursionDepth > kDebugStackMaxBytes / kDebugStackBytesPerOpenCall
+                               ? kDebugStackMaxBytes
+                               : maxRecursionDepth * kDebugStackBytesPerOpenCall;
+    const size_t wanted  = byLimit + kDebugStackCompileBytes + kDebugStackMarginBytes;
+    return std::clamp(wanted, kDebugStackMinBytes, kDebugStackMaxBytes);
+}
+
+// Reads the recursion limit before the argument parser runs, because the stack of the command
+// thread that will run the parser and the program has to be chosen first. The parser still
+// validates the option and sets Run::maxRecursionDepth; this only sizes the stack, and falls
+// back to the default when the option is absent or invalid (the parser refuses the latter).
+size_t requestedMaxRecursionDepth(const std::vector<std::string> &arguments) {
+    constexpr std::string_view kOption = camel::execute::kMaxRecursionDepthOption;
+    size_t limit                       = camel::execute::kDefaultMaxRecursionDepth;
+    for (size_t i = 1; i < arguments.size(); ++i) {
+        const std::string &arg = arguments[i];
+        std::string_view value;
+        if (arg == kOption) {
+            if (i + 1 >= arguments.size()) {
+                limit = camel::execute::kDefaultMaxRecursionDepth;
+                continue;
+            }
+            value = arguments[++i];
+        } else if (
+            arg.size() > kOption.size() && arg.starts_with(kOption) && arg[kOption.size()] == '=') {
+            value = std::string_view(arg).substr(kOption.size() + 1);
+        } else {
+            continue;
+        }
+        if (const auto parsed = camel::execute::parseDepthLimit(value)) {
+            limit = *parsed;
+        } else {
+            limit = camel::execute::kDefaultMaxRecursionDepth;
+        }
+    }
+    return limit;
+}
+
+} // namespace
+#endif
 
 int runCommand(int argc, char *argv[]) {
     std::optional<phase::Scope> startupPhase(std::in_place, "startup");
@@ -1348,6 +1410,10 @@ int main(int argc, char *argv[]) {
         std::cerr << cacheError << std::endl;
         return 1;
     }
+#if !defined(NDEBUG)
+    const std::size_t commandStackBytes =
+        debugCommandStackBytes(requestedMaxRecursionDepth(remaining));
+#endif
     Run::noCache  = cacheOptions.noCache;
     Run::cacheDir = cacheOptions.cacheDir;
     std::vector<char *> args;
@@ -1386,8 +1452,8 @@ int main(int argc, char *argv[]) {
     args.push_back(nullptr);
     // The phase recorder keeps to the thread that enabled it: scopes opened on another thread
     // are ignored (camel/utils/phase_timer.h). The request is therefore enabled on the thread
-    // that runs the command, which is the caller's thread except in a debug build on Unix
-    // (below). The teardown phase opens from a destructor near the end of runCommand and closes
+    // that runs the command, which is the caller's thread except in a debug build (below). The
+    // teardown phase opens from a destructor near the end of runCommand and closes
     // here, on the same thread, after the objects the command owns are gone.
     auto command = [&]() -> int {
         phase::enableFromEnvironment();
@@ -1399,7 +1465,7 @@ int main(int argc, char *argv[]) {
         return code;
     };
     int code = 0;
-#if !defined(_WIN32) && !defined(NDEBUG)
+#if !defined(NDEBUG)
     // The limits of the language are fixed numbers -- 1000 open calls, 448 expression layers,
     // 128 nested static expansions -- and a debug build has to meet them where a release build
     // does (docs/cli.md, "Resource limits"). Its frames are unoptimised: on x86-64 an
@@ -1407,15 +1473,15 @@ int main(int argc, char *argv[]) {
     // the build of 128 nested static expansions about 64 KiB each, more than the 7.5 MiB an
     // 8 MiB main thread leaves usable with the sixteenth the stack guard keeps back; so on the
     // main thread the guard answered "the native stack of the thread ... is full" at about 963
-    // open calls and before 128 expansions, and the diagnostic named the guard's number (448)
-    // or the guard's detail instead of the limit the language names. Windows links the tools
-    // with a larger stack for a debug build (128 MiB, tools/libcamel_tool.cmake, whose link
-    // keeps a sixteenth usable); Linux and macOS have no linker option for the stack of the
-    // main thread, so the command runs on a thread that has 32 MiB, 30 MiB usable: a factor of
-    // 3.5 over the measured need, and below the 128 MiB whose 120 MiB usable would let a
-    // native recursion of 900000 levels finish instead of meeting the guard (measured at 32
-    // MiB: the guard is met at about 392000 calls). A release build stays on the main thread.
-    camel::utils::BigStackThread thread(std::size_t{32} * 1024 * 1024, [&] { code = command(); });
+    // open calls and before 128 expansions. Linux and macOS have no linker option for the main
+    // thread's stack, and Windows links its tools with 32 MiB in every configuration, so a debug
+    // build runs the command on a thread sized from this run's recursion limit: the default
+    // limit keeps the 32 MiB floor the compile-time limits need, and a raised limit adds the
+    // measured per-call upper bound. The request is capped at 64 MiB, which still meets the
+    // guard before a native recursion of 900000 levels under a limit of 1000000 (the 32 MiB
+    // thread met it at about 392000 calls; 128 MiB would finish the recursion). A release build
+    // stays on the main thread.
+    camel::utils::BigStackThread thread(commandStackBytes, [&] { code = command(); });
     thread.join();
 #else
     code = command();
