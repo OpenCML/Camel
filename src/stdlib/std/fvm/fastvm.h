@@ -78,8 +78,11 @@ struct FastVmChainHook {
         void *host, size_t entryPc, ctx::Frame *frame, size_t openCalls, uint32_t faultDepth,
         std::optional<uint32_t> offeredChain) = nullptr;
     /// A JOINCHAIN reached: true when the chain was this thread's and it runs it now; false when
-    /// the chain was taken and the caller should continue at the instruction's target.
-    bool (*join)(void *host) = nullptr;
+    /// the chain was taken and the caller should continue at the instruction's target. `chain` is
+    /// the plan's index of the chain this join waits for, and `frame` the activation that reached
+    /// it; a join waits for its own fork even when a branch makes the joins reach the thread in
+    /// another order.
+    bool (*join)(void *host, ctx::Frame *frame, uint32_t chain) = nullptr;
     /// An ENDCHAIN reached: true when it ended the chain this call entry started, false when it
     /// ended a chain the activation took back at its own join.
     bool (*end)(void *host) = nullptr;

@@ -778,7 +778,9 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 opperf::ScopeTimer _timer(bc->opcode);
 
                 const FastVmChainHook &hook = fastVmChainHook();
-                if (hook.join != nullptr && !hook.join(hook.host)) {
+                const uint32_t joinedChain =
+                    bc->result > 0 ? static_cast<uint32_t>(bc->result - 1) : UINT32_MAX;
+                if (hook.join != nullptr && !hook.join(hook.host, currFrame, joinedChain)) {
                     pc = static_cast<size_t>(static_cast<uint32_t>(bc->fastop[0]));
                     JUMP();
                 }

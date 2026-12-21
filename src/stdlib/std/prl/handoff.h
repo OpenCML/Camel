@@ -168,6 +168,8 @@ class TaskflowBytecodeHandoff {
 struct TaskflowBytecodeHandoff::ChainTask {
     TaskflowBytecodeHandoff *owner = nullptr;
     ctx::Frame *frame              = nullptr;
+    /// The plan's chain index this task was offered for, so a join can find its own fork.
+    uint32_t chain                 = UINT32_MAX;
     size_t entryPc                 = 0;
     /// The offering thread's open graph calls (the recursion limit's floor) and fault-isolation
     /// depth: the token carries them to the thread that takes the chain (spec 1.8).
@@ -194,7 +196,7 @@ class TaskflowBytecodeHandoff::ChainScope {
     static void onFork(
         void *host, size_t entryPc, ctx::Frame *frame, size_t openCalls, uint32_t faultDepth,
         std::optional<uint32_t> offeredChain);
-    static bool onJoin(void *host);
+    static bool onJoin(void *host, ctx::Frame *frame, uint32_t chain);
     static bool onEnd(void *host);
     static void onAtomicLock(void *host, uint32_t block, ctx::Frame *frame);
     static void onAtomicUnlock(void *host);

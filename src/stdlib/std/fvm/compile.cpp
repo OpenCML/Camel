@@ -423,6 +423,10 @@ static bytecode_vec_t compileRuntimeGraph(
             }
             const size_t index = bytecodes.size();
             appendBytecode(bytecodes, mark.op, 0, {0, 0}, {}, {}, false, {});
+            // The chain this JOINCHAIN waits for, so the host waits for that chain's own task
+            // even when an arm or merge made the joins and forks reach this thread in another
+            // order.
+            bytecodes[index].result       = static_cast<data_idx_t>(mark.column + 1);
             joinInstructions[mark.column] = index;
             joins.push_back(mark.column);
         }

@@ -242,6 +242,7 @@ void TaskflowBytecodeHandoff::ChainScope::onFork(
     ChainTask &task = *owned;
     task.owner      = &scope.owner_;
     task.frame      = frame;
+    task.chain      = offeredChain.value_or(UINT32_MAX);
     task.entryPc    = entryPc;
     task.openCalls  = openCalls;
     task.faultDepth = faultDepth;
@@ -257,18 +258,36 @@ void TaskflowBytecodeHandoff::ChainScope::onFork(
     scope.region_.enter();
 }
 
-bool TaskflowBytecodeHandoff::ChainScope::onJoin(void *host) {
+bool TaskflowBytecodeHandoff::ChainScope::onJoin(void *host, ctx::Frame *frame, uint32_t chain) {
     auto &scope = *static_cast<ChainScope *>(host);
     if (scope.forks_.empty()) {
         return true;
     }
-    ChainTask *task = scope.forks_.back();
+    // A join waits for the chain its own JOINCHAIN names, on the activation that reached it: a
+    // branch can reach the joins in another order than the forks were pushed, and taking the top
+    // of the stack would wait for another chain and let this chain's frame go while it still runs.
+    ChainTask *task = nullptr;
+    for (auto it = scope.forks_.rbegin(); it != scope.forks_.rend(); ++it) {
+        if ((*it)->frame == frame && (chain == UINT32_MAX || (*it)->chain == chain)) {
+            task = *it;
+            break;
+        }
+    }
+    if (task == nullptr) {
+        task = scope.forks_.back();
+    }
+    const auto forget = [&]() {
+        const auto it = std::find(scope.forks_.begin(), scope.forks_.end(), task);
+        if (it != scope.forks_.end()) {
+            scope.forks_.erase(it);
+        }
+    };
     camel::execute::WorkToken token;
     if (!scope.owner_.fanOutAll_ && scope.owner_.chainPool_->tryPop(task, token)) {
         // Still here: take it back, finish its accounting and run the chain inline. The chain's
         // ENDCHAIN pops the segment marker this pushes.
         scope.owner_.chainPool_->completeOwned(token);
-        scope.forks_.pop_back();
+        forget();
         scope.segments_.push_back(0);
         return true;
     }
@@ -277,9 +296,7 @@ bool TaskflowBytecodeHandoff::ChainScope::onJoin(void *host) {
     scope.region_.leave();
     scope.owner_.chainPool_->join(task->group, !scope.owner_.fanOutAll_);
     scope.region_.enter();
-    if (!scope.forks_.empty() && scope.forks_.back() == task) {
-        scope.forks_.pop_back();
-    }
+    forget();
     if (task->error) {
         // A taker's fault ends the activation. Let every other chain this scope still has running
         // finish before the frame is unwound and released.
