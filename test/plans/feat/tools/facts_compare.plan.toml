@@ -48,3 +48,32 @@ expect_exit = 0
 expect_stdout_contains = ["FACTS_COMPARE answers_row node_kind=oper oper=std:op/fill nodes=1 free=1 kept=0 no_fact=0", "FACTS_COMPARE answers_row node_kind=oper oper=std:op/access nodes=1 free=1 kept=0 no_fact=0", "FACTS_COMPARE answers_row node_kind=oper oper=std:op/access_key nodes=1 free=1 kept=0 no_fact=0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+# The fault of a conversion is the pair of types it converts between, asked at the node
+# (`runtime::nodeMayFault`, the same answer `core.arrangeable`'s fault term reads), not only the
+# operator's declaration: the `:op/cast` operator may fault, so a reader of the declaration alone
+# answered both conversions of the case as faults. The two nodes of the case convert the same
+# operator in opposite directions -- one checks an array's shape and may fault, one keeps every
+# value and cannot -- and `core.nodeEffects` must answer them differently. `core.effects` reads
+# the same node answers, so the graph's effect is the union the comparison pins at diff=0.
+[[tests]]
+name = "facts.effects_conversion_fault"
+desc = "test::facts_compare reads `core.nodeEffects` at two `:op/cast` nodes of one operator: the conversion `f32[...]` -> `f32[2,3]` checks the shape and may fault, the conversion `float[6]` -> `f32[]` keeps every value and cannot. The effect walk asks `runtime::nodeMayFault` at the node, so the two are answered separately; a walk that read only `OperatorTraits::mayFault` would answer both as faults. The graph-level effect is the union of the node answers and is compared against it."
+kind = "behavior"
+case = "../../../cases/tools/facts/conversions.cml"
+args = ["${case}", "test::facts_compare"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout
+const line = out.split('\n').find(l => l.startsWith('FACTS_COMPARE kind=core.effects'))
+assert(line, 'no FACTS_COMPARE line for core.effects')
+const num = (name) => { const m = line.match(new RegExp(name + '=([0-9]+)')); assert(m, `${name} is missing from: ${line}`); return Number(m[1]) }
+assert(num('conversions') === 2, `the case's two conversions were not both read: ${line}`)
+assert(num('conversion_may_fault') === 1, `the conversions were not answered by their pairs of types: ${line}`)
+assert(num('diff') === 0, `the graph answer and the union of node answers differ: ${line}`)
+assert(num('no_new') === 0, `a graph was not answered by the one store: ${line}`)
+}
+"""
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000

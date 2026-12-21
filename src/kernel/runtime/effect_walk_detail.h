@@ -16,6 +16,8 @@
 
 #include "camel/core/operator_table.h"
 #include "camel/core/resource_semantics.h"
+#include "camel/graph/graph_placement.h"
+#include "camel/graph/oper_shape.h"
 
 #include <optional>
 #include <span>
@@ -95,6 +97,26 @@ inline OperandClause callClause(const GCGraph &graph, gc_node_ref_t ref) {
     return clauseReach(clauseOfCall(graph, ref).clause);
 }
 
+/// Whether the operator node at `ref` may fault: the one reading of that question
+/// (`runtime::nodeMayFault`), asked at the node so a conversion's pair of types is read the way
+/// `core.arrangeable`'s fault term reads it. A caller with no node asks the declaration's half
+/// (`!traits || traits->mayFault`), never a narrower answer.
+inline bool nodeMayFaultAt(const GCGraph &graph, gc_node_ref_t ref, camel::core::OperId oper) {
+    const GCNode *node = graph.node(ref);
+    if (node == nullptr) {
+        return true;
+    }
+    const camel::core::type::Type *source = nullptr;
+    if (shapeOfOperator(oper) == camel::ops::OperShape::Conversion) {
+        const auto inputs = graph.normInputsOf(ref);
+        if (inputs.size() == 1) {
+            const GCNode *input = graph.node(inputs[0]);
+            source              = input != nullptr ? input->dataType() : nullptr;
+        }
+    }
+    return nodeMayFault(node->kind, oper, node->dataType(), source);
+}
+
 /// The one reading of an operator's effect, over whatever answers what it needs of the node: which
 /// clause its function operand carries. `effectSummaryOfOperator` is the same reading over the
 /// program's own graph; a fact kind computes it over a view by bringing a reader instead.
@@ -105,7 +127,11 @@ EffectSummary effectSummaryOfOperatorT(
     const auto &table = camel::core::OperatorTable::instance();
     const std::optional<camel::core::OperatorTraits> traits = table.find(oper);
     EffectSummary summary;
-    summary.mayFault |= !traits || traits->mayFault;
+    if (graph == nullptr) {
+        summary.mayFault |= !traits || traits->mayFault;
+    } else {
+        summary.mayFault |= nodeMayFaultAt(*graph, ref, oper);
+    }
     // The half the declaration states: fixed, whatever the operands are (design principles 3.3).
     summary.external |= declaresExternalAccess(traits, table.semantics(oper));
     // What an operator writes is its resource declaration's (design principles 3.3).

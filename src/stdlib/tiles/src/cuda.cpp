@@ -68,8 +68,13 @@ bool programMayFault(const Program &program) {
                    return launch.implementation == "empty_axis_mean_fault";
                }) ||
            std::ranges::any_of(program.nodes, [](const Node &node) {
-               return node.op == "scalar_div" || node.op == "take" ||
-                      kernel::checksClassLabels(node.op) ||
+               // The node's may-fault term is the fact the compiler read at lowering
+               // (`core.operatorEffects`), so a conversion is answered by the pair of types it
+               // converts between and `take`/the class-label kernels by their declarations.
+               // `scalar_div`'s kernel reports a zero divisor of a float division through the
+               // fault slot although the operator's declaration does not call it a fault; that
+               // report is the kernel's own and is asked apart from the fact.
+               return node.mayFault || node.op == "scalar_div" ||
                       (node.loop && programMayFault(node.loop->body));
            });
 }
