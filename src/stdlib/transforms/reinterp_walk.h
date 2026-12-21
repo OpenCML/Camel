@@ -143,11 +143,9 @@ camel::runtime::gc_node_ref_t copiedGate(
         into.push_back(store.chain[node]);
         return true;
     };
-    for (gc_node_ref_t wait : rt::gateWaitsOf(function, sourceGate)) {
-        if (!copyOne(wait, norm)) {
-            return rt::kInvalidNodeRef;
-        }
-    }
+    // A gate has one data input, the value it forwards; its waits are sync predecessors (graph.h,
+    // gateWaitsOf) and are copied as sync below. Copying them into norm as well gave the copied
+    // gate two data inputs, which the commit check refuses.
     const gc_node_ref_t forwardedSource = rt::forwardedInputOf(function, sourceGate);
     const bool forwardsThroughNorm      = !function.normInputsOf(sourceGate).empty();
     for (gc_node_ref_t input : function.withInputsOf(sourceGate)) {
