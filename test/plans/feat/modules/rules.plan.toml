@@ -2014,6 +2014,31 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
+name = "rules.delete_law_is_what_why_not_names"
+desc = "`why_not` at a product whose left operand is an external access names the delete law: `discard` replaces `x * 0` by 0, which would drop the print, and only a computation that writes no resource can be deleted (principle 11.2). The answer names the law, the access `debug:print` at that position, and the condition the law requires; the definition-site effect error names the same condition on the other side of a rule (`rules.blocks_effect_outside_the_left_side_is_refused`)."
+kind = "behavior"
+case = "../../../cases/modules/rules/why_not_delete.cml"
+args = ["${case}", "why_not_delete::why_not_delete", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["`discard` did not fire at %4 std:op/mul_l : int: the delete law does not allow dropping %2 debug:print : int: only a computation that writes no resource can be deleted (principle 11.2); it is an external access or a write of state the program owns, which the graph holds (principle 11.1), so no selected guard deletes it (protect_order=true, protect_faults=true)", "\n0\n"]
+expect_stderr_contains = ["] 41"]
+expect_output_not_contains = ["__Match", "warning"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "rules.fault_guard_is_what_why_not_names"
+desc = "`why_not` at a product whose left operand may fault names the selected guard that keeps it: `discard` replaces `x * 0` by 0, which would drop `a / b`; the delete law allows deleting only a computation that writes no resource (principle 11.2), and with the order guard off the selected guard protect_faults keeps the division because it may fault (protect_order=false, protect_faults=true). The unchanged program still prints its value."
+kind = "behavior"
+case = "../../../cases/modules/rules/why_not_fault_guard.cml"
+args = ["${case}", "why_not_fault_guard::why_not_fault_guard", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["`discard` did not fire at %4 std:op/mul_l : int: the delete law allows deleting only a computation that writes no resource (principle 11.2), and the selected guard protect_faults keeps %2 std:op/div_l : int: it may fault (protect_order=false, protect_faults=true)", "\n0\n"]
+expect_output_not_contains = ["__Match", "warning"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
 name = "rules.range_condition_reads_the_loop_element"
 desc = "A condition asks range of a redex operand. The loop element of 0 .. 5 spans [0, 4] and the condition is true; the element of 0 .. 9 spans [0, 8] and the condition is false; the element of a call's length of an environment value has no range fact and the query's absence is false. The add-by-zero of the small loop is the only one removed, and the three counts are 1 1 1 before and 0 1 1 after. One rule matches a call whose Range argument spans [0, 4] and rewrites it to a call with 0 .. 7; another writes its parameters reordered (r, h), matches a Range spanning [0, 5], and rewrites it to 0 .. 11. The direct calls at a Func root (range_small, range_mid, the literal probe count_range(0 .. 5)) and the calls through a function parameter at a Call root (use_small_range, use_mid_range) become 7 and 11; the [0, 8] ranges (range_big, use_big_range, the literal probe count_range(0 .. 9)) match neither and keep 9. The two call rules run with protect_faults:false because their RHS drops an unused Range constructor operand that may fault; the add-by-zero rule uses x and needs no guard off. The values are 4 8 7 9 0 7 9 11 11 107 109."
 kind = "behavior"

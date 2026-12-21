@@ -774,6 +774,35 @@ class DraftWritings : private WritingObserver {
     uint8_t shapeOf(gc_node_ref_t node);
     bool writtenInPlace(gc_node_ref_t node);
     bool takesPart(gc_node_ref_t node);
+    /// Why the selected local deletion guards do not admit discarding a computation: the node the
+    /// scan stopped at, and the law or guard that refused it. `why_not` names both (design
+    /// principles 11.2, 11.1, 9.7): `Effect` is the delete law itself (only a computation that
+    /// writes no resource can be deleted), `Order` and `Fault` are the caller's selected guards.
+    struct DeletionRefusal {
+        enum class Kind : uint8_t {
+            Effect,
+            Order,
+            Fault,
+        };
+        enum class Fact : uint8_t {
+            WritesResource,    // an external access or a write of state the program owns
+            WriteOutlivesCall, // its value is written in place: a write that outlives the call
+            NoSummary,         // a call, loop, branch or each, or an operator with no body
+            CarriesOrdering,   // an ordering edge
+            WaitedOn,          // something waits on it
+            WrittenInPlace,    // its value is written in place
+            MayFault,          // it may fault
+        };
+        Kind kind        = Kind::Effect;
+        Fact fact        = Fact::WritesResource;
+        gc_node_ref_t at = kInvalidNodeRef;
+    };
+    std::optional<DeletionRefusal> deletionRefusal(gc_node_ref_t node);
+    /// The dropped binding the selected guards veto (the first one in binding order, and the node
+    /// of its computation that refused), or nullopt when the guards admit the discard.
+    /// `remainder` is the value of the associative pattern's unmatched terms.
+    std::optional<DeletionRefusal> protectedDrop(
+        const Rule &rule, std::span<const gc_node_ref_t> bind, const MatchRemainder &remainder);
     /// Whether the selected local deletion guards admit discarding this computation.
     bool deletionAllowed(gc_node_ref_t node);
     /// Whether a discarded binding is vetoed by the caller's selected deletion guards.

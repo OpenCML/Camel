@@ -4762,6 +4762,8 @@ c03ab7cfc44443b4 ok test/cases/modules/rules/verify_translate.cml
 916e5c2d995eec36 ok test/cases/modules/rules/when_rules.cml
 2aac712e55a9ec3b ok test/cases/modules/rules/when_target.cml
 e43dcadffb9cca05 ok test/cases/modules/rules/when_values.cml
+1dd46376767469c1 ok test/cases/modules/rules/why_not_delete.cml
+9374b76d0edf93ee ok test/cases/modules/rules/why_not_fault_guard.cml
 33c5b5ce701cbc5d ok test/cases/modules/rules/with_format.cml
 6769769376473e45 ok test/cases/modules/rules/with_generic_rules.cml
 f52909a489f295b8 ok test/cases/modules/rules/with_generic_target.cml
