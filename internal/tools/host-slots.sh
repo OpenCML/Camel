@@ -689,17 +689,18 @@ st_clean_spares_held() {
 st_make_room_oldest_first() {
     local src="$st_dir/../src-r" a b c held reader root rc
     mkdir -p "$src"; echo x > "$src/build-info.json"
-    for k in keyA keyB keyC keyHeld; do st_retain "$k" latest "$src" || return 1; done
+    for k in roomA roomB roomC roomHeld; do st_retain "$k" latest "$src" || return 1; done
     CAMEL_SLOT_DIR="$st_dir" bash "$0" retain-promotion ppp "$src" || return 1
-    a=$(st_retained_path keyA latest); b=$(st_retained_path keyB latest)
-    c=$(st_retained_path keyC latest); held=$(st_retained_path keyHeld latest)
+    a=$(st_retained_path roomA latest); b=$(st_retained_path roomB latest)
+    c=$(st_retained_path roomC latest); held=$(st_retained_path roomHeld latest)
     touch -d '4 days ago' "$held"; touch -d '3 days ago' "$a"; touch -d '2 days ago' "$b"; touch -d '1 day ago' "$c"
     root="$(dirname -- "$st_dir")/retained"
     reader=$(st_reader 6 "$held" "$st_dir/ready-r")
-    # The stand-in disk has 100 free less 30 for each retained install that is not a promotion one:
-    # four kept leave none, and 50 free means two have to go.
-    CAMEL_AVAIL_KIB_COMMAND="n=\$(find '$root' -mindepth 2 -maxdepth 2 -type d ! -path '*/promotion/*' | wc -l); echo \$((100 - n * 30 < 0 ? 0 : 100 - n * 30))" \
-        CAMEL_SLOT_DIR="$st_dir" bash "$0" make-room "$st_dir" 50
+    # The stand-in disk has 100 free less 30 for each of this check's four installs still kept. The
+    # slot directory is shared with the checks before this one: their installs may go too, but they
+    # do not count. Four kept leave none; 40 free means two have to go, and the held one is not one.
+    CAMEL_AVAIL_KIB_COMMAND="n=\$(ls -d '$root'/room*/latest 2>/dev/null | wc -l); echo \$((100 - n * 30 < 0 ? 0 : 100 - n * 30))" \
+        CAMEL_SLOT_DIR="$st_dir" bash "$0" make-room "$st_dir" 40
     rc=$?
     kill "$reader" 2>/dev/null
     [ "$rc" = 0 ] && [ -d "$held" ] && [ ! -e "$a" ] && [ ! -e "$b" ] && [ -d "$c" ] && [ -d "$(st_retained_path promotion ppp)" ]
@@ -710,7 +711,7 @@ st_make_room_reports_short() {
     local src="$st_dir/../src-s"
     mkdir -p "$src"; echo x > "$src/build-info.json"
     st_retain keyOnly latest "$src" || return 1
-    ! CAMEL_AVAIL_KIB_COMMAND="echo 10" CAMEL_SLOT_DIR="$st_dir" bash "$0" make-room "$st_dir" 50
+    ! CAMEL_AVAIL_KIB_COMMAND="echo 10" CAMEL_SLOT_DIR="$st_dir" bash "$0" make-room "$st_dir" 40
 }
 
 self_test() {
