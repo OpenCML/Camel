@@ -117,6 +117,34 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 10000
 
 [[tests]]
+name = "semantic.yield_statement_is_a_name"
+desc = "`yield` is not a keyword and not a statement: it is an ordinary name that nothing declares, so an old generator's `yield` statement is read as an expression and reported at the name (design principles 3.9). A stream is made by a repetition instead."
+kind = "negative"
+case = "../../../cases/compile/semantic/yield_statement_is_a_name.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::UnresolvedReference"
+expect_diagnostic_code = "0x0300000B"
+expect_diagnostic_line = 8
+expect_diagnostic_column = 5
+expect_output_contains = ["Unresolved reference: 'yield'."]
+expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
+name = "semantic.yield_is_a_name"
+desc = "`yield` is not a keyword and not a statement: a function and an `each` loop variable may be called `yield` (design principles 3.9). A stream is made by a repetition instead."
+kind = "behavior"
+case = "../../../cases/compile/semantic/yield_is_a_name.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "42\n[10, 20]\n"
+expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
 name = "semantic.not_keywords_are_names"
 desc = "`is`, `of`, `keyof`, `catch` and `finally` are not part of the language and are not keywords any more (design principles 3.9): they are ordinary names a program may bind and call, as `raise` already was. Writing the construct they used to head is an ordinary syntax error, not a dedicated diagnostic. `try` is not among them: it opens a block whose value is fallible, so it is a keyword and a program that writes it as a name is refused (`syntax.try_is_not_a_name` in the parse plan)."
 kind = "behavior"
