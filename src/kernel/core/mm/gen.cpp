@@ -700,6 +700,11 @@ void GenerationalAllocatorWithGC::reportCountMismatchesUnlocked() const {
         if (object == nullptr) {
             return;
         }
+        // Only a value the value heap counted can disagree with its count: a static value or a
+        // region object is owned without a count, so its zero is its ownership, not a release.
+        if (!object->isCountedAllocation()) {
+            return;
+        }
         const bool marked      = object->marked();
         const int32_t count    = object->count();
         const bool isPremature = marked && count == 0;

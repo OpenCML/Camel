@@ -30,8 +30,9 @@ class Block;
 namespace camel::core::rtdata {
 
 /// Where an object's storage comes from. A region owns the objects it holds, so their header
-/// starts with the region flag and no count; static storage is an arena that owns the values it
-/// holds for its whole life, so those values have no count and no region flag. The constructor
+/// starts with the region flag and no count; static storage owns the values it holds without a
+/// count and no region flag -- an arena for its whole life, or a program's static area, which its
+/// graph traces and whose collector reclaims them. The constructor
 /// receives the source explicitly from the entry that allocates the storage, so a child allocated
 /// on the counted heap while another object is constructed remains counted. There is no ambient
 /// construction state.
