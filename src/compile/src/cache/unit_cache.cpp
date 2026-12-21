@@ -545,9 +545,13 @@ UnitCacheReading readUnitCache(const UnitCacheKeys &keys) {
         !parseNumber(fieldOf(fields, "mtime"), modifiedTicks)) {
         return miss(UnitCacheOutcome::Unreadable, "the source size or time is not a number");
     }
-    const bool sizeMoved = keys.sourceSize >= 0 && size != keys.sourceSize;
+    // A tick is not a count of anything: the clock's epoch can lie after the filesystem's, and a
+    // file older than the epoch then has a negative tick, as every source here does. The marker of
+    // a key nobody computed is the value `UnitCacheKeys` gives it, -1, and that alone: a sign test
+    // would read a real time as "not computed" and take a moved source for an unchanged one.
+    const bool sizeMoved = keys.sourceSize != -1 && size != keys.sourceSize;
     const bool timeMoved =
-        keys.sourceModifiedTicks >= 0 && modifiedTicks != keys.sourceModifiedTicks;
+        keys.sourceModifiedTicks != -1 && modifiedTicks != keys.sourceModifiedTicks;
     if (sizeMoved || timeMoved) {
         const std::string stored = fieldOf(fields, "digest");
         if (isUnset(stored)) {
