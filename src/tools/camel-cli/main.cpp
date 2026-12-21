@@ -35,6 +35,7 @@
 #include "camel/runtime/operator_reuse.h"
 #include "camel/runtime/reachable.h"
 #include "camel/runtime/storage_reuse.h"
+#include "camel/utils/big_stack_thread.h"
 #include "camel/utils/install_layout.h"
 #include "camel/utils/log.h"
 #include "camel/utils/memperf.h"
@@ -1322,7 +1323,6 @@ int main(int argc, char *argv[]) {
     // design), so a static library contributes every kernel it was compiled with.
     camel::boot();
     camel_install_compiler_provider();
-    phase::enableFromEnvironment();
     installCpuReport();
     // The command line is UTF-8 from here on: on Windows `wmain` is what receives it as UTF-16,
     // and the narrow `main` form is decoded in the process code page (see command_line.h).
@@ -1341,6 +1341,7 @@ int main(int argc, char *argv[]) {
     // is the one the debugger shares (`cache_options.h`).
     camel_cli::CacheOptions cacheOptions;
     std::string cacheError;
+    std::optional<std::string> timePhasesPath;
     std::vector<std::string> remaining =
         camel_cli::takeCacheOptions(arguments, cacheOptions, cacheError);
     if (!cacheError.empty()) {
@@ -1353,9 +1354,9 @@ int main(int argc, char *argv[]) {
     for (size_t i = 0; i < remaining.size(); ++i) {
         std::string &arg = remaining[i];
         if (i > 0 && arg == "--time-phases") {
-            phase::enable("-");
+            timePhasesPath = "-";
         } else if (i > 0 && arg.starts_with("--time-phases=")) {
-            phase::enable(std::string(arg.substr(std::string_view("--time-phases=").size())));
+            timePhasesPath = std::string(arg.substr(std::string_view("--time-phases=").size()));
         } else if (i > 0 && (arg == "-I" || arg == "--include")) {
             if (i + 1 >= remaining.size()) {
                 std::cerr << "Error: " << arg << " requires a directory." << std::endl;
@@ -1383,8 +1384,42 @@ int main(int argc, char *argv[]) {
         return 1;
     }
     args.push_back(nullptr);
-    const int code = runCommand(static_cast<int>(args.size()) - 1, args.data());
-    phase::closeOpen();
+    // The phase recorder keeps to the thread that enabled it: scopes opened on another thread
+    // are ignored (camel/utils/phase_timer.h). The request is therefore enabled on the thread
+    // that runs the command, which is the caller's thread except in a debug build on Unix
+    // (below). The teardown phase opens from a destructor near the end of runCommand and closes
+    // here, on the same thread, after the objects the command owns are gone.
+    auto command = [&]() -> int {
+        phase::enableFromEnvironment();
+        if (timePhasesPath) {
+            phase::enable(*timePhasesPath);
+        }
+        const int code = runCommand(static_cast<int>(args.size()) - 1, args.data());
+        phase::closeOpen();
+        return code;
+    };
+    int code = 0;
+#if !defined(_WIN32) && !defined(NDEBUG)
+    // The limits of the language are fixed numbers -- 1000 open calls, 448 expression layers,
+    // 128 nested static expansions -- and a debug build has to meet them where a release build
+    // does (docs/cli.md, "Resource limits"). Its frames are unoptimised: on x86-64 an
+    // interpreted call nests about 8 KiB of native stack (a release build's about 0.5 KiB) and
+    // the build of 128 nested static expansions about 64 KiB each, more than the 7.5 MiB an
+    // 8 MiB main thread leaves usable with the sixteenth the stack guard keeps back; so on the
+    // main thread the guard answered "the native stack of the thread ... is full" at about 963
+    // open calls and before 128 expansions, and the diagnostic named the guard's number (448)
+    // or the guard's detail instead of the limit the language names. Windows links the tools
+    // with a larger stack for a debug build (128 MiB, tools/libcamel_tool.cmake, whose link
+    // keeps a sixteenth usable); Linux and macOS have no linker option for the stack of the
+    // main thread, so the command runs on a thread that has 32 MiB, 30 MiB usable: a factor of
+    // 3.5 over the measured need, and below the 128 MiB whose 120 MiB usable would let a
+    // native recursion of 900000 levels finish instead of meeting the guard (measured at 32
+    // MiB: the guard is met at about 392000 calls). A release build stays on the main thread.
+    camel::utils::BigStackThread thread(std::size_t{32} * 1024 * 1024, [&] { code = command(); });
+    thread.join();
+#else
+    code = command();
+#endif
     phase::report();
     return code;
 }
