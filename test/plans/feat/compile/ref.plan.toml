@@ -1511,6 +1511,39 @@ verify_script = '''
 '''
 
 [[tests]]
+name = "ref.named_holder_update_clean"
+desc = "The control of `ref.named_holder_update_holds_ref_closure`: a top-level generic function (`state::update`) writes its closure's result, and a closure that captured no reference is accepted at the call even though the generic body only holds a call result."
+kind = "behavior"
+case = "../../../cases/compile/ref/ref_named_holder_update_clean.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["2\n"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "ref.named_holder_update_holds_ref_closure"
+desc = "A top-level generic function (`state::update`) whose closure captures a reference is refused at the call, where the value enters the box, and not at the generic body's write; the report follows the closure and names the reference it captured."
+kind = "negative"
+case = "../../../cases/compile/ref/err_ref_update_holds_ref_closure.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::RefContentHoldsRef"
+expect_diagnostic_code = "0x03000211"
+expect_diagnostic_line = 22
+verify_script = '''
+({ input, assert }) => {
+  const text = ((input.normalized && input.normalized.stderr) || input.stderr || '').replace(/\s+/g, ' ')
+  assert(text.includes("cannot be the content of a reference"), 'the report states the rule: ' + text)
+  assert(text.includes('it holds a reference'), 'the reason is a captured reference: ' + text)
+  assert(text.includes('the closure captures'), 'the report says the reference is reached through a closure capture: ' + text)
+  assert(text.includes("'r'"), 'the report names the captured reference: ' + text)
+}
+'''
+
+[[tests]]
 name = "ref.named_function_ref_holds_closure"
 desc = "A named reference whose content is a function type accepts a closure that captured no reference and refuses a write of a closure that captured a reference. A function type does not spell its captures, so the refusal follows the write into the closure and names the reference it captured."
 kind = "negative"
