@@ -2274,6 +2274,10 @@ class Builder {
         /// the attempt as one that did not come about keeps this as its reason, and `why_not` is
         /// where a reader gets it (nothing is reported where the body said it).
         std::string reason() const;
+        /// Whether the bodies held back a capture refusal: such a refusal is the program's error
+        /// even when no candidate can be given its types, and adding a generic-value rejection
+        /// beside it would name the value rather than the capture.
+        bool holdsCaptureError() const;
         /// The sink the user reads: the outermost sink this scope replaced. A verdict about the
         /// program itself is reported here even while a scope is open, so that holding what one
         /// attempt at one type tuple said cannot swallow it.
@@ -5574,6 +5578,9 @@ class Builder {
         std::unordered_map<DraftGraphBuilder *, std::vector<CapturedValue>> capturedValues_;
         std::unordered_map<node_handle_t, node_handle_t> captureOriginOf_;
         std::unordered_map<node_handle_t, camel::source::origin_id_t> captureCheckerOrigins_;
+        // A capture the checker reported: the instance walk ended on that diagnostic, and the
+        // graph builder must not turn the same refusal into a candidate-rejection error.
+        bool captureCoverageSuppressed_ = false;
         std::vector<std::unordered_map<node_handle_t, camel::source::origin_id_t>>
             captureCheckerOriginScopes_;
         std::unordered_map<DraftGraphBuilder *, const GCT::Node *> graphGctOf_;
@@ -5687,6 +5694,7 @@ class Builder {
     std::unordered_map<DraftGraphBuilder *, std::vector<CapturedValue>> &capturedValues_ =
         program_->capturedValues_;
     std::unordered_map<node_handle_t, node_handle_t> &captureOriginOf_ = program_->captureOriginOf_;
+    bool &captureCoverageSuppressed_ = program_->captureCoverageSuppressed_;
     std::unordered_map<DraftGraphBuilder *, const GCT::Node *> &graphGctOf_ = program_->graphGctOf_;
     std::unordered_map<node_handle_t, std::string> &originNames_ = program_->originNames_;
     std::unordered_map<node_handle_t, std::string> &moduleVariableResources_ =

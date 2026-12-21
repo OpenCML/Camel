@@ -1,0 +1,23 @@
+func pick::<T>(x: T) => T {
+    var total: T = x
+    let bump = func () {
+        total = total + x
+    }
+    bump()
+    return total
+}
+
+func pick::<T>(x: T, y: T) => T {
+    var total: T = x
+    let bump = func () {
+        total = total + y
+    }
+    bump()
+    return total
+}
+
+func main() sync {
+    let f: (x: int) => int = pick
+    let g: (x: int, y: int) => int = pick
+    println(f(1), g(1, 2))
+}

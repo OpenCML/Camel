@@ -1276,8 +1276,10 @@ Builder::genericValueFor(node_handle_t node, Type *expected, const GCT::node_ptr
         // function it wants: the attempts are quiet about their bodies, and what they said is
         // reported only when not one of the candidates is usable (SpeculativeInstantiation).
         SpeculativeInstantiation quiet(*this);
+        bool suppressedCapture = false;
         for (const auto &candidate : candidates) {
             std::string reason;
+            captureCoverageSuppressed_ = false;
             if (compile_graph_ptr_t graph = instantiateGenericAs(
                     candidate,
                     tt::as_ptr<FunctionType>(expected),
@@ -1286,7 +1288,17 @@ Builder::genericValueFor(node_handle_t node, Type *expected, const GCT::node_ptr
                 graph != nullptr) {
                 return createFuncDataNode(graph, true, false);
             }
+            suppressedCapture = suppressedCapture || captureCoverageSuppressed_;
             why = reason;
+        }
+        // A candidate whose body failed on a capture the checker reported leaves that report as
+        // the program's diagnostic: turning it into a generic value rejection would name the value
+        // as unusable where the body is what is wrong.
+        if (suppressedCapture || quiet.holdsCaptureError()) {
+            if (quiet.holdsCaptureError()) {
+                quiet.attach();
+            }
+            throw BuildAbortException();
         }
         quiet.attach();
         rejectGenericValue(candidates.front(), origin, why);

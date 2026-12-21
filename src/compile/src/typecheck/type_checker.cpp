@@ -1376,10 +1376,6 @@ struct TypeChecker::Impl {
             skip("stage");
             return;
         }
-        if (candidate.when != nullptr || tmpl->when != nullptr) {
-            skip("when");
-            return;
-        }
         if (!tmpl->outerBindings.empty()) {
             skip("nested");
             return;
@@ -1599,22 +1595,50 @@ struct TypeChecker::Impl {
             camel::utils::phase::count(std::string("typecheck.instance.skip.") + reason, 1);
         };
         const Candidate *candidate = resolution.selectedCandidate();
-        if (candidate == nullptr || candidate->templateDecl == nullptr) {
+        if (candidate == nullptr) {
+            skip("no_candidate");
+            return;
+        }
+        if (candidate->templateDecl == nullptr) {
+            skip("no_template");
             return;
         }
         const camel::compile::Template *tmpl = candidate->templateDecl;
         const bool restCall = candidate->restParams || candidate->withRest ||
                               (tmpl->funcType != nullptr &&
                                (tmpl->funcType->hasRest() || tmpl->funcType->hasWithRest()));
+        camel::core::type::type_bindings_t fullBindings = resolution.instanceBindings;
         if (resolution.pending) {
-            if (restCall) {
-                camel::utils::phase::count("typecheck.rest.skip.pending", 1);
-            } else {
-                skip("pending");
+            bool boundFromExpected = false;
+            if (!restCall && site.expected != nullptr && isConcrete(site.expected) &&
+                tmpl->funcType != nullptr && tmpl->funcType->hasExitType()) {
+                camel::core::type::Type *resultPattern = tmpl->funcType->exitType();
+                if (resultPattern != nullptr &&
+                    camel::core::type::bindTypeVars(resultPattern, site.expected, fullBindings)) {
+                    boundFromExpected = true;
+                }
             }
-            return;
+            if (!boundFromExpected) {
+                if (restCall) {
+                    camel::utils::phase::count("typecheck.rest.skip.pending", 1);
+                } else {
+                    skip("pending");
+                }
+                return;
+            }
+            camel::utils::phase::count("typecheck.instance.expected_result", 1);
+        }
+        // A template declared inside an instance carries the bindings in force where it was
+        // written: an inner instance is still concrete when its own type variables are fixed
+        // and its enclosing instance's bindings are already known.
+        for (const auto &[name, bound] : tmpl->outerBindings) {
+            if (bound != nullptr &&
+                camel::core::type::findTypeBinding(fullBindings, name) == nullptr) {
+                fullBindings.emplace_back(name, bound);
+            }
         }
         if (resolution.status != Resolution::Status::Selected) {
+            skip("not_selected");
             return;
         }
         if (!resolution.instanceGeneric) {
@@ -1633,18 +1657,16 @@ struct TypeChecker::Impl {
             skip("callform");
             return;
         }
-        if (resolution.stage != 0 || resolution.initialAdapted) {
-            skip("stage");
-            return;
+        if (resolution.stage == 2) {
+            camel::utils::phase::count("typecheck.instance.stage2", 1);
+        }
+        if (resolution.initialAdapted) {
+            camel::utils::phase::count("typecheck.instance.initial_adapted", 1);
         }
         if ((candidate->form != Candidate::Form::CamelGeneric &&
              candidate->form != Candidate::Form::CamelFunction) ||
             candidate->native || candidate->decorated) {
             skip("shape");
-            return;
-        }
-        if (!tmpl->outerBindings.empty()) {
-            skip("nested");
             return;
         }
         if (tmpl->func == nullptr || tmpl->funcType == nullptr || tmpl->module == nullptr ||
@@ -1689,7 +1711,6 @@ struct TypeChecker::Impl {
             }
             constas.emplace(name, std::move(data));
         }
-        const camel::core::type::type_bindings_t fullBindings = resolution.instanceBindings;
         auto *instanceType =
             camel::core::type::instantiateFunctionType(tmpl->funcType, fullBindings, &extents);
         if (instanceType == nullptr || !isConcrete(instanceType)) {
@@ -4645,6 +4666,7 @@ struct TypeChecker::Impl {
             site.expectedAt             = node;
             const Resolution resolution = resolveSite(site);
             recordResolution(node, site.kind, resolution);
+            requestInstanceAtUse(site, resolution);
         }
     }
 

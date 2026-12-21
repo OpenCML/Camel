@@ -1,0 +1,13 @@
+with <k: int>
+func folded::<T>(x: T) => T {
+    var total: T = x
+    let bump = func () {
+        total = total + x
+    }
+    bump()
+    return total + k as T
+}
+
+func main() sync {
+    println(folded<3>(1))
+}

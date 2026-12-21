@@ -1,0 +1,17 @@
+func report(x: int) => int uses var console {
+    println(x)
+    return x + 1
+}
+
+func apply::<T>(f: (x: T) => T, x: T) => T uses var console {
+    var total: T = x
+    let bump = func () {
+        total = total + x
+    }
+    bump()
+    return f(total)
+}
+
+func main() sync {
+    println(apply(report, 1))
+}

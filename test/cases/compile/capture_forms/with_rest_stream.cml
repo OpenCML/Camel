@@ -1,0 +1,21 @@
+with <...ws>
+func count(n: int) => int.. {
+    return loop i = 0 while i < n do i + 1
+}
+
+func sumOf(s: int..) => int {
+    return (loop acc = 0 for x in s do acc + x)->last_or<0>
+}
+
+func use_ws(s: int..) => int {
+    let g = func () {
+        sumOf(s)
+    }
+    return sumOf(s)
+}
+
+let source: int.. = count(3)
+
+func main() sync {
+    println(use_ws(source))
+}
