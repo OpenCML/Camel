@@ -195,9 +195,15 @@ Value Builder::visitTypeExpr(cst::TypeExpr context) {
             }
             continue;
         }
-        const std::string mark    = child.text();
-        node_ptr_t markedTypeNode = mark == ".." ? createNodeAs<StreamTypeLoad>()
-                                                 : createNodeAs<NullableTypeLoad>(mark == "!");
+        const std::string mark = child.text();
+        node_ptr_t markedTypeNode;
+        if (mark == "..") {
+            markedTypeNode = createNodeAs<StreamTypeLoad>();
+        } else if (mark == "&") {
+            markedTypeNode = createNodeAs<RefTypeLoad>();
+        } else {
+            markedTypeNode = createNodeAs<NullableTypeLoad>(mark == "!");
+        }
         setNodeTokenRangeByContext(markedTypeNode, context);
         *markedTypeNode << lhsNode;
         lhsNode = markedTypeNode;
@@ -325,6 +331,20 @@ Value Builder::visitSpecType(cst::SpecType context) {
                         std::format(
                             "a shape is written without 'const': '{}<f32, [3]>'",
                             types[0].text()));
+            }
+            if (types[i].is(NK::ConstData) && !types[i].has(TK::KwConst)) {
+                // A literal written where an argument stands (`f<3>`, `Buf<f32, 4>`) is a data
+                // argument without its `const` (the parser keeps it as the typeOrData
+                // alternative that is data): it is read as a value here so the report is the
+                // semantic one -- a value where a type is required -- and the GCT sees the
+                // argument the literal is rather than a misspelled type name (design principles
+                // 5.6: a value argument is written `const <expression>`).
+                const cst::ConstData bare(types[i]);
+                diags_->of(SemanticDiag::ValueWhereTypeRequired)
+                    .at(rangeOf(types[i].firstToken(), types[i].lastToken()))
+                    .commit(bare->text(), "a literal is a value, not a type");
+                *repeatNode << any2node(visitExpr(bare->expr()));
+                continue;
             }
             *repeatNode << any2node(visitType(types[i]));
         }

@@ -1,0 +1,19 @@
+/**
+ * One loop's writing stream consumed by two explicit loops: each consumer drives the producer and
+ * writes the resource again, so the compiler reports StreamConsumedTwice and names both consumers.
+ */
+resource mark
+
+func mark_it(x: int) => int uses var mark {
+    return x
+}
+
+func main() sync {
+    var n = 0
+    let s = loop i = 0 while i < 3 do {
+        n = mark_it(i)
+        i + 1
+    }
+    loop for x in s do println(x)
+    loop for x in s do println(x)
+}

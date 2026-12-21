@@ -1840,3 +1840,14 @@ expect_exit = 0
 expect_stdout = "4 0 1 4 9\n3 6 2 8\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "static_for_enum"
+desc = "`fields` of an enum walks its variants in declaration order; each round binds the variant name and its payload type (a tuple, a struct, or the empty tuple for a unit variant), and `static for` expands one copy of the body per variant."
+kind = "behavior"
+case = "../../../cases/compile/static_expansion/static_for_enum.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "Circle true false false\nRect false true false\nEmpty false false true\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000

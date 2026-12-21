@@ -54,7 +54,7 @@ def OPT(t):
 
 
 def REF(t):
-    """`Ref<T>` from module `state`: a handle to a cell that `get` reads and `set` writes. A handle
+    """`T&` from module `state`: a handle to a cell that `get` reads and `set` writes. A handle
     is a value, so a closure may capture one (the language's answer for state across calls)."""
     return ("ref", t)
 
@@ -75,7 +75,10 @@ def type_src(t) -> str:
         inner = type_src(t[1])
         return ("(" + inner + ")" if t[1][0] == "fn" else inner) + "?"
     if k == "ref":
-        return "Ref<" + type_src(t[1]) + ">"
+        inner = type_src(t[1])
+        if t[1][0] in ("fn", "ref"):
+            inner = "(" + inner + ")"
+        return inner + "&"
     raise ValueError(t)
 
 

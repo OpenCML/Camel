@@ -6,7 +6,7 @@
 import state
 import { rewrite } from rewrite
 
-rule bad_order(a: state::Ref<int>, b: state::Ref<int>, v: int) {
+rule bad_order(a: int&, b: int&, v: int) {
     { state::set(a, v); state::set(b, v); state::get(a) }
         => { state::set(b, v); state::set(a, v); state::get(a) }
 }

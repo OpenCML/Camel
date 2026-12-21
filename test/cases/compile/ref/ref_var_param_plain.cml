@@ -7,7 +7,7 @@
 
 import state
 
-func set_it(cell: state::Ref<int>) {
+func set_it(cell: int&) {
     state::set(cell, 1)
 }
 

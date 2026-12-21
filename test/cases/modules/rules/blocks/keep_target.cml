@@ -1,7 +1,7 @@
 /** The kept anchor write lands in the box; the value is the right side's new expression. */
 import state
 
-func keep_anchor_target(r: state::Ref<int>, v: int) => int sync {
+func keep_anchor_target(r: int&, v: int) => int sync {
     state::set(r, v)
     return state::get(r)
 }

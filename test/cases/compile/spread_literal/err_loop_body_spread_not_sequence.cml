@@ -1,0 +1,8 @@
+/**
+ * A round's spread stands for a run of elements, so its operand has to be a sequence. `...x` with
+ * the round's integer x is refused by name (`SemanticDiag::SpreadRoundNotSequence`), not left to
+ * become an internal failure where the round's value is read.
+ */
+func main() sync {
+    println(loop for x in [1, 2] do ...x)
+}

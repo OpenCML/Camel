@@ -11,9 +11,9 @@
 
 namespace camel::core::rtdata {
 
-/// `Ref<T>`: one box, one value. The handle the program holds is a pointer to this object; a
+/// `T&`: one box, one value. The handle the program holds is a pointer to this object; a
 /// copy of the handle is one more count of the same box, and the box's content is one count it
-/// holds for the value inside. The content may be anything but a type that holds a `Ref`.
+/// holds for the value inside. The content may be anything but a type that holds a reference.
 class RefBox final : public Object {
   public:
     RefBox(const RefBox &)            = delete;

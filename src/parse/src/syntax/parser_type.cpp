@@ -4,7 +4,7 @@
 /*
  * The parser: type expressions.
  *
- *   typeExpr          T?  T!  T..  (marks, any number, read left to right)
+ *   typeExpr          T?  T!  T..  T&  (marks, any number, read left to right)
  *   arrayType         T[]
  *   specType          T<arguments>
  *   primaryType       name, {struct}, (T), (tuple), function type, typeof e
@@ -72,9 +72,11 @@ bool ParserImpl::typeStartsAt(uint32_t n) const {
 /// SemanticDiag::StreamInContainer). Written without a stream mark nothing changes: `T?[3]` is
 /// still a syntax error, and only the mark that was just read reopens the bracket.
 ///
-/// `A of B` is not read here: `of` is not a keyword of the
-/// language, so the form is an ordinary syntax error, as are the type
-/// operators `A & B`, `A \ B`, `A + B` and `A ^ B`.
+/// `&` after a type is the anonymous reference type `T&` (design principles 3.3); it is a mark
+/// like `?`, read left to right, so `T?&` is a reference to a nullable `T` and `T&?` is a nullable
+/// reference. A named declaration writes `&` on its name (`type X& = T`, `type X&`, `type X& of P`)
+/// and is read in `parseTypeDeclRest`. The type operators `A \ B`, `A + B` and `A ^ B` are not in
+/// the language; `A of B` is only read in a named reference declaration and its uses.
 void ParserImpl::parseType() {
     Depth depth(*this);
     if (depth.tooDeep()) {
@@ -101,6 +103,11 @@ void ParserImpl::parseType() {
     bool stream = false;
     while (!lineBreak() && !panic_) {
         if (cur_ == TK::Question || cur_ == TK::Bang) {
+            bump();
+            any = true;
+            continue;
+        }
+        if (cur_ == TK::Amp) {
             bump();
             any = true;
             continue;
@@ -223,6 +230,21 @@ void ParserImpl::parseSpecType() {
                 close(cm, NK::ConstData);
             } else if (cur_ == TK::LBracket) {
                 parseArrayDim();
+            } else if (
+                cur_ == TK::Integer || cur_ == TK::Real || cur_ == TK::Imaginary ||
+                cur_ == TK::String || cur_ == TK::RawString || cur_ == TK::MultiStr ||
+                cur_ == TK::FString || cur_ == TK::KwTrue || cur_ == TK::KwFalse ||
+                cur_ == TK::KwNull ||
+                ((cur_ == TK::Plus || cur_ == TK::Minus) &&
+                 (peek(1) == TK::Integer || peek(1) == TK::Real))) {
+                // A literal written where a type argument stands is a data argument without its
+                // `const`; it is kept as one (the typeOrData alternative that is data) so the
+                // semantic layer says it is a value where a type is required, instead of the
+                // parser refusing the spelling (design principles 5.6: the angle brackets hold
+                // types and `const <expression>` values).
+                const size_t bm = mark();
+                parseLiteral();
+                close(bm, NK::ConstData);
             } else {
                 parseType();
             }

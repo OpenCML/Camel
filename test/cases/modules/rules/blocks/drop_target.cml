@@ -1,7 +1,7 @@
 /** A read statement only the left side writes; the block's value is the second read. */
 import state
 
-func drop_read(a: state::Ref<int>) => int sync {
+func drop_read(a: int&) => int sync {
     state::get(a)
     state::set(a, 7)
     return state::get(a)

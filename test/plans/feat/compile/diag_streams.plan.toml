@@ -114,3 +114,37 @@ expect_stdout_exact = "done\n"
 expect_stderr_contains = ["name=SemanticDiag::StreamWritesUnread"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
+
+[[tests]]
+name = "write_stream_unread_statement"
+desc = "A writing loop written as a statement, with no value or name consuming its stream, is a recipe whose writes never happen: the compiler reports StreamWritesUnread at the loop itself. Four schedulers."
+kind = "behavior"
+case = "../../../cases/compile/stream/write_stream_unread_statement.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "done\n"
+expect_diagnostic_name = "SemanticDiag::StreamWritesUnread"
+expect_stderr_contains = ["name=SemanticDiag::StreamWritesUnread"]
+expect_diagnostic_line = 14
+expect_diagnostic_column = 5
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "write_stream_consumed_twice"
+desc = "A writing loop's stream consumed by two explicit loops: the compiler reports StreamConsumedTwice at the producer and names both consumers, while both runs happen once and print the states they read. Four schedulers."
+kind = "behavior"
+case = "../../../cases/compile/stream/write_stream_consumed_twice.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "1\n2\n3\n1\n2\n3\n"
+expect_diagnostic_name = "SemanticDiag::StreamConsumedTwice"
+expect_stderr_contains = ["name=SemanticDiag::StreamConsumedTwice", "a loop and a loop", "the first consumer of the stream is here", "the second consumer of the stream is here"]
+expect_diagnostic_line = 13
+expect_diagnostic_column = 13
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000

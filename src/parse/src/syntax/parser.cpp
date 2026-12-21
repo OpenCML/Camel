@@ -1402,13 +1402,15 @@ void ParserImpl::parseDataDecl(bool exported) {
     close(m, NK::DataDecl);
 }
 
-/// typeDecl : frontMatter? 'type' identRef
+/// typeDecl : frontMatter? 'type' identRef '&'? ('of' typeExpr)?
 ///            ('<' typeParam (',' typeParam)* ','? ('>' | '>='))?
 ///            ('=' typeExpr)?
 ///
 /// A declaration without the right side names a type a C++ module provides (design principles
 /// 10.4): `export type Graph`, `export type Txn<F>`. `>=` closes the parameters and is the `=`.
-/// A parameter is a type name or a compile-time value (see typeParam).
+/// A parameter is a type name or a compile-time value (see typeParam). A `&` on the name declares
+/// a named reference type: `type Counter& = int` (state in the program), `type Fd&` (state outside
+/// it), or `type Node& of P` (derived, owned by `P`); uses write the name alone.
 void ParserImpl::parseTypeDecl() {
     const size_t m = mark();
     parseFrontMatter();
@@ -1421,6 +1423,15 @@ void ParserImpl::parseTypeDeclRest(size_t m) {
         return close(m, NK::TypeDecl);
     }
     parseIdentRef(NK::IdentRef);
+    bool reference = false;
+    if (cur_ == TK::Amp) {
+        bump();
+        reference = true;
+    }
+    if (reference && atWord(0, "of")) {
+        bump();
+        parseType();
+    }
     bool rightSide = false;
     if (cur_ == TK::LAngle || cur_ == TK::Lt) {
         const uint32_t open = pos_;

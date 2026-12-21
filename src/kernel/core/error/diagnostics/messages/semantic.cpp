@@ -2098,7 +2098,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "ArrayLiteralSpreadNotSequence",
                 "The '...' in this array literal spreads a '{0}', which is not a sequence this build can spread.",
-                "A spread stands for the elements of its operand in the literal's position, so its operand has to be a sequence: an array or a stream in this build. A range, a string and an open range deliver their elements by their iteration space and are a later trip. Write an array or a stream after '...'.",
+                "A spread stands for the elements of its operand in the literal's position, so its operand has to be a sequence: an array, a stream, a string or a range. Write one of those after '...'.",
             },
         },
         {
@@ -2115,6 +2115,14 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
                 "LoopStateBodySpread",
                 "A 'loop' whose head declares a state writes '...' where its body's value goes.",
                 "Every round of a loop with a state hands on the next state, and a state is one value: there is no position a round's segment could stand in. A spread is written where a round hands on several values -- a loop whose head declares no state, and an 'each' -- and a segment a loop with a state has to keep is kept in the state and joined after the rounds.",
+            },
+        },
+        {
+            SemanticDiag::SpreadRoundNotSequence,
+            {
+                "SpreadRoundNotSequence",
+                "A round's '...' spreads a '{0}', which is not a sequence this build can spread.",
+                "A spread written where a round's value goes stands for the elements of its operand in the round: its operand has to be a sequence -- an array, a stream, a string or a range. There is no position in a round's value for the elements of any other value.",
             },
         },
         {

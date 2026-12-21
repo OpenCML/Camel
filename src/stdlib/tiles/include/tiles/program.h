@@ -62,6 +62,11 @@ struct Node {
     DType dtype                           = DType::F32;
     core::sem::PermissionMask permissions = core::sem::kNoPermissions;
     bool allowLibraryMatmul = false; // The graph permits a library accumulation order.
+    // The node's fault fact (`core.operatorEffects`, its `mayFault` term), read at lowering: what
+    // running the operator this node was lowered from may do besides compute its value. A kernel
+    // that reports a fault the declaration does not state (`scalar_div`'s zero divisor) is a
+    // property of the kernel and is asked apart, not from this field.
+    bool mayFault = false;
     // The source value is demanded solely by extent queries, without an ordering edge.
     bool extentQueriesOnly = false;
     size_t semantic =

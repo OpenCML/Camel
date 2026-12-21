@@ -146,6 +146,16 @@ export type HeadOf<P>
 /// @example is_same::<(...RestOf<WithOf<<w: float> (a: int) => bool>>), ()>()    // true
 export type RestOf<P>
 
+/// The fields of two struct types, written in the order the two types write them. A field name both
+/// types write is refused: a merge has no one field to give that position.
+/// @example is_same::<Merge<{ a: int }, { b: float }>, { a: int, b: float }>()    // true
+export type Merge<A, B>
+
+/// The fields of a struct type with the field at the compile-time position left out: `Omit<T, const 1>`
+/// drops the second field. Positions count from zero in the order the type writes its fields.
+/// @example is_same::<Omit<{ a: int, b: float }, const 1>, { a: int }>()    // true
+export type Omit<T, constas position: int>
+
 /// The result type of a function type.
 /// @example is_same::<ResultOf<(a: int) => string>, string>()    // true
 export type ResultOf<F>

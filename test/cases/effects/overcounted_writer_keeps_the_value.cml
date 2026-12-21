@@ -12,7 +12,7 @@
 
 import state
 
-func apply(f: (x: int) => void, v: int, counter: state::Ref<int>) => int {
+func apply(f: (x: int) => void, v: int, counter: int&) => int {
     state::set(counter, 1)
     f(v)
     return state::get(counter)

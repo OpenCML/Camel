@@ -249,6 +249,11 @@ node_handle_t Builder::visitArrayLiteralWithSpreads(const GCT::node_ptr_t &gct) 
         }
         elemType = elemType == nullptr ? type : joinTypes(elemType, type);
     };
+    Type *rangeType             = rangeValueType();
+    const auto rangeElementType = [&]() -> Type * {
+        Type *array = rangeArrayType();
+        return array != nullptr ? asArrayType(array)->firstDimensionElement() : Type::Int64();
+    };
     for (size_t i = 0; i < itemCount; ++i) {
         if (!spreadAt.contains(i)) {
             joinType(types[i]);
@@ -258,23 +263,45 @@ node_handle_t Builder::visitArrayLiteralWithSpreads(const GCT::node_ptr_t &gct) 
             joinType(tt::as_ptr<ArrayType>(types[i])->elemType());
         } else if (types[i] != nullptr && types[i]->code() == TypeCode::Stream) {
             joinType(tt::as_ptr<StreamType>(types[i])->elemType());
+        } else if (types[i] != nullptr && types[i]->code() == TypeCode::String) {
+            joinType(Type::String());
+        } else if (types[i] != nullptr && rangeType != nullptr && types[i]->equals(rangeType)) {
+            joinType(rangeElementType());
         }
     }
 
+    // Whether a range operand leaves its stop out: the language writes `a..` (and `..`) as a range
+    // whose stop is the missing `int?` field. Such a range has no count to materialize, so a
+    // spread of it delivers a stream. A range whose stop is written (`a..b`, `..b`, `range(a, b,
+    // s)`) is finite and delivers an array, whether or not its start is left out.
+    const auto rangeStopsOpen = [](const GCT::node_ptr_t &expr) {
+        if (!Builder::isOpenIntervalExpr(expr) || expr->size() != 3) {
+            return false;
+        }
+        const GCT::node_ptr_t &right = expr->at(2);
+        return right != nullptr && right->type() == GCT::NodeKind::DATA &&
+               right->data() != nullptr && right->data()->type()->code() == TypeCode::Void;
+    };
+
     // Whether any spread is a stream: the literal is then a stream itself, its items and spread
     // elements arriving in the written order, and the graph builds it as a JOIN over its pieces
-    // (docs/design/release/structures/join.cn.md). A spread that is neither an array nor a stream is
-    // not a sequence to spread and is refused by name.
+    // (docs/design/release/structures/join.cn.md). A range with its stop left out is a stream for
+    // this purpose; a spread of a value that is not a sequence is refused by name.
     bool hasStreamSpread = false;
     for (size_t i = 0; i < itemCount; ++i) {
-        if (spreadAt.contains(i) && types[i] != nullptr && types[i]->code() == TypeCode::Stream) {
+        if (!spreadAt.contains(i) || types[i] == nullptr) {
+            continue;
+        }
+        if (types[i]->code() == TypeCode::Stream ||
+            (rangeType != nullptr && types[i]->equals(rangeType) &&
+             rangeStopsOpen(spreadOperands[i]))) {
             hasStreamSpread = true;
         }
     }
 
-    // A spread whose value is neither an array nor a stream: the shape is allowed, but this trip
-    // spreads arrays and streams only (range, string and open-range spreads are a later trip), so
-    // the shape is reported by name instead of being built.
+    // A spread whose value is neither an array, a stream, a string nor a range: the shape is
+    // allowed, but the operand is not a sequence this build can spread, so the shape is reported
+    // by name instead of being built.
     const auto spreadOriginOf = [&](size_t item) {
         const GCT::node_ptr_t &operand = spreadOperands[item];
         return operand != nullptr && operand->origin() != 0 ? operand->origin() : gct->origin();
@@ -293,9 +320,16 @@ node_handle_t Builder::visitArrayLiteralWithSpreads(const GCT::node_ptr_t &gct) 
     };
     GUARD(itemCount > 0, "An array literal with a spread has an item.");
     for (size_t i = 0; i < itemCount; ++i) {
-        if (spreadAt.contains(i) &&
-            (types[i] == nullptr ||
-             (types[i]->code() != TypeCode::Array && types[i]->code() != TypeCode::Stream))) {
+        if (!spreadAt.contains(i)) {
+            continue;
+        }
+        Type *operandType = types[i];
+        const bool sequence =
+            operandType != nullptr &&
+            (operandType->code() == TypeCode::Array || operandType->code() == TypeCode::Stream ||
+             operandType->code() == TypeCode::String ||
+             (rangeType != nullptr && operandType->equals(rangeType)));
+        if (!sequence) {
             refuseSpread(i);
         }
     }
@@ -309,6 +343,36 @@ node_handle_t Builder::visitArrayLiteralWithSpreads(const GCT::node_ptr_t &gct) 
         }
     }
     Type *arrayType = ArrayType::create(elemType);
+
+    // A string and a range are not their elements yet: the pieces below are arrays and streams, so
+    // each is read as the sequence it contributes, here, in the literal's own region. A string's
+    // elements are the array its `__iter__` operator answers; a range's are the array `to_array`
+    // materializes when its stop is written, or the stream `range_stream` produces when the stop is
+    // left out. An operand that cannot be read as a sequence is refused by name.
+    for (size_t i = 0; i < itemCount; ++i) {
+        if (!spreadAt.contains(i) || types[i] == nullptr) {
+            continue;
+        }
+        Type *operandType   = types[i];
+        const bool sequence = operandType->code() == TypeCode::Array ||
+                              operandType->code() == TypeCode::Stream ||
+                              operandType->code() == TypeCode::String ||
+                              (rangeType != nullptr && operandType->equals(rangeType));
+        if (!sequence) {
+            continue;
+        }
+        bool pieceIsStream = false;
+        node_handle_t piece =
+            spreadPieceOf(values[i], operandType, spreadOperands[i], pieceIsStream);
+        if (piece == nullptr) {
+            refuseSpread(i);
+        }
+        values[i] = piece;
+        types[i]  = valueTypeOf(nodeTypeOf(piece));
+        if (pieceIsStream) {
+            hasStreamSpread = true;
+        }
+    }
 
     // A literal with a stream spread delivers a stream: its pieces are the runs written around the
     // spreads and the spread operands themselves, and the graph's JOIN runs them in order, one

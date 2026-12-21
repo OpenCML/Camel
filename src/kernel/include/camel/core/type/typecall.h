@@ -53,6 +53,10 @@ class TypeCallType final : public OtherType {
     static TypeCallType *makeTypeFunctionCall(
         TypeFunctionType *function, std::span<Type *const> arguments,
         std::span<const TypeValue> values = {});
+    /// A type function application whose function is still a type variable (`type Map<F, T> =
+    /// F<T>`): the substitution that binds `F` to the type function evaluates it (design principles
+    /// 5.6, 7.6).
+    static TypeCallType *makeVariableApplication(Type *function, std::span<Type *const> arguments);
 
     /// A type function a module computes: given the concrete argument types it answers the type, or
     /// nullptr with `error` set when it does not accept them.

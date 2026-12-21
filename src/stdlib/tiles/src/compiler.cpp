@@ -1470,12 +1470,19 @@ class Compiler {
             graph,
             id,
             core::sem::NumericPolicy::explicitOnly());
+        // The node's faulty term, read at the graph node once: `core.operatorEffects` is the same
+        // reading `core.arrangeable`'s fault term takes (`runtime::nodeMayFault`), so a conversion
+        // is answered by the pair of types the graph node converts between.
+        const bool mayFault =
+            runtimeProgram != nullptr &&
+            rt::fact::operatorEffectsOf(facts, *runtimeProgram, graph, id).mayFault;
         for (size_t i = first; i < program.nodes.size(); ++i) {
             auto &node       = program.nodes[i];
             node.permissions = recipe && recipe->kind == LoweringKind::Softmax
                                    ? core::sem::PermissionMask(node.permissions | permissions)
                                    : permissions;
             node.origin      = graph.nodeOrigin(id);
+            node.mayFault    = mayFault;
             if (node.semantic == SIZE_MAX)
                 node.semantic = semantic;
             if (node.op == "adam_rates_step" &&

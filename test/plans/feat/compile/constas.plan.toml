@@ -731,3 +731,26 @@ expect_diagnostic_name = "SemanticDiag::TypeFunctionNotApplicable"
 expect_output_contains = ["is not applicable: no case selects int"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
+
+[[tests]]
+name = "constas_type_arg_literal"
+desc = "A compile-time argument written with a literal is `const <literal>`: `f<const 3>` is the type the value 3 states."
+kind = "behavior"
+case = "../../../cases/compile/constas/constas_type_arg_literal.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "true\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "constas_type_arg_literal_not_const"
+desc = "A literal in a type argument position is a value, not a type: the position is read as a type, and the report says it is a literal. The value spelling is `const 3`."
+kind = "negative"
+case = "../../../cases/compile/constas/err_constas_type_arg_literal.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ValueWhereTypeRequired"
+expect_output_contains = ["a literal is a value, not a type"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000

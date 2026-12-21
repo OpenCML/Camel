@@ -1561,6 +1561,14 @@ node_handle_t Builder::visitCastNode(const GCT::node_ptr_t &gct) {
             return eachNode;
         }
     }
+    // An explicit conversion to the type the value already has is the value itself (design
+    // principles 5.1): the written type gives the position its expected type and adds no node of
+    // its own. In particular, `s as T[]` fixes the expected array type for the repetition written
+    // there; it is not a conversion the repetition's delivery has to go through.
+    if (targetType->equals(valueTypeOf(sourceType))) {
+        LEAVE("CAST");
+        return valueNode;
+    }
     const CastSafety safety = targetType->castSafetyFrom(sourceType);
     if (safety != CastSafety::Safe &&
         !(safety == CastSafety::Unsafe &&

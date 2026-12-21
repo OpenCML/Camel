@@ -1432,7 +1432,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "stream.collect_a_stream.nvm"
-desc = "A stream's positions as a value: `s->collect` is the conversion `s as T[]`, and it answers the elements as they arrive -- `[1, 2, 3]`, and for a stream of pairs the same array of pairs, which is the element type that is not a scalar. The last three lines read the same positions the other way, one round per element, so a walk over a stream runs for its effects."
+desc = "A stream's positions as a value: `s->collect` is the library function whose body is the comprehension `[x for x in s]`, and it answers the elements as they arrive -- `[1, 2, 3]`, and for a stream of pairs the same array of pairs, which is the element type that is not a scalar. The last three lines read the same positions the other way, one round per element, so a walk over a stream runs for its effects."
 kind = "behavior"
 case = "../../../cases/compile/stream/collect_a_stream.cml"
 args = ["${case}", "std::nvm"]
@@ -1690,7 +1690,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.type_resources_each_footprint"
-desc = "The each node is where its stream's resource is reached: `main`'s each is `read ambient fs`, and the each nodes of `mapped` and `prelude::collect` are the same. Their footprints carry `read ambient fs` and not `unknown (any)`; `main`'s footprint carries the write of `touch` and the console writes. In the non-sync block the write `touch` and `main`'s each receive the order edge the conflict gives (`RESOURCES order main <touch> <each> resource ordered by control`), so the pull follows the write."
+desc = "The node that reaches the stream's resource is where its stream is pulled: `main`'s each and `mapped`'s each are EACH nodes, and `prelude::collect` reaches it at the collecting LOOP its comprehension builds. Their footprints carry `read ambient fs` and not `unknown (any)`; `main`'s footprint carries the write of `touch` and the console writes. In the non-sync block the write `touch` and `main`'s each receive the order edge the conflict gives (`RESOURCES order main <touch> <each> resource ordered by control`), so the pull follows the write."
 kind = "behavior"
 case = "../../../cases/compile/stream/stream_type_resources_each.cml"
 args = ["${case}", "test::resources"]
@@ -1717,11 +1717,11 @@ assert(
     `mapped footprint is ${lines.find((l) => l.startsWith('RESOURCES footprint mapped '))}`,
 )
 assert(
-    matches(/^RESOURCES node prelude::collect<int, T\.\. uses fs> \d+ EACH: read ambient fs; external$/).length === 1,
-    `collect's each is ${lines.filter((l) => l.startsWith('RESOURCES node prelude::collect')).join(' | ')}`,
+    matches(/^RESOURCES node prelude::collect<int, T\.\. uses fs> \d+ LOOP: read ambient fs; result unknown; external$/).length === 1,
+    `collect's collecting loop is ${lines.filter((l) => l.startsWith('RESOURCES node prelude::collect')).join(' | ')}`,
 )
 assert(
-    lines.includes('RESOURCES footprint prelude::collect<int, T.. uses fs> read ambient fs; external'),
+    lines.includes('RESOURCES footprint prelude::collect<int, T.. uses fs> read ambient fs; result fresh; external'),
     `collect footprint is ${lines.find((l) => l.startsWith('RESOURCES footprint prelude::collect'))}`,
 )
 assert(

@@ -11,7 +11,7 @@
 
 import state
 
-func bump(var cell: state::Ref<int>) {
+func bump(var cell: int&) {
     state::set(cell, 1)
 }
 

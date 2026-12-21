@@ -1,0 +1,21 @@
+/**
+ * `type Fd&` names a reference whose state is outside the program; `type Node& of Graph` is a
+ * derived reference, owned by `Graph`. A use writes the name alone: `Fd`, `Node`.
+ */
+
+import { Graph } from graph
+
+type Fd&
+type Node& of Graph
+
+func read_fd(f: Fd) => int {
+    return 0
+}
+
+func walk(n: Node) => int {
+    return 0
+}
+
+func main() sync {
+    println(0)
+}

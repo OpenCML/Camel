@@ -1,0 +1,10 @@
+/**
+ * A state type may hold no reference: `Node&` whose content is a record with a `Node?` field holds
+ * the reference directly, so the declaration is refused, not left to the first write.
+ */
+
+type Node& = { value: int, next: Node? }
+
+func main() sync {
+    println(0)
+}

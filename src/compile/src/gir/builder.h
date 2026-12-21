@@ -2195,6 +2195,17 @@ class Builder {
     compile_graph_ptr_t instantiateGenericAs(
         const generic_template_ptr_t &tmpl, FunctionType *expected, const GCT::node_ptr_t &origin,
         std::string &why);
+    /// The candidate choice of a function value: bind the type variables from `expected`, check
+    /// the parameter types and the candidate's `when` against them, and stop before the body.
+    /// Candidates are chosen by signature and `when` only; a chosen body that does not compile is
+    /// this call's error, not a reason to try the next candidate (generics 6).
+    bool bindGenericAs(
+        const generic_template_ptr_t &tmpl, FunctionType *expected, const GCT::node_ptr_t &origin,
+        std::string &why, camel::core::type::type_bindings_t &bindings);
+    /// Instantiate the candidate the binding chose, with no trial of any other.
+    compile_graph_ptr_t instantiateSelectedGeneric(
+        const generic_template_ptr_t &tmpl, FunctionType *expected, const GCT::node_ptr_t &origin,
+        const camel::core::type::type_bindings_t &bindings, std::string &why);
     // ---- A generic rule where a rule is expected (rewrite design 2 (second version) 8.5) ----
     /// `__rule_generic('name', two_way, needs, consts, <the sides>)`, the maker of a rule whose
     /// head declares type parameters: its sides are generic functions, and a generic function has
@@ -3620,12 +3631,12 @@ class Builder {
       private:
         camel::core::type::ResourceConflictSink previous_;
     };
-    // Then holds every reference in the module to the content rule of `Ref<T>`:
+    // Then holds every reference in the module to the content rule of `T&`:
     // a reference may hold any type but one that holds a reference, because
     // the boxes are reclaimed by counting the handles that point at them. The walk goes one layer
     // into what `T` holds -- a field, an element, a variant's payload, what a function takes or
     // returns, and the values a closure captured -- and the report is a RefContentHoldsRef at the
-    // place the box is made (builder_refs.cpp).
+    // place the box is made or the value is written (builder_refs.cpp).
     void checkRefContents();
     // What a block's handles may do (docs/design/graph-editing 3 and 4): the scope each body graph
     // is written in decides it. `View` and `Edit` are the bodies of blocks, and a lambda written in
@@ -3646,9 +3657,11 @@ class Builder {
     // a closure's captures are a fact about its graph and its type does not spell them, so the
     // walk follows the content into the value the call hands in -- a record's field, a tuple's
     // part, an array's element, however many layers down -- and opens the closures it finds there,
-    // for as long as the graphs hold values it has not opened yet.
-    std::optional<std::string>
-    refInsideACapturedValue(node_handle_t call, camel::core::type::Type *content) const;
+    // for as long as the graphs hold values it has not opened yet. `handle`, for a write, is the
+    // reference being written into: it is the box, not a value the write hands in, and the walk
+    // does not open it as content.
+    std::optional<std::string> refInsideACapturedValue(
+        node_handle_t call, camel::core::type::Type *content, node_handle_t handle = nullptr) const;
     // The first node of `graph` whose own reach the clause does not cover: the use where the body
     // stopped matching it, which is what the report points at. 0 when no such node is found.
     camel::source::origin_id_t firstUnpromisedEffectOrigin(
@@ -4897,6 +4910,18 @@ class Builder {
     /// the way a program writes it (`to_array(r)`) except that its callee is the declaration
     /// itself and not a name of the program.
     node_handle_t rangeArrayNode(node_handle_t node, const GCT::node_ptr_t &origin);
+    /// A range read as the stream of its integers: the loop the prelude's `range_stream`
+    /// declaration builds, called through its own graph. The call is written the way
+    /// `rangeArrayNode` writes the conversion to an array.
+    node_handle_t rangeStreamNode(node_handle_t node, const GCT::node_ptr_t &origin);
+    /// What a spread operand contributes to its position: an array or a stream as written; a
+    /// string and a finite range as the array of their elements; an open-ended range as the
+    /// stream of its integers. `streams` is set when the piece delivers as a stream, so the
+    /// literal that holds it delivers a stream too. nullptr when the operand is not a sequence
+    /// this build can spread.
+    node_handle_t spreadPieceOf(
+        node_handle_t operand, camel::core::type::Type *type, const GCT::node_ptr_t &expr,
+        bool &streams);
     /// `s->followed_by<f>`: the stream of what `f` answers for the terminal value of `s`, lowered
     /// to a two-segment JOIN. The terminal is the value of a gate the second segment reads: the
     /// JOIN writes the value the first segment ends with into that gate before the second segment

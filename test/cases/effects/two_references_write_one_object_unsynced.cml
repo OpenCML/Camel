@@ -7,7 +7,7 @@
 
 import state
 
-func twice(f: (x: int) => void, v: int, counter: state::Ref<int>) => int {
+func twice(f: (x: int) => void, v: int, counter: int&) => int {
     state::set(counter, 1)
     f(v)
     return state::get(counter)

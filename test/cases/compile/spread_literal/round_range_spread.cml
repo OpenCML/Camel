@@ -1,0 +1,8 @@
+/**
+ * The same spread in a round's value: each round hands out the integers of its finite range, and
+ * the rounds' runs stand one after another. A range read as a run is the array its integers make.
+ */
+func main() sync {
+    println(each for x in [1, 2] do ...(x..x + 2))
+    println(loop for x in [1, 2] do ...(x..x + 2))
+}

@@ -1635,7 +1635,8 @@ void solveValues(Program &program, const GraphAccess &graphs, ProgramState &stat
 
 /// Which question a function's result asks of its first ordinary sequence parameter, derived from
 /// the function's graph (camel/core/sequence_use.h). A body-less native reader states it in the
-/// operator table. A function over one passes the answer on through a cast or a call; an `if`
+/// operator table. A function over one passes the answer on through an operator that takes its
+/// operand as its own type (a conversion, an entering or a refinement) or through a call; an `if`
 /// whose condition is a count and whose one arm does not read the sequence is the default-carrying
 /// form (`last_or`, `first`). Nothing is read from the function's name.
 struct SequenceUseAnalysis {
@@ -1842,7 +1843,7 @@ struct SequenceUseAnalysis {
                 fromParameter(view, norm[0], parameter, 0) && isZeroIndex(view, norm[1])) {
                 return camel::core::SequenceUse::First;
             }
-            if (oper == camel::core::constructedOperators().cast && !norm.empty()) {
+            if (!norm.empty() && camel::ops::takesItsOperandAsItsType(view.shapeOf(ref))) {
                 return answerOf(function, view, norm.front(), parameter, depth + 1);
             }
             return camel::core::SequenceUse::None;

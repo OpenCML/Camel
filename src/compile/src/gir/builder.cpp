@@ -1071,8 +1071,23 @@ any Builder::dispatch(const GCT::node_ptr_t &node) {
         // body's own value is the round's result and not the run (spreadValue_, visitLoopNode).
         any built          = dispatch(node->at(0));
         const auto *asNode = std::any_cast<node_handle_t>(&built);
-        spreadValue_       = asNode != nullptr ? *asNode : nullptr;
-        return built;
+        node_handle_t operand = asNode != nullptr ? *asNode : nullptr;
+        // A string or a range written here is read as the sequence a round hands out: the
+        // one-character strings its `__iter__` answers, the integers of a finite range as the
+        // array `to_array` makes, or the stream an open-ended range counts on with. The round's
+        // reader below sees an array or a stream in every supported case, and its two delivery
+        // forms are the same two `GCRegionExit` markings. A value that is not a sequence stays as
+        // written and is refused by name where the round is read.
+        if (operand != nullptr) {
+            bool streams = false;
+            if (node_handle_t piece =
+                    spreadPieceOf(operand, valueTypeOf(nodeTypeOf(operand)), node->at(0), streams);
+                piece != nullptr) {
+                operand = piece;
+            }
+        }
+        spreadValue_ = operand;
+        return operand != nullptr ? any(operand) : built;
     }
     default:
         throw std::runtime_error("Unknown GCT NodeType");

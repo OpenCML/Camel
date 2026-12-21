@@ -1,7 +1,7 @@
 /** A read the refused rule would extend with a write. */
 import state
 
-func bad_effect_target(r: state::Ref<int>) => int {
+func bad_effect_target(r: int&) => int {
     return state::get(r)
 }
 

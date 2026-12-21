@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-374 diagnostics: 349 errors, 25 warnings. 15 carry a machine-applicable edit, 359 say why they carry none.
+375 diagnostics: 350 errors, 25 warnings. 15 carry a machine-applicable edit, 360 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -315,6 +315,7 @@ prints one entry.
 | `0x03000242` | [SemanticDiag::StreamInValuePosition](#streaminvalueposition) | Error | no |
 | `0x03000243` | [SemanticDiag::MetricRuleSetNotKnown](#metricrulesetnotknown) | Error | no |
 | `0x03000244` | [SemanticDiag::CacheBodyLoadFailed](#cachebodyloadfailed) | Error | no |
+| `0x03000245` | [SemanticDiag::SpreadRoundNotSequence](#spreadroundnotsequence) | Error | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
 | `0x03100110` | [SemanticDiag::NullTestNeverNull](#nulltestnevernull) | Warn | no |
@@ -9846,10 +9847,10 @@ Handles come from the head of a `view` or `edit` block, so a function that is ne
 // A box that would keep a node for after the block ended is made in a function that is no block's
 // body and names no handle in its signature.
 import { Node } from graph
-import { Ref, ref, get } from state
+import { ref, get } from state
 
 func main() sync {
-    let box: Ref<Node?> = ref::<Node?>(null)
+    let box: Node?& = ref::<Node?>(null)
     println(get(box) == null)
 }
 ```
@@ -10215,7 +10216,7 @@ The '...' in this array literal spreads a '{0}', which is not a sequence this bu
 **Help**
 
 ```text
-A spread stands for the elements of its operand in the literal's position, so its operand has to be a sequence: an array or a stream in this build. A range, a string and an open range deliver their elements by their iteration space and are a later trip. Write an array or a stream after '...'.
+A spread stands for the elements of its operand in the literal's position, so its operand has to be a sequence: an array, a stream, a string or a range. Write one of those after '...'.
 ```
 
 **Example** (`test/cases/compile/spread_literal/err_array_spread_not_array.cml`, run as `camel test/cases/compile/spread_literal/err_array_spread_not_array.cml`)
@@ -10313,6 +10314,34 @@ The entry passed the checks that need no program, but linking it into this progr
 ```
 
 *No example: no test small enough to show raises it.*
+
+### SpreadRoundNotSequence
+
+`0x03000245` · Error · `SemanticDiag::SpreadRoundNotSequence`
+
+**Fix**
+
+None: choice: the repair is a decision only the writer can make
+
+**Message**
+
+```text
+A round's '...' spreads a '{0}', which is not a sequence this build can spread.
+```
+
+**Help**
+
+```text
+A spread written where a round's value goes stands for the elements of its operand in the round: its operand has to be a sequence -- an array, a stream, a string or a range. There is no position in a round's value for the elements of any other value.
+```
+
+**Example** (`test/cases/compile/spread_literal/err_loop_body_spread_not_sequence.cml`, run as `camel test/cases/compile/spread_literal/err_loop_body_spread_not_sequence.cml`)
+
+```camel
+func main() sync {
+    println(loop for x in [1, 2] do ...x)
+}
+```
 
 ### ExitInUnusedBranch
 
@@ -13040,7 +13069,7 @@ None: runtime: the range is a value the program built, so the repair is in the p
 **Help**
 
 ```text
-The fault is raised when a range whose start or stop has no value reaches a reader that counts its integers or turns it into an array through a name: the compiler cannot see the missing end where the range is written, so the reader stops at run time, and the program's own message names the end that is left out (start or stop). The same open range written directly at the reader is refused at compile time by SyntaxDiag::OpenIntervalHasNoFinishedEnd.
+The fault is raised when a range whose stop has no value reaches a reader that counts its integers or turns it into an array through a name: the compiler cannot see the missing end where the range is written, so the reader stops at run time, and the program's own message names the end that is left out (stop). A range whose start is left out counts from zero. The same open range written directly at the reader is refused at compile time by SyntaxDiag::OpenIntervalHasNoFinishedEnd.
 ```
 
 **Example** (`test/cases/compile/stream/open_range_has_no_rounds.cml`, run as `camel test/cases/compile/stream/open_range_has_no_rounds.cml std::nvm`)

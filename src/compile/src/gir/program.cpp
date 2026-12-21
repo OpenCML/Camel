@@ -2645,7 +2645,7 @@ bool Builder::buildUnits(ModuleUnit &entry, bool callEntry) {
                 // The `atomic` blocks lock what their bodies touch, which is read from the settled
                 // measurements and written into their regions before the graphs are encoded.
                 unitBuilder.checkAtomicBlocks();
-                // The content rule of `Ref<T>`: a reference
+                // The content rule of `T&`: a reference
                 // may hold any type but one that holds a reference, because the boxes are
                 // reclaimed by counting the handles that point at them. Also before the bodies are
                 // let go.

@@ -52,16 +52,19 @@ def stats(*named_passes):
 
 plain = stats()
 named = stats("opt::cse")
-# The program this case measures: its entry, the one function the entry calls, and the two
-# `prelude::last` instances the program's `->last` calls reach. Pinned, because the count is the
-# reading: a pass's 205 library graphs joining the program would show up here as 209, and a
-# program that grew a graph for another reason would show up as 5.
-assert plain["graphs"] == 4, f"{plain['graphs']} graphs: {plain['graph_names']}"
+# The program this case measures: its entry, the one function the entry calls, the two
+# `prelude::last` instances the program's `->last` calls reach, and the two `prelude::collect`
+# instances those `last` bodies reach. Pinned, because the count is the reading: a pass's library
+# graphs joining the program would show up here as a much larger count, and a program that grew a
+# graph for another reason would show up as 7.
+assert plain["graphs"] == 6, f"{plain['graphs']} graphs: {plain['graph_names']}"
 assert plain["graph_names"] == [
     "__root__",
     "main",
     "prelude::last<int>",
     "prelude::last<(int, int)>",
+    "prelude::collect<int>",
+    "prelude::collect<(int, int)>",
 ], plain["graph_names"]
 assert named["graphs"] == plain["graphs"], (
     f"naming a Camel pass added {named['graphs'] - plain['graphs']} graph(s) to the program: "

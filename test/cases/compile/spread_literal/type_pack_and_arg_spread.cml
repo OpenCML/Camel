@@ -1,0 +1,17 @@
+/**
+ * The two spreads a call has: a declaration whose head declares a type parameter pack
+ * (`forward::<...T>`) and a call that spreads the pack's arguments into another rest parameter
+ * (`count(...xs)`). One member per argument, in order, and an empty pack is no argument.
+ */
+func count(...ts) => int {
+    return static loop acc = 0 for _ in indices ts do acc + 1
+}
+
+func forward::<...T>(...xs: ...T) => int {
+    return count(...xs)
+}
+
+func main() sync {
+    println(forward(1, 'a', true))
+    println(forward())
+}

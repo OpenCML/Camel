@@ -5212,11 +5212,21 @@ struct TypeChecker::Impl {
              }()));
         Type *bodyType = node->eachBody() != nullptr ? typeOfExpression(node->eachBody()) : nullptr;
         Type *resultType = nullptr;
+        // A comprehension's value is the array of its rounds: the node it is built as always
+        // collects, whatever its source, so a stream space does not make the comprehension a
+        // stream. An `each` answers the shape its position asks for -- an array or a stream -- and
+        // without one follows the space it walks.
+        const bool expectedArray =
+            place.expected != nullptr && place.expected->code() == TypeCode::Array;
+        const bool expectedStream =
+            place.expected != nullptr && place.expected->code() == TypeCode::Stream;
         if (bodyType == nullptr) {
             resultType = nullptr;
         } else if (bodyType->code() == TypeCode::Void) {
             resultType = Type::Void();
-        } else if (streamSpace) {
+        } else if (node->isComprehension() || expectedArray) {
+            resultType = loops::arrayOf(bodyType);
+        } else if (expectedStream || streamSpace) {
             resultType = loops::streamOf(bodyType);
         } else {
             resultType = loops::arrayOf(bodyType);

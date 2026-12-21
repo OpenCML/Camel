@@ -1376,27 +1376,48 @@ export native func range(start: int, end: int, step: int) => Range panic from 's
 /// through this array (design principles 4.2), so only the surfaces that ask for the array build
 /// it; a range whose end is left out names no array (an open end is a bound of the axis the range
 /// is a subscript of), so the call faults instead of inventing one.
-/// @fails fault `RangeWithoutEnd` when start or stop is null
+/// @fails fault `RangeWithoutEnd` when stop is null
 /// @example to_range(1, 5, 1)->to_array()    // [1, 2, 3, 4]
 export func to_array(r: Range) => int[] {
-    let start = r.start ?? fail('RangeWithoutEnd', 'an open range has no array form: start is left out')
+    // A range with its start left out counts from zero; a range with its stop left out has no
+    // array to build and faults. This is the end rule design principles 4.2 states for a range
+    // read as a count, and it is the same here as `range_count` and `range_nth`.
+    let start = r.start ?? 0
     let stop = r.stop ?? fail('RangeWithoutEnd', 'an open range has no array form: stop is left out')
     return [i for i in to_range(start, stop, r.step)]
 }
 
+/// The stream of the integers of r: the finite range as its array read as a stream, and a range
+/// whose stop is left out as a stream that counts on without end (its start left out counts from
+/// zero). This is how a spread of an open range delivers: the literal is a stream and pulls one
+/// integer per round, rather than building the array an open range does not have.
+/// @fails fault `InvalidArgument` when the step is 0
+/// @example range_stream(1..5)->collect    // [1, 2, 3, 4]
+export func range_stream(r: Range) => int.. {
+    let start = r.start ?? 0
+    let stop = r.stop
+    let step = r.step
+    // The first state is start itself: the loop hands out the state after each round, so the one
+    // before the first round is start - step. A range with no stop is the loop that goes on; a
+    // range with a stop is the finite loop whose count is the one `range_count` gives it.
+    return if step == 0 then fail('InvalidArgument', 'the step is 0; a range needs a step that moves')
+    else if stop == null then loop x = start - step while true do x + step
+    else loop x = start - step for i in 0 .. range_count(to_range(start, stop ?? 0, step)) do x + step
+}
+
 /// How many integers r names: the rounds of an `each` over it, which takes them from this and from
-/// `range_nth` instead of an array. A range whose end is left out names no integers, as in
-/// `to_array`.
+/// `range_nth` instead of an array. A range whose stop is left out names no integers, as in
+/// `to_array`; a range whose start is left out counts from zero (design principles 4.2).
 ///
 /// This is the one place a range is counted: `len` and `is_empty` ask this and build no array, and
 /// the record's three fields are read here -- the two ends through `??`, which is what says an end
 /// is left out, and the step as it is written. A range is a value, so how many integers it names is
 /// a fact of the record (design principles 4.2) and every reader of that fact reads it here.
-/// @fails fault `RangeWithoutEnd` when start or stop is null
+/// @fails fault `RangeWithoutEnd` when stop is null
 /// @fails fault `InvalidArgument` when the step is 0
 /// @example range_count(to_range(1, 8, 3))    // 3
 export func range_count(r: Range) => int {
-    let start = r.start ?? fail('RangeWithoutEnd', 'an open range has no rounds: start is left out')
+    let start = r.start ?? 0
     let stop = r.stop ?? fail('RangeWithoutEnd', 'an open range has no rounds: stop is left out')
     let step = r.step
     let forward = if stop > start then (stop - start + step - 1) / step else 0
@@ -1412,7 +1433,7 @@ export func range_nth(r: Range, k: int) => int {
 
 /// Whether r holds no integer: its length is zero, and the length is `range_count`'s -- the one
 /// place a range is counted -- so this asks it and builds no array to measure either.
-/// @fails fault `RangeWithoutEnd` when start or stop is null
+/// @fails fault `RangeWithoutEnd` when stop is null
 /// @fails fault `InvalidArgument` when the step is 0
 /// @example to_range(3, 3, 1)->is_empty()    // true
 export func is_empty(r: Range) => bool {
@@ -1576,7 +1597,7 @@ export func pairwise_scan::<T>(xs: T[]) => T[] when is_array::<T[]>() {
 /// place a range is counted, read from the record's own three fields (design principles 4.2). The
 /// count is not taken from an array: a range is a value, so measuring it would be a walk of integers
 /// the question did not ask for.
-/// @fails fault `RangeWithoutEnd` when start or stop is null
+/// @fails fault `RangeWithoutEnd` when stop is null
 /// @fails fault `InvalidArgument` when the step is 0
 /// @example (0 .. 5)->len()    // 5
 export func len(r: Range) => int {
@@ -1625,7 +1646,7 @@ export func last_or::<T>(xs: T[]) => T {
 /// @fails fault `IndexOutOfRange` when the stream hands out no element
 /// @example stream([1, 2, 3])->last    // 3
 export func last::<T>(s: T..) => T {
-    return (s as T[])->last
+    return (collect(s))->last
 }
 
 /// The last element a stream hands out, or `dflt` when it hands out none: the state a sequence of a
@@ -1636,7 +1657,7 @@ export func last::<T>(s: T..) => T {
 /// @example stream([] as int[])->last_or<0>    // 0
 with <dflt: T>
 export func last_or::<T>(s: T..) => T {
-    return (s as T[])->last_or<dflt>
+    return (collect(s))->last_or<dflt>
 }
 
 /// The first element of an array, or `null` when the array has none. An array is a whole value:
@@ -1654,11 +1675,9 @@ export func first::<T>(xs: T[]) => T? when is_array::<T[]>() {
 /// @example stream([] as int[])->first    // null
 export func first::<T>(s: T..) => T? {
     // The one position this asks for is cut out by the same tuple space `take` uses: the range
-    // ends the repetition after one round, so the source is pulled once. Reading that one position
-    // as an array is the conversion a consumer already has; it materializes the one element, not
-    // the stream.
-    let one = each for (x, i) in (s, 0..1) do x
-    let xs: T[] = one as T[]
+    // ends the repetition after one round, so the source is pulled once. The position's expected
+    // type is the array this reads: the EACH takes the one element as a value, not the stream.
+    let xs: T[] = each for (x, i) in (s, 0..1) do x
     return if xs->is_empty() then null else xs[0]
 }
 
@@ -1667,12 +1686,11 @@ export func first::<T>(s: T..) => T? {
 /// @example stream([1, 2, 3])->collect    // [1, 2, 3]
 /// @example stream([] as int[])->collect    // []
 export func collect::<T>(s: T..) => T[] {
-    // The elements as they arrive, taken into an array: the conversion is the one thing this
-    // library cannot say for itself -- that the positions of this stream are a value here, taken as
-    // they come, rather than read one at a time -- and the graph builder makes it the repetition
-    // that fills the array. No round of a stream leaves a state behind, so the loop below cannot:
-    // the array is the conversion's answer, and a stream with no element makes an array with none.
-    return s as T[]
+    // The elements as they arrive, taken into an array: the comprehension's value is the array of
+    // its rounds, including when its source is a stream. No round of a stream leaves a state
+    // behind, so the array is the rounds' own results; a stream with no element makes an array with
+    // none.
+    return [x for x in s]
 }
 
 // ---- streams: producers, take, chunks, segments and zip ----
