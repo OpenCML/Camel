@@ -86,6 +86,101 @@ std::string joined(const std::vector<std::uintptr_t> &values) {
     return text;
 }
 
+/// A token that counts its run in a shared counter, for a group of low-level tokens.
+struct GroupCounter {
+    std::atomic<int> ran{0};
+
+    static void run(void *raw) {
+        static_cast<GroupCounter *>(raw)->ran.fetch_add(1, std::memory_order_relaxed);
+    }
+
+    WorkToken token() {
+        WorkToken out;
+        out.payload = this;
+        out.run     = &GroupCounter::run;
+        return out;
+    }
+};
+
+/// Tokens that have to run together: each waits until every party has started. The deadline
+/// turns a pool that cannot run them together into a failed check instead of a hang.
+struct GroupBarrier {
+    std::atomic<int> started{0};
+    std::atomic<int> finished{0};
+    int parties = 0;
+
+    static void run(void *raw) {
+        GroupBarrier *barrier = static_cast<GroupBarrier *>(raw);
+        barrier->started.fetch_add(1, std::memory_order_acq_rel);
+        const auto deadline = Clock::now() + std::chrono::seconds(5);
+        while (barrier->started.load(std::memory_order_acquire) < barrier->parties &&
+               Clock::now() < deadline) {
+            std::this_thread::yield();
+        }
+        if (barrier->started.load(std::memory_order_acquire) >= barrier->parties) {
+            barrier->finished.fetch_add(1, std::memory_order_release);
+        }
+    }
+
+    WorkToken token() {
+        WorkToken out;
+        out.payload = this;
+        out.run     = &GroupBarrier::run;
+        return out;
+    }
+};
+
+/// A token that pushes its children into the same group while it runs, so the group's count is
+/// raised after its root was pushed and before that root finishes.
+struct GroupTree {
+    WorkPool *pool             = nullptr;
+    WorkPool::JoinGroup *group = nullptr;
+    std::atomic<int> *ran      = nullptr;
+    GroupTree *nodes           = nullptr;
+    int firstChild             = 0;
+    int childCount             = 0;
+
+    static void run(void *raw) {
+        GroupTree *node = static_cast<GroupTree *>(raw);
+        node->ran->fetch_add(1, std::memory_order_relaxed);
+        for (int index = 0; index < node->childCount; ++index) {
+            WorkToken token;
+            token.payload = &node->nodes[node->firstChild + index];
+            token.run     = &GroupTree::run;
+            node->pool->push(token, *node->group);
+        }
+    }
+};
+
+/// Tokens that stay running until released, so a join can wait on a group whose work is in hand.
+struct GroupGate {
+    std::atomic<int> started{0};
+    std::atomic<int> finished{0};
+    std::atomic<bool> release{false};
+    std::atomic<bool> timedOut{false};
+
+    static void run(void *raw) {
+        GroupGate *gate = static_cast<GroupGate *>(raw);
+        gate->started.fetch_add(1, std::memory_order_acq_rel);
+        const auto deadline = Clock::now() + std::chrono::seconds(5);
+        while (!gate->release.load(std::memory_order_acquire)) {
+            if (Clock::now() >= deadline) {
+                gate->timedOut.store(true, std::memory_order_release);
+                break;
+            }
+            std::this_thread::yield();
+        }
+        gate->finished.fetch_add(1, std::memory_order_release);
+    }
+
+    WorkToken token() {
+        WorkToken out;
+        out.payload = this;
+        out.run     = &GroupGate::run;
+        return out;
+    }
+};
+
 } // namespace
 
 const camel::runtime::Program *
@@ -138,7 +233,141 @@ WorkPoolTestPass::apply(const camel::runtime::Program *program, std::ostream &os
             ran.load(std::memory_order_relaxed));
     }
 
-    // 3. The stress: every token runs exactly once while several workers take each other's, which
+    // 3. A group of low-level tokens: pushing a token into the group raises its count, and the
+    //    token lowers it when it finishes. A fork in the same group shares that count.
+    {
+        WorkPool pool(4);
+        WorkPool::JoinGroup group;
+        GroupCounter counter;
+        constexpr int kTokens = 256;
+        for (int index = 0; index < kTokens; ++index) {
+            pool.push(counter.token(), group);
+        }
+        pool.fork(group, [&counter] { counter.ran.fetch_add(1, std::memory_order_relaxed); });
+        pool.join(group);
+        const int ran = counter.ran.load(std::memory_order_relaxed);
+        os << std::format(
+            "WORKPOOL group ok={} tokens={} forked=1 ran={}\n",
+            ran == kTokens + 1 ? "yes" : "no",
+            kTokens,
+            ran);
+    }
+
+    // 4. The same group on one thread: the joining caller runs the tokens, and the group is
+    //    complete before join returns.
+    {
+        WorkPool pool(1);
+        WorkPool::JoinGroup group;
+        GroupCounter counter;
+        constexpr int kTokens = 8;
+        for (int index = 0; index < kTokens; ++index) {
+            pool.push(counter.token(), group);
+        }
+        pool.join(group);
+        const int ran = counter.ran.load(std::memory_order_relaxed);
+        os << std::format(
+            "WORKPOOL group-p1 threads={} ok={} ran={}\n",
+            pool.startedThreads(),
+            ran == kTokens ? "yes" : "no",
+            ran);
+    }
+
+    // 5. A group whose tokens wait for one another: every token has to be running at once for the
+    //    group to finish.
+    {
+        WorkPool pool(4);
+        WorkPool::JoinGroup group;
+        GroupBarrier barrier;
+        barrier.parties = 3;
+        for (int index = 0; index < barrier.parties; ++index) {
+            pool.push(barrier.token(), group);
+        }
+        pool.join(group);
+        const int started  = barrier.started.load(std::memory_order_relaxed);
+        const int finished = barrier.finished.load(std::memory_order_relaxed);
+        os << std::format(
+            "WORKPOOL group-barrier ok={} started={} finished={}\n",
+            started == barrier.parties && finished == barrier.parties ? "yes" : "no",
+            started,
+            finished);
+    }
+
+    // 6. A tree of tokens in one group: every token pushes its children into the group before it
+    //    finishes, so the group's count keeps rising while the join is already waiting. A round
+    //    that loses a count either ends with a short count or never ends.
+    {
+        WorkPool pool(4);
+        constexpr int kNodes  = 15;
+        constexpr int kRounds = 64;
+        bool ok               = true;
+        int totalRan          = 0;
+        for (int round = 0; round < kRounds; ++round) {
+            WorkPool::JoinGroup group;
+            std::atomic<int> ran{0};
+            std::vector<GroupTree> nodes(kNodes);
+            for (int index = 0; index < kNodes; ++index) {
+                nodes[index].pool       = &pool;
+                nodes[index].group      = &group;
+                nodes[index].ran        = &ran;
+                nodes[index].nodes      = nodes.data();
+                nodes[index].firstChild = 2 * index + 1;
+                const int remaining     = kNodes - nodes[index].firstChild;
+                nodes[index].childCount = remaining <= 0 ? 0 : (remaining >= 2 ? 2 : 1);
+            }
+            WorkToken root;
+            root.payload = &nodes[0];
+            root.run     = &GroupTree::run;
+            pool.push(root, group);
+            pool.join(group);
+            const int got = ran.load(std::memory_order_relaxed);
+            totalRan += got;
+            ok = ok && got == kNodes;
+        }
+        os << std::format(
+            "WORKPOOL group-tree ok={} rounds={} ran={} expected={}\n",
+            ok ? "yes" : "no",
+            kRounds,
+            totalRan,
+            kRounds * kNodes);
+    }
+
+    // 7. A group that is running when the join starts: the join waits for its running tokens and
+    //    wakes when the last one finishes.
+    {
+        WorkPool pool(4);
+        WorkPool::JoinGroup group;
+        GroupGate gate;
+        constexpr int kSegments = 3;
+        for (int index = 0; index < kSegments; ++index) {
+            pool.push(gate.token(), group);
+        }
+        std::thread releaser([&gate] {
+            const auto deadline = Clock::now() + std::chrono::seconds(5);
+            while (gate.started.load(std::memory_order_acquire) < kSegments &&
+                   Clock::now() < deadline) {
+                std::this_thread::yield();
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            gate.release.store(true, std::memory_order_release);
+        });
+        const auto start = Clock::now();
+        pool.join(group);
+        const auto waited =
+            std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - start).count();
+        const bool early = gate.finished.load(std::memory_order_acquire) < kSegments;
+        releaser.join();
+        const int finished = gate.finished.load(std::memory_order_acquire);
+        const bool ok =
+            !early && !gate.timedOut.load(std::memory_order_acquire) && finished == kSegments;
+        os << std::format(
+            "WORKPOOL group-wake ok={} started={} finished={} waitedMs={}\n",
+            ok ? "yes" : "no",
+            gate.started.load(std::memory_order_acquire),
+            finished,
+            waited);
+    }
+
+    // 8. The stress: every token runs exactly once while several workers take each other's, which
     //    is what TSan reads. A task forks two children of its own, so a worker pushes to its own
     //    queue and its children may be taken anywhere.
     {
@@ -182,7 +411,7 @@ WorkPoolTestPass::apply(const camel::runtime::Program *program, std::ostream &os
             numbers.selfPops);
     }
 
-    // 4. The queue's own cost: one push and one pop of the same deque, and the same number of
+    // 9. The queue's own cost: one push and one pop of the same deque, and the same number of
     //    empty loop turns for the ratio the schedule asks for.
     {
         WorkDeque queue;
@@ -218,7 +447,7 @@ WorkPoolTestPass::apply(const camel::runtime::Program *program, std::ostream &os
         }
     }
 
-    // 5. A pool idling: sixteen threads stopped for one second use no CPU (the reading the
+    // 10. A pool idling: sixteen threads stopped for one second use no CPU (the reading the
     //    schedule's `-t16` asks for). The process CPU delta is the whole process, and nothing
     //    else here runs in the window.
     {
