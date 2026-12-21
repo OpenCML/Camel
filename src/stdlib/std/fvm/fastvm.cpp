@@ -1866,24 +1866,21 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
         // where it was entered, and pass the fault on; a fault that has no position yet gets
         // the one of the bytecode the driver was at.
         //
-        // What it holds is the frame it stands in and the frames it left for calls, and those are
-        // not always below it: a callee's frame is above the caller its call pushed, so a driver
-        // whose callee has already released its own frame (`raiseJitFault`, `invokeOwnedJitFrame`)
-        // stands in a frame that the frames it still holds are *above*. The pool is a stack, so the
-        // order is the pool's -- the highest frame first -- and releasing `cur` first released a
-        // frame that was not the top whenever the fault came back out of a call the driver had
-        // already pushed (`stream.generator_body_fault_ends_stream` on `std::jit`,
-        // where `main` was released under the still-active closure frame).
+        // What it holds is every active frame at or above the frame it was entered with: every
+        // outer frame is below that frame, so anything still active above it was acquired during
+        // this driver's own run. The pool, not the driver's pushed entries, is the authority for
+        // that set. `cur` and `frameStack_` do not name every frame the driver holds: when a fault
+        // leaves a compiled callee, the interpreter's current frame can still be active above the
+        // deepest tracked frame without a live `frameStack_` entry (its inner handler pops that
+        // entry as it rethrows). Sorting such a partial list released a caller under its
+        // still-active callee. The pool is a stack, so take every active frame in the driver's
+        // range and release it highest first. The pool's own ordering assertion stays in force.
         Frame *siteFrame = cur;
         std::vector<Frame *> mine;
-        mine.reserve(stackDepth_ - depthBase + 1);
-        if (framePool_.isActive(cur))
-            mine.push_back(cur);
-        for (size_t at = depthBase; at < stackDepth_; ++at) {
-            Frame *held = frameStack_[at];
-            if (held != nullptr && held != cur && framePool_.isActive(held))
-                mine.push_back(held);
-        }
+        framePool_.foreach ([&](Frame *active) {
+            if (reinterpret_cast<uintptr_t>(active) >= reinterpret_cast<uintptr_t>(frame))
+                mine.push_back(active);
+        });
         std::sort(mine.begin(), mine.end(), [](const Frame *left, const Frame *right) {
             return reinterpret_cast<uintptr_t>(left) > reinterpret_cast<uintptr_t>(right);
         });
