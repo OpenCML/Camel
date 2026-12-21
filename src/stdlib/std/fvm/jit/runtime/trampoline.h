@@ -94,6 +94,10 @@ extern "C" slot_t jitHelperIndexWriteInline(slot_t *slots, void *ctx, size_t pc)
 // The call of a FUNC whose callee has frameless machine code, made without leaving the code: 1 when
 // the call was made and its result is in the frame, 0 when the driver has to make it.
 extern "C" slot_t jitHelperDirectCall(slot_t *slots, void *ctx, size_t pc);
+// The self tail call of framed code, run in the activation it replaces: the tail position's count
+// rows, the new arguments and the callee's incoming rows, as the interpreters do when they replace
+// the activation. The code then jumps to the entry with the same frame.
+extern "C" slot_t jitHelperTailSelf(slot_t *slots, void *ctx, size_t pc);
 extern "C" slot_t jitHelperIntToFloat(slot_t *slots, void *ctx, size_t pc);
 extern "C" slot_t jitHelperSqrt(slot_t *slots, void *ctx, size_t pc);
 // CAST, COPY, ACCS, CONSTRUCT, and a JOIN of more than two arms: runs the bytecode on the frame.

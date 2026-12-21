@@ -371,6 +371,30 @@ slot_t jitHelperDirectCall(slot_t *slots, void *ctx, size_t pc) {
     return jc->vm->tryDirectFramelessCall(bc, frame, ctx) ? slot_t{1} : slot_t{0};
 }
 
+slot_t jitHelperTailSelf(slot_t *slots, void *ctx, size_t pc) {
+    return runJitHelper(ctx, [&]() -> slot_t {
+        auto *jc     = static_cast<JitContext *>(ctx);
+        auto *vm     = jc->vm;
+        Bytecode &bc = static_cast<Bytecode *>(const_cast<void *>(jc->base))[pc];
+        Frame *frame = reinterpret_cast<Frame *>(slots[0]);
+        syncHelperOrigin(vm, frame, pc);
+        std::vector<slot_t> values;
+        vm->captureCallArgValues(frame, bc.directCallSrcArgs(), values);
+        camel::execute::applyTailCallRowsForSlot(*frame, bc.result);
+        if (bc.result != 0) {
+            frame->set(bc.result, NullSlot);
+        }
+        frame->releaseHeldCounts();
+        vm->populateDirectCallFrameFromValues(
+            frame,
+            bc.directCallDstSlots(),
+            bc.directCallArgTypes(),
+            values);
+        camel::execute::applyCalleeIncoming(camel::execute::planOf(*frame), frame);
+        return NullSlot;
+    });
+}
+
 slot_t jitHelperIntToFloat(slot_t *slots, void *ctx, size_t pc) {
     const Bytecode &bc = static_cast<const Bytecode *>(static_cast<JitContext *>(ctx)->base)[pc];
     Frame *frame       = reinterpret_cast<Frame *>(slots[0]);
@@ -543,6 +567,7 @@ slot_t jitHelperOper(slot_t *, void *, size_t) { return {}; }
 slot_t jitHelperIndexRead(slot_t *, void *, size_t) { return {}; }
 slot_t jitHelperIndexWrite(slot_t *, void *, size_t) { return {}; }
 slot_t jitHelperDirectCall(slot_t *, void *, size_t) { return {}; }
+slot_t jitHelperTailSelf(slot_t *, void *, size_t) { return {}; }
 slot_t jitHelperIntToFloat(slot_t *, void *, size_t) { return {}; }
 slot_t jitHelperSqrt(slot_t *, void *, size_t) { return {}; }
 slot_t jitHelperBytecode(slot_t *, void *, size_t) { return {}; }
