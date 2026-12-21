@@ -8,10 +8,13 @@ tags = ["feat", "trans", "value-handles"]
 # and fault through the visitor's site with the interpreter's index values; an update writes in
 # place only when the array has one handle and otherwise returns a copy. The region tests cover
 # the inline and overflow storage, the zero-count region objects, the counted children a region
-# releases, and the Debug refusal of a region object in a counted container; the box tests cover
-# the aggregate box/unbox layouts, counts and unique/shared unboxing; the hand-written program
-# uses handles and a region, links the kernel archive alone and prints its exit readings.
-# The tests set the collector to Count before the first value is made.
+# releases, the marked and noted region clones of functions and streams, and the Debug refusal of
+# a region object in a counted container; the box tests cover the aggregate box/unbox layouts,
+# counts and unique/shared unboxing; the native-target tests cover the slot-interface entry
+# called without a graph scope, its borrowed arguments and closure, its own diagnostics, metadata,
+# clone, equality and print; the hand-written program uses handles and a region, links the kernel
+# archive alone and prints its exit readings. The tests set the collector to Count before the
+# first value is made.
 
 [[tests]]
 name = "handles.gtest"
@@ -27,14 +30,27 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 30000
 
 [[tests]]
+name = "native.gtest"
+desc = "A native function target runs through execute::invokeFunction without a callsGraphs scope, reads its closure from self->tuple, receives borrowed normal and with slots and reports its own argument-count diagnostic; a scope's invoker is never called for it, while a graph target still refuses without its scope and keeps its original errors; native metadata, clone, equality, print and region making are checked."
+kind = "behavior"
+tool = "camel-value-handles-test"
+case = "../../../tools/value-handles/test_handles.cpp"
+args = ["--gtest_color=no", "--gtest_filter=NativeTarget.*"]
+expect_exit = 0
+expect_stdout_contains = ["VALUE_HANDLES_OK", "[  PASSED  ] 6 tests."]
+expect_output_not_contains = ["[  FAILED  ]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000
+
+[[tests]]
 name = "region.gtest"
-desc = "A region hands out aligned inline and overflow-block storage, marks every region object with no count, releases counted children on reset and destruction, and poisons released storage in Debug; the nine handle types have a region construction entry, and a region value whose own constructor allocates a child on the counted heap leaves that child counted and outside the region."
+desc = "A region hands out aligned inline and overflow-block storage, marks every region object with no count, releases counted children on reset and destruction, and poisons released storage in Debug; the nine handle types have a region construction entry, a region value whose own constructor allocates a child on the counted heap leaves that child counted and outside the region, and cloning a function or a stream into a region marks and notes the clone's complete allocation."
 kind = "behavior"
 tool = "camel-value-handles-test"
 case = "../../../tools/value-handles/test_region.cpp"
 args = ["--gtest_color=no", "--gtest_filter=Region.*-Region.CountedContainerRefusesARegionObject"]
 expect_exit = 0
-expect_stdout_contains = ["VALUE_HANDLES_OK", "[  PASSED  ] 5 tests."]
+expect_stdout_contains = ["VALUE_HANDLES_OK", "[  PASSED  ] 7 tests."]
 expect_output_not_contains = ["[  FAILED  ]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 30000

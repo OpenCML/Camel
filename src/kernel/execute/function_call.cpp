@@ -7,6 +7,7 @@
 #include "camel/core/error/runtime.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/runtime/graph.h"
+#include <string>
 #include <utility>
 namespace camel::execute {
 namespace {
@@ -21,6 +22,22 @@ bool hasCallScope() { return currentScope != nullptr; }
 slot_t invokeFunction(
     core::context::Context &context, Function *function, std::span<const slot_t> withArguments,
     std::span<const slot_t> normalArguments) {
+    // A native target carries the only identity it needs: its entry and counts run without a
+    // graph-invocation scope, and never borrow the scope's invoker.
+    if (function != nullptr && function->targetKind() == FunctionTargetKind::Native) {
+        const NativeFunctionTarget &target = function->target().native;
+        if (target.entry == nullptr ||
+            static_cast<size_t>(target.normalCount) != normalArguments.size() ||
+            static_cast<size_t>(target.withCount) != withArguments.size()) {
+            core::error::throwRuntimeFault(
+                core::error::RuntimeDiag::RuntimeError,
+                "native function invocation has an invalid target or argument count: target "
+                "expects " +
+                    std::to_string(target.normalCount) + " normal and " +
+                    std::to_string(target.withCount) + " with arguments");
+        }
+        return target.entry(function, normalArguments, withArguments, 0, context);
+    }
     auto *scope = currentScope;
     if (!scope || scope->context_ != &context || !scope->invoker_)
         core::error::throwRuntimeFault(

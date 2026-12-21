@@ -4,6 +4,10 @@
 #include "camel/core/rtdata/handle.h"
 
 #include "camel/core/graph_id.h"
+#include "camel/core/context/context.h"
+#include "camel/core/error/diagnostics.h"
+#include "camel/core/error/runtime.h"
+#include "camel/execute/function_call.h"
 #include "camel/rt/core.h"
 #include "camel/core/mm.h"
 #include "camel/core/rtdata/bytes.h"
@@ -17,11 +21,16 @@
 #include "camel/core/type/base.h"
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/runtime/install.h"
 #include "camel/runtime/program.h"
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cstdint>
+#include <functional>
+#include <mutex>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -391,6 +400,317 @@ TEST(Handles, ArraysOfHandlesReadAndWriteCounts) {
         EXPECT_EQ(first->count(), 2);
         EXPECT_EQ(std::string(element.get()->view()), "first");
     }
+}
+
+slot_t nativeSum(
+    const Function *self, std::span<const slot_t> normal, std::span<const slot_t> with,
+    uint32_t depth, camel::core::context::Context &context) {
+    (void)context;
+    int64_t value = static_cast<int64_t>(depth);
+    value += camel::core::rtdata::fromSlot<int64_t>(normal[0]);
+    value += camel::core::rtdata::fromSlot<int64_t>(with[0]);
+    value += camel::core::rtdata::fromSlot<int64_t>(self->tuple()->slotAt(0));
+    value += camel::core::rtdata::fromSlot<int64_t>(self->tuple()->slotAt(1));
+    return camel::core::rtdata::toSlot(value);
+}
+
+slot_t nativeZero(
+    const Function *, std::span<const slot_t>, std::span<const slot_t>, uint32_t,
+    camel::core::context::Context &) {
+    return NullSlot;
+}
+
+void writeCaptures(Function *function, int64_t first, int64_t second) {
+    function->tuple()->data()[0] = camel::core::rtdata::toSlot(first);
+    function->tuple()->data()[1] = camel::core::rtdata::toSlot(second);
+}
+
+std::string firstFaultText(const std::function<void()> &call) {
+    try {
+        call();
+    } catch (const camel::core::error::RuntimeFault &fault) {
+        if (!fault.formatArgs().empty()) {
+            return fault.formatArgs()[0];
+        }
+        return fault.what();
+    }
+    return {};
+}
+
+std::shared_ptr<camel::core::context::Context> invokeContext() {
+    static std::once_flag installed;
+    std::call_once(installed, [] {
+        camel_install_kernel();
+        camel_install_builtin();
+    });
+    camel::core::context::EntryConfig config;
+    config.staticModulesOnly = true;
+    config.requireEntry     = false;
+    return camel::core::context::Context::create(
+        config, camel::core::error::DiagsConfig{});
+}
+
+TEST(NativeTarget, DispatchesWithoutGraphScopeAndReadsClosure) {
+    using camel::core::mm::autoSpace;
+    using camel::core::type::TupleType;
+    using camel::core::type::Type;
+
+    auto context = invokeContext();
+    TupleType *closureType = TupleType::create(std::vector<Type *>{Type::Int64(), Type::Int64()});
+    NativeFunctionTarget target;
+    target.entry       = &nativeSum;
+    target.normalCount = 1;
+    target.withCount   = 1;
+    Function *raw      = Function::createNative(target, closureType, autoSpace());
+    Fn<int64_t(int64_t)> function(raw);
+    writeCaptures(raw, 100, 200);
+
+    const std::array<slot_t, 1> normal{camel::core::rtdata::toSlot(int64_t{20})};
+    const std::array<slot_t, 1> with{camel::core::rtdata::toSlot(int64_t{3})};
+    ASSERT_FALSE(camel::execute::hasCallScope());
+    const slot_t result =
+        camel::execute::invokeFunction(*context, raw, with, normal);
+    EXPECT_EQ(camel::core::rtdata::fromSlot<int64_t>(result), 323);
+}
+
+TEST(NativeTarget, WithScopeStillCallsEntryAndNotTheInvoker) {
+    using camel::core::mm::autoSpace;
+    using camel::core::type::TupleType;
+    using camel::core::type::Type;
+
+    auto context = invokeContext();
+    TupleType *closureType = TupleType::create(std::vector<Type *>{Type::Int64(), Type::Int64()});
+    NativeFunctionTarget target;
+    target.entry       = &nativeSum;
+    target.normalCount = 1;
+    target.withCount   = 1;
+    Function *raw      = Function::createNative(target, closureType, autoSpace());
+    Fn<int64_t(int64_t)> function(raw);
+    writeCaptures(raw, 100, 200);
+
+    int invokerCalls = 0;
+    const std::array<slot_t, 1> normal{camel::core::rtdata::toSlot(int64_t{20})};
+    const std::array<slot_t, 1> with{camel::core::rtdata::toSlot(int64_t{3})};
+    slot_t result = NullSlot;
+    {
+        camel::execute::FunctionCallScope scope(
+            *context,
+            [&](Function *, std::span<const slot_t>, std::span<const slot_t>) -> slot_t {
+                ++invokerCalls;
+                return camel::core::rtdata::toSlot(int64_t{-999});
+            });
+        result = camel::execute::invokeFunction(*context, raw, with, normal);
+    }
+    EXPECT_EQ(camel::core::rtdata::fromSlot<int64_t>(result), 323);
+    EXPECT_EQ(invokerCalls, 0);
+}
+
+TEST(NativeTarget, ArityMismatchUsesNativeDiagnosticBeforeScope) {
+    using camel::core::mm::autoSpace;
+    using camel::core::type::TupleType;
+    using camel::core::type::Type;
+
+    auto context = invokeContext();
+    TupleType *closureType = TupleType::create(std::vector<Type *>{Type::Int64(), Type::Int64()});
+    NativeFunctionTarget target;
+    target.entry       = &nativeSum;
+    target.normalCount = 1;
+    target.withCount   = 1;
+    Function *raw      = Function::createNative(target, closureType, autoSpace());
+    Fn<int64_t(int64_t)> function(raw);
+    writeCaptures(raw, 100, 200);
+
+    const std::array<slot_t, 1> normal{camel::core::rtdata::toSlot(int64_t{20})};
+    const std::array<slot_t, 1> with{camel::core::rtdata::toSlot(int64_t{3})};
+
+    const std::string shortNormal = firstFaultText([&] {
+        camel::execute::invokeFunction(
+            *context, raw, with, std::span<const slot_t>{});
+    });
+    EXPECT_NE(
+        shortNormal.find("native function invocation has an invalid target or argument count"),
+        std::string::npos)
+        << shortNormal;
+    EXPECT_NE(shortNormal.find("target expects 1 normal and 1 with arguments"), std::string::npos)
+        << shortNormal;
+
+    const std::string shortWith = firstFaultText([&] {
+        camel::execute::invokeFunction(
+            *context, raw, std::span<const slot_t>{}, normal);
+    });
+    EXPECT_NE(
+        shortWith.find("native function invocation has an invalid target or argument count"),
+        std::string::npos)
+        << shortWith;
+
+    ASSERT_FALSE(camel::execute::hasCallScope());
+}
+
+TEST(NativeTarget, GraphPathStillRequiresItsScopeAndKeepsOriginalErrors) {
+    using camel::core::mm::autoSpace;
+    using camel::core::type::TupleType;
+    using camel::core::type::Type;
+
+    auto context = invokeContext();
+    camel::runtime::Program program;
+    TupleType *emptyClosure = TupleType::create(std::vector<Type *>{});
+    Function *graph        = Function::create(
+        &program, static_cast<camel::runtime::GraphId>(1), emptyClosure, autoSpace());
+    Fn<int64_t(int64_t)> function(graph);
+    const std::span<const slot_t> empty;
+
+    const std::string noScope = firstFaultText([&] {
+        camel::execute::invokeFunction(*context, graph, empty, empty);
+    });
+    EXPECT_NE(
+        noScope.find("native subgraph invocation requires a callsGraphs execution scope"),
+        std::string::npos)
+        << noScope;
+
+    int invokerCalls = 0;
+    std::string withScope;
+    {
+        camel::execute::FunctionCallScope scope(
+            *context,
+            [&](Function *, std::span<const slot_t>, std::span<const slot_t>) -> slot_t {
+                ++invokerCalls;
+                return NullSlot;
+            });
+        withScope = firstFaultText([&] {
+            camel::execute::invokeFunction(*context, graph, empty, empty);
+        });
+    }
+    EXPECT_EQ(invokerCalls, 0);
+    EXPECT_NE(
+        withScope.find("native subgraph invocation has an invalid function or argument count"),
+        std::string::npos)
+        << withScope;
+
+    const std::string nullFunction = firstFaultText([&] {
+        camel::execute::invokeFunction(*context, nullptr, empty, empty);
+    });
+    EXPECT_NE(
+        nullFunction.find("native subgraph invocation requires a callsGraphs execution scope"),
+        std::string::npos)
+        << nullFunction;
+    {
+        camel::execute::FunctionCallScope scope(
+            *context,
+            [&](Function *, std::span<const slot_t>, std::span<const slot_t>) -> slot_t {
+                ++invokerCalls;
+                return NullSlot;
+            });
+        const std::string nullWithScope = firstFaultText([&] {
+            camel::execute::invokeFunction(*context, nullptr, empty, empty);
+        });
+        EXPECT_NE(
+            nullWithScope.find(
+                "native subgraph invocation has an invalid function or argument count"),
+            std::string::npos)
+            << nullWithScope;
+    }
+    EXPECT_EQ(invokerCalls, 0);
+}
+
+TEST(NativeTarget, MetadataCloneEqualsPrintAndRegionMaking) {
+    using camel::core::mm::autoSpace;
+    using camel::core::type::TupleType;
+    using camel::core::type::Type;
+
+    auto context = invokeContext();
+    TupleType *closureType = TupleType::create(std::vector<Type *>{Type::Int64(), Type::Int64()});
+    NativeFunctionTarget target;
+    target.entry       = &nativeSum;
+    target.normalCount = 1;
+    target.withCount   = 1;
+    Function *raw      = Function::createNative(target, closureType, autoSpace());
+    Fn<int64_t(int64_t)> function(raw);
+    writeCaptures(raw, 100, 200);
+
+    EXPECT_EQ(raw->targetKind(), FunctionTargetKind::Native);
+    EXPECT_EQ(raw->target().kind, FunctionTargetKind::Native);
+    EXPECT_EQ(raw->target().native.entry, &nativeSum);
+    EXPECT_EQ(raw->target().native.normalCount, 1u);
+    EXPECT_EQ(raw->target().native.withCount, 1u);
+    EXPECT_EQ(raw->graph(), nullptr);
+    EXPECT_EQ(raw->program(), nullptr);
+    EXPECT_EQ(raw->graphId(), camel::runtime::GraphId::Invalid);
+    EXPECT_EQ(raw->tupleType(), closureType);
+    EXPECT_EQ(raw->closureType(), closureType);
+
+    std::ostringstream printed;
+    raw->print(printed, nullptr);
+    EXPECT_NE(printed.str().find("Function(native"), std::string::npos) << printed.str();
+
+    const std::array<slot_t, 1> normal{camel::core::rtdata::toSlot(int64_t{20})};
+    const std::array<slot_t, 1> with{camel::core::rtdata::toSlot(int64_t{3})};
+    camel::core::rtdata::Object *clonedObject = raw->clone(autoSpace(), nullptr);
+    auto *cloned                              = static_cast<Function *>(clonedObject);
+    ASSERT_NE(cloned, nullptr);
+    EXPECT_EQ(cloned->targetKind(), FunctionTargetKind::Native);
+    EXPECT_EQ(cloned->target().native.entry, &nativeSum);
+    EXPECT_EQ(cloned->tupleType(), closureType);
+    const slot_t clonedResult =
+        camel::execute::invokeFunction(*context, cloned, with, normal);
+    EXPECT_EQ(camel::core::rtdata::fromSlot<int64_t>(clonedResult), 323);
+    cloned->releaseCount();
+
+    Function *a = Function::createNative(target, closureType, autoSpace());
+    Fn<int64_t(int64_t)> handleA(a);
+    Function *b = Function::createNative(target, closureType, autoSpace());
+    Fn<int64_t(int64_t)> handleB(b);
+    EXPECT_TRUE(a->equals(b, nullptr));
+
+    NativeFunctionTarget other = target;
+    other.normalCount          = 2;
+    Function *c = Function::createNative(other, closureType, autoSpace());
+    Fn<int64_t(int64_t)> handleC(c);
+    EXPECT_FALSE(a->equals(c, nullptr));
+
+    TupleType *emptyClosure = TupleType::create(std::vector<Type *>{});
+    camel::runtime::Program program;
+    Function *graph = Function::create(
+        &program, static_cast<camel::runtime::GraphId>(1), emptyClosure, autoSpace());
+    Fn<int64_t(int64_t)> handleGraph(graph);
+    EXPECT_FALSE(a->equals(graph, nullptr));
+
+    Function *otherGraphInSameProgram = Function::create(
+        &program, static_cast<camel::runtime::GraphId>(2), emptyClosure, autoSpace());
+    Fn<int64_t(int64_t)> handleOtherGraphInSameProgram(otherGraphInSameProgram);
+    EXPECT_FALSE(graph->equals(otherGraphInSameProgram, nullptr));
+
+    camel::runtime::Program otherProgram;
+    Function *otherGraph = Function::create(
+        &otherProgram, static_cast<camel::runtime::GraphId>(1), emptyClosure, autoSpace());
+    Fn<int64_t(int64_t)> handleOtherGraph(otherGraph);
+    EXPECT_FALSE(graph->equals(otherGraph, nullptr));
+
+    heap::Region region;
+    Fn<int64_t()> regionFunction =
+        Fn<int64_t()>::makeNative(region, NativeFunctionTarget{&nativeZero, 0, 0, nullptr}, emptyClosure);
+    ASSERT_NE(regionFunction.get(), nullptr);
+    EXPECT_EQ(regionFunction.get()->targetKind(), FunctionTargetKind::Native);
+    EXPECT_EQ(regionFunction.get()->graph(), nullptr);
+    EXPECT_TRUE(regionFunction.get()->isRegionObject());
+    EXPECT_GT(region.objectCount(), 0u);
+    region.reset();
+    EXPECT_EQ(region.objectCount(), 0u);
+    EXPECT_EQ(region.objectBytes(), 0u);
+}
+
+TEST(NativeTarget, RebindRejectsNativeTarget) {
+    using camel::core::mm::autoSpace;
+    using camel::core::type::TupleType;
+    using camel::core::type::Type;
+
+    TupleType *emptyClosure = TupleType::create(std::vector<Type *>{});
+    NativeFunctionTarget target;
+    target.entry = &nativeZero;
+    Function *raw = Function::createNative(target, emptyClosure, autoSpace());
+    Fn<int64_t()> function(raw);
+    camel::runtime::Program program;
+    EXPECT_DEATH(
+        raw->rebind(&program, static_cast<camel::runtime::GraphId>(1)), "native target");
 }
 
 } // namespace

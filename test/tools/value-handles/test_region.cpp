@@ -13,6 +13,7 @@
 #include "camel/core/rtdata/ref.h"
 #include "camel/core/rtdata/string.h"
 #include "camel/core/rtdata/struct.h"
+#include "camel/core/rtdata/stream.h"
 #include "camel/core/rtdata/tagged.h"
 #include "camel/core/type/base.h"
 #include "camel/rt/core.h"
@@ -224,6 +225,72 @@ TEST(Region, DestructorReleasesCountedChildren) {
         EXPECT_EQ(released, 0);
     }
     EXPECT_EQ(released, 1);
+}
+
+TEST(Region, FunctionCloneMarksAndNotesItsCompleteAllocation) {
+    using camel::core::type::TupleType;
+    using camel::core::type::Type;
+
+    Region region;
+    camel::runtime::Program program;
+    TupleType *closureType = TupleType::create(std::vector<Type *>{Type::Int64()});
+    Function *source = Function::create(
+        &program, static_cast<camel::runtime::GraphId>(1), closureType, region);
+    source->tuple()->data()[0] = camel::core::rtdata::toSlot(int64_t{7});
+    ASSERT_EQ(region.objectCount(), 1u);
+
+    const size_t beforeCount = region.objectCount();
+    const size_t beforeBytes = region.objectBytes();
+    auto *cloned = static_cast<Function *>(source->clone(region, nullptr));
+    ASSERT_NE(cloned, nullptr);
+    EXPECT_TRUE(cloned->isRegionObject());
+    EXPECT_FALSE(cloned->isCountedAllocation());
+    EXPECT_EQ(cloned->count(), 0u);
+    EXPECT_EQ(cloned->targetKind(), FunctionTargetKind::Graph);
+    EXPECT_EQ(cloned->tuple()->slotAt(0), camel::core::rtdata::toSlot(int64_t{7}));
+    EXPECT_EQ(region.objectCount(), beforeCount + 1);
+    EXPECT_EQ(region.objectBytes(), beforeBytes + cloned->allocatedSize());
+
+    TupleType *emptyClosure = TupleType::create(std::vector<Type *>{});
+    Function *emptySource = Function::create(
+        &program, static_cast<camel::runtime::GraphId>(1), emptyClosure, region);
+    ASSERT_EQ(region.objectCount(), beforeCount + 2);
+    const size_t emptyBeforeCount = region.objectCount();
+    const size_t emptyBeforeBytes = region.objectBytes();
+    auto *emptyClone = static_cast<Function *>(emptySource->clone(region, nullptr));
+    ASSERT_NE(emptyClone, nullptr);
+    EXPECT_TRUE(emptyClone->isRegionObject());
+    ASSERT_NE(emptyClone->tuple(), nullptr);
+    EXPECT_EQ(emptyClone->tuple()->size(), 0u);
+    EXPECT_EQ(region.objectCount(), emptyBeforeCount + 1);
+    EXPECT_EQ(region.objectBytes(), emptyBeforeBytes + emptyClone->allocatedSize());
+
+    region.reset();
+    EXPECT_EQ(region.objectCount(), 0u);
+    EXPECT_EQ(region.objectBytes(), 0u);
+    EXPECT_TRUE(region.empty());
+}
+
+TEST(Region, StreamCloneMarksAndNotesItsObject) {
+    Region region;
+    const camel::core::type::Type *elementType = camel::core::type::Type::Int64();
+    Stream *source = Stream::createFailed(NullSlot, elementType, region);
+    ASSERT_EQ(region.objectCount(), 1u);
+    const size_t beforeCount = region.objectCount();
+    const size_t beforeBytes = region.objectBytes();
+    auto *cloned = static_cast<Stream *>(source->clone(region, nullptr));
+    ASSERT_NE(cloned, nullptr);
+    EXPECT_TRUE(cloned->isRegionObject());
+    EXPECT_FALSE(cloned->isCountedAllocation());
+    EXPECT_EQ(cloned->count(), 0u);
+    EXPECT_EQ(cloned->form(), Stream::Form::Failed);
+    EXPECT_EQ(region.objectCount(), beforeCount + 1);
+    EXPECT_EQ(region.objectBytes(), beforeBytes + sizeof(Stream));
+
+    region.reset();
+    EXPECT_EQ(region.objectCount(), 0u);
+    EXPECT_EQ(region.objectBytes(), 0u);
+    EXPECT_TRUE(region.empty());
 }
 
 #ifndef NDEBUG

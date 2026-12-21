@@ -315,8 +315,11 @@ void FunctionEmitter::collectParameters(Member &member) {
                 kTranslatedTypes),
             true};
     }
-    member.result = *program_.values.type(result);
-    auto add      = [&](gc_node_ref_t port, const char *what) {
+    member.result      = *program_.values.type(result);
+    member.resultType  = result;
+    member.normalCount = graph->view().ports(PortGroup::Normal).size();
+    member.withCount   = graph->view().ports(PortGroup::Context).size();
+    auto add           = [&](gc_node_ref_t port, const char *what) {
         const Type *type = graph->node(port)->dataType();
         if (!program_.values.type(type) || isVoid(type)) {
             refuse(
@@ -337,7 +340,8 @@ void FunctionEmitter::collectParameters(Member &member) {
                 port,
                 *program_.values.type(type),
                 base,
-                group_.empty() ? locals_.unique(base) : locals_.unique(member.name + "_" + base)});
+                group_.empty() ? locals_.unique(base) : locals_.unique(member.name + "_" + base),
+                type});
     };
     // The order of the arguments of a direct call: the normal ones, then the `with` ones
     // (declared, then captures), as a FUNC node lists its inputs.
@@ -489,7 +493,11 @@ std::string FunctionEmitter::definition() {
         } else {
             printBlock(out, body, 1);
         }
-        return out + "}\n";
+        out += "}\n";
+        if (hasSlotEntry(m)) {
+            out += "\n" + slotEntryDefinition(m);
+        }
+        return out;
     }
 
     // The functions of the group call each other in tail position: one loop runs them, `which`
@@ -519,6 +527,122 @@ std::string FunctionEmitter::definition() {
         }
         out += std::format("\n{} {{\n    return {}({});\n}}\n", signatureOf(m), group_, args);
     }
+    for (const Member &m : members_) {
+        if (hasSlotEntry(m)) {
+            out += "\n" + slotEntryDefinition(m);
+        }
+    }
+    return out;
+}
+
+bool FunctionEmitter::hasSlotEntry(const Member &member) const {
+    if (isEntryGraph(member.graph) || member.resultType == nullptr) {
+        return false;
+    }
+    if (!isVoid(member.resultType) && !program_.values.slotConvertible(member.resultType)) {
+        return false;
+    }
+    for (const Parameter &param : member.params) {
+        if (param.valueType == nullptr || !program_.values.slotConvertible(param.valueType)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+std::string FunctionEmitter::slotEntryDefinition(const Member &member) const {
+    const std::string base = member.name + "_slot_entry";
+    const auto taken       = [&](const std::string &candidate) {
+        if (candidate == group_) {
+            return true;
+        }
+        for (const auto &[graph, name] : program_.functionNames) {
+            (void)graph;
+            if (name == candidate) {
+                return true;
+            }
+        }
+        return false;
+    };
+    std::string entry;
+    for (size_t suffix = 1;; ++suffix) {
+        entry = suffix == 1 ? base : std::format("{}_{}", base, suffix);
+        if (!taken(entry)) {
+            break;
+        }
+    }
+
+    std::string out = std::format(
+        "// Slot-interface entry for the function value of {}: borrowed slots, owned result.\n"
+        "inline slot_t {}(\n"
+        "    [[maybe_unused]] const ::Function *self,\n"
+        "    [[maybe_unused]] std::span<const slot_t> normal,\n"
+        "    [[maybe_unused]] std::span<const slot_t> with, uint32_t depth,\n"
+        "    [[maybe_unused]] ::camel::core::context::Context &ctx) {{\n",
+        member.name,
+        entry);
+    size_t normalIndex   = 0;
+    size_t withIndex     = 0;
+    size_t captureIndex  = 0;
+    std::string callArgs = "depth";
+    for (size_t i = 0; i < member.params.size(); ++i) {
+        const Parameter &param = member.params[i];
+        std::string slot;
+        if (i < member.normalCount) {
+            slot = std::format("normal[{}]", normalIndex++);
+        } else if (i < member.normalCount + member.withCount) {
+            slot = std::format("with[{}]", withIndex++);
+        } else {
+            slot = std::format("self->tuple()->slotAt({})", captureIndex++);
+        }
+        const std::string local = std::format("arg_{}", i);
+        if (program_.values.slotScalar(param.valueType)) {
+            out += std::format(
+                "    const auto {} = ::camel::core::rtdata::fromSlot<{}>({});\n",
+                local,
+                param.type,
+                slot);
+        } else {
+            // A box passed in is borrowed: retain it for the unbox's own release, so the caller
+            // keeps its holder.
+            out += std::format(
+                "    auto *{0}_box = ::camel::core::rtdata::fromSlot<::camel::core::rtdata::Object "
+                "*>({1});\n"
+                "    if ({0}_box != nullptr) {{\n"
+                "        {0}_box->retainCount();\n"
+                "    }}\n"
+                "    const auto {0} = rt::heap::unbox<{2}>({0}_box);\n",
+                local,
+                slot,
+                param.type);
+        }
+        callArgs += ", " + local;
+    }
+    if (isVoid(member.resultType)) {
+        out += std::format(
+            "    rt::tailRun({}({}));\n    return ::NullSlot;\n",
+            member.name,
+            callArgs);
+    } else if (program_.values.slotScalar(member.resultType)) {
+        out += std::format(
+            "    const auto result = rt::tailRun({}({}));\n"
+            "    return ::camel::core::rtdata::toSlot(result);\n",
+            member.name,
+            callArgs);
+    } else {
+        out += std::format(
+            "    const auto result = rt::tailRun({}({}));\n"
+            "    return ::camel::core::rtdata::toSlot(rt::heap::box<{}>(result, "
+            "::camel::core::mm::autoSpace()));\n",
+            member.name,
+            callArgs,
+            member.result);
+    }
+    out += "}\n";
+    out += std::format(
+        "static_assert(std::is_same_v<decltype(&{}), ::NativeFunctionEntry>, "
+        "\"a generated slot entry must have the native target ABI\");\n\n",
+        entry);
     return out;
 }
 

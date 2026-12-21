@@ -119,6 +119,13 @@ class ProgramValues {
     /// generated program. Empty when the program has no such aggregate.
     std::string boxDefinitions(const std::string &programNamespace) const;
 
+    /// Whether values of `type` cross the slot interface: a scalar whose C++ value fits one slot,
+    /// or a pure aggregate (including `T?`) the generated box/unbox specializations cover.
+    bool slotConvertible(const Type *type) const;
+
+    /// Whether `type` is one of the scalars whose C++ value is the whole slot.
+    bool slotScalar(const Type *type) const;
+
   private:
     std::string hoist(const std::string &type, const std::string &expr, const std::string &hint);
 
