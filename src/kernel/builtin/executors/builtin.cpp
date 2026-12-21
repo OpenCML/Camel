@@ -1332,6 +1332,15 @@ void registerBuiltinOperatorTraits() {
     registry.declareHandsOnOperandValue("std:op/idx_arr", /*onlyOutsideArrays=*/true);
     registry.declareHandsOnOperandValue("std:op/access");
     registry.declareHandsOnOperandValue("std:op/access_key");
+    // The last element is the array's own slot, as the element read above is, and the tagged
+    // forms answer the payload or error slot the variant holds: the plan must take the reference
+    // for these reads instead of treating the answer as a producer's own value.
+    registry.declareHandsOnOperandValue("std:struct/last_arr");
+    registry.declareHandsOnOperandValue("std:tangent/last_arr");
+    registry.declareHandsOnOperandValue("std:op/tag_null_value");
+    registry.declareHandsOnOperandValue("std:op/tag_unwrap");
+    registry.declareHandsOnOperandValue("std:op/tag_error_value");
+    registry.declareHandsOnOperandValue("std:op/tag_error_info");
 }
 
 BasicBuiltinExecutor::BasicBuiltinExecutor(context_ptr_t ctx) : Executor(ctx, getOpsImplMap()) {}
