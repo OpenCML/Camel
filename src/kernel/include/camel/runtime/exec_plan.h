@@ -1340,6 +1340,14 @@ void applyRefEntriesBeforeCall(
 void applyRefEntriesAtCallForTail(
     const ExecPlan &plan, camel::core::context::Frame *frame, uint32_t position) noexcept;
 
+/// Window in which this thread runs an activation through the chain scheduler. A value a fork
+/// group shares has its base reference kept in the frame's slot until the frame ends: another
+/// chain of the group may read that slot at any time, so the row that would normally return the
+/// base at its last use is deferred. The rows and their counts are unchanged; old back ends never
+/// open this window and keep the row's own answer.
+void enterChainForkRows() noexcept;
+void leaveChainForkRows() noexcept;
+
 /// The rows of every incoming formal of the callee frame, run once when the callee enters: the
 /// prefetched copies of a formal that is read more than once, and the give-back of a formal that is
 /// never read. The caller has already transferred (or retained and handed off) the base reference;

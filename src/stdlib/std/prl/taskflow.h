@@ -670,14 +670,9 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         /// runs: null until then. A plan is a value and keeps no table a back end writes in place,
         /// so the table a run fills in is the run's, kept with the graph version it belongs to.
         std::unique_ptr<std::atomic<operator_t>[]> resolvedOpers;
-        // As an element function of a higher-order operator: 1 when everything the graph can
-        // reach is built-in operators and direct calls without recursion (the work of an
-        // element is then bounded by the size of the graphs), 0 when not, -1 until asked
-        // (boundedLight).
-        std::atomic<int8_t> boundedLightState{-1};
-        // Where the bytecode of the graph starts when the graph is *serial* and is handed to
-        // the bytecode interpreter ("Bytecode hand-off" below); kNoBytecode when the scheduler
-        // evaluates it. Written once before the run starts, never after.
+        // Where the bytecode of the graph starts in the image ("Bytecode hand-off" below);
+        // kNoBytecode when the image does not name one. Written once before the run starts, never
+        // after.
         size_t bytecodeEntry = kNoBytecode;
         bool isTailCall(camel::runtime::gc_node_ref_t ref) const {
             return std::binary_search(tailCalls.begin(), tailCalls.end(), ref);
@@ -689,13 +684,13 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // Tells the plans of this run apart from those of an earlier run (or another pass) in the
     // per-thread plan caches of planFor; never 0.
     std::atomic<uint64_t> planEpoch_{nextPlanEpoch()};
-    /// The graphs the context freed since the plans and the heavy answers were kept: both are keyed
-    /// by the graph's address, which the space hands to the next graph it builds.
+    /// The graphs the context freed since the plans were kept: a plan is keyed by the graph's
+    /// address, which the space hands to the next graph it builds.
     std::unique_ptr<camel::runtime::FreedGraphWatch> freedGraphs_;
     /// Graphs whose frame arena could not be dropped when they were freed (a frame of it was still
     /// active). Asked again on the next entry into the drop; a pointer here is only a key.
     std::vector<camel::runtime::GCGraph *> pendingArenaRetire_;
-    /// Drops what the plans and the heavy answers hold for the graphs freed since the last call.
+    /// Drops what the plans hold for the graphs freed since the last call.
     void dropFreedGraphs();
     static uint64_t nextPlanEpoch();
     /// The programs whose graphs the run executes: the one it started from, and those of the
@@ -770,14 +765,6 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // out and ignores the free-worker answer, so a test can make the scheduler build task graphs
     // without depending on how busy the pool happens to be.
     bool fanOutAll_ = false;
-    std::mutex heavyMutex_;
-    std::unordered_map<camel::runtime::GCGraph *, bool> heavyGraphs_;
-    // Whether a graph's body, or the body of a graph it calls, holds a higher-order operator, a
-    // module operator or a call of a function value. Not a granularity judgement: it decides
-    // whether a graph is a leaf the bytecode hand-off may run whole (`boundedLight`), which is a
-    // question about what the graph does, not about how much of it there is.
-    bool graphIsHeavy(camel::runtime::GCGraph *graph);
-    bool boundedLight(GraphPlan &plan);
     // Task graphs run since the pass started: scopes, and unordered operators that asked for
     // helpers (reported with CAMEL_TF_GC_STATS). Counted in the profile build only, one record per
     // thread (camel/profile/counters.h) and summed when the line is printed: a Release build has no
@@ -813,85 +800,34 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
 
     // ---- Bytecode hand-off (handoff.h, handoff.cpp) ---------------------------------------
     //
-    // Design principles 9.10: the parallel scheduler hands subgraphs that have nothing to
-    // parallelise to the bytecode interpreter. Walking a graph node by node costs 4 to 6 times
-    // what its bytecode costs, and where no two things can run at once that is all the
-    // scheduler adds.
-    //
-    // A graph is *serial* when the scheduler would run all of it, and everything it calls, on
-    // the calling thread in the linear order. Precisely, G is serial when every graph H that G
-    // reaches through direct calls (G included) satisfies all of:
-    //
-    //   1. H has no higher-order operator (`:mark/...`: map, apply, filter, fold, scan,
-    //      pairwise_fold, pairwise_scan, foreach, and the fault-isolation node). The unordered
-    //      ones are where the scheduler runs elements concurrently; all of them call a function
-    //      value.
-    //   2. H has no call of a function value (CALL): the callee is not known before the run and
-    //      may be a graph that is not serial.
-    //   3. No scope of H's plan runs as a task graph (PlanScope::sequential holds for all):
-    //      H has no two unordered items the granularity rule would hand out.
-    //   4. Every operator of H is found without importing a module, and H has a frame layout:
-    //      what the bytecode compiler needs. (An operator of a module that is imported only
-    //      when first used, like `exit`, keeps its graph on the scheduler.)
-    //
-    // The property is closed under direct calls by definition, so bytecode never has to call
-    // back into the scheduler: a serial graph reaches serial graphs only, through FUNC and TAIL
-    // bytecodes that the interpreter runs itself. It is decided for every graph reachable from
-    // the entry graph before the run starts (prepareBytecodeHandoff), and the serial graphs are
-    // compiled then, once, into one image that is read-only while the workers run. A graph
-    // created during the run (a gradient built at run time) is not in the image and stays on
-    // the scheduler.
-    //
-    // P = 1 is the single execution path (prl-single-path 407): every graph the run can reach is
-    // compiled into the image and the entry graph runs on the calling thread's interpreter; there
-    // is no classification and no walk to fall back to. A graph created while the run runs is
-    // appended to the same image by the interpreter that meets it, under the image's own lock,
-    // and its entry is looked up in the image rather than in process-shared version state
-    // (fvm/hosted.cpp, fvm/fastvm.cpp#FastVMSchedPass::graphEntryPc). P > 1 keeps the
-    // classification above until the scheduler runs every graph that way.
-    //
-    // One kind of graph is added to the image although it is not serial: a body with a LOOP in it
-    // cannot be cut into scopes at all, so a graph with a loop and nothing to split has no parallel
-    // work to justify a walk, and walking it costs four to six times its bytecode (design
-    // principles 9.10). Such a graph is compiled as one sequential run when conditions 1 to 4 hold
-    // for it and its direct callees, with "an operator has no body" not asked: a CAST, a COPY, a
-    // FILL and an ACCS are compiled by the compiler itself. It is the strict rule that decides
-    // what else stays; the addition is stated at "A loop with nothing to split" in handoff.cpp.
-    //
-    // The scheduler reaches a graph in two places: a call (callGraph: FUNC, CALL, an element
-    // call of a higher-order operator, the call of the fault-isolation node, the entry graph)
-    // and a tail call (the loop of evalGraph). Both look at GraphPlan::bytecodeEntry and enter
-    // the interpreter of the calling thread instead of evalGraph. What the two sides agree on
-    // at that boundary is written at TaskflowBytecodeHandoff::call.
+    // Every graph the run can reach is compiled into one image before the run starts
+    // (prepareBytecodeHandoff): there is no classification of serial and non-serial graphs and no
+    // fallback to the node-by-node walk. The entry graph runs on the calling thread's interpreter
+    // and each graph call enters the interpreter of the thread that makes it. At P > 1 the image's
+    // chain instructions (FORK, JOINCHAIN, ENDCHAIN) hand the independent chains of a region to a
+    // WorkPool of the run's width, and an atomic region takes its locks, with the same plan's
+    // forks as the other back ends; at P = 1 those instructions fall through and the image runs
+    // the plan's order. A graph created during the run is appended to the image by the interpreter
+    // that meets it, under the image's own lock, and its entry is looked up in the image rather
+    // than in process-shared version state (fvm/hosted.cpp, fvm/fastvm.cpp#FastVMSchedPass::
+    // graphEntryPc). A graph with a JOIN is still run by the node VM (TaskflowExecSchedPass::apply
+    // refuses the hand-off for it): FastVM does not run joins yet.
     //
     // The pass parameters switch it: `std::prl bytecode=false` turns the hand-off off (every
     // graph is evaluated by the scheduler, as before 4.3.3), `linear=true` asks for the
-    // node-by-node evaluator, and `diag=true` prints the decision per graph. It is also off while
-    // an execution observer or the inspection mode is active. (The environment variables these
-    // three names once were -- CAMEL_TF_BYTECODE, CAMEL_TF_LINEAR, CAMEL_TF_DIAG -- are gone:
-    // pass settings are pass parameters since the standard library declares them, std.cml.)
+    // node-by-node evaluator, and `diag=true` prints the plan's decision per graph. It is also off
+    // while an execution observer or the inspection mode is active. (The environment variables
+    // these three names once were -- CAMEL_TF_BYTECODE, CAMEL_TF_LINEAR, CAMEL_TF_DIAG -- are
+    // gone: pass settings are pass parameters since the standard library declares them, std.cml.)
     std::unique_ptr<TaskflowBytecodeHandoff> handoff_;
-    /// P = 1 compiles every graph reachable from `root` into one image that admits graphs created
-    /// at run time, and records the entry of every compiled graph in its plan. P > 1 classifies
-    /// the graphs reachable from `root`, compiles the serial ones -- and the graphs of a loop
-    /// with nothing to split, which run as one sequential call of the same image -- and records
-    /// their entry in their plans. On the thread that starts the run, before any graph is
-    /// evaluated.
+    /// Compiles every graph reachable from `root` into one image that admits graphs created at run
+    /// time, and records the entry of every compiled graph in its plan. On the thread that starts
+    /// the run, before any graph is evaluated.
     void prepareBytecodeHandoff(camel::runtime::GCGraph *root);
-    /// Why `plan`'s graph cannot be serial by its own body (conditions 1 to 4 for H = the
-    /// graph); empty when its body allows it.
-    std::string_view serialObstacle(const GraphPlan &plan) const;
-    /// Why `plan`'s graph cannot be one sequential bytecode run of its own: conditions 1 to 4
-    /// again, except that a body-less operator (a CAST, a COPY, a FILL or an ACCS) is not an
-    /// obstacle, because the compiler compiles those nodes itself. Asked of the graphs a loop
-    /// adds to the image ("A loop with nothing to split", handoff.cpp), never of the serial set.
-    std::string_view compilableObstacle(const GraphPlan &plan) const;
-    /// The two above, with the rule about a body-less operator chosen by `requireOperatorBodies`.
-    std::string_view obstacleOf(const GraphPlan &plan, bool requireOperatorBodies) const;
     /// Calls `target` on the calling thread and returns its value, inside `region`: on the
-    /// bytecode interpreter when the graph is serial, else on a frame of the pool with
-    /// evalGraph. `fill(frame)` writes the arguments into the callee's frame (inside the
-    /// region). The caller has counted the call (OpenCall). `plan`: of `target`, when known.
+    /// bytecode interpreter when the image has an entry for it, else on a frame of the pool with
+    /// evalGraph. `fill(frame)` writes the arguments into the callee's frame (inside the region).
+    /// The caller has counted the call (OpenCall). `plan`: of `target`, when known.
     // `callerWaitsOnCall`: the step the calling thread runs after this call waits for it, read by
     // `runScope` for the callee graph's entry scope (design principles 3.6).
     template <typename Fill>

@@ -739,13 +739,13 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 NEXT();
             }
 
-            // The chain instructions, at P = 1 (bytecode.h says what they are and what their
-            // operands will be). No marker is ever pushed here, so there is no chain to offer and
-            // none to wait for: FORK falls through into the chain this thread runs itself,
-            // JOINCHAIN finds the chain still here and runs it in place, ENDCHAIN ends no segment
-            // of anybody else's. Each one only moves the program counter on, which is what keeps
-            // the single-threaded path the order the plan has plus three dispatch steps. What a
-            // thread that took a chain does with them is P4's.
+            // The chain instructions (bytecode.h says what they are and what their operands are).
+            // With no chain hook installed (P = 1, std::fvm, std::jit) no marker is ever pushed:
+            // FORK falls through into the chain this thread runs itself, JOINCHAIN finds the chain
+            // still here and runs it in place, ENDCHAIN ends no segment. A host that installed a
+            // chain hook (std::prl at P > 1) takes the offered chain at FORK, hands it to the pool
+            // and runs its own at JOINCHAIN; a worker that took a chain starts at its JOINCHAIN,
+            // which is the mark of that offering and is skipped, and stops at its ENDCHAIN.
             label_FORK: {
                 EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
                     "FastVM",
@@ -753,6 +753,20 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                     opCodeToString(*bc, context_)));
                 opperf::ScopeTimer _timer(bc->opcode);
 
+                const FastVmChainHook &hook = fastVmChainHook();
+                if (hook.fork != nullptr) {
+                    std::optional<uint32_t> offeredChain;
+                    if (bc->result > 0) {
+                        offeredChain = static_cast<uint32_t>(bc->result - 1);
+                    }
+                    hook.fork(
+                        hook.host,
+                        static_cast<size_t>(static_cast<uint32_t>(bc->fastop[0])),
+                        currFrame,
+                        chainOpenCalls(),
+                        camel::core::error::faultIsolationDepth(),
+                        offeredChain);
+                }
                 NEXT();
             }
 
@@ -763,6 +777,13 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                     opCodeToString(*bc, context_)));
                 opperf::ScopeTimer _timer(bc->opcode);
 
+                const FastVmChainHook &hook = fastVmChainHook();
+                const uint32_t joinedChain =
+                    bc->result > 0 ? static_cast<uint32_t>(bc->result - 1) : UINT32_MAX;
+                if (hook.join != nullptr && !hook.join(hook.host, currFrame, joinedChain)) {
+                    pc = static_cast<size_t>(static_cast<uint32_t>(bc->fastop[0]));
+                    JUMP();
+                }
                 NEXT();
             }
 
@@ -773,20 +794,26 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                     opCodeToString(*bc, context_)));
                 opperf::ScopeTimer _timer(bc->opcode);
 
-                // A chain segment run on a borrowed frame ends here: the frame belongs to the
-                // activation that entered the region, so it is handed back to the caller rather
-                // than released.
-                if (chainEntryStop_ && currFrame == rootActiveFrame &&
-                    currFrame == chainEntryFrame_) {
-                    return CallResult{NullSlot, nullptr};
+                const FastVmChainHook &hook = fastVmChainHook();
+                const uint32_t endedChain =
+                    bc->result > 0 ? static_cast<uint32_t>(bc->result - 1) : UINT32_MAX;
+                if (hook.end != nullptr && hook.end(hook.host, currFrame, endedChain)) {
+                    // A chain segment run on a borrowed frame ends here: the frame belongs to the
+                    // activation that entered the region, so it is handed back to the caller
+                    // rather than released. A taken chain ends at its own first ENDCHAIN; the
+                    // activation's remaining chains belong to the thread that entered it.
+                    if (chainEntryStop_ && currFrame == rootActiveFrame &&
+                        currFrame == chainEntryFrame_) {
+                        return CallResult{NullSlot, nullptr};
+                    }
                 }
                 NEXT();
             }
 
             // The lock instructions of `do atomic`: the region's round takes its locks at
-            // ATOMICLOCK and gives them back at ATOMICUNLOCK. At P = 1 no lock is taken, so both
-            // only move on; a P > 1 worker reads the region from fastop[0] and the graph, plan and
-            // frame, not from the bytecode.
+            // ATOMICLOCK and gives them back at ATOMICUNLOCK. At P = 1 (no hook) no lock is taken,
+            // so both only move on; a host that installed a chain hook reads the region from
+            // fastop[0] and the graph, plan and frame.
             label_ATOMICLOCK: {
                 EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
                     "FastVM",
@@ -794,6 +821,10 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                     opCodeToString(*bc, context_)));
                 opperf::ScopeTimer _timer(bc->opcode);
 
+                const FastVmChainHook &hook = fastVmChainHook();
+                if (hook.atomicLock != nullptr) {
+                    hook.atomicLock(hook.host, static_cast<uint32_t>(bc->fastop[0]), currFrame);
+                }
                 NEXT();
             }
 
@@ -804,6 +835,10 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                     opCodeToString(*bc, context_)));
                 opperf::ScopeTimer _timer(bc->opcode);
 
+                const FastVmChainHook &hook = fastVmChainHook();
+                if (hook.atomicUnlock != nullptr) {
+                    hook.atomicUnlock(hook.host);
+                }
                 NEXT();
             }
 
@@ -1144,7 +1179,14 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 // not name its graph, so the target and its exit behavior are read here, at run
                 // time.
                 const bool tailCall               = (bc->flags & BytecodeHeader::kTailCall) != 0;
-                const bool tailReplacesActivation = tailCall && (stackDepth_ + nestedCalls_ > 0);
+                // A chain taken from another activation runs on that activation's frame. A tail
+                // call may reuse a frame this thread owns, but not that borrowed frame: releasing
+                // it here would put it in this worker's pool while the offering thread still runs
+                // and releases it. Such a tail call stays an ordinary call and returns into the
+                // borrowed frame, where the chain ends.
+                const bool borrowedRoot = chainEntryStop_ && currFrame == chainEntryFrame_;
+                const bool tailReplacesActivation =
+                    tailCall && (stackDepth_ + nestedCalls_ > 0) && !borrowedRoot;
                 // A call through a function value asks the gate first: its args can carry a failure
                 // the callee's parameter at that position does not take, and then the callee is not
                 // entered (the failure is in the call's slot and its rows ran).
@@ -1221,7 +1263,9 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                     framePool_.release(currFrame);
                     funcFrame = acquireFrameForTail(runtimeTarget);
                     fillIndirectCallFrameFromValues(site, funcFrame, function, values);
-                    camel::execute::applyCalleeIncoming(*runtimeTarget->execPlan(), funcFrame);
+                    camel::execute::applyCalleeIncoming(
+                        camel::runtime::execPlanAtVersion(*funcFrame->frameLayout()),
+                        funcFrame);
                 }
                 JitEntryFn fn = jitFnOf(runtimeTarget);
 #ifdef CAMEL_FVM_INSPECTED_LOOP
@@ -1281,7 +1325,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             camel::execute::prepareCallFrameForSlot(
                 *currFrame,
                 bc->result,
-                *runtimeTarget->execPlan(),
+                camel::runtime::execPlanAtVersion(*funcFrame->frameLayout()),
                 funcFrame);
 
             _timer.pause();
@@ -1323,7 +1367,9 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 framePool_.release(currFrame);
                 funcFrame = acquireFrameForTail(site.target);
                 fillIndirectCallFrameFromValues(site, funcFrame, function, values);
-                camel::execute::applyCalleeIncoming(*site.target->execPlan(), funcFrame);
+                camel::execute::applyCalleeIncoming(
+                    camel::runtime::execPlanAtVersion(*funcFrame->frameLayout()),
+                    funcFrame);
             }
             if (currFrame == rootActiveFrame) {
                 rootActiveFrame = funcFrame;
@@ -1342,7 +1388,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         camel::execute::prepareCallFrameForSlot(
             *currFrame,
             bc->result,
-            *site.target->execPlan(),
+            camel::runtime::execPlanAtVersion(*funcFrame->frameLayout()),
             funcFrame);
         pc        = site.entryPc;
         currFrame = funcFrame;
@@ -1418,7 +1464,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             camel::execute::prepareCallFrameForSlot(
                 *currFrame,
                 bc->result,
-                *runtimeTarget->execPlan(),
+                camel::runtime::execPlanAtVersion(*funcFrame->frameLayout()),
                 funcFrame);
             pc        = getFuncExtraTargetPc(bc);
             currFrame = funcFrame;
@@ -1476,7 +1522,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             camel::execute::prepareCallFrameForSlot(
                 *currFrame,
                 bc->result,
-                *runtimeTarget->execPlan(),
+                camel::runtime::execPlanAtVersion(*funcFrame->frameLayout()),
                 funcFrame);
             slot_t result;
             try {
@@ -1525,7 +1571,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         camel::execute::prepareCallFrameForSlot(
             *currFrame,
             bc->result,
-            *runtimeTarget->execPlan(),
+            camel::runtime::execPlanAtVersion(*funcFrame->frameLayout()),
             funcFrame);
         pc        = getFuncExtraTargetPc(bc);
         currFrame = funcFrame;
@@ -1549,7 +1595,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         camel::execute::prepareCallFrameForSlot(
             *currFrame,
             bc->result,
-            *runtimeTarget->execPlan(),
+            camel::runtime::execPlanAtVersion(*funcFrame->frameLayout()),
             funcFrame);
         push(pc, currFrame);
         pc        = getFuncExtraTargetPc(bc);
@@ -1588,7 +1634,10 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         // depend on how a call is spelled (camel/execute/limits.h), so the entry's callee gets an
         // activation of its own, exactly as the value-call spelling gives it one. Every other tail
         // call reuses its caller's activation as before.
-        if (stackDepth_ + nestedCalls_ == 0) {
+        if (stackDepth_ + nestedCalls_ == 0 || (chainEntryStop_ && currFrame == chainEntryFrame_)) {
+            // The entry's callee gets its own activation, and a taken chain's root is another
+            // activation's frame: neither may be folded into the caller. A tail call there is
+            // entered as an ordinary call and returns into the borrowed frame.
             const Bytecode *entryBc = bc;
 #if ENABLE_FASTVM_JIT
             if (useJit) {
@@ -1611,7 +1660,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             camel::execute::prepareCallFrameForSlot(
                 *currFrame,
                 bc->result,
-                *entryTarget->execPlan(),
+                camel::runtime::execPlanAtVersion(*funcFrame->frameLayout()),
                 funcFrame);
             pc        = getFuncExtraTargetPc(entryBc);
             currFrame = funcFrame;
@@ -1655,7 +1704,9 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             if (targetGraph != lastGraph) {
                 framePool_._resetTop();
             }
-            camel::execute::applyCalleeIncoming(*runtimeTailTarget->execPlan(), currFrame);
+            camel::execute::applyCalleeIncoming(
+                camel::runtime::execPlanAtVersion(*currFrame->frameLayout()),
+                currFrame);
             pc = getFuncExtraTargetPc(bc);
             JUMP();
         }
@@ -1697,7 +1748,9 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 framePool_._resetTop();
                 return frame;
             }();
-            camel::execute::applyCalleeIncoming(*runtimeTailTarget->execPlan(), newFrame);
+            camel::execute::applyCalleeIncoming(
+                camel::runtime::execPlanAtVersion(*newFrame->frameLayout()),
+                newFrame);
 #ifdef CAMEL_FVM_INSPECTED_LOOP
             // Under an execution observer the target stays on this loop, whose hooks compiled
             // code does not have. (A debugger runs std::jit as std::fvm, so this is not
@@ -1778,7 +1831,9 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             framePool_._resetTop();
             return frame;
         }();
-        camel::execute::applyCalleeIncoming(*runtimeTailTarget->execPlan(), currFrame);
+        camel::execute::applyCalleeIncoming(
+            camel::runtime::execPlanAtVersion(*currFrame->frameLayout()),
+            currFrame);
         pc = targetPc;
         JUMP();
 #else
@@ -1814,7 +1869,9 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         if (targetGraph != lastGraph) {
             framePool_._resetTop();
         }
-        camel::execute::applyCalleeIncoming(*runtimeTailTarget->execPlan(), currFrame);
+        camel::execute::applyCalleeIncoming(
+            camel::runtime::execPlanAtVersion(*currFrame->frameLayout()),
+            currFrame);
         pc = getFuncExtraTargetPc(bc);
         JUMP();
 #endif

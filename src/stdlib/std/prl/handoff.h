@@ -2,20 +2,20 @@
 // SPDX-License-Identifier: MIT
 
 // The bytecode side of the parallel scheduler: the image of the graphs a run hands to bytecode
-// and one bytecode interpreter per thread that runs them. At P = 1 that image holds every graph
-// the run reaches and admits graphs created while it runs; at P > 1 it holds the serial graphs
-// and the loop graphs of the classification in handoff.cpp.
+// and one bytecode interpreter per thread that runs them. At every P the image holds every graph
+// the run reaches and admits graphs created while it runs; at P > 1 the chain instructions are
+// wired to the work pool, so a forked chain runs on whichever worker takes its token.
 //
-// Which graphs are serial, and where the scheduler hands them over, is described at "Bytecode
-// hand-off" in taskflow.h and decided in handoff.cpp. This class only holds what the hand-off
-// runs on and makes one call.
+// Which graphs the run compiles, and where the scheduler hands them over, is described at
+// "Bytecode hand-off" in taskflow.h and decided in handoff.cpp. This class holds what the hand-off
+// runs on (the image, the interpreters and the chain pool) and makes one call.
 //
 // Ownership and lifetime
 //   - One object per run, owned by the pass (TaskflowExecSchedPass::handoff_), created before
 //     the run starts and replaced at the start of the next run.
-//   - image_ is built once by the thread that starts the run. With the single-threaded path it
-//     admits graphs created at run time, which are appended under the image's own lock; all other
-//     reads are of an image that does not change.
+//   - image_ is built once by the thread that starts the run. It admits graphs created at run
+//     time, which are appended under the image's own lock; all other reads are of an image that
+//     does not change.
 //   - An interpreter belongs to the thread that created it, on that thread's first hosted call
 //     of the run. The object owns all of them (interpreters_, guarded by a mutex that is taken
 //     once per thread and run) and destroys them before the image. A thread finds its own
@@ -27,11 +27,16 @@
 
 #pragma once
 
+#include "camel/execute/atomic_locks.h"
+#include "camel/execute/work_pool.h"
 #include "src/stdlib/std/fvm/hosted.h"
 #include "taskflow.h"
 
+#include <deque>
+#include <exception>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -57,6 +62,16 @@ class TaskflowBytecodeHandoff {
     entryOf(const camel::runtime::GCGraph *graph, const camel::runtime::Program *program) const {
         return image_.entryOf(graph, program);
     }
+
+    /// The pool the chain instructions of the image are wired to, and whether every offered chain
+    /// is to run on another thread (`fanout_all`). Null: the image runs in plan order (P = 1).
+    void setChainPool(camel::execute::WorkPool *pool, bool fanOutAll) {
+        chainPool_ = pool;
+        fanOutAll_ = fanOutAll;
+    }
+
+    struct ChainTask;
+    class ChainScope;
 
     /// One call of the graph `graph` (compiled at `pc`) on the calling thread.
     ///
@@ -87,27 +102,7 @@ class TaskflowBytecodeHandoff {
     template <typename Fill>
     slot_t call(
         size_t pc, camel::runtime::GCGraph *graph, TaskflowGcRegion &region, Fill &&fill,
-        bool allowWait = false, bool virtualClock = false) {
-        Interpreter &interpreter = interpreterOfThisThread();
-        region.enter();
-        ctx::Frame *frame = interpreter.vm.acquireHostedFrame(graph);
-        fill(frame);
-        ++interpreter.calls;
-        const FastVmSafepointScope safepoints({&pollSafepoint, &region});
-        const camel::core::error::DescribedFaultScope describedFaults;
-        FastVMSchedPass::CallResult result =
-            interpreter.vm.callHosted(pc, frame, region.thread().callDepth, allowWait);
-        while (result.waiting) {
-            // The activation's frames are GC roots and stay on this thread; leaving the region
-            // lets the collector run while the host thread waits, and entering it again makes
-            // the resumed interpreter a leaf of this scheduler once more.
-            region.leave();
-            interpreter.vm.waitForHostedWait(virtualClock);
-            region.enter();
-            result = interpreter.vm.resumeHostedWait();
-        }
-        return result.result;
-    }
+        bool allowWait = false, bool virtualClock = false);
 
     /// Hosted calls made and interpreters created so far. Exact only once the run has ended
     /// (the counters are per thread and unsynchronised).
@@ -147,10 +142,19 @@ class TaskflowBytecodeHandoff {
         uint64_t calls = 0;
     };
 
+    /// WorkToken::run for a forked chain; `raw` is its ChainTask.
+    static void runChainToken(void *raw);
+    /// Runs a taken chain on this thread: its interpreter, a region and the chain hooks.
+    void runChain(ChainTask &task);
     Interpreter &interpreterOfThisThread();
     /// FastVmSafepointHook::poll; `host` is the region of the thread's hosted call.
     static void pollSafepoint(void *host, std::string_view reason);
+    /// Marks the values the offered chain shares with its fork group, before the chain can run.
+    void markSharedValues(ctx::Frame &frame, uint32_t offeredChain);
     static uint64_t nextRunId();
+
+    camel::execute::WorkPool *chainPool_ = nullptr;
+    bool fanOutAll_                      = false;
 
     ctx::context_ptr_t context_;
     // Tells this run's interpreters apart from an earlier run's in the thread-local slots.
@@ -159,3 +163,97 @@ class TaskflowBytecodeHandoff {
     std::mutex interpretersMutex_;
     std::vector<std::unique_ptr<Interpreter>> interpreters_;
 };
+
+/// One forked chain: its token's payload, and where the taker enters.
+struct TaskflowBytecodeHandoff::ChainTask {
+    TaskflowBytecodeHandoff *owner = nullptr;
+    ctx::Frame *frame              = nullptr;
+    /// The plan's chain index this task was offered for, so a join can find its own fork.
+    uint32_t chain = UINT32_MAX;
+    size_t entryPc = 0;
+    /// The offering thread's open graph calls (the recursion limit's floor) and fault-isolation
+    /// depth: the token carries them to the thread that takes the chain (spec 1.8).
+    size_t openCalls    = 0;
+    uint32_t faultDepth = 0;
+    /// False when the fork was kept on its own thread because the native stack was tight; the
+    /// owner then runs it inline at its join, as a P = 1 run would.
+    bool offered = true;
+    camel::execute::WorkPool::JoinGroup group;
+    /// A fault the taker propagated out of the activation; the waiter rethrows it.
+    std::exception_ptr error;
+};
+
+/// The chain state of one activation: its offered tasks, the chain segments it is itself running,
+/// and the locks of an atomic block. One scope per hosted call or taken-chain entry; nested graph
+/// calls get their own.
+class TaskflowBytecodeHandoff::ChainScope {
+  public:
+    ChainScope(
+        TaskflowBytecodeHandoff &owner, TaskflowGcRegion &region, bool workerEntry,
+        ctx::Frame *entryFrame = nullptr, uint32_t entryChain = UINT32_MAX);
+    ~ChainScope();
+    ChainScope(const ChainScope &)            = delete;
+    ChainScope &operator=(const ChainScope &) = delete;
+
+    FastVmChainHook hook();
+
+  private:
+    static void onFork(
+        void *host, size_t entryPc, ctx::Frame *frame, size_t openCalls, uint32_t faultDepth,
+        std::optional<uint32_t> offeredChain);
+    static bool onJoin(void *host, ctx::Frame *frame, uint32_t chain);
+    static bool onEnd(void *host, ctx::Frame *frame, uint32_t chain);
+    static void onAtomicLock(void *host, uint32_t block, ctx::Frame *frame);
+    static void onAtomicUnlock(void *host);
+    /// Waits for every task still pending and lets whatever error they hold out after all of them
+    /// have finished, so no worker writes a frame the activation is unwinding.
+    void drain();
+
+    TaskflowBytecodeHandoff &owner_;
+    TaskflowGcRegion &region_;
+    std::deque<std::unique_ptr<ChainTask>> tasks_;
+    std::vector<ChainTask *> forks_;
+    /// One marker per chain segment this thread runs itself: `entry` for the entry of a taken chain
+    /// and `frame`/`chain` for the chain and activation it belongs to. A chain taken back at its
+    /// own join pushes its own marker (entry false). An ENDCHAIN ends a segment only when both
+    /// match: a nested call's chain, and a chain that was never offered (the tail chain), have no
+    /// marker here and must not end the entry's.
+    struct Segment {
+        ctx::Frame *frame = nullptr;
+        uint32_t chain    = UINT32_MAX;
+        bool entry        = false;
+    };
+    std::vector<Segment> segments_;
+    std::unique_ptr<camel::execute::AtomicGuard> atomic_;
+};
+
+template <typename Fill>
+slot_t TaskflowBytecodeHandoff::call(
+    size_t pc, camel::runtime::GCGraph *graph, TaskflowGcRegion &region, Fill &&fill,
+    bool allowWait, bool virtualClock) {
+    Interpreter &interpreter = interpreterOfThisThread();
+    region.enter();
+    ctx::Frame *frame = interpreter.vm.acquireHostedFrame(graph);
+    fill(frame);
+    ++interpreter.calls;
+    const FastVmSafepointScope safepoints({&pollSafepoint, &region});
+    const camel::core::error::DescribedFaultScope describedFaults;
+    std::unique_ptr<ChainScope> chains;
+    std::unique_ptr<FastVmChainScope> chainHook;
+    if (chainPool_ != nullptr && chainPool_->startedThreads() > 1) {
+        chains    = std::make_unique<ChainScope>(*this, region, false);
+        chainHook = std::make_unique<FastVmChainScope>(chains->hook());
+    }
+    FastVMSchedPass::CallResult result =
+        interpreter.vm.callHosted(pc, frame, region.thread().callDepth, allowWait);
+    while (result.waiting) {
+        // The activation's frames are GC roots and stay on this thread; leaving the region lets
+        // the collector run while the host thread waits, and entering it again makes the resumed
+        // interpreter a leaf of this scheduler once more.
+        region.leave();
+        interpreter.vm.waitForHostedWait(virtualClock);
+        region.enter();
+        result = interpreter.vm.resumeHostedWait();
+    }
+    return result.result;
+}

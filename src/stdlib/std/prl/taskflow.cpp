@@ -5,6 +5,7 @@
 #include "camel/execute/fork_points.h"
 #include "camel/execute/function_call.h"
 #include "camel/execute/loop_frame.h"
+#include "handed_over.h"
 #include "handoff.h"
 
 #include "camel/core/arrival_table.h"
@@ -59,6 +60,8 @@ using namespace camel::core::error;
 using namespace camel::core::rtdata;
 using namespace camel::core::type;
 using camel::core::OperatorTable;
+using camel::prl::handed_over::markHandedOver;
+using camel::prl::handed_over::markSlotHandedOver;
 namespace oper = camel::core::oper;
 
 namespace {
@@ -595,83 +598,6 @@ bool graphHasAtomicRegion(const GCGraph *graph) {
 
 } // namespace
 
-bool TaskflowExecSchedPass::graphIsHeavy(GCGraph *graph) {
-    if (graph == nullptr) {
-        return true; // unknown callee
-    }
-    if (freedGraphs_ != nullptr && freedGraphs_->pending()) [[unlikely]] {
-        dropFreedGraphs();
-    }
-    {
-        std::lock_guard lock(heavyMutex_);
-        if (auto it = heavyGraphs_.find(graph); it != heavyGraphs_.end()) {
-            return it->second;
-        }
-    }
-    // Is a graph with a heavy body reachable through direct calls? A plain search: a cycle of
-    // light graphs (a recursion) stays light.
-    std::vector<GCGraph *> work{graph};
-    std::unordered_set<GCGraph *> seen{graph};
-    bool heavy = false;
-    while (!heavy && !work.empty()) {
-        auto *current = work.back();
-        work.pop_back();
-        // What a node is and which operator it names are the face's answers; the walk keeps the
-        // representation because a callee is a `GraphId` in the program's table, which the face
-        // does not answer (`CalleeRef` names the value).
-        // A graph with an atomic block is never run as bytecode: the block takes locks.
-        if (graphHasAtomicRegion(current)) {
-            heavy = true;
-            break;
-        }
-        const camel::graph::GraphView &view = current->view();
-        for (const camel::graph::NodeRef ref : view.nodes()) {
-            switch (view.kindOf(ref)) {
-            case camel::graph::NodeKind::Call:
-                heavy = true;
-                break;
-            case camel::graph::NodeKind::Oper: {
-                // The four kinds the view folds into `Oper` name no operator record: a node with no
-                // record is what `body == nullptr` said, and it is heavy.
-                if (!view.isOperRecord(ref)) {
-                    heavy = true;
-                    break;
-                }
-                // Built-in operators have an empty protocol ("std:op/add_l"); the marked ones
-                // ("std:mark/...") are the higher-order ones.
-                const auto &table              = OperatorTable::instance();
-                const camel::core::OperId oper = view.operatorOf(ref);
-                heavy                          = !table.isBuiltin(oper) || table.isMarked(oper);
-                break;
-            }
-            case camel::graph::NodeKind::Func: {
-                auto *callee = programs_.of(current).calleeOf(*current, ref);
-                if (callee == nullptr) {
-                    heavy = true;
-                } else if (seen.insert(callee).second) {
-                    work.push_back(callee);
-                }
-                break;
-            }
-            default:
-                break;
-            }
-            if (heavy) {
-                break;
-            }
-        }
-    }
-    std::lock_guard lock(heavyMutex_);
-    heavyGraphs_[graph] = heavy;
-    if (!heavy) {
-        // Everything reachable from a light graph is light.
-        for (auto *reached : seen) {
-            heavyGraphs_[reached] = false;
-        }
-    }
-    return heavy;
-}
-
 bool TaskflowExecSchedPass::reserveFreeWorker() {
     const size_t workers = std::max<size_t>(1, executor_.num_workers());
     if (workers <= 1) {
@@ -734,10 +660,6 @@ void TaskflowExecSchedPass::dropFreedGraphs() {
         }
         // The plans the threads remember are by address too: a new epoch puts them all aside.
         planEpoch_ = nextPlanEpoch();
-        std::lock_guard heavy(heavyMutex_);
-        for (const GCGraph *graph : freed) {
-            heavyGraphs_.erase(const_cast<GCGraph *>(graph));
-        }
     }
     freedGraphs_->settled();
 }
@@ -780,44 +702,6 @@ TaskflowExecSchedPass::GraphPlan *TaskflowExecSchedPass::planFor(GCGraph *graph)
     }
     cached = {planEpoch_.load(), graph, plan};
     return plan;
-}
-
-bool TaskflowExecSchedPass::boundedLight(GraphPlan &plan) {
-    if (const int8_t known = plan.boundedLightState.load(std::memory_order_relaxed); known >= 0) {
-        return known != 0;
-    }
-    // Light (graphIsHeavy) and without a cycle of calls. Two workers may both work it out;
-    // they find the same.
-    bool bounded = !graphIsHeavy(plan.graph);
-    if (bounded) {
-        // 1: being visited (reaching it again is a recursion), 2: done.
-        std::unordered_map<GCGraph *, uint8_t> state;
-        std::function<bool(GCGraph *)> acyclic = [&](GCGraph *current) {
-            if (state.size() > 256) {
-                return false; // not worth more: taken as unbounded
-            }
-            state[current] = 1;
-            for (auto it = current->nodes().begin(); it != current->nodes().end(); ++it) {
-                const auto *node = *it;
-                if (node == nullptr || node->kind != GCNodeKind::Func) {
-                    continue;
-                }
-                auto *callee = programs_.of(current).calleeOf(*current, it.ref());
-                if (callee == nullptr) {
-                    return false;
-                }
-                const auto found = state.find(callee);
-                if (found == state.end() ? !acyclic(callee) : found->second == 1) {
-                    return false;
-                }
-            }
-            state[current] = 2;
-            return true;
-        };
-        bounded = acyclic(plan.graph);
-    }
-    plan.boundedLightState.store(bounded ? 1 : 0, std::memory_order_relaxed);
-    return bounded;
 }
 
 std::unique_ptr<TaskflowExecSchedPass::GraphPlan>
@@ -1645,10 +1529,6 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
         threadReportStartNs_ = steadyNowNs();
     }
     {
-        std::lock_guard lock(heavyMutex_);
-        heavyGraphs_.clear();
-    }
-    {
         std::unique_lock lock(plansMutex_);
         plans_.clear();
         planEpoch_ = nextPlanEpoch();
@@ -1672,6 +1552,25 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
     // declared nothing stays inside whatever this pair says: the pair only opens the door.
     camel::core::mm::setNativeKernelHooks(taskflowRegionEscapeEnter, taskflowRegionEscapeLeave);
     prepareBytecodeHandoff(graph);
+    // The work pool the chain instructions of the image run on. The calling thread participates as
+    // a worker of its own, so a chain it offers goes to its own queue and it can take it back at
+    // the join; a pool of one has no second thread and no chain instructions to offer.
+    struct ChainPool {
+        std::unique_ptr<camel::execute::WorkPool> pool;
+        bool attached = false;
+        ~ChainPool() {
+            if (pool != nullptr && attached) {
+                pool->detachCurrentThread();
+            }
+        }
+    } chainPool;
+    if (handoff_ != nullptr && executor_.num_workers() > 1) {
+        chainPool.pool     = std::make_unique<camel::execute::WorkPool>(executor_.num_workers());
+        chainPool.attached = chainPool.pool->attachCurrentThread();
+    }
+    if (handoff_ != nullptr) {
+        handoff_->setChainPool(chainPool.pool.get(), fanOutAll_);
+    }
     // The bytecode side of the run, on the line after the collector's.
     const auto reportHandoff = [this]() {
         if (handoff_) {
@@ -3300,46 +3199,6 @@ void TaskflowExecSchedPass::runLinearBody(
     }
 }
 
-namespace {
-
-/// Marks what a value handed to another task holds: the value's own count goes shared (design:
-/// value representation, section 2.3, `Object::markSharedCount`) and every block the value reaches
-/// keeps the bit `Block::unique` and `Block::appendOnlyShared` read. A hand-out here is a slot
-/// copy, and a copy does not retain: the counts stay at one while two tasks hold the same array, so
-/// both tasks answer "alone" and both write in place -- one appends past the end the other just
-/// wrote, and the value's own length disagrees with its storage. The walk stops at a value already
-/// shared and at one that is not counted at all (a static value, an object of the graph or of a
-/// type), so a value handed over twice is marked once and data that points at itself cannot run the
-/// walk away.
-camel::core::rtdata::Object *markHandedOver(
-    camel::core::rtdata::Object *object, const camel::core::type::Type *type,
-    const camel::core::rtdata::RefTraceInfo & /*info*/) {
-    if (object == nullptr || object->countIsZero() || object->countIsShared()) {
-        return object;
-    }
-    object->markSharedCount();
-    if (camel::core::mm::Block *block = object->heldBlock()) {
-        // The slot copy shares this value, not the block: the block keeps the holders it had (this
-        // value among them, and its views), and each of them already holds a reference it drops in
-        // its own finalizer. What the hand-out changes is which state the count is in, so that
-        // those drops are counted when two tasks make them at once.
-        block->markSharedAcrossTasks();
-    }
-    object->updateRefs(markHandedOver, type);
-    return object;
-}
-
-/// The walk for one handed-over slot. A slot of a type that is not traced holds a number: read as a
-/// pointer it is not a value to mark. Index 0 is the null slot, which `Frame::typeAt` refuses.
-void markSlotHandedOver(slot_t value, const camel::core::type::Type *type) {
-    if (type == nullptr || !type->isGCTraced() || value == NullSlot) {
-        return;
-    }
-    markHandedOver(camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(value), type, {});
-}
-
-} // namespace
-
 // ---------------------------------------------------------------------------------------------
 // An EACH run in blocks
 // ---------------------------------------------------------------------------------------------
@@ -4549,10 +4408,9 @@ slot_t TaskflowExecSchedPass::callGraph(
     // raised anywhere inside it arrives here, and this exit is where it becomes the error of the
     // value the callee's exit hands on.
     //
-    // A boundary graph is never handed to an interpreter, whatever the plan says: the exit's two
-    // outcomes are this activation's, and an interpreter has no domain to give them. The hand-off
-    // refuses such a graph as well (`handoff.cpp`, "its own exit is a fault boundary"), so a
-    // bytecode entry here is a plan this walk did not make.
+    // A boundary graph's exit is where a fault becomes the error value of what the graph hands on.
+    // The interpreter's own nested boundary support runs the call; the activation's exit is the
+    // layer around it (`runAcrossBoundary`), exactly as it is for the walk.
     const bool boundary = opensFaultBoundary(target);
     // The image entry is this activation's program's. A plan built while the run's main program
     // was prepared names that program's entry; a call through a function value whose program has
@@ -4565,8 +4423,25 @@ slot_t TaskflowExecSchedPass::callGraph(
             bytecodeEntry = kNoBytecode;
         }
     }
-    if (!boundary && bytecodeEntry != kNoBytecode) {
-        return handoff_->call(bytecodeEntry, target, region, fill, allowWait, virtualClock());
+    if (bytecodeEntry != kNoBytecode) {
+        if (!boundary) {
+            return handoff_->call(bytecodeEntry, target, region, fill, allowWait, virtualClock());
+        }
+        // A fault boundary's exit is this activation's: the interpreter's root activation hands
+        // the diagnostic here, the boundary turns it into the error value of the graph's exit (or
+        // rethrows a fault it does not turn), and the normal value is boxed at the exit's type.
+        return camel::execute::runAcrossBoundary(
+            camel::execute::exitValueType(*target),
+            true,
+            [&] {
+                TaskflowFaultDomain domain;
+                domain.isolationDepth = faultIsolationDepth();
+                const TaskflowDomainScope domainScope(region.thread(), &domain);
+                return handoff_
+                    ->call(bytecodeEntry, target, region, fill, allowWait, virtualClock());
+            },
+            // The error value is built in the region as well.
+            [&] { region.enter(); });
     }
     Frame *callee = framePool_.acquire(target->frameLayout());
     fill(callee);
