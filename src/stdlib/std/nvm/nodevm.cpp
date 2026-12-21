@@ -597,6 +597,20 @@ slot_t NodeVMSchedPass::call(
                         }
                         throw;
                     }
+                    EXEC_WHEN_DEBUG({
+                        // An element handed out is the value of a frame that finished normally: a
+                        // frame with a fault has no value to adopt, and the fault leaves through
+                        // this activity's fault answer, never as the element.
+                        if (outcome_.answer == WalkAnswer::Yielded) {
+                            Frame *const live =
+                                walk_.frame != nullptr ? walk_.frame : walk_.rootFrame;
+                            GUARD(
+                                live == nullptr || !camel::execute::frameHasFaults(*live),
+                                "NodeVM: a walk's value was adopted from a frame that has a fault: "
+                                "the fault leaves through finishFaultedExit or the activity, never "
+                                "as the walk's value.");
+                        }
+                    });
                     return outcome_.answer == WalkAnswer::Yielded
                                ? camel::core::exec::StreamAnswer::Element
                                : camel::core::exec::StreamAnswer::End;
@@ -647,6 +661,16 @@ slot_t NodeVMSchedPass::call(
                     "A suspended walk kept a frame of the frame pool: the pool is last in, first "
                     "out, and a paused producer outlives the frames opened after it.");
             });
+            EXEC_WHEN_DEBUG({
+                // What the walk hands on is the value of a frame that finished normally: a frame
+                // with a fault has no value to adopt, and the fault leaves through
+                // finishFaultedExit or the activity that holds the walk, never as this element.
+                Frame *const live = walk.frame != nullptr ? walk.frame : walk.rootFrame;
+                GUARD(
+                    live == nullptr || !camel::execute::frameHasFaults(*live),
+                    "NodeVM: a walk's value was adopted from a frame that has a fault: the fault "
+                    "leaves through finishFaultedExit or the activity, never as the walk's value.");
+            });
             streamRuntime_.open(
                 std::make_unique<WalkActivity>(
                     this,
@@ -659,7 +683,16 @@ slot_t NodeVMSchedPass::call(
 
         // `Done`: the graph ran to its end, the value it answered is the call's, and the activation
         // is over, so its frames come back here. The other answers returned above, where a walk
-        // that stopped short hands its frames to the store the activity holds.
+        // that stopped short hands its frames to the store the activity holds. What is adopted here
+        // is a value of a frame without a fault: `finishFaultedExit` has taken a faulted frame away
+        // above, and the assertion says so, where the frame is still alive to be asked.
+        EXEC_WHEN_DEBUG({
+            Frame *const finishedFrame = walk.frame != nullptr ? walk.frame : walk.rootFrame;
+            GUARD(
+                finishedFrame == nullptr || !camel::execute::frameHasFaults(*finishedFrame),
+                "NodeVM: a walk's value was adopted from a frame that has a fault: the fault "
+                "leaves through finishFaultedExit or the activity, never as the walk's value.");
+        });
         releaseFrames(walk);
 
         return outcome.value;
