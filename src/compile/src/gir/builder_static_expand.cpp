@@ -230,6 +230,9 @@ node_handle_t Builder::expandStaticCall(
     // from the graph the call is written in. The expansion binds those names to the values the
     // call gives them, as a direct call passes its captures.
     std::vector<std::pair<std::string, node_handle_t>> captures;
+    // A callee taken from the cache keeps its captures by the names its body recorded until their
+    // values are built; the expansion binds the same values.
+    restoreCachedCaptures(calleeGraph.get());
     if (calleeValue != nullptr) {
         const node_handle_t value = throughCopy(calleeValue);
         const auto found          = capturedValues_.find(calleeGraph.get());

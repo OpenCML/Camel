@@ -430,7 +430,8 @@ encodeMeta(const GCGraph &graph, const GraphBlockEncodeContext &context, TypeTab
         if (capture >= SymbolTable::instance().size()) {
             fail("a captured name is not in the symbol table");
         }
-        appendU32(meta, capture);
+        // The name itself, not its id: a symbol id means a symbol of this process only.
+        appendText(meta, camel::core::symbolText(capture));
     }
     appendText(meta, graph.mangledName());
     appendText(meta, graph.name());
@@ -1480,10 +1481,9 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
     decoded.nameComesFromSource = meta.u32("the name provenance") != 0;
     decoded.captures.resize(captureCount);
     for (std::uint32_t i = 0; i < captureCount; ++i) {
-        decoded.captures[i] = meta.u32("a captured name");
-        if (decoded.captures[i] >= SymbolTable::instance().size()) {
-            fail("a captured name is not in the symbol table");
-        }
+        // A captured name is written as text, so it is interned into this process's symbol table
+        // under the name the writer used rather than read as an id of the writer's table.
+        decoded.captures[i] = camel::core::internSymbol(meta.text("a captured name"));
     }
     decoded.mangledName   = meta.text("the mangled name");
     decoded.name          = meta.text("the graph name");

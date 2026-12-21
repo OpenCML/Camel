@@ -259,8 +259,10 @@ node_handle_t Builder::createFuncDataNode(
     GUARD(currGraph_ != nullptr, "Current owner graph is null when creating a function node.");
     GUARD(graph != nullptr, "Target graph is null when creating a function node.");
     // Its captures are known once its body is built: a function of the top level is built
-    // here unless it is (or it is being built: a recursive use).
+    // here unless it is (or it is being built: a recursive use). A callee taken from the cache
+    // has them by the names its body recorded, and their values are built here.
     ensureFunctionBuilt(graph);
+    restoreCachedCaptures(graph.get());
 
     // Centralize dependency bookkeeping here so every FUNC node and static Function value obeys
     // the same graph-reference invariant. Self-dependency is intentional: a recursive graph lists

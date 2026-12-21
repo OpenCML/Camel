@@ -7,9 +7,12 @@
  *
  * A function-only unit is written as a body and taken on the next run: the warm run has a
  * `cache.hit` for the imported unit and no `gir` row for it, while the entry module still compiles
- * from source and misses. A unit with a top-level value is compiled from source and misses with the
- * reason named; this slice does not carry a top-level segment. The run's own output does not move
- * between cold, warm and `--no-cache`.
+ * from source and misses. A unit with a top-level value is written and taken the same way: the
+ * body holds its function graphs, the hit builds the values from their declarations, and the
+ * captures the body recorded are handed to the cached graphs by their callers, so the warm run
+ * prints the bytes the cold one prints. A unit that holds a graph its body cannot carry, such as a
+ * lambda inside a top-level value, still misses and compiles from source. The run's own output does
+ * not move between cold, warm and `--no-cache`.
  *
  * The key checks are done against the container a real run wrote, one field at a time, so they see
  * the reader's order (the source key in both stages, then imports, compiler, graph format and
@@ -79,6 +82,22 @@ func main() sync {
     println(scale(7))
 }
 `
+// A unit with a top-level value that is a lambda: the lambda is a graph of its own, which a body
+// carrying function graphs only cannot hold, so the unit still compiles from source.
+const LAMBDA_LIB = `let base: int = 2
+
+let add = func (a: int, b: int) => int { a + b + base }
+
+export func use(x: int) => int {
+    return add(x, 3)
+}
+`
+const LAMBDA_MAIN = `import { use } from lambda_lib
+
+func main() sync {
+    println(use(4))
+}
+`
 const EXPECTED_STDOUT = '42\n'
 const RULE_LIB = `import { Rule } from rewrite
 import { int_distribute } from rules
@@ -127,6 +146,8 @@ function writeCase() {
     fs.writeFileSync(path.join(work, 'main.cml'), MAIN)
     fs.writeFileSync(path.join(work, 'value_lib.cml'), VALUE_LIB)
     fs.writeFileSync(path.join(work, 'value_main.cml'), VALUE_MAIN)
+    fs.writeFileSync(path.join(work, 'lambda_lib.cml'), LAMBDA_LIB)
+    fs.writeFileSync(path.join(work, 'lambda_main.cml'), LAMBDA_MAIN)
     fs.writeFileSync(path.join(work, 'rule_lib.cml'), RULE_LIB)
     fs.writeFileSync(path.join(work, 'rule_main.cml'), RULE_MAIN)
     fs.writeFileSync(path.join(work, 'arity_lib.cml'), ARITY_LIB)
@@ -597,28 +618,73 @@ check(
     describe(warmRows)
 )
 
-// --- a top-level value is not in this slice's body: a miss whose reason is named -----------------
+// --- a top-level value: the body carries the function graphs, the values are built on the hit -----
 
-const value = run(['--time-phases'], 'value_main.cml')
-const valueRows = cacheRows(value.stderr)
+clearCache()
+const valueCold = run(['--time-phases'], 'value_main.cml')
+const valueColdRows = cacheRows(valueCold.stderr)
 check(
-    'a unit with a top-level value still runs and is not cached',
-    value.status === 0 &&
-        value.stdout === EXPECTED_STDOUT &&
-        !fs.existsSync(cacheFile('value_lib')) &&
-        valueRows.some(
-            (row) =>
-                row.name === 'cache.miss' &&
-                row.detail.includes('value_lib') &&
-                row.detail.includes('top level holds values')
+    'a unit with a top-level value runs cold and writes its container',
+    valueCold.status === 0 &&
+        valueCold.stdout === EXPECTED_STDOUT &&
+        fs.existsSync(cacheFile('value_lib')) &&
+        valueColdRows.some((row) => row.name === 'cache.miss' && row.detail.includes('value_lib')),
+    `exit ${valueCold.status}, stdout ${JSON.stringify(valueCold.stdout)}, rows ${describe(valueColdRows)}`
+)
+const valueWarm = run(['--time-phases'], 'value_main.cml')
+const valueWarmRows = cacheRows(valueWarm.stderr)
+check(
+    'a warm run takes the unit with a top-level value from its body and prints the same answer',
+    valueWarm.status === 0 &&
+        valueWarm.stdout === EXPECTED_STDOUT &&
+        valueWarmRows.some(
+            (row) => row.name === 'cache.hit' && row.detail.startsWith('value_lib')
         ),
-    `exit ${value.status}, stdout ${JSON.stringify(value.stdout)}, rows ${describe(valueRows)}`
+    `exit ${valueWarm.status}, stdout ${JSON.stringify(valueWarm.stdout)}, rows ${describe(valueWarmRows)}`
 )
 check(
-    'no row claims the top-level-value unit was read back',
-    !valueRows.some((row) => row.name === 'cache.hit' && row.detail.startsWith('value_lib')),
-    describe(valueRows)
+    'the warm run does not build the top-level-value unit: no gir row names it',
+    !phaseRows(valueWarm.stderr).some((row) => row.name === 'gir' && row.detail === 'value_lib'),
+    phaseRows(valueWarm.stderr)
+        .filter((row) => row.name === 'gir')
+        .map((row) => row.detail)
+        .join(', ')
 )
+const valueOff = run(['--time-phases', '--no-cache'], 'value_main.cml')
+check(
+    'a run with --no-cache prints the top-level-value program the same bytes',
+    valueOff.status === 0 &&
+        valueOff.stdout === EXPECTED_STDOUT &&
+        !cacheRows(valueOff.stderr).some((row) => row.name === 'cache.hit'),
+    `exit ${valueOff.status}, stdout ${JSON.stringify(valueOff.stdout)}, rows ${describe(cacheRows(valueOff.stderr))}`
+)
+
+// --- a lambda in a top-level value is a graph the body cannot carry: still a miss ----------------
+
+clearCache()
+const lambdaCold = run(['--time-phases'], 'lambda_main.cml')
+check(
+    'a unit whose top-level value holds a lambda still runs and is not written',
+    lambdaCold.status === 0 &&
+        lambdaCold.stdout === '9\n' &&
+        !fs.existsSync(cacheFile('lambda_lib')) &&
+        cacheRows(lambdaCold.stderr).some(
+            (row) => row.name === 'cache.miss' && row.detail.includes('lambda_lib')
+        ),
+    `exit ${lambdaCold.status}, stdout ${JSON.stringify(lambdaCold.stdout)}, rows ${describe(cacheRows(lambdaCold.stderr))}`
+)
+const lambdaWarm = run(['--time-phases'], 'lambda_main.cml')
+check(
+    'a warm run still compiles the lambda-holding unit from source and prints the same answer',
+    lambdaWarm.status === 0 &&
+        lambdaWarm.stdout === '9\n' &&
+        !fs.existsSync(cacheFile('lambda_lib')) &&
+        !cacheRows(lambdaWarm.stderr).some(
+            (row) => row.name === 'cache.hit' && row.detail.startsWith('lambda_lib')
+        ),
+    `exit ${lambdaWarm.status}, stdout ${JSON.stringify(lambdaWarm.stdout)}, rows ${describe(cacheRows(lambdaWarm.stderr))}`
+)
+clearCache()
 
 // --- the switch, in the phase report -----------------------------------------------------------
 
