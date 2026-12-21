@@ -196,22 +196,29 @@ void FastVMSchedPass::beginHostedRun(const camel::runtime::Program &program) {
 
 FastVMSchedPass::CallResult
 FastVMSchedPass::callChainEntry(size_t pc, ctx::Frame *frame, size_t openCalls) {
-    const bool savedStop     = chainEntryStop_;
-    ctx::Frame *savedFrame   = chainEntryFrame_;
-    const size_t savedNested = nestedCalls_;
-    chainEntryStop_          = true;
-    chainEntryFrame_         = frame;
-    nestedCalls_             = openCalls;
+    const bool savedStop        = chainEntryStop_;
+    ctx::Frame *savedFrame      = chainEntryFrame_;
+    const size_t savedNested    = nestedCalls_;
+    const size_t savedChainBase = chainBaseDepth_;
+    chainEntryStop_             = true;
+    chainEntryFrame_            = frame;
+    // A worker helping at a join enters this chain with the frames of the chain it was already
+    // running below it. Those frames are not open calls of this chain; counting them would make
+    // every nested handoff add them again. The chain's own open calls are counted from its entry.
+    chainBaseDepth_ = stackDepth_;
+    nestedCalls_    = openCalls;
     try {
         CallResult result = callBorrowed(pc, frame);
         chainEntryStop_   = savedStop;
         chainEntryFrame_  = savedFrame;
         nestedCalls_      = savedNested;
+        chainBaseDepth_   = savedChainBase;
         return result;
     } catch (...) {
         chainEntryStop_  = savedStop;
         chainEntryFrame_ = savedFrame;
         nestedCalls_     = savedNested;
+        chainBaseDepth_  = savedChainBase;
         throw;
     }
 }

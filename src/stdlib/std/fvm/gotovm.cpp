@@ -759,7 +759,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                         hook.host,
                         static_cast<size_t>(static_cast<uint32_t>(bc->fastop[0])),
                         currFrame,
-                        stackDepth_ + nestedCalls_,
+                        chainOpenCalls(),
                         camel::core::error::faultIsolationDepth());
                 }
                 NEXT();

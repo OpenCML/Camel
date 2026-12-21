@@ -552,6 +552,16 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     // element call of a higher-order operator run in a nested call(). They are open calls like
     // the ones on pcStack_, and the limit is on the sum.
     size_t nestedCalls_ = 0;
+    // Stack depth at the entry of the chain this thread is running. A worker that helps at a join
+    // enters another chain with the frames of the chain it was already running still below it;
+    // those frames belong to the earlier activation and are not open calls of the chain now run.
+    size_t chainBaseDepth_ = 0;
+    /// Open graph calls of the chain this thread is running: the recursion limit's count and the
+    /// floor a FORK hands to the chain it offers.
+    size_t chainOpenCalls() const noexcept {
+        const size_t direct = stackDepth_ >= chainBaseDepth_ ? stackDepth_ - chainBaseDepth_ : 0;
+        return direct + nestedCalls_;
+    }
     /// The calls of `invoke` that found their graph version's prepared state already built: the
     /// version was compiled by an earlier call, so this one compiled nothing.
     size_t invokeReuse_ = 0;
