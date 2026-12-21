@@ -209,6 +209,66 @@ args = ["--diag-format", "short", "${case}"]
 expect_exit = 0
 expect_stdout_exact = "2\n"
 
+[[tests]]
+name = "imports.same_name_conflict"
+desc = "Two modules imported under one local prefix (`import a.lib`, `import b.lib`), both exporting `libv(int)`: ImportNameConflict at the second import, pointing at the first (it merged the two into one overload set and only failed at the call)."
+kind = "negative"
+case = "../../../cases/compile/module_imports/same_name/main.cml"
+args = ["--diag-format", "short", "${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ImportNameConflict"
+expect_diagnostic_line = 2
+expect_diagnostic_column = 1
+expect_output_contains = ["The name 'lib::libv' is imported from the modules 'a.lib' and 'b.lib' with the same signature (int)", "also imported here at 1:1"]
+
+[[tests]]
+name = "imports.same_name_conflict_check"
+desc = "The same through `camel check`."
+kind = "negative"
+case = "../../../cases/compile/module_imports/same_name/main.cml"
+args = ["check", "--diag-format", "short", "${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ImportNameConflict"
+expect_diagnostic_line = 2
+
+[[tests]]
+name = "imports.same_name_value_conflict"
+desc = "Two modules under one local prefix, a value of the name in one and a function in the other: ImportNameConflict at the second import (a value is not overloaded)."
+kind = "negative"
+case = "../../../cases/compile/module_imports/same_name_value/main.cml"
+args = ["--diag-format", "short", "${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ImportNameConflict"
+expect_diagnostic_line = 2
+expect_output_contains = ["The name 'lib::libv' is imported from the modules 'a.lib' and 'b.lib' with a value in one of them", "also imported here at 1:1"]
+
+[[tests]]
+name = "imports.same_name_overload"
+desc = "Two modules under one local prefix with `libv` of different parameter types: a set of overloads, as two named imports of one name with different signatures are; the call picks by its argument."
+kind = "behavior"
+case = "../../../cases/compile/module_imports/same_name_overload/main.cml"
+args = ["--diag-format", "short", "${case}"]
+expect_exit = 0
+expect_stdout_exact = "2 a!\n"
+
+[[tests]]
+name = "imports.same_name_disjoint"
+desc = "Two modules under one local prefix with different names exported: no conflict, each name resolves through the prefix to the module exporting it."
+kind = "behavior"
+case = "../../../cases/compile/module_imports/same_name_disjoint/main.cml"
+args = ["--diag-format", "short", "${case}"]
+expect_exit = 0
+expect_stdout_exact = "2 3\n"
+
+[[tests]]
+name = "imports.same_name_twice"
+desc = "Not a conflict: the same module imported whole twice under one prefix names one module."
+kind = "behavior"
+case = "../../../cases/compile/module_imports/same_name_twice/main.cml"
+args = ["--diag-format", "short", "${case}"]
+expect_exit = 0
+expect_stdout_exact = "2\n"
+
 # ---- D4: std::cpp and a computed top-level value ----
 
 [[tests]]

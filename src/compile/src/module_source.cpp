@@ -521,15 +521,21 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
             }
         }
         std::unordered_map<camel::runtime::GraphId, std::string> directCalleeKeys;
+        std::vector<camel::compile::gir::graph_ptr_t> unitGraphs;
         if (!freshIds) {
-            directCalleeKeys =
-                camel::compile::gir::Builder::of(module.context()).environmentKeysByGraph();
+            auto &builder    = camel::compile::gir::Builder::of(module.context());
+            directCalleeKeys = builder.environmentKeysByGraph();
+            // The units compiled from source are encoded whole: a function nothing calls is
+            // still part of its unit's output and a name its table holds, and a cache body read
+            // back names its callees by that name whether or not a source body reaches them.
+            unitGraphs = builder.unitGraphsToEncode();
         }
         camel::compile::gir::encodeToRuntimeProgram(
             root,
             program,
             freshIds ? &module.context()->graphIds() : nullptr,
-            freshIds ? nullptr : &directCalleeKeys);
+            freshIds ? nullptr : &directCalleeKeys,
+            unitGraphs);
         if (!freshIds) {
             // The program's graphs now exist: a unit whose body was taken from the cache is loaded
             // at the graph numbers its declarations already have, and the units built from source

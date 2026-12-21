@@ -226,11 +226,16 @@ void Module::markImportedRefFromMod(
     }
 }
 
-void Module::markImportedNamespaceFromMod(const Reference &localPrefix, const module_ptr_t &mod) {
+void Module::markImportedNamespaceFromMod(
+    const Reference &localPrefix, const module_ptr_t &mod, camel::source::origin_id_t origin,
+    size_t tokenStart, size_t tokenEnd) {
     ImportedNamespaceBinding binding{
         .localPrefixParts  = refParts(localPrefix),
         .remotePrefixParts = {},
         .mod               = mod,
+        .origin            = origin,
+        .tokenStart        = tokenStart,
+        .tokenEnd          = tokenEnd,
     };
     auto it = std::find_if(
         importedNamespaceBindings_.begin(),
@@ -245,11 +250,15 @@ void Module::markImportedNamespaceFromMod(const Reference &localPrefix, const mo
 }
 
 void Module::markImportedNamespaceFromMod(
-    const Reference &localPrefix, const Reference &remotePrefix, const module_ptr_t &mod) {
+    const Reference &localPrefix, const Reference &remotePrefix, const module_ptr_t &mod,
+    camel::source::origin_id_t origin, size_t tokenStart, size_t tokenEnd) {
     ImportedNamespaceBinding binding{
         .localPrefixParts  = refParts(localPrefix),
         .remotePrefixParts = refParts(remotePrefix),
         .mod               = mod,
+        .origin            = origin,
+        .tokenStart        = tokenStart,
+        .tokenEnd          = tokenEnd,
     };
     auto it = std::find_if(
         importedNamespaceBindings_.begin(),
@@ -333,6 +342,40 @@ Module::namesImportedMoreThanOnce() const {
                    })) {
             it->second.push_back(site);
         }
+    }
+    std::erase_if(result, [](const auto &entry) { return entry.second.size() < 2; });
+    return result;
+}
+
+std::vector<std::pair<Reference, std::vector<Module::NamedImport>>>
+Module::prefixesImportedMoreThanOnce() const {
+    std::vector<std::pair<Reference, std::vector<NamedImport>>> result;
+    for (const ImportedNamespaceBinding &binding : importedNamespaceBindings_) {
+        // Only `import m` and `import m as x` bind a module whole; a named import's own prefix
+        // (`import { f } from m`) and a namespace import (`import m::N`) reach one name of one
+        // module, and the first is already namesImportedMoreThanOnce's.
+        if (!binding.remotePrefixParts.empty()) {
+            continue;
+        }
+        const Reference prefix(binding.localPrefixParts);
+        auto it = std::find_if(result.begin(), result.end(), [&](const auto &entry) {
+            return entry.first == prefix;
+        });
+        if (it == result.end()) {
+            result.emplace_back(prefix, std::vector<NamedImport>{});
+            it = result.end() - 1;
+        } else if (std::any_of(it->second.begin(), it->second.end(), [&](const NamedImport &have) {
+                       return have.mod == binding.mod;
+                   })) {
+            continue;
+        }
+        it->second.push_back(
+            NamedImport{
+                binding.mod,
+                Reference(),
+                binding.origin,
+                binding.tokenStart,
+                binding.tokenEnd});
     }
     std::erase_if(result, [](const auto &entry) { return entry.second.size() < 2; });
     return result;

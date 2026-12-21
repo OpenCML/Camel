@@ -1,0 +1,6 @@
+import a.lib
+import b.lib
+
+func main() sync {
+    println(lib::only_a(1), lib::only_b(1))
+}
