@@ -3319,6 +3319,20 @@ FrameOwnershipShape frameOwnershipShapeOf(const GCGraph &graph) {
         if (node == nullptr || node->isTerminalRecord()) {
             continue;
         }
+        // A draft can arrive with a LOOP whose body region is missing; the commit checks are what
+        // refuse that graph. The ownership shape only sizes a frame and must not read the loop's
+        // state before those checks run, so a loop without a body region adds no candidate base.
+        // A committed graph never takes this path.
+        bool hasBodyRegion = false;
+        for (const camel::graph::RegionId id : view.regionsOwnedBy(ref)) {
+            if (view.region(id).kind == camel::graph::RegionKind::LoopBody) {
+                hasBodyRegion = true;
+                break;
+            }
+        }
+        if (!hasBodyRegion) {
+            continue;
+        }
         const LoopView loopView(view, ref);
         if (loopView.stateCount() > 0 && loopView.collectionCount() == 0) {
             ++shape.loopOwnedSlots;
