@@ -3075,14 +3075,16 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     // whose value is its last statement, so only that position is a round's run; a spread elsewhere
     // is an array literal's item or a call's rest argument and has its own position.
     bool spreadBody                          = false;
+    GCT::node_ptr_t spreadRunExpr            = nullptr;
     const node_handle_t enclosingSpreadValue = spreadValue_;
     if (const GCT::node_ptr_t body = gct->eachBody(); body != nullptr) {
         const GCT::node_ptr_t bodyValue = body->type() == GCT::NodeKind::EXEC && body->size() > 0
                                               ? body->at(body->size() - 1)
                                               : body;
         if (bodyValue != nullptr && bodyValue->type() == GCT::NodeKind::SPRD) {
-            spreadBody   = true;
-            spreadValue_ = nullptr;
+            spreadBody    = true;
+            spreadRunExpr = bodyValue->at(0);
+            spreadValue_  = nullptr;
         }
     }
     // The names the rounds are given. Several of them pair several sequences: the space is the
@@ -3550,9 +3552,15 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
             spreadRunElementType =
                 runStream != nullptr ? runStream->elemType() : static_cast<Type *>(nullptr);
         } else {
-            throw std::runtime_error(
-                "a round's spread stands for a run of elements, and this round's value is not a "
-                "sequence");
+            diags_->of(SemanticDiag::SpreadRoundNotSequence)
+                .atOrigin(
+                    spreadRunExpr != nullptr && spreadRunExpr->origin() != 0
+                        ? spreadRunExpr->origin()
+                        : gct->origin())
+                .commit(
+                    spreadRunType != nullptr ? spreadRunType->toString()
+                                             : std::string("this value"));
+            throw BuildAbortException();
         }
     }
     // A body that gives no value has nothing to collect, and the repetition then keeps nothing:
@@ -3789,6 +3797,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // argument or an array literal's item, which have their own positions and their own rules --
     // so only the body's value is asked here.
     bool spreadBody = false;
+    GCT::node_ptr_t spreadRunExpr = nullptr;
     // A spread written in this body stands for this round, and one written in a body inside it
     // stands for that one: the value the operand is built as is kept while the body is built and
     // the enclosing one is put back after (spreadValue_).
@@ -3804,8 +3813,9 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                     .commit();
                 throw BuildAbortException();
             }
-            spreadBody   = true;
-            spreadValue_ = nullptr;
+            spreadBody    = true;
+            spreadRunExpr = bodyValue->at(0);
+            spreadValue_  = nullptr;
         }
     }
 
@@ -5173,9 +5183,13 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                     runStream != nullptr ? runStream->elemType() : static_cast<Type *>(nullptr);
             }
         } else {
-            throw std::runtime_error(
-                "a round's spread stands for a run of elements, and this round's value is not a "
-                "sequence");
+            diags_->of(SemanticDiag::SpreadRoundNotSequence)
+                .atOrigin(
+                    spreadRunExpr != nullptr && spreadRunExpr->origin() != 0
+                        ? spreadRunExpr->origin()
+                        : gct->origin())
+                .commit(runType != nullptr ? runType->toString() : std::string("this value"));
+            throw BuildAbortException();
         }
     }
     const bool spreadDeliversStream =

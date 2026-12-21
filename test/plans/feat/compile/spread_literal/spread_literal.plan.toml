@@ -2,7 +2,7 @@ id = "compile.spread_literal"
 order = 343
 tier = "fast"
 tags = ["feat", "compile", "array", "spread", "syntax"]
-desc = "An array literal with a spread item (`[0, ...xs, 9]`): the items written around the spreads joined in order, the length a spread carries read when the program runs, and the names the shape is refused with when what it spreads is not an array, or is an array of another element type than the items written around it (docs/design-principles-log.cn.md)."
+desc = "A spread item (`[0, ...xs, 9]`): the items written around the spreads joined in order, an array, a stream, a range and a string each read as the elements it contributes, an open-ended range delivering a stream, and the names the shape is refused with when what it spreads is not a sequence, or its elements have another type than the items written around it (docs/design-principles-log.cn.md)."
 
 [[tests]]
 name = "array_spread"
@@ -27,6 +27,69 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
+name = "type_pack_and_arg_spread"
+desc = "A type parameter pack at a declaration's head (`forward::<...T>`) and an argument spread at a call (`count(...xs)`): one pack member per argument in order, and an empty pack contributes no argument."
+kind = "behavior"
+case = "../../../../cases/compile/spread_literal/type_pack_and_arg_spread.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "3\n0\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "range_spread"
+desc = "A range spread is the integers the range names, in order: a finite range written with both ends, a range held in a name, and a range with its start left out (which counts from zero) each build the array `concat` joins; a range with its stop left out is refused as an array and delivers a stream in the open-range case."
+kind = "behavior"
+case = "../../../../cases/compile/spread_literal/range_spread.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[1, 2, 3]\n[0, 1, 2, 3, 4]\n[0, 3, 6]\n[0, 1, 2]\n[1, 2, 3, 4]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "string_spread"
+desc = "A string spread is its one-character strings in code-point order: the same elements a repetition over the string hands out, standing around the written items in one array."
+kind = "behavior"
+case = "../../../../cases/compile/spread_literal/string_spread.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[a, b, c]\n[<, a, b, >]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "open_range_spread"
+desc = "A range whose stop is left out delivers a stream: the literal is a JOIN of the written items and the open range's integers, pulled one round at a time. Taking three positions pulls three integers and no more, whether the open range is the only piece or follows a written item."
+kind = "behavior"
+case = "../../../../cases/compile/spread_literal/open_range_spread.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[0, 1, 2]\n[10, 1, 2]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "round_range_spread"
+desc = "The same spread written where a round's value goes: each round of a stateless loop or an each hands out the integers of its finite range as its run, and the rounds' runs stand one after another in round order."
+kind = "behavior"
+case = "../../../../cases/compile/spread_literal/round_range_spread.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[1, 2, 2, 3]\n[1, 2, 2, 3]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
 name = "array_spread_not_array"
 desc = "What a spread stands for must be a sequence: `[0, ...5]` is reported by name."
 kind = "negative"
@@ -34,6 +97,28 @@ case = "../../../../cases/compile/spread_literal/err_array_spread_not_array.cml"
 args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ArrayLiteralSpreadNotSequence"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "loop_body_spread_not_sequence"
+desc = "A round's spread operand has to be a sequence: `...x` with the round's integer is reported by name (`SemanticDiag::SpreadRoundNotSequence`) instead of failing internally where the round's value is read."
+kind = "negative"
+case = "../../../../cases/compile/spread_literal/err_loop_body_spread_not_sequence.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::SpreadRoundNotSequence"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "each_body_spread_not_sequence"
+desc = "The `each` body's spread operand has to be a sequence too: `...x` with the round's integer is reported by name (`SemanticDiag::SpreadRoundNotSequence`) at the each body as at the loop body, not left to an internal failure."
+kind = "negative"
+case = "../../../../cases/compile/spread_literal/err_each_body_spread_not_sequence.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::SpreadRoundNotSequence"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 

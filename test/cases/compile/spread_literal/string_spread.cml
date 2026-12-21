@@ -1,0 +1,9 @@
+/**
+ * A spread of a string is its one-character strings, in code-point order, the same elements a
+ * repetition over the string hands out: both strings of the literal become elements of one array
+ * around the written items.
+ */
+func main() sync {
+    println([...'abc'])
+    println(['<', ...'ab', '>'])
+}

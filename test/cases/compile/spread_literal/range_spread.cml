@@ -1,0 +1,15 @@
+/**
+ * A spread of a range is the integers the range names, in order: a range written with both ends,
+ * a range held in a name, and a range whose start is left out (which counts from zero). A finite
+ * range delivers an array, so the literal is the array `concat` joins from the runs around the
+ * spread and the range's integers. The last line reads the prelude's stream helper directly: a
+ * finite range through `range_stream` is the stream of those same integers.
+ */
+func main() sync {
+    println([...1..4])
+    println([0, ...1..4, 4])
+    let r = range(0, 9, 3)
+    println([...r])
+    println([... ..3])
+    println(range_stream(1..5)->collect)
+}

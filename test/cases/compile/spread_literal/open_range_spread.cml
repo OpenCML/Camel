@@ -1,0 +1,11 @@
+/**
+ * A range whose stop is left out delivers a stream: the literal's value is the JOIN of the items
+ * written around the spread and the range's integers, pulled one round at a time. A consumer that
+ * takes three positions pulls three integers and no more, so the open range does not need an end.
+ */
+func main() sync {
+    let s: int.. = [...0..]
+    println(s->take<3>->collect)
+    let t: int.. = [10, ...1..]
+    println(t->take<3>->collect)
+}

@@ -529,9 +529,8 @@ enum class SemanticDiag : uint32_t {
     // literal whose items are arrays is the array-joining operator (docs/design-principles-log.cn.md,
     // 2.2, 3.6, 5.4). The number is at the end of the semantic space because the block it would sit
     // beside is full: rest parameters are 0x18A-0x190 and `constas` holds 0x191 and up.
-    /// An array literal whose spread operand is not an array or a stream this build spreads.
-    /// A range, a string and an open range would deliver by their iteration space, which this
-    /// build does not spread yet.
+    /// An array literal whose spread operand is not an array, a stream, a string or a range: the
+    /// operand is not a sequence this build can spread.
     ArrayLiteralSpreadNotSequence = 0x000241,
     /// The items written around a spread and the spread's own elements have no one type.
     ArrayLiteralSpreadElementType = 0x00023E,
@@ -539,6 +538,11 @@ enum class SemanticDiag : uint32_t {
     /// hands on the next state, and a state is one value, so there is no position a segment could stand in
     /// (docs/design/release/structures/join.cn.md 2).
     LoopStateBodySpread = 0x000240,
+    /// A spread written where a round's value goes, whose operand is not a sequence this build can
+    /// spread: an array, a stream, a string or a range is a run of elements, and any other value is
+    /// not. A round whose body value is one of these is a compile-time error named here rather
+    /// than an internal failure.
+    SpreadRoundNotSequence = 0x000245,
     /// A metric whose Match record names a rule set held in a value the call does not write as a literal
     /// set: the record cannot be built from a set that is not known at compile time.
     MetricRuleSetNotKnown = 0x000243,
