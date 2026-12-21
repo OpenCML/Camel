@@ -149,8 +149,10 @@ void TaskflowExecSchedPass::buildAndDump(
                 }
                 os << "  " << block << "\n";
             }
+            frame->releaseHeldCounts(false);
             framePool_.release(frame);
         } catch (...) {
+            frame->releaseHeldCounts(false);
             framePool_.release(frame);
             throw;
         }
