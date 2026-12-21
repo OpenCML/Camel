@@ -305,7 +305,7 @@ type Device<T> = match type T {
 问：(a) `match type` 与 5.3 的值的 `match` 共用 `match` 再加 `type`，是否可接受；(b) 字段访问写 `t.[n]`、`t.(n)` 还是 `field(t, n)`；(c) 构造结构体时 `n: e` 的 `n` 是编译期名字，而平时 `n: e` 的 `n` 是字面的字段名，是否需要标记（如 `[n]: e`）。建议：沿用上面的写法，(c) 加方括号 `[n]: e` 更不易混淆。
 
 **5. 叶子怎么定义，用户能不能把自己的结构体声明成叶子？**
-例：`type Config = { lr: float, steps: int }` 放进参数树，想让 `tree_map` 把它当整体。现在 `case struct` 一律展开它。建议：第一阶段不加，规则固定为 R3（与 13.5、审查 frontend-4 一致）；第二阶段加一个类型标注（如 `@leaf type Config = …`），让 `case struct` 跳过它；不为此引入 `trait`。
+例：`type Config = { lr: float, steps: int }` 放进参数树，想让 `tree_map` 把它当整体。现在 `case struct` 一律展开它。建议：第一阶段不加，规则固定为 R3（与 13.5、审查 frontend-4 一致）；第二阶段加一个类型标签（如 `#leaf type Config = …`），让 `case struct` 跳过它；不为此引入 `trait`。
 
 **6. 以函数值为 `with` 参数的泛型，函数身份是否成为实例键的一部分？**
 例：`tree_map<(a: Tensor<f32>): float => sum(a)>(t)` 与 `tree_map<other>(t)` 是两个实例。这与 4.4"`with` 参数不是泛型参数"不矛盾（`f` 不是类型参数，只是它作为值决定了实例），但需要作者确认这个读法。建议：确认；回调为泛型函数时按名字传入，在叶子处才按叶子类型实例化（现在的行为）。

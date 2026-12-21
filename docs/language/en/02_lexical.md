@@ -11,10 +11,10 @@ This chapter describes the lexical structure of source code. The token table is 
 - Spaces and tabs are only separators. **A line break ends a statement**, unless the line is visibly unfinished:
   - a round bracket, a square bracket, an angle-bracket argument list or the braces of a struct literal are still open;
   - the line ends with a binary operator, `,`, `=`, `=>`, `->`, `:`, `then`, `else`, `return` or another token that must be followed by something;
-  - the next line starts with an operator that **can only be binary**: `->` `.` `..` `?..` `??` `!!` `*` `/` `%` `^` `&` `|` `&&` `||` `==` `!=` `===` `!==` `<` `>` `<=` `>=` `as` `is` and the assignment operators; in a type also `\`. **A symbol of two roles (`+`, `-`, `@`) that starts a line has the role that starts something new**: `-x` is a new statement, `@name` an annotation. To continue a line, leave it at the end of the line before (a matrix product: `a @`, line break, `b`);
+  - the next line starts with an operator that **can only be binary**: `->` `.` `..` `?..` `??` `!!` `*` `/` `%` `^` `&` `|` `&&` `||` `==` `!=` `===` `!==` `<` `>` `<=` `>=` `as` `is` and the assignment operators; in a type also `\`. **A symbol of two roles (`+`, `-`, `@`) that starts a line has the role that starts something new**: `-x` is a new statement; a line-leading `@` is the removed decorator spelling, still parsed but refused when the AST is built ([7.6](07_statements.md#76-tags)). To continue a line, leave it at the end of the line before (a matrix product: `a @`, line break, `b`);
   - the next line is the next part of the same construct: `else`, `then`, `=>`, `from`.
 
-  A next line that starts with `-`, `+`, `!`, `~`, `@`, `(`, `[`, `{`, a name, a literal or a statement keyword is a **new statement**. To write an addition or a subtraction on two lines, leave the operator at the end of the first (`a +`, then `b`); a line that starts with `+` is not a statement and gives `SyntaxDiag::LineStartsWithOperator`.
+  A next line that starts with `-`, `+`, `!`, `~`, `@`, `(`, `[`, `{`, a name, a literal or a statement keyword starts a **new statement** (a line-leading `@` is the removed decorator spelling and is refused, see [7.6](07_statements.md#76-tags)). To write an addition or a subtraction on two lines, leave the operator at the end of the first (`a +`, then `b`); a line that starts with `+` is not a statement and gives `SyntaxDiag::LineStartsWithOperator`.
 - A `;` still separates statements on one line. Two statements on one line may also have nothing between them (the first ends where its expression cannot go on), but `;` is clearer.
 - **A call, a subscript or angle-bracket arguments must directly follow the expression before them**, with no whitespace in between: `f(1)`, `xs[0]`, `scale<3>`. `f (1)` is the two expressions `f` and `(1)`.
 - **Angle brackets and comparisons.** A `<` that touches a name, a literal, `)`, `]`, `}` or `>` before it opens an angle-bracket argument list; every other `<` is less-than. So **the comparison `<` needs a space before it**: `i < n`. `i<n` is read as "`i` with angle-bracket arguments", the parse then fails, and the diagnostic is `SyntaxDiag::ComparisonNeedsSpace`. `<=` is always the comparison (`<=>` is the two-way arrow of a rule declaration, see [8](08_top_level_and_grammar.md)). Inside an angle-bracket list (not inside a bracket or a block within it), a `>` that touches the token before it, or starts its line, closes the list; a `>` after a space is greater-than. `xs->filter<(x) => x > 1>` therefore reads as written, and `a<b<c>>` closes two lists. A closing `>` written after a space (`f<a, b >`) gives `SyntaxDiag::AngleCloseAfterSpace`. Outside angle brackets `>` is the comparison with or without a space. **`<>` is one token**, not a pair of empty angle brackets: `f<>` is `f` followed by a composition with no operands, and the parse fails; the composition is written `f <> g` ([4.2](../../design-principles.en.md)).
@@ -29,7 +29,7 @@ let c = a + b
 ## 2.2 Comments
 
 - `//` to the end of the line is a line comment.
-- **A line that starts with `///` is a documentation comment**: the consecutive `///` lines right above a declaration (`func`, `let`/`var`, `type`, with the annotations, `with` and `export` before it), without an empty line in between, are the documentation of that declaration. An editor shows it on hover, `camel inspect --ast` lists it on the declaration, and the formatter keeps it in place. A line that starts with `////` is an ordinary comment.
+- **A line that starts with `///` is a documentation comment**: the consecutive `///` lines right above a declaration (`func`, `let`/`var`, `type`, with the tags, `with` and `export` before it), without an empty line in between, are the documentation of that declaration. An editor shows it on hover, `camel inspect --ast` lists it on the declaration, and the formatter keeps it in place. A line that starts with `////` is an ordinary comment.
 - `/* ... */` is a block comment; it may span lines and cannot be nested.
 - `#!` on the first line of the file, to the end of that line, is also ignored, so the first line of a script can be `#!/usr/bin/env camel`. Elsewhere `#` is not a comment: it opens a tag (design principles 6.2, see [8.1](08_top_level_and_grammar.md)).
 
@@ -246,7 +246,7 @@ literal { } and ${not} interpolated
 | `=>` | Lambda and function type, a function's return type (`func f(...) => T`), the arrow of `case`, the one-way arrow of a rule |
 | `<=>` | The two-way arrow of a rule |
 | `?` `!` (after a type) | `T?` may be null, `T!` may fail |
-| `@` (before a function declaration) | Annotation, see [7.6](07_statements.md#76-annotations) |
+| `@` (before a function declaration) | The removed decorator spelling; still parsed, refused when the AST is built, see [7.6](07_statements.md#76-tags) |
 | `( )` `[ ]` `{ }` `< >` | Grouping, tuples and arguments; arrays and subscripts; structs and blocks; `with` arguments and type arguments |
 | `,` `:` `;` | Separators |
 
