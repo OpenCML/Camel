@@ -141,9 +141,10 @@ func hidden(x: int) => int { return x * 2 }
     // A module with a top-level value and the templates. Its table holds `twice` and `scaled` as
     // plain entries and the instances of `scale` and `keep`; neither template nor `factor` is an
     // entry. `keep` takes a constant argument, so two calls with the same type argument and a
-    // different constant argument are two instances. `unused` is declared and exported but no
-    // graph calls it: the manifest names its top-level function row, the program does not hold
-    // its graph, and its table has no entry for it.
+    // different constant argument are two instances. `unused` is declared and exported and no
+    // graph calls it, but it is a declared function of the unit: its graph is part of the
+    // program's output like a called one's (a unit's output is all its declared function
+    // graphs), so its table entry names a graph the program holds.
     writeModule(
         root,
         "lib",
@@ -373,7 +374,7 @@ void checkTableStructure(const Program &program, TableFacts &facts) {
         return;
     }
     check(facts.purelib->entries().size() == 3, "purelib's table holds its three functions");
-    check(facts.lib->entries().size() == 6, "lib's table holds its two functions and four instances");
+    check(facts.lib->entries().size() == 7, "lib's table holds its three functions and four instances");
     check(facts.typesOnly->entries().empty(), "the type-only module has an empty table");
     check(facts.other->entries().size() == 2, "other's table holds its two functions");
     check(facts.main->entries().size() == 2, "main's table holds its two functions");
@@ -432,7 +433,7 @@ void checkTableStructure(const Program &program, TableFacts &facts) {
         }
     }
     check(facts.tables == 5, "the five fixture modules each have a table");
-    check(facts.rows == 13, "the five fixture tables hold thirteen entries");
+    check(facts.rows == 14, "the five fixture tables hold fourteen entries");
 }
 
 /// The cold and cache-hit reads: overloads, a non-exported function, the template's instances
@@ -471,12 +472,12 @@ void checkMembership(const Program &program, const TableFacts &facts) {
 
     check(
         namedEntries(lib, "twice", EnvEntryKind::Plain).size() == 1 &&
-            namedEntries(lib, "scaled", EnvEntryKind::Plain).size() == 1,
-        "lib's two functions are plain entries");
+            namedEntries(lib, "scaled", EnvEntryKind::Plain).size() == 1 &&
+            namedEntries(lib, "unused", EnvEntryKind::Plain).size() == 1,
+        "lib's three functions are plain entries");
     check(
-        namedEntries(lib, "unused", EnvEntryKind::Plain).empty() &&
-            namedEntries(lib, "unused", EnvEntryKind::Instance).empty(),
-        "a dead function row is not a table entry");
+        namedEntries(lib, "unused", EnvEntryKind::Instance).empty(),
+        "a declared function nothing calls is a plain table entry");
     const std::vector<const EnvEntry *> scales =
         namedEntries(lib, "scale", EnvEntryKind::Instance);
     check(scales.size() == 2, "scale has two instances in its template's table");
@@ -935,7 +936,7 @@ void checkNoGraph(const Program &program, const TableFacts &facts) {
         builtGraphs == graphs && builtNodes == nodes,
         "building a table set adds no graph to the program");
     check(
-        facts.set->table(fixtureModuleKey("lib"))->entries().size() == 6 && rowsBefore == 13,
+        facts.set->table(fixtureModuleKey("lib"))->entries().size() == 7 && rowsBefore == 14,
         "the lookup and the fresh table set do not change the load's tables");
 }
 
@@ -1374,7 +1375,7 @@ int run(const std::string &mode) {
                         warmFacts.purelib->entries().size() == 3,
                     "the cache-hit load keeps purelib's three function entries");
                 check(
-                    warmFacts.lib != nullptr && warmFacts.lib->entries().size() == 6,
+                    warmFacts.lib != nullptr && warmFacts.lib->entries().size() == 7,
                     "the cache-hit load keeps lib's functions and instances");
             }
         }
