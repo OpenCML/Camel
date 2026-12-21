@@ -1,0 +1,37 @@
+/**
+ * The values a rule's `with` parameter can take are compile-time values: a literal, a pure call
+ * of constants, and a `constas` value forwarded from the function around it all bind the same
+ * rule and are accepted.
+ */
+
+import { rewrite } from rewrite
+
+func half(n: int) => int {
+    return n / 2
+}
+
+func target(x: int) => int {
+    return x + 0
+}
+
+with <tile: int>
+rule add_tile(x: int) when tile > 0 { x + tile => x }
+
+func by_literal::<F>(p: F) => F! {
+    return p->rewrite<[add_tile<4>]>
+}
+
+func by_call::<F>(p: F) => F! {
+    return p->rewrite<[add_tile<half(8)>]>
+}
+
+func by_constas::<F>(p: F, constas k: int) => F! {
+    return p->rewrite<[add_tile<k>]>
+}
+
+func main() sync {
+    let a = by_literal(target) !! target
+    let b = by_call(target) !! target
+    let c = by_constas(target, 2) !! target
+    println(a(3), b(3), c(3))
+}

@@ -1,0 +1,22 @@
+/**
+ * A pure call is folded only when every argument is a compile-time value. `half(m)` reads the
+ * local variable `m`, so `add_tile<half(m)>` cannot be evaluated at build time and is refused
+ * by the call's name as FoldCallArgumentNotConstant.
+ */
+
+import { rewrite } from rewrite
+
+func half(n: int) => int {
+    return n / 2
+}
+
+with <tile: int>
+rule add_tile(x: int) when tile > 0 { x + tile => x }
+
+func apply(p: () => int) => (() => int)! {
+    let m = 4
+    return p->rewrite<[add_tile<half(m)>]>
+}
+
+func main() sync {
+}

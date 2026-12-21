@@ -4648,8 +4648,11 @@ a258eb5b7408c886 no test/cases/modules/rules/err_requires_not_permission.cml
 db514888d12570b3 ok test/cases/modules/rules/err_requires_on_func.cml
 9651487634f35272 no test/cases/modules/rules/err_requires_unknown.cml
 2caa49c8cdeb21ba no test/cases/modules/rules/err_rule_tag.cml
+fc693ff74652add0 ok test/cases/modules/rules/err_rule_with_call_effect.cml
+d70d5d4dba688464 ok test/cases/modules/rules/err_rule_with_call_runtime.cml
 5a1c22e899c13806 ok test/cases/modules/rules/err_rule_with_not_constant.cml
 c9bd2e75add1f620 ok test/cases/modules/rules/err_rule_with_unbound.cml
+03ebbece30202a96 ok test/cases/modules/rules/err_rule_with_variable.cml
 c4681c675aa30173 ok test/cases/modules/rules/err_when_unknown_name.cml
 d490793c20420d3a ok test/cases/modules/rules/explain_pass.cml
 eae180262fb47364 ok test/cases/modules/rules/explain_target.cml
@@ -4714,6 +4717,7 @@ de957aab625aafeb ok test/cases/modules/rules/requires_nd_target.cml
 7e448a1bfdfb8414 ok test/cases/modules/rules/requires_target.cml
 26ab0a5e4eda8453 ok test/cases/modules/rules/rule_both_heads.cml
 d6e75643f0181322 ok test/cases/modules/rules/rule_side_reads_param.cml
+1b3c4d53f1445cc8 ok test/cases/modules/rules/rule_with_compile_time_args.cml
 cefc9ab19e1dd0bf ok test/cases/modules/rules/rules_static_array.cml
 76d49e0854503002 ok test/cases/modules/rules/rules_static_array_gc.cml
 6950df41eb81e919 ok test/cases/modules/rules/rules_static_array_refused.cml

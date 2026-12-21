@@ -1791,6 +1791,54 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 20000
 
 [[tests]]
+name = "rules.with_parameter_local_variable_not_constant"
+desc = "A local `let` is a runtime variable even when the builder can fold its initializer. Binding it to a rule's `with` parameter is refused as RuleWithArgumentNotConstant, at the binding, and the program does not run."
+kind = "negative"
+case = "../../../cases/modules/rules/err_rule_with_variable.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::RuleWithArgumentNotConstant"
+expect_diagnostic_line = 14
+expect_output_contains = ["The value bound to the `with` parameter 'tile' of the rule 'add_tile' is not a compile-time constant of the type 'int'"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "rules.with_parameter_call_runtime_not_constant"
+desc = "A pure call over a local variable cannot be folded: `add_tile<half(m)>` is refused by the call's name as FoldCallArgumentNotConstant, not as a value without a constant."
+kind = "negative"
+case = "../../../cases/modules/rules/err_rule_with_call_runtime.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::FoldCallArgumentNotConstant"
+expect_diagnostic_line = 18
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "rules.with_parameter_call_effect_not_constant"
+desc = "An effectful call is not evaluated at build time: `add_tile<noisy(3)>` is refused as FoldCallHasEffects and its body does not run."
+kind = "negative"
+case = "../../../cases/modules/rules/err_rule_with_call_effect.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::FoldCallHasEffects"
+expect_diagnostic_line = 18
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "rules.with_parameter_compile_time_arguments"
+desc = "A literal, a pure call of constants, and a `constas` value forwarded from the surrounding function are compile-time values a rule's `with` parameter accepts; the rewritten function values keep the target's result."
+kind = "behavior"
+case = "../../../cases/modules/rules/rule_with_compile_time_args.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["3 3 3\n"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
 name = "rules.fact_argument_is_not_a_constant"
 desc = "A fact is computed once for the arguments it is queried with, and two different arguments are two different facts, so the compiler must compute the argument where the query is written: `capped<y>(x)` names a parameter of the rule, a value of the run, and the declaration is refused with `SemanticDiag::FactArgumentNotConstant` (name=SemanticDiag::FactArgumentNotConstant, code=0x030001C3) on the written argument, rather than computing a fact for every value the parameter may take."
 kind = "negative"
