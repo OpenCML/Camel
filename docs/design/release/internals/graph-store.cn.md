@@ -4,7 +4,7 @@
 
 ## 1. 职责
 
-图是唯一的程序表示，也是不可变的值（原则 2.3、9.1）：改一张图得到新版本，旧版本对持有者不变。所以版本必须便宜（没改的部分共享）；图一经分配地址不变（字节码、JIT 代码、导出的 C++ 直接写它的地址，原则 10.5）；提交后的版本能原样写进模块缓存再读回；编辑有可随便改、能回退的形态，且读它与读冻结图用同一个接口；从图推出的数据（使用索引、执行计划、算子实现）放在事实层，不进版本。交出的图必须是任何后端都能执行的图，且没有破坏语言给程序的保证（原则 3.1、3.3、9.1），这些检查只在提交与遍后的边界检查两处做。
+图是唯一的程序表示，也是不可变的值（原则 2.3、10.1）：改一张图得到新版本，旧版本对持有者不变。所以版本必须便宜（没改的部分共享）；图一经分配地址不变（字节码、JIT 代码、导出的 C++ 直接写它的地址，原则 3.5）；提交后的版本能原样写进模块缓存再读回；编辑有可随便改、能回退的形态，且读它与读冻结图用同一个接口；从图推出的数据（使用索引、执行计划、算子实现）放在事实层，不进版本。交出的图必须是任何后端都能执行的图，且没有破坏语言给程序的保证（原则 3.1、3.3、10.1），这些检查只在提交与遍后的边界检查两处做。
 
 两种形态：**冻结图** `GCGraph`（不可变，在图空间）与**草稿** `GraphDraft`（可写，属于一次事务）；读者都用 `GraphView`。
 
@@ -55,13 +55,13 @@
 
 **区域**。同一张图里与外层共用帧的一块，记 `kind`、`parent`（0 是函数体）、`exit`（交出一个值 `Value` 或一串 `Spread`）、控制区域的 `owner` 与 `index`、`result`、形参端口与 `params`、`attrs`、`origin`，内联区域另记来源名 `inlineName`、版本线 `inlineOf` 与调用点。控制区域（`Arm`、`LoopCond`、`LoopFilter`、`LoopBody`、`EachBody`、`EachCond`、`JoinSegment`）随拥有它的节点整体执行或不执行；`Inline`、`Block`、`Atomic` 只记来历，读者看穿；`Dead` 是被删区域的位置。视图里 `Block`、`Dead` 读成 `Root`。`JOIN` 的各段按 `index` 依次交出。
 
-**`GraphView` 与规范顺序**。`GraphView` 回答种类、类型、常量、各组输入与使用者、同步与顺序前后继、区域及成员、分支汇合、被调者 `CalleeRef`（按名字或按值）、算子编号、循环形式、标签与数值许可；类型化接口 `calleeOf`、`operatorOf`、`loopFormOf`、`constantOf`。图的值 `camel::graph::Graph` 只有一个取视图的虚函数，被调者与事实的锚点用 `const Graph *`，区分问 `graphIsDraft`。读拼写要写 `uses spelling`，读结构写 `uses graph`（原则 9.5、9.12）；名字在冷的 `GCGraphDebugRecord`，热路径不碰。默认顺序是规范顺序（`src/kernel/runtime/canonical.cpp#CanonicalProgram`）：沿数据、同步、顺序边逆向深搜、取使编号表最小的排法、按整个程序一起做，调换无关语句不改变它；并列部分由 `ties()` 报告，不用建图次序破并列。
+**`GraphView` 与规范顺序**。`GraphView` 回答种类、类型、常量、各组输入与使用者、同步与顺序前后继、区域及成员、分支汇合、被调者 `CalleeRef`（按名字或按值）、算子编号、循环形式、标签与数值许可；类型化接口 `calleeOf`、`operatorOf`、`loopFormOf`、`constantOf`。图的值 `camel::graph::Graph` 只有一个取视图的虚函数，被调者与事实的锚点用 `const Graph *`，区分问 `graphIsDraft`。读拼写要写 `uses spelling`，读结构写 `uses graph`（原则 10.4、11.3）；名字在冷的 `GCGraphDebugRecord`，热路径不碰。默认顺序是规范顺序（`src/kernel/runtime/canonical.cpp#CanonicalProgram`）：沿数据、同步、顺序边逆向深搜、取使编号表最小的排法、按整个程序一起做，调换无关语句不改变它；并列部分由 `ties()` 报告，不用建图次序破并列。
 
 **草稿与事务**。`GraphTransaction` 是编辑与前端建图的句柄（`open` 新图、`decode` 已有版本），图内容只在一处构造。草稿是基版本加覆盖层：读先看覆盖层、没改的直接读基版本、不整张解码；新节点追加、删的留墓碑；使用与区域归属索引是基版本索引加补丁、用到才算。覆盖层节点是 `DraftNodeHeader`（头地址在草稿生命期内不变）加按大小分档的尾（`DraftNodePool`）；使用者列表 `DraftUserLists` 与节点分开存放；区域成员关系写在节点头的 `region` 上；`DraftNodeRef` 以（草稿代号、地址）命名节点，销毁后不会误指新草稿。`mutations()` 数非 const 调用，没变过的草稿提交时沿用原版本。草稿上的事实读改过的样子，随会话丢掉。
 
 编辑记录 `EditNote`（`EditKind`：`Replace`、`Erase`、`Eval`、`Inline`、`Outline`、`Order`、`ParamPort`、`ExitValue`、`Fuse`、底层 `LowLevel`）通知监听者 `EditListener`（重写队列、会话事实、提交检查），草稿据此给出提交要查的两项 `EditTier` 与原地改过的节点 `lowLevelEdits`。撤销用存档点 `Savepoint` 加一份记录"追加了什么、原地改前的值"的日志，按反序回放；调试构建与 `test::undo_selfcheck` 在存档点复制整个草稿比对。
 
-**编码与版本**。`GraphDraft::encode` 是草稿变成冻结图的唯一入口，互相引用的新图用 `GraphDraftGroup::encode`，事务收口是 `RuntimeGraphDraftSession::commit`。编码先规划（`planDraftPayload`：定编号、负载位置，死位不超过一半时保留编号）再写出（`emitDraftPayload`，引用表由实际引用重建）。一次提交只为改过的图造新版本：内容变了的、新出现的（特化、`outline`）、以及持有指向新版本的静态函数值的图；其余原样共享。持有旧版本的调用不受影响（原则 9.1）；事实按各自的读记录重新判断，执行计划随版本对象释放。
+**编码与版本**。`GraphDraft::encode` 是草稿变成冻结图的唯一入口，互相引用的新图用 `GraphDraftGroup::encode`，事务收口是 `RuntimeGraphDraftSession::commit`。编码先规划（`planDraftPayload`：定编号、负载位置，死位不超过一半时保留编号）再写出（`emitDraftPayload`，引用表由实际引用重建）。一次提交只为改过的图造新版本：内容变了的、新出现的（特化、`outline`）、以及持有指向新版本的静态函数值的图；其余原样共享。持有旧版本的调用不受影响（原则 10.1）；事实按各自的读记录重新判断，执行计划随版本对象释放。
 
 **图空间**。版本的块、图一级数组与静态区由 `GCGraphManager` 管，标记清除、不压缩。根是装在上下文里的程序、后端在跑的程序、流水线刚造出的程序、正在执行的调用、会话里开着的草稿；追踪经函数值到图、静态值到图。遍与遍之间 `collect()` 只标记，程序运行时随运行时值的回收器一起清扫。释放通知是一条记录由缓存 `take()` 取走，不回调缓存（清扫时会撞别的线程持有的锁）。草稿里的静态值由 `RootScope` 登记，调试构建在安全点检查每个开着的草稿被某个根盖住。起点与上限由 `--gc`、`--spaces` 的 `graph_mb` 定。
 

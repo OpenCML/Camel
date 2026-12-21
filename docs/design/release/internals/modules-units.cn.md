@@ -4,7 +4,7 @@
 
 ## 1. 职责
 
-一个文件是一个模块，导入不执行代码，依赖只有"模块 + 名字"（原则 10.1、10.2），所以编译单位可以是模块：编一个模块只依赖它自己与它导入的模块，一个库的编译结果被几个导入方共用没有可观察的差别（原则 10.3）。缓存要做到没变的东西不重编，且用不用缓存输出完全相同。
+一个文件是一个模块，导入不执行代码，依赖只有"模块 + 名字"（原则 14.1、14.2），所以编译单位可以是模块：编一个模块只依赖它自己与它导入的模块，一个库的编译结果被几个导入方共用没有可观察的差别（原则 14.3）。缓存要做到没变的东西不重编，且用不用缓存输出完全相同。
 
 ## 2. 边界与接口
 
@@ -32,7 +32,7 @@
 
 ## 4. 模块与导入
 
-`Module` 有名字、路径、导出的实体、`load()`，以及对每个导入层（`ImportLayer`：`All`、`Named`、`Ambient`）的可见实体。`BuiltinModule` 是 C++ 模块基类，`load()` 登记执行器工厂与实现事实（见 [operators.cn.md](operators.cn.md)）。`UserDefinedModule` 是 Camel 写的模块，`CompileStage` 依次为 `None`、`AST`、`GCT`、`Declared`、`Done`；同一模块可作为库编译（给算子定义图与库函数用）或作为以某函数为入口的程序编译（给 Camel 写的遍用）。一个 C++ 模块是 `.cml` 声明加 `.cmo` 实现，同属一个模块名（原则 10.4）。
+`Module` 有名字、路径、导出的实体、`load()`，以及对每个导入层（`ImportLayer`：`All`、`Named`、`Ambient`）的可见实体。`BuiltinModule` 是 C++ 模块基类，`load()` 登记执行器工厂与实现事实（见 [operators.cn.md](operators.cn.md)）。`UserDefinedModule` 是 Camel 写的模块，`CompileStage` 依次为 `None`、`AST`、`GCT`、`Declared`、`Done`；同一模块可作为库编译（给算子定义图与库函数用）或作为以某函数为入口的程序编译（给 Camel 写的遍用）。一个 C++ 模块是 `.cml` 声明加 `.cmo` 实现，同属一个模块名（原则 8.8）。
 
 `Context::importModule`：空名字是内建模块；相对写法按导入者自己的点分名字展开；路径依次在导入者目录、`-I` 根（命令行次序）、`CAMEL_PACKAGES`、标准库、可执行文件与安装根旁的 `stdlib` 中找；`.cmo` 经 `loadCmoModule` 核对 ABI 版本后创建（见 [values-memory.cn.md](values-memory.cn.md) 第 10 节），源文件交内核创建 `UserDefinedModule`。找不到的诊断列出搜过的每一处。
 

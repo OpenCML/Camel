@@ -64,7 +64,7 @@
 
 ## 6. 标签与节点属性
 
-标签是语言给库的口子（原则 6.2）：语言不给含义，含义由声明它的库与读它的遍定义。核心只管：标签名与能写在哪（登记）；事实放在哪、重写时怎样保持、节点合并怎样处置（节点属性）。
+标签是语言给库的口子（原则 9.2）：语言不给含义，含义由声明它的库与读它的遍定义。核心只管：标签名与能写在哪（登记）；事实放在哪、重写时怎样保持、节点合并怎样处置（节点属性）。
 
 **登记**（`src/kernel/include/camel/core/tags.h`，`src/kernel/runtime/tags.cpp`）：标签与函数、类型同命名空间，由 Camel 模块或 C++ 模块（`tag::declare`、`tag::declareNodeTag`）声明；记录含可写位置（`Func`、`Type`、`Field`、`Nodes`）、参数、`when` 条件、别名组、属性键、数值许可位、实参是名字还是值。在未列出的位置写标签由建图器报错，登记先于 `#` 的解析齐全。核心标签（`declareStandardTags`）含数值许可、`on`、`strict`、`independent`、`macro`、`impl`；数值许可由 `permissionsOf` 与 `effectivePermissions` 回答，`#strict` 的含义只有这一份实现。读标签事实的统一入口是 `factsOf`、`factsOfField`。`independent` 由编译器贴在图出口节点上随图保存（`markIndependentElements`）。
 

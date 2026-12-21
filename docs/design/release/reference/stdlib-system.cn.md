@@ -1,6 +1,6 @@
 # 标准库参考（二）：系统、数据与图操作
 
-本篇给查标准库公开接口与契约的人：每个函数写清签名、纯度与资源、失败时的行为、一个最小例子。约定的理由见 `docs/design/release/modules/stdlib.cn.md`（字符串、`Json`、集合、调用风格、输出）、`docs/design/release/modules/libraries.cn.md`（库怎样组织）与原则 3.3、3.9、9.9、9.11、9.12、10.4、11；语言本身的规则见同目录的 `evaluation.cn.md`、`errors.cn.md`、`graph.cn.md`。本篇收：`time`、`fs`、`io`、`process`、`env`、`json`、`hash`、`re`、`state`、`debug`、`this`，以及与图操作有关的 `graph`、`rewrite`、`transforms`、`autodiff`。领域库不在本篇。
+本篇给查标准库公开接口与契约的人：每个函数写清签名、纯度与资源、失败时的行为、一个最小例子。约定的理由见 `docs/design/release/modules/stdlib.cn.md`（字符串、`Json`、集合、调用风格、输出）、`docs/design/release/modules/libraries.cn.md`（库怎样组织）与原则 3.3、3.6、12.1、11.2、11.3、8.8、11；语言本身的规则见同目录的 `evaluation.cn.md`、`errors.cn.md`、`graph.cn.md`。本篇收：`time`、`fs`、`io`、`process`、`env`、`json`、`hash`、`re`、`state`、`debug`、`this`，以及与图操作有关的 `graph`、`rewrite`、`transforms`、`autodiff`。领域库不在本篇。
 
 ## 0. 约定
 
@@ -23,7 +23,7 @@
 
 ### 0.3 错误与故障的分工
 
-按原则 3.9：**调用方能合理处理的失败是错误值 `T!`**（文件不存在、权限、坏的 JSON 文本、不合法的正则字面量来自外部时）；**调用方写错了的失败是故障**（负数的大小、非正的周期、不是正则的模式字面量），故障沿调用栈传播，在 `try` 或进程出口处理（`errors.cn.md`）。**可能没有值的是 `T?`**。错误值的类别（`NotFound`、`PermissionDenied` 等）是错误值的种类名，用 `match` 取到。
+按原则 3.6：**调用方能合理处理的失败是错误值 `T!`**（文件不存在、权限、坏的 JSON 文本、不合法的正则字面量来自外部时）；**调用方写错了的失败是故障**（负数的大小、非正的周期、不是正则的模式字面量），故障沿调用栈传播，在 `try` 或进程出口处理（`errors.cn.md`）。**可能没有值的是 `T?`**。错误值的类别（`NotFound`、`PermissionDenied` 等）是错误值的种类名，用 `match` 取到。
 
 表中"失败"一栏写法：`T!(种类)` 是错误值，`故障 种类` 是故障，`T?` 为空时返回 `null`；没有这一栏内容的函数不会失败。
 
@@ -173,7 +173,7 @@ export resource process
 
 | 函数 | 资源 | 失败 | 含义 |
 |---|---|---|---|
-| `exit(code: int) => never` | `uses var process` | 无 | 把已缓冲的输出写完、释放外部资源之后以 `code` 结束程序；其后写的东西都不执行。类型是底类型 `never`（原则 3.9） |
+| `exit(code: int) => never` | `uses var process` | 无 | 把已缓冲的输出写完、释放外部资源之后以 `code` 结束程序；其后写的东西都不执行。类型是底类型 `never`（原则 3.6） |
 | `user_name() => string!` | `uses process` | `NotFound`（系统没有这个用户的名字） | 进程所属用户的名字 |
 | `cpu_count() => int` | `uses process` | 无 | 硬件线程数，至少 1 |
 
@@ -493,7 +493,7 @@ export func simplify::<F>(p: F) => F! when is_function::<F>() { return p->rewrit
 
 - `strict: bool = false`：只用逐位成立的浮点规则。
 - `protect_order: bool = true`：守住"位置不由程序丢弃"的计算（带顺序边、有东西在等它、值被原地写的）。
-- `protect_faults: bool = true`：守住可能出故障的计算，不做局部删除。两者都不决定外部访问或活过调用的变量的最终写能否删：这些由图持有，任何选择都不能删它们（原则 9.7）。
+- `protect_faults: bool = true`：守住可能出故障的计算，不做局部删除。两者都不决定外部访问或活过调用的变量的最终写能否删：这些由图持有，任何选择都不能删它们（原则 11.1）。
 - `ordered: bool = false`：嵌套模式节点都保持位置，条件失败也不触发操作数交换；默认还会找声明过的可交换与精确可结合的另一种写法。
 - 这些选项不关掉结构检查，也不证明整个程序等价。
 
@@ -564,7 +564,7 @@ check_text(r: CheckReport) => string
 
 ## 14. `transforms` 与 `autodiff`：程序变换
 
-变换是"函数到函数的函数"：接收一个函数值，交出新函数，类型随之改变；原函数不变。三个图算子 `reinterp`、`split`、`transpose` 各处理一次调用、分支、循环、闭包与效应，`grad`、`vjp`、`jvp`、`vmap` 是库里用 Camel 写的、建在它们之上的组合（原则 9.9；设计见 `docs/design/release/transforms/`）。变换标 `#macro`：参数在图上已可用时由 `std::macro` 提前做，否则在求值时做；同一个变换配同一个规则集作用在同一张图上只做一次，交出的函数只执行那张已建好的图。调用三个图算子是对只读资源 `graph` 的一次访问。
+变换是"函数到函数的函数"：接收一个函数值，交出新函数，类型随之改变；原函数不变。三个图算子 `reinterp`、`split`、`transpose` 各处理一次调用、分支、循环、闭包与效应，`grad`、`vjp`、`jvp`、`vmap` 是库里用 Camel 写的、建在它们之上的组合（原则 12.1；设计见 `docs/design/release/transforms/`）。变换标 `#macro`：参数在图上已可用时由 `std::macro` 提前做，否则在求值时做；同一个变换配同一个规则集作用在同一张图上只做一次，交出的函数只执行那张已建好的图。调用三个图算子是对只读资源 `graph` 的一次访问。
 
 变换与调用分两步写：`let step = with_grad(loss)`，循环里 `step<m>(x, y)`。
 
