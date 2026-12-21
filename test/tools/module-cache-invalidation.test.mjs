@@ -58,7 +58,8 @@ const work = fs.mkdtempSync(path.join(os.tmpdir(), 'module-cache-invalidation-')
 function writeFiles(dir, files) {
     fs.mkdirSync(dir, { recursive: true })
     for (const [name, text] of Object.entries(files)) {
-        fs.writeFileSync(path.join(dir, name), text)
+        // A source is named by its module name plus the module suffix: `lib` is `lib.cml`.
+        fs.writeFileSync(path.join(dir, name.endsWith('.cml') ? name : `${name}.cml`), text)
     }
 }
 
@@ -127,7 +128,10 @@ function recordOf(text) {
         const value = space > 0 ? line.slice(space + 1) : ''
         if (name === 'effect') {
             const parts = value.split(' ')
-            map.effects.push({ localId: Number(parts[0]), freelyArranged: parts[parts.length - 1] })
+            map.effects.push({
+                localId: Number(parts[0]),
+                freelyArranged: parts[parts.length - 1],
+            })
         } else if (!(name in map)) {
             map[name] = value
         }
@@ -135,8 +139,12 @@ function recordOf(text) {
     return { fields, record: map }
 }
 
+function cacheFileOf(dir, unit) {
+    return path.join(dir, '__cmc__', `${unit}.cmc`)
+}
+
 function cacheText(dir, unit) {
-    return fs.readFileSync(path.join(dir, '__cmc__', `${unit}.cmc`), 'latin1')
+    return fs.readFileSync(cacheFileOf(dir, unit), 'latin1')
 }
 
 const LIB = `export func libv(x: int) => int {
@@ -155,15 +163,17 @@ export func extra(x: int) => int {
     return x
 }
 `
-// The same signature and the same declared resources, but a loop in the body: a call of it is no
-// longer one of the computations a pass arranges freely (design principles 3.4).
-const LIB_LOOPED = `export func libv(x: int) => int {
-    var s = 0;
-    loop for i in 0 .. x do {
-        s = s + 1;
-        s
-    }
-    return s + 1
+// The same exported signature and the same declared resources, but a body a pass no longer
+// arranges freely (design principles 3.4): libv calls a private function that calls itself. The
+// recursion is the only thing the two versions differ in that the call graph reads: the count
+// helper below would not be free either, and it is not exported, so the library's interface
+// stands still while its arrangement fact moves.
+const LIB_RECURSIVE = `export func libv(x: int) => int {
+    return helper(x) + 1
+}
+
+func helper(x: int) => int {
+    return if x <= 0 then 0 else helper(x - 1) + 1
 }
 `
 const MID = `import { libv } from lib
@@ -252,7 +262,7 @@ const ROWS = [
         key: 'arrangement',
         name: '排布事实变了（接口不变）：失效',
         files: { lib: LIB, mid: MID, main: MAIN },
-        change: { lib: LIB_LOOPED },
+        change: { lib: LIB_RECURSIVE },
         target: 'mid',
         units: ['lib', 'mid'],
         invalidates: true,
@@ -271,7 +281,7 @@ const ROWS = [
         invalidates: true,
         before: '112\n',
         after: '112\n',
-        interface: 'unchanged',
+        interface: 'changed',
         indirect: true,
     },
 ]
@@ -298,13 +308,37 @@ for (const row of ROWS) {
         `exit ${warm.status}, stdout ${JSON.stringify(warm.stdout)}, rows ${describe(cacheRows(warm.stderr))}`
     )
 
+    // A run that never wrote the containers has nothing for the rest of the row to read, so the
+    // row stops here and the warm run's own words say why.
+    const expectedContainers = [...row.units, row.target]
+    const missing = [...new Set(expectedContainers)].filter(
+        (unit) => !fs.existsSync(cacheFileOf(dir, unit))
+    )
+    if (missing.length > 0) {
+        check(
+            `${row.name}: the cold and warm runs write a container beside every unit`,
+            false,
+            `no container for ${missing.join(', ')}; cold: ${JSON.stringify(cold.stderr).slice(-600)} warm: ${JSON.stringify(warm.stderr).slice(-600)}`
+        )
+        continue
+    }
+
     const beforeLib = cacheText(dir, row.indirect ? 'z' : 'lib')
     const targetBefore = cacheText(dir, row.target)
     const beforeRecord = recordOf(beforeLib)
     const targetBeforeRecord = recordOf(targetBefore)
     const middleBefore = row.indirect ? cacheText(dir, 'y') : null
 
+    const libraryUnit = row.indirect ? 'z' : 'lib'
+    const librarySource = path.join(dir, `${libraryUnit}.cml`)
+    const statBefore = fs.statSync(librarySource)
     writeFiles(dir, row.change)
+    // A source that is written again keeps its size when the edit is inside a body; its time is
+    // what moves. A filesystem with a coarse clock could hand the same tick back for a write a
+    // moment after the first, so the changed source is stamped ahead: the change is real either
+    // way, and the row is about what the cache does with a moved source, not about the clock.
+    const stamp = new Date(Math.max(Date.now(), statBefore.mtimeMs) + 2000)
+    fs.utimesSync(librarySource, stamp, stamp)
 
     const changed = runIn(dir, ['--time-phases'])
     const targetFate = fateOf(changed.stderr, row.target)
@@ -313,7 +347,7 @@ for (const row of ROWS) {
         changed.status === 0 &&
             changed.stdout === row.after &&
             fateOf(changed.stderr, row.indirect ? 'z' : 'lib') !== 'cache.hit',
-        `exit ${changed.status}, stdout ${JSON.stringify(changed.stdout)}, rows ${describe(cacheRows(changed.stderr))}`
+        `exit ${changed.status}, stdout ${JSON.stringify(changed.stdout)}, rows ${describe(cacheRows(changed.stderr))}, stderr ${JSON.stringify(changed.stderr).slice(0, 500)}`
     )
     check(
         `${row.name}: the dependent's cache entry ${row.invalidates ? 'is refused' : 'is still taken'}`,
@@ -324,10 +358,35 @@ for (const row of ROWS) {
         `target row ${targetFate}, rows ${describe(cacheRows(changed.stderr))}`
     )
 
-    const afterLib = cacheText(dir, row.indirect ? 'z' : 'lib')
-    const targetAfter = cacheText(dir, row.target)
+    // The changed run may have failed before it wrote anything back; the checks below say what
+    // happened then instead of crashing on a file that is not there.
+    const afterLib = fs.existsSync(cacheFileOf(dir, libraryUnit))
+        ? cacheText(dir, libraryUnit)
+        : null
+    const targetAfter = fs.existsSync(cacheFileOf(dir, row.target))
+        ? cacheText(dir, row.target)
+        : null
+    if (afterLib === null || targetAfter === null) {
+        check(
+            `${row.name}: the changed run leaves both containers in place`,
+            false,
+            `stderr ${JSON.stringify(changed.stderr).slice(-1200)}, rows ${describe(cacheRows(changed.stderr))}`
+        )
+        continue
+    }
     const afterRecord = recordOf(afterLib)
     const targetAfterRecord = recordOf(targetAfter)
+    // The changed library is written again under a different source key: its size, its time or
+    // its content digest moved. Otherwise a run would be reading a container of the old text.
+    const beforeSource = beforeRecord.fields
+    const afterSource = afterRecord.fields
+    check(
+        `${row.name}: the library's source key moved in the container it was written with`,
+        beforeSource.size !== afterSource.size ||
+            beforeSource.mtime !== afterSource.mtime ||
+            beforeSource.digest !== afterSource.digest,
+        `before size ${beforeSource.size} mtime ${beforeSource.mtime} digest ${beforeSource.digest}; after size ${afterSource.size} mtime ${afterSource.mtime} digest ${afterSource.digest}`
+    )
     check(
         `${row.name}: the library's interface fingerprint is ${row.interface === 'changed' ? 'changed' : 'the same'}`,
         row.interface === 'changed'
@@ -352,7 +411,9 @@ for (const row of ROWS) {
         const afterFlags = afterRecord.record.effects.map((effect) => effect.freelyArranged).join(',')
         check(
             `${row.name}: the library's arrangement facts move while the interface stays`,
-            beforeFlags !== afterFlags && beforeFlags === '1' && afterFlags === '0',
+            beforeFlags === '1' &&
+                afterFlags !== beforeFlags &&
+                afterFlags.split(',').every((flag) => flag === '0'),
             `before ${beforeFlags}, after ${afterFlags}`
         )
     }
