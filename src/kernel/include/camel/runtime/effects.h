@@ -25,7 +25,9 @@ struct EffectSummary {
     /// An operator that declares a write to a variable cell or to an object changed in place
     /// (its resource declaration: OperatorTable::writesProgramState).
     bool writesVariables = false;
-    /// An operator that may fault (OperatorTraits::mayFault), or a call through a value.
+    /// An operator node that may fault (`runtime::nodeMayFault`, the fault term `core.arrangeable`
+    /// reads: a conversion's pair of types is read at the node, not only the operator's half), or
+    /// a call through a value.
     bool mayFault = false;
     /// A loop, or a call that may recurse: running it may not end.
     bool mayNotTerminate = false;
@@ -48,8 +50,9 @@ struct EffectSummary {
 // that asked the walk directly would be a second entry to the same answer, which is why the walk's
 // declarations are not in this header.
 //
-/// The effects of running the operator `oper` at `ref` of `graph`: the fault fact, what it writes,
-/// and the union of the two halves of its access list (design principles 3.3). The declaration
+/// The effects of running the operator `oper` at `ref` of `graph`: the node's fault fact
+/// (`runtime::nodeMayFault`), what it writes, and the union of the two halves of its access list
+/// (design principles 3.3). The declaration
 /// gives the first half and it is fixed: an operator that states an access of its own keeps it
 /// whatever the operands are, so one declared to reach outside the program is external at a node
 /// even when its function operand is pure. The second half is what the function value arriving in

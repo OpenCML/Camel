@@ -620,6 +620,11 @@ struct EffectCounts {
     uint64_t noOld     = 0;
     uint64_t noContext = 0;
     uint64_t noNew     = 0;
+    /// The conversion nodes of every graph, and how many of them `core.nodeEffects` answers may
+    /// fault. A conversion's fault is the pair of types it converts between, so two conversions
+    /// of the same operator can be answered differently and only the pair tells them apart.
+    uint64_t conversions    = 0;
+    uint64_t conversionFault = 0;
 };
 
 void compareEffects(
@@ -642,7 +647,18 @@ void compareEffects(
         if (graph.node(ref) == nullptr) {
             continue;
         }
-        unioned |= camel::runtime::fact::nodeEffects(store, program, graph, ref);
+        const camel::runtime::EffectSummary node =
+            camel::runtime::fact::nodeEffects(store, program, graph, ref);
+        unioned |= node;
+        if (graph.node(ref)->kind == camel::runtime::GCNodeKind::Oper &&
+            camel::runtime::shapeOfOperator(
+                graph.view().operatorOf(static_cast<camel::graph::NodeRef>(ref))) ==
+                camel::ops::OperShape::Conversion) {
+            ++counts.conversions;
+            if (node.mayFault) {
+                ++counts.conversionFault;
+            }
+        }
     }
     if (whole == unioned) {
         ++counts.same;
@@ -696,13 +712,15 @@ FactsCompareTestPass::apply(const camel::runtime::Program *program, std::ostream
         control.nodesDiff);
     os << std::format(
         "FACTS_COMPARE kind=core.effects graphs={} same={} diff={} no_old={} no_context={} "
-        "no_new={}\n",
+        "no_new={} conversions={} conversion_may_fault={}\n",
         effects.graphs,
         effects.same,
         effects.diff,
         effects.noOld,
         effects.noContext,
-        effects.noNew);
+        effects.noNew,
+        effects.conversions,
+        effects.conversionFault);
     os << std::format(
         "FACTS_COMPARE kind=core.arrangeable graphs={} nodes={} same={} diff={} no_old={} "
         "conversions={}\n",
