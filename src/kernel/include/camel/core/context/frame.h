@@ -749,6 +749,11 @@ class Frame : public rtdata::Object {
         if (borrowedFlags) {
             bytes += sizeof(uint32_t) * storage;
         }
+        // `faultStateSlot` aligns the pointer word within the frame, and the header before this
+        // tail has the frame's alignment. Without borrowed flags the slot and copy words can end
+        // four bytes short of the pointer alignment; reserve that padding here so a frame with
+        // loop-owned slots does not put its count word past the bytes the caller added up.
+        bytes = (bytes + alignof(void *) - 1) & ~(static_cast<size_t>(alignof(void *)) - 1);
         bytes += sizeof(void *);
         if (loopOwnedSlots != 0) {
             bytes += sizeof(rtdata::Object *) * loopOwnedSlots + sizeof(uint32_t) * loopOwnedSlots +

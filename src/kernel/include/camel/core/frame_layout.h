@@ -70,9 +70,9 @@ struct FrameLayout {
     /// Bytes from the frame's start to the frame after it (`GCGraph::frameSize()`).
     size_t frameSize = 0;
     /// The plan-shaped ownership tail of the frame: how many non-collecting state loops of the
-    /// graph can hold a state base at once, and whether a delivering loop borrows a capture in
-    /// the frame's slots. Both stay zero/false for a graph whose plan needs neither, so ordinary
-    /// frames keep the base size (`ActiveFrameStore::frameBytesOf`).
+    /// graph can hold a state base at once, and whether a delivering loop or a join borrows a
+    /// capture in the frame's slots. Both stay zero/false for a graph whose plan needs neither, so
+    /// ordinary frames keep the base size (`ActiveFrameStore::frameBytesOf`).
     uint32_t loopOwnedSlots = 0;
     bool loopBorrowedFlags  = false;
     /// The graph's name, copied here when the graph was made: log lines and fault messages read it
