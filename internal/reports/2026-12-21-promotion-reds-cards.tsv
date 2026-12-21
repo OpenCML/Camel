@@ -1,0 +1,12 @@
+# The card that owns a red
+#
+# Three columns, tab separated: plan, entry, item. `item` is the work item that owns the fix (a
+# `C-...` card), never a decision number.
+#
+# P4-A (C-1216-340) lands the pool path for chains; shared marking is V5 (C-1210-1382). The fast-layer
+# reds it leaves are owned by C-1216-345; the two slow ones are named here for the same owner.
+para.core	scalar_recursion_inline.prl_fanout_all	C-1216-345
+para.core	concurrent_alloc.prl_rounds	C-1216-345
+para.core	concurrent_alloc_fanout.prl	C-1216-345
+para.core	keep_keeps_every_round.two_threads	C-1216-345
+para.core	concurrent_alloc.prl_gc_stress	C-1216-345
