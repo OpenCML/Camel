@@ -32,7 +32,7 @@
 
 | 文档 | 取代 | 状态 |
 |---|---|---|
-| `principles.cn.md` 设计原则 | `docs/design-principles.cn.md` | 草稿 |
+| `principles.cn.md` 设计原则 | `docs/design-principles.cn.md` | 已审定 |
 | 主题文档组（17 组，见下表） | `docs/design/<主题>/` | 开写中 |
 
 0.3.0 发布前，`internals`、`reference`、`tutorial` 三组写在本目录的 `internals/`、`reference/`、`tutorial/` 下，与设计组一起审定，发布时挪到上表的正式位置。
