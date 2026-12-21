@@ -140,6 +140,7 @@ void camelRegisterPass_saturatePropsKernel(); // test/passes/test/saturate.cpp
 void camelRegisterPass_saturateSafeKernel(); // test/passes/test/saturate.cpp
 void camelRegisterPass_saturateWideKernel(); // test/passes/test/saturate.cpp
 void camelRegisterPass_savepointKernel(); // test/passes/test/rules.cpp
+void camelRegisterPass_sequenceUseKernel(); // test/passes/test/sequence_use.cpp
 void camelRegisterPass_shareBranchArmKernel(); // test/passes/test/fault.cpp
 #ifndef NDEBUG
 void camelRegisterPass_shortRecordKernel(); // test/passes/test/short_record.cpp
@@ -162,7 +163,7 @@ namespace test {
 /// The number of kernels this table carries.
 /// A kernel the source writes under `#ifndef NDEBUG` is in a debug build only, so a release
 /// build registers one fewer than this counts.
-constexpr std::size_t kernelCount() { return 138; }
+constexpr std::size_t kernelCount() { return 139; }
 
 /// Registers, in one call, every pass kernel this table carries, and returns how many that was.
 /// Called from the test module's load entry (camel_module_create_test()); the kernels register nothing while the library loads.
