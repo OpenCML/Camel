@@ -5378,6 +5378,10 @@ class Builder {
                 exports_ = table;
             }
         }
+        // The scope trees keep their entered scopes and those scopes keep the trees, and generic
+        // templates keep the scopes they were declared in; the unit builders hold the scopes while
+        // they build. Once those builders are gone, the trees are released here.
+        ~ProgramState();
         // ---- The modules of the program ----
         // The name tables of the program, read at each module's name phase: the declarations of
         // its top level and the one reading of its export set. The declaration and the build

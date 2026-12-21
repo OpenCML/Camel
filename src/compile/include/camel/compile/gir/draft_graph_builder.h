@@ -112,7 +112,9 @@ class DraftGraphBuilder {
     bool parameterized() const { return parameterized_; }
     void setName(std::string name) { name_ = std::move(name); }
     void setOuterGraph(const graph_ptr_t &graph) { outerGraph_ = graph; }
-    const graph_ptr_t &outerGraph() const { return outerGraph_; }
+    /// The enclosing graph while it is alive, empty when there is none or it is gone. The outer
+    /// graph owns its subgraphs; this link does not own it back.
+    graph_ptr_t outerGraph() const { return outerGraph_.lock(); }
     void setParameterized(bool parameterized) { parameterized_ = parameterized; }
     template <typename T, std::size_t Index> T *getExtra() const { return extras_.get<T, Index>(); }
     template <typename T, std::size_t Index> void setExtra(T *ptr) const {
@@ -355,7 +357,9 @@ class DraftGraphBuilder {
     camel::source::SourceContext &sources_;
     std::string name_;
     bool nameComesFromSource_ = true;
-    graph_ptr_t outerGraph_;
+    /// The enclosing graph holds its subgraphs through `subGraphs_`; keeping this link weak is
+    /// what lets the enclosing graph go once the builder that built them is gone.
+    std::weak_ptr<DraftGraphBuilder> outerGraph_;
     bool parameterized_ = false;
 
     std::unordered_map<runtime::gc_node_ref_t, std::string> nodePortNames_;

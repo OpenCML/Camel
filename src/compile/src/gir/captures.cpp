@@ -45,18 +45,17 @@ bool Builder::enclosesOrigin(node_handle_t origin) const {
     if (origin == nullptr || currGraph_ == nullptr) {
         return false;
     }
-    for (DraftGraphBuilder *outer = currGraph_.get(); outer != nullptr;
-         outer = outer->outerGraph().get()) {
-        if (nodeGraphOf(origin) == outer) {
+    for (compile_graph_ptr_t outer = currGraph_; outer != nullptr; outer = outer->outerGraph()) {
+        if (nodeGraphOf(origin) == outer.get()) {
             return true;
         }
     }
     // A unit's top graph is a compile-time container under the root: its nodes are program-level
     // values like the root's, and a graph anywhere under the root may reach them.
     if (isTopLevelGraph(nodeGraphOf(origin))) {
-        for (DraftGraphBuilder *outer = currGraph_.get(); outer != nullptr;
-             outer                    = outer->outerGraph().get()) {
-            if (outer == program_->rootGraph_.get()) {
+        for (compile_graph_ptr_t outer = currGraph_; outer != nullptr;
+             outer                     = outer->outerGraph()) {
+            if (outer == program_->rootGraph_) {
                 return true;
             }
         }
@@ -113,8 +112,8 @@ node_handle_t Builder::captureInto(
     // handle rather than in the draft.
     // The root is the program's top level: it has no enclosing graph to hand a capture on to.
     // Its port stands for a value of a unit's top graph and the splice makes it a root node.
-    if (graph->outerGraph() != nullptr) {
-        (void)captureInto(graph->outerGraph(), origin, name, capturingGraph);
+    if (const compile_graph_ptr_t outer = graph->outerGraph(); outer != nullptr) {
+        (void)captureInto(outer, origin, name, capturingGraph);
     } else {
         GUARD(
             graph.get() == program_->rootGraph_.get(),
