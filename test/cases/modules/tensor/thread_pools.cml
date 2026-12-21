@@ -9,18 +9,20 @@
  * `budget` cores. A canonical product splits over the tensor pool and reports 0 library threads.
  *
  * Both pools exist, so the process's own thread count -- read from the operating system
- * (`thread_count`), not timed -- is at most `2 x budget - 1`: the caller, the tensor pool's
- * `budget - 1` workers, and the library's `budget - 1`. A pool that nothing sizes would be as wide as
- * the machine and would show up here above that line. The count is of the threads the run owns; the
- * operating system's own thread pool is not part of it, since no setting of the run says how many of
- * those there are.
+ * (`thread_count`), not timed -- is at most `baseline + 2 x budget - 2`: the threads it had when the
+ * program started (`baseline`, read before any tensor operation), the tensor pool's `budget - 1`
+ * workers, and the library's `budget - 1`. A command line may start the program on a thread of its
+ * own (a debug build does), so the count that says what the run added is the difference from the
+ * baseline. A pool that nothing sizes would be as wide as the machine and would show up here above
+ * that line. The count is of the threads the run owns; the operating system's own thread pool is not
+ * part of it, since no setting of the run says how many of those there are.
  *
  * The whole-work product and the batched product both run before the count is taken, so a library
  * pool that existed would be live at that moment.
  *
- * Exit 1 is a process wider than the two pools' budgets allow, 2 a `-t 1` run with more than the
- * caller, 3 a whole-work product whose library call did not take the budget, 4 a batched product
- * whose calls took more than one library thread.
+ * Exit 1 is a process more than the two pools' budgets above the baseline, 2 a `-t 1` run that
+ * leaves the process with more threads than it started with, 3 a whole-work product whose library
+ * call did not take the budget, 4 a batched product whose calls took more than one library thread.
  */
 
 import { gemm_library, gemm_library_threads, num_threads, sum, zeros } from tensor
@@ -28,6 +30,7 @@ import { starts_with } from str
 import { thread_count } from test_support
 
 func main() sync {
+    let baseline = thread_count()
     let library = gemm_library()->starts_with<'openblas@'>
     let a = zeros::<f32>([1024, 1024]) + 0.001
     let b = zeros::<f32>([1024, 1024]) + 0.001
@@ -41,11 +44,11 @@ func main() sync {
 
     let threads = thread_count()
     let budget = num_threads()
-    'thread_pools threads={} budget={} plain_lib={} batched_lib={} library={}'->format<
-        threads, budget, plain_lib, batched_lib, gemm_library()
+    'thread_pools baseline={} threads={} budget={} plain_lib={} batched_lib={} library={}'->format<
+        baseline, threads, budget, plain_lib, batched_lib, gemm_library()
     >->println
-    if threads > 2 * budget - 1 then 1
-    else if budget == 1 && threads != 1 then 2
+    if threads > baseline + 2 * (budget - 1) then 1
+    else if budget == 1 && threads != baseline then 2
     else if plain_lib != (if library then budget else 0) then 3
     else if batched_lib != (if library then 1 else 0) then 4 else 0
 }

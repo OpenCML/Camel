@@ -4849,7 +4849,7 @@ ab8f5f2637c17351 ok test/cases/modules/tensor/take_oob.cml
 95d8522bba40c7ae ok test/cases/modules/tensor/take_ops.cml
 3eaf138642c3933f ok test/cases/modules/tensor/take_runtime_oob.cml
 3d8a4392d13f4bd3 ok test/cases/modules/tensor/thread_count.cml
-5abaa76e545f0599 ok test/cases/modules/tensor/thread_pools.cml
+11a1074b6da1c750 ok test/cases/modules/tensor/thread_pools.cml
 4df0b27002da02c1 ok test/cases/modules/tensor/thread_values.cml
 73616a98e7d8326f ok test/cases/modules/tensor/transcendentals.cml
 141b0a03f8718c44 ok test/cases/modules/tensor/var_tensor_reference.cml
