@@ -2143,6 +2143,29 @@ void planValueUses(
             }
             seed(port);
         }
+        // A loop's element ports are borrowed from the space the loop walks: the loop holds that
+        // space while the rounds run, and a call inside a round that passes an element on retains
+        // its own copy. Mark the element and round-index ports external like captures, so a region
+        // call takes its copy at the call instead of returning the one the space holds. The state
+        // ports after them are the round's state, accounted for by the loop, and stay unseeded
+        // here.
+        for (const camel::runtime::ExecLoop &loop : plan.loops) {
+            if (!loop.iterates || loop.guard || loop.position >= plan.topo.size()) {
+                continue;
+            }
+            const gc_node_ref_t loopNode = plan.topo[loop.position];
+            for (const camel::graph::RegionId region : graph.view().regionsOwnedBy(loopNode)) {
+                const std::span<const gc_node_ref_t> ports = graph.view().regionParameters(region);
+                const size_t statePorts = std::min<size_t>(loop.stateCount, ports.size());
+                for (size_t at = 0; at < ports.size() - statePorts; ++at) {
+                    const gc_node_ref_t port = ports[at];
+                    if (port < nodeCount) {
+                        externalValue[port] = 1;
+                    }
+                    seed(port);
+                }
+            }
+        }
     }
 
     // The values each node carries: `{its own}` for a producer, the union of its inputs for a node

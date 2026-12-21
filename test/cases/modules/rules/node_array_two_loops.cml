@@ -1,0 +1,39 @@
+/**
+ * One filtered array of nodes is read by two loops: the first asks each node's depth at a written
+ * `Node<int>`, the second at a bare `Node` with the type argument written. Both loops read the same
+ * two addition nodes of `target` (`a + (b + 1)`, depths 2 and 3); reading an element in a round
+ * must not take the reference the array holds, so both sums are 5.
+ */
+import { Node, Graph, nodes, op } from graph
+import { max } from math
+
+func target(a: int, b: int) => int {
+    return a + (b + 1)
+}
+
+fact depth::<T>(v: T): int match v {
+    case const c => 1
+    case x + y => max(depth::<T>(x), depth::<T>(y)) + 1
+    case _ => 0
+}
+join max
+
+func depthOfWritten(n: Node<int>) => int {
+    return depth(n)
+}
+
+func depthOfBare(n: Node) => int {
+    return depth::<int>(n)
+}
+
+func main() {
+    let counts = view d = target {
+        let ns = nodes(d)->filter<func (n: Node) => bool {
+            op(n) != null
+        }>
+        let first = loop t = 0 for n in ns do t + depthOfWritten(n)
+        let second = loop t = 0 for n in ns do t + depthOfBare(n)
+        [first->last, second->last]
+    }
+    println(counts[0], counts[1])
+}
