@@ -2464,6 +2464,14 @@ bool Builder::buildFrom(ModuleUnit &unit) {
         unit.failed = inError(&unit);
     }
     if (!inError(&unit)) {
+        // The unit's record is read back as what its bodies settled to. What a body reaches settles
+        // over the calls it makes, so the unit's own inferred resources are published before the
+        // record is taken: a function whose measurement only closes over a cycle of its own carries
+        // the same signature in the record that its callers' manifest rows and their cached calls
+        // name it by. The units this one imports were settled and recorded before it, so the
+        // interfaces its key reads are the settled ones. The whole program settles once more after
+        // every unit is built.
+        effects().withHost(*this).settleInferredResources();
         finishUnitCache(unit);
     }
     return !inError(&unit);
@@ -2627,6 +2635,15 @@ bool Builder::buildUnits(ModuleUnit &entry, bool callEntry) {
         // the graphs as a schedule: an order edge is not a use, so it neither runs an effect nor
         // changes what a body reaches.
         orderEffectsOnOneResource();
+        // A unit's record names the signatures its bodies settle to. Every unit was settled and
+        // recorded as it was built; the whole program's settle can raise a unit's inferred
+        // resources when units call each other across the order they were built in, so the record
+        // is taken once more here, before the manifest and the encoding read the settled types.
+        for (ModuleUnit *unit : order) {
+            if (!inError(unit)) {
+                finishUnitCache(*unit);
+            }
+        }
         for (ModuleUnit *unit : order) {
             // A unit's diagnostics, bodies and per-build readings are its builder's: run the
             // reports where the unit was built, with the program's shared tables behind them.
