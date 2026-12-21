@@ -1,0 +1,5 @@
+func main() {
+    let f = func (x: int) => int { x + 1 }
+    let g = edit d = f { d }
+    let _ = g
+}

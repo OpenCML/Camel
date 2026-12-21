@@ -4,7 +4,7 @@
 // and the two prints after the block are all unreached.
 
 func declares_a_plain_value(f: (x: int) => int) => int! {
-    return edit d = f {
+    return edit d from f {
         print("BODY RAN")
         42
     }

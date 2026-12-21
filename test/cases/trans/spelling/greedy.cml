@@ -133,7 +133,7 @@ func muls_in_nodes_order(g: Graph) => Node[] {
 // order is read before the first edit: an edit removes nodes an order names, and the reading
 // answers the whole order or refuses, never half of one.
 func fuse_round::<F>(f: F) => F! {
-    return edit d = f {
+    return edit d from f {
         let orders = graphs(d)->map<func (g: Graph) => Node[] {
             muls_in_nodes_order(g)
         }>
@@ -147,7 +147,7 @@ func fuse_round::<F>(f: F) => F! {
 // writes the capability -- and so does the pass below, and only that one: `fuse` writes nothing of
 // the kind and could not call this function.
 func fuse_round_by_creation::<F>(f: F) => F! spelling {
-    return edit d = f {
+    return edit d from f {
         graphs(d)->foreach<func (g: Graph) => void {
             fuse_of(by_creation(g))
         }>

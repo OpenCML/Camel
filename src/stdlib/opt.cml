@@ -119,7 +119,7 @@ func has_dead::<F>(f: F) => bool {
 }
 
 func erased::<F>(f: F) => F! {
-    return edit d = f {
+    return edit d from f {
         all_nodes(graphs(d))->filter<dead_value>->foreach<func (n: Node) => void {
             erase(n)
         }>
@@ -216,7 +216,7 @@ func warn_unreplaceable::<F>(f: F) => F! when is_function::<F>() sync {
     return if !hasCandidate then {
         f
     } else {
-        let g = edit d = f {
+        let g = edit d from f {
             all_nodes(graphs(d))->map<func (n: Node) => bool {
                 if evaluated(n) && !foldable(n) && may_fault(n) then warn_fault(n) else false
             }>
@@ -433,7 +433,7 @@ func expand_graphs(gs: Graph[], remaining: int) => int sync {
 // function, as the fold's answer is.
 func inline_rounds::<F>(f: F, remaining: int) => F! when is_function::<F>() sync {
     let left = ref(remaining)
-    let g = edit d = f {
+    let g = edit d from f {
         write_cell(left, expand_graphs(graphs(d), remaining))
     }
     return if read_cell(left) < remaining then g->inline_rounds(read_cell(left)) else f
@@ -541,7 +541,7 @@ func is_fusion_candidate(n: Node) => bool {
 // fusion touched; `fuse_round` opens this edit only after a read-only pre-check found a candidate.
 func fuse_edit::<F>(f: F) => F! when is_function::<F>() sync {
     let changed = ref(false)
-    let g = edit d = f {
+    let g = edit d from f {
         let gs = graphs(d)
         loop for gi in 0 .. len(gs) do {
             let ns = nodes(gs[gi])

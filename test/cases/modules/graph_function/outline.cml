@@ -102,7 +102,7 @@ func outlined() => int spelling sync {
     let groupText = view g = subject { `${id(onlyAdd(g))}:${opText(onlyAdd(g))}` }
     let callReads = ref(0)
     let callIsCall = ref(false)
-    let made = edit d = subject {
+    let made = edit d from subject {
         let call = outline([onlyAdd(d)])
         // What the operator answered belongs to the draft: read it inside the block. It is the call
         // the group's value is read from now (`callee` is null on a node of a draft: the graph it
@@ -134,7 +134,7 @@ func outlined() => int spelling sync {
 /// The same commit, no `outline`: one graph before and one after, so the edit made no graph.
 func control() => int spelling sync {
     let before = graphCount(subject)
-    let made = edit d = subject {
+    let made = edit d from subject {
     }
     let edited = made !! subject
     let after = graphCount(edited)

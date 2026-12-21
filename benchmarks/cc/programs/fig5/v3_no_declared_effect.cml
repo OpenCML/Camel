@@ -21,7 +21,7 @@ func step(n: int) => int {
 }
 
 func main() spelling sync {
-    let made = edit d = step {
+    let made = edit d from step {
         let at = firstWhere(nodes(d)->filter<isMul>)
         let placed = inline(at, log_step)
     }

@@ -1,0 +1,11 @@
+import state
+
+func main() {
+    let c = state::ref({ x: 1, y: 2 })
+    let _ = edit d from c {
+        d.x = 5
+        d.y = 6
+    }
+    let v = state::get(c)
+    println(`x=${v.x} y=${v.y}`)
+}

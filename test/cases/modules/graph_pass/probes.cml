@@ -43,7 +43,7 @@ func mainNodes(d: Graph) => Node[] spelling {
 
 /// Replaces `x + 0` by `x`.
 export func fold_zero_adds::<F>(p: F) => F! spelling sync {
-    return edit d = p {
+    return edit d from p {
         let hits = mainNodes(d)->filter<isAddZero>
         hits->foreach<func (n: Node) {
             replace(n, inputs(n)[0])
@@ -63,7 +63,7 @@ export func count_adds::<F>(p: F) => F! spelling sync {
 
 /// A string where an integer is read: the commit refuses.
 export func break_types::<F>(p: F) => F! spelling sync {
-    return edit d = p {
+    return edit d from p {
         let adds = mainNodes(d)->filter<isAddZero>
         let texts = mainNodes(d)->filter<isString>
         replace(adds[0], texts[0])
@@ -72,7 +72,7 @@ export func break_types::<F>(p: F) => F! spelling sync {
 
 /// The value of the node is still read.
 export func erase_read::<F>(p: F) => F! spelling sync {
-    return edit d = p {
+    return edit d from p {
         let adds = mainNodes(d)->filter<isAddZero>
         erase(adds[0])
     }
@@ -82,8 +82,8 @@ export func erase_read::<F>(p: F) => F! spelling sync {
 /// (design principles 9.1), so the inner one succeeds beside the outer one, and the pass hands on the
 /// outer one.
 export func conflict::<F>(p: F) => F! spelling sync {
-    let kept = edit first = p {
-        let second = edit other = p {
+    let kept = edit first from p {
+        let second = edit other from p {
             let secondAdds = mainNodes(other)->filter<isAddZero>
             replace(secondAdds[0], inputs(secondAdds[0])[0])
         }

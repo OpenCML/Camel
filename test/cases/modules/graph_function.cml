@@ -30,7 +30,7 @@ func adds(f: (x: int) => int) => int {
 func main() spelling sync {
     println(view d = target { name(d) })
     println(adds(target))
-    let made = edit d = target {
+    let made = edit d from target {
         nodes(d)->filter<isAddZero>->foreach<func (n: Node) {
             replace(n, inputs(n)[0])
         }>

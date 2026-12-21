@@ -4,5 +4,5 @@
 // rather than left to a type parameter, so that what the case pins is the block and nothing else.
 // The `!` is the block's: it is the function its commit gives, or the error that stopped the commit.
 func value_is_the_function(f: (x: float) => float) => ((x: float) => float)! {
-    return edit d = f { 42 }
+    return edit d from f { 42 }
 }

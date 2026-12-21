@@ -17,21 +17,21 @@ func exit_of(g: Graph) => Node {
 }
 
 func main() sync {
-    let unused = edit d = subject {
+    let unused = edit d from subject {
         let a = count_of(d)
     }
     println(match unused {
         case error e => `error: ${e.message}`
         case f => 'unused result: ok'
     })
-    let via_exit = edit d = subject {
+    let via_exit = edit d from subject {
         let a = exit_of(d)
     }
     println(match via_exit {
         case error e => `error: ${e.message}`
         case f => 'exit through a helper: ok'
     })
-    let printed = edit d = subject {
+    let printed = edit d from subject {
         println(`nodes: ${count_of(d)}`)
     }
     println(match printed {

@@ -17,7 +17,7 @@ func f(x: int) => int {
 }
 
 func main() sync {
-    let g = edit d = f {
+    let g = edit d from f {
         func g2::<T>(z: T) => T when nodes::<T>() {
             return z
         }

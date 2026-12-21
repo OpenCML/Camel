@@ -28,7 +28,7 @@ func consumers(g: Graph) => Node[] {
 }
 
 func main() sync {
-    let made = edit d = one {
+    let made = edit d from one {
         let cs = consumers(d)
         fuse(cs[0])
     }

@@ -259,81 +259,59 @@ node_ptr_t Builder::visitBlockHeaded(const AST::node_ptr_t &ast, Type *expected)
     // The body of the closure, which for a view is the block's own statements.
     node_ptr_t bodyNode = execNode;
     if (isEdit && headValue != nullptr) {
-        // An edit block's value is the function its commit gives, not what its body writes (design
+        // An edit block's value is what its commit returns, not what its body writes (design
         // 6, 15.1). Order and condition are the same sentence here: the commit is the last
         // statement of the closure's body, after the body's own block, so a `return` written in the
         // body ends the body and the commit still runs (design 15.1); and a body that faults never
         // reaches the commit at all -- the fault boundary is outside the closure, so it catches the
-        // fault and answers with the error, the draft is never committed and the old function is
-        // untouched (design 6: the changes are all in or not at all). A commit written after the
-        // boundary would commit a body that faulted, which is why it is written inside it.
-        // The block's hand-over is the draft's root: `open` makes it, and the commit is
-        // commit(d). The draft says what it gives -- Draft<F>, the F the head's function is
-        // -- so the commit needs no witness and infers the function from the draft itself (design
-        // 2: the fallback is the head function's type; design 5: the draft remembers the function
-        // it opened). Both operators are named by id: the compiler knows which operator it emits,
-        // and a program that shadows the module's names cannot change what a block lowers to.
-        const camel::core::ConstructedOperators &constructed = camel::core::constructedOperators();
-        const camel::core::OperId openOper                   = constructed.graphOpen;
-        // The compiler's commit, not the program's: a block is a declaration position, so its
-        // commit is the one that answers for the declaration as well (the two questions the block's
-        // type makes). `commit` stays the entry a program writes.
-        const camel::core::OperId commitOper    = constructed.graphCommit;
-        const camel::core::OperatorTable &table = camel::core::OperatorTable::instance();
-        if (table.recordOf(openOper) == nullptr || table.recordOf(commitOper) == nullptr) {
-            // A block names `graph`'s operators through its head's import, so the module is
-            // registered by the time a block is lowered; not finding them is a broken table, not a
-            // program's mistake, and a scoped name would only hide it until a later pass.
-            throw std::runtime_error("gct: a block is lowered without `graph`'s open/commit");
-        }
+        // fault and answers with the error, the draft is never committed and the source is
+        // untouched (design 6: the changes are all in or not at all). The two ends of the block are
+        // calls of the source type's `operator edit` and `operator commit` (graph-editing
+        // design 5.5): the block thaws a draft and freezes the latest version back. They are
+        // overload groups, so both calls name the group and the call resolves the declaration by
+        // the source's type -- state's reference wrappers or the graph module's function wrappers.
+        // The marks keep a program from writing the groups itself and tell the graph builder which
+        // call is which.
         node_ptr_t overNameNode = tree_->makeNRef(overName);
         *overNameNode << headValue;
-        // The draft: open(f), read by the name the body reads the graph by, so the body's own
-        // references and this commit's argument are the same name read twice, not one node twice.
-        node_ptr_t draftNameNode = tree_->makeNRef(headRoot);
-        node_ptr_t openCall      = tree_->makeLink(2);
-        *openCall << tree_->makeDRef(openOper, "open") << tree_->makeDRef(overName);
-        *draftNameNode << openCall;
-        // The type the position outside the block declares, when it declares one: the block is a
-        // declaration position, and the commit answers for the type written there (design
-        // `graph-editing` 2: the expectation is the declaration the commit answers for). The block
-        // hands the type to the commit as its second type argument, the way a program names a type
-        // argument of its own -- no name of the callee is read, and a program that shadows `commit`
-        // changes nothing here: the operator is named by id.
-        std::vector<Type *> declaredTypeArgs;
-        if (expected != nullptr) {
-            Type *payload = determinedByPosition(expected);
-            // Whether the payload is a function type is asked of the type, not of a cast: `as_ptr`
-            // is a static cast (kernel/utils/type.h), so on a release build it answers with a
-            // pointer for every type and the test would be true for an `int`. The commit's second
-            // type argument is the function the block yields, and handing it anything else is how a
-            // block's value came to be read as an integer that was never written.
-            if (payload != nullptr &&
-                (tt::is_instance_of<FunctionType>(payload) || containsTypeVar(payload))) {
-                declaredTypeArgs.push_back(payload);
-            } else if (isEdit && payload != nullptr) {
-                // An edit block yields a function: the new type of the function it edits (design
-                // `graph-editing` 2, and the block's value is `G!`, `G` being that new type). A
-                // position that expects anything else cannot hold that value, and the commit
-                // cannot answer for a type nobody asked for: the block is refused here, where the
-                // outside's expectation is compared with what the block yields -- at compile time,
-                // so nothing runs and nothing is committed. The report names the type the position
-                // expected and the block's own place, and says what the position would have to be.
-                diags_->of(SemanticDiag::EditBlockTypeNotAFunction)
-                    .at(ast->loadAs<AST::BlockHeadLoad>()->tokenRange())
-                    .commit(payload->toString());
-            }
+        node_ptr_t editCall   = tree_->makeLink(2);
+        node_ptr_t editCallee = tree_->makeDRef(std::string(camel::core::kEditOperatorGroup));
+        tree_->setBlockEdit(editCallee);
+        if (ast->loadAs<AST::BlockHeadLoad>()->isReferenceWrite()) {
+            tree_->setReferenceWrite(editCallee);
         }
+        *editCall << editCallee << tree_->makeDRef(overName);
+        setOriginFromAst(
+            context_,
+            editCall,
+            ast,
+            camel::source::OriginKind::GctNode,
+            "gct.block.edit");
+        // The draft: the value `operator edit` answers, read by the name the body reads the draft
+        // by. It is a variable (the body writes it with `=` and path assignments; a plain scan
+        // hands the next version to the next write), so the body's references and the commit's
+        // argument are reads of the same name.
+        node_ptr_t draftDecl = tree_->makeExec(false, true);
+        node_ptr_t draftName = tree_->makeNRef(headRoot);
+        *draftName << editCall;
+        *draftDecl << draftName;
+        node_ptr_t draftVar = tree_->makeVari();
+        *draftVar << draftDecl;
+        setOriginFromAst(
+            context_,
+            draftVar,
+            ast,
+            camel::source::OriginKind::GctNode,
+            "gct.block.draft");
+        // The commit receives the source and the latest draft. The source is the value bound once
+        // above; the draft is the variable's latest version, read at the hand-over.
         node_ptr_t commit = tree_->makeLink(2);
-        node_ptr_t commitCallee =
-            declaredTypeArgs.empty()
-                ? tree_->makeDRef(commitOper, "commit")
-                : tree_->makeDRef(commitOper, "commit", std::move(declaredTypeArgs));
+        node_ptr_t commitCallee = tree_->makeDRef(std::string(camel::core::kCommitOperatorGroup));
         // The mark the graph builder reads: this call is an edit block's commit, whatever the
         // module's names are (a program that shadows `commit` changes nothing here, and nothing
         // downstream asks for the callee's name).
         tree_->setBlockCommit(commitCallee);
-        *commit << commitCallee << tree_->makeDRef(headRoot);
+        *commit << commitCallee << tree_->makeDRef(overName) << tree_->makeDRef(headRoot);
         setOriginFromAst(
             context_,
             commit,
@@ -347,16 +325,26 @@ node_ptr_t Builder::visitBlockHeaded(const AST::node_ptr_t &ast, Type *expected)
         // statements first, the commit last. Without it the commit may be reached before a read or
         // an edit of the same draft, and the draft is over while the program still speaks of it.
         if (execNode->type() == GCT::NodeKind::EXEC) {
+            // The exec block the parser gives an edit is the body's block followed by the read
+            // of the draft the commit takes. Its own body is a block inside it, so both the
+            // wrapper and that block are ordered: the wrapper continues the chain the edit call
+            // opens, and the body's statements -- an assignment, a call that may fault, an
+            // output -- continue it in written order up to the commit.
             execNode->setSynced();
+            for (size_t index = 0; index < execNode->size(); ++index) {
+                if (execNode->at(index)->type() == GCT::NodeKind::EXEC) {
+                    execNode->at(index)->setSynced();
+                }
+            }
         }
         bodyNode = makeExec(true);
-        *bodyNode << overNameNode << draftNameNode << execNode << commit;
+        *bodyNode << overNameNode << draftVar << execNode << commit;
     }
     // The head's name is the block's root, and a view's body runs as a call of a closure that takes
     // it as its first argument (design `docs/design/graph-editing/README.cn.md` 90), so the
     // parameter is in that closure's type: a view's root is the read-only graph. An edit's root is
-    // the draft, which the body's own closure binds from `open(f)` -- there is no parameter to
-    // give, because nothing outside that closure has the draft.
+    // the draft, which the body's own closure binds from `operator edit` -- there is no parameter
+    // to give, because nothing outside that closure has the draft.
     FunctionTypeFactory factory; // a view's root is a parameter; the result is the block's value
     const bool hasRootParam = !isEdit && rootType != nullptr && !headRoot.empty();
     if (hasRootParam) {
@@ -365,9 +353,9 @@ node_ptr_t Builder::visitBlockHeaded(const AST::node_ptr_t &ast, Type *expected)
     // The block's value is the type the position outside gives it (design `2`, `15.1`): the block
     // is where the declaration is written, so the closure's result is `G`, the expectation's
     // payload, and the fault boundary hands out `G!`. Without a position the result stays open and
-    // the commit's `F!` is the value -- the page's fallback. The payload must be a function type: a
-    // block is a function either way, and an expectation of any other kind is not one the block
-    // can take.
+    // the commit's `F!` is the value -- the page's fallback. A function edit's payload is a
+    // function type; a reference edit yields `void`, and its `void!` is read from the commit when
+    // the body is built, so a `void` position leaves the closure open.
     Type *declaredResult = nullptr;
     if (expected != nullptr) {
         // The expectation itself, not its payload: an edit block's body ends with the commit, whose
@@ -375,16 +363,21 @@ node_ptr_t Builder::visitBlockHeaded(const AST::node_ptr_t &ast, Type *expected)
         // result `G!` is what makes the block's value `G!`. A view block's value is its body's,
         // and its expectation is that body's type; both are the type the position wrote.
         Type *payload = determinedByPosition(expected);
-        // An edit block's position states the function it yields; a view block's states the value
-        // its body gives, at whatever type that is. So only an edit's payload is asked to be a
-        // function, and the question goes to the type rather than to a cast: `as_ptr` is a static
-        // cast (kernel/utils/type.h), so a release build answers non-null for every type while a
-        // build that keeps the assertion aborts here for a view block standing where its body's
-        // value is expected. An edit block whose position expects anything but a function is
-        // refused below, where it is told what the position would have to be.
+        // An edit block's position states the function it yields or, for a reference, the void
+        // the commit writes back. A view block's states the value its body gives, at whatever type
+        // that is. So only an edit's payload is asked to be a function or void, and the question
+        // goes to the type rather than to a cast: `as_ptr` is a static cast
+        // (kernel/utils/type.h), so a release build answers non-null for every type while a build
+        // that keeps the assertion aborts here for a view block standing where its body's value is
+        // expected. An edit block whose position expects another kind is refused here, where it is
+        // told what the position would have to be.
         if (payload != nullptr &&
             (!isEdit || tt::is_instance_of<FunctionType>(payload) || containsTypeVar(payload))) {
             declaredResult = expected;
+        } else if (isEdit && payload != nullptr && payload->code() != TypeCode::Void) {
+            diags_->of(SemanticDiag::EditBlockTypeNotAFunction)
+                .at(ast->loadAs<AST::BlockHeadLoad>()->tokenRange())
+                .commit(payload->toString());
         }
     }
     if (declaredResult != nullptr) {

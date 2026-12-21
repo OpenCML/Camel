@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-377 diagnostics: 352 errors, 25 warnings. 15 carry a machine-applicable edit, 362 say why they carry none.
+378 diagnostics: 353 errors, 25 warnings. 15 carry a machine-applicable edit, 363 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -317,6 +317,7 @@ prints one entry.
 | `0x03000243` | [SemanticDiag::MetricRuleSetNotKnown](#metricrulesetnotknown) | Error | no |
 | `0x03000244` | [SemanticDiag::CacheBodyLoadFailed](#cachebodyloadfailed) | Error | no |
 | `0x03000245` | [SemanticDiag::SpreadRoundNotSequence](#spreadroundnotsequence) | Error | no |
+| `0x03000246` | [SemanticDiag::ReferenceWriteRootNotReference](#referencewriterootnotreference) | Error | no |
 | `0x03000248` | [SemanticDiag::DimensionNameIsVariable](#dimensionnameisvariable) | Error | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
@@ -9412,7 +9413,7 @@ func inc(x: int) => int {
 }
 
 func body_returns(f: (x: int) => int) => int sync {
-    let g = edit d = f {
+    let g = edit d from f {
         let _ = len(nodes(d))
         return 100
     }
@@ -9558,7 +9559,7 @@ An edit block hands on the function its commit commits -- the new type of the fu
 // and the two prints after the block are all unreached.
 
 func declares_a_plain_value(f: (x: int) => int) => int! {
-    return edit d = f {
+    return edit d from f {
         print("BODY RAN")
         42
     }
@@ -10373,6 +10374,36 @@ A spread written where a round's value goes stands for the elements of its opera
 ```camel
 func main() sync {
     println(loop for x in [1, 2] do ...x)
+}
+```
+
+### ReferenceWriteRootNotReference
+
+`0x03000246` · Error · `SemanticDiag::ReferenceWriteRootNotReference`
+
+**Fix**
+
+None: choice: the repair is a decision only the writer can make
+
+**Message**
+
+```text
+`:=` writes through a reference; '{0}' is not one.
+```
+
+**Help**
+
+```text
+A `:=` is the one-line form of an `edit` block over a reference (`T&`): it reads the content, writes the new version, and commits it back to the box. A name that is not a reference names a value, and there is no box to write back to -- use `=` for a `var`, or hold the state in a reference (`let r = ref(...)`) and write `r := ...`.
+```
+
+**Example** (`test/cases/compile/edit_view/ref_assign_root_not_reference.cml`, run as `camel check test/cases/compile/edit_view/ref_assign_root_not_reference.cml`)
+
+```camel
+func main() {
+    var x = 1
+    x := 2
+    println(x)
 }
 ```
 
@@ -12879,7 +12910,7 @@ func subject(x: int) => int {
 }
 
 func edited(f: (x: int) => int) => ((x: int, y: int) => int)! {
-    let g: ((x: int, y: int) => int)! = edit d = f {
+    let g: ((x: int, y: int) => int)! = edit d from f {
         let out = exit(d)
         out
     }

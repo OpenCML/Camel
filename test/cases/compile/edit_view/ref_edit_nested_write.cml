@@ -1,0 +1,13 @@
+// An edit block over one reference whose body also writes another reference through `:=`:
+// the inner write commits its box, and the outer block commits the draft of its own box after it.
+import state
+
+func main() {
+    let c = state::ref(1)
+    let r = state::ref(10)
+    let _ = edit d from c {
+        d = 2
+        r := 5
+    }
+    println(`c=${state::get(c)} r=${state::get(r)}`)
+}

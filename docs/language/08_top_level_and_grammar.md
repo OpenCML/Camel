@@ -135,7 +135,7 @@ tagUse             : '#' (tagRef | '[' (tagRef (',' tagRef)* ','?)? ']')
 tagRef             : identRef parentArgues?
 whenClause         : 'when' ('...' dataExpr | logicalOrExpr)
 typeParams         : '::' '<' ('...'? identDef) (',' '...'? identDef)* ','? '>'
-operatorName       : IDENTIFIER (OPERATOR | '[' ']')
+operatorName       : IDENTIFIER (OPERATOR | '[' ']' | IDENTIFIER)
 dataDecl           : ('let' | 'var') carrier (':' typeList)? '=' dataList
                      | 'let' '_' (':' typeList)? '=' dataList
 carrier            : identList | parentIdents
@@ -165,8 +165,8 @@ dataExpr           : ctrlExpr | loopExpr | editExpr | viewExpr | tryExpr
 ctrlExpr           : 'if' logicalOrExpr 'then' blockExpr ('else' blockExpr)?
                      | 'match' identRef '{' matchCase+ '}'
                      | 'match' 'type' typeExpr '{' typeCase* '}'
-assignStmt         : logicalOrExpr (('=' | '+=' | '-=' | '*=' | '/=' | '%=' | '^=' | '@=' | '&='
-                     | '|=') logicalOrExpr)
+assignStmt         : logicalOrExpr (('=' | ':=' | '+=' | '-=' | '*=' | '/=' | '%=' | '^=' | '@='
+                     | '&=' | '|=') logicalOrExpr)
 logicalOrExpr      : logicalAndExpr ('||' logicalAndExpr)*
 logicalAndExpr     : orExpr ('&&' orExpr)*
 orExpr             : andExpr ('|' andExpr)*
@@ -244,7 +244,7 @@ eachExpr           : 'each' 'arrived'? eachFor eachIf?
                      ('do' ('atomic' ('(' dataList ')')? blockBody | loopBody))?
 eachFor            : 'for'? (identDef | enumTuplePattern) 'in' logicalOrExpr
 eachIf             : 'if' logicalOrExpr
-editExpr           : 'edit' identDef '=' logicalOrExpr stmtBlock
+editExpr           : 'edit' identDef 'from' logicalOrExpr stmtBlock
 viewExpr           : 'view' identDef '=' logicalOrExpr stmtBlock
 tryExpr            : 'try' stmtBlock
 typeExpr           : '...' typeExpr | arrayType ('?' | '!' | '..' resourceClause?)*

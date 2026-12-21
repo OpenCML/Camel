@@ -19,7 +19,7 @@ func nodes_in(f: (x: int) => int) => int {
 
 // `all` never holds more than a hundred nodes in this case, so the `else`-less `if` writes nothing.
 func drop_when_many(f: (x: int) => int) => ((x: int) => int)! {
-    return edit d = f {
+    return edit d from f {
         let all = nodes(d)
         if len(all) > 100 then erase(all[0])
     }

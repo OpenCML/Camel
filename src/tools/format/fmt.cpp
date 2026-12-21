@@ -1631,14 +1631,14 @@ any Formatter::visitStaticCallExpr(cst::StaticCallExpr context) {
 }
 
 /*
-editExpr   : 'edit' identDef '=' logicalOrExpr stmtBlock ;
+editExpr   : 'edit' identDef 'from' logicalOrExpr stmtBlock ;
 viewExpr   : 'view' identDef '=' logicalOrExpr stmtBlock ;
-A block over a function: the head binds the name the body reads the graph by, and the block after
-`=` is what the head stands for. The two kinds are one shape (`BlockHeadLoad`) and the word is the
-only difference, so both are printed the same way: the word, the binding, `=` and the function, then
-the block. A comment written between the binding and `=` stands in no gap a list reaches, so it is
-written here; the ones before the function and before the block are written by the visits that start
-them.
+A block over a draft: the head binds the name the body reads the draft by, and the block after the
+source is what the head's commit returns. `edit` writes its source after `from`; `view` still opens
+its root with `=`. The two kinds are one shape (`BlockHeadLoad`) and share the header printer: the
+word, the binding, the separator and the source, then the block. A comment written between the
+binding and the separator stands in no gap a list reaches, so it is written here; the ones before
+the source and before the block are written by the visits that start them.
 */
 any Formatter::visitEditExpr(cst::EditExpr context) { return formatBlockHeaded(context, "edit"); }
 
@@ -1672,18 +1672,20 @@ any Formatter::visitTryExpr(cst::TryExpr context) {
 }
 
 string Formatter::formatBlockHeaded(syn::Node context, const char *word) {
-    string result    = string(word) + " ";
-    const auto &name = context.get<cst::IdentDef>();
+    const bool isEdit  = string(word) == "edit";
+    const TK separator = isEdit ? TK::KwFrom : TK::Assign;
+    string result      = string(word) + " ";
+    const auto &name   = context.get<cst::IdentDef>();
     result += any_cast<string>(visitIdentDef(name));
-    if (const auto assign = context.tok(TK::Assign)) {
+    if (const auto sep = context.tok(separator)) {
         const bool nameLineEnds = writeInlineComments(
             result,
             name->lastToken()->index(),
-            assign.index(),
+            sep.index(),
             name->lastToken()->endLine());
         result += nameLineEnds ? lineEnd() : " ";
     }
-    result += "= " + any_cast<string>(visitExpr(context.expr())) + " " +
+    result += string(isEdit ? "from " : "= ") + any_cast<string>(visitExpr(context.expr())) + " " +
               any_cast<string>(visitBlockExpr(context.lastChild().node()));
     return result;
 }

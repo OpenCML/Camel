@@ -328,7 +328,8 @@ const std::string BlockHeadLoad::toString() const {
 }
 
 const std::string BlockHeadLoad::geneCode() const {
-    return (dataType() == DataType::EditExpr ? "edit " : "view ") + root_.toString() + " =";
+    return (dataType() == DataType::EditExpr ? "edit " : "view ") + root_.toString() +
+           (dataType() == DataType::EditExpr ? " from" : " =");
 }
 
 const std::string TryExprLoad::toString() const { return "TryExpr"; }

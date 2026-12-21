@@ -225,7 +225,7 @@ func anchorOf(f: () => int) => string spelling {
 /// the addition's own region. Running the edited function still prints `first` and `5`.
 func atPure() => int spelling sync {
     let madeText = ref('')
-    let made = edit d = subject {
+    let made = edit d from subject {
         let sum = theSum(d)
         let spliced = inline(sum, answer)
         set(madeText, label(spliced))
@@ -248,7 +248,7 @@ func atPure() => int spelling sync {
 /// node -- while the chain runs through the gate.
 func atStatement() => int spelling sync {
     let madeText = ref('')
-    let made = edit d = subject {
+    let made = edit d from subject {
         let spliced = inline(prints(d)[1], answer)
         // The node the operator answers belongs to the draft, not to the committed graph: read it
         // inside the block.
@@ -275,7 +275,7 @@ func atStatement() => int spelling sync {
 func atPureThenOrder() => int spelling sync {
     let carriedText = ref('')
     let orderedCount = ref(0)
-    let made = edit d = subject {
+    let made = edit d from subject {
         let sum = theSum(d)
         let ps = prints(d)
         let spliced = inline(sum, announcing)

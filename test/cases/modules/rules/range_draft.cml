@@ -35,7 +35,7 @@ func main() spelling sync {
     view h = subject {
         reportRange('before', addOf(h))
     }
-    let made = edit d = subject {
+    let made = edit d from subject {
         let n = addOf(d)
         let old = inputs(n)[1]
         let five = add_constant::<int>(d, 5)

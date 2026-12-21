@@ -41,7 +41,7 @@ func all_nodes(gs: Graph[]) => Node[] {
 }
 
 func probe(f: (x: float) => float uses var console) => ((x: float) => float uses var console)! {
-    return edit d = f {
+    return edit d from f {
         let gs = graphs(d)
         println(`graphs ${len(gs)}`)
         println(`own ${len(nodes(d))}`)

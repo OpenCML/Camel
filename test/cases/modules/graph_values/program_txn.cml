@@ -62,7 +62,7 @@ func onesOf::<F>(p: F) => int {
 
 func main() => int spelling sync {
     let p = main
-    let made = edit d = p {
+    let made = edit d from p {
         nodes(targetInDraft(d))->filter<isAddOne>->foreach<func (n: Node) {
             replace(n, inputs(n)[0])
         }>

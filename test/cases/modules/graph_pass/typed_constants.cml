@@ -41,7 +41,7 @@ func countString(ns: Node[], v: string) => int {
 }
 
 export func make::<F>(p: F) => F! sync {
-    let made = edit d = p {
+    let made = edit d from p {
         let g = graphs(d)[0]
         let i = add_constant(g, 12345)
         let f = add_constant(g, 2.5)

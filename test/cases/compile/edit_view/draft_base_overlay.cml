@@ -1,0 +1,39 @@
+// A draft is the base version plus an overlay (graph-editing design 5.5): the function the edit
+// block opens is the base version and stays exactly as it was; the edit replaces one node in the
+// draft's overlay, and the commit gives a new function that carries the replacement. The base
+// function still computes `x + 1`, the committed function computes `x + 41`.
+import { Graph, Node, graphs, nodes, constant, add_constant, replace } from graph
+
+func inc(x: int) => int {
+    return x + 1
+}
+
+func replaceOne(g: Graph, n: Node) => bool sync {
+    return match constant::<int>(n) {
+        case null => false
+        case v => if v == 1 then sync {
+            replace(n, add_constant(g, 41))
+            true
+        } else false
+    }
+}
+
+func edited(f: (x: int) => int) => ((x: int) => int)! sync {
+    return edit d from f {
+        let overlay = add_constant(d, 41)
+        println(`base_plus_overlay=${len(nodes(d)) > len(nodes_before_edits(d))}`)
+        graphs(d)->foreach<func (g: Graph) {
+            nodes(g)->foreach<func (n: Node) {
+                let _ = replaceOne(g, n)
+            }>
+        }>
+    }
+}
+
+func main() sync {
+    let base = inc
+    let next = edited(inc)
+    let changed = next !! inc
+    println(`base=${base(1)}`)
+    println(`changed=${changed(1)}`)
+}

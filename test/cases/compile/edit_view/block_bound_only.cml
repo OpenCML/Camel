@@ -9,7 +9,7 @@ func is_never(n: Node) => bool {
 }
 // Bound and used, but never handed to another function.
 func bound_only(f: (x: int) => int) => int sync {
-    let g = edit d = f {
+    let g = edit d from f {
         let all = nodes(d)
         let k = len(all)
     }

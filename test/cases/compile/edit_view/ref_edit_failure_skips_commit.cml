@@ -1,0 +1,17 @@
+import state
+
+func zero() => int {
+    return 0
+}
+
+func main() {
+    let c = state::ref(1)
+    println('before')
+    let _ = edit d from c {
+        d = 2
+        let z = zero()
+        println(1 / z)
+    }
+    println('after')
+    println(`box=${state::get(c)}`)
+}

@@ -18,7 +18,7 @@ func exitNode(g: Graph) => Node spelling {
 }
 
 func main() spelling sync {
-    let made = edit d = subject {
+    let made = edit d from subject {
         let at = sync_inputs(exitNode(d))[0]
         let placed = inline(at, scale, 'text')
     }

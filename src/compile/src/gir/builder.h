@@ -2098,8 +2098,11 @@ class Builder {
     std::unordered_map<node_handle_t, camel::core::type::type_vec_t> explicitOperatorTypes_;
     // The DREFs that are an edit block's commit (the graph's construction mark, `setBlockCommit`):
     // their call resolution states both type arguments itself -- the function the draft was opened
-    // on (`Draft<F>`'s `F`) and the type the block declares -- so no name is read there.
+    // on (`Draft<F>`'s `F`) and the type the block declares -- so no name is read there. For a
+    // `:=` write (`setBlockEdit` and `setReferenceWrite`) the edit call's source must be a
+    // reference; it is checked before the operator overload set is looked at.
     std::unordered_set<node_handle_t> blockCommitTargets_;
+    std::unordered_set<node_handle_t> referenceWriteTargets_;
     std::unordered_map<node_handle_t, generic_ref_t> genericDrefs_;
     // The templates of functions written in place (anonymousTemplateOf): nothing else owns
     // them.
@@ -2718,6 +2721,11 @@ class Builder {
     CallResolutionInputs takeCallResolutionInputs(
         node_handle_t target, const std::vector<Argument> &withInputs,
         const std::vector<Argument> &normInputs);
+    /// The root of a `:=` write must be a reference. The write is lowered to an edit block whose
+    /// head calls `operator edit`; the source's own type is the thing the refusal is about, and it
+    /// has to be asked before the operator overload set is even looked at -- otherwise a plain
+    /// name's edit call fails as "no candidate applies", which says nothing about the missing box.
+    void checkReferenceWriteSource(node_handle_t target, const std::vector<Argument> &normInputs);
     /// The constants among the arguments, the with-arguments' after the ordinary ones. Reads the
     /// arguments only, so a caller that must not consume anything can ask it too.
     std::vector<camel::core::type::StaticArg> callStaticsFor(
@@ -4667,7 +4675,7 @@ class Builder {
         const OperatorOverloads &set, std::vector<Argument> &withInputs,
         std::vector<Argument> &normInputs, camel::core::type::type_vec_t &withTypes,
         camel::core::type::type_vec_t &normTypes, const GCT::node_ptr_t &call,
-        const std::function<bool(FunctionType *, bool)> &accepts);
+        const std::function<bool(FunctionType *, bool)> &accepts, Type *expectedResult);
 
     // ---- An operator of the module that declares the operand's type (design principles 5.7) --
     //

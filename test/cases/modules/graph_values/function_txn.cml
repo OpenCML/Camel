@@ -61,7 +61,7 @@ func main() sync {
     let held = func (x: int) => int {
         target(x) + 1000
     }
-    let made = edit d = target {
+    let made = edit d from target {
         nodes(d)->filter<isAddOne>->foreach<func (n: Node) {
             replace(n, inputs(n)[0])
         }>
