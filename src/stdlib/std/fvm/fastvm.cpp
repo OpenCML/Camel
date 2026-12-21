@@ -44,6 +44,7 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <optional>
 #include <stdexcept>
 #endif
@@ -858,6 +859,22 @@ void FastVMSchedPass::compileLate(
 }
 
 void FastVMSchedPass::push(size_t pc, Frame *frame) {
+    if (frame == nullptr || reinterpret_cast<uintptr_t>(frame) < 0x10000) {
+        std::fprintf(
+            stderr,
+            "[c340] BAD PUSH frame=%p pc=%zu depth=%zu chainEntry=%d entryFrame=%p chainBase=%zu "
+            "nested=%zu tid=%zu\n",
+            static_cast<void *>(frame),
+            pc,
+            stackDepth_,
+            chainEntryStop_ ? 1 : 0,
+            static_cast<void *>(chainEntryFrame_),
+            chainBaseDepth_,
+            nestedCalls_,
+            static_cast<size_t>(std::hash<std::thread::id>{}(std::this_thread::get_id())));
+        std::fflush(stderr);
+        std::abort();
+    }
     if (chainOpenCalls() >= maxRecursionDepth_ + camel::execute::kEntryCalls) {
         camel::execute::throwRecursionLimitReached(frame->graphName(), maxRecursionDepth_);
     }
@@ -877,6 +894,31 @@ std::pair<size_t, Frame *> FastVMSchedPass::pop() {
     --stackDepth_;
     size_t pc    = pcStack_[stackDepth_];
     Frame *frame = frameStack_[stackDepth_];
+    if (frame == nullptr || reinterpret_cast<uintptr_t>(frame) < 0x10000) {
+        std::fprintf(
+            stderr,
+            "[c340] BAD POP frame=%p pc=%zu depth=%zu chainEntry=%d entryFrame=%p chainBase=%zu "
+            "nested=%zu tid=%zu\n",
+            static_cast<void *>(frame),
+            pc,
+            stackDepth_,
+            chainEntryStop_ ? 1 : 0,
+            static_cast<void *>(chainEntryFrame_),
+            chainBaseDepth_,
+            nestedCalls_,
+            static_cast<size_t>(std::hash<std::thread::id>{}(std::this_thread::get_id())));
+        const size_t show = std::min<size_t>(stackDepth_ + 1, 12);
+        for (size_t i = 0; i < show; ++i) {
+            std::fprintf(
+                stderr,
+                "  [%zu] pc=%zu frame=%p\n",
+                i,
+                pcStack_[i],
+                static_cast<void *>(frameStack_[i]));
+        }
+        std::fflush(stderr);
+        std::abort();
+    }
     return {pc, frame};
 }
 
