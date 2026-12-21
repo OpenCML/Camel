@@ -1888,6 +1888,13 @@ class Builder {
     /// only retypes a constant -- `null` into a `T?` -- is the constant of the type it retypes it
     /// to, and carries it too.
     data_ptr_t constantOfNode(node_handle_t node) const;
+    /// Whether `expression` reads a name that is a compile-time value at this point: a `constas`
+    /// value handed on (in an instance body, in an expansion), the `n` of a `static for`, the `j`
+    /// of `indices`, or a field's tags, and not a runtime binding of the same name that shadows
+    /// it. The builder also folds a local `let` into a constant node when it can; that is still a
+    /// variable and a value argument must name the compile-time value itself (design principles
+    /// 5.4, 5.6). False for every expression that is not a name read.
+    bool compileTimeNameOf(const GCT::node_ptr_t &expression);
     /// The sequence a `static loop` walks when its head writes one out (`for i in <序列>`;
     /// and the rule on which `in` forms count). One rule draws the line:
     /// the expression after `in` is a sequence the compiler works out when it is built only from

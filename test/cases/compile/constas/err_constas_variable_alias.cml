@@ -1,0 +1,18 @@
+/**
+ * A local alias of a `constas` value is a variable, not the compile-time name itself: `let m = n`
+ * reads the value the instance bound, but the call writes the runtime variable `m`. Only the
+ * `constas` parameter (or another compile-time name) can be handed on (design principles 5.4,
+ * 5.6), so `pick(m)` is refused as `ConstasValueNotConstant`; `pick(n)` would hand on the value.
+ */
+func pick(constas n: int) => int {
+    return n
+}
+
+func outer(constas n: int) => int {
+    let m = n
+    return pick(m)
+}
+
+func main() sync {
+    println(outer(4))
+}

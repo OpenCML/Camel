@@ -2689,12 +2689,17 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                             continue;
                         }
                         const Argument &argument = withInputs[i];
-                        // A value the compiler works out where it stands: a literal, a constant a
-                        // name holds, a compile-time value handed on, or a call of a pure function
-                        // that reduces to one. The same set `takeConstasValues` accepts.
+                        // A value the compiler works out where it stands: a literal, a compile-time
+                        // value handed on, or a call of a pure function that reduces to one. The
+                        // same set `takeConstasValues` accepts; a local `let` is a variable even
+                        // when its value was folded into a constant node.
                         bool constant = argument.expr != nullptr &&
                                         argument.expr->type() == GCT::NodeKind::DATA;
-                        if (!constant && argument.node != nullptr) {
+                        const bool directNameIsCompileTime =
+                            argument.expr == nullptr ||
+                            argument.expr->type() != GCT::NodeKind::DREF ||
+                            compileTimeNameOf(argument.expr);
+                        if (!constant && directNameIsCompileTime && argument.node != nullptr) {
                             constant = constantOfNode(argument.node) != nullptr ||
                                        staticArgOf(argument.node).value.has_value();
                         }

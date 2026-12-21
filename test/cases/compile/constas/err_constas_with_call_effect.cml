@@ -1,0 +1,18 @@
+/**
+ * A `with <constas k: int>` argument is evaluated at build time by the same rule: a pure call with
+ * constant arguments folds, and a call that declares an effect is refused as
+ * `FoldCallHasEffects`, without running its body (design principles 4.4, 5.4, 6.5).
+ */
+func noisy(s: int) => int uses var console {
+    println(s)
+    return s
+}
+
+with <constas k: int>
+func scaled(x: int) => int {
+    return k * x
+}
+
+func main() sync {
+    println(scaled<noisy(3)>(4))
+}

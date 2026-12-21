@@ -2,7 +2,7 @@ id = "compile.constas"
 order = 341
 tier = "fast"
 tags = ["feat", "compile", "generics", "constas"]
-desc = "'constas' value parameters (design principles 5.4): a value of any compile-time type, any number of them in any position, among the ordinary parameters or the `with` ones; the value is part of the instance key, is read by the body as a static value (extents, `t.[n]`, conditions), may be handed on to another such parameter, and is not a runtime parameter. Refusals cover only the value being absent or not a constant, and a declaration used as a value; a body-less declaration may carry `constas` parameters, and a use whose type no loaded module answers is refused where it is used."
+desc = "'constas' value parameters (design principles 5.4): a value of any compile-time type, any number of them in any position, among the ordinary parameters or the `with` ones; the value is part of the instance key, is read by the body as a static value (extents, `t.[n]`, conditions), may be handed on to another such parameter, and is not a runtime parameter. Refusals cover the value being absent, a runtime variable or a call the build cannot fold at build time (including a call with effects), and a declaration used as a value; a body-less declaration may carry `constas` parameters, and a use whose type no loaded module answers is refused where it is used."
 
 [[tests]]
 name = "constas_instances"
@@ -753,4 +753,92 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ValueWhereTypeRequired"
 expect_output_contains = ["a literal is a value, not a type"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "constas_variable_arg_refused"
+desc = "A local `let` is a runtime variable even when its initializer is a constant: `pick(n)` is refused as ConstasValueNotConstant, because the value that enters the type must be written as the compile-time value itself."
+kind = "negative"
+case = "../../../cases/compile/constas/err_constas_variable_arg.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ConstasValueNotConstant"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "constas_variable_with_arg_refused"
+desc = "A `with` value parameter is written in the angle brackets and takes a compile-time value there: a local `let` is refused as ConstasValueNotConstant, and the literal form passes."
+kind = "negative"
+case = "../../../cases/compile/constas/err_constas_variable_with_arg.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ConstasValueNotConstant"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "constas_variable_alias_refused"
+desc = "A local alias of a `constas` value is a variable, not the compile-time name: `let m = n` and `pick(m)` are refused as ConstasValueNotConstant, while forwarding the parameter itself is legal."
+kind = "negative"
+case = "../../../cases/compile/constas/err_constas_variable_alias.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ConstasValueNotConstant"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "constas_call_runtime_arg_refused"
+desc = "A pure call is folded only when its arguments are compile-time constants: `half(m)` over a local variable is refused as FoldCallArgumentNotConstant, naming the call, rather than as ConstasValueNotConstant."
+kind = "negative"
+case = "../../../cases/compile/constas/err_constas_call_runtime_arg.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::FoldCallArgumentNotConstant"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "constas_with_call_runtime_arg_refused"
+desc = "A pure call in a `with` angle argument follows the same rule: `half(m)` over a local variable is FoldCallArgumentNotConstant."
+kind = "negative"
+case = "../../../cases/compile/constas/err_constas_with_call_runtime_arg.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::FoldCallArgumentNotConstant"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "constas_call_effect_refused"
+desc = "A call that declares effects is not evaluated at build time: `noisy` writes to console, so `pick(noisy(3))` is refused as FoldCallHasEffects and its body does not run."
+kind = "negative"
+case = "../../../cases/compile/constas/err_constas_call_effect.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::FoldCallHasEffects"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "constas_with_call_effect_refused"
+desc = "A `with` angle argument is held to the same closed set: an effectful call there is FoldCallHasEffects, and its body is not run while the program is built."
+kind = "negative"
+case = "../../../cases/compile/constas/err_constas_with_call_effect.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::FoldCallHasEffects"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "constas_call_pure_args"
+desc = "A pure call whose arguments are compile-time constants is a compile-time value for an ordinary `constas` parameter and for a `with` angle argument: both `half(8)` and `half(6)` fold, and literals pass as written."
+kind = "behavior"
+case = "../../../cases/compile/constas/constas_call_pure_args.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "4\n12\n3 10\n12\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000

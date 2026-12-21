@@ -1,0 +1,15 @@
+/**
+ * The value of a `with <constas n: int>` parameter is written in the call's angle brackets, and
+ * a local variable there is a runtime value, not a compile-time name (design principles 4.4,
+ * 5.4): `scaled<m>(4)` is refused as `ConstasValueNotConstant`. The value must be named where it
+ * is written, as the literal `scaled<3>(4)` does.
+ */
+with <constas n: int>
+func scaled(x: int) => int {
+    return n * x
+}
+
+func main() sync {
+    let m = 3
+    println(scaled<m>(4))
+}

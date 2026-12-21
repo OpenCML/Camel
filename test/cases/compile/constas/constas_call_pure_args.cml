@@ -1,0 +1,31 @@
+/**
+ * A pure call whose arguments are compile-time constants is itself a compile-time value, both for
+ * an ordinary `constas` parameter and for a `with <constas k: int>` angle argument. `half(8)` is
+ * folded to `4`, `half(6)` to `3`, and the literals `3` and `2` are compiled as written; the
+ * compiler does not turn the runtime call `half(m)` into a value (design principles 5.4, 6.5).
+ */
+func half(n: int) => int {
+    return n / 2
+}
+
+func label(constas n: int) => int {
+    return n
+}
+
+with <constas k: int>
+func scaled(x: int) => int {
+    return k * x
+}
+
+/// A `constas` parameter handed on to a `with <constas ...>` angle is the compile-time name
+/// itself, not a runtime value.
+func forward(constas n: int) => int {
+    return scaled<n>(4)
+}
+
+func main() sync {
+    println(label(half(8)))
+    println(scaled<half(6)>(4))
+    println(label(3), scaled<2>(5))
+    println(forward(3))
+}
