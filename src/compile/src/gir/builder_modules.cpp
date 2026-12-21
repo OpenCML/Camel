@@ -275,11 +275,77 @@ void Builder::reportImportNameConflicts() {
         }
         return text + ")";
     };
+    using camel::core::module::detail::EntityAccess;
+    // What two imports bring under one name that cannot stand side by side: two functions of
+    // the same parameter types, or a value and anything else of that name (a value is not
+    // overloaded).
+    const auto clashOf =
+        [&](const camel::core::module::entity &first,
+            const camel::core::module::entity &second) -> std::optional<std::string> {
+        // A value: exported by a module written in Camel (a node of the root graph) or a
+        // constant of a C++ module (design principles 10.1).
+        const auto isValue = [](const camel::core::module::entity &e) {
+            return EntityAccess::isNode(e) || e.isValue();
+        };
+        if (isValue(first) || isValue(second)) {
+            const bool same =
+                (EntityAccess::isNode(first) && EntityAccess::isNode(second) &&
+                 EntityAccess::node(first) == EntityAccess::node(second)) ||
+                (first.isValue() && second.isValue() && first.value() == second.value());
+            if (same) {
+                return std::nullopt;
+            }
+            return isValue(first) && isValue(second) ? std::string("a value in both")
+                                                     : std::string("a value in one of them");
+        }
+        if (EntityAccess::isGraphSet(first) && EntityAccess::isGraphSet(second)) {
+            const auto firstSet  = asCompileGraphSet(EntityAccess::graphSet(first));
+            const auto secondSet = asCompileGraphSet(EntityAccess::graphSet(second));
+            for (const auto &f : *firstSet) {
+                for (const auto &g : *secondSet) {
+                    if (f != g && sameSignature(f->funcType(), g->funcType())) {
+                        return "the same signature " + signatureOf(f->funcType());
+                    }
+                }
+            }
+        }
+        return std::nullopt;
+    };
     bool found = false;
+    // Two modules of one program may share a name (modules 1.1): a diagnostic that names one of
+    // them says which file it is.
+    const auto moduleLabel = [](const Module &mod, const Module &other) {
+        return mod.name() == other.name() && !mod.path().empty()
+                   ? mod.name() + " (" + mod.path() + ")"
+                   : mod.name();
+    };
+    // One conflict: at the later import, pointing at the earlier, naming the name both bring and
+    // the two modules.
+    const auto report = [&](const std::string &name,
+                            const Module::NamedImport &earlier,
+                            const Module::NamedImport &later,
+                            const std::string &clash) {
+        auto diag = diags_->of(SemanticDiag::ImportNameConflict);
+        if (later.origin != camel::source::kInvalidOriginId) {
+            diag.atOrigin(later.origin);
+        } else {
+            diag.at(TokenRange{later.tokenStart, later.tokenEnd});
+        }
+        if (earlier.origin != camel::source::kInvalidOriginId) {
+            diag.relatedOrigin(earlier.origin, "also imported here");
+        } else {
+            diag.related(TokenRange{earlier.tokenStart, earlier.tokenEnd}, "also imported here");
+        }
+        diag.commit(
+            name,
+            moduleLabel(*earlier.mod, *later.mod),
+            moduleLabel(*later.mod, *earlier.mod),
+            clash);
+        found = true;
+    };
     for (const auto &[ref, imports] : module_->namesImportedMoreThanOnce()) {
         for (size_t later = 1; later < imports.size(); ++later) {
-            bool reported = false;
-            for (size_t earlier = 0; earlier < later && !reported; ++earlier) {
+            for (size_t earlier = 0; earlier < later; ++earlier) {
                 const auto first = program_->exports_->exportedEntity(
                     *imports[earlier].mod,
                     imports[earlier].remote);
@@ -288,63 +354,42 @@ void Builder::reportImportNameConflicts() {
                 if (!first || !second) {
                     continue;
                 }
-                using camel::core::module::detail::EntityAccess;
-                // What the two imports bring that cannot stand side by side: two functions of
-                // the same parameter types, or a value and anything else of that name (a value
-                // is not overloaded).
-                std::optional<std::string> clash;
-                // A value: exported by a module written in Camel (a node of the root graph) or
-                // a constant of a C++ module (design principles 10.1).
-                const auto isValue = [](const camel::core::module::entity &e) {
-                    return EntityAccess::isNode(e) || e.isValue();
-                };
-                if (isValue(*first) || isValue(*second)) {
-                    const bool same =
-                        (EntityAccess::isNode(*first) && EntityAccess::isNode(*second) &&
-                         EntityAccess::node(*first) == EntityAccess::node(*second)) ||
-                        (first->isValue() && second->isValue() &&
-                         first->value() == second->value());
-                    if (!same) {
-                        clash = isValue(*first) && isValue(*second)
-                                    ? std::string("a value in both")
-                                    : std::string("a value in one of them");
-                    }
-                } else if (EntityAccess::isGraphSet(*first) && EntityAccess::isGraphSet(*second)) {
-                    const auto firstSet  = asCompileGraphSet(EntityAccess::graphSet(*first));
-                    const auto secondSet = asCompileGraphSet(EntityAccess::graphSet(*second));
-                    for (const auto &f : *firstSet) {
-                        for (const auto &g : *secondSet) {
-                            if (!clash && f != g && sameSignature(f->funcType(), g->funcType())) {
-                                clash = "the same signature " + signatureOf(f->funcType());
-                            }
-                        }
-                    }
-                }
-                if (clash) {
-                    auto diag         = diags_->of(SemanticDiag::ImportNameConflict);
-                    const auto &here  = imports[later];
-                    const auto &there = imports[earlier];
-                    if (here.origin != camel::source::kInvalidOriginId) {
-                        diag.atOrigin(here.origin);
-                    } else {
-                        diag.at(TokenRange{here.tokenStart, here.tokenEnd});
-                    }
-                    if (there.origin != camel::source::kInvalidOriginId) {
-                        diag.relatedOrigin(there.origin, "also imported here");
-                    } else {
-                        diag.related(
-                            TokenRange{there.tokenStart, there.tokenEnd},
-                            "also imported here");
-                    }
-                    diag.commit(
-                        ref.toString(),
-                        imports[earlier].mod->name(),
-                        imports[later].mod->name(),
-                        *clash);
-                    reported = true;
-                    found    = true;
+                if (const auto clash = clashOf(*first, *second); clash.has_value()) {
+                    report(ref.toString(), imports[earlier], imports[later], *clash);
+                    break;
                 }
             }
+        }
+    }
+    // `import a.lib` and `import b.lib` both bind `lib`, and `import a as x` with `import b as x`
+    // both bind `x`: a name both modules export is reached under one local name through the same
+    // import layer, so the same rule holds at the import. A module's prefix reaches every name
+    // it exports.
+    for (const auto &[prefix, imports] : module_->prefixesImportedMoreThanOnce()) {
+        for (size_t later = 1; later < imports.size(); ++later) {
+            bool reported    = false;
+            Module &imported = *imports[later].mod;
+            imported.declareEntities();
+            program_->exports_->forEachExportedEntity(
+                imported,
+                [&](const Reference &remote, const camel::core::module::entity &entity) {
+                    for (size_t earlier = 0; earlier < later && !reported; ++earlier) {
+                        Module &other = *imports[earlier].mod;
+                        other.declareEntities();
+                        const auto first = program_->exports_->exportedEntity(other, remote);
+                        if (!first) {
+                            continue;
+                        }
+                        if (const auto clash = clashOf(*first, entity); clash.has_value()) {
+                            report(
+                                prefix.toString() + "::" + remote.toString(),
+                                imports[earlier],
+                                imports[later],
+                                *clash);
+                            reported = true;
+                        }
+                    }
+                });
         }
     }
     if (found) {

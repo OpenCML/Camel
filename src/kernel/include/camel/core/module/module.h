@@ -195,6 +195,10 @@ class Module : public std::enable_shared_from_this<Module> {
         std::vector<std::string> localPrefixParts;
         std::vector<std::string> remotePrefixParts;
         std::shared_ptr<Module> mod;
+        /// The import it stands for, and where that import is written.
+        camel::source::origin_id_t origin = camel::source::kInvalidOriginId;
+        size_t tokenStart                 = 0;
+        size_t tokenEnd                   = 0;
     };
 
     bool loaded_;
@@ -320,11 +324,15 @@ class Module : public std::enable_shared_from_this<Module> {
     void markImportedRefFromMod(
         const Reference &localRef, const Reference &remoteRef, const std::shared_ptr<Module> &mod,
         bool ambient = false);
-    void
-    markImportedNamespaceFromMod(const Reference &localPrefix, const std::shared_ptr<Module> &mod);
+    void markImportedNamespaceFromMod(
+        const Reference &localPrefix, const std::shared_ptr<Module> &mod,
+        camel::source::origin_id_t origin = camel::source::kInvalidOriginId, size_t tokenStart = 0,
+        size_t tokenEnd = 0);
     void markImportedNamespaceFromMod(
         const Reference &localPrefix, const Reference &remotePrefix,
-        const std::shared_ptr<Module> &mod);
+        const std::shared_ptr<Module> &mod,
+        camel::source::origin_id_t origin = camel::source::kInvalidOriginId, size_t tokenStart = 0,
+        size_t tokenEnd = 0);
     void importDefaultRefsFromMod(const std::shared_ptr<Module> &mod);
     void importAllRefsFromMod(const std::shared_ptr<Module> &mod);
     bool hasImportedRef(const Reference &ref, ImportLayer layer = ImportLayer::All) const;
@@ -342,6 +350,13 @@ class Module : public std::enable_shared_from_this<Module> {
     /// The names imported by name from more than one module, each with its imports in the
     /// order they were written.
     std::vector<std::pair<Reference, std::vector<NamedImport>>> namesImportedMoreThanOnce() const;
+    /// The whole-module imports (`import m`, `import m as x`) that bind one local prefix to more
+    /// than one module, each with its imports in the order they were written: a `prefix::name`
+    /// reaches whichever of them exports that name, and two of them with the same signature are
+    /// a conflict at the import. A named import's own prefix (`import { f } from m`) is not one
+    /// of these; two such imports are namesImportedMoreThanOnce's.
+    std::vector<std::pair<Reference, std::vector<NamedImport>>>
+    prefixesImportedMoreThanOnce() const;
     /// The modules a name imported by name (layer 3) comes from, one entry per module: a name
     /// binds to a module's export, and which module that is tells a caller whether the layer it
     /// answered is the built-in one (`prelude`) or a module of the program's own.

@@ -576,11 +576,22 @@ void_ptr_t Builder::visitImport(const AST::node_ptr_t &ast) {
         if (nsPath.empty()) {
             const Reference localNamespace =
                 load->hasAs() ? load->getAs() : defaultImportNamespace(path);
-            module_->markImportedNamespaceFromMod(localNamespace, mod);
+            module_->markImportedNamespaceFromMod(
+                localNamespace,
+                mod,
+                origin,
+                load->tokenRange().start,
+                load->tokenRange().end);
         } else {
             const Reference localNamespace =
                 load->hasAs() ? load->getAs() : Reference(nsPath.back());
-            module_->markImportedNamespaceFromMod(localNamespace, Reference(nsPath), mod);
+            module_->markImportedNamespaceFromMod(
+                localNamespace,
+                Reference(nsPath),
+                mod,
+                origin,
+                load->tokenRange().start,
+                load->tokenRange().end);
         }
     } else {
         module_->importDefaultRefsFromMod(mod);
