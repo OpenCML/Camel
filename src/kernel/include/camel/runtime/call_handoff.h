@@ -14,6 +14,25 @@
 
 namespace camel::runtime {
 
+/// The explicit `with` arguments of an indirect call. The call record holds the function value
+/// first; the rest are arguments. The callee's signature declares how many of those are its
+/// `with` formals, whose references are handed off; trailing ones are captures the closure owns.
+struct IndirectCallWithArguments {
+    size_t supplied  = 0;
+    size_t handedOff = 0;
+};
+
+/// How many explicit `with` arguments an indirect call supplies and how many of them are declared
+/// `with` formals. A callee without a function signature declares none.
+inline IndirectCallWithArguments indirectCallWithArguments(
+    const GCGraph &callerGraph, gc_node_ref_t callNode,
+    const camel::core::type::FunctionType *calleeType) {
+    const auto withInputs = callerGraph.withInputsOf(callNode);
+    const size_t supplied = withInputs.empty() ? 0 : withInputs.size() - 1;
+    const size_t declared = calleeType != nullptr ? calleeType->withTypesCount() : 0;
+    return {supplied, declared < supplied ? declared : supplied};
+}
+
 /// Whether `graph` has any port at which a value from outside is handed in: a `var` parameter whose
 /// type is an array, or an array capture. A direct call that has none keeps its single-argument
 /// fast path; one that has any goes through the frame filler that calls

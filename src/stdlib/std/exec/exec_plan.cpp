@@ -6,6 +6,7 @@
  */
 
 #include "camel/runtime/exec_plan.h"
+#include "camel/runtime/call_handoff.h"
 #include "camel/runtime/exec_plan_store.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/node_operator.h"
@@ -2404,7 +2405,20 @@ void planValueUses(
             const GCGraph *target = calleeOf ? calleeOf(graph, at) : nullptr;
             const std::span<const gc_node_ref_t> normArgs = graph.normInputsOf(at);
             const std::span<const gc_node_ref_t> withArgs = graph.withInputsOf(at);
-            const size_t declared = target != nullptr ? declaredWithPorts(*target) : 0;
+            size_t declared = target != nullptr ? declaredWithPorts(*target) : 0;
+            if (target == nullptr && kind == camel::graph::NodeKind::Call && !withArgs.empty()) {
+                // An indirect CALL has no callee graph yet; its function value carries the
+                // callee's signature. The plan and the runtime read the `with` formals from the
+                // same rule so that the caller and the callee agree on what they hand off.
+                const camel::core::type::Type *calleeType = graph.view().typeOf(withArgs.front());
+                const camel::core::type::FunctionType *calleeSignature =
+                    calleeType != nullptr &&
+                            calleeType->code() == camel::core::type::TypeCode::Function
+                        ? static_cast<const camel::core::type::FunctionType *>(calleeType)
+                        : nullptr;
+                declared =
+                    camel::runtime::indirectCallWithArguments(graph, at, calleeSignature).handedOff;
+            }
             auto noteArgument     = [&](gc_node_ref_t pred) {
                 if (pred >= nodeCount) {
                     return;
