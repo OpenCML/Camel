@@ -51,6 +51,11 @@ class TypeVarType : public Type {
     std::string toString() const override;
     std::string mangle() const override;
     Type *clone(bool deep = false) const override;
+    /// A type variable applied to type arguments stands for a type function the surrounding
+    /// declaration binds: `type Map<F, T> = F<T>` reads `F<...>` as this application, which the
+    /// substitution that binds `F` to a type function evaluates (design principles 5.6).
+    const Type *
+    applyArguments(std::span<const TypeArgument> arguments, std::string &error) const override;
     /// Occurrences of one variable are equal whether or not they bind.
     bool equals(Type *type) const override;
     CastSafety castSafetyFrom(Type *sourceType) const override;

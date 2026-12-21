@@ -65,8 +65,10 @@ Type *Builder::visitType(const AST::node_ptr_t &ast) {
     // Extract the type load from the AST node
     const auto &type = ast->loadAs<AST::TypeLoad>();
     Type *res;
-    // Whether this type is the base of `Name<...>`, the one place a type function may stand.
+    // Whether this type is the base of `Name<...>`, the one place a type function may stand,
+    // and whether it is an argument of an application, where a type function stands as itself.
     const bool asTypeFunctionBase = std::exchange(typeFunctionBase_, false);
+    const bool asTypeFunctionArgument = std::exchange(typeFunctionArgument_, false);
 
     // Handle different type categories based on the TypeType enumeration
     switch (type->typeType()) {
@@ -129,7 +131,8 @@ Type *Builder::visitType(const AST::node_ptr_t &ast) {
         throw BuildAbortException();
     }
 
-    if (res != nullptr && res->code() == TypeCode::TypeFunc && !asTypeFunctionBase) {
+    if (res != nullptr && res->code() == TypeCode::TypeFunc && !asTypeFunctionBase &&
+        !asTypeFunctionArgument) {
         const auto *typeFunc = static_cast<TypeFunctionType *>(res);
         diags_->of(SemanticDiag::TypeFunctionArguments)
             .at(ast->load()->tokenRange())
@@ -1628,6 +1631,7 @@ Type *Builder::visitSpecType(const AST::node_ptr_t &ast) {
             continue;
         }
         if (child->type() == AST::LoadType::Type) {
+            typeFunctionArgument_ = true;
             arguments.push_back(TypeArgument{.type = visitType(child), .data = nullptr});
             continue;
         }

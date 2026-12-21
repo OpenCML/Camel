@@ -24,6 +24,7 @@
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/core/type/enum.h"
 #include "camel/core/type/text.h"
 #include "camel/core/type/tree.h"
 #include "camel/parse/ast/type_case_words.h"
@@ -41,6 +42,57 @@ using namespace camel::core::data;
 using namespace camel::core::type;
 
 namespace {
+
+/// The enum a `static for` walks by its variants, or nullptr for any other subject. `fields T`
+/// gives the variants of an enum in declaration order; each round binds a variant's name and the
+/// type of its whole payload (design principles 5.6, structure 2.2).
+const EnumType *staticEnumSubject(Type *subject) {
+    return subject != nullptr ? asEnumType(subject) : nullptr;
+}
+
+/// The type a variant's payload has: the tuple of position types, the struct type its fields
+/// write, or the empty tuple for a variant with no data.
+Type *staticVariantPayloadType(const EnumVariant &variant) {
+    switch (variant.shape) {
+    case VariantShape::Unit:
+        return TupleType::create();
+    case VariantShape::Tuple:
+        return TupleType::create(variant.fieldTypes);
+    case VariantShape::Struct: {
+        StructTypeFactory fields;
+        for (size_t i = 0; i < variant.fieldTypes.size(); ++i) {
+            fields.add(variant.fieldNames[i], variant.fieldTypes[i]);
+        }
+        return fields.build();
+    }
+    }
+    return TupleType::create();
+}
+
+/// The number of entries a static `fields` walk has: an enum's variants, otherwise the arity a
+/// struct or tuple has.
+std::optional<size_t> staticMemberCount(Type *subject) {
+    if (const EnumType *enumType = staticEnumSubject(subject)) {
+        return enumType->variantCount();
+    }
+    return tree::arity(subject);
+}
+
+/// The name bound for one entry of a static `fields` walk.
+std::string staticMemberName(Type *subject, size_t index) {
+    if (const EnumType *enumType = staticEnumSubject(subject)) {
+        return enumType->variant(index).name;
+    }
+    return tree::childName(subject, index);
+}
+
+/// The type bound to the round's type name for one entry of a static `fields` walk.
+Type *staticMemberType(Type *subject, size_t index) {
+    if (const EnumType *enumType = staticEnumSubject(subject)) {
+        return staticVariantPayloadType(enumType->variant(index));
+    }
+    return tree::childType(subject, index);
+}
 
 /// The decimal text of an integer constant of any width: the digits a static key or a sequence
 /// element name reads (`PrimaryData::toString` is the fallback for the rest).
@@ -939,7 +991,7 @@ node_handle_t Builder::visitStaticForNode(
                 .commit(subject == nullptr ? std::string("unknown") : subject->toString());
             throw BuildAbortException();
         }
-        if (!tree::isInternal(subject)) {
+        if (!tree::isInternal(subject) && staticEnumSubject(subject) == nullptr) {
             diags_->of(SemanticDiag::StaticForNotComposite)
                 .atOrigin(gct->origin())
                 .commit(subject->toString());
@@ -986,7 +1038,7 @@ node_handle_t Builder::visitStaticForNode(
             roundCount = sequence->rounds();
         }
     } else {
-        const auto count = tree::arity(subject);
+        const auto count = staticMemberCount(subject);
         if (!count) {
             diags_->of(SemanticDiag::StaticForNotComposite)
                 .atOrigin(gct->origin())
@@ -1002,13 +1054,13 @@ node_handle_t Builder::visitStaticForNode(
     for (size_t i = 0; i < roundCount; ++i) {
         const std::string entryName = byIndices && subject->code() == TypeCode::Array
                                           ? std::to_string(i)
-                                          : tree::childName(subject, i);
+                                          : staticMemberName(subject, i);
         // `F` is looked up from the front of the bindings (findTypeBinding scans from there),
         // and the fields are walked in declaration order. `indices` binds no `F`: the round's
         // position is an ordinary `int` value instead.
         node_handle_t indexNode{};
         if (!byIndices) {
-            typeBindings_.insert(typeBindings_.begin(), {typeName, tree::childType(subject, i)});
+            typeBindings_.insert(typeBindings_.begin(), {typeName, staticMemberType(subject, i)});
         } else {
             const data_ptr_t indexValue = tt::as_shared<Data>(
                 std::make_shared<PrimaryData<int64_t>>(static_cast<int64_t>(i)));
@@ -1386,7 +1438,7 @@ node_handle_t Builder::visitStaticLoopNode(const GCT::node_ptr_t &gct) {
                 .commit(subject == nullptr ? std::string("unknown") : subject->toString());
             throw BuildAbortException();
         }
-        if (!tree::isInternal(subject)) {
+        if (!tree::isInternal(subject) && staticEnumSubject(subject) == nullptr) {
             diags_->of(SemanticDiag::StaticForNotComposite)
                 .atOrigin(gct->origin())
                 .commit(subject->toString());
@@ -1512,7 +1564,7 @@ node_handle_t Builder::visitStaticLoopNode(const GCT::node_ptr_t &gct) {
             count = sequence->rounds();
         }
     } else {
-        const auto members = tree::arity(subject);
+        const auto members = staticMemberCount(subject);
         if (!members) {
             throw std::logic_error("static loop: the guarded subject has no members");
         }
@@ -1541,8 +1593,8 @@ node_handle_t Builder::visitStaticLoopNode(const GCT::node_ptr_t &gct) {
             rememberConstant(indexNode, indexValue);
             registerNodeOrigin(context_, indexNode, body, "gir.static.index");
         } else if (!bySequence) {
-            entryName = tree::childName(subject, i);
-            typeBindings_.insert(typeBindings_.begin(), {typeName, tree::childType(subject, i)});
+            entryName = staticMemberName(subject, i);
+            typeBindings_.insert(typeBindings_.begin(), {typeName, staticMemberType(subject, i)});
         }
         // The third name of `(n, F, tags)`: the field's tags, a compile-time value like `n`.
         node_handle_t tagsNode{};

@@ -1197,3 +1197,37 @@ expect_diagnostic_name = "SemanticDiag::TypeVariableUnused"
 expect_output_contains = ["The type parameter 'T' is declared at the head but never written in the signature."]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
+
+[[tests]]
+name = "generics.higher_order_type_function"
+desc = "A type function can be given to another type function by name: `Apply<Pair, int>` reads `Pair` as the function itself and its body applies it to `int` (design principles 5.6: higher-order types)."
+kind = "behavior"
+case = "../../../cases/compile/generics/higher_order_type_function.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "true\ntrue\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "generics.merge_omit_type_functions"
+desc = "`Merge<A, B>` combines the fields of two struct types in order, and `Omit<T, const k>` drops the field at position k (design principles 5.6)."
+kind = "behavior"
+case = "../../../cases/compile/generics/merge_omit_type_functions.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "true\ntrue\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "generics.value_body_error"
+desc = "A generic function value is selected by its signature and its `when` condition, and only then is its body compiled: a body that does not compile for the types the position fixes is this call's error, not a reason to try the next candidate (generics 6)."
+kind = "negative"
+case = "../../../cases/compile/generics/err_generic_value_body.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::NoMatchingFunction"
+expect_output_contains = ["in the instance 'pick<int>'", "plus_one"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000

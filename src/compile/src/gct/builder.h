@@ -173,6 +173,10 @@ class Builder {
     // function type is interned.
     bool openSignature_    = false;
     bool typeFunctionBase_ = false;
+    // The type visited next is a type argument of an application: a type function name there is
+    // the function itself, the higher-order type the design allows (`MapLeaves<RowsOf, Params>`,
+    // design principles 5.6).
+    bool typeFunctionArgument_ = false;
     std::vector<std::string> declaredTypeVars_;
     // The head parameters of the declaration being visited that were written with `..`: they are
     // packs, not one type each (`func zip::<..A>`, design principles 5.6). A pack has no

@@ -18,6 +18,7 @@
 #include "camel/utils/type.h"
 
 #include <algorithm>
+#include <format>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -36,6 +37,66 @@ constexpr std::string_view kPackName      = "$pack";
 constexpr std::string_view kExpandName    = "$expand";
 constexpr std::string_view kLengthsTag    = "$lengths:";
 constexpr std::string_view kTypeApplyName = "$type_function";
+
+/// The fields of two struct types, in the order the two write them (design principles 5.6: `merge`
+/// is a type function the library writes with `fields T` and `static for`; until that spelling
+/// lands, the same calculation is answered here). A field name both write is refused rather than
+/// silently taken from one side.
+Type *mergeStructFields(std::span<Type *const> arguments, std::string &error) {
+    if (arguments.size() != 2 || arguments[0] == nullptr || arguments[1] == nullptr) {
+        error = "it takes two struct types";
+        return nullptr;
+    }
+    const auto *left  = arguments[0]->code() == TypeCode::Struct
+                            ? static_cast<const StructType *>(arguments[0])
+                            : nullptr;
+    const auto *right = arguments[1]->code() == TypeCode::Struct
+                            ? static_cast<const StructType *>(arguments[1])
+                            : nullptr;
+    if (left == nullptr || right == nullptr) {
+        error = "it takes two struct types";
+        return nullptr;
+    }
+    StructTypeFactory fields;
+    for (size_t i = 0; i < left->size(); ++i) {
+        fields.add(std::string(left->fieldName(i)), left->typeAt(i));
+    }
+    for (size_t i = 0; i < right->size(); ++i) {
+        const std::string name(right->fieldName(i));
+        if (fields.has(name)) {
+            error = "both types have a field named '" + name + "'";
+            return nullptr;
+        }
+        fields.add(name, right->typeAt(i));
+    }
+    return fields.build();
+}
+
+/// The fields of one struct type with the field at `position` left out (design principles 5.6:
+/// `omit`).
+Type *omitStructField(std::span<Type *const> arguments, int64_t position, std::string &error) {
+    if (arguments.size() != 1 || arguments[0] == nullptr ||
+        arguments[0]->code() != TypeCode::Struct) {
+        error = "it takes a struct type";
+        return nullptr;
+    }
+    const auto *record = static_cast<const StructType *>(arguments[0]);
+    if (position < 0 || static_cast<size_t>(position) >= record->size()) {
+        error = std::format(
+            "there is no field at position {} (the struct has {})",
+            position,
+            record->size());
+        return nullptr;
+    }
+    StructTypeFactory fields;
+    for (size_t i = 0; i < record->size(); ++i) {
+        if (static_cast<int64_t>(i) == position) {
+            continue;
+        }
+        fields.add(std::string(record->fieldName(i)), record->typeAt(i));
+    }
+    return fields.build();
+}
 
 /// The tangent space of a value, as the **user** reads it (design principles 9.9): a number and a
 /// boolean are their own tangent space, at the value zero -- their derivative is zero by definition
@@ -118,6 +179,9 @@ void TypeCallType::registerValueTypeFunction(
 }
 
 bool TypeCallType::hasValueTypeFunction(std::string_view name) {
+    if (name == "Omit") {
+        return true;
+    }
     return static_cast<bool>(registeredValueEvaluator(name));
 }
 
@@ -127,6 +191,14 @@ Type *TypeCallType::evaluateWithValues(
     if (name == kTypeApplyName) {
         // A source type function is evaluated by the application that holds its declaration.
         error = "a source type function is evaluated from its declaration";
+        return nullptr;
+    }
+    if (name == "Omit") {
+        const int64_t position =
+            !values.empty() && values.front().isInt() ? values.front().number : 0;
+        if (Type *result = omitStructField(arguments, position, error); result != nullptr) {
+            return labelApplication(name, arguments, result, values);
+        }
         return nullptr;
     }
     if (auto evaluator = registeredValueEvaluator(name)) {
@@ -178,6 +250,14 @@ Type *TypeCallType::evaluate(
         }
         const type_vec_t written(arguments.begin() + 1, arguments.end());
         return labelApplication(function->name(), written, function->apply(written));
+    }
+    if (name == "Merge") {
+        Type *result = mergeStructFields(arguments, error);
+        return result != nullptr ? labelApplication(name, arguments, result) : nullptr;
+    }
+    if (name == "Omit") {
+        Type *result = omitStructField(arguments, 0, error);
+        return result != nullptr ? labelApplication(name, arguments, result) : nullptr;
     }
     // A type function a module registered is answered by that module, with the arguments as they
     // are: what it takes is its own business (`Jvp<F>` takes a function type).
@@ -415,6 +495,16 @@ TypeCallType *TypeCallType::makeTypeFunctionCall(
     deferred.push_back(function);
     deferred.insert(deferred.end(), arguments.begin(), arguments.end());
     return create(kTypeApplyName, deferred, values);
+}
+
+TypeCallType *
+TypeCallType::makeVariableApplication(Type *function, std::span<Type *const> arguments) {
+    GUARD(function != nullptr, "A deferred type application needs the type function it applies.");
+    type_vec_t deferred;
+    deferred.reserve(arguments.size() + 1);
+    deferred.push_back(function);
+    deferred.insert(deferred.end(), arguments.begin(), arguments.end());
+    return create(kTypeApplyName, deferred);
 }
 
 Type *TypeCallType::evaluateWithValues(std::span<const TypeValue> values) const {

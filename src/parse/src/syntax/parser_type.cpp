@@ -223,6 +223,21 @@ void ParserImpl::parseSpecType() {
                 close(cm, NK::ConstData);
             } else if (cur_ == TK::LBracket) {
                 parseArrayDim();
+            } else if (
+                cur_ == TK::Integer || cur_ == TK::Real || cur_ == TK::Imaginary ||
+                cur_ == TK::String || cur_ == TK::RawString || cur_ == TK::MultiStr ||
+                cur_ == TK::FString || cur_ == TK::KwTrue || cur_ == TK::KwFalse ||
+                cur_ == TK::KwNull ||
+                ((cur_ == TK::Plus || cur_ == TK::Minus) &&
+                 (peek(1) == TK::Integer || peek(1) == TK::Real))) {
+                // A literal written where a type argument stands is a data argument without its
+                // `const`; it is kept as one (the typeOrData alternative that is data) so the
+                // semantic layer says it is a value where a type is required, instead of the
+                // parser refusing the spelling (design principles 5.6: the angle brackets hold
+                // types and `const <expression>` values).
+                const size_t bm = mark();
+                parseLiteral();
+                close(bm, NK::ConstData);
             } else {
                 parseType();
             }

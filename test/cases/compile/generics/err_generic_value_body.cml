@@ -1,0 +1,21 @@
+/// A generic function value is chosen by its signature and its `when` condition; the chosen
+/// candidate's body is then compiled. A body that does not compile for the types the position
+/// fixes is this call's error, not a reason to try another candidate (generics 6).
+import { is_integer, is_float } from types
+
+func plus_one(a: float) => float {
+    return a + 1.0
+}
+
+func pick::<T>(x: T) => T when is_integer::<T>() {
+    return plus_one(x)
+}
+
+func pick::<T>(x: T) => T when is_float::<T>() {
+    return x
+}
+
+func main() sync {
+    let f: (x: int) => int = pick
+    println(f(1))
+}
