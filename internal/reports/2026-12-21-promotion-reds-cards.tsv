@@ -24,11 +24,6 @@ opt.operator_records	operator_records.conversions	C-1216-385
 tools.inspect_loop_state	inspect.loop_state.agrees_with_the_form	C-1216-385
 tools.inspect_loop_state	inspect.loop_state.leaves_copies_alone	C-1216-385
 tools.inspect_loop_state	inspect.loop_state.says_what_copies_says	C-1216-385
-consistency.generic_values	generic_values.candidate_body_fails.fvm	C-1216-386
-consistency.generic_values	generic_values.candidate_body_fails.jit	C-1216-386
-consistency.generic_values	generic_values.candidate_body_fails.nvm	C-1216-386
-consistency.generic_values	generic_values.candidate_body_fails.prl	C-1216-386
-consistency.generic_values	generic_values.err_no_candidate_compiles.nvm	C-1216-386
 defun	defun.captured.lowered	C-1216-384
 defun	defun.closure_dispatch.lowered	C-1216-384
 defun	defun.effects.kept	C-1216-384
@@ -137,7 +132,7 @@ modules.graph_pass_function	a_query_of_a_draft_runs_before_the_commit_that_write
 modules.graph_pass_function	commit_refuses_an_arm_reading_its_join	C-1216-390
 modules.pass_as_value	value.core_pass_by_module_and_name	C-1216-390
 modules.pass_as_value	value.core_pass_by_named_import	C-1216-390
-modules.rules_conditions	rules.interleaved_transaction_is_not_a_rewrite_conflict	C-1216-390
+modules.rules_conditions	rules.interleaved_transaction_is_not_a_rewrite_conflict	C-1216-399
 modules.rules_statement_blocks	rules.blocks_contiguous_segment_and_interruption	C-1216-390
 opt.commit_fault_shapes	fig5_rejected_commit.chain_anchor_passes	C-1216-390
 opt.commit_fault_shapes	fig5_rejected_commit.effect_answered_first	C-1216-390
@@ -193,3 +188,6 @@ consistency.comprehension	each.race_with_a_recursive_arm_takes_the_fast_arm_at_e
 consistency.comprehension	each.race_with_direct_arms_answers_every_call.prl	C-1216-366
 consistency.comprehension	first.arrived_array.parallel.prl	C-1216-366
 consistency.attempt	attempt.pipeline.inline.prl	C-1216-395
+modules.rules	rules.range_of_a_changed_base_node_is_its_old_value	C-1216-399
+modules.rules	rules_static_effect_in_a_right_side_is_a_rule_error	C-1216-399
+modules.rules_conditions	rules.effect_in_a_right_side_is_a_rule_error	C-1216-399
