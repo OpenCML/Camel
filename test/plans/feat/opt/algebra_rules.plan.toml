@@ -232,7 +232,7 @@ golden = "./golden/algebra_rules.library_only.cpp.txt"
 
 [[tests]]
 name = "algebra_rules.library_only.table"
-desc = "The library's table against the reference mode's, form by form: it performs the five integer neutral identities and the integer coefficient fold and doubling, the library also carries the zero, self-subtraction, division-by-one and double-negation laws on both integer types and the five float neutrals, and two forms are left by both — `fold_d`, which needs the `no_infs` grant no node carries, and `tensor_zero`, whose replacement is a zero tensor of the matched shape. Against the reference mode the library rewrites 17 of the 19 forms here and grows none of them; `tables.mjs` reads the library column from this run's own table and asserts that property and the program's values, line for line."
+desc = "The library's table against the reference mode's, form by form: the reference mode performs the five integer neutral identities only, none of which this corpus uses, so it leaves the combine, the integer coefficient fold, the doubling and every floating-point form as written. The library performs the zero, self-subtraction, division-by-one and double-negation laws on `int` (the `mul_zero`, `zero_mul`, `sub_self`, `div_one` and `neg_neg` forms), the two `i32` forms `mul_zero32` and `sub_self32`, the five floating-point neutrals (`mul_one_d`, `add_neg_zero_d`, `sub_zero_d`, `div_one_d`, `neg_neg_d`), the combine (`combine`, `combine_d`), the integer coefficient fold (`fold`) and the doubling (`double`, `double_d`) -- 17 of the 19 graphs here. The two it leaves are `fold_d`, which needs the `no_infs` grant no node carries, and `main`; the reference leaves both as written too. The library grows none of the graphs it rewrites; `tables.mjs` reads the library column from this run's own table and asserts that property and the program's values, line for line."
 case = "../../../cases/opt/algebra_rules/library_only.cml"
 args = ["${case}", "rules::simplify", "std::cxx::dce values_only=true", "measure::report", "std::nvm"]
 verify_script_path = "../../../cases/opt/algebra_rules/tables.mjs"
@@ -247,7 +247,7 @@ args = ["${case}", "std::nvm"]
 [[tests]]
 name = "algebra_rules.library_only.same_values"
 tier = "slow"
-desc = "The eighteen forms the library performs are exact, the integer laws and the float laws alike: the program after the library prints the values it printed before it, line for line. The three the reference mode also performs and the fifteen it leaves answer the same, the combine included."
+desc = "The eighteen forms of the corpus are exact, the integer laws and the float laws alike: the program after the library prints the values it printed before it, line for line. The seventeen forms the library rewrites and the two graphs it leaves -- `fold_d` and `main` -- answer the same, the combine included."
 kind = "differential"
 case = "../../../cases/opt/algebra_rules/library_only.cml"
 args = ["${case}", "rules::simplify", "std::nvm"]
