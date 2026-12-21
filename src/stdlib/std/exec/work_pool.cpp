@@ -56,8 +56,9 @@ void WorkDeque::push(const WorkToken &token) {
     }
     Slot &slot = slots_[bottom & kMask];
     // The pointer is the last word written, with release: a thief that reads it also has the
-    // function, and the order is the fence the algorithm needs.
-    slot.run = token.run;
+    // function and the group, and the order is the fence the algorithm needs.
+    slot.run   = token.run;
+    slot.group = token.group;
     slot.payload.store(token.payload, std::memory_order_release);
     bottom_.store(bottom + 1, std::memory_order_release);
 }
@@ -92,6 +93,7 @@ bool WorkDeque::pop(WorkToken &out) {
         Slot &slot  = slots_[bottom & kMask];
         out.payload = slot.payload.load(std::memory_order_acquire);
         out.run     = slot.run;
+        out.group   = slot.group;
         return true;
     }
     // A thief took the last token between the two readings: put the bottom back where the top is.
@@ -116,6 +118,7 @@ bool WorkDeque::steal(WorkToken &out) {
     Slot &slot          = slots_[top & kMask];
     const void *payload = slot.payload.load(std::memory_order_acquire);
     void (*run)(void *) = slot.run;
+    void *group         = slot.group;
     // The read comes first and is thrown away if the claim fails: the owner may have taken the
     // same token, and then there is nothing to report.
     if (!top_.compare_exchange_strong(
@@ -127,6 +130,7 @@ bool WorkDeque::steal(WorkToken &out) {
     }
     out.payload = const_cast<void *>(payload);
     out.run     = run;
+    out.group   = group;
     return true;
 }
 
@@ -164,7 +168,6 @@ bool WorkDeque::popOverflow(WorkToken &out) {
 
 struct WorkPool::Task {
     std::function<void()> body;
-    WorkPool *pool   = nullptr;
     JoinGroup *group = nullptr;
 };
 
@@ -237,12 +240,21 @@ void WorkPool::notify() {
     wakeCv_.notify_one();
 }
 
-void WorkPool::push(const WorkToken &token) {
+void WorkPool::push(const WorkToken &token) { pushToken(token, nullptr); }
+
+void WorkPool::push(const WorkToken &token, JoinGroup &group) { pushToken(token, &group); }
+
+void WorkPool::pushToken(const WorkToken &token, JoinGroup *group) {
+    if (group != nullptr) {
+        group->pending_.fetch_add(1, std::memory_order_release);
+    }
+    WorkToken queued  = token;
+    queued.group      = group;
     const unsigned me = currentWorker();
     if (me != kNotAWorker) {
-        queues_[me]->push(token);
+        queues_[me]->push(queued);
     } else {
-        outsideQueue_->push(token);
+        outsideQueue_->push(queued);
     }
     forks_.fetch_add(1, std::memory_order_relaxed);
     outstanding_.fetch_add(1, std::memory_order_release);
@@ -345,22 +357,28 @@ void WorkPool::runToken(const WorkToken &token, bool taken) {
         }
     }
     outstanding_.fetch_sub(1, std::memory_order_release);
+    finishGroup(token.group);
+}
+
+void WorkPool::finishGroup(void *raw) {
+    if (raw == nullptr) {
+        return;
+    }
+    JoinGroup *group = static_cast<JoinGroup *>(raw);
+    group->pending_.fetch_sub(1, std::memory_order_release);
+    {
+        std::lock_guard<std::mutex> lock(wakeMutex_);
+        ++epoch_;
+    }
+    wakeCv_.notify_all();
 }
 
 void WorkPool::runTask(void *raw) {
     Task *task                 = static_cast<Task *>(raw);
-    WorkPool *pool             = task->pool;
     std::function<void()> body = std::move(task->body);
-    // Everything the task is asked for happens before the count falls: a join that sees zero must
-    // be able to release the task.
+    // The body finishes before the token's group count falls, so a join that sees zero can
+    // release the task.
     body();
-    JoinGroup *group = task->group;
-    group->pending_.fetch_sub(1, std::memory_order_release);
-    {
-        std::lock_guard<std::mutex> lock(pool->wakeMutex_);
-        ++pool->epoch_;
-    }
-    pool->wakeCv_.notify_all();
 }
 
 void WorkPool::runWorker(Worker &worker) {
@@ -460,18 +478,16 @@ void WorkPool::fork(JoinGroup &group, std::function<void()> body) {
     }
     auto task   = std::make_unique<Task>();
     task->body  = std::move(body);
-    task->pool  = this;
     task->group = &group;
     void *raw   = task.get();
     {
         std::lock_guard<std::mutex> lock(taskMutex_);
         tasks_.push_back(std::move(task));
     }
-    group.pending_.fetch_add(1, std::memory_order_release);
     WorkToken token;
     token.payload = raw;
     token.run     = &WorkPool::runTask;
-    push(token);
+    push(token, group);
 }
 
 void WorkPool::join(JoinGroup &group) {
