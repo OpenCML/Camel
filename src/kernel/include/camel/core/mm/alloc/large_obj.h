@@ -11,12 +11,13 @@
  * them to the system allocator and faulting fresh pages back in dominated the
  * cost of medium-sized allocations.
  *
- * A block is the object: nothing stands in front of the payload, so the size a
- * block holds is the size its kind states, and a walk hands the objects
- * themselves to its visitor. The space records which blocks it has handed out
- * (the pointer is the whole record); the capacity a block was taken with is
- * derived from that size again when the block goes back, by the same size class
- * the allocation used.
+ * A block is the object: nothing stands in front of the payload, so in a shipping
+ * build the size a block holds is the size its kind states, and a walk hands the
+ * objects themselves to its visitor. A checked build also records the payload
+ * length each block was asked for, so a heap snapshot can walk a block whose
+ * value is still being formed. The space records which blocks it has handed out;
+ * the capacity a block was taken with is derived from the size again when the
+ * block goes back, by the same size class the allocation used.
  */
 
 #pragma once
@@ -53,6 +54,9 @@ class LargeObjectAllocator : public IAllocator {
             releaseRecorded(payload);
         }
         allocated_.clear();
+#ifndef NDEBUG
+        allocatedSizes_.clear();
+#endif
         dropCachedBlocks();
     }
 
@@ -71,6 +75,9 @@ class LargeObjectAllocator : public IAllocator {
         });
         void *const block = acquireBlock(capacity);
         allocated_.insert(block);
+#ifndef NDEBUG
+        allocatedSizes_[block] = size;
+#endif
         EXEC_WHEN_DEBUG({
             if (debugRegion_) {
                 invokePostAllocHook(AllocEvent{block, capacity, debugRegion_});
@@ -90,6 +97,9 @@ class LargeObjectAllocator : public IAllocator {
             return;
         }
         allocated_.erase(it);
+#ifndef NDEBUG
+        allocatedSizes_.erase(payload);
+#endif
         recycleBlock(payload, sizeClass(payloadSize));
     }
 
@@ -99,6 +109,9 @@ class LargeObjectAllocator : public IAllocator {
             releaseRecorded(payload);
         }
         allocated_.clear();
+#ifndef NDEBUG
+        allocatedSizes_.clear();
+#endif
         dropCachedBlocks();
     }
 
@@ -123,6 +136,9 @@ class LargeObjectAllocator : public IAllocator {
                 continue;
             }
             allocated_.erase(it);
+#ifndef NDEBUG
+            allocatedSizes_.erase(request.payload);
+#endif
             recycleBlock(request.payload, sizeClass(request.payloadSize));
         }
     }
@@ -134,6 +150,25 @@ class LargeObjectAllocator : public IAllocator {
         for (void *payload : allocated_) {
             visitor(static_cast<rtdata::Object *>(payload));
         }
+    }
+
+    /// The checked build's walk, with the payload length recorded at allocation. A heap snapshot
+    /// can run while the value is still being formed -- at an allocation boundary stop the block
+    /// is already allocated and its kind is not written yet -- so it walks the record instead of
+    /// the kind. Returns false in a build without the record; the caller then uses
+    /// `iterateObjects` and reads the kind.
+    bool iterateObjectsWithRecordedSize(
+        const std::function<void(rtdata::Object *object, size_t bytes)> &visitor) const {
+#ifndef NDEBUG
+        std::lock_guard<std::mutex> lock(mutex_);
+        for (void *payload : allocated_) {
+            visitor(static_cast<rtdata::Object *>(payload), allocatedSizes_.at(payload));
+        }
+        return true;
+#else
+        (void)visitor;
+        return false;
+#endif
     }
 
     /// The interface's header visitor, which this space cannot serve: a block here has no header.
@@ -208,6 +243,11 @@ class LargeObjectAllocator : public IAllocator {
     /// block was taken with is the size class its value's size gives, both at allocation and at
     /// release.
     std::unordered_set<void *> allocated_;
+#ifndef NDEBUG
+    // Payload length asked for at allocation, so a heap snapshot can walk a block whose value is
+    // still being formed; the release still derives the capacity from the value's kind.
+    std::unordered_map<void *, size_t> allocatedSizes_;
+#endif
     std::unordered_map<size_t, std::vector<void *>> cachedBlocks_; // capacity -> free blocks
     size_t cachedBytes_ = 0;
     mutable std::mutex mutex_;
