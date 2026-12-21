@@ -969,6 +969,13 @@ class Store {
         /// read out would call a fact valid on evidence that is not the whole of what it read.
         bool readsCovered = false;
     };
+    /// The reachable closure of one graph as a stamp: the graphs it reaches and the versions they
+    /// were read at. The same answer `reachableGraphs` walks for a conservative stamp, kept only
+    /// while every graph in it is still alive at the version it was stamped with.
+    struct ClosureMemo {
+        std::vector<const graph::Graph *> graphs;
+        std::vector<VersionMark> versions;
+    };
     /// A fact is keyed on the graph's *identity*, not on the graph object: committing an edit ends
     /// the object and encodes another version of the same graph, and the facts about the version
     /// before the commit are still about this graph (architecture, core abstractions 1). The
@@ -987,6 +994,13 @@ class Store {
 
     static void checkType(KindId kind, const std::type_info &type);
     Entry *find(KindId kind, std::span<const Anchor> anchors, std::uint64_t target, Status &status);
+    /// The closure stamp of `graph`, from the memo when every graph it names is still alive at the
+    /// identity and revision it was stamped with. Caller holds `mutex_`.
+    const std::vector<VersionMark> &closureVersionsLocked(const graph::Graph &graph);
+    /// `versionsOf` for a read under `mutex_`: the same anchors, the same closure and the same
+    /// stamps, but a conservative read reuses the memo instead of walking the reachable graphs
+    /// again. The memo is used only when this store can validate graph lifetimes and versions.
+    std::vector<VersionMark> versionsOfLocked(std::span<const Anchor> anchors, bool closure);
     /// Pops the pin `scope` holds for this store on this thread. Called by `~ProgramScope`.
     void endProgramScope(ProgramScope &scope);
     /// Drops every solved program state (marking it dead for the scopes that still hold it) and
@@ -1037,6 +1051,12 @@ class Store {
     /// graph whose last entry is gone stays until it ends, and an extra sweep costs no more than
     /// the sweep every store used to pay for every graph. Guarded by `mutex_`.
     std::unordered_set<const graph::Graph *> named_;
+    /// The closure stamp of each root graph, last computed while its graphs were at these versions.
+    /// Guarded by `mutex_`. A memo is used only for a persistent store that was told about its
+    /// graphs and has a version hook; every hit re-checks each graph's life, identity and revision,
+    /// and `graphGone`, `invalidateGraph`, `clear` and `noteGraph` drop the memo rather than let
+    /// one outlive a move of its graphs.
+    std::unordered_map<const graph::Graph *, ClosureMemo> closureMemos_;
     Counts counts_;
 };
 
