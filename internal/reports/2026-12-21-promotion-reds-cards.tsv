@@ -179,3 +179,17 @@ vmap_rows	vmap_rows.loop_constant_count.fvm	C-1216-390
 vmap_rows	vmap_rows.loop_constant_count.nvm	C-1216-390
 vmap_rows	vmap_rows.loop_count_from_row.fvm	C-1216-390
 vmap_rows	vmap_rows.loop_count_from_row.nvm	C-1216-390
+# The PRL EACH/race/arrived reds that the pool path leaves are owned by C-1216-366 (P5); the
+# attempt inline crash is C-1216-395.
+consistency.comprehension	each.arrived_completion_order.prl	C-1216-366
+consistency.comprehension	each.fault_stops_rounds_above.parallel.prl	C-1216-366
+consistency.comprehension	each.find_around_a_round_that_prints_and_marks.prl	C-1216-366
+consistency.comprehension	each.nested_each_marks_from_every_round.prl	C-1216-366
+consistency.comprehension	each.race_an_error_value_is_a_value.parallel.prl	C-1216-366
+consistency.comprehension	each.race_fastest_takes_the_fast_arm.prl	C-1216-366
+consistency.comprehension	each.race_the_lowest_fault_wins.parallel.prl	C-1216-366
+consistency.comprehension	each.race_with_a_function_value_arm_answers_every_call.prl	C-1216-366
+consistency.comprehension	each.race_with_a_recursive_arm_takes_the_fast_arm_at_eight_threads.prl	C-1216-366
+consistency.comprehension	each.race_with_direct_arms_answers_every_call.prl	C-1216-366
+consistency.comprehension	first.arrived_array.parallel.prl	C-1216-366
+consistency.attempt	attempt.pipeline.inline.prl	C-1216-395
