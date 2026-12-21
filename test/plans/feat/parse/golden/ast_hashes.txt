@@ -7,6 +7,7 @@ dbe4dadb3e89cf97 ok test/cases/parse/constructs/constas.cml
 44a699159009f1c1 ok test/cases/parse/constructs/fstring.cml
 a737d281cdb77394 ok test/cases/parse/constructs/literals.cml
 a2ce1b8fc35439e9 ok test/cases/parse/constructs/loop_for_a_tuple_pattern.cml
+e0d5469b7ed81ba5 ok test/cases/parse/constructs/match_comment_before_arrow.cml
 fb407edc3acf85bf ok test/cases/parse/constructs/match_guard.cml
 f964b8e140f0ca31 ok test/cases/parse/constructs/operator_name.cml
 598c95290c6cb225 ok test/cases/parse/constructs/resource_modifier_absent.cml

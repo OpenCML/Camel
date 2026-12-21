@@ -1439,8 +1439,8 @@ any Formatter::visitMatchCase(cst::MatchCase context) {
     vector<pair<size_t, size_t>> patternRanges;
     patternRanges.reserve(patterns.size() + 1);
     for (size_t i = 0; i < patterns.size(); i++) {
-        const size_t end =
-            i + 1 < patterns.size() ? patterns[i + 1]->firstToken().index() : patternsEnd;
+        const size_t end = i + 1 < patterns.size() ? patterns[i + 1]->firstToken().index()
+                                                   : patterns[i]->lastToken()->index();
         patternRanges.push_back({patterns[i]->lastToken()->index(), end});
     }
     // The reverse lookup: the gap before the first pattern, which starts after `case` and holds
@@ -1450,8 +1450,22 @@ any Formatter::visitMatchCase(cst::MatchCase context) {
         {context->firstToken().index(),
          patterns.empty() ? context->firstToken().index() : patterns[0]->firstToken().index()});
     string result = "case " + formatList(patterns, context, " | ", " |", 0, 2, patternRanges);
+    // A comment between the last pattern and the guard or the `=>` is in no list's range either:
+    // the last pattern's range ends at its own last token, so this gap is written here. A `//`
+    // comment would otherwise swallow the guard or the `=>` written after it; the token goes on
+    // the next line when a line comment ends the one it stands on.
+    bool patternEndsLine = false;
+    if (!patterns.empty()) {
+        const syn::Node last = patterns.back();
+        patternEndsLine      = writeInlineComments(
+            result,
+            last->lastToken()->index(),
+            patternsEnd,
+            last->lastToken()->endLine());
+    }
     if (guard) {
-        result += " " + any_cast<string>(visitWhenClause(guard));
+        result += patternEndsLine ? lineEnd() : " ";
+        result += any_cast<string>(visitWhenClause(guard));
         // A comment between the guard and the `=>` is in no list's range: it stands on the arm's
         // own line, between two tokens the arm writes itself. Written here, it stays where it stood
         // and no other range claims it.
@@ -1465,6 +1479,10 @@ any Formatter::visitMatchCase(cst::MatchCase context) {
             // commented out.
             result += lineEnd();
         }
+        return result + " => " + any_cast<string>(visitBlockExpr(body));
+    }
+    if (patternEndsLine) {
+        return result + lineEnd() + "=> " + any_cast<string>(visitBlockExpr(body));
     }
     return result + " => " + any_cast<string>(visitBlockExpr(body));
 }
