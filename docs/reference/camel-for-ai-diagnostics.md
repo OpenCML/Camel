@@ -60,7 +60,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 
 | `ComparisonAcrossLines` | This '>' is read as a comparison with the next line, which starts with {0}: two statements may have been joined into one. |
 
-**Semantic — errors** (`SemanticDiag`) — 265
+**Semantic — errors** (`SemanticDiag`) — 266
 
 | `Redeclaration` | Redeclaration of reference: '{0}'. |
 | `ModuleNotFound` | Module '{0}' not found. {1} |
@@ -325,6 +325,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `ArrayLiteralSpreadNotSequence` | The '...' in this array literal spreads a '{0}', which is not a sequence this build can spread. |
 | `ArrayLiteralSpreadElementType` | The items of this array literal and the elements of its '...' spread have no one type: the spread is a '{0}'. |
 | `LoopStateBodySpread` | A 'loop' whose head declares a state writes '...' where its body's value goes. |
+| `SpreadRoundNotSequence` | A round's '...' spreads a '{0}', which is not a sequence this build can spread. |
 | `MetricRuleSetNotKnown` | The metric passed to '{0}' cannot be read: the rule set its parameter '{1}' names is not known at compile time. |
 | `CacheBodyLoadFailed` | The cached body of unit '{0}' cannot be loaded: {1} |
 
