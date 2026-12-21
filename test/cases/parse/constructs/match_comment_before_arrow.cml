@@ -1,0 +1,20 @@
+/**
+ * A line comment between a match case's last pattern and its `=>`. The arrow goes on the next
+ * line; written after the comment it would be commented out, and the arm would no longer parse.
+ */
+
+func pick(text: string) => int sync {
+    return match text {
+        case text // a line comment before the arrow
+        => sync {
+            return 0
+        }
+        case _ => sync {
+            return 1
+        }
+    }
+}
+
+func main() sync {
+    let _ = pick('x')
+}
