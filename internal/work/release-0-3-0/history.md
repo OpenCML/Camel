@@ -842,3 +842,7 @@ ativeUri、isOperatorUse 只认符号组/operRefOf；concat 同候选、genericA
 - **C-379**：块 3.1 换底 87c（`dd3c0d8a2f`）；C-362 缺口开 C-1216-388；最终 pin 取 88 落点。
 - **C-351**（`lane-moved-witness`）：9972/5807/191/3973/0 崩；对 323 表 matched 99、vanished 1、new 92；`defun`/`generic_values` 属基上红；`array.sort_reference` 基上 PASS；不进 88。
 - **D-1222-1**（ack taken）：88 在编；归因完成；补第 8 条车道 **C-355（流与生成器，第 3 档）→ `lane-loop-delivery`**（树 `outline-id-free`，枝 `lane/C-1216-355-stream-generators`，基 88 落点；task-19）；其余空闲车道按 weeks 顺序排队。
+- **88 落定 `9b1de36ac7`（00:30）**：基 `5cf8afe699`；5 枝 C-376/C-381/C-350/C-347 抽查/C-358；合并 `24a9cb93eb`/`336b3b8a88`/`45145a1b60`/`df432eda52`/`d174e67122` + generated `1fa272ee0b`；diff 88 files +2111/−1030（内容 81 +1207/−182 + 生成物 7 +904/−848；`ast_hashes` 6049 行）；build 550.3 s；total 1040.7 s；moved 8885→8908。**记录批 `63978bba04` 已推**（`9b1de36ac7` + `docs-1221m`）。
+- **C-386 初判认可**（`lane-exec-unify`）：`generics.cn.md:193`「候选只按签名与 `when`」→ 5 条改期望值（`GenericFunctionAsValue`+`more than one overload fits…`，单独一笔）。
+- **C-387 机理更正**（`lane-fact-layer`）：非折叠——`div_d` 非故障后不占顺序边（`edges.cn.md` 4.6）→ `div_one_d` edges 6→5；golden/desc/注释三处更新，引 3.9/7.1。
+- **C-355 派工**（第 3 档，D-1222-1 ③）：`lane-loop-delivery`，树 `outline-id-free`，枝 `lane/C-1216-355-stream-generators`，基 `9b1de36ac7`。
