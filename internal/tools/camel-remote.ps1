@@ -2106,8 +2106,8 @@ function Read-RemoteStream {
 }
 
 # The readings of the host's load. One line per run at each end, and never a reason to wait forever:
-# the command is one round trip, so it is given a deadline (`-FinishTimeoutSeconds`) and a miss reads
-# as `unknown`, which every caller already handles by printing no [load] line at all. `$Link` says
+# the command is one round trip, so it is given its own short deadline (`-TimeoutSeconds`, 30 s), not
+# the run's finish deadline, and a miss reads as `unknown`, which every caller already handles by printing no [load] line at all. `$Link` says
 # which program to ask -- the settings' ssh by default, and the tests point it somewhere that answers.
 function Get-HostLoad {
     param($Link = $null, [int]$TimeoutSeconds = 30)
@@ -8393,7 +8393,7 @@ exit `$code
     # The end load is taken here, not after the summaries below: this is the moment the run stopped
     # being the thing that loaded the host, and a reading taken a minute later is a reading of other
     # people's work. The summary further down reuses this reading instead of taking a second one.
-    if ($null -eq $loadEnd) { $loadEnd = Get-HostLoad -TimeoutSeconds $FinishTimeoutSeconds }
+    if ($null -eq $loadEnd) { $loadEnd = Get-HostLoad }
     if ($null -ne $loadEnd) { $run.loadAtEnd = "$([math]::Round($loadEnd[0], 2))" }
     if ($null -eq $run.loadAtStart -and $null -ne $loadStart) {
         $run.loadAtStart = "$([math]::Round($loadStart[0], 2))"
@@ -9299,7 +9299,7 @@ if ($FromThisRun -and $FetchFile -ne '') {
     $waitPart = [Math]::Min($checkoutWaitSeconds, $transferSpan)
     $phases = "transfer {0:N1} s, wait {1:N1} s, build {2:N1} s" -f ($transferSpan - $waitPart), $waitPart, ($buildEnd - $transferEnd).TotalSeconds
     if ($null -ne $planStartedAt) { $phases += ", plan {0:N1} s" -f ($finishedAt - $planStartedAt).TotalSeconds }
-    $loadEnd = if ($null -ne $loadEnd) { $loadEnd } else { Get-HostLoad -TimeoutSeconds $FinishTimeoutSeconds }
+    $loadEnd = if ($null -ne $loadEnd) { $loadEnd } else { Get-HostLoad }
     if ($null -ne $loadEnd) {
         Write-Host ("[load] {0} {1} {2} (1m/5m/15m) after run" -f $loadEnd[0], $loadEnd[1], $loadEnd[2])
     }
