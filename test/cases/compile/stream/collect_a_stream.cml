@@ -1,8 +1,9 @@
 /**
- * A stream's positions taken as a value: `s->collect` is the conversion `s as T[]`, and it answers
- * the elements as they arrive, in order -- `[1, 2, 3]` for a stream of three, and for a stream whose
- * element is a pair (not a scalar) the same array of pairs. Nothing of the stream exists until the
- * rounds make it, so the conversion builds the repetition that fills the array.
+ * A stream's positions taken as a value: `s->collect` is the library function whose body is the
+ * comprehension `[x for x in s]`, and it answers the elements as they arrive, in order -- `[1, 2, 3]`
+ * for a stream of three, and for a stream whose element is a pair (not a scalar) the same array of
+ * pairs. Nothing of the stream exists until the rounds make it, so the comprehension's collecting
+ * LOOP fills the array.
  *
  * The last three lines read the same positions the other way: a walk over a stream runs for its
  * effects, one round per element, so `[7, 8, 9]` comes out one line at a time. Both are how a

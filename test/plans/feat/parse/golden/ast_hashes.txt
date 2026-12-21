@@ -732,7 +732,7 @@ fd26eff5587b41b9 ok src/stdlib/laws.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 066d7c2af2869946 ok src/stdlib/para.cml
 8b2a79d7ea5441d5 ok src/stdlib/perf.cml
-dd27fc1606a0937a ok src/stdlib/prelude.cml
+3d3bbfd3edf24ac1 ok src/stdlib/prelude.cml
 5382c13a91964a5f ok src/stdlib/process.cml
 0626c9a2e4aa86d2 ok src/stdlib/pyplot.cml
 017d3f1485f9eddd ok src/stdlib/python.cml
@@ -973,6 +973,8 @@ ef83dd7b2611f00b ok test/cases/compile/collections/refuse_onnx.cml
 990036e12f8663cd ok test/cases/compile/collections/user_names.cml
 c2f1e095f7b037bb ok test/cases/compile/comprehension_context/annotated.cml
 a38ce44044e42ad5 ok test/cases/compile/comprehension_context/each_regions.cml
+e9d8f7050b4d2e9e ok test/cases/compile/comprehension_context/expected_delivery.cml
+dcd5d488828931cd ok test/cases/compile/comprehension_context/stream_collect.cml
 a31c99ba5f2232d5 ok test/cases/compile/constas/arms_with_one_result_type.cml
 15c22e7e915e7d1a ok test/cases/compile/constas/arms_with_one_result_type_no_match.cml
 f2538f47e52810a4 ok test/cases/compile/constas/constas_argument_shape.cml
@@ -2254,7 +2256,7 @@ d8d36633890cc32c ok test/cases/compile/stream/capture_stream.cml
 52e5f4759879c6ca ok test/cases/compile/stream/capture_unpack_origin.cml
 1494fa30ef273065 ok test/cases/compile/stream/capture_var_origin.cml
 ac05a74d71c006bf ok test/cases/compile/stream/chunks_shapes.cml
-279a1b8a05ab266b ok test/cases/compile/stream/collect_a_stream.cml
+07a6a52fd3e93e89 ok test/cases/compile/stream/collect_a_stream.cml
 bd234ea03981ea46 ok test/cases/compile/stream/comp_chain.cml
 b922c5f939353e3a ok test/cases/compile/stream/comp_dotdot_spelling.cml
 f2c1b529a1ec4cfb ok test/cases/compile/stream/comp_expected_type.cml
@@ -3046,6 +3048,7 @@ c5ca7850e5e7a584 ok test/cases/consistency/comprehension/err_each_writes_outside
 31df614adbdf4810 ok test/cases/consistency/comprehension/err_not_an_array.cml
 08da2458c069daa4 no test/cases/consistency/comprehension/err_race_for.cml
 fd59ef47f4160339 ok test/cases/consistency/comprehension/fallback_reason_unnamed.cml
+5c6bf94cd9f08192 ok test/cases/consistency/comprehension/fault_stops_rounds_above.cml
 c2973df1bb7daf25 ok test/cases/consistency/comprehension/find_counts_the_rounds_it_starts.cml
 c96f3ddd06e11f59 ok test/cases/consistency/comprehension/find_early_stop_and_full_walk.cml
 6c9ff3afc2263581 ok test/cases/consistency/comprehension/find_fault_propagates.cml
@@ -5547,7 +5550,7 @@ c93b7abca81a2187 ok test/cases/opt/special_values/control.cml
 d14bee6abcb0b9a4 ok test/cases/opt/stream_fuse/fuse_effects.cml
 7f478e0c2b154c59 ok test/cases/opt/stream_fuse/fuse_fanout.cml
 b6658985ea1aea74 ok test/cases/opt/stream_fuse/fuse_not_applied.cml
-9681ee1e1d0fdc14 ok test/cases/opt/stream_fuse/fuse_not_applied_prelude.cml
+9aeb09c76ca2917e ok test/cases/opt/stream_fuse/fuse_not_applied_prelude.cml
 173cf33ef89b49b4 ok test/cases/opt/stream_fuse/fuse_take_effects.cml
 a0b1ed390d7677bd ok test/cases/opt/stream_fuse/fuse_through_call.cml
 188e802d9bb35921 ok test/cases/opt/stream_fuse/fuse_valued.cml

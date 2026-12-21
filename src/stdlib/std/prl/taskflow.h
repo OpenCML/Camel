@@ -995,7 +995,8 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     /// region of a graph whose whole order is not walked. A branch inside the range takes its arm
     /// the way the whole walk takes it, and a repetition in it is refused (the caller has checked).
     void runNodesInRange(
-        GraphPlan &plan, ctx::Frame *frame, TaskflowGcRegion &region, size_t from, size_t to);
+        GraphPlan &plan, ctx::Frame *frame, TaskflowGcRegion &region, size_t from, size_t to,
+        const std::atomic<size_t> *stopAbove = nullptr, size_t stopRound = 0);
     /// The five policies `dispatchNode` hands the shared classifier's action to, defined in
     /// taskflow.cpp: the whole linear walk, a range an `each` runs, the body of one node run on
     /// its own or as a task, the body of one node run by the prepared path, and the task one node

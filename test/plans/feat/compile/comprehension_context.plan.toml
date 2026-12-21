@@ -17,3 +17,54 @@ expect_exit = 0
 expect_stdout = "[0.0, 1.0, 2.0, 3.0] [0, 2, 4, 6] [0.0, 1.0, 2.0, 3.0] [0.0, 1.0, 2.0, 3.0] 6.0\n[0, 1, 4, 9] [2, 3]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "comprehension_context.stream_collect"
+desc = "A comprehension over a finite stream is an array: `[x for x in s]` reads the stream to its end and `len` takes the result. `collect` is the ordinary library function with that body, so `stream([...])->collect` is the same call and `last`/`last_or` read a stream through it. An `each` takes the delivery its position asks for: a stream source collected into an array, a range collected through `as int[]`, and an array delivered as a stream."
+kind = "behavior"
+case = "../../../cases/compile/comprehension_context/stream_collect.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[2, 4, 6] 3\n[4, 5, 6] 3\n8 0\n[10, 11]\n[0, 3, 6, 9]\n[4, 8, 12]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "comprehension_context.expected_delivery"
+desc = "An `each` takes the delivery its position asks for: an annotated `int[]` collects the rounds, an `as int[]` supplies that same expected array type, and an annotated `int..` hands the rounds on as a stream. The values are the same as without the expectations."
+kind = "behavior"
+case = "../../../cases/compile/comprehension_context/expected_delivery.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[0, 2, 4, 6, 8] [1, 2, 3, 4, 5] [-1, 0, 1, 2, 3]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "comprehension_context.expected_delivery.graph"
+desc = "The graph of the three `each` forms: the entry graph holds exactly three EACH nodes, two array valued (`a` and the `as int[]` form) and one stream valued (`c`). `as int[]` gives the expected type only, so it adds neither a `std:op/cast` node nor a second, collecting EACH."
+kind = "behavior"
+case = "../../../cases/compile/comprehension_context/expected_delivery.cml"
+args = ["${case}", "std::jgir", "std::nop"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const doc = JSON.parse(input.normalized.stdout)
+const main = (doc.graphs || []).find((g) => g.name === 'main')
+assert(main, `main is missing from ${(doc.graphs || []).map((g) => g.name).join(', ')}`)
+const eaches = (main.nodes || []).filter((n) => n.kind === 'EACH')
+assert(eaches.length === 3, `expected three EACH nodes in main, got ${eaches.map((n) => n.outputType).join(', ')}`)
+const arrays = eaches.filter((n) => n.outputType === 'int[]')
+assert(arrays.length === 2, `expected two array-valued EACH nodes, got ${eaches.map((n) => n.outputType).join(', ')}`)
+const streams = eaches.filter((n) => n.outputType === 'int..')
+assert(streams.length === 1, `expected one stream-valued EACH node, got ${eaches.map((n) => n.outputType).join(', ')}`)
+const casts = (main.nodes || []).filter((n) => n.label === 'std:op/cast')
+assert(casts.length === 0, `the expectations added ${casts.length} cast node(s): ${casts.map((n) => n.outputType).join(', ')}`)
+}
+"""
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000

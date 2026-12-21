@@ -14,9 +14,10 @@ tags = ["feat", "opt", "stream", "fuse"]
 # - a function that hands out the stream loop: inline puts the producer in the Inline provenance
 #   region of the call while the consumer stands in the caller's region; fusion looks through that
 #   region to the shared control region and joins the pair (`through_call`);
-# - an EACH producer and the prelude's EACH chain (`xs->stream->map<f>->filter<p>->collect`): EACH
-#   is neither a loop producer nor a fusion consumer, so neither fuses, and both keep the output
-#   of the unoptimized run (`not_applied`, `not_applied_prelude`).
+# - an EACH producer and the prelude's stream chain (`xs->stream->map<f>->filter<p>->collect`):
+#   `map` and `filter` are EACH nodes, which are neither loop producers nor fusion consumers, and
+#   `collect` is a collecting LOOP; nothing fuses, and both keep the output of the unoptimized run
+#   (`not_applied`, `not_applied_prelude`).
 #
 # `opt::fuse` is the driver; `graph::fuse` is the primitive that rewrites the graph. The graph
 # entries read the pass alone, so a change in the stage's order or a missing C++ call cannot hide
@@ -123,6 +124,7 @@ const doc = JSON.parse(input.normalized.stdout)
 let loops = 0
 let projections = 0
 for (const g of doc.graphs || []) {
+    if (g.id !== doc.entry) continue
     const loopIds = new Set((g.nodes || []).filter(n => n.kind === "LOOP").map(n => n.id))
     for (const n of g.nodes || []) {
         if (n.kind === "LOOP") loops++
@@ -164,6 +166,7 @@ const doc = JSON.parse(input.normalized.stdout)
 let loops = 0
 let projections = 0
 for (const g of doc.graphs || []) {
+    if (g.id !== doc.entry) continue
     const loopIds = new Set((g.nodes || []).filter(n => n.kind === "LOOP").map(n => n.id))
     for (const n of g.nodes || []) {
         if (n.kind === "LOOP") loops++
@@ -195,7 +198,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "stream_fuse.not_applied.graph"
-desc = "`opt::fuse` on an EACH producer and its for consumer leaves the EACH and the loop in place: no loop is fused over another loop."
+desc = "`opt::fuse` on an EACH producer and its for consumer leaves the EACH and the loop in place: no loop is fused over another loop. The entry graph holds one EACH (the producer) and one LOOP (the consumer), with no cast EACH between them."
 kind = "behavior"
 case = "../../../cases/opt/stream_fuse/fuse_not_applied.cml"
 args = ["${case}", "opt::fuse", "std::jgir canonical=true", "std::nop"]
@@ -206,6 +209,7 @@ let loops = 0
 let eaches = 0
 let loopOverLoop = 0
 for (const g of doc.graphs || []) {
+    if (g.id !== doc.entry) continue
     const loopIds = new Set((g.nodes || []).filter(n => n.kind === "LOOP").map(n => n.id))
     for (const n of g.nodes || []) {
         if (n.kind === "LOOP") {
@@ -216,13 +220,13 @@ for (const g of doc.graphs || []) {
     }
 }
 if (loops !== 1) throw new Error("opt::fuse not applied: expected 1 LOOP, got " + loops)
-if (eaches < 2) throw new Error("opt::fuse not applied: expected the EACH producer and a cast EACH, got " + eaches)
+if (eaches !== 1) throw new Error("opt::fuse not applied: expected the one EACH producer, got " + eaches)
 if (loopOverLoop !== 0) throw new Error("opt::fuse not applied: a loop still reads another loop, " + loopOverLoop)
 """
 
 [[tests]]
 name = "stream_fuse.not_applied_prelude.nvm"
-desc = "The prelude EACH chain `xs->stream->map<dbl>->filter<divisible_by_four>->collect`, with no optimization: the sequence is doubled, filtered and collected in order."
+desc = "The prelude stream chain `xs->stream->map<dbl>->filter<divisible_by_four>->collect`, with no optimization: the sequence is doubled, filtered and collected in order."
 kind = "behavior"
 case = "../../../cases/opt/stream_fuse/fuse_not_applied_prelude.cml"
 args = ["${case}", "${run_nvm}"]
@@ -231,7 +235,7 @@ expect_stdout_exact = "[4, 8, 12]\n0\n"
 
 [[tests]]
 name = "stream_fuse.not_applied_prelude.opt_nvm"
-desc = "The prelude EACH chain through `std::opt` and the node VM: the output is the unoptimized output byte for byte. The prelude's stream `map`, `filter` and `collect` are EACH nodes and no EACH fuses, so the chain's stream values stay and the result is unchanged."
+desc = "The prelude stream chain through `std::opt` and the node VM: the output is the unoptimized output byte for byte. The prelude's stream `map` and `filter` are EACH nodes and `collect` is a collecting LOOP; no EACH fuses, so the chain's stream values stay and the result is unchanged."
 kind = "differential"
 case = "../../../cases/opt/stream_fuse/fuse_not_applied_prelude.cml"
 args = ["${case}", "${run_opt_nvm}"]
@@ -241,7 +245,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "stream_fuse.not_applied_prelude.graph"
-desc = "`opt::fuse` on the prelude EACH chain leaves the chain as it was: no loop is present to fuse, the EACH links remain, and no loop reads another loop."
+desc = "`opt::fuse` on the prelude chain leaves the chain as it was: `map` and `filter` remain EACHs, `collect` is a collecting LOOP (its comprehension), and no loop reads another loop."
 kind = "behavior"
 case = "../../../cases/opt/stream_fuse/fuse_not_applied_prelude.cml"
 args = ["${case}", "opt::fuse", "std::jgir canonical=true", "std::nop"]
@@ -261,8 +265,8 @@ for (const g of doc.graphs || []) {
         if (n.kind === "EACH") eaches++
     }
 }
-if (loops !== 0) throw new Error("opt::fuse prelude chain: expected no LOOP, got " + loops)
-if (eaches < 3) throw new Error("opt::fuse prelude chain: expected the EACH links to remain, got " + eaches + " EACH")
+if (loops !== 1) throw new Error("opt::fuse prelude chain: expected 1 LOOP (collect), got " + loops)
+if (eaches !== 2) throw new Error("opt::fuse prelude chain: expected the two EACH links map and filter, got " + eaches + " EACH")
 if (loopOverLoop !== 0) throw new Error("opt::fuse prelude chain: a loop reads another loop, " + loopOverLoop)
 """
 
@@ -357,6 +361,7 @@ const doc = JSON.parse(input.normalized.stdout)
 let loops = 0
 let projections = 0
 for (const g of doc.graphs || []) {
+    if (g.id !== doc.entry) continue
     const loopIds = new Set((g.nodes || []).filter(n => n.kind === "LOOP").map(n => n.id))
     for (const n of g.nodes || []) {
         if (n.kind === "LOOP") loops++

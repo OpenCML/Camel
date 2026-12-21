@@ -2557,12 +2557,6 @@ size_t eachStartingAt(const camel::runtime::ExecPlan &plan, size_t at) {
     return SIZE_MAX;
 }
 
-/// Whether the join's value is one round's result, which is where a repetition stops early.
-bool eachJoinsOneRound(camel::runtime::ExecLoop::Join join) {
-    return join == camel::runtime::ExecLoop::Join::First ||
-           join == camel::runtime::ExecLoop::Join::Fastest;
-}
-
 /// The join's word, as the design and the graph's label spell it.
 std::string_view eachJoinWord(camel::runtime::ExecLoop::Join join) {
     switch (join) {
@@ -2570,10 +2564,6 @@ std::string_view eachJoinWord(camel::runtime::ExecLoop::Join join) {
         return "keep";
     case camel::runtime::ExecLoop::Join::Arrived:
         return "arrived";
-    case camel::runtime::ExecLoop::Join::First:
-        return "first";
-    case camel::runtime::ExecLoop::Join::Fastest:
-        return "fastest";
     case camel::runtime::ExecLoop::Join::Loop:
         return "loop";
     default:
@@ -3372,19 +3362,16 @@ void markSlotHandedOver(slot_t value, const camel::core::type::Type *type) {
 //             takes a completion number as it finishes; the parent merges the blocks' results in
 //             completion-number order, not in block order. On one worker the rounds finish in their
 //             order and the result is the position order a sequential back end gives.
-//   First     the value is one round's result, of the lowest round that kept one: no round above
-//             the lowest keeping round starts, and the parent takes that round's boxed value.
-//   Fastest   the same one-round value, from whichever round keeps one first: the block that keeps
-//             one first records itself the winner, and the others stop what they have not started.
 //
 // A round here runs the nodes of the two regions of the loop and nothing else: it does not leave
 // the frame it runs in (a tail call) and it does not start a repetition of its own. The plan says
 // which repetitions are that plain (GraphPlan::eachInBlocks), and the rest run the linear way.
 //
-// Faults follow the rule the concurrent element calls already follow: the rounds that have started
-// run to their end, no round above the smallest known fault starts, and the smallest index is the
-// fault reported. What a round's effects did is not undone: the rounds of an EACH have no order,
-// so there is nothing to undo them to.
+// Faults follow the rule design principles 3.6 states: the smallest index is the fault reported, no
+// round above the smallest known fault starts, and a round above it that already started stops
+// before its next node -- the node it is running finishes. A round below it still starts: it may
+// fault lower and replace the reported fault. What a round's effects did is not undone: the rounds
+// of an EACH have no order, so there is nothing to undo them to.
 bool TaskflowExecSchedPass::runEachInBlocks(
     GraphPlan &plan, const camel::runtime::ExecLoop &loop, Frame *frame, TaskflowGcRegion &region) {
     using camel::core::rtdata::fromSlot;
@@ -3484,7 +3471,6 @@ bool TaskflowExecSchedPass::runEachInBlocks(
     const bool collects = loop.join == ExecLoop::Join::Keep ||
                           loop.join == ExecLoop::Join::Arrived ||
                           (loop.join == ExecLoop::Join::Position && loop.handsOutARun);
-    const bool oneRound = eachJoinsOneRound(loop.join);
     // A walk whose body gives no value keeps nothing: the value is `void`, so no block starts an
     // array for it and the merge has nothing to join. The type the plan puts on the value's slot is
     // the graph's own answer (loop_frame.h, `eachGivesNothing`), read once for the whole
@@ -3493,19 +3479,15 @@ bool TaskflowExecSchedPass::runEachInBlocks(
     const size_t blocks = std::min(rounds, slots);
     const size_t grain  = (rounds + blocks - 1) / blocks;
 
-    // One block's record: the rounds it ran, what it kept or found, the frame it ran in (which also
-    // keeps the array or the box it produced alive until the merge) and its fault, with the round
-    // it happened in -- the round, not the block, is the index a fault is reported by.
+    // One block's record: the rounds it ran, the frame it ran in (which also keeps the array it
+    // produced alive until the merge) and its fault, with the round it happened in -- the round,
+    // not the block, is the index a fault is reported by.
     struct Block {
         size_t begin    = 0;
         size_t end      = 0;
         size_t round    = 0;
         size_t ran      = 0; // rounds this block started
         Frame *frame    = nullptr;
-        // Which round kept the round's value, not the value: the word itself is read out of the
-        // block's frame at the merge, with the region held (see the merge below).
-        bool foundRound = false;
-        size_t foundAt  = 0;
         // Arrived only: for each round that put elements into this block's array, the completion
         // number and the stretch its elements took in that array. A round that spreads a run puts
         // as many elements in as the run holds, so the place is the array's size before the round
@@ -3524,17 +3506,12 @@ bool TaskflowExecSchedPass::runEachInBlocks(
     };
     std::vector<Block> blockRecords(blocks);
     struct Shared {
-        // The two stops of the one-round joins, and they are different stops. `first` stops only at
-        // a round: no round above the lowest round that kept a value or faulted starts, and the
-        // rounds below it must still run -- one of them may keep a lower value. `fastest` stops the
-        // whole repetition at the first round to finish, whether it kept a value or faulted: a
-        // fault before the winner ends the race, and the rounds not started are abandoned.
-        std::atomic<size_t> hitRound{std::numeric_limits<size_t>::max()};
-        std::atomic<bool> won{false};
-        // `fastest`'s first finish: the block whose round kept a value is its index, the block
-        // whose round faulted is `-(block + 2)`, and -1 is no finish yet. The compare-exchange is
-        // what makes the first finish the event; a later finish does not replace it.
-        std::atomic<int64_t> fastestEvent{-1};
+        // The smallest round a block has seen fault, and the stop every block reads. A round
+        // whose number is above it does not start, and one already in a round below that number
+        // stops before its next node (`runNodesInRange`): the rounds it stands for can no longer
+        // change which fault is reported. A round with a smaller number still starts: it may fault
+        // lower and replace this one.
+        std::atomic<size_t> faultRound{std::numeric_limits<size_t>::max()};
         // `arrived`'s completion numbers: taken after a kept round's result has been appended to
         // its block's array, in the order the rounds end. The merge sorts the recorded results by
         // them.
@@ -3544,27 +3521,6 @@ bool TaskflowExecSchedPass::runEachInBlocks(
     const uint32_t parentDepth = region.thread().callDepth;
     const auto parentDomain    = region.thread().faultDomain;
     const auto parentProgram   = region.thread().program;
-
-    // The first finish of a `fastest` race is its result, whether it kept a value or faulted. The
-    // compare-exchange decides which finish that is; a later finish does not replace it.
-    const auto publishFastest = [&](int64_t event) {
-        int64_t expected = -1;
-        if (shared.fastestEvent.compare_exchange_strong(expected, event)) {
-            shared.won.store(true, std::memory_order_release);
-        }
-    };
-
-    // Publishes a hit at once: the rounds that have not started must not, and they read this before
-    // each round rather than after the block that found it is over.
-    const auto publishHit = [&](size_t blockIndex, size_t round) {
-        if (loop.join == ExecLoop::Join::Fastest) {
-            publishFastest(static_cast<int64_t>(blockIndex));
-            return;
-        }
-        size_t before = shared.hitRound.load(std::memory_order_relaxed);
-        while (round < before && !shared.hitRound.compare_exchange_weak(before, round)) {
-        }
-    };
 
     // What a block carries in from this frame, and the mark that makes the copy a hand-out. A carry
     // is a slot a round reads and does not bind (the walk below says why); the set is read from the
@@ -3771,17 +3727,24 @@ bool TaskflowExecSchedPass::runEachInBlocks(
                     loop.condPortCount);
             }
             for (size_t r = block.begin; r < block.end; ++r) {
-                block.round = r;
-                if (oneRound) {
-                    const bool stop = loop.join == ExecLoop::Join::Fastest
-                                          ? shared.won.load(std::memory_order_acquire)
-                                          : r > shared.hitRound.load(std::memory_order_acquire);
-                    if (stop) {
-                        break;
-                    }
+                if (r > shared.faultRound.load(std::memory_order_acquire)) {
+                    break;
                 }
+                block.round = r;
                 ++block.ran;
-                runNodesInRange(plan, child, taskRegion, loop.begin, loop.condEnd);
+                runNodesInRange(
+                    plan,
+                    child,
+                    taskRegion,
+                    loop.begin,
+                    loop.condEnd,
+                    &shared.faultRound,
+                    r);
+                if (r > shared.faultRound.load(std::memory_order_acquire)) {
+                    // A fault below this round is already known: the round stops at the node it
+                    // reached, with no test, body, or join after it.
+                    break;
+                }
                 // The test reads the round's sequence out of a frame slot and binds the round's
                 // element and number into three more, so it holds the region while it does: the
                 // walk above restores the region only around each node's own work, and between two
@@ -3795,7 +3758,20 @@ bool TaskflowExecSchedPass::runEachInBlocks(
                     }
                 }
                 if (!skipped) {
-                    runNodesInRange(plan, child, taskRegion, loop.condEnd, loop.position);
+                    runNodesInRange(
+                        plan,
+                        child,
+                        taskRegion,
+                        loop.condEnd,
+                        loop.position,
+                        &shared.faultRound,
+                        r);
+                    if (r > shared.faultRound.load(std::memory_order_acquire)) {
+                        // The body stopped at a node because a lower fault is known. The round's
+                        // result is abandoned with it: it is not joined, and no round above it
+                        // starts.
+                        break;
+                    }
                 }
                 // The join of the round runs with the region held: `loopEnd` writes the round's
                 // result into the node's value, and `joinEachRound` appends it to an array it reads
@@ -3833,17 +3809,6 @@ bool TaskflowExecSchedPass::runEachInBlocks(
                             }
                         }),
                         plan.shared);
-                    // The round's answer is read out of the frame with the region still held: it is
-                    // the slot the join has just written, and it is this read that reports the
-                    // round the block kept.
-                    if (!more && oneRound) {
-                        const slot_t value = child->get<slot_t>(loop.stateSlot);
-                        if (value != NullSlot) {
-                            block.foundRound = true;
-                            block.foundAt    = r;
-                            publishHit(b, r);
-                        }
-                    }
                     if (recordArrival) {
                         ::Array *after         = child->get<::Array *>(loop.stateSlot);
                         const size_t keptAfter = after == nullptr ? 0 : after->size();
@@ -3856,7 +3821,7 @@ bool TaskflowExecSchedPass::runEachInBlocks(
                     }
                 }
                 if (!more) {
-                    break; // the one-round joins stop here
+                    break; // the repetition ended on this round
                 }
             }
             if (collects && !eachGivesNothing) {
@@ -3865,17 +3830,9 @@ bool TaskflowExecSchedPass::runEachInBlocks(
         } catch (...) {
             block.error   = std::current_exception();
             block.faultAt = block.round;
-            // A fault is a stop of its own for `first`: no round above the smallest round that
-            // faulted starts (design principles 3.6, the rule the element calls already follow).
-            // For `fastest`, a fault is an outcome beside a kept value: the first finish ends the
-            // race, and a fault after the winner is not the race's (the concurrency rule for race).
-            if (loop.join == ExecLoop::Join::First) {
-                size_t before = shared.hitRound.load(std::memory_order_relaxed);
-                while (block.faultAt < before &&
-                       !shared.hitRound.compare_exchange_weak(before, block.faultAt)) {
-                }
-            } else if (loop.join == ExecLoop::Join::Fastest) {
-                publishFastest(-static_cast<int64_t>(b) - 2);
+            size_t before = shared.faultRound.load(std::memory_order_relaxed);
+            while (block.faultAt < before &&
+                   !shared.faultRound.compare_exchange_weak(before, block.faultAt)) {
             }
         }
     };
@@ -3908,55 +3865,15 @@ bool TaskflowExecSchedPass::runEachInBlocks(
             eachJoinWord(loop.join));
     }
 
-    // For every join other than `fastest`, the smallest fault is the one propagated; for `first` it
-    // is compared with the hit it may be behind -- a fault before the lowest keeping round is the
-    // result, one after it is not (design principles 3.6 and the `find` rule). A collecting join
-    // propagates any fault. For `fastest`, the first finish -- a kept value or a fault -- is the
-    // event read below, so a fault is not selected by its round number and one after the winner is
-    // not the race's result.
+    // The smallest fault position is the one propagated (design principles 3.6): a round that
+    // faulted at a lower position ends the repetition with its fault, whichever round reached its
+    // fault first.
     size_t faultAt = std::numeric_limits<size_t>::max();
     std::exception_ptr fault;
-    if (loop.join != ExecLoop::Join::Fastest) {
-        for (const Block &block : blockRecords) {
-            if (block.error && block.faultAt < faultAt) {
-                faultAt = block.faultAt;
-                fault   = block.error;
-            }
-        }
-    }
-    // Which block kept the round's value, and which round of it: the block, not a copy of the
-    // value. A copy of the word is taken by the block's worker outside every region and then held
-    // across the whole flow, so a collection another worker starts meanwhile moves the box the
-    // round kept and the copy is left naming the space the collector evacuated -- which the heap
-    // verifier reports as a stale pointer in the caller frame's slot after the merge. The merge
-    // reads the value out of the block's own frame instead, with the region held: the frame is a
-    // root and the collector keeps its slot current, the same read the `Keep`/`Arrived` merge below
-    // makes of its array. The frame is not given back before this read.
-    bool haveHit    = false;
-    size_t hitAt    = std::numeric_limits<size_t>::max();
-    size_t hitBlock = std::numeric_limits<size_t>::max();
-    if (oneRound) {
-        const int64_t event = shared.fastestEvent.load(std::memory_order_acquire);
-        if (loop.join == ExecLoop::Join::Fastest) {
-            if (event >= 0) {
-                const auto at      = static_cast<size_t>(event);
-                const Block &block = blockRecords[at];
-                haveHit            = block.foundRound;
-                hitAt              = block.foundAt;
-                hitBlock           = at;
-            } else if (event <= -2) {
-                const auto at = static_cast<size_t>(-event - 2);
-                fault         = blockRecords[at].error;
-            }
-        } else {
-            for (size_t b = 0; b < blockRecords.size(); ++b) {
-                const Block &block = blockRecords[b];
-                if (block.foundRound && block.foundAt < hitAt) {
-                    haveHit  = true;
-                    hitAt    = block.foundAt;
-                    hitBlock = b;
-                }
-            }
+    for (const Block &block : blockRecords) {
+        if (block.error && block.faultAt < faultAt) {
+            faultAt = block.faultAt;
+            fault   = block.error;
         }
     }
 
@@ -3972,25 +3889,9 @@ bool TaskflowExecSchedPass::runEachInBlocks(
         }
     };
 
-    if (fault && (!haveHit || faultAt < hitAt)) {
+    if (fault) {
         releaseFrames(nullptr);
         std::rethrow_exception(fault);
-    }
-    if (haveHit) {
-        Frame *won = blockRecords[hitBlock].frame;
-        GUARD(
-            won != nullptr,
-            "Taskflow one-round join kept a value in a block whose frame is already given back.");
-        const slot_t state = won->get<slot_t>(loop.stateSlot);
-        // The value was a worker's until this copy: the block's frame is given back below, and the
-        // mark is what tells every later write that it is not alone with the value. It is made
-        // before the copy, so a writer never sees the copy without it.
-        if (loop.stateSlot > 0) {
-            markSlotHandedOver(state, won->typeAt<camel::core::type::Type>(loop.stateSlot));
-        }
-        frame->set(loop.stateSlot, state);
-        releaseFrames(won);
-        return true;
     }
     if (collects && !eachGivesNothing) {
         auto *arrayType = frame->typeAt<camel::core::type::ArrayType>(loop.stateSlot);
@@ -4151,7 +4052,8 @@ slot_t TaskflowExecSchedPass::runLinearOperator(
 }
 
 void TaskflowExecSchedPass::runNodesInRange(
-    GraphPlan &plan, Frame *frame, TaskflowGcRegion &region, size_t from, size_t to) {
+    GraphPlan &plan, Frame *frame, TaskflowGcRegion &region, size_t from, size_t to,
+    const std::atomic<size_t> *stopAbove, size_t stopRound) {
     auto *graph = plan.graph;
     const std::span<const gc_node_ref_t> nodes(plan.topo);
     const std::span<const LinearStep> steps(plan.linearSteps);
@@ -4169,6 +4071,12 @@ void TaskflowExecSchedPass::runNodesInRange(
     // collected is part of the scheduler's contract with the collector, not something a hoist
     // changes. What the plan saves here is the looking up, not the entering.
     for (size_t i = from; i < to; ++i) {
+        // A round whose number is above the smallest fault another block has already seen cannot
+        // change which fault is reported. It stops before its next node: the node running now
+        // finishes, and a smaller-numbered round is left alone -- it may still fault lower.
+        if (stopAbove != nullptr && stopRound > stopAbove->load(std::memory_order_acquire)) {
+            break;
+        }
         const gc_node_ref_t nodeRef = nodes[i];
         const uint32_t position     = static_cast<uint32_t>(i);
         if (tillPos != kNoPosition) {

@@ -1646,7 +1646,7 @@ export func last_or::<T>(xs: T[]) => T {
 /// @fails fault `IndexOutOfRange` when the stream hands out no element
 /// @example stream([1, 2, 3])->last    // 3
 export func last::<T>(s: T..) => T {
-    return (s as T[])->last
+    return (collect(s))->last
 }
 
 /// The last element a stream hands out, or `dflt` when it hands out none: the state a sequence of a
@@ -1657,7 +1657,7 @@ export func last::<T>(s: T..) => T {
 /// @example stream([] as int[])->last_or<0>    // 0
 with <dflt: T>
 export func last_or::<T>(s: T..) => T {
-    return (s as T[])->last_or<dflt>
+    return (collect(s))->last_or<dflt>
 }
 
 /// The first element of an array, or `null` when the array has none. An array is a whole value:
@@ -1675,11 +1675,9 @@ export func first::<T>(xs: T[]) => T? when is_array::<T[]>() {
 /// @example stream([] as int[])->first    // null
 export func first::<T>(s: T..) => T? {
     // The one position this asks for is cut out by the same tuple space `take` uses: the range
-    // ends the repetition after one round, so the source is pulled once. Reading that one position
-    // as an array is the conversion a consumer already has; it materializes the one element, not
-    // the stream.
-    let one = each for (x, i) in (s, 0..1) do x
-    let xs: T[] = one as T[]
+    // ends the repetition after one round, so the source is pulled once. The position's expected
+    // type is the array this reads: the EACH takes the one element as a value, not the stream.
+    let xs: T[] = each for (x, i) in (s, 0..1) do x
     return if xs->is_empty() then null else xs[0]
 }
 
@@ -1688,12 +1686,11 @@ export func first::<T>(s: T..) => T? {
 /// @example stream([1, 2, 3])->collect    // [1, 2, 3]
 /// @example stream([] as int[])->collect    // []
 export func collect::<T>(s: T..) => T[] {
-    // The elements as they arrive, taken into an array: the conversion is the one thing this
-    // library cannot say for itself -- that the positions of this stream are a value here, taken as
-    // they come, rather than read one at a time -- and the graph builder makes it the repetition
-    // that fills the array. No round of a stream leaves a state behind, so the loop below cannot:
-    // the array is the conversion's answer, and a stream with no element makes an array with none.
-    return s as T[]
+    // The elements as they arrive, taken into an array: the comprehension's value is the array of
+    // its rounds, including when its source is a stream. No round of a stream leaves a state
+    // behind, so the array is the rounds' own results; a stream with no element makes an array with
+    // none.
+    return [x for x in s]
 }
 
 // ---- streams: producers, take, chunks, segments and zip ----

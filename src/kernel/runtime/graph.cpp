@@ -929,35 +929,6 @@ void validateRuntimeGraphPayloadImpl(const GCGraph *graph) {
                         ref));
             }
         }
-        if (node->kind == GCNodeKind::Each && holdsStreamType(node->dataType())) {
-            // The same question for the `each`: a space of several sequences one of which is a
-            // stream hands its rounds on as a stream, a pull a round.
-            bool spaceMayNotEnd = false;
-            for (gc_node_ref_t space : graph->normInputsOf(ref)) {
-                spaceMayNotEnd = spaceMayNotEnd || holdsStreamType(typeOf(space));
-            }
-            // An EACH over a finite space whose round spreads a stream delivers that stream's
-            // elements in round order (the builder gives it a stream value); the space need not
-            // hold a stream.
-            if (const uint32_t bodyRegion = graph->loopRegionOf(ref, GCRegionKind::EachBody);
-                bodyRegion != 0) {
-                const GCRegion *body = graph->region(bodyRegion);
-                if (body != nullptr && body->exit == GCRegionExit::Spread &&
-                    holdsStreamType(typeOf(body->result))) {
-                    spaceMayNotEnd = true;
-                }
-            }
-            if (!spaceMayNotEnd) {
-                throw std::runtime_error(
-                    std::format(
-                        "Runtime graph '{}' has its `each` at node {} handing a stream on, and its "
-                        "iteration space is one that ends: a sequence is handed on as a stream "
-                        "only when the space it comes from need never end -- the space is a "
-                        "stream or a round spreads a stream.",
-                        graph->name(),
-                        ref));
-            }
-        }
         camel::core::type::Type *value = node->dataType();
         if (value != nullptr && value->code() == camel::core::type::TypeCode::Array &&
             isStreamType(static_cast<const camel::core::type::ArrayType *>(value)->elemType())) {
