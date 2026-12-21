@@ -1,0 +1,59 @@
+/**
+ * The element function of `map` and `filter` is the call's `with` argument, and a function type
+ * that writes no resource clause is resource-generic: a callback with an effect fits it, and the
+ * effect reaches every round exactly once. The wrappers receive the callback as their own `with`
+ * parameter and forward it to `map`/`filter`, so the effect travels through both calls; the
+ * direct stream calls exercise the same rule without a wrapper. What each callback does is counted
+ * in `seen`; the arrays are the values by position. The order of the rounds is not asserted.
+ */
+
+import state
+
+func counted::<T>(x: T, seen: int&, n: int) => T sync {
+    state::fetch_add(seen, n)
+    return x
+}
+
+with <f: (x: int) => int>
+func mapped(xs: int[]) => int[] {
+    return xs->map<f>
+}
+
+with <p: (x: int) => bool>
+func kept(xs: int[]) => int[] {
+    return xs->filter<p>
+}
+
+with <f: (x: int) => int>
+func mapped_stream(s: int..) => int.. {
+    return s->map<f>
+}
+
+with <p: (x: int) => bool>
+func kept_stream(s: int..) => int.. {
+    return s->filter<p>
+}
+
+func main() sync {
+    let seen = state::ref(0)
+    let xs = [1, 2, 3, 4]
+    println(xs->mapped<func (x: int) => int {
+        counted(x, seen, 1) * 2
+    }>, state::get(seen))
+    println(xs->kept<func (x: int) => bool {
+        counted(x, seen, 1) % 2 == 0
+    }>, state::get(seen))
+    let s = stream([1, 2, 3, 4])
+    println(s->map<func (x: int) => int {
+        counted(x, seen, 1) * 2
+    }>->collect, state::get(seen))
+    println(s->filter<func (x: int) => bool {
+        counted(x, seen, 1) % 2 == 0
+    }>->collect, state::get(seen))
+    println(s->mapped_stream<func (x: int) => int {
+        counted(x, seen, 1) * 2
+    }>->collect, state::get(seen))
+    println(s->kept_stream<func (x: int) => bool {
+        counted(x, seen, 1) % 2 == 0
+    }>->collect, state::get(seen))
+}
