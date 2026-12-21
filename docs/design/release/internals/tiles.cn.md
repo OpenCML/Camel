@@ -1,6 +1,6 @@
 # tiles：把计算子图编成设备内核的路径
 
-程序里写 `#on(place)`（如 `#on(tiles::gpu(0))`），由 `tiles::compile` 这个遍把被认领的计算切成段、换成对段的普通调用；段第一次执行时才按实际形状编成设备内核并执行。本篇写 `src/stdlib/tiles/` 里这条路径的结构：遍做什么、段在执行时怎样变成可执行的计划、内核怎样一级一级降低、编好的东西怎样缓存与释放、设备资源怎样管。放置与驻留的语义、数值契约、调度与块级内核的设计在设计组 `gpu/`（README、placement、compile、kernels、indexed、values），本篇只写实现的形态，不重述。
+程序里写 `#on(place)`（如 `#on(tiles::gpu(0))`），由 `tiles::compile` 这个遍把被认领的计算切成段、换成对段的普通调用；段第一次执行时才按实际形状编成设备内核并执行。tiles 是图与设备之间的一条编译路径，不是执行后端：后端只看见对段图的普通调用，设备程序是段图在设备目标上的实现，由后端共用的执行计划在链接时选用（见设计组 `../gpu/compile.cn.md`）；tiles 编译段时直接读段图与图上的事实，不经执行计划，执行计划不是它必须遵循的中间层，语义以段图为准，设备上算出的位与主机执行同一张图的位一致。本篇写 `src/stdlib/tiles/` 里这条路径的结构（下文不带目录的 `.cpp` 在 `src/stdlib/tiles/src/`，`.h` 在 `src/stdlib/tiles/include/tiles/` 或 `src/stdlib/tiles/include/tiles/internal/` 下）：遍做什么、段在执行时怎样变成可执行的计划、内核怎样一级一级降低、编好的东西怎样缓存与释放、设备资源怎样管。放置与驻留的语义、数值契约、调度与块级内核的设计在设计组 `gpu/`（README、placement、compile、kernels、indexed、values），本篇只写实现的形态，不重述。
 
 ## 1. 为什么分两半
 
@@ -11,7 +11,7 @@
 `region_pass.cpp` 把遍登记为 `tiles:compile`；它依次做下面几件事，每件在自己的文件里：
 
 - **放置查询**（`placement.cpp`）：问"一个节点在哪里跑"的唯一入口，答案取节点自己的放置事实，没有则取最近的外围区域（带标签的块、臂、循环体）的，再没有则取函数体（区域 0）的，都没有就是主机。其他代码不直接读放置事实。函数体自己带 `#on(tiles::gpu(0))` 是 `GpuRequired`：整张图按一个单位在设备上跑，调用者不得把它当主机上的辅助函数。
-- **分段**（`regions.cpp`）：对认领的作用域做依赖凸的区域划分，合并后商图无环；能否进段由语义规划器回答（`lowering.h` 列出 tiles 能降低的图算子与降低的配方）。段不跨控制区域，效应夹在两个成员之间时合并会成环、被拒，所以段在效应处自然断开。区域的抽取（`region_extract.cpp`）产出一张不含 GC 指针的草稿，只带节点编号。
+- **分段**（`regions.cpp`）：对认领的作用域做依赖凸的区域划分，合并后商图无环；能否进段由语义规划器回答（`src/stdlib/tiles/include/tiles/internal/lowering.h` 列出 tiles 能降低的图算子与降低的配方）。段不跨控制区域，效应夹在两个成员之间时合并会成环、被拒，所以段在效应处自然断开。区域的抽取（`region_extract.cpp`）产出一张不含 GC 指针的草稿，只带节点编号。
 - **驻留结论**（`residency.cpp`、`resident_flow.cpp`、`resident_capture.cpp`、`resident_block.cpp`）：每个值的块在哪里、什么越过放置边界。结论是一个读数，不是改写：段的成员由它的内核写，所以在设备上；其余值在事实说的地方。要越界的值，主机值被段在设备一侧读时上传一次，设备值被主机观察时下载一次，一个段交给下一个的值原地不动。改写遍按结论写传输节点，没有别的规则决定一次传输。
 - **改写**（`region_outline.cpp`）：把每个段换成类型化的调用，在边界写显式的叶子传输；元组与结构体保持结构（`graph_values.cpp`、`tree_transfer.cpp` 按类型递归，每个叶子一次传输，结构声明与字段次序保留；固定下标的元组投影若产生者可入段就留在这一段里，选中的结果不去下载兄弟）。传输是对环境资源 `tiles:driver` 的读写，所以传输节点由这个资源排序；它们是普通节点，不另有"设备侧"的特殊。
 - **闭包目标**（`closure_targets.cpp`）：解析闭包调用，记下每个目标的调用点与逃逸。
@@ -19,9 +19,9 @@
 
 ## 3. 段的执行：从图到可执行计划
 
-段被调用时（`module.cpp` 里的 `tiles:run_preferred_resident` 等内核）：
+段被调用时，进入编译与运行的入口是 `src/stdlib/tiles/src/module.cpp` 里的运行内核（`tiles:run_compiled`、`tiles:run_preferred_resident` 等）；没有卡或 `--devices cpu` 时，调用链接到段图本身，主机执行同一张图。入口之内依次是：
 
-1. **编译一个静态区域**（`compiler.cpp`）：读段图连同词法的数值许可，用算子的核心声明与已校验的形状、实例事实，产出一个 `Program`（`include/tiles/program.h`）：节点表（算子、形状、输入、属性、嵌入的常量、物理地址的偏移与步长、dtype、许可、下标语义的实例）、各个 `Launch`（成员、元素数、内核名、实现、块与网格）、存储计划。它自己拥有数据，不留 GC 指针。形状已定的图直接用已有的类型结果，只有按调用特化时才重跑模块的类型解析。
+1. **编译一个静态区域**（`compiler.cpp`）：读段图连同词法的数值许可，用算子的核心声明与已校验的形状、实例事实，产出一个 `Program`（`src/stdlib/tiles/include/tiles/program.h`）：节点表（算子、形状、输入、属性、嵌入的常量、物理地址的偏移与步长、dtype、许可、下标语义的实例）、各个 `Launch`（成员、元素数、内核名、实现、块与网格）、存储计划。它自己拥有数据，不留 GC 指针。形状已定的图直接用已有的类型结果，只有按调用特化时才重跑模块的类型解析。
 2. **调度**（`schedule.cpp`）：把节点分成启动组（逐元素融合、并行最大值、库矩阵乘等由 `ScheduleOptions` 开关），按生命周期区间给物理分配（`StoragePlan`：节点到分配，只在寄存器里的记 `SIZE_MAX`）。执行前验证拓扑、形状、声明依赖、启动合法性与存储不重叠；声明变了或下标映射不兼容就让复用失效。
 3. **按内核族降低到结构化的内核表示**：标量表达式、检验过的下标表达式、结构化的内核语句（`scalar_expr.cpp`、`index_expr.cpp`、`kernel_ir.cpp`）；逐元素与归约（`pointwise_kernel`、`reduction_kernel`，经 `access.cpp` 把核心的下标映射与物理地址合成并检查域与越界）、矩阵乘（`matmul_kernel`，检查"按 k 递增的 f32 FMA 链"的契约）、按行的区域（`row_kernel`、`row_body`：共享的行中间量）、串行（`serial_kernel`、`serial_execute`）、并行最大值与标量。CUDA 的打印集中在一处，没有"一条裸源码语句"的逃生口；语句验证检查绑定、类型、内存许可与块内同步的一致性，它不是通用的竞争或越界证明，越界与生产者—消费者的竞争是物理规划器的证明义务。
 4. **循环**（`loop_kernel.cpp`）：纯的、迭代域是静态数组的 `For` 递推，降低成设备上的一个循环，状态是 f64 标量或同形状的每通道 f32 张量；循环体由编译器拥有、只降低一次，状态与捕获的端口显式；一次启动写出所有投影。动态的域、`while` 条件、混合的通道域、嵌套循环、整数元素算术与非逐元素的循环体是不支持的计算，在编译处拒绝。
@@ -36,7 +36,7 @@
 
 ## 5. 观察与登记
 
-- `module.cpp` 登记模块导出的算子：`available`、`device`、`memory_stats`、`synchronize`、`upload`、`download`、`regions`、`source`、`inspect`、`benchmark`，与遍用的内部算子（`run_compiled`、`run_preferred_resident`、`retain_*`、`exec_block`、`download_block` 等）。设备与驱动是资源，所以除公开的 `upload`、`download`（值上的恒等，不声明资源，结果就是第 0 个操作数，常量的调用折成那个主机常量而不搬常量；`docs/design/release/gpu/values.cn.md` 3、4）与只读图的 `regions` 外，其余算子每次调用保持写出的次序、不被折叠、合并或丢弃。依赖一个具体函数类型的算子（`upload`、`download`、`source`、`inspect`、`benchmark`、`regions`）的签名记在 `signatures/tiles.cml`，由 C++ 计算。
+- `module.cpp` 登记模块导出的算子：`available`、`device`、`memory_stats`、`synchronize`、`upload`、`download`、`regions`、`source`、`inspect`、`benchmark`，与遍用的内部算子（`run_compiled`、`run_preferred_resident`、`retain_*`、`exec_block`、`download_block` 等）。设备与驱动是资源，所以除公开的 `upload`、`download`（值上的恒等，不声明资源，结果就是第 0 个操作数，常量的调用折成那个主机常量而不搬常量；设计组 `../gpu/values.cn.md` 第 3、4 节）与只读图的 `regions` 外，其余算子每次调用保持写出的次序、不被折叠、合并或丢弃。依赖一个具体函数类型的算子（`upload`、`download`、`source`、`inspect`、`benchmark`、`regions`）的签名记在 `signatures/tiles.cml`，由 C++ 计算。
 - **`census.cpp`** 列出程序用到的算子哪些在设备目标上有实现、哪些没有。一个算子在目标上有没有实现挂在算子记录上，不是 tiles 里按名字的表。
 
 ## 6. 检验
@@ -45,6 +45,7 @@
 
 ## 7. 与相邻部分的接口
 
+- **执行后端**：后端不认识设备，对它们段就是一次普通调用；`std::cpp` 与导出把段当普通函数翻译。设备程序记在段图的版本上、按目标，由执行计划在链接时选用；这个事实随图的版本失效，不放在 tiles 自己的进程内表里（进程内的 `codegen_cache` 只缓存按结构键编出的内核）。
 - **张量栈**：段里的算子是张量与 `nn` 的算子；语义声明、下标语义与许可来自 `OpDef`（[tensor.cn.md](tensor.cn.md)）。
 - **变换**：设备作用域里的梯度先展开成普通计算再切段；`EACH` 的体是逐元素运算时借批处理规则提升成张量运算（[transforms.cn.md](transforms.cn.md)）。
 - **优化器**：作用域里遇到函数值调用时调用去函数化，由类型就能答的查询调用共用的折叠；共用实现也处理不了的拒绝，点名构造并提示能消掉它的变换（[optimizer.cn.md](optimizer.cn.md)）。

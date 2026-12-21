@@ -18,7 +18,7 @@ func show(x: int?) => string {
     }
 }
 
-func main() sync {
+func main() {
     let xs = [10, 20, 30]
     println(find_index(xs, 20, 0) ?? -1)      // 1
     println(find_index(xs, 99, 0) ?? -1)      // -1
@@ -57,7 +57,7 @@ func describe(r: int!) => string {
     }
 }
 
-func main() sync {
+func main() {
     println(safe_div(9, 3) !! -1)              // 3
     println(safe_div(9, 0) !! -1)              // -1，出错时取替代值
     println(describe(safe_div(8, 2)->inc))     // ok 5
@@ -79,18 +79,19 @@ func main() sync {
 
 ## 故障不是错误值
 
-整数除以零、下标越界、递归过深是故障：程序带位置终止，`!!` 接不住。
+整数除以零、下标越界、递归过深是故障：程序带位置终止，`!!` 接不住。（浮点除以零不是故障，按 IEEE 得无穷或 NaN。）
 
 ```camel
 func main() sync {
     let xs = [1, 2, 3]
+    let i = len(xs) + 2
     println('before')
-    println(xs[5])        // 故障：下标 5 超出长度 3 的数组
+    println(xs[i])        // 故障：下标 5 超出长度 3 的数组
     println('after')
 }
 ```
 
-`before` 打印出来，`after` 永远不会，错误信息写到标准错误并带着位置。
+`before` 打印出来，`after` 永远不会，错误信息写到标准错误并带着位置。这里 `main` 写了 `sync`：同步块里可能出故障的计算与效应一样占书写的位置，所以故障之后的语句不再执行（第 10 章）。没有 `sync` 时，不依赖故障的计算照常执行。
 
 为什么要分两种？错误值是程序要处理的正常情况（键不在、文本不是数字），所以它是值的一部分，类型逼着你去看它；故障是程序写错了（下标算错、递归没有出口），所以它带着位置停下来，让你去修。要是每个除法和下标都返回错误值，程序就没法读了。
 
@@ -103,7 +104,7 @@ func main() sync {
 有些地方失败了没有别的路可走：读训练数据、解析配置文件。要的不是替代值，而是"就在这里停下"。后缀 `!` 做这件事：
 
 ```camel
-func main() sync {
+func main() {
     let n = parse_int('40')!
     println(n + 2)        // 42
 }
@@ -116,9 +117,10 @@ func main() sync {
 反过来，`try { ... }` 把块里产生的故障变成错误值：
 
 ```camel
-func main() sync {
+func main() {
     let xs = [1, 2, 3]
-    let r = try { xs[5] }
+    let i = len(xs) + 2
+    let r = try { xs[i] }
     println(r !! -1)      // -1
 }
 ```

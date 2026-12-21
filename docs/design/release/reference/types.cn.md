@@ -20,7 +20,7 @@
 | 可空、可失败 | `T?`、`T!` | 第 6 节 |
 | 流 | `T..` | 一个 `T`，后面还有不定数量的元素随时间到来；只出现在区域的出口、形参与签名里（原则 5.4） |
 | 映射、集合 | `Map<K, V>`、`Set<T>` | 内建，不新增字面量 |
-| 引用 | `Ref<T>` | 句柄类型，指向的内容可变（原则 3.5） |
+| 引用 | `Ref<T>`、`T&`、`type X& = T` | 引用类型，指向的内容可变；类型属于引用，资源没有类型（`evaluation.cn.md` 第 6.8 节，原则 3.3） |
 | 范围 | `Range` | 标准库的命名类型（第 5.5 节） |
 | 无值 | `void` | 没有值的类型；它唯一的值打印为 `null` |
 | 底类型 | `never` | 没有值的类型：`fail('Kind', message)` 与 `exit(code)` 的类型；可以用在任何位置，没有表达式给出它的值 |
@@ -218,7 +218,7 @@ int[][]          // 数组的数组：每一行是独立的数组，可以长短
 
 - **`string`**：合法的 UTF-8，不可变；长度与下标按码点计（`len('中文')` 是 2，`'中'[0]` 是 `'中'`，结果是只含这一个字符的字符串）。`==` 与 `<` 等按码点顺序比较，`+` 连接，没有数值下标。`\xHH` 只能拼出合法的 UTF-8。字节序列用 `Bytes`，两者之间显式编码、解码，解码非法 UTF-8 得到错误值。
 - **`Map<K, V>`、`Set<T>`**：内建，不新增字面量，用数组字面量加 `as` 构造：`[('bob', 31)] as Map<string, int>`、`[3, 1, 2] as Set<int>`；必须带类型实参，元素类型必须与目标完全一致。值不可变：`put`、`remove`、`union` 等操作返回新值，不另设就地的版本。`m[k]` 是查找，类型是 `V?`，键不存在为 `null`；集合没有下标。数组字面量里写两个相同的常量键是 `DuplicateCollectionKey`；集合里的重复元素被去掉。`==` 按条目比较。
-- **`Ref<T>`**：真正需要共享的可变状态。句柄本身不可变，指向的内容可变；`Ref` 的内容里不能再有 `Ref`（原则 3.5）。
+- **`Ref<T>`**：真正需要共享的可变状态的引用类型。引用本身不可变，指向的内容可变；状态里不能再放引用，引用之间不成环（原则 3.3、3.5）。
 - **`void` 与 `never`**：没有 `else` 的 `if`、体为空的块与不返回值的函数是 `void`。`never` 可以赋给任何类型，进入分支的合并时让位于另一条臂的类型。
 
 ## 8. 泛型与类型函数
@@ -259,3 +259,19 @@ int[][]          // 数组的数组：每一行是独立的数组，可以长短
 - **没有 `any` 类型**（原则 5.10）：写 `any` 与写别的未知类型名一样是 `UnresolvedTypeReference`。接受多种类型用类型参数，并排放不同类型的值用元组或结构体，读形状已知的 JSON 用 `json::decode_as::<T>(text)`（结果是 `T!`），形状未知的用 `json::decode(text)`（结果是 `Json!`）。Camel 没有在运行时判断类型的能力：`e is T` 不是语言的写法。
 - **没有类型运算符**（原则 5.6）：没有类型的交、差、并，也没有无标签的联合类型；值可能是几种之一用带标签的 `enum`；合并、裁剪结构体字段由库里的类型函数提供。
 - **泛型类型一律不变**（原则 5.8）：`int[]` 不能当 `int?[]` 用，`Map<string, int>` 不能当 `Map<string, int?>` 用；自动装入只发生在叶子值上，不穿透泛型类型的参数。
+
+## 10. 诊断补充
+
+| 诊断 | 条件 |
+|---|---|
+| `CollectionKeyNotAllowed` | `Map` 的键、`Set` 的元素不是整数、布尔、字符串或由它们组成的元组（`enum` 在所有字段都可作键时可作键；可作键比可比较更严，浮点可比较但不可作键）；映射的遍历与打印按键排序 |
+| `DuplicateEnumVariant`、`DuplicateEnumField` | `enum` 里变体名重复、结构体变体里字段名重复 |
+| `EnumPatternMismatch` | 模式的前缀或变体名不属于被匹配的 `enum`；不带 `::` 的单元变体名是绑定名，写 `case Empty` 同样报它 |
+| `EmptyArrayWithoutType` | 空数组 `[]` 所在位置没有期望类型 |
+| `ElementTypeMismatch` | 数组元素是已取好类型的值，类型与元素类型不符 |
+| `StaticMatchNotExhaustive`、`StaticMatchUnreachableCase` | `match type` 没有一条臂生效；`_` 之后还有臂 |
+| `StaticForNotComposite`、`StaticHeadNameCount` | `static for` 的 `fields T` 不是结构体或元组；头上名字个数超过序列元素的部分数 |
+| `StaticIndicesNotTuple`、`StaticTypeNotConcrete` | `indices ts` 的 `ts` 不是元组；类型还没具体化 |
+| `StaticLoopSequenceNotKnown` | `static` 展开的序列在造图时求不出 |
+| `StaticAccessNotConstant`、`StaticAccessUnknownField`、`StaticAccessIndexOutOfRange` | `t.[n]` 的键不是编译期常量；结构体没有这个字段；元组下标越界 |
+| `StaticTupleEscapes` | 编译期元组 `ts` 本身被放到需要运行期值的位置 |

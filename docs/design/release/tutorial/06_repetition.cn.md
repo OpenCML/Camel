@@ -17,7 +17,7 @@
 `loop` 的头上写状态，`do` 后面的表达式是下一轮的状态：
 
 ```camel
-func main() sync {
+func main() {
     let prefix = loop acc = 0 for x in [1, 2, 3, 4] do acc + x
     println(prefix)          // [1, 3, 6, 10]
 }
@@ -35,7 +35,7 @@ let total = [1, 2, 3, 4]->fold<func (acc: int, x: int) => int { acc + x }, 0>   
 
 几条规矩：
 
-- **没有 `break` 与 `continue`。** 提前结束写成头上的 `while` 条件，跳过一轮的其余部分写成体里的 `if`。
+- **提前结束与跳过**：提前结束写成头上的 `while` 条件，不要某一轮写成头上的 `if` 子句（条件不成立的轮不交值、不改状态）。
 - 头上可以有 `for`，也可以有 `while`，两者都写时每轮先判断条件、再取下一个元素。
 - 多个状态一起写，体交出这一组新状态的元组：
 
@@ -66,7 +66,7 @@ println(halves->collect)     // [50, 25, 12, 6, 3, 1]
 `each` 没有状态，各轮之间不定先后：
 
 ```camel
-func main() sync {
+func main() {
     let xs = [1, 2, 3, 4, 5]
     let ys = each for x in xs do x * x
     println(ys)                  // [1, 4, 9, 16, 25]
@@ -82,7 +82,7 @@ func main() sync {
 let sums = each for (x, y) in ([1, 2, 3], [10, 20, 30]) do x + y  // [11, 22, 33]
 ```
 
-只有一个循环变量时，`do x` 可以省略：`each for x in xs if x > 0` 就是"留下大于 0 的"。要做笛卡尔积就嵌套：`each for i in 0..n do each for j in 0..m do f(i, j)`，得到 `T[][]`。
+只有一个循环变量时，`do x` 可以省略：`each for x in xs if x > 0` 就是"留下大于 0 的"。要做笛卡尔积就嵌套：`each for i in 0 .. n do each for j in 0 .. m do f(i, j)`，得到 `T[][]`。
 
 `each` 是你对"不同轮之间不定先后"的声明。这意味着：
 
@@ -90,6 +90,17 @@ let sums = each for (x, y) in ([1, 2, 3], [10, 20, 30]) do x + y  // [11, 22, 33
 - 体里不能给外面的 `var` 赋值：`each` 没有携带的状态，几轮各自的新版本该留哪一个没有意义。要共享就用资源（第 10 章），要结果就用 `each` 的值。
 - 一轮出了故障，报出的总是下标最小的那个故障，结果仍然确定。
 - 体的值是 `void` 时，`each` 为效应而遍历：`each for p in pages do save(p.path, render(p))`，各轮可以同时做。没人用它的值也照样执行，因为"效应不静默消失"（第 10 章）。
+
+## 一轮放进几个：`...`
+
+默认每一轮往结果里放一个值，条件不成立的轮放零个。要一轮放进几个，在这一轮的值前写 `...`，把一个序列摊开：
+
+```camel
+let pairs = each for x in [1, 2, 3] do ...[x, x * 10]     // [1, 10, 2, 20, 3, 30]
+let flat = loop for row in [[1, 2], [3], []] do ...row    // [1, 2, 3]，空行放进零个
+```
+
+交出的序列是各轮放进去的东西按位置首尾相接。没有状态的 `loop` 与 `each` 可以摊开；带状态的 `loop` 每一轮交出的是这一轮之后的状态，一个值，不能摊开。摊开的是流时，序列交出为流（第 9 章）。
 
 ## 怎么选
 
@@ -112,7 +123,7 @@ let sums = each for (x, y) in ([1, 2, 3], [10, 20, 30]) do x + y  // [11, 22, 33
 ```camel
 // 顺序有保证：推导式与 foreach 按下标顺序执行
 let squares = [x * x for x in xs]
-xs->foreach<func (x) sync { println(x) }>
+xs->foreach<func (x) { println(x) }>
 ```
 
 推导式 `[e for x in xs if c]` 就是按下标顺序收集的 `loop`。它没有无序的写法；想放弃先后，直接写 `each for`。
@@ -127,4 +138,4 @@ xs->foreach<func (x) sync { println(x) }>
 ## 练习
 
 1. 用 `loop` 算出 `[3, 1, 4, 1, 5]` 的"到目前为止的最大值"序列（`[3, 3, 4, 4, 5]`），再用 `fold` 只要最大值。
-2. 把 `1..6` 的每个数平方，用 `each` 写一遍，再用推导式写一遍。两者的结果一样，区别是什么？
+2. 把 `1 .. 6` 的每个数平方，用 `each` 写一遍，再用推导式写一遍。两者的结果一样，区别是什么？

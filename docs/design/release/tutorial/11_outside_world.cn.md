@@ -19,10 +19,10 @@ with open('data.txt') as f:
 Camel：
 
 ```camel
-let n = lines('data.txt')->fold<func (n, l) { n + len(split(l)) }, 0>
+let n = fs::read_lines('data.txt')->fold<func (n, l) { n + len(split(l)) }, 0>
 ```
 
-`lines` 交出一条 `string!..`，`fold` 把它折成一个数。区别在于关闭由谁负责：Python 里要靠 `with` 保证文件关上；Camel 里文件随流走，读完这条流就关，折到一半不再需要（比如换成 `->first`）也会关，所以没有"忘了关"的写法。打开失败时，流的第一个位置就是那个错误，`fold` 的结果随之是错误值，按第 8 章的办法处理。
+`fs::read_lines` 交出一条 `string!..`，`fold` 把它折成一个数。区别在于关闭由谁负责：Python 里要靠 `with` 保证文件关上；Camel 里文件随流走，读完这条流就关，折到一半不再需要（比如换成 `->first`）也会关，所以没有"忘了关"的写法。打开失败时，流的第一个位置就是那个错误，`fold` 的结果随之是错误值，按第 8 章的办法处理。
 
 ## 2. 逐行处理大文件，写到另一个文件
 
@@ -38,10 +38,10 @@ with open('in.txt') as src, open('out.txt', 'w') as dst:
 Camel：
 
 ```camel
-let r = write_lines<'out.txt'>(lines('in.txt')->filter<not_blank>->map<upper>)    // void!
+let r = fs::write_lines<'out.txt'>(fs::read_lines('in.txt')->filter<not_blank>->map<upper>)    // void!
 ```
 
-整条管道每次只在内存里放一行，大文件不需要装进数组。`write_lines` 消费这条流，流写完、数据落盘之后才交出值；类型是 `void!`，落盘失败（磁盘满、没权限）就是这个错误值，不是一个半路抛出的异常。区别在于"写完了吗"有一个明确的值可以问：`r` 是 `void` 才算成功，没人看它也不会静默吞掉，因为写是效应，会照常执行（第 10 章）。
+整条管道每次只在内存里放一行，大文件不需要装进数组。`fs::write_lines` 消费这条流，流写完、数据落盘之后才交出值；类型是 `void!`，落盘失败（磁盘满、没权限）就是这个错误值，不是一个半路抛出的异常。区别在于"写完了吗"有一个明确的值可以问：`r` 是 `void` 才算成功，没人看它也不会静默吞掉，因为写是效应，会照常执行（第 10 章）。
 
 ## 3. 训练循环：每步追加日志，最后存检查点
 
@@ -58,10 +58,10 @@ save('ckpt.bin', params)
 Camel：
 
 ```camel
-func train(init: Params, batches: Batch[]) => Params sync {
+func train(init: Params, batches: Batch[]) => Params {
     let params = batches->fold<func (p, b) {
         let step = train_step(p, b)        // (新参数, 损失)
-        append_text<'log.txt'>(`${step.1}\n`)
+        fs::append_text<'log.txt'>(`${step.1}\n`)
         step.0
     }, init>
     save<'ckpt.bin'>(params)
@@ -69,7 +69,7 @@ func train(init: Params, batches: Batch[]) => Params sync {
 }
 ```
 
-`train_step` 仍是纯函数：它只算新参数与损失，不碰文件。写日志的 `append_text` 写 `fs`，写同一个资源的访问按书写顺序发生，所以每一步的日志按步的先后追加，检查点一定在最后一条日志之后。区别在于顺序从哪里来：Python 的顺序来自"语句一句句执行"，Camel 里是资源规则保证对 `fs` 的写有序，而纯的部分（`train_step`）仍然可以自由安排。
+（`save` 是把参数写成检查点文件的库函数。）`train_step` 仍是纯函数：它只算新参数与损失，不碰文件。写日志的 `fs::append_text` 写 `fs`，写同一个资源的访问按书写顺序发生，所以每一步的日志按步的先后追加，检查点一定在最后一条日志之后，所以 `train` 不需要 `sync`。区别在于顺序从哪里来：Python 的顺序来自"语句一句句执行"，Camel 里是资源规则保证对 `fs` 的写有序，而纯的部分（`train_step`）仍然可以自由安排。
 
 ## 4. 并发请求几个地址
 
@@ -146,18 +146,18 @@ Camel：
 
 ```camel
 let r = try {
-    edit t = db {
+    edit t from db {
         let a = t.get('alice')
-        if a < amount then fail('Insufficient')
+        if a < amount then fail('Insufficient', 'balance too low')
         t.set('alice', a - amount)
         t.set('bob', t.get('bob') + amount)
     }
 }
 ```
 
-`edit t = db { … }` 的意思是：块头取数据库的一份快照作为本地的 `t`，块里读和改的都是它，块尾提交一次。提交是对数据库唯一的写。所以块里出了故障（这里是 `fail`），提交依赖块里的值，拿不到，就不执行；数据库从头到尾没被写过，**不需要回滚**。`try` 把故障变成错误值 `r`。提交本身也可能失败：别人在这期间改了你读过的数据，提交冲突，同样得到错误值，重试或放弃由你决定。
+`edit t from db { … }` 的意思是：块头从 `db` 解冻出一份本地的草稿 `t`（它不是 `db` 本身，所以写 `from`，不写 `=`），块里读和改的都是它，块尾冻结一次、提交给外界。提交是对数据库唯一的写。所以块里出了故障（这里是 `fail`），提交依赖块里的值，拿不到，就不执行；数据库从头到尾没被写过，**不需要回滚**。`try` 把故障变成错误值 `r`。提交本身也可能失败：别人在这期间改了你读过的数据，提交冲突，同样得到错误值，重试或放弃由你决定。
 
-区别在于回滚由谁承担：Python 里是 `with` 的收尾动作在出异常时撤销已做的事；Camel 里没有"已做的事"，块里的修改都落在本地副本上，外界只在最后被碰一次。块里的 `t` 出不了块：把它返回或放进外面的变量是编译错误。
+区别在于回滚由谁承担：Python 里是 `with` 的收尾动作在出异常时撤销已做的事；Camel 里没有"已做的事"，块里的修改都落在本地副本上，外界只在最后被碰一次。块里的 `t`（草稿）出不了块：把它返回或放进外面的变量是编译错误；块里 `t` 总指最新的版本，每次修改交出下一个版本，由编译器接上。块头可以是任何提供了解冻与冻结的类型：数据库、要整份替换的文件、图的草稿（第 13 章）都是它的实例。
 
 ## 7. 拼一个大字符串
 
@@ -203,7 +203,7 @@ let final = (loop s = init for out in p.output do {
 let code = p.exit                      // int!
 ```
 
-`p.output` 是子进程输出的流，`loop` 每读到一条输出就把下一句命令发过去，状态 `s` 在循环里一轮轮携带（第 6 章）。`p` 是一个可以共享的外部对象：可以传给函数、放进结构体，对它的发送按书写顺序。不再有人用它时，运行时结束子进程，所以不用写 `terminate` 与 `wait`；需要退出码时读 `p.exit`，是一个 `int!` 值。区别在于 Python 里"循环、状态、收尾"是三件要自己管的事，Camel 里循环携带状态，收尾由运行时负责。
+`p.output` 是子进程输出的流，`loop` 每读到一条输出就把下一句命令发过去，状态 `s` 在循环里一轮轮携带（第 6 章）。`p` 是一个可以共享的外部对象，类型由库用 `resource type` 声明：可以传给函数、放进结构体，类型会记着握着它；对它的发送按书写顺序。不再有人用它时，运行时结束子进程，所以不用写 `terminate` 与 `wait`；需要退出码时读 `p.exit`，是一个 `int!` 值。区别在于 Python 里"循环、状态、收尾"是三件要自己管的事，Camel 里循环携带状态，收尾由运行时负责。
 
 ## 要留意的地方
 

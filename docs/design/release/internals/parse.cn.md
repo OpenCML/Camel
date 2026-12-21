@@ -12,13 +12,13 @@
 | 部分 | 位置 |
 |---|---|
 | 记号种类与关键字表 | `src/parse/include/camel/parse/syntax/token_kinds.def`、`token.h` |
-| 词法分析器 | `syntax/lexer.h`、`src/parse/src/syntax/lexer.cpp` |
-| 节点种类、树与访问 | `syntax/node_kinds.def`、`syntax/cst.h` |
-| 解析器 | `syntax/parser.h`、`src/parse/src/syntax/parser*.cpp`、`parser_impl.h` |
-| 错误转诊断 | `syntax/report.h`、`src/parse/src/syntax/report.cpp` |
+| 词法分析器 | `src/parse/include/camel/parse/syntax/lexer.h`、`src/parse/src/syntax/lexer.cpp` |
+| 节点种类、树与访问 | `src/parse/include/camel/parse/syntax/node_kinds.def`、`src/parse/include/camel/parse/syntax/cst.h` |
+| 解析器 | `src/parse/include/camel/parse/syntax/parser.h`、`src/parse/src/syntax/parser*.cpp`、`src/parse/src/syntax/parser_impl.h` |
+| 错误转诊断 | `src/parse/include/camel/parse/syntax/report.h`、`src/parse/src/syntax/report.cpp` |
 | AST 节点 | `src/parse/include/camel/parse/ast/` |
-| AST 构建器 | `ast/builder.h`、`src/parse/src/ast/builder*.cpp` |
-| 资源子句的统一读法 | `resource_clause.h`、`src/parse/src/resource_clause.cpp` |
+| AST 构建器 | `src/parse/include/camel/parse/ast/builder.h`、`src/parse/src/ast/builder*.cpp` |
+| 资源子句的统一读法 | `src/parse/include/camel/parse/resource_clause.h`、`src/parse/src/resource_clause.cpp` |
 | 遍声明与遍参数的读取 | `src/parse/src/pass_declarations.cpp`、`pass_spec_reader.cpp` |
 
 ## 1. 为什么手写
@@ -119,16 +119,16 @@ struct NodeData { uint32_t firstChild, childCount, firstToken, lastToken, parent
 
 ## 7. 从 CST 到 AST
 
-`ast::Builder`（`src/parse/include/camel/parse/ast/builder.h`）一个产生式一个 `visit` 函数，沿 CST 建出 AST。AST 的节点是 `Node`（一个 `Load` 加有序孩子），`Load` 的种类在 `ast/base.h#LoadType`：`Module`、`Import`、`Export`、`Stmt`、`Data`、`Type`、`NamedData`、`NamedType`、`NamedPair`、`TagUse`、`ResourceClause`，以及表示数量与可选槽的 `Repeated`、`Optional`。语句、数据与类型各有自己的子类（`stmt.h`、`data.h`、`type.h`），语义靠 `Load` 上的字段加孩子顺序约定，形式化的描述在 `docs/Camel.asdl`。节点与载荷从树的 `NodeArena` 分配，AST 和这个竞技场同寿。
+`ast::Builder`（`src/parse/include/camel/parse/ast/builder.h`）一个产生式一个 `visit` 函数，沿 CST 建出 AST。AST 的节点是 `Node`（一个 `Load` 加有序孩子），`Load` 的种类在 `src/parse/include/camel/parse/ast/base.h#LoadType`：`Module`、`Import`、`Export`、`Stmt`、`Data`、`Type`、`NamedData`、`NamedType`、`NamedPair`、`TagUse`、`ResourceClause`，以及表示数量与可选槽的 `Repeated`、`Optional`。语句、数据与类型各有自己的子类（`stmt.h`、`data.h`、`type.h`），语义靠 `Load` 上的字段加孩子顺序约定，形式化的描述在 `docs/Camel.asdl`。节点与载荷从树的 `NodeArena` 分配，AST 和这个竞技场同寿。
 
 构建器除了照形状搬运，还做这些脱糖，使 GCT 只面对少数形态：
 
 - **命名空间限定**：命名空间块里的顶层声明按外围命名空间的路径限定名字（`namespace Config { let limit = 10 }` 声明 `Config::limit`，原则 10.2）；局部声明不限定。
-- **规则与事实**：`rule`、`fact` 声明与带条件的规则按需补出它们要用的导入与制造函数的调用（`visitRuleDecl`、`visitFactDecl`），之后它们是普通的函数声明与调用。
+- **规则与事实**：`rule`、`fact` 声明与带条件的规则按需补出它们要用的导入与制造函数的调用（`visitRuleDecl`、`visitFactDecl`，`src/parse/src/ast/builder_rule.cpp`），之后它们是普通的函数声明与调用。规则的两侧可以是表达式也可以是语句块（动作规则的右侧是 `edit { … }`）；左侧读到的 `const` 形参名、右侧里 `static loop`/`static for` 取界的形参名在这里收集，形参的类型与条件这里不读（它们是类型，由编译后的两侧归档到规则索引，`src/compile/include/camel/compile/gir/rule_templates.h#compiledRuleTypes`）。
 - **标签与权限**：`#` 标签用法挂在所写的声明或块上，作为 `TagUse` 孩子；`tag` 声明的许可组在读声明之前先收集（`collectProgramPermissionGroups`），因为规则的 `#requires` 在解析时就要读。
 - **拒绝已取消的写法**：装饰器 `@name`、`@name(args)`、`@vjp<rule>` 在这里被拒绝并指向它们的替代写法（`rejectDecorator`）。
 - **负字面量**：直接作用于数字字面量的一元负号折成负字面量，使 `-9223372036854775808` 与 `let b: i32 = -2147483648` 成立；`-(2)`、`-2 ^ 2` 仍是取负。
-- **名字绑定的位置**：每个 AST 节点有一条 `origin`（见 `diagnostics.cn.md`），名字、运算符、被调者这类语义锚点另外登记在 `SourceContext` 的 AST 语义表里，不放进 AST 主结构。
+- **名字绑定的位置**：每个 AST 节点有一条 `origin`（见 `diagnostics.cn.md`，`OriginKind::AstNode`），名字、运算符、被调者这类语义锚点另外登记在 `SourceContext` 的 AST 语义表里，不放进 AST 主结构。
 
 构建器对每个节点多记一对 span 与 origin，构建本身占前端时间的绝大部分；`build` 开头按树的节点数预留这两张表。
 

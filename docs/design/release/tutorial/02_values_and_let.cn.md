@@ -7,7 +7,7 @@
 ```camel
 type Point = { x: int, y: int }
 
-func main() sync {
+func main() {
     let n = 42                      // int，64 位整数
     let ratio = 0.75                // float，64 位浮点
     let ok = true                   // bool
@@ -39,16 +39,19 @@ func main() sync {
 ## 数值之间不做隐式转换
 
 ```camel
-func main() sync {
+func main() {
     let n = 42
     let ratio = 0.75
+    let h = 3.99
     println(float(n) * ratio)      // 31.5
-    println(int(3.99))             // 3，向零取整
+    println(int(h))                // 3，向零取整
     println(string(n) + '!')       // 42!
 }
 ```
 
-要把一个 `int` 当 `float` 用，写 `float(n)`；转成别的类型同理：类型名就是转换函数，`i32(x)`、`f32(x)`、`string(n)`。把转换写出来，图上就多一个明确的节点，谁把什么变成什么都在明面上。
+要把一个 `int` 当 `float` 用，写 `float(n)`；转成别的类型同理：类型名就是转换函数，`i32(x)`、`f32(x)`、`string(n)`。把转换写出来，图上就多一个明确的节点，谁把什么变成什么都在明面上。转换放不下时（`i32` 装不下 `5000000000`）是故障，不会悄悄回绕；对字面量写出的转换，编译期就检查（`int(3.99)` 是编译错误，所以上例先绑定到名字 `h`）。
+
+浮点运算按 IEEE 754：浮点除以零得无穷或 NaN，不是故障；整数除以零是故障（第 8 章）。
 
 把 `int` 变量直接乘上 `float`，编译器不会替你转：
 
@@ -65,7 +68,7 @@ func scale(x: int) => float {
 唯一会随上下文变动的是字面量。字面量没有自己固定的类型，它依次取：期望的类型，二元运算中另一个操作数的类型，最后才是默认类型。
 
 ```camel
-func main() sync {
+func main() {
     let a: float = 1 + 2.0     // 声明的类型是 float，两个字面量都按 float 读
     let b: f32 = 1             // 这个 1 是 f32 的 1
     println(a, b, 1.0 + 2)     // 3.0 1.0 3.0
@@ -91,12 +94,21 @@ count += 10              // count += 10 就是 count = count + 10
 
 所以绝大多数程序用不到 `var`：要"改过的值"时，直接造一个新值（`{ x: 5, y: p.y }`、`concat(xs, [4])`）往往更好读。`var` 真正需要小心的是顺序，读到的是哪一次写的值，第 10 章回答。
 
+元组可以一次拆成几个名字，不要的值用 `_` 丢掉：
+
+```camel
+let (q, r) = (7 / 2, 7 % 2)      // q 是 3，r 是 1
+let (first, _) = (1, 'one')      // 只要第一个
+```
+
+结构体与数组不能这样拆，用 `p.x`、`xs[0]` 取。
+
 ## 字符串模板
 
 用反引号写模板字符串，`${...}` 里放表达式，冒号后面可以写格式：
 
 ```camel
-func main() sync {
+func main() {
     let c = 36.6
     println(`temperature: ${c:.1f}`)       // temperature: 36.6
     println(`${1 + 2} items`)              // 3 items

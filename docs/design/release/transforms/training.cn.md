@@ -38,17 +38,18 @@ func loss(x: f32[...], y: i64[...]) => float {
 func train(m0: Mlp, batches: Batch[]) => Mlp {
     let opt  = adam(cosine_decay(0.001, len(batches), 0.0))
     let step = with_grad(loss)                     // 变换在这里做一次
-    let (m, _) = loop m = m0, s = init(opt, m0) for b in batches do {
+    let states = loop m = m0, s = init(opt, m0) for b in batches do {
         let (l, g) = step<m>(b.x, b.y)             // 每轮只执行导数图
         update(opt, m, g, s)                       // 交出 (新参数, 新状态)
     }
+    let (m, _) = states->last_or<(m0, init(opt, m0))>   // 各轮之后的状态排成序列，取最后一项
     m
 }
 ```
 
 - **变换写在循环外**：`with_grad(loss)` 在求值时做一次变换，循环每轮只执行导数图（skeleton 第 1 节）。流水线里有 `std::macro` 时，这次变换在执行之前就做完了。写在循环体里也不会每轮重做——同一个变换作用在同一张图上只做一次——但写在外面让读者一眼看出代价在哪。
 - **状态是值，更新是原地的**：`m`、`s` 是循环状态，`update` 交出新值；旧值此后不再被用到，所以更新在原处进行、不复制（原则 10.5）。`params.w -= lr * g` 这样的写法同样原地进行。
-- **损失曲线**：把数组放进循环状态、每轮追加（`losses->append(l)`），编译器把它认作 `LOOP` 的收集输出，不复制（原则 3.10）。
+- **损失曲线**：`loop` 的值本来就是各轮之后的状态排成的序列；要每轮的损失，让体的状态里带上它，取序列的相应分量即可，不必另把数组放进状态里追加（原则 3.10）。只取最后一项（`->last_or`）的序列不整个存下，内存规划不保存前面的版本。
 - **效应照常执行**：循环体里打印、写日志，按书写顺序每轮执行（原则 3.1、3.4），不会因为求导或优化而消失（skeleton 第 6.3 节）。
 - **放上设备**：在训练步或调用它的块上贴 `#on(tiles::gpu(0))`，状态与数据跟着计算驻留设备，非报告的步之间不往返主机（原则 13.3、13.4，`gpu/`）。
 
@@ -94,7 +95,7 @@ let (m1, s1) = update(opt, m0, g, s0)
 `random` 模块的主模型是带键的纯函数（原则 13.5）：
 
 ```camel
-let k          = key(20261018)               // 由种子得到的键
+let k          = key(42)               // 由种子得到的键
 let (ka, kb)   = split(k)                    // 拆成两个互不相关的键
 let ks         = fold(k, step)               // 把一个整数折进键里，得到新键
 let noise      = ks->normal::<f32><shape: [batch, 784]>

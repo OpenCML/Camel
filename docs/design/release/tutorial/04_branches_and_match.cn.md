@@ -9,7 +9,7 @@ func sign(x: int) => string {
     return if x > 0 then 'positive' else if x < 0 then 'negative' else 'zero'
 }
 
-func main() sync {
+func main() {
     println(sign(5), sign(-2), sign(0))
 }
 ```
@@ -49,7 +49,7 @@ func grade(score: int) => string {
     }
 }
 
-func main() sync {
+func main() {
     println(kind('e'), kind(' '), kind('x'))     // vowel space other
     println(grade(95), grade(81), grade(42))     // A B D
 }
@@ -75,7 +75,7 @@ func label(n: int) => string {
 
 ## 块里的 `return`
 
-在图上，分支的每条臂是它自己的一张子图。所以臂的块里写的 `return`，给出的是这条臂的值，不是离开函数。Camel 里没有"提前返回"：
+在图上，分支的每条臂是它自己的一张子图。所以臂的块里写的 `return`，给出的是这条臂的值，不是离开函数。想让分支的结果成为函数的结果，就把分支写成值：
 
 ```camel
 // 错误的写法：这个 if 的值没人用，两个 return 对函数没有影响
@@ -96,7 +96,7 @@ func right(x: int) => string {
 
 ## 在图上
 
-- `if` 与 `match` 在图上是分支节点：条件（或被匹配的值）是它的输入，每条臂是自己的一张子图，臂的值汇到分支的出口。
+- `if` 与 `match` 在图上是 `PICK` 节点（分支节点）：条件（或被匹配的值）是它的输入，每条臂是自己的一张子图，臂的值汇到分支的出口。
 - 只有被选中的那条臂会执行，另一条根本不算。这是"按依赖求值"的直接结果。
 - `when` 守卫进的是分支的条件，`&&` 与 `||` 同样是分支：`a && b` 就是 `if a then b else false`，右边只在需要时才求值。
 

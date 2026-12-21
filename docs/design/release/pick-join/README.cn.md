@@ -16,7 +16,7 @@
 - **`PICK` 挑一段**：选择子决定挑哪一段，挑中那段的值就是节点的值，没挑中的不执行；`if`、`match`、`??`、`!!`、`&&`、`||`、`x!`、收窄、`x -> f` 都是它。见 [`pick.cn.md`](pick.cn.md)。
 - **`JOIN` 接全部**：几段依次交出、接成一条序列，交出流时段走到才开始，最后一段摊开时深度不涨。见 [`join.cn.md`](join.cn.md) 第 4、5 节。
 - **`...` 摊开**：写在字面量的一项前或一轮的值前，把一串元素摊在这个位置；交付跟着内容走；交出数组的字面量落成算子 `concat`，交出流的落成 `JOIN`。见 `join.cn.md` 第 2、3 节。
-- **判据**（原则 2.2）：决定图的哪一部分何时执行的信息在图的结构上，引擎直接识别；没有在运行时回头调用执行引擎的算子。这就是 `PICK`、`JOIN` 是结构而数组的 `concat` 是算子的原因。
+- **判据**（原则 2.2）：决定图的哪一部分何时执行的信息在图的结构上，由引擎直接识别，算子不在运行时回头调用执行引擎。这就是 `PICK`、`JOIN` 是结构而数组的 `concat` 是算子的原因。
 - **两个遍**：消费者融进递归的生产者；不在最后的摊开改成最后的。见 `join.cn.md` 第 6 节。
 
 ## 3. 本组文件
@@ -33,7 +33,7 @@
 | `graph-model/` | 节点种类表里的 `PICK`、`JOIN`，它们拥有的区域（`docs/design/release/graph-model/model.cn.md` 第 4、6 节） |
 | `evaluation/` | "被用到"按节点种类定义、段外的值整体算用到、段里的写使节点成为外层的写（`docs/design/release/evaluation/evaluation.cn.md` 第 1、3 节） |
 | `repetition/` | 一轮的值写 `...` 时用 `join.cn.md` 第 3 节的规则；`LOOP`、`EACH` 与 `JOIN` 同为按位置交出 |
-| `streams/` | 交出流时的拉取协议、效应、故障、提前不要（`docs/design/release/reference/streams.cn.md`）；`JOIN` 与以流交付的重复同样在外层只放下一份区域配方 |
+| `streams/` | 交出流时的拉取协议、效应、故障、提前不要（`docs/design/release/reference/streams.cn.md` 第 3、4 节）；`JOIN` 与以流交付的重复同样在外层只放下一份区域配方 |
 | `optimizer/` | 常量选择子的折叠、外提、内联不溶段；融合与尾展开两个遍 |
 | `transforms/` | 求导、批处理、导出对 `PICK` 各段分别变换（`docs/design/release/transforms/skeleton.cn.md` 第 3 节） |
-| `backends/` | 各后端按图执行；字节码跟着图按需重新设计 |
+| `backends/` | 各后端按图执行；字节码等派生物不带这两个节点的名字 |

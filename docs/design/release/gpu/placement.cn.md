@@ -34,7 +34,7 @@ func step(m: Model, x: f32[n, 784], y: int[n]) => Model {
 }
 
 func main() sync {
-    let m = loop m = init() for b in batches() do step(m, b.x, b.y)
+    let m = (loop m = init() for b in batches() do step(m, b.x, b.y))->last_or<init()>
     println(accuracy<m>(test_x, test_y))   // 主机读：一次下载
 }
 ```

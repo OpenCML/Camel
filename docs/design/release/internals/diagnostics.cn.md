@@ -14,7 +14,7 @@
 - **`SpanArena`**：只表达"源码里的哪一段"：`SpanId → { 文件, 起点偏移, 终点偏移 }`（半开区间）。它不管这一段在编译链里代表什么。
 - **`OriginTable`**：表达"这个实体是从哪段源码、哪个上游实体派生来的"：`OriginRecord { primarySpan, parent, stage, kind, synthetic, label, inputs }`。`primarySpan` 是对外显示的主区间；`parent` 是主派生链；`inputs` 记多源输入，对外显示仍取 `primarySpan`。`stage` 取 `Parser`、`AST`、`GCT`、`GIR`、`Bytecode`、`Runtime`、`Synthetic`。
 - **语义旁表**：在主区间之外，按 `SemanticRole`（`Operator`、`Callee`、`Argument`、`BranchCondition`、`BindingName`、`FuncName`……）记命名的语义部件与多源输入（`SemanticBundle`），分三层：AST 语义锚点（按 origin）、GCT 语义来源（按 origin）、GIR 的图与节点（按图与实体）。名字、运算符、被调者这类语义锚点放在旁表，不放进 AST 或 GCT 的主结构。
-- **`DebugMap`**：调试器与运行时的快速索引，不存区间，只存 `图 → origin`、`节点实体 → origin`、`字节码 pc → origin`，另外记入口 `main` 写在哪里（入口图会被遍改写与改名，"main 在哪"这个问题要比它活得久）。运行时与调试器先定位到执行实体，再反查 `origin → primarySpan → 行列`。
+- **`DebugMap`**：调试器与运行时的快速索引，不存区间，只存 `图 → origin`（编译单位里还没有程序编号的图按"单位序号加单位内编号"）、`节点实体 → origin`、`（图，字节码 pc）→ origin`，另外记入口 `main` 写在哪里（入口图会被遍改写与改名，"main 在哪"这个问题要比它活得久）。运行时与调试器先定位到执行实体，再反查 `origin → primarySpan → 行列`。
 - **当前运行时 origin**：fastvm 执行时把当前 pc 的 origin 写进 `SourceContext`（`setCurrentRuntimeOrigin`），诊断提交时若没有显式指定位置就回落到它，所以运行时错误自动落在当前执行点的源码上。
 
 ### 1.3 各阶段怎样建立映射
@@ -22,7 +22,7 @@
 1. **解析与 AST**：`CamelParser` 先把全文注册进 `SourceContext`（`readAndRegister`），AST 构建器为每个节点用对应 CST 节点的记号范围换成字节偏移，建一个 span，再建 `OriginKind::AstNode` 的 origin 挂在 AST 的 `Load::origin_` 上。AST 阶段拥有最贴近源码的精确主区间。节点上另保留一份记号范围，只给解析阶段的诊断按记号定位（`TokenPositions`），跨阶段传播一律用 origin。
 2. **AST → GCT**：每个 GCT 节点从产生它的 AST 节点派生 origin（`SourceContext::deriveOrigin`，`gct/builder_internal.h` 里的 `setOriginFromAst`），不显式给新 span 时继承父的 `primarySpan`。
 3. **GCT → GIR**：图节点与图从产生它的 GCT 节点派生（`gir/builder_helpers.h#deriveGirOrigin`），同样默认继承；草稿节点的 origin 由草稿自己持有（`runtime/draft.h#setBoundNodeOrigin`，按节点编号记），封存后按稳定实体 id 查询（`girNodeSemantic`）；记录是草稿的，草稿死亡时它一起消失，所以复用同一节点编号的后来者读不到前一个草稿写下的 origin。
-4. **GIR → 字节码与运行时**：fastvm 编译字节码时把 `节点 → origin` 转成 `pc → origin`；fastvm 执行时（含 JIT 的蹦床）把当前 pc 的 origin 写成当前运行时 origin。
+4. **GIR → 字节码与运行时**：fastvm 编译字节码时把 `节点 → origin` 转成这张图的 `pc → origin`，整表发布（`DebugMap::setPcOrigins`；重编译的版本发布新表，不在旧表上加行），所以问一个 pc 要连同它属于哪张图；fastvm 执行时（含 JIT 的蹦床）把当前 pc 的 origin 写成当前运行时 origin。
 
 ### 1.4 有损转换下区间怎样定
 
@@ -49,6 +49,7 @@
 | `fixes` | 报告请求的、工具可以不经询问就执行的修改（`DiagFix`） |
 | `range` | 主位置：行列范围，或在显示时才解析的 span 与 origin |
 | `related` | 次要位置（`DiagLabel`）：一个范围加一个关于它的句子 |
+| `cause` | 这条诊断由哪条诊断引起：报告包着另一条诊断时（例如遍造不出来背后的库失败），原因是一条完整的诊断，名字、码与位置在每种输出里都读得到，逐层报告 |
 | `notes` | 没有位置的备注 |
 | `stage` | `parse`、`typecheck`、`pass:<名字>`、`run`、`internal`，由流水线正在跑的阶段填 |
 | `promoted`、`suppressed` | 由警告策略置位（第 5 节） |

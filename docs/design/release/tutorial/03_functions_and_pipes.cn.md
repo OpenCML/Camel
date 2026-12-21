@@ -1,6 +1,6 @@
 # 第 3 章 · 函数与管道
 
-第 1 章说过：函数是一张子图，调用是图上的一个节点。这一章把函数写全：名字、参数、返回类型、递归、没有名字的函数，以及给函数做配置的 `with` 参数。要带走的一句话是：`a->f->g` 这样的链是数据流，它在图上就是一条路径。
+同一段计算常常要用很多次，不同的地方还要略有不同。这一章回答：怎样给一段计算起名字、让它接收输入、让它能被配置，并且把几段计算接成一条流水？第 1 章说过：函数是一张子图，调用是图上的一个节点。这一章把函数写全：名字、参数、返回类型、递归、没有名字的函数、同一个函数用于多种类型的泛型，以及给函数做配置的 `with` 参数。要带走的一句话是：`a->f->g` 这样的链是数据流，它在图上就是一条路径。
 
 ## 用名字代替重复
 
@@ -18,7 +18,7 @@ func sum_to(n: int, acc: int) => int {
     return if n == 0 then acc else sum_to(n - 1, acc + n)
 }
 
-func main() sync {
+func main() {
     println(square(7))
     println(fib(20))
     println(sum_to(100000, 0))
@@ -35,7 +35,7 @@ func main() sync {
 - 函数体的值就是最后一个表达式的值，所以最后一行写 `x * x` 与写 `return x * x` 意思一样。
 - 重复的计算有三种写法：递归（这里）、`loop` 与 `each` 表达式（第 6 章）、`map` 这样的库函数（第 5 章）。
 - 尾位置的调用不占栈，所以 `sum_to(100000, 0)` 递归十万层也没有问题。非尾递归（`fib`）同时打开的调用有一个可配置的上限，超过时程序带位置终止。
-- 递归函数和被别的模块导入的函数必须写返回类型；其余的可以省略。
+- 递归函数必须写返回类型；导出给别的模块用的非泛型函数也必须写（第 12 章），因为签名就是模块的接口；其余的可以省略，由函数体推出。
 
 ## 默认值与具名实参
 
@@ -46,7 +46,7 @@ func scale(x: float, by: float = 1.0) => float {
     return x * by
 }
 
-func main() sync {
+func main() {
     println(scale(3.0))              // 3.0
     println(scale(3.0, by: 2.0))     // 6.0
 }
@@ -61,7 +61,7 @@ func main() sync {
 ```camel
 func twice_of(x: int) => int { return x * 2 }
 
-func main() sync {
+func main() {
     println(5->square->twice_of)       // twice_of(square(5)) = 50
     println(5->square->twice_of->string)
 }
@@ -78,7 +78,7 @@ func main() sync {
 函数可以放进名字里、传给别的函数。没有名字的函数写成 `func (参数) { 函数体 }`，花括号里最后一个表达式就是它的值：
 
 ```camel
-func main() sync {
+func main() {
     let twice = func (x: int) => int { x * 2 }
     println(twice(21))                                  // 42
 
@@ -91,6 +91,24 @@ lambda 出现在期望某个函数类型的位置时，参数类型可以省略�
 
 lambda 捕获的是创建那一刻的值，不能给外面的名字赋值。
 
+## 泛型：同一个函数用于多种类型
+
+`first` 取数组的第一个元素，这件事与元素是什么类型无关。函数名后面写 `::<T>`，`T` 就是一个类型参数：
+
+```camel
+func first::<T>(xs: T[]) => T {
+    return xs[0]
+}
+
+func main() {
+    println(first([3, 1, 2]))             // 3，T 是 int
+    println(first(['b', 'a']))            // b，T 是 string
+    println(first::<float>([1.5, 2.5]))   // 1.5，推不出时（或想写明时）自己给
+}
+```
+
+类型参数由实参推出，推不出时写 `f::<T>(x)`。每用一种具体的类型调用，编译器就按这组类型建出一张类型全部具体的子图，所以图上没有"泛型"，只有具体类型。函数头里没有声明的名字不会悄悄成为类型参数，写错类型名会得到明确的报错。
+
 ## `with` 参数：函数的配置
 
 尖括号里的参数叫 `with` 参数。普通参数（圆括号）是函数要处理的数据，`with` 参数是配置函数本身的东西：
@@ -101,7 +119,7 @@ func scale(x: int) => int {
     return x * factor
 }
 
-func main() sync {
+func main() {
     println(scale<3>(5))              // 15
     println(5->square->scale<2>)      // scale<2>(square(5)) = 50
 }

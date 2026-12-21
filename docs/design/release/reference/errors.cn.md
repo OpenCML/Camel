@@ -116,10 +116,10 @@ let c = rows->map<func (r) { try { parse_row(r) } }>     // 每一行各自一�
 
 ## 7. `panic`
 
-- **`panic` 声明一个原生算子可能故障**，写在没有函数体的声明上，位置与 `pure`、`uses` 相同，不带种类列表：
+- **`panic` 声明一个原生算子可能故障**，写在 `native func` 的声明上，位置与 `pure`、`uses` 相同，不带种类列表：
 
   ```camel
-  #op('std:op/div') export func div(a: int, b: int) => int pure panic
+  export native func div(a: int, b: int) => int pure panic from 'std:op/div'
   ```
 
 - **不写即承诺不会故障**，由检查兜底；仓库内的标准库由检查核对实现里有故障路径的算子都写了 `panic`。

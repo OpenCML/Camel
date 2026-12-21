@@ -57,7 +57,7 @@ println(hypot(v), shapes::pi)
 - `export` 写在 `func`、`type`、`let`、`resource`、`tag` 声明之前，或写成 `export { a, b }` 列出已声明的名字。泛型函数、类型函数、运算符重载（`export func operator +(…)`）都可以导出；导入一个模块就带来它导出的全部运算符重载，不必也不能按名字导入。
 - **导出的非泛型函数必须写返回类型**（原则 5.5）：它的签名就是模块的接口，导入方读的是声明，不读函数体。
 - **模块可以导出值**：`export let pi = 3.14159`。导出的值就是所在单位顶层段上的那个节点：导入方在顶层直接用它，在函数里经捕获端口取得它，不复制、不重新求值；没有被任何东西用到的导出值不求值。
-- **C++ 模块提供的东西不写右边**：函数写成无函数体的 `export func`，类型写成 `export type Graph`，值写成 `export let inf: float`。它是模块按这个名字登记的那一个，类型与登记的不一致是 `NativeValueMismatch`，模块没有登记这个名字是 `NativeTypeNotProvided`（原则 10.4、6.4）。
+- **C++ 模块提供的东西不写 Camel 的体**：函数写成 `export native func 名字(形参) => 类型 … from '模块:路径'`（含义由原生实现给出，没有 `from` 是编译错误），类型写成 `export type Graph`，值写成 `export let inf: float`。它是模块按这个名字登记的那一个，类型与登记的不一致是 `NativeValueMismatch`，模块没有登记这个名字是 `NativeTypeNotProvided`（原则 10.4、6.4）。
 - 被导入的函数可以使用它所在模块顶层的值（第 5 节）。
 
 ## 4. 命名空间与名字

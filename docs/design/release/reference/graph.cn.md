@@ -22,8 +22,8 @@
 
 ### 1.2 来源与名字
 
-- **核心的遍**：`std.cml` 里的无函数体声明，实现是内核里按 URI 登记的 C++（`std::nvm`、`std::fvm`、`std::jit`、`std::prl`、`std::macro`、`std::gir`、`std::cpp`、`std::nop`、`std::run`）。
-- **模块用 C++ 实现的遍**：模块里的无函数体声明加加载时登记的实现（`tiles::compile`、`onnx::export_model`）。一条无函数体的声明是模块的算子还是遍，由算子表回答，不看类型形状。
+- **核心的遍**：`std.cml` 里的 `native func` 声明，实现是内核里按 URI 登记的 C++（`std::nvm`、`std::fvm`、`std::jit`、`std::prl`、`std::macro`、`std::gir`、`std::cpp`、`std::nop`、`std::run`）。
+- **模块用 C++ 实现的遍**：模块里的 `native func` 声明加加载时登记的实现（`tiles::compile`、`onnx::export_model`）。一条 `native func` 声明是模块的算子还是遍，由算子表回答，不看类型形状。
 - **用 Camel 写的遍**：模块导出的普通函数，有函数体（`opt::fold`、用户的组合遍）。
 - **`std::` 只给核心自带的遍**；模块的遍用模块自己的名字（`tiles::compile`）；入口模块的遍以文件名为前缀。**一个遍一个名字**，没有别名机制；想要更顺手的名字就导出一个只有一步的组合遍。
 - **命令行上写完整的名字**，与源码里的限定名同一套解析。写了某个模块的遍就加载那个模块；模块在但没有这个遍时报"模块没有提供这个遍"并列出它提供的遍；找不到模块报未知的遍。
@@ -227,13 +227,13 @@ fact range(v: int): Interval match v {
 **图操作只写在三处：规则、`view`、`edit`。**
 
 ```
-editExpr : 'edit' identDef '=' logicalOrExpr ('=>' typeExpr)? stmtBlock
+editExpr : 'edit' identDef 'from' logicalOrExpr ('=>' typeExpr)? stmtBlock
 viewExpr : 'view' identDef '=' logicalOrExpr ('=>' typeExpr)? stmtBlock
 ```
 
 ```camel
 export func fold_zero_adds::<F>(f: F) => F! when is_function::<F>() {
-    return edit d = f {
+    return edit d from f {
         nodes(d)->filter<is_add_zero>->foreach<func (n: Node) { replace(n, inputs(n)[0]) }>
     }
 }
@@ -242,7 +242,7 @@ func count_muls::<F>(f: F) => int when is_function::<F>() {
 }
 ```
 
-- 块头与 `loop s = init …` 同形，等号引入绑定。两种块都是表达式，也都只是作用域构造：进块开草稿、走到块尾提交、中途失败整份作废。
+- `view` 的块头与 `loop s = init …` 同形，等号引入绑定；`edit` 的块头写 `from`，因为草稿是从 `f` 解冻出来的，不等于 `f`、类型也不同，而 `=` 在别处都表示两边是同一个值。两种块都是表达式，也都只是作用域构造：进块开草稿、走到块尾提交、中途失败整份作废。
 - 编译之后块体是普通的闭包：`view` 是对它的一次调用；`edit` 是开草稿、在一个 `try` 块里对它的一次调用与提交。块什么时候执行与别的代码一样由所在函数决定；要早做就把调用它的函数标成 `#macro`。
 - **句柄出不了块**：图、节点、区域等句柄只从块头来，没有"从普通值拿到图"的函数；每个块引入一个不可命名的作用域标签，句柄的类型带着它（在类型检查时查，标签不进图），所以句柄不能作为块的值交出、不能存到块外、不能被离开块的闭包带走。签名里提到句柄类型的函数就是图算子，只能在块里调用。
 - **`edit` 交出新函数，原函数不变**：块尾自动提交，任何一步失败整份放弃，块的值是错误值（全成或全不成）。块头可用 `=> 类型` 写出块交出的类型；不写时由块外的期望类型给出，再没有就是原函数的类型。
@@ -250,7 +250,7 @@ func count_muls::<F>(f: F) => int when is_function::<F>() {
 
 ### 5.2 编辑算子
 
-`replace`（只改接读者，新值自身上游对旧值的读不改接）、`erase`、`inline`、`outline`、`order`、`eval`、增删形参端口、换出口值，以及 `equate(a, b)`（把纯值 `b` 作为 `a` 的另一种写法并进同一类，由提取挑；与 `saturate` 同一契约）。
+`replace`（只改接读者，新值自身上游对旧值的读不改接）、`erase`、`inline`、`outline`、`order`、`eval`、`replace_input(读者, 旧, 新)`（出口与形参端口是草稿的字段，用路径赋值改），以及 `equate(a, b)`（把纯值 `b` 作为 `a` 的另一种写法并进同一类，由提取挑；与 `saturate` 同一契约）。
 
 写图有两层入口：高层是这些编辑算子，给 Camel 代码用；底层是内核的图原语（改输入、加节点、删节点、加边），给 C++ 写的遍用。原语层记下每次编辑的种类与碰过的区域，并通知监听者（重写的工作队列、会话里的事实、提交检查），所以谁改图都绕不过它。
 
@@ -270,3 +270,21 @@ func count_muls::<F>(f: F) => int when is_function::<F>() {
 - **效应是从图推出的事实**，不存进图：每次提交在碰过的区域里重新算出，并按签名校验，所以遍提交不了效应超出声明的图。
 - **提交检查与保持性检查分开**：提交检查只管图是否良构、效应是否在声明之内、冲突是否有序；遍前后的比较由显式的比较（`graph::check_pass_boundary`）或库自己的契约检查。
 - 外部访问只能点名删除：它们由所在区域出口的 `GATE` 用到，提交时的清理碰不到；只有点名它的编辑（`erase`、`replace`，或规则在匹配里写出它、按第 3.4 节的条件删去）才让它消失。
+
+### 5.5 草稿是有版本的值
+
+- 块头调被编辑值的类型的 `operator edit` 得到草稿，块尾调 `operator commit` 冻结；块里 `d` 总指最新版本，每次修改（路径赋值或编辑函数）交出下一个版本，由编译器接上。
+- 草稿与它的派生引用出不了块；冻结恰好一次；块体失败则不冻结。派生引用按身份跨版本有效，被删掉再访问是故障。
+- 同一机制用于一切"读一次、改好、写一次"的引用：库为引用类型声明 `operator edit` 与 `operator commit`，就有了 `edit` 块与 `:=`（[statements.cn.md](statements.cn.md) 第 3.2 节）。
+
+## 6. 程序变换
+
+`grad`、`with_grad`、`vjp`、`jvp`、`vmap` 是建立在遍机制之上的库，不是语言核心（原则 9.9）；用户写的 `grad` 就是这个库的 `grad`。
+
+- **变换只查显式交给它的规则集**；函数的局部规则以标签 `#jvp`、`#transpose`、`#vjp`、`#vmap` 写在它自己的声明上，原语与用户函数一视同仁。调用、分支、循环、效应只在 `reinterp`、`split`、`transpose` 三个图算子里各处理一次。
+- **`grad`、`with_grad` 对函数的第一个 `with` 参数（模型的权重）求导**，其余 `with` 参数当作常量，普通参数是数据；变换与调用分两步写：`let step = with_grad(loss)`，再 `step<m>(x, y)`。`vmap` 映射数据、共享 `with` 参数。
+- **缺规则必须拒绝**：对一个运算，要么给出正确的导数，要么在建导数图时点名拒绝；依赖被求导参数却没有梯度通道的连续值不得悄悄丢掉梯度，离散值（整数、布尔）的导数为零。
+- **带效应的函数照常求导**：原函数的效应按原顺序恰好执行一次；函数内部自己创建的 `Ref` 可以求导，函数之外也持有的 `Ref` 带诊断拒绝；树形递归不求导；对交出流的函数做反向求导要求流有限。
+- **残差存还是重算**是"怎么跑"，不是"算什么"：`#recompute` 贴在函数或块上，反向时重算纯节点而不存残差。
+- **嵌套**（`grad(grad(f))`、`vmap(grad(f))`、`jvp(vjp(f))`）是普通写法，内层在求值时就做完变换；对函数本身求导不支持。
+- 带多种写法的函数在入口失败，提示先 `extract`（第 4.3 节）。各函数的签名见 [stdlib-system.cn.md](stdlib-system.cn.md)。

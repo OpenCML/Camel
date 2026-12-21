@@ -103,7 +103,7 @@ arrayData : '[' dataExpr 'for' pattern 'in' dataExpr ('if' dataExpr)? ']'
 | 流、没有终点的范围、只有 `while` 没有 `for` | 流 |
 | 几条序列写成的元组 | 各分量都按上两行交数组时交数组；有一个分量交流就交流 |
 
-- **要惰性处理一个数组**，在迭代空间上写 `->stream`，重复就交出流；**要从流得到数组**，在后面写 `->collect`。
+- **要惰性处理一个数组**，在迭代空间上写 `->stream`，重复就交出流；**要从流得到数组**，在后面写 `->collect`，它就是 `s as T[]`：有限流收成数组是流变成值的唯一边界，图上落成以流为迭代空间、体取元素本身的 `EACH`，值类型是 `T[]`；`collect` 对数组是恒等，对范围是展开，所以依赖它定义的 `last`、`last_or`、`fold` 对数组、范围、流是同一份定义。
 - **数组可以进入流的位置，流不能进入值的位置**：流放在值的位置（含类型参数 `T` 与各种值类型）是编译错误，诊断提示写 `->collect` 或用 `loop`。收集必须显式写，所以 `println(lines->map<f>)` 是编译错误，`println(lines->map<f>->collect)` 合法。
 - 这就是"序列函数的输出跟着输入走"：数组进数组出，流进流出，库函数各只有一份定义。
 - 流的语义（按需推进、背压、取消、故障）见 `streams.cn.md`。
@@ -187,7 +187,7 @@ let winner = (each arrived for m in models->stream do ask(m, q))->first   // 最
 | `map` | `each for x in xs do f(x)` |
 | `filter` | `each for x in xs if p(x) do x` |
 | `scan` | `loop acc = init for x in xs do f(acc, x)` |
-| `fold` | `(loop acc = init for x in xs->stream do f(acc, x))->last`；零轮时是 `init`；内部把输入当流遍历，全程只有一个状态在流动，不存序列 |
+| `fold` | `(loop acc = init for x in xs->stream do f(acc, x))->collect->last_or<init>`；零轮时是 `init`；内部把输入当流遍历，全程只有一个状态在流动，不存序列 |
 | `foreach` | `loop for x in xs do f(x)` |
 | `find` | `(each for x in xs->stream if p(x) do x)->first` |
 | `any`、`all` | `find` 不为空；找不到反例 |

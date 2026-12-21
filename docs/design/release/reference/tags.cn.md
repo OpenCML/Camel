@@ -94,7 +94,7 @@ tag finite_math = [no_nans, no_infs, no_signed_zeros, flush_subnormals]    // �
 
 ## 5. 关键字
 
-修饰性的关键字只留给改变语义的修饰：`sync`、`atomic`、`export`、`resource`、`tag`。`macro` 是标准标签 `#macro`。没有 `inner`、`outer`、`shared`：原生实现由模块中无函数体的声明表达，外部实现由模块系统承担，"作为整体、不展开"由 `#kernel` 一类标签表达，数据共享靠不可变数据。
+修饰性的关键字只留给改变语义的修饰：`sync`、`atomic`、`export`、`resource`、`tag`。`macro` 是标准标签 `#macro`。没有 `inner`、`outer`、`shared`：原生实现由模块中的 `native func` 声明表达，外部实现由模块系统承担，"作为整体、不展开"由 `#kernel` 一类标签表达，数据共享靠不可变数据。
 
 ## 6. 标准标签
 
@@ -141,8 +141,7 @@ func loss(x: f32[n, k], w: f32[k, m]) => f32 {
 | 标签 | 贴在 | 含义 |
 |---|---|---|
 | `#macro` | 函数 | 标记的函数可以被 `std::macro` 遍提前求值；不定义阶段，流水线里没有 `std::macro` 时是普通函数（`graph.cn.md` 第 2 节） |
-| `#resource` | 命名类型 | 它的每个值是一个独立的资源（`evaluation.cn.md` 第 6.8 节） |
-| `#op('模块:路径')` | 无函数体的声明 | 点名这个算子的 URI；名字合乎约定的声明可不写 |
+| `from 'uri'`（`native func` 的子句，不是标签） | 原生声明 | 点名这个算子的 URI |
 | `#impl(内核)` | 带函数体的函数 | 函数体是语义，原生内核是执行（第 6.3 节） |
 | `#jvp`、`#transpose`、`#vjp`、`#vmap` | 函数 | 求导与批处理的局部规则，写在这个函数自己的声明上 |
 | `#recompute` | 函数或块 | 反向时重算纯节点，不存残差 |
@@ -154,15 +153,14 @@ func loss(x: f32[n, k], w: f32[k, m]) => f32 {
 
 ### 6.3 `#impl(内核)`
 
-```camel
-#op('std:op/add_l')
+native func add_kernel(a: int, b: int) => int from 'std:op/add_l'   // 本模块的私有原生声明，内核
 func add_kernel(a: int, b: int) => int                 // 本模块的无体声明，内核
 
 #impl(add_kernel)
 export func add(a: int, b: int) => int { return a - (0 - b) }   // 语义（Camel 定义）
 ```
 
-- 语法是 `#impl(内核名)`：一个参数，取名字而不是值。内核必须是**同一模块**的无体声明，通常是私有声明。别的模块的声明（`ImplKernelForeign`）、没有声明的名字（`ImplKernelUnknown`）、带函数体的函数（`ImplKernelNotBodyless`）、写在无体声明自己身上（`ImplOnBodylessDeclaration`）都被拒绝；`#impl` 不能写在 lambda、类型、字段或块上。
+- 语法是 `#impl(内核名)`：一个参数，取名字而不是值。内核必须是**同一模块**的 `native func` 声明，通常是私有声明。别的模块的声明（`ImplKernelForeign`）、没有声明的名字（`ImplKernelUnknown`）、带函数体的函数（`ImplKernelNotBodyless`，内核必须是 `native func`）、写在无体声明自己身上（`ImplOnBodylessDeclaration`）都被拒绝；`#impl` 不能写在 lambda、类型、字段或块上。
 - **签名必须一致**：`with` 与普通参数的个数、类型和 `var` 标记相同，结果类型相同，内核没有 `constas` 参数；不一致是 `ImplSignatureMismatch`。
 - **函数体仍是语义**，内核与函数体的结果必须相同，由差分测试保证。普通的遍与执行器把这个函数当作一个算子；需要看内部的遍（求导、融合、导出、规则）才按需展开函数体。
 - **泛型函数可带 `#impl`**：内核同样带类型参数，每个元素类型一条，各带 `when` 分臂，臂重叠是错误（`WhenDeclarationOverlap`）；调用在实例化时按类型选内核，某个类型没有内核就执行函数体。
