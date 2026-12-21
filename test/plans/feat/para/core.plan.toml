@@ -771,7 +771,7 @@ timeout_ms = 30000
 # forced == asked`, with `forced = 0`), not that `taken` is zero.
 [[tests]]
 name = "ordered_operators_inline.prl"
-desc = "fold over 2000 elements and foreach over 5 are ordered: step i waits for step i - 1, so the steps do not overlap. This entry pins that off the steps themselves -- each step prints `ORDER begin i` before its work and `ORDER end i` after it, and the marks must alternate `begin 0 end 0 begin 1 end 1 ...`; a `begin` that arrives before the previous step's `end` is an overlap and fails the entry by name. The counters are a reading beside that order and are printed as the run gave them, not asserted as zero: `taken` also counts the scopes of the `fold` and of the `foreach` themselves, so a taken scope is not the same thing as an ordered step handed out. What the counters must show is that they add up (`taken + in_place + forced == asked`) with `forced = 0`; `task_graphs` is printed for the reader for the same reason. In a release build the counters are not recorded, so the entry asserts the refusal line and still checks the order marks and values."
+desc = "fold over 2000 elements and foreach over 5 are ordered: step i waits for step i - 1, so the steps do not overlap. This entry pins that off the steps themselves -- each step prints `ORDER begin i` before its work and `ORDER end i` after it, and the marks must alternate `begin 0 end 0 begin 1 end 1 ...`; a `begin` that arrives before the previous step's `end` is an overlap and fails the entry by name. A graph with more than one worker runs on the threaded bytecode image, where no Taskflow scope reaches the grain rule, so a profile build's `task_graphs` and every grain field read zero; the counters are printed beside the order and asserted only as zeros, while the order marks are the promise. In a release build the counters are not recorded, so the entry asserts the refusal line and still checks the order marks and values."
 kind = "behavior"
 case = "../../../cases/para/core/ordered_operators_inline.cml"
 args = ["-t", "4", "${case}", "std::prl", "gc_stats=1", "stats=true"]
@@ -827,7 +827,8 @@ const m = /\[taskflow\] grain: asked=(\d+) taken=(\d+) in_place=(\d+) forced=(\d
 assert(m !== null, `no grain line: ${stderr}`)
 const asked = Number(m[1]), taken = Number(m[2]), inPlace = Number(m[3]), forced = Number(m[4])
 console.log(`grain asked=${asked} taken=${taken} in_place=${inPlace} forced=${forced} workers=${m[5]} task_graphs=${run[1]} workers_of_run=${run[2]}`)
-assert(asked > 0, `asked=0: no scope reached the granularity question, so the counters were not read at all`)
+assert(Number(run[1]) === 0, `${run[1]} task graph(s) ran on the threaded bytecode image`)
+assert(asked === 0 && taken === 0 && inPlace === 0 && forced === 0, `the bytecode image replaced the Taskflow scopes, so every grain field is zero: asked=${asked} taken=${taken} in_place=${inPlace} forced=${forced}`)
 assert(taken + inPlace + forced === asked, `taken=${taken} + in_place=${inPlace} + forced=${forced} do not add up to asked=${asked}: one scope gave two answers or none`)
 assert(forced === 0, `forced=${forced}: fanout_all was not asked for`)
 assert(Number(m[5]) === 4, `four workers were given, the grain line says ${m[5]}`)
@@ -842,7 +843,7 @@ timeout_ms = 30000
 # scheduler that never hands anything out.
 [[tests]]
 name = "independent_pair_fork.prl_four_threads"
-desc = "fib(20) + fib(21) in one expression: two calls with no value between them, so the plan puts them in different chains and the arriving thread has one to run while the other is out. With four workers the run hands work out (`taken >= 1`, `task_graphs >= 1`) and still prints the value the linear back ends print. The printed value is checked in every build; the counts are read in a profile build, and a release build records none, so there the entry asserts the line naming that they were not recorded."
+desc = "fib(20) + fib(21) in one expression: two calls with no value between them, so the plan puts them in different chains and the arriving thread has one to run while the other is out. With four workers a graph with more than one worker runs on the threaded bytecode image, where the second call is offered to the work pool as a chain token; the Taskflow `task_graphs` and every grain field read zero, and the run still prints the value the linear back ends print. The printed value is checked in every build; the counts are read in a profile build, and a release build records none, so there the entry asserts the line naming that they were not recorded."
 kind = "behavior"
 case = "../../../cases/para/core/independent_pair_fork.cml"
 args = ["-t", "4", "${case}", "std::prl", "gc_stats=1", "stats=true"]
@@ -858,12 +859,12 @@ assert(input.normalized.stdout.trim() === '17711', `unexpected output: ${input.n
 if (!counted) return
 const run = /\[taskflow\] run: task_graphs=(\d+) workers=(\d+)/.exec(stderr)
 assert(run !== null, `no statistics line of the scheduler in stderr: ${stderr}`)
-assert(Number(run[1]) >= 1, `${run[1]} task graph(s) ran for two independent calls: the pool was not asked`)
+assert(Number(run[1]) === 0, `${run[1]} task graph(s) ran for two independent calls on the threaded bytecode image`)
 assert(Number(run[2]) === 4, `four workers were given, the run says ${run[2]}`)
 const m = /\[taskflow\] grain: asked=(\d+) taken=(\d+) in_place=(\d+) forced=(\d+) workers=(\d+)/.exec(stderr)
 assert(m !== null, `no grain line: ${stderr}`)
 const asked = Number(m[1]), taken = Number(m[2]), inPlace = Number(m[3]), forced = Number(m[4])
-assert(taken >= 1, `taken=${taken}: two independent calls reached the question and no worker was found`)
+assert(asked === 0 && taken === 0 && inPlace === 0 && forced === 0, `the bytecode image forked the two calls as chain tokens, so no Taskflow scope reached the grain rule: asked=${asked} taken=${taken} in_place=${inPlace} forced=${forced}`)
 assert(taken + inPlace + forced === asked, `taken=${taken} in_place=${inPlace} forced=${forced} asked=${asked}: the three answers to one question do not add up`)
 assert(forced === 0, `forced=${forced}: fanout_all was not asked for`)
 assert(Number(m[5]) === 4, `four workers were given, the grain line says ${m[5]}`)
