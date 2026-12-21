@@ -267,6 +267,7 @@ std::string NameScope::unique(const std::string &base) {
 namespace {
 
 using camel::core::type::ArrayType;
+using camel::core::type::EnumType;
 using camel::core::type::FunctionType;
 using camel::core::type::StreamType;
 using camel::core::type::StructType;
@@ -401,6 +402,183 @@ bool containsEnumType(const Type *root, const Type *owner) {
     return false;
 }
 
+/// The scalar types whose C++ value is stored in one heap slot as it stands.
+bool isBoxScalar(TypeCode code) {
+    switch (code) {
+    case TypeCode::Int8:
+    case TypeCode::Int16:
+    case TypeCode::Int32:
+    case TypeCode::Int64:
+    case TypeCode::UInt8:
+    case TypeCode::UInt16:
+    case TypeCode::UInt32:
+    case TypeCode::UInt64:
+    case TypeCode::Float32:
+    case TypeCode::Float64:
+    case TypeCode::BFloat16:
+    case TypeCode::Float16:
+    case TypeCode::Bool:
+    case TypeCode::Complex64:
+    case TypeCode::Complex128:
+        return true;
+    default:
+        return false;
+    }
+}
+
+std::string boxScalarCpp(TypeCode code) {
+    switch (code) {
+    case TypeCode::Int8:
+        return "int8_t";
+    case TypeCode::Int16:
+        return "int16_t";
+    case TypeCode::Int32:
+        return "int32_t";
+    case TypeCode::Int64:
+        return "int64_t";
+    case TypeCode::UInt8:
+        return "uint8_t";
+    case TypeCode::UInt16:
+        return "uint16_t";
+    case TypeCode::UInt32:
+        return "uint32_t";
+    case TypeCode::UInt64:
+        return "uint64_t";
+    case TypeCode::Float32:
+        return "float";
+    case TypeCode::Float64:
+        return "double";
+    case TypeCode::BFloat16:
+        return "camel::rt::BF16";
+    case TypeCode::Float16:
+        return "camel::rt::F16";
+    case TypeCode::Bool:
+        return "bool";
+    case TypeCode::Complex64:
+        return "std::complex<float>";
+    case TypeCode::Complex128:
+        return "std::complex<double>";
+    default:
+        return "void";
+    }
+}
+
+std::string boxScalarTypeExpr(TypeCode code) {
+    switch (code) {
+    case TypeCode::Int8:
+        return "camel::core::type::Type::Int8()";
+    case TypeCode::Int16:
+        return "camel::core::type::Type::Int16()";
+    case TypeCode::Int32:
+        return "camel::core::type::Type::Int32()";
+    case TypeCode::Int64:
+        return "camel::core::type::Type::Int64()";
+    case TypeCode::UInt8:
+        return "camel::core::type::Type::UInt8()";
+    case TypeCode::UInt16:
+        return "camel::core::type::Type::UInt16()";
+    case TypeCode::UInt32:
+        return "camel::core::type::Type::UInt32()";
+    case TypeCode::UInt64:
+        return "camel::core::type::Type::UInt64()";
+    case TypeCode::Float32:
+        return "camel::core::type::Type::Float32()";
+    case TypeCode::Float64:
+        return "camel::core::type::Type::Float64()";
+    case TypeCode::BFloat16:
+        return "camel::core::type::Type::BFloat16()";
+    case TypeCode::Float16:
+        return "camel::core::type::Type::Float16()";
+    case TypeCode::Bool:
+        return "camel::core::type::Type::Bool()";
+    case TypeCode::Complex64:
+        return "camel::core::type::Type::Complex64()";
+    case TypeCode::Complex128:
+        return "camel::core::type::Type::Complex128()";
+    default:
+        return "nullptr";
+    }
+}
+
+/// Whether the kernel box can represent every value of `t` as a heap object: only pure data and
+/// nested pure aggregates, and the `T?` of such a value. Arrays, strings, functions and the other
+/// handles are the standard library's own values until they move into the kernel; an enum whose
+/// field would be a shared pointer is recursive and has no value form here. `T!` keeps an Error
+/// (three string handles) in its second slot, so it is not pure either.
+bool isBoxPure(const Type *t, std::set<const Type *> &active) {
+    if (t == nullptr) {
+        return false;
+    }
+    if (isBoxScalar(t->code())) {
+        return true;
+    }
+    if (const TupleType *tuple = asTuple(t); tuple != nullptr) {
+        if (tuple->isCell()) {
+            return false;
+        }
+        if (tuple->isNullable()) {
+            return isBoxPure(tuple->payloadType(), active);
+        }
+        if (tuple->isFallible()) {
+            return false;
+        }
+        if (!active.insert(t).second) {
+            return false;
+        }
+        bool pure = true;
+        for (size_t i = 0; i < tuple->size(); ++i) {
+            if (!isBoxPure(tuple->typeAt(i), active)) {
+                pure = false;
+                break;
+            }
+        }
+        active.erase(t);
+        return pure;
+    }
+    if (t->code() == TypeCode::Struct) {
+        if (t == camel::core::type::errorType()) {
+            return false;
+        }
+        const auto *record = static_cast<const StructType *>(t);
+        if (record->named() && record->decl() != nullptr && record->decl()->handle()) {
+            return false;
+        }
+        if (!active.insert(t).second) {
+            return false;
+        }
+        bool pure = true;
+        for (size_t i = 0; i < record->size(); ++i) {
+            if (!isBoxPure(record->typeAt(i), active)) {
+                pure = false;
+                break;
+            }
+        }
+        active.erase(t);
+        return pure;
+    }
+    if (t->code() == EnumType::typeCode()) {
+        const auto *enumType = static_cast<const EnumType *>(t);
+        if (!active.insert(t).second) {
+            return false;
+        }
+        bool pure = true;
+        for (const auto &variant : enumType->variants()) {
+            for (const Type *member : variant.fieldTypes) {
+                if (!isBoxPure(member, active)) {
+                    pure = false;
+                    break;
+                }
+            }
+            if (!pure) {
+                break;
+            }
+        }
+        active.erase(t);
+        return pure;
+    }
+    return false;
+}
+
 } // namespace
 
 std::optional<std::string> ProgramValues::type(const Type *t) {
@@ -463,6 +641,10 @@ std::optional<std::string> ProgramValues::type(const Type *t) {
         break;
     }
     const std::string key = t->mangle();
+    if (t->code() == TypeCode::Tuple || t->code() == TypeCode::Struct ||
+        t->code() == camel::core::type::EnumType::typeCode()) {
+        typeNodes_.emplace(key, t);
+    }
     if (auto it = types_.find(key); it != types_.end()) {
         return it->second;
     }
@@ -1005,6 +1187,517 @@ std::string ProgramValues::fieldName(const Type *t, size_t i) const {
         return cppIdentifier(static_cast<const StructType *>(t)->fieldName(i));
     }
     return std::format("_{}", i);
+}
+
+std::string ProgramValues::boxDefinitions(const std::string &programNamespace) const {
+    struct BoxField {
+        const Type *type = nullptr;
+        std::string name;
+        std::optional<size_t> child;
+    };
+    struct BoxVariant {
+        std::string name;
+        camel::core::type::VariantShape shape = camel::core::type::VariantShape::Unit;
+        std::vector<BoxField> fields;
+    };
+    struct BoxRecord {
+        enum class Kind { Tuple, Struct, Enum, Nullable };
+        Kind kind        = Kind::Tuple;
+        const Type *type = nullptr;
+        std::string cpp;
+        const Type *payload = nullptr;
+        std::optional<size_t> payloadChild;
+        std::vector<BoxField> fields;
+        std::vector<BoxVariant> variants;
+    };
+
+    std::vector<BoxRecord> records;
+    std::map<std::string, size_t> byKey;
+    std::function<std::optional<size_t>(const Type *)> recordFor;
+    recordFor = [&](const Type *t) -> std::optional<size_t> {
+        if (t == nullptr) {
+            return std::nullopt;
+        }
+        std::set<const Type *> active;
+        if (!isBoxPure(t, active)) {
+            return std::nullopt;
+        }
+        BoxRecord rec;
+        rec.type = t;
+        std::string key;
+        if (const TupleType *tuple = asTuple(t); tuple != nullptr) {
+            if (tuple->isNullable()) {
+                key         = "?" + t->mangle();
+                rec.kind    = BoxRecord::Kind::Nullable;
+                rec.payload = tuple->payloadType();
+            } else {
+                const auto found = representations_.find(t->mangle());
+                if (found == representations_.end()) {
+                    return std::nullopt;
+                }
+                key      = "g:" + found->second;
+                rec.kind = BoxRecord::Kind::Tuple;
+                rec.cpp  = found->second;
+                for (size_t i = 0; i < tuple->size(); ++i) {
+                    rec.fields.push_back(BoxField{tuple->typeAt(i), fieldName(t, i), std::nullopt});
+                }
+            }
+        } else if (t->code() == TypeCode::Struct) {
+            const auto found = representations_.find(t->mangle());
+            if (found == representations_.end()) {
+                return std::nullopt;
+            }
+            const auto *record = static_cast<const StructType *>(t);
+            key                = "g:" + found->second;
+            rec.kind           = BoxRecord::Kind::Struct;
+            rec.cpp            = found->second;
+            for (size_t i = 0; i < record->size(); ++i) {
+                rec.fields.push_back(BoxField{record->typeAt(i), fieldName(t, i), std::nullopt});
+            }
+        } else if (t->code() == EnumType::typeCode()) {
+            const auto found = types_.find(t->mangle());
+            if (found == types_.end()) {
+                return std::nullopt;
+            }
+            const auto *enumType = static_cast<const EnumType *>(t);
+            key                  = "e:" + found->second;
+            rec.kind             = BoxRecord::Kind::Enum;
+            rec.cpp              = found->second;
+            for (const auto &variant : enumType->variants()) {
+                BoxVariant planned;
+                planned.name  = cppIdentifier(variant.name);
+                planned.shape = variant.shape;
+                for (size_t i = 0; i < variant.fieldTypes.size(); ++i) {
+                    const std::string name =
+                        variant.shape == camel::core::type::VariantShape::Struct &&
+                                i < variant.fieldNames.size()
+                            ? cppIdentifier(variant.fieldNames[i])
+                            : std::format("_{}", i);
+                    planned.fields.push_back(BoxField{variant.fieldTypes[i], name, std::nullopt});
+                }
+                rec.variants.push_back(std::move(planned));
+            }
+        } else {
+            return std::nullopt;
+        }
+        if (const auto found = byKey.find(key); found != byKey.end()) {
+            return found->second;
+        }
+        const size_t id = records.size();
+        records.push_back(std::move(rec));
+        byKey.emplace(key, id);
+        if (records[id].kind == BoxRecord::Kind::Nullable) {
+            const std::optional<size_t> child = recordFor(records[id].payload);
+            records[id].payloadChild          = child;
+        }
+        for (size_t i = 0; i < records[id].fields.size(); ++i) {
+            const std::optional<size_t> child = recordFor(records[id].fields[i].type);
+            records[id].fields[i].child       = child;
+        }
+        for (size_t tag = 0; tag < records[id].variants.size(); ++tag) {
+            for (size_t i = 0; i < records[id].variants[tag].fields.size(); ++i) {
+                const std::optional<size_t> child =
+                    recordFor(records[id].variants[tag].fields[i].type);
+                records[id].variants[tag].fields[i].child = child;
+            }
+        }
+        return id;
+    };
+    for (const auto &[key, type] : typeNodes_) {
+        (void)key;
+        recordFor(type);
+    }
+    if (records.empty()) {
+        return {};
+    }
+
+    std::string helpers;
+    std::string helperBodies;
+    std::string boxDecls;
+    std::string boxDefs;
+    const auto helperName = [](size_t id) { return std::format("camel_box_type_{}", id); };
+    const auto helperRef  = [&](size_t id) { return helperName(id) + "()"; };
+    std::function<std::string(size_t)> cppOfRecord;
+    std::function<std::string(const BoxField &)> cppOfField;
+    std::function<std::string(const BoxField &)> fieldTypeExpr;
+    cppOfRecord = [&](size_t id) -> std::string {
+        const BoxRecord &rec = records[id];
+        if (rec.kind == BoxRecord::Kind::Nullable) {
+            const std::string payload = rec.payloadChild ? cppOfRecord(*rec.payloadChild)
+                                                         : boxScalarCpp(rec.payload->code());
+            return std::format("camel::standalone::Opt<{}>", payload);
+        }
+        return std::format("{}::{}", programNamespace, rec.cpp);
+    };
+    cppOfField = [&](const BoxField &field) -> std::string {
+        return field.child ? cppOfRecord(*field.child) : boxScalarCpp(field.type->code());
+    };
+    fieldTypeExpr = [&](const BoxField &field) -> std::string {
+        return field.child ? helperRef(*field.child) : boxScalarTypeExpr(field.type->code());
+    };
+    const auto boxExpression = [&](const BoxField &field, const std::string &expr) -> std::string {
+        if (field.child) {
+            return std::format("camel::core::rtdata::toSlot(box<{}>({}))", cppOfField(field), expr);
+        }
+        return std::format("camel::core::rtdata::toSlot({})", expr);
+    };
+    const auto slotRead = [&](const BoxField &field, const std::string &slot) -> std::string {
+        return std::format("camel::core::rtdata::fromSlot<{}>({})", cppOfField(field), slot);
+    };
+
+    for (size_t id = 0; id < records.size(); ++id) {
+        const BoxRecord &rec     = records[id];
+        const std::string helper = helperName(id);
+        helpers += std::format("camel::core::type::Type *{}();\n", helper);
+        helperBodies += std::format(
+            "camel::core::type::Type *{}() {{\n"
+            "    static camel::core::type::Type *value = []() -> camel::core::type::Type * {{\n",
+            helper);
+        if (rec.kind == BoxRecord::Kind::Tuple) {
+            helperBodies += "        return camel::core::type::TupleType::create("
+                            "std::vector<camel::core::type::Type *>{";
+            for (size_t i = 0; i < rec.fields.size(); ++i) {
+                helperBodies += (i == 0 ? "" : ", ") + fieldTypeExpr(rec.fields[i]);
+            }
+            helperBodies += "});\n";
+        } else if (rec.kind == BoxRecord::Kind::Struct) {
+            helperBodies += "        camel::core::type::StructTypeFactory factory;\n";
+            for (const BoxField &field : rec.fields) {
+                helperBodies += std::format(
+                    "        factory.add({}, {});\n",
+                    cppStringLiteral(field.name),
+                    fieldTypeExpr(field));
+            }
+            helperBodies += "        return factory.build();\n";
+        } else if (rec.kind == BoxRecord::Kind::Enum) {
+            helperBodies += std::format(
+                "        camel::core::type::EnumDecl *decl = "
+                "camel::core::type::EnumDecl::create({}, "
+                "std::vector<std::string>{{}});\n"
+                "        std::vector<camel::core::type::EnumVariant> variants;\n",
+                cppStringLiteral(rec.type->toString()));
+            for (const BoxVariant &variant : rec.variants) {
+                const char *shape = variant.shape == camel::core::type::VariantShape::Unit ? "Unit"
+                                    : variant.shape == camel::core::type::VariantShape::Tuple
+                                        ? "Tuple"
+                                        : "Struct";
+                helperBodies += "        {\n"
+                                "            camel::core::type::EnumVariant v;\n";
+                helperBodies += std::format(
+                    "            v.name = {};\n"
+                    "            v.shape = camel::core::type::VariantShape::{};\n",
+                    cppStringLiteral(variant.name),
+                    shape);
+                if (!variant.fields.empty()) {
+                    helperBodies += "            v.fieldNames = {";
+                    for (size_t i = 0; i < variant.fields.size(); ++i) {
+                        helperBodies +=
+                            (i == 0 ? "" : ", ") + cppStringLiteral(variant.fields[i].name);
+                    }
+                    helperBodies += "};\n            v.fieldTypes = {";
+                    for (size_t i = 0; i < variant.fields.size(); ++i) {
+                        helperBodies += (i == 0 ? "" : ", ") + fieldTypeExpr(variant.fields[i]);
+                    }
+                    helperBodies += "};\n";
+                }
+                helperBodies += "            variants.push_back(std::move(v));\n"
+                                "        }\n";
+            }
+            helperBodies += "        decl->define(std::move(variants));\n"
+                            "        return camel::core::type::EnumType::get(decl, {});\n";
+        } else {
+            helperBodies += std::format(
+                "        return camel::core::type::TupleType::nullable({});\n",
+                rec.payloadChild ? helperRef(*rec.payloadChild)
+                                 : boxScalarTypeExpr(rec.payload->code()));
+        }
+        helperBodies += "    }();\n    return value;\n}\n\n";
+    }
+
+    for (size_t id = 0; id < records.size(); ++id) {
+        const BoxRecord &rec     = records[id];
+        const std::string cpp    = cppOfRecord(id);
+        const std::string helper = helperRef(id);
+        boxDecls += std::format(
+            "template <>\n"
+            "camel::core::rtdata::Object *box<{}>(const {} &value, camel::core::mm::IAllocator "
+            "&allocator);\n"
+            "template <> {} unbox<{}>(camel::core::rtdata::Object *boxed);\n\n",
+            cpp,
+            cpp,
+            cpp,
+            cpp);
+
+        if (rec.kind == BoxRecord::Kind::Struct || rec.kind == BoxRecord::Kind::Tuple) {
+            const bool isStruct          = rec.kind == BoxRecord::Kind::Struct;
+            const std::string objectType = isStruct ? "Struct" : "Tuple";
+            const std::string descriptorType =
+                isStruct ? "camel::core::type::StructType" : "camel::core::type::TupleType";
+            boxDefs += std::format(
+                "template <>\n"
+                "camel::core::rtdata::Object *box<{}>(const {} &value, "
+                "camel::core::mm::IAllocator &allocator) {{\n"
+                "    ::{} *object = ::{}::createAt(std::source_location::current(), {}, "
+                "allocator);\n"
+                "    object->setType(static_cast<const {} *>({}));\n",
+                cpp,
+                cpp,
+                objectType,
+                objectType,
+                rec.fields.size(),
+                descriptorType,
+                helper);
+            for (size_t i = 0; i < rec.fields.size(); ++i) {
+                boxDefs += std::format(
+                    "    object->data()[{}] = {};\n",
+                    i,
+                    boxExpression(rec.fields[i], "value." + rec.fields[i].name));
+            }
+            boxDefs += "    return object;\n}\n\n";
+        } else if (rec.kind == BoxRecord::Kind::Nullable) {
+            BoxField payloadField{rec.payload, {}, rec.payloadChild};
+            boxDefs += std::format(
+                "template <>\n"
+                "camel::core::rtdata::Object *box<{}>(const {} &value, "
+                "camel::core::mm::IAllocator &allocator) {{\n"
+                "    if (!value.hasValue()) {{\n"
+                "        return nullptr;\n"
+                "    }}\n"
+                "    ::Tuple *tuple = ::Tuple::createAt(std::source_location::current(), 1, "
+                "allocator);\n"
+                "    tuple->setType(static_cast<const camel::core::type::TupleType *>({}));\n"
+                "    tuple->data()[0] = {};\n"
+                "    return tuple;\n"
+                "}}\n\n",
+                cpp,
+                cpp,
+                helper,
+                boxExpression(payloadField, "value.value()"));
+        } else {
+            boxDefs += std::format(
+                "template <>\n"
+                "camel::core::rtdata::Object *box<{}>(const {} &value, "
+                "camel::core::mm::IAllocator &allocator) {{\n"
+                "    std::size_t fields = 0;\n"
+                "    switch (value.tag) {{\n",
+                cpp,
+                cpp);
+            for (size_t tag = 0; tag < rec.variants.size(); ++tag) {
+                boxDefs += std::format(
+                    "    case {}: fields = {}; break;\n",
+                    tag,
+                    rec.variants[tag].fields.size());
+            }
+            boxDefs += std::format(
+                "    default: break;\n"
+                "    }}\n"
+                "    auto *variant = camel::core::rtdata::Variant::createAt("
+                "std::source_location::current(), static_cast<uint32_t>(value.tag), fields, "
+                "allocator);\n"
+                "    variant->setType(static_cast<const camel::core::type::EnumType *>({}));\n"
+                "    switch (value.tag) {{\n",
+                helper);
+            for (size_t tag = 0; tag < rec.variants.size(); ++tag) {
+                const BoxVariant &variant = rec.variants[tag];
+                if (variant.fields.empty()) {
+                    boxDefs += std::format("    case {}: break;\n", tag);
+                    continue;
+                }
+                boxDefs += std::format(
+                    "    case {}: {{\n"
+                    "        const auto &payload = std::get<{}>(value.value);\n",
+                    tag,
+                    tag + 1);
+                for (size_t i = 0; i < variant.fields.size(); ++i) {
+                    boxDefs += std::format(
+                        "        variant->data()[{}] = {};\n",
+                        i,
+                        boxExpression(variant.fields[i], "payload." + variant.fields[i].name));
+                }
+                boxDefs += "        break;\n    }\n";
+            }
+            boxDefs += "    default: break;\n    }\n    return variant;\n}\n\n";
+        }
+
+        if (rec.kind == BoxRecord::Kind::Struct || rec.kind == BoxRecord::Kind::Tuple) {
+            const bool isStruct          = rec.kind == BoxRecord::Kind::Struct;
+            const std::string objectType = isStruct ? "Struct" : "Tuple";
+            boxDefs += std::format(
+                "template <>\n"
+                "{} unbox<{}>(camel::core::rtdata::Object *boxed) {{\n"
+                "    {} out{{}};\n"
+                "    if (boxed == nullptr) {{\n"
+                "        return out;\n"
+                "    }}\n"
+                "    auto *object = static_cast<::{} *>(boxed);\n"
+                "    const bool direct = detail::boxOwnsFieldsDirectly(object);\n"
+                "    slot_t *slots = object->data();\n",
+                cpp,
+                cpp,
+                cpp,
+                objectType);
+            for (size_t i = 0; i < rec.fields.size(); ++i) {
+                const BoxField &field = rec.fields[i];
+                if (field.child) {
+                    boxDefs += std::format(
+                        "    camel::core::rtdata::Object *child_{} = "
+                        "camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(slots[{}]);\n"
+                        "    if (!direct && child_{} != nullptr) {{\n"
+                        "        child_{}->retainCount();\n"
+                        "    }}\n"
+                        "    out.{} = unbox<{}>(child_{});\n",
+                        i,
+                        i,
+                        i,
+                        i,
+                        field.name,
+                        cppOfField(field),
+                        i);
+                } else {
+                    boxDefs += std::format(
+                        "    out.{} = {};\n",
+                        field.name,
+                        slotRead(field, std::format("slots[{}]", i)));
+                }
+            }
+            if (!rec.fields.empty()) {
+                boxDefs += "    if (direct) {\n";
+                for (size_t i = 0; i < rec.fields.size(); ++i) {
+                    boxDefs += std::format("        slots[{}] = NullSlot;\n", i);
+                }
+                boxDefs += "    }\n";
+            }
+            boxDefs += "    detail::releaseTakenBox(object);\n    return out;\n}\n\n";
+        } else if (rec.kind == BoxRecord::Kind::Nullable) {
+            BoxField payloadField{rec.payload, {}, rec.payloadChild};
+            if (payloadField.child) {
+                boxDefs += std::format(
+                    "template <>\n"
+                    "{} unbox<{}>(camel::core::rtdata::Object *boxed) {{\n"
+                    "    if (boxed == nullptr) {{\n"
+                    "        return {};\n"
+                    "    }}\n"
+                    "    auto *tuple = static_cast<::Tuple *>(boxed);\n"
+                    "    const bool direct = detail::boxOwnsFieldsDirectly(tuple);\n"
+                    "    slot_t *slots = tuple->data();\n"
+                    "    camel::core::rtdata::Object *child = "
+                    "camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(slots[0]);\n"
+                    "    if (!direct && child != nullptr) {{\n"
+                    "        child->retainCount();\n"
+                    "    }}\n"
+                    "    {} out{{unbox<{}>(child)}};\n"
+                    "    if (direct) {{\n"
+                    "        slots[0] = NullSlot;\n"
+                    "    }}\n"
+                    "    detail::releaseTakenBox(tuple);\n"
+                    "    return out;\n"
+                    "}}\n\n",
+                    cpp,
+                    cpp,
+                    cpp,
+                    cpp,
+                    cppOfField(payloadField));
+            } else {
+                boxDefs += std::format(
+                    "template <>\n"
+                    "{} unbox<{}>(camel::core::rtdata::Object *boxed) {{\n"
+                    "    if (boxed == nullptr) {{\n"
+                    "        return {};\n"
+                    "    }}\n"
+                    "    auto *tuple = static_cast<::Tuple *>(boxed);\n"
+                    "    const bool direct = detail::boxOwnsFieldsDirectly(tuple);\n"
+                    "    slot_t *slots = tuple->data();\n"
+                    "    {} out{{{}}};\n"
+                    "    if (direct) {{\n"
+                    "        slots[0] = NullSlot;\n"
+                    "    }}\n"
+                    "    detail::releaseTakenBox(tuple);\n"
+                    "    return out;\n"
+                    "}}\n\n",
+                    cpp,
+                    cpp,
+                    cpp,
+                    cpp,
+                    slotRead(payloadField, "slots[0]"));
+            }
+        } else {
+            boxDefs += std::format(
+                "template <>\n"
+                "{} unbox<{}>(camel::core::rtdata::Object *boxed) {{\n"
+                "    {} out{{}};\n"
+                "    if (boxed == nullptr) {{\n"
+                "        return out;\n"
+                "    }}\n"
+                "    auto *variant = static_cast<camel::core::rtdata::Variant *>(boxed);\n"
+                "    const uint32_t tag = variant->tag();\n"
+                "    const bool direct = detail::boxOwnsFieldsDirectly(variant);\n"
+                "    slot_t *slots = variant->data();\n"
+                "    out.tag = static_cast<int32_t>(tag);\n"
+                "    switch (tag) {{\n",
+                cpp,
+                cpp,
+                cpp);
+            for (size_t tag = 0; tag < rec.variants.size(); ++tag) {
+                const BoxVariant &variant = rec.variants[tag];
+                if (variant.fields.empty()) {
+                    boxDefs += std::format(
+                        "    case {}: {{\n"
+                        "        out.value = std::monostate{{}};\n"
+                        "        break;\n"
+                        "    }}\n",
+                        tag);
+                    continue;
+                }
+                boxDefs += std::format("    case {}: {{\n", tag);
+                for (size_t i = 0; i < variant.fields.size(); ++i) {
+                    const BoxField &field = variant.fields[i];
+                    if (field.child) {
+                        boxDefs += std::format(
+                            "        camel::core::rtdata::Object *child_{} = "
+                            "camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>("
+                            "slots[{}]);\n"
+                            "        if (!direct && child_{} != nullptr) {{\n"
+                            "            child_{}->retainCount();\n"
+                            "        }}\n",
+                            i,
+                            i,
+                            i,
+                            i);
+                    }
+                }
+                boxDefs += std::format("        out.value = {}::{}{{", cpp, variant.name);
+                for (size_t i = 0; i < variant.fields.size(); ++i) {
+                    const BoxField &field = variant.fields[i];
+                    if (i != 0) {
+                        boxDefs += ", ";
+                    }
+                    if (field.child) {
+                        boxDefs += std::format("unbox<{}>(child_{})", cppOfField(field), i);
+                    } else {
+                        boxDefs += slotRead(field, std::format("slots[{}]", i));
+                    }
+                }
+                boxDefs += "};\n        break;\n    }\n";
+            }
+            boxDefs += "    default: break;\n    }\n"
+                       "    if (direct) {\n"
+                       "        for (size_t i = 0; i < variant->fieldCount(); ++i) {\n"
+                       "            slots[i] = NullSlot;\n"
+                       "        }\n"
+                       "    }\n"
+                       "    detail::releaseTakenBox(variant);\n"
+                       "    return out;\n"
+                       "}\n\n";
+        }
+    }
+
+    return std::format(
+        "namespace camel::rt::heap {{\n\nnamespace {{\n\n{}{}}} // namespace\n\n{}{}}} // "
+        "namespace camel::rt::heap\n\n",
+        helpers,
+        helperBodies,
+        boxDecls,
+        boxDefs);
 }
 
 // ---- Constants ----

@@ -110,8 +110,8 @@ class Tuple : public rtdata::Object {
             site,
             allocSize(slotCount),
             alignof(Tuple),
-            [&](void *memory) -> Tuple * {
-                Tuple *t = new (memory) Tuple(slotCount);
+            [&](void *memory, camel::core::rtdata::MemorySource source) -> Tuple * {
+                Tuple *t = new (memory) Tuple(slotCount, 0, source);
                 rtdata::initializeSlots(t->data_, slotCount);
                 return t;
             },
@@ -121,8 +121,10 @@ class Tuple : public rtdata::Object {
     /// A tuple placed inside another value's allocation: the function value keeps its captures
     /// inline, after its own fields, and still hands callers the tuple view they know. The memory
     /// must be large enough for `allocSize(slotCount)` and aligned for this class.
-    static Tuple *initInPlace(void *memory, size_t slotCount) {
-        Tuple *t = new (memory) Tuple(slotCount);
+    static Tuple *initInPlace(
+        void *memory, size_t slotCount,
+        camel::core::rtdata::MemorySource source = camel::core::rtdata::MemorySource::Counted) {
+        Tuple *t = new (memory) Tuple(slotCount, 0, source);
         rtdata::initializeSlots(t->data_, slotCount);
         return t;
     }
@@ -489,8 +491,11 @@ class Tuple : public rtdata::Object {
     }
 
     /// Only the view ring (rtdata/view.cpp) passes flags; ordinary code uses create().
-    explicit Tuple(size_t slotCount, uint32_t flags = 0)
-        : Object(camel::core::rtdata::ValueKind::Tuple, static_cast<uint32_t>(sizeof(Tuple))),
+    explicit Tuple(
+        size_t slotCount, uint32_t flags = 0,
+        camel::core::rtdata::MemorySource source = camel::core::rtdata::MemorySource::Counted)
+        : Object(
+              camel::core::rtdata::ValueKind::Tuple, static_cast<uint32_t>(sizeof(Tuple)), source),
           size_(static_cast<uint32_t>(slotCount) | flags) {}
 
   private:

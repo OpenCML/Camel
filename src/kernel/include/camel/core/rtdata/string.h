@@ -42,8 +42,8 @@ class String : public rtdata::Object {
             site,
             totalSize,
             alignof(String),
-            [&](void *memory) -> String * {
-                auto *str = new (memory) String(length);
+            [&](void *memory, camel::core::rtdata::MemorySource source) -> String * {
+                auto *str = new (memory) String(length, source);
                 if (inBlock) {
                     camel::core::mm::Block *block = nullptr;
                     try {
@@ -249,8 +249,12 @@ class String : public rtdata::Object {
     static constexpr size_t npos = static_cast<size_t>(-1);
 
   private:
-    explicit String(size_t length)
-        : Object(camel::core::rtdata::ValueKind::String, static_cast<uint32_t>(sizeof(String))),
+    explicit String(
+        size_t length,
+        camel::core::rtdata::MemorySource source = camel::core::rtdata::MemorySource::Counted)
+        : Object(
+              camel::core::rtdata::ValueKind::String, static_cast<uint32_t>(sizeof(String)),
+              source),
           size_(static_cast<uint32_t>(length)), cachedHash_(0) {}
 
     char *mutableData() {

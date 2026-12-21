@@ -29,29 +29,11 @@ class Block;
 
 namespace camel::core::rtdata {
 
-namespace detail {
-
-/// Whether an object is being constructed in a region. A region owns the objects it holds, so
-/// their header starts with the region flag and no count; the construction scope says so before
-/// any constructor can store a child, and the value factory keeps it for the whole construction.
-inline thread_local bool regionObjectConstruction = false;
-
-inline bool constructingRegionObject() noexcept { return regionObjectConstruction; }
-
-class RegionConstructionScope {
-  public:
-    explicit RegionConstructionScope(bool region) noexcept : previous_(regionObjectConstruction) {
-        regionObjectConstruction = region;
-    }
-    ~RegionConstructionScope() noexcept { regionObjectConstruction = previous_; }
-    RegionConstructionScope(const RegionConstructionScope &)            = delete;
-    RegionConstructionScope &operator=(const RegionConstructionScope &) = delete;
-
-  private:
-    bool previous_;
-};
-
-} // namespace detail
+/// Where an object's storage comes from. A region owns the objects it holds, so their header
+/// starts with the region flag and no count; the constructor receives the source explicitly from
+/// the entry that allocates the storage, so a child allocated on the counted heap while another
+/// object is constructed remains counted. There is no ambient construction state.
+enum class MemorySource : uint8_t { Counted, Region };
 
 /// A new value's slots start empty. A setter reads the slot it replaces to release the reference
 /// it held, and the allocator may hand back memory that held a dead object; filling the slots
@@ -155,24 +137,20 @@ class Object {
 
     virtual ~Object() = default;
 
-    Object() noexcept {
-        if (detail::constructingRegionObject()) {
-            count_ = 0;
-            flags_ = static_cast<uint8_t>(flags_ | kFlagRegion);
-        }
-    }
+    Object() noexcept = default;
     /// A value names its kind where it is made, and states the fixed size of that kind -- the
     /// `sizeof` of the class that answers it. A release derives the size from the kind and, for a
     /// kind whose payload varies, from that value's own fields (mm/value_size.cpp, `sizeForFree`);
     /// nothing is recorded per object. Stating the size from the constructor that makes the value
     /// keeps the table exact -- no registry that could lag behind a class or run in the wrong
-    /// order, and no class that has to be remembered somewhere else.
-    explicit Object(ValueKind kind, uint32_t kindSize) noexcept
+    /// order, and no class that has to be remembered somewhere else. `source` says whether the
+    /// storage is owned by a region; the constructor setting the header is the same one the
+    /// allocation entry uses, so a region's inline children and a counted child allocated during
+    /// construction don't share an ambient flag.
+    explicit Object(
+        ValueKind kind, uint32_t kindSize, MemorySource source = MemorySource::Counted) noexcept
         : kind_(static_cast<uint8_t>(kind)) {
-        if (detail::constructingRegionObject()) {
-            count_ = 0;
-            flags_ = static_cast<uint8_t>(flags_ | kFlagRegion);
-        }
+        setMemorySource(source);
         noteKindSize(kind, kindSize);
     }
 
@@ -382,6 +360,13 @@ class Object {
     }
 
   private:
+    void setMemorySource(MemorySource source) noexcept {
+        if (source == MemorySource::Region) {
+            count_ = 0;
+            flags_ = static_cast<uint8_t>(flags_ | kFlagRegion);
+        }
+    }
+
     enum : uint8_t {
         /// The count reached zero (design section 2.5: the check mode reports a value the tracer
         /// still

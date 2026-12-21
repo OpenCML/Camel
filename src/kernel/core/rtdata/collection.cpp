@@ -56,11 +56,10 @@ Table *Table::create(
     if (!memory) {
         throw std::bad_alloc();
     }
-    Table *t = nullptr;
-    {
-        camel::core::rtdata::detail::RegionConstructionScope scope(region);
-        t = new (memory) Table(size, slotCount, 0, 0);
-    }
+    const camel::core::rtdata::MemorySource source =
+        region ? camel::core::rtdata::MemorySource::Region
+               : camel::core::rtdata::MemorySource::Counted;
+    Table *t = new (memory) Table(size, slotCount, 0, 0, source);
     t->type_ = collectionType;
     std::fill(t->data_, t->data_ + slotCount, NullSlot);
     finishTableAllocation(t, bytes, allocator, region);
@@ -78,11 +77,10 @@ Table *Table::createBranch(
     if (!memory) {
         throw std::bad_alloc();
     }
-    Table *t = nullptr;
-    {
-        camel::core::rtdata::detail::RegionConstructionScope scope(region);
-        t = new (memory) Table(size, slotCount, height, count);
-    }
+    const camel::core::rtdata::MemorySource source =
+        region ? camel::core::rtdata::MemorySource::Region
+               : camel::core::rtdata::MemorySource::Counted;
+    Table *t = new (memory) Table(size, slotCount, height, count, source);
     t->type_ = collectionType;
     std::fill(t->data_, t->data_ + slotCount, NullSlot);
     finishTableAllocation(t, bytes, allocator, region);

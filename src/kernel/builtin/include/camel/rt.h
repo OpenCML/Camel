@@ -15,6 +15,10 @@
 #pragma once
 
 #include "camel/core/rtdata/handle.h"
+#include "camel/core/rtdata/struct.h"
+#include "camel/core/rtdata/tuple.h"
+#include "camel/core/rtdata/variant.h"
+#include "camel/core/type/enum.h"
 #include "camel/rt/complex.h"
 #include "camel/rt/core.h"
 #include "camel/rt/entry.h"

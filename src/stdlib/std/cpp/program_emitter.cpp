@@ -966,6 +966,11 @@ std::string ProgramEmitter::emit(const camel::runtime::Program &runtimeProgram, 
         out += "// ---- Places where a fault can happen, and what a fault there reports ----\n\n";
         out += parts_.sites.definitions() + "\n";
     }
+    // The heap boxes of the program's pure aggregates live at file scope, in the runtime's
+    // namespace; the program's namespace is closed for them and reopened for the functions.
+    if (const std::string boxes = parts_.values.boxDefinitions(ns); !boxes.empty()) {
+        out += std::format("}} // namespace {}\n\n{}namespace {} {{\n\n", ns, boxes, ns);
+    }
     out += "// ---- Functions ----\n\n";
     for (const std::string &d : declarations) {
         out += d + "\n";

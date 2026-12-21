@@ -4,7 +4,7 @@ include(${PROJECT_SOURCE_DIR}/src/tools/libcamel_tool.cmake)
 
 find_package(GTest CONFIG REQUIRED)
 
-add_executable(camel-value-handles-test gtest_main.cpp test_handles.cpp test_region.cpp)
+add_executable(camel-value-handles-test gtest_main.cpp test_handles.cpp test_region.cpp test_box.cpp)
 target_libcamel_tool_options(camel-value-handles-test)
 target_camel_stack_size(camel-value-handles-test)
 target_link_libraries(camel-value-handles-test PRIVATE

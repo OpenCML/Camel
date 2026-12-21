@@ -103,11 +103,15 @@ Function::clone(camel::core::mm::IAllocator &allocator, const type::Type *type, 
     if (!mem) {
         throw std::bad_alloc();
     }
-    auto *fnNew = new (mem) Function(program_, graphId_, tupleType_, envTable_);
+    const camel::core::rtdata::MemorySource source =
+        allocator.isRegionAllocator() ? camel::core::rtdata::MemorySource::Region
+                                      : camel::core::rtdata::MemorySource::Counted;
+    auto *fnNew = new (mem) Function(program_, graphId_, tupleType_, envTable_, source);
     if (closure_ == nullptr) {
         return reinterpret_cast<rtdata::Object *>(fnNew);
     }
-    Tuple *dst = Tuple::initInPlace(reinterpret_cast<std::byte *>(fnNew) + sizeof(Function), slots);
+    Tuple *dst =
+        Tuple::initInPlace(reinterpret_cast<std::byte *>(fnNew) + sizeof(Function), slots, source);
     fnNew->closure_                     = dst;
     const type::TupleType *tupleTypePtr = closureType();
     if (tupleTypePtr == nullptr) {
@@ -169,11 +173,12 @@ Function *Function::createAt(
         site,
         sizeof(Function) + Tuple::allocSize(tt->size()),
         alignof(Function),
-        [&](void *memory) -> Function * {
-            auto *fn     = new (memory) Function(program, graph, tt, resolvedTable);
+        [&](void *memory, camel::core::rtdata::MemorySource source) -> Function * {
+            auto *fn     = new (memory) Function(program, graph, tt, resolvedTable, source);
             fn->closure_ = Tuple::initInPlace(
                 reinterpret_cast<std::byte *>(fn) + sizeof(Function),
-                tt->size());
+                tt->size(),
+                source);
             return fn;
         },
         allocator);

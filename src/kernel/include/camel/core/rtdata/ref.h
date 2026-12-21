@@ -48,7 +48,9 @@ class RefBox final : public Object {
     void releaseForExit() noexcept;
 
   private:
-    RefBox(const camel::core::type::Type *contentType, slot_t value);
+    RefBox(
+        const camel::core::type::Type *contentType, slot_t value,
+        camel::core::rtdata::MemorySource source = camel::core::rtdata::MemorySource::Counted);
 
     slot_t getLocked() const;
     void setLocked(slot_t value);

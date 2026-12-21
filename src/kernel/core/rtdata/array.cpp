@@ -275,8 +275,8 @@ Array *Array::createSlotsRank(
         site,
         total,
         alignof(Array),
-        [&](void *memory) -> Array * {
-            Array *array = new (memory) Array();
+        [&](void *memory, camel::core::rtdata::MemorySource source) -> Array * {
+            Array *array = new (memory) Array(source);
             try {
                 array->allocator_ = &allocator;
                 array->storage_   = Storage::Slots;
@@ -351,8 +351,8 @@ Array *Array::createCompact(
         site,
         total,
         alignof(Array),
-        [&](void *memory) -> Array * {
-            Array *array       = new (memory) Array();
+        [&](void *memory, camel::core::rtdata::MemorySource source) -> Array * {
+            Array *array       = new (memory) Array(source);
             bool blockRetained = false;
             try {
                 array->allocator_ = &allocator;

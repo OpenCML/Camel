@@ -114,10 +114,16 @@ class ProgramValues {
     /// The constants, each after the ones it uses; they belong in a namespace `lit`.
     std::string constantDefinitions() const { return constants_; }
 
+    /// The heap box/unbox specializations of the pure-data aggregate types the program declares,
+    /// in the namespace `camel::rt::heap`. `programNamespace` qualifies the C++ type names of the
+    /// generated program. Empty when the program has no such aggregate.
+    std::string boxDefinitions(const std::string &programNamespace) const;
+
   private:
     std::string hoist(const std::string &type, const std::string &expr, const std::string &hint);
 
     std::map<std::string, std::string> types_;           // the type's mangled name -> C++ type
+    std::map<std::string, const Type *> typeNodes_;      // the type's mangled name -> its type
     std::map<std::string, std::string> layouts_;         // a struct layout -> its one C++ struct
     std::map<std::string, std::string> representations_; // a type -> the struct it denotes
     std::map<std::string, std::string> constants;        // C++ expression -> name of the constant

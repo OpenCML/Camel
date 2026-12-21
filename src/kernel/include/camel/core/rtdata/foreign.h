@@ -155,10 +155,12 @@ class ForeignResourceObject final : public Object {
     void updateRefs(const RefRelocator &relocate, const camel::core::type::Type *type) override;
 
   private:
-    ForeignResourceObject(ForeignResourceDescriptor descriptor, void *resource)
+    ForeignResourceObject(
+        ForeignResourceDescriptor descriptor, void *resource,
+        camel::core::rtdata::MemorySource source = camel::core::rtdata::MemorySource::Counted)
         : Object(
               camel::core::rtdata::ValueKind::Foreign,
-              static_cast<uint32_t>(sizeof(ForeignResourceObject))),
+              static_cast<uint32_t>(sizeof(ForeignResourceObject)), source),
           control_(std::move(descriptor), resource) {}
 
     ForeignResourceControlBlock control_;
