@@ -54,6 +54,13 @@ class TypeChecker : public gct::TypedBodySource {
         const gct::Node *function, camel::core::type::Type *instanceType,
         const camel::core::type::type_bindings_t &bindings, const std::string &key) override;
 
+    /// Walks the original body of a rest/with-rest declaration expanded at a call for its
+    /// captures (see gct::TypedBodySource::checkRestCall).
+    bool checkRestCall(
+        const gct::Node *function, camel::core::type::FunctionType *concreteType,
+        const camel::core::type::type_bindings_t &bindings,
+        camel::core::type::Type *exitType) override;
+
   private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
