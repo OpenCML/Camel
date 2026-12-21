@@ -19,7 +19,7 @@ Source: `docs/stdlib-reference.md`, generated from the declarations in `stdlib/*
 `node scripts/stdlib-reference.mjs --write`.
 
 <!-- camel-for-ai region: stdlib-signatures (generated from docs/stdlib-reference.md; node scripts/camel-for-ai.mjs --write) -->
-**`Built-in functions`** — no import — 131 name(s)
+**`Built-in functions`** — no import — 132 name(s)
 
 ```text
 host: Place
@@ -278,6 +278,7 @@ access_key: <constas key: string> (x: T) => U
 to_range: (start: int, stop: int, step: int) => Range panic
 range: (start: int, end: int, step: int) => Range panic
 to_array: (r: Range) => int[]
+range_stream: (r: Range) => int..
 range_count: (r: Range) => int
 range_nth: (r: Range, k: int) => int
 is_empty: (r: Range) => bool

@@ -1154,8 +1154,22 @@ through this array (design principles 4.2), so only the surfaces that ask for th
 it; a range whose end is left out names no array (an open end is a bound of the axis the range
 is a subscript of), so the call faults instead of inventing one.
 
-- Failure: fault `RangeWithoutEnd` when start or stop is null.
+- Failure: fault `RangeWithoutEnd` when stop is null.
 - Example: `to_range(1, 5, 1)->to_array()` gives `[1, 2, 3, 4]`
+
+#### `range_stream`
+
+```camel
+range_stream: (r: Range) => int..
+```
+
+The stream of the integers of r: the finite range as its array read as a stream, and a range
+whose stop is left out as a stream that counts on without end (its start left out counts from
+zero). This is how a spread of an open range delivers: the literal is a stream and pulls one
+integer per round, rather than building the array an open range does not have.
+
+- Failure: fault `InvalidArgument` when the step is 0.
+- Example: `range_stream(1..5)->collect` gives `[1, 2, 3, 4]`
 
 #### `range_count`
 
@@ -1164,15 +1178,15 @@ range_count: (r: Range) => int
 ```
 
 How many integers r names: the rounds of an `each` over it, which takes them from this and from
-`range_nth` instead of an array. A range whose end is left out names no integers, as in
-`to_array`.
+`range_nth` instead of an array. A range whose stop is left out names no integers, as in
+`to_array`; a range whose start is left out counts from zero (design principles 4.2).
 
 This is the one place a range is counted: `len` and `is_empty` ask this and build no array, and
 the record's three fields are read here -- the two ends through `??`, which is what says an end
 is left out, and the step as it is written. A range is a value, so how many integers it names is
 a fact of the record (design principles 4.2) and every reader of that fact reads it here.
 
-- Failure: fault `RangeWithoutEnd` when start or stop is null.
+- Failure: fault `RangeWithoutEnd` when stop is null.
 - Failure: fault `InvalidArgument` when the step is 0.
 - Example: `range_count(to_range(1, 8, 3))` gives `3`
 
@@ -1195,7 +1209,7 @@ is_empty: (r: Range) => bool
 Whether r holds no integer: its length is zero, and the length is `range_count`'s -- the one
 place a range is counted -- so this asks it and builds no array to measure either.
 
-- Failure: fault `RangeWithoutEnd` when start or stop is null.
+- Failure: fault `RangeWithoutEnd` when stop is null.
 - Failure: fault `InvalidArgument` when the step is 0.
 - Example: `to_range(3, 3, 1)->is_empty()` gives `true`
 
@@ -1349,7 +1363,7 @@ place a range is counted, read from the record's own three fields (design princi
 count is not taken from an array: a range is a value, so measuring it would be a walk of integers
 the question did not ask for.
 
-- Failure: fault `RangeWithoutEnd` when start or stop is null.
+- Failure: fault `RangeWithoutEnd` when stop is null.
 - Failure: fault `InvalidArgument` when the step is 0.
 - Example: `(0 .. 5)->len()` gives `5`
 
