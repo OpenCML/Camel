@@ -84,8 +84,10 @@ struct FastVmChainHook {
     /// another order.
     bool (*join)(void *host, ctx::Frame *frame, uint32_t chain) = nullptr;
     /// An ENDCHAIN reached: true when it ended the chain this call entry started, false when it
-    /// ended a chain the activation took back at its own join.
-    bool (*end)(void *host) = nullptr;
+    /// ended a chain the activation took back at its own join. `chain` and `frame` name the chain
+    /// and activation the ENDCHAIN belongs to; a chain of a nested call ends its own segment, not
+    /// the entry's, and a chain that was never offered (the tail chain) has no segment to end.
+    bool (*end)(void *host, ctx::Frame *frame, uint32_t chain) = nullptr;
     /// ATOMICLOCK/ATOMICUNLOCK of the atomic block `block` on `frame`.
     void (*atomicLock)(void *host, uint32_t block, ctx::Frame *frame) = nullptr;
     void (*atomicUnlock)(void *host)                                  = nullptr;

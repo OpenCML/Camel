@@ -98,7 +98,7 @@ void TaskflowBytecodeHandoff::runChain(ChainTask &task) {
     Interpreter &interpreter = interpreterOfThisThread();
     TaskflowGcRegion region;
     region.enter();
-    ChainScope scope(*this, region, /*workerEntry=*/true);
+    ChainScope scope(*this, region, /*workerEntry=*/true, task.frame, task.chain);
     FastVmChainScope chains(scope.hook());
     FastVmSafepointScope safepoints({&pollSafepoint, &region});
     const camel::core::error::DescribedFaultScope describedFaults;
@@ -185,11 +185,12 @@ void TaskflowBytecodeHandoff::markSharedValues(ctx::Frame &frame, uint32_t offer
 }
 
 TaskflowBytecodeHandoff::ChainScope::ChainScope(
-    TaskflowBytecodeHandoff &owner, TaskflowGcRegion &region, bool workerEntry)
+    TaskflowBytecodeHandoff &owner, TaskflowGcRegion &region, bool workerEntry,
+    ctx::Frame *entryFrame, uint32_t entryChain)
     : owner_(owner), region_(region) {
     camel::runtime::enterChainForkRows();
     if (workerEntry) {
-        segments_.push_back(1); // the chain this call entry itself runs
+        segments_.push_back(Segment{entryFrame, entryChain, true}); // the chain this entry runs
     }
 }
 
@@ -270,7 +271,7 @@ bool TaskflowBytecodeHandoff::ChainScope::onJoin(void *host, ctx::Frame *frame, 
         // ENDCHAIN pops the segment marker this pushes.
         scope.owner_.chainPool_->completeOwned(token);
         forget();
-        scope.segments_.push_back(0);
+        scope.segments_.push_back(Segment{frame, chain, false});
         return true;
     }
     // Taken: wait outside the region, so a collector is not held behind this thread; the taker
@@ -289,12 +290,18 @@ bool TaskflowBytecodeHandoff::ChainScope::onJoin(void *host, ctx::Frame *frame, 
     return false;
 }
 
-bool TaskflowBytecodeHandoff::ChainScope::onEnd(void *host) {
+bool TaskflowBytecodeHandoff::ChainScope::onEnd(void *host, ctx::Frame *frame, uint32_t chain) {
     auto &scope = *static_cast<ChainScope *>(host);
     if (scope.segments_.empty()) {
         return false;
     }
-    const bool entry = scope.segments_.back() != 0;
+    const Segment &top = scope.segments_.back();
+    if (top.frame != frame || (top.chain != UINT32_MAX && top.chain != chain)) {
+        // A chain of a nested call or a chain that was never offered has no marker of its own;
+        // its ENDCHAIN must not end the entry's segment.
+        return false;
+    }
+    const bool entry = top.entry;
     scope.segments_.pop_back();
     return entry;
 }

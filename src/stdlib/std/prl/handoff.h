@@ -185,7 +185,9 @@ struct TaskflowBytecodeHandoff::ChainTask {
 /// calls get their own.
 class TaskflowBytecodeHandoff::ChainScope {
   public:
-    ChainScope(TaskflowBytecodeHandoff &owner, TaskflowGcRegion &region, bool workerEntry);
+    ChainScope(
+        TaskflowBytecodeHandoff &owner, TaskflowGcRegion &region, bool workerEntry,
+        ctx::Frame *entryFrame = nullptr, uint32_t entryChain = UINT32_MAX);
     ~ChainScope();
     ChainScope(const ChainScope &)            = delete;
     ChainScope &operator=(const ChainScope &) = delete;
@@ -197,7 +199,7 @@ class TaskflowBytecodeHandoff::ChainScope {
         void *host, size_t entryPc, ctx::Frame *frame, size_t openCalls, uint32_t faultDepth,
         std::optional<uint32_t> offeredChain);
     static bool onJoin(void *host, ctx::Frame *frame, uint32_t chain);
-    static bool onEnd(void *host);
+    static bool onEnd(void *host, ctx::Frame *frame, uint32_t chain);
     static void onAtomicLock(void *host, uint32_t block, ctx::Frame *frame);
     static void onAtomicUnlock(void *host);
     /// Waits for every task still pending and lets whatever error they hold out after all of them
@@ -208,10 +210,17 @@ class TaskflowBytecodeHandoff::ChainScope {
     TaskflowGcRegion &region_;
     std::deque<std::unique_ptr<ChainTask>> tasks_;
     std::vector<ChainTask *> forks_;
-    /// One marker per chain segment this thread runs itself: 1 for the entry of a taken chain,
-    /// 0 for a chain taken back at its own join. ENDCHAIN pops one; only the entry marker ends the
-    /// chain entry.
-    std::vector<unsigned char> segments_;
+    /// One marker per chain segment this thread runs itself: `entry` for the entry of a taken chain
+    /// and `frame`/`chain` for the chain and activation it belongs to. A chain taken back at its
+    /// own join pushes its own marker (entry false). An ENDCHAIN ends a segment only when both
+    /// match: a nested call's chain, and a chain that was never offered (the tail chain), have no
+    /// marker here and must not end the entry's.
+    struct Segment {
+        ctx::Frame *frame = nullptr;
+        uint32_t chain    = UINT32_MAX;
+        bool entry        = false;
+    };
+    std::vector<Segment> segments_;
     std::unique_ptr<camel::execute::AtomicGuard> atomic_;
 };
 

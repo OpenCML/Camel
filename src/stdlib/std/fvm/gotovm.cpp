@@ -795,7 +795,9 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 opperf::ScopeTimer _timer(bc->opcode);
 
                 const FastVmChainHook &hook = fastVmChainHook();
-                if (hook.end != nullptr && hook.end(hook.host)) {
+                const uint32_t endedChain =
+                    bc->result > 0 ? static_cast<uint32_t>(bc->result - 1) : UINT32_MAX;
+                if (hook.end != nullptr && hook.end(hook.host, currFrame, endedChain)) {
                     // A chain segment run on a borrowed frame ends here: the frame belongs to the
                     // activation that entered the region, so it is handed back to the caller
                     // rather than released. A taken chain ends at its own first ENDCHAIN; the

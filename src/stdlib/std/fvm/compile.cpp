@@ -411,6 +411,9 @@ static bytecode_vec_t compileRuntimeGraph(
                 continue;
             }
             appendBytecode(bytecodes, mark.op, 0, {0, 0}, {}, {}, false, {});
+            // The chain this ENDCHAIN ends: a chain run inside another activation's scope (a call
+            // of a taken chain) ends only its own segment, not the entry's.
+            bytecodes[bytecodes.size() - 1].result = static_cast<data_idx_t>(mark.column + 1);
             const size_t cont = bytecodes.size();
             if (const auto join = joinInstructions.find(mark.column);
                 join != joinInstructions.end()) {
