@@ -3474,6 +3474,7 @@ f661c8761e82b67f ok test/cases/effects/generic_parameter_takes_instantiation.cml
 81bb2a497894463f ok test/cases/effects/handle_read_after_a_call_in_a_closure.cml
 d771e5ae6a5cdb2e ok test/cases/effects/hof_callback_effect_footprint.cml
 48d94565e5e9c6e6 ok test/cases/effects/hof_map_effect.cml
+521514f6a4994a3e ok test/cases/effects/hof_map_filter_effect_with.cml
 5f59cec9b5f40326 ok test/cases/effects/hof_map_pure.cml
 ea31d9b21ecc8911 ok test/cases/effects/inferred_recursive_is_empty.cml
 e480817105e0d893 ok test/cases/effects/native_clause_wrong.cml

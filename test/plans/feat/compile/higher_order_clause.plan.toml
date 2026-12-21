@@ -110,3 +110,15 @@ verify_script = """
         `the map over a function that writes nothing carries an effect: ${map}`)
 }
 """
+
+[[tests]]
+name = "map.effectful_with"
+desc = "The element function of `map` and `filter` is the call's `with` argument, and a function type that writes no resource clause is resource-generic: an effectful callback fits it, and a wrapper's own `with <f>` forwards that callback to `map` or `filter` with its effect. On arrays and on streams, every round's effect happens once and the result keeps the element positions."
+case = "../../../cases/effects/hof_map_filter_effect_with.cml"
+kind = "behavior"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[2, 4, 6, 8] 4\n[2, 4] 8\n[2, 4, 6, 8] 12\n[2, 4] 16\n[2, 4, 6, 8] 20\n[2, 4] 24\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
