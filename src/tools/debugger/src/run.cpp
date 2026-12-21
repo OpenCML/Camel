@@ -25,8 +25,8 @@
 
 using namespace camel::core::error;
 
-#ifndef NDEBUG
 #include "camel/core/debug_breakpoint.h"
+#ifndef NDEBUG
 #include "camel/core/mm/debug_hook.h"
 #endif
 

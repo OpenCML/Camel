@@ -32,6 +32,10 @@ class FramePool;
 class TaskflowFramePool;
 class ActiveFrameStore;
 
+/// The position word of a loop-owned base that was registered without naming the loop (the
+/// plan's keep transfer removes it by object alone).
+inline constexpr uint32_t kFrameNoLoopPosition = ~uint32_t{0};
+
 /// The frame log prints at most this many elements of an array; above the limit the line
 /// carries the array's type, address and length. Arrays a diagnostic deals with are small (the
 /// test plans' largest printed array has 40 elements), while the collections whose element-wise
@@ -418,6 +422,184 @@ class Frame : public rtdata::Object {
             slots * sizeof(uint32_t));
     }
 
+    /// The frame layout's plan-sized ownership storage: a graph's plan says whether a frame ever
+    /// needs the borrowed-slot flags and how many non-collecting state loops can own a base at
+    /// once. Both are zero for ordinary graphs, whose frames keep the base size.
+    bool hasBorrowedFlags() const noexcept {
+        return layout_ != nullptr && layout_->loopBorrowedFlags;
+    }
+    uint32_t loopOwnedCapacity() const noexcept {
+        return layout_ != nullptr ? layout_->loopOwnedSlots : 0;
+    }
+
+    /// Clears the per-frame ownership marks: every dynamic slot starts unborrowed, and no loop
+    /// owns a state base yet. A frame is acquired into a known-empty state before a walk runs it.
+    void clearFrameOwnership() noexcept {
+        if (layout_ == nullptr) {
+            return;
+        }
+        const size_t slots = dynamicAreaType_ != nullptr ? dynamicAreaType_->size() : 0;
+        if (slots != 0 && hasBorrowedFlags()) {
+            std::memset(borrowedFlagsBase(), 0, slots * sizeof(uint32_t));
+        }
+        const uint32_t capacity = loopOwnedCapacity();
+        if (capacity != 0) {
+            *loopOwnedCountBase() = 0;
+            std::memset(loopOwnedBasesBase(), 0, sizeof(rtdata::Object *) * capacity);
+            std::memset(loopOwnedPositionsBase(), 0, sizeof(uint32_t) * capacity);
+        }
+    }
+
+    /// Whether the slot holds a reference the frame borrowed and must not give back as a base.
+    bool slotIsBorrowed(data_idx_t slot) const noexcept {
+        return hasBorrowedFlags() && hasDynamicSlot(slot) &&
+               (borrowedFlagsBase()[static_cast<size_t>(slot)] & 1u) != 0;
+    }
+
+    void markSlotBorrowed(data_idx_t slot, bool borrowed = true) noexcept {
+        if (!hasBorrowedFlags() || !hasDynamicSlot(slot)) {
+            return;
+        }
+        uint32_t &flags = borrowedFlagsBase()[static_cast<size_t>(slot)];
+        flags           = borrowed ? (flags | 1u) : (flags & ~1u);
+    }
+
+    /// Whether `object` is the current state base of a loop this frame has not handed over or
+    /// exited. Its base give-back rows are then the loop's to answer, not the plan's.
+    bool loopOwnsBase(const rtdata::Object *object) const noexcept {
+        if (object == nullptr || loopOwnedCapacity() == 0) {
+            return false;
+        }
+        const uint32_t count = *loopOwnedCountBase();
+        for (uint32_t i = 0; i < count; ++i) {
+            if (loopOwnedBasesBase()[i] == object) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// Registers `object` as the base a loop's current state owns. `position` names the loop node,
+    /// so a handover can find the old state even when the round has already overwritten the slot
+    /// the state lived in (a delivering loop's state and its round's result share one slot). The
+    /// table has the capacity the graph's plan-sized layout gives it; exceeding it is a defect
+    /// (the layout and the plan disagree), never a silently dropped entry.
+    void addLoopOwnedBase(rtdata::Object *object, uint32_t position = kFrameNoLoopPosition) {
+        if (object == nullptr) {
+            return;
+        }
+        const uint32_t capacity = loopOwnedCapacity();
+        GUARD(
+            capacity != 0,
+            std::format(
+                "A loop-owned state base was registered in a frame whose layout has no "
+                "loop-owned state storage (graph '{}').",
+                layout_ != nullptr ? layout_->name : std::string{"<null>"}));
+        uint32_t &count = *loopOwnedCountBase();
+        for (uint32_t i = 0; i < count; ++i) {
+            if (position != kFrameNoLoopPosition && loopOwnedPositionsBase()[i] == position) {
+                return;
+            }
+        }
+        if (position == kFrameNoLoopPosition && loopOwnsBase(object)) {
+            return;
+        }
+        GUARD(
+            count < capacity,
+            std::format(
+                "A frame holds more loop-owned state bases than its plan-sized layout provides: "
+                "{} of {} (graph '{}').",
+                count,
+                capacity,
+                layout_ != nullptr ? layout_->name : std::string{"<null>"}));
+        loopOwnedBasesBase()[count]     = object;
+        loopOwnedPositionsBase()[count] = position;
+        ++count;
+    }
+
+    /// Removes `object` from the loop-owned table, giving up every position that names it without
+    /// changing its count; the caller transfers that one base to the caller of the frame.
+    bool removeLoopOwnedBase(const rtdata::Object *object) noexcept {
+        if (object == nullptr || loopOwnedCapacity() == 0) {
+            return false;
+        }
+        uint32_t &count = *loopOwnedCountBase();
+        bool removed    = false;
+        for (uint32_t i = 0; i < count;) {
+            if (loopOwnedBasesBase()[i] == object) {
+                loopOwnedBasesBase()[i]     = loopOwnedBasesBase()[count - 1];
+                loopOwnedPositionsBase()[i] = loopOwnedPositionsBase()[count - 1];
+                --count;
+                removed = true;
+            } else {
+                ++i;
+            }
+        }
+        return removed;
+    }
+
+    /// Takes `position` out of the loop-owned table and answers the object whose base the loop
+    /// should give back. When another loop still names the same object, that loop keeps the one
+    /// base and this answers null, so a shared state is not given back by the first loop that
+    /// changes. The state is found by position because a delivering loop's round has already
+    /// written its result into the slot the state lived in.
+    rtdata::Object *takeLoopOwnedBaseAt(uint32_t position) noexcept {
+        if (loopOwnedCapacity() == 0) {
+            return nullptr;
+        }
+        uint32_t &count = *loopOwnedCountBase();
+        for (uint32_t i = 0; i < count; ++i) {
+            if (loopOwnedPositionsBase()[i] == position) {
+                rtdata::Object *object      = loopOwnedBasesBase()[i];
+                loopOwnedBasesBase()[i]     = loopOwnedBasesBase()[count - 1];
+                loopOwnedPositionsBase()[i] = loopOwnedPositionsBase()[count - 1];
+                --count;
+                for (uint32_t j = 0; j < count; ++j) {
+                    if (loopOwnedBasesBase()[j] == object) {
+                        return nullptr;
+                    }
+                }
+                return object;
+            }
+        }
+        return nullptr;
+    }
+
+    /// Copies the ownership marks with the frame's slots when a suspended walk adopts it.
+    void copyFrameOwnershipFrom(const Frame &source) {
+        if (layout_ == nullptr) {
+            return;
+        }
+        const size_t slots = dynamicAreaType_ != nullptr ? dynamicAreaType_->size() : 0;
+        if (source.dynamicAreaType_ == nullptr || source.dynamicAreaType_->size() != slots ||
+            source.loopOwnedCapacity() != loopOwnedCapacity() ||
+            source.hasBorrowedFlags() != hasBorrowedFlags()) {
+            clearFrameOwnership();
+            return;
+        }
+        if (slots != 0 && hasBorrowedFlags()) {
+            std::memcpy(borrowedFlagsBase(), source.borrowedFlagsBase(), slots * sizeof(uint32_t));
+        }
+        const uint32_t capacity = loopOwnedCapacity();
+        if (capacity == 0) {
+            return;
+        }
+        const uint32_t count = *source.loopOwnedCountBase();
+        GUARD(
+            count <= capacity,
+            std::format(
+                "A suspended frame holds more loop-owned state bases than its plan-sized layout "
+                "provides: {} of {} (graph '{}').",
+                count,
+                capacity,
+                layout_->name));
+        *loopOwnedCountBase() = count;
+        for (uint32_t i = 0; i < count; ++i) {
+            loopOwnedBasesBase()[i]     = source.loopOwnedBasesBase()[i];
+            loopOwnedPositionsBase()[i] = source.loopOwnedPositionsBase()[i];
+        }
+    }
+
     // Out of line (frame.cpp): its only callers are the JIT's dump of a frame's slots at a fault
     // (`fvm/jit/runtime/trampoline.cpp`), so no instruction reaches it. Measured with the build's
     // own C++ unit counts: an edit inside this body cost 349 rebuilt units while the body
@@ -484,13 +666,17 @@ class Frame : public rtdata::Object {
         return slots == 0 ? 1 : slots;
     }
 
-    /// The tail word that holds the fault state's address, after the slots and the four-byte
-    /// unreturned-copy counts. `frameBytesOf` reserves its bytes and the padding before it.
+    /// The tail word that holds the fault state's address, after the slots, the four-byte
+    /// unreturned-copy counts, and (when the graph's plan needs them) the borrowed-slot flags.
+    /// `frameBytesOf` reserves its bytes and the padding before it.
     void **faultStateSlot() noexcept {
         const size_t slots = storageSlotsFor(
             dynamicAreaType_ != nullptr ? static_cast<size_t>(dynamicAreaType_->size()) : 0);
-        std::byte *address = reinterpret_cast<std::byte *>(dynamicArea_) + slots * sizeof(slot_t) +
-                             slots * sizeof(uint32_t);
+        std::byte *address =
+            reinterpret_cast<std::byte *>(unreturnedCopiesBase()) + sizeof(uint32_t) * slots;
+        if (hasBorrowedFlags()) {
+            address += sizeof(uint32_t) * slots;
+        }
         const uintptr_t aligned = (reinterpret_cast<uintptr_t>(address) + alignof(void *) - 1) &
                                   ~(static_cast<uintptr_t>(alignof(void *)) - 1);
         return reinterpret_cast<void **>(aligned);
@@ -505,6 +691,75 @@ class Frame : public rtdata::Object {
         const size_t slots = storageSlotsFor(
             dynamicAreaType_ != nullptr ? static_cast<size_t>(dynamicAreaType_->size()) : 0);
         return reinterpret_cast<uint32_t *>(dynamicArea_ + slots);
+    }
+
+    /// One flag word per dynamic slot after the unreturned-copy counts: bit 0 says the slot holds a
+    /// reference the frame only borrowed (a recipe capture, or the initial state of a stream
+    /// round), so no base give-back row may release it. The words sit between the copy counts and
+    /// the fault-state pointer; the fault pointer's offset is computed from the same layout.
+    uint32_t *borrowedFlagsBase() noexcept {
+        if (!hasBorrowedFlags()) {
+            return nullptr;
+        }
+        const size_t slots = storageSlotsFor(
+            dynamicAreaType_ != nullptr ? static_cast<size_t>(dynamicAreaType_->size()) : 0);
+        return unreturnedCopiesBase() + slots;
+    }
+    const uint32_t *borrowedFlagsBase() const noexcept {
+        return const_cast<Frame *>(this)->borrowedFlagsBase();
+    }
+
+    /// The bases a frame's running non-collecting loops hold as their current state. The array
+    /// follows the fault-state pointer; the count follows the array. A loop registers the base it
+    /// takes at a state handover and removes it when the next state takes over. At frame end the
+    /// remaining bases are given back once, after the plan's own held slots (which do not release
+    /// them while registered) unless a normal end keeps the loop's value for the caller.
+    rtdata::Object **loopOwnedBasesBase() noexcept {
+        return reinterpret_cast<rtdata::Object **>(faultStateSlot() + 1);
+    }
+    rtdata::Object *const *loopOwnedBasesBase() const noexcept {
+        return const_cast<Frame *>(this)->loopOwnedBasesBase();
+    }
+    uint32_t *loopOwnedPositionsBase() noexcept {
+        return reinterpret_cast<uint32_t *>(loopOwnedBasesBase() + loopOwnedCapacity());
+    }
+    const uint32_t *loopOwnedPositionsBase() const noexcept {
+        return const_cast<Frame *>(this)->loopOwnedPositionsBase();
+    }
+    uint32_t *loopOwnedCountBase() noexcept {
+        if (loopOwnedCapacity() == 0) {
+            return nullptr;
+        }
+        return reinterpret_cast<uint32_t *>(loopOwnedPositionsBase() + loopOwnedCapacity());
+    }
+    const uint32_t *loopOwnedCountBase() const noexcept {
+        return const_cast<Frame *>(this)->loopOwnedCountBase();
+    }
+
+    /// The bytes of everything after the fixed Frame header for a layout with `slots` storage
+    /// words: the slots, the unreturned-copy counts, the borrowed flags when the plan needs them,
+    /// the fault-state pointer, and the loop-owned bases, positions and count when the plan has
+    /// loops that can own state. A frame whose graph needs neither keeps the base layout. The
+    /// alignment padding the caller adds covers the pointer alignment before the fault-state
+    /// pointer.
+    static constexpr size_t
+    frameTailBytes(size_t slots, bool borrowedFlags = false, uint32_t loopOwnedSlots = 0) noexcept {
+        const size_t storage = storageSlotsFor(slots);
+        size_t bytes         = sizeof(slot_t) * storage + sizeof(uint32_t) * storage;
+        if (borrowedFlags) {
+            bytes += sizeof(uint32_t) * storage;
+        }
+        // `faultStateSlot` aligns the pointer word within the frame, and the header before this
+        // tail has the frame's alignment. Without borrowed flags the slot and copy words can end
+        // four bytes short of the pointer alignment; reserve that padding here so a frame with
+        // loop-owned slots does not put its count word past the bytes the caller added up.
+        bytes = (bytes + alignof(void *) - 1) & ~(static_cast<size_t>(alignof(void *)) - 1);
+        bytes += sizeof(void *);
+        if (loopOwnedSlots != 0) {
+            bytes += sizeof(rtdata::Object *) * loopOwnedSlots + sizeof(uint32_t) * loopOwnedSlots +
+                     sizeof(uint32_t);
+        }
+        return bytes;
     }
 
     const uint32_t *unreturnedCopiesBase() const noexcept {
@@ -639,6 +894,7 @@ class FramePool {
                 clearGcSlots(lastFrame);
             }
             if (holdsCounts_) {
+                lastFrame->clearFrameOwnership();
                 lastFrame->clearUnreturnedCopies();
             }
             EXEC_WHEN_DEBUG({
@@ -675,6 +931,7 @@ class FramePool {
         if (UNLIKELY(layout->runtimeDataType->refCount() != 0)) {
             clearGcSlots(frame);
         }
+        frame->clearFrameOwnership();
         if (holdsCounts_) {
             frame->markHoldsCounts();
             frame->clearUnreturnedCopies();
@@ -893,9 +1150,7 @@ class FramePool {
     camel::core::context::FrameActivities *activities_ = nullptr;
     bool holdsCounts_        = false;
     bool gcTracerRegistered_ = false;
-#ifndef NDEBUG
     std::vector<Frame *> frames_;
-#endif
 };
 
 /// The frames of activations that can be suspended and resumed -- a producer that stops where it
@@ -994,6 +1249,7 @@ class ActiveFrameStore {
         if (UNLIKELY(FramePool::hasGcSlots(frame))) {
             FramePool::clearGcSlots(frame);
         }
+        frame->clearFrameOwnership();
         if (holdsCounts_) {
             frame->markHoldsCounts();
             frame->clearUnreturnedCopies();
@@ -1005,28 +1261,34 @@ class ActiveFrameStore {
 
     /// The bytes a frame occupies: the header every frame has, one slot word per storage slot
     /// (`Frame::storageSlotsFor`, so slot 0 is always present), the four-byte unreturned-copy
-    /// count per storage slot after them, and one fault-state tail word after the counts, the whole
-    /// rounded to the frame's alignment. The expression is written once, here, and every other
-    /// answer is this one: `GCGraph::frameSize()` (kernel/runtime/graph.cpp) and
-    /// `GraphDraft::frameSize()` (kernel/runtime/draft.h) call it with the slot count of their own
-    /// table, so there is no second writing of the formula to drift from this one. A frame reaches
-    /// the layout through `runtimeDataLayout()`, which is that same tuple type -- so the count a
-    /// copy steps by is the frame's own number of slots, not a bound on it.
-    static constexpr size_t frameBytesOf(size_t slots) {
+    /// count per storage slot after them, the borrowed-reference flags and loop-owned state bases
+    /// when the graph's plan needs them, the fault-state tail word, the whole rounded to the
+    /// frame's alignment. `Frame::frameTailBytes` is the one expression for everything after the
+    /// header; every other answer is this one: `GCGraph::frameSize()` (kernel/runtime/graph.cpp)
+    /// and `GraphDraft::frameSize()` (kernel/runtime/draft.h) call it with the slot count of their
+    /// own table, so there is no second writing of the formula to drift from this one. A frame
+    /// reaches the layout through `runtimeDataLayout()`, which is that same tuple type -- so the
+    /// count a copy steps by is the frame's own number of slots, not a bound on it.
+    static constexpr size_t
+    frameBytesOf(size_t slots, bool borrowedFlags = false, uint32_t loopOwnedSlots = 0) {
         constexpr size_t alignment = alignof(Frame);
         const size_t storage       = Frame::storageSlotsFor(slots);
         const size_t bytes =
-            sizeof(Frame) + sizeof(slot_t) * storage + sizeof(uint32_t) * storage + sizeof(void *);
+            sizeof(Frame) + Frame::frameTailBytes(storage, borrowedFlags, loopOwnedSlots);
         return (bytes + alignment - 1) & ~(alignment - 1);
     }
 
     /// The same number for a final layout: the layout's runtime data tuple is the frame's slot
-    /// table, so its count is the one `frameBytesOf(size_t)` takes.
+    /// table, and its plan-sized ownership fields say whether the frame has the borrowed flags
+    /// and how many loop-owned state bases it carries.
     static size_t frameBytesOf(const camel::runtime::FrameLayout *layout) {
         GUARD(
             layout != nullptr && layout->runtimeDataType != nullptr,
             "Asking for the bytes of a frame whose layout is not final.");
-        return frameBytesOf(layout->runtimeDataType->size());
+        return frameBytesOf(
+            layout->runtimeDataType->size(),
+            layout->loopBorrowedFlags,
+            layout->loopOwnedSlots);
     }
 
     /// Takes a frame out of the pool an activation ran in and into this store: what a walk that
@@ -1046,8 +1308,10 @@ class ActiveFrameStore {
         frame->copyFaultStateFrom(*source);
         if (holdsCounts_ && source->holdsCounts()) {
             frame->copyUnreturnedCopiesFrom(*source);
+            frame->copyFrameOwnershipFrom(*source);
         } else {
             frame->clearUnreturnedCopies();
+            frame->clearFrameOwnership();
         }
         return frame;
     }

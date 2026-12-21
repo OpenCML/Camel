@@ -9,9 +9,7 @@
 #include "camel/utils/brpred.h"
 #include "camel/utils/log.h"
 
-#ifndef NDEBUG
 #include "camel/core/mm/debug_hook.h"
-#endif
 
 #include <algorithm>
 #include <atomic>

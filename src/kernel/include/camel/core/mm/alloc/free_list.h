@@ -9,9 +9,7 @@
 #include "camel/utils/assert.h"
 #include "camel/utils/brpred.h"
 
-#ifndef NDEBUG
 #include "camel/core/mm/debug_hook.h"
-#endif
 
 #include <algorithm>
 #include <cassert>
@@ -146,8 +144,10 @@ class FreeListAllocator : public IAllocator {
                 // The space's record of what it has handed out: the block's length, keyed by the
                 // payload. For a raw space it is the only answer a release has, so it is kept in
                 // every build. For a value space the release derives its length from the kind, and
-                // the record is the checked build's second copy to compare that derivation against
-                // -- a check, never an answer.
+                // the record is the checked build's second copy to compare that derivation against.
+                // The checked build's heap snapshot may run while the value is still being formed
+                // (an allocation boundary stop); it walks the record so it never reads a kind that
+                // is not written yet. For every completed value the derivation is still the answer.
                 if (!payloadIsValue_ || kRecordValueBlocks) {
 #ifndef NDEBUG
                     // Short by the number a test asked for, so that the comparison at the release
@@ -467,6 +467,27 @@ class FreeListAllocator : public IAllocator {
         GUARD(fb == nullptr, "Free list not fully consumed");
     }
 
+    /// The checked build's walk of a value space, by the block length the allocator recorded when
+    /// it handed the block out. A heap snapshot can run while a value is still being formed -- at
+    /// an allocation boundary stop the block is already allocated and its kind is not written yet
+    /// -- so the snapshot walks the record instead of the kind. A raw space already reads its
+    /// record in `iterateAllocated`; returns false there and in a build without the record, and
+    /// the caller then uses `iterateAllocated`.
+    bool iterateAllocatedRecorded(
+        const std::function<void(void *payload, size_t blockBytes)> &visitor) const {
+        if (!kRecordValueBlocks) {
+            return false;
+        }
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!payloadIsValue_) {
+            return false;
+        }
+        for (const auto &[payload, blockBytes] : allocatedSizes_) {
+            visitor(payload, blockBytes);
+        }
+        return true;
+    }
+
     /// The same walk, handing over the values this space holds. Its answer to "how long is this
     /// block" is the one the release states: the size the value's kind gives, rounded by
     /// `totalFor`. A block goes out only at exactly that length (`alloc`), and the release check
@@ -635,8 +656,10 @@ class FreeListAllocator : public IAllocator {
     // a size from the value's kind and its own fields, and the release names a disagreement that
     // way. A space that holds raw memory (data blocks) keeps it false: there is no object at the
     // payload, the record above is the only length there is, and a release either states the same
-    // number or is refused. A value space keeps the record only in the checked build, where it is a
-    // second copy the release compares the derivation against -- never the answer.
+    // number or is refused. A value space keeps the record only in the checked build, where the
+    // release compares the derivation against it. The checked build's heap snapshot walks the
+    // record for a block whose value is not formed yet; the derivation remains the answer for
+    // every completed value.
     bool payloadIsValue_ = false;
 
     // Whether a checked build keeps every block's length, values included.

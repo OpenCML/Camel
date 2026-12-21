@@ -2106,7 +2106,10 @@ struct JvpLift {
                 refusal.stop.why = "the count reader answers a type this lift has no value for";
                 return std::optional<bool>(fail(refusal));
             }
-            if (shape.pair) {
+            // A count answers a bare discrete value, which the walk carries alone; the exit
+            // closes the boundary pair. Pairing it here would put a tuple where readers inside
+            // the body expect the value itself.
+            if (shape.pair && interiorPairOf(resultType) != nullptr) {
                 const gc_node_ref_t zero = discreteZeroOf(resultType, value);
                 if (zero == rt::kInvalidNodeRef) {
                     refusal.stop.construct = "a sequence count with no zero tangent";

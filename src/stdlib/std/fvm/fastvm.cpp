@@ -11,6 +11,7 @@
 #include "camel/execute/executor.h"
 #include "camel/execute/fault_isolation.h"
 #include "camel/execute/fault_propagation.h"
+#include "camel/execute/graph_runtime_support.h"
 #include "camel/execute/loop_driver.h"
 #include "camel/execute/loop_frame.h"
 #include "camel/execute/observer.h"
@@ -1471,6 +1472,7 @@ slot_t FastVMSchedPass::invokeOwnedJitFrame(JitEntryFn fn, Frame *frame, void *j
     // Compiled code cannot throw: it reports a fault by returning with it recorded.
     if (jc->faultKind != 0) [[unlikely]]
         raiseJitFault(jitCtx, frame);
+    camel::execute::retainBorrowedGraphReturn(frame->runtimeGraph(), frame, result);
     if (framePool_.isActive(frame)) {
         frame->releaseHeldCounts(true);
         framePool_.release(frame);
@@ -1618,6 +1620,7 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
             const auto exitKind  = static_cast<x64::JitExitKind>(jc->exitKind);
             bool activationEnded = false;
             if (exitKind == x64::JitExitKind::Return) {
+                camel::execute::retainBorrowedGraphReturn(cur->runtimeGraph(), cur, result);
                 cur->releaseHeldCounts(true);
                 framePool_.release(cur);
                 activationEnded = true;

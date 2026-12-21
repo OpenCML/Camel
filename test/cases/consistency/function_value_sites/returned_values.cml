@@ -1,0 +1,78 @@
+/**
+ * What a graph returns carries a reference for its caller. A static string, a static value chosen
+ * by a branch, a captured counted string, a captured value chosen by a branch, a formal passed
+ * through, and a call in return position are each compared twice after the call: the caller owns
+ * the result it reads and the holder of a borrowed value keeps its own reference.
+ */
+
+func apply(f: (x: int) => string, x: int) => string {
+    return f(x)
+}
+
+func relay(f: (x: int) => string, x: int) => string {
+    return f(x)
+}
+
+func same(s: string) => string {
+    return s
+}
+
+func direct() => string {
+    return 'x'
+}
+
+func choose(flag: bool) => string {
+    return if flag then 'yes' else 'no'
+}
+
+func label(x: int?) => string {
+    return match x {
+        case null => ''
+        case v => format<v>('{}')
+    }
+}
+
+func main() sync {
+    let direct1 = direct()
+    let direct2 = direct()
+    println(direct1, direct2, direct1 == 'x', direct1 == direct2)
+
+    let yes = choose(true)
+    let no = choose(false)
+    println(yes, no, yes == 'yes', no == 'no', yes == no)
+
+    let missing: int? = null
+    let empty1 = label(missing)
+    let empty2 = label(missing)
+    println(empty1 == '', empty2 == '', empty1 == empty2)
+
+    let some1 = label(5)
+    let some2 = label(5)
+    println(some1, some2, some1 == '5', some1 == some2)
+
+    let n = 7
+    let m = 8
+    let cap = format<n>('capture-{}')
+    let alt = format<m>('other-{}')
+    func get(x: int) => string {
+        return cap
+    }
+    func pick(flag: int) => string {
+        return if flag > 0 then cap else alt
+    }
+
+    let a = apply(get, 1)
+    let b = apply(get, 2)
+    println(a, b, a == b, a == 'capture-7', b == 'capture-7')
+
+    let c = apply(pick, 1)
+    let d = apply(pick, 0)
+    println(c, d, c == 'capture-7', d == 'other-8', c == d)
+
+    let passed = same(a)
+    println(passed, passed == a, passed == 'capture-7')
+
+    let t1 = relay(get, 1)
+    let t2 = relay(get, 2)
+    println(t1, t2, t1 == 'capture-7', t1 == t2)
+}

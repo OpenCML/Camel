@@ -232,6 +232,18 @@ void adoptRegions(
         }
         owner.setRegionPorts(made, ports);
     }
+    // A region's parent is not always made before the region: a join literal builds the
+    // receiver's control regions first and the segment region that adopts them after
+    // (`visitFollowedBy`), so the parent can have a higher id than the region it holds. Read the
+    // parents from the completed map, not from the one being filled, or the earlier regions are
+    // attached to `intoRegion` beside their segment instead of inside it.
+    for (uint32_t r = 1; r < count; ++r) {
+        const GCRegion &from = regionOf(source, r);
+        if (from.kind == GCRegionKind::Dead) {
+            continue;
+        }
+        owner.setRegionParent(regionMap[r], regionMap[from.parent]);
+    }
     for (gc_node_ref_t ref = 0; ref < sourceToCloned.size(); ++ref) {
         if (skipNodes != nullptr && skipNodes->contains(ref)) {
             continue;

@@ -681,6 +681,10 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
 
                 slot_t result =
                     bc->fastop[0] == 0 ? NullSlot : fastFrameGetSlot(currFrame, bc->fastop[0]);
+                camel::execute::retainBorrowedGraphReturn(
+                    currFrame->runtimeGraph(),
+                    currFrame,
+                    result);
                 if (currFrame == rootActiveFrame) {
                     return CallResult{result, currFrame};
                 }
