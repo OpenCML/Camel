@@ -220,6 +220,7 @@ FastVmChainHook TaskflowBytecodeHandoff::ChainScope::hook() {
     result.fork         = &onFork;
     result.join         = &onJoin;
     result.end          = &onEnd;
+    result.unwind       = &onUnwind;
     result.atomicLock   = &onAtomicLock;
     result.atomicUnlock = &onAtomicUnlock;
     result.host         = this;
@@ -333,6 +334,13 @@ bool TaskflowBytecodeHandoff::ChainScope::onEnd(void *host, ctx::Frame *frame, u
     const bool entry = top.entry;
     scope.segments_.pop_back();
     return entry;
+}
+
+void TaskflowBytecodeHandoff::ChainScope::onUnwind(void *host) {
+    // A fault ends this activation even when a chain it offered has not reached a join. The
+    // frames those chains read go back with the unwind, so wait for them while the frames still
+    // exist; the same wait a taker's error takes at its join.
+    static_cast<ChainScope *>(host)->drain();
 }
 
 void TaskflowBytecodeHandoff::ChainScope::onAtomicLock(
