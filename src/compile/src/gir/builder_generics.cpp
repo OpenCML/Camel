@@ -564,18 +564,18 @@ void Builder::rejectGenericValue(
     throw BuildAbortException();
 }
 
-compile_graph_ptr_t Builder::instantiateGenericAs(
+bool Builder::bindGenericAs(
     const generic_template_ptr_t &tmpl, FunctionType *expected, const GCT::node_ptr_t &origin,
-    std::string &why) {
+    std::string &why, type_bindings_t &bindings) {
     FunctionType *signature = tmpl->funcType;
     if (signature->hasRest()) {
         why = "a rest function is expanded at each call and has no function value";
-        return nullptr;
+        return false;
     }
     if (signature->hasConstas()) {
         why = "a declaration with a 'constas' parameter needs the constant at its call, so it "
               "has no function value";
-        return nullptr;
+        return false;
     }
     const size_t withCount = signature->withTypesCount();
     const size_t normCount = signature->normTypesCount();
@@ -586,7 +586,7 @@ compile_graph_ptr_t Builder::instantiateGenericAs(
             normCount,
             withCount,
             expected->toString());
-        return nullptr;
+        return false;
     }
     const auto patternAt = [&](size_t i) {
         return i < withCount ? signature->withTypeAt(i) : signature->normTypeAt(i - withCount);
@@ -594,7 +594,6 @@ compile_graph_ptr_t Builder::instantiateGenericAs(
     const auto expectedAt = [&](size_t i) {
         return i < withCount ? expected->withTypeAt(i) : expected->normTypeAt(i - withCount);
     };
-    type_bindings_t bindings;
     for (size_t i = 0; i < withCount + normCount; ++i) {
         if (!unifyTypeVars(patternAt(i), expectedAt(i), bindings)) {
             why = std::format(
@@ -604,7 +603,7 @@ compile_graph_ptr_t Builder::instantiateGenericAs(
                 patternAt(i)->toString(),
                 expectedAt(i)->toString(),
                 expected->toString());
-            return nullptr;
+            return false;
         }
     }
     if (signature->hasExitType() && expected->hasExitType()) {
@@ -622,7 +621,7 @@ compile_graph_ptr_t Builder::instantiateGenericAs(
             "its type variable(s) {} cannot be determined from the function expected here, '{}'",
             strutil::join(open, ", ", [](const std::string &n) { return n; }),
             expected->toString());
-        return nullptr;
+        return false;
     }
     for (size_t i = 0; i < withCount + normCount; ++i) {
         Type *param = substituteTypeVars(patternAt(i), bindings);
@@ -630,7 +629,7 @@ compile_graph_ptr_t Builder::instantiateGenericAs(
             why = std::format(
                 "the function expected here, '{}', does not have all its types yet",
                 expected->toString());
-            return nullptr;
+            return false;
         }
         if (!param->equals(expectedAt(i))) {
             why = std::format(
@@ -639,7 +638,7 @@ compile_graph_ptr_t Builder::instantiateGenericAs(
                 i + 1,
                 param->toString(),
                 expected->toString());
-            return nullptr;
+            return false;
         }
     }
     if (const auto *when = GCT::Tree::of(tmpl->func)->whenOf(tmpl->func)) {
@@ -649,24 +648,30 @@ compile_graph_ptr_t Builder::instantiateGenericAs(
             evaluateWhenCondition(when->condition, signature, bindings, {}, tmpl);
         if (verdict.fails()) {
             why = std::format("its 'when' condition is false: when {}", when->text);
-            return nullptr;
+            return false;
         }
         if (verdict.outcome == WhenOutcome::NeedsWithValue) {
             why = std::format(
                 "its 'when' condition reads the 'with' parameter '{}', and a function value "
                 "gives no 'with' arguments",
                 verdict.subject);
-            return nullptr;
+            return false;
         }
         if (!verdict.holds()) {
             reportWhenProblem(verdict, tmpl->name, when->condition);
         }
     }
+    return true;
+}
+
+compile_graph_ptr_t Builder::instantiateSelectedGeneric(
+    const generic_template_ptr_t &tmpl, FunctionType *expected, const GCT::node_ptr_t &origin,
+    const type_bindings_t &bindings, std::string &why) {
     compile_graph_ptr_t graph = instantiateGeneric(tmpl, bindings, {}, {}, origin);
     if (graph == nullptr) {
-        // The body does not compile for these types, and a scope is open: the attempt may be one
-        // this position should try past (`SpeculativeInstantiation`), and what the body said is
-        // kept there. Outside a scope `instantiateGeneric` has already reported and thrown.
+        // A body that does not compile is the error of this call: candidates are chosen by
+        // signature and `when` only (design principles 5.6; generics 6). The returned nullptr is
+        // reached only under a speculative scope, where the attempt is abandoned as a whole.
         why = "its body does not compile for these types";
         return nullptr;
     }
@@ -686,6 +691,16 @@ compile_graph_ptr_t Builder::instantiateGenericAs(
         return nullptr;
     }
     return graph;
+}
+
+compile_graph_ptr_t Builder::instantiateGenericAs(
+    const generic_template_ptr_t &tmpl, FunctionType *expected, const GCT::node_ptr_t &origin,
+    std::string &why) {
+    type_bindings_t bindings;
+    if (!bindGenericAs(tmpl, expected, origin, why, bindings)) {
+        return nullptr;
+    }
+    return instantiateSelectedGeneric(tmpl, expected, origin, bindings, why);
 }
 
 // ---- A generic rule where a rule is expected (rewrite design 2 (second version) 8.5) ----
@@ -1277,36 +1292,53 @@ Builder::genericValueFor(node_handle_t node, Type *expected, const GCT::node_ptr
                     candidates.front()->name + "'");
         }
         std::string why;
-        // A candidate whose body does not compile for the types this position fixes is not the
-        // function it wants: the attempts are quiet about their bodies, and what they said is
-        // reported only when not one of the candidates is usable (SpeculativeInstantiation).
-        SpeculativeInstantiation quiet(*this);
-        bool suppressedCapture = false;
+        // The position fixes the type variables; the candidate is chosen by its signature and by
+        // its `when` condition, and only then is its body compiled. A body that does not compile
+        // is the error of this call, not a reason to try the next candidate (generics 6).
+        std::vector<generic_template_ptr_t> fits;
+        std::vector<type_bindings_t> fitBindings;
         for (const auto &candidate : candidates) {
+            type_bindings_t bindings;
             std::string reason;
-            captureCoverageSuppressed_ = false;
-            if (compile_graph_ptr_t graph = instantiateGenericAs(
+            if (bindGenericAs(
                     candidate,
                     tt::as_ptr<FunctionType>(expected),
                     origin,
-                    reason);
-                graph != nullptr) {
-                return createFuncDataNode(graph, true, false);
+                    reason,
+                    bindings)) {
+                fits.push_back(candidate);
+                fitBindings.push_back(std::move(bindings));
+            } else {
+                why = reason;
             }
-            suppressedCapture = suppressedCapture || captureCoverageSuppressed_;
-            why = reason;
         }
-        // A candidate whose body failed on a capture the checker reported leaves that report as
-        // the program's diagnostic: turning it into a generic value rejection would name the value
-        // as unusable where the body is what is wrong.
-        if (suppressedCapture || quiet.holdsCaptureError()) {
-            if (quiet.holdsCaptureError()) {
-                quiet.attach();
+        if (fits.empty()) {
+            rejectGenericValue(candidates.front(), origin, why);
+        }
+        if (fits.size() > 1) {
+            std::vector<std::string> also;
+            also.reserve(fits.size());
+            for (const auto &candidate : fits) {
+                also.push_back(describeGenericCandidate(candidate));
             }
-            throw BuildAbortException();
+            std::sort(also.begin(), also.end());
+            also.erase(std::unique(also.begin(), also.end()), also.end());
+            rejectGenericValue(
+                candidates.front(),
+                origin,
+                "more than one overload fits the function type here: " +
+                    strutil::join(also, "; ", [](const std::string &s) { return s; }));
         }
-        quiet.attach();
-        rejectGenericValue(candidates.front(), origin, why);
+        if (compile_graph_ptr_t graph = instantiateSelectedGeneric(
+                fits.front(),
+                tt::as_ptr<FunctionType>(expected),
+                origin,
+                fitBindings.front(),
+                why);
+            graph != nullptr) {
+            return createFuncDataNode(graph, true, false);
+        }
+        rejectGenericValue(fits.front(), origin, why);
     }
     const generic_template_ptr_t tmpl = candidates.empty() ? nullptr : candidates.front();
     if (tmpl->funcType->hasConstas()) {

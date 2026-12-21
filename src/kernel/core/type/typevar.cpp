@@ -79,6 +79,20 @@ std::string TypeVarType::mangle() const { return "V" + std::to_string(name_.size
 
 Type *TypeVarType::clone(bool) const { return create(name_, binder_); }
 
+const Type *
+TypeVarType::applyArguments(std::span<const TypeArgument> arguments, std::string &error) const {
+    type_vec_t types;
+    types.reserve(arguments.size());
+    for (const TypeArgument &argument : arguments) {
+        if (argument.type == nullptr) {
+            error = "a type function applies to types, and a compile-time value was given";
+            return nullptr;
+        }
+        types.push_back(argument.type);
+    }
+    return TypeCallType::makeVariableApplication(const_cast<TypeVarType *>(this), types);
+}
+
 bool TypeVarType::equals(Type *type) const {
     if (this == type) {
         return true;

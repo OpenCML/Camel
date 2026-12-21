@@ -1,0 +1,20 @@
+import { is_same } from types
+
+/// `fields` of an enum walks its variants in declaration order: each round binds the variant's
+/// name and the type of its payload -- a tuple for a tuple variant, a struct for a struct
+/// variant, and the empty tuple for a unit variant (design principles 5.6; structure 2.2).
+type Shape = enum {
+    Circle(f32),
+    Rect { w: f32, h: f32 },
+    Empty
+}
+
+func main() sync {
+    static for name, Payload in fields Shape do {
+        println(
+            name,
+            is_same::<Payload, (f32,)>(),
+            is_same::<Payload, { w: f32, h: f32 }>(),
+            is_same::<Payload, ()>())
+    }
+}

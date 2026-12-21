@@ -2195,6 +2195,17 @@ class Builder {
     compile_graph_ptr_t instantiateGenericAs(
         const generic_template_ptr_t &tmpl, FunctionType *expected, const GCT::node_ptr_t &origin,
         std::string &why);
+    /// The candidate choice of a function value: bind the type variables from `expected`, check
+    /// the parameter types and the candidate's `when` against them, and stop before the body.
+    /// Candidates are chosen by signature and `when` only; a chosen body that does not compile is
+    /// this call's error, not a reason to try the next candidate (generics 6).
+    bool bindGenericAs(
+        const generic_template_ptr_t &tmpl, FunctionType *expected, const GCT::node_ptr_t &origin,
+        std::string &why, camel::core::type::type_bindings_t &bindings);
+    /// Instantiate the candidate the binding chose, with no trial of any other.
+    compile_graph_ptr_t instantiateSelectedGeneric(
+        const generic_template_ptr_t &tmpl, FunctionType *expected, const GCT::node_ptr_t &origin,
+        const camel::core::type::type_bindings_t &bindings, std::string &why);
     // ---- A generic rule where a rule is expected (rewrite design 2 (second version) 8.5) ----
     /// `__rule_generic('name', two_way, needs, consts, <the sides>)`, the maker of a rule whose
     /// head declares type parameters: its sides are generic functions, and a generic function has

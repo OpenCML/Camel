@@ -2156,6 +2156,11 @@ any Formatter::visitArrayDim(cst::ArrayDim context) {
 typeOrData : typeExpr | CONST dataExpr ;
 */
 any Formatter::visitConstData(cst::ConstData context) {
+    // A literal written without `const` is kept as the data alternative of typeOrData so the
+    // semantic layer can report it; the formatter prints it as written, without adding `const`.
+    if (!context->has(TK::KwConst)) {
+        return visitExpr(context->expr());
+    }
     return "const " + any_cast<string>(visitExpr(context->expr()));
 }
 

@@ -274,7 +274,7 @@ f31fc328f9420d59 ok probes/probe_s139.cml
 b828294f8e94520b ok probes/probe_s140.cml
 d3808e59d58d1be0 ok probes/probe_s141.cml
 b69e7b9575e07c33 ok probes/probe_s142.cml
-7e478a1b29700909 no probes/probe_s143.cml
+6922a16627db8f00 no probes/probe_s143.cml
 b2036112f05597f3 ok probes/probe_s144.cml
 33785caca80a09d0 ok probes/probe_s145.cml
 996be299ba5e7241 ok probes/probe_s146.cml
@@ -753,7 +753,7 @@ a3ac49ac09dcaed1 ok src/stdlib/this.cml
 1ac78584bb6fdf0a ok src/stdlib/time.cml
 4bc7fb5a7923fc65 ok src/stdlib/transforms.cml
 ab4d52a751c95e25 ok src/stdlib/tree.cml
-465ccbbdcd83c006 ok src/stdlib/types.cml
+fe024716c7c8454c ok src/stdlib/types.cml
 2275ad8f67a258c5 ok src/stdlib/vjp.cml
 607e104e7029619d ok src/stdlib/autodiff/signatures/autodiff.cml
 6ae5ad8be3ee4eec ok src/stdlib/ckpt/signatures/ckpt.cml
@@ -997,6 +997,7 @@ e5b3599ed5f896cc ok test/cases/compile/constas/constas_missing_argument.cml
 bbf7b2a6be9858b3 ok test/cases/compile/constas/constas_struct_value.cml
 14d852e47399e2f7 ok test/cases/compile/constas/constas_tuple.cml
 bfc34c7fdcaab3b6 ok test/cases/compile/constas/constas_twice.cml
+0d151915946ddec9 ok test/cases/compile/constas/constas_type_arg_literal.cml
 f409ab0d0f492675 ok test/cases/compile/constas/constas_type_default.cml
 018aff77f9488c7e ok test/cases/compile/constas/constas_type_not_int.cml
 c42f9cfae320eaf8 ok test/cases/compile/constas/constas_type_position.cml
@@ -1014,6 +1015,7 @@ a6a02c47f2a38986 ok test/cases/compile/constas/constas_with_param.cml
 9734e4841f851e56 ok test/cases/compile/constas/constas_with_rest.cml
 ba866b2e2dd16469 ok test/cases/compile/constas/err_constas_bool_not_constant.cml
 16a94935db004cea ok test/cases/compile/constas/err_constas_map_not_value.cml
+1fd732f0a7351756 no test/cases/compile/constas/err_constas_type_arg_literal.cml
 185f4ec169499a0e ok test/cases/compile/constas/err_constas_type_arg_not_const.cml
 c9d74d3430659ea8 ok test/cases/compile/constas/err_constas_type_default_after.cml
 c83e7189a126b4cb ok test/cases/compile/constas/err_constas_type_no_body.cml
@@ -1257,6 +1259,7 @@ ceacf8595504d754 ok test/cases/compile/generics/err_export_body.cml
 cd6eb69cfe749aea ok test/cases/compile/generics/err_export_capture.cml
 4b87c8de23dcc7c5 ok test/cases/compile/generics/err_export_value.cml
 913bf1ef466d8706 ok test/cases/compile/generics/err_generic_arg.cml
+d4ff8b2745ad013e ok test/cases/compile/generics/err_generic_value_body.cml
 c3a4987a9e604fac ok test/cases/compile/generics/err_head_param_twice.cml
 e76d32bb960e7131 ok test/cases/compile/generics/err_literal.cml
 223079895856db91 ok test/cases/compile/generics/err_mismatch.cml
@@ -1276,8 +1279,10 @@ e83c45302b6eddf6 ok test/cases/compile/generics/export_lib.cml
 e003505fabcd3253 ok test/cases/compile/generics/export_mid.cml
 f7364359fc8a68fe ok test/cases/compile/generics/export_use.cml
 8bc2531e31d1502d ok test/cases/compile/generics/features.cml
+a89dd9c2e56f54b9 ok test/cases/compile/generics/higher_order_type_function.cml
 c7d8fef29a727d0a ok test/cases/compile/generics/hof.cml
 272769a9f060c5e9 ok test/cases/compile/generics/lit.cml
+d9e4789a04ca888b ok test/cases/compile/generics/merge_omit_type_functions.cml
 ae6e8b49d1abb909 ok test/cases/compile/generics/nested.cml
 87eff5f429f83efc ok test/cases/compile/generics/ns.cml
 6f57a5f799e8d608 ok test/cases/compile/generics/pipelines.cml
@@ -2187,6 +2192,7 @@ ca90c92c80354ecb ok test/cases/compile/static_expansion/static_call_settled.cml
 7d24ec620b731e6d ok test/cases/compile/static_expansion/static_call_unknown_division.cml
 1b41368fe76d14c4 ok test/cases/compile/static_expansion/static_call_unknown_value.cml
 6ce44641f0f96c2e ok test/cases/compile/static_expansion/static_call_writes_back.cml
+329f13ec7f55a505 ok test/cases/compile/static_expansion/static_for_enum.cml
 637ee56432096ad6 ok test/cases/compile/static_expansion/static_for_not_composite.cml
 8dfdcaf31275e987 ok test/cases/compile/static_expansion/static_for_wildcard.cml
 1dd3c872d6f43543 ok test/cases/compile/static_expansion/static_loop.cml

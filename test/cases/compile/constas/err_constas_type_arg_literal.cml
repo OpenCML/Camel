@@ -1,0 +1,8 @@
+/// A literal in a type argument position is a value, not a type. The value spelling is `const 3`;
+/// writing `f<3>` says a value where a type is required (design principles 5.4, 5.6).
+type f<constas n: int> = int[n]
+
+func main() sync {
+    let x: f<3> = [1, 2, 3]
+    println(len(x))
+}

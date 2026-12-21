@@ -1,0 +1,9 @@
+/// A value argument written `const <literal>` is read as a value: `f<const 3>` is `int[3]`
+/// (design principles 5.4, 5.6).
+import { is_same } from types
+
+type f<constas n: int> = int[n]
+
+func main() sync {
+    println(is_same::<f<const 3>, int[3]>())
+}
