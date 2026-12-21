@@ -986,8 +986,11 @@ startEachValue(camel::core::context::Frame &frame, const camel::runtime::ExecLoo
     }
     if (eachGivesNothing(frame, loop)) [[unlikely]] {
         // A walk whose body gives no value keeps nothing: the rounds run for their effects and the
-        // value is `void`, so there is no array to start and no count to give one. The slot stays
-        // the null slot the whole repetition leaves it as, which is what a `void` value is.
+        // value is `void`, so there is no array to start and no count to give one. A `void` value
+        // is the null slot: the repetition's own start writes it, so the value is there for the
+        // assert, for the end of the repetition, and for any later reader, whether or not anything
+        // else wrote the slot before.
+        frame.set(loop.stateSlot, NullSlot);
         ASSERT(
             frame.get<slot_t>(loop.stateSlot) == NullSlot,
             "An EACH whose value is `void` starts with the null slot and nothing writes it.");
@@ -1340,7 +1343,11 @@ inline bool loopTest(camel::core::context::Frame &frame, const camel::runtime::E
                         stop = true;
                     }
                 }
-                element = frame.get<slot_t>(loop.slots[loop.bodyPortsOffset]);
+                // A pull that found the space over leaves the body's element port unwritten:
+                // the round stops here and reads no element.
+                if (!stop) {
+                    element = frame.get<slot_t>(loop.slots[loop.bodyPortsOffset]);
+                }
             } else if (tupleSpace) {
                 // The space is several sequences, one of them a stream: the round's number goes
                 // into the body's first port and every stream component is pulled into a port of
