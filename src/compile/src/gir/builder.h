@@ -3156,7 +3156,7 @@ class Builder {
             std::stringstream ss;
             nodeScope_->dump(
                 ss,
-                [](std::ostream &os, const std::string &key, const node_handle_t &value) {
+                [this](std::ostream &os, const std::string &key, const node_handle_t &value) {
                     os << "[" << key << "] ";
                     if (value == nullptr) {
                         os << "<invalid>";
