@@ -1,11 +1,11 @@
 /**
- * Two generic overloads of one name, and a position that fixes the types of both: the first one's
- * body does not compile for them (`len` of an `int`), the second one's does. The name stands for
- * the function the position wants, so the first attempt is a candidate that does not apply and not
- * an error in the program (design principles 5.5).
- *
- * The second binding repeats the name at the same types: the instance that failed is remembered as
- * failed in its template, so the second time it is not built again and nothing is reported either.
+ * Two generic overloads of one name, and a position that fixes the types of both: both signatures
+ * and `when` conditions apply to `(x: int, y: int) => int`, while only the second one's body would
+ * compile. A candidate is selected by its signature and its `when` condition before its body is
+ * compiled (generics 6), so the failing body neither removes the first candidate nor selects the
+ * second: two candidates applying to the same position are an error, not resolved by written order
+ * (design principles 6.4).
+ * Both bindings at the same types report the ambiguity at the name.
  */
 func pick::<T>(x: T, y: T) => T {
     return len(x)
