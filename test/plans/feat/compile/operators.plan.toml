@@ -59,7 +59,7 @@ kind = "negative"
 case = "../../../cases/compile/operators/array_add_assign.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_output_contains = ["SemanticDiag::NoMatchingFunction", "array_add_assign.cml:8:5:", "(int[], int[])", "operator '+=' is not defined for these operand types"]
+expect_output_contains = ["SemanticDiag::NoMatchingFunction", "array_add_assign.cml:8:5:", "(int[1], int[1])", "operator '+=' is not defined for these operand types"]
 expect_output_not_contains = ["never printed", "UnknownInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000

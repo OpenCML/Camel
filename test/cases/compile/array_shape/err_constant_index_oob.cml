@@ -1,0 +1,9 @@
+/**
+ * The literal's length is 2 in its type and the index is the constant 2, so the position is
+ * outside the dimension before the program runs: the subscript operator rejects the constant
+ * argument at compile time, not as a runtime fault (design principles 5.4; expressions 7.1).
+ */
+func main() sync {
+    let xs = [1, 2]
+    println(xs[2])
+}

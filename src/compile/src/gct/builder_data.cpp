@@ -296,6 +296,13 @@ node_ptr_t Builder::visitArrayData(const AST::node_ptr_t &ast) {
             break;
         }
     }
+    // A literal whose elements are themselves array literals writes a level of arrays, not a
+    // rank-N value: its length is the level's, and the rows keep their own types.
+    bool hasArrayLiteralItem = false;
+    for (const auto &item : *items) {
+        hasArrayLiteralItem |= item->type() == AST::LoadType::Data &&
+                               item->loadAs<AST::DataLoad>()->dataType() == AST::DataType::Array;
+    }
 
     // `[1, null, 3]`: a `null` among other elements makes the array one of `T?` (design
     // principles 3.8), whose elements are put into that form when the program runs. Which
@@ -348,7 +355,17 @@ node_ptr_t Builder::visitArrayData(const AST::node_ptr_t &ast) {
                 Tree::SpreadItem{itemIndex, visitData(item->atAs<AST::DataLoad>(0))});
             continue;
         }
+        const bool nestedArrayLiteral =
+            item->type() == AST::LoadType::Data &&
+            item->loadAs<AST::DataLoad>()->dataType() == AST::DataType::Array;
+        const bool outerArrayLiteral = arrayLiteralElement_;
+        if (nestedArrayLiteral) {
+            // The nested literal's length is its row's, not a type: `[[1.0, 2.0], [3.0, 4.0]]`
+            // is `f32[][]`, and the rows may differ in length.
+            arrayLiteralElement_ = true;
+        }
         node_ptr_t dataNode = visitData(item);
+        arrayLiteralElement_ = outerArrayLiteral;
         if (hasImaginary && writtenNumberKind(item) != literal::Kind::Imaginary) {
             // An integer or decimal literal beside an imaginary one is a complex value.
             dataNode = literalNodeInType(dataNode, Type::Complex128(), item);
@@ -391,6 +408,12 @@ node_ptr_t Builder::visitArrayData(const AST::node_ptr_t &ast) {
         }
     }
 
+    // A flat literal's length is static and enters its type: `let xs = [1, 2, 3]` is `int[3]`
+    // (design principles 5.4, expressions 7.2). A nested unannotated literal is `T[][]` and a
+    // spread's length is not written here, so neither states an extent.
+    if (!arrayLiteralElement_ && !hasSpread && !hasArrayLiteralItem && items->size() > 0) {
+        factory.setExtents(std::vector<int64_t>{static_cast<int64_t>(items->size())});
+    }
     auto arrayData = factory.build();
     // The value each element was written as is kept even when another element is computed: the
     // position of the whole literal decides the type of the elements it did write, and an element
@@ -425,6 +448,14 @@ node_ptr_t Builder::visitComprehension(const AST::node_ptr_t &ast) {
     const Reference nameRef = nameAst->loadAs<AST::RefDataLoad>()->ref();
     if (!validateIdent(nameRef.ident())) {
         diags_->of(SemanticDiag::ReservedIdentifier).at(nameAst->load()->tokenRange()).commit();
+        throw BuildAbortException();
+    }
+    // A dimension name lives only in types: a comprehension binds a runtime variable, which may
+    // not share it (design principles 5.4; types.cn.md 5.2). `_` binds no name.
+    if (nameRef.ident() != "_" && dimNames_ != nullptr && dimNames_->contains(nameRef.ident())) {
+        diags_->of(SemanticDiag::DimensionNameIsVariable)
+            .at(nameAst->load()->tokenRange())
+            .commit(nameRef.ident());
         throw BuildAbortException();
     }
     const auto place = [&](const node_ptr_t &node, const AST::node_ptr_t &at, const char *what) {

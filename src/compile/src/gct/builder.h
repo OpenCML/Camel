@@ -202,6 +202,11 @@ class Builder {
     // Only the signature of a FuncData (openSignature_) may leave one out; the flag is taken
     // by visitFuncData right after the signature.
     std::vector<Tree::UnwrittenParam> pendingUnwrittenParams_;
+    // A literal being built as an element of another array literal. Its bracket length is the
+    // level's, not a type of its own: an unannotated nested literal is `T[][]`, whose rows can
+    // differ, so only the literal that is not an element of another one states its length
+    // (design principles 5.4: `[[1.0, 2.0], [3.0, 4.0]]` is `f32[][]`).
+    bool arrayLiteralElement_ = false;
     // Head type parameters the signature never wrote, held until the body is built: a body that
     // uses the name (`match type T`) makes it a used parameter, not an unused one.
     std::vector<std::string> pendingUnusedHeadVars_;

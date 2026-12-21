@@ -230,13 +230,13 @@ expect_output_contains = ["Index -1 is out of range for an array of length 3."]
 
 [[tests]]
 name = "fault.array_index_constant"
-desc = "A constant index past the end of an array literal. Today this is the run-time fault on every back end (design principles 3.9 want a compile-time error where the length is known; an array literal has the type int[], whose length is not part of it)."
+backends = ["fvm"]
+desc = "A constant index past the end of an array literal is a compile-time rejection by the subscript operator: the literal's length is part of its type, so nothing runs (design principles 3.9, 5.4)."
 case = "../../../cases/consistency/faults/array_index_static.cml"
-skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
+expect_diagnostic_name = "SemanticDiag::ArgumentsRejected"
+expect_output_contains = ["index 5 is outside axis 0 of extent 3"]
 expect_diagnostic_line = 8
 expect_diagnostic_column = 15
-expect_stdout_starts_with = "before\n"
 
 [[tests]]
 name = "fault.slice_out_of_range"

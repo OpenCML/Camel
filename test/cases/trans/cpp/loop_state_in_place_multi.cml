@@ -3,15 +3,15 @@
 // owned append to its copying `append` -- the standalone Array copies a block another holder
 // shares -- so the values are the interpreter's, which agree_with_fvm checks against std::fvm.
 func threeTyped(n: int) => (int[], int, bool, float) {
-    return loop xs = [0], count = 0, flip = true, total = 0.0 while len(xs) < n do (xs->append<count>, count + 1, !flip, total + 0.25)
+    return loop xs: int[] = [0], count = 0, flip = true, total = 0.0 while len(xs) < n do (xs->append<count>, count + 1, !flip, total + 0.25)
 }
 
 func growMixed(n: int) => (int[], float[]) {
-    return loop xs = [0], ys = [0.5] while len(xs) < n do (xs->append<1>, ys->append<0.25>)
+    return loop xs: int[] = [0], ys: float[] = [0.5] while len(xs) < n do (xs->append<1>, ys->append<0.25>)
 }
 
 func growStructState(n: int) => (int, int) {
-    let init = { xs: [0], n: 0 }
+    let init: { xs: int[], n: int } = { xs: [0], n: 0 }
     let s = (loop s = init while len(s.xs) < n do { xs: s.xs->append<7>, n: s.n + 1 })->last_or<init>
     return (len(s.xs), s.n)
 }
@@ -21,7 +21,7 @@ func growPairs(n: int) => (int, int) {
     // (`docs/design/release/reference/repetition.cn.md` 36); this function's old claim was the other
     // one. The condition can stop the loop before the first round, so the empty sequence answers the
     // initial state -- the list holding the first pair.
-    let psInit = [{ a: 0 }]
+    let psInit: { a: int }[] = [{ a: 0 }]
     let states = loop ps = psInit while len(ps) < n do ps->append<{ a: 1 }>
     let ps = states->last_or<psInit>
     return (len(ps), ps[n - 1].a)
@@ -36,24 +36,24 @@ func growFromElement(rows: int[][], n: int) => int[] {
 }
 
 func peekOld(n: int) => (int[], int) {
-    return loop xs = [0], seen = -1 while len(xs) < n do (xs->append<7>, len(xs))
+    return loop xs: int[] = [0], seen = -1 while len(xs) < n do (xs->append<7>, len(xs))
 }
 
 func readStateAfter(n: int) => int {
-    let (xs, count) = loop xs = [0], c = 0 while len(xs) < n do (xs->append<c>, c + 1)
+    let (xs, count) = loop xs: int[] = [0], c = 0 while len(xs) < n do (xs->append<c>, c + 1)
     return xs[0] + xs[len(xs) - 1] + count
 }
 
 func constMiddle(n: int) => (int[], int, int[]) {
-    return loop xs = [0], c = 5, zs = [10] while len(xs) < n do (xs->append<1>, 0, zs->append<2>)
+    return loop xs: int[] = [0], c = 5, zs: int[] = [10] while len(xs) < n do (xs->append<1>, 0, zs->append<2>)
 }
 
 func arrayLast(n: int) => (int, int, int[]) {
-    return loop a = 3, b = 4, xs = [0] while len(xs) < n do (0, 0, xs->append<7>)
+    return loop a = 3, b = 4, xs: int[] = [0] while len(xs) < n do (0, 0, xs->append<7>)
 }
 
 func sameLiteral(n: int) => (int[], int[]) {
-    return loop a = [0], b = [0] while len(a) < n do (a->append<1>, b->append<2>)
+    return loop a: int[] = [0], b: int[] = [0] while len(a) < n do (a->append<1>, b->append<2>)
 }
 
 func main() sync {

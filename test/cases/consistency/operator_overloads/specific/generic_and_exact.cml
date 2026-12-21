@@ -12,5 +12,5 @@ func operator +(a: string[], b: string) => string[] {
 }
 
 func main() sync {
-    println(['x'] + 'y', [1] + 2)
+    println(['x'] as string[] + 'y', [1] as int[] + 2)
 }

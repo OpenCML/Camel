@@ -2,7 +2,12 @@
 // array has past that point has no partner, so it is not in the result and the difference in length
 // is not a fault.
 func main() sync {
-    println(zip([1, 2], ['a', 'b'], [1.5]) == [(1, 'a', 1.5)])
-    println(zip([1, 2], [10, 20, 30]) == [(1, 10), (2, 20)])
-    println(zip([1, 2], [10, 20, 30]) == [(1, 10), (2, 20), (0, 30)])
+    // `zip` returns an array whose length is not part of its type, so the expected arrays are
+    // written open as well: a literal compared with it keeps no fixed length.
+    let one: (int, string, float)[] = [(1, 'a', 1.5)]
+    let two: (int, int)[] = [(1, 10), (2, 20)]
+    let three: (int, int)[] = [(1, 10), (2, 20), (0, 30)]
+    println(zip([1, 2], ['a', 'b'], [1.5]) == one)
+    println(zip([1, 2], [10, 20, 30]) == two)
+    println(zip([1, 2], [10, 20, 30]) == three)
 }

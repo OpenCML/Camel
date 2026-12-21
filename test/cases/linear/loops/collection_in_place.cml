@@ -7,7 +7,7 @@
 // (`Array::view`) -- so the printed tape shows entries that grow round by round, not the final
 // array repeated, and the array the rounds share is still grown in place.
 func main() sync {
-    println((loop ys = [0] while len(ys) < 5 do ys->append<7>)->collect)
+    println((loop ys: int[] = [0] while len(ys) < 5 do ys->append<7>)->collect)
     // The `for` shape of the same view.
-    println(loop acc = [0] for x in [7, 7, 7, 7] do acc->append<x>)
+    println(loop acc: int[] = [0] for x in [7, 7, 7, 7] do acc->append<x>)
 }

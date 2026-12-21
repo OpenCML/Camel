@@ -1,5 +1,6 @@
 /**
- * `sort` is declared with one array argument: a second one is refused at the call.
+ * `sort` takes one array argument in each of its declarations (elements and rows): a second
+ * one is refused at the call.
  */
 
 import { sort } from array

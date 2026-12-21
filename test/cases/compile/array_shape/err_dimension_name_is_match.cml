@@ -1,0 +1,16 @@
+/**
+ * A `match` pattern binds a runtime variable, so its name may not be the name of a dimension
+ * the signature binds: dimension names live only in types (design principles 5.4; types.cn.md
+ * 5.2).
+ */
+func f(xs: f32[n], ys: f32[n]) => int {
+    let x: int? = 1
+    return match x {
+        case n => n
+        case _ => 0
+    }
+}
+
+func main() sync {
+    println(f([1.0, 2.0], [3.0, 4.0]))
+}

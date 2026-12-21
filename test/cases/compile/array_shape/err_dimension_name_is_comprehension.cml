@@ -1,0 +1,12 @@
+/**
+ * A comprehension binds a runtime element name, which may not share the name a dimension of
+ * the enclosing signature binds (design principles 5.4; types.cn.md 5.2).
+ */
+func f(xs: f32[n], ys: f32[n]) => int {
+    let out = [n for n in 0 .. 2]
+    return len(out)
+}
+
+func main() sync {
+    println(f([1.0, 2.0], [3.0, 4.0]))
+}

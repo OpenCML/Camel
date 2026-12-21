@@ -849,7 +849,7 @@ kind = "negative"
 case = "../../../cases/compile/generics/err_body.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_output_contains = ["SemanticDiag::NoMatchingFunction", "err_body.cml:2:16:", "in the instance 'double<int[]>' of the generic function 'double' with T = int[]", "instantiated by the call at 8:19"]
+expect_output_contains = ["SemanticDiag::NoMatchingFunction", "err_body.cml:2:16:", "in the instance 'double<int[1]>' of the generic function 'double' with T = int[1]", "instantiated by the call at 8:19"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
@@ -877,7 +877,7 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::GenericTypeArgumentGrows"
 expect_diagnostic_line = 2
 expect_diagnostic_column = 34
-expect_output_contains = ["grow from 'int' to 'int[]'", "': every instance's type argument would contain the one before it, so specialization never stops.", "name=SemanticDiag::GenericTypeArgumentGrows, code=0x030001EC"]
+expect_output_contains = ["grow from 'int' to 'int[1]'", "': every instance's type argument would contain the one before it, so specialization never stops.", "name=SemanticDiag::GenericTypeArgumentGrows, code=0x030001EC"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 

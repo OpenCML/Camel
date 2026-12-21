@@ -1,0 +1,12 @@
+/**
+ * A loop state is a runtime variable of the function, so it may not share the name of a
+ * dimension the signature binds: dimension names live only in types (design principles 5.4;
+ * types.cn.md 5.2).
+ */
+func f(xs: f32[n], ys: f32[n]) => int {
+    return (loop n = 0 for v in xs do n + 1)->last
+}
+
+func main() sync {
+    println(f([1.0, 2.0], [3.0, 4.0]))
+}

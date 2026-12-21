@@ -769,6 +769,19 @@ node_ptr_t Builder::visitDataDecl(const AST::node_ptr_t &ast) {
     const auto &typeNodes    = ast->atAs<AST::RepeatedLoad>(0);
     const auto &dataNodes    = ast->atAs<AST::RepeatedLoad>(1);
 
+    // A local variable may not share a name with a dimension the enclosing signature binds:
+    // dimension names live only in types (design principles 5.4; types.cn.md 5.2). `dimNames_`
+    // is the set of the body the declaration is in; outside a function body it is empty.
+    const auto rejectDimensionName = [&](const Reference &ref) {
+        if (dimNames_ == nullptr || !dimNames_->contains(ref.ident())) {
+            return;
+        }
+        diags_->of(SemanticDiag::DimensionNameIsVariable)
+            .at(dataDeclLoad->tokenRange())
+            .commit(ref.ident());
+        throw BuildAbortException();
+    };
+
     // The names of the declaration get a scope of their own, which is not a block of the
     // program: in a sync block the initializer keeps its place in the block's order.
     node_ptr_t res = makeExec(false, true);
@@ -806,6 +819,7 @@ node_ptr_t Builder::visitDataDecl(const AST::node_ptr_t &ast) {
     if (refs.size() == dataNodes->size()) {
         for (size_t i = 0; i < refs.size(); ++i) {
             const auto &ref         = refs[i];
+            rejectDimensionName(ref);
             const auto &dataASTNode = dataNodes->atAs<AST::DataLoad>(i);
             // The declared type first: an array literal takes the form of its elements
             // from it (visitDataInto).
@@ -879,6 +893,7 @@ node_ptr_t Builder::visitDataDecl(const AST::node_ptr_t &ast) {
             *res << nRefNode;
             for (size_t i = 0; i < refs.size(); ++i) {
                 const auto &ref = refs[i];
+                rejectDimensionName(ref);
                 if (!validateIdent(ref.ident())) {
                     diags_->of(SemanticDiag::ReservedIdentifier)
                         .at(dataDeclLoad->tokenRange())

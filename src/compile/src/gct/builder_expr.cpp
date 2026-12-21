@@ -1912,6 +1912,25 @@ node_ptr_t Builder::visitLoopExpr(const AST::node_ptr_t &ast) {
     for (const Reference &name : load->binders()) {
         elements.push_back(name.toString());
     }
+    // A dimension name lives only in types: a loop state or element name may not share it
+    // (design principles 5.4; types.cn.md 5.2). `_` binds no name.
+    if (dimNames_ != nullptr && !dimNames_->empty()) {
+        const auto rejectDimensionName = [&](const Reference &name) {
+            if (name.ident() == "_" || !dimNames_->contains(name.ident())) {
+                return;
+            }
+            diags_->of(SemanticDiag::DimensionNameIsVariable)
+                .at(ast->load()->tokenRange())
+                .commit(name.ident());
+            throw BuildAbortException();
+        };
+        for (const Reference &name : load->state()) {
+            rejectDimensionName(name);
+        }
+        for (const Reference &name : load->binders()) {
+            rejectDimensionName(name);
+        }
+    }
     node_ptr_t loopNode = tree_->makeLoop(kind, state, elements);
     if (filterAst) {
         loopNode->setLoopFilter();
@@ -1998,6 +2017,12 @@ node_ptr_t Builder::visitEachExpr(const AST::node_ptr_t &ast) {
             diags_->of(SemanticDiag::ReservedIdentifier).at(ast->load()->tokenRange()).commit();
             throw BuildAbortException();
         }
+        if (name.ident() != "_" && dimNames_ != nullptr && dimNames_->contains(name.ident())) {
+            diags_->of(SemanticDiag::DimensionNameIsVariable)
+                .at(ast->load()->tokenRange())
+                .commit(name.ident());
+            throw BuildAbortException();
+        }
         names.push_back(name.ident());
     }
     const auto &spaces  = ast->atAs<AST::RepeatedLoad>(0);
@@ -2061,6 +2086,15 @@ node_ptr_t Builder::visitMatchExpr(const AST::node_ptr_t &ast) {
     setOriginFromAst(context_, pickNode, ast, camel::source::OriginKind::GctNode, "gct.match");
     *pickNode << subjectNode;
     const node_ptr_t dRefNode = subjectNode;
+    // A dimension name lives only in types: a name a `match` pattern binds may not share it
+    // (design principles 5.4; types.cn.md 5.2). `_` binds no name.
+    const auto rejectDimensionName = [&](const std::string &name, auto where) {
+        if (name.empty() || name == "_" || dimNames_ == nullptr || !dimNames_->contains(name)) {
+            return;
+        }
+        diags_->of(SemanticDiag::DimensionNameIsVariable).at(where).commit(name);
+        throw BuildAbortException();
+    };
 
     std::vector<camel::source::SemanticPart> parts = {
         semanticPart(
@@ -2085,6 +2119,7 @@ node_ptr_t Builder::visitMatchExpr(const AST::node_ptr_t &ast) {
             for (const AST::EnumPatternField &field : pattern->fields()) {
                 fields.push_back(field.name);
                 bindings.push_back(field.binding);
+                rejectDimensionName(field.binding, pattern->tokenRange());
             }
             gCaseNode = tree_->makeEnumCase(
                 pattern->ref().toString(),
@@ -2109,6 +2144,7 @@ node_ptr_t Builder::visitMatchExpr(const AST::node_ptr_t &ast) {
             const std::string name =
                 pattern->size() > 0 ? pattern->front()->loadAs<AST::RefDataLoad>()->ref().toString()
                                     : (isError ? std::string() : refPattern->ref().toString());
+            rejectDimensionName(name, pattern->load()->tokenRange());
             gCaseNode = tree_->makeCase(isError ? CaseType::Error : CaseType::Bind, name);
             enterArmOf(ast, valueUnused);
             node_ptr_t caseExprNode = visitStmtBlock(aCaseNode->atAs<AST::StmtBlockLoad>(1));

@@ -238,12 +238,12 @@ timeout_ms = 8000
 
 [[tests]]
 name = "si_var_argument_non_numeric"
-desc = "A cell whose element type is not numeric cannot be written by a `var Tensor` parameter: the widening that gives a `var` argument its parameter's type only applies where `Tensor` accepts the cell's content, so a `string[]` variable is still refused, at the argument."
+desc = "A cell whose element type is not numeric cannot be written by a `var Tensor` parameter: the widening that gives a `var` argument its parameter's type only applies where `Tensor` accepts the cell's content, so a `string[2]` variable is still refused, at the argument."
 kind = "negative"
 case = "../../../../cases/modules/tensor/shape_inference/var_argument_non_numeric.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_output_contains = ["No matching function found for argument types: <> (string[], float)", "var_argument_non_numeric.cml:16:17"]
+expect_output_contains = ["No matching function found for argument types: <> (string[2], float)", "var_argument_non_numeric.cml:16:17"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
@@ -260,12 +260,12 @@ timeout_ms = 8000
 
 [[tests]]
 name = "si_var_argument_with_parameter_non_numeric"
-desc = "A `with` parameter declared `var` is refused the same cell a `var` ordinary parameter is: a `string[]` variable is not given the declared `Tensor`, so the call has no matching function and the error is at the argument."
+desc = "A `with` parameter declared `var` is refused the same cell a `var` ordinary parameter is: a `string[2]` variable is not given the declared `Tensor`, so the call has no matching function and the error is at the argument."
 kind = "negative"
 case = "../../../../cases/modules/tensor/shape_inference/var_argument_with_parameter_non_numeric.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_output_contains = ["No matching function found for argument types: <string[]> (float)", "var_argument_with_parameter_non_numeric.cml:17:21"]
+expect_output_contains = ["No matching function found for argument types: <string[2]> (float)", "var_argument_with_parameter_non_numeric.cml:17:21"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 

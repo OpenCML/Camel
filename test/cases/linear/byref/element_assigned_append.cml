@@ -7,7 +7,7 @@
  */
 
 func main() sync {
-    var v = [1, 2, 3]
+    var v: int[] = [1, 2, 3]
     v = v->append<4>
     println(v)
 }

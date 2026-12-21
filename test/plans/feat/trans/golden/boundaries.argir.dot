@@ -40,7 +40,7 @@ digraph GraphIR {
             N0A -> N0B [label="0|1", type="NORM"];
         }
         O01 [label="EXIT", type="EXIT", style=dashed, shape=circle];
-        N0C [label="[4]", type="DATA", shape=circle, style=solid, value_type="int[]", origin=<ORIGIN>, span="18:25-18:28", srcfile="<ROOT>/test/cases/trans/annotated/boundaries.cml", tooltip="[4]\nmain::node#n0"];
+        N0C [label="[4]", type="DATA", shape=circle, style=solid, value_type="int[1]", origin=<ORIGIN>, span="18:25-18:28", srcfile="<ROOT>/test/cases/trans/annotated/boundaries.cml", tooltip="[4]\nmain::node#n0"];
         N0D [label="[1.0, -\n2.0,...", type="DATA", shape=circle, style=solid, value_type="f32[]", origin=<ORIGIN>, span="18:30-18:60", srcfile="<ROOT>/test/cases/trans/annotated/boundaries.cml", tooltip="[1.0, -2.0, 3.0, 0.5]\nmain::node#n1"];
         N0E [label="tensor:\nreshape", type="OPER", shape=diamond, style=solid, value_type="f32[4]", origin=<ORIGIN>, span="18:24-18:29", srcfile="<ROOT>/test/cases/trans/annotated/boundaries.cml", tooltip="tensor:reshape\nmain::node#n2"];
         N0F [label="gate", type="FUNC", shape=Mdiamond, style=solid, width=1.1, height=1.1, value_type="f32[4]", origin=<ORIGIN>, span="18:12-18:62", srcfile="<ROOT>/test/cases/trans/annotated/boundaries.cml", tooltip="gate\nmain::node#n3"];

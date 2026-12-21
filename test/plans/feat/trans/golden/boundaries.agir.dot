@@ -35,7 +35,7 @@ digraph GraphIR {
             N0A -> N0B [label="0|1", type="NORM"];
         }
         O01 [label="EXIT", type="EXIT"];
-        N0C [label="[4]", type="DATA", origin=<ORIGIN>, span="18:25-18:28", srcfile="<ROOT>/test/cases/trans/annotated/boundaries.cml", value_type="int[]"];
+        N0C [label="[4]", type="DATA", origin=<ORIGIN>, span="18:25-18:28", srcfile="<ROOT>/test/cases/trans/annotated/boundaries.cml", value_type="int[1]"];
         N0D [label="[1.0, -2.0, 3.0, 0.5]", type="DATA", origin=<ORIGIN>, span="18:30-18:60", srcfile="<ROOT>/test/cases/trans/annotated/boundaries.cml", value_type="f32[]"];
         N0E [label="tensor:reshape", type="OPER", origin=<ORIGIN>, span="18:24-18:29", srcfile="<ROOT>/test/cases/trans/annotated/boundaries.cml", value_type="f32[4]"];
         N0F [label="gate", type="FUNC", origin=<ORIGIN>, span="18:12-18:62", srcfile="<ROOT>/test/cases/trans/annotated/boundaries.cml", value_type="f32[4]"];

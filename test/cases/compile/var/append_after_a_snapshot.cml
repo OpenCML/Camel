@@ -21,8 +21,8 @@
  * both, not the answer itself.
  */
 func tape_of_states(n: int) => (int[][], int[]) {
-    let states = loop xs = [0], tape = [] as int[][] while len(xs) < n do (xs->append<7>, tape->append<xs>)
-    let last = states->last_or<([0], [] as int[][])>
+    let states = loop xs: int[] = [0], tape: int[][] = [] as int[][] while len(xs) < n do (xs->append<7>, tape->append<xs>)
+    let last = states->last_or<([0] as int[], [] as int[][])>
     return (last.1, last.0)
 }
 

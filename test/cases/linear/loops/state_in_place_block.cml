@@ -12,39 +12,39 @@
 // value is the same however many buffers it takes); the four bodies of the second half are asked
 // for their values and not for an allocation count.
 func grown(n: int) => int[] {
-    return (loop xs = [0] while len(xs) < n do xs->append<7>)->last
+    return (loop xs: int[] = [0] while len(xs) < n do xs->append<7>)->last
 }
 
 func grownByReturn(n: int) => int[] {
-    return (loop xs = [0] while len(xs) < n do {
+    return (loop xs: int[] = [0] while len(xs) < n do {
         let v = 7
         return xs->append<v>
-    })->last_or<[0]>
+    })->last_or<[0] as int[]>
 }
 
 func grownWithCounter(n: int) => (int[], int) {
-    return (loop xs = [0], rounds = 0 while len(xs) < n do {
+    return (loop xs: int[] = [0], rounds: int = 0 while len(xs) < n do {
         let next = rounds + 1
         let v = next * 0 + 7
         return (xs->append<v>, next)
-    })->last_or<([0], 0)>
+    })->last_or<([0] as int[], 0)>
 }
 
 func grownByIf(n: int) => (int[], int) {
-    return (loop xs = [0], rounds = 0 while len(xs) < n do if rounds % 2 == 0 then (xs->append<rounds>, rounds + 1) else (xs->append<-rounds>, rounds + 1))->last
+    return (loop xs: int[] = [0], rounds: int = 0 while len(xs) < n do if rounds % 2 == 0 then (xs->append<rounds>, rounds + 1) else (xs->append<-rounds>, rounds + 1))->last
 }
 
 func grownOrKept(n: int) => (int[], int) {
-    return (loop xs = [0], rounds = 0 while rounds < n do if rounds % 4 == 0 then (xs, rounds + 1) else (xs->append<rounds>, rounds + 1))->last
+    return (loop xs: int[] = [0], rounds: int = 0 while rounds < n do if rounds % 4 == 0 then (xs, rounds + 1) else (xs->append<rounds>, rounds + 1))->last
 }
 
 func grownByChain(n: int) => (int[], int) {
-    return (loop xs = [0], rounds = 0 while rounds < n do if rounds % 3 == 0 then (xs->append<1>, rounds + 1)
+    return (loop xs: int[] = [0], rounds: int = 0 while rounds < n do if rounds % 3 == 0 then (xs->append<1>, rounds + 1)
     else if rounds % 3 == 1 then (xs->append<2>, rounds + 1) else (xs->append<3>, rounds + 1))->last
 }
 
 func grownByMatch(n: int) => (int[], int) {
-    return (loop xs = [0], rounds = 0 while len(xs) < n do match rounds % 3 {
+    return (loop xs: int[] = [0], rounds: int = 0 while len(xs) < n do match rounds % 3 {
         case 0 => (xs->append<10>, rounds + 1)
         case 1 => (xs->append<20>, rounds + 1)
         case _ => (xs->append<30>, rounds + 1)

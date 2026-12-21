@@ -19,7 +19,7 @@
 // the tuple's construction -- it is the construction's template -- and the appended state is still
 // handed to the consumer, so it is copied once a round (199 blocks).
 func grow(n: int) => int[] {
-    return (loop xs = [0] while len(xs) < n do xs->append<7>)->last
+    return (loop xs: int[] = [0] while len(xs) < n do xs->append<7>)->last
 }
 
 func growFrom(seed: int[], n: int) => int[] {
@@ -27,22 +27,22 @@ func growFrom(seed: int[], n: int) => int[] {
 }
 
 func gather(xs: int[]) => int[] {
-    return (loop acc = [0] for x in xs do acc->append<x>)->last
+    return (loop acc: int[] = [0] for x in xs do acc->append<x>)->last
 }
 
 func growCounted(n: int) => (int[], int) {
-    let states = loop xs = [0], rounds = 0 while len(xs) < n do (xs->append<7>, rounds + 1)
-    return states->last_or<([0], 0)>
+    let states = loop xs: int[] = [0], rounds: int = 0 while len(xs) < n do (xs->append<7>, rounds + 1)
+    return states->last_or<([0] as int[], 0)>
 }
 
 func countAndGrow(n: int) => (int, int[]) {
-    let states = loop rounds = 0, xs = [0] while len(xs) < n do (rounds + 1, xs->append<7>)
-    return states->last_or<(0, [0])>
+    let states = loop rounds: int = 0, xs: int[] = [0] while len(xs) < n do (rounds + 1, xs->append<7>)
+    return states->last_or<(0, [0] as int[])>
 }
 
 func growBoth(n: int) => (int[], int[]) {
-    let states = loop xs = [0], ys = [10] while len(xs) < n do (xs->append<7>, ys->append<8>)
-    return states->last_or<([0], [10])>
+    let states = loop xs: int[] = [0], ys: int[] = [10] while len(xs) < n do (xs->append<7>, ys->append<8>)
+    return states->last_or<([0] as int[], [10] as int[])>
 }
 
 func growCountedFrom(seed: int[], n: int) => (int[], int) {
@@ -51,13 +51,13 @@ func growCountedFrom(seed: int[], n: int) => (int[], int) {
 }
 
 func growAndPeek(n: int) => (int[], int) {
-    let states = loop xs = [0], last = 0 while len(xs) < n do (xs->append<7>, len(xs))
-    return states->last_or<([0], 0)>
+    let states = loop xs: int[] = [0], last: int = 0 while len(xs) < n do (xs->append<7>, len(xs))
+    return states->last_or<([0] as int[], 0)>
 }
 
 func growConst(n: int) => (int[], int) {
-    let states = loop xs = [0], fixed = 9 while len(xs) < n do (xs->append<7>, 0)
-    return states->last_or<([0], 9)>
+    let states = loop xs: int[] = [0], fixed: int = 9 while len(xs) < n do (xs->append<7>, 0)
+    return states->last_or<([0] as int[], 9)>
 }
 
 // The criterion reads the value on the graph, not the way the source wrote it: a body that binds
@@ -66,20 +66,20 @@ func growConst(n: int) => (int[], int) {
 // call returns is built by another graph, so it stays a copying append (cross-function, and a
 // loop state is only written in place when the graph returning it also builds it).
 func growNamed(n: int) => (int[], int) {
-    let states = loop xs = [0], rounds = 0 while len(xs) < n do sync {
+    let states = loop xs: int[] = [0], rounds: int = 0 while len(xs) < n do sync {
         let r = (xs->append<7>, rounds + 1)
         r
     }
-    return states->last_or<([0], 0)>
+    return states->last_or<([0] as int[], 0)>
 }
 
 func growNamedAlias(n: int) => (int[], int) {
-    let states = loop xs = [0], rounds = 0 while len(xs) < n do sync {
+    let states = loop xs: int[] = [0], rounds: int = 0 while len(xs) < n do sync {
         let step = (xs->append<7>, rounds + 1)
         let r = step
         r
     }
-    return states->last_or<([0], 0)>
+    return states->last_or<([0] as int[], 0)>
 }
 
 func stepOf(xs: int[], rounds: int) => (int[], int) {
@@ -87,7 +87,7 @@ func stepOf(xs: int[], rounds: int) => (int[], int) {
 }
 
 func growThroughCall(n: int) => (int[], int) {
-    return (loop xs = [0], rounds = 0 while len(xs) < n do stepOf(xs, rounds))->last_or<([0], 0)>
+    return (loop xs: int[] = [0], rounds: int = 0 while len(xs) < n do stepOf(xs, rounds))->last_or<([0] as int[], 0)>
 }
 
 func main() sync {

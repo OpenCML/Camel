@@ -22,7 +22,7 @@ func squares(n: int) => float {
     // Both loops hand the sequence of their rounds now: the first grows `xs`, the second sums
     // it. The first's condition can stop it before the first round, the second's space is the
     // array the first built (it holds the seed, so it is never empty).
-    let rounds_xs = loop xs = [w] while len(xs) < n do xs->append<w * float(len(xs) + 1)>
+    let rounds_xs = loop xs: float[] = [w] while len(xs) < n do xs->append<w * float(len(xs) + 1)>
     let xs = rounds_xs->last_or<[w]>
     let rounds_sum = loop acc = 0.0 for x in xs do acc + x * x
     return if len(rounds_sum) == 0 then 0.0 else rounds_sum->last

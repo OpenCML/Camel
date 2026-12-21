@@ -48,15 +48,15 @@ func each::<T, U>(xs: T[], f: (x: T) => U) => U[] {
 
 func main() sync {
     // passed to another generic function: its other arguments fix the types
-    println(apply(id, 3), apply(id, 'a'), apply(pair, 2), apply(first, [7, 8]))
+    println(apply(id, 3), apply(id, 'a'), apply(pair, 2), apply(first, [7, 8] as int[]))
     // two of them in one call, the second waiting for the first
-    println(compose(pair, left, 9), compose(id, id, 1.5), compose(first, pair, ['x']))
+    println(compose(pair, left, 9), compose(id, id, 1.5), compose(first, pair, ['x'] as string[]))
     // passed to an ordinary function: its parameter says which instance
     println(twice(id, 5))
     // handed to the built-in higher-order operators
     let xss = [[1, 2], [3, 4]]
     println(xss->map<reverse>, xss->map<first>, [1, 2]->map<id>, [1, 2]->map<pair>)
-    println([1, 2, 3]->fold<add, 0>, ['a', 'b']->fold<add, ''>, [1, 2]->fold<longer, [0]>)
+    println([1, 2, 3]->fold<add, 0>, ['a', 'b']->fold<add, ''>, [1, 2]->fold<longer, [0] as int[]>)
     println([1, 5, 2]->filter<is_small>)
     // a generic function that hands its argument on to an operator
     println(each([1, 2], pair), each(['a'], id))

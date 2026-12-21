@@ -25,7 +25,7 @@ func main() sync {
     // arrays
     println([1, 2] == [1, 2], [1, 2] != [1, 2])
     println([1, 2] == [1, 3], [1, 2] != [1, 3])
-    println(ints(3) == [0, 1, 2], ints(3) == ints(4), same(ints(0), ints(0)))
+    println(ints(3) == ([0, 1, 2] as int[]), ints(3) == ints(4), same(ints(0), ints(0)))
     println(['a', 'bc'] == ['a', 'b' + 'c'], [[1], [2, 3]] == [[1], [2, 3]], [[1], [2, 3]] != [[1], [2, 4]])
     // tuples
     println((1, 'a', true) == (1, 'a', true), (1, 'a', true) == (1, 'b', true), (1, (2, [3])) == (1, (2, [3])))
@@ -52,6 +52,6 @@ func main() sync {
     let m3 = [('k', 2)] as Map<string, int>
     println([m1] == [m2], [m1] == [m3], ([1, 2] as Set<int>, 0) == ([2, 1] as Set<int>, 0))
     // contains
-    println([[1, 2], [3]]->contains<[3]>, [[1, 2], [3]]->contains<[4]>, [p, r]->contains<q>, [1.0, z]->contains<z>)
+    println([[1, 2], [3]]->contains<([3] as int[])>, [[1, 2], [3]]->contains<([4] as int[])>, [p, r]->contains<q>, [1.0, z]->contains<z>)
     println('hello'->contains<'ell'>, 'hello'->contains<'elo'>, 'hello'->contains<''>, ''->contains<''>, ''->contains<'a'>)
 }

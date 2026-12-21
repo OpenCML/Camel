@@ -1123,3 +1123,126 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::DimensionMismatch"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
+
+[[tests]]
+name = "literal_length_in_type"
+desc = "A flat literal's length enters its type (`[1, 2, 3]` is `int[3]`); the same literal still enters an open `int[]` position."
+kind = "behavior"
+case = "../../../../cases/compile/array_shape/literal_length_in_type.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "3\n3\n5\n3\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "range_subscript_value"
+desc = "A subscript dispatches on the value's type: a `Range` value slices by its fields (and step), an `int` takes a position, an `int[]` takes indices; a row slice keeps whole rows."
+kind = "behavior"
+case = "../../../../cases/compile/array_shape/range_subscript_value.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "[20, 30, 40]\n[20, 30, 40]\n[10, 30, 50]\n30\n[10, 30]\n[[3, 4], [5, 6]]\n[[2], [4], [6]]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "rows_along_first_dimension"
+desc = "On a value of rows, `map` hands each row to its function, `filter` keeps whole rows, and `sort` orders rows lexicographically (prefix rows first, equal rows stable); the input is unchanged."
+kind = "behavior"
+case = "../../../../cases/compile/array_shape/rows_along_first_dimension.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "[2, 2, 2]\n[[3, 1], [2, 0]]\n[[1, 2], [2, 0], [3, 1]]\n[[3, 1], [1, 2], [2, 0]]\n[[1], [1, 2], [1, 2], [1, 2, 0]]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "err_constant_index_oob"
+desc = "A constant index outside the extent the literal's type states is a compile-time rejection by the subscript operator, not a runtime fault."
+kind = "negative"
+case = "../../../../cases/compile/array_shape/err_constant_index_oob.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ArgumentsRejected"
+expect_output_contains = ["index 2 is outside axis 0 of extent 2"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "err_constant_slice_oob"
+desc = "A constant slice bound outside the extent the literal's type states is a compile-time rejection by the slice operator."
+kind = "negative"
+case = "../../../../cases/compile/array_shape/err_constant_slice_oob.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ArgumentsRejected"
+expect_output_contains = ["slice bounds 0..4 are outside axis 0 of extent 3"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "err_dimension_name_is_parameter"
+desc = "A runtime parameter may not share the name a dimension of the same signature binds."
+kind = "negative"
+case = "../../../../cases/compile/array_shape/err_dimension_name_is_parameter.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::DimensionNameIsVariable"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "err_dimension_name_is_local"
+desc = "A local variable may not share the name a dimension of the enclosing signature binds."
+kind = "negative"
+case = "../../../../cases/compile/array_shape/err_dimension_name_is_local.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::DimensionNameIsVariable"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "err_dimension_name_is_loop"
+desc = "A loop state may not share the name a dimension of the enclosing signature binds."
+kind = "negative"
+case = "../../../../cases/compile/array_shape/err_dimension_name_is_loop.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::DimensionNameIsVariable"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "err_dimension_name_is_match"
+desc = "A match pattern's runtime binding may not share the name a dimension of the enclosing signature binds."
+kind = "negative"
+case = "../../../../cases/compile/array_shape/err_dimension_name_is_match.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::DimensionNameIsVariable"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "err_dimension_name_is_each"
+desc = "An `each` binder may not share the name a dimension of the enclosing signature binds."
+kind = "negative"
+case = "../../../../cases/compile/array_shape/err_dimension_name_is_each.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::DimensionNameIsVariable"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "err_dimension_name_is_comprehension"
+desc = "A comprehension's binder may not share the name a dimension of the enclosing signature binds."
+kind = "negative"
+case = "../../../../cases/compile/array_shape/err_dimension_name_is_comprehension.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::DimensionNameIsVariable"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000

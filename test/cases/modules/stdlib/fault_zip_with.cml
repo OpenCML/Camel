@@ -8,5 +8,5 @@ func add(a: int, b: int) => int {
 }
 
 func main() sync {
-    println(zip_with<add>([1, 2, 3], [10, 20]) == [11, 22])
+    println(zip_with<add>([1, 2, 3], [10, 20]) == ([11, 22] as int[]))
 }

@@ -2142,6 +2142,14 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
+            SemanticDiag::DimensionNameIsVariable,
+            {
+                "DimensionNameIsVariable",
+                "The dimension name '{0}' is also the name of a runtime variable here.",
+                "A dimension name lives only in types (design principles 5.4): it cannot name a parameter or a local variable of the same function. Write another name for the extent or for the variable.",
+            },
+        },
+        {
             SemanticDiag::ExitInUnusedBranch,
             {
                 "ExitInUnusedBranch",

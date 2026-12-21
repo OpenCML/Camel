@@ -3,5 +3,5 @@
 import { len } from lens
 
 func main() sync {
-    println(len([1, 2, 3]))
+    println(len([1, 2, 3] as int[]))
 }

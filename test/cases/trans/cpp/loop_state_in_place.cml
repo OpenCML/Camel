@@ -6,7 +6,7 @@ func grow(n: int) => int[] {
     // A loop's value is the sequence of the states after its rounds, not the state it ends at
     // (`docs/design/release/reference/repetition.cn.md` 36); the case's old claim was the other one.
     // The space can be empty, so the empty sequence answers the initial state -- the old value.
-    let states = loop xs = [0] while len(xs) < n do xs->append<7>
+    let states = loop xs: int[] = [0] while len(xs) < n do xs->append<7>
     return states->last_or<[0]>
 }
 
@@ -18,19 +18,19 @@ func gather(xs: int[]) => int[] {
 }
 
 func growCounted(n: int) => (int[], int) {
-    return loop xs = [0], rounds = 0 while len(xs) < n do (xs->append<7>, rounds + 1)
+    return loop xs: int[] = [0], rounds = 0 while len(xs) < n do (xs->append<7>, rounds + 1)
 }
 
 func countAndGrow(n: int) => (int, int[]) {
-    return loop rounds = 0, xs = [0] while len(xs) < n do (rounds + 1, xs->append<7>)
+    return loop rounds = 0, xs: int[] = [0] while len(xs) < n do (rounds + 1, xs->append<7>)
 }
 
 func growBoth(n: int) => (int[], int[]) {
-    return loop xs = [0], ys = [10] while len(xs) < n do (xs->append<7>, ys->append<8>)
+    return loop xs: int[] = [0], ys: int[] = [10] while len(xs) < n do (xs->append<7>, ys->append<8>)
 }
 
 func growConst(n: int) => (int[], int) {
-    return loop xs = [0], fixed = 9 while len(xs) < n do (xs->append<7>, 0)
+    return loop xs: int[] = [0], fixed = 9 while len(xs) < n do (xs->append<7>, 0)
 }
 
 func main() sync {

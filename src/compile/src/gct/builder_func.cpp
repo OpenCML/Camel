@@ -317,6 +317,35 @@ node_ptr_t Builder::visitFuncData(const AST::node_ptr_t &ast) {
             }
         }
     }
+    // A dimension name lives only in types: it may not be the name of a runtime parameter of the
+    // same signature (design principles 5.4; types.cn.md 5.2). The names bound above are the
+    // signature's own; the parameters of the declaration are its runtime names. `constas` is a
+    // compile-time value, not a runtime variable, so it is not one of these.
+    if (dimNames_ != nullptr && !dimNames_->empty()) {
+        for (size_t group = 0; group < 2; ++group) {
+            for (const auto &paramPair :
+                 *ast->atAs<AST::FuncTypeLoad>(0)->atAs<AST::RepeatedLoad>(group)) {
+                const auto &paramLoad = paramPair->loadAs<AST::NamedPairLoad>();
+                if (paramLoad->isConstas()) {
+                    continue;
+                }
+                const std::string name = paramLoad->getRef().ident();
+                const auto report      = [&](const std::string &runtimeName) {
+                    if (!dimNames_->contains(runtimeName)) {
+                        return;
+                    }
+                    diags_->of(SemanticDiag::DimensionNameIsVariable)
+                        .at(paramPair->load()->tokenRange())
+                        .commit(runtimeName);
+                    throw BuildAbortException();
+                };
+                report(name);
+                for (const std::string &tupleName : paramLoad->tupleNames()) {
+                    report(tupleName);
+                }
+            }
+        }
+    }
     // The body of a function or lambda is a body of its own: its value is the function's
     // result, and its exits are the function's, wherever the function is written.
     const ValueUseScope valueUseScope(*this);

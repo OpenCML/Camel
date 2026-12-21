@@ -51,7 +51,7 @@ func snapshots(n: int) => int[][] sync {
 func boxes(n: int) => Box[] sync {
     var out: Box[] = []
     loop for i in 0 .. n do {
-        out = out->append<{ label: 'b{}'->format<i>, values: [i, i + 1] }>
+        out = out->append<{ label: 'b{}'->format<i>, values: [i, i + 1] as int[] }>
         i + 1
     }
     return out
@@ -60,7 +60,7 @@ func boxes(n: int) => Box[] sync {
 func main() sync {
     let squares = collect(200)
     println(len(squares), squares[0], squares[199])
-    var xs = [100]
+    var xs: int[] = [100]
     let n = push_all(xs, 50)
     println(n, len(xs), xs[0], xs[50])
     let seen = snapshots(10)

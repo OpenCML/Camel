@@ -11,7 +11,7 @@ func main() sync {
     let n54 = if false then sync {
         ['']
     } else sync {
-        let states = loop s51 = ['ab', 'cd', 'pq', 'a'], c52 = 0 while false do (['']->filter<func (p53: string) => bool {
+        let states = loop s51 = ['ab', 'cd', 'pq', 'a'] as string[], c52 = 0 while false do (['']->filter<func (p53: string) => bool {
             false
         }>, 0)
         (states->last_or<([] as string[], 0)>).0

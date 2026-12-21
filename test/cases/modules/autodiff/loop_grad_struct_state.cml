@@ -116,13 +116,13 @@ func tupleRef() => float {
 // the three appended 2s give 6.
 with <w: float>
 func box() => float {
-    let q = loop q = { xs: [0.0], n: 0 } while q.n < 3 do { xs: q.xs->append<w>, n: q.n + 1 }
+    let q = loop q: { xs: float[], n: int } = { xs: [0.0], n: 0 } while q.n < 3 do { xs: q.xs->append<w>, n: q.n + 1 }
     return q.xs[1] + q.xs[2]
 }
 
 with <w: float>
 func boxRead() => float {
-    let q = loop q = { xs: [w], n: 0 } while q.n < 3 do { xs: q.xs->append<q.xs[0] * 2.0>, n: q.n + 1 }
+    let q = loop q: { xs: float[], n: int } = { xs: [w], n: 0 } while q.n < 3 do { xs: q.xs->append<q.xs[0] * 2.0>, n: q.n + 1 }
     return q.xs[1] + q.xs[2] + q.xs[3]
 }
 

@@ -31,7 +31,7 @@ func main() sync {
     let r = bump(a, 5)
     println(r, a)
 
-    var xs = [1, 2, 3]
+    var xs: int[] = [1, 2, 3]
     shrink(xs)
     println(len(xs))
 

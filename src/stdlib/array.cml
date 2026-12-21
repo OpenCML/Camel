@@ -358,6 +358,40 @@ export func sort::<T>(xs: T[]) => T[] when is_ordered::<T>() {
     return xs[argsort(xs)]
 }
 
+// a is before b in the lexicographic order of rows: the first position where the scalar order
+// tells them apart decides, and a row that is a prefix of the other comes first.
+func precedes_row::<E>(a: E[], b: E[]) => bool when is_ordered::<E>() {
+    let n = math::min(len(a), len(b))
+    let i = if n == 0 then -1 else (loop first: int = -1 for k in 0 .. n do
+        if first != -1 then first
+        else if precedes(a[k], b[k]) then k
+        else if precedes(b[k], a[k]) then k
+        else -1)->last
+    return if i == -1 then len(a) < len(b) else precedes(a[i], b[i])
+}
+
+/// The rows in ascending order by their lexicographic order: the first position two rows differ
+/// at decides, and a row that is a prefix of the other comes first. Equal rows keep their order.
+/// This is `sort` along the first dimension when the elements are rows (design principles 5.4:
+/// a rank-n array is its rank-(n-1) rows in first-dimension order; stdlib-core 5.5).
+/// @example [[3, 1], [1, 2], [2, 0]]->sort    // [[1, 2], [2, 0], [3, 1]]
+/// @example [[1, 2], [1], [1, 2, 0]]->sort    // [[1], [1, 2], [1, 2, 0]]
+export func sort::<E>(xs: E[][]) => E[][] when is_ordered::<E>() {
+    // The positions of the rows in the order they take, stable: a row is inserted after every
+    // row that does not come after it, so equal rows keep the order they had. `precedes` is the
+    // one scalar order the sorts use (argsort's), so -0, NaN and strings order as they do there.
+    if len(xs) == 0 then [] else {
+        let order = (loop order: int[] = [] for i in 0 .. len(xs) do {
+            let row = xs[i]
+            let pos = (loop p = 0 for k in 0 .. len(order) do
+                if !precedes_row(row, xs[order[k]]) then p + 1 else p)->last_or<0>
+            let position: int[] = [i]
+            concat(concat(order[0..pos], position), order[pos..len(order)])
+        })->last
+        each for k in order do xs[k]
+    }
+}
+
 /// The elements of both arrays in ascending order, in the order `sort` gives: the meaning is
 /// `sort(concat(xs, ys))`. Execution takes a kernel that merges the two in one pass when each is
 /// already in order, which is what the function is for: the cost is O(n + m), against the

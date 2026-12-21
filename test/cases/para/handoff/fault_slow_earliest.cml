@@ -23,8 +23,9 @@ func spin() => int {
 
 func slow(i: int) => int {
     let busy = if i == 5 then spin() else 0
-    return if i == 5 then busy + [1, 2, 3][105] else (
-        if i % 4 == 1 && i > 4 then busy + [1, 2, 3][100 + i] else busy
+    let xs: int[] = [1, 2, 3]
+    return if i == 5 then busy + xs[105] else (
+        if i % 4 == 1 && i > 4 then busy + xs[100 + i] else busy
     )
 }
 

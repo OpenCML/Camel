@@ -102,6 +102,7 @@ SemanticDiag::DeclaredTypeMismatch	test/cases/compile/array_shape/err_nonliteral
 SemanticDiag::DimensionAfterAnyRank	test/cases/compile/array_shape/err_pack_not_last.cml
 SemanticDiag::DimensionMismatch	test/cases/compile/array_shape/err_call_mismatch.cml
 SemanticDiag::DimensionNameAlreadyBound	test/cases/compile/array_shape/err_pack_name_bound.cml
+SemanticDiag::DimensionNameIsVariable	test/cases/compile/array_shape/err_dimension_name_is_parameter.cml
 SemanticDiag::DimensionNameNotBound	test/cases/compile/array_shape/err_unbound.cml
 SemanticDiag::DimensionNameUsedOnce	test/cases/compile/array_shape/warn_once.cml
 SemanticDiag::DuplicateCollectionKey	test/cases/compile/collections/err_duplicate_key.cml
