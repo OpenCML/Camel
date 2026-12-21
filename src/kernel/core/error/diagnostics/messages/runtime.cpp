@@ -517,6 +517,14 @@ const std::unordered_map<RuntimeDiag, DiagInfo> &getRuntimeDiagInfoMap() {
                 "An action rule's application is dropped when its block faults, when its value is not a node of the draft, or when it does an operation its state does not allow (a saturation allows only adding a writing of the matched value: `erase`, rewiring, `order`, `fuse`, `add_param`, `inline`, `outline` and `replace` are dropped on the spot, graph-editing README 16.2). The rewrite or saturation goes on; the message names the rule, how many of its applications applied and how many were dropped, and why. A saturation also reports an action rule that did not succeed once in that saturation. Silence it with `-Wno-rule-action-voided`, or make it an error with `-Werror`.",
             },
         },
+        {
+            RuntimeDiag::RuleTuplesCapped,
+            {
+                "RuleTuplesCapped",
+                "{0}",
+                "A generic rule is instantiated at the type tuples its type parameters take over the types of the program being rewritten. That product is capped at 64 tuples (kCheckTupleCap), so a rule of two or more type parameters -- the result type stands last -- can have the types its program's calls realize cut off. The warning says which rule, how many tuples its calls realize that the product did not keep (they are added from the calls: a pattern position solves its type variables with the type of the node it matches, design principles 9.11) and the rule's id; it is raised once per rule and place. Silence it with `-Wno-rule-tuples-capped`, or make it an error with `-Werror`.",
+            },
+        },
     };
     return infoMap;
 }
