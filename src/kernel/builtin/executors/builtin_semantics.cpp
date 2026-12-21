@@ -857,8 +857,8 @@ void declareBuiltinOperatorFaults() {
     // operators are registered, and the run reads it instead of the name: a failure at a position
     // the node's own signature does not read as `T!` keeps an operator from running unless its
     // operator says it was written for one (camel/execute/operator_call.h, `faultAmongInputs`;
-    // docs/design/release/internals/exec-relation.cn.md). A failure on a `T!` parameter of the chosen signature is the
-    // operator's own to read and needs no declaration.
+    // docs/design/release/internals/exec-relation.cn.md). A failure on a `T!` parameter of the
+    // chosen signature is the operator's own to read and needs no declaration.
     for (const std::string_view reader :
          {"std:op/tag_is_error", "std:op/tag_error_value", "std:op/tag_error_info"}) {
         table.declareHandlesFaults(reader);
