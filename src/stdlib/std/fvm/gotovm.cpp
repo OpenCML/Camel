@@ -1177,7 +1177,14 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 // not name its graph, so the target and its exit behavior are read here, at run
                 // time.
                 const bool tailCall               = (bc->flags & BytecodeHeader::kTailCall) != 0;
-                const bool tailReplacesActivation = tailCall && (stackDepth_ + nestedCalls_ > 0);
+                // A chain taken from another activation runs on that activation's frame. A tail
+                // call may reuse a frame this thread owns, but not that borrowed frame: releasing
+                // it here would put it in this worker's pool while the offering thread still runs
+                // and releases it. Such a tail call stays an ordinary call and returns into the
+                // borrowed frame, where the chain ends.
+                const bool borrowedRoot = chainEntryStop_ && currFrame == chainEntryFrame_;
+                const bool tailReplacesActivation =
+                    tailCall && (stackDepth_ + nestedCalls_ > 0) && !borrowedRoot;
                 // A call through a function value asks the gate first: its args can carry a failure
                 // the callee's parameter at that position does not take, and then the callee is not
                 // entered (the failure is in the call's slot and its rows ran).
@@ -1625,7 +1632,10 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         // depend on how a call is spelled (camel/execute/limits.h), so the entry's callee gets an
         // activation of its own, exactly as the value-call spelling gives it one. Every other tail
         // call reuses its caller's activation as before.
-        if (stackDepth_ + nestedCalls_ == 0) {
+        if (stackDepth_ + nestedCalls_ == 0 || (chainEntryStop_ && currFrame == chainEntryFrame_)) {
+            // The entry's callee gets its own activation, and a taken chain's root is another
+            // activation's frame: neither may be folded into the caller. A tail call there is
+            // entered as an ordinary call and returns into the borrowed frame.
             const Bytecode *entryBc = bc;
 #if ENABLE_FASTVM_JIT
             if (useJit) {
