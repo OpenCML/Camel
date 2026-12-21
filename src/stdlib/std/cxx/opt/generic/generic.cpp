@@ -1798,6 +1798,20 @@ size_t foldDraft(
                     continue;
                 }
             }
+            // A pass call (`std:opt`, `std:nvm`, ...) is not a constant expression: its
+            // operator is the pass's own, so evaluating it here would run the pass over its
+            // arguments in the middle of the optimizer's folding. The static-args view this
+            // fold builds carries no operator identity either, which is the empty URI the pass
+            // call operator's assertion names. The call stays as written, to run with the
+            // program.
+            {
+                const auto *foldBody =
+                    reinterpret_cast<const GCOperBody *>(draft.payloadOf(id).data());
+                if (foldBody != nullptr && foldBody->oper != camel::core::kNoOper &&
+                    ::passKernelOf(foldBody->oper) != nullptr) {
+                    continue;
+                }
+            }
             // Two identical expressions fold to two constants, and a constant that is an object
             // (the shape a `tensor:shape` reads off a type) keeps its identity, so expressions
             // over the two would never be one expression again. An expression that is about to
