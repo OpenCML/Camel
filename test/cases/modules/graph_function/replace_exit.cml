@@ -42,7 +42,7 @@ func mulsOf::<F>(f: F) => int spelling {
 
 func main() spelling sync {
     println(`[before] handed=${view g = subject { opText(handedOut(g)[0]) }} muls=${mulsOf(subject)}`)
-    let made = edit d = subject {
+    let made = edit d from subject {
         let anchor = exitOf(d)
         let before = handedOut(d)[0]
         // A value of the type the exit hands out, made in the same draft.

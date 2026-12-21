@@ -8,7 +8,7 @@ func inc(x: int) => int {
 }
 
 func family(f: (x: int) => int) => int sync {
-    let g = edit d = f {
+    let g = edit d from f {
         let pick = func (n: Node) => Node { n }
         pick
     }

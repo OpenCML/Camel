@@ -47,7 +47,7 @@ func firstWhere(ns: Node[]) => Node {
 }
 
 func main() sync {
-    let edited = edit d = target {
+    let edited = edit d from target {
         let at = firstWhere(nodes(d)->filter<isConstant>)
         let placed = inline(at, scratch, 1)
     }

@@ -1,0 +1,164 @@
+id = "feat.compile.edit_ref_write"
+tier = "fast"
+tags = ["feat", "compile", "edit-view"]
+desc = "Edit blocks over a reference, the `:=` one-line write, and the refusals around them: a write through a reference reads the draft, writes the value and commits it back; a failed body leaves the box untouched; the root of `:=` must be a reference."
+
+[[tests]]
+name = "ref_edit_whole"
+desc = "An edit block over a reference: the body replaces the whole draft with `=`, and the commit writes the new version back."
+kind = "behavior"
+case = "../../../cases/compile/edit_view/ref_edit_whole.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["x=5", "y=6"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "ref_edit_path"
+desc = "An edit block over a reference whose body writes the draft's fields; both fields reach the box after commit."
+kind = "behavior"
+case = "../../../cases/compile/edit_view/ref_edit_path.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["x=5", "y=6"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "ref_colon_whole"
+desc = "`c := v` writes the whole value of a reference in one statement."
+kind = "behavior"
+case = "../../../cases/compile/edit_view/ref_colon_whole.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["x=5", "y=6"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "ref_colon_path"
+desc = "`c.x := v` reads the reference, changes the field and writes the new version back."
+kind = "behavior"
+case = "../../../cases/compile/edit_view/ref_colon_path.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["x=5", "y=6"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "draft_base_overlay"
+desc = "A draft is the base version plus an overlay: an edit block replaces a node of a draft copy, the base function still computes the old value, and the committed function computes the replaced one."
+kind = "behavior"
+case = "../../../cases/compile/edit_view/draft_base_overlay.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["base_plus_overlay=true", "base=2", "changed=42"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "ref_edit_failure_skips_commit"
+desc = "A body that faults after writing the draft skips the commit: the box keeps its old value and the failure is the block's value."
+kind = "behavior"
+case = "../../../cases/compile/edit_view/ref_edit_failure_skips_commit.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["before", "after", "box=1"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "ref_edit_nested_write"
+desc = "An edit body over one reference also writes another reference through `:=`: the inner write reaches its box, and the outer block commits its own draft after it."
+kind = "behavior"
+case = "../../../cases/compile/edit_view/ref_edit_nested_write.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["c=2 r=5"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "ref_colon_failure_try"
+desc = "A `:=` write whose body faults is caught by `try` and commits nothing: the array keeps its old element and length."
+kind = "behavior"
+case = "../../../cases/compile/edit_view/ref_colon_failure_try.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_starts_with = "error "
+expect_stdout_contains = ["first=10", "len=3"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "ref_assign_root_not_reference"
+desc = "A plain name written with `:=` is refused at the source: there is no reference box to write the new version back to."
+kind = "negative"
+case = "../../../cases/compile/edit_view/ref_assign_root_not_reference.cml"
+args = ["check", "${case}"]
+expect_exit = 1
+expect_output_contains = ["`:=` writes through a reference; 'int' is not one."]
+expect_diagnostic_name = "SemanticDiag::ReferenceWriteRootNotReference"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "ref_path_assign_equals"
+desc = "A path of a reference written with `=` is refused: `=` writes a variable's value, and the reference's path is written with `:=` or an edit block."
+kind = "negative"
+case = "../../../cases/compile/edit_view/ref_path_assign_equals.cml"
+args = ["check", "${case}"]
+expect_exit = 1
+expect_output_contains = ["does not support index access"]
+expect_diagnostic_name = "SemanticDiag::TypeNotIndexable"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "old_edit_spelling"
+desc = "The old `edit d = f` spelling is refused at the `=`: the head reads `from`."
+kind = "negative"
+case = "../../../cases/compile/edit_view/old_edit_spelling.cml"
+args = ["check", "${case}"]
+expect_exit = 1
+expect_output_contains = ["Expected 'from' before '='."]
+expect_diagnostic_name = "SyntaxDiag::MissingToken"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "edit_operator_direct_use"
+desc = "The operator group an edit block uses is not a name a program calls: a written `__edit__` is refused."
+kind = "negative"
+case = "../../../cases/compile/edit_view/edit_operator_direct_use.cml"
+args = ["check", "${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ReservedIdentifier"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "commit_operator_direct_use"
+desc = "The operator group an edit block commits with is not a name a program calls: a written `__commit__` is refused."
+kind = "negative"
+case = "../../../cases/compile/edit_view/commit_operator_direct_use.cml"
+args = ["check", "${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ReservedIdentifier"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "assignment_in_expression_colon"
+desc = "A `:=` write is a statement and has no value: inside a parenthesized expression it is refused as an assignment."
+kind = "negative"
+case = "../../../cases/parse/syntax/assignment_in_expression_colon.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SyntaxDiag::AssignmentInExpression"
+expect_diagnostic_code = "0x02000018"
+expect_output_contains = ["An assignment is a statement and has no value; it cannot be used inside an expression."]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000

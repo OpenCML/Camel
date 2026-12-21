@@ -37,7 +37,7 @@ func pickNodes(g: Graph) => Node[] spelling {
 
 /// Makes the read after the branch read a value of one arm: commit must refuse it.
 export func move::<F>(p: F) => F! spelling sync {
-    return edit d = p {
+    return edit d from p {
         let outside = pickNodes(d)->filter<isAddOne>
         let inside = pickNodes(d)->filter<isArmMul>
         println(len(outside), len(inside))

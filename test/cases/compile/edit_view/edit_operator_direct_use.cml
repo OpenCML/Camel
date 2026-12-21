@@ -1,0 +1,7 @@
+import state
+
+func main() {
+    let r = state::ref(1)
+    let x = __edit__(r)
+    println(x)
+}

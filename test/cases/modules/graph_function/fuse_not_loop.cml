@@ -8,7 +8,7 @@ func subject() => int {
 }
 
 func main() spelling sync {
-    let made = edit d = subject {
+    let made = edit d from subject {
         let ns = nodes(d)
         fuse(ns[0])
     }

@@ -11,7 +11,7 @@ func next_doubler() => ((x: int) => int) sync {
 }
 
 func edited() => int sync {
-    let g = edit d = next_doubler() {
+    let g = edit d from next_doubler() {
         let _ = len(nodes(d))
     }
     return match g {

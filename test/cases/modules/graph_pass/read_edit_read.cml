@@ -15,7 +15,7 @@ import { nodes, graphs, add_constant } from graph
 func body(x: int) => int { x + 1 }
 
 func main() sync {
-    let n = edit d = body {
+    let n = edit d from body {
         let before = len(nodes(d))
         let g = graphs(d)[0]
         let _c = add_constant(g, 7)

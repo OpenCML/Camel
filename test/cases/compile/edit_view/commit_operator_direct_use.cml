@@ -1,0 +1,6 @@
+import state
+
+func main() {
+    let r = state::ref(1)
+    __commit__(r, 2)
+}

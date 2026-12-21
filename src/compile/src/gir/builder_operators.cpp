@@ -745,7 +745,8 @@ node_handle_t Builder::operatorDrefOf(const std::string &group, const GCT::node_
 compile_graph_ptr_t Builder::chooseOperatorOverload(
     const OperatorOverloads &set, std::vector<Argument> &withInputs,
     std::vector<Argument> &normInputs, type_vec_t &withTypes, type_vec_t &normTypes,
-    const GCT::node_ptr_t &call, const std::function<bool(FunctionType *, bool)> &accepts) {
+    const GCT::node_ptr_t &call, const std::function<bool(FunctionType *, bool)> &accepts,
+    Type *expectedResult) {
     // The name the reports use: `operator +` for a symbol, the name itself for a name a call
     // reaches without a symbol (`map` is an operator group the prelude declares, and a call of
     // it is written like any other call).
@@ -920,7 +921,8 @@ compile_graph_ptr_t Builder::chooseOperatorOverload(
                 normInputs,
                 withTypes,
                 normTypes,
-                call);
+                call,
+                expectedResult);
         }
         const compile_graph_ptr_t &chosen = graphs.front();
         if (!chosen->funcType()->hasExitType()) {

@@ -47,6 +47,20 @@ export native func get::<T>(r: T&) => T uses r from 'state:get'
 ///     set(r, 7)               // 7
 export native func set::<T>(r: T&, v: T) => T panic uses var r from 'state:set'
 
+/// Thaws a draft of the reference `r` for an `edit` block or a `:=` write. The draft is the
+/// content the box holds now; the block's writes make its newer versions, and the commit writes
+/// the last one back. A reference is one value, so its draft is a state value, not a graph draft.
+export func operator edit::<T>(r: T&) => T {
+    return get(r)
+}
+
+/// Freezes the latest version of a reference draft back into its box. The block's value is this
+/// call's answer with failure as the error form: `void!`. A body that fails does not reach this
+/// write, and the box keeps the content it had.
+export func operator commit::<T>(r: T&, v: T) => void {
+    set(r, v)
+}
+
 /// Adds `n` to the box `r` points at and answers the content from before the add. One access of
 /// the reference, so two `fetch_add` calls in the rounds of an `each` never lose an addition. An
 /// integer wraps around on overflow, as `+` does.

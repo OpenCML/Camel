@@ -190,7 +190,7 @@ func firstWhere(ns: Node[]) => Node {
 export func log_every_step(
     f: (m: Net, xs: f32[...], y: f32[...], lr: float, i: int, total: int, size: int) => Net)
     => ((m: Net, xs: f32[...], y: f32[...], lr: float, i: int, total: int, size: int) => Net)! {
-    return edit d = f {
+    return edit d from f {
         let at = firstWhere(nodes(d)->filter<isMul>)
         let placed = inline(at, log_step)
     }

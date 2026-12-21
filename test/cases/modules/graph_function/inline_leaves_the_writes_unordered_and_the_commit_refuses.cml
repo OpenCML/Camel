@@ -35,7 +35,7 @@ func firstWhere(ns: Node[]) => Node {
 }
 
 func log_result(f: (x: float) => float uses var console) => ((x: float) => float uses var console)! {
-    return edit d = f {
+    return edit d from f {
         let value = firstWhere(nodes(d)->filter<isMul>)
         let at = firstWhere(nodes(d)->filter<isMul>)
         let w = inline(at, func (v: float) sync {

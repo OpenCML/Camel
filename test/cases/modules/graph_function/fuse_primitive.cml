@@ -82,7 +82,7 @@ func main() spelling sync {
     let oneMade = ref(false)
     let oneAfterLoops = ref(0)
     let oneAfterConsumers = ref(0)
-    let oneShaped = edit d = one {
+    let oneShaped = edit d from one {
         let cs = consumers(d)
         let fused = fuse(cs[0])
         let made = match fused {
@@ -113,7 +113,7 @@ func main() spelling sync {
     let midUsers = ref(0)
     let midLoops = ref(0)
     let midConsumers = ref(0)
-    let twoShaped = edit d = two {
+    let twoShaped = edit d from two {
         let cs = consumers(d)
         let p = inputs(cs[0])[0]
         let first = fuse(cs[0])
@@ -144,7 +144,7 @@ func main() spelling sync {
     let valuedNull = ref(false)
     let valuedLoops = ref(0)
     let valuedConsumers = ref(0)
-    let valuedShaped = edit d = valued {
+    let valuedShaped = edit d from valued {
         let cs = consumers(d)
         let fused = fuse(cs[0])
         set(valuedNull, match fused {

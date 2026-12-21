@@ -24,6 +24,7 @@
 #include "camel/core/rtdata/string.h"
 #include "camel/core/type/composite/stream.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/core/type/ref.h"
 #include "camel/execute/entry_args.h"
 #include "camel/execute/fault_isolation.h"
 #include "camel/parse/ast/rule_match.h"
@@ -431,6 +432,32 @@ camel::core::type::type_vec_t Builder::explicitTypesOf(node_handle_t target) con
     return {};
 }
 
+void Builder::checkReferenceWriteSource(
+    node_handle_t target, const std::vector<Argument> &normInputs) {
+    if (!referenceWriteTargets_.erase(target)) {
+        return;
+    }
+    // The call an edit block's lowering makes to thaw its draft (the construction mark, not a
+    // name), for a `:=` write. The source is the one operand, and the write is through a reference:
+    // a plain name has no box to write the new version back to.
+    const Argument *source = nullptr;
+    for (const Argument &input : normInputs) {
+        if (!input.left && input.node != nullptr) {
+            source = &input;
+            break;
+        }
+    }
+    Type *sourceType = source != nullptr ? nodeTypeOf(source->node) : nullptr;
+    if (!RefType::is(sourceType)) {
+        const auto where =
+            source != nullptr ? boundNodeOrigin(source->node) : camel::source::kInvalidOriginId;
+        diags_->of(SemanticDiag::ReferenceWriteRootNotReference)
+            .atOrigin(where)
+            .commit(sourceType != nullptr ? sourceType->toString() : "this value");
+        throw BuildAbortException();
+    }
+}
+
 Builder::CallResolutionInputs Builder::takeCallResolutionInputs(
     node_handle_t target, const std::vector<Argument> &withInputs,
     const std::vector<Argument> &normInputs) {
@@ -441,27 +468,54 @@ Builder::CallResolutionInputs Builder::takeCallResolutionInputs(
         // The call an edit block's lowering makes to hand its draft over (the construction mark,
         // not a name). Its declaration is the block's, not the callee's: `F` is the function the
         // draft was opened on -- read off the argument's own `Draft<F>`, which is what `open(f)`
-        // answered
-        // -- and `G` is the type the block states, or `F` when it states none (design
+        // answered -- and `G` is the type the block states, or `F` when it states none (design
         // `graph-editing` 2: without an expectation the declaration is the original function's
         // type). Both are written here, in the layer that lowers the block: the type checker knows
-        // no operator by name and has no default to fill.
+        // no operator by name and has no default to fill. A reference's commit has no `Draft<F>`
+        // among its operands: it resolves as the ordinary operator of its source and draft.
         blockCommitTargets_.erase(target);
-        const camel::core::type::Type *draftType = nullptr;
+        const camel::core::type::OtherType *draft = nullptr;
+        const Argument *source                    = nullptr;
         for (const Argument &input : normInputs) {
-            if (input.left || input.node == nullptr) {
-                continue;
+            if (!input.left && input.node != nullptr) {
+                source = &input;
+                break;
             }
-            draftType = nodeTypeOf(input.node);
-            break;
         }
-        const auto *draft = dynamic_cast<const camel::core::type::OtherType *>(draftType);
-        if (draft != nullptr && draft->typeArguments() && draft->paramCount() >= 1) {
-            camel::core::type::Type *opened = draft->paramsSpan()[0];
-            inputs.explicitTypes.insert(inputs.explicitTypes.begin(), opened);
-            if (inputs.explicitTypes.size() < 2) {
-                inputs.explicitTypes.push_back(opened);
+        Type *sourceType = source != nullptr ? nodeTypeOf(source->node) : nullptr;
+        // The graph commit's declaration is read off its draft; a reference commit has no draft
+        // and resolves from the source and the value the block wrote.
+        if (sourceType == nullptr || sourceType->code() != TypeCode::Ref) {
+            for (auto input = normInputs.rbegin(); input != normInputs.rend(); ++input) {
+                if (input->left || input->node == nullptr) {
+                    continue;
+                }
+                const auto *candidate =
+                    dynamic_cast<const camel::core::type::OtherType *>(nodeTypeOf(input->node));
+                if (candidate != nullptr && candidate->typeArguments() &&
+                    candidate->paramCount() >= 1 &&
+                    candidate->mangle().rfind("graph.Draft", 0) == 0) {
+                    draft = candidate;
+                    break;
+                }
             }
+        }
+        if (draft != nullptr) {
+            Type *opened = draft->paramsSpan()[0];
+            Type *result = opened;
+            // The block closure's declared result is the type the position outside the block
+            // states. A call clears the expected type while its arguments are built, so the
+            // expectation is read from the closure graph the commit call is being built in.
+            if (currGraph_ != nullptr && currGraph_->funcType() != nullptr &&
+                currGraph_->funcType()->hasExitType()) {
+                Type *payload = determinedByPosition(currGraph_->funcType()->exitType());
+                if (payload != nullptr &&
+                    (payload->code() == TypeCode::Function || containsTypeVar(payload))) {
+                    result = payload;
+                }
+            }
+            inputs.explicitTypes.insert(inputs.explicitTypes.begin(), opened);
+            inputs.explicitTypes.push_back(result);
         }
     }
     return inputs;
@@ -2041,6 +2095,9 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             .commit(std::to_string(axis), std::to_string(array->rank()));
     };
 
+    // A `:=` write's root is refused before its edit block's `operator edit` is resolved: a plain
+    // name has no reference box, and the reason has to be that, not that no edit overload applies.
+    checkReferenceWriteSource(targetNode, normInputs);
     // An operator with overloads of the program: one of them, or the built-in group below.
     // `a != b` by an overload of `==` is the negation of that call (`negateResult`).
     compile_graph_ptr_t operatorOverload = nullptr;
@@ -2060,6 +2117,20 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             withInputTypes,
             normInputTypes,
             gct);
+        // A call an edit block's lowering makes to its commit answers for the block's result:
+        // the operator's result type is the function the block yields, and the arguments state
+        // only the function the draft was opened on. Read that result from the closure graph,
+        // whose declared exit is the position outside the block (`R!`), so the result type is
+        // the payload there. Any other call keeps the position it was written in.
+        Type *overloadExpected = expectedResult;
+        if (blockCommitTargets_.contains(targetNode) && currGraph_ != nullptr &&
+            currGraph_->funcType() != nullptr && currGraph_->funcType()->hasExitType()) {
+            Type *payload = determinedByPosition(currGraph_->funcType()->exitType());
+            if (payload != nullptr && payload->code() != TypeCode::Void) {
+                overloadExpected =
+                    containsTypeVar(payload) ? substituteTypeVars(payload, typeBindings_) : payload;
+            }
+        }
         operatorOverload = chooseOperatorOverload(
             overloads->second,
             withInputs,
@@ -2069,7 +2140,8 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             gct,
             [&accepts](FunctionType *funcType, bool entering) {
                 return accepts(funcType, entering, false);
-            });
+            },
+            overloadExpected);
     }
     if (operatorOverload != nullptr) {
         checkIndexAxis();

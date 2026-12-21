@@ -11,6 +11,7 @@
 #include "camel/core/numeric_convert.h"
 #include "camel/core/operator_names.h"
 #include "camel/core/rtdata/string.h"
+#include "camel/core/slot.h"
 #include "camel/execute/entry_args.h"
 #include "camel/execute/limits.h"
 #include "camel/runtime/control.h"
@@ -1471,13 +1472,27 @@ compile_graph_ptr_t Builder::visitFuncNode(const GCT::node_ptr_t &gct) {
             Type *const bodyValue                 = returned == runtime::kInvalidNodeRef
                                                         ? nullptr
                                                         : nodeTypeOf(graph->view().ref(returned));
-            if (bodyValue == nullptr || isVoidGraphExitType(bodyValue)) {
+            const bool voidBody = bodyValue == nullptr || isVoidGraphExitType(bodyValue);
+            // A reference edit's commit answers `void`: the block's value is the fault boundary
+            // over that nothing, `void!`, and the throwaway value the boundary boxes is a void
+            // static node. The closure's exit still stands at the commit node, so the commit runs
+            // before the boundary boxes its answer; only the value the return names is the empty
+            // one. Another `try` body that gives no value has nothing to box and stays refused.
+            const bool editBlock = GCT::Tree::of(gct)->blockKindOf(gct) == 2;
+            if (voidBody && !editBlock) {
                 diags_->of(SemanticDiag::BodyGivesNoValue)
                     .atOrigin(gct->origin())
                     .commit(graph->funcType()->toString(), std::string("T!"));
                 throw BuildAbortException();
             }
-            graph->setExitType(tryBlockExitType(bodyValue));
+            if (voidBody) {
+                const runtime::gc_node_ref_t nothing =
+                    graph->edit().materializeStaticValue(NullSlot, Type::Void());
+                graph->edit().setReturnNode(nothing, runtime::GCReturnKind::Self);
+                graph->setExitType(tryBlockExitType(Type::Void()));
+            } else {
+                graph->setExitType(tryBlockExitType(bodyValue));
+            }
         }
     }
     // A declaration tag whose argument names a function (`#vjp(cube_rule)`) keeps that graph

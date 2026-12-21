@@ -64,6 +64,7 @@ class Builder {
         namespaceTagScopes_.clear();
         namespaceTagUses_      = nullptr;
         nextNamespaceTagScope_ = 1;
+        nextReferenceWrite_    = 1;
         programPermissions_.clear();
         visitProgram(syntax::cst::Program(tree.root()));
         return root_;
@@ -86,6 +87,7 @@ class Builder {
     std::vector<NamespaceTagScope> namespaceTagScopes_;
     node_ptr_t namespaceTagUses_;
     uint32_t nextNamespaceTagScope_ = 1;
+    uint32_t nextReferenceWrite_    = 1;
 
     Reference qualifyRef(const Reference &ref) const;
     void pushNamespace(const Reference &ref);
@@ -224,6 +226,14 @@ class Builder {
     /// The two above, which differ only in the node kind the block is built as.
     Value visitBlockHeaded(syntax::Node context, DataType type);
     Value visitAssignExpr(syntax::cst::AssignExpr context);
+    /// The `:=` statement of statements 3.2: an edit block over the path's root, whose body writes
+    /// the draft and whose value is unwrapped so the access has no value and its failure is a
+    /// fault.
+    Value
+    visitReferenceWrite(syntax::cst::AssignExpr context, node_ptr_t lhsNode, node_ptr_t rhsNode);
+    /// A headed block reads the `graph` module for its handles whether the source wrote the import
+    /// or not; an unfiltered import already in the module answers that read.
+    void ensureGraphImport(syntax::Node context);
     Value visitLogicalOrExpr(syntax::cst::LogicalOrExpr context);
     Value visitLogicalAndExpr(syntax::cst::LogicalAndExpr context);
     /// OrExpr (`a | b`) and AndExpr (`a & b`).

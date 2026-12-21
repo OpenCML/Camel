@@ -305,7 +305,7 @@ class CommitPortTypeTestPass : public RuntimeGraphRewritePass {
  *
  * The two graphs are encoded by the transaction that makes them and handed to the session through
  * `noteMadeGraph`, the seat `RuntimeGraphDraftSession` gives a graph the edit made (design
- * graph-editing 2.5: the draft of `edit d = f` is `f`, the graphs `f` reaches **and the graphs this
+ * graph-editing 2.5: the draft of `edit d from f` is `f`, the graphs `f` reaches **and the graphs this
  * edit makes**). The fixture is `test/cases/opt/commit_checks/port_type.cml`, and neither draft
  * touches it: what the program is, is only what `std::nvm` runs after the commits.
  */

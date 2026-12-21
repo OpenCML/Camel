@@ -15,7 +15,7 @@ func same(a: (x: int) => int, b: (x: int) => int) => bool {
 }
 
 func main() sync {
-    let untouched = (edit d = f { }) !! f
-    let read_only = (edit d = f { let n = len(nodes(d)) }) !! f
+    let untouched = (edit d from f { }) !! f
+    let read_only = (edit d from f { let n = len(nodes(d)) }) !! f
     println(same(untouched, f), same(read_only, f))
 }

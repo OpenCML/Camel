@@ -750,6 +750,9 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
             // function the draft was opened on, and the type the block states).
             blockCommitTargets_.insert(drefNode);
         }
+        if (GCT::Tree::of(gct)->isBlockEdit(gct) && GCT::Tree::of(gct)->isReferenceWrite(gct)) {
+            referenceWriteTargets_.insert(drefNode);
+        }
         if (const auto *typeArgs = GCT::Tree::of(gct)->typeArgsOf(gct);
             typeArgs != nullptr && !typeArgs->empty()) {
             // The compiler stated the type arguments of the call this DREF is the callee of
@@ -873,9 +876,32 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
     const bool calleePosition = std::exchange(genericCalleeAllowed_, false);
     refOrigin_                = gct->origin();
     if (camel::core::isOverloadableOperatorGroup(written)) {
+        // The block's two operator groups are the compiler's own ends of an edit block. A program
+        // reaches them through `edit d from …` and through the source type's declarations; it does
+        // not write the reserved group names, so a written one is refused unless the graph
+        // builder marked the DREF as the call it made.
+        const GCT::Tree *tree = GCT::Tree::of(gct);
+        if (written == camel::core::kEditOperatorGroup ||
+            written == camel::core::kCommitOperatorGroup) {
+            const bool construction = written == camel::core::kEditOperatorGroup
+                                          ? tree->isBlockEdit(gct)
+                                          : tree->isBlockCommit(gct);
+            if (!construction) {
+                diags_->of(SemanticDiag::ReservedIdentifier).atOrigin(gct->origin()).commit();
+                throw BuildAbortException();
+            }
+        }
         // An operator (`a + b` is `__add__(a, b)`): its overloads from every layer are one
         // set (design principles 10.2), not those of the first layer that has the name.
         node_handle_t drefNode = operatorDrefOf(written, gct);
+        if (tree->isBlockCommit(gct)) {
+            // The construction, not the name: this call is the commit an edit block's lowering
+            // makes; its call resolution states the type arguments it means.
+            blockCommitTargets_.insert(drefNode);
+        }
+        if (tree->isBlockEdit(gct) && tree->isReferenceWrite(gct)) {
+            referenceWriteTargets_.insert(drefNode);
+        }
         recordOperatorResolution(written, gct, drefNode);
         LEAVE("DREF");
         return drefNode;

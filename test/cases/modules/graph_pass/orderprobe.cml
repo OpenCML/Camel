@@ -130,7 +130,7 @@ export func order_read::<F>(p: F) => F! spelling sync {
 /// block's value, so the edge is one the encoder keeps (a node that arranges itself freely drops
 /// it), and the value the program prints is the same.
 export func order_add::<F>(p: F) => F! spelling sync {
-    return edit d = p {
+    return edit d from p {
         let g = mainGraph(d)
         let print = printOf(g)
         let gate = gateOf(g)
@@ -142,7 +142,7 @@ export func order_add::<F>(p: F) => F! spelling sync {
 /// to run `c` before `a` while `c` is computed from `a`, so the operator refuses, and it refuses
 /// before the commit has anything to say about the graph.
 export func order_cycle::<F>(p: F) => F! spelling sync {
-    return edit d = p {
+    return edit d from p {
         let g = mainGraph(d)
         let outer = outerAddOf(g)
         let ins = inputs(outer)

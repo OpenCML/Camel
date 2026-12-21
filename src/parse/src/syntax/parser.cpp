@@ -1308,21 +1308,23 @@ void ParserImpl::markNameAsPack(size_t mark) {
     tree_.nodes_[word].flags |= kPackName;
 }
 
-/// operatorName : IDENTIFIER (OPERATOR | '[' ']')
+/// operatorName : IDENTIFIER (OPERATOR | '[' ']' | IDENTIFIER)
 ///
 /// The IDENTIFIER is the name `operator`; OPERATOR is any operator token, punctuation or the word
-/// `for`. An operator overload (design principles 4.3): `func operator +(a: V, b: V): V`, and
-/// `func operator for(r: Range): int..` for the operator a `for` loop calls. The notation is
-/// provisional, and this production is the whole of it in the parser: `operator` is not a keyword
-/// (a function may still be called `operator`), it starts this form only right after `func` and
-/// before an operator token other than `(`. Every operator token is taken here; which of them can
-/// be overloaded, and with how many parameters, is decided when the declaration is compiled
-/// (camel/core/operator_names.h), so that the error can say why.
+/// `for`; the last form names a word operator (`edit`, `commit`). An operator overload (design
+/// principles 4.3): `func operator +(a: V, b: V): V`, `func operator for(r: Range): int..` for the
+/// operator a `for` loop calls, and `func operator edit::<T>(r: T&): T` for a word operator. The
+/// notation is provisional, and this production is the whole of it in the parser: `operator` is
+/// not a keyword (a function may still be called `operator`), it starts this form only right after
+/// `func` and before an operator token or a word other than `(`. Every name is taken here; which
+/// of them can be overloaded, and with how many parameters, is decided when the declaration is
+/// compiled (camel/core/operator_names.h), so that the error can say why.
 bool ParserImpl::atOperatorName() const {
     if (cur_ != TK::Identifier || tree_.tokens_.text(pos_) != "operator") {
         return false;
     }
-    return peek(1) == TK::KwFor || (isPunctuation(peek(1)) && peek(1) != TK::LParen);
+    return peek(1) == TK::KwFor || peek(1) == TK::Identifier ||
+           (isPunctuation(peek(1)) && peek(1) != TK::LParen);
 }
 
 void ParserImpl::parseOperatorName() {

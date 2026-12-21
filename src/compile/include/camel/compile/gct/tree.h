@@ -206,6 +206,15 @@ class Tree {
     /// opened on), and no name of the program takes part in the decision.
     void setBlockCommit(const Node *call);
     bool isBlockCommit(const Node *call) const;
+    /// Marks a DREF as the call an `edit` block's lowering makes to thaw its draft. The graph
+    /// builder reads the mark to guard the group from a written call, and for a `:=` write to check
+    /// that the source is a reference.
+    void setBlockEdit(const Node *call);
+    bool isBlockEdit(const Node *call) const;
+    /// Marks the edit call a `:=` statement lowered to; the graph builder refuses a source that is
+    /// not a reference.
+    void setReferenceWrite(const Node *call);
+    bool isReferenceWrite(const Node *call) const;
     node_ptr_t makeVari();
     node_ptr_t makeLink(size_t argCount);
     node_ptr_t makeWith(size_t argCount);
@@ -564,8 +573,11 @@ class Tree {
     std::unordered_map<const Node *, OperId> operRefs_;
     // The type arguments a compiler-made DREF states (makeDRef(OperId, name, typeArgs)).
     std::unordered_map<const Node *, std::vector<Type *>> drefTypeArgs_;
-    // The DREFs that are an edit block's commit (setBlockCommit).
+    // The DREFs that are an edit block's commit (setBlockCommit), its edit (setBlockEdit), and the
+    // edit a `:=` statement lowered to (setReferenceWrite).
     std::unordered_set<const Node *> blockCommits_;
+    std::unordered_set<const Node *> blockEdits_;
+    std::unordered_set<const Node *> referenceWrites_;
     std::unordered_map<const Node *, std::map<size_t, std::vector<TagUse>>> fieldTagUses_;
     std::unordered_map<const Node *, literal::Value> literalValues_;
     std::unordered_map<const Node *, std::vector<UnwrittenParam>> unwrittenParams_;

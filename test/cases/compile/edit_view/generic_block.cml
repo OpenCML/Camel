@@ -8,7 +8,7 @@ import { edit, exit } from graph
 import { is_function } from types
 
 func relabel::<F>(f: F) => F! when is_function::<F>() sync {
-    return edit d = f {
+    return edit d from f {
         let out = exit(d)
         out
     }

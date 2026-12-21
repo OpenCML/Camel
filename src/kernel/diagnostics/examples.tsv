@@ -233,6 +233,7 @@ SemanticDiag::ReadonlyResourceWritten	test/cases/effects/err_write_readonly_reso
 SemanticDiag::ReadonlyWriteModifier	test/cases/effects/err_resource_readonly_write_word.cml
 SemanticDiag::Redeclaration	test/cases/compile/generics/err_redecl.cml
 SemanticDiag::RefContentHoldsRef	test/cases/compile/ref/err_holds_ref.cml
+SemanticDiag::ReferenceWriteRootNotReference	test/cases/compile/edit_view/ref_assign_root_not_reference.cml
 SemanticDiag::ReservedIdentifier	test/cases/compile/surface/reserved_function_name.cml
 SemanticDiag::ResourceGroupCycle	test/cases/effects/err_group_cycle.cml
 SemanticDiag::ResourceInferenceConflict	test/cases/effects/err_inferred_invariant_position.cml

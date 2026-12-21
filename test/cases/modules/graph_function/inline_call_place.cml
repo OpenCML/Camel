@@ -33,7 +33,7 @@ func isIncCall(n: Node) => bool spelling {
 
 func main() spelling sync {
     println(`calls: ${view d = subject { len(nodes(d)->filter<isIncCall>) }}`)
-    let made = edit d = subject {
+    let made = edit d from subject {
         let calls = nodes(d)->filter<isIncCall>
         // The second call of `inc`: a call of another function than the value handed in, so there is no
         // place of its own for the body to take over.

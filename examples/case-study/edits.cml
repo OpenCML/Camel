@@ -100,7 +100,7 @@ export func list::<F>(p: F) => F! sync {
 /// The printing call whose value the program hands on anchors its graph and stays where it is --
 /// `erase` refuses an anchored node -- so the program still prints that one value.
 export func drop_print::<F>(p: F) => F! {
-    return edit d = p {
+    return edit d from p {
         draft_nodes(d)->filter<droppable_print>->foreach<func (n: Node) => void {
             erase(n)
         }>
@@ -121,7 +121,7 @@ export func drop_print::<F>(p: F) => F! {
 /// existed to make is simply gone. Silence costs more than a refusal -- a refusal names the type and
 /// the place, and a rewrite that quietly declines to pick names nothing at all.
 export func break_rate::<F>(p: F) => F! {
-    return edit d = p {
+    return edit d from p {
         let where = graphs(d)->filter<holds_the_pair>
         match one_graph(where) {
             case null => null

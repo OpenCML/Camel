@@ -537,6 +537,22 @@ void Tree::setBlockCommit(const Node *call) {
 
 bool Tree::isBlockCommit(const Node *call) const { return blockCommits_.contains(call); }
 
+void Tree::setBlockEdit(const Node *call) {
+    if (call != nullptr) {
+        blockEdits_.insert(call);
+    }
+}
+
+bool Tree::isBlockEdit(const Node *call) const { return blockEdits_.contains(call); }
+
+void Tree::setReferenceWrite(const Node *call) {
+    if (call != nullptr) {
+        referenceWrites_.insert(call);
+    }
+}
+
+bool Tree::isReferenceWrite(const Node *call) const { return referenceWrites_.contains(call); }
+
 const std::vector<Type *> *Tree::typeArgsOf(const Node *node) const {
     const auto it = drefTypeArgs_.find(node);
     return it == drefTypeArgs_.end() ? nullptr : &it->second;
@@ -938,11 +954,18 @@ node_ptr_t Tree::clone(const Node *node) {
         drefTypeArgs_[copy] = *types;
     }
     // The marks a node carries beside its children are part of what the node means to the type
-    // checker and the graph builder: a copied edit block keeps its commit call, a copied pipeline
-    // keeps what the pipe unwraps, a copied `static` call keeps its expansion, and a copied
-    // case keeps its guard.
+    // checker and the graph builder: a copied edit block keeps its edit and commit calls and a
+    // reference write keeps the mark that says where its source must be a reference, a copied
+    // pipeline keeps what the pipe unwraps, a copied `static` call keeps its expansion, and a
+    // copied case keeps its guard.
     if (Tree::of(node)->isBlockCommit(node)) {
         blockCommits_.insert(copy);
+    }
+    if (Tree::of(node)->isBlockEdit(node)) {
+        blockEdits_.insert(copy);
+    }
+    if (Tree::of(node)->isReferenceWrite(node)) {
+        referenceWrites_.insert(copy);
     }
     if (Tree::of(node)->isBlockValue(node)) {
         blockValues_.insert(copy);

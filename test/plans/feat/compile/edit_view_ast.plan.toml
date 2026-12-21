@@ -5,7 +5,7 @@ desc = "The AST an `edit`/`view` block head is parsed into, and the readings of 
 
 [[tests]]
 name = "editview.ast_edit_head"
-desc = "The AST of `return edit d = f { f }`, dumped: whether the head is a block at all."
+desc = "The AST of `return edit d from f { f }`, dumped: whether the head is a block at all."
 kind = "behavior"
 case = "../../../cases/compile/edit_view/syntax_only.cml"
 args = ["inspect", "--ast", "${case}"]

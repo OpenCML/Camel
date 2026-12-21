@@ -85,10 +85,13 @@ void ParserImpl::parseExpr(bool allowAssignment) {
         return;
     }
     // `edit` and `view` are contextual keywords (scripts/context-keywords.mjs): they open a block
-    // where a name followed by `=` and a read of a function stands, and are ordinary names
-    // everywhere else (`edit = 5` assigns to a variable of that name). The head is read at the
-    // level of `if`, `match` and `loop`, so it is an operand only in parentheses, as a loop is.
-    if (atWord(0, "edit") && peek(1) == TK::Identifier && peek(2) == TK::Assign) {
+    // where a name followed by a source stands, and are ordinary names everywhere else (`edit = 5`
+    // assigns to a variable of that name). `edit` reads its source after `from`; `=` is still
+    // routed to the edit head so the old spelling is refused as a missing `from` rather than read
+    // as an ordinary assignment. The head is read at the level of `if`, `match` and `loop`, so it
+    // is an operand only in parentheses, as a loop is.
+    if (atWord(0, "edit") && peek(1) == TK::Identifier &&
+        (peek(2) == TK::KwFrom || peek(2) == TK::Assign)) {
         return parseEditExpr();
     }
     if (atWord(0, "view") && peek(1) == TK::Identifier && peek(2) == TK::Assign) {
@@ -125,16 +128,19 @@ void ParserImpl::parseExpr(bool allowAssignment) {
     }
 }
 
-/// assignStmt : logicalOrExpr (('=' | '+=' | '-=' | '*=' | '/=' | '%=' | '^=' | '@=' | '&='
-///              | '|=') logicalOrExpr)
+/// assignStmt : logicalOrExpr (('=' | ':=' | '+=' | '-=' | '*=' | '/=' | '%=' | '^=' | '@='
+///              | '&=' | '|=') logicalOrExpr)
 /// The one statement an assignment is allowed to stand as: the whole expression of a
 /// statement. Every other expression is parsed with `allowAssignment` false, so an assignment
-/// inside one is refused at its operator instead of being given a value.
+/// inside one is refused at its operator instead of being given a value. `:=` is the one-line
+/// reference write (statements 3.2): it is parsed here so it has no value, and the AST builder
+/// rewrites it as an edit block over the reference.
 void ParserImpl::parseAssign(bool allowAssignment) {
     const size_t m = mark();
     parseLogicalOr();
     switch (cur_) {
     case TK::Assign:
+    case TK::ColonAssign:
     case TK::PlusAssign:
     case TK::MinusAssign:
     case TK::StarAssign:
@@ -1867,16 +1873,17 @@ void ParserImpl::parseEachExpr() {
     close(m, NK::EachExpr);
 }
 
-/// editExpr : 'edit' identDef '=' logicalOrExpr stmtBlock
+/// editExpr : 'edit' identDef 'from' logicalOrExpr stmtBlock
 /// viewExpr : 'view' identDef '=' logicalOrExpr stmtBlock
-/// A block over a function value (graph-editing design 15.1). The head is shaped as `loop`'s is:
-/// `edit d = f` reads as "a draft `d` over `f`", the way `loop s = init` reads as "a state `s`
-/// starting at `init`", so the `=` introduces a binding and is not an assignment, and the name is
-/// visible in the block and nowhere else.
+/// A block over a draft (graph-editing design 15.1). `edit d from s` reads as "a draft `d` thawed
+/// from `s`": the source is a function value, a reference `T&`, or a writable handle a library
+/// hands out. A `view` block still opens its root from a read and keeps `=`. The name is visible in
+/// the block and nowhere else, and the head is not an assignment.
 /// The braces are the body and are always a block: what follows `then` and `do` may be a struct
 /// literal, but here the block is the construct, so `{ name: ... }` is not a struct.
-/// Neither head writes the result type: an `edit` block's is the function it is over (or the type
-/// expected around it), a `view` block's is the body's (design 15.1).
+/// Neither head writes a result type: an `edit` block's is what its source's `operator commit`
+/// returns (the new function for a function value, `void` for a reference), a `view` block's is
+/// the body's (design 15.1).
 void ParserImpl::parseEditExpr() { parseBlockHeaded(NK::EditExpr); }
 void ParserImpl::parseViewExpr() { parseBlockHeaded(NK::ViewExpr); }
 
@@ -1884,7 +1891,7 @@ void ParserImpl::parseBlockHeaded(NK kind) {
     const size_t m = mark();
     bump(); // 'edit' / 'view'
     parseIdentDef();
-    if (panic_ || !expect(TK::Assign)) {
+    if (panic_ || !(kind == NK::EditExpr ? expect(TK::KwFrom) : expect(TK::Assign))) {
         return close(m, kind);
     }
     parseLogicalOr();

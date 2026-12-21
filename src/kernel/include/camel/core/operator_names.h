@@ -51,6 +51,14 @@ std::optional<std::string_view> binaryOperatorGroup(std::string_view symbol);
 /// that name is stated: code that spells `"__assn__"` itself is a second copy of this table.
 inline constexpr std::string_view kAssignmentGroup = "__assn__";
 
+/// The groups `operator edit` and `operator commit` declare into: the block's head calls edit to
+/// thaw a draft, and its end calls commit to freeze the latest draft. The groups are the source
+/// type's, so a reference type and a function type each declare their own overload, and the
+/// written words `edit` and `commit` are the only spelling a program uses; these constants name
+/// the groups the compiler's own calls and their guard read.
+inline constexpr std::string_view kEditOperatorGroup   = "__edit__";
+inline constexpr std::string_view kCommitOperatorGroup = "__commit__";
+
 /// The protocol the core's own operators are registered under: the name the core takes for the
 /// operators it implements, and the one place the protocol of a core operator URI is written
 /// (`std` gives `std:op/add_i`, `std:enum/make`). Every rule that decides from the shape of a URI

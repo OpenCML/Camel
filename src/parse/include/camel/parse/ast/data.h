@@ -41,7 +41,7 @@ enum class DataType {
     // `..e` in an argument list: the operand is a compile-time tuple whose elements are the
     // arguments (design principles 5.5).
     SpreadArg,
-    // `edit d = f { … }` and `view d = f { … }`: the same shape, two blocks; see BlockHeadLoad.
+    // `edit d from s { … }` and `view d = f { … }`: the same shape, two blocks; see BlockHeadLoad.
     EditExpr,
     ViewExpr,
     // `=> edit { … }`: the right side of an action rule (graph-editing README 16), a block over the
@@ -468,28 +468,34 @@ class EachExprLoad : public DataLoad {
     bool arrived_ = false;
 };
 
-/// `edit d = f { 语句 }` and `view d = f { 表达式 }` (graph-editing design 15.1): a block over a
-/// function value. The head binds the name the body reads the block's root by, and the root is what
-/// the body's graph operators query or change; the braces are the body, always a block, whose last
+/// `edit d from s { 语句 }` and `view d = f { 表达式 }` (graph-editing design 15.1): a block over a
+/// draft. The head binds the name the body reads the block's draft by, and the draft is what the
+/// body's operations query or change; the braces are the body, always a block, whose last
 /// expression is the block's value and whose `return` ends the block itself.
-///   [0] the function the block is over (the `f` of `edit d = f`);
+///   [0] the source the draft is thawed from (the `s` of `edit d from s`, the function of `view`);
 ///   [1] StmtBlock the body, one block whether the source wrote statements or one expression.
-/// `edit`'s value is the function the block was over once the body's changes are in it (design
-/// 6.3), `view`'s is the body's value; the kind of the node says which of the two was written, and
-/// neither head writes a type (design 15.1: an `edit` block's result type is the expected one, a
-/// `view` block's is the body's).
+/// `edit`'s value is what the source's `operator commit` returns (the new function for a function
+/// value, `void` for a reference), `view`'s is the body's value; the kind of the node says which of
+/// the two was written, and neither head writes a type (design 15.1).
 class BlockHeadLoad : public DataLoad {
   public:
     BlockHeadLoad(DataType type, Reference root) : DataLoad(type), root_(std::move(root)) {}
 
-    /// The name the block's root is read by in the body: `d` in `edit d = f { … }`.
+    /// The name the block's root is read by in the body: `d` in `edit d from s { … }`.
     const Reference &root() const { return root_; }
+
+    /// A block the parser wrote as `:=` (statements 3.2): the source is the reference's root and
+    /// the body assigns the draft. The graph builder marks this edit call so the call is checked
+    /// to have a reference source and is not a general operator edit.
+    bool isReferenceWrite() const { return referenceWrite_; }
+    void markReferenceWrite() { referenceWrite_ = true; }
 
     const std::string toString() const override;
     const std::string geneCode() const override;
 
   private:
     Reference root_;
+    bool referenceWrite_ = false;
 };
 
 /// `try { 语句 }` (design principles 3.9): the block's value with the faults that arise in it

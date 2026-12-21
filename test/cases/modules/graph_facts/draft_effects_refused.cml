@@ -25,7 +25,7 @@ func main() spelling sync {
     println('published effects external')
     println(view g = loud { effects(g).external })
     println('draft effects external')
-    let made = edit draft = loud {
+    let made = edit draft from loud {
         println(effects(draft).external)
     }
     println(match made {

@@ -98,7 +98,7 @@ func is_add_root(n: Node) => bool {
 
 // One application at the plus root inside an edit block; the times root is left as written.
 export func pick_apply::<F>(f: F) => F! sync {
-    return edit d = f {
+    return edit d from f {
         graphs(d)->foreach<func (g: Graph) {
             nodes(g)->filter<is_add_root>->foreach<func (n: Node) {
                 let _ = apply<[plus_ten]>(n)
@@ -109,7 +109,7 @@ export func pick_apply::<F>(f: F) => F! sync {
 
 // The single-rule form of `apply` names a one-rule set without writing a type argument.
 export func pick_apply_one::<F>(f: F) => F! sync {
-    return edit d = f {
+    return edit d from f {
         graphs(d)->foreach<func (g: Graph) {
             nodes(g)->filter<is_add_root>->foreach<func (n: Node) {
                 let _ = apply<plus_ten>(n)

@@ -8,7 +8,7 @@ func subject(x: int) => int {
 }
 
 func main() sync {
-    let made = edit d = subject {
+    let made = edit d from subject {
         let count = (loop n = 0 for g in [1, 2, 3] do sync {
             return n + g
         })->last
