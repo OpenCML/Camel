@@ -124,8 +124,8 @@ bool CaptureAnalysis::isCaptured(
 
 bool CaptureAnalysis::recordUse(
     const gct::TypedTree::Binding &binding, const std::string &name,
-    camel::core::type::Type *useType, camel::core::error::Diagnostics &diagnostics,
-    camel::core::type::Type *viewType, camel::source::origin_id_t viewOrigin) {
+    camel::core::type::Type *useType, const camel::core::error::diagnostics_ptr_t &diagnostics,
+    bool reportPublic, camel::core::type::Type *viewType, camel::source::origin_id_t viewOrigin) {
     const CaptureBindingInfo *info = findInfo(binding, name);
     if (info == nullptr) {
         return false;
@@ -152,9 +152,18 @@ bool CaptureAnalysis::recordUse(
         }
         ++streamCandidates_;
         ++streamReports_;
-        diagnostics.of(SemanticDiag::StreamCaptured)
-            .atOrigin(viewOrigin != camel::source::kInvalidOriginId ? viewOrigin : info->origin)
-            .commit(streamType->toString());
+        const camel::source::origin_id_t mainOrigin =
+            viewOrigin != camel::source::kInvalidOriginId ? viewOrigin : info->origin;
+        const camel::core::error::Diagnostic &reported =
+            diagnostics->of(SemanticDiag::StreamCaptured)
+                .atOrigin(mainOrigin)
+                .commit(streamType->toString());
+        if (reportPublic && coverage_ != nullptr) {
+            if (const auto index = diagnostics->findErrorIndex(reported)) {
+                coverage_
+                    ->registerStream(mainOrigin, name, streamType->toString(), diagnostics, *index);
+            }
+        }
     }
     return true;
 }
@@ -162,7 +171,7 @@ bool CaptureAnalysis::recordUse(
 bool CaptureAnalysis::noteWrite(
     CaptureWriteForm form, const gct::TypedTree::Binding &binding, const std::string &name,
     camel::source::origin_id_t at, camel::core::type::Type *valueType,
-    camel::core::error::Diagnostics &diagnostics) {
+    const camel::core::error::diagnostics_ptr_t &diagnostics, bool reportPublic) {
     if (!binding.writable) {
         return false;
     }
@@ -201,7 +210,13 @@ bool CaptureAnalysis::noteWrite(
     if (valueType != nullptr && streamReadOnce(valueType)) {
         return false;
     }
-    diagnostics.of(SemanticDiag::ClosureAssignsCapturedName).atOrigin(at).commit(name);
+    const camel::core::error::Diagnostic &reported =
+        diagnostics->of(SemanticDiag::ClosureAssignsCapturedName).atOrigin(at).commit(name);
+    if (reportPublic && coverage_ != nullptr) {
+        if (const auto index = diagnostics->findErrorIndex(reported)) {
+            coverage_->registerWrite(at, name, diagnostics, *index);
+        }
+    }
     ++writeReports_;
     return true;
 }

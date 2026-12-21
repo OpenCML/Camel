@@ -25,6 +25,8 @@
 #include "camel/core/source/manager.h"
 #include "camel/core/type/base.h"
 
+#include "capture_coverage.h"
+
 #include <cstddef>
 #include <string>
 #include <unordered_map>
@@ -99,8 +101,8 @@ class CaptureAnalysis {
     /// whether the use is captured (the caller then marks the use record's `captured`).
     bool recordUse(
         const gct::TypedTree::Binding &binding, const std::string &name,
-        camel::core::type::Type *useType, camel::core::error::Diagnostics &diagnostics,
-        camel::core::type::Type *viewType     = nullptr,
+        camel::core::type::Type *useType, const camel::core::error::diagnostics_ptr_t &diagnostics,
+        bool reportPublic, camel::core::type::Type *viewType = nullptr,
         camel::source::origin_id_t viewOrigin = camel::source::kInvalidOriginId);
 
     /// Apply the closure-write rule at a point the walk has confirmed reaches the old builder's
@@ -110,7 +112,9 @@ class CaptureAnalysis {
     bool noteWrite(
         CaptureWriteForm form, const gct::TypedTree::Binding &binding, const std::string &name,
         camel::source::origin_id_t at, camel::core::type::Type *valueType,
-        camel::core::error::Diagnostics &diagnostics);
+        const camel::core::error::diagnostics_ptr_t &diagnostics, bool reportPublic);
+
+    void setCoverage(CaptureCoverage *coverage) { coverage_ = coverage; }
 
     std::size_t functions() const { return functions_; }
     std::size_t uses() const { return uses_; }
@@ -158,6 +162,7 @@ class CaptureAnalysis {
     std::vector<const gct::Node *> captureLayers(const CaptureBindingInfo &info) const;
 
     std::vector<const gct::Node *> owners_;
+    CaptureCoverage *coverage_ = nullptr;
     std::unordered_map<Key, CaptureBindingInfo, KeyHash> bindingsInfo_;
     std::unordered_set<Key, KeyHash> capturedBindings_;
     std::unordered_set<LayerKey, LayerHash> reportedLayers_;

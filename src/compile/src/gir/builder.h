@@ -1398,6 +1398,17 @@ class Builder {
     /// The name a capture of `origin` is shown with: the qualified name of a top-level value
     /// (with its module when it is not the current module's), `fallback` otherwise.
     std::string captureNameOf(node_handle_t origin, const std::string &fallback) const;
+    /// Maps the nodes that stand for parameters to the origin of the parameter declaration, so
+    /// a capture of a parameter can name the place the checker reports it at. A parameter port
+    /// carries the origin of the value it receives, which is the caller's place; the checker
+    /// reports the declaration. Scopes are pushed by the function body and rest expansion;
+    /// capture ports keep their declaration origin after the scope ends.
+    void pushCaptureCheckerOrigins(
+        std::unordered_map<node_handle_t, camel::source::origin_id_t> origins);
+    void popCaptureCheckerOrigins();
+    std::vector<camel::source::origin_id_t>
+    parameterCheckerOrigins(const GCT::node_ptr_t &gct) const;
+    camel::source::origin_id_t captureCheckerOriginOf(node_handle_t origin) const;
     /// Design principles 3.5, "闭包不能给外面的名字赋值": a closure holds the VALUE a name had when
     /// it was made, not a place, so nothing inside the closure writes a name it captured from the
     /// body around it. The one write this reports: the closure's own body writing the name (the
@@ -5562,6 +5573,9 @@ class Builder {
         std::unordered_set<const void *> failedBodies_;
         std::unordered_map<DraftGraphBuilder *, std::vector<CapturedValue>> capturedValues_;
         std::unordered_map<node_handle_t, node_handle_t> captureOriginOf_;
+        std::unordered_map<node_handle_t, camel::source::origin_id_t> captureCheckerOrigins_;
+        std::vector<std::unordered_map<node_handle_t, camel::source::origin_id_t>>
+            captureCheckerOriginScopes_;
         std::unordered_map<DraftGraphBuilder *, const GCT::Node *> graphGctOf_;
         std::unordered_map<node_handle_t, std::string> originNames_;
         std::unordered_map<node_handle_t, std::string> moduleVariableResources_;

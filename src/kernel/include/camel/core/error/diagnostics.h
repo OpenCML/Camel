@@ -258,6 +258,12 @@ class Diagnostics {
     /// found. An error that already has `limit` secondary locations is marked as having more
     /// (relatedElided) instead of getting another one (0: no limit).
     void addRelatedToErrorsFrom(size_t from, const DiagLabel &label, size_t limit = 0);
+    /// The index of the error `d` names, or no value when it is not an error in this set. A
+    /// diagnostic handed back by `add` names the stored error it was deduplicated into.
+    std::optional<size_t> findErrorIndex(const Diagnostic &d) const;
+    /// Attaches `label` as a secondary location to the error at `index`. No value when that
+    /// index is not an error in this set.
+    bool addRelatedAt(size_t index, const DiagLabel &label);
     /// Gives every diagnostic recorded at index `from` or later the file its origin lies in,
     /// when that is not this module's file: the body of a generic function imported from
     /// another module is compiled by the importing module, and its errors are in the other

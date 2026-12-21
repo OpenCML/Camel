@@ -593,6 +593,35 @@ void Diagnostics::addRelatedToErrorsFrom(size_t from, const DiagLabel &label, si
     }
 }
 
+std::optional<size_t> Diagnostics::findErrorIndex(const Diagnostic &d) const {
+    std::lock_guard<std::mutex> lk(mtx_);
+    for (size_t i = 0; i < storage_.size(); ++i) {
+        const Diagnostic &known = storage_[i];
+        if (known.severity == Severity::Error && d.severity == Severity::Error &&
+            known.type == d.type && known.specific == d.specific && known.message == d.message &&
+            sameRange(known.range, d.range)) {
+            return i;
+        }
+    }
+    return std::nullopt;
+}
+
+bool Diagnostics::addRelatedAt(size_t index, const DiagLabel &label) {
+    std::lock_guard<std::mutex> lk(mtx_);
+    if (index >= storage_.size() || storage_[index].severity != Severity::Error) {
+        return false;
+    }
+    Diagnostic &d = storage_[index];
+    for (const DiagLabel &known : d.related) {
+        if (sameRange(known.range, label.range) && known.message == label.message &&
+            known.path == label.path) {
+            return true;
+        }
+    }
+    d.related.push_back(label);
+    return true;
+}
+
 void Diagnostics::locateByOriginFrom(size_t from) {
     std::lock_guard<std::mutex> lk(mtx_);
     for (size_t i = from; i < storage_.size(); ++i) {
