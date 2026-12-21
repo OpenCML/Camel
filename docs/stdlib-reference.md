@@ -6893,22 +6893,21 @@ call is a reference).
 A reference is a **handle type** (design principles 3.3): one resource per value. Two handles
 made by two `ref` calls name two boxes, so the operations on one are ordered with the operations
 on the other only where the program puts them in one `sync` block; two operations on one
-reference keep the order they are written in. The type is provided by the module
-(`lib/state`, design principles 10.4): `lib/state/state.cml` declares it and its
-operators, and the module keeps the kernels, the resource contract of each operator and the
-storage.
+reference keep the order they are written in. The type is the core's -- anonymous `T&` and named
+`type X&` (`camel/core/type/ref.h`) -- and this module declares the operators over `T&` and
+keeps their kernels, resource contracts and storage.
 
-The content is any type that holds no `Ref`. A reference cannot hold a reference because the
+The content is any type that holds no reference. A reference cannot hold a reference because the
 boxes are reclaimed by counting the handles that point at them: two boxes holding each other's
 handles would keep each other's count above zero for ever, and the program would hold values it
-can no longer reach. The compiler refuses such a content where the reference is made, one layer
-at a time -- the type itself, a field, an element, a variant's payload, what a function takes or
-returns, and what a closure captures.
+can no longer reach. The compiler refuses such a content at the declaration and at the write
+(`ref`, `set`, `update`), one layer at a time -- the type itself, a field, an element, a
+variant's payload, what a function takes or returns, and what a closure captures.
 
 #### `ref`
 
 ```camel
-ref: (v: T) => Ref<T>
+ref: (v: T) => T&
 ```
 
 A new box holding `v`, and a handle to it. The box is a new resource: the value written into it
@@ -6919,19 +6918,19 @@ is the value `v` gives, not a `var` the program handed in.
 #### `get`
 
 ```camel
-get: (r: Ref<T>) => T uses r
+get: (r: T&) => T uses r
 ```
 
 The content of the box `r` points at: a read of the reference, and nothing else. A read cannot
-fail: `Ref` is made by `ref(v)` alone, so the box always holds a value and the type system
-hands this operator a `Ref`, never anything else (design principles 3.3, 3.9).
+fail: a reference is made by `ref(v)` alone, so the box always holds a value and the type system
+hands this operator a reference, never anything else (design principles 3.3, 3.9).
 
 - Example: `get(ref(3))` gives `3`
 
 #### `set`
 
 ```camel
-set: (r: Ref<T>, v: T) => T panic uses var r
+set: (r: T&, v: T) => T panic uses var r
 ```
 
 Writes `v` into the box `r` points at, and answers `v`. A write of the box: the handle itself is
@@ -6948,7 +6947,7 @@ let r = ref(3)
 #### `fetch_add`
 
 ```camel
-fetch_add: (r: Ref<T>, n: T) => T uses var r when is_supported_by_fetch_add::<T>()
+fetch_add: (r: T&, n: T) => T uses var r when is_supported_by_fetch_add::<T>()
 ```
 
 Adds `n` to the box `r` points at and answers the content from before the add. One access of
@@ -6966,7 +6965,7 @@ let r = ref(3)
 #### `set_if_null`
 
 ```camel
-set_if_null: (r: Ref<T?>, v: T) => bool panic uses var r
+set_if_null: (r: T?&, v: T) => bool panic uses var r
 ```
 
 Writes `v` into the box `r` points at when its content is `null`, and answers whether it wrote.
@@ -6984,7 +6983,7 @@ let r = ref::<int?>(null)
 #### `compare_and_set`
 
 ```camel
-compare_and_set: (r: Ref<T>, expected: T, new: T) => bool uses var r when is_supported_yet_by_compare_and_set::<T>()
+compare_and_set: (r: T&, expected: T, new: T) => bool uses var r when is_supported_yet_by_compare_and_set::<T>()
 ```
 
 Replaces the content of the box `r` points at with `new` when it equals `expected` by `==`,
@@ -7003,7 +7002,7 @@ let r = ref(3)
 #### `update`
 
 ```camel
-update: (r: Ref<T>, f: (x: T) => T pure) => T
+update: (r: T&, f: (x: T) => T pure) => T
 ```
 
 Writes `f` of the content into the box `r` points at, and answers the new content: a `get`, the

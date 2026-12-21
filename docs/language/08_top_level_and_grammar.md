@@ -139,7 +139,7 @@ operatorName       : IDENTIFIER (OPERATOR | '[' ']')
 dataDecl           : ('let' | 'var') carrier (':' typeList)? '=' dataList
                      | 'let' '_' (':' typeList)? '=' dataList
 carrier            : identList | parentIdents
-typeDecl           : frontMatter? 'type' identRef
+typeDecl           : frontMatter? 'type' identRef '&'? ('of' typeExpr)?
                      ('<' typeParam (',' typeParam)* ','? ('>' | '>='))?
                      ('=' typeExpr)?
 typeParam          : identDef | 'constas' identDef ':' typeExpr ('=' dataExpr)?

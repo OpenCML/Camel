@@ -862,13 +862,13 @@ sha256: (text: string) => string
 **`state`** — import { ... } from state — 7 name(s)
 
 ```text
-ref: (v: T) => Ref<T>
-get: (r: Ref<T>) => T uses r
-set: (r: Ref<T>, v: T) => T panic uses var r
-fetch_add: (r: Ref<T>, n: T) => T uses var r when is_supported_by_fetch_add::<T>()
-set_if_null: (r: Ref<T?>, v: T) => bool panic uses var r
-compare_and_set: (r: Ref<T>, expected: T, new: T) => bool uses var r when is_supported_yet_by_compare_and_set::<T>()
-update: (r: Ref<T>, f: (x: T) => T pure) => T
+ref: (v: T) => T&
+get: (r: T&) => T uses r
+set: (r: T&, v: T) => T panic uses var r
+fetch_add: (r: T&, n: T) => T uses var r when is_supported_by_fetch_add::<T>()
+set_if_null: (r: T?&, v: T) => bool panic uses var r
+compare_and_set: (r: T&, expected: T, new: T) => bool uses var r when is_supported_yet_by_compare_and_set::<T>()
+update: (r: T&, f: (x: T) => T pure) => T
 ```
 
 **`re`** — import { ... } from re — 7 name(s)
