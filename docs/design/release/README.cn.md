@@ -4,9 +4,9 @@
 
 ## 规范地位
 
-- 这里的一份文档经审定后，就是 0.3.0 施工的依据：设计原则由负责人审定，目标架构与主题文档由决策者审定。审定的文档在下表"状态"一栏写"已审定"。
+- 这里的一份文档经审定后，就是 0.3.0 施工的依据：设计原则、目标架构与主题文档各自逐篇审定。审定的文档在下表"状态"一栏写"已审定"。
 - 一份文档已审定，它取代的旧文档就只作现状参考，不再是依据；两者冲突以这里为准，冲突本身记为实现欠账。
-- 尚未审定的，旧文档照旧是依据。例外：负责人已经逐条裁定、记进 `docs/design-principles-log.cn.md` 的条目即时生效，旧文档里与它相反的句子作废，施工按裁定做。
+- 尚未审定的，旧文档照旧是依据。例外：已经逐条裁定、记进 `docs/design-principles-log.cn.md` 的条目即时生效，旧文档里与它相反的句子作废，施工按裁定做。
 - 替换时只是把审定过的文档挪到正式位置，内容不再改。
 
 ## 写法
@@ -33,31 +33,39 @@
 | 文档 | 取代 | 状态 |
 |---|---|---|
 | `principles.cn.md` 设计原则 | `docs/design-principles.cn.md` | 草稿 |
-| 主题文档组（16 组，见下表） | `docs/design/<主题>/` | 开写中 |
+| 主题文档组（17 组，见下表） | `docs/design/<主题>/` | 开写中 |
 
 0.3.0 发布前，`internals`、`reference`、`tutorial` 三组写在本目录的 `internals/`、`reference/`、`tutorial/` 下，与设计组一起审定，发布时挪到上表的正式位置。
 
-施工用的实施稿（分步改哪里、怎样验收）不是这四组的文档，放在仓库根的 `internal/work/`，施工完归档。
+施工用的实施稿（分步改哪里、怎样验收）不是这四组的文档，施工完归档。
 
-主题分组（决策者拟，开写时可再并拆）：
+主题分组按"一个设计问题一组"切分，组与组之间的接口就是架构里的接口；上半是"程序是什么意思"（语言语义），下半是"程序怎样被处理与执行"（系统）。每组的 README 写明它回答的问题、读者、包含的篇与同相邻组的边界；一个事实只在一处写，别处链接。设计组只写为什么与用户看不见的设计，语言规则的完整写法在 [参考](reference/README.cn.md)。
 
-| 主题目录 | 取代的旧组 | 依赖未定的讨论 |
+语言语义：
+
+| 主题目录 | 这组回答的问题 | 取代的旧组 |
 |---|---|---|
-| `graph-model/` 图模型与存储（草稿） | graph-model、graph-store | — |
-| `evaluation/` 求值、效应与资源（草稿） | effects、state、concurrency | — |
-| `pick-join/` 挑与接：`PICK` 与 `JOIN`（草稿） | 分支（原散在 graph-model、evaluation） | — |
-| `repetition/` 重复与并行调度（草稿） | repetition、parallel-scheduling | — |
-| `streams/` 流（草稿） | io-concurrency-streams | — |
-| `types/` 类型、泛型与类型函数（草稿） | generic-structure、generic-values | — |
-| `operators/` 算子语义与数值（草稿；`integers.cn.md` 已审） | op-semantics | — |
-| `arrays/` 数组、张量与内存（草稿） | arrays-memory | — |
-| `graph-editing/` 图编辑：规则、事实、`view`/`edit` | graph-editing、rewrite | 图编辑设计讨论（`internal/work/graph-editing-design`） |
-| `optimizer/` 用 Camel 写的优化器 | graph-native-optimizer、defunctionalization | 同上 |
-| `transforms/` 程序变换与训练（草稿） | program-transforms、training | — |
-| `backends/` 执行后端与 `std::cpp`（草稿） | cpp-standalone | — |
-| `gpu/` GPU 与 tiles（草稿） | gpu、tiles-route、tiles-targets、indexed-computation | — |
-| `modules/` 模块、编译单位与缓存（草稿） | module-cache、stdlib | — |
-| `pipeline/` 命令行与流水线（草稿） | cli | — |
-| `testing/` 检验与测试（草稿） | testing | — |
+| [graph-model/](graph-model/README.cn.md) 程序与图 | 图由什么组成、怎样存放与版本化、身份是什么 | graph-model、graph-store |
+| [evaluation/](evaluation/README.cn.md) 求值与效应 | 哪些节点执行、按什么先后；资源、引用与状态；`sync`、`atomic` 与并发；故障与取消 | effects、state、concurrency |
+| [structures/](structures/README.cn.md) 结构 | 分支、重复与汇合在图上是什么：`PICK`、`each`/`loop`、交付、按到达、`JOIN` 与摊开 | 分支、repetition |
+| [streams/](streams/README.cn.md) 流与时间 | 随时间到来的值是什么：来源、拉取、`collect` 边界、到达与等待 | io-concurrency-streams |
+| [types/](types/README.cn.md) 类型 | 类型的身份、泛型实例、类型函数、按结构展开、可空与失败 | generic-structure、generic-values |
+| [values/](values/README.cn.md) 值与内存 | 数组与张量、值的身份与复制、原地更新、回收、数据块 | arrays-memory |
+| [operators/](operators/README.cn.md) 算子与数值 | 算子定义、性质与定律、整数与浮点、数值许可 | op-semantics |
+| [staging/](staging/README.cn.md) 分阶段 | 标签与装饰器、`macro`、`static` 与 `constas`、造图时的求值器 | 散在原则第 6、8 节与 types、pipeline 各组 |
+
+系统：
+
+| 主题目录 | 这组回答的问题 | 取代的旧组 |
+|---|---|---|
+| [passes/](passes/README.cn.md) 遍与流水线 | 遍即函数、流水线的规则、`std::run`、遍的参数与前提 | cli（遍与流水线部分） |
+| [graph-editing/](graph-editing/README.cn.md) 图编辑 | 规则、事实、`edit`、写法与饱和、策略组合子 | graph-editing、rewrite |
+| [optimizer/](optimizer/README.cn.md) 用 Camel 写的优化器 | `std::opt` 的组成、去函数化、调用与循环优化 | graph-native-optimizer、defunctionalization |
+| [transforms/](transforms/README.cn.md) 程序变换 | 前向、转置、批处理、求导、训练 | program-transforms、training |
+| [execution/](execution/README.cn.md) 执行 | 执行关系（后端共用的计算）、nvm/fvm/jit/prl、并行调度、驻留执行 | cpp-standalone（执行部分） |
+| [targets/](targets/README.cn.md) 目标与部署 | `std::cpp`、tiles 与 GPU、放置、局部改写、宿主边界 | cpp-standalone、gpu、tiles-route、tiles-targets、indexed-computation |
+| [modules/](modules/README.cn.md) 模块与编译单位 | 模块、单位、缓存、库与标准库的组织 | module-cache、stdlib |
+| [tooling/](tooling/README.cn.md) 命令行、诊断与工具 | 命令行、诊断的格式与登记、调试器 | cli（命令行部分） |
+| [testing/](testing/README.cn.md) 检验 | 一致性、差分、规则检验、测试体系 | testing |
 
 不进 0.3.0 设计的：`incremental`（归 0.4.0）；`showcase`、`public-repo`（不是设计，移出 `docs/design`）。

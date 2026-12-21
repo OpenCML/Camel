@@ -27,7 +27,7 @@
 /// struct, to the device and gives the same tree back: the type is unchanged, and a leaf that is
 /// already an ordinary value is passed through. A leaf of any other type is refused when the call
 /// is compiled, and without a device nothing moves. The move is pure: the value keeps its type and
-/// structure, and where a data block lives is not observable (docs/design/release/gpu/values.cn.md 3).
+/// structure, and where a data block lives is not observable (docs/design/release/targets/gpu/values.cn.md 3).
 /// @example-fragment `host` is a host tensor the caller has: the example writes the move, and a doc example has no device to move a value to
 /// @example host->upload    // the same host array, its data block on the device
 export func upload(value: f32[...]) => f32[...]

@@ -2511,7 +2511,7 @@ node_handle_t Builder::attachSpreadLoopSequence(
     node_handle_t loopNode, Type *sequenceType, uint32_t member, const GCT::node_ptr_t &gct) {
     // A loop of no state whose round hands out a run: the value is the one collection slot the
     // runs were joined into, read as the array it is -- there is no state for an array of them to
-    // hold, so the value is `T[]` and not `T[][]` (`docs/design/release/repetition/values.cn.md`
+    // hold, so the value is `T[]` and not `T[][]` (`docs/design/release/structures/delivery.cn.md`
     // 3.1: a loop with no state is worth its body's value each round, and the rounds' values join
     // in round order). The plan's layout says which member the slot is (`k == 0`); a state count
     // does not.
@@ -3065,7 +3065,7 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     // the other rounds did -- on a parallel back end, while they are still running. The graph it
     // made was legal node by node and crossed the repetition's region, which a back end refuses;
     // the report belongs where the write is written
-    // (docs/design/release/repetition/values.cn.md 3.2).
+    // (docs/design/release/structures/delivery.cn.md 3.2).
     if (gct->eachForm() != camel::core::RepetitionForm::Comprehension) {
         reportEachRoundsWritingOutside(gct);
     }

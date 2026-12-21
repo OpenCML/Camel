@@ -1088,10 +1088,10 @@ class TilesModule final : public BuiltinModule {
         // The operators that initialize a driver or compile code are never constant-folded.
         // Moving a value between the host and the device is different: `upload` and `download`
         // return the same value, since where a data block lives is not observable
-        // (docs/design/release/gpu/values.cn.md 3), so they are pure computations. Their result
+        // (docs/design/release/targets/gpu/values.cn.md 3), so they are pure computations. Their result
         // is operand 0 (`ResultAlias::Same`), the value identity the folds read: a call over a
         // constant becomes that host constant rather than moving it
-        // (docs/design/release/gpu/values.cn.md 4).
+        // (docs/design/release/targets/gpu/values.cn.md 4).
         core::OperatorTable::instance().declare(
             "tiles",
             {{"upload", true},
@@ -1134,9 +1134,9 @@ class TilesModule final : public BuiltinModule {
         // runners read the device values among their inputs, the resident ones return new ones
         // that may be inputs again); the driver and the device are ambient state `tiles:driver`.
         // The public `upload` and `download` are pure value identities: moving a data block is an
-        // unobservable allocation (docs/design/release/gpu/values.cn.md 3), so they touch no
+        // unobservable allocation (docs/design/release/targets/gpu/values.cn.md 3), so they touch no
         // resource and declare no access; their result alias is operand 0, the value identity a
-        // fold replaces a constant call with (docs/design/release/gpu/values.cn.md 4). Every other
+        // fold replaces a constant call with (docs/design/release/targets/gpu/values.cn.md 4). Every other
         // operator listed here is an effect outside the program, as its traits say; `regions` also
         // touches nothing, and its empty entry says so.
         {
@@ -1154,12 +1154,12 @@ class TilesModule final : public BuiltinModule {
                 {
                     // The public `upload` and `download` are pure value identities: the data block
                     // moves, the value and its type do not, and where a block lives is not
-                    // observable (docs/design/release/gpu/values.cn.md 3). Their entries still
+                    // observable (docs/design/release/targets/gpu/values.cn.md 3). Their entries still
                     // have to be written: an operator this table says nothing about is the one
                     // `accessList` reads as a write of the global resource. The result is
                     // operand 0 (`same`), so a constant call folds to that host constant instead
                     // of moving the constant (`OperatorTable::valueIdentity`;
-                    // docs/design/release/gpu/values.cn.md 4).
+                    // docs/design/release/targets/gpu/values.cn.md 4).
                     {"upload",
                      ResourceSpec{
                          .result = ResultAlias{.kind = ResultAlias::Kind::Same, .operand = 0}}},

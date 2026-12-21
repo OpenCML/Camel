@@ -1285,7 +1285,7 @@ auto cached = facts.get<MyLayout>(kLayout, fact::Anchor{graph, ref}, target); //
 
 **图的转储不变；CPU 的结果只有 `log_softmax` 变了**（它的内核改为照定义，第 9 节开头：对数在 f32 里取，最后几位可能不同；Tiles 以定义为准对照）；没有遍或后端默认展开定义图。因为加了定义，`tensor:relu`、`tensor:mean` 的键升为 `@1.2`，`tensor:softmax`、`tensor:log_softmax`、`tensor:sigmoid` 第一次有语义记录（`@1.0`，只有定义）；编译缓存若记了这些键，次版本变化按 4.1 处理。
 
-**Tiles 自己的算子已声明资源**（`lib/tiles/src/module.cpp` 的 `load()`，核心为此对 Tiles 做的第二处改动；若 Tiles 想自己维护，直接改那一段即可）：设备内存是外部对象 `tiles:device`，驱动与设备是环境状态 `tiles:driver`；公开的 `upload` 与 `download` 是值上的恒等（`docs/design/release/gpu/values.cn.md` 3），不声明资源，结果就是第 0 个操作数（`ResultAlias::same`）——常量的调用由 fold 换成那个主机常量，不搬常量（同页 4）——`regions` 也只读图、不碰资源。其余有资源的算子中，`run_preferred_resident`、`benchmark` 读第 0 个操作数里的设备值；`run_preferred_resident` 新建 `tiles:device`，结果可能与输入别名（"returned inputs share native ownership"）；`source`、`inspect` 读 `tiles:driver`；都有外部效应（与 traits 一致）。
+**Tiles 自己的算子已声明资源**（`lib/tiles/src/module.cpp` 的 `load()`，核心为此对 Tiles 做的第二处改动；若 Tiles 想自己维护，直接改那一段即可）：设备内存是外部对象 `tiles:device`，驱动与设备是环境状态 `tiles:driver`；公开的 `upload` 与 `download` 是值上的恒等（`docs/design/release/targets/gpu/values.cn.md` 3），不声明资源，结果就是第 0 个操作数（`ResultAlias::same`）——常量的调用由 fold 换成那个主机常量，不搬常量（同页 4）——`regions` 也只读图、不碰资源。其余有资源的算子中，`run_preferred_resident`、`benchmark` 读第 0 个操作数里的设备值；`run_preferred_resident` 新建 `tiles:device`，结果可能与输入别名（"returned inputs share native ownership"）；`source`、`inspect` 读 `tiles:driver`；都有外部效应（与 traits 一致）。
 
 **查询一个节点碰了什么、两个节点要不要保持先后：**
 

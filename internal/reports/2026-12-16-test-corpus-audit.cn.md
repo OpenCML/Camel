@@ -772,14 +772,14 @@ plan 级 `order` 是运行器排序键，515 个计划有它，未发现把它�
 
 ### 4.3 文档冲突（不是测试 pin；应单独走文档批）
 - 设计原则：`docs/design-principles.cn.md:220`（旧 `find for`/`race for` 语义）、`:227`（`find`/`first_of`）、`:293`（“整个循环的值是最终状态”）、`:307`（LOOP 输出“最终状态”）。
-- 重复/图模型：`docs/design/release/repetition/README.cn.md:24`（loop 值是最终状态）、`docs/design/release/graph-model/model.cn.md:98`（LOOP 输出最终状态）；`docs/design/release/repetition/repetition.cn.md:59-60` 仍是旧 `find/race` 代码，而同文件 :81 已写新 loop 序列语义，文件内部不一致。
+- 重复/图模型：`docs/design/release/structures/README.cn.md:24`（loop 值是最终状态）、`docs/design/release/graph-model/model.cn.md:98`（LOOP 输出最终状态）；`docs/design/release/structures/repetition.cn.md:59-60` 仍是旧 `find/race` 代码，而同文件 :81 已写新 loop 序列语义，文件内部不一致。
 - 语言/说明文档：`docs/language/02_lexical.md:107-108` 仍列 `find for`/`race for` 关键字；`docs/design/repetition/README.cn.md:62-63` 仍是旧代码；`docs/diagnostics.md:9555` 旧示例。
 - docs 代码块旧 `find/race` 5 处：
   - `docs/diagnostics.md:9555` — `find for`（`find for round in [0] do atomic {`）
   - `docs/design/repetition/README.cn.md:62` — `find for`（`let hit  = find for x in xs if p(x) do x`）
   - `docs/design/repetition/README.cn.md:63` — `race for`（`let fast = race for m in models do ask(m, q)`）
-  - `docs/design/release/repetition/repetition.cn.md:59` — `find for`（`let hit  = find for x in xs if p(x)`）
-  - `docs/design/release/repetition/repetition.cn.md:60` — `race for`（`let fast = race for m in models do ask(m, q)`）
+  - `docs/design/release/structures/repetition.cn.md:59` — `find for`（`let hit  = find for x in xs if p(x)`）
+  - `docs/design/release/structures/repetition.cn.md:60` — `race for`（`let fast = race for m in models do ask(m, q)`）
 - 建议：以 `design-principles-log` 为准更新设计原则/重复/图模型/语言参考/诊断文档；教程/文档示例中的旧语义与 `showcase` 的 `yield` 单列。不要把旧文档当作迁移参考。
 
 ## 5. ④ 不可能红

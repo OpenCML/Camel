@@ -4,7 +4,7 @@
 
 ## 一个文件就是一个模块
 
-没有 `module` 声明：一个 `.cml` 文件就是一个模块，模块名就是文件名，`geometry.cml` 是模块 `geometry`。要让外面看得见，就写 `export`：
+不需要 `module` 声明：一个 `.cml` 文件就是一个模块，模块名就是文件名，`geometry.cml` 是模块 `geometry`。要让外面看得见，就写 `export`：
 
 ```camel
 // geometry.cml
@@ -21,6 +21,8 @@ export func area(w: float, h: float) => float {
 }
 ```
 
+`export` 写在 `func`、`type`、`let` 等声明之前，也可以写成 `export { a, b }` 列出已声明的名字。导出的非泛型函数必须写返回类型：它的签名就是模块的接口，导入方读的是声明，不读函数体。
+
 用它的一侧有几种导入写法：
 
 ```camel
@@ -30,7 +32,7 @@ import geometry                      // 引入模块本身：geometry::area(...)
 import geometry as g                 // 起别名：g::area(...)
 import { find as str_find } from str // 改名引入，原名在本模块不可见
 
-func main() sync {
+func main() {
     let v: Vec = { x: 3.0, y: 4.0 }
     println(hypot(v))                 // 5.0
     println(geometry::area(2.0, 5.0)) // 10.0
@@ -47,7 +49,7 @@ func main() sync {
 
 模块顶层写的是声明：函数、类型、顶层的 `let`、命名空间、导入与导出。**导入不执行任何代码。**
 
-- 顶层没有 `var`，也不能写外部资源，打印、写文件要放在 `main` 或别的函数里。
+- 顶层没有 `var`，顶层的值也不能写外部资源，打印、写文件要放在 `main` 或别的函数里；读可以：`let cfg = fs::read_text('config.json')` 是一个普通的顶层值，有人用到才读。
 - 顶层的值按依赖求值，与书写顺序无关，`let area = pi * r * r` 可以写在 `let pi` 之前；只在有人用到、在 `main` 开始之前才算。成环是编译错误。
 - 命名空间是名字里的路径：`namespace Config { export let limit = 10 }`，别处写 `模块::Config::limit`。
 
@@ -103,7 +105,7 @@ func tally(words: string[]) => Map<string, int> {
     }, [] as Map<string, int>>
 }
 
-func main(path: string) sync {
+func main(path: string) {
     let words = words_of(path->read_text !! '')
     let counts = tally(words)
     println(len(words))

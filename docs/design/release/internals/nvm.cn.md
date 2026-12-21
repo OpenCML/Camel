@@ -1,48 +1,56 @@
-# `std::nvm`：参考执行器
+# 参考执行器与宏求值器
 
-## 1. 为什么
+这一篇回答：`std::nvm`（参考执行器）怎样读执行计划逐节点执行，宏求值器作为同一套里的另一个后端边界在哪。读者是核对后端与参考不一致的人，或要让它们多支持一类节点的人。
 
-`std::nvm` 是语义的参考（`backends/` backends 第 5 节、第 10 节，原则 9.2）：其余后端与 `std::cpp` 生成的程序都与它逐字节对照。参考的价值在于一眼能看出它做的就是语义，所以它按执行计划的顺序，一个节点一个节点地做最直接的事，逐个阻塞，不追求速度；任何为了快而加的机制都不放进它。读这一篇的人，要么是在核对某个后端与参考不一致的地方，要么是在给执行计划加一类节点的读法，需要知道参考是怎样读它的。
+## 1. 职责
 
-代码在 `src/stdlib/std/nvm/`：`nodevm.h`、`nodevm.cpp`，类 `NodeVMSchedPass`。
+`std::nvm` 是语义的参考（原则 9.2）：其余后端与 `std::cpp` 生成的程序都与它逐字节对照。所以它按计划的序一个节点一个节点地做最直接的事，逐个阻塞，不追求速度；为快而加的机制不放进它。
 
-## 2. 结构
+宏求值器执行 `#macro` 函数：参数在图上已是常量的调用，在流水线上由写下的遍展开，结果写回图成为常量（原则第 8 节）。它复用同一份执行关系、节点语义与算子实现，所以算出的值与后端在同一表达式上算出的相同；不一致时以图的语义为准，错的是求值器。执行计划是各后端共用计算的缓存，不是必须遵循的中间层（[exec-relation.cn.md](exec-relation.cn.md)）。
 
-- **一次调用就是一次 `call`**：`call(graph, rootFrame, program)` 建一个 `NodeWalk`（一次走一张图的全部局部状态），跑到结束，交回图的值。每个 Camel 调用在原生栈上嵌套一层 `call`。
-- **`NodeWalk`**：运行时图、帧、所在程序、计划与按序取出的节点记录（`nodesOfTopo`）、解析过的算子表、在序中的位置，以及分支与循环的行走状态（`tillPos`、`skipPos`、`mergePos`、外围臂 `enclosingArms`、`resumedLoop`）、融合组的延后表、尾调用的两个帧。走法是一个对象而不是 `call` 的局部变量，是为了一次走法可以在中间停下、从同一位置接着走（流的活动靠它，见 [streams.cn.md](streams.cn.md)）；普通调用是"建走法、`run` 跑到图的结束、交回图的值"。
-- **帧**：`FramePool` 是后进先出的栈式分配，帧按相反的顺序释放。`call` 的调用者持有根帧，尾调用最多再占两个帧（第 4 节）。
-- **算子表**：每个版本一张已解析算子的表，第一次执行该节点时解析，之后直接用。表以计划为键、持计划的弱引用（[exec-plan.cn.md](exec-plan.cn.md) 第 3 节）。
-- **程序**：`RunPrograms` 记录这次运行涉及的程序。冻结的图按编号引用被调者，编号只在携带这张图的程序里有意义；经函数值调用时，函数值自己说明它的程序（`function->program()`），`call` 以此取被调图。
+## 2. 边界与接口
 
-## 3. 主循环：照计划走
+- 代码：`src/stdlib/std/nvm/nodevm.h`、`src/stdlib/std/nvm/nodevm.cpp#NodeVMSchedPass`；宏：`src/stdlib/std/macro/` 下 `macro.cpp`（编排）、`scan.cpp`（找候选）、`eval.cpp`（求值）、`rewrite.cpp`（写回）、`runtime.h`。
+- 读：`src/kernel/include/camel/runtime/exec_plan.h#ExecPlan` 与 `src/stdlib/std/exec/include/camel/execute/` 下的 `node_dispatch.h#nodeActionOf`、`loop_frame.h#stepLoops`、`operator_call.h`、`shaped_operators.h`；不读语法树、不调编译器。
+- 入口：`apply`（执行根图，把 `main` 的值交给上下文定退出码）、`applyFrom`；`callGraph`、`callFunction`（给不持有整个程序的调用者：Camel 写的遍、规则条件、语言绑定，经 `CAMEL_GRAPH_CALLER` 登记成内核的图调用者，内核不认识这个后端）；`openRegion`（为流配方开一次消费，经 `camel::core::exec::setRegionOpener` 登记，见 [exec-relation.cn.md](exec-relation.cn.md) 第 9 节）。
+- 宏求值失败以运行时故障 `MacroEvaluationFailed` 报告，流水线照常终止。
 
-`run` 对 `topo` 里的每个位置依次做：
+## 3. 不变式
 
-1. **循环事件**：图里有区域形式的循环时，在每个位置先调 `stepLoops`（`loop_frame.h`），它按计划里该位置登记的事件开始、测试或结束一轮，需要时让走法回到一轮的开头（[loops.cn.md](loops.cn.md)）。回到一轮开头时不重新开始这个循环，也不重新开始外围正在中途的循环。
-2. **分支**：位置是分支头时，由 `selectRuntimeBranchArm` 选臂，把臂的序号写进计划给的选择槽，然后把走法设成"跳过，直到所选臂的入口；执行到所选臂的末尾；再跳到分支尾"（`tillPos`、`skipPos`、`mergePos`）；臂里还嵌着分支时，外层的（臂末尾，分支尾）压进 `enclosingArms`，嵌套的分支尾到达时再弹出。位置是分支尾时，按选择槽取所选臂的结果槽，写进分支的值。没有可执行节点的臂直接落在分支尾。
-3. **融合组**：节点带模块登记的融合属性时，问登记的核：延后（成员由组的最后一个节点执行）、已执行（在这个位置执行了整组）或不处理（照算子逐个执行）。
-4. **被消去的节点**：状态按分量保存的循环，体末尾那个没人读的元组构造不执行（`elidedAt`）。
-5. **执行节点**：构造与成员读取这类有固定形状的算子走 `runShapedOperator`；`BIND` 造函数值；其余算子经 `callOperator`（引用计数的行在此执行，故障输入在此拦下，见 [faults.cn.md](faults.cn.md)）；直接调用、函数值调用、闭包等各有自己的一支；带函数值参数的高阶算子（按算子表登记的调用形状）在一个 `noinline` 的辅助函数里执行，因为 `call` 每个 Camel 调用在原生栈上递归一次，不让高阶算子的局部变量撑大每一层。
+1. `std::nvm` 严格按计划的序执行，没有并发与提前执行；所有后端对同一算子的故障行为与计数一致，不一致时先以图的语义判错在哪方。
+2. 栈式帧后进先出释放；任何异常路径先释放尾帧与根帧再向外抛，递归深度在边界处恢复。
+3. 被故障挡住的节点（含分支尾）不读从未被写过的槽；故障沿数据边与同步边传，不沿顺序边传。
+4. 安全点只在图的边界与循环的每一轮之间（`mm::safepoint`）。
+5. 宏调用的值与后端在同一表达式上算出的相同：同一份执行关系、节点语义、算子实现、循环与故障规则。
+6. 宏求值不改写被读的图：重写只作用在事务的草稿上，提交一次发布；一轮之内先求完全部候选再应用重写，求值与草稿不同时存在（求值经安全点，回收器会移动值，草稿里的槽拷贝没有根覆盖）。
+7. 超限是失败：嵌套深度（`--max-macro-depth`，默认 64）与循环轮数（`--max-macro-rounds`，`src/kernel/include/camel/execute/limits.h#macroRoundLimit`）都有上限，不挂起流水线。
 
-安全点只在图的边界与循环的每一轮之间（`mm::safepoint`）：每一处检查一次全局标志。观察者（调试器）在每个节点执行前被通知；被延后的融合成员不被报告，因为它们没有运行。
 
-## 4. 调用与尾调用
+## 4. 关键数据结构
 
-- **直接调用**（`FUNC`）：被调图由计划的 `directCallTargetIds` 在当前程序里取出，实参按 `directCallArgSlotsOf` 搬到被调者形参的槽位（`bindDirectCallFrameSlots`），写入捕获变量的调用把结果与新版本打包。非尾调用先检查递归余量，再取新帧、嵌套调用 `call`。
-- **函数值调用**（`CALL`）：被调图取自函数值，由 `fillFrameForIndirectCall` 填帧，之后同上。
-- **尾调用**：`isTailCallAt(i)` 为真、且当前活动不是入口那一层时，不嵌套：清掉分支状态，换成被调图与它的计划，用 `tailCallFrame` 取帧，回到循环开头。入口图自己的活动不是程序的一次调用，入口对 `main` 的调用总要单独占一个活动，所以直接写的调用与经函数值的调用计数相同。
-- **尾调用的帧**：一次 `call` 保持根帧加至多两个尾帧（`tailLow` 在下、`tailHigh` 在上），当前帧总是这三个之一。尾调用到不同的图 T 时：T 已占有 `tailLow` 或 `tailHigh`（互递归，分支臂交替）则把实参绑进那个帧并切换过去；紧挨当前帧之上有空位则在那里取帧；否则把实参暂存，自上而下释放尾帧，再在根帧之上取帧。自递归用同一条暂存路径改写当前帧。退出时（正常或异常）按 `tailHigh`、`tailLow`、根帧的次序释放，保证后进先出。
-- **递归上限**：`requireRecursionRoom` 在调用方、调用之前检查，诊断指向调用表达式；入口图的活动不计。规则见 [faults.cn.md](faults.cn.md) 的"递归上限"一节。
+- **`NodeWalk`**：一次走一张图的全部局部状态：图、帧、程序、计划与节点记录（`nodesOfTopo`）、已解析算子表、序中位置、分支与循环的行走状态（`tillPos`、`skipPos`、`mergePos`、`enclosingArms`、`resumedLoop`）、融合组延后表、尾调用的两个帧。它是对象而不是局部变量，为的是走法可以在中间停下再接着走（流的生产者靠它）。
+- **帧**：`FramePool` 栈式分配；一次 `call` 持有根帧加至多两个尾帧（`tailLow` 在下、`tailHigh` 在上），当前帧总是这三个之一。尾调用到已占有尾帧的图则切换过去，自递归改写当前帧，否则暂存实参、释放尾帧、重取；退出按 `tailHigh`、`tailLow`、根帧的次序释放。
+- **`ResolvedOpers`**：每版本一张已解析算子表，以计划为键、持弱引用。
+- **`RunPrograms`**：本次运行涉及的程序；冻结的图按编号引用被调者，编号只在携带它的程序里有意义，函数值自己说明它的程序。
+- **策略**：每个位置要后端做什么由 `nodeActionOf` 一处分类，`std::nvm` 与宏求值器各提供策略，经 `dispatchNode` 接上。
+- **宏的三层与一个事务**：找候选（`collectMacroCandidates`，只记直接调用、经函数值调用与带宏标记的算子节点的位置）；求值（`MacroEvaluator::tryEvaluate`，参数都是静态值才执行，否则留着，是常态不是失败，下一轮可能变成常量）；重写（`applyMacroRewrite`，把值物化进草稿；宏调用若是 `sync` 块里的语句，放 `GATE` 顶替它在链上的位置）。提交后开始下一轮，直到某轮无变化，只报最后一轮的失败；每个 `MacroEvaluator` 属于一轮，结果不带进下一轮。求值器持有的程序用 `ProgramHold`（`src/kernel/include/camel/runtime/graph.h`）根住。
 
-## 5. 对外的入口
+## 5. 参考执行器对计划的读法
 
-- `apply`：执行程序的根图，用 `RunScope` 登记程序、根住涉及的图，调 `call`，并把 `main` 的值交给上下文，由它定进程退出码。交回空图，所以流水线上没有后续要执行的东西。
-- `callGraph`、`callFunction`：给不持有整个程序的调用者——用 Camel 写的遍、规则的条件、内核里执行函数的一方、语言绑定。`callFunction` 把函数值带的闭包取出来传给 `callGraph`；调用者只有图而没有函数值时闭包为空。这两个入口也装进内核的"图调用者"槽（`installGraphCaller`），由内核的接口取回，内核因此不需要认识这个后端。
-- 流的运行时（`StreamRuntime`）挂在 `NodeVMSchedPass` 上，见 [streams.cn.md](streams.cn.md)。
+对 `topo` 里每个位置，要求如下：
 
-## 6. 不变量
+- 分支：选定臂之后臂外的位置跳过；`selectRuntimeBranchArm` 把臂序号写进计划给的选择槽；分支尾按选择槽取臂的结果槽写成分支的值。
+- `JOIN` 与交出流的重复：不执行段与轮次，把配方写进节点的槽后跳到构造末尾，由消费者拉取时执行；走的恰是这个构造的生产者走法则不跳。
+- 循环：每个位置先调 `stepLoops`；回到一轮开头时不重新开始这个循环与外围正在中途的循环。
+- 位置的值不在节点自己槽里的种类，按 `positionValueAt` 回答，不按种类列举；`elidedAt` 标出的节点不执行。
+- 故障门：执行前问 `faultGateSkipsNode`；被挡住的分支头照常走，被标记的分支尾不执行。故障不让走法停下，走到末尾时由 `finishFaultedExit` 按规范节点号取第一个故障、按出口行为处理（[exec-relation.cn.md](exec-relation.cn.md) 第 7 节）。
+- 调用：直接调用按 `directCallTargetIds` 取被调图、`directCallArgSlotsOf` 搬实参；函数值调用由 `fillFrameForIndirectCall` 填帧；非尾调用在调用之前检查递归余量（`requireRecursionRoom`）；被调图出口是故障边界时调用在被调者自己的活动里作答；尾调用见 [exec-relation.cn.md](exec-relation.cn.md) 第 6 节。调用被调者之前同样问输入里有没有被调者不接收的失败值。
+- 引用计数行经 `callOperator`、`runNode` 执行（`LOOP`、`EACH` 与转发的 `GATE` 除外）。
 
-- 严格按计划的序执行，没有任何并发，没有提前执行；一个效应等待时，别的节点不跑。
-- 不读语法树、不调编译器：只读图、计划与算子记录。
-- 所有后端对同一个算子的故障行为一致、计数一致；`std::nvm` 是这个一致性的对照端，所以它的做法一旦不同于计划的读法，错在它还是错在别的后端，由它判。
-- 栈式帧的释放顺序是后进先出；任何异常路径（故障、退出）都先释放尾帧与根帧再向外抛，递归深度计数在边界处恢复。
+## 6. 宏求值器怎样执行
+
+读计划，与具体后端无关：按 `topo` 逐位置执行，先问 `positionValueAt`，节点按 `nodeActionOf` 分类；分支、循环（`stepLoops`）、`JOIN` 与 `std::nvm` 同一读法；形状算子走 `runShapedOperator`，其余按 `ExecPlan::operatorUriFor` 取出经 `callNativeOperator` 执行；按调用形状调用函数值参数的算子由算子表登记的 `OperatorTable::elementCalls` 决定，求值器不按名字列举，说不出的按名拒绝。回收器的安全点在每个静态算子之前、每次进入函数与每个节点处。
+
+## 7. 与相邻组件
+
+执行关系、重复、故障、流：[exec-relation.cn.md](exec-relation.cn.md)；字节码与机器码：[fvm-jit.cn.md](fvm-jit.cn.md)；并行：[prl.cn.md](prl.cn.md)；引用计数与帧：[values-memory.cn.md](values-memory.cn.md)；宏作为遍：[passes-rewrite.cn.md](passes-rewrite.cn.md)。设计依据：[原则](../principles.cn.md)、[`../execution/execution.cn.md`](../execution/execution.cn.md)、[架构 2.2](../../architecture/README.cn.md)、[核心抽象第 13、18 节](../../architecture/abstractions.cn.md)。

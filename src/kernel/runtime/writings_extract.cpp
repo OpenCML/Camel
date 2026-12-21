@@ -266,7 +266,7 @@ DraftWritings::choiceByCost(const CostModel &model, camel::core::context::Contex
     if (!values.empty()) {
         // A writing that reads its own value is not a candidate: extraction's design has a writing
         // cost more than every value it reads, so the writing of a value never reads that value
-        // (`docs/design/release/internals/rewrite.cn.md`, extraction). The tree cost above keeps it
+        // (`docs/design/release/internals/passes-rewrite.cn.md`, extraction). The tree cost above keeps it
         // (the cost of such a writing includes the value it would replace), and the graph-total
         // search must not give it up: choosing it would make the extraction fold a class whose
         // chosen writing reads it back, which leaves that class unfolded.

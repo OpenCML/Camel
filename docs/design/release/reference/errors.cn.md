@@ -116,10 +116,10 @@ let c = rows->map<func (r) { try { parse_row(r) } }>     // 每一行各自一�
 
 ## 7. `panic`
 
-- **`panic` 声明一个原生算子可能故障**，写在没有函数体的声明上，位置与 `pure`、`uses` 相同，不带种类列表：
+- **`panic` 声明一个原生算子可能故障**，写在 `native func` 的声明上，位置与 `pure`、`uses` 相同，不带种类列表：
 
   ```camel
-  #op('std:op/div') export func div(a: int, b: int) => int pure panic
+  export native func div(a: int, b: int) => int pure panic from 'std:op/div'
   ```
 
 - **不写即承诺不会故障**，由检查兜底；仓库内的标准库由检查核对实现里有故障路径的算子都写了 `panic`。
@@ -141,4 +141,4 @@ let c = rows->map<func (r) { try { parse_row(r) } }>     // 每一行各自一�
 | `NullValue` | 对 `T?` 的后缀 `!` 遇到 `null` |
 | `InvalidArgument` | 归约对空数组、`pairwise_fold` 对空数组等 |
 | 编译错误 | `match` 没有 `case _`；`let x = if c then v`；流进入值的位置；有函数体的函数写 `panic`；`int??`、`int!!` |
-| 警告 | `T!` 没有被使用；已确定非空仍写 `??`；同侧开口之后的 `case` 走不到；必然出故障的常量表达式 |
+| 警告 | `T!` 没有被使用；已确定非空仍写 `??`；同侧开口之后的 `case` 走不到；必然出故障的常量表达式；语句位置交出带效应的流而无人消费（带位置的诊断，不替程序补消费者） |

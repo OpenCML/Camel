@@ -417,7 +417,7 @@ expect_output_not_contains = ["[Error]", "error[", "Camel Invariant Violation", 
 # are not ordered among themselves, so the value the statement after it reads would depend on which
 # rounds ran. What the body looks like node by node does not change that -- a write inside a nested
 # `loop` and a write inside an arm of an `if` are the same write -- so the report is the same one in
-# both shapes, and it stands where the write is written (docs/design/release/repetition/values.cn.md 3.2).
+# both shapes, and it stands where the write is written (docs/design/release/structures/delivery.cn.md 3.2).
 [[tests]]
 name = "each.err_writes_outside_through_a_loop"
 desc = "A round that assigns to a name declared outside the body is reported by name, where the write is, with the two repairs: a `loop` that carries the value between rounds, or a resource to accumulate from rounds that have no order. The report is made while the graph is built, so every back end answers with it -- the same code at the same position."

@@ -43,8 +43,9 @@
 #     named in the run's output and its provenance line;
 #   * at the start of each run the host removes the checkouts whose worktree no longer exists here,
 #     prunes day-old scratch directories under /tmp, prints the free space it has, and refuses to
-#     build under `-MinFreeGb` (five GB unless the run names another bound). Under that threshold it
-#     also reclaims the checkouts no run has touched for six hours (see `reclaim_idle_checkouts`),
+#     build under `-MinFreeGb` (five GB unless the run names another bound). Under `-ReclaimBelowGb`
+#     (a hundred GB, never less than `-MinFreeGb`) it first reclaims the idle readings (see
+#     `reclaim_readings`) and the checkouts no run has touched for six hours (see `reclaim_idle_checkouts`),
 #     because the alternative is that every lane waits on one lane's finished build. A run that is
 #     still under the bound after the reclaim is refused, and the refusal names the five directories
 #     under the work root that hold the most, so the disk is freed where it is taken. What it never
@@ -595,6 +596,12 @@ param(
     # where to look. Five is the bound every run was held to while the number was written into the
     # guard instead of passed to it.
     [ValidateRange(1, 1048576)][int]$MinFreeGb = 5,
+    # The free space under which the host reclaims what is idle before the run, in GB. It is not the
+    # bound a run needs (`-MinFreeGb`): reclaiming only when a run is about to be refused leaves the
+    # shared disk full most of the time, and the walk over the readings then costs the run that
+    # triggered it minutes on a disk with no room. Reclaiming while there is still room keeps it from
+    # filling; a run under `-MinFreeGb` after the reclaim is refused as before.
+    [ValidateRange(1, 1048576)][int]$ReclaimBelowGb = 100,
     # End the run that holds this checkout's lock on the host -- the one whose host, pid, run id and
     # start time the lock records -- and end this workstation's own side of it, so the host's
     # watchdog does not go on believing somebody is waiting for the reading. This is what a person
@@ -4101,6 +4108,9 @@ $readingsRefNames = @($readingsRefNames | Where-Object { $_ } | Sort-Object -Uni
 # A search that found nothing is not a map that says nothing: it is a map that could not be read, and the
 # only safe reading of it is "every directory counts as referenced".
 if ($readingsRefTrusted -and ($readingsRefNames.Count -le 2)) { $readingsRefTrusted = $false }
+# The host script tests the flag as `1`; a PowerShell boolean put into the script reads `True`, which
+# made every directory count as referenced and kept rule (a) from ever reclaiming one.
+$readingsRefTrustedFlag = if ($readingsRefTrusted) { '1' } else { '0' }
 Write-Host ("[camel-remote] readings map: {0} name(s) referenced ({1} tree run id(s) from {2} tracked file(s) of {3}; {4}; plus 2 named by the archive), {5}" -f $readingsRefNames.Count, @($refFileNames | Sort-Object -Unique).Count, $refTracked, $refRev, ($refTallies -join ', '), $(if ($readingsRefTrusted) { 'map read' } else { 'map not readable, so every directory counts as referenced' }))
 $liveTrustedFlag = if ($live.Trusted) { '1' } else { '0' }
     if ($live.Trusted) {
@@ -5900,15 +5910,16 @@ case "`$freekb" in
         ;;
     *)
         echo "[camel-remote] host: `$((freekb/1048576)) GB free (a run needs '$($MinFreeGb)' GB)"
-        # Under the threshold the reclaim runs before the verdict: what is idle on this host is often
+        # Under the reclaim threshold (`-ReclaimBelowGb`, never lower than `-MinFreeGb`) the reclaim runs
+        # before the verdict: what is idle on this host is often
         # enough, and a guard whose only advice is "go and run -Clean" turns one lane's disk problem into
         # every lane's afternoon. The reading is taken again afterwards, because what decides whether the
         # build may start is the free space now, not the number that asked for the reclaim.
-        if [ "`$freekb" -lt '$($MinFreeGb * 1048576)' ]; then
+        if [ "`$freekb" -lt '$([Math]::Max($MinFreeGb, $ReclaimBelowGb) * 1048576)' ]; then
 # The retention is ``internal/tools/reclaim-runs.sh``'s (``retention_days=2``, its line 24) and it is the
 # same literal at both places; the two comments name each other instead of a shared file, because the
 # host has no checkout of this tree to read one from.
-reclaim_readings "`$HOME/$($cfg.hostWorkRoot)/.readings" '$($readingsRefNames -join ' ')' '$($readingsRefTrusted)' '2' '$($DryRun.ToString())' "`$HOME/$($cfg.hostWorkRoot)/.records"
+reclaim_readings "`$HOME/$($cfg.hostWorkRoot)/.readings" '$($readingsRefNames -join ' ')' '$($readingsRefTrustedFlag)' '2' '$($DryRun.ToString())' "`$HOME/$($cfg.hostWorkRoot)/.records"
             reclaim_idle_checkouts "`$HOME/$($cfg.hostWorkRoot)" '360' '$name' '$($DryRun.ToString())'
             freekb=`$(df -P -k "`$HOME" 2>/dev/null | awk 'NR==2{print `$4}')
             echo "[camel-remote] host: `$((freekb/1048576)) GB free after the reclaim (a run needs '$($MinFreeGb)' GB)"

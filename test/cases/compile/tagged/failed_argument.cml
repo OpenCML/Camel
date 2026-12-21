@@ -1,7 +1,7 @@
 /**
  * A call whose input carries a failure reaches its callee when the callee's parameter at that
  * position declares `T!`: `announce`'s `x` is `int!`, so the failure is `announce`'s own to read
- * (docs/design/release/internals/faults.cn.md, section 3, and `faultAmongInputs` in
+ * (docs/design/release/internals/exec-relation.cn.md, section 3, and `faultAmongInputs` in
  * src/stdlib/std/exec/exec_plan.cpp). The gate on a call asks the callee's parameters by input
  * position, not the shape of the call's own result, so the callee is entered: it prints `the
  * callee ran`, answers the 42 it returns, and the match below reads that value. A callee whose

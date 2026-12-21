@@ -8,7 +8,7 @@
 施工规格：值表示统一要做成什么，依据与程序集写在这一节。
 
 
-本稿写给协调者的车道施工，决策者先审。依据是原则 10.5"内存管理的方式不进入语言的语义""原地更新是性能承诺""不可变的值靠计数回收""数据块"四条与 10.6 `std::cpp`；设计页是 `docs/design/release/arrays/memory.cn.md`（下称 memory 第 N 节）、`docs/design/release/backends/cpp.cn.md`（下称 cpp 第 N 节）、`docs/design/release/graph-model/storage.cn.md`（下称 storage 第 N 节）；拆库设计稿 `internal/work/release-0-3-0/libcamel-split-design.cn.md`（下称拆库第 N 节）第 5.2 节要本稿交出四样东西并回答一个问题，第 3.2 节逐条回答。冲突时以原则为准。行号取自 fsh-dev `f2892e644b`；行数是 `wc -l` 的原始行数。
+本稿写给协调者的车道施工，决策者先审。依据是原则 10.5"内存管理的方式不进入语言的语义""原地更新是性能承诺""不可变的值靠计数回收""数据块"四条与 10.6 `std::cpp`；设计页是 `docs/design/release/values/memory.cn.md`（下称 memory 第 N 节）、`docs/design/release/targets/cpp.cn.md`（下称 cpp 第 N 节）、`docs/design/release/graph-model/storage.cn.md`（下称 storage 第 N 节）；拆库设计稿 `internal/work/release-0-3-0/libcamel-split-design.cn.md`（下称拆库第 N 节）第 5.2 节要本稿交出四样东西并回答一个问题，第 3.2 节逐条回答。冲突时以原则为准。行号取自 fsh-dev `f2892e644b`；行数是 `wc -l` 的原始行数。
 
 ---
 
@@ -325,7 +325,7 @@ class Object {                 // 虚表指针 8 字节
 ### 4.4 文档与测试
 
 - `docs/technical/23_gc_runtime_lifetime.md`、`24_gc_verification_guide.md`、`36_gc_handle_rules.md` 删去（共 1209 行）；引用它们的 `docs/cli.md`、`docs/technical/README.md`、`07_jit_architecture.md`、`31_map_and_set.md`、`docs/test-plans.md`、`scripts/check-program-holders.mjs` 随之改。
-- 设计文档里"值在会移动的分代堆"与"回收在安全点暂停所有线程"的说法改成本稿的说法：storage 第 7 节（"普通的值……照旧在会移动的分代堆里""碎片真成问题时，在安全点整理"与"并发"一段）、`docs/design/release/repetition/scheduling.cn.md:61`、`docs/design/release/arrays/README.cn.md:52`、memory 第 6.2 节 `std::prl` 一行（"原子计数"改成"跨线程的值计数是原子的"）、cpp 第 3 节（第 3.2 节的那一句）。`docs/design/architecture/abstractions.cn.md:257,275,277` 若仍在用，同改；已归档的不动。
+- 设计文档里"值在会移动的分代堆"与"回收在安全点暂停所有线程"的说法改成本稿的说法：storage 第 7 节（"普通的值……照旧在会移动的分代堆里""碎片真成问题时，在安全点整理"与"并发"一段）、`docs/design/release/execution/scheduling.cn.md:61`、`docs/design/release/values/README.cn.md:52`、memory 第 6.2 节 `std::prl` 一行（"原子计数"改成"跨线程的值计数是原子的"）、cpp 第 3 节（第 3.2 节的那一句）。`docs/design/architecture/abstractions.cn.md:257,275,277` 若仍在用，同改；已归档的不动。
 - 钉分代或追踪行为的用例：`test/plans/feat/mm/{gc_pacing,gc_poison_sweep,graph_space}.plan.toml`、`test/plans/perf/{gc,gc_tools}.plan.toml`、`collections_fuzz` 的 `--matrix gc` 一组，改写成验计数、验"退出时存活为 0"、验图空间回收的用例；`mem_blocks`、`blocks` 照旧。
 
 ---
@@ -477,7 +477,7 @@ class Object {                 // 虚表指针 8 字节
 
 第 6.2 节九条照推荐定，只有第 5 条加一个条件：
 
-- 1、2、3、4、6、7、8、9：照推荐。第 8 条由决策者在 `docs/design/release/backends/cpp.cn.md` 第 3 节加那一句。第 9 条转告 `Program`/`GraphId` 退场那份规格。
+- 1、2、3、4、6、7、8、9：照推荐。第 8 条由决策者在 `docs/design/release/targets/cpp.cn.md` 第 3 节加那一句。第 9 条转告 `Program`/`GraphId` 退场那份规格。
 - 5：分配器经运行时库导出的分配与释放两个函数，先用系统分配器做完 V1–V3；V3 的读数里并排量系统分配器与 mimalloc，mimalloc 让小对象一组回到门槛以内才引入，经 conan 进依赖，许可证写进发布说明；没有这个效果就不引入。
 
 ## 值表示 V2：每种值怎样算出自己的尺寸（（丁）按尺寸释放） —— 旧页 `work/release-0-3-0/value-repr-sized-release.cn.md`（79 行，下文原文照搬）

@@ -544,7 +544,7 @@ slot_t evalKernel(ArgsView &, ArgsView &norm, Context &ctx) {
     // A pure operator that is its ordinary operand 0's value and touches no resource
     // (`OperatorTable::valueIdentity`, the public `tiles:upload` and `tiles:download`) is a value
     // identity. A constant's value lives on the host and is not moved
-    // (docs/design/release/gpu/values.cn.md 4), so the result is that constant rather than a
+    // (docs/design/release/targets/gpu/values.cn.md 4), so the result is that constant rather than a
     // moved block: the fold replaces the call by the constant itself. Only a call over constants
     // is evaluated here; a call over a changing value stays where it is to move that value.
     StaticArgsView with({}, {});

@@ -19,7 +19,7 @@
  * pure value identities `upload` and `download` and the graph-reading `regions` keeps its written
  * order against the others and is never folded, merged or dropped. `upload` and `download` return
  * the same value, since where a data block lives is not observable
- * (docs/design/release/gpu/values.cn.md 3), so their calls may be dropped, merged or moved like any
+ * (docs/design/release/targets/gpu/values.cn.md 3), so their calls may be dropped, merged or moved like any
  * other pure computation. `regions` reads the graph of the function it is given and touches no
  * resource; its declaration writes no `uses` clause and needs no place in that order (it is still
  * never folded). The functions to look at are the `with` argument and the data is the example

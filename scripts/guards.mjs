@@ -146,7 +146,7 @@ export const GUARDS = [
     ],
     // A ruleset module is one family: the pattern a transform reads and the value it is handed,
     // and not the arithmetic the rules state (docs/design/program-transforms/README.cn.md:60,
-    // docs/design/release/internals/transforms.cn.md:16). The number is the exported names that are
+    // docs/design/release/internals/transforms-tiles.cn.md:16). The number is the exported names that are
     // neither a rule nor one of `rules`, `RuleSet` and `Lift`, so the one recorded is debt and
     // an arrival is a new finding.
     [

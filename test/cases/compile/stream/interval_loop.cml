@@ -13,7 +13,7 @@ func main() sync {
     // An interval that ends where it starts runs no round, and so does one whose end is below its
     // start: b <= a is the empty interval, as `range(a, b)` was. No round leaves the sequence empty,
     // and a value with no round answers the state the loop was written with
-    // (`docs/design/release/repetition/values.cn.md:99`), so the empty case is written out
+    // (`docs/design/release/structures/delivery.cn.md:99`), so the empty case is written out
     // and the last entry answers otherwise -- `->last` alone meets an empty sequence here.
     let stopped = loop n = 0 for i in 3 .. 3 do n + 1
     println(if len(stopped) == 0 then 0 else stopped->last)

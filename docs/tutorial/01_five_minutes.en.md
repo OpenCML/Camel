@@ -98,7 +98,7 @@ Reading this against the source (circles are values, diamonds are operators or g
   labelled `CALL` is the entry calling it; the dashed `EXIT` circle on the right is the entry's own exit.
 
 Every picture in this book is drawn from an example by a script: [`tools/render-graphs.mjs`](tools/render-graphs.mjs).
-What it draws goes into [`images/`](images/), and beside each picture is a `.dot` of the same name — the picture is
+What it draws goes into [`images/`](images), and beside each picture is a `.dot` of the same name — the picture is
 drawn from it. `node docs/tutorial/tools/render-graphs.mjs --check` draws them again and compares, so a picture
 cannot drift away from the example it came from.
 

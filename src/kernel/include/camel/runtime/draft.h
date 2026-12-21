@@ -359,7 +359,7 @@ struct EditNote {
 
 /// One value an edit moved: `to` carries what `from` computed, and `kInvalidNodeRef` in `to` says
 /// no node carries it any more -- the edit erased it (the rewrite record of
-/// `docs/design/release/internals/provenance.cn.md` 2). The pair is written where the edit is made,
+/// `docs/design/release/internals/graph-store.cn.md` 2). The pair is written where the edit is made,
 /// by the interface operation that already knows both ends: a pass that asked for the edit never
 /// says which node replaced which, so a pass chain that rewrites leaves the same record a run with
 /// attribution leaves. That is what makes the record the interface's and not the engine's.

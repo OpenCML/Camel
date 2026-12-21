@@ -38,7 +38,7 @@ xs[i].f = e                    ==>  xs1 = OPER put(xs, i, e)      路径 [[i].f]
 
 ### 2.3 原地与复制
 
-沿用 `docs/design/release/arrays/memory.cn.md` 第 2 节的承诺与一处决定的结构（`src/stdlib/std/exec/exec_plan.cpp#planStorageReuse`）：计划给每个更新记"交出存储""运行时看计数""复制"三者之一，各执行器照做。有了单个节点，计划能**按路径逐层**决定：
+沿用 `docs/design/release/values/memory.cn.md` 第 2 节的承诺与一处决定的结构（`src/stdlib/std/exec/exec_plan.cpp#planStorageReuse`）：计划给每个更新记"交出存储""运行时看计数""复制"三者之一，各执行器照做。有了单个节点，计划能**按路径逐层**决定：
 
 - 基值只有这里握着：整条路径原地写，字节码与生成的 C++ 里就是几条按偏移的写。
 - 基值被共享：只复制路径上的那一串（外壳、`b` 的外壳），兄弟分量靠计数共享，代价是路径长度，不是深拷贝。
@@ -46,7 +46,7 @@ xs[i].f = e                    ==>  xs1 = OPER put(xs, i, e)      路径 [[i].f]
 
 ### 2.4 今天"原地"在两处决定（12-11 查到）
 
-建图器把循环状态上的更新换成另一个算子（`std:op/set_index` 换成 `std:op/set_index_in_place`，`src/compile/src/gir/builder_control.cpp` 循环状态那一段，按 `OperatorTable::inPlaceForm`），这个算子放在图上、原地写它的操作数；执行计划的 `planStorageReuse` 又对其余更新决定一次。设计是图上只有返回新值的那一个算子，原地只在计划里决定一次（`docs/design/release/arrays/memory.cn.md` 第 2.2 节）。图上出现一个原地写的算子，遍就只能把它当写，于是它的事实（纯、不碰东西）都得往保守的方向改。本稿第 2 节的算子落地时，这一处一并改成：图上只有 `put`，原地与否只在计划里。
+建图器把循环状态上的更新换成另一个算子（`std:op/set_index` 换成 `std:op/set_index_in_place`，`src/compile/src/gir/builder_control.cpp` 循环状态那一段，按 `OperatorTable::inPlaceForm`），这个算子放在图上、原地写它的操作数；执行计划的 `planStorageReuse` 又对其余更新决定一次。设计是图上只有返回新值的那一个算子，原地只在计划里决定一次（`docs/design/release/values/memory.cn.md` 第 2.2 节）。图上出现一个原地写的算子，遍就只能把它当写，于是它的事实（纯、不碰东西）都得往保守的方向改。本稿第 2 节的算子落地时，这一处一并改成：图上只有 `put`，原地与否只在计划里。
 
 ## 3. `edit`：草稿是一个有版本的值
 
@@ -149,7 +149,7 @@ cfg.model.lr := 1e-4   // 只有一行的 edit
 2. 路径的位置写在算子实例上，不作为常量节点接在 `with` 上。
 3. `fill` 找不到声明时的第二种落法删掉，只留一条。
 4. 建图器里"闭包的 FILL"一类停在旧模型上的注释清掉（闭包是 `BIND`）。
-5. **"原地"只在一个地方决定**（决策者 12-11 定，卡 `C-1210-1008`）：今天是**两处各决定一次**——建图器把循环状态的更新改写成 `inPlaceForm` 的另一个算子放上图（`builder_control.cpp:5440-5500`），执行计划的 `planStorageReuse` 又决定一次。设计（`docs/design/release/arrays/memory.cn.md` 2.2）是**图上只有"返回新值"的那一个算子，原地只在计划里决定一次**。并进本块，等第 2、3 节定了一起做。
+5. **"原地"只在一个地方决定**（决策者 12-11 定，卡 `C-1210-1008`）：今天是**两处各决定一次**——建图器把循环状态的更新改写成 `inPlaceForm` 的另一个算子放上图（`builder_control.cpp:5440-5500`），执行计划的 `planStorageReuse` 又决定一次。设计（`docs/design/release/values/memory.cn.md` 2.2）是**图上只有"返回新值"的那一个算子，原地只在计划里决定一次**。并进本块，等第 2、3 节定了一起做。
 
 ## 7. 待议
 

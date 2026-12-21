@@ -9,7 +9,7 @@
 ```camel
 type Point = { x: int, y: int }
 
-func main() sync {
+func main() {
     let a: Point = { x: 3, y: 4 }
     println(a, a.x + a.y)                 // { x: 3, y: 4 } 7
 
@@ -42,7 +42,7 @@ func area(s: Shape) => float {
     }
 }
 
-func main() sync {
+func main() {
     println(area(Shape::Rect { w: 2.0, h: 3.0 }))     // 6.0
     println(area(Shape::Empty))                        // 0.0
 }
@@ -57,7 +57,7 @@ func main() sync {
 `Map<K, V>` 与 `Set<T>` 是内建类型，用 `as` 从数组造出来：
 
 ```camel
-func main() sync {
+func main() {
     let ages = [('bob', 31), ('alice', 28)] as Map<string, int>
     println(ages)                                // {alice: 28, bob: 31}，按键排序
     println(ages['alice'] ?? 0, ages['carol'] ?? 0)   // 28 0

@@ -8,7 +8,7 @@
 - **B 循环后读状态名**：纳入第一步——**循环之后读状态名就是读终值、把流读到尽头**（`docs/design/release/reference/repetition.cn.md:56`）。它算**一次消费**；另有显式消费者时就是两次消费，按现有单次消费模型**各跑一遍**；流类型带写资源时两次消费给**编译期警告并点出两个消费者**（与“没人读的带写流”警告同一处）。
 - **C/D/E/F/H 照默认**：C `followed_by` 的 `f` 可返回数组/字面量/流（流→其终值；数组/字面量→`()`；链传播；`f` 只在 `s` 结束时调用）。D 多分量/无状态 loop：只给真正耗尽的交终值、其余 `()`；无状态 loop 终值 `()`；loop 的来源流终值不并入；`each arrived` 同 `each`；First/Fastest 无终值。E 字面量 JOIN 只 `()`；只有 `followed_by` 的 JOIN 开终值口。F 故障结束：不交终值、`f` 不调、报原位置；`try` 无终值。H 库流先 `()`。
 - **G**：`segments<key>` 相邻同键分组为 `(key, array)`，**只补“最后一组也交出”**。
-- **I**：`docs/design/release/streams/README.cn.md:13` 与 `docs/language/07_statements.md:131` 的“另一个消费者”两句与 Q11 相反，**随第一批改掉**；`repetition.cn.md:36,56,83`、`streams.cn.md`、`join.cn.md` 与 task-57 旧句同批校。
+- **I**：`docs/design/release/streams/streams.cn.md:13` 与 `docs/language/07_statements.md:131` 的“另一个消费者”两句与 Q11 相反，**随第一批改掉**；`repetition.cn.md:36,56,83`、`streams.cn.md`、`join.cn.md` 与 task-57 旧句同批校。
 - 另裁：`followed_by<f>` 是核心算子、GIR 下沉 JOIN（D-1216-54）；空终值=`()`、不另设诊断、类型不符是普通类型错（D-1216-54）；A2–A4 是执行语义统一后续（另项）。
 
 ## 1. 本批范围（首批，1 个 task-57 批、≤1 Release、不整树不整层）

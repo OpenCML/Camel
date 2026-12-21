@@ -4025,7 +4025,7 @@ class Builder {
     buildEachValue(const GCT::node_ptr_t &gct, const node_handle_t &space, Type *resultType);
     /// A repetition whose rounds are not ordered has no state to leave a value in, so a round
     /// cannot assign to a name the body does not declare. This reports that write, naming the name
-    /// and the statement that makes it (docs/design/release/repetition/values.cn.md 3.2); the body
+    /// and the statement that makes it (docs/design/release/structures/delivery.cn.md 3.2); the body
     /// is walked whole, a nested repetition or branch included.
     void reportEachRoundsWritingOutside(const GCT::node_ptr_t &gct);
     /// The variable an assignment writes: the root of its target's path, by `placeRootOf` -- the

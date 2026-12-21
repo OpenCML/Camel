@@ -2,7 +2,7 @@
 
 供施工车道照着做。仓库 `Camel-fsh-dev`（develop 6b93e49c1a 之后）。本页不改设计，只把设计落成施工。设计有分歧或没写到的地方已裁定（第 8 节），正文已按裁定写好，施工照正文做；还要定的集中在第 8 节末。
 
-**依据（按先后，冲突时以前者为准）**：`docs/design/release/reference/streams.cn.md`（流的规范性参考）；`docs/design/release/repetition/values.cn.md`（重复的值）；`docs/design-principles-log.cn.md` 966–968、970 行（重复的值只有一种形式、`loop` 的值即 `scan` 且不含初始状态、`each` 的值即 `map`、挑一轮是对序列取 `->first`、按到达写 `each arrived for …`）与 912–925 行（流的图原生设计、效应属于还没执行的计算、资源是函数类型与流类型的一部分、取消、调试观察被动、序列函数输出跟着输入走、范围按数组算）；`docs/design/release/reference/repetition.cn.md`；`docs/design/release/principles.cn.md` 2.1、3.1（效应不静默消失、按依赖执行）、3.3（读与写、取消即不再被用到）、3.4（可自由安排的计算）、3.6、3.9（故障是值、`try` 的块值是流时逐个位置转换）、3.10（循环与收集输出）、5.4（流各条）——其中 2.1 表里流与 `find`/`race` 两行、2.2 "出口可以是局部资源"一句、3.6 `find`/`race` 两条、5.4 "生成器"一句与前面几项不一致，以前面为准；`docs/design/release/streams/README.cn.md` 第 3、6 节（语义与执行）；`docs/design/release/graph-model/model.cn.md` 第 4–6、9 节；`internal/plans/2026-12-07-release-0-3-0.cn.md`。
+**依据（按先后，冲突时以前者为准）**：`docs/design/release/reference/streams.cn.md`（流的规范性参考）；`docs/design/release/structures/delivery.cn.md`（重复的值）；`docs/design-principles-log.cn.md` 966–968、970 行（重复的值只有一种形式、`loop` 的值即 `scan` 且不含初始状态、`each` 的值即 `map`、挑一轮是对序列取 `->first`、按到达写 `each arrived for …`）与 912–925 行（流的图原生设计、效应属于还没执行的计算、资源是函数类型与流类型的一部分、取消、调试观察被动、序列函数输出跟着输入走、范围按数组算）；`docs/design/release/reference/repetition.cn.md`；`docs/design/release/principles.cn.md` 2.1、3.1（效应不静默消失、按依赖执行）、3.3（读与写、取消即不再被用到）、3.4（可自由安排的计算）、3.6、3.9（故障是值、`try` 的块值是流时逐个位置转换）、3.10（循环与收集输出）、5.4（流各条）——其中 2.1 表里流与 `find`/`race` 两行、2.2 "出口可以是局部资源"一句、3.6 `find`/`race` 两条、5.4 "生成器"一句与前面几项不一致，以前面为准；`docs/design/release/streams/streams.cn.md` 第 3、6 节（语义与执行）；`docs/design/release/graph-model/model.cn.md` 第 4–6、9 节；`internal/plans/2026-12-07-release-0-3-0.cn.md`。
 
 **用词**：*生产者*是以流交付的 `LOOP`/`EACH`——迭代空间是流、没有终点的范围，或只有 `while` 没有 `for` 的 `LOOP`；*流*是它的序列输出端口，类型 `T..`；*消费者*是迭代空间为流的 `LOOP`/`EACH`；*配方*是流在运行时的值（还没执行的计算）；*活动*是一次消费对配方的一次执行；*拉取*是消费者要下一个位置，也就是推进生产者到下一轮的值。
 
@@ -103,7 +103,7 @@
 
 ### 1.1 序列输出与交付方式
 
-- **每一轮只有一个值，就是体区域的结果**；重复的值是各轮的值按位置排成的序列（`docs/design/release/repetition/values.cn.md` 第 3、6 节）：
+- **每一轮只有一个值，就是体区域的结果**；重复的值是各轮的值按位置排成的序列（`docs/design/release/structures/delivery.cn.md` 第 3、6 节）：
   - `LOOP` 的序列是原则 3.10 的收集输出（`GCLoopRef` 的收集槽，`loop.h` 的 collection slots）：有状态时第 k 项是第 k 轮之后的状态，不含初始状态；没有状态时第 k 项是第 k 轮体的值。写了 `if` 的轮条件不成立时不占位置。最终状态不作节点的值交出，要它就对序列取 `->last` 或用 `fold`。
   - `EACH` 的序列按位置收集（`Collect`，写了 `if` 是 `Keep`），写成 `each arrived` 时按完成收集（`Arrived`，S3）。
   - 体的值是 `void` 时没有序列输出，节点的值是 `void`：为效应遍历，靠原则 3.1"效应不静默消失"执行（所在区域出口的同步前驱）。
@@ -272,7 +272,7 @@ nvm 是参考实现，先做；其余后端见 2.10。
   2. 序列输出只收集 `a`：新 `LOOP` 的状态是 `(s, a)`，收集槽收这一轮之后的 `a`（原则 3.10 的收集输出可以不是整个状态，`loop.h` 的 collection slots），所以节点的值与消费者原来的值逐项相同，交付方式也相同（`Q` 是流时仍是流）。
   3. 效应一致：暂停执行时，第 k 轮生产者的效应先于消费者的第 k 轮（2.3 的分界）；融合后的体先算 `g` 再算 `body`，同一资源上按书写顺序，结果相同。消费者的条件变假时生产者下一轮不开始，与"消费者不再要、后面的轮不开始"一致（`generators_early_stop.cml` 钉的那件事）。生产者的形状不受限制。
 - **扇出**：一个生产者有几个消费者，每个消费者融一份复制（"激活几次执行几次"，复制保持含义，带效应也一样）；只有部分消费者可融时，可融的各融一份，原生产者留给其余的。
-- **`collect` 与 `fold`**：`collect` 是 `(loop out: T[] = [] for x in s do out->append<x>)->last`，`fold` 是 `(loop acc = init for x in xs->stream do f(acc, x))->last`（`docs/design/release/repetition/values.cn.md` 第 5 节）；融合后是"每轮更新状态、只取最后一项"，原地更新与"只被取最后一项的序列不整个存下"（同页 3.7）保证不复制、不存序列。序列函数库依赖这一条（第 7 节接口）。
+- **`collect` 与 `fold`**：`collect` 是 `(loop out: T[] = [] for x in s do out->append<x>)->last`，`fold` 是 `(loop acc = init for x in xs->stream do f(acc, x))->last`（`docs/design/release/structures/delivery.cn.md` 第 5 节）；融合后是"每轮更新状态、只取最后一项"，原地更新与"只被取最后一项的序列不整个存下"（同页 3.7）保证不复制、不存序列。序列函数库依赖这一条（第 7 节接口）。
 - **验收**：同一程序 `std::nvm`（不跑 `std::opt`）与 `std::opt std::nvm` 输出与效应次序相同（差分测试，见 S4）；融合后 `std::gir` 里链上不再有 `T..` 的边。
 
 ---
@@ -354,7 +354,7 @@ nvm 是参考实现，先做；其余后端见 2.10。
 
 ### S3　元组迭代空间、`each` 遍历流、`EACH` 以流交付、`each arrived` 与 `->first`（第 2 周，区③②④）
 
-- 内容：1.4；`each` 的迭代空间收流；以流交付的 `EACH`（2.9 第一、二条）；`each arrived for …` 的解析与 `EachJoin::Arrived`（按完成收集）；`find`、`race` 删去，挑一轮写成对序列取 `->first`（2.9 第三条），库里 `find` 是 `(each for x in xs->stream if p(x) do x)->first`，`any`、`all`、`first_of` 同理（`docs/design/release/repetition/values.cn.md` 第 5 节）；库 `first`、`zip`（`loop for (x, y) in (a, b) do (x, y)`）、`merge`（第 8 节 Q7）；删第 5 节"S3 删的"。
+- 内容：1.4；`each` 的迭代空间收流；以流交付的 `EACH`（2.9 第一、二条）；`each arrived for …` 的解析与 `EachJoin::Arrived`（按完成收集）；`find`、`race` 删去，挑一轮写成对序列取 `->first`（2.9 第三条），库里 `find` 是 `(each for x in xs->stream if p(x) do x)->first`，`any`、`all`、`first_of` 同理（`docs/design/release/structures/delivery.cn.md` 第 5 节）；库 `first`、`zip`（`loop for (x, y) in (a, b) do (x, y)`）、`merge`（第 8 节 Q7）；删第 5 节"S3 删的"。
 - 验收：`zip_streams_unqualified`、`zip_arrays_prelude` 通过；今天用 `find`/`race` 写的用例改写成 `->first` 后输出不变；新增 `tuple_space_min_length`（数组与无限流 zip，按短的结束）、`each_over_stream`（`each for x in nat()->take<5> do x * 2` 交出流，`collect` 后比较）、`first_over_stream`（无限流上 `(each for x in nat() if p(x) do x)->first` 命中即停；值逐后端相同，体里的 `println` 次数只在 nvm 上断言）、`first_over_array`（对数组取 `->first`，体里的 `println` 打印全部 n 次）、`each_arrived`（结果排序后等于按位置的结果；nvm 上是下标顺序）、`merge_*`（按 Q7 的结论写）。
 - 读数：`each` 遍历 10⁶ 元素数组的计时与 S3 之前比（逗号写法物化 `zip` 改成多端口，预期变快）。
 - 依赖：S2。
@@ -399,7 +399,7 @@ nvm 是参考实现，先做；其余后端见 2.10。
 - **故障是值**（在做，区②）：先于 S1（同改 `call()` 的故障路径）；提供"激活的父子关系"，S6 用它把流的活动挂在拉取它的激活下面。
 - **资源纳入类型**（第 1 周开工，区③）：先于 S5；它给 `FunctionType` 定的同一性、资源变量、子类型规则，S5 原样用于 `StreamType`。
 - **重复的值**（第 8 节 Q1）：`loop` 的值改成各轮之后状态的序列、序列输出端口、`fold`/`->last` 与全部用例的迁移；S2 的流交付建在它给出的序列输出上。
-- **序列函数库**（区④③）：在 S2、S3、S4 之后。它负责：prelude 里 `map`/`filter`/`scan`/`fold`/`find`/`any`/`all`/`first_of` 等各一份定义（`docs/design/release/repetition/values.cn.md` 第 5 节，数组进数组出、流进流出由交付规则给出）、`->stream`/`->collect` 进 prelude、`stream.cml` 并入 prelude、`debug::print` 的流版本、诊断提示措辞。`fold`、`find` 等把输入当流遍历，未融合时每元素一次拉取，所以必须等 S4。本规格的 S2 只提供重载排序（数组实参优先选数组形参）与装入节点 `stream`。
+- **序列函数库**（区④③）：在 S2、S3、S4 之后。它负责：prelude 里 `map`/`filter`/`scan`/`fold`/`find`/`any`/`all`/`first_of` 等各一份定义（`docs/design/release/structures/delivery.cn.md` 第 5 节，数组进数组出、流进流出由交付规则给出）、`->stream`/`->collect` 进 prelude、`stream.cml` 并入 prelude、`debug::print` 的流版本、诊断提示措辞。`fold`、`find` 等把输入当流遍历，未融合时每元素一次拉取，所以必须等 S4。本规格的 S2 只提供重载排序（数组实参优先选数组形参）与装入节点 `stream`。
 - **图视图读者迁移**（区①）：前半先于 S2（排期已写）；S7 加的 `EachKey` 直接加在视图上，S2 删的 `PortGroup::Local` 同时从视图删。
 - **`core-edges`、`core-node-kinds`、五套校验合成一个入口**（第 2 周，区①）：与 S2 抢 `graph.h`、`graph.cpp`、`node_kind_table.h`；见 D11。
 - **编译前端按阶段重写**（第 3 周）：S2、S3、S7 先在现前端落地，重写按规范形的图比对带过去。
@@ -440,14 +440,14 @@ nvm 是参考实现，先做；其余后端见 2.10。
 ### 流语义细则的裁定
 
 - **Q1 归属**：单列"重复的值"一卡（区③④⑩）：`loop` 的值改成各轮之后状态的序列、`while` 形式的 `loop` 交出流、库与用例迁到 `fold`/`->last`；它先于 S2 合并，S2 只在它给出的序列输出上加流交付。
-- **Q2 以流交付、没人消费的重复**：不执行。效应属于还没执行的计算、在消费处发生（`docs/design/release/reference/streams.cn.md` 第 4 节）；`docs/design/release/repetition/values.cn.md` 3.6"同步前驱"一条只对以数组交付与值为 `void` 的重复成立，那里补一句。定义了却没被消费、元素计算里有写的流，编译期给警告（负责人 2026-12-16）。"带效应的流被消费两次"待负责人定。
+- **Q2 以流交付、没人消费的重复**：不执行。效应属于还没执行的计算、在消费处发生（`docs/design/release/reference/streams.cn.md` 第 4 节）；`docs/design/release/structures/delivery.cn.md` 3.6"同步前驱"一条只对以数组交付与值为 `void` 的重复成立，那里补一句。定义了却没被消费、元素计算里有写的流，编译期给警告（负责人 2026-12-16）。"带效应的流被消费两次"待负责人定。
 - **Q3 交出流的函数**：是普通函数，调用时照常执行函数体；流由体里以流交付的重复产生，函数只是把它交出来，不设"调用不执行、造配方"的特例。`docs/design/release/internals/streams.cn.md` 第 5 节那一句随之改。
 - **Q4 `last`**：与 `stream` 一样是核心算子：数组取末项，流拉到 `End`、只留最后一个；`fold`、`collect` 建在它上面。
 - **Q5 元组迭代空间**：任一分量是流或没有终点的范围，就交出流。
 - **Q6 `each … by` 各组的值**（负责人 12-18 定）：体把一组归约成一个值时，结果按键收成映射 `Map<K, V>`（键按首次出现的先后插入），输入结束时得到——输入是无限流时永远不得到，要中途的结果就让体逐个产出；体逐个产出（体的值是流）时，结果是一条流，各组产出的元素按到达交错，无限输入上也一边来一边出。分组之后体里键以外的名字总是这一组的子流，与输入是数组还是流无关。S7 按此开工。
-- **Q7 `merge`**：库函数，由运行时按到达交错几个活动（nvm 上轮转、无限流上公平）；`docs/design/release/repetition/values.cn.md` 第 5 节那句改成这样说。
+- **Q7 `merge`**：库函数，由运行时按到达交错几个活动（nvm 上轮转、无限流上公平）；`docs/design/release/structures/delivery.cn.md` 第 5 节那句改成这样说。
 - **Q8 `EachJoin`**：图上只留 `Collect`、`Keep`，加 `Arrived`；`EACH` 唯一的读者是 `first` 时，由执行计划自己选按下标取首或按完成取首，不进图。
-- **Q9 递归地交出流**：负责人 12-11 定：`...` 摊开与 `JOIN` 节点，见 `docs/design/release/pick-join/join.cn.md`；排在 S2 之后施工。
+- **Q9 递归地交出流**：负责人 12-11 定：`...` 摊开与 `JOIN` 节点，见 `docs/design/release/structures/join.cn.md`；排在 S2 之后施工。
 - **Q10 参考页**：以 D8 与 `each arrived for …` 为准，`docs/design/release/reference/repetition.cn.md` 第 3、6.2 节随 S3 改（去掉逗号写法与 `by arrival`）。
 - **Q11 流结束时再交出一点**（12-11 S2 改写库时撞到；负责人 12-16 定，写入 `docs/design/release/reference/streams.cn.md` 第 3、7 节）：
   - **问题的根**：交出流的重复每轮只交出"这一轮之后的状态"，源流结束后没有下一轮，于是"攒够再交"的函数（`chunks`、`segments`）末尾没攒满的那一段没有出口。更一般地，流的结束只存在于执行器的拉取协议里（拉不到元素，循环就停），图上没有任何节点因它产出值，程序碰不到它；而交出数组的重复本来就有一次"结束时的到达"（收齐的数组），交出流的重复没有。

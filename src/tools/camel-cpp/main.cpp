@@ -13,7 +13,7 @@
  * `CAMEL_LINK` manifest at the top of its C++ and is linked against the archives it names
  * (the kernel, and for a program of runtime modules, the modules' link closure, std and fmt) from
  * the installation, statically. It needs no module file and no shared Camel library when it runs
- * (docs/design/release/backends/cpp.cn.md sections 2 and 8).
+ * (docs/design/release/targets/cpp.cn.md sections 2 and 8).
  */
 
 #include "camel/utils/install_layout.h"

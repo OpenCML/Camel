@@ -1,6 +1,6 @@
 # Camel 教程
 
-这是给初学者的教程：从第一个程序开始，由浅入深，一章一个主题，每章从一个小例子出发，一次只引入一个概念，结尾有一两个练习。请按编号顺序读：后面的章节会用到前面讲过的东西。
+Camel 是一门图原生的通用编程语言，为异构并行的硬件而设计：程序本身就是图，先后顺序只来自数据依赖与同一资源上的冲突访问，不来自书写次序。这是给初学者的教程：从第一个程序开始，由浅入深，一章一个主题，每章先讲要解决的问题，再从一个小例子出发，一次只引入一个概念，结尾有一两个练习。请按编号顺序读：后面的章节会用到前面讲过的东西。
 
 要查某条语言规则的精确含义，去语言参考；要知道某个设计为什么是这样，去设计文档。教程只讲怎么用、怎么想。
 
@@ -8,19 +8,19 @@
 
 | 章 | 文件 | 讲什么 |
 |---|---|---|
-| 1 | [五分钟上手](01_five_minutes.cn.md) | 第一个程序；程序就是图；让编译器画出并改写图 |
-| 2 | [值、类型与 `let`](02_values_and_let.cn.md) | 值的各种写法；数值之间不做隐式转换；字面量；`let` 与 `var`；字符串模板 |
-| 3 | [函数与管道](03_functions_and_pipes.cn.md) | 函数、递归、默认值与具名实参；管道 `->`；lambda；`with` 参数 |
+| 1 | [五分钟上手](01_five_minutes.cn.md) | 为什么有 Camel；第一个程序；程序就是图；让编译器画出并改写图 |
+| 2 | [值、类型与 `let`](02_values_and_let.cn.md) | 值的各种写法；数值之间不做隐式转换；字面量；`let` 与 `var`；元组解构；字符串模板 |
+| 3 | [函数与管道](03_functions_and_pipes.cn.md) | 函数、递归、默认值与具名实参；管道 `->`；lambda；泛型；`with` 参数 |
 | 4 | [分支与 `match`](04_branches_and_match.cn.md) | `if` 是表达式；`match`、守卫；块里的 `return` |
-| 5 | [数组与区间](05_arrays.cn.md) | 数组是值；区间；`map`、`filter`、`fold`；推导式；多维数组 |
-| 6 | [重复：`loop` 与 `each`](06_repetition.cn.md) | 重复的值是各轮的值按位置排成的序列；`loop` 的状态；`each` 的并行；怎么选 |
+| 5 | [数组与区间](05_arrays.cn.md) | 数组是值；区间；`map`、`filter`、`fold`；推导式；摊开 `...`；多维数组 |
+| 6 | [重复：`loop` 与 `each`](06_repetition.cn.md) | 重复的值是各轮的值按位置排成的序列；`loop` 的状态；`each` 的并行；一轮放进几个；怎么选 |
 | 7 | [结构体、元组、`enum`、映射与集合](07_structs_and_enums.cn.md) | 把几个值组成一个值；`enum` 与 `match`；`==` 比内容 |
 | 8 | [缺失、错误与故障](08_missing_and_errors.cn.md) | `T?` 与 `T!`；`??`、`!!`、`->`；故障；`x!`；`try` |
-| 9 | [流](09_streams.cn.md) | `T..`；无限序列；生成器；`->stream`、`->collect`、`->first`；`each arrived` |
-| 10 | [效应、资源与 `sync`](10_effects_and_order.cn.md) | 读是依赖、写是效应；`sync`；`uses` 与 `pure`；`Ref`；`atomic` |
+| 9 | [流](09_streams.cn.md) | `T..`；无限序列；生成器；`->stream`、`->collect`、`->first`；递归地摊开；`each arrived` |
+| 10 | [效应、资源与 `sync`](10_effects_and_order.cn.md) | 读是依赖、写是效应；`sync`；`uses` 与 `pure`；引用 `T&` 与句柄；`atomic` |
 | 11 | [和外界打交道](11_outside_world.cn.md) | 文件、网络、子进程、事务怎么写；流是往来，`edit` 是事务；对照 Python |
 | 12 | [模块与库](12_modules_and_libraries.cn.md) | 文件即模块；导入与导出；标准库；一个词频统计小工具 |
-| 13 | [图与遍入门](13_graphs_and_passes.cn.md) | 遍与流水线；改写规则；事实；图原生意味着什么 |
+| 13 | [图与遍入门](13_graphs_and_passes.cn.md) | 遍与流水线；图是唯一的中间表示；改写规则；事实；标签；`edit` 改图；图原生意味着什么 |
 | 14 | [求导入门](14_derivatives.cn.md) | `with` 参数作权重；`grad`、`with_grad`；训练循环 |
 
 ## 读法建议

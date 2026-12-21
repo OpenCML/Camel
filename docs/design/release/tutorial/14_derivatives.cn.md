@@ -23,7 +23,7 @@ func loss(x: float, y: float) => float {
 ```camel
 import { grad, with_grad } from autodiff
 
-func main() sync {
+func main() {
     let g = grad(loss)<0.5>(2.0, 3.0)
     println(g)                                  // -8.0
     println(with_grad(loss)<0.5>(2.0, 3.0))     // (4.0, -8.0)
@@ -45,13 +45,9 @@ func main() sync {
 训练就是普通的 Camel 程序：模型是 `with` 参数，损失是函数，梯度是 `with_grad(loss)`，参数更新是纯函数，训练状态作为循环的状态：
 
 ```camel
-func step(w: float, x: float, y: float) => float {
-    let g = grad(loss)<w>(x, y)
-    return w - 0.1 * g
-}
-
 func train(w0: float, data: (float, float)[]) => float {
-    let ws = loop w = w0 for d in data do step(w, d.0, d.1)
+    let gradient = grad(loss)                 // 变换在这里做一次，写在循环外
+    let ws = loop w = w0 for d in data do w - 0.1 * gradient<w>(d.0, d.1)
     return ws->last
 }
 ```
@@ -68,7 +64,7 @@ func train(w0: float, data: (float, float)[]) => float {
 
 ## 求导为什么能写成库
 
-求导、批处理这些变换都建在同一个骨架上：把一个函数当作图，对每个原语算子按它的规则改写。规则是 Camel 写的；加一个新算子，只需要写它的求导规则，不用写"走图"的代码。变换的结果是事实，按（变换，规则集，源图）缓存。这就是第 13 章说的图原生：函数是图，变换是作用在图上的函数。
+求导、批处理这些变换都建在同一个骨架上：把一个函数当作图，对每个原语算子按它的规则改写。规则是 Camel 写的，写在这个函数自己的声明上（`#jvp`、`#transpose`、`#vjp`、`#vmap`）；加一个新算子，只需要写它的求导规则，不用写"走图"的代码。这就是第 13 章说的图原生：函数是图，变换是作用在图上的函数。
 
 ## 练习
 

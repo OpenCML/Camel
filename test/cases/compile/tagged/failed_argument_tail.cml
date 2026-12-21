@@ -1,6 +1,6 @@
 /**
  * The call whose input carries a failure stands in tail position of `passed`: `return sink(failed)`.
- * Tail position changes nothing about the gate on a call (docs/design/release/internals/faults.cn.md,
+ * Tail position changes nothing about the gate on a call (docs/design/release/internals/exec-relation.cn.md,
  * section 3): `sink`'s parameter declares `int!`, so the failure is `sink`'s own to read and the
  * callee is entered -- it prints `the callee ran` and hands out the 42 it returns, which is the
  * value `passed` hands on to its caller.
