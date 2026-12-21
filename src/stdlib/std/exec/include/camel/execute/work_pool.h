@@ -7,9 +7,10 @@
 // carries on with its own chain, and an idle worker takes the token and runs it.
 //
 // Two layers, as the schedule's 1.12 asks. The low level is `WorkToken` and the queue: a back end
-// pushes the segment it forked and takes the next one to run. The high level is `fork`/`join` for
-// C++ code (parallel compilation, 3.3): the token carries a task this pool owns, so a caller with
-// no interpreter still gets "run these closures, and wait for the ones I forked".
+// pushes the segment it forked and takes the next one to run; a token can name a `JoinGroup`, whose
+// count falls when it finishes. The high level is `fork`/`join` for C++ code (parallel compilation,
+// 3.3): the token carries a task this pool owns, so a caller with no interpreter still gets "run
+// these closures, and wait for the ones I forked".
 //
 // Waiting and helping follow 1.6: a join first helps -- it takes the oldest token from a queue,
 // starting with the queue of the worker that last took one of its own -- and stops only when its
@@ -34,15 +35,18 @@ namespace camel::execute {
 
 /// A token: one forked piece of work waiting to be taken.
 ///
-/// The pool copies a token into and out of a queue slot and never looks inside it, so the two words
-/// are whatever the layer above agrees they are: for a back end, the segment of the graph it
-/// forked; for `fork`, the task this pool made.
+/// The pool copies a token into and out of a queue slot and never looks inside `payload` or `run`,
+/// so those are whatever the layer above agrees they are: for a back end, the segment of the graph
+/// it forked; for `fork`, the task this pool made. It reads only `group`, which push sets.
 struct WorkToken {
     /// The work: a pointer to a forked segment's frame, or to the pool's task.
     void *payload = nullptr;
     /// What to do with it when it is taken. A null `run` is a token that only marks a place: the
     /// queue's own tests push those.
     void (*run)(void *) = nullptr;
+    /// The group this token counts toward, or null. `push(token, group)` sets it and the pool
+    /// lowers the count when the token finishes; a caller pushing a token itself leaves it null.
+    void *group = nullptr;
 };
 
 /// What the pool counted. Read it after `waitForIdle()` or before the destructor.
@@ -58,8 +62,9 @@ struct WorkPoolStats {
 };
 
 /// One worker's queue: Chase--Lev. The owner pushes and pops at the bottom; anyone else steals at
-/// the top, which is the oldest token it holds. A slot is the two words of a token, and the pointer
-/// is written second, with release, so a thief that reads it has the function too.
+/// the top, which is the oldest token it holds. A slot is the fields of a token, and the payload
+/// pointer is written last, with release, so a thief that reads it has the run function and group
+/// too.
 class WorkDeque {
   public:
     /// Tokens the ring holds before `overflow_` takes over. The overflow path is a pressure valve,
@@ -90,6 +95,7 @@ class WorkDeque {
     struct Slot {
         std::atomic<void *> payload{nullptr};
         void (*run)(void *) = nullptr;
+        void *group         = nullptr;
     };
 
     Slot slots_[kCapacity];
@@ -111,6 +117,8 @@ class WorkDeque {
 /// returns at once, so a program on one core pays the fork's dispatch and nothing else (1.5).
 class WorkPool {
   public:
+    class JoinGroup;
+
     /// The workers a pool starts when the caller names none: the cores this machine gives a
     /// process, and never fewer than one.
     static unsigned hardwareThreads() noexcept;
@@ -132,9 +140,14 @@ class WorkPool {
 
     // -- the low level: tokens and queues --------------------------------------------------------
 
-    /// Push a token: the caller's own queue when it is a worker, the shared outside queue when it
-    /// is not. The ring path allocates nothing.
+    /// Push a token with no group: the caller's own queue when it is a worker, the shared outside
+    /// queue when it is not. The ring path allocates nothing.
     void push(const WorkToken &token);
+
+    /// Push a token into `group`: the group's count rises before the token is queued, and the
+    /// worker that runs it lowers the count and wakes the join when it finishes. A pool of one
+    /// thread queues it as `push` does; the joining caller runs it.
+    void push(const WorkToken &token, JoinGroup &group);
 
     /// Pop the caller's newest token. Only meaningful on a worker thread.
     bool tryPop(WorkToken &out);
@@ -156,7 +169,7 @@ class WorkPool {
 
     // -- the high level: fork and join -----------------------------------------------------------
 
-    /// The tasks a join waits on: how many of a group have not finished.
+    /// The tokens a join waits on: how many of a group have been pushed and not finished.
     class JoinGroup {
       public:
         JoinGroup()                             = default;
@@ -165,17 +178,17 @@ class WorkPool {
 
       private:
         friend class WorkPool;
-        std::atomic<int> pending_{0}; ///< forked and not finished
+        std::atomic<int> pending_{0}; ///< pushed through the group and not finished
         std::uint64_t waitNs_ = 0;    ///< the join's own wait, added to the pool's total
     };
 
-    /// Fork `body`: one token, and the task it points at belongs to this pool. A pool of one
-    /// thread runs `body` here and now; otherwise the caller carries on and an idle worker may
-    /// take the token.
+    /// Fork `body`: one token in `group`, and the task it points at belongs to this pool. A pool
+    /// of one thread runs `body` here and now; otherwise the caller carries on and an idle worker
+    /// may take the token.
     void fork(JoinGroup &group, std::function<void()> body);
 
-    /// Wait until every task forked into `group` has finished, helping with whatever is on the
-    /// pool's queues meanwhile.
+    /// Wait until every token pushed into `group`, by `fork` or `push(token, group)`, has
+    /// finished, helping with whatever is on the pool's queues meanwhile.
     void join(JoinGroup &group);
 
     /// The numbers.
@@ -223,6 +236,8 @@ class WorkPool {
     std::vector<std::unique_ptr<Thread>> thread_handles_;
 
     void notify();
+    void pushToken(const WorkToken &token, JoinGroup *group);
+    void finishGroup(void *group);
     void runWorker(Worker &worker);
     void runToken(const WorkToken &token, bool taken);
     static void runTask(void *task);

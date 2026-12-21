@@ -4573,6 +4573,7 @@ ce980cb77a738dda ok test/cases/modules/rules/interleaved_commit.cml
 102c16f02c239c27 ok test/cases/modules/rules/multiset_counts.cml
 cf8c134bf911cebf ok test/cases/modules/rules/multiset_target.cml
 f0e44fc05e1d53fb ok test/cases/modules/rules/no_value.cml
+85cd7734fe8ac51c ok test/cases/modules/rules/node_array_two_loops.cml
 a0fac398f0244f6b ok test/cases/modules/rules/node_of.cml
 eb03015684ec91f3 no test/cases/modules/rules/node_of_misuse.cml
 2f03dd8995f75747 ok test/cases/modules/rules/ordinary_call.cml

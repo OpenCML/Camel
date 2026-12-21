@@ -555,6 +555,18 @@ expect_stdout_contains = ["written 5 bare 5\n8\n"]
 timeout_ms = 20000
 
 [[tests]]
+name = "rules.a_node_array_read_by_two_loops_count"
+tier = "slow"
+desc = "The same filtered array of nodes is read by two loops under `--gc kind=count`: the first asks each node's depth at a written `Node<int>`, the second at a bare `Node` with the type argument written. Both loops read the two addition nodes of `target` (`a + (b + 1)`, depths 2 and 3), and neither round may consume the reference the array holds, so both sums are 5 on nvm, fvm and jit."
+kind = "behavior"
+case = "../../../cases/modules/rules/node_array_two_loops.cml"
+backends = ["nvm", "fvm", "jit"]
+args = ["--gc", "kind=count", "${case}", "${backend}"]
+expect_exit = 0
+expect_stdout_contains = ["5 5\n"]
+timeout_ms = 20000
+
+[[tests]]
 name = "rules.a_query_given_a_value_names_the_node_type_it_takes"
 desc = "A fact is asked about a node, so a query handed a value is refused with the type its parameter takes and the type the argument has (language reference 9, design principles 5.9): `depth(a)` in a function whose parameter is an `int` names the query's parameter as a node of a value type -- `Node<T>` -- against the `int` value given, which is not the `NoMatchingFunction` of a call no declaration takes."
 kind = "negative"
