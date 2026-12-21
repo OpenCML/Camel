@@ -4,18 +4,23 @@
 //
 // What is measured is the delivery, and the delivery is not "the commit did not refuse": a graph the
 // edit *made* was in no program before it, so a commit that only walked what the drafts reach left it
-// out in silence ( section 5, and the
-// reading: `only_adopted_delivered=0 noted_delivered=1`). So the reading names the
-// graphs the committed function reaches before and after the edit, and the id that is in the second
-// list and not in the first: `new_id` is a graph the committed program holds because this edit made
-// it. The control is the same commit with no `outline`: same edit, same function, no new id.
+// out in silence (section 5, and the reading: `only_adopted_delivered=0 noted_delivered=1`).
+//
+// The reading is structural and carries no absolute graph id. Before the edit the function reaches
+// one graph; after the commit it reaches two. The call the edit left names the made graph as its
+// `callee`, so that graph is reachable from the committed function; the group's operator stands only
+// in the made graph (none in the edited original, one in the made graph); and the made graph's nodes
+// have the group's shape. Graph ids are creation numbers and so *spelling* (design principles 10.4
+// and 9.5): reading them would need the `spelling` clause and would pin an allocation number, so the
+// reading neither prints nor compares one. The control is the same commit with no `outline`: one
+// graph before and one after.
 //
 // `subject` computes `((n * 2) + 3) * 5` and prints it. The group is the addition: its two values come
 // from outside it (the doubling and the constant) and one value leaves it (the multiplication), so the
 // graph it becomes is `(int, int) => int` with the addition as its body, and the call that stands in
 // its place reads those same two values.
 
-import { Graph, Node, NodeKind, graphs, name, nodes, inputs, kind, op, op_name, creation_id, callee, exit, id, is_anchor, outline } from graph
+import { Graph, Node, NodeKind, graphs, nodes, inputs, kind, op, op_name, creation_id, callee, exit, id, is_anchor, outline } from graph
 import { ref, get, set } from state
 
 func subject(n: int) => int sync {
@@ -74,27 +79,25 @@ func kinds(g: Graph, i: int, acc: string) => string spelling {
     return if i >= len(nodes(g)) then acc else kinds(g, i + 1, `${acc} ${id(nodes(g)[i])}/${creation_id(nodes(g)[i])}:${kind(nodes(g)[i])}:${opText(nodes(g)[i])}${mark(nodes(g)[i])}`)
 }
 
-/// The number an id names is *spelling* (design 9.5): reading it needs a declaration that writes
-/// `spelling`, which is why the readings below carry that clause.
-func holdsId(xs: int[], want: int, i: int) => bool {
+/// Whether one of the graphs a function value reaches is the graph `g` of the same program.
+func holdsGraph(xs: Graph[], g: Graph, i: int) => bool {
     return if i >= len(xs) then false
-    else if xs[i] == want then true else holdsId(xs, want, i + 1)
+    else if xs[i] == g then true else holdsGraph(xs, g, i + 1)
 }
 
-/// The first id in `after` that is in no graph of `before`, -1 when the two name the same graphs.
-func idNotIn(after: int[], before: int[], i: int) => int {
-    return if i >= len(after) then -1
-    else if !holdsId(before, after[i], 0) then after[i] else idNotIn(after, before, i + 1)
+/// How many addition operations a graph holds: the group's operator before it is outlined.
+func countAdd(g: Graph, i: int, acc: int) => int spelling {
+    return if i >= len(nodes(g)) then acc else countAdd(g, i + 1, acc + (if isAdd(nodes(g)[i]) then 1 else 0))
 }
 
-/// The creation numbers of the graphs a function value reaches, read in a block.
-func idsOf(f: (x: int) => int) => int[] spelling {
-    return view d = f { graphs(d)->map<creation_id> }
+/// How many graphs a function value reaches, read in a block.
+func graphCount(f: (x: int) => int) => int {
+    return view d = f { len(graphs(d)) }
 }
 
 /// `outline` the addition of `subject`, commit that, and read what the committed function reaches.
 func outlined() => int spelling sync {
-    let before = idsOf(subject)
+    let before = graphCount(subject)
     println(`[shape] ${view g = subject { shape(g, 0, '') }}`)
     let groupText = view g = subject { `${id(onlyAdd(g))}:${opText(onlyAdd(g))}` }
     let callReads = ref(0)
@@ -108,16 +111,18 @@ func outlined() => int spelling sync {
         set(callIsCall, isCall(call))
     }
     let edited = made !! subject
-    let after = idsOf(edited)
-    let newId = idNotIn(after, before, 0)
-    println(`[outline] graphs=${len(before)}->${len(after)} new_id=${newId} in_committed=${holdsId(after, newId, 0)} group=${groupText}`)
+    let after = graphCount(edited)
+    println(`[outline] graphs=${before}->${after} group=${groupText}`)
     println(`[outline] call is_call=${get(callIsCall)} call_reads=${get(callReads)}`)
     // The call's callee, read in the committed graph: the graph the group became, and what it holds.
     view h = edited {
         let call = theCall(h)
         let madeGraph = callee(call) ?? h
-        let madeExit = exit(madeGraph) ?? call
-        println(`[outline] made_graph=${name(madeGraph)} nodes=${len(nodes(madeGraph))} exit_reads=${len(inputs(madeExit))}`)
+        let madeExit = exit(madeGraph)
+        let reachable = holdsGraph(graphs(h), madeGraph, 0)
+        let originalAdds = countAdd(h, 0, 0)
+        let madeAdds = countAdd(madeGraph, 0, 0)
+        println(`[outline] made nodes=${len(nodes(madeGraph))} exit_reads=${len(inputs(madeExit))} reachable=${reachable} add_ops original=${originalAdds} made=${madeAdds}`)
         println(`[outline] made kinds:${kinds(madeGraph, 0, '')}`)
         println(`[outline] subject after:${shape(h, 0, '')}`)
     }
@@ -126,15 +131,14 @@ func outlined() => int spelling sync {
     return 0
 }
 
-/// The same commit, no `outline`: the delivery set is empty and the program holds no new graph.
+/// The same commit, no `outline`: one graph before and one after, so the edit made no graph.
 func control() => int spelling sync {
-    let before = idsOf(subject)
+    let before = graphCount(subject)
     let made = edit d = subject {
     }
     let edited = made !! subject
-    let after = idsOf(edited)
-    let newId = idNotIn(after, before, 0)
-    println(`[control] graphs=${len(before)}->${len(after)} new_id=${newId}`)
+    let after = graphCount(edited)
+    println(`[control] graphs=${before}->${after}`)
     return 0
 }
 
