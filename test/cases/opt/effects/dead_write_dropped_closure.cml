@@ -3,10 +3,9 @@
 
 // Allowed (design principles 3.5): `h` is put
 // into the tuple `(1, h)` and `c` is written after it, and the closure holds the value `c` had when
-// it was made, so the write binds the name and does not reach the closure. The dead write it used to
-// be read as -- `p.0` reads the tuple's first member alone, `w * 0` is the write's only reader, so
-// folding it left a write no root held and no port read (design principles 9.7) -- is read as a
-// judgement on `dead_write_held_by_program.cml` now.
+// it was made, so the write binds the name and does not reach the closure. The write is a statement
+// of its own inside a block, `w` is 0. The dead-write judgement is read on
+// `dead_write_held_by_program.cml` now.
 
 func probe() => int {
     var c = 0
@@ -14,7 +13,10 @@ func probe() => int {
         println(c)
         return c
     }
-    let w = (c = 41) * 0
+    let w = 0
+    {
+        c = 41
+    }
     let p = (1, h)
     return w + p.0
 }

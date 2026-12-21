@@ -463,8 +463,9 @@ void ParserImpl::parseDecl() {
 }
 
 /// stmt : dataDecl | funcDecl | typeDecl | dataExpr | usingNamespaceDecl | retStmt
-///      | blockStmt | staticForExpr
+///      | blockStmt | staticForExpr | assignStmt
 /// blockStmt : stmtBlock | funcAnno+ stmtBlock
+/// An assignment is a statement, not an expression: `assignStmt` is read here and nowhere else.
 /// Decided on the first token, except:
 ///   - `sync` is looked past to see what it is written on: `{` (a synchronous block),
 ///     anything else (a lambda or a function type, read as an expression);
@@ -527,7 +528,7 @@ void ParserImpl::parseStmt() {
         if (atNativeDecl()) {
             return parseFuncDecl();
         }
-        return parseExpr();
+        return parseExpr(true);
     }
 }
 

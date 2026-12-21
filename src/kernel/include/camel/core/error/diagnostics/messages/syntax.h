@@ -48,6 +48,7 @@ enum class SyntaxDiag : uint32_t {
     // an end left out (design principles 4.2), so there is no refusal for it to name.
     NativeNeedsFrom              = 0x000016,
     OpenIntervalHasNoFinishedEnd = 0x000017,
+    AssignmentInExpression       = 0x000018,
 
     // Warnings (severity bits = Warn).
     ComparisonAcrossLines = 0x100001,

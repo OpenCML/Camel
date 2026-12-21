@@ -12,7 +12,7 @@
 
 func one_carried() => int {
     var total = 0
-    loop for i in range(0, 2, 1) do total = total + 1
+    loop for i in range(0, 2, 1) do { total = total + 1 }
     return total
 }
 
@@ -28,7 +28,7 @@ func two_carried() => int {
 
 func array_carried() => int[] {
     var buffer = [1, 2, 3, 4]
-    loop for i in range(0, 2, 1) do buffer[i] = 7
+    loop for i in range(0, 2, 1) do { buffer[i] = 7 }
     return buffer
 }
 

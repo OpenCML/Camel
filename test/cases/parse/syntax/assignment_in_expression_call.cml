@@ -1,0 +1,8 @@
+/// An assignment in an argument: an argument is a value, and an assignment has none.
+/// The report is at '='.
+func f(x: int) => int { x }
+
+func main() sync {
+    var x = 0
+    println(f(x = 1))
+}

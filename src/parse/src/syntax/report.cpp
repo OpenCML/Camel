@@ -594,6 +594,16 @@ void reportSyntaxErrors(const Tree &tree, Diagnostics &diagnostics) {
             continue;
         }
 
+        // 5b. `f(x = 1)`, `y = (a += 1)`: assignment used where the value of an expression is
+        //     wanted. It is a statement, so it is refused at its operator; its own statement is
+        //     the only place it may stand.
+        if (error.kind == SyntaxError::Kind::AssignmentInExpression) {
+            if (once(SyntaxDiag::AssignmentInExpression, offending)) {
+                diagnostics.of(SyntaxDiag::AssignmentInExpression).at(at(offending)).commit();
+            }
+            continue;
+        }
+
         // 6. `rule f(x) { … } when c`: the condition of a declaration belongs before its body,
         //    so the trailing `when` is named rather than left as a token that did not fit.
         if (error.kind == SyntaxError::Kind::WhenAfterBody) {

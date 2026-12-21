@@ -186,7 +186,6 @@ SemanticDiag::LoopSequenceNotIterable	test/cases/linear/loops/err_not_iterable.c
 SemanticDiag::LoopStateBodySpread	test/cases/compile/spread_literal/err_loop_body_spread_state.cml
 SemanticDiag::LoopStateTypeMismatch	test/cases/compile/expected_type_loop/err_state_type.cml
 SemanticDiag::LoopStateTypesPartial	test/cases/compile/expected_type_loop/err_state_types_partial.cml
-SemanticDiag::SpreadRoundNotSequence	test/cases/compile/spread_literal/err_loop_body_spread_not_sequence.cml
 SemanticDiag::LoopStateWithoutType	test/cases/linear/loops/err_untyped_state.cml
 SemanticDiag::MatchCaseAfterWildcard	test/cases/compile/enum/warn_after_wildcard.cml
 SemanticDiag::MatchCaseTypeMismatch	test/cases/compile/match_guard/case_type_mismatch.cml
@@ -255,6 +254,7 @@ SemanticDiag::SameShapeComprehensionMismatch	test/cases/compile/static_expansion
 SemanticDiag::SameShapeComprehensionNotComposite	test/cases/compile/static_expansion/shape_not_composite.cml
 SemanticDiag::SliceStepZero	test/cases/linear/faults/subscript_step_zero_const.cml
 SemanticDiag::SpellingNotDeclared	test/cases/trans/spelling/undeclared.cml
+SemanticDiag::SpreadRoundNotSequence	test/cases/compile/spread_literal/err_loop_body_spread_not_sequence.cml
 SemanticDiag::StatementAfterFail	test/cases/consistency/fail_never/statement_after_fail.cml
 SemanticDiag::StatementAfterReturn	test/cases/compile/return_after/statement_after_return_sync.cml
 SemanticDiag::StaticAccessIndexOutOfRange	test/cases/compile/static_expansion/static_access_out_of_range.cml
@@ -343,6 +343,7 @@ SemanticDiag::WithParameterAfterDefault	test/cases/compile/with_defaults/after_d
 SyntaxDiag::AngleCloseAfterSpace	test/cases/parse/syntax/angle_close_after_space.cml
 SyntaxDiag::AsRightSideIsType	test/cases/parse/rulings/stream_type_as_interval.cml
 SyntaxDiag::AssignmentInCondition	test/cases/parse/syntax/assignment_in_condition.cml
+SyntaxDiag::AssignmentInExpression	test/cases/parse/syntax/assignment_in_expression_if.cml
 SyntaxDiag::ComparisonAcrossLines	test/cases/parse/syntax/comparison_across_lines.cml
 SyntaxDiag::ComparisonNeedsSpace	test/cases/parse/syntax/comparison_needs_space.cml
 SyntaxDiag::EmptyInterpolation	test/cases/compile/fstring/empty_interpolation.cml

@@ -97,9 +97,9 @@ func main(steps: int) sync {
     
     // The two paths were the same parameters at every step, landed on the same parameters, made
     // the number of steps asked for, and the loop trained: the last loss is below the first.
-    if bad_steps != 0 || final != 0.0 || camel_state.step != steps then failures = failures + 1
-    if !(last < first) then failures = failures + 1
-    if camel_loss != reference_loss then failures = failures + 1
+    if bad_steps != 0 || final != 0.0 || camel_state.step != steps then { failures = failures + 1 }
+    if !(last < first) then { failures = failures + 1 }
+    if camel_loss != reference_loss then { failures = failures + 1 }
     
     'optim training steps={} made={} bad_steps={} final_drift={}'->format<steps, camel_state.step, bad_steps, final>->println
     'optim training first_loss={} last_loss={} camel_loss={} nn_loss={}'->format<first, last, camel_loss, reference_loss>->println

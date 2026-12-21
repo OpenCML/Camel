@@ -1,0 +1,8 @@
+/// An assignment as a statement: the statement is where it belongs, and the next statement
+/// reads the name it rewrote. Both the plain and the compound form stand alone.
+func main() sync {
+    var x = 0
+    x = 1
+    x += 1
+    println(x)
+}

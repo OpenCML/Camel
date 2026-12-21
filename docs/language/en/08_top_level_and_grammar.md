@@ -33,10 +33,11 @@ The module top level contains only declarations and no executable statements; ex
 
 ```
 stmt      : dataDecl | funcDecl | typeDecl | dataExpr | usingNamespaceDecl | retStmt | blockStmt
-        | staticForExpr
+        | staticForExpr | assignStmt
 retStmt   : return dataList
 stmtBlock : sync? '{' (stmt ';'?)* '}'
 blockExpr : stmtBlock | dataExpr            // branch arm, lambda body
+assignStmt : logicalOr (('=' | '+=' | '-=' | '*=' | '/=' | '%=' | '^=' | '@=' | '&=' | '|=') logicalOr)  // assignment is a statement, with no value
 ```
 
 ## 8.3 Expressions
@@ -47,7 +48,6 @@ From low precedence to high (see [6.12](06_expressions.md#612-operator-precedenc
 dataExpr   : ctrlExpr | loopExpr | editExpr | viewExpr | tryExpr | yieldExpr
 ctrlExpr   : if logicalOr then blockExpr (else blockExpr)?
            | match name '{' (case pattern ('|' pattern)* '=>' blockExpr)+ '}'
-assignExpr : logicalOr (('=' | '+=' | '-=' | '*=' | '/=' | '%=' | '^=' | '@=' | '&=' | '|=') logicalOr)?
 logicalOr  : logicalAnd ('||' logicalAnd)*
 logicalAnd : or ('&&' or)*
 or         : and ('|' and)*
@@ -105,7 +105,7 @@ program            : SEP? (decl SEP?)* EOF
 decl               : importDecl | exportDecl | namespaceDecl | usingNamespaceDecl
                      | tagDecl | resourceDecl | dataDecl | funcDecl | typeDecl | ruleDecl | factDecl
 stmt               : dataDecl | funcDecl | typeDecl | dataExpr | usingNamespaceDecl | retStmt
-                     | blockStmt | staticForExpr
+                     | blockStmt | staticForExpr | assignStmt
 blockStmt          : stmtBlock | funcAnno+ stmtBlock
 stmtList           : stmt (SEP? stmt)* SEP?
 stmtBlock          : 'sync'? blockBody
@@ -165,8 +165,8 @@ dataExpr           : ctrlExpr | loopExpr | editExpr | viewExpr | tryExpr
 ctrlExpr           : 'if' logicalOrExpr 'then' blockExpr ('else' blockExpr)?
                      | 'match' identRef '{' matchCase+ '}'
                      | 'match' 'type' typeExpr '{' typeCase* '}'
-assignExpr         : logicalOrExpr (('=' | '+=' | '-=' | '*=' | '/=' | '%=' | '^=' | '@=' | '&='
-                     | '|=') logicalOrExpr)?
+assignStmt         : logicalOrExpr (('=' | '+=' | '-=' | '*=' | '/=' | '%=' | '^=' | '@=' | '&='
+                     | '|=') logicalOrExpr)
 logicalOrExpr      : logicalAndExpr ('||' logicalAndExpr)*
 logicalAndExpr     : orExpr ('&&' orExpr)*
 orExpr             : andExpr ('|' andExpr)*

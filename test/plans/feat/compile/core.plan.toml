@@ -140,3 +140,14 @@ expect_diagnostic_column = 12
 expect_output_contains = ["must be a variable, or a path from one", "'var p = { x: 1 }; p.x = 2'"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
+
+[[tests]]
+name = "semantic.assignment_statement"
+desc = "An assignment written as a statement: the plain and the compound form each stand alone, and the next statement reads the name they rewrote. An assignment has no value, but a statement is where it belongs."
+kind = "behavior"
+case = "../../../cases/compile/semantic/assignment_statement.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "2\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000

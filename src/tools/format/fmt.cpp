@@ -1758,11 +1758,11 @@ any Formatter::visitCtrlExpr(syn::Node context) {
 }
 
 /*
-assignExpr
+assignStmt
     : logicalOrExpr (
         ('=' | '+=' | '-=' | '*=' | '/=' | '%=' | '^=' | '@=' | '&=' | '|=')
         logicalOrExpr
-    )?
+    )
     ;
 */
 any Formatter::visitAssignExpr(cst::AssignExpr context) {

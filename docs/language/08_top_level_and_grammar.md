@@ -33,10 +33,11 @@ decl    : importDecl | exportDecl | namespaceDecl | usingNamespaceDecl
 
 ```
 stmt      : dataDecl | funcDecl | typeDecl | dataExpr | usingNamespaceDecl | retStmt | blockStmt
-        | staticForExpr
+        | staticForExpr | assignStmt
 retStmt   : return dataList
 stmtBlock : sync? '{' (stmt ';'?)* '}'      // 语句以换行或 ';' 结束，见 2.1
 blockExpr : stmtBlock | dataExpr            // 分支臂、lambda 体
+assignStmt : logicalOr (('=' | '+=' | '-=' | '*=' | '/=' | '%=' | '^=' | '@=' | '&=' | '|=') logicalOr)  // 赋值是语句，没有值
 ```
 
 ## 8.3 表达式
@@ -47,7 +48,6 @@ blockExpr : stmtBlock | dataExpr            // 分支臂、lambda 体
 dataExpr   : ctrlExpr | loopExpr | editExpr | viewExpr | tryExpr | yieldExpr
 ctrlExpr   : if logicalOr then blockExpr (else blockExpr)?
            | match 名字 '{' (case pattern ('|' pattern)* '=>' blockExpr)+ '}'
-assignExpr : logicalOr (('=' | '+=' | '-=' | '*=' | '/=' | '%=' | '^=' | '@=' | '&=' | '|=') logicalOr)?
 logicalOr  : logicalAnd ('||' logicalAnd)*
 logicalAnd : or ('&&' or)*
 or         : and ('|' and)*
@@ -105,7 +105,7 @@ program            : SEP? (decl SEP?)* EOF
 decl               : importDecl | exportDecl | namespaceDecl | usingNamespaceDecl
                      | tagDecl | resourceDecl | dataDecl | funcDecl | typeDecl | ruleDecl | factDecl
 stmt               : dataDecl | funcDecl | typeDecl | dataExpr | usingNamespaceDecl | retStmt
-                     | blockStmt | staticForExpr
+                     | blockStmt | staticForExpr | assignStmt
 blockStmt          : stmtBlock | funcAnno+ stmtBlock
 stmtList           : stmt (SEP? stmt)* SEP?
 stmtBlock          : 'sync'? blockBody
@@ -165,8 +165,8 @@ dataExpr           : ctrlExpr | loopExpr | editExpr | viewExpr | tryExpr
 ctrlExpr           : 'if' logicalOrExpr 'then' blockExpr ('else' blockExpr)?
                      | 'match' identRef '{' matchCase+ '}'
                      | 'match' 'type' typeExpr '{' typeCase* '}'
-assignExpr         : logicalOrExpr (('=' | '+=' | '-=' | '*=' | '/=' | '%=' | '^=' | '@=' | '&='
-                     | '|=') logicalOrExpr)?
+assignStmt         : logicalOrExpr (('=' | '+=' | '-=' | '*=' | '/=' | '%=' | '^=' | '@=' | '&='
+                     | '|=') logicalOrExpr)
 logicalOrExpr      : logicalAndExpr ('||' logicalAndExpr)*
 logicalAndExpr     : orExpr ('&&' orExpr)*
 orExpr             : andExpr ('|' andExpr)*

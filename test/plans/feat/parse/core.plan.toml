@@ -376,6 +376,54 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 10000
 
 [[tests]]
+name = "syntax.assignment_in_expression_if"
+desc = "An assignment in a parenthesized condition is refused at its '=': a condition is an expression, and an assignment is a statement with no value. The parentheses do not turn it into a value."
+kind = "negative"
+case = "../../../cases/parse/syntax/assignment_in_expression_if.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SyntaxDiag::AssignmentInExpression"
+expect_diagnostic_code = "0x02000018"
+expect_diagnostic_line = 5
+expect_diagnostic_column = 11
+expect_output_contains = ["An assignment is a statement and has no value; it cannot be used inside an expression.", "Write the assignment as a statement of its own, then use the name where the value is wanted: 'x = 1', then 'f(x)'."]
+expect_output_not_contains = ["not reached", "UnknownInternalError"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
+name = "syntax.assignment_in_expression_call"
+desc = "An assignment in an argument is refused at its '=': an argument is a value, and an assignment has none."
+kind = "negative"
+case = "../../../cases/parse/syntax/assignment_in_expression_call.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SyntaxDiag::AssignmentInExpression"
+expect_diagnostic_code = "0x02000018"
+expect_diagnostic_line = 7
+expect_diagnostic_column = 17
+expect_output_contains = ["An assignment is a statement and has no value; it cannot be used inside an expression."]
+expect_output_not_contains = ["UnknownInternalError"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
+name = "syntax.assignment_in_expression_rhs"
+desc = "An assignment on the right of another assignment is refused at its '+=': the right side is a value, and an assignment has none."
+kind = "negative"
+case = "../../../cases/parse/syntax/assignment_in_expression_rhs.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SyntaxDiag::AssignmentInExpression"
+expect_diagnostic_code = "0x02000018"
+expect_diagnostic_line = 6
+expect_diagnostic_column = 12
+expect_output_contains = ["An assignment is a statement and has no value; it cannot be used inside an expression."]
+expect_output_not_contains = ["UnknownInternalError"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
 name = "syntax.extra_semicolon"
 desc = "Statements are separated by a line break or by one ';'. A second ';' with no statement between it and the one before it is refused where it is written, instead of being read as an empty statement."
 kind = "negative"

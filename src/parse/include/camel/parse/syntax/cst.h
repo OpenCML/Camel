@@ -72,18 +72,19 @@ constexpr bool isTypeKind(NodeKind kind) { return nodeCategory(kind) == NodeCate
 /// diagnostics.
 struct SyntaxError {
     enum class Kind : uint8_t {
-        Unexpected,            // the token fits nothing that can stand here; see `expected`
-        Missing,               // the one token of `expected` had to stand here
-        AssignmentInCondition, // `=` after the condition of an `if`
-        MissingThen,           // an `if` whose condition is not followed by `then`
-        MissingInitializer,    // `let x` without `=`; `token` is the last token of the binding
-        KeywordAsName,         // a reserved word where a name is required
-        ExtraSemicolon,        // `;;`
-        ComparisonNeedsSpace,  // `i<n`: the `<` (aux) opened an argument list that fails here
-        AngleCloseAfterSpace,  // `f<a >`: the `>` (token) is separated from the last argument
-        LineStartsWithSign,    // a line starting with `+` that cannot start a statement
-        WhenAfterBody,         // `rule f(x) { … } when c`: the condition belongs before the body
-        AsRightSideIsType,     // `x as int..5`: the interval reading of `..` where a type stands
+        Unexpected,             // the token fits nothing that can stand here; see `expected`
+        Missing,                // the one token of `expected` had to stand here
+        AssignmentInCondition,  // `=` after the condition of an `if`
+        AssignmentInExpression, // `x = e` used where the expression's value is wanted
+        MissingThen,            // an `if` whose condition is not followed by `then`
+        MissingInitializer,     // `let x` without `=`; `token` is the last token of the binding
+        KeywordAsName,          // a reserved word where a name is required
+        ExtraSemicolon,         // `;;`
+        ComparisonNeedsSpace,   // `i<n`: the `<` (aux) opened an argument list that fails here
+        AngleCloseAfterSpace,   // `f<a >`: the `>` (token) is separated from the last argument
+        LineStartsWithSign,     // a line starting with `+` that cannot start a statement
+        WhenAfterBody,          // `rule f(x) { … } when c`: the condition belongs before the body
+        AsRightSideIsType,      // `x as int..5`: the interval reading of `..` where a type stands
         FuncTypeNeedsNames, // `(float, float) => float`: a function type whose parameters have no
                             // names
         NativeNeedsFrom,    // `native func f(x) => int`: the declaration names no implementation

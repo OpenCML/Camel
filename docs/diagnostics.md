@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-375 diagnostics: 350 errors, 25 warnings. 15 carry a machine-applicable edit, 360 say why they carry none.
+376 diagnostics: 351 errors, 25 warnings. 15 carry a machine-applicable edit, 361 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -49,6 +49,7 @@ prints one entry.
 | `0x02000014` | [SyntaxDiag::FuncTypeNeedsNames](#functypeneedsnames) | Error | no |
 | `0x02000016` | [SyntaxDiag::NativeNeedsFrom](#nativeneedsfrom) | Error | no |
 | `0x02000017` | [SyntaxDiag::OpenIntervalHasNoFinishedEnd](#openintervalhasnofinishedend) | Error | no |
+| `0x02000018` | [SyntaxDiag::AssignmentInExpression](#assignmentinexpression) | Error | no |
 | `0x02100001` | [SyntaxDiag::ComparisonAcrossLines](#comparisonacrosslines) | Warn | no |
 | `0x03000000` | [SemanticDiag::StaticHeadNameCount](#staticheadnamecount) | Error | no |
 | `0x03000001` | [SemanticDiag::Redeclaration](#redeclaration) | Error | no |
@@ -1269,6 +1270,37 @@ A range with an end left out ('a..', '..b', '..') is a value whose field is empt
 
 func main() sync {
     println(len(1..))
+}
+```
+
+### AssignmentInExpression
+
+`0x02000018` · Error · `SyntaxDiag::AssignmentInExpression`
+
+**Fix**
+
+None: choice: the assignment has to be moved out of the expression, and where its value is wanted is the writer's to choose
+
+**Message**
+
+```text
+An assignment is a statement and has no value; it cannot be used inside an expression.
+```
+
+**Help**
+
+```text
+Write the assignment as a statement of its own, then use the name where the value is wanted: 'x = 1', then 'f(x)'.
+```
+
+**Example** (`test/cases/parse/syntax/assignment_in_expression_if.cml`, run as `camel test/cases/parse/syntax/assignment_in_expression_if.cml`)
+
+```camel
+/// An assignment inside the condition of an `if`: the condition is an expression, and an
+/// assignment is a statement. Parentheses do not make it a value; the report is at '='.
+func main() sync {
+    var x = false
+    if (x = true) then { println('not reached') }
 }
 ```
 
@@ -11582,7 +11614,7 @@ func nats(n: int) => int.. {
 
 func rounds(s: int..) => int {
     var total = 0
-    loop for i in s do total = total + 1
+    loop for i in s do { total = total + 1 }
     return total
 }
 
