@@ -13,3 +13,4 @@ para.core	concurrent_alloc.prl_gc_stress	C-1216-345
 opt.regions	regions.owner_refused	C-1210-1050
 para.core	merge_sort_small.prl	C-1216-345
 para.core	map_chunks.prl	C-1216-378
+loop_terminal_lift	loop_terminal_lift.stream_tuple_last_or.nvm	C-1216-383
