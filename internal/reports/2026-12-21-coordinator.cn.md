@@ -1,8 +1,8 @@
-# 2026-12-21 协调者报点（06:00 落笔、10:00 续写；覆盖 00:00 之后：312–320 发布、批 57–70 与 fsh-dev 工具批、C-296/301/302/303/306/307/282/310/311/300/315/316/317/318/319/320、V6/V8 值表示）
+# 2026-12-21 协调者报点（06:00 落笔、10:00、14:00 续写；覆盖 00:00 之后：312–321 发布、批 57–74 与 fsh-dev 工具批、C-296/301/302/303/306/307/282/310/311/300/315/316/317/318/319/320/322/323/324/325/326/327/329/330–333、V6/V8 值表示）
 
-上一页是 12-20 的 `2026-12-20-coordinator.cn.md`。本页覆盖 12-21 00:00 之后到 10:00：九趟发布（312–320，其中 **320 因 1 条新红未发布**）、合并批 57–70 与 fsh-dev 工具批、Debug/count/ASan 读数与归因、C-296/301/302/303/306/307/282/310/311/300/315/316/317/318/319/320 各车道、V6a/V6d/V6e 与 V8-1/V8-2/V8-3、盘满事故与清理、du 读数。逐条细节在 `internal/work/release-0-3-0/history.md` 的 12-21 段。
+上一页是 12-20 的 `2026-12-20-coordinator.cn.md`。本页覆盖 12-21 00:00 之后到 10:00：九趟发布（312–320，其中 **320 因 1 条新红未发布**）、合并批 57–70 与 fsh-dev 工具批、Debug/count/ASan 读数与归因、C-296/301/302/303/306/307/282/310/311/300/315/316/317/318/319/320 各车道、V6a/V6d/V6e 与 V8-1/V8-2/V8-3、盘满事故与清理、du 读数。逐条细节在 `internal/work/release-0-3-0/history.md` 的 12-21 段。 **14:00 续写补 10:00–14:00**：批 71–74 与 321 发布、C-300、C-324、C-322、C-323、C-314、C-317、C-325/C-329、C-326、C-327、②-4c、C-320；逐条细节在 `internal/work/release-0-3-0/history.md` 与 `internal/backlog.md`。
 
-## 一、位置（10:00 前）
+## 一、位置（10:00 前；14:00 续段在块末）
 
 ```
 develop        `23886b9b30`（319 发布；318 为 `cf1c79be48`）
@@ -14,9 +14,15 @@ integration    `ed7b33f9c1`（fsh-dev 工具批落点 09:19:50；320 测此尖�
 批 68          `a0025706ec`（Merge `b49613076a`：p1 `e4017d63de`、p2 `b539e87b8d` ②-4a；生成 `88fabb6e96`）
 批 67          `cf1c79be48`（308 `47742c2644` + 309 `e976f24c5a`；test-only，builds 0）
 批 66          `6ec6471ef3`（289 `8ff7ea12bf` + 285 `6ec6471ef3`；builds 1/609.7 s）
+批 71          `1d138583b1`（10:21–10:22；起 10:02 基 `011445ec3b`；8 笔合并：fsh-dev `a665fe79ce` + C-300 `ff75be7915`、②-4b `fe43dd6a37`、C-316 `1b367c232c`、C-311 `3d7a8dd1c7`、C-315A `392a23d6d2`、C-310 `96e97dc704`、C-320 `4c72efe549`）
+批 72          `204f2c7dfb`（V8-4 `a65bd5973a` + 生成 `2f464a0b0d`/`0f5c7376cd` → C-300 `39e455c9f4` + 生成 `bec725ed8e`/`204f2c7dfb`）；候选 3 枝、C-322 与 V8-4 冲突被拿下，余 2 枝编过 1455.5 s 后 host `-Generate` 无法在中间树归名（exit 2，既定回退 split）→ 会话重启杀主批 → split 两笔；起 11:55 基 `f5c7c25126`
+批 73          `637e3b83d8`（C-324 `481ce1fd40`；基 `204f2c7dfb`；builds 1/133.8 s、total 359.3 s；p2=`481ce1fd40`；其后 record 合并 `e2219118e8`）
+321 晋级        测 `637e3b83d8`：12:54:41→13:08:57（14m15s）**no new red**、new_crashes 0；基线 319 表（320 未发不作基线）→ 对 320 表 new=0、vanished=1（`python_binding.boundary` 消失）；`9275/9017/169/0/84/known 5`；develop `23886b9b30`→`637e3b83d8`；tag `promotion/321`；record `ddd376f95a` 合并 `e2219118e8`；下一趟 322、基线 321 表
+C-326 单批      `f39552416a`（13:17；test-only，builds 0、total 112.1 s；p1 `e2219118e8`、p2 `bf56c6872b`）
+批 74         起批（13:16；基 `f39552416a`；C-314、②-4c；C-322/C-323 未并入、C-327 排 75）
 ```
 
-## 二、发布（312–320）
+## 二、发布（312–321）
 
 - **312**（02:09，job `20261220-175324-687c16a2`）：`no new red`；develop `287182acd6`→**`687c16a286`**；红表 175→169。
 - **313**（03:20:30，job `20261220-190038-fc62c05f`）：`no new red`；169 红对 312 表逐名逐字同；9256 例/9001 pass/169 fail/81 skip/5 xfail/62 skip-by-build；首次含 C-296/C-302/C-282 T1。构型为 Release+StackTrace（C-305 `$StackTrace` 坑打到 promotion，见 §六）。
@@ -28,7 +34,10 @@ integration    `ed7b33f9c1`（fsh-dev 工具批落点 09:19:50；320 测此尖�
 - **319**（08:20:31→08:36:07，15m36s；seat-2；job `20261221-002031-23886b9b`）：`no new red`；尖/develop **`23886b9b30`**；`9271/9012/169/85/known 5`（新条目 9271 vs 318 的 9265，+6：`mm.writings rules.from_functions` pass 67.3/75.2 s、`rules.from_functions_absent` pass、`rules.from_functions.debug` skip，reds 表 0 行）；`new_reds=0 new_crashes=0 vanished=0 unread=0 unjudgeable=0 attributed=0`；重跑 1（`opt.budget_bound/budget_bound.2048` 独跑绿）；tag `promotion/319`=`23886b9b30`；记录 `91f1cc265a`（枝 `record/promotion-319-23886b9b3048` 尖 `89c6adc4dc`；落 integration **`bd28c7745f42`**，p1 `23886b9b30`、p2 `91f1cc265a`）；retention 丢 317 留 318/319；moved 8794→8794（0/0/0）；落 trace 2 笔/1 read/1 merge 未读/0；plain Release 强核（`build configuration: Release (-Build release)`、`run.sh L1263 CAMEL_STACK_TRACE='0'`、BUILD_EXIT=0、RUN_EXIT=1 reds 169、build 68.5 s + plan 712.8 s = 828 s、checks 0 failed 132 s）；load 14.5→22.95（1m，WARNING>8）。
 - **320**（09:20:16→09:35:36，job `20261221-012016-ed7b33f9`，seat-2；`--publish`；测 `ed7b33f9c1`，对 319 表）：**1 new red、0 new crash → 未发布**（develop 仍 `23886b9b30`、无 `promotion/320` tag、无记录落 integration）；`9273/9013/170/85/known 5`（+2 例 = V8-3 的 `trans.cpp/tuple_heap_boxes`、`trans.value_handles/box.gtest`）；**新红 `compile.cpp_timed :: timed`**：`[fvm] exit 0 stdout="49truetrue"`、`[cpp] exit 0 source=9462 bytes clockReads=2`、`[build] clang++ exit 1`——完整 output（3062 B）的 FAIL 行列 **12 条链接错**：`camel::core::rtdata::releaseValuesAtZero()`、`Object::release()`、`cml::fail_invariant(...)`、`Type::Int64()`、`heap::unbox<program::Tuple>` 等；harness 只把 emitted C++ 带 `-I out/latest/include` 交 clang++（**不连运行时库**），V8-3 改 `rtdata` 头/`cpp_types` 后头里调 out-of-line 运行时符号 → 链接失败 → 归 V8-3（bisect 范围 `bd28c7745f` → `a5083cb9a4` → `187883e470` → `ed7b33f9c1`；plan/tool 在 319→320 未改）、开 **C-320**；`budget_bound.2048` 首跑超时、复跑 24.23 s 绿（load 42–45；320 未含 C-315 A）；run 910 s（transfer 23.3、wait 0、build 28.6、plan 826.8；build 15.1 + test 655.8 = 670.9；`RUN_EXIT=1`；load 53→62、WARNING 50.44>8）；checks：doc-links exit 0、gpu-plans exit 1（12 红/3 记录/9 新，与 319 同；GPU 层不比；`1 run, 0 failed (164 s)`）；320 表供车道：`D:\Temp\camel-gate-state\promotion\20261221-012016-ed7b33f9\reports\2026-12-21-promotion-320-reds.tsv`。
 
-## 三、合并批（57–70 与工具批）
+- **321**（12:54:41→13:08:57，14m15s，job `20261221-045441-637e3b83`，seat-1；测 `637e3b83d8`；`--publish`）：**no new red**；**基线按工具规则是 319 表**（320 未发布、其 record 不写 develop，不算基线；日志 `promotion 320 is not a baseline`）——对 320 表实为 new=0、vanished=1（`python_binding.boundary` 已不在 321 红表，C-324 生效）；读数 `9275/9017/169 fail/0 not_run/84 skip/known 5`；`new_reds 0 / new_crashes 0 / vanished 0 / not_judged_twice 0`；`develop 23886b9b30→637e3b83d8`、tag `promotion/321`、record `ddd376f95a` 合并 `e2219118e8` 落 integration（retention 丢 319、留 320+321）；下一趟 322 基线 `2026-12-21-promotion-321-reds.tsv`；321 红表 169 行（与 319 同内容）；读全后端（24 文件改动、1277 多后端条目）。
+
+
+## 三、合并批（57–74 与 fsh-dev 工具批）
 
 - **57** `1c628ae01f`（01:22:36）：S4-2 `fdd2489f53` + P1 W1 `b782172e25`；build 1 次 532.9 s、总 838.5 s；moved 8764→8768。
 - **59**：只 fsh-dev（工具批 1 行 + gh/integration，单独成批不编整树）。
@@ -44,6 +53,13 @@ integration    `ed7b33f9c1`（fsh-dev 工具批落点 09:19:50；320 测此尖�
 - **69** `23886b9b30`（08:17，seat-1；总 938.7 s）：`{307 323e63238c, V6a e5a620e03c, R2a 30d08bbb9a}`（基 `a0025706ec`；R2a 合并 `30d08bbb9a` p1 `e5a620e03c` p2 `079ef2b988`、V6a `e5a620e03c` p1 `323e63238c` p2 `f121fa3e9c`、307 `323e63238c` p1 `a0025706ec` p2 `f9105a53c8`）；生成 `a26ac40a80`（p1 `30d08bbb9a` 同树）→ 落点 `23886b9b30`（p1 `30d08bbb9a`、p2 `a26ac40a80`）；builds 1 次 profile 562.5 s（remote 559 s：transfer 20.9 + build 538.0；slot 0；fingerprint `cf04635cce7b`；options `90b3433c9306`；1879 源）；moved 8790→8794（+4：`tools.envtable/1b.callee_ref_name`、`1b.function_table_pointer`、`1b.rebind_direct_call`、`1b.table_call_resolves`）；guards 298/300·81756/85000 等 0 above；trace 22 笔/18 read/4 merge 未读/0 traces；diff base..tip 95 文件 +3864/−1396；起批前 R2a Release 定点已见 19/19 PASS（三枝同起、未退 R2a）；develop 未动（`cf1c79be481d`）；fsh-dev 未带；seat clean @ 落点。起前 `merge-tree(基,·)` 三枝 rc=0（307 `24a3796e`、R2a `68e8aef6`、V6a `ca9be2d3`）、两向链 CLEAN 同树 `43cf3e71`。
 - **70** `187883e4705a`（09:06，seat-1；第三次尝试成功；总 745.8 s）：V8-3 `lane/C-1216-283-v8-3` @ `f047db549e`（基 `23886b9b30`；33 文件 +1600/−129、5 笔；换底 range-diff 1 `!`+4 `=`；Debug 1D `082210_63496_y323` 2/2 PASS + `-NoBuild` `083139_35708_a55t` 2/2 PASS；账 2R+1D）；基 `bd28c7745f42`；`merge-tree` rc=0 tree `447fddc1`；合并 `a5083cb9a4`（p1 `bd28c7745f42`、p2 `f047db549e`）→ 生成 `a135c3b6c1` → 落点 `187883e4705a`（p1 `a5083cb9a4`、p2 `a135c3b6c1`）；builds 1 次 profile 453.1 s（remote 450 s：transfer 18.8 + build 430.8；slot 0；host `18 GB free` 守卫过；ccache hits 526 / misses 426；建树 fingerprint `63df98620e44`；`Stamped: a5083cb9a4 (clean), 1879 source files`）；生成：coverage-table 30.3 s + host 重生成 111.3 s exit 0（最终树无 diff）；guards 全 0（`check-internal-files` 298/300、`check-internal-lines` 81756/85000、layer 31/31 等）；trace `8 commits, 6 read, 2 merges not read, 0 with traces`；moved 8794→8796（+2 `trans.cpp/tuple_heap_boxes`、`trans.value_handles/box.gtest`）；diff base..tip 34 文件 +2268/−797；**三次尝试**：① 08:37 首建 `BUILD_EXIT=1` 300.4 s（主机盘满 `No space left on device`，合并 `2073be7ef1` 未推）；② 08:43 归因探测 `build-not-made exit -1` 564.8 s（卡在低盘守卫 `.readings` 的 `find`；`EXIT=2`、无 push/drop、席位复位）；③ 08:54 第三次成功；只记 1 次构建。
 - **工具批（fsh-dev）**（09:09 合、`ed7b33f9c1`，seat-2）：基 `187883e4705a`；`--no-ff` 合 `07cb8f0621`（fsh-dev 尖；内容 `c593c90a9f` make-room + `07cb8f0621` 自检修），相对落点 diff 只 `internal/tools/camel-remote.ps1` +8、`internal/tools/host-slots.sh` +81；`log landing..fsh-dev` 22 笔中 18 笔是旧 `gh/integration` 合并、`--no-merges` 只两笔内容；合并后先不推，在合并树跑最小 Release 无计划运行（`-Reserved -Kind merge -Build release -RunCamel test/cases/parse/fib10_pipeline.cml`）看到正常收尾再推；落点/读数见后补。（构建机自检：`07cb8f0621` 的 `host-slots.sh self-test` 在 tangshan88 上 `20 checks, 0 failed` rc=0。）
+
+- **71** `1d138583b1`（10:21–10:22，seat-1；起 10:02 基 `011445ec3b`；8 笔合并：fsh-dev `a665fe79ce` + C-300 `ff75be7915`、②-4b `fe43dd6a37`、C-316 `1b367c232c`、C-311 `3d7a8dd1c7`、C-315A `392a23d6d2`、C-310 `96e97dc704`、C-320 `4c72efe549`）。
+- **72**（起 11:55，seat-2，基 `f5c7c25126`）：候选 3 枝 C-283 V8-4 `63a63dd52d` + C-322 `54e4414a8e` + C-300 `00b04fee4c`；C-322 与 V8-4 在 `func.cpp`/`stream.cpp` 冲突被拿下（→换底后批 74）；主批 2 枝编过 1455.5 s 后 host `-Generate` 无法在中间树归名（exit 2，既定回退 split）→ 会话重启杀主批（无最终 `MERGE_BATCH_RESULT`）→ split 两笔：**V8-4 `a65bd5973a`**（p1 `f5c7c25126`、p2 `63a63dd52d`；+生成 `2f464a0b0d` → `0f5c7376cd`）→ **C-300 `39e455c9f4`**（p1 `0f5c7376cd`、p2 `00b04fee4c`；单枝 `--lane`；builds 1/112.1 s；+生成 `bec725ed8e` → `204f2c7dfb`）；fsh-dev 跳过（D-1221-47 冻结）。
+- **73** `637e3b83d84a`（12:54，seat-1；单枝 C-324 `481ce1fd40`，基 `204f2c7dfb`；builds 1/133.8 s（ccache 949/3）、total 359.3 s；p2 `481ce1fd40`；moved 8798→8798；diff 1 文件 39+/5−）。
+- **C-326 test-only 单批** `f39552416a`（13:17，seat-2；枝 `lane/C-1216-326-draw-classes-guard` @ `bf56c6872b`，基 `e2219118e8`；`no compile`、builds 0/0.0 s、total 112.1 s；diff 1 文件 1+/1−；生成步跳过；check 全 exit 0；moved 8798→8798）。
+- **批 74**（起 13:16，seat-1；基 `f39552416a`；2 枝：C-314 `d8d18e94dd` + ②-4c `efd3c5de5d`；C-322/C-323 未放行未并入，C-327/C-317 按令不进；落点即报）。
+
 
 ## 四、车道与交回
 
@@ -66,7 +82,21 @@ integration    `ed7b33f9c1`（fsh-dev 工具批落点 09:19:50；320 测此尖�
 - **C-288 P3**：交回按 D-1221-7 收；基线页 `2026-12-21-count-mode-release-baseline.cn.md`（Release count 989 红 / Debug counts 46 红）；落批 60。
 - **C-297**（`lane-moved-witness`，`b353babbe3`）：四后端点名 4/4 PASS（nvm 498.89 / fvm 635.48 / jit 637.64 / prl 627.64 s）；落批 60。
 
-## 五、裁定与决定（D-1221-7..40）
+- **C-283 V8-4**（`lane-exec-unify`，`63a63dd52d`，14 文件）：fast 三计划 62/1（`narrow_argmax` 基线）；slow `agree_with_fvm` 18 红 matched 18/new 0；S5 `rt.h` 64/15293；落批 72（`a65bd5973a`）。
+- **C-300**（`lane-nvm-residual`）：批 71 首落（`ff75be7915`，10:21）；D-1221-34①/45 续票 `00b04fee4c`（11:50）落批 72（`39e455c9f4`）——Debug 命令线程栈按本次上限算（`clamp(limit*8KiB + 128*68KiB + 8MiB, 32MiB, 64MiB)`）；`limit.raised.option` 四后端恢复、删 `.debug` 拆分；`stack_full` 785142@64MiB；1D 299/294/5 + 1R 整层 fast matched=169/new=1（C-324 既有）/vanished=0；moved-entry `limit.raised.option.debug` 8799→8798 已核；D-1221-51 记名不返工（`main.cpp` 二次解析 `--max-recursion-depth`）。
+- **C-324**（`lane-graph-fuse`）：320 新崩溃 `python_binding.boundary` SIGSEGV；gdb 根因：`draftOwners()::owners` 先于 `~Context` 析构、`_M_element_count` 未清 → `~DraftGraphBuilder` 踩已释放 node 的 next → SIGSEGV；① 修 `481ce1fd40`（`module.cpp` +39/−5：`ensureHost` Context 改模块持有 heap holder + `PyModuleDef.m_free`→`releaseHost`）；boundary 5/5 PASS、直达 20/20、plan 2/2、整层 fast matched=169/new=0/vanished=0；单 revert 两笔 C-311 均不复现（组合条件）；落批 73；321 发布（C-324 生效）；② 续卡 **C-1216-327**。
+- **C-322**（`lane-fmt`）：GIR 静态所有权；原 `54e4414a8e` 与 V8-4 冲突 → 换底 `204f2c7dfb` 后 `bd984d11d0`（单笔，9 文件 +49/−29；`func.cpp` 保留 V8-4 `FunctionTarget` 形状只改 `source`→`memorySourceOf`、`stream.cpp` 同）；1R Release + 整层 fast（`20261221_125004_8948_u8rc`）9275/9016/170/84/known 5，对 320 表 matched=170/new=0/vanished=0；count 点名 2（`20261221_132057_21408_8h1w`）：`gpu_scope.static_aggregate_arguments` PASS、`discarded_rewrite_does_not_reach_the_run.fvm` SIGABRT `free_list.h(102)`——均既有 count flaky；进批 75。
+- **C-323**（`lane-stream-s3-fuse`）：间接 CALL with 实参双重释放（`planValueUses` 未把显式 with 形参记 handoff，而 `stageIndirectCall` 已拷入被调者）；按 D-1221-50 ① 抽公共小函数 `IndirectCallWithArguments`/`indirectCallWithArguments`（`call_handoff.h`）两处共用；`0b524edae0`；count 定向 nvm 5/5、fvm 1/1 正确值 `0.19222073851663302`（修前 `5.192296858534828`）；**jit 3/3 SIGABRT `free_list.h(101)`、prl 3/3 SIGSEGV 为既有（旧装 `3d7a8dd1` 同形）→ 新卡 C-332（jit）/ C-328（prl）**；整层 fast 在跑；进批 75。
+- **C-314**（`lane-nvm-residual`）：统一谓词 + `exec_plan_store` catch 前提 + 故障帧调试断言；`d8d18e94dd`（`47d2e53132`+`d8d18e94dd`，6 文件 +146/−59）；R 整层 fast 9273 对 320 表 matched=170/new=0；D 整层 Debug+nvm+counts 10297（5923 pass/140 fail/4231 skip/3 xfail；红 140=114 并集内+26 表外；③ 断言 0 命中）；C-307 31 条已覆盖；26 条表外分流 → 新卡 C-330/C-331/C-333、rollbackTo/autodiff/uninit 并既有、probe 8 条记跑法、`-NoBuild` 5 条不记卡；进批 74。**交回后 0 构建四件（13:28）**：C-330 → Debug CLI `BigStackThread`（`main.cpp:1402-1419`）测试口径，裁 A（基线 `thread_count()`，`threads == baseline + 2*(budget-1)`）；C-331 → `foldDraft`（`generic.cpp:1842`）把 pass 调用节点当纯算子静态求值（`std:opt` `pure=true`），裁 A（不折叠 pass 调用、assert 保留）；`debugger.dap_memory` 稳定红 2/2 → C-334；probe 8 条在跑；C-333 base `9083178b87` 构建随后。
+- **C-326**（`lane-exec-unify`）：`draw_classes.mjs` `REPO_ROOT` 5→4 层（`bf56c6872b`，1 文件 +1/−1）；slow named `[PASS] draw_classes.guard 414.79 ms`（run `20261221_124112_35400_se38`；`-NoBuild` 先 exit 4 因 V8-4 装差 6 源文件 → 1 次 Release 重建 590.5 s）；test-only 单批 `f39552416a` 落 13:17。
+- **C-327**（`lane-graph-fuse`）：`draftOwners()` 进程级 static 归 `Context`（`DraftOwners` mutex 由 Context 经 opaque `shared_ptr<void>` 持有；`DraftGraphBuilder` ctor 取 `DraftOwners&`、dtor 注销；`fromRef(..., const DraftOwners&)`；`Builder::draftOwners()`；`semantic/analyze.cpp` `describe` 取 `Context*`；`builder_support.h` 3 个 `fromRef` 走 TLS 当前注册表指针、空时断言）；`d3618b3e94`（15 文件 259+/72−）；1R → 目标（`compile/gir`、`trans`、`modules`、`runtime/{draft_node_owner,draft_origin_identity,draft_erase_unread,edit_record}`、`bindings/python_binding`）→ 整层 fast 对 320 表；在途；排 75。
+- **C-317**（`lane-loop-delivery`）：per-round 持有账；build #1–#3 问题修后 #4b 失败：`tuple_state` 仅 LSan 泄漏（去漏 count 复跑 exit 0）、`var.loop_state_starts_from_the_last_write.fvm` ASan UAF `Array::createCompact ← startEachValue ← loopBegin`，count 直跑 exit 134 `free_list.h(102)`；隔离 `first loop + ->last` ASan UAF `giveBackTracedCount ← Frame::releaseHeldCounts ← ActiveFrameStore::~`（C-310 签名、投影态）；**裁 13:20：准 #4c 一次 ASan 重建**（焦点：额外非位置 state + `->last`/`last_or` 收集投影流）；#4c 全 PASS 才 #5；不进批 74。
+- **C-325 / C-329**（`lane-moved-witness` 停；`lane-prl-each` 接只读）：poison 复跑首错 `valuesEqualByContent ← __builtin__eq__`（`use-after-poison` READ 8；栈 `FreeListAllocator::releaseBlockLocked ← Object::release ← giveBackTracedCount ← applyRefActions ← runNode<onOper>`）；Handle 证明受阻 → C-325 停；**C-329** 只读：free 调用者 run PC 是 `onCall`（间接 CALL），读链 lambda 经 filter 间接调用；倾向 `std:graph/name(g)` 新 autoSpace String 在 post-row give-back 释放后被 `std:op/eq_s` 读；准树切 `1d138583b1` 用 `-NoBuild` 只读 `test::plan_refs`/`std::gir`（不绕守卫）；仍拒 → 该源 1 次 ASan+count 构建。
+- **②-4c**（`lane-kernel-tidy`）：`efd3c5de5d`（`da6bafcd4c`+`efd3c5de5d`，基 `1d138583b1`；29 文件 894+/54−；14 新用例 `test/cases/compile/capture_forms/` + `capture_forms.plan.toml`（order 1020）+ AST +14）；targeted 14/14 PASS；整层 fast `-Backends all`（`20261221_125006_14832_dzdm`）：9027/170/85/0，对 320 表 matched=170/new=0/vanished=0；C1..C12 表（C5 old-GIR-only 裁决、C7 已知缺口）；进批 74。
+- **C-310/311/315A/316/320**：10:00 前交回，落批 71；**C-318② / C-319**：只读结（既有 count 持有缺陷；LSan 5 块=声明期函数图持根图/不可达 SCC）。
+
+
+## 五、裁定与决定（D-1221-7..51）
 
 - **D-1221-7**：P3 按“工具正确、Release count 不要求 0 新红、blocks/`removed.gc_kind` 对照 + Debug counts 部分层 + 逐名分类”收。
 - **D-1221-14/16/17**：P3 工具审过认收；C-297 按 `1c628` 收、C-299 四后端 `-NoBuild` 认；T2 按 B 收；安装不自足开 C-302（不归 287）。
@@ -84,6 +114,21 @@ integration    `ed7b33f9c1`（fsh-dev 工具批落点 09:19:50；320 测此尖�
 - **D-1221-39**（08:56）：fsh-dev `c593c90a9f` 的 `host-slots.sh self-test` 在构建机上跑（`20 checks, 0 failed` 才当通过），过了把 fsh-dev 作为工具批合进 integration（合并、不先推、合并树最小 `camel-remote` 无计划运行、再推）；**实测 20 checks, 1 failed**（make-room 检查；hostname tangshan88）→ 停合、报原文与诊断（检查自己的假盘算式 `100−n*30` 与“50 free 删两个就够”不一致，导致正确多删一个 `keyC`；带 reader 复现 `left: keyHeld promotion`，最旧先删/held 跳过/promotion 保留都对）；**fsh-dev 未合、未推**。
 - **D-1221-40**（09:00）：自检失败是测试自己的错（各检查共用一个槽目录、前面检查的 retained 被算进替身磁盘、目标也算错一格），修在 fsh-dev 新尖 `07cb8f0621`（make-room 检查只数自己建的 `room*` install，need 50→40）；照上次办法在构建机重跑，`20 checks, 0 failed` rc=0 → 按工具批合进 integration（已派 seat-2：合 `ed7b33f9c1` → 最小 Release 无计划运行 → 推 → 320）。
 
+- **D-1221-41/42/43**（09:48–10:52）：41/42 = 经 `camel-remote -DryRun -MinFreeGb 1000` 读 readings map 与 reclaim 汇总、C-318/C-319 立即派；43 = DryRun 完（exit 3=build-not-requested 属预期；readings map 434 name(s)、7776 tracked file、top 561 hit/400 unique、nested 48/34）。
+- **D-1221-44**（10:22）：② 预算 4c 2R + 4d 1R；“origin 双报”只能是一条诊断带两个位置（主位置参数点、旧 GIR 点作关联位置），验收核“每个捕获只有一条诊断”。
+- **D-1221-45**（10:29）：C-300 续票——Debug 命令线程栈按本次运行上限算、恢复 `limit.raised.option` 四后端。
+- **D-1221-46**（10:50）：C-300 续票公式认（`clamp(limit*8KiB + 128*68KiB + 8MiB, 32MiB, 64MiB)`）；只改一处（Windows 不是边界）。
+- **D-1221-47**（10:56，taken）：回收数字报负责人；回复前 `35e997e1c7`/`7a8568b5c0` 不进工具批、不跑非 DryRun；C-324/C-325 处理准。
+- **D-1221-48**（11:09，taken）：C-324 方向——两个进程级静态 atexit 顺序；① Python 宿主 Context 寿命随模块（`PyModuleDef.m_free`/`Py_AtExit` 显式拆）；② `draftOwners` 归 Context（C-327）；二分照做。
+- **D-1221-49**（11:45）：build-2 “14 个源改动”= V8-4 未提交改动（`63a63dd52d` 逐字一致）；工具恢复。
+- **D-1221-50**（12:35，taken）：C-323 修法认；① 两处共用一个来源小函数（`planValueUses`/`stageIndirectCall` 共调，交回点名两处调用点）；② 落点后 C-322（`gpu_scope.static_aggregate_arguments`）、C-317、C-318 count 红在新尖各复跑、列消失名单。
+- **D-1221-51**（12:53，taken）：C-300 落地认；记名不返工 `main.cpp` 二次解析 `--max-recursion-depth`（下次改成正式解析一次）。
+- **裁 12:53**：C-317 #4 编译失败（`isCountedType` 未限定名）作无读数、按原 #4 重跑（#4b）。
+- **裁 13:12**：C-323 定向 jit/prl count 崩按既有另记（C-328/C-332），不改修；继续 default 四后端 + `modules.nn` golden + 整层 fast `-Backends all`。
+- **裁 13:14/13:27**：C-314 D 表外 26 条分流（C-330/C-331/C-333 新卡；rollbackTo/autodiff/uninit 并既有；probe 8 条记跑法；`-NoBuild` 5 条不记卡）；C-329 只读口径——树切 `1d138583b1` 用 `-NoBuild` 跑 `test::plan_refs`（**不绕守卫**），仍拒则 1 次 ASan+count 构建。
+- **裁 13:28**：C-330 测试口径选 A（基线线程数 	hreads == baseline + 2*(budget-1)）；C-331 选 A（oldDraft 不折叠 pass 调用、assert 保留）；debugger.dap_memory 稳定红 2/2 → C-334。
+
+
 ## 六、卡与已知项
 
 - **C-310**（count 模式 `free_list.h(101/102)` 族，基侧前存）：ASan 三探针（`D:\Temp\c1216-310-asan.md`）：`split_loop_value_projected.nvm` use-after-poison READ（`tensor::ops::checkStatedExtents ← reshapeStatedKernel ← NVM`），release 栈 `FreeListAllocator::releaseBlockLocked ← Object::release ← giveBackTracedCount ← applyRefActions/applyRefEntriesAtPosition (exec_plan.cpp) ← runNode (NVM)`；`tiny_rnn`、`stream_fault_position.fvm` 无 ASan 报告但同不变量；**根因（08:33）+ 修法认（08:34）**：`applyRefActions` 只对 handsOn 或同类型码结果 take 引用；`std:struct/last_arr`、`std:tangent/last_arr`、`std:op/tag_null_value`/`tag_unwrap`/`tag_error_value`/`tag_error_info`、`tensor:pick_at` 无条件返回操作数 slot 却无 handsOn 声明 → 最后 use give-back 提前释放；修法=声明处补 `declareHandsOnOperandValue`（条件返回的 `reshape`/`wrap` rank-0、`coll/map_get` 不盲加）；验证 1R count 点名 + 平面 fast 新红 0 + ASan 无报告。
@@ -98,6 +143,22 @@ integration    `ed7b33f9c1`（fsh-dev 工具批落点 09:19:50；320 测此尖�
 - **C-317**（值表示/exec-plan 续卡，09:29 开）：循环/stream 跨轮保留值的 per-round 持有账（stream region producer frame held-count 卸载 UAF；`box_of_a_round` 仍红）；来源 C-310 ASan；`lane-loop-delivery` 在 C-311 后接，**09:43 起在 `fn-values-r2` 树（含 C-311）只读定位+提案**；验收 `box_of_a_round` 4 created/4 released/0 live + var/tuple_state 无 ASan UAF + split/autodiff/stream_library 不崩。
 - **C-318**（count 余项，09:29 开）：C-310 之后其他机制 5 条（constant_pow 编译期 GIR/静态数据、rules `rewrite.cmo::factKernel`、softmax 值错、graph_values、tiles）逐条定机制/归属；待派。
 
+- **C-322**（GIR 静态所有权，`lane-fmt`）：换底 `bd984d11d0`；在途。
+- **C-323**（`lane-stream-s3-fuse`）：`0b524edae0`；在途。
+- **C-324**（`lane-graph-fuse`）：① `481ce1fd40` 落批 73、321 发布；② → C-327。
+- **C-325**（NVM plan give-back → eq UAF；停）、**C-329**（`lane-prl-each` 只读 0 构建：free 调用者 `onCall`；倾向 `std:graph/name` 新 String 在 post-row give-back 释放后被 `std:op/eq_s` 读）。
+- **C-326**（`lane-exec-unify`）：`draw_classes.mjs` `REPO_ROOT`；slow PASS；落 13:17。
+- **C-327**（`lane-graph-fuse`）：`draftOwners` 归 Context；`d3618b3e94`；在途。
+- **C-328**（PRL `TaskflowFramePool` 不记持有账 → count prl 崩）、**C-332**（jit count `free_list.h(101)` 崩，来自 C-323；旧装同形）——待派。
+- **C-330**（Debug `thread_pools` 多 1 线程，`count.timeit_cli_one_serial`/`pools.cli_one`）、**C-331**（Debug 断言 `pass_call_operator.cpp:140 !uri.empty()` 3 条：`value.core_pass_by_module_and_name`、`value.core_pass_by_named_import`、`runtime.pass_call.run_after_opt`）、**C-333**（Debug 下 `is_empty` 对 loop 收集数组答空，`loop_terminal_readers.array_emptiness.nvm`/`split_loop_before_branch.nvm`；1 次 base `9083178b87` Debug 构建对跑）——C-314 D 表外分流，`lane-nvm-residual` 接。
+- **C-314**（`lane-nvm-residual`）：`d8d18e94dd`；26 条表外分流见 §四；落批 74。
+- **C-334**（Debug debugger.dap_memory 稳定红 2/2：分配断点 uto.birth continue 后等 stopped 未到、adapter exited 0；client.mjs:397，1/21 checks；来源 C-314 D 表外）——tools/debugger 待派。
+- **C-317**（`lane-loop-delivery`）：#4b 失败、#4c 再建；不进 74。
+- **C-319**（LSan 残余，10:29 结：声明期函数图持根图 + `funcTargets_`/`drefTargets_` 强互持）；**C-318**（B 交回 2 绿 3 红；② rules 既有 count 持有缺陷）。
+- **C-300**：D-1221-51 记名（`main.cpp` `requestedMaxRecursionDepth` 二次解析 `--max-recursion-depth`）。
+- **fsh-dev**：D-1221-47 冻结；现 `6f76cb07ba`；把 integration 合进 fsh-dev 但 `camel-remote.ps1` 冻结改动仍在（+16/−5；`35e997e1c7`/`7a8568b5c0` 祖先）。
+
+
 ## 七、读数与检查
 
 - **②-4a clang-syntax 复核**：a002 那趟（`-ChangedBase e4017d63`，run `073020_45724_68an`）`units=0`（脚本按 merge 第一父 `b496` 读，只读 2 个生成文件）不算绿；b496 定向 `-NoBuild`（run `073851_33636_r5rl`）：**units=851 failed=0 unchecked=20（python/pyplot/tiles/CUDA）/ warnings=239（既有）/ seconds=439.2 widened**；`ast-hashes` 5940/5940 0 stale；账 2R+0D。
@@ -109,3 +170,15 @@ integration    `ed7b33f9c1`（fsh-dev 工具批落点 09:19:50；320 测此尖�
 - **工具坑（续）**：⑨ pre-push 的 work-panel 检查对**已推树里的旧 `item.toml`** 报 7 行 `lane/… -- no such branch`（本地 ref 已删、推的树里还是旧名；relaxed 告警，10:00 文档批推新 `item.toml` 后应清零）；⑩ 工具批落 `ed7b33f9c1` 后**宿主 `~/camel-work/bin` 的 `host-slots.sh` 仍是旧版**（oversight 提醒：树 `d685255ea103`、已装 `8f26d9a741f0`），make-room 要合并位 `bash internal/tools/host/camel-run.sh install` 才生效（已叫 seat-2 在 320 落点后装并贴 `installed`+`self-test`）；⑪ `du -xh` 在负载高时很慢（根盘/`/home/zjwei` 扫描 20+ 分钟；重复 du 还抬负载），且 `du` 合计 778G 对 df 1.6T 差 0.8T（别人 home 权限 / 已删仍打开，需 root）；⑫ 最小 Release 无计划运行也要从零重建 617 s（load 64），`make-room` 因 host 12 GB free 未触发（不可直接观察释放逻辑）；⑬ 工具批 `-Reserved -Kind merge` 之后 `build slot 0`/`test slot` 会恢复、留 retained 副本。
 - **du 读数（D-1221-38，hostname `tangshan88`）**：`df -h`（08:50）：`/dev/sdd2 1.8T 1.7T 11G 100% /`、`/dev/sdc 11T 9.6T 772G 93% /mnt/data3`；`/home/zjwei` 共 **431G**（`.readings` **223G**（13,448 目录）、`camel-work` 264G（`.slots` 26G、`merge-seat-2` 3.7G）、`retained` 49G、`.cache` 35G（ccache 18G、huggingface 16G）、`camel-eval` 28G、`projects` 28G、`.conda` 9.1G、`.local` 8.5G；单件 retained 3.0–4.2G）；根盘顶层（09:22:50，`--exclude=/home/zjwei`）：`/home` 646G（其余用户 ~215G 可见）、`/tmp` 43G、`/opt` 25G、`/var` 25G、`/mnt` 22G、`/usr` 20G、`/` 合计 778G，同刻 df `/dev/sdd2 1.8T 1.6T 34G 98% /` → **约 0.8T 看不到**（别人 home 权限 / 已删仍打开，要 root）。**封顶/LRU 归决策者**（建议 `.readings` 按条数或总量封顶、`reclaim_readings` 按索引删不 `find` 全扫）；已报决策者。
 - **合并位槽/车道并行**：批 70 落点后车道构建按 lane 槽起（C-300/C-310 ASan/②-4b/C-315 A/C-311 ASan）；工具批最小 Release + 320 用 reserved 槽。
+- **321 读数**：`9275 total / 9017 pass / 169 fail / 0 not_run / 84 skip / known 5`；against 319：`new_reds 0 / new_crashes 0 / vanished 0 / not_judged_twice 0`；对 320 表 new=0、vanished=1（`python_binding.boundary`）；`timeouts_rerun 0`。
+- **C-314 D 读数**：Debug+nvm+counts 整层 `10297 = 5923 pass + 140 fail + 4231 skip + 3 xfail`（D1 7428：3223/29/4176、capped；D2 续跑 2869 重建：2864 名字+5 重名 = 2694 PASS+111 FAIL+55 SKIP+3 XFAIL+1 无结果）；红 140=114 并集内（320 ∪ C-300 Debug 3 ∪ 旧 Debug 23）+26 表外；③ 断言 0 命中；R 9273=9013/170/85 对 320 表 matched=170/new=0。
+- **C-324 boundary**：修前 5/5 SIGSEGV → 修后 5/5 PASS、直达 20/20、plan 2/2。
+- **C-326 slow**：`[PASS] draw_classes.guard 414.79 ms`（`20261221_124112_35400_se38`）。
+- **②-4c**：targeted 14/14；整层 fast `-Backends all` 9027/170/85/0，对 320 表 matched=170/new=0/vanished=0；`gir_mismatch=0`、`key_missing=0`。
+- **C-323 count**：nvm 5/5 PASS（`train10=0.19222073851663302`）、fvm 1/1 PASS；jit 3/3 FAIL exit 134 `free_list.h(101) Corrupted free block`；prl 3/3 FAIL exit 139 SIGSEGV；旧装 `3d7a8dd1` 亦 jit 2/2 崩、prl 2/2 SIGSEGV。
+- **C-300**：1D 299/294/5、1R 整层 fast 9272/9013/170（matched=169/new=1 C-324/vanished=0）。
+- **C-314 D2 收口**：4 条 TIMEOUT 自动重跑 PASS；D3 3 XFAIL + `c2_mandelbrot_rows` PASS（455.94 s 重跑）；C-307 31 条覆盖（30 在 D2 PASS + 1 在 D1 PASS）。
+- **恢复现场（12:38–12:40）**：会话暂停中断在飞 run；无数据丢失；merge-seat-2 脏的 coverage-table 重置时弃；staging 镜像卡住（12:20）判定并修复，过期 mirror 未删。
+- **清理（13:20 前）**：D 面已合枝按规矩；`test/c317-diag` 暂留（C-317 诊断，交回前删）。
+
+- **C-322 读数**：整层 fast 9275/9016/170/84（对 320 表 matched=170/new=0/vanished=0）；count 2：gpu_scope PASS（340.31 ms）、discarded SIGABRT `free_list(102)`（`graph.cmo Handle::createAt`）——既有 flaky（基反向）。
