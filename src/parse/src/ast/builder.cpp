@@ -910,13 +910,73 @@ Value Builder::visitResourceClause(cst::ResourceClause context) {
 
 Value Builder::visitTypeDecl(cst::TypeDecl context) {
     ENTER("TypeDecl");
-    // A decorator before a type declaration names a type function (design principles 6.1), whose
-    // form is not available yet. Refuse it where it is written instead of dropping it silently.
-    for (const auto &funcAnno : context->all<cst::FuncAnno>()) {
-        rejectDecoratorOnDeclaration(
-            funcAnno,
-            "a type decorator is not supported yet: write the right-hand side as the type "
-            "function applied to the declared type");
+    // A type decorator is a type function applied to the declared type: `@D type T = E` is
+    // `type T = D<E>` (design principles 6.1). The decorators apply bottom-up, so a stack
+    // `@A @B type T = E` is `A<B<E>>`. A decorated declaration is a non-generic alias; the
+    // forms this does not cover yet are refused where the decorator is written.
+    std::vector<cst::FuncAnno> annotations;
+    for (const auto funcAnno : context->all<cst::FuncAnno>()) {
+        annotations.push_back(funcAnno);
+    }
+    std::string declarationWhy;
+    if (!annotations.empty()) {
+        bool genericType = false;
+        for (const auto param : context->all<cst::TypeParam>()) {
+            (void)param;
+            genericType = true;
+            break;
+        }
+        if (!context->type()) {
+            declarationWhy =
+                "a type decorator decorates a type alias with a right-hand side; this type "
+                "declaration has none";
+        } else if (genericType) {
+            declarationWhy =
+                "a type decorator decorates a non-generic type alias; 'type T<...>' declares "
+                "parameters of its own";
+        } else if (context->type().is(NK::StructType) || context->type().is(NK::EnumType)) {
+            declarationWhy =
+                "a type decorator on a struct or enum declaration is not supported yet; write "
+                "the right-hand side as a type alias";
+        }
+    }
+    bool rejected = false;
+    for (const auto funcAnno : annotations) {
+        const std::string annotation = funcAnno->get<cst::IdentRef>()->text();
+        if (funcAnno->get<cst::ParentIdents>() && annotation != "numeric" && annotation != "vjp" &&
+            annotation != "jvp") {
+            diags_->of(SemanticDiag::InvalidAnnotation)
+                .at(rangeOf(funcAnno->firstToken(), funcAnno->lastToken()))
+                .commit(
+                    annotation,
+                    "a type decorator takes no arguments: write '@" + annotation +
+                        "' before the type declaration; the old '@" + annotation +
+                        "(...)' spelling of an annotation is written '@" + annotation +
+                        "<...>', and a type decorator accepts neither");
+            rejected = true;
+            continue;
+        }
+        if (rejectParenthesizedName(funcAnno) || rejectVjpAnnotation(funcAnno) ||
+            rejectRetiredAttribute(funcAnno)) {
+            rejected = true;
+            continue;
+        }
+        if (funcAnno->get<cst::AngledValues>()) {
+            diags_->of(SemanticDiag::InvalidAnnotation)
+                .at(rangeOf(funcAnno->firstToken(), funcAnno->lastToken()))
+                .commit(
+                    annotation,
+                    "a type decorator takes no arguments: write '@D' before the type "
+                    "declaration; the declared type is the one type argument of D");
+            rejected = true;
+            continue;
+        }
+        if (!declarationWhy.empty()) {
+            diags_->of(SemanticDiag::InvalidAnnotation)
+                .at(rangeOf(funcAnno->firstToken(), funcAnno->lastToken()))
+                .commit(annotation, declarationWhy);
+            rejected = true;
+        }
     }
     Reference ref = qualifyRef(value_cast<Reference>(visitIdentRef(context->get<cst::IdentRef>())));
 
@@ -962,7 +1022,24 @@ Value Builder::visitTypeDecl(cst::TypeDecl context) {
     node_ptr_t typeOptNode = createNodeAs<OptionalLoad>("Type");
     if (context->type()) {
         setNodeTokenRangeByContext(typeOptNode, context->type());
-        *typeOptNode << any2node(visitType(context->type()));
+        node_ptr_t typeNode = any2node(visitType(context->type()));
+        if (!rejected && !annotations.empty()) {
+            for (auto it = annotations.rbegin(); it != annotations.rend(); ++it) {
+                const auto funcAnno = *it;
+                Reference decorator =
+                    value_cast<Reference>(visitIdentRef(funcAnno->get<cst::IdentRef>()));
+                node_ptr_t base = createNodeAs<RefTypeLoad>(decorator);
+                setNodeTokenRangeByContext(base, funcAnno);
+                node_ptr_t arguments = createNodeAs<RepeatedLoad>("TypeOrData");
+                setNodeTokenRangeByContext(arguments, context->type());
+                *arguments << typeNode;
+                node_ptr_t applied = createNodeAs<SpecTypeLoad>();
+                setNodeTokenRangeByContext(applied, funcAnno);
+                *applied << base << arguments;
+                typeNode = applied;
+            }
+        }
+        *typeOptNode << typeNode;
     }
 
     *typeDeclNode << typeOptNode;

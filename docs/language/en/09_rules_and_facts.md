@@ -67,7 +67,7 @@ rule keep_positive(x: float, const c: float) when reports(c) { x * c => x }
 error[SemanticDiag::EffectInRuleCondition]: The call of 'println' in the function 'reports' has an effect, and it is inside the condition of the rule 'keep_positive'.
 ```
 
-**Permissions.** A rule may be preceded by `#requires(permission, ...)`: the engine applies the rule only where the numeric policy of the nodes it matched allows those permissions ([7.6.1](07_statements.md#761-numeric-permission-tags)). The arguments are permission names (`reassociate`, `contract`, `approx_math`, `change_precision`, `nondeterministic`, and the four parts of `finite_math`), the core's group `finite_math`, or a group the module declares with `tag name = [permission, ...]`. `reassociate` and `contract` are default permissions, so writing them only spells out what already holds ([design principles 7.3](../../design-principles.en.md)).
+**Permissions.** A rule may be preceded by `#requires(permission, ...)`: the engine applies the rule only where the numeric policy of the nodes it matched allows those permissions ([7.6.2](07_statements.md#762-numeric-permission-tags)). The arguments are permission names (`reassociate`, `contract`, `approx_math`, `change_precision`, `nondeterministic`, and the four parts of `finite_math`), the core's group `finite_math`, or a group the module declares with `tag name = [permission, ...]`. `reassociate` and `contract` are default permissions, so writing them only spells out what already holds ([design principles 7.3](../../design-principles.en.md)).
 
 ```cml
 // A sum of two scaled copies of one value is one scaled copy only where regrouping is allowed.

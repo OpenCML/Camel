@@ -2,7 +2,7 @@ id = "compile.decorators"
 order = 215
 tier = "fast"
 tags = ["feat", "compile", "decorators", "semantics"]
-desc = "A decorator before a function or block is a transformation: the decorator is called with the function, or with the block as a function of no parameters, and what it answers is what the name and the call use (design principles 6.1, language reference 7.6)."
+desc = "A decorator before a function, block or type declaration is a transformation: a function decorator is called with the function, or with the block as a function of no parameters, and what it answers is what the name and the call use; a type decorator is a type function applied to the declared type (design principles 6.1, language reference 7.6)."
 
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -62,28 +62,109 @@ expect_diagnostic_column = 5
 expect_output_contains = ["retired_attribute_block.cml:5:5", "grants nothing", "#kernel"]
 
 [[tests]]
-name = "type_decorator_refused"
-desc = "A decorator on a type declaration is refused at the annotation, where it is written; the form is not available yet."
-kind = "negative"
-case = "../../../cases/compile/decorators/decorated_type_refused.cml"
-args = ["${case}"]
-expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::InvalidAnnotation"
-expect_diagnostic_line = 4
-expect_diagnostic_column = 1
-expect_output_contains = ["decorated_type_refused.cml:4:1", "not supported yet", "type function"]
+name = "type_decorator"
+desc = "A type decorator applies a type function to the declared type; stacked decorators apply bottom-up, so the nested pair is read inside out."
+kind = "behavior"
+case = "../../../cases/compile/decorators/type_decorator.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "3\n4\n2\n5\n"
 
 [[tests]]
-name = "block_type_decorator_refused"
-desc = "A decorator on a block-local type declaration is refused at the annotation, where it is written."
+name = "block_type_decorator"
+desc = "A type declaration in a block can be decorated like any other type declaration."
+kind = "behavior"
+case = "../../../cases/compile/decorators/block_type_decorator.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "7\n8\n"
+
+[[tests]]
+name = "type_decorator.trees"
+desc = "The AST lowers a type decorator to the type function applied to the declared type; no decorator node remains on the type declaration."
+kind = "behavior"
+case = "../../../cases/compile/decorators/type_decorator.cml"
+args = ["inspect", "--ast", "${case}"]
+expect_exit = 0
+expect_stdout_contains = ["SpecType", "TypeDecl: PairOfPairs"]
+expect_stdout_not_contains = ["FuncAnno"]
+
+[[tests]]
+name = "type_decorator_args_paren_refused"
+desc = "A type decorator with parenthesized arguments is refused at the annotation and names the angle-bracket spelling."
 kind = "negative"
-case = "../../../cases/compile/decorators/decorated_block_type_refused.cml"
+case = "../../../cases/compile/decorators/type_decorator_args_paren_refused.cml"
 args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::InvalidAnnotation"
-expect_diagnostic_line = 5
-expect_diagnostic_column = 5
-expect_output_contains = ["decorated_block_type_refused.cml:5:5", "not supported yet", "type function"]
+expect_diagnostic_line = 7
+expect_diagnostic_column = 1
+expect_output_contains = ["type_decorator_args_paren_refused.cml:7:1", "takes no arguments", "@Wrap<...>", "accepts neither"]
+
+[[tests]]
+name = "type_decorator_args_angle_refused"
+desc = "A type decorator takes no arguments of its own: arguments in angle brackets are refused at the annotation."
+kind = "negative"
+case = "../../../cases/compile/decorators/type_decorator_args_angle_refused.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::InvalidAnnotation"
+expect_diagnostic_line = 7
+expect_diagnostic_column = 1
+expect_output_contains = ["type_decorator_args_angle_refused.cml:7:1", "takes no arguments"]
+
+[[tests]]
+name = "type_decorator_generic_refused"
+desc = "A decorator on a generic type declaration is refused at the annotation: a type decorator decorates a non-generic alias."
+kind = "negative"
+case = "../../../cases/compile/decorators/type_decorator_generic_refused.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::InvalidAnnotation"
+expect_diagnostic_line = 7
+expect_diagnostic_column = 1
+expect_output_contains = ["type_decorator_generic_refused.cml:7:1", "non-generic type alias", "declares parameters"]
+
+[[tests]]
+name = "type_decorator_struct_refused"
+desc = "A decorator on a struct declaration is refused at the annotation; only a type alias can be decorated."
+kind = "negative"
+case = "../../../cases/compile/decorators/type_decorator_struct_refused.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::InvalidAnnotation"
+expect_diagnostic_line = 7
+expect_diagnostic_column = 1
+expect_output_contains = ["type_decorator_struct_refused.cml:7:1", "struct or enum declaration is not supported yet"]
+
+[[tests]]
+name = "type_decorator_enum_refused"
+desc = "A decorator on an enum declaration is refused at the annotation; only a type alias can be decorated."
+kind = "negative"
+case = "../../../cases/compile/decorators/type_decorator_enum_refused.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::InvalidAnnotation"
+expect_diagnostic_line = 7
+expect_diagnostic_column = 1
+expect_output_contains = ["type_decorator_enum_refused.cml:7:1", "struct or enum declaration is not supported yet"]
+
+[[tests]]
+name = "type_decorator_binary_refused"
+desc = "A type decorator applies the declared type as the type function's one argument; a type function that takes two is refused at the annotation."
+kind = "negative"
+case = "../../../cases/compile/decorators/type_decorator_binary_refused.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::TypeFunctionArguments"
+expect_diagnostic_code = "0x03000056"
+expect_diagnostic_line = 7
+expect_diagnostic_column = 1
+expect_output_contains = ["takes 2 type argument(s) and 1 were given"]
 
 [[tests]]
 name = "rule_decorator_refused"

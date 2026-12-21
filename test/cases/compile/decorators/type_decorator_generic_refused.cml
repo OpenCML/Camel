@@ -1,0 +1,8 @@
+/**
+ * A decorator on a generic type declaration is refused at the annotation: a type decorator
+ * decorates a non-generic alias.
+ */
+type Wrap<T> = (T, T)
+
+@Wrap
+type Boxed<T> = T

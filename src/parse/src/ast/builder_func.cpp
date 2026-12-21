@@ -195,7 +195,7 @@ bool Builder::rejectRetiredAttribute(cst::FuncAnno context) {
         .commit(
             annotation,
             "the attribute-decorator mechanism is gone: '@kernel' grants nothing; write the tag "
-            "'#kernel' on the function or block instead");
+            "'#kernel' on the declaration or block instead");
     return true;
 }
 

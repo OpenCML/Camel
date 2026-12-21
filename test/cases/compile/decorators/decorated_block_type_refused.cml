@@ -1,7 +1,0 @@
-/**
- * A block-local type declaration does not take a decorator; it is refused where it is written.
- */
-func main() sync {
-    @D type T = int
-    println(1)
-}

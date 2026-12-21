@@ -497,7 +497,37 @@ func main() sync {
 10
 ```
 
-### 7.6.1 Numeric permission tags
+### 7.6.1 Type decorators
+
+An annotation may also stand before a type declaration. There it is a **type function**: the type decorator takes the type on the right-hand side as the type function's one argument (design principles 6.1):
+
+`@D type T = E` is `type T = D<E>`.
+
+The name `T` is bound to the type `D<E>`; `D` must be a type function that takes one type argument (`type D<X> = ...`). Function decorators are lowercase and type decorators uppercase. A type decorator writes no arguments of its own: `@D<...>` is refused at the annotation, and the old `@D(...)` spelling is refused there too, pointing to `@D<...>`.
+
+```cml
+type Pair<T> = (T, T)
+type Triple<T> = (T, T, T)
+
+@Triple
+@Pair
+type Nested = int
+
+func main() sync {
+    let n: Nested = ((1, 2), (3, 4), (5, 6))
+    println(n.0.1)    // 2
+}
+```
+
+```text
+2
+```
+
+Decorators are written one per line and apply bottom-up: `@A @B type T = E` is `type T = A<B<E>>`. The order is meaningful, as it is type-function composition.
+
+A type decorator currently decorates a non-generic type alias. A decorated type declaration with parameters, and a decorated struct or enum declaration, are refused at the annotation.
+
+### 7.6.2 Numeric permission tags
 
 Numeric permissions are tags (design principles 7.2, 7.5): `#reassociate`, `#contract` and the others, written before a function declaration or a block, grant that code permission to change floating-point results. They are not decorators: they do not change the function's value, they only relax the canonical algorithm ([3.2.1](03_data_model.md#321-the-numeric-contract-of-floating-point)).
 
@@ -542,7 +572,7 @@ func canonical(x: float, y: float) => float {
 - The permissions are recorded on every node of the graph: `std::rgir` and `std::gir` show `numeric="..."` on the nodes that have any. `#strict` is a tag of the code and appears as `attrs="strict"` on its nodes. Common-subexpression merging and tensor fusion do not merge nodes with different permissions.
 - **`@numeric(permission, ...)` is `SemanticDiag::InvalidAnnotation` at the annotation**, naming the tag form to write instead (`#[reassociate]`); an empty `@numeric()` and any `@name(args)` are rejected the same way.
 
-### 7.6.2 Tags: `#`
+### 7.6.3 Tags: `#`
 
 `#` writes a **tag** (design principles 6.2); the `#!` of the first line is ignored to the end of the line. A tag keeps the name it is written with and does **not** enter the value namespace (language author, 2026-10-30): a function, a type or a value of the same name and the tag leave each other's names alone, `#name` finds only tags, and a tag name written where a value belongs is not a value (`SemanticDiag::TagNameAsValue`) — a value of that name takes a declaration of its own. A tag is declared in this module, imported by name, or qualified as `module::tag`, which is how a function is imported too.
 

@@ -1,0 +1,13 @@
+/**
+ * A type declaration in a block can be decorated like any other type declaration.
+ */
+
+type Pair<T> = (T, T)
+
+func main() sync {
+    @Pair
+    type Local = int
+    let p: Local = (7, 8)
+    println(p.0)
+    println(p.1)
+}

@@ -1,0 +1,8 @@
+/**
+ * A type decorator takes no arguments: the declared type is the type function's one argument,
+ * so arguments in angle brackets are refused at the annotation.
+ */
+type Wrap<T> = (T, T)
+
+@Wrap<int>
+type Bad = int
