@@ -1,0 +1,22 @@
+/**
+ * A decorated enum declares a named type that the decorator receives. When the decorator hands
+ * it back, the decorated name is that enum; when it returns another enum, the decorated name is
+ * an alias for the returned type and compares as that type.
+ */
+type Base = enum { Red, Green }
+type Same<T> = T
+type PickBase<T> = Base
+
+@Same
+type Color = enum { Red, Green }
+
+@PickBase
+type Alias = enum { Red, Green }
+
+func main() sync {
+    let color: Color = Color::Red
+    println(color == Color::Red)
+    let alias: Alias = Base::Red
+    println(alias == Base::Red)
+    println(alias == Base::Green)
+}

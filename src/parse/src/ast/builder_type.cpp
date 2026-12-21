@@ -430,6 +430,25 @@ Value Builder::visitTypeList(cst::TypeList context) {
 }
 
 /*
+angledTypes
+    : '<' typeOrData (',' typeOrData)* '>'
+    ;
+The arguments of a type decorator, in the order written. The decorated type is the type
+function's last type argument and is added when the declaration is lowered; these are the
+arguments the decorator writes before it.
+*/
+Value Builder::visitAngledTypes(cst::AngledTypes context) {
+    ENTER("AngledTypes");
+    node_ptr_t repeatNode = createNodeAs<RepeatedLoad>("TypeOrData");
+    setNodeTokenRangeByContext(repeatNode, context);
+    for (const auto typeOrData : context->types()) {
+        *repeatNode << any2node(visitType(typeOrData));
+    }
+    LEAVE("AngledTypes");
+    return repeatNode;
+}
+
+/*
 tupleType
     : '(' typeList? ','? ')'
     ;

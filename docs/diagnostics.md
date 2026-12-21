@@ -3493,7 +3493,7 @@ The annotation '@{0}' is not accepted: {1}.
 **Help**
 
 ```text
-A line that starts with '@' decorates the function declaration or the block that follows; '@name' and '@name<args>' are transformations, each called with the function or block as a value (design principles 6.1). Attributes are facts written as tags: '#name', '#name(args)' or '#[a, b(v)]' (design principles 6.2); the retired attribute '@kernel' is the tag '#kernel'. '@name(args)' is no longer accepted (numeric permissions are tags, design principles 7.2), and '@vjp'/'@jvp' are declaration tags (design principles 8).
+A line that starts with '@' decorates the function declaration or the block that follows; '@name' and '@name<args>' are transformations, each called with the function or block as a value (design principles 6.1). Before a type declaration it is a type function applied to the type the declaration defines, which is its last type argument: '@D type T = E' is 'type T = D<E>' and '@D<a> type T = E' is 'type T = D<a, E>'; a generic declaration is decorated per instance, and a struct or enum hands the decorator the named type it declares. Attributes are facts written as tags: '#name', '#name(args)' or '#[a, b(v)]' (design principles 6.2); the retired attribute '@kernel' is the tag '#kernel'. '@name(args)' is no longer accepted (numeric permissions are tags, design principles 7.2), and '@vjp'/'@jvp' are declaration tags (design principles 8).
 ```
 
 **Example** (`test/cases/compile/tags/err_numeric_annotation.cml`, run as `camel test/cases/compile/tags/err_numeric_annotation.cml`)

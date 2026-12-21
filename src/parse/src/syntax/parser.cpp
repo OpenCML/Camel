@@ -432,7 +432,7 @@ void ParserImpl::parseDecl() {
             // writes it, so the two orders produce one declaration.
             const size_t m = mark();
             bump();
-            parseFrontMatter();
+            parseFrontMatter(typeDeclFollowsFrontMatter());
             if (cur_ == TK::KwType) {
                 // The tags close into the type declaration, the way they do when they are written
                 // in front of the `export` (`#tag export type X`, `parseAnnotatedStmt`): a tag
@@ -784,20 +784,115 @@ void ParserImpl::parseNamespaceDeclRest(size_t m) {
     close(m, NK::NamespaceDecl);
 }
 
-/// funcAnno : '@' identRef (angledValues | parentIdents)?
-/// `@name` and `@name<args>` are decorators. `@name(a, b)` is the removed spelling of the
-/// numeric-permission annotation (design principles 7.2 made permissions tags); it is parsed so
-/// that the AST builder can report it where it is written, and grants nothing.
-void ParserImpl::parseFuncAnno() {
+/// funcAnno : '@' identRef (angledValues | angledTypes | parentIdents)?
+/// `@name` and `@name<args>` are decorators. A type decorator before a type declaration reads
+/// its angle-bracket arguments as types; a value decorator reads them as expressions.
+/// `@name(a, b)` is the removed spelling of the numeric-permission annotation (design principles
+/// 7.2 made permissions tags); it is parsed so that the AST builder can report it where it is
+/// written, and grants nothing.
+void ParserImpl::parseFuncAnno(bool typeTarget) {
     const size_t m = mark();
     bump();
     parseIdentRef(NK::IdentRef);
     if (cur_ == TK::LAngle) {
-        parseAngledValues();
+        if (typeTarget) {
+            parseAngledTypes();
+        } else {
+            parseAngledValues();
+        }
     } else if (cur_ == TK::LParen) {
         parseBracketedIdents(TK::RParen, NK::ParentIdents);
     }
     close(m, NK::FuncAnno);
+}
+
+/// Whether the front matter at the current token is followed by a type declaration. The
+/// declaration word after the annotations and tags decides whether their angle-bracket
+/// arguments are types or values, so it is found before the front matter is read. A declaration
+/// word that is not `type` (including `func`, and the `export` before a function) answers no.
+bool ParserImpl::typeDeclFollowsFrontMatter() const {
+    uint32_t i              = pos_;
+    const auto skipTriviaAt = [&]() {
+        while (isTrivia(toks_[i].kind)) {
+            ++i;
+        }
+    };
+    // Skips a balanced bracketed group; `open` and `close` name its delimiters. An unclosed group
+    // ends the scan, and the declaration word is then not found.
+    const auto skipGroup = [&](TK open, TK close, bool angled) {
+        uint32_t depth = 0;
+        while (toks_[i].kind != TK::Eof) {
+            const TK kind = toks_[i].kind;
+            if (kind == open || (angled && kind == TK::Lt)) {
+                ++depth;
+            } else if (kind == close) {
+                --depth;
+                if (depth == 0) {
+                    ++i;
+                    return;
+                }
+            }
+            ++i;
+            skipTriviaAt();
+        }
+    };
+    const auto skipName = [&]() {
+        if (toks_[i].kind != TK::Identifier) {
+            return;
+        }
+        ++i;
+        skipTriviaAt();
+        while (toks_[i].kind == TK::ColonColon) {
+            ++i;
+            skipTriviaAt();
+            if (toks_[i].kind == TK::Identifier) {
+                ++i;
+                skipTriviaAt();
+            }
+        }
+    };
+    const auto skipAnnoArgs = [&]() {
+        if (toks_[i].kind == TK::LAngle || toks_[i].kind == TK::Lt) {
+            skipGroup(TK::LAngle, TK::Gt, true);
+        } else if (toks_[i].kind == TK::LParen) {
+            skipGroup(TK::LParen, TK::RParen, false);
+        }
+    };
+    const auto skipTagUse = [&]() {
+        if (toks_[i].kind == TK::LBracket) {
+            skipGroup(TK::LBracket, TK::RBracket, false);
+            return;
+        }
+        skipName();
+        skipAnnoArgs();
+        if (toks_[i].kind == TK::LParen) {
+            skipGroup(TK::LParen, TK::RParen, false);
+        }
+    };
+    skipTriviaAt();
+    while (toks_[i].kind != TK::Eof) {
+        if (toks_[i].kind == TK::At) {
+            ++i;
+            skipTriviaAt();
+            skipName();
+            skipAnnoArgs();
+            skipTriviaAt();
+            continue;
+        }
+        if (toks_[i].kind == TK::Hash) {
+            ++i;
+            skipTriviaAt();
+            skipTagUse();
+            skipTriviaAt();
+            continue;
+        }
+        break;
+    }
+    if (toks_[i].kind == TK::KwExport) {
+        ++i;
+        skipTriviaAt();
+    }
+    return toks_[i].kind == TK::KwType;
 }
 
 /// A statement that starts with annotations or tag uses: a function declaration, a type
@@ -812,7 +907,7 @@ void ParserImpl::parseFuncAnno() {
 /// '{' is always a block, never a struct literal.
 void ParserImpl::parseAnnotatedStmt() {
     const size_t m = mark();
-    parseFrontMatter();
+    parseFrontMatter(typeDeclFollowsFrontMatter());
     if (cur_ == TK::KwNamespace) {
         return parseNamespaceDeclRest(m);
     }
@@ -849,10 +944,10 @@ void ParserImpl::parseAnnotatedStmt() {
 }
 
 /// frontMatter : (funcAnno | tagUse)*
-void ParserImpl::parseFrontMatter() {
+void ParserImpl::parseFrontMatter(bool typeTarget) {
     while (cur_ == TK::At || cur_ == TK::Hash) {
         if (cur_ == TK::At) {
-            parseFuncAnno();
+            parseFuncAnno(typeTarget);
         } else {
             parseTagUse();
         }

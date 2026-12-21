@@ -1,0 +1,8 @@
+/**
+ * A type decorator with arguments in parentheses is refused at the annotation and names the
+ * angle-bracket spelling.
+ */
+type Wrap<T> = (T, T)
+
+@Wrap(int)
+type Bad = int

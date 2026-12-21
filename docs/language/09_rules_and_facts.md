@@ -67,7 +67,7 @@ rule keep_positive(x: float, const c: float) when reports(c) { x * c => x }
 error[SemanticDiag::EffectInRuleCondition]: The call of 'println' in the function 'reports' has an effect, and it is inside the condition of the rule 'keep_positive'.
 ```
 
-**许可。** 规则之前可以写 `#requires(许可, ...)`：规则只在它匹配到的节点所在的数值策略允许这些许可时才被应用（[7.6.1](07_statements.md#761-数值许可标签)）。实参是许可名（`reassociate`、`contract`、`approx_math`、`change_precision`、`nondeterministic`，以及 `finite_math` 的四个分项）、核心的组 `finite_math`，或者本模块用 `tag 名字 = [许可, ...]` 声明的组。`reassociate` 与 `contract` 是默认许可，写出来只是把它写明（[设计原则 7.3](../design-principles.cn.md)）。
+**许可。** 规则之前可以写 `#requires(许可, ...)`：规则只在它匹配到的节点所在的数值策略允许这些许可时才被应用（[7.6.2](07_statements.md#762-数值许可标签)）。实参是许可名（`reassociate`、`contract`、`approx_math`、`change_precision`、`nondeterministic`，以及 `finite_math` 的四个分项）、核心的组 `finite_math`，或者本模块用 `tag 名字 = [许可, ...]` 声明的组。`reassociate` 与 `contract` 是默认许可，写出来只是把它写明（[设计原则 7.3](../design-principles.cn.md)）。
 
 ```cml
 // A sum of two scaled copies of one value is one scaled copy only where regrouping is allowed.

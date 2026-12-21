@@ -910,13 +910,55 @@ Value Builder::visitResourceClause(cst::ResourceClause context) {
 
 Value Builder::visitTypeDecl(cst::TypeDecl context) {
     ENTER("TypeDecl");
-    // A decorator before a type declaration names a type function (design principles 6.1), whose
-    // form is not available yet. Refuse it where it is written instead of dropping it silently.
-    for (const auto &funcAnno : context->all<cst::FuncAnno>()) {
-        rejectDecoratorOnDeclaration(
-            funcAnno,
-            "a type decorator is not supported yet: write the right-hand side as the type "
-            "function applied to the declared type");
+    // A type decorator is a type function applied to the declared type (design principles 6.1):
+    // `@D type T = E` is `type T = D<E>`, `@D<a>` makes the declared type the last type argument,
+    // a generic declaration is decorated per instance, and a struct or enum is decorated with the
+    // named type it declares. The decorators apply bottom-up, so `@A @B type T = E` is
+    // `A<B<E>>`. Their heads are kept on the declaration for the compiler to apply; a decorated
+    // declaration must have a right-hand side.
+    std::vector<cst::FuncAnno> annotations;
+    for (const auto funcAnno : context->all<cst::FuncAnno>()) {
+        annotations.push_back(funcAnno);
+    }
+    bool rejected = false;
+    for (const auto funcAnno : annotations) {
+        const std::string annotation = funcAnno->get<cst::IdentRef>()->text();
+        if (funcAnno->get<cst::ParentIdents>() && annotation != "numeric" && annotation != "vjp" &&
+            annotation != "jvp") {
+            diags_->of(SemanticDiag::InvalidAnnotation)
+                .at(rangeOf(funcAnno->firstToken(), funcAnno->lastToken()))
+                .commit(
+                    annotation,
+                    "a type decorator writes its arguments in '<...>', not '(...)': write '@" +
+                        annotation + "<...>' before the type declaration; the old '@" + annotation +
+                        "(...)' spelling of an annotation is written '@" + annotation + "<...>'");
+            rejected = true;
+            continue;
+        }
+        if (rejectParenthesizedName(funcAnno) || rejectVjpAnnotation(funcAnno) ||
+            rejectRetiredAttribute(funcAnno)) {
+            rejected = true;
+            continue;
+        }
+        if (funcAnno->get<cst::AngledValues>()) {
+            diags_->of(SemanticDiag::InvalidAnnotation)
+                .at(rangeOf(funcAnno->firstToken(), funcAnno->lastToken()))
+                .commit(
+                    annotation,
+                    "a type decorator's arguments are types: write '@" + annotation +
+                        "<...>' before the type declaration");
+            rejected = true;
+            continue;
+        }
+        if (!context->type()) {
+            diags_->of(SemanticDiag::InvalidAnnotation)
+                .at(rangeOf(funcAnno->firstToken(), funcAnno->lastToken()))
+                .commit(
+                    annotation,
+                    "a type decorator decorates a type declaration with a right-hand side; this "
+                    "type declaration has none");
+            rejected = true;
+        }
     }
     Reference ref = qualifyRef(value_cast<Reference>(visitIdentRef(context->get<cst::IdentRef>())));
 
@@ -962,12 +1004,37 @@ Value Builder::visitTypeDecl(cst::TypeDecl context) {
     node_ptr_t typeOptNode = createNodeAs<OptionalLoad>("Type");
     if (context->type()) {
         setNodeTokenRangeByContext(typeOptNode, context->type());
-        *typeOptNode << any2node(visitType(context->type()));
+        node_ptr_t typeNode = any2node(visitType(context->type()));
+        *typeOptNode << typeNode;
     }
 
     *typeDeclNode << typeOptNode;
     for (const node_ptr_t &valueNode : valueParams) {
         *typeDeclNode << valueNode;
+    }
+    // A decorator head is the type function the annotation names, with the arguments written in
+    // its angle brackets. The declared type is the last type argument and is supplied by the
+    // compiler; keeping the head lets a generic declaration be decorated per instance and a
+    // struct or enum be decorated with its named type.
+    if (!rejected && !annotations.empty()) {
+        node_ptr_t decorators = createNodeAs<RepeatedLoad>("TypeDecorator");
+        setNodeTokenRangeByContext(decorators, context);
+        for (const auto funcAnno : annotations) {
+            Reference decorator =
+                value_cast<Reference>(visitIdentRef(funcAnno->get<cst::IdentRef>()));
+            node_ptr_t base = createNodeAs<RefTypeLoad>(decorator);
+            setNodeTokenRangeByContext(base, funcAnno);
+            node_ptr_t head = base;
+            if (const auto angled = funcAnno->get<cst::AngledTypes>()) {
+                node_ptr_t arguments = any2node(visitAngledTypes(angled));
+                node_ptr_t applied   = createNodeAs<SpecTypeLoad>();
+                setNodeTokenRangeByContext(applied, funcAnno);
+                *applied << base << arguments;
+                head = applied;
+            }
+            *decorators << head;
+        }
+        *typeDeclNode << decorators;
     }
     // The tag uses written before the type declaration (design principles 6.2): read when the
     // type is compiled, `on type` for the declaration and `on field` for its fields.

@@ -1,0 +1,8 @@
+/**
+ * A type decorator applies a type function to the declared type as its one argument; a type
+ * function that takes two is refused at the annotation.
+ */
+type Pair<A, B> = (A, B)
+
+@Pair
+type Bad = int

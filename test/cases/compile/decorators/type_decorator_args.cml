@@ -1,0 +1,15 @@
+/**
+ * A type decorator's written arguments come first, and the declared type is the type function's
+ * last type argument: `@PairWith<int> type IntAndText = string` is
+ * `type IntAndText = PairWith<int, string>`.
+ */
+type PairWith<A, B> = (A, B)
+
+@PairWith<int>
+type IntAndText = string
+
+func main() sync {
+    let value: IntAndText = (7, "x")
+    println(value.0)
+    println(value.1)
+}

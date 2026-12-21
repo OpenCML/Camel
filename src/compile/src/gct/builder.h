@@ -74,6 +74,9 @@ class Builder {
     // The tree being built: every node of the module is made by it.
     std::unique_ptr<Tree> tree_;
     size_t idIndex_ = 0;
+    // The name a decorator's target is bound to while the decorator is applied. It never comes
+    // from source: a type name the language can write has no `$`.
+    size_t decoratorTargetIndex_ = 0;
     scope_ptr_t<Reference, Type *> typeScope_;
     // Type names whose declaration (or whose import) failed: a use of one is a consequence of
     // that error and is not reported as an unresolved type of its own. When an import of a
@@ -366,8 +369,9 @@ class Builder {
     std::map<const camel::core::type::TypeCaseGuard *, AST::node_ptr_t> guardAsts_;
     /// `type Name<params> = enum { ... }`: the declaration is created and its name is in scope
     /// before the variants are read, so that a field can hold the enum being declared.
-    camel::core::type::Type *
-    declareEnumType(const AST::node_ptr_t &ast, const AST::TypeDeclLoad *decl);
+    camel::core::type::Type *declareEnumType(
+        const AST::node_ptr_t &ast, const AST::TypeDeclLoad *decl,
+        const std::vector<AST::node_ptr_t> &decorators);
     /// `type Name<params> = { field: T, ... }`: a named struct type (design principles 5.2).
     /// Its identity is this declaration (and, for a generic one, the type arguments); its
     /// fields are in the order written here, and every instance keeps that order. A field may
@@ -375,8 +379,16 @@ class Builder {
     /// name is in scope while the fields are read, as an initially incomplete instance that is
     /// completed before the declaration returns. A struct cannot hold itself by value, and
     /// recursion through a map or a set is not represented yet.
-    camel::core::type::Type *
-    declareStructType(const AST::node_ptr_t &ast, const AST::TypeDeclLoad *decl);
+    camel::core::type::Type *declareStructType(
+        const AST::node_ptr_t &ast, const AST::TypeDeclLoad *decl,
+        const std::vector<AST::node_ptr_t> &decorators);
+    /// The type a decorated declaration denotes: each decorator is applied bottom-up to the
+    /// declared type, with the declared type as the type function's last type argument. The
+    /// generic forms pass the type function's own body, with its type parameters replaced by
+    /// type variables, so the decoration applies to each instance; a struct or enum passes the
+    /// named type it declares. A decorator written `@D<a>` applies `D<a, T0>`.
+    camel::core::type::Type *applyTypeDecorators(
+        camel::core::type::Type *type, const std::vector<AST::node_ptr_t> &decorators);
     /// The variants of the declaration, with the field types of `instance` (the written ones
     /// for the declaration's own instance).
     std::vector<camel::core::type::EnumVariant>

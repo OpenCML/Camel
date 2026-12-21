@@ -1820,6 +1820,17 @@ node_ptr_t Builder::visitTypeDecl(const AST::node_ptr_t &ast) {
     const auto &typeNode = ast->optAtAs<AST::TypeLoad>(0);
     Type *type;
     const auto &typeLoad = ast->loadAs<AST::TypeDeclLoad>();
+    std::vector<AST::node_ptr_t> decorators;
+    for (size_t i = 0; i < ast->size(); ++i) {
+        const AST::node_ptr_t &child = ast->at(i);
+        if (child == nullptr || child->type() != AST::LoadType::Repeated ||
+            child->loadAs<AST::RepeatedLoad>()->nodeName() != "TypeDecorator") {
+            continue;
+        }
+        for (const AST::node_ptr_t &head : *child) {
+            decorators.push_back(head);
+        }
+    }
     // A declaration in error declares nothing; uses of the name follow from that error.
     struct PoisonOnFailure {
         Builder &self;
@@ -1960,7 +1971,7 @@ node_ptr_t Builder::visitTypeDecl(const AST::node_ptr_t &ast) {
     } else if (typeNode->loadAs<AST::TypeLoad>()->typeType() == AST::TypeType::Enum) {
         // The name is in scope before the variants are read, so that a variant field can hold
         // the enum itself (`type Tree = enum { Node(Tree, Tree) }`).
-        type = declareEnumType(typeNode, typeLoad.get());
+        type = declareEnumType(typeNode, typeLoad.get(), decorators);
     } else if (typeNode->loadAs<AST::TypeLoad>()->typeType() == AST::TypeType::Struct) {
         // `type Name<params> = { field: T, ... }` declares a named struct type (design
         // principles 5.2). A name used where a value of a struct type is expected declares
@@ -1990,7 +2001,7 @@ node_ptr_t Builder::visitTypeDecl(const AST::node_ptr_t &ast) {
                 // are read, so `type Node = { children: Node[] }` denotes one type object.
             }
         }
-        type = declareStructType(typeNode, typeLoad.get());
+        type = declareStructType(typeNode, typeLoad.get(), decorators);
     } else if (typeLoad->params().empty()) {
         // A type that mentions itself where a value of it would have to be held: a cycle that
         // can never be built. Only an enum is declared with its name in scope, so any other
@@ -2014,7 +2025,7 @@ node_ptr_t Builder::visitTypeDecl(const AST::node_ptr_t &ast) {
             }
             throw BuildAbortException();
         }
-        type = visitType(typeNode);
+        type = applyTypeDecorators(visitType(typeNode), decorators);
     } else {
         // A type function (`type Pair<T> = (T, T)`, `type Buf<T, constas n: int> = T[n]`): the
         // right-hand side is an ordinary type expression in which the type parameters are type
@@ -2057,7 +2068,7 @@ node_ptr_t Builder::visitTypeDecl(const AST::node_ptr_t &ast) {
         TypeFunctionType *function = TypeFunctionType::create(
             typeName,
             typeLoad->params(),
-            visitType(typeNode),
+            applyTypeDecorators(visitType(typeNode), decorators),
             valueParams);
         if (!values.empty()) {
             // What a use is checked and completed against: the type of each value and the default
@@ -2260,7 +2271,60 @@ std::vector<TypeValueParam> Builder::bindTypeValueParameters(
     return valueArguments;
 }
 
-Type *Builder::declareEnumType(const AST::node_ptr_t &ast, const AST::TypeDeclLoad *decl) {
+Type *Builder::applyTypeDecorators(Type *type, const std::vector<AST::node_ptr_t> &decorators) {
+    for (auto it = decorators.rbegin(); it != decorators.rend(); ++it) {
+        const AST::node_ptr_t &head = *it;
+        const bool hasArguments = head->type() == AST::LoadType::Type &&
+                                  head->loadAs<AST::TypeLoad>()->typeType() == AST::TypeType::Spec;
+        // The head is the annotation's type function application; the declared type is the last
+        // type argument and is not written in source, so it is handed in as a resolved target.
+        // Binding that target under a name no source identifier can spell lets the ordinary
+        // specialization path check and apply the decorator's arguments.
+        const AST::node_ptr_t &base = hasArguments ? head->at(0) : head;
+        const std::string targetName =
+            "$decorator_target_" + std::to_string(++decoratorTargetIndex_);
+        const Reference targetRef(targetName);
+        AST::node_ptr_t arguments =
+            std::make_shared<AST::Node>(std::make_shared<AST::RepeatedLoad>("TypeOrData"));
+        arguments->load()->setTokenRange(head->load()->tokenRange());
+        arguments->load()->setOrigin(head->load()->origin());
+        if (hasArguments) {
+            for (const AST::node_ptr_t &written : *head->at(1)) {
+                *arguments << written;
+            }
+        }
+        AST::node_ptr_t target =
+            std::make_shared<AST::Node>(std::make_shared<AST::RefTypeLoad>(targetRef));
+        target->load()->setTokenRange(head->load()->tokenRange());
+        target->load()->setOrigin(head->load()->origin());
+        *arguments << target;
+        AST::node_ptr_t application =
+            std::make_shared<AST::Node>(std::make_shared<AST::SpecTypeLoad>());
+        application->load()->setTokenRange(head->load()->tokenRange());
+        application->load()->setOrigin(head->load()->origin());
+        *application << base << arguments;
+        scope_ptr_t<Reference, Type *> outer = typeScope_;
+        pushScope();
+        typeScope_->insert(targetRef, type);
+        Type *decorated = nullptr;
+        try {
+            decorated = visitType(application);
+        } catch (...) {
+            typeScope_ = outer;
+            throw;
+        }
+        typeScope_ = outer;
+        if (decorated == nullptr) {
+            throw BuildAbortException();
+        }
+        type = decorated;
+    }
+    return type;
+}
+
+Type *Builder::declareEnumType(
+    const AST::node_ptr_t &ast, const AST::TypeDeclLoad *decl,
+    const std::vector<AST::node_ptr_t> &decorators) {
     const string name                    = decl->ref().toString();
     const auto enumLoad                  = ast->loadAs<AST::EnumTypeLoad>();
     EnumDecl *declaration                = EnumDecl::create(name, decl->params(), module_.get());
@@ -2277,7 +2341,14 @@ Type *Builder::declareEnumType(const AST::node_ptr_t &ast, const AST::TypeDeclLo
         EnumType *instance = declaration->prototype();
         typeScope_->insert(decl->ref(), instance);
         declaration->define(buildEnumVariants(ast, instance));
-        result = instance;
+        // The declared name is the named type's identity while the variants are read; after the
+        // decoration it denotes what the decorators return (the named type itself when they hand
+        // it back unchanged, another type when they do not).
+        result = applyTypeDecorators(instance, decorators);
+        // The name was bound to the named type while the variants were read; the final binding
+        // replaces it.
+        typeScope_->erase(decl->ref(), false);
+        typeScope_->insert(decl->ref(), result);
     } else {
         // The written field types are those of the instance whose arguments are the parameters
         // themselves; a use `Name<int>` replaces them (as `type Pair<T> = (T, T)` does).
@@ -2287,9 +2358,12 @@ Type *Builder::declareEnumType(const AST::node_ptr_t &ast, const AST::TypeDeclLo
             parameters.push_back(TypeVarType::create(param, false));
         }
         EnumType *body = EnumType::get(declaration, parameters);
-        Type *function = TypeFunctionType::create(name, decl->params(), body);
-        typeScope_->insert(decl->ref(), function);
         declaration->define(buildEnumVariants(ast, body));
+        // Decoration is per instance: the body with the type parameters as type variables is
+        // what each use's `Name<arguments>` replaces, so the decorator applies to every instance.
+        Type *function =
+            TypeFunctionType::create(name, decl->params(), applyTypeDecorators(body, decorators));
+        typeScope_->insert(decl->ref(), function);
         result = function;
     }
     if (generic) {
@@ -2298,7 +2372,9 @@ Type *Builder::declareEnumType(const AST::node_ptr_t &ast, const AST::TypeDeclLo
     return result;
 }
 
-Type *Builder::declareStructType(const AST::node_ptr_t &ast, const AST::TypeDeclLoad *decl) {
+Type *Builder::declareStructType(
+    const AST::node_ptr_t &ast, const AST::TypeDeclLoad *decl,
+    const std::vector<AST::node_ptr_t> &decorators) {
     const string name                    = decl->ref().toString();
     const bool generic                   = !decl->params().empty();
     StructDecl *declaration              = StructDecl::create(name, decl->params(), module_.get());
@@ -2361,12 +2437,22 @@ Type *Builder::declareStructType(const AST::node_ptr_t &ast, const AST::TypeDecl
         // Without parameters the declaration has one instance, which is the type itself; its
         // name denotes it from here on (it was already in scope while the fields were read).
         instance->completeFields(declaration->fields());
-        result = instance;
+        // The declared name denotes the named type while the fields are read; after the
+        // decoration it denotes what the decorators return (the named type itself when they hand
+        // it back unchanged, another type when they do not).
+        result = applyTypeDecorators(instance, decorators);
+        // The name was bound to the named type while the fields were read; the final binding
+        // replaces it.
+        typeScope_->erase(decl->ref(), false);
+        typeScope_->insert(decl->ref(), result);
     } else {
         // The written field types are those of the instance whose arguments are the parameters
         // themselves; a use `Name<int>` replaces them (as `type Pair<T> = (T, T)` does).
         StructType *body = StructType::get(declaration, parameters);
-        Type *function   = TypeFunctionType::create(name, decl->params(), body);
+        // Decoration is per instance: the body with the type parameters as type variables is
+        // what each use's `Name<arguments>` replaces, so the decorator applies to every instance.
+        Type *function =
+            TypeFunctionType::create(name, decl->params(), applyTypeDecorators(body, decorators));
         typeScope_->insert(decl->ref(), function);
         result     = function;
         typeScope_ = outer;
