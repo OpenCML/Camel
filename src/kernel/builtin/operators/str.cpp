@@ -5,6 +5,7 @@
 #include "camel/core/context/context.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/operator.h"
+#include "camel/core/rt/make.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/complex.h"
 #include "camel/core/type/composite/array.h"
@@ -17,6 +18,7 @@
 #include "fmt/core.h"
 #include "text_format.h"
 
+#include <source_location>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -424,7 +426,10 @@ slot_t __format__(ArgsView &with, ArgsView &norm, Context &ctx) {
     try {
         const std::string withArrayText = dropSpecsOfArrayFields(fmtStr, arrayIsElementwise);
         std::string resultStr           = fmt::vformat(withArrayText, store);
-        String *resultObj               = String::from(resultStr, mm::autoSpace());
+        String *resultObj               = String::fromAt(
+            std::source_location::current(),
+            resultStr,
+            camel::rt::detail::valueAllocator());
         return rtdata::toSlot(resultObj);
     } catch (const fmt::format_error &e) {
         throwRuntimeFault(RuntimeDiag::FormatFailed, std::string(fmtStr), std::string(e.what()));
@@ -457,6 +462,9 @@ slot_t __join__(ArgsView &with, ArgsView &norm, Context &ctx) {
         printSlot(joined, slot, elemType);
     }
 
-    String *resultObj = String::from(joined.str(), mm::autoSpace());
+    String *resultObj = String::fromAt(
+        std::source_location::current(),
+        joined.str(),
+        camel::rt::detail::valueAllocator());
     return rtdata::toSlot(resultObj);
 }

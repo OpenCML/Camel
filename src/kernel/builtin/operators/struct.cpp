@@ -7,6 +7,7 @@
 #include "camel/core/error/diagnostics/messages/semantic.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/operator.h"
+#include "camel/core/rt/make.h"
 #include "camel/core/rtdata/axis.h"
 #include "camel/core/rtdata/bytes.h"
 #include "camel/core/rtdata/fill.h"
@@ -45,7 +46,11 @@ slot_t __iter_str__(ArgsView &with, ArgsView &norm, Context &ctx) {
     String *s                   = norm.get<String *>(0);
     const std::string_view text = s != nullptr ? s->view() : std::string_view();
     auto *arrayType             = ArrayType::create(Type::String());
-    Array *result = Array::create(mm::autoSpace(), arrayType, camel::utf8::count(text));
+    Array *result               = Array::createAt(
+        std::source_location::current(),
+        camel::rt::detail::valueAllocator(),
+        arrayType,
+        camel::utf8::count(text));
     size_t at     = 0;
     size_t index  = 0;
     while (at < text.size()) {
@@ -53,7 +58,10 @@ slot_t __iter_str__(ArgsView &with, ArgsView &norm, Context &ctx) {
         (void)camel::utf8::decodeOne(text, at);
         result->set<String *>(
             index++,
-            String::from(std::string(text.substr(start, at - start)), mm::autoSpace()),
+            String::fromAt(
+                std::source_location::current(),
+                text.substr(start, at - start),
+                camel::rt::detail::valueAllocator()),
             arrayType);
     }
     return rtdata::toSlot(result);
@@ -110,7 +118,11 @@ Array *extentsValueOf(Type *type) {
     if (!extents.has_value()) {
         return nullptr;
     }
-    Array *stated = Array::create(mm::autoSpace(), extentsArrayType(), extents->size());
+    Array *stated = Array::createAt(
+        std::source_location::current(),
+        camel::rt::detail::valueAllocator(),
+        extentsArrayType(),
+        extents->size());
     if (stated == nullptr) {
         return nullptr;
     }
@@ -263,9 +275,13 @@ slot_t __zip__(ArgsView &with, ArgsView &norm, Context &ctx) {
         return shortest;
     }();
 
-    Array *result = Array::create(mm::autoSpace(), n);
+    Array *result =
+        Array::createAt(std::source_location::current(), camel::rt::detail::valueAllocator(), n);
     for (size_t i = 0; i < n; ++i) {
-        Tuple *t = Tuple::create(arity, mm::autoSpace());
+        Tuple *t = Tuple::createAt(
+            std::source_location::current(),
+            arity,
+            camel::rt::detail::valueAllocator());
         for (size_t k = 0; k < arity; ++k) {
             t->set<slot_t>(k, arrays[k]->get<slot_t>(i), tupleType);
         }
@@ -347,7 +363,8 @@ slot_t makeRangeValue(ArgsView &norm, std::string_view spelled) {
         return end ? makeSomeAt(std::source_location::current(), rtdata::toSlot(*end), type)
                    : NullSlot;
     };
-    Struct *result = Struct::create(3, mm::autoSpace());
+    Struct *result =
+        Struct::createAt(std::source_location::current(), 3, camel::rt::detail::valueAllocator());
     result->set<slot_t>(0, endField(start, startType), structType);
     result->set<slot_t>(1, endField(stop, stopType), structType);
     result->set<Int64>(2, step, structType);
@@ -388,7 +405,11 @@ slot_t __range_ints__(ArgsView &with, ArgsView &norm, Context &ctx) {
     const size_t count   = positions ? static_cast<size_t>(positions->count) : 0;
 
     auto *intArrayType = ArrayType::create(Type::Int64());
-    Array *result      = Array::create(mm::autoSpace(), intArrayType, count);
+    Array *result      = Array::createAt(
+        std::source_location::current(),
+        camel::rt::detail::valueAllocator(),
+        intArrayType,
+        count);
 
     Int64 value = start;
     for (size_t i = 0; i < count; ++i, value += step)
@@ -596,7 +617,11 @@ slot_t __slice_sub__(ArgsView &with, ArgsView &norm, Context &ctx) {
     arr->requireHostElements(norm.oper());
     // A slot array has no block to share and is copied (the deviation recorded for slot arrays);
     // so is a stepped slice, and a slice of an axis other than the first.
-    Array *res                         = Array::create(mm::autoSpace(), arrType, extents);
+    Array *res = Array::createAt(
+        std::source_location::current(),
+        camel::rt::detail::valueAllocator(),
+        arrType,
+        extents);
     const std::vector<int64_t> strides = rowMajorStrides(arr->shapeVector());
     const uint64_t count               = res->numel();
     for (uint64_t i = 0; i < count; ++i) {
@@ -645,7 +670,8 @@ slot_t __slice_str__(ArgsView &with, ArgsView &norm, Context &ctx) {
             out.append(text.substr(offsets[at], offsets[at + 1] - offsets[at]));
         }
     }
-    return rtdata::toSlot(String::from(std::move(out), mm::autoSpace()));
+    return rtdata::toSlot(
+        String::fromAt(std::source_location::current(), out, camel::rt::detail::valueAllocator()));
 }
 
 // `len(b)` of a `Bytes`: the number of bytes.
@@ -669,7 +695,11 @@ slot_t __add_bytes__(ArgsView &with, ArgsView &norm, Context &ctx) {
     (void)ctx;
     std::string out(norm.get<BytesObject *>(0)->view());
     out.append(norm.get<BytesObject *>(1)->view());
-    return rtdata::toSlot(BytesObject::from(out, mm::autoSpace()));
+    return rtdata::toSlot(
+        BytesObject::fromAt(
+            std::source_location::current(),
+            out,
+            camel::rt::detail::valueAllocator()));
 }
 
 // `b[a..b]`, `b[range(a, b, s)]` and `slice(b, 0, a, b, s)` on a `Bytes`: the same slice as an
@@ -698,7 +728,11 @@ slot_t __slice_bytes__(ArgsView &with, ArgsView &norm, Context &ctx) {
     for (Int64 k = 0; k < range.count; ++k) {
         out.push_back(data[static_cast<size_t>(range.start + k * range.step)]);
     }
-    return rtdata::toSlot(BytesObject::from(out, mm::autoSpace()));
+    return rtdata::toSlot(
+        BytesObject::fromAt(
+            std::source_location::current(),
+            out,
+            camel::rt::detail::valueAllocator()));
 }
 
 namespace {
@@ -784,7 +818,11 @@ slot_t __index_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
     std::vector<int64_t> taken         = arr->shapeVector();
     taken[at]                          = 1; // the position is one position on that dimension
     auto *const resType                = resultArrayType(norm.resultType(), arr, extents);
-    Array *res                         = Array::create(mm::autoSpace(), resType, extents);
+    Array *res                         = Array::createAt(
+        std::source_location::current(),
+        camel::rt::detail::valueAllocator(),
+        resType,
+        extents);
     const std::vector<int64_t> strides = rowMajorStrides(arr->shapeVector());
     const std::vector<Int64> positions{raw};
     const uint64_t count = res->numel();
@@ -837,7 +875,11 @@ slot_t __idx_take_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
     std::vector<int64_t> extents       = arr->shapeVector();
     extents[at]                        = static_cast<int64_t>(take);
     auto *const resType                = resultArrayType(norm.resultType(), arr, extents);
-    Array *res                         = Array::create(mm::autoSpace(), resType, extents);
+    Array *res                         = Array::createAt(
+        std::source_location::current(),
+        camel::rt::detail::valueAllocator(),
+        resType,
+        extents);
     const std::vector<int64_t> strides = rowMajorStrides(arr->shapeVector());
     const uint64_t count               = res->numel();
     for (uint64_t i = 0; i < count; ++i) {
@@ -874,7 +916,11 @@ slot_t __concat_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
     auto *arrType = tt::as_ptr<ArrayType>(norm.type(0));
 
     size_t n1 = lhs->size(), n2 = rhs->size();
-    Array *res = Array::create(mm::autoSpace(), arrType, n1 + n2);
+    Array *res = Array::createAt(
+        std::source_location::current(),
+        camel::rt::detail::valueAllocator(),
+        arrType,
+        n1 + n2);
 
     for (size_t i = 0; i < n1; ++i)
         res->set<slot_t>(i, lhs->get<slot_t>(i), arrType);
@@ -891,7 +937,11 @@ namespace {
 // cheap; it is not visible, only `size()` elements exist.
 Array *copyWithRoom(const Array *arr, size_t extra, const ArrayType *arrType) {
     const size_t n = arr->size();
-    Array *res     = Array::create(mm::autoSpace(), arrType, 0);
+    Array *res     = Array::createAt(
+        std::source_location::current(),
+        camel::rt::detail::valueAllocator(),
+        arrType,
+        0);
     res->reserve(n + extra, arrType);
     for (size_t i = 0; i < n; ++i) {
         res->append(arr->get<slot_t>(i), arrType);
@@ -927,7 +977,12 @@ slot_t __copy_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
     case TypeCode::Array:
     case TypeCode::Struct:
     case TypeCode::Tuple:
-        return rtdata::toSlot(static_cast<Array *>(arr->clone(mm::autoSpace(), arrType, true)));
+        return rtdata::toSlot(
+            static_cast<Array *>(arr->cloneAt(
+                std::source_location::current(),
+                camel::rt::detail::valueAllocator(),
+                arrType,
+                true)));
     default:
         return rtdata::toSlot(copyWithRoom(arr, 0, arrType));
     }
@@ -1071,7 +1126,10 @@ slot_t zeroTangent(Context &ctx, Type *primalType, Type *tangentType, slot_t pri
         auto *tangentStruct = tt::as_ptr<StructType>(tangentType);
         auto *primalStruct  = tt::as_ptr<StructType>(primalType);
         auto *value         = fromSlot<Struct *>(primal);
-        Struct *zero        = Struct::create(tangentStruct->size(), mm::autoSpace());
+        Struct *zero        = Struct::createAt(
+            std::source_location::current(),
+            tangentStruct->size(),
+            camel::rt::detail::valueAllocator());
         size_t position     = 0;
         for (size_t i = 0; i < primalStruct->size(); ++i) {
             Type *fieldTangent = camel::core::machineryTangentTypeOf(primalStruct->typeAt(i));
@@ -1090,7 +1148,10 @@ slot_t zeroTangent(Context &ctx, Type *primalType, Type *tangentType, slot_t pri
         auto *tangentTuple = tt::as_ptr<TupleType>(tangentType);
         auto *primalTuple  = tt::as_ptr<TupleType>(primalType);
         auto *value        = fromSlot<Tuple *>(primal);
-        Tuple *zero        = Tuple::create(tangentTuple->size(), mm::autoSpace());
+        Tuple *zero        = Tuple::createAt(
+            std::source_location::current(),
+            tangentTuple->size(),
+            camel::rt::detail::valueAllocator());
         size_t position    = 0;
         for (size_t i = 0; i < primalTuple->size(); ++i) {
             Type *elementTangent = camel::core::machineryTangentTypeOf(primalTuple->typeAt(i));
@@ -1122,7 +1183,10 @@ slot_t zeroTangent(Context &ctx, Type *primalType, Type *tangentType, slot_t pri
             return moduleZeroTangent(ctx, primalType, tangentType, primal);
         }
         auto *value = fromSlot<Array *>(primal);
-        Array *zero = Array::create(mm::autoSpace(), value->size());
+        Array *zero = Array::createAt(
+            std::source_location::current(),
+            camel::rt::detail::valueAllocator(),
+            value->size());
         for (size_t i = 0; i < value->size(); ++i) {
             zero->set<slot_t>(
                 i,
@@ -1184,7 +1248,10 @@ slot_t addTangent(Context &ctx, Type *tangentType, slot_t lhsSlot, slot_t rhsSlo
         ASSERT(
             lhs->size() == structType->size() && rhs->size() == structType->size(),
             "autodiff: tangent structs of different shapes.");
-        Struct *sum = Struct::create(structType->size(), mm::autoSpace());
+        Struct *sum = Struct::createAt(
+            std::source_location::current(),
+            structType->size(),
+            camel::rt::detail::valueAllocator());
         for (size_t i = 0; i < structType->size(); ++i) {
             sum->set<slot_t>(
                 i,
@@ -1200,7 +1267,10 @@ slot_t addTangent(Context &ctx, Type *tangentType, slot_t lhsSlot, slot_t rhsSlo
         ASSERT(
             lhs->size() == tupleType->size() && rhs->size() == tupleType->size(),
             "autodiff: tangent tuples of different shapes.");
-        Tuple *sum = Tuple::create(tupleType->size(), mm::autoSpace());
+        Tuple *sum = Tuple::createAt(
+            std::source_location::current(),
+            tupleType->size(),
+            camel::rt::detail::valueAllocator());
         for (size_t i = 0; i < tupleType->size(); ++i) {
             sum->set<slot_t>(
                 i,
@@ -1230,7 +1300,10 @@ slot_t addTangent(Context &ctx, Type *tangentType, slot_t lhsSlot, slot_t rhsSlo
         auto *lhs = fromSlot<Array *>(lhsSlot);
         auto *rhs = fromSlot<Array *>(rhsSlot);
         ASSERT(lhs->size() == rhs->size(), "autodiff: tangent arrays of different lengths.");
-        Array *sum = Array::create(mm::autoSpace(), lhs->size());
+        Array *sum = Array::createAt(
+            std::source_location::current(),
+            camel::rt::detail::valueAllocator(),
+            lhs->size());
         for (size_t i = 0; i < lhs->size(); ++i) {
             sum->set<slot_t>(
                 i,
@@ -1277,7 +1350,11 @@ slot_t __tangent_add_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
             RuntimeDiag::RuntimeError,
             "autodiff: tangent arrays added that have different lengths");
     }
-    Array *sum = Array::create(mm::autoSpace(), arrayType, lhs->shapeSpan());
+    Array *sum = Array::createAt(
+        std::source_location::current(),
+        camel::rt::detail::valueAllocator(),
+        arrayType,
+        lhs->shapeSpan());
     for (uint64_t i = 0; i < lhs->numel(); ++i) {
         sum->setSlot(
             i,
@@ -1304,7 +1381,11 @@ slot_t __tangent_zeros_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
     auto *primalArray  = tt::as_ptr<ArrayType>(primalType);
     auto *tangentArray = tt::as_ptr<ArrayType>(tangentType);
     auto *value        = norm.get<Array *>(0);
-    Array *zero        = Array::create(mm::autoSpace(), tangentArray, value->shapeSpan());
+    Array *zero        = Array::createAt(
+        std::source_location::current(),
+        camel::rt::detail::valueAllocator(),
+        tangentArray,
+        value->shapeSpan());
     for (uint64_t i = 0; i < value->numel(); ++i) {
         zero->setSlot(
             i,
@@ -1329,7 +1410,11 @@ slot_t __tangent_zeros_n__(ArgsView &with, ArgsView &norm, Context &ctx) {
             "autodiff: a zero array needs a non-negative length and an array type to answer");
     }
     auto *arrayType = tt::as_ptr<ArrayType>(resultType);
-    Array *zero     = Array::create(mm::autoSpace(), arrayType, static_cast<size_t>(count));
+    Array *zero     = Array::createAt(
+        std::source_location::current(),
+        camel::rt::detail::valueAllocator(),
+        arrayType,
+        static_cast<size_t>(count));
     for (Int64 i = 0; i < count; ++i) {
         zero->setSlot(
             static_cast<size_t>(i),
@@ -1373,7 +1458,11 @@ slot_t __tangent_scatter_add_arr__(ArgsView &with, ArgsView &norm, Context &ctx)
     // The gradient carries the element type of the array it is the gradient of: an array created
     // without its type holds bare slots, and the next operator to read it finds no element type
     // at all (the `sum: Unsupported Tensor dtype` of the flip line).
-    Array *result = Array::create(mm::autoSpace(), arrayType, base->shapeSpan());
+    Array *result = Array::createAt(
+        std::source_location::current(),
+        camel::rt::detail::valueAllocator(),
+        arrayType,
+        base->shapeSpan());
     for (uint64_t i = 0; i < base->numel(); ++i) {
         result->setSlot(i, base->getSlot(i), arrayType);
     }
@@ -1448,7 +1537,11 @@ slot_t __tangent_scatter_take_arr__(ArgsView &with, ArgsView &norm, Context &ctx
                 delta->numel(),
                 numelOf(taken)));
     }
-    Array *result = Array::create(mm::autoSpace(), arrayType, base->shapeSpan());
+    Array *result = Array::createAt(
+        std::source_location::current(),
+        camel::rt::detail::valueAllocator(),
+        arrayType,
+        base->shapeSpan());
     for (uint64_t i = 0; i < base->numel(); ++i) {
         result->setSlot(i, base->getSlot(i), arrayType);
     }
@@ -1522,7 +1615,11 @@ slot_t __tangent_scatter_slice_arr__(ArgsView &with, ArgsView &norm, Context &ct
     // adjoint hands back states the element type the forward value has (design principles 9.9),
     // and a downstream operator reading a slice's gradient reads that type off the value. An
     // array created without a type holds bare slots and names no element type at all.
-    Array *result = Array::create(mm::autoSpace(), tangentArray, like->shapeVector());
+    Array *result = Array::createAt(
+        std::source_location::current(),
+        camel::rt::detail::valueAllocator(),
+        tangentArray,
+        like->shapeVector());
     // An array whose tangent's element type is `Void` has no element type to take a zero from;
     // its kind's own zero reads the element type the value actually has, and every position the
     // slice does not take holds that zero.
@@ -1568,7 +1665,10 @@ slot_t __tangent_init_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
             RuntimeDiag::RuntimeError,
             "autodiff: the gradient of an appended array has no element to drop");
     }
-    Array *init = Array::create(mm::autoSpace(), dy->size() - 1);
+    Array *init = Array::createAt(
+        std::source_location::current(),
+        camel::rt::detail::valueAllocator(),
+        dy->size() - 1);
     for (size_t i = 0; i + 1 < dy->size(); ++i) {
         init->set<slot_t>(i, dy->get<slot_t>(i), arrayType);
     }
@@ -1663,7 +1763,8 @@ slot_t __fill_value__(ArgsView &with, ArgsView &norm, Context &ctx) {
     for (size_t i = 0; i < fieldCount; ++i) {
         values[i] = norm.slot(i + 1);
     }
-    Object *made = templateValue->clone(mm::autoSpace(), type, false);
+    // The generic clone has no site-aware entry; the template copy stays on the value heap.
+    Object *made = templateValue->clone(camel::rt::detail::valueAllocator(), type, false);
     GUARD(made != nullptr, "a construction's target value is null.");
     camel::core::rtdata::writeRuntimeFillSlots(
         made,

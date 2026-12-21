@@ -5,6 +5,7 @@
 
 #include "camel/core/context/context.h"
 #include "camel/core/mm.h"
+#include "camel/core/rt/make.h"
 #include "camel/core/rtdata/base.h"
 #include "camel/core/type/base.h"
 
@@ -30,5 +31,7 @@ slot_t __copy__(ArgsView &with, ArgsView &norm, camel::core::context::Context &c
     if (object == nullptr) {
         return value;
     }
-    return toSlot(object->clone(mm::autoSpace(), valueType, false));
+    // The generic clone has no site-aware entry; the value allocator is the heap operators
+    // allocate on, so the copy stays on the same heap without claiming a site.
+    return toSlot(object->clone(camel::rt::detail::valueAllocator(), valueType, false));
 }

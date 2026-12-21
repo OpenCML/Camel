@@ -5,10 +5,13 @@
 
 #include "camel/core/error/runtime.h"
 #include "camel/core/mm.h"
+#include "camel/core/rt/make.h"
 #include "camel/core/rtdata/variant.h"
 #include "camel/core/type/enum.h"
 #include "camel/core/type/resolver.h"
 #include "camel/utils/assert.h"
+
+#include <source_location>
 
 using namespace camel::core::context;
 using namespace camel::core::rtdata;
@@ -119,8 +122,11 @@ class EnumOpTypeResolver final : public FuncTypeResolver {
 
 slot_t __enum_make__(ArgsView &with, ArgsView &norm, Context &ctx) {
     const size_t fieldCount = norm.size() > 0 ? norm.size() - 1 : 0;
-    Variant *value =
-        Variant::create(static_cast<uint32_t>(norm.get<Int64>(0)), fieldCount, mm::autoSpace());
+    Variant *value          = Variant::createAt(
+        std::source_location::current(),
+        static_cast<uint32_t>(norm.get<Int64>(0)),
+        fieldCount,
+        camel::rt::detail::valueAllocator());
     if (const EnumType *enumType = asEnumType(norm.resultType())) {
         value->setType(enumType);
     }
