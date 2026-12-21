@@ -342,11 +342,13 @@ cmd_self_test() {
     # Wait until `status <kind>` shows PATTERN, at most about 30 s. Every wait in these checks is this
     # poll, never a clock reading: a loaded host stretches every wait, so "it took under N seconds" would
     # only say how busy the machine was.
-    settle_status() { # <kind> <pattern>
+    # `status <kind>` prints one line per held slot, the slot's index first; the slot is held when a
+    # line's first field is that index.
+    settle_status() { # <kind> <index>
         i=0
         while :; do
             out=$(bash "$slots" status "$1" 2>/dev/null)
-            case "$out" in *"$2"*) return 0 ;; esac
+            printf '%s\n' "$out" | awk -v want="$2" '$1 == want { found = 1 } END { exit !found }' && return 0
             i=$((i + 1))
             [ "$i" -lt 300 ] || return 1
             sleep 0.1
@@ -381,7 +383,7 @@ cmd_self_test() {
     #    0 at once. The waiting take is bounded by `timeout`: what is read is that it did not take a slot,
     #    not how long it waited.
     holders=$(hold_slot build); pid=$(hold_slot build)
-    settle_status build ' 1 ' && settle_status build ' 2 ' || echo 'FAIL  the test could not fill slots 1 and 2'
+    settle_status build 1 && settle_status build 2 || echo 'FAIL  the test could not fill slots 1 and 2'
     out=$(timeout 3 bash "$slots" take build --print-fd 2>&1)
     code=$?
     case "$code:$out" in
