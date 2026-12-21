@@ -144,7 +144,7 @@ func fibs(a: int, b: int) => int.. { [a, ...fibs(b, a + b)] }
 ### 7.4.1 Declaration
 
 ```
-tag* (with <with parameters>)? export? modifier* func name(parameters) => return-type sync? { statements }
+annotation* (with <with parameters>)? export? modifier* func name(parameters) => return-type sync? { statements }
 ```
 
 The return type follows `=>` ([4.4](../../design-principles.en.md)): the type of the declaration is exactly the function type written above it, `(parameters) => return-type`. `:` says "is of this type" or "takes this value" and no longer introduces a return type; the `: return-type` examples elsewhere on this page are the older spelling and go with the corpus-wide rewrite.
@@ -448,11 +448,56 @@ func main() sync {
 - The value must be a compile-time constant (`SemanticDiag::ConstasValueNotConstant`): a runtime value cannot select an instance. Constants today are literals, another `constas` value, compile-time names such as the `n` of `static for` and the `j` of `indices`, and a call of a pure function whose arguments are compile-time constants (`label(first_field::<S>())`), which the compiler folds to its value; a call it cannot read at build time is refused by its own name (`SemanticDiag::FoldCallNotEvaluable`, and the other `FoldCall*` diagnostics).
 - `n` is bound only inside the instance body. A named dimension is written in the declared type of a parameter (`x: f32[n]`); a type position in the body reads a dimension name as bound by the first plain occurrence in a parameter type, so `let z: f32[n]` there does not bring the instance's `n` in (`SemanticDiag::DimensionNameNotBound`).
 
-**Current restrictions**: a generic function with context arguments bound (`f<w>`) cannot be a value; a function with a `constas` parameter cannot be a value, and an `enum` value cannot yet be a `constas` argument. A body-less declaration may carry a `constas` parameter: it declares a type function that a loaded module answers, and a use whose type no loaded module answers is refused where it is used. The design note's `column(constas n, ts)` omits the type; today it is written `column(constas n: string, ...ts)`.
+**Current restrictions**: a generic function cannot be decorated; a generic function with context arguments bound (`f<w>`) cannot be a value; a function with a `constas` parameter cannot be a value, and an `enum` value cannot yet be a `constas` argument. A body-less declaration may carry a `constas` parameter: it declares a type function that a loaded module answers, and a use whose type no loaded module answers is refused where it is used. The design note's `column(constas n, ts)` omits the type; today it is written `column(constas n: string, ...ts)`.
 
-## 7.6 Tags
+## 7.6 Annotations
 
-Decorators `@` (formerly called annotations) are removed in release 0.3.0: `@name`, `@name<…>` and `@name(...)` are still parsed, but every use is refused when the AST is built (`SemanticDiag::InvalidAnnotation`); attributes, permissions and other facts are written with tags `#` now ([7.6.1](#761-numeric-permission-tags), [7.6.2](#762-tags-)). A decorator that wrapped a function or a block has no replacement spelling.
+Before a function declaration one can write `@name` or `@name<with arguments>`. An annotation is a function that accepts a function and returns a function; the declared name is bound to the function the annotation returns.
+
+```cml
+with <n: int>
+func times(f: (x: int) => int) => (x: int) => int {
+    return func (x: int) => int { f(x) * n }
+}
+
+@times<3>
+func inc(x: int) => int { return x + 1 }
+
+func main() sync {
+    println(inc(1))        // (1 + 1) * 3
+}
+```
+
+```text
+6
+```
+
+A call of an annotated function is checked against the parameters of the function the annotation returns. Annotated functions can take part in overloading.
+
+An annotation may also stand before a block. The block is then a function of no parameters, passed to the annotation, and the function the annotation returns is called right where the block is written. Otherwise the block behaves as without the annotation: its names are not visible after it, a `return` in it gives the block's value, and when nothing takes its value, its statements run only as a block without the annotation would run them ([7.8](#78-blocks)).
+
+```cml
+func doubled(f: () => int) => () => int {
+    return func () { f() * 2 }
+}
+
+func next_doubled(x: int) => int {
+    @doubled
+    {
+        return x + 1
+    }
+}
+
+func main() sync {
+    println(next_doubled(4))    // (4 + 1) * 2
+}
+```
+
+```text
+10
+```
+
+A library can declare an annotation that **grants an attribute** to the code it is written on, instead of wrapping it: written with constant arguments, it is applied as the graph is built, and the nodes of that function or block (with the branch arms, loop bodies and lambdas written in it, not the functions they call) carry the attribute, which passes and back ends of that library read; the library declares the kind of the attribute's values and how they combine and merge (`camel/core/node_attrs.h`). Such an annotation does not change what the code computes.
 
 ### 7.6.1 Numeric permission tags
 
@@ -497,7 +542,7 @@ func canonical(x: float, y: float) => float {
 - **A permission allows, it never requires.** The CPU back ends (`std::nvm`, `std::fvm`, `std::jit`, `std::prl`, `std::cpp`) always give the canonical results; later back ends (Tiles, for example) may use other algorithms on the nodes that have a permission. `std::opt` uses the defaults of 7.3; `std::opt safe_fp=true` works under the same policy as `#strict`.
 - There is no module-wide default and no command-line or pipeline switch; a back end's entry point (such as `tiles::run`) takes no permissions.
 - The permissions are recorded on every node of the graph: `std::rgir` and `std::gir` show `numeric="..."` on the nodes that have any. `#strict` is a tag of the code and appears as `attrs="strict"` on its nodes. Common-subexpression merging and tensor fusion do not merge nodes with different permissions.
-- **Decorators are removed**: `@numeric(permission, ...)` is `SemanticDiag::InvalidAnnotation` at the annotation, naming the tag form to write instead (`#[reassociate]`); an empty `@numeric()` and any `@name(args)` are rejected the same way.
+- **`@numeric(permission, ...)` is `SemanticDiag::InvalidAnnotation` at the annotation**, naming the tag form to write instead (`#[reassociate]`); an empty `@numeric()` and any `@name(args)` are rejected the same way.
 
 ### 7.6.2 Tags: `#`
 
@@ -615,7 +660,7 @@ export func add(a: int, b: int) => int {
 - **Not inlined by default**: an ordinary call calls the kernel operator (one `OPER` node, labelled with the kernel's URI). Ordinary passes and executors do not reach the body, and the body is not inlined into callers; compiling and running it costs what calling an atomic operator costs. The semantic graph is still built and kept, out of the ordinary program's reachable graphs.
 - **Expanded on demand**: a consumer that must look inside takes the semantic graph the tag kept. A function value (`let g = add`, `grad(add)`) is that graph, and at run time `Program::implBodies` returns the graphs that carry `kGraphFlagImplBody`. No production pass expands `#impl` bodies yet; the tag leaves that to autodiff, fusion, export and rules as they need it. The test-only `test::impl` pass is the demonstration: it reads `Program::implBodies`, expands the body of the tagged function, and compares it node for node with the same Camel body written without the tag. A differential test keeps the kernel path and the body path in agreement (a test that cannot be exact states its tolerance).
 
-`@name(arguments)` is not how a tag is written: decorators are removed, so it is refused as `SemanticDiag::InvalidAnnotation` and the message points at `#name`.
+`@name(arguments)` is not how a tag is written: it is reported as an annotation, and the message points at `#name`.
 
 ## 7.7 Type declarations
 
