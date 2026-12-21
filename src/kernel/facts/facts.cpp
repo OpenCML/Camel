@@ -799,6 +799,62 @@ bool Store::aliveLocked(const graph::Graph *graph) const {
     return alive_.find(graph) != alive_.end();
 }
 
+const std::vector<VersionMark> &Store::closureVersionsLocked(const graph::Graph &graph) {
+    // The memo is a repeat of the closure walk, not a second answer: its stamp is the one
+    // `reachableGraphs` produces, and it is usable only while every graph it names is the live
+    // object it was stamped from, at the identity and revision it was stamped with. A graph that
+    // ended, moved to another version, or was rebuilt at the same address is not that object.
+    if (const auto memo = closureMemos_.find(&graph); memo != closureMemos_.end()) {
+        bool current = memo->second.graphs.size() == memo->second.versions.size();
+        for (size_t i = 0; current && i < memo->second.graphs.size(); ++i) {
+            const graph::Graph *reached = memo->second.graphs[i];
+            const VersionMark &mark     = memo->second.versions[i];
+            if (reached == nullptr || !aliveLocked(reached)) {
+                current = false;
+                break;
+            }
+            current = identityOf(graphs_, *reached) == mark.identity &&
+                      graphs_.version(*reached) == mark.revision;
+        }
+        if (current) {
+            return memo->second.versions;
+        }
+        closureMemos_.erase(memo);
+    }
+    ClosureMemo fresh;
+    std::unordered_set<std::uint64_t> seen;
+    for (const graph::Graph *reached : reachableGraphs(graph, graphs_)) {
+        const std::uint64_t identity = identityOf(graphs_, *reached);
+        if (!seen.insert(identity).second) {
+            continue;
+        }
+        fresh.graphs.push_back(reached);
+        fresh.versions.push_back(VersionMark{identity, graphs_.version(*reached)});
+    }
+    ClosureMemo &slot = closureMemos_[&graph];
+    slot              = std::move(fresh);
+    return slot.versions;
+}
+
+std::vector<VersionMark> Store::versionsOfLocked(std::span<const Anchor> anchors, bool closure) {
+    // Only a store that knows a graph is alive until it is told otherwise, and that can state the
+    // graph's version, can tell a reusable closure from one whose graphs moved. A session's store
+    // and a check's own store keep none; they take the uncached walk and keep their old lifetime.
+    if (!closure || !persistent_ || !toldAboutGraphs_ || !graphs_.version || !graphs_.identity) {
+        return versionsOf(anchors, graphs_, closure);
+    }
+    std::vector<VersionMark> versions;
+    std::unordered_set<std::uint64_t> seen;
+    for (const graph::Graph *graph : graphsOf(anchors)) {
+        for (const VersionMark &mark : closureVersionsLocked(*graph)) {
+            if (seen.insert(mark.identity).second) {
+                versions.push_back(mark);
+            }
+        }
+    }
+    return versions;
+}
+
 bool Store::graphReadsHoldLocked(const Reads &reads) const {
     if (reads.graphs.empty()) {
         return true;
@@ -875,6 +931,9 @@ void Store::clearSlotsOfLocked(KindId kind, const Entry &entry) {
 
 void Store::noteGraph(const graph::Graph &graph, std::uint64_t identity) {
     std::lock_guard lock(mutex_);
+    // A graph announced again may be another version at an address an older one held: a closure
+    // memo naming that address cannot be trusted to be the same graph.
+    closureMemos_.clear();
     // From here on this store is not on its own: it clears only through the graphs it still knows
     // are alive (`aliveLocked`), and it is told when each of them ends.
     toldAboutGraphs_ = true;
@@ -906,6 +965,9 @@ void Store::graphGone(const graph::Graph *graph, std::uint64_t identity) {
         return;
     }
     std::lock_guard lock(mutex_);
+    // A closure memo names graphs by address; one of them is ending now, so no memo can be used
+    // again until it is rebuilt from graphs that are alive.
+    closureMemos_.clear();
     // A graph of a solved scope ended: the state cannot be read through it any more. The sweep
     // below removes the entries that name the graph in any anchor.
     invalidateProgramsOfLocked(identity);
@@ -1087,7 +1149,7 @@ Store::find(KindId kind, std::span<const Anchor> anchors, std::uint64_t target, 
     // that reported a graph read is stamped the same way, so a change in a graph it read, or in a
     // graph that graph reaches, invalidates it even though the anchored graph stood still.
     const bool closure  = info.dependence == Dependence::Anchors || !it->reads.graphs.empty();
-    const auto versions = versionsOf(anchors, graphs_, closure);
+    const auto versions = versionsOfLocked(anchors, closure);
     bool current        = graphReadsHold && versions.size() == it->versions.size();
     for (size_t i = 0; current && i < versions.size(); ++i) {
         current = it->versions[i] == versions[i];
@@ -1485,6 +1547,7 @@ void Store::invalidateGraph(const graph::Graph *graph) {
     // row of the map, and `graph` names that row whichever version it is.
     const std::uint64_t identity = identityOf(graphs_, *graph);
     std::lock_guard lock(mutex_);
+    closureMemos_.clear();
     // A graph of a solved scope moved or was dropped: the scope's answers were computed against
     // the graph it saw, so the whole state goes and the next read solves again.
     invalidateProgramsOfLocked(identity);
@@ -1502,6 +1565,7 @@ void Store::invalidateGraph(const graph::Graph *graph) {
 
 void Store::clear() {
     std::lock_guard lock(mutex_);
+    closureMemos_.clear();
     invalidateProgramsLocked();
     for (const auto &[key, list] : entries_) {
         for (const Entry &entry : list) {

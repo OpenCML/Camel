@@ -171,6 +171,28 @@ class Scope : public std::enable_shared_from_this<Scope<Key, Val, Name>> {
         return outer();
     }
 
+    /// Release what this scope and every scope entered below it hold, and cut the parent/child
+    /// links between them. A parent owns its entered children and a child owns its parent, and a
+    /// generic template owns the scopes it was declared in while the template scope's map owns
+    /// the template; a tree no builder reaches any more would otherwise keep itself alive. A
+    /// finished program calls this when scopes will not be read again. Scopes another owner still
+    /// holds stay valid, now empty and detached.
+    void releaseTree() {
+        std::vector<scope_ptr_t> pending;
+        pending.push_back(this->shared_from_this());
+        while (!pending.empty()) {
+            scope_ptr_t scope = std::move(pending.back());
+            pending.pop_back();
+            scope->outer_.reset();
+            scope->map_.clear();
+            scope->innerScopeMap_.clear();
+            for (scope_ptr_t &child : scope->innerScopes_) {
+                pending.push_back(std::move(child));
+            }
+            scope->innerScopes_.clear();
+        }
+    }
+
     void dump(std::ostream &os, int indentLevel = 0) const
         requires HasToString<Val>
     {

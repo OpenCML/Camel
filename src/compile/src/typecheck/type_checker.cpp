@@ -43,6 +43,7 @@
 #include "camel/compile/gct/stream_read.h"
 #include "camel/compile/gct/typed_tree.h"
 #include "camel/compile/gct/types.h"
+#include "camel/core/context/context.h"
 #include "camel/core/data/composite/composite.h"
 #include "camel/core/data/primary.h"
 #include "camel/core/data/ref.h"
@@ -266,6 +267,8 @@ bool functionIsGeneric(const gct::Node *func, const gct::Tree *tree) {
 } // namespace
 
 struct TypeChecker::Impl {
+    using OverlayMap = std::unordered_map<
+        const gct::Tree *, std::unordered_map<gct::Tree::NodeId, gct::TypedTree::TypedNode>>;
     gct::Tree &tree;
     camel::core::error::diagnostics_ptr_t diagnostics;
     const camel::core::module::Module &module;
@@ -328,13 +331,18 @@ struct TypeChecker::Impl {
     /// record; this is the one field those contexts write there.
     bool captureIdentitiesToTree_ = false;
     /// Capture analysis of the function bodies the normal walk reaches, including a generic
-    /// instance body the checker walks at its own request. The builder's lazy instance walk for
-    /// the forms the checker does not reach (function norm parameters, rest, `constas`,
-    /// `with-rest`, head and open-rank bodies) and the on-demand bodies still leave it untouched:
-    /// their capture diagnostics stay with the graph builder. Removing those builder paths
-    /// removes their capture reports with them.
+    /// instance body the checker walks at its own request and a rest/with-rest body expanded at a
+    /// call. The builder's lazy instance walk for the forms the checker does not reach (function
+    /// norm parameters, `constas`, head and open-rank bodies) and the on-demand bodies still leave
+    /// it untouched: their capture diagnostics stay with the graph builder. Removing those builder
+    /// paths removes their capture reports with them.
     CaptureAnalysis capture_;
     bool captureNormal_ = false;
+    /// A rest/with-rest body expanded at a call is walked for its captures only: the original
+    /// body nodes keep their tree records, so the type publishing a static body does for the
+    /// builder is suppressed. A generic instance the walk requests starts its own copy and clears
+    /// this while it walks that copy.
+    bool captureOnly_ = false;
     /// Where capture diagnostics are reported when the body being walked checks into a private
     /// sink. A generic instance body the checker walks reports its captures to the declaring
     /// module's checker sink while the body's other diagnostics stay private for the builder's
@@ -374,9 +382,7 @@ struct TypeChecker::Impl {
     };
     std::unordered_map<const gct::Node *, FunctionFacts> functionFacts_;
     std::unordered_set<const gct::Node *> walkedBodies_;
-    std::unordered_map<
-        const gct::Tree *, std::unordered_map<gct::Tree::NodeId, gct::TypedTree::TypedNode>>
-        overlay_;
+    OverlayMap overlay_;
     std::unordered_map<const name::Declaration *, const gct::Node *> bodyOfDecl_;
     size_t overlayDepth_       = 0;
     size_t overlayWalks_       = 0;
@@ -516,13 +522,15 @@ struct TypeChecker::Impl {
         camel::core::error::diagnostics_ptr_t outerCaptureDiagnostics;
         int outerOverlay;
         bool outerCapture;
+        bool outerCaptureOnly;
         std::optional<CaptureAnalysis::Isolation> isolation;
         InstanceGuard(Impl &impl, bool checker)
             : self(impl), outerDiagnostics(impl.diagnostics),
               outerCaptureDiagnostics(impl.captureDiagnostics_), outerOverlay(impl.overlayDepth_),
-              outerCapture(impl.captureIdentitiesToTree_) {
+              outerCapture(impl.captureIdentitiesToTree_), outerCaptureOnly(impl.captureOnly_) {
             self.overlayDepth_            = 0;
             self.captureIdentitiesToTree_ = false;
+            self.captureOnly_             = false;
             self.diagnostics              = std::make_shared<camel::core::error::Diagnostics>(
                 self.module.name(),
                 self.module.path());
@@ -537,7 +545,49 @@ struct TypeChecker::Impl {
             self.diagnostics              = outerDiagnostics;
             self.captureDiagnostics_      = outerCaptureDiagnostics;
             self.captureIdentitiesToTree_ = outerCapture;
+            self.captureOnly_             = outerCaptureOnly;
             self.overlayDepth_            = outerOverlay;
+        }
+    };
+
+    /// A rest/with-rest declaration body expanded at a call: the original body is walked (there is
+    /// no instance copy), for its captures only. Its records stay in the private overlay, the tree
+    /// keeps only the captured marks D5 writes, and its capture diagnostics go to the declaring
+    /// module's checker sink. The walk shares the instance recursion guard and the capture analysis
+    /// root rule: the declaration body is the lexical root, not the caller.
+    struct RestCaptureGuard {
+        Impl &self;
+        camel::core::error::diagnostics_ptr_t outerDiagnostics;
+        camel::core::error::diagnostics_ptr_t outerCaptureDiagnostics;
+        int outerOverlay;
+        bool outerCapture;
+        bool outerCaptureOnly;
+        OverlayMap savedOverlay;
+        std::optional<CaptureAnalysis::Isolation> isolation;
+        explicit RestCaptureGuard(Impl &impl)
+            : self(impl), outerDiagnostics(impl.diagnostics),
+              outerCaptureDiagnostics(impl.captureDiagnostics_), outerOverlay(impl.overlayDepth_),
+              outerCapture(impl.captureIdentitiesToTree_), outerCaptureOnly(impl.captureOnly_),
+              savedOverlay(std::move(impl.overlay_)) {
+            impl.overlay_.clear();
+            self.overlayDepth_            = outerOverlay + 1;
+            self.captureIdentitiesToTree_ = false;
+            self.captureOnly_             = true;
+            self.diagnostics              = std::make_shared<camel::core::error::Diagnostics>(
+                self.module.name(),
+                self.module.path());
+            isolation.emplace(self.capture_);
+            self.captureDiagnostics_ =
+                outerCaptureDiagnostics != nullptr ? outerCaptureDiagnostics : outerDiagnostics;
+        }
+        ~RestCaptureGuard() {
+            isolation.reset();
+            self.diagnostics              = outerDiagnostics;
+            self.captureDiagnostics_      = outerCaptureDiagnostics;
+            self.captureIdentitiesToTree_ = outerCapture;
+            self.captureOnly_             = outerCaptureOnly;
+            self.overlayDepth_            = outerOverlay;
+            self.overlay_                 = std::move(savedOverlay);
         }
     };
 
@@ -698,7 +748,7 @@ struct TypeChecker::Impl {
     /// private, so only that type is written where the builder looks. A type the normal pass (or
     /// an instance walk) already wrote is kept.
     void publishType(const gct::node_ptr_t &node, Type *type) {
-        if (node == nullptr || type == nullptr) {
+        if (captureOnly_ || node == nullptr || type == nullptr) {
             return;
         }
         gct::Tree *owner = gct::Tree::of(node);
@@ -741,7 +791,7 @@ struct TypeChecker::Impl {
     /// generic candidate still waits on an instance. Both go through the same routing as types:
     /// a body checked on demand keeps its answer in the overlay.
     void recordSelected(const gct::node_ptr_t &node, gct::TypedTree::SelectedDecl selected) {
-        if (captureIdentitiesToTree_ &&
+        if (captureIdentitiesToTree_ && !captureOnly_ &&
             (selected.kind == gct::TypedTree::SelectedDecl::Kind::Operator ||
              selected.kind == gct::TypedTree::SelectedDecl::Kind::Rule)) {
             const gct::TypedTree::ResolvedOperator &identity = selected.resolvedOperator;
@@ -757,6 +807,30 @@ struct TypeChecker::Impl {
         if (gct::TypedTree::TypedNode *record = writableRecord(node); record != nullptr) {
             record->selected = selected;
         }
+    }
+
+    /// D5: a use that captures its declaration marks the declaration's binding entry. The normal
+    /// walk writes the tree record; a rest/with-rest body walk keeps its types in the private
+    /// overlay, so it also marks the original node's tree record (the copy a GIR lazy fallback
+    /// would make is not the declaration's own node and gets no tree mark). The return says the
+    /// tree record was marked; the rest capture probe counts that write and its use origin.
+    bool markCaptured(const gct::node_ptr_t &node) {
+        if (gct::TypedTree::TypedNode *record = writableRecord(node); record != nullptr) {
+            record->binding.captured = true;
+        }
+        if (captureDiagnostics_ == nullptr && overlayDepth_ > 0) {
+            return false;
+        }
+        gct::Tree *owner = gct::Tree::of(node);
+        if (owner == nullptr || owner != &tree) {
+            return false;
+        }
+        const gct::Tree::NodeId id = owner->idOf(node);
+        if (id == gct::Tree::kInvalidNodeId) {
+            return false;
+        }
+        tree.typed().entry(id).binding.captured = true;
+        return true;
     }
 
     void recordPending(const gct::node_ptr_t &node, bool pending) {
@@ -1260,6 +1334,239 @@ struct TypeChecker::Impl {
         }
     }
 
+    /// A rest/with-rest call selected by the resolver: the declaration body is the builder's
+    /// inline expansion, so the checker walks the original body with the fixed parameters, the
+    /// rest pack and the `with` pack at their call-site types. The body's captures are reported
+    /// here and its other diagnostics stay private for the builder's answer. Ordinary and generic
+    /// rest, with-rest (the `with` pack), simple `with` arguments and literal `constas` are
+    /// covered; pending results, guards, pipes, nested templates, resources, non-literal `constas`
+    /// and failed completions are left to the builder with their skip reason.
+    void requestRestAtUse(
+        const UseSite &site, const Resolution &resolution, const Candidate &candidate,
+        const camel::compile::Template *tmpl) {
+        const auto skip = [&](const char *reason) {
+            camel::utils::phase::count(std::string("typecheck.rest.skip.") + reason, 1);
+        };
+        if ((candidate.form != Candidate::Form::CamelGeneric &&
+             candidate.form != Candidate::Form::CamelFunction) ||
+            candidate.native || candidate.decorated) {
+            skip("shape");
+            return;
+        }
+        if (site.node == nullptr || tree.isPipe(site.node) || site.whenOwner != nullptr) {
+            skip("callform");
+            return;
+        }
+        if (resolution.stage != 0 || resolution.initialAdapted) {
+            skip("stage");
+            return;
+        }
+        if (candidate.when != nullptr || tmpl->when != nullptr) {
+            skip("when");
+            return;
+        }
+        if (!tmpl->outerBindings.empty()) {
+            skip("nested");
+            return;
+        }
+        if (tmpl->func == nullptr || tmpl->funcType == nullptr || tmpl->module == nullptr ||
+            candidate.signature == nullptr) {
+            skip("signature");
+            return;
+        }
+        const camel::core::type::FunctionType *signature    = tmpl->funcType;
+        const camel::core::type::FunctionType *fitSignature = candidate.signature;
+        const bool signatureRest = signature->hasRest() || signature->hasWithRest();
+        const bool fitRest       = fitSignature->hasRest() || fitSignature->hasWithRest();
+        if (!signatureRest || !fitRest || (signature->hasRest() && signature->hasWithRest())) {
+            skip("shape");
+            return;
+        }
+        if (signature->withConstasCount() != 0 || fitSignature->withConstasCount() != 0) {
+            skip("constas");
+            return;
+        }
+        for (const auto &[name, bound] : resolution.instanceBindings) {
+            (void)bound;
+            if (name.starts_with("$resources:")) {
+                skip("resource");
+                return;
+            }
+        }
+        const BindingPlan plan = planBinding(site, resolution.candidates);
+        BoundArguments bound;
+        if (!completeForCandidate(plan, site, candidate, bound)) {
+            skip("complete");
+            return;
+        }
+        const size_t withCount = signature->withTypesCount();
+        const size_t normCount = signature->normTypesCount();
+        const bool withPack    = signature->hasWithRest();
+        const bool hasRest     = signature->hasRest();
+        const size_t fixedWith = withPack ? (withCount > 0 ? withCount - 1 : 0) : withCount;
+        const size_t fixedOrdinary =
+            withPack ? normCount : (hasRest && normCount > 0 ? normCount - 1 : normCount);
+        if (bound.withArgs.size() < fixedWith || bound.normArgs.size() < fixedOrdinary) {
+            skip("complete");
+            return;
+        }
+        std::map<std::string, camel::core::data::data_ptr_t> constas;
+        camel::core::type::ExtentValues extents;
+        for (const uint16_t index : signature->constasIndices()) {
+            const std::string name(signature->argNameAt(index));
+            if (index < withCount) {
+                skip("constas");
+                return;
+            }
+            const size_t position = index - withCount;
+            if (name.empty() || position >= bound.normArgs.size()) {
+                skip("constas");
+                return;
+            }
+            const ArgView &argument = bound.normArgs[position];
+            if (!argument.literalData || argument.value.data == nullptr ||
+                argument.value.data->type() != gct::NodeKind::DATA ||
+                argument.value.data->data() == nullptr) {
+                skip("constas");
+                return;
+            }
+            camel::core::data::data_ptr_t data = argument.value.data->data();
+            if (auto integer =
+                    std::dynamic_pointer_cast<camel::core::data::PrimaryData<int64_t>>(data)) {
+                extents[name] = integer->data();
+            } else if (
+                auto integer =
+                    std::dynamic_pointer_cast<camel::core::data::PrimaryData<int32_t>>(data)) {
+                extents[name] = static_cast<int64_t>(integer->data());
+            }
+            constas.emplace(name, std::move(data));
+        }
+        const camel::core::type::type_bindings_t fullBindings = resolution.instanceBindings;
+        auto *instanceType =
+            camel::core::type::instantiateFunctionType(tmpl->funcType, fullBindings, &extents);
+        if (instanceType == nullptr) {
+            skip("type");
+            return;
+        }
+        Type *exitType = resolution.resultType;
+        if (exitType == nullptr || !isConcrete(exitType)) {
+            exitType = instanceType->hasExitType() && isConcrete(instanceType->exitType())
+                           ? instanceType->exitType()
+                           : nullptr;
+        }
+        if (exitType == nullptr) {
+            skip("type");
+            return;
+        }
+        const auto concrete = [&](Type *type) { return type != nullptr && isConcrete(type); };
+        camel::core::type::FunctionTypeFactory factory;
+        factory.setHasCompileInfo(signature->hasArgNames());
+        factory.setExitType(exitType);
+        for (size_t i = 0; i < withCount; ++i) {
+            const std::string name(signature->argNameAt(i));
+            if (withPack && i + 1 == withCount) {
+                std::vector<Type *> members;
+                for (size_t k = fixedWith; k < bound.withArgs.size(); ++k) {
+                    Type *type = bound.withArgs[k].type;
+                    if (!concrete(type)) {
+                        skip("type");
+                        return;
+                    }
+                    members.push_back(type);
+                }
+                factory.addWithArg(name, camel::core::type::TupleType::create(members), false);
+                continue;
+            }
+            Type *type = instanceType->withTypeAt(i);
+            if (!concrete(type)) {
+                skip("type");
+                return;
+            }
+            factory.addWithArg(
+                name,
+                type,
+                instanceType->withIsVarAt(i),
+                instanceType->withNeedsCompileTimeAt(i));
+        }
+        size_t constasBefore = 0;
+        for (size_t p = 0; p < normCount; ++p) {
+            const std::string name(signature->argNameAt(withCount + p));
+            if (signature->normIsConstasAt(p)) {
+                Type *type =
+                    camel::core::type::substituteTypeVars(signature->normTypeAt(p), fullBindings);
+                if (type != nullptr && !extents.empty()) {
+                    type = camel::core::type::substituteExtentValues(type, extents);
+                }
+                if (!concrete(type) || !constas.contains(name)) {
+                    skip("type");
+                    return;
+                }
+                factory.addConstasArg(name, type);
+                ++constasBefore;
+                continue;
+            }
+            if (hasRest && p + 1 == normCount) {
+                std::vector<Type *> members;
+                for (size_t k = fixedOrdinary; k < bound.normArgs.size(); ++k) {
+                    Type *type = bound.normArgs[k].type;
+                    if (!concrete(type)) {
+                        skip("type");
+                        return;
+                    }
+                    members.push_back(type);
+                }
+                factory.addNormArg(name, camel::core::type::TupleType::create(members), false);
+                continue;
+            }
+            const size_t instanceIndex = p - constasBefore;
+            if (instanceIndex >= instanceType->normTypesCount()) {
+                skip("type");
+                return;
+            }
+            Type *type = instanceType->normTypeAt(instanceIndex);
+            if (!concrete(type)) {
+                skip("type");
+                return;
+            }
+            factory.addNormArg(name, type, instanceType->normIsVarAt(instanceIndex));
+        }
+        camel::core::type::OpenFunctionType *synthetic = factory.buildOpen();
+        if (synthetic == nullptr) {
+            skip("type");
+            return;
+        }
+        gct::Tree *owner             = gct::Tree::of(tmpl->func);
+        gct::TypedBodySource *source = owner != nullptr ? owner->typedBodySource() : nullptr;
+        if (source == nullptr) {
+            skip("source");
+            return;
+        }
+        const std::string declaringModule =
+            tmpl->module->context() != nullptr
+                ? tmpl->module->context()->moduleIdentity(*tmpl->module)
+                : tmpl->module->name();
+        const std::string guardKey = "rest:" + declaringModule + ":" + tmpl->qualifiedName + "#" +
+                                     tmpl->overload + ":" + signature->toString();
+        if (!canWalkInstance(guardKey, tmpl)) {
+            camel::utils::phase::count("typecheck.rest.guard.deferred", 1);
+            return;
+        }
+        camel::utils::phase::count("typecheck.rest.started.checker", 1);
+        camel::utils::phase::count("typecheck.instance.started.checker", 1);
+        try {
+            InstanceWalkScope walkScope(guardKey, tmpl);
+            if (!source->checkRestCall(tmpl->func, synthetic, fullBindings, exitType)) {
+                camel::utils::phase::count("typecheck.rest.trigger.failed", 1);
+                return;
+            }
+        } catch (...) {
+            camel::utils::phase::count("typecheck.rest.trigger.failed", 1);
+            return;
+        }
+        camel::utils::phase::count("typecheck.rest.checked", 1);
+        camel::utils::phase::count("typecheck.instance.checked", 1);
+    }
+
     /// The checker's side of an instance: for a selected, fully bound generic function call,
     /// compute the same key the builder will use and check the instance body here. Anything
     /// outside the narrow coverage -- `with` or rest parameters, function parameters, a
@@ -1278,15 +1585,31 @@ struct TypeChecker::Impl {
         if (candidate == nullptr || candidate->templateDecl == nullptr) {
             return;
         }
+        const camel::compile::Template *tmpl = candidate->templateDecl;
+        const bool restCall = candidate->restParams || candidate->withRest ||
+                              (tmpl->funcType != nullptr &&
+                               (tmpl->funcType->hasRest() || tmpl->funcType->hasWithRest()));
         if (resolution.pending) {
-            skip("pending");
+            if (restCall) {
+                camel::utils::phase::count("typecheck.rest.skip.pending", 1);
+            } else {
+                skip("pending");
+            }
             return;
         }
         if (resolution.status != Resolution::Status::Selected) {
             return;
         }
         if (!resolution.instanceGeneric) {
-            skip("shape");
+            if (restCall) {
+                camel::utils::phase::count("typecheck.rest.skip.shape", 1);
+            } else {
+                skip("shape");
+            }
+            return;
+        }
+        if (restCall) {
+            requestRestAtUse(site, resolution, *candidate, tmpl);
             return;
         }
         if (site.node == nullptr || tree.isPipe(site.node) || site.whenOwner != nullptr) {
@@ -1299,12 +1622,14 @@ struct TypeChecker::Impl {
         }
         if ((candidate->form != Candidate::Form::CamelGeneric &&
              candidate->form != Candidate::Form::CamelFunction) ||
-            candidate->native || candidate->decorated || candidate->restParams ||
-            candidate->withRest || candidate->when != nullptr) {
+            candidate->native || candidate->decorated) {
             skip("shape");
             return;
         }
-        const camel::compile::Template *tmpl = candidate->templateDecl;
+        if (candidate->when != nullptr) {
+            skip("shape");
+            return;
+        }
         if (!tmpl->outerBindings.empty()) {
             skip("nested");
             return;
@@ -1723,7 +2048,30 @@ struct TypeChecker::Impl {
     /// and sends its capture diagnostics to the declaring module's checker sink; the body's other
     /// diagnostics stay private for the builder's answer. The builder's lazy request keeps the
     /// previous private, capture-free walk for the forms the checker does not reach: function
-    /// norm parameters, rest, `constas`, `with-rest`, head and open-rank bodies.
+    /// norm parameters, `constas`, head and open-rank bodies.
+    /// A rest/with-rest declaration body expanded at a call shares that capture root and sink; its
+    /// original body is walked in the private overlay and only the D5 marks reach the tree.
+    bool checkRestCall(
+        const gct::Node *func, camel::core::type::FunctionType *concreteType,
+        const camel::core::type::type_bindings_t &bindings, Type *exitType) {
+        if (func == nullptr || func->type() != gct::NodeKind::FUNC || concreteType == nullptr ||
+            gct::Tree::of(func) != &tree) {
+            return false;
+        }
+        gct::node_ptr_t function = const_cast<gct::Node *>(func);
+        RestCaptureGuard guard(*this);
+        const auto outerBindings = typeBindings_;
+        try {
+            typeBindings_ = bindings;
+            walkFunctionBody(function, concreteType, exitType, false, false, function, true);
+        } catch (...) {
+            typeBindings_ = outerBindings;
+            throw;
+        }
+        typeBindings_ = outerBindings;
+        return true;
+    }
+
     gct::node_ptr_t instanceFunction(
         const gct::Node *func, Type *instanceType,
         const camel::core::type::type_bindings_t &bindings, const std::string &key) {
@@ -4249,9 +4597,19 @@ struct TypeChecker::Impl {
                         captureSink(),
                         viewType,
                         viewOrigin)) {
-                    if (gct::TypedTree::TypedNode *record = writableRecord(node);
-                        record != nullptr) {
-                        record->binding.captured = true;
+                    if (markCaptured(node) && captureOnly_) {
+                        std::string detail = bindingName + "@" + std::to_string(node->origin());
+                        if (const auto &context = module.context(); context != nullptr) {
+                            if (const auto sourceContext = context->sourceContext();
+                                sourceContext != nullptr) {
+                                const camel::core::error::CharRange where =
+                                    sourceContext->resolveOrigin(node->origin());
+                                detail += "@" + std::to_string(where.start.line + 1) + ":" +
+                                          std::to_string(where.start.character + 1);
+                            }
+                        }
+                        camel::utils::phase::count("typecheck.capture.rest_records", 1);
+                        camel::utils::phase::count("typecheck.capture.rest_records." + detail, 1);
                     }
                 }
             }
@@ -6222,6 +6580,12 @@ gct::node_ptr_t TypeChecker::instanceFunction(
     const camel::core::type::type_bindings_t &bindings, const std::string &key) {
     return impl_ == nullptr ? nullptr
                             : impl_->instanceFunction(function, instanceType, bindings, key);
+}
+
+bool TypeChecker::checkRestCall(
+    const gct::Node *function, camel::core::type::FunctionType *concreteType,
+    const camel::core::type::type_bindings_t &bindings, camel::core::type::Type *exitType) {
+    return impl_ != nullptr && impl_->checkRestCall(function, concreteType, bindings, exitType);
 }
 
 } // namespace camel::compile::typecheck

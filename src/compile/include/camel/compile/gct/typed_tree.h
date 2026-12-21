@@ -200,6 +200,11 @@ class TypedTree {
 /// context of its own. A generic function's instance body is the one such node today: its source
 /// tree has no records for the body, and the instance needs a copy whose records are that
 /// instance's. The checker owns the copy and its records; the builder reads the copy.
+///
+/// A rest/with-rest declaration expanded at a call has no copy: the builder builds the original
+/// body in the caller's graph. The checker walks that original body for its captures, with the
+/// fixed parameters, the rest pack and the `with` pack at their call-site types, and leaves its
+/// other records in its private overlay.
 class TypedBodySource {
   public:
     virtual ~TypedBodySource() = default;
@@ -208,6 +213,12 @@ class TypedBodySource {
     virtual node_ptr_t instanceFunction(
         const Node *function, Type *instanceType,
         const camel::core::type::type_bindings_t &bindings, const std::string &key) = 0;
+    /// Walk the original body of a rest/with-rest declaration at a call. `concreteType` carries
+    /// the fixed parameters and the packs as call-site values; the return says whether the body
+    /// was walked.
+    virtual bool checkRestCall(
+        const Node *function, camel::core::type::FunctionType *concreteType,
+        const camel::core::type::type_bindings_t &bindings, Type *exitType) = 0;
 };
 
 } // namespace camel::compile::gct

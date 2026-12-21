@@ -330,6 +330,9 @@ Context::~Context() {
     modulesByPath_.clear();
     loadedModules_.clear();
     loadedModulePtrs_.clear();
+    // The builders own modules and graphs, and a module no longer keeps its builder alive: release
+    // the builders while the context still exists, so what they own is destroyed in its presence.
+    programBuildSessions_.clear();
     graphBuildSession_.reset();
     builtinModules_.clear();
     exeMgr_.reset();

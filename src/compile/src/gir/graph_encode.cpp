@@ -867,7 +867,7 @@ class EncodeSession {
                 source->name());
         }
         camel::runtime::GraphId runtimeOuterGraph = camel::runtime::kInvalidGraphId;
-        if (const auto &outer = source->outerGraph(); outer != nullptr) {
+        if (const graph_ptr_t outer = source->outerGraph(); outer != nullptr) {
             // A graph encoded without the graph it is written in (a function of a library
             // encoded on its own, camel/runtime/definitions.h) has no outer graph at runtime.
             auto *outerPrepared = findPreparedGraph(outer);
