@@ -32,6 +32,9 @@ class Program;
 enum class GraphId : uint32_t;
 } // namespace camel::runtime
 
+// The callable handle and the generated slot-interface entry share the Function target's ABI.
+#include "camel/core/rtdata/func.h"
+
 namespace camel::rt {
 
 struct Site;
@@ -338,6 +341,12 @@ template <typename R, typename... A> class Fn : public detail::ValueHandle {
     static Fn make(
         Region &region, const camel::runtime::Program *program, camel::runtime::GraphId graph,
         const ::camel::core::type::Type *closureType);
+
+    /// A native function value with an empty closure, made in `region`. Its target is the
+    /// slot-interface entry, with the argument counts and optional environment it carries.
+    static Fn makeNative(
+        Region &region, const NativeFunctionTarget &target,
+        const ::camel::core::type::Type *closureType);
 };
 
 template <typename T> class RefBox : public detail::ValueHandle {
@@ -429,6 +438,8 @@ template <typename T> struct SlotAccess<T, std::enable_if_t<T::kIsHeapHandle>> {
 ::Function *makeFunctionInRegion(
     Region &region, const camel::runtime::Program *program, camel::runtime::GraphId graph,
     const camel::core::type::Type *closureType);
+::Function *makeNativeFunctionInRegion(
+    Region &region, const NativeFunctionTarget &target, const camel::core::type::Type *closureType);
 ::camel::core::rtdata::RefBox *
 makeRefBoxInRegion(Region &region, const camel::core::type::Type *contentType, slot_t value);
 ::camel::core::rtdata::Table *makeTableInRegion(Region &region, size_t size, size_t slotCount);
@@ -457,6 +468,13 @@ Fn<R, A...> Fn<R, A...>::make(
     Region &region, const camel::runtime::Program *program, camel::runtime::GraphId graph,
     const ::camel::core::type::Type *closureType) {
     return Fn<R, A...>(detail::makeFunctionInRegion(region, program, graph, closureType));
+}
+
+template <typename R, typename... A>
+Fn<R, A...> Fn<R, A...>::makeNative(
+    Region &region, const NativeFunctionTarget &target,
+    const ::camel::core::type::Type *closureType) {
+    return Fn<R, A...>(detail::makeNativeFunctionInRegion(region, target, closureType));
 }
 
 template <typename T>

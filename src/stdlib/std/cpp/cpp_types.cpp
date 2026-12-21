@@ -579,6 +579,88 @@ bool isBoxPure(const Type *t, std::set<const Type *> &active) {
     return false;
 }
 
+/// The scalars whose value is the whole slot: complex is excluded because its C++ form is wider
+/// than one slot even though the heap box can hold it as two parts.
+bool isSlotScalar(TypeCode code) {
+    return isBoxScalar(code) && code != TypeCode::Complex64 && code != TypeCode::Complex128;
+}
+
+/// Whether the slot interface carries `t` as a scalar in the slot or as a boxed pure aggregate.
+/// The aggregate form is the same one the generated box/unbox specializations cover.
+bool isSlotPure(const Type *t, std::set<const Type *> &active) {
+    if (t == nullptr) {
+        return false;
+    }
+    if (isSlotScalar(t->code())) {
+        return true;
+    }
+    if (isBoxScalar(t->code())) {
+        return false;
+    }
+    if (const TupleType *tuple = asTuple(t); tuple != nullptr) {
+        if (tuple->isCell() || tuple->isFallible()) {
+            return false;
+        }
+        if (tuple->isNullable()) {
+            return isSlotPure(tuple->payloadType(), active);
+        }
+        if (!active.insert(t).second) {
+            return false;
+        }
+        bool pure = true;
+        for (size_t i = 0; i < tuple->size(); ++i) {
+            if (!isSlotPure(tuple->typeAt(i), active)) {
+                pure = false;
+                break;
+            }
+        }
+        active.erase(t);
+        return pure;
+    }
+    if (t->code() == TypeCode::Struct) {
+        if (t == camel::core::type::errorType()) {
+            return false;
+        }
+        const auto *record = static_cast<const StructType *>(t);
+        if (record->named() && record->decl() != nullptr && record->decl()->handle()) {
+            return false;
+        }
+        if (!active.insert(t).second) {
+            return false;
+        }
+        bool pure = true;
+        for (size_t i = 0; i < record->size(); ++i) {
+            if (!isSlotPure(record->typeAt(i), active)) {
+                pure = false;
+                break;
+            }
+        }
+        active.erase(t);
+        return pure;
+    }
+    if (t->code() == EnumType::typeCode()) {
+        const auto *enumType = static_cast<const EnumType *>(t);
+        if (!active.insert(t).second) {
+            return false;
+        }
+        bool pure = true;
+        for (const auto &variant : enumType->variants()) {
+            for (const Type *member : variant.fieldTypes) {
+                if (!isSlotPure(member, active)) {
+                    pure = false;
+                    break;
+                }
+            }
+            if (!pure) {
+                break;
+            }
+        }
+        active.erase(t);
+        return pure;
+    }
+    return false;
+}
+
 } // namespace
 
 std::optional<std::string> ProgramValues::type(const Type *t) {
@@ -1187,6 +1269,24 @@ std::string ProgramValues::fieldName(const Type *t, size_t i) const {
         return cppIdentifier(static_cast<const StructType *>(t)->fieldName(i));
     }
     return std::format("_{}", i);
+}
+
+bool ProgramValues::slotConvertible(const Type *t) const {
+    if (t == nullptr) {
+        return false;
+    }
+    if (isSlotScalar(t->code())) {
+        return true;
+    }
+    if (!typeNodes_.contains(t->mangle())) {
+        return false;
+    }
+    std::set<const Type *> active;
+    return isSlotPure(t, active);
+}
+
+bool ProgramValues::slotScalar(const Type *t) const {
+    return t != nullptr && isSlotScalar(t->code());
 }
 
 std::string ProgramValues::boxDefinitions(const std::string &programNamespace) const {

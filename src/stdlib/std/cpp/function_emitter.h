@@ -122,18 +122,26 @@ class FunctionEmitter {
         std::string type;
         std::string name;  // as the function's own parameter
         std::string local; // in the body (in a group, prefixed with the function's name)
+        const Type *valueType = nullptr;
     };
     struct Member {
         GCGraph *graph = nullptr;
         std::string name;
         std::string result;
         std::vector<Parameter> params;
-        size_t index = 0;
+        size_t index           = 0;
+        size_t normalCount     = 0;
+        size_t withCount       = 0;
+        const Type *resultType = nullptr;
     };
 
     void collectParameters(Member &member);
     std::string signatureOf(const Member &member) const;
     std::string groupSignature() const;
+    /// The inline slot-interface entry of one function, when its parameters, result and captures
+    /// are all carried by the slot interface.
+    std::string slotEntryDefinition(const Member &member) const;
+    bool hasSlotEntry(const Member &member) const;
     Block lowerMember(const Member &member);
 
     /// The values of one activation of a graph lowered into this function: the function's

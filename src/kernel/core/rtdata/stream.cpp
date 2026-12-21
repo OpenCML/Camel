@@ -216,6 +216,10 @@ Stream::clone(camel::core::mm::IAllocator &allocator, const type::Type *type, bo
     copy->boxesNormals_ = boxesNormals_;
     copy->error_        = error_;
     (void)deep;
+    if (allocator.isRegionAllocator()) {
+        copy->markRegionObject();
+        allocator.noteRegionObject(copy, sizeof(Stream));
+    }
     return reinterpret_cast<rtdata::Object *>(copy);
 }
 
