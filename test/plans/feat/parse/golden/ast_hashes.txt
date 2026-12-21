@@ -4632,7 +4632,7 @@ d088ed85121523ac ok test/cases/modules/rules/check_accuracy_library.cml
 75057d3f47ffc833 ok test/cases/modules/rules/check_every_rule.cml
 01c57bd12bed5f6f ok test/cases/modules/rules/check_library.cml
 4ce0f8d37baf9a7b ok test/cases/modules/rules/check_named_with_argument.cml
-691cc7160d1a39f7 ok test/cases/modules/rules/check_program_parameter.cml
+8fc6d98562870862 ok test/cases/modules/rules/check_program_parameter.cml
 56038873d5bca084 ok test/cases/modules/rules/check_real_equality.cml
 afb0c34249d6d7f9 ok test/cases/modules/rules/check_reduced_element_type.cml
 eef2fb2127a32f87 ok test/cases/modules/rules/check_rejected_softmax.cml

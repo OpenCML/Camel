@@ -35,6 +35,7 @@
 #include "camel/core/mm.h"
 #include "camel/core/mm/root_handle.h"
 #include "camel/core/module/builtin.h"
+#include "camel/core/operator_names.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/operator_traits.h"
 #include "camel/core/rtdata/array.h"
@@ -699,15 +700,10 @@ camel::runtime::RuleSource instanceOf(
     return source;
 }
 
-/// How many type tuples of one generic rule are enumerated at most, wherever a set of tuples is
-/// built (the engine's own tuple list, `why_not`'s candidates, and `check`'s instance walk). A law
-/// of one type parameter over the registered types is far below it; the product for a law of two is
-/// not, and it is capped rather than instantiated body by body.
-constexpr size_t kCheckTupleCap = 64;
-
-/// The types of every value the program has, each once, in the order the graphs write them. Two
-/// things ask for them: the tuples a generic rule is instantiated at where the engine walks the
-/// program's own side, and the types a `check` given a program adds to its candidate set.
+/// The types of every value the program has, each once, in the order the graphs write them. A
+/// `check` given a program adds them to its candidate set: the tuples a generic rule is
+/// instantiated at are the types the node it matches gives it, and the check's own product is the
+/// registered types plus these.
 std::vector<Type *> programValueTypes(const camel::runtime::Program &program) {
     std::vector<Type *> types;
     for (const auto *graph : program.graphs()) {
@@ -738,270 +734,12 @@ std::vector<Type *> programValueTypes(const camel::runtime::Program &program) {
     return types;
 }
 
-/// The type tuples the operator calls of a program realize, for a law whose head is a call of its
-/// function parameter (`op: (a: A) => R`, the shape of `opt::fold`'s rules): one tuple per `OPER`
-/// node of the graphs the rule applies to -- the subject graph and what it reaches, the same set
-/// `rewriteTargets` hands the engine -- the types of the operand nodes and the node's own type,
-/// placed in the law's type-parameter positions. Design principle 9.11: a pattern position solves
-/// its type variables with the type of the node it matches -- the call node gives the result type
-/// variable, its ordinary inputs give the operand ones -- so these are the tuples the subject's
-/// own calls can match. The product of `programValueTypes` over the law's type parameters is
-/// capped (`kCheckTupleCap`), and a law of two or more parameters can have the types at its last
-/// positions -- the result type among them -- cut off when a program has many value types; the
-/// tuples its calls realize are kept apart from that product and appended after it, so no law
-/// loses the instances its subject's calls ask for. The graphs of the library the program loads
-/// but the subject does not reach are not read: no rule of the pass is applied there, and their
-/// calls would take tuples the pass never asks for.
-///
-/// Empty when the law's head is not such a call: the first parameter is not a function type, its
-/// operands or result are not plain type variables, or its parameters are not the call's own
-/// (a `constas` or a fixed operand type) -- the caller then falls back to the product alone.
-std::vector<std::vector<Type *>> callSiteTuples(
-    Context &ctx, const camel::runtime::Program &program, uint64_t ruleId,
-    camel::runtime::GraphId subject) {
-    std::vector<std::vector<Type *>> tuples;
-    const GenericRuleEntry *entry = camel::compile::gir::genericRuleEntry(ctx, ruleId);
-    if (entry == nullptr) {
-        return tuples;
-    }
-    std::vector<const Type *> params;
-    const FunctionType *condition = nullptr;
-    if (!camel::compile::gir::ruleParameterTypes(ctx, ruleId, params, condition) ||
-        params.empty()) {
-        return tuples;
-    }
-    const FunctionType *call = asFunctionType(params[0]);
-    if (call == nullptr || call->withTypesCount() != 0 || call->hasRest() || call->hasWithRest()) {
-        return tuples;
-    }
-    const size_t operands = call->normTypesCount();
-    if (operands + 1 != params.size() || operands + 1 != entry->typeParams.size()) {
-        return tuples;
-    }
-    const auto paramAt = [&](const std::string &name) -> size_t {
-        for (size_t i = 0; i < entry->typeParams.size(); ++i) {
-            if (entry->typeParams[i] == name) {
-                return i;
-            }
-        }
-        return static_cast<size_t>(-1);
-    };
-    const auto varName = [](const Type *type) -> const std::string * {
-        if (type == nullptr || type->code() != TypeCode::TypeVar) {
-            return nullptr;
-        }
-        return &static_cast<const TypeVarType *>(type)->name();
-    };
-    std::vector<size_t> at(entry->typeParams.size(), static_cast<size_t>(-1));
-    for (size_t i = 0; i < operands; ++i) {
-        const std::string *name = varName(call->normTypeAt(i));
-        // The law's parameter that receives the operand is written with the same type variable:
-        // an operator whose operand type is fixed (`x: int`) or bound another way is not a shape
-        // this reading covers.
-        const std::string *bound = i + 1 < params.size() ? varName(params[i + 1]) : nullptr;
-        if (name == nullptr || bound == nullptr || *name != *bound) {
-            return tuples;
-        }
-        const size_t index = paramAt(*name);
-        if (index == static_cast<size_t>(-1) || at[index] != static_cast<size_t>(-1)) {
-            return tuples;
-        }
-        at[index] = i;
-    }
-    const std::string *resultName = varName(call->exitType());
-    const size_t resultIndex =
-        resultName == nullptr ? static_cast<size_t>(-1) : paramAt(*resultName);
-    if (resultIndex == static_cast<size_t>(-1) || at[resultIndex] != static_cast<size_t>(-1)) {
-        return tuples;
-    }
-    // The graphs the engine edits: the subject and what its calls reach. A library graph the
-    // program loads but the subject never reaches is not rewritten, so its operations are not a
-    // call the law answers for.
-    std::vector<camel::runtime::GCGraph *> graphs;
-    if (camel::runtime::GCGraph *root = program.graph(subject); root != nullptr) {
-        graphs = camel::runtime::collectReachableGraphs(program, root);
-    } else {
-        for (const auto *graph : program.graphs()) {
-            graphs.push_back(const_cast<camel::runtime::GCGraph *>(graph));
-        }
-    }
-    for (const auto *graph : graphs) {
-        if (isRuleSide(*graph)) {
-            continue;
-        }
-        for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
-            const camel::runtime::GCNode *node = graph->node(it.ref());
-            if (node == nullptr || node->kind != camel::runtime::GCNodeKind::Oper) {
-                continue;
-            }
-            const std::span<const gc_node_ref_t> ins = graph->normInputsOf(it.ref());
-            if (ins.size() != operands) {
-                continue;
-            }
-            std::vector<Type *> tuple(entry->typeParams.size(), nullptr);
-            bool complete = true;
-            for (size_t i = 0; i < operands; ++i) {
-                const camel::runtime::GCNode *operand = graph->node(ins[i]);
-                Type *type = operand == nullptr ? nullptr : valueTypeOf(operand->dataType());
-                if (type == nullptr || type->code() == TypeCode::Void ||
-                    type->code() == TypeCode::Never) {
-                    complete = false;
-                    break;
-                }
-                tuple[at[i]] = type;
-            }
-            Type *result = valueTypeOf(node->dataType());
-            if (!complete || result == nullptr || result->code() == TypeCode::Void ||
-                result->code() == TypeCode::Never) {
-                continue;
-            }
-            tuple[resultIndex] = result;
-            const bool known   = std::any_of(tuples.begin(), tuples.end(), [&](const auto &seen) {
-                return seen.size() == tuple.size() &&
-                       std::equal(seen.begin(), seen.end(), tuple.begin(), [](Type *a, Type *b) {
-                           return a == b || a->equals(b);
-                       });
-            });
-            if (!known) {
-                tuples.push_back(std::move(tuple));
-            }
-        }
-    }
-    return tuples;
-}
-
-/// The type tuples a generic rule is instantiated at, one per type parameter: for a rule of one
-/// parameter the types themselves, and for a rule of more the product of the types over its
-/// parameters, capped at `kCheckTupleCap` tuples in a fixed order. The types are those of every
-/// value the program being rewritten has, each once, in the order the graphs write them, and then
-/// the element types of its arrays: a pattern position solves its type variables with the type of
-/// the node it matches (design principles 9.11), and the element type of an array is one of them
-/// where the pattern reads the element (`x: T[...]`). An element type need not be a type the
-/// program has a value of its own -- a tensor's elements are the tensor's constant -- so a program
-/// whose only values are `int[3]` tensors still asks for the instance at `T = int`. The value types
-/// come first, so the element types only add tuples after the ones a program already had. It binds
-/// the rule's type variables from the nodes it matches, so the types are the program's own (not the
-/// registered meta-types `check` adds).
-///
-/// A tuple is kept only when the rule's condition admits it at the type level (`ruleConditionAt`),
-/// which is the same filter `check` applies before it tries a tuple. A rule's condition is what
-/// says which of the program's types it is written for, and a value the program has need not be one
-/// of them: a program with a function value in it has a function's type among its types, and a law
-/// of integer arithmetic is not written for it. Tried anyway, the tuple would be refused by the
-/// body -- the type has no `+` -- which is a reason about the body and not about the law. The
-/// condition is asked before the cap counts the tuple, so the cap is spent on tuples the law can
-/// have. A tuple that cannot be written for is remembered as one that did not come about, and the
-/// engine skips it.
-std::vector<std::vector<Type *>> tuplesOf(
-    Context &ctx, const camel::runtime::Program &program, uint64_t ruleId, size_t arity,
-    camel::runtime::GraphId subject) {
-    std::vector<Type *> types = programValueTypes(program);
-    std::vector<std::vector<Type *>> tuples;
-    if (types.empty()) {
-        return tuples;
-    }
-    // A pattern that reads the element of an array solves its type variable with the element type,
-    // which the program's value types do not give when the elements are a constant (a tensor's
-    // are). Read here, from the value types, so the candidates of a tuple are built in this one
-    // place.
-    const size_t values = types.size();
-    for (size_t i = 0; i < values; ++i) {
-        if (types[i]->code() != TypeCode::Array) {
-            continue;
-        }
-        Type *element = static_cast<const ArrayType *>(types[i])->elemType();
-        if (element == nullptr || element->code() == TypeCode::Void ||
-            element->code() == TypeCode::Never) {
-            continue;
-        }
-        const bool known = std::any_of(types.begin(), types.end(), [&](const Type *seen) {
-            return seen == element || seen->equals(element);
-        });
-        if (!known) {
-            types.push_back(element);
-        }
-    }
-    // A rule of no type parameters has one instance per value it is bound to: the empty type tuple
-    // is the one tuple it is asked at, and the values are the rest of its key (design principles
-    // 5.4, 5.5).
-    const size_t count = arity;
-    std::vector<size_t> at(count, 0);
-    for (;;) {
-        std::vector<Type *> tuple(count);
-        for (size_t i = 0; i < count; ++i) {
-            tuple[i] = types[at[i]];
-        }
-        std::string why;
-        if (camel::compile::gir::ruleConditionAt(ctx, ruleId, tuple, why) !=
-            RuleConditionAt::Fails) {
-            tuples.push_back(std::move(tuple));
-            if (tuples.size() >= kCheckTupleCap) {
-                break;
-            }
-        }
-        size_t i = 0;
-        for (; i < count; ++i) {
-            if (++at[i] < types.size()) {
-                break;
-            }
-            at[i] = 0;
-        }
-        if (i == count) {
-            break;
-        }
-    }
-    // The tuples a call of the law realizes that the product did not keep: the product is capped
-    // (`kCheckTupleCap`), so a law of two or more type parameters can have the types at its last
-    // positions -- the result type among them -- cut off before the loop ends. A tuple the
-    // subject's own calls realize -- the graphs the engine rewrites, see `callSiteTuples` -- is
-    // still an instance the law matches at (design principles 9.11: a pattern position solves its
-    // type variables with the type of the node it matches), and it is appended here, after the
-    // product, so the instances the product did make are made exactly as before.
-    size_t pastCap = 0;
-    for (const std::vector<Type *> &tuple : callSiteTuples(ctx, program, ruleId, subject)) {
-        const bool known = std::any_of(tuples.begin(), tuples.end(), [&](const auto &seen) {
-            return seen.size() == tuple.size() &&
-                   std::equal(seen.begin(), seen.end(), tuple.begin(), [](Type *a, Type *b) {
-                       return a == b || a->equals(b);
-                   });
-        });
-        if (known) {
-            continue;
-        }
-        std::string why;
-        if (camel::compile::gir::ruleConditionAt(ctx, ruleId, tuple, why) ==
-            RuleConditionAt::Fails) {
-            continue;
-        }
-        tuples.push_back(tuple);
-        ++pastCap;
-    }
-    if (pastCap != 0) {
-        // The cap dropped tuples the subject's calls realize: say so, once per rule and place (the
-        // warnings are deduplicated by their text), rather than leaving the truncation silent.
-        const GenericRuleEntry *entry = camel::compile::gir::genericRuleEntry(ctx, ruleId);
-        const std::string name        = entry == nullptr ? std::string("?") : entry->name;
-        std::string detail            = std::format(
-            "The type tuples of rule '{}' (id {}) reached the cap of {}; {} tuple(s) its calls "
-            "realize were past the cap and are added from the calls",
-            name,
-            ruleId,
-            kCheckTupleCap,
-            pastCap);
-        raisePassWarning(
-            ctx,
-            camel::core::error::RuntimeDiag::RuleTuplesCapped,
-            entry == nullptr ? camel::source::kInvalidOriginId : entry->where,
-            detail);
-    }
-    return tuples;
-}
-
 /// The type tuples of the registered types a value of `type` could stand at, for a rule of `arity`
 /// type parameters: every tuple with `type` at one of its positions, in the order the types were
-/// registered, at most `kCheckTupleCap` of them. A rule of one parameter is named by the value's
-/// type alone; a rule of two is not, and this is what a question about one value can still ask
-/// (`why_not`).
+/// registered. A rule of one parameter is named by the value's type alone; a rule of two is not,
+/// and this is what a question about one value can still ask (`why_not`). The tuples are all of
+/// them: the question is answered from the first instance that was made, and no candidate is
+/// dropped before looking at it.
 std::vector<std::vector<Type *>> tuplesHolding(Context &ctx, const Type *type, size_t arity) {
     std::vector<std::vector<Type *>> tuples;
     if (arity == 0) {
@@ -1027,9 +765,6 @@ std::vector<std::vector<Type *>> tuplesHolding(Context &ctx, const Type *type, s
         }
         if (holds) {
             tuples.push_back(std::move(tuple));
-            if (tuples.size() >= kCheckTupleCap) {
-                break;
-            }
         }
         size_t i = 0;
         for (; i < arity; ++i) {
@@ -1231,22 +966,17 @@ CompiledRuleSets &compiledRuleSetsOf(Context &ctx) {
 }
 
 /// The key a rule-value set is compiled under: what each value stands for, in the order the array
-/// writes them, the types of the program they are applied to, and the graph of the subject the
-/// application starts from (the call tuples an instance gains are read off what that graph
-/// reaches).
-///
-/// A rule that is instantiated stands for its declaration (`where`, the site it is written at,
-/// which the same declaration has again in another load of its module), because its instances are
-/// a fact about the declaration and the types -- unless it declares `with` parameters: those values
-/// decide its instances too, so the value itself is the key then. Two values of one declaration
-/// bound to different `with` values are different rules, and keying them by the declaration alone
-/// answered one with the other's instances (read on
+/// writes them. A rule that is instantiated stands for its declaration (`where`, the site it is
+/// written at, which the same declaration has again in another load of its module), because the
+/// descriptor and its compiled templates are a fact about the declaration -- unless it declares
+/// `with` parameters: those values decide its instances too, so the value itself is the key then.
+/// Two values of one declaration bound to different `with` values are different rules, and keying
+/// them by the declaration alone answered one with the other's instances (read on
 /// `modules.rules/rules.with_parameter_and_a_type_parameter`, whose dump lost two nodes). An
 /// ordinary rule stands for its value's serial: its two sides are the value's own functions, and
-/// nothing is shared between two loads of it.
-std::string ruleSetKey(
-    Context &ctx, ArgsView &norm, size_t argument, const camel::runtime::Program *base,
-    camel::runtime::GraphId subject) {
+/// nothing is shared between two loads of it. A generic rule's instances are made at the node it
+/// matches, so the program and the subject are not part of what the compiled set stands for.
+std::string ruleSetKey(Context &ctx, ArgsView &norm, size_t argument) {
     std::string key;
     // The rule set is an array, or the single rule a one-rule `Rule` parameter carries.
     const bool single =
@@ -1272,28 +1002,16 @@ std::string ruleSetKey(
         }
         key += ',';
     }
-    if (base != nullptr) {
-        key += '|';
-        for (const Type *type : programValueTypes(*base)) {
-            key += type->toString();
-            key += ',';
-        }
-        // The instances a generic rule gains from its subject's calls are decided by the graphs
-        // the subject reaches, so the subject is part of what the compiled set stands for.
-        key += '|';
-        key += camel::runtime::toText(subject);
-    }
     return key;
 }
 
 /// The engine's rules for the rule values of an array, compiled now.
 ///
 /// Compiling a rule makes constants and can collect: the array is read again from the argument,
-/// which the collector keeps up to date, each time. A generic rule has no sides of its own: it
-/// contributes one instance per type tuple of the program it is applied to, made once and kept.
-std::vector<camel::runtime::Rule> buildEngineRules(
-    Context &ctx, ArgsView &norm, size_t argument, const camel::runtime::Program *base,
-    camel::runtime::GraphId subject) {
+/// which the collector keeps up to date, each time. A generic rule contributes a descriptor: at
+/// each node its head can root at, the engine asks the descriptor for the concrete instances the
+/// node's types make and matches those with the ordinary matcher.
+std::vector<camel::runtime::Rule> buildEngineRules(Context &ctx, ArgsView &norm, size_t argument) {
     std::vector<camel::runtime::Rule> out;
     auto vm            = std::make_shared<NodeVMSchedPass>(ctx.shared_from_this());
     uint16_t next      = 1;
@@ -1309,38 +1027,147 @@ std::vector<camel::runtime::Rule> buildEngineRules(
         RuleObject *rule = ruleAt(i);
         if (rule->ruleId() != 0) {
             const uint64_t ruleId = rule->ruleId();
-            if (base == nullptr) {
-                continue;
+            const std::string name(rule->name());
+            camel::compile::gir::GenericRuleHead head;
+            if (!camel::compile::gir::ruleHead(ctx, ruleId, head)) {
+                throw camel::runtime::RuleCompileError(
+                    std::format(
+                        "Rule '{}' has no head recorded, so the engine cannot tell where it "
+                        "matches",
+                        name));
             }
-            // The rule's own number of type parameters decides how many types a tuple has: a law of
-            // two is instantiated at a pair of the program's types, not at one of them (the
-            // ruleeneric-rule-instantiation assumes one type per value, and asking a two-parameter
-            // rule for one type is what left such a law with no instance at all).
-            GenericRuleEntry *entry = camel::compile::gir::genericRuleEntry(ctx, ruleId);
-            const size_t arity      = entry != nullptr ? entry->typeParams.size() : 1;
-            for (const std::vector<Type *> &types : tuplesOf(ctx, *base, ruleId, arity, subject)) {
-                const size_t index = camel::compile::gir::genericRuleInstance(
-                    ctx,
-                    ruleId,
-                    types,
-                    rule->withValues());
-                // Making an instance builds a body and encodes graphs: the value is read again
-                // from the array, and the entry again from the context, after it.
-                entry = camel::compile::gir::genericRuleEntry(ctx, ruleId);
-                if (entry == nullptr || index >= entry->instances.size() ||
-                    !entry->instances[index].made) {
-                    // A type tuple the rule cannot be written for says nothing: the rule keeps a
-                    // failed instantiation quiet, and `why_not` is where the reason is read.
-                    continue;
+            camel::runtime::Rule descriptor;
+            descriptor.name    = name;
+            descriptor.needs   = rule->needs();
+            descriptor.twoWay  = rule->twoWay();
+            descriptor.generic = true;
+            if (head.operatorHead) {
+                if (head.operatorUris.empty()) {
+                    throw camel::runtime::RuleCompileError(
+                        std::format(
+                            "Rule '{}' has operator head `{}` with no operator to root it at",
+                            name,
+                            head.head));
                 }
-                RuleObject *current = ruleAt(i);
-                for (const camel::runtime::Rule &compiled :
-                     instanceRules(ctx, *current, *entry, index)) {
-                    camel::runtime::Rule candidate = compiled;
-                    installBoundSpecialization(ctx, *current, *entry, types, candidate);
-                    out.push_back(std::move(candidate));
+                for (const std::string &uri : head.operatorUris) {
+                    const std::optional<camel::core::OperId> oper =
+                        camel::core::OperatorTable::instance().lookup(uri);
+                    if (!oper) {
+                        throw camel::runtime::RuleCompileError(
+                            std::format(
+                                "Rule '{}' has operator head `{}` whose URI `{}` is not registered",
+                                name,
+                                head.head,
+                                uri));
+                    }
+                    if (std::find(
+                            descriptor.rootOpers.begin(),
+                            descriptor.rootOpers.end(),
+                            *oper) == descriptor.rootOpers.end()) {
+                        descriptor.rootOpers.push_back(*oper);
+                    }
                 }
+                const auto group = camel::core::overloadableOperatorGroup(head.head, head.arity);
+                if (!group) {
+                    throw camel::runtime::RuleCompileError(
+                        std::format(
+                            "Rule '{}' has operator head `{}` whose group is not known",
+                            name,
+                            head.head));
+                }
+                descriptor.headGroup = std::string(*group);
+            } else {
+                if (head.head.empty()) {
+                    throw camel::runtime::RuleCompileError(
+                        std::format("Rule '{}' has a generic shape whose head is not known", name));
+                }
+                descriptor.callRoot = true;
             }
+            std::shared_ptr<mm::RootHandle> root = std::make_shared<mm::RootHandle>(
+                mm::autoSpace(),
+                rule,
+                RuleType::get(),
+                "rewrite.rule");
+            Context *context           = &ctx;
+            const std::string headText = head.head;
+            descriptor.materialize =
+                [root, context, ruleId, name, headText](const camel::runtime::RuleNodeTypes &node)
+                -> std::shared_ptr<const camel::runtime::RuleBatch> {
+                RuleObject *current = root->getAs<RuleObject>();
+                if (current == nullptr) {
+                    throw camel::runtime::RuleCompileError(
+                        std::format(
+                            "Rule '{}' is no longer held where its instances are made",
+                            name));
+                }
+                camel::compile::gir::RuleNodeTypes solved;
+                solved.result   = node.result;
+                solved.operands = node.operands;
+                solved.callee   = node.callee;
+                std::vector<std::vector<Type *>> tuples;
+                std::string unsupported;
+                if (!camel::compile::gir::ruleNodeTypeTuples(
+                        *context,
+                        ruleId,
+                        solved,
+                        tuples,
+                        unsupported)) {
+                    throw camel::runtime::RuleCompileError(
+                        std::format(
+                            "Rule '{}' (head `{}`) cannot be instantiated at the matched node: {}",
+                            name,
+                            headText,
+                            unsupported));
+                }
+                auto batch = std::make_shared<camel::runtime::RuleBatch>();
+                for (const std::vector<Type *> &types : tuples) {
+                    current = root->getAs<RuleObject>();
+                    if (current == nullptr) {
+                        throw camel::runtime::RuleCompileError(
+                            std::format(
+                                "Rule '{}' is no longer held where its instances are made",
+                                name));
+                    }
+                    const size_t index = camel::compile::gir::genericRuleInstance(
+                        *context,
+                        ruleId,
+                        types,
+                        current->withValues());
+                    // Making an instance builds a body and encodes graphs: the entry is read again
+                    // from the context and the value from its root, after it.
+                    GenericRuleEntry *entry =
+                        camel::compile::gir::genericRuleEntry(*context, ruleId);
+                    if (entry == nullptr || index >= entry->instances.size() ||
+                        !entry->instances[index].made) {
+                        // A type tuple the rule cannot be written for says nothing: the rule keeps
+                        // a failed instantiation quiet, and `why_not` is where the reason is read.
+                        continue;
+                    }
+                    current = root->getAs<RuleObject>();
+                    if (current == nullptr) {
+                        throw camel::runtime::RuleCompileError(
+                            std::format(
+                                "Rule '{}' is no longer held where its instances are made",
+                                name));
+                    }
+                    const std::vector<camel::runtime::Rule> &compiled =
+                        instanceRules(*context, *current, *entry, index);
+                    current = root->getAs<RuleObject>();
+                    if (current == nullptr) {
+                        throw camel::runtime::RuleCompileError(
+                            std::format(
+                                "Rule '{}' is no longer held where its instances are made",
+                                name));
+                    }
+                    for (const camel::runtime::Rule &one : compiled) {
+                        camel::runtime::Rule candidate = one;
+                        installBoundSpecialization(*context, *current, *entry, types, candidate);
+                        batch->rules.push_back(std::move(candidate));
+                    }
+                }
+                return batch;
+            };
+            out.push_back(std::move(descriptor));
             continue;
         }
         std::shared_ptr<WhenCall> call;
@@ -1379,18 +1206,17 @@ std::vector<camel::runtime::Rule> buildEngineRules(
 
 /// The rules an engine runs, compiled: the first call for a set of values and a program compiles
 /// them, and every call after it reads the same rules again.
-const std::vector<camel::runtime::Rule> &engineRules(
-    Context &ctx, ArgsView &norm, size_t argument, const camel::runtime::Program *base,
-    camel::runtime::GraphId subject) {
+const std::vector<camel::runtime::Rule> &
+engineRules(Context &ctx, ArgsView &norm, size_t argument) {
     camel::utils::phase::count("rules.engineCalls", 1);
     CompiledRuleSets &sets = compiledRuleSetsOf(ctx);
-    const std::string key  = ruleSetKey(ctx, norm, argument, base, subject);
+    const std::string key  = ruleSetKey(ctx, norm, argument);
     if (const std::vector<camel::runtime::Rule> *known = sets.find(key)) {
         camel::utils::phase::count("rules.fromCache", 1);
         return *known;
     }
     camel::utils::phase::count("rules.compiledSets", 1);
-    return sets.keep(key, buildEngineRules(ctx, norm, argument, base, subject));
+    return sets.keep(key, buildEngineRules(ctx, norm, argument));
 }
 
 // ---------------------------------------------------------------------- the proof
@@ -2743,8 +2569,7 @@ slot_t matchesKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     }
     const auto *arrayType                             = static_cast<const ArrayType *>(resultType);
     Type *matchType                                   = arrayType->elemType();
-    const std::vector<camel::runtime::Rule> &compiled =
-        engineRules(ctx, with, 0, base, handle->graph());
+    const std::vector<camel::runtime::Rule> &compiled = engineRules(ctx, with, 0);
     // The rewrite visits every graph the function reaches, and so does the match: a view block
     // names the function's own graph, and the matches in a graph it calls are matches of the same
     // function. A view block's graph is published, so each graph is read through a transaction that
@@ -2812,8 +2637,7 @@ slot_t applyKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             "the node is not in the draft of an edit block");
     }
     const auto *base                                  = node->program();
-    const std::vector<camel::runtime::Rule> &compiled =
-        engineRules(ctx, with, 0, base, node->graph());
+    const std::vector<camel::runtime::Rule> &compiled = engineRules(ctx, with, 0);
     auto &transaction = *node->mutableTransaction();
     camel::runtime::RuntimeGraphDraftSession &session =
         camel::graphmod::draftSessionOf(node, "<rewrite::apply>");
@@ -2837,8 +2661,7 @@ slot_t rewriteKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     const auto *base            = subjectOf(norm)->program();
     const bool strict           = with.size() > 1 && with.get<Bool>(1);
     try {
-        const std::vector<camel::runtime::Rule> &compiled =
-            engineRules(ctx, with, 0, base, subjectOf(norm)->graphId());
+        const std::vector<camel::runtime::Rule> &compiled = engineRules(ctx, with, 0);
         const auto picks = atPicksOf(with, 10, base, subjectOf(norm)->graphId(), compiled);
         if (picks.has_value() && picks->empty()) {
             return makeOkAt(std::source_location::current(), toSlot(subjectOf(norm)), resultType);
@@ -2926,8 +2749,7 @@ slot_t runKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     const TupleType *resultType = TupleType::fallible(runType);
     try {
         const auto start                                  = std::chrono::steady_clock::now();
-        const std::vector<camel::runtime::Rule> &compiled =
-            engineRules(ctx, with, 0, base, subjectOf(norm)->graphId());
+        const std::vector<camel::runtime::Rule> &compiled = engineRules(ctx, with, 0);
         RewriteRecord record;
         record.strict                 = strict;
         record.ordered                = with.get<Bool>(6);
@@ -3541,8 +3363,7 @@ slot_t saturateKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     const int64_t rounds        = with.get<Int64>(1);
     const bool strict           = with.size() > 2 && with.get<Bool>(2);
     try {
-        const std::vector<camel::runtime::Rule> &compiled =
-            engineRules(ctx, with, 0, base, subjectOf(norm)->graphId());
+        const std::vector<camel::runtime::Rule> &compiled = engineRules(ctx, with, 0);
         camel::runtime::RuntimeGraphDraftSession session(
             ctx.shared_from_this(),
             base,
@@ -6475,10 +6296,34 @@ void checkGenericRule(
     }
     // Every tuple of the product the condition admits, in the order the types were registered (the
     // first type parameter varies fastest, as a counter does). The condition is asked before
-    // anything is instantiated: a rejected tuple costs one compile-time question.
-    size_t product = 1;
-    for (size_t i = 0; i < arity && product <= kCheckTupleCap * kCheckTupleCap; ++i) {
+    // anything is instantiated: a rejected tuple costs one compile-time question. The whole
+    // product is walked; a product too large to enumerate is stopped and reported, never sampled
+    // down to a subset.
+    constexpr size_t kMaxCheckTuples = 1'000'000;
+    size_t product                   = 1;
+    for (size_t i = 0; i < arity; ++i) {
+        if (universe.size() != 0 &&
+            product > std::numeric_limits<size_t>::max() / universe.size()) {
+            throw camel::runtime::RuleCompileError(
+                std::format(
+                    "Rule '{}' asks the check for more than {} type tuples at arity {} over {} "
+                    "types; the check stops instead of walking a sampled subset",
+                    name,
+                    kMaxCheckTuples,
+                    arity,
+                    universe.size()));
+        }
         product *= universe.size();
+        if (product > kMaxCheckTuples) {
+            throw camel::runtime::RuleCompileError(
+                std::format(
+                    "Rule '{}' asks the check for {} type tuples (arity {} over {} types); the "
+                    "check stops instead of walking a sampled subset",
+                    name,
+                    product,
+                    arity,
+                    universe.size()));
+        }
     }
     std::vector<std::vector<Type *>> tuples;
     for (size_t n = 0; n < product; ++n) {
@@ -6494,43 +6339,6 @@ void checkGenericRule(
             continue;
         }
         tuples.push_back(std::move(tuple));
-    }
-    const size_t total = tuples.size();
-    if (total > kCheckTupleCap) {
-        // Deterministic: the same seed takes the same tuples, whatever order the groups registered
-        // the types in. The row says which ones were taken and how many there are in all; it is the
-        // law's own row, since no single instance stands for it.
-        std::mt19937_64 rng(sampleStreamOf(seed, name));
-        std::vector<size_t> order(total);
-        std::iota(order.begin(), order.end(), 0);
-        std::shuffle(order.begin(), order.end(), rng);
-        order.resize(kCheckTupleCap);
-        std::sort(order.begin(), order.end());
-        std::vector<std::vector<Type *>> taken;
-        taken.reserve(order.size());
-        for (size_t at : order) {
-            taken.push_back(tuples[at]);
-        }
-        tuples = std::move(taken);
-        std::string takenText;
-        for (const std::vector<Type *> &tuple : tuples) {
-            takenText += takenText.empty() ? "(" : " (";
-            for (size_t i = 0; i < tuple.size(); ++i) {
-                takenText += (i == 0 ? "" : ", ") + tuple[i]->toString();
-            }
-            takenText += ")";
-        }
-        CheckRow row;
-        row.rule        = name;
-        row.verdict     = kVerdictSampled;
-        row.proposition = propositionOf(live()->needs());
-        row.evidence    = "none";
-        row.reason      = std::format(
-            "more type tuples than the check walks, so {} of {} were taken",
-            tuples.size(),
-            total);
-        row.detail = takenText;
-        rows.push_back(std::move(row));
     }
     for (const std::vector<Type *> &tuple : tuples) {
         const size_t place =
