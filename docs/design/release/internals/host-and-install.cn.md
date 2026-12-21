@@ -41,7 +41,7 @@
 
 模块根的次序（`buildModuleSearchPaths`，`src/kernel/include/camel/utils/install_layout.h`）：`-I` 的根按命令行次序，`CAMEL_PACKAGES`，标准库，可执行文件旁与安装根下的 `stdlib`；一个模块自己的目录在这些之前，由 `Context` 在解析导入时放到最前。入口文件的目录不是任何别的模块的根。
 
-**"读环境"有一份账**：`test/tools/check-env-switches.mjs` 扫 `src` 下的每一处环境读取，按"文件:函数"登记（不按变量名，改名的辅助函数也不能悄悄放进新的读取点），账外的 `CAMEL_*` 读取算违例，账上的一行随它的读取点一起删。账只许往"只剩 `CAMEL_TILES_NVRTC`"收缩。同一条规则的反面：一个改变行为的设置若从环境搬到命令行，依赖它的测试要跟着换，不会变红的是那些根本不运行程序的用例，要单独核对它们是否还被覆盖。
+**"读环境"有一份账**：`test/tools/check-env-switches.mjs` 扫 `src` 下的每一处环境读取，按"文件:函数"登记（不按变量名，改名的辅助函数也不能悄悄放进新的读取点），账外的 `CAMEL_*` 读取算违例，账上的一行随它的读取点一起删。账只许往"只剩 `CAMEL_TILES_NVRTC`"收缩。生成的程序（`std::cpp` 的产物）没有命令行这一层，也不读改变输出的环境变量：诊断只有一种格式，计时由命令行或生成选项给出。同一条规则的反面：一个改变行为的设置若从环境搬到命令行，依赖它的测试要跟着换，不会变红的是那些根本不运行程序的用例，要单独核对它们是否还被覆盖。
 
 遍的设置是遍的参数：遍名之后的 `key=value`，按声明的类型读（`string` 取字面、不要引号；`bool`、`int`、`float` 取常量表达式），声明在 `src/stdlib/std.cml`（核心的遍）或模块里，读取与绑定在内核的 `src/kernel/include/camel/execute/pass/detail/pass_spec.h` 与 `src/kernel/include/camel/execute/pass/detail/pass_declarations.h`。两个词写成一个参数（`"--coll leaf=0"`）与分成两个参数是两回事，测试驱动按后者写。
 

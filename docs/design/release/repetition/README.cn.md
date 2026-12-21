@@ -25,12 +25,12 @@
 - **按到达编号与取第一个**（原则 3.6、5.4）：`each arrived` 按完成先后编号，"挑一轮"是对序列取 `->first`：按位置的第一个是下标最小的命中，按到达的第一个是最先完成的一轮。只算到被要的为止只对流成立。同上第 3 节。
 - **推导式是有序的循环**（原则 3.6、4.2）：`[e for x in xs if c]` 是没有状态、写了 `if` 的 `loop`，结果与效应的顺序确定；要放弃轮间先后就写 `each for`。同上第 5 节。
 - **`EACH` 节点**：迭代空间、体区域（与可选的条件区域）、汇合方式（收集、保留、按到达），交付形式是节点的值类型。`EACH` 不论谁造的都表示各轮先后不定。同上第 6 节。
-- **`LOOP` 改写成 `EACH` 是一条优化**（原则 3.6）：只在各轮互不冲突时做。同上第 7 节。
+- **`LOOP` 改写成 `EACH` 是一条优化**（原则 3.6）：只在各轮互不冲突、且各轮不写或不会故障时做。同上第 7 节。
 - **库里的重复全部用 Camel 写**（原则 3.6）：`map`、`filter` 用 `each`；`scan`、`foreach` 用 `loop`；`fold` 把输入当流遍历取最后一项；`find`、`any`、`all` 对 `each` 的序列取 `->first`；`first_of` 用 `each arrived` 取 `->first`；`pairwise_fold`、`pairwise_scan` 是 `loop` 逐层、`each` 做层内各对，合并树只由元素个数决定。对满足结合律的数值运算写 `fold`，并行来自默认授予的 `reassociate`；用户自己的可结合运算写 `pairwise_fold`。同上第 8、9 节。
 - **后端照图执行，不改运算的分组**（原则 3.6、7.2）：同一张图在各后端逐位相同；改分组是遍的事，要 `reassociate`。同上第 9 节。
 - **两层分工**（原则 9.10）：`std::prl` 只决定并发，每段顺序的计算由字节码执行；单线程时与 `std::fvm` 执行同一份字节码。见 [`scheduling.cn.md`](scheduling.cn.md) 第 2 节。
 - **粒度按并行容量**（原则 3.6）：有空闲的工作线程时，独立的工作才交出去，交出的是手上最早、最大的那一段；深度与宽度由这同一条规则管住。同上第 3 节。
-- **结果按固定顺序交回，故障报下标最小的**（原则 3.6、红线第 4 条）：出故障后不再开新轮。同上第 4 节。
+- **结果按固定顺序交回，故障报结果序列里编号最小位置上的那个**（原则 3.6、红线第 4 条）：结果确定后不再开新轮，被放弃的轮停在节点上。同上第 4 节。
 - **驻留执行**（原则 5.4）：涉及流的图可以让图驻留、元素流水线式流过，结果与逐元素整图执行相同。同上第 6 节。
 
 ## 3. 本组文件
@@ -46,7 +46,7 @@
 | 架构的条目 | 本组的对应 |
 |---|---|
 | `docs/design/architecture/README.cn.md` 2.2"唯一的执行语义" | 语义只由图定义；`EACH`、`LOOP` 的轮次、汇合方式、早停规则在执行计划里算一份、各后端复用（`scheduling.cn.md` 第 1 节） |
-| 同上 2.3"唯一的事实"、`docs/design/architecture/abstractions.cn.md` 第 4 节 | `EACH` 的足迹、可能出故障由体推出；`LOOP` 改写成 `EACH` 的"各轮互不冲突"用同一个冲突判定（`repetition.cn.md` 第 7 节） |
+| 同上 2.3"唯一的事实"、`docs/design/architecture/abstractions.cn.md` 第 4 节 | `EACH` 的足迹、可能出故障由体推出；`LOOP` 改写成 `EACH` 的"各轮互不冲突"用同一个冲突判定，另加各轮不写或不会故障的条件（`repetition.cn.md` 第 7 节） |
 | `docs/design/architecture/abstractions.cn.md` 第 13 节"执行与后端" | `std::nvm` 是参考语义，`std::fvm` 求快，`std::prl` 求并发；`std::prl` 的执行层就是 `std::fvm` 的字节码（`scheduling.cn.md` 第 2 节） |
 | `docs/design/architecture/abstractions.cn.md` 第 16 节"并发模型" | 计划与事实不可变、无锁读；帧池每线程一份；锁只在 `do atomic` 的轮上（`scheduling.cn.md` 第 5 节） |
 | `docs/design/architecture/abstractions.cn.md` 第 10 节"性能原则"第 3 条 | 热路径上不按节点分配：`EACH`、`LOOP` 降成真正的循环，体内联；分叉记号放在线程自己的队列里（`scheduling.cn.md` 第 2、3 节） |

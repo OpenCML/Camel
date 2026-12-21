@@ -20,7 +20,7 @@
 - 输入表 `edges`：每个节点一段；
 - 负载区 `payload`：按 8 字节的字为单位。
 
-**输入表里一个节点的输入是一整段，切成四组**（`GCNode::inBegin` 与 `withOff`、`syncOff`、`orderOff`）：普通角色的数据端口、上下文角色（`with`）的数据端口、同步前驱、顺序前驱。读法是 `normInputsOf`、`withInputsOf`、`syncInputsOf`、`orderInputsOf`。每条边只存一次，存在读它的一方；谁读了一个节点是使用索引的事：它由输入表推出，是事实层的派生数据（`facts.cn.md` 第 4 节），不是图版本的成员，按同样四组给出 `norm`、`with`、`sync`、`order`。
+**输入表里一个节点的输入是一整段，切成四组**（`GCNode::inBegin` 与 `withOff`、`syncOff`、`orderOff`）：普通角色的数据端口、上下文角色（`with`）的数据端口、同步前驱、顺序前驱。同步前驱包括资源上的读到它之前最近一次写之间的同步边（结构规则见 `docs/design/release/graph-model/model.cn.md` 第 5.2 节）。读法是 `normInputsOf`、`withInputsOf`、`syncInputsOf`、`orderInputsOf`。每条边只存一次，存在读它的一方；谁读了一个节点是使用索引的事：它由输入表推出，是事实层的派生数据（`facts.cn.md` 第 4 节），不是图版本的成员，按同样四组给出 `norm`、`with`、`sync`、`order`。
 
 **负载**按种类解释，都是平凡可复制的小记录：
 
@@ -28,7 +28,7 @@
 - `OPER`：`GCOperBody`，算子编号 `OperId` 与选中的签名类型；算子的实现由执行计划解析，不写在节点上；
 - `PICK`：`GCPickBody`，臂数；
 - `LOOP`：`GCLoopRef`，循环的形式、可迭代对象的形式、收集槽数；
-- `EACH`：`GCEachRef`，各轮结果的汇合方式 `EachJoin`（`collect` 按位置、`keep` 留下条件成立的轮、`arrived` 按到达编号）与迭代空间的形式（数组，或按下标迭代的范围）；
+- `EACH`：`GCEachRef`，各轮结果的汇合方式 `EachJoin`（`collect` 按位置、`keep` 留下条件成立的轮、`arrived` 按到达编号）、迭代空间的形式（数组，或按下标迭代的范围），写了 `do atomic` 时还有它锁的资源集合：外部资源按名字记在负载里，句柄是 `EACH` 的一组输入；
 - `CALL`：`GCCallBody`。
 
 `DATA`、`PORT`、`GATE`、`JOIN` 没有负载。`JOIN` 也没有自己的输入：各段读什么由段里的节点记着，各段是它拥有的区域。种类是否带负载、带多大，由种类表回答（`kindFactsOf(kind).bodyBytes`），封印检查据此要求带负载的种类必须有负载。
@@ -54,9 +54,9 @@
 - `result`：区域交出的值所在的节点；
 - 形参端口的起点与个数（`regionPorts`），与形参的名字和类型 `params`；
 - 标签集合 `attrs`、源码位置 `origin`；
-- 内联区域另记被内联的函数与调用点。
+- 内联区域另记被内联函数的名字（`inlineName`）、它所在版本线的标签（`inlineOf`）与调用点。
 
-种类：`Arm`、`LoopCond`、`LoopFilter`（循环每轮的 `if` 筛选）、`LoopBody`、`EachBody`、`EachCond`、`JoinSegment` 是**控制区域**，随拥有它的节点整体执行或不执行（`isControlRegionKind`）；`Inline`（内联来的函数体）、`Block`（带标签或装饰器的块）、`Atomic`（`do atomic` 的块，记它取的资源）只记来历与资源，不改执行，读者看穿它们；`Dead` 是被删区域的位置。`JOIN` 的各段按 `index` 排：前一段交出完，下一段才开始。读图的人看到的 `RegionKind` 比存的少：`Block`、`Atomic`、`Dead` 的种类在视图里读成 `Root`，它们的父区域、拥有者与出口照常回答（`region_kind_table.h`）。
+种类：`Arm`、`LoopCond`、`LoopFilter`（循环每轮的 `if` 筛选）、`LoopBody`、`EachBody`、`EachCond`、`JoinSegment` 是**控制区域**，随拥有它的节点整体执行或不执行（`isControlRegionKind`）；`Inline`（内联来的函数体）、`Block`（带标签或装饰器的块）只记来历，不改执行，读者看穿它们；`Dead` 是被删区域的位置。`JOIN` 的各段按 `index` 排：前一段交出完，下一段才开始。读图的人看到的 `RegionKind` 比存的少：`Block`、`Dead` 的种类在视图里读成 `Root`，它们的父区域、拥有者与出口照常回答（`region_kind_table.h`）。
 
 可见性规则写在 `GCGraph::regionIsVisibleFrom`：一个节点可以读它自己所在区域及外层区域里的节点与端口；区域的拥有者只可以读该区域的出口 `result`。分支与循环的区域不变量由提交检查（`commit.cn.md` 第 3 节）。
 

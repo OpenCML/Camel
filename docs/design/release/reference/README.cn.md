@@ -21,7 +21,7 @@ Camel 是图原生的通用编程语言：源码写下的就是计算图，每�
 | [streams.cn.md](streams.cn.md) | 流：类型 `T..`、`->stream`/`->collect`、按需推进与背压、取消、效应与扇出 |
 | [errors.cn.md](errors.cn.md) | 错误与故障：`T?`、`T!`、`??`/`!!`/`->`/后缀 `!`、`fail`、`try`、`panic` |
 | [tags.cn.md](tags.cn.md) | 标签与装饰器：`@`、`#`、标准标签、数值许可、`#impl`、`#on` |
-| [graph.cn.md](graph.cn.md) | 图操作：遍与流水线、`#macro`、规则与事实、`view`/`edit`、程序变换 |
+| [graph.cn.md](graph.cn.md) | 图操作：遍与流水线、`#macro`、规则与事实、`edit`、程序变换 |
 | [program.cn.md](program.cn.md) | 程序与入口：`main`、命令行实参、退出与资源上限 |
 | [stdlib.cn.md](stdlib.cn.md) | 标准库总览：分层与约定 |
 | [stdlib-core.cn.md](stdlib-core.cn.md) | 标准库：前奏、`str`、`bytes`、`array`、`math`、`statistics`、`random`、`types`、`tree` |

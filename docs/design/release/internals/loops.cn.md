@@ -19,7 +19,7 @@
 - **迭代空间**：`iterates` 表示一轮取一个元素；空间是数组时 `iterableSlot` 持有它，一轮按轮号取元素；空间是整数区间时 `intervalIterates` 为真，两个界各是一个槽或常量（`intervalFrom`、`intervalTo`），一轮取 `from + 轮号`，从来不造出区间的数组。空间是流时，`cursorSlot` 是这次消费在帧的活动表里的下标，不是帧槽也不是指针（活动属于帧，不属于值）；几条序列并排作空间时（`for (x, y) in (a, b)`）每个流分量各有一次消费，`cursorCount` 是个数，`hasSpaceCap`/`spaceCap` 给出其中有数的分量的最短长度，作为"轮数到头了"的上界；全是流时没有上界，任一条结束就结束（[streams.cn.md](streams.cn.md)）。
 - **交付**：`delivers` 由节点自己的值类型读出（值是流就是交付，其余不是），把自己的序列交出为流的重复，遇到它的走法只写出配方，轮次由消费者执行；交出流且一轮交出一串时 `runCursorSlot` 是这一串的消费，`runWindow` 是同时活着的轮数（到达编号的 `EACH` 在计数空间上是 `kEachRunWindow`，轮流读它们；否则 1）。`terminalRecord` 表示节点的值是 `(终值, 已交出的轮数)` 这个记录而不是各轮的值序列（[streams.cn.md](streams.cn.md)）。
 - **状态按分量保存**：体末尾是一个只有 `LOOP` 节点读的元组构造、且每个分量都是体自己算的值时，计划把状态记成 k 个分量（`stateComponents`、`stateSlots`），每轮直接写体自己的槽，不再造元组；循环的值（元组）在开始时造出、结束时按分量更新。这个元组构造在计划里标成不执行（`elidedAt`）。
-- **`EACH`** 是同一条链去掉状态、加一个汇合方式 `join`：`Position`（第 i 轮的结果是值的第 i 个元素）、`Keep`（条件成立的轮才保留结果，保持原来的顺序，带 `if` 的推导式）、`Arrived`（按完成顺序保留结果，带 `each arrived`）。`->first` 不是汇合方式：数组先算完所有轮，流由读端按需求停止拉取。`EACH` 的体可以声明第二个端口 `indexPortSlot` 接收轮号。带 `if` 的 `EACH` 有一条只为测试迭代空间还有没有下一轮的守卫记录（`guard`、`guardIndex`），放在所有重复之后，避免条件读到没人绑定的端口。
+- **`EACH`** 是同一条链去掉状态、加一个汇合方式 `join`：`Position`（第 i 轮的结果是值的第 i 个元素）、`Keep`（条件成立的轮才保留结果，保持原来的顺序，带 `if` 的 `each`）、`Arrived`（按完成顺序保留结果，带 `each arrived`）。`->first` 不是汇合方式：数组先算完所有轮，流由读端按需求停止拉取。`EACH` 的体可以声明第二个端口 `indexPortSlot` 接收轮号。带 `if` 的 `EACH` 有一条只为测试迭代空间还有没有下一轮的守卫记录（`guard`、`guardIndex`），放在所有重复之后，避免条件读到没人绑定的端口。
 
 ## 3. 事件
 

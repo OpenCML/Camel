@@ -22,7 +22,7 @@
 
 ## 2. URI 与执行器
 
-算子 URI 是 `协议:后缀`。核心内建算子的协议是 `std`（`std:op/add_i`、`std:enum/make`，`kCoreOperatorProtocol`）；其余协议就是提供实现的模块名（`array`、`tensor`、`python`……）；冒号前就是正在登记的模块，一个模块不替另一个模块定义算子。
+算子 URI 是 `协议:后缀`。核心内建算子的协议是 `std`（`std:op/add_i`、`std:enum/make`，`kCoreOperatorProtocol`）；`std` 协议的执行器由内核的内建块自己登记，遍的调用另用别的挂接，不借 `std` 协议；其余协议就是提供实现的模块名（`array`、`tensor`、`python`……）；冒号前就是正在登记的模块，一个模块不替另一个模块定义算子。
 
 执行函数的签名是：
 
@@ -96,7 +96,7 @@ using operator_t = slot_t (*)(ArgsView &with, ArgsView &norm, context::Context &
 一份表示，在内核的 `core` 层（`src/kernel/include/camel/core/resource_set.h`，命名空间 `camel::core::sem::resource`；与 `camel::core::sem` 里算子操作数的下标访问 `Access`、`AccessKind` 是两个概念，所以分了子命名空间）：
 
 - **访问** `Access`：资源键、读或写（`AccessKind`）、写的规律 `Decorum`（`Unordered`、`Idempotent`、`Overwriting`，蕴含关系在 `decorumSatisfies` 一处定义：`overwriting` 蕴含 `idempotent`，`observed` 资源的写满足全部）。"更新"（`fetch_add` 一类读与写不可分的原子操作）是第三种访问，等式照操作的规律给，不用规律位冒充。
-- **资源键** `ResourceKey`，只有三种（`ResourceKeyKind`）：外部资源（声明的限定名）、句柄（`Ref` 与 `#resource` 类型的值，按来源区分：形参、捕获、新建、调用结果）、形参引用（第 i 个函数形参带的资源，即资源变量）。`var` 形参是多交出一个值，不进资源集；对象的原地改动经句柄访问。
+- **资源键** `ResourceKey`，只有三种（`ResourceKeyKind`）：外部资源（声明的限定名）、句柄（引用类型的值，按来源区分：形参、捕获、新建、调用结果）、形参引用（第 i 个函数形参带的资源，即资源变量）。`var` 形参是多交出一个值，不进资源集；对象的原地改动经句柄访问。
 - **资源集** `ResourceSet`：一组访问加一个"全局"标记。"全局"只用于两件事：宿主传入、没有声明资源的函数值，与没有记录的原生算子。说不出具体是哪个的访问用本类的通配键（"某个句柄""某个外部资源"）表示，不退回"全局"，以免把精确的答案换成最保守的。
 - **资源子句** `ResourceClause`（`ClauseForm`）：开放（不写）、至少 S、只许（选择项列表）；`pure` 是"只许 `*`"，表示里就是"只许"。子句里可以出现形参引用。
 - **选择项** `Selector`（`SelectorKind`）：`[var]` 加一个对象——资源名或分组、`*`、`handle`，或一组性质（方向、规律、标签）。匹配按"至少具备"，规律按蕴含算。
@@ -106,7 +106,7 @@ using operator_t = slot_t (*)(ArgsView &with, ArgsView &norm, context::Context &
 
 ### 7.2 一份分析
 
-足迹只算一次，作为事实种类 `core.resources` 登记在内核的事实框架里（`src/kernel/facts/include/camel/facts/core_kinds.h`，框架见 [facts.cn.md](facts.cn.md)），读图视图：草稿与冻结的图经同一个视图读，编译期建图、排序、推断，提交检查，核心事实都调它。遮蔽（自己的 `var`、不逃出调用的闭包）只在这个分析里实现一次。推断按调用图的强连通分量自下而上求最小不动点；资源集取值于程序里声明过的有限个资源与形参引用，环上总有解，不退回保守读法，也不报错。资源集是"可能访问"的上界：`find`、`race` 早停时体里的访问只是可能发生，排序与冲突判定照上界算。
+足迹只算一次，作为事实种类 `core.resources` 登记在内核的事实框架里（`src/kernel/facts/include/camel/facts/core_kinds.h`，框架见 [facts.cn.md](facts.cn.md)），读图视图：草稿与冻结的图经同一个视图读，编译期建图、排序、推断，提交检查，核心事实都调它。遮蔽（自己的 `var`、不逃出调用的闭包）只在这个分析里实现一次。推断按调用图的强连通分量自下而上求最小不动点；资源集取值于程序里声明过的有限个资源与形参引用，环上总有解，不退回保守读法，也不报错。资源集是"可能访问"的上界：`each arrived` 之后的 `->first` 早停时体里的访问只是可能发生，排序与冲突判定照上界算。
 
 分析给出的东西：
 

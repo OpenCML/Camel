@@ -4,9 +4,9 @@
 
 ## 规范地位
 
-- 这里的一份文档经审定后，就是 0.3.0 施工的依据：设计原则由负责人审定，目标架构与主题文档由决策者审定。审定的文档在下表"状态"一栏写"已审定"。
+- 这里的一份文档经审定后，就是 0.3.0 施工的依据：设计原则、目标架构与主题文档各自逐篇审定。审定的文档在下表"状态"一栏写"已审定"。
 - 一份文档已审定，它取代的旧文档就只作现状参考，不再是依据；两者冲突以这里为准，冲突本身记为实现欠账。
-- 尚未审定的，旧文档照旧是依据。例外：负责人已经逐条裁定、记进 `docs/design-principles-log.cn.md` 的条目即时生效，旧文档里与它相反的句子作废，施工按裁定做。
+- 尚未审定的，旧文档照旧是依据。例外：已经逐条裁定、记进 `docs/design-principles-log.cn.md` 的条目即时生效，旧文档里与它相反的句子作废，施工按裁定做。
 - 替换时只是把审定过的文档挪到正式位置，内容不再改。
 
 ## 写法
@@ -37,27 +37,27 @@
 
 0.3.0 发布前，`internals`、`reference`、`tutorial` 三组写在本目录的 `internals/`、`reference/`、`tutorial/` 下，与设计组一起审定，发布时挪到上表的正式位置。
 
-施工用的实施稿（分步改哪里、怎样验收）不是这四组的文档，放在仓库根的 `internal/work/`，施工完归档。
+施工用的实施稿（分步改哪里、怎样验收）不是这四组的文档，施工完归档。
 
-主题分组（决策者拟，开写时可再并拆）：
+主题分组（开写时可再并拆）：
 
-| 主题目录 | 取代的旧组 | 依赖未定的讨论 |
-|---|---|---|
-| `graph-model/` 图模型与存储（草稿） | graph-model、graph-store | — |
-| `evaluation/` 求值、效应与资源（草稿） | effects、state、concurrency | — |
-| `pick-join/` 挑与接：`PICK` 与 `JOIN`（草稿） | 分支（原散在 graph-model、evaluation） | — |
-| `repetition/` 重复与并行调度（草稿） | repetition、parallel-scheduling | — |
-| `streams/` 流（草稿） | io-concurrency-streams | — |
-| `types/` 类型、泛型与类型函数（草稿） | generic-structure、generic-values | — |
-| `operators/` 算子语义与数值（草稿；`integers.cn.md` 已审） | op-semantics | — |
-| `arrays/` 数组、张量与内存（草稿） | arrays-memory | — |
-| `graph-editing/` 图编辑：规则、事实、`view`/`edit` | graph-editing、rewrite | 图编辑设计讨论（`internal/work/graph-editing-design`） |
-| `optimizer/` 用 Camel 写的优化器 | graph-native-optimizer、defunctionalization | 同上 |
-| `transforms/` 程序变换与训练（草稿） | program-transforms、training | — |
-| `backends/` 执行后端与 `std::cpp`（草稿） | cpp-standalone | — |
-| `gpu/` GPU 与 tiles（草稿） | gpu、tiles-route、tiles-targets、indexed-computation | — |
-| `modules/` 模块、编译单位与缓存（草稿） | module-cache、stdlib | — |
-| `pipeline/` 命令行与流水线（草稿） | cli | — |
-| `testing/` 检验与测试（草稿） | testing | — |
+| 主题目录 | 取代的旧组 |
+|---|---|
+| `graph-model/` 图模型与存储（草稿） | graph-model、graph-store |
+| `evaluation/` 求值、效应与资源（草稿） | effects、state、concurrency |
+| `pick-join/` 挑与接：`PICK` 与 `JOIN`（草稿） | 分支（原散在 graph-model、evaluation） |
+| `repetition/` 重复与并行调度（草稿） | repetition、parallel-scheduling |
+| `streams/` 流（草稿） | io-concurrency-streams |
+| `types/` 类型、泛型与类型函数（草稿） | generic-structure、generic-values |
+| `operators/` 算子语义与数值（草稿；`integers.cn.md` 已审） | op-semantics |
+| `arrays/` 数组、张量与内存（草稿） | arrays-memory |
+| `graph-editing/` 图编辑：规则、事实、`edit`（草稿） | graph-editing、rewrite |
+| `optimizer/` 用 Camel 写的优化器 | graph-native-optimizer、defunctionalization |
+| `transforms/` 程序变换与训练（草稿） | program-transforms、training |
+| `backends/` 执行后端与 `std::cpp`（草稿） | cpp-standalone |
+| `gpu/` GPU 与 tiles（草稿） | gpu、tiles-route、tiles-targets、indexed-computation |
+| `modules/` 模块、编译单位与缓存（草稿） | module-cache、stdlib |
+| `pipeline/` 命令行与流水线（草稿） | cli |
+| `testing/` 检验与测试（草稿） | testing |
 
 不进 0.3.0 设计的：`incremental`（归 0.4.0）；`showcase`、`public-repo`（不是设计，移出 `docs/design`）。

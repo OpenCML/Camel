@@ -61,7 +61,7 @@ let ids = 'a,b,c'->split<','>->map<func (s: string) => string { s->to_upper }>
 
 | 签名 | 效应 | 说明 |
 |---|---|---|
-| `print<fmt: string>(x: T, ...rest) => void` | `uses var console` | 参数用空格隔开，不换行；写了 `fmt` 就按格式写，格式与实参不符是故障 `FormatFailed`；无参数的 `print()` 什么也不写 |
+| `print<fmt: string>(x: T, ...rest) => void` | `uses var console` | 参数用空格隔开，不换行；写了 `fmt` 就按格式写；格式是字面量时，格式与实参不符在编译期报错，格式是运行时才定的值时不符是故障 `FormatFailed`；无参数的 `print()` 什么也不写 |
 | `println<fmt: string>(x: T, ...rest) => void` | `uses var console` | 同上，并写一个换行 |
 | `eprintln<fmt: string>(x: T, ...rest) => void` | `uses var console` | 写到标准错误，同一个 `console` |
 
@@ -83,7 +83,7 @@ println<'{:.2f}'>(2.5)                // 2.50
 | `a + b` | 纯 | 连接 |
 | `contains<sub: string>(s: string) => bool` | 纯 | `'hello'->contains<'ell'>` 是 `true` |
 | `join<sep: string>(xs: string[]) => string` | 纯 | `['a', 'b']->join<', '>` 是 `'a, b'` |
-| `format<...args>(fmt: string) => string` | `panic` | 每个 `{}` 换成下一个实参，`{:.2f}`、`{:>8}` 是格式说明；占位符与实参不符是故障 `FormatFailed`：`'{} is {:.2f}'->format<'x', 2.5>` 是 `'x is 2.50'` |
+| `format<...args>(fmt: string) => string` | `panic` | 每个 `{}` 换成下一个实参，`{:.2f}`、`{:>8}` 是格式说明；格式串是字面量时，占位符与实参不符在编译期报错；格式串是运行时的值时不符是故障 `FormatFailed`：`'{} is {:.2f}'->format<'x', 2.5>` 是 `'x is 2.50'` |
 
 数值数组上的格式说明逐元素生效，括号与分隔照数组的形式：`'{:.4f}'->format<[0.7692267, 0.780836]>` 是 `'[0.7692, 0.7808]'`。把值写进文字用模板字符串（`` `loss ${l:.4f}` ``），`format` 只在格式串本身是运行时的值时用。其余的文字函数在 `str`（第 3 节）。
 
@@ -116,7 +116,10 @@ println<'{:.2f}'>(2.5)                // 2.50
 | `any<p>(xs) => bool`、`all<p>(xs) => bool` | 存在命中、没有反例；同样命中即停；空序列分别是 `false`、`true` |
 | `first_of<f: (x: T) => U>(xs) => U?` | 对各元素调用 `f`，取最先完成的一个，`T?`；结果随完成先后而变，调用它就接受这种不确定 |
 | `first(xs) => T?` | 第一个元素，空序列是 `null` |
-| `last(xs) => T`、`last_or<dflt: T>(xs) => T` | 最后一项；`last_or` 对空序列交出 `dflt`。`last` 用于取 `loop` 的最终状态 |
+| `last(xs) => T`、`last_or<dflt: T>(xs) => T` | 最后一项；`last` 对空序列是故障 `InvalidArgument`，`last_or` 对空序列交出 `dflt`。`last` 用于取 `loop` 的最终状态 |
+| `take<n: int>(xs) => T[]`（流进流出 `T..`） | 前 n 个；元素不足时全取，n 不为正得空：`[1, 2, 3, 4]->take<2>` 是 `[1, 2]` |
+| `drop<n: int>(xs) => T[]`（流进流出 `T..`） | 丢前 n 个；元素不足得空，n 不为正全留 |
+| `chunks<k: int>(xs) => T[][]`（流进流出 `T[]..`） | 每 k 个一段，最后一段可以更短；k 不为正是故障 `InvalidArgument`：`[1, 2, 3, 4, 5]->chunks<2>` 是 `[[1, 2], [3, 4], [5]]`；流上最后不足 k 个的段也交出 |
 | `count<p: (x: T) => bool>(r: Range) => int` | 范围内使 `p` 为真的整数个数 |
 
 数组上还有：
@@ -134,13 +137,11 @@ println<'{:.2f}'>(2.5)                // 2.50
 
 ### 2.6 流
 
-流的语义见 `reference/streams.cn.md`。下面是前奏里流的函数（`map`、`filter`、`fold`、`scan`、`find`、`any`、`all`、`first_of`、`first`、`last` 见第 2.5 节）。
+流的语义见 `reference/streams.cn.md`。下面是前奏里只用于流的函数（`map`、`filter`、`fold`、`scan`、`find`、`any`、`all`、`first_of`、`first`、`last`、`take`、`drop`、`chunks` 对数组与流是同一份定义，见第 2.5 节）。
 
 | 签名 | 说明 |
 |---|---|
 | `collect(s: T..) => T[]` | 有限流收成数组 |
-| `take<n: int>(s: T..) => T..` | 前 n 个元素 |
-| `chunks<k: int>(s: T..) => T[]..` | 每 k 个元素收成一段，最后不足 k 个的段也交出 |
 | `segments<key: (x: T) => K>(s: T..) => (K, T[])..` | 相邻且键相同的元素收成一段，交出 `(键, 数组)`，最后一段也交出 |
 | `zip(a: T.., b: U..) => (T, U)..` | 两条流同位置配对，任一边结束就结束 |
 | `merge(a: T.., b: T..) => T..` | 按到达顺序合并，输出顺序随到达而变，不需要数值许可 |
@@ -216,16 +217,13 @@ println<'{:.2f}'>(2.5)                // 2.50
 
 ## 5. `array`
 
-数组函数。导入：`import { sort, sum } from array`。一维的函数取 `T[]`，归约取 `T[...]`（任意秩）并对每个元素按行主序归约。前奏里的序列函数（`map`、`filter`、`fold`、`find`、`any`、`all`、`concat`、`append`、`contains`、`zip` 等）在 `array` 里同名可用，是同一个函数。
+数组函数。导入：`import { sort, sum } from array`。一维的函数取 `T[]`，归约取 `T[...]`（任意秩）并对每个元素按行主序归约。前奏里的序列函数（`map`、`filter`、`fold`、`find`、`any`、`all`、`take`、`drop`、`chunks`、`concat`、`append`、`contains`、`zip` 等）在 `array` 里同名可用，是同一个函数。
 
 ### 5.1 重排与切分
 
 | 签名 | 说明 |
 |---|---|
 | `reverse(xs: T[]) => T[]` | 倒序：`[1, 2, 3]->reverse` 是 `[3, 2, 1]` |
-| `take<n: int>(xs: T[]) => T[]` | 前 n 个；元素不足时全取，n 不为正得空：`[1, 2, 3, 4]->take<2>` 是 `[1, 2]` |
-| `drop<n: int>(xs: T[]) => T[]` | 丢前 n 个；元素不足得空，n 不为正全留 |
-| `chunks<n: int>(xs: T[]) => T[][]` | 每 n 个一段，最后一段可以更短；n 不为正是故障 `InvalidArgument`：`[1, 2, 3, 4, 5]->chunks<2>` 是 `[[1, 2], [3, 4], [5]]` |
 | `enumerate(xs: T[]) => (int, T)[]` | 每个元素配上下标：`['a', 'b']->enumerate` 是 `[(0, 'a'), (1, 'b')]` |
 | `flatten(xss: T[][]) => T[]` | 内层数组首尾相接：`[[1, 2], [3]]->flatten` 是 `[1, 2, 3]` |
 | `flatten(xs: T[...]) => T[]` | 任意秩的数组按行主序铺成一维 |
@@ -277,7 +275,7 @@ m->max              // 4.0
 |---|---|
 | `shape(xs: T[...]) => int[]` | 各维的长度 |
 | `numel(xs: T[...]) => int` | 元素个数 |
-| `dim<axis: int>(xs: T[...]) => int`，`T` 是数值类型 | 一个轴的长度；轴为负是故障 `InvalidArgument`，超出秩是故障 `RuntimeError` |
+| `dim<axis: int>(xs: T[...]) => int`，`T` 是数值类型 | 一个轴的长度；轴为负或超出秩是故障 `InvalidArgument`（与 `sum<axis>` 一致） |
 | `to_bytes(xs: T[...]) => Bytes` | 元素按行主序的小端字节；`T` 是纯数据类型（`is_plain`），`panic` |
 
 ### 5.5 排序
@@ -365,7 +363,7 @@ m->max              // 4.0
 
 按键的随机数。导入：`import random`，写 `random::uniform`，或按名字引入。
 
-**键是值，抽取是纯函数。** `Key = { hi: int, lo: int }`；抽取函数取一个键、交出数，同一个键在各设备与各调度下得到相同的位，什么也不读不改，所以优化可以共享、移动、批处理。要得到几个独立的流，派生键：`split(k)` 给两个，`fold(k, i)` 给第 i 个。一个键用于一次抽取，或用于派生别的键，不要两者都做。发生器是 Philox4x32-10；整数函数在各设备逐位相同，`normal` 用 `log`、`sqrt`、`cos`，遵守 `math` 的误差界，不逐位相同。
+**键是值，抽取是纯函数。** `Key = { hi: int, lo: int }`；抽取函数取一个键、交出数，同一个键在各设备与各调度下得到相同的位，什么也不读不改，所以优化可以共享、移动、批处理。要得到几个独立的流，派生键：`split_key(k)` 给两个，`fold_in(k, i)` 给第 i 个。一个键用于一次抽取，或用于派生别的键，不要两者都做。发生器是 Philox4x32-10；整数函数在各设备逐位相同，`normal` 用 `log`、`sqrt`、`cos`，遵守 `math` 的误差界，不逐位相同。
 
 调用时键是流过的数据，形状与配置在尖括号里：`k->uniform::<f32>`、`k->randint<1, 7>`、`xs->shuffle<k>`。
 
@@ -374,21 +372,21 @@ m->max              // 4.0
 | 签名 | 说明 |
 |---|---|
 | `key(seed: int) => Key` | 种子对应的键 |
-| `fold(k: Key, i: int) => Key` | 从 `k` 派生的第 i 个键（i 从 0 起），同样的 `k`、`i` 总得同一个键；i 为负是故障 `InvalidArgument` |
-| `split(k: Key) => (Key, Key)` | 派生两个独立的键，每次相同 |
+| `fold_in(k: Key, i: int) => Key` | 从 `k` 派生的第 i 个键（i 从 0 起），同样的 `k`、`i` 总得同一个键；i 为负是故障 `InvalidArgument` |
+| `split_key(k: Key) => (Key, Key)` | 派生两个独立的键，每次相同 |
 
 ### 8.2 抽取
 
 | 签名 | 说明 |
 |---|---|
 | `uniform::<T>(k: Key) => T`，`T` 是浮点类型 | 0（含）至 1（不含）的均匀分布，精度是 `T` 自己的：`key(42)->uniform::<f32>` |
-| `uniform::<T><shape: int[]>(k: Key) => T[...]` | 给定形状的数组，行主序第 i 个元素是 `fold(k, i)` 的标量 `uniform` |
+| `uniform::<T><shape: int[]>(k: Key) => T[...]` | 给定形状的数组，行主序第 i 个元素是 `fold_in(k, i)` 的标量 `uniform` |
 | `normal::<T>(k: Key) => T`、`normal::<T><shape: int[]>(k: Key) => T[...]` | 均值 0、标准差 1 的正态分布（Box-Muller），数组版的元素规则同上 |
 | `randint<low: int, high: int>(k: Key) => int` | `low`（含）至 `high`（不含）的均匀整数，无偏；`high` 不大于 `low` 或区间宽于 2^62 是故障 `InvalidArgument`：`key(42)->randint<1, 7>` |
 | `permutation(k: Key, n: int) => int[]` | 0 至 n - 1 的随机排列；n 不为正得空数组 |
 | `shuffle<k: Key>(xs: T[]) => T[]` | 随机顺序的新数组，含义是 `xs[permutation(k, len(xs))]` |
 | `choice<k: Key>(xs: T[]) => T` | 均匀取一个元素；空数组是故障 `InvalidArgument` |
-| `sample<k: Key, n: int>(xs: T[]) => T[]` | 不放回取 n 个；n 为负或大于元素个数是故障 `SliceOutOfRange` |
+| `sample<k: Key, n: int>(xs: T[]) => T[]` | 不放回取 n 个；n 为负或大于元素个数是故障 `InvalidArgument` |
 
 ### 8.3 全局流
 

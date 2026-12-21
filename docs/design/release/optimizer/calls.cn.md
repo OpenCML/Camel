@@ -21,13 +21,15 @@
 <!-- camel-snippet: fragment: the unfold rule; recursive and tagged are facts -->
 
 ```camel
-rule unfold::<P, R>(x: P, h: (p: P) => R) when !recursive(h) && !tagged::<noinline>(h) {
+rule unfold::<P, R>(x: P, h: (p: P) => R) when !recursive(h) && !tagged::<noinline>(h) && !tagged::<jvp>(h) && !tagged::<vjp>(h)
+        && !tagged::<transpose>(h) && !tagged::<vmap>(h) {
     h(x) => static h(x)
 }
 ```
 
 - 被调函数已知时，把它的体拼在调用处，实参接到形参上，再把已知的部分算掉；实参全是常量、被调者可自由安排时，结果就是一个常量。
 - 递归的函数不展开：`recursive(h)` 回答"会不会经调用回到自己"。
+- 带规则标签（`#jvp`、`#vjp`、`#transpose`、`#vmap`）的函数不展开：标签给的规则是这个函数的导数或批处理形式，变换要在调用处读到它（原则 9.9），展开就把它读不到的函数体拼进了调用处。
 - 用户对自己函数的意图是 `#inline`、`#noinline`：前者的调用都展开、不计预算，后者都不展开。它们由 `std::opt` 的内联读。
 
 **内联预算**：展开是代码增长，不能无限。标准库的 `opt::inline` 把这条规则交给挑选参数：

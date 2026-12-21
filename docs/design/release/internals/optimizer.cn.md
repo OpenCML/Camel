@@ -1,10 +1,10 @@
 # 优化器：用 Camel 写的 `opt::` 与 C++ 的 `std::cxx::`
 
-优化遍是作用在图上的函数。若它们都用 C++ 写，用户就看不见、换不掉、也组合不了，"图原生"只停在语法表面；而且规则、代数律、副作用与故障的判断在声明里写一遍、C++ 遍里再写一遍，两份会漂。所以优化遍用 Camel 自己写，写成模块 `opt`；默认流水线 `std::opt` 是这些遍的 Camel 组合（原则 9.1："组合遍是由底层遍组成的函数，包含哪些步骤由它自己的定义写明"）；同名的 C++ 实现放在 `std::cxx::` 下，作表达力与性能的对照。本篇写两套各是什么结构、怎样互相对照。遍是函数、规则集显式交给遍、去函数化的设计规则在 [principles.cn.md](../principles.cn.md) 9.1、9.2、9.6、9.11，流水线与遍参数见 [passes.cn.md](../pipeline/passes.cn.md)，这里只写实现。
+优化遍是作用在图上的函数。若它们都用 C++ 写，用户就看不见、换不掉、也组合不了，"图原生"只停在语法表面；而且规则、代数律、副作用与故障的判断在声明里写一遍、C++ 遍里再写一遍，两份会漂。所以优化遍用 Camel 自己写，写成模块 `opt`；默认流水线 `std::opt` 是这些遍的 Camel 组合（原则 9.1："组合遍是由底层遍组成的函数，包含哪些步骤由它自己的定义写明"）；同名的 C++ 实现放在 `std::cxx::` 下，作表达力与性能的对照。本篇写两套各是什么结构、怎样互相对照。遍是函数、规则集显式交给遍、去函数化的设计在 [optimizer/](../optimizer/README.cn.md)（`std::opt` 见 [std-opt.cn.md](../optimizer/std-opt.cn.md)）与 [graph-editing/](../graph-editing/README.cn.md)，流水线与遍参数见 [passes.cn.md](../pipeline/passes.cn.md)，这里只写实现。
 
 ## 1. 遍是什么
 
-一个遍是 `(f: F) => F!` 的函数，作用在一个函数上：`loss->opt::fold->opt::cse`；写进流水线是 `camel prog.cml opt::fold std::nvm`。标 `#macro`，在 `std::macro` 阶段或运行时求值时都交出同一张图。遍里读图用 `view` 块，改图用 `edit` 块：块里读节点、`replace` 换一个节点、`erase` 删一个没人读的节点、对常量上的算子 `eval`；块的值是改过的函数，下一轮从它读起。一个遍这一轮有没有事可做，先在 `view` 块里问出一个普通值，没有就原样交回传入的函数。
+一个遍是 `(f: F) => F!` 的函数，作用在一个函数上：`loss->opt::fold->opt::cse`；写进流水线是 `camel prog.cml opt::fold std::nvm`。标 `#macro`，在 `std::macro` 阶段或运行时求值时都交出同一张图。遍里读图是带 `uses graph` 的普通函数调用，改图用 `edit` 块：读出的节点是值，块里 `replace` 换一个节点、`erase` 删一个没人读的节点、对常量上的算子 `eval`；块的值是改过的函数，下一轮从它读起。一个遍这一轮有没有事可做，先读图问出一个普通值，没有就原样交回传入的函数。
 
 `src/stdlib/opt.cml` 用到的图读写都来自模块 `graph`：节点与图的列举（`graphs`、`nodes`）、读边（`inputs`、`with_inputs`、`users`）、事实（`may_fault`、`may_be_rearranged`、`may_be_recomputed`、`is_anchor`、`is_written_slot`、`reads_written_slot`、`control_regions`、`permissions`、`attributes_merge`）、事务内的 `replace`、`erase`、`eval`、`inline_call`、`fuse`。优化遍不另有读图的内核入口。
 
@@ -22,7 +22,7 @@
 
 ## 3. C++ 的遍（`src/stdlib/std/cxx/opt/`）
 
-- **整条流水线的 C++ 驱动**（`src/stdlib/std/cxx/opt/opt/opt.cpp#OptimizeRewritePass`）：第一步先对程序做去函数化（`src/stdlib/std/cxx/opt/defun/defunctionalize.cpp`，报告关掉），它写的各轮都要求程序里没有经函数值的调用和闭包；然后 `src/stdlib/std/cxx/opt/generic/generic.cpp#simplifyGraph` 最多 16 轮。每一轮：调用改写引擎（去虚化、特化、内联，`src/stdlib/std/cxx/opt/inline/engine.cpp`），融合（调用库里的 `opt::fuse`，只在程序含流构造时跑），常量折叠，公共子表达式，代数（调用已登记的 `std::cxx::algebra`，即规则库的 `rules::simplify`），删死代码；全部轮结束后做一遍 `std::cxx::order`（把次序边做传递约简）。增长预算 `growth_budget` 跨轮共用一份：每轮把带常量实参的递归多展开一层，每轮各给一份预算就要等 `maxRounds` 轮才用得完。到预算而停的轮不说"到不动点"，它们是两句不同的报告。
+- **整条流水线的 C++ 驱动**（名字是 `std::cxx::opt`，实现 `src/stdlib/std/cxx/opt/opt/opt.cpp#OptimizeRewritePass`）：第一步先对程序做去函数化（`src/stdlib/std/cxx/opt/defun/defunctionalize.cpp`，报告关掉），它写的各轮都要求程序里没有经函数值的调用和闭包；然后 `src/stdlib/std/cxx/opt/generic/generic.cpp#simplifyGraph` 最多 16 轮。每一轮：调用改写引擎（去虚化、特化、内联，`src/stdlib/std/cxx/opt/inline/engine.cpp`），融合（调用库里的 `opt::fuse`，只在程序含流构造时跑），常量折叠，公共子表达式，代数（调用已登记的 `std::cxx::algebra`，即规则库的 `rules::simplify`），删死代码；全部轮结束后做一遍 `std::cxx::order`（把次序边做传递约简）。增长预算 `growth_budget` 跨轮共用一份：每轮把带常量实参的递归多展开一层，每轮各给一份预算就要等 `maxRounds` 轮才用得完。到预算而停的轮不说"到不动点"，它们是两句不同的报告。
 - **去函数化**：每个函数值变成它所属家族的 `enum` 的一个变体（家族是同参数同结果、不计效应限定的签名，效应限定是子类型关系）；变体的数据是闭包捕获的值；经函数值的调用在已知标签时直接成调用，运行时才知道标签时成对标签的 `match`。看不全的（被高阶算子读的值、直接调用的函数、候选未知的函数值）拒绝并说明家族数与原因，不留一半在旧类型上。这是共用的实现：求导遇到代码未知的函数值、`std::cpp`、导出，都调它。
 - **屏幕**（`src/stdlib/std/cxx/opt/generic/screen.cpp`）：每个遍先在冻结图上读一个必要条件（"这张图里有没有东西可折/可合并/可删"），没有就不为它开草稿。屏幕必须是遍所读事实的超集；遍学会新的改写时，它的屏幕要放行那个改写适用的图，否则 `check_screens` 报内部错误。两个遍读同一个事实时一个屏幕问另一个的问题（`mayFold` 问 `mayMerge`）。
 - **重写的共用部件**（`src/stdlib/std/cxx/opt/generic/rewrite.h`）：对每个可达的图开事务、改、提交，`RewriteMemo` 跨阶段记已读过的结果。语句链的位置不能丢：折掉一个在链里的语句后，它的后继要等的仍是前驱，由 `closeChainOver` 接起来，接不起来的重新给语句一个位置。图的出口、输出与返回值，在被换掉的节点上要跟着走（`replaceFoldResult`）。
@@ -36,7 +36,7 @@
 
 ## 5. 与相邻模块的接口
 
-- **图编辑**：`view`/`edit`、规则、饱和与提取、事实的求解见 [rewrite.cn.md](rewrite.cn.md)；遍只是它们的用户。
-- **变换**：求导、批处理遇到代码未知的函数值先调用去函数化；`vmap` 遇到循环先问能否改成 `EACH`（[transforms.cn.md](transforms.cn.md)）。
+- **图编辑**：读图、`edit`、规则、饱和与提取、事实的求解见 [rewrite.cn.md](rewrite.cn.md)（设计在 [graph-editing/](../graph-editing/README.cn.md)）；遍只是它们的用户。
+- **变换**：求导、批处理遇到代码未知的函数值先调用去函数化；`vmap` 遇到循环先问能否改成 `EACH`（各轮互不冲突，并且各轮不写，或不会故障且已知终止；[transforms.cn.md](transforms.cn.md)）。
 - **后端与导出**：执行后端与导出遍都要求优化后的图；导出器自带的预处理只做需要示例输入才能做的那一步（[onnx.cn.md](onnx.cn.md)）。
 - **张量栈**：`tensor::fuse` 只在节点上记实现选择，不改算子（[tensor.cn.md](tensor.cn.md)）。

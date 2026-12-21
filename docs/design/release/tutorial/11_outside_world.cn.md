@@ -90,10 +90,10 @@ Camel：
 
 ```camel
 // 全要，结果按 urls 的位置排
-let pages = each for u in urls do fetch(u)
+let pages = each for u in urls do net::fetch(u)
 
 // 最先成功的：谁先回来先看谁，取第一个成功的
-let first_ok = (each arrived for u in urls->stream do fetch(u))->find<is_ok>
+let first_ok = (each arrived for u in urls->stream do net::fetch(u))->find<is_ok>
 ```
 
 `each` 的各轮彼此独立，可以同时进行，结果按位置排好，所以第一行就是"并发取所有"。第二行把 `arrived` 写在头上：结果按完成的先后排，`find<is_ok>` 取第一个成功的，拿到之后其余还没开始的请求不再开始（流只推进到被要到的位置）。区别在于 Camel 没有 `async`/`await`：函数不分"同步的"和"异步的"两种，等待网络回复不占执行单元，是否同时进行由 `each` 这一处写法决定，不用染到每个调用者身上。
@@ -116,12 +116,12 @@ await server.serve_forever()
 Camel：
 
 ```camel
-each arrived for c in listen(8080) do send_all(c, c.incoming->map<upper>)
+each arrived for c in net::listen(8080) do send_all(c, c.incoming->map<upper>)
 ```
 
 这一行里每个部分都有来历：
 
-- `listen(8080)` 交出的是**一条不会结束的连接流**：每来一个连接，流里多一个元素。
+- `net::listen(8080)` 交出的是**一条不会结束的连接流**：每来一个连接，流里多一个元素。
 - `each` 对每个元素开一轮，轮里 `send_all` 把"进来的消息变成大写"这条流发回去。每个连接一到就开一轮，**不等别的轮**；不同连接并发，同一连接里的消息按流的位置有序。
 - **必须写 `arrived`。** 不写时结果按位置交出，第 k 个连接的结果要等前面所有连接都结束才能交出，一条长连接就会挡住后面的，这就是队头阻塞。写了 `arrived`，结束的轮立刻离开。编译器对"迭代空间永不结束、结果又按位置交出"的写法会给警告，提示你加上它。
 - 正在等输入的连接不占执行单元，只占一点内存；同时开的轮数的上限只数正在计算的轮，所以它不是"最大连接数"。要限制连接数，写在库函数里。
@@ -195,7 +195,7 @@ code = p.wait()
 Camel：
 
 ```camel
-let p = spawn('repl')
+let p = process::spawn('repl')
 let final = (loop s = init for out in p.output do {
     send(p, next_cmd(s, out))
     step(s, out)
@@ -203,14 +203,14 @@ let final = (loop s = init for out in p.output do {
 let code = p.exit                      // int!
 ```
 
-`p.output` 是子进程输出的流，`loop` 每读到一条输出就把下一句命令发过去，状态 `s` 在循环里一轮轮携带（第 6 章）。`p` 是一个可以共享的外部对象，类型由库用 `resource type` 声明：可以传给函数、放进结构体，类型会记着握着它；对它的发送按书写顺序。不再有人用它时，运行时结束子进程，所以不用写 `terminate` 与 `wait`；需要退出码时读 `p.exit`，是一个 `int!` 值。区别在于 Python 里"循环、状态、收尾"是三件要自己管的事，Camel 里循环携带状态，收尾由运行时负责。
+`p.output` 是子进程输出的流，`loop` 每读到一条输出就把下一句命令发过去，状态 `s` 在循环里一轮轮携带（第 6 章）。`p` 是一个可以共享的外部对象，类型由库用引用类型（`type X&`）声明：可以传给函数、放进结构体，类型会记着握着它；对它的发送按书写顺序。不再有人用它时，运行时结束子进程，所以不用写 `terminate` 与 `wait`；需要退出码时读 `p.exit`，是一个 `int!` 值。区别在于 Python 里"循环、状态、收尾"是三件要自己管的事，Camel 里循环携带状态，收尾由运行时负责。
 
 ## 要留意的地方
 
 **带效应的流被两处消费会跑两遍。** 一条流被几处消费，每一处各自驱动一遍生产者（第 9 章）；生产者带效应（读网络、读文件、发请求），就会真的做两次。
 
 ```camel
-let rs = (each for u in urls->stream do fetch(u))
+let rs = (each for u in urls->stream do net::fetch(u))
 let ok = rs->filter<is_ok>->collect
 let bad = rs->filter<is_failed>->collect     // 又发了一遍请求
 ```
@@ -220,7 +220,7 @@ let bad = rs->filter<is_failed>->collect     // 又发了一遍请求
 **拿着外部对象时，传对象本身，不要只传路径字符串。** 临时目录、子进程这类外部对象，最后一个持有者放手之后运行时才释放它。如果你只把它的路径字符串传下去，运行时看到没有人再持有对象，可能提前把它释放掉，后面的代码再用路径就找不到东西了。把对象本身传下去，它就一直被持有。
 
 ```camel
-let dir = make_temp_dir()
+let dir = fs::make_temp_dir()
 let dir_path = path_of(dir)
 let r = process(dir)        // 好：dir 在 process 用完之前一直被持有
 let r2 = process(dir_path)   // 当心：只传了路径字符串，dir 可能已被释放

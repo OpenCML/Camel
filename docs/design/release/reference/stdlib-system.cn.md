@@ -95,6 +95,7 @@ let (z, s2)      = timed(func () => int { return 6 * 7 })            // (42, ...
 | `read_text(path: string) => string!` | `uses fs` | `NotFound`、`PermissionDenied`、`IOError`、`EncodingError` |
 | `read_bytes(path: string) => Bytes!` | `uses fs` | `NotFound`、`PermissionDenied`、`IOError` |
 | `read_chunk<offset: int, size: int>(path: string) => Bytes!` | `uses fs` | 故障 `InvalidArgument`（`offset` 或 `size` 为负）；错误值同 `read_bytes` |
+| `read_lines(path: string) => string!..` | `uses fs` | 每个位置可以是错误值，种类同 `read_text` |
 
 `read_text` 是 `read_bytes` 之后 `bytes::decode`，整个文件的文字。`read_chunk` 从字节偏移 `offset` 起读至多 `size` 字节：到文件尾时不足，在或过文件尾时为空；大文件分段读就是 `offset` 递增的 `read_chunk`。
 
@@ -111,9 +112,12 @@ let head = 'notes.txt'->read_chunk<0, 16> !! encode('')
 | `write_bytes<path: string, via_temp: bool = false>(content: Bytes) => void!` | `uses var fs` | 同上 |
 | `append_text<path: string>(content: string) => void!` | `uses var fs` | 同上 |
 | `append_bytes<path: string>(content: Bytes) => void!` | `uses var fs` | 同上 |
+| `write_lines<path: string>(lines: string..) => void!` | `uses var fs` | 同上 |
 
 - `write_*` 整个替换文件内容，文件及其上级目录不存在时创建。`via_temp: true` 时先写同目录下的临时文件再改名覆盖，读者看到的是旧内容或新内容，不会看到写到一半的。
 - `append_*` 加到文件末尾，文件及其上级目录不存在时创建。
+- `read_lines` 交出按行切开的流：文件随流走，在流被读到尽头或不再被用到时关闭；`write_lines` 消费一条流、每行加 `
+`，流写完且数据落盘之后才交出值。
 - 文本写出的字节在各平台相同（UTF-8，不转换换行）。
 
 ```camel
@@ -170,7 +174,7 @@ export resource process
 | 函数 | 资源 | 失败 | 含义 |
 |---|---|---|---|
 | `exit(code: int) => never` | `uses var process` | 无 | 把已缓冲的输出写完、释放外部资源之后以 `code` 结束程序；其后写的东西都不执行。类型是底类型 `never`（原则 3.9） |
-| `user_name() => string!` | `uses env` | `NotFound`（系统没有这个用户的名字） | 进程所属用户的名字 |
+| `user_name() => string!` | `uses process` | `NotFound`（系统没有这个用户的名字） | 进程所属用户的名字 |
 | `cpu_count() => int` | `uses process` | 无 | 硬件线程数，至少 1 |
 
 ```camel
@@ -340,25 +344,19 @@ stream([1, 2])->debug::print->collect     // 写出 1 与 2，结果 [1, 2]
 
 ## 12. `graph`：读图与改图
 
-图操作只写在三处：规则、`view`、`edit`（`graph.cn.md` 第 5 节）。本模块是这三处里能用的接口：句柄类型、读图的查询与改图的算子。图与节点是不可变的值；`view` 读、`edit` 在草稿上改并交出新函数，原函数不变。`import { nodes, replace } from graph`。
+图操作只写在两处：规则、`edit`（`graph.cn.md` 第 5 节）。本模块是它们用的接口：句柄类型、读图的查询与改图的算子。图与节点是不可变的值；读图是普通的函数调用，`edit` 在草稿上改并交出新函数，原函数不变。`import { nodes, replace } from graph`。
 
 ### 12.1 句柄与资源
 
 - 句柄类型：`Graph`、`Node<T>`（不带实参的 `Node` 是值类型未知的节点；`Value` 是它的别名）、`Region`、`TypeRef`、`Op`、`Tag`、`NodeKind`、`RegionKind`、`Effects`；`Draft<F>` 是 `edit` 块为类型 `F` 的函数打开的草稿，可以像 `Graph` 一样读与改。同一个函数的图里的句柄之间用 `==`、`!=` 比较。
-- **句柄只来自块头**，出不了块：不能作为块的值、存到块外，或被离开块的闭包带走。签名里提到句柄类型的函数是图算子，只能在块里调用。
-- **读图是对只读资源 `graph` 的一次访问**：下面的查询都是 `uses graph`（推出，调用处一般不写）；它不产生顺序、不影响 `pure`，只在类型里标出"结果取决于函数怎么写"。**读拼写**（创建编号、名字、源码位置、显示文本）是对只读资源 `spelling` 的访问，下表标作 `uses spelling`。
+- **草稿与它的派生引用出不了块**：不能作为块的值、存到块外，或被离开块的闭包带走。
+- **读图是带 `uses graph` 的普通函数调用，读出的节点是值**：`graph` 是只读资源，下面的查询都是 `uses graph`（推出，调用处一般不写）；读图不产生顺序、不影响 `pure`，只在类型里标出"结果取决于函数怎么写"。**读拼写**（创建编号、名字、源码位置、显示文本）是对只读资源 `spelling` 的访问，下表标作 `uses spelling`。
 - 默认的查询按规范顺序给出，规范顺序只由图的结构定出，与节点的创建顺序无关。
 
 ```camel
 export resource graph readonly
 export resource spelling readonly
 export type Interval<T> = { lo: T, hi: T }
-```
-
-```camel
-func count_muls::<F>(f: F) => int when is_function::<F>() {
-    return view d = f { len(nodes(d)->filter<is_mul>) }
-}
 ```
 
 ### 12.2 根查询
@@ -572,7 +570,7 @@ check_text(r: CheckReport) => string
 
 ### 14.2 求导：`autodiff`
 
-`import { grad, with_grad, vjp, jvp } from autodiff`。**切空间按类型逐个定**：浮点与复数是它自己的类型；整数、`bool` 是它自己的类型，离散值的导数为零；`string` 与函数没有切空间；结构体、元组每个字段都有时才有，是各字段的切空间组成的同样结构；数组是元素的切空间组成的同形数组。**给用户的梯度与参数同型**：参数树里的整数计数器得到同类型的零。
+`import { grad, with_grad, vjp } from autodiff`；`jvp` 与 `vmap` 在 `transforms`（`import { jvp, vmap } from transforms`）。**切空间按类型逐个定**：浮点与复数是它自己的类型；整数、`bool` 是它自己的类型，离散值的导数为零；`string` 与函数没有切空间；结构体、元组每个字段都有时才有，是各字段的切空间组成的同样结构；数组是元素的切空间组成的同形数组。**给用户的梯度与参数同型**：参数树里的整数计数器得到同类型的零。
 
 | 函数 | 结果类型 | 含义 |
 |---|---|---|
@@ -600,10 +598,10 @@ check_text(r: CheckReport) => string
 
 ### 14.3 批处理：`vmap`
 
-`import { vmap } from transforms`。`vmap(f: F) => Vmap<F>`：每个普通参数与结果前面多一维，`with` 参数在各行之间共享（映射数据、共享权重）。常量与捕获的值不带批，在原语处与带批的值相遇时由规则广播。
+`import { jvp, vmap } from transforms`。`vmap(f: F) => Vmap<F>`：每个普通参数与结果前面多一维，`with` 参数在各行之间共享（映射数据、共享权重）。常量与捕获的值不带批，在原语处与带批的值相遇时由规则广播。
 
 - 条件不带批的分支：条件原样保留，各臂分别批处理。条件带批：两条臂都纯时两臂都算、逐元素选；任一臂有效应就点名拒绝。
-- 循环：先试把各轮互不冲突的 `LOOP` 改成 `EACH`；条件带批时，跑到最慢的一行结束，已结束的行状态不再写回；循环体有效应就点名拒绝。
+- 循环：先试把各轮互不冲突、又不写资源（或不会故障且已知终止）的 `LOOP` 改成 `EACH`；条件带批时，跑到最慢的一行结束，已结束的行状态不再写回；循环体有效应就点名拒绝。
 - 缺规则的原语点名拒绝，从不按猜测批处理。
 
 ```camel

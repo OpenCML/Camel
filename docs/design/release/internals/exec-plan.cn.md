@@ -47,14 +47,10 @@
 
 ## 5. 故障沿依赖传播
 
-原则 3.9：一个计算出了故障，依赖它的计算（经数据边与同步边）都不执行，不依赖它的照常执行，同时有几个故障时活动交出规范顺序里第一个。这条规则的"依赖"就是第 2 节那一处前驱列表，实现一份，在 `src/stdlib/std/exec/include/camel/execute/fault_propagation.h`，所有逐节点执行的路径与字节码路径共用：
+原则 3.9：一个计算出了故障，依赖它的计算（经数据边与同步边）都不执行，不依赖它的照常执行，同时有几个故障时活动交出规范顺序里第一个。计划为这条规则提供两样东西："依赖"就是第 2 节那一处前驱列表（数据边与同步边传故障，顺序边与控制输入不传，`GATE` 的控制输入除外），以及调用是否越过故障边界。怎样记、怎样跳过、分支与循环与块提交怎样处理、出口怎样交出，全部写在 [faults.cn.md](faults.cn.md) 第 4、5 节，这里只记与计划有关的要点：
 
-- 故障记在帧上（`frame.faultState()`），一个节点的位被标记，表示它没有值。`nodeBlockedByFault` 读前驱：数据边与同步边上有被标记的节点，这个节点也被挡住；顺序边不传故障，只排先后；控制输入只对 `GATE` 传，因为 `GATE` 不发指令，它的值就是转发的那个值，读它的语句靠它看到被挡住。
-- **后端在执行一个节点之前问一次** `faultGateSkipsNode`：被挡住的节点标记并跳过（字节码后端跳过这个节点的全部指令）。`faultGateSkipsNode` 是唯一的入口，所以没有哪个后端可以漏掉它。
-- **被挡住的分支头仍然执行**（`prepareFaultedBranch`）：头、各臂与汇合都被标记，选择器被写成一个头可以比较的值；头执行是为了让后端围绕臂做的记账（外围的臂、各臂的跳转）照常走，被标记的节点不产生效应。
-- **被标记的汇合不执行**：臂出了故障，所选臂的结果槽从未被写过，执行汇合就是读一个空槽并复制它。汇合与别的被挡住的节点一样跳过，依赖它的节点被故障挡住，故障留在帧上直到活动的出口。
-- **编辑块的提交被帧里任何一个故障挡住**（`faultBlocksBlockCommit`）：提交与块里的体之间只有顺序边，顺序边不传故障，所以单独规定：块的体出了故障，提交不执行，块的改动全有或全无（原则 3.9，图编辑设计）。
-- 活动的出口处，帧上记着的故障按图的规范节点号取第一个（`selectCanonicalFrameFault`），再按出口的行为交出：报告，边界处变成错误值，或交给调用者的调用节点（`PropagatedFault`）；循环与流在条件或体没有值时停下，不开新的一轮。出口怎样处理见 [faults.cn.md](faults.cn.md)。
+- 故障记在帧上，一个节点的位被标记表示它没有值；后端在执行一个节点之前问一次 `faultGateSkipsNode`（`src/stdlib/std/exec/include/camel/execute/fault_propagation.h`），它是唯一的入口，没有哪个后端可以漏掉它。
+- 活动的出口处，帧上记着的故障按图的规范节点号取第一个（`selectCanonicalFrameFault`），再按出口的行为交出。
 
 ## 6. 谁建、谁读、怎样缓存
 
@@ -76,7 +72,7 @@
 - **作为又一个持有者的值**（读数组元素这类，结果与某个操作数持有同一个对象）：由计划在该节点处加一次持有（`refTakesAt`），不在运行时比较对象。
 - **调用的边界**：调用之前的行（为常量、捕获、每轮实参取的复制，以及把引用移进被调者形参的交接）与被调者进入时的行（形参的预取与从不读的形参的归还）在 `src/stdlib/std/exec/include/camel/execute/operator_call.h#prepareCallFrame` 一处执行；尾调用在源位置先执行调用之前的行与除调用自己结果之外的归还（`applyTailCallRows`）。
 
-执行行只有一个入口：算子节点经 `callOperator`、其余节点种类经 `runNode`，两者最终都调 `src/kernel/include/camel/runtime/exec_plan.h#applyRefEntriesAtPosition`（实现在 `src/stdlib/std/exec/exec_plan.cpp`），参数是后端刚执行完的位置与它造出的值。字节码后端手里是目标槽而不是位置，经计划的 `refPositionOfSlot` 换成位置，换算是计划的表，后端不另写一份。执行这些行不受 `--gc-check` 控制，那个开关只决定进程是否报告释放了什么。`runNode` 在执行前问一次输入里有没有失败值（`faultOfInputs`，[faults.cn.md](faults.cn.md)），有则这个节点不执行，失败值写进自己的槽并仍执行自己位置上的行。
+执行行只有一个入口：算子节点经 `callOperator`、其余节点种类经 `runNode`，两者最终都调 `src/kernel/include/camel/runtime/exec_plan.h#applyRefEntriesAtPosition`（实现在 `src/stdlib/std/exec/exec_plan.cpp`），参数是后端刚执行完的位置与它造出的值。字节码后端手里是目标槽而不是位置，经计划的 `refPositionOfSlot` 换成位置，换算是计划的表，后端不另写一份。执行这些行不受 `--gc-check` 控制，那个开关只决定进程是否报告释放了什么。
 
 ## 8. 尾调用
 
@@ -88,7 +84,7 @@
 
 - `operator_call.h`：调用一个算子、执行一个节点的位置上的行（第 7 节）；`planOf` 取帧所在版本的计划；`OperatorCallSite` 把计划、帧、节点、位置四个值带给行的执行。
 - `node_dispatch.h`：每个计划位置对后端提出的要求（`NodeAction`：绑定、有固定形状的算子、分支头、分支尾、调用、直接调用、算子、重复、值、转发、`JOIN`）与唯一的一个按节点种类的 `switch`（`nodeActionOf`、`dispatchNode`）。`std::nvm` 与 `std::macro` 的求值器逐节点行走，各自提供策略，分类只写这一处，一个种类新增时只在这里回答。
-- `fault_propagation.h`、`fault_inputs.h`：故障沿依赖传播的规则（第 5 节）与"这个节点的输入有没有带着失败值"（`faultAmongInputs`，`runNode` 在执行前问一次）。故障边界的执行（`runAcrossBoundary`）在内核的 `src/kernel/include/camel/execute/fault_isolation.h`。
+- `fault_propagation.h`：故障沿依赖传播的规则（第 5 节）。故障边界的执行（`runAcrossBoundary`）在内核的 `src/kernel/include/camel/execute/fault_isolation.h`。
 - `loop_frame.h`、`loop_driver.h`：重复的几个事件与每一轮的规则（[loops.cn.md](loops.cn.md)）。
 - `stream_recipe.h`、`stream_runtime.h`：流的配方与一次运行持有的活动（[streams.cn.md](streams.cn.md)）。
 - `node_step.h`：每种节点种类"是不是程序的一步、计入哪个计数"的一张数据表，读它的有统计、调试器与 `std::cpp` 的发射器；它是数据而不是 `switch`，新增节点种类时按"没有行就取缺省"处理。

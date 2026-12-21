@@ -89,7 +89,7 @@
 ## 9. 与相邻模块的接口
 
 - **规则索引与类型**：内核的 `src/kernel/include/camel/core/rule_index.h`、`src/kernel/include/camel/core/derivative.h`、`src/kernel/core/tangent_space.cpp`；变换经这些读规则、读切空间，不读语法树。
-- **规则集与图编辑**：规则的写法、`view`/`edit`、提交检查见 [rewrite.cn.md](rewrite.cn.md) 与 [commit.cn.md](commit.cn.md)；本篇用的只是"规则集逐原语给出规则连同 `Lift`"。
-- **优化器**：变换遇到代码未知的函数值时，共用的去函数化先把有限候选改写成按候选分派；`vmap` 遇到循环先问能否改成 `EACH`。见 [optimizer.cn.md](optimizer.cn.md)。
+- **规则集与图编辑**：规则的写法、读图与 `edit`、提交检查见 [rewrite.cn.md](rewrite.cn.md) 与 [commit.cn.md](commit.cn.md)；本篇用的只是"规则集逐原语给出规则连同 `Lift`"。
+- **优化器**：变换遇到代码未知的函数值时，共用的去函数化先把有限候选改写成按候选分派；`vmap` 遇到循环先问能否改成 `EACH`（各轮互不冲突，并且各轮不写，或不会故障且已知终止）。见 [optimizer.cn.md](optimizer.cn.md)。
 - **后端与导出**：导出 ONNX 是一个规则集上的 `reinterp` 的方向，导出器的做法见 [onnx.cn.md](onnx.cn.md)；生成程序里运行时才做的变换见 [cpp.cn.md](cpp.cn.md)。
 - **测试**：与有限差分、与 C++ 引擎对照、二阶导的期望值在 `../testing/` 组；规则集互相覆盖（转置规则产出的每个算子前向规则集里都有规则）由测试工具检查。

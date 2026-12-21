@@ -248,6 +248,7 @@ int[][]          // 数组的数组：每一行是独立的数组，可以长短
 ### 8.3 类型函数
 
 - **带参数的类型声明就是类型函数**，在类型位置用尖括号调用：`type Pair<T> = (T, T)`、`ShapeOf<f32[2, 3]>`。函数体是一个类型表达式，在实例化时求值；失败（没有一条臂生效、`static error`、空包拆不出第一个成员）是实例化处的编译错误。类型函数没有 `with` 参数。类型函数可以作为类型函数的实参：不带尖括号写类型函数的名字。
+- **无体的类型函数由模块回答**：声明本身不报，在用到处查模块注册表，查不到是 `TypeFunctionNotApplicable`（模块按需加载，声明处判断不了）。
 - **`func` 与 `type` 按结果区分**：结果是类型的用 `type`、以 `F<…>` 调用，只出现在类型位置；结果是值的（包括编译期的判断 `is_numeric::<T>()`）用 `func`。
 - **原语**只用于主体语言写不出的事：`::<T>`、`constas`、`typeof e`（表达式的静态类型；没有值是 `TypeOfNotAValue`，`typeof 3` 是 `int`）、`fields T`、`ParamsOf<F>`、`WithOf<F>`、`ResultOf<F>`、`PayloadOf<T>`、`KeyOf<T>`、`ValueOf<T>`。其余写在库里，是类型函数或普通函数。
 - 函数类型的拆与拼：`ParamsOf<F>`、`WithOf<F>`、`ResultOf<F>` 拆，`(...P) => R`、`<...W>(...P) => R` 拼；类型表达式里 `...` 后面跟一个用到参数包的类型表达式，对包的每个成员各展开一次。
@@ -274,4 +275,5 @@ int[][]          // 数组的数组：每一行是独立的数组，可以长短
 | `StaticIndicesNotTuple`、`StaticTypeNotConcrete` | `indices ts` 的 `ts` 不是元组；类型还没具体化 |
 | `StaticLoopSequenceNotKnown` | `static` 展开的序列在造图时求不出 |
 | `StaticAccessNotConstant`、`StaticAccessUnknownField`、`StaticAccessIndexOutOfRange` | `t.[n]` 的键不是编译期常量；结构体没有这个字段；元组下标越界 |
+| `TypeFunctionNotApplicable` | 无体的类型函数在用到处没有模块回答 |
 | `StaticTupleEscapes` | 编译期元组 `ts` 本身被放到需要运行期值的位置 |

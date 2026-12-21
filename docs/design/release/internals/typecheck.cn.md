@@ -113,7 +113,7 @@ GCT 树 ─名字阶段→ 名字表 ─TypeChecker::check→ 同一棵树 + 旁
 - 模板在模块里的限定名；
 - 声明的函数签名的文本；
 - 重载序号（同名同签名的模板按声明次序）；
-- 类型实参：实例自己的绑定的文本，不含外层实例已有的绑定与按值依赖的隐藏绑定（`$value:`、`$valuekey:` 前缀）；
+- 类型实参：实例自己的绑定的文本，不含按值依赖的隐藏绑定（`$value:`、`$valuekey:` 前缀）；局部泛型函数的键另含它所在的外层实例的绑定，使外层 `f<int>` 与 `f<float>` 里同名同签名的局部模板不撞键；
 - 常量实参：模板里 `constas` 参数的值，按声明次序，字符串带引号（`constasTextOf`，实例名显示为 `f<"w">`）；
 - 末尾的种类标记 `instance`。
 
@@ -142,7 +142,7 @@ GCT 树 ─名字阶段→ 名字表 ─TypeChecker::check→ 同一棵树 + 旁
 - **向 GCT**：读树的形状、写下的类型、旁表（参数默认值、`when`、`using`、字面量元素）；写 `Tree::typed()`；`Tree::setTypedBodySource` 把检查器登记为这棵树的"检查过的函数体副本"的来源（`gct::TypedBodySource`），建图器经树取它，不直接依赖检查器类。
 - **向名字阶段**：只问名字表与名字解析的记录（`names.cn.md`）。
 - **向建图器**：建图器读记录里的 `type` 与 `expected`（`src/compile/src/gir/builder_literal.cpp#typedTypeOf`、`typedExpectedOf`，位置的期望类型优先取记录）与泛型实例的副本（`src/compile/src/gir/builder_generics.cpp#typedInstanceFunction`，向 `TypedBodySource::instanceFunction` 要，要不到就用模板自己的节点）；建图器给检查器两样东西：候选的适配器 `OverloadCandidates`，与程序的 `GenericsState`；两边共用 `instanceKeyOf` 与 `gct/` 下的共用规则头。
-- **向诊断**：检查器目前自己报三种（`TupleUnpackingCountMismatch`、`StreamCaptured`、`ClosureAssignsCapturedName`），其余结论只记录；它的诊断写进模块自己的诊断容器；走泛型实例体时，捕获的报告写进声明模块的容器，体里其余的诊断留在私有的容器里（`diagnostics.cn.md`）。
+- **向诊断**：检查器自己报三种（`TupleUnpackingCountMismatch`、`StreamCaptured`、`ClosureAssignsCapturedName`），其余结论只记录；它的诊断写进模块自己的诊断容器；走泛型实例体时，捕获的报告写进声明模块的容器，体里其余的诊断留在私有的容器里（`diagnostics.cn.md`）。
 - **向全程序分析**：检查器不测效应；函数类型里的资源分量由建图器的量测与效应分析定（`compile.cn.md` 第 4.1 节），检查器不改函数类型。
 
 ## 10. 不变量

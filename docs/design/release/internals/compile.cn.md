@@ -39,7 +39,7 @@ GCT 的节点种类在 `src/compile/include/camel/compile/gct/types.h#NodeKind`�
 - **节点**：32 字节，没有虚函数与析构：种类、种类专用的标志与小枚举、孩子数、`origin`、孩子指针数组与一个载荷字（常量、类型、名字、数字或导出名单之一）。
 - **内存**：节点、孩子数组与导出名单从树的竞技场顺序分配（16 KiB 的块，按块大小对齐，块头记着所属的树，所以 `*parent << child` 不必传入树）；名字在树内驻留一次；`DATA` 节点指向树保存的 `shared_ptr` 常量。树销毁时整块释放。
 - **不变量**：一个节点至多是一个节点的孩子（`<<` 断言），同一子树要用两处时用 `Tree::clone`；孩子只追加；孩子数组增长会搬动，所以不能持有 `begin()` 跨过追加，孩子节点本身不动。
-- **旁表**：不属于每个节点的编译器事实放在树的旁表里而不放进节点（类型检查的记录 `Tree::typed()` 是另一张，见 `typecheck.cn.md`）：`#` 标签用法（`addTagUses`）、`atomic` 的锁列表、各块的 `using namespace`（`usingsOf`）、带头的块所读的模块。
+- **旁表**：不属于每个节点的编译器事实放在树的旁表里而不放进节点（类型检查的记录 `Tree::typed()` 是另一张，见 `typecheck.cn.md`）：`#` 标签用法（`addTagUses`）、`each … do atomic` 的资源列表、各块的 `using namespace`（`usingsOf`）、带头的块所读的模块。
 - **生命周期**：树与模块同寿。泛型函数在每次实例化时从它的树重新降低，也在导入它的模块里，所以被导入模块的树必须活到使用者之后；模块由上下文持有到上下文结束。
 
 ### 2.3 构建器
@@ -48,7 +48,7 @@ GCT 的节点种类在 `src/compile/include/camel/compile/gct/types.h#NodeKind`�
 
 - **类型名解析**：`lookupType`（`src/compile/src/gct/builder_type.cpp`）按唯一的层次表（`src/compile/src/name_layers.h`）解析写下的类型名，细则在 `names.cn.md`。类型表达式在这里变成 `Type`，类型函数的应用在这里求值（`visitSpecType`），函数头的类型参数在这里声明进类型作用域（`visitFuncType`）。
 - **声明先于函数体**：先声明本模块的类型（导出的类型立即导出），再把被导入的 Camel 模块编译到 `CompileStage::Declared`（`compileImportedModules`），之后才降低其余部分。互相导入的类型成环报 `ModuleTypeCycle`，列出整条环（原则 10.1）。
-- **脱糖**：格式化字符串降成 `format` 调用；推导式降成 `COMPREHENSION`；`a ?? b`、`a !! b`、`x!`、`&&`、`||` 降成 `PICK`；复合赋值与路径写入降成带 `AssignmentForm` 的 `ASSIGN`；写在带类型变量的类型上的字面量转换留作 `CAST`，实例化时再算。
+- **脱糖**：格式化字符串降成 `format` 调用；推导式降成 `COMPREHENSION`（写了 `if` 就带着条件），建图时是按下标顺序收集、没有状态的 `LOOP`（原则 3.6）；`a ?? b`、`a !! b`、`x!`、`&&`、`||` 降成 `PICK`；复合赋值与路径写入降成带 `AssignmentForm` 的 `ASSIGN`；写在带类型变量的类型上的字面量转换留作 `CAST`，实例化时再算。
 - **常量**：字面量按写下的值保存，类型到 GIR 才定（原则 5.1）；能在 GCT 阶段就确定的字面量转换在此完成，失败报语义错误。
 - **作废语法的拒绝**与**重复诊断的归属**见 `diagnostics.cn.md`。
 
@@ -79,8 +79,8 @@ GCT 的节点种类在 `src/compile/include/camel/compile/gct/types.h#NodeKind`�
 | `builder_generics.cpp`、`type_arguments.cpp`、`builder_static.cpp`、`builder_static_expand.cpp`、`builder_rest.cpp` | 实例的图；显式类型实参；`match type`、`static for`、`static loop`；`static` 调用的展开；`..ts` 的展开 |
 | `builder_variables.cpp`、`builder_ssa.cpp`、`ssa_env.cpp`、`builder_operator_writes.cpp` | `var`、SSA、写 |
 | `captures.cpp` | 捕获端口与绑定 |
-| `builder_resources.cpp`、`builder_atomic.cpp`、`builder_diagnostics.cpp`、`effect_analysis.cpp` | 函数体触碰的资源的测量与检查；`atomic` 块；效应相关的诊断；程序一张的效应分析 |
-| `builder_tags.cpp`、`builder_annotated_blocks.cpp`、`builder_handles.cpp` | `#` 标签的解析；装饰块；`view`/`edit` 块里句柄的使用范围 |
+| `builder_resources.cpp`、`builder_atomic.cpp`、`builder_diagnostics.cpp`、`effect_analysis.cpp` | 函数体触碰的资源的测量与检查；`do atomic` 的资源集合；效应相关的诊断；程序一张的效应分析 |
+| `builder_tags.cpp`、`builder_annotated_blocks.cpp`、`builder_handles.cpp` | `#` 标签的解析；装饰块；`edit` 块里句柄的使用范围 |
 | `builder_env.cpp`、`builder_cache.cpp` | 编译单位的环境表；模块缓存在建图器一侧的读与写（见 `modules-and-units.cn.md`） |
 | `overload_candidates.cpp` | 给检查器的候选适配器（`typecheck.cn.md` 第 4.2 节） |
 | `graph_encode.cpp` | 草稿编码成冻结的图 |
@@ -89,7 +89,7 @@ GCT 的节点种类在 `src/compile/include/camel/compile/gct/types.h#NodeKind`�
 
 1. **声明**（`Builder::declareModule`）：模块的 GCT 与名字表一就绪就声明。把根下的 `DECL` 节点逐个建成没有函数体的函数图，登记泛型函数为图模板（见 `generics.cn.md`）、顶层值与类型，按名字表的导出集造导出实体；没有函数体的声明按名字合成算子组导出。这一步不看别的模块的任何东西，所以模块可以互相导入。
 2. **建图**（`buildProgram` → `buildUnits`）：模块按导入的次序逐个建（`buildFrom`，环上的一个先建，它对别的模块的使用按需建）；每个顶层声明按书写次序，但函数体与顶层值在第一次被用到时才建，谁先用到谁建（`ensureFunctionBuilt`、`buildTopLevelValue`，跨模块也一样），所以顶层与书写顺序无关，函数的返回类型与捕获在使用处已知。一个正在建的值又被用到是 `ModuleValueCycle`，诊断列出整条链（原则 10.1）。一个单位若命中模块缓存，它的函数体从缓存读回而不再建（`builder_cache.cpp`，见 `modules-and-units.cn.md`）。导入的模块有错误时，导入它的模块不建，只在 `import` 处报 `ImportedModuleHasErrors`。除入口模块外，每个模块的顶层值建在它自己的顶层图里；入口模块建之前，各导入模块（含前奏）的顶层图按导入次序拼进根图（`spliceUnitTopGraphs`），所以入口模块对顶层值的引用是根图上的引用。
-3. **链接**：按函数图的端口次序给直接调用接上还欠的捕获（`linkCaptureSites`，求最小不动点），建对 `main` 的调用，各单位的图编号并成一套（`linkUnits`）；然后测量各函数体触碰的资源并求效应摘要的不动点（`effects().settleInferredResources`、`settleEffects`，区域的写边与同一资源上效应的次序由 `layRegionWriteEdges`、`orderEffectsOnOneResource` 先铺好），再逐模块做依赖这些摘要的检查与警告（被丢弃的效应、未接收的可失败值、`atomic` 块、`Ref` 的内容规则、句柄的范围）。
+3. **链接**：按函数图的端口次序给直接调用接上还欠的捕获（`linkCaptureSites`，求最小不动点），建对 `main` 的调用，各单位的图编号并成一套（`linkUnits`）；然后测量各函数体触碰的资源并求效应摘要的不动点（`effects().settleInferredResources`、`settleEffects`，区域的写边与同一资源上效应的次序由 `layRegionWriteEdges`、`orderEffectsOnOneResource` 先铺好），再逐模块做依赖这些摘要的检查与警告（被丢弃的效应、未接收的可失败值、`do atomic`、`Ref` 的内容规则、句柄的范围）。
 
 建图器在模块之间切换时，把"当前在哪里"（所在模块的树、诊断、作用域、当前图、类型绑定、命名空间路径、`using` 的栈、`sync` 状态）整个保存再恢复（`program.cpp#UnitContext`）。每个模块在建图器里是一个 `ModuleUnit`：它的树、诊断、顶层作用域、顶层图与导出的值。
 

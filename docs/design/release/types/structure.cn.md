@@ -140,6 +140,8 @@ export type ShapeOf<T> = match type T {
 
 后四行是不带右边的类型函数声明（`export type ParamsOf<F>`），由编译器提供。凡是能由原语算出的，写在库里，是类型函数或普通函数，不是关键字：`ElementOf<T>`（`case E[...Dims] => E`）、`ShapeOf<T>`、`WithElement<A, E>`、`RowsOf<T>`、包的第一个成员 `FirstOf<P>`、切空间 `Tangent<T>`（原则 9.9：数字与布尔是自己的切空间，结构体与元组逐成员取，`string` 与函数没有），以及由它们拼出的 `Gradient<F>`、`Vjp<F>` 等。
 
+**无体的类型函数**（如上面的 `export type ParamsOf<F>`）声明本身不报错：用到时才向模块注册表查它的回答，查不到就在用到处报 `TypeFunctionNotApplicable`。模块按需加载，声明处判断不了有没有模块回答。
+
 - **`typeof e`** 写在类型位置上：`fields` 的操作数、`match type` 的主语、`static for`/`static loop` 的操作数、类型实参（如 `AdamState<typeof params>`）。`e` 没有值是 `TypeOfNotAValue`，写在一个更大的类型表达式里面是 `TypeOfNotWholeType`。`typeof` 不引入字面量类型：`typeof 3` 是 `int`，`typeof 1.5` 是 `float`；绑定到名字的常量取它声明或推出的类型（原则 5.6）。
 - **原生声明也可以带 `constas`**：卷积的步长、填充、核大小写成编译期参数，输出边长在类型里算出（`f32[(n + 2*p - k) / s + 1]`），这些参数因此只能是编译期常量；否则结果的形状只能退成未知维（原则 5.6、5.4）。
 

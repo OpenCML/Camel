@@ -53,7 +53,7 @@
 | 声明里的子句 | `on`（标签声明里位置表之前）、`when`（适用条件）、`uses`、`pure`、`panic`、`spelling`（资源子句）、`join`、`meet`、`widen`、`narrow`（事实声明的尾子句）、`operator`（紧跟 `func` 之后、后面是运算符时） |
 | 类型与模式位置 | `struct`、`tuple`、`func`、`array`、`nullable`、`fallible`、`map`、`set`（`match type` 的 `case` 里命名类型的形状）；`error`（`match` 的 `case error e`）；`fields`、`indices`（`static for` 与 `static loop` 头里 `in` 之后）；`unordered`、`idempotent`、`overwriting`、`readonly`、`observed`、`exclusive`（资源声明里名字之后） |
 | 标签位置名 | `field`、`nodes`、`param`（标签声明的 `on` 之后，另有 `type`、`func`） |
-| 表达式位置 | `range`（下标里的 `range(a, b, s)`）、`edit`、`view`（图操作块的头）、`each`（后面紧跟 `for` 或 `arrived for`）；`arrived`（`each` 与 `for` 之间）；`by`（`each` 头里 `in` 序列之后，按键分组） |
+| 表达式位置 | `range`（下标里的 `range(a, b, s)`）、`edit`（图操作块的头）、`each`（后面紧跟 `for` 或 `arrived for`）；`arrived`（`each` 与 `for` 之间）；`by`（`each` 头里 `in` 序列之后，按键分组） |
 
 在表里列出的位置之外，这些词是普通的名字，可以当变量、函数的名字。位置名里的 `func` 与 `type` 本身是保留字，只在 `on` 之后、或 `match type` 的 `case` 里读作位置名与形状名。
 

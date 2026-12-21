@@ -68,7 +68,7 @@
 | `SliceOutOfRange` | 运行期的切片越界（原则 3.9） |
 | `ConversionOutOfRange` | 值放不进目标类型的转换（第 4 节） |
 | `InvalidNumberText` | 不是数的字符串转成数 |
-| `InvalidArgument` | 空数组上的 `mean`、`min`、`max`、`argmax`、`argmin`；移位的位数越界；运行期步长为 0 的 `range` |
+| `InvalidArgument` | 空数组上的 `mean`、`min`、`max`、`argmax`、`argmin`；空序列上的 `last`；移位的位数越界；运行期步长为 0 的 `range`；`dim` 的越界轴；`sample` 的 n 越界 |
 | `NullValue` | 对 `null` 写后缀 `!`（原则 3.9） |
 | 程序自己的种类 | `fail('Kind', message)` |
 

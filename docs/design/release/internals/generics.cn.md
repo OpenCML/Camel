@@ -40,7 +40,7 @@
 - `visitFuncData` 在函数的签名与函数体外开一层类型作用域，`visitFuncType` 先把函数头 `::<…>` 的每个名字声明进去（重名报 `TypeVariableRedeclared`），其后签名与函数体里这些名字像任何类型名一样经作用域解析；它们只在签名与函数体里可见，且优先于同名的类型。
 - 参数类型里一个函数头没有声明的名字，按普通类型名解析，指不到东西就是 `UnresolvedTypeReference`，不会自动成为类型变量。维度名例外：形状里的维度名在原地绑定（原则 5.4）。
 - 签名建好后，函数头声明了却没在签名里写到的名字报 `TypeVariableUnused`（警告，声明仍可用）；`bindTypeVars` 够不着的（只出现在联合里，或是丢掉自己参数的类型函数的实参）报 `TypeVariableNotBindable`。
-- 带参数的 `visitTypeDecl` 建一个 `TypeFunctionType`；`visitSpecType` 应用它（`Name<args>`），检查实参个数且都是类型或编译期的值；不是应用之底的类型函数出现在类型位置被 `visitType` 拒绝。`typeof e` 在类型层以占位变量出现（`gct/types.h#kTypeOfPlaceholderPrefix`），由类型检查在使用处解析（`typecheck.cn.md` 第 8 节），类型层不认识它。
+- 带参数的 `visitTypeDecl` 建一个 `TypeFunctionType`；`visitSpecType` 应用它（`Name<args>`），检查实参个数且都是类型或编译期的值；不是应用之底的类型函数出现在类型位置被 `visitType` 拒绝。没有体的类型函数由模块回答：声明处不报，用到处才查模块注册表（模块按需加载，声明处判断不了），查不到报 `TypeFunctionNotApplicable`。`typeof e` 在类型层以占位变量出现（`gct/types.h#kTypeOfPlaceholderPrefix`），由类型检查在使用处解析（`typecheck.cn.md` 第 8 节），类型层不认识它。
 - 转成带变量的类型的字面量（`let z: T = 0`、`0 as T`）GCT 不能转，变成 `CAST` 节点，到实例化时按同一条规则转。
 
 类型仍含变量的函数作为普通 `FUNC` 节点（加模块层的 `DECL`）离开 GCT。
@@ -75,7 +75,7 @@
 
 ### 3.3 实例
 
-**键与表。** 实例的键由 `src/compile/src/typecheck/instantiation.h#instanceKeyOf` 唯一产生（字段见 `typecheck.cn.md` 第 6 节）：声明模块的身份、限定名、声明签名、重载序号、实例自己的类型实参与 `constas` 值。一组键一张图，是整个程序一张，无论哪个模块调用；检查器发起的实例与建图器要的实例用同一个键、同一张表（`typecheck/generics.h#InstanceTable`）。
+**键与表。** 实例的键由 `src/compile/src/typecheck/instantiation.h#instanceKeyOf` 唯一产生（字段见 `typecheck.cn.md` 第 6 节）：声明模块的身份、限定名、声明签名、重载序号、实例自己的类型实参与 `constas` 值；局部泛型函数另含它所在的外层实例的绑定。一组键一张图，是整个程序一张，无论哪个模块调用；检查器发起的实例与建图器要的实例用同一个键、同一张表（`typecheck/generics.h#InstanceTable`）。
 
 **检查过的副本。** 实例的函数体在类型检查阶段已按这组绑定检查一份：`TypeChecker::instanceFunction` 克隆模板的函数节点，在绑定下检查，副本节点的记录在声明所在的树里（`typecheck.cn.md` 第 5 节）。建图器建实例时取这份副本（`typedInstanceFunction`），并声明"我现在读的是这个实例"（`InstanceScope`），之后读副本节点的记录经实例表。
 

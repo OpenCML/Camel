@@ -90,7 +90,7 @@ struct Token { uint32_t begin, end; TokenKind kind; uint8_t flags; };   // 12 �
 | `export` | ≤ 3 个记号 | `export let/var/type/{` 是导出，否则是函数 |
 | `import x …` | 2 个记号 | `x from` 是导入名字，否则是模块路径 |
 | 实参：位置还是具名 | 2 个记号 | `name :` 起，其后都是具名 |
-| `[e for …]` | 第一个元素之后 | `for` 使它成为推导式 |
+| `[e for …]` | 第一个元素之后 | `for` 使它成为推导式（没有状态、可写 `if` 的 `loop`） |
 
 任何一个决定的最坏情形是连续修饰词的个数加一个常数。表达式、类型与块的嵌套超过 400 层（`ParserImpl::kMaxDepth`）时报错而不耗尽栈。
 

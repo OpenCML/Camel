@@ -45,7 +45,7 @@ export func grad::<F>(f: F) => Gradient<F> when is_function::<F>() {
 
 ## 5. 自定义规则的标签
 
-`#jvp(r)`、`#transpose(r)`、`#vjp(r)`（`src/stdlib/prelude.cml` 里声明）贴在函数声明上，事实是规则函数的图引用，建图器把它放进被标函数的引用表（`kGraphRefRule`，`src/kernel/include/camel/runtime/graph.h`）。变换读标签：贴了标签的函数用标签给的规则，不进函数体；读回走 `graph::rule_of`。`#vjp` 这一个标签额外注册了一个 `Graph` 类型的属性键，供引擎读（`src/stdlib/autodiff/module.cpp`）。标签只能贴在声明处，要给别人的函数换规则，用自己的声明包一层。只贴了 `#vjp` 的函数只有反向，对它做前向模式或嵌套的前向，在它那里按名拒绝。优化器的内联不展开带规则标签的函数（[optimizer.cn.md](optimizer.cn.md) 第 2 节）。
+`#jvp(r)`、`#transpose(r)`、`#vjp(r)`、`#vmap(r)`（`src/stdlib/prelude.cml` 里声明；前向、转置、批量化各有自己的规则标签，彼此对称）贴在函数声明上，事实是规则函数的图引用，建图器把它放进被标函数的引用表（`kGraphRefRule`，`src/kernel/include/camel/runtime/graph.h`）。变换读标签：贴了标签的函数用标签给的规则，不进函数体；读回走 `graph::rule_of`。`#vjp` 这一个标签额外注册了一个 `Graph` 类型的属性键，供引擎读（`src/stdlib/autodiff/module.cpp`）。标签只能贴在声明处，要给别人的函数换规则，用自己的声明包一层。只贴了 `#vjp` 的函数只有反向，对它做前向模式或嵌套的前向，在它那里按名拒绝。优化器的内联不展开带规则标签的函数（[optimizer.cn.md](optimizer.cn.md) 第 2 节）。
 
 ## 6. `stop_gradient`
 

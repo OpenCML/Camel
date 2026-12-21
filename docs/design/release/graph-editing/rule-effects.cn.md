@@ -35,7 +35,7 @@ rule (a: string, b: string) { { println(a); println(b) } => { println(b); printl
 - `sync` 块里直接写着的语句：各一次，全部按书写顺序。
 - `if`、`match` 的臂：被选中才一次。
 - `loop` 的体：轮数次，可以是零；同一资源上的访问按轮次，不同资源之间没有先后（原则 3.3）。`loop` 的条件：轮数加一次。
-- `each` 的体与条件：元素个数次，各轮不定先后；`find`、`race`：至多元素个数次，早停。
+- `each` 的体与条件：元素个数次，各轮不定先后；`each arrived` 与 `->first`：至多元素个数次，早停。
 - 右边 `static loop` 展开的各份：份数次，同一资源上按书写顺序。
 
 ## 3. 语句块与定义处的检查

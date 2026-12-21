@@ -2,13 +2,13 @@
 
 ## 1. 为什么有这一篇
 
-改图有三条路：C++ 的遍直接用内核的草稿接口；规则声明由引擎应用；用 Camel 写的遍经 `graph` 模块的句柄与编辑算子（`view`/`edit` 块）。三条路写到同一处：一张草稿，最后经同一个提交收口（[commit.cn.md](commit.cn.md)）。这一篇写改写这一侧的三块内核与库：
+改图有三条路：C++ 的遍直接用内核的草稿接口；规则声明由引擎应用；用 Camel 写的遍经 `graph` 模块的读图函数与 `edit` 块里的编辑算子。三条路写到同一处：一张草稿，最后经同一个提交收口（[commit.cn.md](commit.cn.md)）。这一篇写改写这一侧的三块内核与库：
 
-- **带多种写法的值**：一个值可以同时有几种写法，饱和只加不删，提取再选（原则 9.11）；
+- **带多种写法的值**：一个值可以同时有几种写法，饱和只加不删，提取再选（设计见 [writings.cn.md](../graph-editing/writings.cn.md)）；
 - **规则**：一条规则怎样编译成引擎吃的 `Rule`，引擎怎样匹配、应用、记因果；
-- **`graph` 模块**：Camel 看到的句柄、读与编辑算子，怎样落到草稿上。
+- **`graph` 模块**：Camel 看到的句柄、读图函数与编辑算子，怎样落到草稿上。
 
-语言一侧的规则与块的设计在 [principles.cn.md](../principles.cn.md) 9.11、9.12，这里只写代码怎样做。提取用的代价见 [cost-model.cn.md](cost-model.cn.md)。
+语言一侧的规则、事实、`edit` 与带多种写法的函数的设计在 [graph-editing/](../graph-editing/README.cn.md)（规则的效应见 [rule-effects.cn.md](../graph-editing/rule-effects.cn.md)、施加见 [application.cn.md](../graph-editing/application.cn.md)），这里只写代码怎样做。提取用的代价见 [cost-model.cn.md](cost-model.cn.md)。
 
 ## 2. 带多种写法的值
 
@@ -22,7 +22,7 @@
 - 草稿里有等价时，改节点或删节点的成员一律拒绝（`std::logic_error`），除非在 `GraphDraft::WritingScope` 里（`src/kernel/include/camel/runtime/draft.h`），那是引擎自己开的；加节点不受限。
 - 日志是内容：`sameContent`（`src/kernel/include/camel/runtime/committed_graphs.h`）比它，验证器逐条核对（节点存在、同类型、同区域、没有顺序前驱）。只加写法的提交是一个新版本，除最后一块外共享所有节点块。
 
-**饱和** `DraftWritings::saturate(rules, Budget)`：一轮里先找全所有匹配、再应用；匹配以节点为根，根之下读值的任一写法；规则只用于节点上下文含 `needs` 的节点，且只用于许可与根相同的子节点；右边用 `lookupOrAdd` 造（已有的写法找到不重复造）再与被匹配节点在 `needs` 下合并；一轮没有新东西或某一个**计数**预算（轮数、新写法数、并数，`Budget`）用完就停。预算只计数，不按时间截断（原则 9.11），同样的规则、图与预算给同样的写法。每一轮是草稿的一个存档段：被预算截断的一轮整个收回并报告截断前应用了多少（`SaturateStats::appliedThisRound`、`stoppedMidRound`），可以从截断后的草稿接着跑，到达与没截断的运行相同的不动点。
+**饱和** `DraftWritings::saturate(rules, Budget)`：一轮里先找全所有匹配、再应用；匹配以节点为根，根之下读值的任一写法；规则只用于节点上下文含 `needs` 的节点，且只用于许可与根相同的子节点；右边用 `lookupOrAdd` 造（已有的写法找到不重复造）再与被匹配节点在 `needs` 下合并；一轮没有新东西或某一个**计数**预算（轮数、新写法数、并数，`Budget`）用完就停。预算只计数，不按时间截断（[writings.cn.md](../graph-editing/writings.cn.md)），同样的规则、图与预算给同样的写法。每一轮是草稿的一个存档段：被预算截断的一轮整个收回并报告截断前应用了多少（`SaturateStats::appliedThisRound`、`stoppedMidRound`），可以从截断后的草稿接着跑，到达与没截断的运行相同的不动点。
 
 **匹配**：规则按头算子建索引，每轮只在以该算子为头的节点上试。二元项先按程序写的次序读，只在这个次序没有被接受的匹配时才交换两个输入试，且只对声明了交换律的算子与元素类型（`src/kernel/include/camel/core/operator_semantics.h#OperatorSemantics` 的 `binary`，`BinaryLaw.commutative`）交换；右边按规则写的次序造，匹配只决定哪个输入绑到哪个变量，不重排它造出的东西。声明过结合交换的算子，左边按项的多重集匹配（`MatchRemainder`）：没点名的项由一个变量接住，右边把它们用同一个算子接回去，所以规则不会丢项。匹配到的等待（同步与顺序前驱）由规则收集：定律不再读的每个算子项的等待，新写法都要带上；右边是一个已有写法而不是新算子的规则，遇到带等待的匹配不应用，因为没处挂等待。
 
@@ -46,12 +46,12 @@ rule mul_one(x: int) { x * 1 => x }
 
 由前端（`src/parse/src/ast/builder_rule.cpp#Builder::visitRuleDecl`）展开成两个函数（左 `mul_one__lhs`、右 `mul_one__rhs`，有条件时再加 `mul_one__when`）和一个模块级的值，值由 `rewrite` 模块的算子 `rule`、`rule_when`、`rule_generic` 造。规则集就是普通的 `Rule[]`，规则可以放进变量、传给函数、从函数返回。写 `#requires(…)` 的规则把许可记成 `needs`；`const` 形参只匹配常量，且常量的类型要与形参声明的类型相容；条件函数按 `const` 形参追加隐藏的节点形参，构建期把 `node_of(c)` 换成它。有类型形参或 `with` 形参的规则不持有函数值，持有登记的模板号（`src/compile/include/camel/compile/gir/rule_templates.h#GenericRuleEntry`），在匹配处按类型元组与 `with` 值各造一个实例。
 
-**从规则到引擎的 `Rule`**：`src/kernel/include/camel/runtime/rules.h#compileRule` 读两个函数：左函数的结果是模式，它的形参是模式变量；模式里的节点只能是算子、常量与形参，别的（分支、循环、调用用户函数）一律拒绝（`RuleCompileError`）；右边可以是语句块（模式的 `Segment`），语句的访问由规则按原则 9.11 的条件负责。右边只由常量与 `const` 形参构成的项在应用时由算子自己算出来（同样会出故障，常量运算出故障时这条规则在该匹配处不应用，`RuleSkipped`）。被拒绝的还有：右边用了左边没有的形参、左边只是一个形参（会匹配一切）。`<=>` 给出两个 `Rule`。规则的条件不许有效应：条件在引擎持有会话时求值，改写或提交会换掉正在改的程序。
+**从规则到引擎的 `Rule`**：`src/kernel/include/camel/runtime/rules.h#compileRule` 读两个函数：左函数的结果是模式，它的形参是模式变量；模式里的节点只能是算子、常量与形参，别的（分支、循环、调用用户函数）一律拒绝（`RuleCompileError`）；右边可以是语句块（模式的 `Segment`），语句的访问由规则按 [rule-effects.cn.md](../graph-editing/rule-effects.cn.md) 的条件负责。右边只由常量与 `const` 形参构成的项在应用时由算子自己算出来（同样会出故障，常量运算出故障时这条规则在该匹配处不应用，`RuleSkipped`）。被拒绝的还有：右边用了左边没有的形参、左边只是一个形参（会匹配一切）。`<=>` 给出两个 `Rule`。规则的条件不许有效应：条件在引擎持有会话时求值，改写或提交会换掉正在改的程序。
 
 **引擎算子**（`rewrite` 模块，声明 `src/stdlib/rewrite.cml`，内核 `src/stdlib/rewrite/module.cpp`）：
 
-- `rewrite<规则集>`：单向、就地、到不动点；`by` 给撞车时比较候选的代价，`at` 只在 `view` 块里取出的那些匹配处应用，`score`、`charge`、`key`、`budget` 选择与限制应用哪些匹配；
-- `matches<规则集>(d)`：取出 `view` 块里全部匹配（根与绑定，规范顺序），值带着块的句柄，出不了块，交给同一个块里的 `rewrite<…, at: …>`；`apply<规则集>(n)`：在 `edit` 块里的一个节点上应用一次；
+- `rewrite<规则集>`：单向、就地、到不动点；`by` 给撞车时比较候选的代价，`at` 只在 `matches` 取出的那些匹配处应用，`score`、`charge`、`key`、`budget` 选择与限制应用哪些匹配；
+- `matches<规则集>(d)`：取出图里全部匹配（根与绑定，规范顺序），值带着读出它们的那一版的句柄，交给同一函数上的 `rewrite<…, at: …>`；`apply<规则集>(n)`：在 `edit` 块里的一个节点上应用一次；
 - `saturate<规则集, 轮数>`：两个方向都用，结果带多种写法；
 - `extract<代价>`：选一种；
 - `run<规则集, rounds, strict, explain>`：带轮数预算的 `rewrite`，答一个 `Run`（`result`、`rewrites`、`rounds`、`visited`、`erased`、`fixpoint`、`seconds`、`proof`），调度组合子（`seq`、`first`、`repeat`、`until`、`alternate`）是 `src/stdlib/rules.cml` 里的普通 Camel 函数；
@@ -69,12 +69,12 @@ rule mul_one(x: int) { x * 1 => x }
 
 **句柄**（`src/stdlib/graph/handle.h#HandleKind`）：`Program`、`Graph`、`Node<T>`、`Region`、`TypeRef`、`Op`、`Tag`，还有 `Draft<F>`（开在函数类型 `F` 上的草稿，也是一个 `Graph` 句柄，`F` 是它的提交交出的类型）。一个句柄是种类加图内的编号，并持有读出它的那一版，所以经句柄读到的永远是它来自的那一版；两个句柄相等当且仅当它们指同一个东西。节点句柄在草稿里的则指向事务（`GraphTransaction`）并持有开这个草稿的值，句柄活着会话就活着；块尾提交或中途放弃结束会话，之后再读或编辑一个还指着它的句柄是错误（`src/stdlib/graph/read.cpp#requireOpenDraft`）。
 
-**读**：`inputs`、`with_inputs`、`sync_inputs`、`order_inputs`、`users`、`kind`、`op`、`type_of`、`callee`、`region_of`、`tags` 与一批事实查询（`is_pure`、`may_fault`、`may_be_rearranged`、`is_anchor`、`reaches`、`shape_text`、`shape_dims`、`relative_cost`、`effects` 等）。所有读都经 `src/stdlib/graph/resolve.h#viewOf` 一次解析：一个节点句柄指向已提交图的节点还是草稿的节点，两种都得到一个视图，读者不关心。`nodes` 给规范顺序（[graph-model.cn.md](graph-model.cn.md) 第 6 节），草稿没有规范顺序，答它自己的创建顺序，所以对草稿里的节点问规范编号 `id` 是错误；`nodes_before_edits` 给打开时那张图的规范顺序，在第一次编辑前读就是全部。
+**读**：`inputs`、`with_inputs`、`sync_inputs`、`order_inputs`、`users`、`kind`、`op`、`type_of`、`callee`、`region_of`、`tags` 与一批事实查询（`is_pure`、`may_fault`、`may_be_rearranged`、`is_anchor`、`reaches`、`shape_text`、`shape_dims`、`relative_cost`、`effects` 等）。所有读都经 `src/stdlib/graph/resolve.h#viewOf` 一次解析：一个节点句柄指向已提交图的节点还是草稿的节点，两种都得到一个图视图（`GraphView`），读者不关心。`nodes` 给规范顺序（[graph-model.cn.md](graph-model.cn.md) 第 6 节），草稿没有规范顺序，答它自己的创建顺序，所以对草稿里的节点问规范编号 `id` 是错误；`nodes_before_edits` 给打开时那张图的规范顺序，在第一次编辑前读就是全部。
 
-**两个只读资源**：`graph`（读图的表示）与 `spelling`（名字、源码位置、创建编号）声明在 `src/stdlib/graph.cml`，读它们是对只读资源的访问：记进类型，多数调用处推出而不必写，不产生顺序边也不算效应（原则 9.5、9.12）。
+**两个只读资源**：`graph`（读图的表示）与 `spelling`（名字、源码位置、创建编号）声明在 `src/stdlib/graph.cml`，读它们是对只读资源的访问：记进类型（读图的函数带 `uses graph`），多数调用处推出而不必写，不产生顺序边也不算效应（见 [edit.cn.md](../graph-editing/edit.cn.md)）。
 
 **编辑**：`replace`、`replace_input`、`erase`、`eval`、`order`、`inline`、`inline_call`、`outline`、`fuse`、`add_param`、`add_constant`、`merge_attributes`、`equate`，每个在块里当场检查并在失败时指出这一步的源码位置（`src/kernel/include/camel/runtime/draft.h#NamedEdit`）；块尾提交。其中 `equate(a, b)` 把纯值 `b` 记为 `a` 的另一种写法，与 `saturate` 同一契约；带多种写法的草稿上，除加写法与并类外的编辑当场失败（第 2 节）。
 
-**块怎样降低**：`view d = f { … }` 降成 `graph_of`；`edit d from f { … }` 对被编辑值的类型调 `operator edit` 解冻出草稿，块体里每次修改交出草稿的下一个版本、由编译器接上，块尾调 `operator commit` 冻结（`src/stdlib/graph.cml` 里 `graph_of`、`open`、`commit` 无人能直接写出名字）。草稿与派生引用出不了块，冻结恰好一次，块体失败则不冻结。`edit` 交出的是新函数值：同一类型、捕获的值照旧、没改的图共享，原函数不变。
+**块怎样降低**：读图是带 `uses graph` 的普通函数调用，不需要块，读出的节点是值；`edit d from f { … }` 对被编辑值的类型调 `operator edit` 解冻出草稿，块体里每次修改交出草稿的下一个版本、由编译器接上，块尾调 `operator commit` 冻结（`src/stdlib/graph.cml` 里 `open`、`commit` 无人能直接写出名字）。草稿与派生引用出不了块，冻结恰好一次，块体失败则不冻结。`edit` 交出的是新函数值：同一类型、捕获的值照旧、没改的图共享，原函数不变。
 
 **与内核的边界**：句柄不暴露草稿的存放；一个 Camel 遍只经这些算子改图，所以它建不出带访问的新节点，"不新增访问、不丢顺序"对它是定理，提交时的效应与顺序检查按构建档位问或不问（[commit.cn.md](commit.cn.md) 第 4 节）。`check_pass_boundary` 比较一遍之前与之后的函数，是流水线边界检查的 Camel 入口。

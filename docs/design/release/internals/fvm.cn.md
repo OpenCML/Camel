@@ -72,7 +72,7 @@
 
 ## 7. 宿主：给别的调度器执行字节码
 
-`FastVMHostImage` 把宿主选定的图一次编好、链接成一份镜像（要求分叉点的镜像带第 3 节的链与锁指令），由宿主的每个线程各建一个解释器去执行（`FastVMSchedPass(ctx, {}, &image.codes())`），之后镜像只读。`acquireHostedFrame`、`callHosted` 是执行一次调用的入口，`FastVmSafepointScope` 在这次调用期间把解释器的安全点交给宿主。给定的图集合必须对直接调用封闭，或者被调者在已知入口里。宿主里一个线程的故障留给宿主按自己的位置报告。`std::prl` 就是这样的宿主（[prl.cn.md](prl.cn.md)）。
+`FastVMHostImage` 把宿主选定的图（`std::prl` 选入口可达的全部图）一次编好、链接成一份镜像（要求分叉点的镜像带第 3 节的链与锁指令），由宿主的每个线程各建一个解释器去执行（`FastVMSchedPass(ctx, {}, &image.codes())`），之后镜像只读。`acquireHostedFrame`、`callHosted` 是执行一次调用的入口，`FastVmSafepointScope` 在这次调用期间把解释器的安全点交给宿主。给定的图集合必须对直接调用封闭，或者被调者在已知入口里。宿主里一个线程的故障留给宿主按自己的位置报告。`std::prl` 就是这样的宿主（[prl.cn.md](prl.cn.md)）。
 
 ## 8. `std::jit` 是同一台机器
 
