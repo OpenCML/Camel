@@ -1,7 +1,8 @@
 // A3 probe: where does the edit view see the multiplication written in a lambda body?
 //
 // `nodes(d)` answers the nodes of the graph `d` names -- the function's own graph, 3 nodes -- and the
-// body is a graph of its own written inside it (`kGraphRefNested`). The whole picture is the module's
+// body is a graph of its own written inside it (a subgraph, a by-value reference with no role). The
+// whole picture is the module's
 // other reading: `graphs(d)` lists the graph and the bodies written in it, and the node list the
 // passes use is that over all of them (`all_nodes(graphs(d))` in `src/stdlib/opt.cml`). This case
 // pins both readings and the edit made through the second one.

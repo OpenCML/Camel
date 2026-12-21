@@ -14,6 +14,7 @@
  */
 
 #include "camel/runtime/draft_clone.h"
+#include "camel/graph/graph_view.h"
 #include "camel/runtime/graph_txn.h"
 #include "camel/utils/log.h"
 
@@ -286,7 +287,7 @@ DraftGraphCloneResult cloneRuntimeGraphIntoDraft(
     for (GraphId graph : sourceGraph->ruleGraphs()) {
         owner.addRuleGraphRef(graph);
     }
-    for (GraphId graph : sourceGraph->refsWithRole(kGraphRefLineage)) {
+    for (GraphId graph : sourceGraph->lineageRefs()) {
         owner.addLineageRef(graph);
     }
     CAMEL_LOG_INFO_S("DraftClone", "Clone copied cross-graph registries.");
@@ -339,12 +340,19 @@ DraftGraphCloneResult cloneRuntimeGraphIntoDraft(
             static_cast<int>(sourceNode->kind));
 
         CAMEL_LOG_INFO_S("DraftClone", "Clone remap inputs for sourceRef={}.", sourceRef);
-        pendingNormInputs.push_back(
-            remapNodeSpan(sourceGraph->normInputsOf(sourceRef), result.sourceToCloned));
-        pendingWithInputs.push_back(
-            remapNodeSpan(sourceGraph->withInputsOf(sourceRef), result.sourceToCloned));
-        pendingOrderInputs.push_back(remappedPreds(sourceGraph->orderInputsOf(sourceRef)));
-        pendingSyncInputs.push_back(remappedPreds(sourceGraph->syncInputsOf(sourceRef)));
+        const camel::graph::GraphView &sourceView = sourceGraph->view();
+        pendingNormInputs.push_back(remapNodeSpan(
+            sourceView.inputs(sourceRef, camel::graph::PortGroup::Normal),
+            result.sourceToCloned));
+        pendingWithInputs.push_back(remapNodeSpan(
+            sourceView.inputs(sourceRef, camel::graph::PortGroup::Context),
+            result.sourceToCloned));
+        const std::vector<camel::graph::NodeRef> orderPreds =
+            sourceView.predecessors(sourceRef, camel::graph::EdgeKind::Order);
+        const std::vector<camel::graph::NodeRef> syncPreds =
+            sourceView.predecessors(sourceRef, camel::graph::EdgeKind::Sync);
+        pendingOrderInputs.push_back(remappedPreds(orderPreds));
+        pendingSyncInputs.push_back(remappedPreds(syncPreds));
         CAMEL_LOG_INFO_S("DraftClone", "Clone remapped inputs for sourceRef={}.", sourceRef);
 
         CAMEL_LOG_INFO_S("DraftClone", "Clone payload for sourceRef={}.", sourceRef);
@@ -587,16 +595,21 @@ DraftGraphCloneResult cloneDraftGraphIntoDraftImpl(
         }
 
         camel::core::type::Type *sourceDataType = resolveDraftNodeDataType(source, sourceRef);
-        pendingNormInputs.push_back(
-            remapNodeSpan(sourceDraft.normInputsOf(sourceRef), result.sourceToCloned));
-        pendingWithInputs.push_back(
-            remapNodeSpan(sourceDraft.withInputsOf(sourceRef), result.sourceToCloned));
+        const camel::graph::GraphView &sourceView = sourceDraft.view();
+        pendingNormInputs.push_back(remapNodeSpan(
+            sourceView.inputs(sourceRef, camel::graph::PortGroup::Normal),
+            result.sourceToCloned));
+        pendingWithInputs.push_back(remapNodeSpan(
+            sourceView.inputs(sourceRef, camel::graph::PortGroup::Context),
+            result.sourceToCloned));
         // The two orderings travel with the nodes they join: the copied statements keep the chain
         // the source block wrote them in (docs/design/effects/edges.cn.md 1.5).
-        pendingOrderInputs.push_back(
-            remapNodeSpan(sourceDraft.orderInputsOf(sourceRef), result.sourceToCloned));
-        pendingSyncInputs.push_back(
-            remapNodeSpan(sourceDraft.syncInputsOf(sourceRef), result.sourceToCloned));
+        const std::vector<camel::graph::NodeRef> orderPreds =
+            sourceView.predecessors(sourceRef, camel::graph::EdgeKind::Order);
+        const std::vector<camel::graph::NodeRef> syncPreds =
+            sourceView.predecessors(sourceRef, camel::graph::EdgeKind::Sync);
+        pendingOrderInputs.push_back(remapNodeSpan(orderPreds, result.sourceToCloned));
+        pendingSyncInputs.push_back(remapNodeSpan(syncPreds, result.sourceToCloned));
 
         const std::vector<std::byte> payload =
             clonePayloadBytes(target, source, sourceRef, result.sourceToCloned);

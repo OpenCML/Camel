@@ -2906,10 +2906,8 @@ bool buildTransposeMember(
                                 Type *const member = camel::core::aggregateElement(recordType, m);
                                 if (const std::optional<slot_t> zero =
                                         camel::core::discreteZeroSlot(member)) {
-                                    members.push_back(draft.materializeStaticValue(
-                                        *zero,
-                                        member,
-                                        rt::kGCNodeFlagConstant));
+                                    members.push_back(
+                                        draft.materializeStaticValue(*zero, member, 0));
                                 } else {
                                     members.push_back(zeroRecord(member));
                                 }
@@ -2928,10 +2926,7 @@ bool buildTransposeMember(
                         // with no reader is still a space" -- and nothing is passed for it, so it
                         // takes no port: the zero is written here, where the answer is.
                         Type *const answerType = answerTypeOf(parameterType, nullptr);
-                        parts.push_back(draft.materializeStaticValue(
-                            *discrete,
-                            answerType,
-                            rt::kGCNodeFlagConstant));
+                        parts.push_back(draft.materializeStaticValue(*discrete, answerType, 0));
                         partTypes.push_back(answerType);
                         continue;
                     }
@@ -3017,10 +3012,7 @@ bool buildTransposeMember(
                     if (const std::optional<slot_t> discrete =
                             camel::core::discreteZeroSlot(portType)) {
                         Type *const answerType = answerTypeOf(portType, nullptr);
-                        parts.push_back(draft.materializeStaticValue(
-                            *discrete,
-                            answerType,
-                            rt::kGCNodeFlagConstant));
+                        parts.push_back(draft.materializeStaticValue(*discrete, answerType, 0));
                         partTypes.push_back(answerType);
                         continue;
                     }

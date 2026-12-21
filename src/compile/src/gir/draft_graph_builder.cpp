@@ -245,10 +245,7 @@ runtime::DraftNodeRef DraftGraphBuilder::addStaticDataNode(
     const camel::core::data::data_ptr_t &data, camel::core::type::Type *runtimeType) {
     auto *nodeType       = runtimeType ? runtimeType : data->type();
     const auto slotIndex = addStaticData(data, nodeType);
-    const auto id        = draft().addDataNode(
-        nodeType,
-        slotIndex,
-        static_cast<uint8_t>(runtime::kGCNodeFlagConstant));
+    const auto id        = draft().addDataNode(nodeType, slotIndex, static_cast<uint8_t>(0));
     return ref(id);
 }
 
@@ -332,9 +329,8 @@ DraftGraphBuilder::addFuncNode(const FuncTarget &target, runtime::gc_slot_idx_t 
 runtime::DraftNodeRef DraftGraphBuilder::addFuncNode(
     const FuncTarget &target, camel::core::type::Type *type, runtime::gc_slot_idx_t dataIndex) {
     GUARD(target != nullptr, "DraftGraphBuilder function target cannot be null.");
-    const uint8_t runtimeFlags = target->draft().isMacroGraph() ? runtime::kGCNodeFlagMacro : 0;
     const runtime::gc_node_ref_t id =
-        draft().addFuncNode(runtime::kInvalidGraphId, type, runtimeFlags, dataIndex);
+        draft().addFuncNode(runtime::kInvalidGraphId, type, 0, dataIndex);
     const auto node = ref(id);
     registerFuncTarget(node, target);
     return node;
@@ -378,9 +374,6 @@ runtime::DraftNodeRef DraftGraphBuilder::addOperNode(
     const runtime::gc_node_ref_t id =
         draft().addOperNode(op->funcType()->exitType(), nullptr, op->oper(), dataIndex, signature);
     const auto node = ref(id);
-    if (camel::core::OperatorTable::instance().isMacro(op->oper())) {
-        draft().setNodeRuntimeFlags(id, runtime::kGCNodeFlagMacro);
-    }
     registerOperTarget(node, op);
     return node;
 }

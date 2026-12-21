@@ -47,10 +47,11 @@ constexpr std::size_t kSectionTableOffset = 48;
 constexpr std::size_t kSectionEntryBytes  = 16;
 constexpr std::size_t kSectionTableBytes  = 13 * kSectionEntryBytes;
 constexpr std::size_t kFirstSectionOffset = kHeaderBytes + kSectionTableBytes;
-constexpr std::size_t kNodeRecordBytes    = 18;
+constexpr std::size_t kNodeRecordBytes    = 26;
 constexpr std::uint32_t kCountCeiling     = 1u << 20;
 constexpr std::uint32_t kKnownBlockFlags  = 0x3Fu;
-constexpr std::uint32_t kKnownRefRoles    = 0x1Fu;
+// callee, static, rule. A by-value value reference (a subgraph) carries no role.
+constexpr std::uint32_t kKnownRefRoles = 0x0Du;
 
 enum BlockFlag : std::uint32_t {
     kBlockHasPermissions = 1u << 0,
@@ -210,10 +211,10 @@ struct WireNode {
     std::uint8_t flags        = 0;
     std::int32_t dataIndex    = 0;
     std::uint32_t typeId      = 0;
-    std::uint16_t normCount   = 0;
-    std::uint16_t withCount   = 0;
-    std::uint16_t syncCount   = 0;
-    std::uint16_t orderCount  = 0;
+    std::uint32_t normCount   = 0;
+    std::uint32_t withCount   = 0;
+    std::uint32_t syncCount   = 0;
+    std::uint32_t orderCount  = 0;
 };
 
 struct WireRegion {
@@ -336,10 +337,10 @@ void appendWireNode(std::string &out, const WireNode &node) {
     appendU8(out, node.flags);
     appendU32(out, static_cast<std::uint32_t>(node.dataIndex));
     appendU32(out, node.typeId);
-    appendU16(out, node.normCount);
-    appendU16(out, node.withCount);
-    appendU16(out, node.syncCount);
-    appendU16(out, node.orderCount);
+    appendU32(out, node.normCount);
+    appendU32(out, node.withCount);
+    appendU32(out, node.syncCount);
+    appendU32(out, node.orderCount);
 }
 
 void appendWireRegion(std::string &out, const WireRegion &region) {
@@ -473,9 +474,12 @@ std::string encodeNodes(
         const std::vector<camel::graph::NodeRef> order =
             view.predecessors(ref, camel::graph::EdgeKind::Order);
         const std::size_t totalInputs = norm.size() + with.size() + sync.size() + order.size();
-        if (norm.size() > 0xFFFFu || with.size() > 0xFFFFu || sync.size() > 0xFFFFu ||
-            order.size() > 0xFFFFu || totalInputs > 0xFFFFu) {
-            fail(std::format("node {} has more inputs than a node can name", ref));
+        if (norm.size() > std::numeric_limits<std::uint32_t>::max() ||
+            with.size() > std::numeric_limits<std::uint32_t>::max() ||
+            sync.size() > std::numeric_limits<std::uint32_t>::max() ||
+            order.size() > std::numeric_limits<std::uint32_t>::max() ||
+            totalInputs > std::numeric_limits<std::uint32_t>::max()) {
+            fail(std::format("node {} has more inputs than a node record can count", ref));
         }
         const auto appendRun = [&](const auto &run) {
             for (const gc_node_ref_t input : run) {
@@ -569,10 +573,10 @@ std::string encodeNodes(
         wire.flags       = node->flags;
         wire.dataIndex   = node->dataIndex;
         wire.typeId      = localTypeForEncode(context, node->typeId, "a node");
-        wire.normCount   = static_cast<std::uint16_t>(normCount);
-        wire.withCount   = static_cast<std::uint16_t>(withCount);
-        wire.syncCount   = static_cast<std::uint16_t>(syncCount);
-        wire.orderCount  = static_cast<std::uint16_t>(orderCount);
+        wire.normCount   = normCount;
+        wire.withCount   = withCount;
+        wire.syncCount   = syncCount;
+        wire.orderCount  = orderCount;
         appendWireNode(nodeSection, wire);
     }
 
@@ -862,8 +866,8 @@ encodeGraphBlockImpl(const GCGraph &graph, const GraphBlockEncodeContext &contex
     appendU32(refs, static_cast<std::uint32_t>(graph.refs().size()));
     for (std::size_t i = 0; i < graph.refs().size(); ++i) {
         const std::uint32_t roles = graph.refRoles(i);
-        if ((roles & ~kKnownRefRoles) != 0 || roles == 0) {
-            fail("a graph reference has an unknown or empty role");
+        if ((roles & ~kKnownRefRoles) != 0) {
+            fail("a graph reference has an unknown role");
         }
         appendU32(refs, roles);
     }
@@ -1167,16 +1171,18 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
         node.flags       = nodeReader.u8("a node flags byte");
         node.dataIndex   = std::bit_cast<std::int32_t>(nodeReader.u32("a node data index"));
         node.typeId = typeIdForDecode(context, nodeReader.u32("a node type id"), types, "a node");
-        node.normCount   = nodeReader.u16("a node's normal-input count");
-        node.withCount   = nodeReader.u16("a node's with-input count");
-        node.syncCount   = nodeReader.u16("a node's sync-input count");
-        node.orderCount  = nodeReader.u16("a node's order-input count");
-        const std::uint32_t total = static_cast<std::uint32_t>(node.normCount) + node.withCount +
+        node.normCount   = nodeReader.u32("a node's normal-input count");
+        node.withCount   = nodeReader.u32("a node's with-input count");
+        node.syncCount   = nodeReader.u32("a node's sync-input count");
+        node.orderCount  = nodeReader.u32("a node's order-input count");
+        const std::uint64_t total = static_cast<std::uint64_t>(node.normCount) + node.withCount +
                                     node.syncCount + node.orderCount;
-        if (total > 0xFFFFu) {
-            fail("a node has more inputs than a node can name");
+        if (total > std::numeric_limits<std::uint32_t>::max() ||
+            static_cast<std::uint64_t>(edgeCount) + total >
+                std::numeric_limits<std::uint32_t>::max()) {
+            fail("a node has more inputs than a node record can count");
         }
-        edgeCount += total;
+        edgeCount += static_cast<std::uint32_t>(total);
         if (edgeCount > kCountCeiling) {
             fail("the block has more input entries than this format counts");
         }
@@ -1343,8 +1349,8 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
     decoded.refRoles.resize(refCount);
     for (std::uint32_t i = 0; i < refCount; ++i) {
         const std::uint32_t roles = refs.u32("a reference's roles");
-        if ((roles & ~kKnownRefRoles) != 0 || roles == 0) {
-            fail("a block reference has an unknown or empty role");
+        if ((roles & ~kKnownRefRoles) != 0) {
+            fail("a block reference has an unknown role");
         }
         decoded.refRoles[i] = roles;
     }
@@ -1598,13 +1604,10 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
         node.typeId          = wire.typeId;
         node.inBegin         = edgeAt;
         node.withOff         = wire.normCount;
-        node.syncOff         = static_cast<std::uint16_t>(wire.normCount + wire.withCount);
-        node.orderOff =
-            static_cast<std::uint16_t>(wire.normCount + wire.withCount + wire.syncCount);
-        node.reserved_     = 0;
-        node.reservedTail_ = 0;
-        edgeAt += static_cast<std::uint32_t>(wire.normCount) + wire.withCount + wire.syncCount +
-                  wire.orderCount;
+        node.syncOff         = wire.normCount + wire.withCount;
+        node.orderOff        = wire.normCount + wire.withCount + wire.syncCount;
+        node.reserved_       = 0;
+        edgeAt += wire.normCount + wire.withCount + wire.syncCount + wire.orderCount;
 
         const KindFacts facts = kindFactsOf(wire.kind);
         if (facts.body == NodeBody::None) {
@@ -1791,6 +1794,13 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
     debug->captureNames     = decoded.captures;
     debug->implKernelUri    = decoded.implKernelUri;
     debug->declarationFacts = decoded.declarationFacts;
+    // The graphs this one holds by value are the reference entries with no role. Their list is
+    // cold, and this is the one place a loaded block can rebuild it from what it encoded.
+    for (size_t i = 0; i < runtimeRefs.size() && i < decoded.refRoles.size(); ++i) {
+        if (decoded.refRoles[i] == 0 && isValid(runtimeRefs[i].id)) {
+            debug->subGraphs.push_back(runtimeRefs[i].id);
+        }
+    }
 
     const GCGraphDerivation derivation{
         typeSpecializationRoot,

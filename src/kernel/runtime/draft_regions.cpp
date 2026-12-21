@@ -4,6 +4,7 @@
 /* The regions of a graph under construction (camel/runtime/graph.h, GCRegion). */
 
 #include "camel/core/symbol.h"
+#include "camel/graph/graph_view.h"
 #include "camel/runtime/draft.h"
 
 #include <algorithm>
@@ -206,7 +207,8 @@ void GraphDraft::inheritRegion(gc_node_ref_t input, gc_node_ref_t user, DraftEdg
     }
     // A node already attached to a chain stays in that chain's region. An unattached node has no
     // chain place to preserve; a value an inner region computes is reached through its result.
-    if (!syncInputsOf(user).empty() || !syncUsersOf(user).empty()) {
+    if (!view().predecessors(user, camel::graph::EdgeKind::Sync).empty() ||
+        !view().successors(user, camel::graph::EdgeKind::Sync).empty()) {
         return;
     }
     // Inline, Block and Atomic regions only say where code came from: their values are read from
@@ -365,7 +367,7 @@ size_t GraphDraft::rehomeOrderEdges() {
         if (!alive(user)) {
             continue;
         }
-        for (gc_node_ref_t pred : orderInputsOf(user)) {
+        for (gc_node_ref_t pred : view().predecessors(user, camel::graph::EdgeKind::Order)) {
             gc_node_ref_t from  = pred;
             gc_node_ref_t to    = user;
             // The deeper end of an order edge that reaches into a region is the region itself, and
@@ -421,8 +423,9 @@ size_t GraphDraft::rehomeOrderEdges() {
                 inputs.push_back(pred);
             }
         }
-        const std::span<const gc_node_ref_t> held = orderInputsOf(user);
-        if (inputs == std::vector<gc_node_ref_t>(held.begin(), held.end())) {
+        const std::vector<gc_node_ref_t> held =
+            view().predecessors(user, camel::graph::EdgeKind::Order);
+        if (inputs == held) {
             continue;
         }
         setOrderInputs(user, inputs);

@@ -272,7 +272,7 @@ gc_node_ref_t zeroOfCotangentType(WalkContext &ctx, const Type *primal, Type *ta
     return ctx.draft->materializeStaticValue(
         camel::core::rtdata::toSlot<::Array *>(zeros),
         const_cast<Type *>(primal),
-        rt::kGCNodeFlagConstant);
+        0);
 }
 
 gc_node_ref_t zeroOfValue(WalkContext &ctx, gc_node_ref_t valueRef) {
@@ -366,7 +366,7 @@ gc_node_ref_t emptyExtentsNode(WalkContext &ctx) {
     return ctx.draft->materializeStaticValue(
         camel::core::rtdata::toSlot<::Array *>(empty),
         extentsType,
-        rt::kGCNodeFlagConstant);
+        0);
 }
 
 /// A cotangent whose own type is an array where the place it fills is one element. A law answers
@@ -513,7 +513,7 @@ gc_node_ref_t constantValueOf(WalkContext &ctx, gc_node_ref_t ref) {
         constantOf[ref] = ctx.draft->materializeStaticValue(
             *value,
             const_cast<Type *>(ctx.function->view().typeOf(ref)),
-            rt::kGCNodeFlagConstant);
+            0);
     }
     return constantOf[ref];
 }
@@ -1055,10 +1055,7 @@ gc_node_ref_t memberJoinOf(
             // for a scalar and the space's `zeros_like` of the member of the value the cut carried
             // for the parameter for an array.
             if (const std::optional<slot_t> discrete = camel::core::discreteZeroSlot(memberType)) {
-                parts.push_back(ctx.draft->materializeStaticValue(
-                    *discrete,
-                    memberType,
-                    rt::kGCNodeFlagConstant));
+                parts.push_back(ctx.draft->materializeStaticValue(*discrete, memberType, 0));
                 continue;
             }
             const gc_node_ref_t witness = ctx.forwardOf != nullptr && ref < ctx.forwardOf->size()
@@ -1289,7 +1286,7 @@ gc_node_ref_t intConstantNode(WalkContext &ctx, int64_t value) {
     return ctx.draft->materializeStaticValue(
         camel::core::rtdata::toSlot<camel::core::rtdata::Int64>(value),
         Type::Int64(),
-        rt::kGCNodeFlagConstant);
+        0);
 }
 
 bool isStateInitialValue(const std::vector<gc_node_ref_t> &stateInitials, gc_node_ref_t what) {

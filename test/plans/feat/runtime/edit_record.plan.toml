@@ -56,15 +56,33 @@ timeout_ms = 30000
 # The chain reading is a count and not a text: which values the optimizer moves is its business, so
 # what this pins is that there are moves and that they name both ends -- a chain whose edits went
 # round the interface prints `graphs_with_moves=0 moves=0`, which is the reading this entry exists
-# to stop being true.
+# to stop being true. It also pins the pass half of the record: the versions the two passes changed
+# carry the pass that changed them, so a reader of the version chain can name it (`with_pass`), and
+# the optimizer's own changes say `std::opt`.
 [[tests]]
 name = "runtime.edit_record.the_chain_that_rewrote_leaves_the_moves_it_made"
-desc = "The witness after `std::opt` on a program whose call the optimizer inlines and folds: the graphs of the produced program carry the values their edits moved, so a reader follows an old value to the node that carries it now. The draft the witness itself edits is the control -- one `replaceAllValueUses` records exactly one move naming both ends, an erase records the move that names no carrier, and a draft edited without moving a value records none."
+desc = "The witness after `std::opt` on a program whose call the optimizer inlines and folds: the graphs of the produced program carry the values their edits moved and the pass that made each version, so a reader follows an old value to the node that carries it now and names the pass in the chain. The draft the witness itself edits is the control -- one `replaceAllValueUses` records exactly one move naming both ends, an erase records the move that names no carrier, and a draft edited without moving a value records none."
 kind = "behavior"
 case = "../../../cases/runtime/edit_record/rewrites.cml"
 args = ["${case}", "std::cxx::inline", "std::opt", "test::edit_record"]
 expect_exit = 0
-expect_stdout_matches = ['\[EDIT_RECORD\] value_moves=1 from_is_old=1 to_is_new=1 erase_noted=1 unmoved=0', '\[EDIT_RECORD\] chain graphs=[1-9][0-9]* graphs_with_moves=[1-9][0-9]* moves=[1-9][0-9]*', '\[EDIT_RECORD\] ok']
+expect_stdout_matches = ['\[EDIT_RECORD\] value_moves=1 from_is_old=1 to_is_new=1 erase_noted=1 unmoved=0', '\[EDIT_RECORD\] chain graphs=[1-9][0-9]* graphs_with_moves=[1-9][0-9]* moves=[1-9][0-9]* with_pass=[1-9][0-9]* saw_opt=1 saw_inline=[01] first_pass=\S+', '\[EDIT_RECORD\] inputs max=[1-9][0-9]*', '\[EDIT_RECORD\] ok']
 expect_stdout_not_contains = ["[EDIT_RECORD] MISSING"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
+
+# The node record addresses its inputs with a 32-bit offset: a node may read more than 65535
+# inputs, and this case builds one -- a tuple of 65536 elements -- and reports the largest input
+# count any node of the program reads. The same run keeps the pass record: a graph changed by the
+# inline pass names that pass, so the provenance record is read back on the version this pass made.
+[[tests]]
+name = "runtime.edit_record.a_node_may_read_more_inputs_than_16_bits_name"
+desc = "A graph with a node reading 65536 inputs is built and handed to the witness: the largest input count any node reads is 65536, so no 16-bit offset cuts the node's input list. The inline pass changed a graph of the same program, and that graph's record names the pass that made its version."
+kind = "behavior"
+case = "../../../cases/runtime/wide_inputs/wide.cml"
+args = ["${case}", "std::cxx::inline", "test::edit_record"]
+expect_exit = 0
+expect_stdout_matches = ['\[EDIT_RECORD\] chain graphs=[1-9][0-9]* graphs_with_moves=[1-9][0-9]* moves=[1-9][0-9]* with_pass=[1-9][0-9]* saw_opt=0 saw_inline=[01] first_pass=\S+', '\[EDIT_RECORD\] inputs max=65536', '\[EDIT_RECORD\] ok']
+expect_stdout_not_contains = ["[EDIT_RECORD] MISSING"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 120000

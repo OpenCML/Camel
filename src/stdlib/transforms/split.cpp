@@ -2268,7 +2268,7 @@ bool buildForwardBranch(
             made.push_back(draft.materializeStaticValue(
                 camel::core::rtdata::toSlot<int64_t>(static_cast<int64_t>(i)),
                 Type::Int64(),
-                rt::kGCNodeFlagConstant));
+                0));
         }
         for (gc_node_ref_t field : plan.fields[i]) {
             if (const auto tape = armTapeValues.find(field); tape != armTapeValues.end()) {
@@ -2311,10 +2311,8 @@ bool buildForwardBranch(
                 if (member == rt::kInvalidNodeRef) {
                     // A constant the literal leaves to its template: written again here, and given
                     // to the arm by a copy, as every constant an arm yields is.
-                    const gc_node_ref_t constant = draft.materializeStaticValue(
-                        arm.memberSlot[j],
-                        plan.memberTypes[j],
-                        rt::kGCNodeFlagConstant);
+                    const gc_node_ref_t constant =
+                        draft.materializeStaticValue(arm.memberSlot[j], plan.memberTypes[j], 0);
                     const gc_node_ref_t again = draft.addOperNode(
                         plan.memberTypes[j],
                         nullptr,
@@ -2366,7 +2364,7 @@ bool buildBackwardBranch(
         return draft.materializeStaticValue(
             camel::core::rtdata::toSlot<int64_t>(value),
             Type::Int64(),
-            rt::kGCNodeFlagConstant);
+            0);
     };
     gc_node_ref_t isFirst = enumPort;
     if (!plan.fieldless) {
@@ -4716,7 +4714,7 @@ SplitGraph buildSplitGraph(
                         *constant,
                         const_cast<camel::core::type::Type *>(
                             function->view().typeOf(residual.node)),
-                        rt::kGCNodeFlagConstant);
+                        0);
                 }
             }
             if (value == rt::kInvalidNodeRef) {

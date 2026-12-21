@@ -1,0 +1,29 @@
+id = "runtime.write_fault_read"
+order = 613
+tier = "fast"
+tags = ["feat", "runtime", "resource", "sync", "fault"]
+
+# The read and the write go to one file: the write faults, and the read that would print what the
+# earlier write left must not run. The file survives the fault with what the first write put there,
+# so the test also notices a read that ran before the fault rather than being satisfied by silence.
+[[tests]]
+name = "runtime.write_fault_read.a_write_that_faults_stops_the_read_that_waits_for_it"
+desc = "Two writes to one file followed by a read of it: the second write faults because its parent is the file, the read does not run, and the file holds what the first write wrote."
+kind = "behavior"
+case = "../../../cases/runtime/write_fault_read/write_fault_read.cml"
+args = ["${case}"]
+envs = ["CAMEL_TEST_DIR=${test_tmp}", "CAMEL_TEST_FILE=write_fault_read.txt"]
+expect_exit = 1
+expect_stdout_not_contains = ["held"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+async ({ input, assert }) => {
+  const fs = await import('node:fs')
+  assert(input.normalized.stdout === '', `the read printed after the write fault: ${JSON.stringify(input.normalized.stdout)}`)
+  const file = input.test_tmp + '/write_fault_read.txt'
+  const text = fs.readFileSync(file, 'utf8')
+  assert(text === 'held', JSON.stringify(text))
+  fs.rmSync(file)
+}
+"""
+timeout_ms = 30000

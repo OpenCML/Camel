@@ -65,9 +65,11 @@ inline constexpr std::string_view kBodyMagic = "CAMELCMB";
 /// adds the source-origin table and the per-graph node, region and graph origin indices, so a
 /// cache hit binds the same source positions as a cold compile; version 7 adds the encoded
 /// environment-table key of a by-name callee to each reference entry, with the entry's graph id
-/// and unit key absent, so a direct call names a table entry rather than a unit-local graph. No
+/// and unit key absent, so a direct call names a table entry rather than a unit-local graph;
+/// version 8 carries graph blocks of version 4.0, whose node records count their input groups in
+/// 32 bits so a node is no longer capped at 65535 inputs. No
 /// body carries a top-level segment yet.
-inline constexpr std::uint32_t kBodyVersion = 7;
+inline constexpr std::uint32_t kBodyVersion = 8;
 
 /// One graph a graph of this unit calls, as the reference table stores it.
 ///
