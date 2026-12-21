@@ -1,26 +1,23 @@
-// The promise a `var` handle parameter can be given names one resource: `uses r` names the handle
-// the place holds, and no clause can name the cell the place itself is. A body that reads the
-// parameter both ways therefore reaches a resource its caller's clause does not promise, and the
-// caller is refused where it makes that call.
-//
-// This is the refusal that keeps the two resources apart: with one entry per parameter the cell and
-// the handle met in one entry and the promise check could not see either of them.
+// The resources a `var` handle parameter can name are the handle the place holds and what the
+// clause names: the cell the place itself is is a value handed in and handed back, not a resource.
+// A body that reads the parameter both ways therefore reaches the handle and the console, which
+// its caller's clause `uses r, var console` promises, and the call runs.
 
 import state
 
-/// The cell the parameter names: its clause names the console only.
+/// The clause names the console only; the parameter's cell is not a resource.
 func cell_only(var c: int&) => int uses var console {
     return 0
 }
 
-/// Reaches the parameter as a cell and as a handle.
+/// Reaches the parameter as a cell and as a handle: the handle is the resource.
 func both(var r: int&) => int {
     let a = cell_only(r)
     let b = state::get(r)
     return a + b
 }
 
-/// Names the handle and the console: the cell `both` reaches through `r` is not promised.
+/// Names the handle and the console; the cell needs no naming.
 func caller(var r: int&) => int uses r, var console {
     return both(r)
 }

@@ -1,0 +1,18 @@
+/**
+ * `uses fs` is an "at least" clause: a call through a function parameter brings the argument's
+ * resources in addition to the position's own, so passing `noisy`, which writes `console`, is
+ * allowed. The declaration only requires its direct accesses to be within `fs`; the call counts
+ * both `fs` and the argument's `console`.
+ */
+
+func callWithFs(f: () => void) => void uses fs {
+    f()
+}
+
+func noisy() sync {
+    println("noisy")
+}
+
+func main() sync {
+    callWithFs(noisy)
+}

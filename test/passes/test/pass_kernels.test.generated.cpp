@@ -18,7 +18,6 @@ std::size_t installAll() {
     camelRegisterPass_armLoopRegionsKernel();
     camelRegisterPass_arrivalTableKernel();
     camelRegisterPass_atomicKernel();
-    camelRegisterPass_atomicRefusalKernel();
     camelRegisterPass_blockBodyKernel();
     camelRegisterPass_bodyNodeOutOfRangeKernel();
     camelRegisterPass_boundsFlipKernel();

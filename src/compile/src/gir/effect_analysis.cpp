@@ -86,8 +86,7 @@ ResourceSignature emptyReach() {
 ResourceSignature unplaceableReach() {
     ResourceSignature reach = emptyReach();
     for (ResourceClass cls :
-         {ResourceClass::Variable,
-          ResourceClass::Object,
+         {ResourceClass::Object,
           ResourceClass::Foreign,
           ResourceClass::Ambient,
           ResourceClass::Handle}) {
@@ -308,6 +307,13 @@ std::optional<std::string> Builder::EffectAnalysis::moduleVariableOf(
 void Builder::EffectAnalysis::addAmbientUse(
     BodyReach &walk, const std::string &name, sem::AccessMode mode,
     const sem::ResourceModifiers &modifiers) {
+    // An `observed` resource is written for the host to show, and the write is nothing in the
+    // semantics: it enters no footprint, orders nothing and makes no body impure. A read of one is
+    // refused where it is called (readCalleeSignature), so what reaches this point is a write and
+    // is left out.
+    if (modifiers.observed && sem::writes(mode)) {
+        return;
+    }
     walk.touches.push_back(
         BodyReach::Touch{
             .cls       = sem::ResourceClass::Ambient,
@@ -327,6 +333,72 @@ void Builder::EffectAnalysis::addAmbientUse(
     }
     found->mode      = sem::uniteAccess(found->mode, mode);
     found->modifiers = sem::uniteModifiers(found->modifiers, modifiers);
+}
+
+void Builder::EffectAnalysis::addFunctionArgumentReach(
+    BodyReach &walk, const runtime::GraphTransaction &transaction, draft_node_ref_t operand,
+    draft_node_ref_t at) {
+    // A function value's signature is the set of resources it reaches as a value, not only as a
+    // call target: handing it to a callee makes those resources part of the caller's count even
+    // when the callee never calls it. Its own parameters are values the callee supplies and are
+    // read at the calls the callee makes, so only the ambient part is added here; an open value
+    // contributes the same conservative classes a call through an open parameter does.
+    if (operand == 0) {
+        return;
+    }
+    Type *type = nodeTypeOf(transaction.graph().ref(operand));
+    if (type == nullptr || type->code() != TypeCode::Function) {
+        return;
+    }
+    const auto *function = tt::as_ptr<FunctionType>(type);
+    if (function == nullptr) {
+        return;
+    }
+    const ResourceSignature &sig = function->resources();
+    if (sig.mode != ResourceSignature::Mode::Concrete || !sig.captures.empty()) {
+        // A capture is a value of the caller, not of the callee, and the value's type names it
+        // only by position. Without the captured value at this call the resource cannot be
+        // named; a concrete promise would leave it out, so the argument stays open instead.
+        walk.unknown.push_back(
+            {.node = at, .what = "a function value argument whose resources are open"});
+        for (sem::ResourceClass cls :
+             {sem::ResourceClass::Object,
+              sem::ResourceClass::Foreign,
+              sem::ResourceClass::Ambient,
+              sem::ResourceClass::Handle}) {
+            walk.reach.anyOf.push_back(cls);
+        }
+        walk.reach.external = true;
+        return;
+    }
+    for (const auto &use : sig.ambient) {
+        if (use.modifiers.observed && sem::writes(use.mode)) {
+            continue;
+        }
+        ResourceSignature &out = walk.reach;
+        const auto found =
+            std::find_if(out.ambient.begin(), out.ambient.end(), [&](const auto &existing) {
+                return existing.name == use.name;
+            });
+        if (found == out.ambient.end()) {
+            out.ambient.push_back(
+                ResourceSignature::AmbientUse{
+                    .name      = use.name,
+                    .mode      = use.mode,
+                    .modifiers = use.modifiers});
+            continue;
+        }
+        found->mode      = sem::uniteAccess(found->mode, use.mode);
+        found->modifiers = sem::uniteModifiers(found->modifiers, use.modifiers);
+    }
+    for (sem::ResourceClass cls : sig.anyOf) {
+        walk.reach.anyOf.push_back(cls);
+    }
+    if (sig.allocates) {
+        walk.reach.allocates = sig.allocates;
+    }
+    walk.reach.external = walk.reach.external || sig.external;
+    walk.reach.spelling = walk.reach.spelling || sig.spelling;
 }
 
 bool Builder::EffectAnalysis::placeCapturedUse(
@@ -494,6 +566,14 @@ bool Builder::EffectAnalysis::readCalleeSignature(
         }
     }
     for (const auto &use : sig.ambient) {
+        // `observed` is passive: it can be written, never read. The read is refused where the call
+        // that carries it is made, naming the resource, so a declaration that promises to read one
+        // is answered at its first caller rather than at the declaration.
+        if (use.modifiers.observed && use.mode != sem::AccessMode::Write) {
+            host_->diags_->of(SemanticDiag::ObservedResourceRead)
+                .atOrigin(draft.nodeOrigin(id))
+                .commit(sem::resourceDisplayName(use.name));
+        }
         addAmbientUse(walk, use.name, use.mode, use.modifiers);
     }
     for (sem::ResourceClass cls : sig.anyOf) {
@@ -666,8 +746,7 @@ void Builder::EffectAnalysis::readUnknownValue(BodyReach &walk) {
     walk.unknown.push_back(
         {.node = walk.current, .what = "a call through a value that names no clause"});
     for (sem::ResourceClass cls :
-         {sem::ResourceClass::Variable,
-          sem::ResourceClass::Object,
+         {sem::ResourceClass::Object,
           sem::ResourceClass::Foreign,
           sem::ResourceClass::Ambient,
           sem::ResourceClass::Handle}) {
@@ -1012,6 +1091,11 @@ bool Builder::EffectAnalysis::reachOfOper(
     }
     for (const sem::ResourceAccess &access : spec.accesses) {
         if (access.binding.kind == sem::ResourceBinding::Kind::Ambient) {
+            if (access.modifiers.observed && access.mode != sem::AccessMode::Write) {
+                host_->diags_->of(SemanticDiag::ObservedResourceRead)
+                    .atOrigin(draft.nodeOrigin(id))
+                    .commit(sem::resourceDisplayName(access.resource.name));
+            }
             addAmbientUse(walk, access.resource.name, access.mode, access.modifiers);
             continue;
         }
@@ -1055,21 +1139,18 @@ bool Builder::EffectAnalysis::reachOfOper(
         // widened by reading it. Two accesses on one cell then carry one key and the statements
         // between them can be ordered; two cells stay two keys and keep no order, as they keep none
         // today.
-        if (access.resource.cls == sem::ResourceClass::Variable) {
-            const node_handle_t cell = draft.ref(operand);
-            // A `var` cell is a port of the body that made it, which is what the draft keeps it as
-            // (a `let` binds a value and stays a Data node, so it is no cell of anybody), and the
-            // two exclusions after that test are the ones the tests below make: a cell this body
-            // was handed as a parameter or took as a capture is placed by them.
-            const bool localCell =
-                nodeGraphOf(cell) == graph && nodeKindOf(cell) == runtime::GCNodeKind::Port &&
-                walk.ports.find(operand) == walk.ports.end() && !walk.captured.contains(operand);
-            if (localCell) {
-                std::string key;
-                const bool keyed = handleKeyOf(walk, graph, transaction, operand, key);
-                walk.valueKeys.push_back(keyed ? std::move(key) : std::string());
-                continue;
-            }
+        if (access.resource.cls == sem::ResourceClass::Variable &&
+            !walk.captured.contains(operand)) {
+            // A `var` cell is a value handed in and handed back, not a resource of the call: the
+            // cell the body writes is the caller's, but no clause promises it and no ordering
+            // conflict across calls is asked of it. The ordering of the statements on one cell is
+            // the only reader of `valueKeys`, so the access is written there, keyed the one way a
+            // handle is keyed (`handleKeyOf`: one key per box), and not into `walk.reach`. A cell
+            // a closure captured stays a capture below: it outlives the call that made it.
+            std::string key;
+            const bool keyed = handleKeyOf(walk, graph, transaction, operand, key);
+            walk.valueKeys.push_back(keyed ? std::move(key) : std::string());
+            continue;
         }
         noteValueTouch(walk, access.resource.cls, access.resource.name, access.mode, operand);
         if (walk.captured.contains(operand)) {
@@ -1108,6 +1189,144 @@ bool Builder::EffectAnalysis::reachOfFunc(
     if (calleeType == nullptr) {
         return false;
     }
+    // `uses only [...]` is a check at instantiation as well as at the declaration: an open
+    // function-typed parameter is narrowed by the argument's actual resources, and the argument's
+    // resources must fall under the callee's selectors. The declaration check leaves an open
+    // parameter alone (its body does not know what will be passed); this is where the caller's
+    // value is known. Only an open parameter is compared here -- a parameter that wrote its own
+    // clause was already checked when the argument was coerced into its type.
+    if (calleeType->resources().onlySet) {
+        const auto &only        = calleeType->resources();
+        const auto &draft       = transaction.graph();
+        bool reported           = false;
+        const auto checkOperand = [&](draft_node_ref_t operand) {
+            if (reported || operand == 0) {
+                return;
+            }
+            Type *type = nodeTypeOf(draft.ref(operand));
+            if (type == nullptr || type->code() != TypeCode::Function) {
+                return;
+            }
+            const auto *source = tt::as_ptr<FunctionType>(type);
+            if (source == nullptr ||
+                source->resources().mode != ResourceSignature::Mode::Concrete) {
+                return;
+            }
+            if (sem::covers(only, source->resources())) {
+                return;
+            }
+            std::string resource;
+            bool write = false;
+            for (const auto &use : source->resources().ambient) {
+                if (use.modifiers.observed) {
+                    continue;
+                }
+                if (!sem::onlyAllowsAccess(
+                        only,
+                        sem::writes(use.mode),
+                        sem::ResourceClass::Ambient,
+                        use.name)) {
+                    resource = sem::resourceDisplayName(use.name);
+                    write    = sem::writes(use.mode);
+                    break;
+                }
+            }
+            if (resource.empty()) {
+                for (const auto &use : source->resources().params) {
+                    if (use.cls == sem::ResourceClass::Handle && !sem::onlyAllowsAccess(
+                                                                     only,
+                                                                     sem::writes(use.mode),
+                                                                     sem::ResourceClass::Handle,
+                                                                     use.name)) {
+                        resource = use.name;
+                        write    = sem::writes(use.mode);
+                        break;
+                    }
+                }
+            }
+            if (resource.empty()) {
+                for (sem::ResourceClass cls : source->resources().anyOf) {
+                    if (!sem::onlyAllowsAccess(only, false, cls, {})) {
+                        resource = std::format("any {}", sem::resourceClassName(cls));
+                        break;
+                    }
+                }
+            }
+            reported = true;
+            host_->diags_->of(SemanticDiag::UsesOnlyViolated)
+                .atOrigin(draft.nodeOrigin(id))
+                .commit(
+                    write ? "a write to" : "a read of",
+                    resource.empty() ? std::string("a resource") : resource,
+                    sem::toString(only));
+        };
+        const auto with = draft.withInputsOf(id);
+        const auto norm = draft.normInputsOf(id);
+        for (size_t i = 0; i < calleeType->withTypesCount() && i < with.size(); ++i) {
+            checkOperand(with[i]);
+        }
+        for (size_t i = 0; i < calleeType->normTypesCount() && i < norm.size(); ++i) {
+            checkOperand(norm[i]);
+        }
+    }
+    // A function value handed to the call brings the resources its own signature names. The
+    // callee's measured reach records an open function parameter as unknown because the
+    // declaration cannot know what will be passed; at this call the argument is known, so its
+    // resources stand for those unknowns. The callee's own direct accesses are still in its
+    // signature and are read below; the callback's resources are added here, once for every
+    // function-typed argument, called or not.
+    const auto hasOpenFunctionParameter = [&]() {
+        const auto open = [](Type *parameter) {
+            if (parameter == nullptr || parameter->code() != TypeCode::Function) {
+                return false;
+            }
+            const auto *function = tt::as_ptr<FunctionType>(parameter);
+            return function != nullptr &&
+                   function->resources().mode == ResourceSignature::Mode::Generic;
+        };
+        for (size_t i = 0; i < calleeType->withTypesCount(); ++i) {
+            if (open(calleeType->withTypeAt(i))) {
+                return true;
+            }
+        }
+        for (size_t i = 0; i < calleeType->normTypesCount(); ++i) {
+            if (open(calleeType->normTypeAt(i))) {
+                return true;
+            }
+        }
+        return false;
+    };
+    const bool openCallback = hasOpenFunctionParameter();
+    if (openCallback) {
+        walk.usedOpenCallback = true;
+    }
+    const auto calleeReach  = [&](const ResourceSignature &signature) {
+        // An open callback's unknown classes are replaced by the actual arguments' resources;
+        // keeping them would count every possible resource in addition to the argument's own.
+        // The declaration check drops the same classes for the same reason.
+        ResourceSignature out = signature;
+        if (openCallback) {
+            out.anyOf.clear();
+            out.external = false;
+        }
+        return out;
+    };
+    {
+        const auto with = draft.withInputsOf(id);
+        const auto norm = draft.normInputsOf(id);
+        for (size_t i = 0; i < calleeType->withTypesCount() && i < with.size(); ++i) {
+            if (calleeType->withTypeAt(i) != nullptr &&
+                calleeType->withTypeAt(i)->code() == TypeCode::Function) {
+                addFunctionArgumentReach(walk, transaction, with[i], id);
+            }
+        }
+        for (size_t i = 0; i < calleeType->normTypesCount() && i < norm.size(); ++i) {
+            if (calleeType->normTypeAt(i) != nullptr &&
+                calleeType->normTypeAt(i)->code() == TypeCode::Function) {
+                addFunctionArgumentReach(walk, transaction, norm[i], id);
+            }
+        }
+    }
     // A call to a body that is still being written is a call inside the cycle that body closes: the
     // reach it should read is the least fixed point's current value, which starts at the empty set
     // and grows with what the body itself writes, not the unknown a call with no measurement reads
@@ -1122,7 +1341,7 @@ bool Builder::EffectAnalysis::reachOfFunc(
             walk,
             graph,
             transaction,
-            inProgress->second,
+            calleeReach(inProgress->second),
             calleeType->withTypesCount(),
             false,
             /*withArgBase=*/0,
@@ -1163,7 +1382,7 @@ bool Builder::EffectAnalysis::reachOfFunc(
             walk,
             graph,
             transaction,
-            inferred->second,
+            calleeReach(inferred->second),
             calleeType->withTypesCount(),
             false,
             /*withArgBase=*/0,
@@ -1182,7 +1401,7 @@ bool Builder::EffectAnalysis::reachOfFunc(
         walk,
         graph,
         transaction,
-        calleeType->resources(),
+        calleeReach(calleeType->resources()),
         calleeType->withTypesCount(),
         false,
         /*withArgBase=*/0,
@@ -1268,8 +1487,7 @@ bool Builder::EffectAnalysis::reachOfIterable(
             // may be any resource, exactly as a call through a function value that names no clause.
             walk.unknown.push_back({.node = id, .what = "a stream whose type names no resources"});
             for (sem::ResourceClass cls :
-                 {sem::ResourceClass::Variable,
-                  sem::ResourceClass::Object,
+                 {sem::ResourceClass::Object,
                   sem::ResourceClass::Foreign,
                   sem::ResourceClass::Ambient,
                   sem::ResourceClass::Handle}) {
@@ -1424,6 +1642,9 @@ std::optional<camel::core::sem::ResourceSignature> Builder::EffectAnalysis::foot
     walk.reach.captures.erase(
         std::unique(walk.reach.captures.begin(), walk.reach.captures.end()),
         walk.reach.captures.end());
+    if (walk.usedOpenCallback && !only.has_value() && !regionOwner.has_value()) {
+        callbackDependentBodies_.insert(graph);
+    }
     return walk.reach;
 }
 
@@ -1683,22 +1904,22 @@ bool Builder::EffectAnalysis::recordResourceConflict(
     return true;
 }
 
-void Builder::EffectAnalysis::settleInferredResources() {
-    // What a body touches depends on its callees, which may be written after their caller and in
-    // another module, so the measurements settle against each other first -- and a body may call
-    // itself, so they settle from the bottom. The bodies and the edges between them are one call
-    // graph; each strongly connected component is solved from the bottom, with a worklist that
-    // reopens the callers of a body whose reach grew. A recursive function reads its component's
-    // current reach, and the answer it settles at is the least one its body satisfies.
-    clearMeasuredReaches();
+void Builder::EffectAnalysis::settleInferredResources(ModuleUnit &unit) {
+    // What a body touches depends on its callees, which may be written after their caller, so
+    // the measurements settle against each other first -- and a body may call itself, so they
+    // settle from the bottom. The bodies of this compilation unit and the edges between them are
+    // one call graph; each strongly connected component is solved from the bottom, with a worklist
+    // that reopens the callers of a body whose reach grew. A recursive function reads its
+    // component's current reach, and the answer it settles at is the least one its body satisfies.
+    // A callee in a unit built earlier keeps the measurement that unit recorded; link does not
+    // re-settle the program. The transition bridge's table is cleared by the program build before
+    // its first unit, not here: an earlier unit's published measurements are still this compile's.
     inProgressReach().clear();
     measuredThroughOpenCallee_ = false;
     bodies_.clear();
-    for (const ModuleUnit *unit : host_->program_->unitOrder_) {
-        for (const compile_graph_ptr_t &graph : unit->builtBodies) {
-            bodies_.push_back(graph.get());
-            inferredResources_[graph.get()] = emptyReach();
-        }
+    for (const compile_graph_ptr_t &graph : unit.builtBodies) {
+        bodies_.push_back(graph.get());
+        inferredResources_[graph.get()] = emptyReach();
     }
     buildCallGraph();
     const size_t count = bodies_.size();
@@ -1795,7 +2016,7 @@ void Builder::EffectAnalysis::settleInferredResources() {
         if (!inferredSignatures_.contains(graph)) {
             continue;
         }
-        if (settled.anyOf.empty()) {
+        if (settled.anyOf.empty() && !bodyUsesOpenCallback(graph)) {
             // The capability is not published: it is not one of the resources a caller has to be
             // told about -- a caller reads it from this measurement (see `readCalleeSignature`)
             // or from the clause the declaration wrote -- and a signature that showed `spelling`
@@ -1804,6 +2025,10 @@ void Builder::EffectAnalysis::settleInferredResources() {
             // caller and the check read.
             ResourceSignature published = settled;
             published.spelling          = false;
+            if (graph->funcType() != nullptr && graph->funcType()->resources().onlySet) {
+                published.onlySet       = true;
+                published.onlySelectors = graph->funcType()->resources().onlySelectors;
+            }
             graph->setResources(published);
         }
     }
@@ -2446,6 +2671,36 @@ void Builder::EffectAnalysis::settleAtomicBlock(AtomicBlock &block) {
         }
         return false;
     };
+    // The direct-call half of the nesting rule: the callee is known at compile time, so its body's
+    // atomic regions are read here and the call is refused where it stands. A wrapper is known too:
+    // a direct call inside the callee reaches the same kind of region, so the reading follows the
+    // calls whose target is known (a call through a function value has no target and stops the
+    // reading). That other half is the runtime guard's: what a function value reaches is not known
+    // until it runs, and the block's guard refuses the nested entry at run time.
+    std::unordered_set<const DraftGraphBuilder *> visited;
+    std::function<bool(const compile_graph_ptr_t &)> reachesAtomic;
+    reachesAtomic = [&](const compile_graph_ptr_t &callee) {
+        if (callee == nullptr || !visited.insert(callee.get()).second) {
+            return false;
+        }
+        const auto &calleeDraft = callee->transaction().graph();
+        for (uint32_t region = 1; region < calleeDraft.regionCount(); ++region) {
+            if (calleeDraft.region(region).kind == runtime::GCRegionKind::Atomic) {
+                return true;
+            }
+        }
+        for (draft_node_ref_t id = 0; id < calleeDraft.nodeSlotCount(); ++id) {
+            if (!calleeDraft.alive(id) ||
+                runtime::kindFactsOf(nodeKindOf(calleeDraft.ref(id))).effect !=
+                    runtime::EffectContribution::Callee) {
+                continue;
+            }
+            if (reachesAtomic(callee->funcTarget(calleeDraft.ref(id)))) {
+                return true;
+            }
+        }
+        return false;
+    };
 
     BodyReach walk;
     walk.reach.mode = sem::ResourceSignature::Mode::Concrete;
@@ -2462,6 +2717,10 @@ void Builder::EffectAnalysis::settleAtomicBlock(AtomicBlock &block) {
             break;
         case runtime::EffectContribution::Callee:
             placed = reachOfFunc(graph, transaction, walk, id);
+            if (placed && reachesAtomic(graph->funcTarget(draft.ref(id)))) {
+                host_->diags_->of(SemanticDiag::AtomicNested).atOrigin(originOf(id)).commit();
+                return;
+            }
             break;
         case runtime::EffectContribution::Call:
             placed = reachOfCall(graph, transaction, walk, id);
@@ -2554,7 +2813,6 @@ void Builder::EffectAnalysis::settleAtomicBlock(AtomicBlock &block) {
             locks.push_back(lockOfHandle(at == 0 ? name : name + "#" + std::to_string(at), h.root));
         }
     } else {
-        std::set<std::string> listedAmbient;
         // A group written in the list is several entries sharing one place: it is untouched only
         // when none of its members is.
         std::map<camel::source::origin_id_t, bool> touchedAt;
@@ -2562,7 +2820,6 @@ void Builder::EffectAnalysis::settleAtomicBlock(AtomicBlock &block) {
             const GCT::AtomicLock &written = block.written[i];
             bool touched                   = false;
             if (!written.resource.empty()) {
-                listedAmbient.insert(written.resource);
                 touched = ambient.contains(written.resource);
                 locks.push_back(lockOfAmbient(written.resource));
             } else {
@@ -2598,14 +2855,7 @@ void Builder::EffectAnalysis::settleAtomicBlock(AtomicBlock &block) {
                     .commit(written.text);
             }
         }
-        for (const auto &[name, use] : ambient) {
-            if (use.modifiers.exclusive && !listedAmbient.contains(name)) {
-                host_->diags_->of(SemanticDiag::AtomicUnlistedExclusive)
-                    .atOrigin(originOf(use.node))
-                    .commit(sem::resourceDisplayName(name));
-            }
         }
-    }
     runtime::setAtomicLocks(transaction.edit(), block.region, locks);
 }
 

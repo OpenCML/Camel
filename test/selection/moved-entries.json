@@ -4114,6 +4114,45 @@
           "plan": "test/plans/feat/compile/transforms.plan.toml",
           "split": false,
           "derived": true
+        },
+        {
+          "old": "compile.effects_syntax/err.pure_var",
+          "new": "compile.effects_syntax/pure.var_parameter",
+          "plan": "test/plans/feat/compile/effects_syntax.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "compile.effects_syntax/err.promise_through_parameter",
+          "new": "compile.effects_syntax/pure.through_parameter",
+          "plan": "test/plans/feat/compile/effects_syntax.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "compile.atomic/atomic.exclusive_listed_or_unlisted_runs",
+          "new": "compile.atomic/atomic.normal_resource_listed_or_unlisted_runs",
+          "plan": "test/plans/feat/compile/atomic.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "compile.atomic/atomic.exclusive_unlisted_is_refused",
+          "plan": "test/plans/feat/compile/atomic.plan.toml",
+          "removed": true,
+          "why": "`exclusive` is cancelled (C-359): the declaration is refused at the word with `ExclusiveResourceModifier`, and writes that must not interleave are written with `do atomic`; the `AtomicUnlistedExclusive` rule and its case are gone"
+        },
+        {
+          "old": "compile.atomic/exclusive.with_unordered_is_refused",
+          "plan": "test/plans/feat/compile/atomic.plan.toml",
+          "removed": true,
+          "why": "`exclusive` is cancelled (C-359): it is no longer a resource modifier, so the contradiction with `unordered` has no rule and its case is gone"
+        },
+        {
+          "old": "compile.atomic/exclusive.with_readonly_is_refused",
+          "plan": "test/plans/feat/compile/atomic.plan.toml",
+          "removed": true,
+          "why": "`exclusive` is cancelled (C-359): it is no longer a resource modifier, so the contradiction with `readonly` has no rule and its case is gone"
         }
       ]
 }

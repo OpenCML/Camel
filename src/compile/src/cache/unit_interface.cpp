@@ -328,4 +328,71 @@ bool unitInterfaceFromExports(
     return true;
 }
 
+bool exportedFunctionSignatures(
+    const camel::core::module::Module &module, const ProgramExports &exports,
+    std::vector<ExportedFunctionSignature> &out, std::string &detail) {
+    out.clear();
+    bool failed = false;
+    std::string why;
+    exports.forEachExportedEntity(
+        module,
+        [&](const ::Reference &ref, const camel::core::module::entity &ent) {
+            if (failed) {
+                return;
+            }
+            auto addGraph = [&](const EntityAccess::graph_handle_t &handle) {
+                if (failed || !handle) {
+                    return;
+                }
+                auto graph =
+                    std::static_pointer_cast<camel::compile::gir::DraftGraphBuilder>(handle);
+                if (!graph || graph->funcType() == nullptr) {
+                    failed = true;
+                    why    = "the export '" + ref.toString() + "' of module '" + module.name() +
+                             "' has a graph this build cannot read";
+                    return;
+                }
+                out.push_back({module.name(), ref.toString(), graph->funcType()->toString()});
+            };
+            if (EntityAccess::isGraphSet(ent)) {
+                const EntityAccess::graph_set_ptr_t &graphs = EntityAccess::graphSet(ent);
+                if (graphs != nullptr) {
+                    for (const EntityAccess::graph_handle_t &graph : *graphs) {
+                        addGraph(graph);
+                    }
+                }
+            }
+            if (!failed && EntityAccess::isDecoratedGraph(ent)) {
+                addGraph(EntityAccess::decoratedGraph(ent));
+            }
+        });
+    if (failed) {
+        detail = why;
+        return false;
+    }
+    std::sort(
+        out.begin(),
+        out.end(),
+        [](const ExportedFunctionSignature &a, const ExportedFunctionSignature &b) {
+            if (a.module != b.module) {
+                return a.module < b.module;
+            }
+            if (a.name != b.name) {
+                return a.name < b.name;
+            }
+            return a.signature < b.signature;
+        });
+    for (std::size_t index = 1; index < out.size(); ++index) {
+        const ExportedFunctionSignature &previous = out[index - 1];
+        const ExportedFunctionSignature &current  = out[index];
+        if (previous.module == current.module && previous.name == current.name &&
+            previous.signature == current.signature) {
+            detail = "the export surface of module '" + module.name() + "' names '" + current.name +
+                     "' twice with the signature '" + current.signature + "'";
+            return false;
+        }
+    }
+    return true;
+}
+
 } // namespace camel::compile::cache

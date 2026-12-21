@@ -1982,19 +1982,27 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
-            SemanticDiag::ExclusiveUnorderedResource,
+            SemanticDiag::ExclusiveResourceModifier,
             {
-                "ExclusiveUnorderedResource",
-                "The resource '{0}' is declared both 'exclusive' and 'unordered'.",
-                "An `exclusive` resource keeps the rounds of an `each`-family body from interleaving their accesses; an `unordered` one says two writes may be swapped freely. A resource cannot ask for both (design concurrency, the declaration of what a resource allows). Drop one of the two words.",
+                "ExclusiveResourceModifier",
+                "The resource '{0}' is declared 'exclusive'; writes that must not interleave are written with `do atomic`.",
+                "`exclusive` described how a resource may be shared across the rounds of an `each`-family body; that is now written on the accesses themselves. Wrap the accesses that must not interleave in `do atomic` (the block takes the resources it touches for its whole body), and remove `exclusive` from the resource declaration.",
             },
         },
         {
-            SemanticDiag::ExclusiveReadonlyResource,
+            SemanticDiag::ObservedResourceRead,
             {
-                "ExclusiveReadonlyResource",
-                "The resource '{0}' is declared both 'exclusive' and 'readonly'.",
-                "A `readonly` resource is never written, so its accesses cannot interleave in a way that matters, and `exclusive` has nothing to keep apart (design concurrency, the declaration of what a resource allows). Drop one of the two words.",
+                "ObservedResourceRead",
+                "This call reads the 'observed' resource '{0}'.",
+                "An `observed` resource is a passive observation: the program writes it, the host shows what was written, and the semantic layer treats the write as nothing at all. It has no readable value, so a call that reads it is refused where it is called. Write the observation instead, or drop `observed` from the resource if it is meant to be read.",
+            },
+        },
+        {
+            SemanticDiag::UsesOnlyViolated,
+            {
+                "UsesOnlyViolated",
+                "This call touches {0} '{1}', which is not in the 'uses only' list of '{2}'.",
+                "`uses only [...]` limits every resource a call may touch, including what a function parameter brings in. A selector without `var` allows only reads; with `var` it allows reads and writes. Add a selector that covers this resource, or remove the call from the constrained function.",
             },
         },
         {
@@ -2003,14 +2011,6 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
                 "AtomicNested",
                 "An 'atomic' block cannot be written inside another 'atomic' block.",
                 "A block takes every resource it locks at its entry, in one order, and that is what makes it free of deadlock; a second block inside it would take resources while holding some. Write one block that covers both, or move the inner one out.",
-            },
-        },
-        {
-            SemanticDiag::AtomicUnlistedExclusive,
-            {
-                "AtomicUnlistedExclusive",
-                "The 'exclusive' resource '{0}' is used in this 'atomic' block but is not in its list.",
-                "A list after `atomic` narrows what the block locks to the resources it names. An `exclusive` resource must not interleave with another round, so it cannot be left out of the list. Add it to the list, or write the block without a list to lock everything it touches.",
             },
         },
         {

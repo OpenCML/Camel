@@ -2,15 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * Test-only checks of the two use-site rules of `do atomic` that a program cannot reach on its own,
- * and of the lock manager of the parallel scheduler.
- *
- * The `exclusive` rule: an EACH body drafted here holds one access to an `exclusive` resource.
- * Outside an `atomic` block the commit is refused (`RuntimeDiag::PassExclusiveOutsideAtomic`); the
- * same access inside an Atomic region of the body is accepted.
- *
- *   ATOMIC_RULE outside refused=<yes|no> code=<the code, eight hex digits> text=<the refusal>
- *   ATOMIC_RULE inside accepted=<yes|no>
+ * Test-only checks of the place of an Atomic region and of the lock manager of the parallel
+ * scheduler.
  *
  * The place of an Atomic region (design concurrency, layer 4: `Atomic` 区域只出现在 `EACH` 的体里):
  * the reading is printed first for the graph the program already is -- the front end builds an
@@ -44,19 +37,6 @@
 inline constexpr const char *kAtomicTestPass = "test:atomic";
 
 class AtomicTestPass : public RuntimeGraphRewritePass {
-  public:
-    using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
-    const camel::runtime::Program *
-    apply(const camel::runtime::Program *program, std::ostream &os) override;
-};
-
-/// The pass whose only work is a commit the checks refuse: it drafts the round the reading would lock
-/// outside `atomic` and lets the refusal leave `apply` as the exception it is, so the runner records
-/// the diagnostic a refused commit is -- a pass that catches it would read the refusal as a value and
-/// nothing would be recorded.
-inline constexpr const char *kAtomicRefusalPass = "test:atomic_refusal";
-
-class AtomicRefusalPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
     const camel::runtime::Program *

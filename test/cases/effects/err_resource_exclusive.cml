@@ -1,0 +1,10 @@
+/**
+ * `exclusive` is no longer a resource modifier: a resource declaration cannot ask for accesses not
+ * to interleave. The refusal points at the word itself and the help says to write `do atomic` at
+ * the accesses that belong together.
+ */
+resource session exclusive
+
+func main() {
+    println(1)
+}

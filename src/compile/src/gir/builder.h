@@ -3602,6 +3602,10 @@ class Builder {
         /// The access each key was named by, in step with `valueKeys`.
         std::vector<camel::core::sem::AccessMode> valueModes;
         bool unplaceable = false;
+        // A call this walk measured whose callee has an open callback parameter: the callee's
+        // unknown classes were replaced by the argument's resources, so this body's reach depends
+        // on the value handed at that call.
+        bool usedOpenCallback = false;
         // What the nodes walked touch, one entry per access, for the reader that needs to know
         // which resource and through which value (an `atomic` block, `checkAtomicBlocks`); the
         // measurement above reads none of it. `current` is the node being walked.
@@ -5223,6 +5227,10 @@ class Builder {
         std::unordered_map<DraftGraphBuilder *, camel::core::sem::ResourceSignature>
             inferredResources_;
         std::unordered_set<DraftGraphBuilder *> inferredSignatures_;
+        // A body whose measurement replaced an open callback's unknown classes with the actual
+        // argument's resources. Its reach depends on the value handed at a call, so it is counted
+        // at each caller and is not published as one closed signature of the body itself.
+        std::unordered_set<DraftGraphBuilder *> callbackDependentBodies_;
         bool measuredThroughOpenCallee_ = false;
         std::vector<ResourceConflict> resourceConflicts_;
         std::unordered_map<runtime::gc_node_ref_t, uint32_t> blockTailEffects_;
@@ -5251,6 +5259,9 @@ class Builder {
         }
         std::unordered_set<DraftGraphBuilder *> &inferredSignatures() {
             return inferredSignatures_;
+        }
+        bool bodyUsesOpenCallback(DraftGraphBuilder *graph) const {
+            return callbackDependentBodies_.contains(graph);
         }
         std::vector<ResourceConflict> &resourceConflicts() { return resourceConflicts_; }
         std::unordered_map<runtime::gc_node_ref_t, uint32_t> &blockTailEffects() {
@@ -5285,6 +5296,13 @@ class Builder {
         void addAmbientUse(
             BodyReach &walk, const std::string &name, camel::core::sem::AccessMode mode,
             const camel::core::sem::ResourceModifiers &modifiers = {});
+        // A function value handed to a call brings the resources its type names, even when the
+        // callee does not call it: what the value reaches is part of the caller's count. The
+        // callback's own parameters are values the callee supplies and are read at the calls the
+        // callee makes; this adds what the value's signature says about its ambient resources.
+        void addFunctionArgumentReach(
+            BodyReach &walk, const camel::runtime::GraphTransaction &transaction,
+            draft_node_ref_t operand, draft_node_ref_t at);
         // A use of a value this body captured, read onto the body itself (design principles 3.3,
         // effect masking): the resource may be a variable of a module's top level, a capture of an
         // enclosing function, or a cell this body made, which no caller can reach. False when the
@@ -5475,14 +5493,16 @@ class Builder {
         /// Settles one atomic block of the unit being reported: the walk, its diagnostics and the
         /// lock set written into the block's region.
         void settleAtomicBlock(AtomicBlock &block);
-        // Once every body is built: measures each one and settles the measurements against each
-        // other (a callee may be written after its caller, in another module, and a body may call
-        // itself). The measurements start empty and grow, so a recursive function settles at the
-        // least set its body satisfies rather than never settling. The settled measurement is also
-        // published on the signature of a function that wrote no clause, so that the signature
-        // stays the one place a function's resources are read from. This reports nothing: it runs
-        // before the module-by-module reporting begins.
-        void settleInferredResources();
+        // Once a unit's bodies are built: measures each one and settles the measurements against
+        // each other within that unit (a callee may be written after its caller, and a body may
+        // call itself). A callee in a unit built earlier keeps the measurement recorded there; the
+        // program no longer re-settles every unit after linking. The measurements start empty and
+        // grow, so a recursive function settles at the least set its body satisfies rather than
+        // never settling. The settled measurement is also published on the signature of a function
+        // that wrote no clause, so that the signature stays the one place a function's resources
+        // are read from. This reports nothing: it runs before the module-by-module reporting
+        // begins.
+        void settleInferredResources(ModuleUnit &unit);
     };
 
     /// The state a program's build keeps, apart from the state of the unit being built: the modules

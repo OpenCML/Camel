@@ -309,10 +309,10 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `EditNeedsEditBlock` | {0} changes a graph and needs a node of an edit block; the handles of a view block read a graph that is not being edited. |
 | `TopLevelVarMutable` | A `var` at the top level of a module has nothing to rebind: write `let`. |
 | `ExpressionNestedTooDeep` | The expression nests deeper than the compiler's limit of {0} layers. |
-| `ExclusiveUnorderedResource` | The resource '{0}' is declared both 'exclusive' and 'unordered'. |
-| `ExclusiveReadonlyResource` | The resource '{0}' is declared both 'exclusive' and 'readonly'. |
+| `ExclusiveResourceModifier` | The resource '{0}' is declared 'exclusive'; writes that must not interleave are written with `do atomic`. |
+| `ObservedResourceRead` | This call reads the 'observed' resource '{0}'. |
+| `UsesOnlyViolated` | This call touches {0} '{1}', which is not in the 'uses only' list of '{2}'. |
 | `AtomicNested` | An 'atomic' block cannot be written inside another 'atomic' block. |
-| `AtomicUnlistedExclusive` | The 'exclusive' resource '{0}' is used in this 'atomic' block but is not in its list. |
 | `AtomicUnknownFootprint` | What this 'atomic' block touches cannot be told: {0}. |
 | `AtomicEntryNotAResource` | '{0}' in the list of this 'atomic' block is not a resource. |
 | `TopLevelValueHasEffect` | A module's top level declares values and constants; a write outside the program belongs in a function or in the entry, and computing '{0}' here reaches outside. |
@@ -352,7 +352,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `StreamConsumedTwice` | The stream written here has more than one consumer, including {0} and {1}: its writes happen once per consumption. |
 | `StreamWritesUnread` | The stream written here is never read, so the writes its elements would do never happen. |
 
-**Run time and passes — errors** (`RuntimeDiag`) — 56
+**Run time and passes — errors** (`RuntimeDiag`) — 55
 
 | `RuntimeError` | An error has occurred: {0}. |
 | `DivisionByZero` | Attempted division by zero. |
@@ -406,7 +406,6 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `GpuScopeMacroNotExpanded` | `#on(tiles::gpu(0))` scope '{0}': {1} is a macro operator no pass has expanded, so the derived graph does not exist when the scope is compiled; put the pass '{2}' before this one. |
 | `NullSlotUnwrapped` | The slot unwrapped here is null, and its type is '{0}': an internal error of the compiler, not a state a program can make. |
 | `JitExecHasNoKernel` | `jit:exec` has no machine code for the function '{0}': the operator it would run is '{1}', and the pass and its graph are here. |
-| `PassExclusiveOutsideAtomic` | '{0}' committed a graph that uses an 'exclusive' resource in an each-family body outside an 'atomic' block: {1} |
 | `PassAtomicOutsideEachBody` | '{0}' committed a graph that holds an 'Atomic' region outside the body of an each-family node: {1} |
 | `RangeWithoutEnd` | {0} |
 | `SeveralWritings` | '{0}' reads only a function in which every value has one writing; number of values with several writings: {1} (first: {2}). |

@@ -97,4 +97,20 @@ bool unitInterfaceFromExports(
     const camel::core::module::Module &module, const camel::core::module::ProgramExports &exports,
     std::span<const camel::runtime::GraphId> bodyGraphs, UnitInterface &iface, std::string &detail);
 
+/// One exported function's signature as a tool reads it: the module, the qualified name and the
+/// signature text (parameters, result and the resources the body settled to). This is the same
+/// reading `UnitInterfaceEntry::signature` carries, without the body's local graph id, for a tool
+/// that records an interface baseline beside its source rather than in the module cache.
+struct ExportedFunctionSignature {
+    std::string module;
+    std::string name;
+    std::string signature;
+};
+
+/// Every exported function graph of `module`, in canonical order (module, name, signature). Generic
+/// functions and values are not function graphs and are left out, as in `unitInterfaceFromExports`.
+bool exportedFunctionSignatures(
+    const camel::core::module::Module &module, const camel::core::module::ProgramExports &exports,
+    std::vector<ExportedFunctionSignature> &out, std::string &detail);
+
 } // namespace camel::compile::cache

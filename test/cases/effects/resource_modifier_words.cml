@@ -3,8 +3,8 @@
  * resource effect system; docs/design/effects/README.cn.md): `unordered` (a write commutes with a
  * write), `idempotent` (the same write twice is one), `overwriting` (a later write replaces an
  * earlier one), `readonly` (nothing ever writes it), `observed` (only written, and in the
- * semantics writing it is nothing at all) and `exclusive` (its accesses may not interleave between
- * the rounds of an `each`-family body: they are made in a `do atomic` body).
+ * semantics writing it is nothing at all) and `exclusive` (the parser still reads it so the
+ * compiler can refuse the word where it stands and point at `do atomic`).
  *
  * Each declaration here writes one of them, and `cell_v` writes two: `overwriting idempotent` is a
  * combination that stands, because a write that replaces an earlier one satisfies idempotence by

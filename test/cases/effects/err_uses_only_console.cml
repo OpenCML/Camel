@@ -1,0 +1,12 @@
+/**
+ * `uses only [fs]` leaves `console` out: `noisy` prints, so its body touches a resource the list
+ * does not name. The refusal names the resource and the list it missed.
+ */
+func noisy() => int uses only [fs] {
+    println("noisy")
+    return 0
+}
+
+func main() sync {
+    println(noisy())
+}

@@ -223,6 +223,122 @@ const core::type::FunctionType *functionTypeOfValue(const GCGraph &graph, gc_nod
     return static_cast<const core::type::FunctionType *>(node->dataType());
 }
 
+/// Whether a function type has a parameter whose own function type promises nothing (`Generic`).
+/// Such a parameter is a callback the declaration cannot see through; its resources arrive with
+/// the actual argument at each call, the same reading the compiler's effect analysis makes.
+bool hasOpenFunctionParameter(const core::type::FunctionType *type) {
+    if (type == nullptr) {
+        return false;
+    }
+    const auto open = [](core::type::Type *parameter) {
+        if (parameter == nullptr || parameter->code() != core::type::TypeCode::Function) {
+            return false;
+        }
+        const auto *function = static_cast<const core::type::FunctionType *>(parameter);
+        return function->resources().mode == sem::ResourceSignature::Mode::Generic;
+    };
+    for (size_t i = 0; i < type->withTypesCount(); ++i) {
+        if (open(type->withTypeAt(i))) {
+            return true;
+        }
+    }
+    for (size_t i = 0; i < type->normTypesCount(); ++i) {
+        if (open(type->normTypeAt(i))) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void addConservativeFunctionArgument(NodeResources &r) {
+    for (const ResourceClass cls :
+         {ResourceClass::Object,
+          ResourceClass::Foreign,
+          ResourceClass::Ambient,
+          ResourceClass::Handle}) {
+        r.accesses.push_back(NodeAccess{.resource = {.cls = cls}, .anyValue = true});
+    }
+    r.external = true;
+    r.declared = false;
+}
+
+/// The resources a function value brings when it is handed to a call. Its own parameter resources
+/// are supplied by the callee and counted at the calls it makes; its ambient accesses and unknown
+/// classes are the caller's count even when the callee never calls it. This is the runtime
+/// counterpart of the compiler's `addFunctionArgumentReach`, so a published signature and a
+/// footprint measured after a pass agree.
+void addFunctionArgumentAccesses(NodeResources &r, const GCGraph &graph, gc_node_ref_t operand) {
+    if (operand == kInvalidNodeRef) {
+        addConservativeFunctionArgument(r);
+        return;
+    }
+    const GCNode *node = graph.node(operand);
+    if (node == nullptr || node->dataType() == nullptr ||
+        node->dataType()->code() != core::type::TypeCode::Function) {
+        return;
+    }
+    const auto *function = static_cast<const core::type::FunctionType *>(node->dataType());
+    if (function == nullptr) {
+        return;
+    }
+    const sem::ResourceSignature &signature = function->resources();
+    if (signature.mode != sem::ResourceSignature::Mode::Concrete || !signature.captures.empty()) {
+        addConservativeFunctionArgument(r);
+        return;
+    }
+    for (const auto &use : signature.ambient) {
+        if (use.modifiers.observed && sem::writes(use.mode)) {
+            continue;
+        }
+        r.accesses.push_back(
+            NodeAccess{
+                .resource  = {.cls = ResourceClass::Ambient, .name = use.name},
+                .mode      = use.mode,
+                .modifiers = use.modifiers,
+            });
+    }
+    for (const ResourceClass cls : signature.anyOf) {
+        r.accesses.push_back(NodeAccess{.resource = {.cls = cls}, .anyValue = true});
+    }
+    if (signature.allocates) {
+        r.allocates = signature.allocates;
+    }
+    r.external = r.external || signature.external;
+}
+
+/// A call whose callee has an open callback parameter: the callee's unknown classes are what its
+/// declaration cannot know about that callback, so they are replaced by the actual argument's
+/// resources (the reading the compiler's effect analysis makes). The callee's own named accesses
+/// stay; the unknown an open callback contributes is dropped, not left beside the argument's own.
+void addFunctionArgumentAccessesForCall(
+    NodeResources &r, const GCGraph &graph, gc_node_ref_t ref,
+    const core::type::FunctionType *calleeType, size_t withArgBase) {
+    if (!hasOpenFunctionParameter(calleeType)) {
+        return;
+    }
+    std::erase_if(r.accesses, [](const NodeAccess &access) {
+        return access.anyValue && access.resource.name.empty();
+    });
+    r.external      = false;
+    const auto with = graph.withInputsOf(ref);
+    const auto norm = graph.normInputsOf(ref);
+    for (size_t i = 0; i < calleeType->withTypesCount(); ++i) {
+        const auto *parameter = calleeType->withTypeAt(i);
+        if (parameter == nullptr || parameter->code() != core::type::TypeCode::Function) {
+            continue;
+        }
+        const size_t at = i + withArgBase;
+        addFunctionArgumentAccesses(r, graph, at < with.size() ? with[at] : kInvalidNodeRef);
+    }
+    for (size_t i = 0; i < calleeType->normTypesCount(); ++i) {
+        const auto *parameter = calleeType->normTypeAt(i);
+        if (parameter == nullptr || parameter->code() != core::type::TypeCode::Function) {
+            continue;
+        }
+        addFunctionArgumentAccesses(r, graph, i < norm.size() ? norm[i] : kInvalidNodeRef);
+    }
+}
+
 // ---- Footprints --------------------------------------------------------------------------------
 
 struct FootprintCache {
@@ -626,15 +742,19 @@ NodeResources Resolver::accessesOf(const GCGraph &graph, gc_node_ref_t ref) cons
     case camel::graph::NodeKind::Func: {
         const auto norm    = graph.normInputsOf(ref);
         const auto *callee = program_.calleeOf(graph, ref);
+        const auto *calleeType = callee != nullptr ? callee->funcType() : nullptr;
+        NodeResources r;
         if (callee != nullptr && callee->funcType() != nullptr &&
             callee->funcType()->resources().mode == sem::ResourceSignature::Mode::Concrete &&
             callee->funcType()->resources().captures.empty()) {
-            return fromSignature(
+            r = fromSignature(
                 callee->funcType()->resources(),
                 callee->funcType()->withTypesCount(),
                 graph,
                 ref,
                 /*withArgBase=*/0);
+            addFunctionArgumentAccessesForCall(r, graph, ref, calleeType, /*withArgBase=*/0);
+            return r;
         }
         const auto with = graph.withInputsOf(ref);
         // A direct call hands its callee's captures in as `with` inputs after the declared `with`
@@ -643,7 +763,7 @@ NodeResources Resolver::accessesOf(const GCGraph &graph, gc_node_ref_t ref) cons
         // makes the caller carry an `any` of the capture's class -- a resource the call does not
         // reach, held for a value the caller is holding (design principles 3.3, effect masking).
         const size_t declared = callee != nullptr ? camel::runtime::declaredWithPorts(*callee) : 0;
-        return fromFootprint(
+        r                     = fromFootprint(
             footprint_(callee),
             norm.size(),
             [&](const sem::ResourceBinding &b) -> gc_node_ref_t {
@@ -660,6 +780,8 @@ NodeResources Resolver::accessesOf(const GCGraph &graph, gc_node_ref_t ref) cons
                     return kInvalidNodeRef;
                 }
             });
+        addFunctionArgumentAccessesForCall(r, graph, ref, calleeType, /*withArgBase=*/0);
+        return r;
     }
     case camel::graph::NodeKind::Call:
         return call(graph, ref);
@@ -954,14 +1076,16 @@ NodeResources Resolver::call(const GCGraph &graph, gc_node_ref_t ref) const {
     if (callee->funcType() != nullptr &&
         callee->funcType()->resources().mode == sem::ResourceSignature::Mode::Concrete &&
         callee->funcType()->resources().captures.empty()) {
-        return fromSignature(
+        NodeResources r = fromSignature(
             callee->funcType()->resources(),
             callee->funcType()->withTypesCount(),
             graph,
             ref,
             /*withArgBase=*/1);
+        addFunctionArgumentAccessesForCall(r, graph, ref, callee->funcType(), /*withArgBase=*/1);
+        return r;
     }
-    return fromFootprint(
+    NodeResources r = fromFootprint(
         footprint_(callee),
         norm.size(),
         [&](const sem::ResourceBinding &b) -> gc_node_ref_t {
@@ -977,6 +1101,8 @@ NodeResources Resolver::call(const GCGraph &graph, gc_node_ref_t ref) const {
                 return kInvalidNodeRef;
             }
         });
+    addFunctionArgumentAccessesForCall(r, graph, ref, callee->funcType(), /*withArgBase=*/1);
+    return r;
 }
 
 NodeResources Resolver::fromSignature(
@@ -2322,8 +2448,6 @@ std::string_view commitCheckName(CommitCheck check) {
         return "declared signature";
     case CommitCheck::DeclaredEffect:
         return "declared effect";
-    case CommitCheck::Exclusive:
-        return "exclusive";
     case CommitCheck::AtomicPlacement:
         return "atomic placement";
     }
@@ -2896,42 +3020,6 @@ const GCGraph *calleeGraphOf(const Program &program, const GCGraph &graph, gc_no
     return program.calleeOf(graph, ref);
 }
 
-/// The rule of `exclusive`, read over the accesses a table already holds
-/// (`exclusiveOutsideAtomic`).
-std::optional<CommitViolation> exclusiveUse(
-    const Program &program, const GCGraph &graph, const NodeAccessTable &table,
-    std::span<const gc_node_ref_t> scope,
-    const std::function<bool(const GCGraph &, gc_node_ref_t)> &inEachFamilyBody) {
-    for (gc_node_ref_t ref : scope) {
-        if (!graph.containsNodeRef(ref)) {
-            continue;
-        }
-        for (const NodeAccess &access : table.of(ref).accesses) {
-            if (!access.modifiers.exclusive || !inEachFamilyBody(graph, ref) ||
-                atomicRegionAround(graph, graph.nodeRegion(ref)) != 0) {
-                continue;
-            }
-            return CommitViolation{
-                .check  = CommitCheck::Exclusive,
-                .graph  = &graph,
-                .first  = ref,
-                .second = ref,
-                .origin = graph.nodeOrigin(ref),
-                .text   = std::format(
-                    "{} of graph '{}' uses the exclusive resource `{}` ({}) in the body of an "
-                    "each-family node outside an `atomic` block: the rounds of that body may run "
-                    "at the same time, and an exclusive resource does not allow its accesses to "
-                    "interleave between rounds -- write the access inside `atomic {{ ... }}`",
-                    namedNode(program, graph, ref),
-                    graph.name(),
-                    core::sem::resourceDisplayName(access.resource.name),
-                    accessUseText(access)),
-            };
-        }
-    }
-    return std::nullopt;
-}
-
 /// Where the edit that made `node` was written, read off the draft's record: the position of the
 /// last entry whose region is the node's own region or a region around it (a note records the region
 /// its primitives touched, and a node an edit made inside a branch is under the region the note
@@ -3075,21 +3163,6 @@ EachFamilyPlacement eachFamilyPlacement(const GCGraph &graph, uint32_t region) {
         region = one->parent;
     }
     return EachFamilyPlacement{};
-}
-
-bool nodeInEachFamilyBody(const GCGraph &graph, gc_node_ref_t node) {
-    // Both parts are places the rounds run: a condition runs in every round, and an access there is
-    // as concurrent as one in the body.
-    return eachFamilyPlacement(graph, graph.nodeRegion(node)).part != EachFamilyPart::None;
-}
-
-std::optional<CommitViolation> exclusiveOutsideAtomic(
-    const Program &program, const GCGraph &graph, std::span<const gc_node_ref_t> scope,
-    const std::function<bool(const GCGraph &, gc_node_ref_t)> &inEachFamilyBody) {
-    FootprintWalk walk(program, core::OperatorTable::instance().declarationEpoch());
-    Resolver resolver(program, [&walk](const GCGraph *callee) { return walk.run(callee); });
-    const NodeAccessTable table(graph, resolver);
-    return exclusiveUse(program, graph, table, scope, inEachFamilyBody);
 }
 
 std::optional<CommitViolation> atomicPlacementViolation(const GCGraph &graph) {
@@ -3389,11 +3462,6 @@ std::optional<CommitViolation> commitViolation(
     // same question there, and an in-place edit answers for its node's region like a splice does.
     std::vector<gc_node_ref_t> scope(made.begin(), made.end());
     scope.insert(scope.end(), changed.begin(), changed.end());
-    // The rule of `exclusive` is asked of the same nodes: an each-family body is where the rounds
-    // interleave, and an exclusive resource may not.
-    if (auto exclusive = exclusiveUse(program, graph, table, scope, nodeInEachFamilyBody)) {
-        return withSignatureNote(*exclusive);
-    }
     // A write in an EACH body is not refused here: the repetition says its rounds have no order
     // among them, so a write to a shared resource is the program's own statement that every round
     // makes it -- there is no order the commit could ask for that the words do not deny.
@@ -3429,8 +3497,6 @@ core::error::RuntimeDiag commitViolationDiag(const CommitViolation &violation) {
         return core::error::RuntimeDiag::DeclaredSignatureMismatch;
     case CommitCheck::DeclaredEffect:
         return core::error::RuntimeDiag::DeclaredEffectExceeded;
-    case CommitCheck::Exclusive:
-        return core::error::RuntimeDiag::PassExclusiveOutsideAtomic;
     case CommitCheck::AtomicPlacement:
         return core::error::RuntimeDiag::PassAtomicOutsideEachBody;
     }

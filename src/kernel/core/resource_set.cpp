@@ -176,33 +176,43 @@ std::string ResourceSet::toString() const {
 
 // --- Selector ---------------------------------------------------------------------------------
 
-Selector Selector::any() { return Selector(); }
-
-Selector Selector::handles() {
+Selector Selector::any(bool writable) {
     Selector selector;
-    selector.kind_ = SelectorKind::Handle;
+    selector.writable_ = writable;
     return selector;
 }
 
-Selector Selector::named(std::string qualifiedName) {
+Selector Selector::handles(bool writable) {
     Selector selector;
-    selector.kind_ = SelectorKind::Name;
-    selector.name_ = std::move(qualifiedName);
+    selector.kind_     = SelectorKind::Handle;
+    selector.writable_ = writable;
+    return selector;
+}
+
+Selector Selector::named(std::string qualifiedName, bool writable) {
+    Selector selector;
+    selector.kind_     = SelectorKind::Name;
+    selector.name_     = std::move(qualifiedName);
+    selector.writable_ = writable;
     return selector;
 }
 
 Selector Selector::properties(
     std::optional<Direction> direction, std::optional<Decorum> decorum,
-    std::optional<std::string> tag) {
+    std::optional<std::string> tag, bool writable) {
     Selector selector;
     selector.kind_      = SelectorKind::Properties;
     selector.direction_ = direction;
     selector.decorum_   = decorum;
     selector.tag_       = std::move(tag);
+    selector.writable_  = writable;
     return selector;
 }
 
 bool Selector::matches(const Access &access, const ResourceFacts &facts) const {
+    if (access.kind == AccessKind::Write && !writable_) {
+        return false; // a selector without `var` allows reads only
+    }
     switch (kind_) {
     case SelectorKind::Star:
         return true;
@@ -237,18 +247,19 @@ bool Selector::matches(const Access &access, const ResourceFacts &facts) const {
 }
 
 bool Selector::operator==(const Selector &other) const noexcept {
-    return kind_ == other.kind_ && name_ == other.name_ && direction_ == other.direction_ &&
-           decorum_ == other.decorum_ && tag_ == other.tag_;
+    return kind_ == other.kind_ && writable_ == other.writable_ && name_ == other.name_ &&
+           direction_ == other.direction_ && decorum_ == other.decorum_ && tag_ == other.tag_;
 }
 
 std::string Selector::toString() const {
+    const std::string prefix = writable_ ? "var " : "";
     switch (kind_) {
     case SelectorKind::Star:
-        return "*";
+        return prefix + "*";
     case SelectorKind::Handle:
-        return "handle";
+        return prefix + "handle";
     case SelectorKind::Name:
-        return name_;
+        return prefix + name_;
     case SelectorKind::Properties: {
         std::vector<std::string> parts;
         if (direction_.has_value()) {
@@ -260,10 +271,10 @@ std::string Selector::toString() const {
         if (tag_.has_value()) {
             parts.push_back("tag=" + *tag_);
         }
-        return "{" + join(parts, ", ") + "}";
+        return prefix + "{" + join(parts, ", ") + "}";
     }
     }
-    return "*";
+    return prefix + "*";
 }
 
 // --- ResourceClause ---------------------------------------------------------------------------
@@ -288,7 +299,7 @@ ResourceClause ResourceClause::pure() { return only({Selector::any()}); }
 
 bool ResourceClause::isPure() const {
     return form_ == ClauseForm::Only && selectors_.size() == 1 &&
-           selectors_.front().kind() == SelectorKind::Star;
+           selectors_.front().kind() == SelectorKind::Star && !selectors_.front().writable();
 }
 
 bool ResourceClause::accepts(const ResourceSet &given, std::span<const ResourceFacts> facts) const {

@@ -1,0 +1,12 @@
+/**
+ * A unit that imports a helper and promises `pure` while calling a helper function whose signature
+ * is inferred. The helper's resources must be settled and published by the helper's own unit; this
+ * unit then judges its call against the published signature, without a whole-program settle after
+ * the link.
+ */
+
+import helper
+
+func main() pure {
+    helper::shout()
+}

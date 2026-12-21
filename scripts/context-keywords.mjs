@@ -133,6 +133,20 @@ export const CONTEXT_KEYWORDS = [
         evidence: ['if (atWord(0, "uses") || atWord(0, "pure") || atWord(0, "panic") || atWord(0, "spelling")) {'],
     },
     {
+        word: 'only',
+        group: 'clause',
+        zh: '`uses only [...]` 的限定词：只在 `uses` 后紧跟 `[` 时读作关键字，资源名 `only` 仍可作普通名字',
+        en: 'the limiter of `uses only [...]`: read as a keyword only after `uses` when a `[` follows, so a resource named `only` stays an ordinary name',
+        evidence: ['if (atWord(0, "only") && peek(1) == TK::LBracket && !panic_) {'],
+    },
+    {
+        word: 'handle',
+        group: 'clause',
+        zh: '`uses only` 选择器里的句柄类别：只列出选择器时读作关键字，资源名 `handle` 仍是普通名字',
+        en: 'the handle kind in a `uses only` selector: a keyword in selector position, while a resource named `handle` stays an ordinary name',
+        evidence: ['} else if (atWord(0, "handle")) {'],
+    },
+    {
         word: 'spelling',
         group: 'clause',
         zh: '资源子句的前置词：声明这段正文可以读程序的写法（图或函数的名字、节点的源位置、创建顺序与创建号、节点显示成的文字）。它与效应同一套机制，写在同一个子句里、`pure`/`uses` 之前（设计原则 9.5）',

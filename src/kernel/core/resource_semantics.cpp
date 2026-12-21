@@ -286,12 +286,6 @@ ResourceModifierConflict conflictOf(const ResourceModifiers &modifiers) {
     if (modifiers.observed && modifiers.readonly) {
         return ResourceModifierConflict::ObservedReadonly;
     }
-    if (modifiers.exclusive && modifiers.unordered) {
-        return ResourceModifierConflict::ExclusiveUnordered;
-    }
-    if (modifiers.exclusive && modifiers.readonly) {
-        return ResourceModifierConflict::ExclusiveReadonly;
-    }
     return ResourceModifierConflict::None;
 }
 
@@ -313,10 +307,6 @@ conflictWords(const ResourceModifiers &modifiers, ResourceModifierConflict confl
         return {"readonly", "overwriting"};
     case ResourceModifierConflict::ObservedReadonly:
         return {"observed", "readonly"};
-    case ResourceModifierConflict::ExclusiveUnordered:
-        return {"exclusive", "unordered"};
-    case ResourceModifierConflict::ExclusiveReadonly:
-        return {"exclusive", "readonly"};
     }
     return {};
 }
@@ -338,7 +328,6 @@ constexpr auto kModifierRows = std::to_array<ModifierRow>({
     {"overwriting", &ResourceModifiers::overwriting},
     {"readonly", &ResourceModifiers::readonly},
     {"observed", &ResourceModifiers::observed},
-    {"exclusive", &ResourceModifiers::exclusive},
 });
 
 } // namespace
@@ -384,7 +373,6 @@ ResourceModifiers uniteModifiers(const ResourceModifiers &left, const ResourceMo
     united.overwriting = left.overwriting || right.overwriting;
     united.readonly    = left.readonly || right.readonly;
     united.observed    = left.observed || right.observed;
-    united.exclusive   = left.exclusive || right.exclusive;
     return united;
 }
 
@@ -621,8 +609,10 @@ bool writesSomething(const ResourceSignature &signature) {
     }
     for (const ResourceSignature::AmbientUse &use : signature.ambient) {
         // An ambient resource is state the program does not own, by definition: writing one is a
-        // write outside the program whatever its name (`console`, `fs`, a module's own state).
-        if (writes(use.mode)) {
+        // write outside the program whatever its name (`console`, `fs`, a module's own state). An
+        // `observed` resource is the exception: its write is passive and enters no footprint, so
+        // it does not break a `pure` promise.
+        if (writes(use.mode) && !use.modifiers.observed) {
             return true;
         }
     }
@@ -648,12 +638,92 @@ bool writesSomething(const ResourceSignature &signature) {
     return signature.external && signature.ambient.empty();
 }
 
+namespace {
+
+/// Whether one selector allows an access of this shape. `*` allows everything, `handle` every
+/// handle, a name the resource (or handle type) of that name, and a property selector is a named
+/// gap of this card. A selector without `var` allows reads only.
+bool selectorAccepts(
+    const resource::Selector &selector, bool write, ResourceClass cls, std::string_view name) {
+    if (write && !selector.writable()) {
+        return false;
+    }
+    switch (selector.kind()) {
+    case resource::SelectorKind::Star:
+        return true;
+    case resource::SelectorKind::Handle:
+        return cls == ResourceClass::Handle;
+    case resource::SelectorKind::Name:
+        return ((cls == ResourceClass::Ambient || cls == ResourceClass::Foreign ||
+                 cls == ResourceClass::Unknown) &&
+                name == selector.name()) ||
+               (cls == ResourceClass::Handle && name == selector.name());
+    case resource::SelectorKind::Properties:
+        return false; // property selectors are a named gap of this card
+    }
+    return false;
+}
+
+/// `uses only [...]`: every access a call is known to make must fall under a selector. What comes
+/// through a function parameter is the instantiation's and is checked there; its open (`anyOf`)
+/// reading is not evidence of an overflow, so it is left for that check. A handle parameter is
+/// known and is checked here, because its selector is part of what the position promises.
+bool onlyAllows(const ResourceSignature &target, const ResourceSignature &source) {
+    if (target.onlySelectors.empty()) {
+        return false;
+    }
+    const auto allows = [&](bool write, ResourceClass cls, std::string_view name) {
+        return onlyAllowsAccess(target, write, cls, name);
+    };
+    for (const auto &use : source.ambient) {
+        // An `observed` access is passive (a write) or refused (a read): neither is a resource the
+        // selectors have to cover.
+        if (use.modifiers.observed) {
+            continue;
+        }
+        if (!allows(writes(use.mode), ResourceClass::Ambient, use.name)) {
+            return false;
+        }
+    }
+    for (const auto &use : source.params) {
+        if (use.cls == ResourceClass::Handle &&
+            !allows(writes(use.mode), ResourceClass::Handle, use.name)) {
+            return false;
+        }
+    }
+    // An external effect with no ambient resource to explain it is an unknown write; it is only
+    // allowed by a writable `*`. An open reading (`anyOf`) is left to instantiation.
+    if (source.external && source.ambient.empty() && source.anyOf.empty() &&
+        !allows(true, ResourceClass::Unknown, {})) {
+        return false;
+    }
+    return true;
+}
+
+} // namespace
+
+bool onlyAllowsAccess(
+    const ResourceSignature &target, bool write, ResourceClass cls, std::string_view name) {
+    return std::any_of(
+        target.onlySelectors.begin(),
+        target.onlySelectors.end(),
+        [&](const resource::Selector &selector) {
+            return selectorAccepts(selector, write, cls, name);
+        });
+}
+
 bool covers(const ResourceSignature &target, const ResourceSignature &source) {
     if (target.mode == ResourceSignature::Mode::Generic) {
         return true; // a signature that promises nothing asks for nothing
     }
     if (source.mode == ResourceSignature::Mode::Generic) {
         return false; // nothing is known about the source, so it is not proved to fit
+    }
+    // `uses only [...]` is a restriction: every access the call is known to make must match a
+    // selector. Unlike `pure` it also bounds reads; `observed` writes are not in the set and so
+    // pass without a selector.
+    if (target.onlySet) {
+        return onlyAllows(target, source);
     }
     // A `pure` target promises no write, not an empty set (design principles 3.3: "效应就是写",
     // and "读什么都可以"): what a call reads is a dependency, not an effect, and a pure function's
@@ -786,6 +856,21 @@ ResourceSignature both(const ResourceSignature &left, const ResourceSignature &r
     }
     united.external = left.external || right.external;
     united.spelling = left.spelling || right.spelling;
+    if (left.onlySet || right.onlySet) {
+        united.onlySet = true;
+        if (left.onlySet && right.onlySet) {
+            // Both halves constrain the call: an access has to satisfy each list, so a selector
+            // survives only when both lists contain it.
+            for (const resource::Selector &selector : left.onlySelectors) {
+                if (std::find(right.onlySelectors.begin(), right.onlySelectors.end(), selector) !=
+                    right.onlySelectors.end()) {
+                    united.onlySelectors.push_back(selector);
+                }
+            }
+        } else {
+            united.onlySelectors = left.onlySet ? left.onlySelectors : right.onlySelectors;
+        }
+    }
     return united;
 }
 
@@ -921,6 +1006,16 @@ std::string toString(const ResourceSignature &signature) {
     }
     if (signature.pure()) {
         return "pure";
+    }
+    if (signature.onlySet) {
+        // `uses only [...]` keeps the source form; the actual set it constrains is measured from
+        // the body and is what a caller counts, so it is not printed in the type.
+        std::string out = "uses only [";
+        for (size_t i = 0; i < signature.onlySelectors.size(); ++i) {
+            out += (i > 0 ? ", " : "") + signature.onlySelectors[i].toString();
+        }
+        out += "]";
+        return out;
     }
     std::string out = "uses ";
     bool first      = true;

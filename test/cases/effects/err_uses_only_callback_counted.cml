@@ -1,0 +1,19 @@
+/**
+ * `uses only` checks and does not change what a caller counts: `guarded` lets its callback write
+ * `fs` and nothing else, and `writer` writes `fs`. A `pure` body calling it is still refused,
+ * because the call counts the resources the argument brings, even though the list allows them.
+ */
+
+import fs
+
+func guarded(f: () => void) => void uses only [var fs] {
+    f()
+}
+
+func writer() sync {
+    let _ = fs::remove("c359-uses-only-callback.tmp")
+}
+
+func main() pure {
+    guarded(writer)
+}
