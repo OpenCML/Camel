@@ -2014,6 +2014,7 @@ f5169c427b37d6a8 ok test/cases/compile/ref/err_named_ref_ampersand.cml
 88eafe71e528ad61 ok test/cases/compile/ref/err_ref_decl_holds_named.cml
 2a205141415d4e84 ok test/cases/compile/ref/err_ref_decl_holds_ref.cml
 6dcff73ec1c8d902 ok test/cases/compile/ref/err_ref_set_holds_ref_closure.cml
+dc14beaffad83436 ok test/cases/compile/ref/err_ref_update_holds_ref_closure.cml
 3b8187c22b7b2145 ok test/cases/compile/ref/ref_anonymous_structural.cml
 ee531659a5d8c2c1 ok test/cases/compile/ref/ref_array_element.cml
 eb33a2c2a0670af5 ok test/cases/compile/ref/ref_boxes_are_counted.cml
@@ -2034,6 +2035,7 @@ aa61b2e7ecdde97f ok test/cases/compile/ref/ref_member_read_in_arm_and_after.cml
 67c60185cc67d716 ok test/cases/compile/ref/ref_named_counter.cml
 6ece6fa8732e28f5 ok test/cases/compile/ref/ref_named_derived.cml
 2d51aee02c6bed0d ok test/cases/compile/ref/ref_named_holder_clean.cml
+2147c794be76dd7a ok test/cases/compile/ref/ref_named_holder_update_clean.cml
 1aa2404b11ba7e15 ok test/cases/compile/ref/ref_one_box_two_names.cml
 2c2fb9d79ad27bd3 ok test/cases/compile/ref/ref_round_fault_held.cml
 de36f6e7f75d1841 ok test/cases/compile/ref/ref_struct.cml

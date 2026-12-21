@@ -1,0 +1,19 @@
+/**
+ * A named state type whose content is a record holding a function accepts an `update` whose
+ * function returns a box holding a closure over a plain value.
+ */
+
+import state
+
+type Callback = (x: int) => int
+type Box = { cb: Callback, n: int }
+type Holder& = Box
+
+func main() sync {
+    let base = 1
+    let clean: Callback = func (x: int) { x + base }
+    let cleanBox: Box = { cb: clean, n: 1 }
+    let h: Holder = state::ref(cleanBox)
+    state::update(h, func (x: Box) { cleanBox })
+    println(state::get(h).cb(1))
+}

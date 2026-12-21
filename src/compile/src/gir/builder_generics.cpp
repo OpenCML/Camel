@@ -3855,6 +3855,7 @@ compile_graph_ptr_t Builder::instantiateGeneric(
             }
         }
         tmpl->instances.push_back({bindings, constas, extents, graph, false});
+        program_->genericInstanceBodies_.insert(graph.get());
         // A generic `#impl` function's executor is chosen here, at instantiation, because this
         // is where the instance's types are known (rule impl-kernel-site). An instance
         // whose type has no executor keeps the body and runs it: the body is the semantics, so

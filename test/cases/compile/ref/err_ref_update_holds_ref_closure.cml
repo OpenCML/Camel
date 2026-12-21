@@ -1,0 +1,24 @@
+/**
+ * A named state type whose content is a record holding a function accepts a clean function and
+ * refuses an `update` whose result is a function that captures a reference. The report is at the
+ * `update` call, where the value enters the box through the closure; the clean `ref` before it is
+ * accepted.
+ */
+
+import state
+
+type Callback = (x: int) => int
+type Box = { cb: Callback, n: int }
+type Holder& = Box
+
+func main() sync {
+    let r = state::ref(0)
+    let base = 1
+    let clean: Callback = func (x: int) { x + base }
+    let cleanBox: Box = { cb: clean, n: 1 }
+    let h: Holder = state::ref(cleanBox)
+    let dirty: Callback = func (x: int) { state::get(r) + x }
+    let dirtyBox: Box = { cb: dirty, n: 2 }
+    state::update(h, func (x: Box) { dirtyBox })
+    println(state::get(h).cb(1))
+}

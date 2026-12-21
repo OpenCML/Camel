@@ -24,7 +24,10 @@
  *
  * The report is placed where the reference is made or written, which is the node whose value is
  * the `T&` (`ref`) or the value it stores (`set`, `set_if_null`, `compare_and_set`): one place per
- * box, so a program with two such boxes is told about two places.
+ * box, so a program with two such boxes is told about two places. A generic instance is built once
+ * and its body holds only the caller's value as a port or a call of a function parameter; a write
+ * of such a value is reported at each call of the instance, on the arguments the call hands in,
+ * while a value the body builds itself keeps its report at the write.
  */
 
 #include "builder.h"
@@ -245,6 +248,40 @@ node_handle_t memberBehindProjection(node_handle_t projection) {
         }
     }
     return nullptr;
+}
+
+/// Whether a value a generic instance stores is one its caller handed in: a parameter of the
+/// instance, or the result of calling one of its function parameters. A generic body is built
+/// once, before the values its callers pass are known; a write of such a value is checked at each
+/// call, on the arguments the call hands in, and not at the body where the value is only a port or
+/// the result of calling one. A value the body builds itself -- a direct call, a literal -- is not
+/// answered here and keeps the body's own check.
+bool valueFromCaller(DraftGraphBuilder *body, node_handle_t value, int depth = 0) {
+    if (body == nullptr || value == nullptr || depth > 8) {
+        return false;
+    }
+    value             = throughCopy(value);
+    const auto isPort = [&](draft_node_ref_t port) { return body->view().ref(port) == value; };
+    for (const draft_node_ref_t port : body->view().normPorts()) {
+        if (isPort(port)) {
+            return true;
+        }
+    }
+    for (const draft_node_ref_t port : body->view().withPorts()) {
+        if (isPort(port)) {
+            return true;
+        }
+    }
+    // A call through a function parameter: its callee is the WITH input, a port of this graph.
+    if (nodeKindOf(value) == runtime::GCNodeKind::Call) {
+        for (const draft_node_ref_t inputId : withInputsOf(value)) {
+            const node_handle_t callee = nodeDraftOf(value)->ref(inputId);
+            if (valueFromCaller(body, callee, depth + 1)) {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 /// Where a type holds a reference, if it does: the clause a report names the place with.
@@ -488,12 +525,34 @@ Builder::refInsideACapturedValue(node_handle_t call, Type *content, node_handle_
 }
 
 void Builder::checkRefContents() {
+    // A write in a generic instance whose value its caller hands in cannot be judged where it is
+    // written: the body holds a port, or the result of calling a function parameter, and the values
+    // the caller passes are not in the body. The write is checked at each call of the instance
+    // instead, on the arguments the call hands in; only an instance with no call site this unit can
+    // see keeps the report at the body.
+    struct DeferredWrite {
+        node_handle_t node;
+        Type *content;
+        string where;
+    };
+    unordered_map<DraftGraphBuilder *, vector<DeferredWrite>> deferred;
+
+    const auto report = [&](node_handle_t node, Type *content, const string &where) {
+        DiagnosticBuilder builder = diags_->of(SemanticDiag::RefContentHoldsRef);
+        if (const auto origin = nodeDraftOf(node)->nodeOrigin(nodeIdOf(node));
+            origin != camel::source::kInvalidOriginId) {
+            builder.atOrigin(origin);
+        }
+        builder.commit(content->toString(), where);
+    };
+
     for (const compile_graph_ptr_t &graph : currentUnit()->builtBodies) {
         DraftGraphBuilder *body = graph.get();
         if (body->funcType() == nullptr) {
             continue; // the body did not build (an error was reported)
         }
-        const auto &draft = body->transaction().graph();
+        const bool instance = program_->genericInstanceBodies_.contains(body);
+        const auto &draft   = body->transaction().graph();
         for (draft_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
             if (!draft.alive(id)) {
                 continue;
@@ -510,6 +569,7 @@ void Builder::checkRefContents() {
             const std::string_view opUri = camel::runtime::payload_detail::uriOf(draft, id);
             Type *content                = nullptr;
             node_handle_t handle         = nullptr;
+            bool write                   = false;
             if (ref != nullptr) {
                 // A node whose value is a reference is not always a box made here: a conversion
                 // of a reference (`cast` to a named type) has the same type and hands the
@@ -533,6 +593,7 @@ void Builder::checkRefContents() {
                     continue;
                 }
                 content = handleType->contentType();
+                write   = true;
             }
             if (content == nullptr) {
                 continue;
@@ -544,12 +605,74 @@ void Builder::checkRefContents() {
             if (!where.has_value()) {
                 continue;
             }
-            DiagnosticBuilder builder = diags_->of(SemanticDiag::RefContentHoldsRef);
-            if (const auto origin = nodeDraftOf(node)->nodeOrigin(nodeIdOf(node));
-                origin != camel::source::kInvalidOriginId) {
-                builder.atOrigin(origin);
+            if (instance && write) {
+                const auto inputs   = normInputsOf(node);
+                node_handle_t value = inputs.empty() ? nullptr : draft.ref(inputs.back());
+                if (valueFromCaller(body, value)) {
+                    deferred[body].push_back({node, content, *where});
+                    continue;
+                }
             }
-            builder.commit(content->toString(), *where);
+            report(node, content, *where);
+        }
+    }
+
+    if (deferred.empty()) {
+        return;
+    }
+
+    // Each direct call of a deferred instance answers its write from the arguments the call hands
+    // in. A call node is a `Func` whose target is the instance graph; the reference and the value
+    // are its norm inputs, so the same walk reads the closure or the container the caller passed.
+    unordered_set<DraftGraphBuilder *> called;
+    for (const compile_graph_ptr_t &graph : currentUnit()->builtBodies) {
+        DraftGraphBuilder *body = graph.get();
+        if (body->funcType() == nullptr) {
+            continue;
+        }
+        const auto &draft = body->transaction().graph();
+        for (draft_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
+            if (!draft.alive(id)) {
+                continue;
+            }
+            const node_handle_t node = draft.ref(id);
+            if (nodeKindOf(node) != runtime::GCNodeKind::Func || !body->hasFuncTarget(node)) {
+                continue;
+            }
+            const compile_graph_ptr_t target = body->funcTarget(node);
+            const auto found                 = deferred.find(target.get());
+            if (found == deferred.end()) {
+                continue;
+            }
+            called.insert(target.get());
+            for (const DeferredWrite &write : found->second) {
+                optional<string> where = refInsideType(write.content);
+                if (!where.has_value()) {
+                    node_handle_t callHandle = nullptr;
+                    for (const draft_node_ref_t inputId : normInputsOf(node)) {
+                        const node_handle_t arg = draft.ref(inputId);
+                        const auto *argRef      = RefType::as(valueTypeOf(nodeTypeOf(arg)));
+                        if (argRef != nullptr && argRef->contentType() == write.content) {
+                            callHandle = arg;
+                            break;
+                        }
+                    }
+                    where = refInsideACapturedValue(node, write.content, callHandle);
+                }
+                if (where.has_value()) {
+                    report(node, write.content, *where);
+                    break;
+                }
+            }
+        }
+    }
+
+    for (const auto &[body, writes] : deferred) {
+        if (called.contains(body)) {
+            continue;
+        }
+        for (const DeferredWrite &write : writes) {
+            report(write.node, write.content, write.where);
         }
     }
 }
