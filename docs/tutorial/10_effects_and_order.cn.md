@@ -300,12 +300,14 @@ import state
 resource db
 resource io = [db, console]
 
-/// The content of the handle, and the handle type naming it: `type Stream& = Slot` declares a
-/// named reference type whose values are handles (design principles 3.3, 3.5).
+/// A named handle type: `type Stream& = Slot` declares a named reference type whose values are
+/// handles (design principles 3.3, 3.5); `Slot` is the content. The function that promises
+/// `uses s` for the handle takes the anonymous reference type `Slot&`: the clause names the one
+/// handle it is handed, not every handle of the type.
 type Slot = { id: int }
 type Stream& = Slot
 
-func read_id(s: Stream) => int uses s {
+func read_id(s: Slot&) => int uses s {
     return state::get(s).id
 }
 
@@ -353,14 +355,14 @@ camel docs/tutorial/examples/10_resources.cml
   `var` 或 `let`；哪些调用碰它、读还是写，由函数体量出来，打印在推出来的签名上。上面 `bump` 就是这样：
   子句空着，它的类型仍然写着 `uses var cell`。
 - **命名引用类型是句柄类型**：`type Stream& = Slot` 声明一个命名引用类型（`Slot` 是它装着的内容），它的
-  **每个值**都是一个独立的资源（设计原则 3.3、3.5），所以 `read_id` 声明的是"我会碰你给我的那个
-  `Stream`"，而不是"我会碰所有 Stream"。句柄的值由 `state::ref` 造出（`state` 模块，见
-  [标准库参考](../stdlib-reference.md)），`state::get` 读它的内容。
+  **每个值**都是一个独立的资源（设计原则 3.3、3.5）。句柄的值由 `state::ref` 造出（`state` 模块，见
+  [标准库参考](../stdlib-reference.md)），`state::get` 读它的内容；`read_id` 把句柄当匿名引用类型
+  `Slot&` 收下，`uses s` 声明的是"我会碰你给我的那个句柄"，而不是"我会碰所有这样的引用"。
 
 把这张图打出来，函数节点上的 `tooltip` 就是编译器推出的资源。上面这个程序里：
 
 ```text
-            tooltip="(s: Stream) => int uses s";
+            tooltip="(s: Slot&) => int uses s";
             tooltip="() => void uses var db, var console";
             tooltip="(var cell: int) => int uses var cell";
 ```

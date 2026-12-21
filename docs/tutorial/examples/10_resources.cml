@@ -9,12 +9,14 @@ import state
 resource db
 resource io = [db, console]
 
-/// The content of the handle, and the handle type naming it: `type Stream& = Slot` declares a
-/// named reference type whose values are handles (design principles 3.3, 3.5).
+/// A named handle type: `type Stream& = Slot` declares a named reference type whose values are
+/// handles (design principles 3.3, 3.5); `Slot` is the content. The function that promises
+/// `uses s` for the handle takes the anonymous reference type `Slot&`: the clause names the one
+/// handle it is handed, not every handle of the type.
 type Slot = { id: int }
 type Stream& = Slot
 
-func read_id(s: Stream) => int uses s {
+func read_id(s: Slot&) => int uses s {
     return state::get(s).id
 }
 

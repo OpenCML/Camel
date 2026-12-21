@@ -335,12 +335,14 @@ import state
 resource db
 resource io = [db, console]
 
-/// The content of the handle, and the handle type naming it: `type Stream& = Slot` declares a
-/// named reference type whose values are handles (design principles 3.3, 3.5).
+/// A named handle type: `type Stream& = Slot` declares a named reference type whose values are
+/// handles (design principles 3.3, 3.5); `Slot` is the content. The function that promises
+/// `uses s` for the handle takes the anonymous reference type `Slot&`: the clause names the one
+/// handle it is handed, not every handle of the type.
 type Slot = { id: int }
 type Stream& = Slot
 
-func read_id(s: Stream) => int uses s {
+func read_id(s: Slot&) => int uses s {
     return state::get(s).id
 }
 
@@ -393,14 +395,15 @@ What may follow `uses`: the grammar is `resourceClause` in
   which calls touch it, reading or writing, is measured from the body and printed in the signature the compiler
   derives. `bump` above is that case: its clause is empty and its type still reads `uses var cell`.
 - **A named reference type is a handle type**: `type Stream& = Slot` declares a named reference type (`Slot` is its
-  content). **Every value** of it is a resource of its own (design principles 3.3, 3.5), so `read_id` claims "I touch
-  the `Stream` you give me", not "I touch all streams". A handle is made by `state::ref` (the `state` module, see the
-  [standard library reference](../stdlib-reference.md)), and `state::get` reads its content.
+  content). **Every value** of it is a resource of its own (design principles 3.3, 3.5). A handle is made by
+  `state::ref` (the `state` module, see the [standard library reference](../stdlib-reference.md)), and `state::get`
+  reads its content; `read_id` takes the handle as the anonymous reference type `Slot&`, and `uses s` claims "I touch
+  the handle you give me", not "I touch every such reference".
 
 Draw the graph of this program and the `tooltip` of a function node is the resource set the compiler inferred:
 
 ```text
-            tooltip="(s: Stream) => int uses s";
+            tooltip="(s: Slot&) => int uses s";
             tooltip="() => void uses var db, var console";
             tooltip="(var cell: int) => int uses var cell";
 ```
