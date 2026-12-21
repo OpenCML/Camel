@@ -10,7 +10,7 @@ func show::<T>(x: T) => T sync {
     return x
 }
 
-func tally::<T>(x: T, n: int, total: state::Ref<int>) => T sync {
+func tally::<T>(x: T, n: int, total: int&) => T sync {
     state::set(total, state::get(total) + n)
     return x
 }

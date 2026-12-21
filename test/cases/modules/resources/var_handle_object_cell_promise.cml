@@ -10,7 +10,7 @@
 import state
 
 /// Names the console, and writes the box `r` names: the write is not promised.
-func leak(r: state::Ref<int>) => int uses var console {
+func leak(r: int&) => int uses var console {
     state::set(r, 5)
     return 0
 }

@@ -1,7 +1,8 @@
 /**
- * A type expression has no operators: `A & B` is not a type, so the `&` is refused where the
- * declaration expects its `=` (line 10, column 14). `&` is the expression's operator (the one that
- * evaluates both sides). The type operators the grammar reserved left the language in the item-5
+ * A type expression has no infix operator: in a type position `&` is the reference mark now, so
+ * `A & B` is read as the reference type `A&` followed by `B`, and the `B` is refused where the
+ * declaration expects its `=` (line 10, column 16). In an expression `&` is still the operator that
+ * evaluates both sides. The type operators the grammar reserved left the language in the item-5
  * clearance.
  */
 

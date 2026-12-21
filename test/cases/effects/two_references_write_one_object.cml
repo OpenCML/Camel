@@ -13,7 +13,7 @@
 
 import state
 
-func twice(f: (x: int) => void, v: int, counter: state::Ref<int>) => int sync {
+func twice(f: (x: int) => void, v: int, counter: int&) => int sync {
     state::set(counter, 1) // The first reference: recorded in the writer table.
     f(v) // The second reference: `f` writes through a handle to the same box, not visible here.
     return state::get(counter) // Whichever write the read takes.

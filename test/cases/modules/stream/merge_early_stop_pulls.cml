@@ -6,7 +6,7 @@
 /// so a pull after the stop would show in the counts.
 import state
 
-func counted(first: int, n: int, pulls: state::Ref<int>) => int.. sync {
+func counted(first: int, n: int, pulls: int&) => int.. sync {
     let states: (int, int).. = loop st = (first, 0) while st.1 < n do sync {
         state::fetch_add(pulls, 1)
         (st.0 + 1, st.1 + 1)

@@ -1,6 +1,6 @@
 import state
 
-func escaped_box(i: int) => state::Ref<int> {
+func escaped_box(i: int) => int& {
     return state::ref(i)
 }
 

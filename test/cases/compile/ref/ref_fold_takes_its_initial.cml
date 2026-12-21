@@ -25,7 +25,7 @@ import state
 
 func main() {
     let r = state::ref(1)
-    let total = [1, 2, 3]->fold<func (a: state::Ref<int>, x: int) => state::Ref<int> {
+    let total = [1, 2, 3]->fold<func (a: int&, x: int) => int& {
         a
     }, r>
     println(state::get(total))

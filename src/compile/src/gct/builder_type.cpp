@@ -16,11 +16,15 @@
 #include "camel/core/tags.h"
 #include "camel/core/type/bytes.h"
 #include "camel/core/type/collection.h"
+#include "camel/core/type/composite/array.h"
+#include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/stream.h"
 #include "camel/core/type/composite/struct.h"
+#include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/enum.h"
 #include "camel/core/type/native.h"
 #include "camel/core/type/other.h"
+#include "camel/core/type/ref.h"
 #include "camel/core/type/text.h"
 #include "camel/core/type/typecall.h"
 #include "camel/core/type/typevar.h"
@@ -48,6 +52,83 @@ using namespace camel::core::data;
 using namespace camel::core::type;
 
 namespace camel::compile::gct {
+
+namespace {
+
+/// Whether a type holds a reference anywhere inside it. The same static content rule the
+/// declaration reads (builder.cpp); this copy answers the explicit anonymous form `T&`, so
+/// `Counter&` is refused where it is written.
+bool typeHoldsReference(Type *type, int depth = 0) {
+    if (type == nullptr || depth > 16) {
+        return false;
+    }
+    if (RefType::is(type)) {
+        return true;
+    }
+    switch (type->code()) {
+    case TypeCode::Tuple: {
+        const auto *tuple = static_cast<const TupleType *>(type);
+        for (size_t i = 0; i < tuple->size(); ++i) {
+            if (typeHoldsReference(tuple->typeAt(i), depth + 1)) {
+                return true;
+            }
+        }
+        return false;
+    }
+    case TypeCode::Struct: {
+        const auto *record = static_cast<const StructType *>(type);
+        for (size_t i = 0; i < record->size(); ++i) {
+            if (typeHoldsReference(record->typeAt(i), depth + 1)) {
+                return true;
+            }
+        }
+        return false;
+    }
+    case TypeCode::Array: {
+        const auto *array = static_cast<const ArrayType *>(type);
+        return typeHoldsReference(array->elemType(), depth + 1);
+    }
+    case TypeCode::Stream: {
+        const auto *stream = static_cast<const StreamType *>(type);
+        return typeHoldsReference(stream->elemType(), depth + 1);
+    }
+    case TypeCode::Function: {
+        const auto *function = static_cast<const FunctionType *>(type);
+        for (size_t i = 0; i < function->withTypesCount() + function->normTypesCount(); ++i) {
+            Type *parameter = i < function->withTypesCount()
+                                  ? function->withTypeAt(i)
+                                  : function->normTypeAt(i - function->withTypesCount());
+            if (typeHoldsReference(parameter, depth + 1)) {
+                return true;
+            }
+        }
+        return function->hasExitType() && typeHoldsReference(function->exitType(), depth + 1);
+    }
+    default:
+        break;
+    }
+    if (const auto *enumType = asEnumType(type); enumType != nullptr) {
+        for (size_t tag = 0; tag < enumType->variantCount(); ++tag) {
+            for (Type *field : enumType->variant(tag).fieldTypes) {
+                if (typeHoldsReference(field, depth + 1)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+    if (isOtherType(type->code())) {
+        const auto *other = static_cast<const OtherType *>(type);
+        for (Type *argument : other->paramsSpan()) {
+            if (typeHoldsReference(argument, depth + 1)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+} // namespace
 
 /*
 Type(TypeType type) :=
@@ -2169,6 +2250,24 @@ Type *Builder::visitRefType(const AST::node_ptr_t &ast) {
 
     // Extract the reference type load from the AST node
     auto const &typeLoad = ast->loadAs<AST::RefTypeLoad>();
+    if (typeLoad->anonymous()) {
+        // Anonymous `T&`: compared structurally; its content may hold no reference.
+        if (ast->size() == 0) {
+            diags_->of(SemanticDiag::InvalidTypeArgument)
+                .at(ast->load()->tokenRange())
+                .commit("&", "a reference type needs a content type: write T&");
+            throw BuildAbortException();
+        }
+        Type *content = visitType(ast->at(0));
+        if (typeHoldsReference(content)) {
+            diags_->of(SemanticDiag::RefContentHoldsRef)
+                .at(ast->load()->tokenRange())
+                .commit(content->toString(), "it holds a reference");
+            throw BuildAbortException();
+        }
+        LEAVE("RefType");
+        return RefType::of(content);
+    }
     const Reference &ref = typeLoad->ref();
 
     if (signatureVisit_ && !declaredTypeVars_.empty() &&

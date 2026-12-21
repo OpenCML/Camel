@@ -16,16 +16,16 @@
 import { sleep } from time
 import state
 
-func make_box(v: int) => state::Ref<int> {
+func make_box(v: int) => int& {
     return state::ref(v)
 }
 
-func take_late(r: state::Ref<int>) => int sync {
+func take_late(r: int&) => int sync {
     sleep(0.05)
     return state::get(r)
 }
 
-func take_now(r: state::Ref<int>) => int {
+func take_now(r: int&) => int {
     return state::get(r)
 }
 

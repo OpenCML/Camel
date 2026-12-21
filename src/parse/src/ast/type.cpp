@@ -189,10 +189,15 @@ const std::string FuncTypeLoad::geneCode() const {
 
 const std::string InferTypeLoad::geneCode() const { return ref_.toString(); }
 
+const std::string RefTypeLoad::toString() const {
+    return anonymous_ ? std::string("RefType: anonymous") : "RefType: " + ref_.toString();
+}
+
 const std::string RefTypeLoad::geneCode() const {
-    auto s = ref_.toString();
-    // std::cout << "[RefTypeLoad::geneCode] " << s << std::endl;
-    return s;
+    if (anonymous_) {
+        return "&";
+    }
+    return ref_.toString();
 }
 
 } // namespace camel::parse::ast

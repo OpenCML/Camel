@@ -16,10 +16,15 @@
 #include "camel/core/tags.h"
 #include "camel/core/type/bytes.h"
 #include "camel/core/type/collection.h"
+#include "camel/core/type/composite/array.h"
+#include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/stream.h"
+#include "camel/core/type/composite/struct.h"
+#include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/enum.h"
 #include "camel/core/type/native.h"
 #include "camel/core/type/other.h"
+#include "camel/core/type/ref.h"
 #include "camel/core/type/text.h"
 #include "camel/core/type/typecall.h"
 #include "camel/core/type/typevar.h"
@@ -1779,6 +1784,80 @@ struct TypeMention {
     bool viaOtherCollection = false;
 };
 
+/// Whether a type holds a reference anywhere inside it: a reference type itself, a part of a
+/// tuple, a field of a struct, an element, a stream element, a function's parameters or result,
+/// an enum payload, or a type argument. This is the static content rule of a reference's state
+/// (design principles 3.3): the state may hold no reference, directly or through a value type.
+bool typeHoldsReference(Type *type, int depth = 0) {
+    if (type == nullptr || depth > 16) {
+        return false;
+    }
+    if (RefType::is(type)) {
+        return true;
+    }
+    switch (type->code()) {
+    case TypeCode::Tuple: {
+        const auto *tuple = static_cast<const TupleType *>(type);
+        for (size_t i = 0; i < tuple->size(); ++i) {
+            if (typeHoldsReference(tuple->typeAt(i), depth + 1)) {
+                return true;
+            }
+        }
+        return false;
+    }
+    case TypeCode::Struct: {
+        const auto *record = static_cast<const StructType *>(type);
+        for (size_t i = 0; i < record->size(); ++i) {
+            if (typeHoldsReference(record->typeAt(i), depth + 1)) {
+                return true;
+            }
+        }
+        return false;
+    }
+    case TypeCode::Array: {
+        const auto *array = static_cast<const ArrayType *>(type);
+        return typeHoldsReference(array->elemType(), depth + 1);
+    }
+    case TypeCode::Stream: {
+        const auto *stream = static_cast<const StreamType *>(type);
+        return typeHoldsReference(stream->elemType(), depth + 1);
+    }
+    case TypeCode::Function: {
+        const auto *function = static_cast<const FunctionType *>(type);
+        for (size_t i = 0; i < function->withTypesCount() + function->normTypesCount(); ++i) {
+            Type *parameter = i < function->withTypesCount()
+                                  ? function->withTypeAt(i)
+                                  : function->normTypeAt(i - function->withTypesCount());
+            if (typeHoldsReference(parameter, depth + 1)) {
+                return true;
+            }
+        }
+        return function->hasExitType() && typeHoldsReference(function->exitType(), depth + 1);
+    }
+    default:
+        break;
+    }
+    if (const auto *enumType = asEnumType(type); enumType != nullptr) {
+        for (size_t tag = 0; tag < enumType->variantCount(); ++tag) {
+            for (Type *field : enumType->variant(tag).fieldTypes) {
+                if (typeHoldsReference(field, depth + 1)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+    if (isOtherType(type->code())) {
+        const auto *other = static_cast<const OtherType *>(type);
+        for (Type *argument : other->paramsSpan()) {
+            if (typeHoldsReference(argument, depth + 1)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 void findTypeMention(
     const AST::node_ptr_t &ast, const std::string &name, bool inCollection, bool inArray,
     TypeMention &out) {
@@ -1903,7 +1982,52 @@ node_ptr_t Builder::visitTypeDecl(const AST::node_ptr_t &ast) {
                 "expression");
         throw BuildAbortException();
     }
-    if (!typeNode && !typeLoad->params().empty() &&
+    if (typeLoad->reference()) {
+        // `type X& = T`, `type X&`, `type X& of P`: each declares a named reference type with its
+        // own identity. `X& = T` states the content of a reference in the program; `X&` names one
+        // whose state is outside it; `X& of P` is a derived reference owned by `P`. Uses write `X`
+        // alone, never `X&` (the `&` already says it is a reference).
+        const std::string name = typeLoad->ref().toString();
+        if (!typeLoad->params().empty()) {
+            diags_->of(SemanticDiag::TypeFunctionArguments)
+                .at(ast->load()->tokenRange())
+                .commit(name, "a reference type declaration cannot take type parameters");
+            throw BuildAbortException();
+        }
+        Type *content = nullptr;
+        Type *owner   = nullptr;
+        if (typeLoad->derived()) {
+            if (typeNode == nullptr) {
+                diags_->of(SemanticDiag::UnresolvedTypeReference)
+                    .at(ast->load()->tokenRange())
+                    .commit("of");
+                throw BuildAbortException();
+            }
+            owner = visitType(typeNode);
+        } else if (typeNode != nullptr) {
+            // The name of this declaration is a reference type, so writing it inside the content
+            // is already a reference in the state: report it here, while the name is in scope as
+            // the very type being declared, rather than leaving a self-reference unresolved.
+            TypeMention mention;
+            findTypeMention(typeNode, name, false, false, mention);
+            if (mention.any) {
+                diags_->of(SemanticDiag::RefContentHoldsRef)
+                    .at(ast->load()->tokenRange())
+                    .commit(name, "it holds a reference");
+                throw BuildAbortException();
+            }
+            content = visitType(typeNode);
+            if (typeHoldsReference(content)) {
+                diags_->of(SemanticDiag::RefContentHoldsRef)
+                    .at(ast->load()->tokenRange())
+                    .commit(content->toString(), "it holds a reference");
+                throw BuildAbortException();
+            }
+        }
+        const std::string qualifiedName = module_->name() + "::" + name;
+        type                            = RefType::named(qualifiedName, content, owner);
+    } else if (
+        !typeNode && !typeLoad->params().empty() &&
         camel::core::type::findNativeType(module_->name(), typeLoad->ref().toString()) == nullptr) {
         // `export type PayloadOf<T>`: a type function (design principles 5.6) -- any parameterised
         // type declared without a body that no native module provides, in any module --

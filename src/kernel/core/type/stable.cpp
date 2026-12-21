@@ -350,6 +350,9 @@ enum class Tag : std::uint8_t {
     /// application of types alone keep `FunctionApplication`, so what was written before constant
     /// arguments existed is unchanged.
     FunctionApplicationValues = 33,
+    /// A named reference type: its qualified name, its content (if stated) and its owner (if
+    /// derived). Anonymous `T&` keeps `Ref`, so its description is unchanged.
+    RefNamed = 34,
 };
 
 std::optional<Tag> primitiveTag(TypeCode code) {
@@ -892,6 +895,20 @@ bool encodeType(const Type *type, std::string &out, std::string &detail, int dep
         return encodeType(set->keyType(), out, detail, depth + 1);
     }
     if (const auto *ref = RefType::as(type)) {
+        if (ref->isNamed()) {
+            appendByte(out, static_cast<std::uint8_t>(Tag::RefNamed));
+            if (!appendText(out, ref->resourceName(), detail)) {
+                return false;
+            }
+            const bool hasContent = ref->contentType() != nullptr;
+            appendByte(out, hasContent ? 1u : 0u);
+            if (hasContent && !encodeType(ref->contentType(), out, detail, depth + 1)) {
+                return false;
+            }
+            const bool hasOwner = ref->ownerType() != nullptr;
+            appendByte(out, hasOwner ? 1u : 0u);
+            return !hasOwner || encodeType(ref->ownerType(), out, detail, depth + 1);
+        }
         appendByte(out, static_cast<std::uint8_t>(Tag::Ref));
         const bool hasContent = ref->contentType() != nullptr;
         appendByte(out, hasContent ? 1u : 0u);
@@ -1337,6 +1354,32 @@ bool decodeType(
             return false;
         }
         type = hasContent ? static_cast<Type *>(RefType::of(content)) : RefType::get();
+        return type != nullptr;
+    }
+    case Tag::RefNamed: {
+        std::string name;
+        if (!takeText(in, name, detail)) {
+            return false;
+        }
+        std::uint8_t hasContent = 0;
+        if (!takeByte(in, hasContent) || hasContent > 1) {
+            detail = "a reference's content flag is not one this description writes";
+            return false;
+        }
+        Type *content = nullptr;
+        if (hasContent && !decodeType(in, content, detail, context, depth + 1)) {
+            return false;
+        }
+        std::uint8_t hasOwner = 0;
+        if (!takeByte(in, hasOwner) || hasOwner > 1) {
+            detail = "a reference's owner flag is not one this description writes";
+            return false;
+        }
+        Type *owner = nullptr;
+        if (hasOwner && !decodeType(in, owner, detail, context, depth + 1)) {
+            return false;
+        }
+        type = RefType::named(name, content, owner);
         return type != nullptr;
     }
     case Tag::Bytes:

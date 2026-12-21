@@ -52,7 +52,7 @@ assert(cells.length === 0, `a cell was built for a local holding a Ref: ${cells.
 assert(ports.length === 2, `expected two capture ports, got ${ports.length}: ${JSON.stringify(ports)}`)
 for (const port of ports) {
     assert(port.name === 'box', `unexpected capture port: ${JSON.stringify(port)}`)
-    assert(port.type === 'Ref<int>', `the closure captured a ${port.type}, not the handle: ${JSON.stringify(port)}`)
+    assert(port.type === 'int&', `the closure captured a ${port.type}, not the handle: ${JSON.stringify(port)}`)
 }
 }
 """

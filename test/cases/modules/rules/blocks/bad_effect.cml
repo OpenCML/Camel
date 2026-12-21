@@ -5,7 +5,7 @@
 import state
 import { rewrite } from rewrite
 
-rule bad_effect(r: state::Ref<int>) {
+rule bad_effect(r: int&) {
     state::get(r) => { state::set(r, 1); 1 }
 }
 

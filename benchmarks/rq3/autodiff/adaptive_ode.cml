@@ -41,7 +41,7 @@ func core(x0: float, v0: float) => float {
 }
 
 with <p: P>
-func loss(x0: float, v0: float, writes: state::Ref<int>) => float sync {
+func loss(x0: float, v0: float, writes: int&) => float sync {
     state::set(writes, state::get(writes) + 1)
     println('simulation body')
     return core<p>(x0, v0)

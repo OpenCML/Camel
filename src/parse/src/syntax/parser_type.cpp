@@ -4,7 +4,7 @@
 /*
  * The parser: type expressions.
  *
- *   typeExpr          T?  T!  T..  (marks, any number, read left to right)
+ *   typeExpr          T?  T!  T..  T&  (marks, any number, read left to right)
  *   arrayType         T[]
  *   specType          T<arguments>
  *   primaryType       name, {struct}, (T), (tuple), function type, typeof e
@@ -72,9 +72,11 @@ bool ParserImpl::typeStartsAt(uint32_t n) const {
 /// SemanticDiag::StreamInContainer). Written without a stream mark nothing changes: `T?[3]` is
 /// still a syntax error, and only the mark that was just read reopens the bracket.
 ///
-/// `A of B` is not read here: `of` is not a keyword of the
-/// language, so the form is an ordinary syntax error, as are the type
-/// operators `A & B`, `A \ B`, `A + B` and `A ^ B`.
+/// `&` after a type is the anonymous reference type `T&` (design principles 3.3); it is a mark
+/// like `?`, read left to right, so `T?&` is a reference to a nullable `T` and `T&?` is a nullable
+/// reference. A named declaration writes `&` on its name (`type X& = T`, `type X&`, `type X& of P`)
+/// and is read in `parseTypeDeclRest`. The type operators `A \ B`, `A + B` and `A ^ B` are not in
+/// the language; `A of B` is only read in a named reference declaration and its uses.
 void ParserImpl::parseType() {
     Depth depth(*this);
     if (depth.tooDeep()) {
@@ -101,6 +103,11 @@ void ParserImpl::parseType() {
     bool stream = false;
     while (!lineBreak() && !panic_) {
         if (cur_ == TK::Question || cur_ == TK::Bang) {
+            bump();
+            any = true;
+            continue;
+        }
+        if (cur_ == TK::Amp) {
             bump();
             any = true;
             continue;

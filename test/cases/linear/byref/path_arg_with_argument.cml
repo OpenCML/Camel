@@ -14,7 +14,7 @@ func tick() => int {
     return n
 }
 
-func next(counter: state::Ref<int>) => int sync {
+func next(counter: int&) => int sync {
     let k = state::get(counter)
     state::set(counter, k + 1)
     println('index {}'->format<k>)

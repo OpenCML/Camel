@@ -1,7 +1,7 @@
 /** A write only the right side writes is spliced into the block's chain; the value is `x`. */
 import state
 
-func new_write_target(a: state::Ref<int>) => int sync {
+func new_write_target(a: int&) => int sync {
     state::set(a, 1)
     return state::get(a)
 }

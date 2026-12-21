@@ -965,6 +965,22 @@ Value Builder::visitTypeDecl(cst::TypeDecl context) {
     node_ptr_t typeDeclNode = createNodeAs<TypeDeclLoad>(ref);
     setNodeTokenRangeByContext(typeDeclNode, context);
     unwrapNodeAs<TypeDeclLoad>(typeDeclNode)->setDoc(docOf(context));
+    // A reference declaration writes `&` on its name; `of` after it names the owner of a derived
+    // reference. The owner and the right-hand side are both the declaration's one type child; a
+    // declaration writes at most one of them.
+    const bool referenceDeclaration = context->has(TK::Amp);
+    bool derivedDeclaration         = false;
+    if (referenceDeclaration) {
+        for (size_t i = 0; i < context->childCount(); ++i) {
+            const syntax::Child child = context->child(i);
+            if (!child.isNode() && child.text() == "of") {
+                derivedDeclaration = true;
+                break;
+            }
+        }
+        unwrapNodeAs<TypeDeclLoad>(typeDeclNode)->setReference(true);
+        unwrapNodeAs<TypeDeclLoad>(typeDeclNode)->setDerived(derivedDeclaration);
+    }
     // A parameter of a type function is a type name or a compile-time value (design principles
     // 5.6): `type Pair<T> = (T, T)` names types, `type Buf<T, constas n: int> = T[n]` also takes
     // the value a use writes at that position. The names are kept in the order written, which is

@@ -297,14 +297,18 @@ class InferTypeLoad : public TypeLoad {
 
 class RefTypeLoad : public TypeLoad {
   public:
+    RefTypeLoad() : TypeLoad(TypeType::Ref), anonymous_(true) {}
     RefTypeLoad(Reference ref) : TypeLoad(TypeType::Ref), ref_(ref) {}
-    const std::string toString() const override { return "RefType: " + ref_.toString(); }
+    const std::string toString() const override;
+    /// An anonymous `T&`: the content type is this node's child.
+    bool anonymous() const { return anonymous_; }
 
     const Reference &ref() const { return ref_; }
     const std::string geneCode() const override;
 
   private:
     Reference ref_;
+    bool anonymous_ = false;
 };
 
 /// How a variant of an enum carries its data (design principles 5.3): nothing, a tuple of

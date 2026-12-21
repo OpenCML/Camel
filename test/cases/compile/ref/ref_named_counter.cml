@@ -1,0 +1,24 @@
+/**
+ * `type Counter& = Cell` declares a named reference type. A value written `Counter` names a
+ * handle to a `Cell` box: `get` reads the cell, `set` writes it, and `bump` takes the name alone.
+ * The box is made by the visible `ref`, never by writing the named type.
+ */
+
+import state
+
+type Cell = { n: int }
+type Counter& = Cell
+
+func bump(c: Counter) => int sync {
+    let current = state::get(c)
+    state::set(c, { n: current.n + 1 })
+    return state::get(c).n
+}
+
+func main() sync {
+    let initial: Cell = { n: 1 }
+    let c: Counter = state::ref(initial)
+    println(state::get(c).n)
+    println(bump(c))
+    println(state::get(c).n)
+}

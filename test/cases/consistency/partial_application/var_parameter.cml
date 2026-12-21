@@ -15,7 +15,7 @@
 
 import state
 
-with <total: state::Ref<int>>
+with <total: int&>
 func add(x: int) => int sync {
     let next = state::get(total) + x
     state::set(total, next)

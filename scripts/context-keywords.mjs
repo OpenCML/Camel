@@ -194,6 +194,13 @@ export const CONTEXT_KEYWORDS = [
         evidence: ['if (cur_ != TK::Identifier || tree_.tokens_.text(pos_) != "operator") {'],
     },
     {
+        word: 'of',
+        group: 'type',
+        zh: '命名引用类型声明里，`&` 后指明所属的类型（`type Node& of Graph`）',
+        en: 'after the `&` of a named reference type declaration, names the type it is derived from (`type Node& of Graph`)',
+        evidence: ['if (reference && atWord(0, "of")) {'],
+    },
+    {
         word: 'struct',
         group: 'type',
         zh: '`match type` 的 `case` 模式里，命名结构体这种形状',
