@@ -210,7 +210,13 @@ class ParserImpl {
     void parseNamespaceDecl();
     /// `namespace` after its front matter, which may carry tags for the block.
     void parseNamespaceDeclRest(size_t m);
-    void parseFuncAnno();
+    /// One `@` decorator: a value decorator before a function or block, or a type decorator before
+    /// a type declaration, whose arguments are types.
+    void parseFuncAnno(bool typeTarget);
+    /// Whether the declaration the front matter at the current token precedes is a type
+    /// declaration. A type decorator reads its angle-bracket arguments as types, a value
+    /// decorator as expressions; the declaration word after the front matter decides which.
+    bool typeDeclFollowsFrontMatter() const;
     void parseFuncDecl();
     void parseFuncDeclRest(size_t m);
     /// The type parameters a generic declaration declares at its head, `::<T, ...A>` after its name
@@ -219,7 +225,9 @@ class ParserImpl {
     void parseTypeParams();
     void parseAnnotatedStmt();
     /// The `@` decorators and `#` tag uses before a declaration or a block, in either order.
-    void parseFrontMatter();
+    /// A decorator reads its arguments as types when the front matter precedes a type
+    /// declaration, and as values otherwise.
+    void parseFrontMatter(bool typeTarget = false);
     /// At `tag` naming a tag declaration (offset `n`): `tag name(...) on ...`, `tag name on ...`
     /// or `tag name = [...]`.
     bool atTagDecl(uint32_t n) const;
@@ -426,6 +434,7 @@ class ParserImpl {
     void parseSliceIndices();
     void parseParentArgues();
     void parseAngledValues();
+    void parseAngledTypes();
     void parseTypeArguments();
     bool literalSignAhead() const {
         if ((cur_ != TK::Minus && cur_ != TK::Plus) ||

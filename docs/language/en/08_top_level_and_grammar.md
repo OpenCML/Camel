@@ -121,7 +121,7 @@ usingNamespaceDecl : 'using' 'namespace' identRef
 namespaceDecl      : frontMatter? 'namespace' identRef '{' SEP? (namespaceItem SEP?)* '}'
 namespaceItem      : namespaceDecl | importDecl | exportDecl | usingNamespaceDecl | funcDecl
                      | typeDecl | dataDecl | resourceDecl
-funcAnno           : '@' identRef (angledValues | parentIdents)?
+funcAnno           : '@' identRef (angledValues | angledTypes | parentIdents)?
 frontMatter        : (funcAnno | tagUse)*
 funcDecl           : frontMatter ('with' angledParams)? 'export'? 'native'? modifiers?
                      'func' (identRef | operatorName) typeParams? parentParams ('=>' typeExpr)?
@@ -253,6 +253,7 @@ arrayDim           : '[' (']' | arrayDimItem (',' arrayDimItem)* ','?)? ']'
 arrayDimItem       : '?' | '...' identDef? | dataExpr
 specType           : primaryType ('<' typeOrData (',' typeOrData)* '>')?
 typeOrData         : typeExpr | arrayDim | 'const' dataExpr
+angledTypes        : '<' typeOrData (',' typeOrData)* '>'
 matchTypeType      : 'match' 'type' typeExpr '{' typeArm* '}'
 typeArm            : 'case' typeCasePattern ('|' typeCasePattern)* whenClause? '=>' typeExpr
 primaryType        : structType | enumType | identRef | '(' typeExpr ')' | tupleType | funcType

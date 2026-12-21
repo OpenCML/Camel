@@ -499,11 +499,15 @@ func main() sync {
 
 ### 7.6.1 Type decorators
 
-An annotation may also stand before a type declaration. There it is a **type function**: the type decorator takes the type on the right-hand side as the type function's one argument (design principles 6.1):
+An annotation may also stand before a type declaration. There it is a **type function**: the type decorator takes the type T₀ the declaration defines as the type function's last type argument (design principles 9.1):
 
-`@D type T = E` is `type T = D<E>`.
+`@D type T = E` is `type T = D<T₀>`, where T₀ is the type `E` declares.
 
-The name `T` is bound to the type `D<E>`; `D` must be a type function that takes one type argument (`type D<X> = ...`). Function decorators are lowercase and type decorators uppercase. A type decorator writes no arguments of its own: `@D<...>` is refused at the annotation, and the old `@D(...)` spelling is refused there too, pointing to `@D<...>`.
+A decorator may write arguments of its own in angle brackets, before T₀: `@D<a, b> type T = E` is `type T = D<a, b, T₀>`. Those arguments are read as ordinary arguments of a type function: type arguments as written, and a value argument marked `const` likewise; `@D` supplies only T₀. Function decorators are lowercase and type decorators uppercase. The old `@D(...)` spelling is still refused at the annotation, pointing to `@D<...>`.
+
+A generic declaration is decorated per instance: `@D type T<X> = E` is `type T<X> = D<T₀<X>>`, where T₀<X> is the declaration body `E` with its parameters read as type variables; `T<int>` and `T<string>` each get their own decorated result. There are no higher-kinded type functions here: the arguments of D are types, not type constructors themselves.
+
+For a struct or enum declaration the declared T₀ is the named type the declaration creates, with its identity given by module and name. In `@D type Point = { x: int, y: int }`, D receives the named `Point` type: when it returns it unchanged, `Point` is that named type and the fields still belong to it; when it returns another type, `Point` becomes an alias of that type (compared structurally), while the fields or variants still belong to the named T₀.
 
 ```cml
 type Pair<T> = (T, T)
@@ -523,9 +527,7 @@ func main() sync {
 2
 ```
 
-Decorators are written one per line and apply bottom-up: `@A @B type T = E` is `type T = A<B<E>>`. The order is meaningful, as it is type-function composition.
-
-A type decorator currently decorates a non-generic type alias. A decorated type declaration with parameters, and a decorated struct or enum declaration, are refused at the annotation.
+Decorators are written one per line and apply bottom-up: `@A @B type T = E` is `type T = A<B<T₀>>`. The order is meaningful, as it is type-function composition. Decorators with arguments apply bottom-up the same way: `@A<a> @B<b> type T = E` is `type T = A<a, B<b, T₀>>`.
 
 ### 7.6.2 Numeric permission tags
 

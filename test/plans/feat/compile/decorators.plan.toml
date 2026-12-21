@@ -2,7 +2,7 @@ id = "compile.decorators"
 order = 215
 tier = "fast"
 tags = ["feat", "compile", "decorators", "semantics"]
-desc = "A decorator before a function, block or type declaration is a transformation: a function decorator is called with the function, or with the block as a function of no parameters, and what it answers is what the name and the call use; a type decorator is a type function applied to the declared type (design principles 6.1, language reference 7.6)."
+desc = "A decorator before a function, block or type declaration is a transformation: a function decorator is called with the function, or with the block as a function of no parameters, and what it answers is what the name and the call use; a type decorator is a type function applied to the declared type, which is its last type argument and is applied per instance on a generic declaration and to the named type on a struct or enum declaration (design principles 6.1, language reference 7.6)."
 
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -85,17 +85,61 @@ expect_stdout_exact = "7\n8\n"
 
 [[tests]]
 name = "type_decorator.trees"
-desc = "The AST lowers a type decorator to the type function applied to the declared type; no decorator node remains on the type declaration."
+desc = "The AST keeps the type decorator heads on the declaration; the compiler applies them to the declared type."
 kind = "behavior"
 case = "../../../cases/compile/decorators/type_decorator.cml"
 args = ["inspect", "--ast", "${case}"]
 expect_exit = 0
-expect_stdout_contains = ["SpecType", "TypeDecl: PairOfPairs"]
+expect_stdout_contains = ["TypeDecorator*", "TypeDecl: PairOfPairs"]
 expect_stdout_not_contains = ["FuncAnno"]
 
 [[tests]]
+name = "type_decorator_args"
+desc = "A type decorator writes its arguments before the declared type, which is the type function's last type argument."
+kind = "behavior"
+case = "../../../cases/compile/decorators/type_decorator_args.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "7\nx\n"
+
+[[tests]]
+name = "type_decorator_generic"
+desc = "A decorator on a generic declaration applies to each instance, and its written arguments still come before the declared type's parameters."
+kind = "behavior"
+case = "../../../cases/compile/decorators/type_decorator_generic.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "7\na\nb\n5\nz\n"
+
+[[tests]]
+name = "type_decorator_struct"
+desc = "A decorated struct hands the declared named type to the decorator: returned unchanged it is that named type, returned as part of another type the decorated name is an alias for that type."
+kind = "behavior"
+case = "../../../cases/compile/decorators/type_decorator_struct.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "1\n2\n3\n6\n"
+
+[[tests]]
+name = "type_decorator_enum"
+desc = "A decorated enum hands the declared named type to the decorator: returned unchanged it is that enum, returned as another enum the decorated name is an alias for the returned type."
+kind = "behavior"
+case = "../../../cases/compile/decorators/type_decorator_enum.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "true\ntrue\nfalse\n"
+
+[[tests]]
 name = "type_decorator_args_paren_refused"
-desc = "A type decorator with parenthesized arguments is refused at the annotation and names the angle-bracket spelling."
+desc = "A type decorator with arguments in parentheses is refused at the annotation and names the angle-bracket spelling."
 kind = "negative"
 case = "../../../cases/compile/decorators/type_decorator_args_paren_refused.cml"
 args = ["${case}"]
@@ -103,59 +147,11 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::InvalidAnnotation"
 expect_diagnostic_line = 7
 expect_diagnostic_column = 1
-expect_output_contains = ["type_decorator_args_paren_refused.cml:7:1", "takes no arguments", "@Wrap<...>", "accepts neither"]
-
-[[tests]]
-name = "type_decorator_args_angle_refused"
-desc = "A type decorator takes no arguments of its own: arguments in angle brackets are refused at the annotation."
-kind = "negative"
-case = "../../../cases/compile/decorators/type_decorator_args_angle_refused.cml"
-args = ["${case}"]
-expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::InvalidAnnotation"
-expect_diagnostic_line = 7
-expect_diagnostic_column = 1
-expect_output_contains = ["type_decorator_args_angle_refused.cml:7:1", "takes no arguments"]
-
-[[tests]]
-name = "type_decorator_generic_refused"
-desc = "A decorator on a generic type declaration is refused at the annotation: a type decorator decorates a non-generic alias."
-kind = "negative"
-case = "../../../cases/compile/decorators/type_decorator_generic_refused.cml"
-args = ["${case}"]
-expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::InvalidAnnotation"
-expect_diagnostic_line = 7
-expect_diagnostic_column = 1
-expect_output_contains = ["type_decorator_generic_refused.cml:7:1", "non-generic type alias", "declares parameters"]
-
-[[tests]]
-name = "type_decorator_struct_refused"
-desc = "A decorator on a struct declaration is refused at the annotation; only a type alias can be decorated."
-kind = "negative"
-case = "../../../cases/compile/decorators/type_decorator_struct_refused.cml"
-args = ["${case}"]
-expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::InvalidAnnotation"
-expect_diagnostic_line = 7
-expect_diagnostic_column = 1
-expect_output_contains = ["type_decorator_struct_refused.cml:7:1", "struct or enum declaration is not supported yet"]
-
-[[tests]]
-name = "type_decorator_enum_refused"
-desc = "A decorator on an enum declaration is refused at the annotation; only a type alias can be decorated."
-kind = "negative"
-case = "../../../cases/compile/decorators/type_decorator_enum_refused.cml"
-args = ["${case}"]
-expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::InvalidAnnotation"
-expect_diagnostic_line = 7
-expect_diagnostic_column = 1
-expect_output_contains = ["type_decorator_enum_refused.cml:7:1", "struct or enum declaration is not supported yet"]
+expect_output_contains = ["type_decorator_args_paren_refused.cml:7:1", "writes its arguments in '<...>'", "@Wrap<...>"]
 
 [[tests]]
 name = "type_decorator_binary_refused"
-desc = "A type decorator applies the declared type as the type function's one argument; a type function that takes two is refused at the annotation."
+desc = "A type decorator hands the declared type as the type function's last type argument; a type function that takes two and is given only the declared type is refused at the annotation."
 kind = "negative"
 case = "../../../cases/compile/decorators/type_decorator_binary_refused.cml"
 args = ["${case}"]

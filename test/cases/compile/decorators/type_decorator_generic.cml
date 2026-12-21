@@ -1,0 +1,24 @@
+/**
+ * A decorator on a generic declaration applies to each instance: `@Pair type Both<T> = T` is
+ * `type Both<T> = Pair<T>`, so `Both<int>` and `Both<string>` each get their own pair. Written
+ * arguments still come before the declared type and its parameters are read by the decorator.
+ */
+type Pair<T> = (T, T)
+type PairWith<A, B> = (A, B)
+
+@Pair
+type Both<T> = T
+
+@PairWith<int>
+type WithInt<T> = T
+
+func main() sync {
+    let ints: Both<int> = (3, 4)
+    println(ints.0 + ints.1)
+    let texts: Both<string> = ("a", "b")
+    println(texts.0)
+    println(texts.1)
+    let mixed: WithInt<string> = (5, "z")
+    println(mixed.0)
+    println(mixed.1)
+}

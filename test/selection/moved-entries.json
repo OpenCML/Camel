@@ -4079,6 +4079,34 @@
           "plan": "test/plans/feat/modules/stdlib_reduced.plan.toml",
           "split": false,
           "derived": true
+        },
+        {
+          "old": "compile.decorators/type_decorator_args_angle_refused",
+          "new": "compile.decorators/type_decorator_args",
+          "plan": "test/plans/feat/compile/decorators.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "compile.decorators/type_decorator_generic_refused",
+          "new": "compile.decorators/type_decorator_generic",
+          "plan": "test/plans/feat/compile/decorators.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "compile.decorators/type_decorator_struct_refused",
+          "new": "compile.decorators/type_decorator_struct",
+          "plan": "test/plans/feat/compile/decorators.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "compile.decorators/type_decorator_enum_refused",
+          "new": "compile.decorators/type_decorator_enum",
+          "plan": "test/plans/feat/compile/decorators.plan.toml",
+          "split": false,
+          "derived": true
         }
       ]
 }

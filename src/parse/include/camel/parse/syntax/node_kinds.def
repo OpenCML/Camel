@@ -72,6 +72,7 @@ CAMEL_NODE(ParentParams, Other)        // '(' pairedParams? ','? ')'
 CAMEL_NODE(ParentArgues, Other)        // '(' argumentList? ','? ')'
 CAMEL_NODE(AngledParams, Other)        // '<' pairedParams? ','? '>'
 CAMEL_NODE(AngledValues, Other)        // '<' argumentList? ','? '>'
+CAMEL_NODE(AngledTypes, Other)         // '<' typeOrData (',' typeOrData)* '>', the arguments of a type decorator
 CAMEL_NODE(TypeArguments, Other)       // '::' '<' (typeList | namedTypeArgument (',' namedTypeArgument)*) ','? '>'
 CAMEL_NODE(TypeParams, Other)          // '::' '<' identDef (',' identDef)* ','? '>', after a declaration's name
 CAMEL_NODE(NamedTypeArgument, Other)   // IDENTIFIER ':' typeExpr

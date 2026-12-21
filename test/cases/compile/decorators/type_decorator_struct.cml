@@ -1,0 +1,24 @@
+/**
+ * A decorated struct declares a named type, and the decorator receives that named type. When it
+ * hands it back unchanged, the decorated name is the named type itself; when it returns another
+ * type, the decorated name is an alias for that type. `@Twice` returns the tuple
+ * `(Point0, Point0)`, so `PairOfPoints` is that tuple, compared structurally, while its two
+ * elements have the named struct type the declaration created.
+ */
+type Same<T> = T
+type Twice<T> = (T, T)
+
+@Same
+type Point = { x: int, y: int }
+
+@Twice
+type PairOfPoints = { x: int, y: int }
+
+func main() sync {
+    let p: Point = { x: 1, y: 2 }
+    println(p.x)
+    println(p.y)
+    let pair: PairOfPoints = ({ x: 3, y: 4 }, { x: 5, y: 6 })
+    println(pair.0.x)
+    println(pair.1.y)
+}

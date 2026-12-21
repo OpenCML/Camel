@@ -1,8 +1,0 @@
-/**
- * A decorator on an enum declaration is refused at the annotation; only a type alias can be
- * decorated.
- */
-type Wrap<T> = (T, T)
-
-@Wrap
-type Choice = enum { A, B }

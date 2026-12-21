@@ -1,8 +1,0 @@
-/**
- * A decorator on a struct declaration is refused at the annotation; only a type alias can be
- * decorated.
- */
-type Wrap<T> = (T, T)
-
-@Wrap
-type Point = { x: int, y: int }

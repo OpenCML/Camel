@@ -235,6 +235,39 @@ void ParserImpl::parseSpecType() {
     close(m, NK::SpecType);
 }
 
+/// angledTypes : '<' typeOrData (',' typeOrData)* '>'
+/// The arguments of a type decorator. They are the type arguments a specialization writes
+/// after the type's name: the decorated type is the type function's last type argument, so the
+/// arguments follow the same rule (`const` marks a value, everything else is a type).
+void ParserImpl::parseAngledTypes() {
+    const size_t m      = mark();
+    const uint32_t open = pos_;
+    bump();
+    {
+        Scope scope(*this, false, open);
+        do {
+            if (cur_ == TK::KwConst) {
+                const size_t cm = mark();
+                bump();
+                {
+                    ConstDataScope constData(*this, true);
+                    parseExpr();
+                }
+                close(cm, NK::ConstData);
+            } else if (cur_ == TK::LBracket) {
+                parseArrayDim();
+            } else {
+                parseType();
+            }
+        } while (!panic_ && eat(TK::Comma));
+        if (!panic_ && cur_ != TK::Gt) {
+            unexpected({e(TK::Comma), e(TK::Gt)});
+        }
+    }
+    eat(TK::Gt);
+    close(m, NK::AngledTypes);
+}
+
 /// matchTypeType : 'match' 'type' typeExpr '{' typeArm* '}'
 /// A type function's body that chooses by the shape or the identity of a type (design principles
 /// 5.6): the cases are those of the `match type` of values, and each gives a type.

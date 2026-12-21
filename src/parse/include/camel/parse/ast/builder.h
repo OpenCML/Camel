@@ -200,6 +200,9 @@ class Builder {
     Value visitParentArgues(syntax::cst::ParentArgues context);
     Value visitAngledParams(syntax::cst::AngledParams context);
     Value visitAngledValues(syntax::cst::AngledValues context);
+    /// The arguments of a type decorator, one node each: a type, an array dimension, or the
+    /// expression of a `const` value argument.
+    Value visitAngledTypes(syntax::cst::AngledTypes context);
     Value visitPattern(syntax::cst::Pattern context);
     Value visitMatchCase(syntax::cst::MatchCase context);
     Value visitMatchTypeExpr(syntax::cst::MatchTypeExpr context);
