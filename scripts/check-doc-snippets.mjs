@@ -1420,7 +1420,7 @@ async function checkSourceExamples() {
         const text = fs.readFileSync(path.resolve(ROOT, rel), 'utf8')
         const info = docFileOf(rel)
         const types = [...text.matchAll(/^\s*export\s+type\s+([A-Za-z_]\w*)/gm)].map((one) => one[1])
-        const values = [...text.matchAll(/^\s*export\s+(?:func\s+(?!operator\b)|let\s+)([A-Za-z_]\w*)/gm)].map((one) => one[1])
+        const values = [...text.matchAll(/^\s*export\s+(?:(?:native\s+)?func\s+(?!operator\b)|let\s+)([A-Za-z_]\w*)/gm)].map((one) => one[1])
         fileContexts.set(rel, { ...info, text, types, values })
         if (info.module && !info.ruleset && !info.signature) {
             for (const name of types) if (!typeOwners.has(name)) typeOwners.set(name, info.module)

@@ -855,7 +855,7 @@ function signatureBodyProblems() {
         const lines = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n').split('\n')
         for (let i = 0; i < lines.length; i++) {
             const trimmed = lines[i].trim()
-            const decl = trimmed.match(/^(?:export\s+)?func\s+([A-Za-z_][\w:]*)\s*(?:::<[^>]*>)?\s*\(/)
+            const decl = trimmed.match(/^(?:export\s+)?(?:native\s+)?func\s+([A-Za-z_][\w:]*)\s*(?:::<[^>]*>)?\s*\(/)
             if (!decl) continue
             const one = declarationText(lines, i, trimmed)
             const close = closingBracket(one.text, decl[0].length - 1)
@@ -1715,7 +1715,7 @@ function moduleExportedValues(module) {
     if (!exportedValues.has(module.name)) {
         exportedValues.set(
             module.name,
-            [...moduleSource(module).matchAll(/^\s*export\s+(?:func\s+(?!operator\b)|let\s+)([A-Za-z_]\w*)/gm)].map((one) => one[1]),
+            [...moduleSource(module).matchAll(/^\s*export\s+(?:(?:native\s+)?func\s+(?!operator\b)|let\s+)([A-Za-z_]\w*)/gm)].map((one) => one[1]),
         )
     }
     return exportedValues.get(module.name)
@@ -2450,6 +2450,16 @@ function compareAccesses(entry, op, declared, declaredPure) {
             }
         }
     }
+    // One ambient resource may be registered more than once: `io:input` writes its prompt and reads
+    // a line, both on `console`, and registers the read-modify-write and the write as two accesses.
+    // A declaration names the resource once (`uses var console`), so the clause is compared with
+    // the resource's accesses as a group: one item covers every access on that name, and a write
+    // item is met when any access of the resource writes.
+    const ambientByName = new Map()
+    for (const access of ambient) {
+        if (!ambientByName.has(access.name)) ambientByName.set(access.name, [])
+        ambientByName.get(access.name).push(access)
+    }
     const covered = new Set()
     for (const item of declared) {
         const access = byName.get(item.name)
@@ -2459,19 +2469,21 @@ function compareAccesses(entry, op, declared, declaredPure) {
             )
             continue
         }
-        covered.add(access)
+        const resource = access.binding === 'ambient' ? access.name : null
+        if (resource !== null) covered.add(resource)
         // An entry that carries `var` says the call writes its resource, so the operator it declares
         // has to write it too -- an ambient resource included: what the program does not own is read
         // or written as the operator that touches it says, and an entry that always had to say `var`
         // said nothing about which (design principles 3.3). The other direction is left alone: a read
         // entry on a resource the operator writes is an upper bound, and a body that reaches past it
         // is what the promise check refuses.
-        if (item.write && access.mode === 'read') {
+        const modes = (resource === null ? [access] : ambientByName.get(resource) || [access]).map((one) => one.mode)
+        if (item.write && modes.every((mode) => mode === 'read')) {
             problems.push(`${where} declares a write of \`${item.name}\` and the operator only reads it`)
         }
     }
     for (const access of ambient) {
-        if (!covered.has(access)) {
+        if (!covered.has(access.name)) {
             problems.push(`${where} touches \`${access.name}\` (${access.mode}) and its declaration does not name it`)
         }
     }
@@ -2713,8 +2725,12 @@ const FLOAT_ELEMENTS = new Set(['float', 'f32', 'bf16', 'f16'])
 // How many names an exception list shows in one line before it counts the rest.
 const EXCEPTIONS_SHOWN = 12
 
-// The type a signature states, and the conditions written after it: a `when ...` or `uses ...`
-// clause is about the operator, not about its result.
+// The type a signature states, and the clauses written after it: a `when ...`, `uses ...`,
+// `pure`, `panic` or `spelling` clause is about the operator, not about its result. A
+// declaration's clauses are taken off before its result is read (`takePurityClauses`), and the
+// signature the registry prints spells the same clauses after the result -- `(x: T) => U pure` --
+// so the operator's side is cut at the same words. A word inside a parameter's function type is
+// at depth > 0 and is left in the type: `((step: int) => float pure)` is a pure function type.
 function splitConditions(text) {
     const source = (text || '').trim()
     let depth = 0
@@ -2726,7 +2742,7 @@ function splitConditions(text) {
         }
         if ('([{<'.includes(c)) depth++
         else if (')]}>'.includes(c)) depth--
-        else if (depth === 0 && /\s/.test(c) && /^(?:when|uses)\b/.test(source.slice(i + 1))) {
+        else if (depth === 0 && /\s/.test(c) && /^(?:when|uses|pure|panic|spelling)\b/.test(source.slice(i + 1))) {
             return { text: source.slice(0, i).trimEnd(), conditions: source.slice(i + 1).trim() }
         }
     }

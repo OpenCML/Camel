@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * The optimizers: `sgd` and `adam`, each a value, with `init` and `update` the two pure functions
- * a training loop calls.
+ * The optimizers: `sgd` and `adam`, each a value, with `init` and `update` the two functions a
+ * training loop calls. `init` is pure; `update` touches whatever the schedule it is given touches,
+ * so an update over a schedule that touches nothing is itself pure.
  *
  *     let opt = adam(cosine_decay(0.001, steps, 0.0001));
  *     let state = init(opt, model);
@@ -143,7 +144,7 @@ export func update::<P, G>(
     params: P,
     grads: G,
     state: SgdState
-) => (P, SgdState) pure {
+) => (P, SgdState) {
     let step = state.step + 1
     return (sgd_tree(params, grads, opt.schedule(step)), { step: step })
 }
@@ -157,7 +158,7 @@ export func update::<P, G>(
     params: P,
     grads: G,
     state: AdamState<P>
-) => (P, AdamState<P>) pure {
+) => (P, AdamState<P>) {
     return adam_update(opt.schedule, opt.beta1, opt.beta2, opt.eps, opt.decay, params, grads, state)
 }
 

@@ -107,7 +107,7 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::FunctionNameAsValue"
 expect_diagnostic_line = 5
 expect_diagnostic_column = 5
-expect_output_contains = ["function_name_bound_at_a_used_tail.cml:5:5: [Error]: 'step' is used as a value here, but it names an operator with 4 signatures [(x: string) => int; (x: A) => int; (x: Bytes) => int; (x: C) => int], not one function. Only a name that stands for exactly one function has a function value. Wrap the call in a function whose parameter types are written out, e.g. '(x: int) => step(x)'"]
+expect_output_contains = ["function_name_bound_at_a_used_tail.cml:5:5: [Error]: 'step' is used as a value here, but it names an operator with 4 signatures [(x: string) => int pure; (x: A) => int pure; (x: Bytes) => int pure; (x: C) => int], not one function. Only a name that stands for exactly one function has a function value. Wrap the call in a function whose parameter types are written out, e.g. '(x: int) => step(x)'"]
 
 [[tests]]
 name = "surface.if_without_else"
