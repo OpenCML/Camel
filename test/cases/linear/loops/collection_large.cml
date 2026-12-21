@@ -1,11 +1,11 @@
 // A collecting loop over a finite range hands out the states its rounds leave as an array
-// (docs/design/release/repetition/values.cn.md 3.3): a hundred thousand of them, the last state
+// (docs/design/release/structures/delivery.cn.md 3.3): a hundred thousand of them, the last state
 // 100000 and the length 100000. The loop's tape is grown in place, and a round's entry is a
 // prefix view of the array the rounds grow -- a view of one storage, not a copy per round -- so
 // the run stays linear in the rounds, not quadratic. `test::loop_collect` adds its two slots
 // after the sequence the loop already collects; the value the program reads stays that
 // sequence. The interval `for` hands out the same array, whose last state is read with `->last`
-// (docs/design/release/repetition/repetition.cn.md 4).
+// (docs/design/release/structures/repetition.cn.md 4).
 func main() sync {
     let states = loop i = 0 for x in 0 .. 100000 do i + 1
     println(states->last, len(states))

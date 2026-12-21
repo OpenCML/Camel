@@ -88,7 +88,7 @@ dot -Tsvg hello.dot -o hello.svg
   这个函数的值——它的图就是那个框；写着 `CALL` 的菱形是入口对它的调用；右边那个虚线 `EXIT` 圆是入口自己的出口。
 
 本书里的图都由脚本从例子生成：[`tools/render-graphs.mjs`](tools/render-graphs.mjs)。生成物在
-[`images/`](images/) 下，每张图旁边有一个同名的 `.dot`——图就是从它画出来的；`node
+[`images/`](images) 下，每张图旁边有一个同名的 `.dot`——图就是从它画出来的；`node
 docs/tutorial/tools/render-graphs.mjs --check` 会重画一遍再和入库的图比对，图和例子不会悄悄走散。
 
 ## 编译器会改写图

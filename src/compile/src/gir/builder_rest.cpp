@@ -263,7 +263,7 @@ node_handle_t Builder::visitArrayLiteralWithSpreads(const GCT::node_ptr_t &gct) 
 
     // Whether any spread is a stream: the literal is then a stream itself, its items and spread
     // elements arriving in the written order, and the graph builds it as a JOIN over its pieces
-    // (docs/design/release/pick-join/join.cn.md). A spread that is neither an array nor a stream is
+    // (docs/design/release/structures/join.cn.md). A spread that is neither an array nor a stream is
     // not a sequence to spread and is refused by name.
     bool hasStreamSpread = false;
     for (size_t i = 0; i < itemCount; ++i) {

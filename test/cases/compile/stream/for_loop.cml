@@ -10,7 +10,7 @@
  * (`docs/design/release/reference/repetition.cn.md:36`), so a program that wants one state reads
  * the sequence's last entry. A stream that runs no round leaves the empty sequence, which has no
  * last entry: `last_or` is the reading written for it, and its answer for that case is the state
- * the loop was written with (`docs/design/release/repetition/values.cn.md:99`).
+ * the loop was written with (`docs/design/release/structures/delivery.cn.md:99`).
  */
 
 func count(n: int) => int.. {

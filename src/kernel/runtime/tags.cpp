@@ -206,7 +206,7 @@ void declareStandardTags() {
         standard.push_back(declare(std::move(resource)));
 
         // The place a function, block or namespace block runs on (design principles 13.4,
-        // docs/design/release/gpu/placement.cn.md): a standard tag over a compile-time `Place`
+        // docs/design/release/targets/gpu/placement.cn.md): a standard tag over a compile-time `Place`
         // value. The fact is the tuple `(kind, index)`, the two fields of `Place`; the kernel
         // carries the generic tuple and the library that defines a place claims it. The inner
         // value wins where scopes nest; two different values on one node are refused

@@ -536,7 +536,7 @@ enum class SemanticDiag : uint32_t {
     ArrayLiteralSpreadElementType = 0x00023E,
     /// A spread written where a loop body's value goes, in a loop whose head declares a state: the round
     /// hands on the next state, and a state is one value, so there is no position a segment could stand in
-    /// (docs/design/release/pick-join/join.cn.md 2).
+    /// (docs/design/release/structures/join.cn.md 2).
     LoopStateBodySpread = 0x000240,
     /// A metric whose Match record names a rule set held in a value the call does not write as a literal
     /// set: the record cannot be built from a set that is not known at compile time.

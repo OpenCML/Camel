@@ -29,7 +29,7 @@ namespace {
 constexpr const char *OPENCMLRC_FILENAME = ".opencmlrc";
 
 // The file holds one object with one member, `passes`, and that object the two keys below
-// (docs/design/release/pipeline/pipeline.cn.md 4). A key the file does not read is an error, not
+// (docs/design/release/passes/pipeline.cn.md 4). A key the file does not read is an error, not
 // an ignored setting: the file says what the project runs, and a line nobody reads says nothing.
 constexpr const char *KEY_PASSES  = "passes";
 constexpr const char *KEY_DEFAULT = "default";
@@ -275,7 +275,7 @@ bool parseRcText(const std::string &path, const std::string &text, RcPassesConfi
 }
 
 /// The nearest `.opencmlrc` at or above `startDir`, or an empty path when there is none. The walk
-/// is the design's (docs/design/release/pipeline/pipeline.cn.md 4): the entry file's directory and
+/// is the design's (docs/design/release/passes/pipeline.cn.md 4): the entry file's directory and
 /// then its parents, one file, no merging -- and nothing to do with the directory the command was
 /// typed in, so the same command line gives the same pipeline wherever it is typed (design
 /// principles 9.3).

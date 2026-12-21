@@ -84,7 +84,7 @@ column because a row says what one operator touches, not what the resource's own
 | `test_support:thread_count`, `test_support:cpu_seconds` | read `process:process`, external |
 | `:profiler/*`, `test_support:rendezvous`, `tensor:(set_)num_threads` | their ambient state, external |
 | `test_support:device_array`, `with_probe`, `with_probe_array`, `arity_two` | nothing: each is pure, so it declares no access |
-| `tiles:upload`, `tiles:download` | nothing: pure value identities, so neither declares an access; the result is operand 0 (`ResultAlias::same`), so a fold replaces a constant call by that host constant; the block moves, the value does not (`docs/design/release/gpu/values.cn.md` 3 and 4) |
+| `tiles:upload`, `tiles:download` | nothing: pure value identities, so neither declares an access; the result is operand 0 (`ResultAlias::same`), so a fold replaces a constant call by that host constant; the block moves, the value does not (`docs/design/release/targets/gpu/values.cn.md` 3 and 4) |
 | `tiles:run_preferred_resident`, `tiles:benchmark` | read the device values among operand 0; `tiles:driver`, external |
 | `tiles:run_preferred_resident` (resident form) | allocates `tiles:device`, the result may alias operand 0 |
 | `tiles:source`, `inspect`, `available`, `memory_stats`, `synchronize`, `device` | `tiles:driver`, external |

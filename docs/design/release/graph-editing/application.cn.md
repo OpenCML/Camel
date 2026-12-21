@@ -6,18 +6,7 @@
 
 规则集是普通的 `Rule[]`，调度是普通的函数，都是遍（原则 9.11）：
 
-| 函数 | 含义 |
-|---|---|
-| `f->rewrite<rules>` | 单向应用到不动点，被匹配的写法换成右边 |
-| `f->saturate<rules, rounds: 8>` | 连重排的规则一起用，等价写法存进写法附加表；只添写法与并类（`writings.cn.md`） |
-| `f->extract<cost>` | 按给定的代价为每个值挑一种写法（`optimizer/saturation.cn.md`） |
-| `f->run<rules>` | 把轮数与代价显式带出来，`explain`、`why_not` 读它 |
-| `rules->check<samples, seed>` | 抽样检验规则（`rule-effects.cn.md` 第 6 节） |
-| `matches<r>(d)` | 在 `edit` 块的草稿 `d` 上取出规则 `r` 的全部匹配，用普通代码挑选（第 4 节） |
-| `seq`、`fixpoint`、`try`、`first`、`within` | 策略组合子：把遍组合成遍（第 8 节） |
-| `apply<r>(n)` | 以写法 `n` 为根试规则 `r` 一次（第 3 节） |
-
-`rewrite`、`run`、`saturate` 接受 `ordered: bool = false`：开启时嵌套模式节点都保持位置，条件失败也不触发操作数交换。`rewrite`/`run`、`saturate`/`extract` 与 C++ 写的优化遍共用一个重写核心，动作规则也建在它上面。
+`rewrite`、`saturate`、`extract`、`run`、`check`、`matches` 与策略组合子的含义见 [参考：图](../reference/graph.cn.md) 第 3.2 节（`ordered: bool = false` 参数亦见该节）。另有 `apply<r>(n)`：以写法 `n` 为根试规则 `r` 一次（第 3 节）。`rewrite`/`run`、`saturate`/`extract` 与 C++ 写的优化遍共用一个重写核心，动作规则也建在它上面；`matches` 见第 4 节，策略组合子见第 8 节。
 
 `f->rewrite<[mul_one]>` 是函数调用，写进流水线是命令行上的遍，参数写法同一套（原则 9.3）：`f->std::opt<rules: [negate]>` 与 `std::opt rules=[mylaws::negate]`。
 
@@ -177,12 +166,4 @@ let simplify = fixpoint<rewrite<[mul_one, sub_self, fold_mul]>, 20>   // 反复�
 let optimize = seq<simplify, saturate<algebra_rules>, extract<gpu_cost>>
 ```
 
-| 组合子 | 含义 |
-|---|---|
-| `seq<t1, t2, ...>` | 依次执行，任一失败则整体失败 |
-| `fixpoint<t, n>` | 反复执行直到图不再变化，至多 `n` 轮 |
-| `try<t>` | 失败就当作没做 |
-| `first<t1, t2>` | 先试 `t1`，失败再试 `t2` |
-| `within<pred, t>` | 只作用于满足条件的节点所在的区域 |
-
-结果确定，规则与预算的含义同前；组合出来的仍是一个遍，可以写进流水线（原则 9.2）。
+各组合子（`seq`、`fixpoint`、`try`、`first`、`within`）的含义见 [参考：标准库（二）](../reference/stdlib-system.cn.md) 第 13.3.1 节。组合出来的仍是一个遍，结果确定，规则与预算的含义同前，可以写进流水线（原则 9.2）。

@@ -1,5 +1,11 @@
 # 检验与测试
 
+## 这组回答的问题
+
+Camel 怎样核对自己的承诺：语言层的检验（规则入库前的 `check`、`camel check-module`、差分对照、重复运行、往返）与仓库的测试体系（用例、计划与期望、读数、按改动选择）。读者是写测试的人与改动语义的人。
+
+边界：差分对照的参考后端与一致性要求在 [执行](../execution/README.cn.md)；`camel bench`、`check-module` 的命令形状在 [命令行、诊断与工具](../tooling/README.cn.md)；各规则的诊断在 [参考](../reference/README.cn.md)。
+
 本组写 Camel 怎样核对自己的承诺。一半是语言层的检验：规则入库前的 `check`、一个模块的全部测试时检查 `camel check-module`、差分对照、重复运行、往返；一半是仓库的测试体系：用例、计划与期望，一份期望怎样覆盖各后端与各种构建，一次读数怎样说清它读了什么，文档里的代码片段怎样被检查。
 
 | 文档 | 内容 |
@@ -56,21 +62,21 @@
 | 核心抽象第 18 节"差分对照" | checking 第 5 节就是它；本组补上精化、程序声明的不确定与误差界的判法 |
 | 核心抽象第 19 节"执行观察钩子" | 调试构建经观察钩子记录算子经句柄碰了什么，与声明比对（checking 第 4 节） |
 
-## 4. 与相邻主题的接口
+## 4. 与相邻组的边界
 
 | 主题 | 它给本组什么 | 本组给它什么 |
 |---|---|---|
 | `graph-model/` | 内容与拼写、规范顺序、良构与可执行状态（model 第 8、9 节）；`std::cml` 写什么、写不出时报什么（model 第 11 节） | "相同"的唯一判法与规范文档；往返的语料与三个桶（checking 第 9 节） |
 | `evaluation/` | 冲突判定；`observed` 资源不进比较（resources 第 2 节）；提交检查在调试构建里照查（effect-facts 第 4 节）；`graph::check_pass_boundary`（effect-facts 第 5 节） | 调试构建上的读数（suite 第 4 节）；带效应的程序怎样比较（checking 第 5 节） |
-| `repetition/` | `each` 一族声明的不确定；nvm 是参考；并行的三个时间（scheduling 第 7 节） | 多重集比较与重复运行（checking 第 5、7 节）；并行读数按三个量报（suite 第 8 节） |
+| `structures/` | `each` 一族声明的不确定；nvm 是参考；并行的三个时间（scheduling 第 7 节） | 多重集比较与重复运行（checking 第 5、7 节）；并行读数按三个量报（suite 第 8 节） |
 | `types/` | 泛型规则在登记类型上的实例与实例的键 | `check` 逐实例一行；采样流由实例的身份派生（checking 2.3） |
 | `operators/` | 检验命题按许可分（properties 第 7 节）；误差界与机器 epsilon（floating 第 8 节）；记录上的声明与七条契约（record 第 5、6 节）；声明求值器（properties 第 5 节） | `check` 与 `check-module` 的判决；对定义图、对声明、确定性、内部状态、各后端的比较（checking 第 2、4 节） |
-| `arrays/` | 原地更新的承诺；`std::mem::blocks()`（memory 6.3） | "这次更新没有分配"是确定性计数，按功能断言（suite 2.2） |
+| `values/` | 原地更新的承诺；`std::mem::blocks()`（memory 6.3） | "这次更新没有分配"是确定性计数，按功能断言（suite 2.2） |
 | `transforms/` | 求导库与作对照的 C++ 引擎（library 第 6 节）；标准规则集互相覆盖的要求（skeleton 第 2 节） | 求导的对照配置与有限差分裁判、覆盖面检查（checking 第 5、6 节）；残差个数是确定性计数 |
 | `modules/` | 缓存的失效表、"用不用缓存输出一样"、产出与次序无关、同键实例一致（cache 第 7 节）；测试设施不进标准库（libraries 第 6 节） | 运行器默认关缓存或每次用独立的临时缓存目录；性能读数写明缓存状态（suite 第 6、8 节） |
 | `graph-editing/` | 规则与事实的声明、两侧是语句块的规则、动作规则、定义处的检查、`why_not` | `check` 的命题、采样与判决；事实的两条律的检验（checking 第 2、3 节） |
 | `optimizer/` | `std::opt` 保持含义的契约、程序级事实、Camel 版与 `std::cxx::` 版的遍 | 带与不带的对照按精化判；用程序级事实的遍的开关对照；两版遍的对照（checking 第 3、5 节） |
-| `backends/` | 各执行后端、`std::cpp`、导出器；没有登记实现时的拒绝（原则 9.10） | 一份期望覆盖各后端；`std::cpp` 的输出与故障报告与解释器逐字相同（suite 第 3 节） |
-| `gpu/` | `--devices cpu` 用同一支持面、由主机执行同一段图（原则 13.3） | 设备与主机的对照；设备是宿主条件，不是测试的种类（checking 第 5 节，suite 第 5 节） |
-| `pipeline/` | 命令行、遍参数、`std::run` 的目标、`--version` 报出的构建种类 | 条目的命令行按流水线规则写；测试树的默认后端就是没有配置时 `std::run` 的目标，由检查核对二者一致（suite 第 3 节） |
+| `execution/`、`targets/` | 各执行后端、`std::cpp`、导出器；没有登记实现时的拒绝（原则 9.10） | 一份期望覆盖各后端；`std::cpp` 的输出与故障报告与解释器逐字相同（suite 第 3 节） |
+| `targets/gpu/` | `--devices cpu` 用同一支持面、由主机执行同一段图（原则 13.3） | 设备与主机的对照；设备是宿主条件，不是测试的种类（checking 第 5 节，suite 第 5 节） |
+| `passes/` | 命令行、遍参数、`std::run` 的目标、`--version` 报出的构建种类 | 条目的命令行按流水线规则写；测试树的默认后端就是没有配置时 `std::run` 的目标，由检查核对二者一致（suite 第 3 节） |
 | `streams/` | 流、按到达顺序合并的 `merge` | `merge` 的结果按多重集比（checking 第 5 节） |

@@ -1,6 +1,6 @@
 # `libcamel` 拆成内核、`std`、`compiler` 三块与模块：设计稿
 
-本稿写给负责人审，审过后按第 5 节的卡交协调者的车道施工。依据是原则 10.5、10.6 与讨论记录（`docs/design-principles-log.cn.md`）里拆分 `libcamel` 的条目；`std::cpp` 本身的设计在 `docs/design/release/backends/cpp.cn.md`（下称 cpp 第 N 节）。行号取自 fsh-dev `ae7b29d477`，第 2.3 节的包含计数与第 3.1 节"内建算子进内核的前提"的行号取自 `57a8ed8c4a`；行数是 `.cpp` 与头文件的 `wc -l` 原始行数，含注释与空行，只用来比大小。与原则 10.5、10.6、10.7 现有文字不一致的句子列在第 8 节。
+本稿写给负责人审，审过后按第 5 节的卡交协调者的车道施工。依据是原则 10.5、10.6 与讨论记录（`docs/design-principles-log.cn.md`）里拆分 `libcamel` 的条目；`std::cpp` 本身的设计在 `docs/design/release/targets/cpp.cn.md`（下称 cpp 第 N 节）。行号取自 fsh-dev `ae7b29d477`，第 2.3 节的包含计数与第 3.1 节"内建算子进内核的前提"的行号取自 `57a8ed8c4a`；行数是 `.cpp` 与头文件的 `wc -l` 原始行数，含注释与空行，只用来比大小。与原则 10.5、10.6、10.7 现有文字不一致的句子列在第 8 节。
 
 ---
 

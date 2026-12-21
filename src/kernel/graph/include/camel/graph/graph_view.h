@@ -251,7 +251,7 @@ enum class RegionKind : std::uint8_t {
  */
 /// What a region's exit hands out, as the record's own field (`GCRegion::exit`, the same one, not a
 /// second copy): one value, or a run whose elements the delivery hands out (`...` where a
-/// repetition's body value goes; `docs/design/release/pick-join/join.cn.md` rule 1 and section 4).
+/// repetition's body value goes; `docs/design/release/structures/join.cn.md` rule 1 and section 4).
 enum class RegionExit : std::uint8_t {
     Value  = 0,
     Spread = 1,

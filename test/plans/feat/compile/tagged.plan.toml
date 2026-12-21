@@ -1758,7 +1758,7 @@ timeout_ms = 20000
 
 # ---- The gate on a call asks the callee's parameters by input position ----
 
-# The design's criterion is the input's position (docs/design/release/internals/faults.cn.md,
+# The design's criterion is the input's position (docs/design/release/internals/exec-relation.cn.md,
 # section 3): a failed input keeps a node from running unless the consumer reads that position as
 # `T!`, and for a call the consumer is the callee. `faultAmongInputs` (`src/stdlib/std/exec/exec_plan.cpp`)
 # asks the callee's parameter at each input position -- for a direct call the ports the plan read

@@ -8,8 +8,7 @@
 
 其余几种计算各有原生写法：
 
-- **归约**：`fold`。`reassociate` 默认允许，对满足结合律的数值运算，遍可以把从左到右的累加重新分组成树、并行地算；用户自己的可结合运算写 `pairwise_fold`。
-- **可结合的递推**：`pairwise_scan`。
+- **归约与可结合的递推**：`fold`、`pairwise_fold`、`pairwise_scan`；`reassociate` 默认允许及其含义见 [参考：重复](../reference/repetition.cn.md) 第 10.1 节。
 - **不可结合的递推**：本质串行，写 `loop`。
 - **二维波前**：外层 `loop` 沿反对角线走，内层 `each`；或由库给 `wavefront`。
 

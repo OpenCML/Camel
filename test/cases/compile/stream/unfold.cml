@@ -15,7 +15,7 @@ func total(s: int..) => int {
     // A `for` over a stream leaves the sequence of the states its rounds leave, so a sum of it is
     // that sequence's last entry; `unfold(0, down)` runs no round, which leaves the empty sequence,
     // and `last_or` answers it with the state the loop was written with
-    // (`docs/design/release/repetition/values.cn.md:99`).
+    // (`docs/design/release/structures/delivery.cn.md:99`).
     let sums = loop acc = 0 for x in s do acc + x
     return sums->last_or<0>
 }

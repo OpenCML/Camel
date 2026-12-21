@@ -1,6 +1,6 @@
 # 类型
 
-本篇定义语言里的类型：有哪些类型、怎样写、两个类型什么时候是同一个、值怎样在类型之间转换。每个值在编译之后都有确定的类型，图上只有具体类型，运行时没有类型信息（原则 5.1、5.10）。设计的理由与取舍见 `types/`、`arrays/`、`operators/integers.cn.md`。
+本篇定义语言里的类型：有哪些类型、怎样写、两个类型什么时候是同一个、值怎样在类型之间转换。每个值在编译之后都有确定的类型，图上只有具体类型，运行时没有类型信息（原则 5.1、5.10）。设计的理由与取舍见 `types/`、`values/`、`operators/integers.cn.md`。
 
 ## 1. 类型一览
 
@@ -142,7 +142,7 @@ let area = match s {
 
 ## 5. 数组与维度
 
-数组的细则见 `arrays/arrays.cn.md`；下标与切片的写法见 [expressions.cn.md](expressions.cn.md) 第 7 节。
+数组的细则见 `values/arrays.cn.md`；下标与切片的写法见 [expressions.cn.md](expressions.cn.md) 第 7 节。
 
 ### 5.1 形状
 

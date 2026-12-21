@@ -59,7 +59,7 @@
 
 ### 1.2 节点种类的完整清单
 
-**现状（读码 `node_kind.h#GCNodeKind`）**：活的种类是 11 种——`DATA`、`PORT`、`OPER`、`FUNC`、`CALL`、`BIND`、`PICK`、`LOOP`、`EACH`、`GATE`、`JOIN`，另有删除墓碑 `DEAD`；`CAST`、`COPY`、`FILL`、`ACCS`、`SYNC`、`DREF` 的编号空着、不复用。即 3.4.1 的目标 9 种加上后来进入的 `EACH`，以及后来从 `PICK` 分出的 `JOIN`；今天的 `JOIN` 是按段交出的结构节点（`docs/design/release/pick-join/join.cn.md`），不再是分支汇合。下表是收拢之前的读数，作历史参考。
+**现状（读码 `node_kind.h#GCNodeKind`）**：活的种类是 11 种——`DATA`、`PORT`、`OPER`、`FUNC`、`CALL`、`BIND`、`PICK`、`LOOP`、`EACH`、`GATE`、`JOIN`，另有删除墓碑 `DEAD`；`CAST`、`COPY`、`FILL`、`ACCS`、`SYNC`、`DREF` 的编号空着、不复用。即 3.4.1 的目标 9 种加上后来进入的 `EACH`，以及后来从 `PICK` 分出的 `JOIN`；今天的 `JOIN` 是按段交出的结构节点（`docs/design/release/structures/join.cn.md`），不再是分支汇合。下表是收拢之前的读数，作历史参考。
 
 `GCNodeKind` 今天有 14 个值【读码 `graph.h#GCNodeKind`；编译期的 `NodeType` 与它一一对应】：旧编号 2（`CAST`）与 3（`COPY`）空着，不复用——转换是 `:op/cast` 的调用、拷贝是 `:op/copy` 的调用，都由 `OPER` 节点承载（3.4.1、3.5）。下表的"占比"是 1.10 的普查结果（769 个程序，未加任何遍）。
 
@@ -391,7 +391,7 @@ Graph（一张图）
 
 删除：`JOIN`（并入 `PICK`）、`CAST`/`FILL`/`ACCS`（并入 `OPER`）、`COPY`（见下）、`SYNC`、`BIND` 的旧占位定义（由上面的新 `BIND` 取代）、`DREF`（移出图模型，作为建图器内部的占位）。`DEAD` 保留为内部墓碑。
 
-**`JOIN` 从 `PICK` 分出。** 它是与 `PICK` 成对的结构节点：拥有各段区域，按段的先后交出，一段的出口是一个值或摊开的一串（`docs/design/release/pick-join/join.cn.md`）。
+**`JOIN` 从 `PICK` 分出。** 它是与 `PICK` 成对的结构节点：拥有各段区域，按段的先后交出，一段的出口是一个值或摊开的一串（`docs/design/release/structures/join.cn.md`）。
 
 **`COPY` 的去处**：它解决的问题是真的——`var i = 0` 若让变量单元直接指向静态区的常量对象，之后的原地修改会改坏常量（所有运行共用它），`let a = i` 之后再改 `i` 也不能影响 `a`。但这是**值语义的实现**，不是程序的计算：按"`var` 化成 SSA、值不可变"（设计原则 3.5），读出的就是那个值，至于是写入时拷贝、写时复制（COW）还是靠唯一性分析省掉拷贝，属于内存规划。所以语义图里不放 `COPY`；需要显式拷贝时由优化之后的内存规划阶段插入（参照 Lean 4 / Koka 的 Perceus 在后期插入 dup/drop），优化遍看到的图上没有它。标量（如 `0`）本来就不需要拷贝。
 

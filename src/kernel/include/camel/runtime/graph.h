@@ -591,7 +591,7 @@ constexpr bool isRepetitionRegionKind(GCRegionKind kind) {
 bool ownsControlRegions(GCNodeKind kind);
 
 /// What a region's exit hands out: one value, or the elements of a run (`...` written where the
-/// value of a repetition's body goes; `docs/design/release/pick-join/join.cn.md` rule 1 and
+/// value of a repetition's body goes; `docs/design/release/structures/join.cn.md` rule 1 and
 /// section 4). It is one field of the stored record, so an array delivery and a stream delivery
 /// read the same answer and cannot disagree about it.
 enum class GCRegionExit : uint8_t {
@@ -844,7 +844,7 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     /// The values the edits that made this version moved, in edit order, `(from, to)`: `to` carries
     /// what `from` computed, and a `to` of kInvalidNodeRef says the edit erased the value and
     /// nothing carries it (the rewrite record of
-    /// `docs/design/release/internals/provenance.cn.md` 2). `from` is the id the old node had in
+    /// `docs/design/release/internals/graph-store.cn.md` 2). `from` is the id the old node had in
     /// the draft that made this version -- this graph no longer has that node, so it has no other
     /// name for it -- and `to` is this graph's own reference. Empty for a graph no edit made. Cold
     /// debug data: it is a record of how the version came to be, not a column of the graph.

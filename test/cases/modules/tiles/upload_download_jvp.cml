@@ -2,7 +2,7 @@
  * The forward derivative of a function that uploads its input, multiplies it by itself, and downloads
  * the result carries a tangent of the same tree through the same transfers.
  *
- * `upload` and `download` are pure value identities (`docs/design/release/gpu/values.cn.md` 3):
+ * `upload` and `download` are pure value identities (`docs/design/release/targets/gpu/values.cn.md` 3):
  * they give the same value back and only move where its data blocks are. The tangent of that value
  * therefore has the same placement as the value itself, and the forward walk moves it the same
  * way: `upload`'s tangent is uploaded and `download`'s tangent is downloaded. A tangent left on

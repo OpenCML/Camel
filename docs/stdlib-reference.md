@@ -8917,7 +8917,7 @@ a value (`upload`, `download`), and look at what would run (`source`, `inspect`,
 pure value identities `upload` and `download` and the graph-reading `regions` keeps its written
 order against the others and is never folded, merged or dropped. `upload` and `download` return
 the same value, since where a data block lives is not observable
-(docs/design/release/gpu/values.cn.md 3), so their calls may be dropped, merged or moved like any
+(docs/design/release/targets/gpu/values.cn.md 3), so their calls may be dropped, merged or moved like any
 other pure computation. `regions` reads the graph of the function it is given and touches no
 resource; its declaration writes no `uses` clause and needs no place in that order (it is still
 never folded). The functions to look at are the `with` argument and the data is the example
@@ -8937,7 +8937,7 @@ Moves f32, i64 or bool arrays and supported scalar values, alone or inside a tup
 struct, to the device and gives the same tree back: the type is unchanged, and a leaf that is
 already an ordinary value is passed through. A leaf of any other type is refused when the call
 is compiled, and without a device nothing moves. The move is pure: the value keeps its type and
-structure, and where a data block lives is not observable (docs/design/release/gpu/values.cn.md 3).
+structure, and where a data block lives is not observable (docs/design/release/targets/gpu/values.cn.md 3).
 
 - Example (a fragment, not compiled): `host->upload` gives `the same host array, its data block on the device`
 - Why it is not compiled: `host` is a host tensor the caller has: the example writes the move, and a doc example has no device to move a value to

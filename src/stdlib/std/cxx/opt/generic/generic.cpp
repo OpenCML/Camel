@@ -1759,7 +1759,7 @@ size_t foldDraft(
             // A pure operator that is its ordinary operand 0's value and touches no resource
             // (`OperatorTable::valueIdentity`: the public `tiles:upload` and `tiles:download`)
             // is a value identity. A constant's value lives on the host and is not moved
-            // (docs/design/release/gpu/values.cn.md 4), so a call over a constant becomes that
+            // (docs/design/release/targets/gpu/values.cn.md 4), so a call over a constant becomes that
             // constant itself; running it would move the constant and leave the graph carrying
             // a device value as a constant. Only a constant operand is replaced: a call over a
             // changing value stays where it is, to move that value at the boundary it names.

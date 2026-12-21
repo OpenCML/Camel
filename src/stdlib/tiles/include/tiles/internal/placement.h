@@ -106,7 +106,7 @@ std::string placementReport(const runtime::Program &program);
 const runtime::Program *
 specializePlacementCalls(core::context::Context &context, const runtime::Program &program);
 
-/// Which nodes a `#on(tiles::gpu(0))` scope covers (docs/design/release/gpu/placement.cn.md):
+/// Which nodes a `#on(tiles::gpu(0))` scope covers (docs/design/release/targets/gpu/placement.cn.md):
 /// the body of a function whose body placement is `GpuRequired`, and, transitively, the bodies
 /// of the functions it calls. A node covered by a scope owes the device an answer: the compiler
 /// never runs it on the host in silence, and code written in an arm or a loop of a covered graph

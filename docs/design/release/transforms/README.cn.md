@@ -1,5 +1,11 @@
 # 程序变换与训练
 
+## 这组回答的问题
+
+Camel 怎样对程序做变换——前向、转置、批处理、求导、导出——以及怎样用普通的 Camel 程序训练模型：变换由哪几块组成，每块在图上做什么，库交给用户什么，训练的各个部件怎样拼在一起。读者是写变换、写训练库与用求导的人。
+
+边界：规则与图算子的写法在 [图编辑](../graph-editing/README.cn.md)；`#macro` 与 `std::macro` 在 [分阶段](../staging/README.cn.md)；各结构的含义在 [结构](../structures/README.cn.md)、[流与时间](../streams/README.cn.md)；导出的入口条件在 [目标与部署](../targets/README.cn.md)。
+
 本组写 Camel 怎样对程序做变换——求导、批处理、导出——以及怎样用普通的 Camel 程序训练模型：变换由哪几块组成，每块在图上做什么，库交给用户什么，训练的各个部件怎样拼在一起。
 
 | 文档 | 内容 |
@@ -68,7 +74,7 @@
 | 核心抽象第 7 节"重写与图编辑"：变换里找规则不是匹配 | 骨架按算子编号在规则集里取规则，不经重写核心的匹配（skeleton 第 2 节） |
 | 布局：`lib/transforms` 只放模块本身，规则集各自成模块 | `transforms`、`autodiff`、`rulesets.*` 三类模块（本页第 3 节） |
 
-## 5. 与相邻主题的接口
+## 5. 与相邻组的边界
 
 | 主题 | 它管的 | 与本组的接口 |
 |---|---|---|
@@ -77,12 +83,12 @@
 | `types/` | 类型函数、参数包、`match type`、静态展开（原则 5.5、5.6） | `Tangent`、`Lift`、`Vjp`、`Gradient` 用 `ParamsOf`、`WithOf`、`ResultOf` 与包展开写成；`tree_*` 与检查点在实例化时展开为逐叶的节点 |
 | `graph-editing/` | 规则的写法、规则值、读图、`edit`、提交检查（原则 9.11、9.12） | 本组只用"规则集逐原语给出规则，连同 `Lift`"这个接口；三个算子的 Camel 定义用 `edit` 块写；改效应骨架只归 `edit` |
 | `optimizer/` | 去函数化、内联、`LOOP` 改写成 `EACH`、程序级事实（原则 9.1、9.11） | 变换遇到代码未知的函数值时调用共用的去函数化；内联发生在 `split` 之前时 `#recompute` 的警告；`vmap` 遇到 `LOOP` 先试改写成 `EACH`（条件见 `optimizer/loops.cn.md`） |
-| `repetition/` | `loop`、`each`（含 `each arrived`），`fold`、`scan`、`pairwise_fold`、`pairwise_scan`（原则 3.6、3.10） | 两种重复各有一条求导规则；库里的这几个折叠不需要单独的导数规则；转置 `EACH` 时共享输入的余切用由轮数定下的合并树 |
+| `structures/` | `loop`、`each`（含 `each arrived`），`fold`、`scan`、`pairwise_fold`、`pairwise_scan`（原则 3.6、3.10） | 两种重复各有一条求导规则；库里的这几个折叠不需要单独的导数规则；转置 `EACH` 时共享输入的余切用由轮数定下的合并树 |
 | `operators/` | 算子记录、数值许可与精度（原则 9.3、第 7 节） | 规则产出的节点带被替换原语的许可；精度转换的导数是反向转换；`change_precision` 只管编译器选的精度 |
-| `arrays/` | 原地更新、数据块（原则 10.5） | 训练状态与优化器状态原地更新；残差数组按普通数组增长 |
-| `gpu/` | `#on`、`tiles`（第 13 节） | 设备作用域里的梯度先展开成普通计算；`upload`、`download` 的导数互为反向；带键的随机数能进设备内核 |
-| `backends/` | 各后端、ONNX 导出、`std::cpp`（原则 9.8、10.6） | 导出 ONNX 是一个规则集上的 `reinterp`；运行时才做的变换在 `std::cpp` 生成的开放程序里交给 `compiler` 块 |
+| `values/` | 原地更新、数据块（原则 10.5） | 训练状态与优化器状态原地更新；残差数组按普通数组增长 |
+| `targets/gpu/` | `#on`、`tiles`（第 13 节） | 设备作用域里的梯度先展开成普通计算；`upload`、`download` 的导数互为反向；带键的随机数能进设备内核 |
+| `execution/`、`targets/` | 各后端、ONNX 导出、`std::cpp`（原则 9.8、10.6） | 导出 ONNX 是一个规则集上的 `reinterp`；运行时才做的变换在 `std::cpp` 生成的开放程序里交给 `compiler` 块 |
 | `streams/` | 流、数据管线（原则 5.4、13.6） | 训练数据的分批、分片读取与预取 |
 | `modules/` | 模块、编译单位、标准库（原则 10.1–10.3、11.1） | 规则集是普通模块导出的值；检查点的二进制叶子用 `Bytes` |
-| `pipeline/` | 流水线与 `std::macro`（原则 9.2、第 8 节） | 变换标 `#macro`，参数已可用时由 `std::macro` 提前做 |
+| `passes/` | 流水线与 `std::macro`（原则 9.2、第 8 节） | 变换标 `#macro`，参数已可用时由 `std::macro` 提前做 |
 | `testing/` | 检验与测试 | 有限差分、与 C++ 引擎对照、标准规则集互相覆盖的检查、嵌套组合的期望值 |

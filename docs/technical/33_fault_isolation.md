@@ -9,7 +9,7 @@ is ended, its output is flushed and its external resources are released.
 A program writes the boundary as a `try` block. The block becomes its own subgraph, and what that
 subgraph's exit does with a fault that reaches it is a property of the graph
 (`GraphExitBehavior::FaultsBecomeErrors`) rather than of the call the program wrote: the design is
-`docs/design/release/internals/faults.cn.md` section 5, and this note is its implementation. The
+`docs/design/release/internals/exec-relation.cn.md` section 5, and this note is its implementation. The
 consequence a reader should keep is in section 7: every back end decides "is this call a boundary"
 by reading the callee graph, never by the name of the call.
 

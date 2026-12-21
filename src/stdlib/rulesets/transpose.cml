@@ -2477,7 +2477,7 @@ export rule embedding_t::<T>(table: T[...], indices: int[...]) when is_float::<T
 
 // ---- the transpose rules of the value transfers ----
 //
-// `upload` and `download` are pure value identities (`docs/design/release/gpu/values.cn.md`): they
+// `upload` and `download` are pure value identities (`docs/design/release/targets/gpu/values.cn.md`): they
 // give the same tree back and only move where its data blocks are. A transfer is therefore linear
 // in the value, and the transpose of one transfer is the other: the cotangent of the value that
 // was uploaded is downloaded back to where the operand lives, and the cotangent of the value that

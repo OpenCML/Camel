@@ -643,10 +643,10 @@ JIT body 内故障点（除零、递归过深）
 
 ## 15. 参考资料
 
-- [04_compilation_pipeline.md](./04_compilation_pipeline.md) — 前端编译流程
-- [05_graph_ir.md](./05_graph_ir.md) — GIR 图中间表示
-- [06_runtime_and_execution.md](./06_runtime_and_execution.md) — 运行时与执行模型
-- [08_fastvm_bytecode_semantics.md](./08_fastvm_bytecode_semantics.md) — 字节码语义定义
+- [04_compilation_pipeline.md](04_compilation_pipeline.md) — 前端编译流程
+- [05_graph_ir.md](05_graph_ir.md) — GIR 图中间表示
+- [06_runtime_and_execution.md](06_runtime_and_execution.md) — 运行时与执行模型
+- [08_fastvm_bytecode_semantics.md](08_fastvm_bytecode_semantics.md) — 字节码语义定义
 
 ---
 

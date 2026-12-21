@@ -3,7 +3,7 @@
  * product back is differentiated by the library's `grad`, and the gradient is the gradient of the
  * same function with no move at all.
  *
- * `upload` and `download` are pure value identities (`docs/design/release/gpu/values.cn.md` 3):
+ * `upload` and `download` are pure value identities (`docs/design/release/targets/gpu/values.cn.md` 3):
  * `upload(w) * upload(x)` has the value `w * x` whatever the placement of its data blocks, and
  * `download` returns that product to the host. The case runs with `--devices cpu`, where the two
  * transfers are identities and the product stays a host operation, so both the forward walk and the

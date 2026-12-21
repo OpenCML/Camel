@@ -268,7 +268,7 @@ This is not a persistent semantic fingerprint or a cache of graph compilation.
   retained); `download` brings them back to the host. Leaves that are already
   ordinary values pass through, and both are the identity when the run has no device.
   Both are pure calculations: a move keeps the value and its type, and where a data block
-  lives is not observable (docs/design/release/gpu/values.cn.md 3), so calls may be merged or
+  lives is not observable (docs/design/release/targets/gpu/values.cn.md 3), so calls may be merged or
   dropped like any other pure computation. Both transfers complete before returning;
   repeated downloads preserve the device value. Empty tensors are supported. Scalar
   transfers preserve f32, f64 and i64 bits.

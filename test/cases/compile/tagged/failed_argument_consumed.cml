@@ -1,7 +1,7 @@
 /**
  * A callee whose parameter declares `int!` and whose result is an ordinary value: the argument is
  * the failure the producer `safe_div` hands back. The gate on a call asks the callee's parameters
- * by input position (docs/design/release/internals/faults.cn.md, section 3, and
+ * by input position (docs/design/release/internals/exec-relation.cn.md, section 3, and
  * `faultAmongInputs` in src/stdlib/std/exec/exec_plan.cpp): the parameter at this position
  * declares `int!`, so the failure does not keep the call from running -- the callee consumes it.
  * The callee is entered on every back end: it prints `the callee ran` and the call's value is the

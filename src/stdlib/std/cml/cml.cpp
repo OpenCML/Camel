@@ -5227,7 +5227,7 @@ class CmlPrinter {
     // the type arguments left to inference. They are written (`map::<int, int><f>(xs)`) only where
     // inference cannot reach the same instance -- and they are read out of the two *types*, the
     // instance graph's own function type and the declaration's, never out of the display name.
-    // The display name is a name for a reader (`docs/design/release/internals/generics.cn.md`); its
+    // The display name is a name for a reader (`docs/design/release/internals/frontend.cn.md`); its
     // argument list is the compiler's text and keeps a template's own `T` in it even where the
     // instance holds `int` (`prelude::map<int, int, (item: T) => U pure>`), so reading types out of
     // it would be a second truth. What the graph does carry is the instance's substituted function

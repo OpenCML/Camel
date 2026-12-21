@@ -782,7 +782,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 [[tests]]
 name = "stream.while_effects"
-desc = "When the condition `c` of `for x in s while c` is asked, and how often: the condition prints the state it is asked with, so the exact output is the reading. The stream and the array read the same -- four asks for three elements, one for an empty one -- because the condition is judged first and the producer`s round runs only where it holds. `drain` and `drainArray` both read the sequence of the states after the rounds (`docs/design/release/reference/repetition.cn.md:36`) -- a loop over a stream leaves it as a loop over an array does -- so each reads that sequence`s last entry, and each answers the state the loop was written with where there is no round (`docs/design/release/repetition/values.cn.md:99`)."
+desc = "When the condition `c` of `for x in s while c` is asked, and how often: the condition prints the state it is asked with, so the exact output is the reading. The stream and the array read the same -- four asks for three elements, one for an empty one -- because the condition is judged first and the producer`s round runs only where it holds. `drain` and `drainArray` both read the sequence of the states after the rounds (`docs/design/release/reference/repetition.cn.md:36`) -- a loop over a stream leaves it as a loop over an array does -- so each reads that sequence`s last entry, and each answers the state the loop was written with where there is no round (`docs/design/release/structures/delivery.cn.md:99`)."
 kind = "behavior"
 case = "../../../cases/compile/stream/while_effects.cml"
 args = ["${case}"]
@@ -1005,7 +1005,7 @@ expect_exit = 0
 expect_stdout_contains = ["[2, 4, 6]\n[0, 2, 4, 6]\n642"]
 timeout_ms = 20000
 
-# Design `docs/design/release/repetition/values.cn.md` 3.3: a finite range is a finite iteration
+# Design `docs/design/release/structures/delivery.cn.md` 3.3: a finite range is a finite iteration
 # space and the repetition hands out the array; the rounds are `(b - a + step - 1) / step`, which
 # the compiler has from the two ends, so the counted form is what it writes
 # (`LoopIterableForm::Interval`) and only a range with no end is a stream. The reading is the LOOP
