@@ -846,3 +846,4 @@ ativeUri、isOperatorUse 只认符号组/operRefOf；concat 同候选、genericA
 - **C-386 初判认可**（`lane-exec-unify`）：`generics.cn.md:193`「候选只按签名与 `when`」→ 5 条改期望值（`GenericFunctionAsValue`+`more than one overload fits…`，单独一笔）。
 - **C-387 机理更正**（`lane-fact-layer`）：非折叠——`div_d` 非故障后不占顺序边（`edges.cn.md` 4.6）→ `div_one_d` edges 6→5；golden/desc/注释三处更新，引 3.9/7.1。
 - **C-355 派工**（第 3 档，D-1222-1 ③）：`lane-loop-delivery`，树 `outline-id-free`，枝 `lane/C-1216-355-stream-generators`，基 `9b1de36ac7`。
+- **C-355 范围（默认 A，00:38）**：S7 `each … by` 全量跨 parser/typecheck/GCT/GIR/区域/计划/四后端路由（`EachKey` 0 命中、`StreamAnswer` 无 Pending、`EachJoin` 无 `by`）→ 另立 **C-1216-389**（含 `segments` 流段）按 weeks 顺序下一个空位派；C-355 收窄为基上项（`merge`/`segments`/`fold`/`pairwise_fold`；`attempt` 被 C-359 挡记卡；`find`/`race`/`yield` 旧用法按普通名字报错正负例，**不写专门退役诊断**——卡面字句与手册冲突按设计改）。已报决策者，按默认开工。
