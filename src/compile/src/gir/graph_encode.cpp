@@ -262,14 +262,32 @@ class EncodeSession {
     EncodeSession(
         graph_ptr_t rootGraph, camel::runtime::Program &program,
         camel::runtime::GraphIdAllocator *freshIds,
-        const std::unordered_map<camel::runtime::GraphId, std::string> *directCalleeKeys)
+        const std::unordered_map<camel::runtime::GraphId, std::string> *directCalleeKeys,
+        const std::vector<graph_ptr_t> *extraRoots)
         : rootGraph_(std::move(rootGraph)), program_(program), freshIds_(freshIds),
-          directCalleeKeys_(directCalleeKeys) {}
+          directCalleeKeys_(directCalleeKeys), extraRoots_(extraRoots) {}
 
     void run() {
         GUARD(rootGraph_ != nullptr, "Cannot encode a null compile graph.");
-        const auto reachable = collectReachableGraphs(rootGraph_);
-        CAMEL_LOG_INFO_S("GIREncode", "Encoding {} reachable compile graphs.", reachable.size());
+        // A graph the program holds besides what the entry reaches -- a unit's declared
+        // functions -- is a root of its own: its closure joins the entry's, and a graph both
+        // reach is encoded once.
+        std::vector<graph_ptr_t> reachable;
+        std::unordered_set<DraftGraphBuilder *> kept;
+        const auto addReachable = [&](const graph_ptr_t &from) {
+            forEachReachableGraph(from, [&](const graph_ptr_t &graph) {
+                if (kept.insert(graph.get()).second) {
+                    reachable.push_back(graph);
+                }
+            });
+        };
+        addReachable(rootGraph_);
+        if (extraRoots_ != nullptr) {
+            for (const graph_ptr_t &extra : *extraRoots_) {
+                addReachable(extra);
+            }
+        }
+        CAMEL_LOG_INFO_S("GIREncode", "Encoding {} compile graphs.", reachable.size());
         prepared_.reserve(reachable.size());
         for (const auto &graph : reachable) {
             prepared_.push_back(prepareGraph(graph));
@@ -971,6 +989,7 @@ class EncodeSession {
     camel::runtime::Program &program_;
     camel::runtime::GraphIdAllocator *freshIds_;
     const std::unordered_map<camel::runtime::GraphId, std::string> *directCalleeKeys_;
+    const std::vector<graph_ptr_t> *extraRoots_;
     std::vector<PreparedGraph> prepared_;
     std::unordered_map<DraftGraphBuilder *, PreparedGraph *> preparedBySource_;
     std::unordered_map<runtime::GraphId, PreparedGraph *> preparedById_;
@@ -981,8 +1000,9 @@ class EncodeSession {
 void encodeToRuntimeProgram(
     const graph_ptr_t &rootGraph, camel::runtime::Program &program,
     camel::runtime::GraphIdAllocator *freshIds,
-    const std::unordered_map<camel::runtime::GraphId, std::string> *directCalleeKeys) {
-    EncodeSession(rootGraph, program, freshIds, directCalleeKeys).run();
+    const std::unordered_map<camel::runtime::GraphId, std::string> *directCalleeKeys,
+    const std::vector<graph_ptr_t> &extraRoots) {
+    EncodeSession(rootGraph, program, freshIds, directCalleeKeys, &extraRoots).run();
     CAMEL_LOG_INFO_S(
         "GIREncode",
         "Encoded runtime root '{}' with {} runtime graphs.",

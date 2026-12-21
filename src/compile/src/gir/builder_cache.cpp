@@ -425,6 +425,44 @@ std::vector<camel::runtime::GraphId> Builder::declaredFunctionGraphs(const Modul
     return ids;
 }
 
+std::vector<compile_graph_ptr_t> Builder::unitGraphsToEncode() const {
+    std::vector<compile_graph_ptr_t> graphs;
+    if (program_ == nullptr) {
+        return graphs;
+    }
+    for (const ModuleUnit *unit : program_->unitOrder_) {
+        if (unit == nullptr || unit->module == nullptr) {
+            continue;
+        }
+        const auto found = program_->cacheUnits_.find(unit);
+        if (found != program_->cacheUnits_.end() && found->second.hit) {
+            continue;
+        }
+        for (const auto &declaration : unit->declarations) {
+            if (declaration == nullptr || declaration->graph == nullptr ||
+                !camel::runtime::isValid(declaration->graph->graphId())) {
+                continue;
+            }
+            graphs.push_back(declaration->graph);
+        }
+    }
+    std::sort(
+        graphs.begin(),
+        graphs.end(),
+        [](const compile_graph_ptr_t &a, const compile_graph_ptr_t &b) {
+            return graphNumber(a->graphId()) < graphNumber(b->graphId());
+        });
+    graphs.erase(
+        std::unique(
+            graphs.begin(),
+            graphs.end(),
+            [](const compile_graph_ptr_t &a, const compile_graph_ptr_t &b) {
+                return a.get() == b.get();
+            }),
+        graphs.end());
+    return graphs;
+}
+
 std::vector<const DraftGraphBuilder *> Builder::ownedGraphs(const ModuleUnit &unit) const {
     std::vector<const DraftGraphBuilder *> graphs;
     if (program_ == nullptr) {

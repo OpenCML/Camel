@@ -285,6 +285,14 @@ class Builder {
     /// uses this to write a direct FUNC reference by name from the start; a graph id absent here
     /// is not a table entry and its direct reference stays by value.
     std::unordered_map<camel::runtime::GraphId, std::string> environmentKeysByGraph();
+    /// The declared graphs of the units this build compiles from source, in graph order, for the
+    /// encoder to take as roots beside the entry graph. A unit's output is all its declared
+    /// function graphs and the environment tables name every top-level function it declares,
+    /// whether anything calls it or not: an imported module's unused function is encoded like a
+    /// used one, so a cached body that names it by name and a cache write that carries its graph
+    /// both find it in the program. A unit taken from the cache keeps its graphs for the load to
+    /// lay in at the declared numbers, so its declaration graphs are not offered here.
+    std::vector<compile_graph_ptr_t> unitGraphsToEncode() const;
 
     /// What the built program's nodes and root subgraphs belong to, as `reportUnitOwnership`
     /// prints it: how many each unit's build made, and the references that leave a unit's segment.
