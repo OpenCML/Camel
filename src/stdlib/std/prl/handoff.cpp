@@ -1,27 +1,45 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-// The bytecode hand-off of the parallel scheduler: which graphs are serial
-// (prepareBytecodeHandoff; the rule is stated at "Bytecode hand-off" in taskflow.h), and the
-// per-thread interpreters that run them (TaskflowBytecodeHandoff, handoff.h).
+// The bytecode hand-off of the parallel scheduler: the single image every graph of a run is
+// compiled into (prepareBytecodeHandoff; "Bytecode hand-off" in taskflow.h), and the per-thread
+// interpreters and chain pool that run it (TaskflowBytecodeHandoff, handoff.h).
 
 #include "handoff.h"
+#include "handed_over.h"
 
+#include "camel/core/error/runtime.h"
 #include "camel/core/global_config.h"
 #include "camel/core/mm.h"
 #include "camel/core/operator_table.h"
+#include "camel/core/rtdata/foreign.h"
 #include "camel/execute/executor.h"
 #include "camel/execute/observer.h"
-#include "camel/graph/graph_view.h"
+#include "camel/execute/operator_call.h"
 #include "camel/profile/build_mode.h"
+#include "camel/runtime/atomic_region.h"
+#include "camel/runtime/exec_plan.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/reachable.h"
+#include "camel/utils/assert.h"
 
+#include <algorithm>
+#include <cstdlib>
 #include <format>
 #include <iostream>
-#include <unordered_map>
+#include <thread>
 
 using camel::runtime::GCGraph;
+
+namespace {
+
+inline auto chainDataIndexOf(const GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef) {
+    const auto *node = graph ? graph->node(nodeRef) : nullptr;
+    GUARD(node != nullptr, "Taskflow chain node lookup resolved to null.");
+    return node->dataIndex;
+}
+
+} // namespace
 
 // ---------------------------------------------------------------------------------------------
 // TaskflowBytecodeHandoff
@@ -71,6 +89,263 @@ void TaskflowBytecodeHandoff::pollSafepoint(void *host, std::string_view reason)
     region.enter();
 }
 
+void TaskflowBytecodeHandoff::runChainToken(void *raw) {
+    auto *task = static_cast<ChainTask *>(raw);
+    task->owner->runChain(*task);
+}
+
+void TaskflowBytecodeHandoff::runChain(ChainTask &task) {
+    Interpreter &interpreter = interpreterOfThisThread();
+    TaskflowGcRegion region;
+    region.enter();
+    ChainScope scope(*this, region, /*workerEntry=*/true);
+    FastVmChainScope chains(scope.hook());
+    FastVmSafepointScope safepoints({&pollSafepoint, &region});
+    const camel::core::error::DescribedFaultScope describedFaults;
+    // A fault boundary open on the thread that offered the chain is open here too (1.8): the
+    // chain runs in the offering activation's fault domain.
+    const camel::core::error::InheritedFaultIsolation isolation(task.faultDepth);
+    try {
+        interpreter.vm.callChainEntry(task.entryPc, task.frame, task.openCalls);
+    } catch (...) {
+        task.error = std::current_exception();
+    }
+}
+
+void TaskflowBytecodeHandoff::markSharedValues(ctx::Frame &frame, uint32_t offeredChain) {
+    const auto *graph = frame.runtimeGraph();
+    if (graph == nullptr || frame.frameLayout() == nullptr) {
+        return;
+    }
+    const camel::runtime::ExecPlan &plan              = camel::execute::planOf(frame);
+    const camel::runtime::ExecPlan::ExecRegion *group = nullptr;
+    uint32_t regionIndex                              = 0;
+    uint32_t localChain                               = 0;
+    for (uint32_t r = 0; r < plan.regions.size(); ++r) {
+        const auto &candidate = plan.regions[r];
+        if (offeredChain >= candidate.chainBegin &&
+            offeredChain - candidate.chainBegin < candidate.chainCount) {
+            group       = &candidate;
+            regionIndex = r;
+            localChain  = offeredChain - candidate.chainBegin;
+            break;
+        }
+    }
+    if (group == nullptr || group->chainCount < 2) {
+        return;
+    }
+    const bool trace = std::getenv("CAMEL_C340_TRACE") != nullptr;
+    if (trace) {
+        std::cerr << "[c340] graph " << graph->name() << " offered " << offeredChain << " region "
+                  << regionIndex << " local " << localChain << " chains " << group->chainCount
+                  << " thread " << std::hash<std::thread::id>{}(std::this_thread::get_id()) << "\n";
+    }
+    // Which of the group's chains produces `value`, or -1 when no chain of the group does (a value
+    // the group takes in from outside its chains, which is live before any chain is offered).
+    const auto producerChain = [&](camel::runtime::gc_node_ref_t value) -> int64_t {
+        const uint32_t produced = value < plan.topoIndexByRef.size()
+                                      ? plan.topoIndexByRef[value]
+                                      : camel::runtime::ExecPlan::kNotInPlan;
+        if (produced == camel::runtime::ExecPlan::kNotInPlan) {
+            return -1;
+        }
+        for (uint32_t c = 0; c < group->chainCount; ++c) {
+            const uint32_t begin = plan.regionChainStarts[group->chainBegin + c];
+            const uint32_t end   = plan.regionChainStarts[group->chainBegin + c + 1];
+            for (uint32_t k = begin; k < end; ++k) {
+                const uint32_t itemIndex =
+                    plan.regionItems[group->itemBegin + plan.regionChains[k]];
+                const camel::runtime::gc_node_ref_t node = plan.items[itemIndex].node;
+                if (node < plan.topoIndexByRef.size() && plan.topoIndexByRef[node] == produced) {
+                    return c;
+                }
+            }
+        }
+        return -1;
+    };
+    for (const camel::runtime::ExecPlan::ForkShared &shared : plan.forkShared) {
+        if (shared.region != regionIndex) {
+            continue;
+        }
+        const auto chains = plan.forkSharedChains.begin() + shared.chainBegin;
+        if (trace) {
+            std::cerr << "  shared value " << shared.value << " chains";
+            for (uint32_t i = 0; i < shared.chainCount; ++i) {
+                std::cerr << ' ' << chains[i];
+            }
+            std::cerr << " producerChain " << producerChain(shared.value) << "\n";
+        }
+        if (std::find(chains, chains + shared.chainCount, localChain) ==
+            chains + shared.chainCount) {
+            continue; // another chain of the group; the hand-out that offers it marks it
+        }
+        // A chain reads only values already settled before it is offered: a value the group's
+        // chains produce comes from a chain that precedes the offered one (its data edge keeps the
+        // offered chain back until the producer finishes). A value produced by the offered chain
+        // itself, or by a chain after it, is not in the frame yet.
+        const int64_t producer = producerChain(shared.value);
+        if (producer >= 0 && producer >= static_cast<int64_t>(localChain)) {
+            continue;
+        }
+        const auto slot = chainDataIndexOf(graph, shared.value);
+        if (trace) {
+            std::cerr << "  slot " << slot << " value " << std::hex
+                      << static_cast<uint64_t>(slot > 0 ? frame.get<slot_t>(slot) : 0) << std::dec
+                      << "\n";
+        }
+        if (slot <= 0) {
+            continue;
+        }
+        camel::prl::handed_over::markSlotHandedOver(
+            frame.get<slot_t>(slot),
+            frame.typeAt<camel::core::type::Type>(slot));
+    }
+}
+
+TaskflowBytecodeHandoff::ChainScope::ChainScope(
+    TaskflowBytecodeHandoff &owner, TaskflowGcRegion &region, bool workerEntry)
+    : owner_(owner), region_(region) {
+    camel::runtime::enterChainForkRows();
+    if (workerEntry) {
+        segments_.push_back(1); // the chain this call entry itself runs
+    }
+}
+
+TaskflowBytecodeHandoff::ChainScope::~ChainScope() {
+    drain();
+    atomic_.reset();
+    camel::runtime::leaveChainForkRows();
+}
+
+FastVmChainHook TaskflowBytecodeHandoff::ChainScope::hook() {
+    FastVmChainHook result;
+    result.fork         = &onFork;
+    result.join         = &onJoin;
+    result.end          = &onEnd;
+    result.atomicLock   = &onAtomicLock;
+    result.atomicUnlock = &onAtomicUnlock;
+    result.host         = this;
+    return result;
+}
+
+void TaskflowBytecodeHandoff::ChainScope::onFork(
+    void *host, size_t entryPc, ctx::Frame *frame, size_t openCalls, uint32_t faultDepth,
+    std::optional<uint32_t> offeredChain) {
+    auto &scope = *static_cast<ChainScope *>(host);
+    // Mark the values this chain shares with the group before its token is pushed: without the
+    // mark both chains read the value's count as private and write it in place, or both drop the
+    // same reference at once.
+    if (offeredChain.has_value()) {
+        scope.owner_.markSharedValues(*frame, *offeredChain);
+    }
+    auto owned      = std::make_unique<ChainTask>();
+    ChainTask &task = *owned;
+    task.owner      = &scope.owner_;
+    task.frame      = frame;
+    task.entryPc    = entryPc;
+    task.openCalls  = openCalls;
+    task.faultDepth = faultDepth;
+    camel::execute::WorkToken token;
+    token.payload = &task;
+    token.run     = &TaskflowBytecodeHandoff::runChainToken;
+    scope.tasks_.push_back(std::move(owned));
+    scope.owner_.chainPool_->push(token, task.group);
+    scope.forks_.push_back(&task);
+    // Hand the segment over: a collector that wants the world to stop may run here, and the
+    // thread enters its region again before it goes on. No waiting on a collector.
+    scope.region_.safepoint("prl chain handoff");
+    scope.region_.enter();
+}
+
+bool TaskflowBytecodeHandoff::ChainScope::onJoin(void *host) {
+    auto &scope = *static_cast<ChainScope *>(host);
+    if (scope.forks_.empty()) {
+        return true;
+    }
+    ChainTask *task = scope.forks_.back();
+    camel::execute::WorkToken token;
+    if (!scope.owner_.fanOutAll_ && scope.owner_.chainPool_->tryPop(task, token)) {
+        // Still here: take it back, finish its accounting and run the chain inline. The chain's
+        // ENDCHAIN pops the segment marker this pushes.
+        scope.owner_.chainPool_->completeOwned(token);
+        scope.forks_.pop_back();
+        scope.segments_.push_back(0);
+        return true;
+    }
+    // Taken: wait outside the region, so a collector is not held behind this thread; the taker
+    // runs the segment and ends it at its ENDCHAIN.
+    scope.region_.leave();
+    scope.owner_.chainPool_->join(task->group, !scope.owner_.fanOutAll_);
+    scope.region_.enter();
+    if (!scope.forks_.empty() && scope.forks_.back() == task) {
+        scope.forks_.pop_back();
+    }
+    if (task->error) {
+        // A taker's fault ends the activation. Let every other chain this scope still has running
+        // finish before the frame is unwound and released.
+        std::exception_ptr error = task->error;
+        scope.drain();
+        std::rethrow_exception(error);
+    }
+    return false;
+}
+
+bool TaskflowBytecodeHandoff::ChainScope::onEnd(void *host) {
+    auto &scope = *static_cast<ChainScope *>(host);
+    if (scope.segments_.empty()) {
+        return false;
+    }
+    const bool entry = scope.segments_.back() != 0;
+    scope.segments_.pop_back();
+    return entry;
+}
+
+void TaskflowBytecodeHandoff::ChainScope::onAtomicLock(
+    void *host, uint32_t block, ctx::Frame *frame) {
+    auto &scope = *static_cast<ChainScope *>(host);
+    scope.atomic_.reset();
+    auto *graph = frame != nullptr ? frame->runtimeGraph() : nullptr;
+    if (graph == nullptr) {
+        return;
+    }
+    const std::vector<camel::runtime::AtomicLock> locks =
+        camel::runtime::atomicLocksOf(*graph, block);
+    const auto identityOf = [frame, graph](camel::runtime::gc_node_ref_t ref) -> const void * {
+        auto *object = camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(
+            frame->get<slot_t>(chainDataIndexOf(graph, ref)));
+        if (object == nullptr) {
+            return nullptr;
+        }
+        if (object->kind() == camel::core::rtdata::ValueKind::Ref) {
+            return object;
+        }
+        auto *handle = dynamic_cast<camel::core::rtdata::ForeignResourceObject *>(object);
+        return handle == nullptr || handle->disposed() ? nullptr : handle->resource();
+    };
+    scope.atomic_ = std::make_unique<camel::execute::AtomicGuard>(
+        camel::execute::atomicLockTargets(locks, identityOf));
+}
+
+void TaskflowBytecodeHandoff::ChainScope::onAtomicUnlock(void *host) {
+    auto &scope = *static_cast<ChainScope *>(host);
+    scope.atomic_.reset();
+}
+
+void TaskflowBytecodeHandoff::ChainScope::drain() {
+    if (forks_.empty()) {
+        return;
+    }
+    region_.leave();
+    while (!forks_.empty()) {
+        ChainTask *task = forks_.back();
+        forks_.pop_back();
+        // Do not take the token back here: this runs on an unwinding path, where the activation
+        // must not start more work on its own thread.
+        owner_.chainPool_->join(task->group, /*helpOwn=*/false);
+    }
+    region_.enter();
+}
+
 TaskflowBytecodeHandoff::Stats TaskflowBytecodeHandoff::stats() {
     Stats total;
     total.graphs    = image_.entries().size();
@@ -94,7 +369,7 @@ TaskflowBytecodeHandoff::Stats TaskflowBytecodeHandoff::stats() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Which graphs are serial
+// The one image of a run
 // ---------------------------------------------------------------------------------------------
 
 TaskflowExecSchedPass::TaskflowExecSchedPass(
@@ -113,126 +388,6 @@ TaskflowExecSchedPass::~TaskflowExecSchedPass() {
     // running a hosted call reads the interpreter the hand-off owns: whatever the last run left on
     // the pool has to be finished first.
     executor_.wait_for_all();
-}
-
-std::string_view TaskflowExecSchedPass::serialObstacle(const GraphPlan &plan) const {
-    return obstacleOf(plan, true);
-}
-
-std::string_view TaskflowExecSchedPass::compilableObstacle(const GraphPlan &plan) const {
-    return obstacleOf(plan, false);
-}
-
-std::string_view
-TaskflowExecSchedPass::obstacleOf(const GraphPlan &plan, bool requireOperatorBodies) const {
-    auto *graph = plan.graph;
-    // The frame layout is the plan's own subject (section 13) and not on the face.
-    if (!graph->hasFrameLayout()) {
-        return "it has no frame layout";
-    }
-    // A graph whose exit turns a fault into the error of the value it hands on is one activation
-    // of a fault domain, and the domain is opened by the walk that runs the call to it
-    // (`TaskflowExecSchedPass::callGraph`, design principles 3.9). An interpreter is a run of its
-    // own and has no domain to give: handed one of these, it would answer the caller with the raw
-    // value and let the fault travel as a diagnostic. So such a graph is never handed off, and the
-    // walk that knows where the boundary stands is the one that runs it.
-    if (opensFaultBoundary(graph)) {
-        return "its own exit is a fault boundary";
-    }
-    // A repetition over a stream is run by the walk that meets it, one pull per round, and a
-    // repetition that delivers its sequence as a stream is where that stream's rounds run: neither
-    // has a meaning inside an interpreter, which would open the consumption with its own opener and
-    // has no places for the producer's graph. Only the graphs holding one of the two are left to
-    // the walk; every other graph of the run is handed off as before.
-    for (const camel::runtime::ExecLoop &loop : plan.shared->loops) {
-        if (loop.cursorSlot != UINT32_MAX) {
-            return "a repetition of it reads a stream, one pull per round";
-        }
-        if (loop.delivers) {
-            return "a repetition of it delivers its sequence as a stream";
-        }
-    }
-    // Everything else here is the graph's content, so it is asked of the face: the nodes it has,
-    // what each one is, and the operator it names. `nodes()` skips exactly the places that carry no
-    // answer -- a merge and a tombstone take no place in the view -- and both answered
-    // `default:` here, so the set of nodes this loop speaks about is the same.
-    const camel::graph::GraphView &view = graph->view();
-    for (const camel::graph::NodeRef ref : view.nodes()) {
-        switch (view.kindOf(ref)) {
-        case camel::graph::NodeKind::Call:
-            // The callee is a value here, so whether its exit is a fault boundary cannot be judged
-            // before the run. A call whose callee turned out to be one would lose its domain in
-            // the interpreter (see the direct call below), so it is refused on the safe side.
-            return "it calls a function value";
-        case camel::graph::NodeKind::Func: {
-            // A callee by id: the program's table is keyed by `GraphId`, which the face does not
-            // answer (CalleeRef names the value, not the id).
-            const auto *callee = programs_.of(graph).calleeOf(*graph, ref);
-            if (callee == nullptr) {
-                return "a direct call has no callee graph";
-            }
-            // A call of a graph whose exit turns a fault into the error of the value it hands on
-            // (a `try` block's body) is one activation of a fault domain, and the boundary is
-            // opened by the walk that runs the call. An interpreter has no domain of its own, so
-            // handing such a graph off would lose the boundary: the graph keeps the walk.
-            if (opensFaultBoundary(callee)) {
-                return "it calls a graph whose exit is a fault boundary";
-            }
-            break;
-        }
-        case camel::graph::NodeKind::Oper: {
-            // A CAST, a COPY, a FILL and an ACCS carry the kind `Oper` and name no operator record
-            // (graph_view.h); the record is what "an operator has no body" was asked of. The
-            // bytecode compiler compiles those four nodes itself (FastVMHostImage::build compiles
-            // with std::fvm's own strategy), so a graph that only has them to show is still one
-            // sequential run's worth of bytecode: `requireOperatorBodies` is the strict rule for
-            // the serial set, and it is not asked of the graphs a loop adds (see
-            // prepareBytecodeHandoff).
-            if (!view.isOperRecord(ref)) {
-                if (requireOperatorBodies) {
-                    return "an operator has no body";
-                }
-                break;
-            }
-            const auto &table              = camel::core::OperatorTable::instance();
-            const camel::core::OperId oper = view.operatorOf(ref);
-            // The higher-order operators declare that they call function values
-            // (OperatorTraits::callsGraphs).
-            const auto traits = table.find(oper);
-            if (traits && traits->callsGraphs) {
-                return "it has a higher-order operator";
-            }
-            if (!context_->execMgr().findWithoutImport(std::string(table.uri(oper)))) {
-                return "an operator of it is not loaded yet";
-            }
-            break;
-        }
-        default:
-            break;
-        }
-    }
-    // A plan that is not structured is evaluated node by node in the linear order: nothing of
-    // it runs as a task graph.
-    if (plan.structured) {
-        for (const auto &scope : plan.scopes) {
-            if (!scope->sequential) {
-                return "a scope of it runs as a task graph";
-            }
-        }
-    }
-    // A repetition whose rounds may run in blocks is not one sequential run either. A plan that
-    // holds one is never structured -- the scopes are what a loop refuses ("it has a loop") -- so
-    // the test above says nothing about it, and a graph whose only parallel work is an EACH was
-    // serial here: handed to the bytecode interpreter whole, its repetition never reached the walk
-    // that runs the rounds in blocks (runEachInBlocks). The repetition is what the scheduler holds
-    // the graph for, so it is an obstacle to "one sequential run" in both modes: the serial set and
-    // the image a loop adds.
-    for (const uint8_t inBlocks : plan.eachInBlocks) {
-        if (inBlocks != 0) {
-            return "it has a repetition whose rounds can run at once";
-        }
-    }
-    return {};
 }
 
 void TaskflowExecSchedPass::prepareBytecodeHandoff(GCGraph *root) {
@@ -269,190 +424,21 @@ void TaskflowExecSchedPass::prepareBytecodeHandoff(GCGraph *root) {
         return off("the counted-block check reads the scheduler's own operator anchors");
     }
 
-    // P = 1 has one execution path: every graph the run can reach is compiled into the image and
-    // the entry graph runs on the calling thread's interpreter. There is no classification and no
-    // fallback to the walk: a compile failure is the run's failure, and a graph the run creates
-    // later is appended to the same image by its interpreter. The explicit opt-outs above still
-    // hold. P > 1 keeps the classification below until the scheduler runs all its graphs that way.
-    if (executor_.num_workers() == 1) {
-        const std::vector<GCGraph *> reachable =
-            camel::runtime::collectReachableGraphs(programs_.of(root), root);
-        for (GCGraph *graph : reachable) {
-            (void)planFor(graph);
-        }
-        auto handoff = std::make_unique<TaskflowBytecodeHandoff>(context_);
-        handoff
-            ->build(programs_.of(root), reachable, /*allowRuntimeGraphs=*/true, /*emitWaits=*/true);
-        // The image owns all entries; the scheduler's plan names the entry of every graph it
-        // knows, and a graph created later is resolved and appended by the interpreter
-        // (fastvm.cpp, graphEntryPc).
-        for (const auto &[graph, pc] : handoff->entries()) {
-            planFor(graph)->bytecodeEntry = pc;
-        }
-        handoff_ = std::move(handoff);
-        return;
-    }
-
-    // Every graph the run can reach without creating one, in a fixed order (the order of the
-    // image). Their plans are built here; the run would build them at their first call.
-    const std::vector<GCGraph *> graphs =
+    // Every graph the run can reach is compiled into the image and the entry graph runs on the
+    // calling thread's interpreter (P = 1) or on the pool's workers (P > 1): one execution path,
+    // no classification and no fallback to the walk. A compile failure is the run's failure, and a
+    // graph the run creates later is appended to the same image by its interpreter. The explicit
+    // opt-outs above still hold.
+    const std::vector<GCGraph *> reachable =
         camel::runtime::collectReachableGraphs(programs_.of(root), root);
-    std::unordered_map<GCGraph *, size_t> indexOf;
-    indexOf.reserve(graphs.size());
-    for (size_t i = 0; i < graphs.size(); ++i) {
-        indexOf.emplace(graphs[i], i);
+    for (GCGraph *graph : reachable) {
+        (void)planFor(graph);
     }
-
-    // Conditions 1 to 4 for each graph by itself, and who calls whom directly.
-    std::vector<std::string_view> obstacle(graphs.size());
-    // The same conditions for a graph the scheduler would run as one sequential call: a body-less
-    // operator is not an obstacle there (see "A loop with nothing to split" below).
-    std::vector<std::string_view> loopObstacle(graphs.size());
-    std::vector<std::vector<size_t>> callersOf(graphs.size());
-    std::vector<std::vector<size_t>> calleesOf(graphs.size());
-    std::vector<size_t> spoiled; // not serial, callers not yet told
-    for (size_t i = 0; i < graphs.size(); ++i) {
-        auto *graph                         = graphs[i];
-        const camel::graph::GraphView &view = graph->view();
-        obstacle[i]                         = serialObstacle(*planFor(graph));
-        loopObstacle[i]                     = compilableObstacle(*planFor(graph));
-        // The same set of nodes as before: a merge, a tombstone and a placeholder answer no kind
-        // here, and none of them is the FUNC node this asks about.
-        for (const camel::graph::NodeRef ref : view.nodes()) {
-            if (view.kindOf(ref) != camel::graph::NodeKind::Func) {
-                continue;
-            }
-            const auto callee = indexOf.find(programs_.of(graph).calleeOf(*graph, ref));
-            if (callee != indexOf.end()) {
-                callersOf[callee->second].push_back(i);
-                calleesOf[i].push_back(callee->second);
-            } else {
-                if (obstacle[i].empty()) {
-                    obstacle[i] = "it calls a graph outside the program's graphs";
-                }
-                if (loopObstacle[i].empty()) {
-                    loopObstacle[i] = "it calls a graph outside the program's graphs";
-                }
-            }
-        }
-        if (!obstacle[i].empty()) {
-            spoiled.push_back(i);
-        }
-    }
-    // Closure under direct calls: a graph that calls a graph that is not serial is not serial.
-    // What is left is the largest set that satisfies the definition; a recursion whose bodies
-    // all pass stays in it.
-    while (!spoiled.empty()) {
-        const size_t callee = spoiled.back();
-        spoiled.pop_back();
-        for (size_t caller : callersOf[callee]) {
-            if (obstacle[caller].empty()) {
-                obstacle[caller] = "it calls a graph that is not serial";
-                spoiled.push_back(caller);
-            }
-        }
-    }
-
-    // ---- A loop with nothing to split ---------------------------------------------------------
-    //
-    // A body with a LOOP in it cannot be cut into scopes (buildStructuredPlan refuses it with "it
-    // has a loop"), so the scheduler can only walk it node by node -- and a walk costs four to six
-    // times the bytecode of the same graph (design principles 9.10). A graph that has a loop and
-    // nothing the scheduler could split is therefore run as bytecode too: the compiler is what
-    // judges whether it can be one sequential run, and every condition of "serial" still refuses
-    // it, except that a CAST, a COPY, a FILL and an ACCS -- the nodes of the kind `Oper` that name
-    // no operator record -- are compiled by the compiler itself, so they are not an obstacle
-    // (compilableObstacle above; build() below refuses the image if the compiler cannot take one).
-    //
-    // The image is compiled and linked as a whole, so a graph a compiled graph calls must be in it:
-    // the set is closed under direct calls, and one whose callee cannot be compiled keeps its
-    // caller -- and therefore the loop that reaches it -- on the scheduler.
-    std::vector<char> loopGraph(graphs.size(), 0);
-    for (size_t i = 0; i < graphs.size(); ++i) {
-        // The plan's own answer, worked out when the plan was built (exec_plan.h, `bodyHasLoop`).
-        // It states a fact of the graph and adds nothing to the rule below.
-        loopGraph[i] = planFor(graphs[i])->shared->bodyHasLoop ? 1 : 0;
-    }
-    std::vector<std::string_view> loopRefusal = loopObstacle;
-    std::vector<size_t> loopSpoiled;
-    for (size_t i = 0; i < graphs.size(); ++i) {
-        if (!loopRefusal[i].empty()) {
-            loopSpoiled.push_back(i);
-        }
-    }
-    while (!loopSpoiled.empty()) {
-        const size_t callee = loopSpoiled.back();
-        loopSpoiled.pop_back();
-        for (size_t caller : callersOf[callee]) {
-            if (loopRefusal[caller].empty()) {
-                loopRefusal[caller] = "it calls a graph that cannot be compiled";
-                loopSpoiled.push_back(caller);
-            }
-        }
-    }
-    // The image keeps the serial graphs exactly as they were, and adds each loop graph that is one
-    // sequential run, with the graphs it calls directly.
-    std::vector<char> inImage(graphs.size(), 0);
-    for (size_t i = 0; i < graphs.size(); ++i) {
-        inImage[i] = obstacle[i].empty() ? 1 : 0;
-    }
-    std::vector<size_t> pending;
-    for (size_t i = 0; i < graphs.size(); ++i) {
-        if (!inImage[i] && loopGraph[i] != 0 && loopRefusal[i].empty()) {
-            inImage[i] = 1;
-            pending.push_back(i);
-        }
-    }
-    while (!pending.empty()) {
-        const size_t caller = pending.back();
-        pending.pop_back();
-        for (size_t callee : calleesOf[caller]) {
-            if (!inImage[callee]) {
-                inImage[callee] = 1;
-                pending.push_back(callee);
-            }
-        }
-    }
-
-    std::vector<GCGraph *> image;
-    for (size_t i = 0; i < graphs.size(); ++i) {
-        if (inImage[i]) {
-            image.push_back(graphs[i]);
-        }
-    }
-    if (diag) {
-        for (size_t i = 0; i < graphs.size(); ++i) {
-            if (obstacle[i].empty()) {
-                std::cerr << std::format(
-                    "[taskflow] graph '{}' is serial: runs as bytecode\n",
-                    graphs[i]->view().name());
-            } else if (inImage[i] != 0) {
-                std::cerr << std::format(
-                    "[taskflow] graph '{}' is one sequential run: runs as bytecode (it {})\n",
-                    graphs[i]->view().name(),
-                    loopGraph[i] != 0 ? "has a loop and nothing to split"
-                                      : "is called by a graph with a loop and nothing to split");
-            } else {
-                std::cerr << std::format(
-                    "[taskflow] graph '{}' stays on the scheduler: {}\n",
-                    graphs[i]->view().name(),
-                    obstacle[i]);
-            }
-        }
-    }
-    if (image.empty()) {
-        return;
-    }
-
     auto handoff = std::make_unique<TaskflowBytecodeHandoff>(context_);
-    try {
-        handoff->build(programs_.of(root), image);
-    } catch (const std::exception &error) {
-        // The hand-off is an optimisation and the evaluator runs every graph: a graph the
-        // bytecode compiler refuses (std::fvm would refuse the program) is no reason to fail a
-        // run that may never reach it.
-        return off(std::format("the bytecode compiler failed: {}", error.what()));
-    }
+    handoff->build(programs_.of(root), reachable, /*allowRuntimeGraphs=*/true, /*emitWaits=*/true);
+    // The image owns all entries; the scheduler's plan names the entry of every graph it knows,
+    // and a graph created later is resolved and appended by the interpreter (fastvm.cpp,
+    // graphEntryPc).
     for (const auto &[graph, pc] : handoff->entries()) {
         planFor(graph)->bytecodeEntry = pc;
     }

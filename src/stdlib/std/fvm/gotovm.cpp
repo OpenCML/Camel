@@ -739,13 +739,13 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 NEXT();
             }
 
-            // The chain instructions, at P = 1 (bytecode.h says what they are and what their
-            // operands will be). No marker is ever pushed here, so there is no chain to offer and
-            // none to wait for: FORK falls through into the chain this thread runs itself,
-            // JOINCHAIN finds the chain still here and runs it in place, ENDCHAIN ends no segment
-            // of anybody else's. Each one only moves the program counter on, which is what keeps
-            // the single-threaded path the order the plan has plus three dispatch steps. What a
-            // thread that took a chain does with them is P4's.
+            // The chain instructions (bytecode.h says what they are and what their operands are).
+            // With no chain hook installed (P = 1, std::fvm, std::jit) no marker is ever pushed:
+            // FORK falls through into the chain this thread runs itself, JOINCHAIN finds the chain
+            // still here and runs it in place, ENDCHAIN ends no segment. A host that installed a
+            // chain hook (std::prl at P > 1) takes the offered chain at FORK, hands it to the pool
+            // and runs its own at JOINCHAIN; a worker that took a chain starts at its JOINCHAIN,
+            // which is the mark of that offering and is skipped, and stops at its ENDCHAIN.
             label_FORK: {
                 EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
                     "FastVM",
@@ -753,6 +753,20 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                     opCodeToString(*bc, context_)));
                 opperf::ScopeTimer _timer(bc->opcode);
 
+                const FastVmChainHook &hook = fastVmChainHook();
+                if (hook.fork != nullptr) {
+                    std::optional<uint32_t> offeredChain;
+                    if (bc->result > 0) {
+                        offeredChain = static_cast<uint32_t>(bc->result - 1);
+                    }
+                    hook.fork(
+                        hook.host,
+                        static_cast<size_t>(static_cast<uint32_t>(bc->fastop[0])),
+                        currFrame,
+                        chainOpenCalls(),
+                        camel::core::error::faultIsolationDepth(),
+                        offeredChain);
+                }
                 NEXT();
             }
 
@@ -763,6 +777,11 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                     opCodeToString(*bc, context_)));
                 opperf::ScopeTimer _timer(bc->opcode);
 
+                const FastVmChainHook &hook = fastVmChainHook();
+                if (hook.join != nullptr && !hook.join(hook.host)) {
+                    pc = static_cast<size_t>(static_cast<uint32_t>(bc->fastop[0]));
+                    JUMP();
+                }
                 NEXT();
             }
 
@@ -773,20 +792,24 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                     opCodeToString(*bc, context_)));
                 opperf::ScopeTimer _timer(bc->opcode);
 
-                // A chain segment run on a borrowed frame ends here: the frame belongs to the
-                // activation that entered the region, so it is handed back to the caller rather
-                // than released.
-                if (chainEntryStop_ && currFrame == rootActiveFrame &&
-                    currFrame == chainEntryFrame_) {
-                    return CallResult{NullSlot, nullptr};
+                const FastVmChainHook &hook = fastVmChainHook();
+                if (hook.end != nullptr && hook.end(hook.host)) {
+                    // A chain segment run on a borrowed frame ends here: the frame belongs to the
+                    // activation that entered the region, so it is handed back to the caller
+                    // rather than released. A taken chain ends at its own first ENDCHAIN; the
+                    // activation's remaining chains belong to the thread that entered it.
+                    if (chainEntryStop_ && currFrame == rootActiveFrame &&
+                        currFrame == chainEntryFrame_) {
+                        return CallResult{NullSlot, nullptr};
+                    }
                 }
                 NEXT();
             }
 
             // The lock instructions of `do atomic`: the region's round takes its locks at
-            // ATOMICLOCK and gives them back at ATOMICUNLOCK. At P = 1 no lock is taken, so both
-            // only move on; a P > 1 worker reads the region from fastop[0] and the graph, plan and
-            // frame, not from the bytecode.
+            // ATOMICLOCK and gives them back at ATOMICUNLOCK. At P = 1 (no hook) no lock is taken,
+            // so both only move on; a host that installed a chain hook reads the region from
+            // fastop[0] and the graph, plan and frame.
             label_ATOMICLOCK: {
                 EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
                     "FastVM",
@@ -794,6 +817,10 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                     opCodeToString(*bc, context_)));
                 opperf::ScopeTimer _timer(bc->opcode);
 
+                const FastVmChainHook &hook = fastVmChainHook();
+                if (hook.atomicLock != nullptr) {
+                    hook.atomicLock(hook.host, static_cast<uint32_t>(bc->fastop[0]), currFrame);
+                }
                 NEXT();
             }
 
@@ -804,6 +831,10 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                     opCodeToString(*bc, context_)));
                 opperf::ScopeTimer _timer(bc->opcode);
 
+                const FastVmChainHook &hook = fastVmChainHook();
+                if (hook.atomicUnlock != nullptr) {
+                    hook.atomicUnlock(hook.host);
+                }
                 NEXT();
             }
 

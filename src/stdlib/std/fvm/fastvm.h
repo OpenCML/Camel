@@ -64,6 +64,43 @@ struct FastVmSafepointHook {
 
 /// The hook of the calling thread (thread-local; hosted.cpp).
 FastVmSafepointHook &fastVmSafepointHook() noexcept;
+/// The chain hook of the calling thread (thread-local; hosted.cpp), installed by a host that runs
+/// the chain instructions of a parallel image (std::prl). nullptr: the image runs its chains in
+/// plan order, as std::fvm and std::jit do.
+struct FastVmChainHook {
+    /// A FORK offered the chain at `entryPc` on `frame`: push a token for it. `openCalls` is the
+    /// number of graph calls open on this thread before the chain's graph (the recursion limit's
+    /// floor), and `faultDepth` the fault-isolation depth the chain runs in. `offeredChain` is the
+    /// plan's index of the chain this FORK offers (over its region's chain table); the host marks
+    /// the values the offered chain shares with its group before the chain can be taken. Empty
+    /// when the FORK names no chain.
+    void (*fork)(
+        void *host, size_t entryPc, ctx::Frame *frame, size_t openCalls, uint32_t faultDepth,
+        std::optional<uint32_t> offeredChain) = nullptr;
+    /// A JOINCHAIN reached: true when the chain was this thread's and it runs it now; false when
+    /// the chain was taken and the caller should continue at the instruction's target.
+    bool (*join)(void *host) = nullptr;
+    /// An ENDCHAIN reached: true when it ended the chain this call entry started, false when it
+    /// ended a chain the activation took back at its own join.
+    bool (*end)(void *host) = nullptr;
+    /// ATOMICLOCK/ATOMICUNLOCK of the atomic block `block` on `frame`.
+    void (*atomicLock)(void *host, uint32_t block, ctx::Frame *frame) = nullptr;
+    void (*atomicUnlock)(void *host)                                  = nullptr;
+    void *host                                                        = nullptr;
+};
+FastVmChainHook &fastVmChainHook() noexcept;
+class FastVmChainScope {
+  public:
+    explicit FastVmChainScope(FastVmChainHook hook) : saved_(fastVmChainHook()) {
+        fastVmChainHook() = hook;
+    }
+    ~FastVmChainScope() { fastVmChainHook() = saved_; }
+    FastVmChainScope(const FastVmChainScope &)            = delete;
+    FastVmChainScope &operator=(const FastVmChainScope &) = delete;
+
+  private:
+    FastVmChainHook saved_;
+};
 /// Out of line: the hook, or the allocator's own safepoint without one.
 void fastVmSafepointSlowPath();
 
@@ -518,6 +555,16 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     // element call of a higher-order operator run in a nested call(). They are open calls like
     // the ones on pcStack_, and the limit is on the sum.
     size_t nestedCalls_ = 0;
+    // Stack depth at the entry of the chain this thread is running. A worker that helps at a join
+    // enters another chain with the frames of the chain it was already running still below it;
+    // those frames belong to the earlier activation and are not open calls of the chain now run.
+    size_t chainBaseDepth_ = 0;
+    /// Open graph calls of the chain this thread is running: the recursion limit's count and the
+    /// floor a FORK hands to the chain it offers.
+    size_t chainOpenCalls() const noexcept {
+        const size_t direct = stackDepth_ >= chainBaseDepth_ ? stackDepth_ - chainBaseDepth_ : 0;
+        return direct + nestedCalls_;
+    }
     /// The calls of `invoke` that found their graph version's prepared state already built: the
     /// version was compiled by an earlier call, so this one compiled nothing.
     size_t invokeReuse_ = 0;
@@ -850,9 +897,10 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// without releasing `frame`. `frame` stays the caller's: it is not given back on success, and
     /// a borrowed root frame is not released on a fault either; the frames this run pushed above
     /// it are. A normal ENDCHAIN answers {NullSlot, nullptr}; a RETN before it answers the frame it
-    /// would release, which the caller then owns. No consumer in this slice; the thread that takes
-    /// a chain in the parallel scheduler enters through this.
-    CallResult callChainEntry(size_t pc, ctx::Frame *frame);
+    /// would release, which the caller then owns. The thread that takes a chain in the parallel
+    /// scheduler enters through this; `openCalls` is the number of graph calls the offering thread
+    /// had open (the recursion limit's floor).
+    CallResult callChainEntry(size_t pc, ctx::Frame *frame, size_t openCalls = 0);
 
     /// Entry pc of `graph`, compiling it (and what it reaches) first when it was created after
     /// startup, e.g. a gradient built at run time.

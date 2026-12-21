@@ -309,6 +309,7 @@ struct BytecodeHeader {                  // 16 bytes
     /// the same operator without the flag runs its blocking kernel, and the bytecode image a
     /// mirror compares is unchanged (flags are never part of that image).
     static constexpr uint8_t kArrivesLater = 1u << 0;
+
     data_idx_t result    = 0;            // 4 bytes
     data_idx_t fastop[2] = {0, 0};       // 8 bytes
 

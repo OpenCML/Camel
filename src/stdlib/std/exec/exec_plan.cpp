@@ -39,6 +39,8 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstdio>
+#include <cstdlib>
 #include <format>
 #include <mutex>
 #include <numeric>
@@ -51,6 +53,10 @@
 namespace camel::runtime {
 
 namespace {
+
+thread_local uint32_t chainForkRowsDepth = 0;
+
+bool chainForkRowsActive() noexcept { return chainForkRowsDepth != 0; }
 
 /// The face a reader asks about the graph's **content** (`graph/graph_view.h`): a node's kind, its
 /// ports, its users, the operator it names, the type of its value, the region it is in. What the
@@ -1856,12 +1862,6 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf 
         record.updateCount =
             static_cast<uint32_t>(plan.forkSharedUpdates.size()) - record.updateBegin;
         plan.forkShared.push_back(record);
-        const bool topLevel = !group.loop && group.index == 0;
-        if (!topLevel && group.returnAt < count) {
-            for (uint32_t position : inGroup) {
-                forkReturnAt[position] = std::max(forkReturnAt[position], group.returnAt);
-            }
-        }
     };
     for (const ForkGroup &group : groups) {
         std::vector<uint32_t> chainAt(count, UINT32_MAX);
@@ -3509,6 +3509,31 @@ bool rowsOfValueAreExecuted(const ExecPlan &plan, gc_node_ref_t value) noexcept 
     return plan.refProducedAt[position] != 0 || plan.refTakesAt[position] != 0;
 }
 
+/// Whether a fork group's chains share the value: it is handed to more than one of them at once.
+bool valueIsForkShared(const ExecPlan &plan, gc_node_ref_t value) noexcept {
+    for (const ExecPlan::ForkShared &shared : plan.forkShared) {
+        if (shared.value == value) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// Whether this frame owns the value's base reference (the producing node made it or it is an
+/// incoming formal). A further holder has no base in this frame, so its terminal row still returns
+/// a copy and clears the slot.
+bool valueOwnsBase(const ExecPlan &plan, gc_node_ref_t value) noexcept {
+    if (value < plan.refIncomingAt.size() && plan.refIncomingAt[value] != 0) {
+        return true;
+    }
+    if (value >= plan.topoIndexByRef.size()) {
+        return false;
+    }
+    const size_t position = plan.topoIndexByRef[value];
+    return position != ExecPlan::kNotInPlan && position < plan.refProducedAt.size() &&
+           plan.refProducedAt[position] != 0;
+}
+
 /// The rows of one position of `topo`: the holds a value taken at that position and the references
 /// that come back there. `applyRefEntriesAtPosition` is the published entry point; this is the
 /// work, and it is one function so that a back end holding a slot and a back end holding a position
@@ -3524,8 +3549,8 @@ void applyRefActions(
     camel::core::context::Frame *frame, std::span<const ExecPlan::RefAction> actions,
     slot_t produced, bool preCallOnly = false, bool postCallOnly = false, bool skipProduced = false,
     const ExecPlan *valuePlan = nullptr, const camel::runtime::ExecLoop *valueLoop = nullptr,
-    bool insideLoop = true, gc_node_ref_t useNode = kInvalidNodeRef,
-    bool outsideOnly = false) noexcept {
+    bool insideLoop = true, gc_node_ref_t useNode = kInvalidNodeRef, bool outsideOnly = false,
+    const ExecPlan *rowPlan = nullptr) noexcept {
     if (frame == nullptr || actions.empty()) {
         return;
     }
@@ -3626,6 +3651,46 @@ void applyRefActions(
             }
             continue;
         }
+        if (rowPlan != nullptr && chainForkRowsActive() && frameSlot && action.releasesSlot &&
+            (action.kind == ExecPlan::RefEntryKind::GiveBack ||
+             action.kind == ExecPlan::RefEntryKind::Handoff) &&
+            !borrowed && !loopOwned && valueIsForkShared(*rowPlan, action.value)) {
+            // A fork group's chains share this value: keep the frame's reference in the slot until
+            // the frame ends, so no chain empties the slot while another of the group can read it.
+            // This holds for a producing value, an incoming formal and a further holder alike; what
+            // `releaseHeldCounts` returns at the end is the base or the copy the plan took. A
+            // hand-off still gives the callee a reference of its own; the frame's own is the one
+            // kept. The plan's rows and counts are unchanged.
+            const bool ownsBase = valueOwnsBase(*rowPlan, action.value);
+            if (std::getenv("CAMEL_C340_TRACE") != nullptr && frame->graph() != nullptr) {
+                std::fprintf(
+                    stderr,
+                    "[c340] defer graph=%s value=%u slot=%d kind=%d count=%u\n",
+                    std::string(frame->graph()->name()).c_str(),
+                    static_cast<unsigned>(action.value),
+                    static_cast<int>(action.slot),
+                    static_cast<int>(action.kind),
+                    action.count);
+            }
+            if (action.kind == ExecPlan::RefEntryKind::Handoff) {
+                for (uint32_t taken = 0; taken < action.count; ++taken) {
+                    if (holdsCounts) {
+                        camel::core::rtdata::retainTracedCount(object);
+                    } else {
+                        camel::core::rtdata::retainCountNow(object);
+                    }
+                }
+            } else if (ownsBase) {
+                for (uint32_t taken = 1; taken < action.count; ++taken) {
+                    if (holdsCounts) {
+                        camel::core::rtdata::giveBackTracedCount(object);
+                    } else {
+                        camel::core::rtdata::giveBackCountNow(object);
+                    }
+                }
+            }
+            continue;
+        }
         if (holdsCounts && frameSlot) {
             if (action.kind == ExecPlan::RefEntryKind::Retain) {
                 frame->retainUnreturnedCopies(action.slot, action.count);
@@ -3660,6 +3725,15 @@ void applyRefActions(
             if (camel::execute::ExecutionObserver *observer = camel::execute::executionObserver()) {
                 observer->slotReturned(frame, action.slot, useNode);
             }
+            if (std::getenv("CAMEL_C340_TRACE") != nullptr && frame->graph() != nullptr) {
+                std::fprintf(
+                    stderr,
+                    "[c340] clear graph=%s value=%u slot=%d kind=%d\n",
+                    std::string(frame->graph()->name()).c_str(),
+                    static_cast<unsigned>(action.value),
+                    static_cast<int>(action.slot),
+                    static_cast<int>(action.kind));
+            }
             frame->set(action.slot, NullSlot);
         }
     }
@@ -3681,7 +3755,9 @@ void applyRefRowsAtPosition(
         nullptr,
         nullptr,
         true,
-        position < plan.topo.size() ? plan.topo[position] : kInvalidNodeRef);
+        position < plan.topo.size() ? plan.topo[position] : kInvalidNodeRef,
+        false,
+        &plan);
 }
 
 } // namespace
@@ -3741,7 +3817,9 @@ void applyRefIncomingFormals(const ExecPlan &plan, camel::core::context::Frame *
             nullptr,
             nullptr,
             true,
-            plan.topo[position]);
+            plan.topo[position],
+            false,
+            &plan);
     }
 }
 
@@ -3763,7 +3841,9 @@ void releaseUnselectedArmRefs(
         nullptr,
         nullptr,
         true,
-        branch.pick);
+        branch.pick,
+        false,
+        &plan);
 }
 
 void applyRefEntriesForLoopExit(
@@ -3820,7 +3900,8 @@ void applyRefEntriesForLoopExit(
         loop,
         false,
         node,
-        outsideOnly);
+        outsideOnly,
+        &plan);
 }
 
 void applyRefEntriesForLoopRound(
@@ -3884,7 +3965,9 @@ void applyRefEntriesForLoopRound(
                     &plan,
                     &loop,
                     true,
-                    at);
+                    at,
+                    false,
+                    &plan);
             }
             break;
         }
@@ -3902,7 +3985,9 @@ void applyRefEntriesForLoopRound(
         &plan,
         &loop,
         true,
-        node);
+        node,
+        false,
+        &plan);
 }
 
 void applyRefEntriesForDeliveredValue(
@@ -3934,7 +4019,9 @@ void applyRefEntriesForDeliveredValue(
         loop != nullptr ? &plan : nullptr,
         loop,
         false,
-        position < plan.topo.size() ? plan.topo[position] : kInvalidNodeRef);
+        position < plan.topo.size() ? plan.topo[position] : kInvalidNodeRef,
+        false,
+        &plan);
 }
 
 void applyRefEntriesOfOpenLoops(camel::core::context::Frame *frame) noexcept {
@@ -4471,6 +4558,14 @@ void noteCountedCreationForNodeInPlan(
 // is defined by the bytecode engine that keeps the pc table beside the plan
 // (fvm/version_state.cpp): the table is the engine's own state, so the reader that finds a node
 // through it is there too.
+
+void enterChainForkRows() noexcept { ++chainForkRowsDepth; }
+
+void leaveChainForkRows() noexcept {
+    if (chainForkRowsDepth != 0) {
+        --chainForkRowsDepth;
+    }
+}
 
 } // namespace camel::runtime
 
