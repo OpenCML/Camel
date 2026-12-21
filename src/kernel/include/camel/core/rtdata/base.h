@@ -176,7 +176,7 @@ class Object {
     /// Whether this object is a frame whose slots hold the producer reference the plan's count
     /// gives back at a value's last use (design: value representation, section 1.4). The bit lives
     /// in the object header's spare flag and changes no size; a frame without it keeps the count
-    /// behaviour it had before holding counts (fvm, JIT and prl until their own step).
+    /// behaviour it had before holding counts (fvm and JIT, and prl outside count mode).
     bool holdsCountsInFrame() const noexcept { return (flags_ & kFlagFrameHoldsCounts) != 0; }
     void markHoldsCountsInFrame() noexcept {
         flags_ = static_cast<uint8_t>(flags_ | kFlagFrameHoldsCounts);

@@ -8,6 +8,7 @@
 #include "handoff.h"
 
 #include "camel/core/global_config.h"
+#include "camel/core/mm.h"
 #include "camel/core/operator_table.h"
 #include "camel/execute/executor.h"
 #include "camel/execute/observer.h"
@@ -258,6 +259,14 @@ void TaskflowExecSchedPass::prepareBytecodeHandoff(GCGraph *root) {
     if (camel::execute::executionObserver() != nullptr ||
         InternalGlobalConfig::IsInspectionMode()) {
         return off("an execution observer or the inspection mode is active");
+    }
+    // The counted-block check names the plan node under which a box was made. The scheduler's
+    // evaluator brackets each operator with its node; a graph run as bytecode has no such
+    // brackets, and the hand-off image does not register the pc ranges through which the anchor
+    // maps an instruction back to its node, so a box made there would be reported without a node.
+    // With the check on, the scheduler runs its own walk and the reading names the plan's nodes.
+    if (camel::core::mm::allocatorChecks().printForeignResources) {
+        return off("the counted-block check reads the scheduler's own operator anchors");
     }
 
     // P = 1 has one execution path: every graph the run can reach is compiled into the image and

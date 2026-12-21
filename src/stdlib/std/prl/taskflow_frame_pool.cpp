@@ -4,6 +4,7 @@
 #include "taskflow.h"
 
 #include "camel/core/context/frame_activities.h"
+#include "camel/core/rtdata/base.h"
 #include "camel/utils/assert.h"
 #include "camel/utils/log.h"
 
@@ -445,6 +446,14 @@ Frame *TaskflowFramePool::acquire(const camel::runtime::FrameLayout *layout) {
         frame->fillUninitializedSlotsForDebug();
 #endif
         clearGcSlots(frame);
+        // Where a count reaching zero releases the value, the frame owns the references its slots
+        // carry: the plan's rows give back copies and the frame returns what is left at its end.
+        // In the other collector modes the slots are not counted owners, and the plan's rows are
+        // the whole account.
+        if (camel::core::rtdata::releaseValuesAtZero()) {
+            frame->markHoldsCounts();
+            frame->clearUnreturnedCopies();
+        }
         frame->initializeLoopRounds();
         setActive(frame, true);
         // The mark above is not under the arena's lock, and the drop's scan is: a mark that lands

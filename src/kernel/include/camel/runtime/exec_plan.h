@@ -1235,6 +1235,10 @@ std::string recordPlanBuilt(const GCGraph &graph);
 // the count of the program's values is the plan's business; nothing an anchor learns may refuse a
 // creation, reorder a node or take a different path -- an instrument that decides is a test hook.
 void noteCountedCreationForNode(const void *graph, gc_node_ref_t node, uint64_t boxes) noexcept;
+// A scheduler that runs a node under the plan it holds names that plan, not the graph's current
+// record: the two may be different versions, and the anchor asks the plan the node ran under.
+void noteCountedCreationForNodeInPlan(
+    const ExecPlan *plan, gc_node_ref_t node, uint64_t boxes) noexcept;
 void noteCountedCreationAt(const void *graph, size_t pc, uint64_t boxes) noexcept;
 
 /// ---- The count, executed at a node's position -------------------------------------------------
