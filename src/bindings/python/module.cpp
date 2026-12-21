@@ -192,11 +192,31 @@ void raiseReport(const Report &r) {
 
 // ---- the host --------------------------------------------------------------
 
+/// The Camel `Context` of the Python host. It is owned by the `_camel` module, not by a C++
+/// static: the registry a compile graph registers itself in is a process static too, and the
+/// order in which process statics are destroyed is not ours to choose. The module releases the
+/// context while the interpreter and the runtime's statics are still alive.
+struct Host {
+    context_ptr_t context;
+};
+
+/// A heap holder behind a trivial static pointer: reaching it from the module's free function does
+/// not make the context's lifetime a C++ static's. The slot is accessed under the GIL, as every
+/// Python entry that builds a host is.
+static Host *&hostSlot() {
+    static Host *slot = nullptr;
+    return slot;
+}
+
 /// One Camel `Context` for the process, made on the first session. A second session reuses it:
 /// the runtime keeps every compiled library in it, so a context per session would compile the
 /// same module again for every Python `load`.
 static context_ptr_t ensureHost(const std::string &entryDir, const std::vector<std::string> &dirs) {
-    static context_ptr_t shared = [&] {
+    Host *&slot = hostSlot();
+    if (slot == nullptr) {
+        slot = new Host();
+    }
+    if (slot->context == nullptr) {
         camel::utils::setupLibrarySearchPathForApp();
         // The interpreter is the host here: the runtime's install entry runs before the context is
         // built, so the builtin modules and the kernels are there for the first `load`.
@@ -213,9 +233,19 @@ static context_ptr_t ensureHost(const std::string &entryDir, const std::vector<s
         config.entryDir    = dir;
         config.entryFile   = "";
         config.searchPaths = camel::utils::buildModuleSearchPaths(dir, options);
-        return camel::core::context::Context::create(config, camel::core::error::DiagsConfig{});
-    }();
-    return shared;
+        slot->context =
+            camel::core::context::Context::create(config, camel::core::error::DiagsConfig{});
+    }
+    return slot->context;
+}
+
+/// Drops the host when the Python module is released, before the interpreter and the process
+/// statics (the graph-ownership registry among them) have gone.
+static void releaseHost() {
+    Host *&slot  = hostSlot();
+    Host *holder = slot;
+    slot         = nullptr;
+    delete holder;
 }
 
 // ---- argument conversion ---------------------------------------------------
@@ -960,6 +990,10 @@ PyMethodDef moduleMethods[] = {
     {nullptr, nullptr, 0, nullptr},
 };
 
+/// The module owns the host: a Python host tears its context down here, while the interpreter and
+/// the registry the compile graphs registered in are still alive.
+void moduleFree(void *) { releaseHost(); }
+
 struct PyModuleDef camelModule = {
     PyModuleDef_HEAD_INIT,
     "_camel",
@@ -969,7 +1003,7 @@ struct PyModuleDef camelModule = {
     nullptr,
     nullptr,
     nullptr,
-    nullptr,
+    moduleFree,
 };
 
 } // namespace
