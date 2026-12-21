@@ -272,6 +272,11 @@ class Builder {
     /// does not hold is not an entry; an installed graph that still refers to such a row is
     /// refused.
     void buildEnvTables(camel::runtime::Program &program);
+    /// The encoded environment-table key of each top-level function or generic instance the
+    /// build has a graph for, by the graph id that graph has before the encoder runs. The encoder
+    /// uses this to write a direct FUNC reference by name from the start; a graph id absent here
+    /// is not a table entry and its direct reference stays by value.
+    std::unordered_map<camel::runtime::GraphId, std::string> environmentKeysByGraph();
 
     /// What the built program's nodes and root subgraphs belong to, as `reportUnitOwnership`
     /// prints it: how many each unit's build made, and the references that leave a unit's segment.

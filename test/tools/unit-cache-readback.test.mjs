@@ -254,8 +254,19 @@ function bodyLayoutOf(text) {
 
 /** The container a real run wrote, with its unit body's version changed. */
 function withBadBodyVersion(text) {
+    return withBodyVersion(text, 0x7f)
+}
+
+/** The container a real run wrote, with its body's version changed to `version`. */
+function withBodyVersion(text, version) {
     const { start } = bodyLayoutOf(text)
-    return text.slice(0, start + 8) + '\x7f\x00\x00\x00' + text.slice(start + 12)
+    const encoded = String.fromCharCode(
+        version & 0xff,
+        (version >>> 8) & 0xff,
+        (version >>> 16) & 0xff,
+        (version >>> 24) & 0xff
+    )
+    return text.slice(0, start + 8) + encoded + text.slice(start + 12)
 }
 
 /** The container a real run wrote, with the first byte of its first type-table entry changed. */
@@ -310,7 +321,8 @@ function bodyGraphsOf(text) {
             const calleeLocalId = readU32At(text, at)
             at += 4
             const moduleKey = readString()
-            callees.push({ external, localId: calleeLocalId, moduleKey })
+            const name = readString()
+            callees.push({ external, localId: calleeLocalId, moduleKey, name })
         }
         const nodeOrigins = readU32At(text, at)
         at += 4 + nodeOrigins * 4
@@ -326,6 +338,8 @@ function bodyGraphsOf(text) {
  * A body whose graph with a callee calls itself instead of its declared target. The callee's unit
  * key is empty and its id stays inside the body, so the body still passes every check made without
  * the program; binding it is where the call's argument types and the callee's ports disagree.
+ * A callee the body names (a direct call written by name) is rewritten as an internal by-value
+ * entry for the same graph, keeping the body a valid one for every check made without the program.
  */
 function withFirstCalleeCallingItsOwnGraph(text) {
     const graph = bodyGraphsOf(text).find((one) => one.calleeCount > 0)
@@ -333,15 +347,43 @@ function withFirstCalleeCallingItsOwnGraph(text) {
     if (readU32At(text, graph.firstCalleeAt) !== 0) {
         throw new Error('the unit body has an external callee where an internal one was expected')
     }
-    const at = graph.firstCalleeAt + 4 // skip the external flag of the first callee
-    const localId = graph.localId
-    const replacement = String.fromCharCode(
-        localId & 0xff,
-        (localId >>> 8) & 0xff,
-        (localId >>> 16) & 0xff,
-        (localId >>> 24) & 0xff
-    )
-    return text.slice(0, at) + replacement + text.slice(at + 4)
+    const at = graph.firstCalleeAt
+    const name = graph.callees[0].name
+    if (name === '') {
+        const localId = graph.localId
+        const replacement = String.fromCharCode(
+            localId & 0xff,
+            (localId >>> 8) & 0xff,
+            (localId >>> 16) & 0xff,
+            (localId >>> 24) & 0xff
+        )
+        return text.slice(0, at + 4) + replacement + text.slice(at + 8)
+    }
+    // The entry is external 0, a local id, an empty module key and the name. Replace it by an
+    // internal by-value entry for the graph itself and shorten the body by the name's length.
+    const moduleLength = readU32At(text, at + 8)
+    const nameLengthAt = at + 12 + moduleLength
+    const nameLength = readU32At(text, nameLengthAt)
+    const entryEnd = nameLengthAt + 4 + nameLength
+    const u32 = (value) =>
+        String.fromCharCode(
+            value & 0xff,
+            (value >>> 8) & 0xff,
+            (value >>> 16) & 0xff,
+            (value >>> 24) & 0xff
+        )
+    const replacement = u32(0) + u32(graph.localId) + u32(0) + u32(0)
+    const shortened =
+        text.slice(0, at) + replacement + text.slice(entryEnd)
+    const split = shortened.indexOf('\n\n')
+    if (split < 0) throw new Error('the container has no header boundary')
+    const header = shortened.slice(0, split)
+    const payload = header.match(/^payload (\d+)$/m)
+    if (payload === null) throw new Error('the container has no payload count')
+    const oldPayload = Number(payload[1])
+    const newPayload = oldPayload - (entryEnd - at - replacement.length)
+    const newHeader = header.replace(/^payload \d+$/m, `payload ${newPayload}`)
+    return newHeader + shortened.slice(split)
 }
 
 /** The container a real run wrote, with one or more header fields replaced and its record and body kept. */
@@ -630,6 +672,20 @@ check(
             (row) => row.name === 'cache.unreadable' && row.detail.includes('body version')
         ),
     `exit ${badBodyVersion.status}, stdout ${JSON.stringify(badBodyVersion.stdout)}, rows ${describe(cacheRows(badBodyVersion.stderr))}, stderr ${JSON.stringify(badBodyVersion.stderr.slice(-400))}`
+)
+
+putCache(withBodyVersion(real, 6))
+const oldBodyVersion = run(['--time-phases'])
+check(
+    'a unit body of the previous version is a miss and the source is compiled instead',
+    oldBodyVersion.status === 0 &&
+        oldBodyVersion.stdout === EXPECTED_STDOUT &&
+        !oldBodyVersion.stderr.includes('internal error') &&
+        cacheRows(oldBodyVersion.stderr).some(
+            (row) =>
+                row.name === 'cache.unreadable' && row.detail.includes('body version 6')
+        ),
+    `exit ${oldBodyVersion.status}, stdout ${JSON.stringify(oldBodyVersion.stdout)}, rows ${describe(cacheRows(oldBodyVersion.stderr))}, stderr ${JSON.stringify(oldBodyVersion.stderr.slice(-400))}`
 )
 
 putCache(withBadTypeEntry(real))

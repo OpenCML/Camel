@@ -14,6 +14,7 @@
 namespace camel::runtime {
 class GCGraph;
 class Program;
+class EnvTable;
 } // namespace camel::runtime
 
 namespace rtdata = camel::core::rtdata;
@@ -28,19 +29,24 @@ class Function : public rtdata::Object {
     /// `tupleType`.
     static Function *create(
         const camel::runtime::Program *program, camel::runtime::GraphId graph,
-        const type::Type *tupleType, camel::core::mm::IAllocator &allocator);
+        const type::Type *tupleType, camel::core::mm::IAllocator &allocator,
+        const camel::runtime::EnvTable *envTable = nullptr);
 
     /// The function factory with the caller's site for the function and its inline closure.
     static Function *createAt(
         const std::source_location &site, const camel::runtime::Program *program,
         camel::runtime::GraphId graph, const type::Type *tupleType,
-        camel::core::mm::IAllocator &allocator);
+        camel::core::mm::IAllocator &allocator, const camel::runtime::EnvTable *envTable = nullptr);
 
     /// The graph the function value is of: the version `program()` holds of the graph
     /// `graphId()`. Two function values are of the same graph when their ids are equal.
     camel::runtime::GCGraph *graph() const;
     camel::runtime::GraphId graphId() const { return graphId_; }
     const camel::runtime::Program *program() const { return program_; }
+    /// The environment table of the module the function belongs to: the table a by-name callee
+    /// of its graph resolves in. A value made before the load attached its tables finds the
+    /// table through the program it names.
+    const camel::runtime::EnvTable *envTable() const;
     /// Makes the function value one of the graph `graph` of `program`.
     void rebind(const camel::runtime::Program *program, camel::runtime::GraphId graph);
     Tuple *tuple() { return closure_; }
@@ -96,16 +102,18 @@ class Function : public rtdata::Object {
   private:
     Function(
         const camel::runtime::Program *program, camel::runtime::GraphId graph,
-        const type::TupleType *tupleType)
+        const type::TupleType *tupleType, const camel::runtime::EnvTable *envTable = nullptr)
         : Object(camel::core::rtdata::ValueKind::Function, static_cast<uint32_t>(sizeof(Function))),
-          program_(program), graphId_(graph), closure_(nullptr), tupleType_(tupleType) {}
+          program_(program), graphId_(graph), closure_(nullptr), tupleType_(tupleType),
+          envTable_(envTable) {}
 
     // program-holder-exempt: heap-self-tracking -- Function is a heap object, and its updateRefs
     // relocates program_ like the rest of what the value keeps (func.cpp).
     const camel::runtime::Program *program_;
     camel::runtime::GraphId graphId_;
     Tuple *closure_;
-    const type::TupleType *tupleType_ = nullptr;
+    const type::TupleType *tupleType_         = nullptr;
+    const camel::runtime::EnvTable *envTable_ = nullptr;
 };
 
 // The inline closure starts after the function fields and must be aligned as a Tuple. Adding a

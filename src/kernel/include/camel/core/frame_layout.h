@@ -5,9 +5,11 @@
 
 #include <atomic>
 #include <cstddef>
+#include <cstdint>
 #include <limits>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace camel::core::type {
 class TupleType;
@@ -72,6 +74,10 @@ struct FrameLayout {
     std::string name;
     /// True once the frame layout is final (`GCGraph::hasFrameLayout()`).
     bool finalized = false;
+    /// The environment-table generation the borrowed `execPlan` was read under. A by-name call
+    /// resolves through a table a commit may replace; when the process generation moves past this
+    /// number the version's plan is asked for again instead of borrowing the previous one.
+    mutable std::atomic<std::uint64_t> execPlanEpoch{0};
     /// **RULE, one rule for both records below: a borrow is declared below its own owner, and both
     /// borrows are declared below both owners**, because members die in reverse order of
     /// declaration. The engine state and the execution plan are independent of each other --
@@ -91,6 +97,11 @@ struct FrameLayout {
     /// casts it back is `execPlanAtVersion` in `src/kernel/runtime/exec_plan_store.cpp`, and what
     /// it casts to is `const ExecPlan`, never anything else.
     mutable std::shared_ptr<const void> execPlanOwner;
+    /// Plans this version borrowed before an environment-table generation moved past them. A
+    /// reader that loaded the old borrow before the replacement keeps reading it safely; the
+    /// share is kept here until the version dies, because a plan is small and a version's
+    /// generation changes only when a commit installs new tables.
+    mutable std::vector<std::shared_ptr<const void>> execPlanRetired;
     /// The bytecode engine's own state about this version -- where its bytecode starts, how long it
     /// is, the JIT entry it made, and the lease that keeps its bytecode range: made on the
     /// version's first compile and freed with this record, so a version that dies takes its state,

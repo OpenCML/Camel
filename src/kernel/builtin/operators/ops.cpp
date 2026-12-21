@@ -5,6 +5,7 @@
 #include "camel/core/context/context.h"
 #include "camel/core/mm.h"
 #include "camel/core/operator.h"
+#include "camel/core/rt/make.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/complex.h"
 #include "camel/core/rtdata/half.h"
@@ -30,6 +31,7 @@
 #include <complex>
 #include <limits>
 #include <optional>
+#include <source_location>
 
 #include "camel/core/error/runtime.h"
 
@@ -50,6 +52,16 @@ Tuple *variableOf(ArgsView &norm) {
     return cell;
 }
 
+// `String::concat` has no site parameter; the two texts are collected before allocating, so
+// `String::fromAt` can record the caller's site.
+String *concatStringValues(const String *a, const String *b, const std::source_location &site) {
+    std::string joined;
+    joined.reserve(a->size() + b->size());
+    joined.append(a->data(), a->size());
+    joined.append(b->data(), b->size());
+    return String::fromAt(site, joined, camel::rt::detail::valueAllocator());
+}
+
 // The value a name hands out when another name for it exists. An array the two names could see a
 // write through hands out a share of its storage (Array::shareForSecondName), so the references
 // to that storage count the names and a write in place needs the only one. Everything else -- a
@@ -62,7 +74,9 @@ slot_t shareForSecondName(slot_t value, const Type *valueType) {
     if (array == nullptr) {
         return value;
     }
-    Array *second = array->shareForSecondName(mm::autoSpace());
+    Array *second = array->shareForSecondNameAt(
+        std::source_location::current(),
+        camel::rt::detail::valueAllocator());
     return second == array ? value : rtdata::toSlot(second);
 }
 
@@ -230,21 +244,23 @@ std::complex<T> complexCompute(const Complex *left, const Complex *right, Comple
 template <typename T> slot_t complexBinary(ArgsView &norm, TypeCode code, ComplexOp op) {
     const auto result = complexCompute<T>(norm.get<Complex *>(0), norm.get<Complex *>(1), op);
     return toSlot(
-        Complex::create(
+        Complex::createAt(
+            std::source_location::current(),
             static_cast<double>(result.real()),
             static_cast<double>(result.imag()),
             code,
-            mm::autoSpace()));
+            camel::rt::detail::valueAllocator()));
 }
 
 template <typename T> slot_t complexNegate(ArgsView &norm, TypeCode code) {
     const std::complex<T> value = asComplex<T>(norm.get<Complex *>(0));
     return toSlot(
-        Complex::create(
+        Complex::createAt(
+            std::source_location::current(),
             static_cast<double>(-value.real()),
             static_cast<double>(-value.imag()),
             code,
-            mm::autoSpace()));
+            camel::rt::detail::valueAllocator()));
 }
 
 // `z ^ n` with an integer n is the shared repeated squaring (`camel/rt/complex.h`), so `z ^ 2` is
@@ -287,11 +303,12 @@ template <typename T> slot_t complexPowBinary(ArgsView &norm, TypeCode code, boo
     }
     const std::complex<T> result = powerOperand<T>(base, norm, 1);
     const slot_t slot            = toSlot(
-        Complex::create(
+        Complex::createAt(
+            std::source_location::current(),
             static_cast<double>(result.real()),
             static_cast<double>(result.imag()),
             code,
-            mm::autoSpace()));
+            camel::rt::detail::valueAllocator()));
     if (assign) {
         cell->set<slot_t>(0, slot, static_cast<TupleType *>(norm.type(0)));
         // The write gives the version of the variable: the cell itself.
@@ -306,11 +323,12 @@ template <typename T> slot_t complexAssign(ArgsView &norm, TypeCode code, Comple
     const Complex *right         = norm.get<Complex *>(1);
     const std::complex<T> result = complexCompute<T>(left, right, op);
     const slot_t slot            = toSlot(
-        Complex::create(
+        Complex::createAt(
+            std::source_location::current(),
             static_cast<double>(result.real()),
             static_cast<double>(result.imag()),
             code,
-            mm::autoSpace()));
+            camel::rt::detail::valueAllocator()));
     cell->set<slot_t>(0, slot, static_cast<TupleType *>(norm.type(0)));
     // The write gives the version of the variable: the cell itself.
     return toSlot(cell);
@@ -370,7 +388,10 @@ slot_t __builtin__assn_add_d__(ArgsView &with, ArgsView &norm, Context &ctx) {
 
 slot_t __builtin__assn_add_s__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Tuple *cell    = variableOf(norm);
-    String *result = String::concat(cell->get<String *>(0), norm.get<String *>(1), mm::autoSpace());
+    String *result = concatStringValues(
+        cell->get<String *>(0),
+        norm.get<String *>(1),
+        std::source_location::current());
     cell->set<slot_t>(0, toSlot(result), static_cast<TupleType *>(norm.type(0)));
     return toSlot(cell);
 }
@@ -682,7 +703,7 @@ slot_t __builtin__add_ss__(ArgsView &with, ArgsView &norm, Context &ctx) {
     String *left  = norm.get<String *>(0);
     String *right = norm.get<String *>(1);
 
-    String *result = String::concat(left, right, mm::autoSpace());
+    String *result = concatStringValues(left, right, std::source_location::current());
     return toSlot(result);
 }
 
@@ -881,7 +902,11 @@ slot_t __builtin__idx__(ArgsView &with, ArgsView &norm, Context &ctx) {
                                       : camel::utf8::offsetOf(text, static_cast<size_t>(raw));
             const size_t to =
                 from + camel::utf8::sequenceLength(static_cast<unsigned char>(text[from]));
-            return toSlot(String::from(std::string(text.substr(from, to - from)), mm::autoSpace()));
+            return toSlot(
+                String::fromAt(
+                    std::source_location::current(),
+                    text.substr(from, to - from),
+                    camel::rt::detail::valueAllocator()));
         }
         case TypeCode::Struct: {
             Struct *st = norm.get<Struct *>(0);

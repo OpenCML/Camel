@@ -24,6 +24,7 @@
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/formal_slot.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"
 #include "camel/utils/log.h"
 #include "camel/utils/phase_timer.h"
@@ -64,48 +65,96 @@ static_assert(sizeof(camel::core::mm::detail::autoSpaceSafepointSlowPath) == 1);
 constexpr uintptr_t kFastVmFlagCompileFailed   = 1u << 0;
 constexpr uintptr_t kFastVmFlagFailureReported = 1u << 1;
 
-inline std::optional<size_t> fastVmEntryPcOf(camel::runtime::GCGraph *graph) {
-    if (!graph)
-        return std::nullopt;
-    uintptr_t raw = camel::runtime::fastVmStateOf(*graph).entryPc;
-    if (raw == 0)
-        return std::nullopt;
-    return static_cast<size_t>(raw - 1);
+inline camel::runtime::FastVmCodeEntry *fastVmActiveEntry(camel::runtime::GCGraph *graph) {
+    if (!graph) {
+        return nullptr;
+    }
+    auto &state = camel::runtime::fastVmStateOf(*graph);
+    return state.entries.empty() ? nullptr : &state.active();
 }
 
-inline void setFastVmEntryPcOf(camel::runtime::GCGraph *graph, size_t pc) {
-    if (graph)
-        camel::runtime::fastVmStateOf(*graph).entryPc = static_cast<uintptr_t>(pc) + 1;
+inline const camel::runtime::Program *fastVmActiveProgram(camel::runtime::GCGraph *graph) {
+    const auto *entry = fastVmActiveEntry(graph);
+    return entry ? entry->program : nullptr;
+}
+
+inline std::optional<size_t> fastVmEntryPcOf(camel::runtime::GCGraph *graph) {
+    const auto *entry = fastVmActiveEntry(graph);
+    if (entry == nullptr || entry->entryPc == 0) {
+        return std::nullopt;
+    }
+    return static_cast<size_t>(entry->entryPc - 1);
+}
+
+/// The entry for this program and table, without selecting it. A caller that is about to run the
+/// entry selects it, so the JIT and flags it reads are this entry's rather than whichever program
+/// ran last.
+inline std::optional<size_t> fastVmEntryPcFor(
+    camel::runtime::GCGraph *graph, const camel::runtime::Program *program,
+    const camel::runtime::EnvTableSet *tables) {
+    if (!graph) {
+        return std::nullopt;
+    }
+    auto *entry = camel::runtime::fastVmStateOf(*graph).findEntry(program, tables);
+    if (entry == nullptr || entry->entryPc == 0) {
+        return std::nullopt;
+    }
+    return static_cast<size_t>(entry->entryPc - 1);
+}
+
+inline bool fastVmSelectEntryAtPc(camel::runtime::GCGraph *graph, size_t pc) {
+    if (!graph) {
+        return false;
+    }
+    auto &state = camel::runtime::fastVmStateOf(*graph);
+    if (camel::runtime::FastVmCodeEntry *entry = state.entryAtPc(pc)) {
+        state.selectEntry(*entry);
+        return true;
+    }
+    return false;
 }
 
 inline std::optional<size_t> fastVmGraphLengthOf(camel::runtime::GCGraph *graph) {
-    if (!graph)
+    const auto *entry = fastVmActiveEntry(graph);
+    if (entry == nullptr || entry->graphLength == 0) {
         return std::nullopt;
-    uintptr_t raw = camel::runtime::fastVmStateOf(*graph).graphLength;
-    if (raw == 0)
-        return std::nullopt;
-    return static_cast<size_t>(raw - 1);
-}
-
-inline void setFastVmGraphLengthOf(camel::runtime::GCGraph *graph, size_t length) {
-    if (graph)
-        camel::runtime::fastVmStateOf(*graph).graphLength = static_cast<uintptr_t>(length) + 1;
+    }
+    return static_cast<size_t>(entry->graphLength - 1);
 }
 
 #if ENABLE_FASTVM_JIT
 inline jit::JitEntryFn fastVmJitEntryOf(camel::runtime::GCGraph *graph) {
-    return graph ? reinterpret_cast<jit::JitEntryFn>(camel::runtime::fastVmStateOf(*graph).jitEntry)
-                 : nullptr;
+    const auto *entry = fastVmActiveEntry(graph);
+    return entry ? reinterpret_cast<jit::JitEntryFn>(entry->jitEntry) : nullptr;
 }
 
 inline void setFastVmJitEntryOf(camel::runtime::GCGraph *graph, jit::JitEntryFn fn) {
-    if (graph)
-        camel::runtime::fastVmStateOf(*graph).jitEntry = reinterpret_cast<uintptr_t>(fn);
+    if (auto *entry = fastVmActiveEntry(graph)) {
+        entry->jitEntry = reinterpret_cast<uintptr_t>(fn);
+    }
+}
+
+/// Selects the entry that owns this JIT entry. Direct calls enter compiled code by the function the
+/// caller's bytecode holds, without a graph lookup first; the flags and lease they read are this
+/// entry's.
+inline bool fastVmSelectEntryOfJit(camel::runtime::GCGraph *graph, jit::JitEntryFn fn) {
+    if (!graph || fn == nullptr) {
+        return false;
+    }
+    auto &state = camel::runtime::fastVmStateOf(*graph);
+    for (camel::runtime::FastVmCodeEntry &entry : state.entries) {
+        if (entry.jitEntry == reinterpret_cast<uintptr_t>(fn)) {
+            state.selectEntry(entry);
+            return true;
+        }
+    }
+    return false;
 }
 #endif
 
 inline uintptr_t fastVmFlagsOf(camel::runtime::GCGraph *graph) {
-    return graph ? camel::runtime::fastVmStateOf(*graph).flags : 0;
+    const auto *entry = fastVmActiveEntry(graph);
+    return entry ? entry->flags : 0;
 }
 
 inline bool fastVmJitCompileFailedOf(camel::runtime::GCGraph *graph) {
@@ -113,11 +162,13 @@ inline bool fastVmJitCompileFailedOf(camel::runtime::GCGraph *graph) {
 }
 
 inline void setFastVmJitCompileFailedOf(camel::runtime::GCGraph *graph, bool failed) {
-    if (!graph)
+    auto *entry = fastVmActiveEntry(graph);
+    if (!entry) {
         return;
-    uintptr_t flags = fastVmFlagsOf(graph);
+    }
+    uintptr_t flags = entry->flags;
     flags = failed ? (flags | kFastVmFlagCompileFailed) : (flags & ~kFastVmFlagCompileFailed);
-    camel::runtime::fastVmStateOf(*graph).flags = flags;
+    entry->flags    = flags;
 }
 
 inline bool fastVmJitFailureReportedOf(camel::runtime::GCGraph *graph) {
@@ -125,11 +176,13 @@ inline bool fastVmJitFailureReportedOf(camel::runtime::GCGraph *graph) {
 }
 
 inline void setFastVmJitFailureReportedOf(camel::runtime::GCGraph *graph, bool reported) {
-    if (!graph)
+    auto *entry = fastVmActiveEntry(graph);
+    if (!entry) {
         return;
-    uintptr_t flags = fastVmFlagsOf(graph);
+    }
+    uintptr_t flags = entry->flags;
     flags = reported ? (flags | kFastVmFlagFailureReported) : (flags & ~kFastVmFlagFailureReported);
-    camel::runtime::fastVmStateOf(*graph).flags = flags;
+    entry->flags = flags;
 }
 
 #if ENABLE_FASTVM_JIT
@@ -140,11 +193,13 @@ inline bool fastVmJitFramedOf(camel::runtime::GCGraph *graph) {
 }
 
 inline void setFastVmJitFramedOf(camel::runtime::GCGraph *graph, bool framed) {
-    if (!graph)
+    auto *entry = fastVmActiveEntry(graph);
+    if (!entry) {
         return;
-    uintptr_t flags = fastVmFlagsOf(graph);
+    }
+    uintptr_t flags = entry->flags;
     flags           = framed ? (flags | kFastVmFlagJitFramed) : (flags & ~kFastVmFlagJitFramed);
-    camel::runtime::fastVmStateOf(*graph).flags = flags;
+    entry->flags    = flags;
 }
 
 /// Whether the graph runs a loop of regions (`39_loops.md`, section 4; ExecPlan::loops). Such a
@@ -464,7 +519,8 @@ FastVMSchedPass::IndirectSite &FastVMSchedPass::indirectSiteFor(
     }
     IndirectSite &site = indirectSites_[pc];
     auto *targetGraph  = function->graph();
-    if (LIKELY(site.key == targetGraph)) {
+    const camel::runtime::Program *program = function->program();
+    if (LIKELY(site.key == targetGraph && site.program == program)) {
         return site;
     }
     GUARD(targetGraph != nullptr, "FastVM indirect call target graph is null.");
@@ -476,8 +532,9 @@ FastVMSchedPass::IndirectSite &FastVMSchedPass::indirectSiteFor(
         "FastVM indirect CALL requires a materialized runtime graph target.");
     IndirectSite made;
     made.key            = targetGraph;
+    made.program        = program;
     made.target         = runtimeTarget;
-    made.entryPc        = graphEntryPc(runtimeTarget);
+    made.entryPc        = graphEntryPc(runtimeTarget, program);
     const auto addPorts = [&](auto ports, data_arr_t from, size_t firstFrom) {
         for (size_t i = 0; i < ports.size(); ++i) {
             const auto *port = targetGraph->node(ports[i]);
@@ -623,6 +680,17 @@ constexpr size_t kLateBytecodeReserve = size_t{1} << 22; // 4M bytecodes, 32 MiB
 
 } // namespace
 
+void FastVMSchedPass::dropJitEntry(camel::runtime::FastVmCodeEntry &entry) {
+#if ENABLE_FASTVM_JIT
+    if (entry.jitEntry != 0 && jitCache_) {
+        std::lock_guard lock(jitCache_->mutex);
+        jitCache_->byFn.erase(reinterpret_cast<JitEntryFn>(entry.jitEntry));
+    }
+#endif
+    entry.jitEntry = 0;
+    entry.flags    = 0;
+}
+
 void FastVMSchedPass::precompile(
     const camel::runtime::Program &program, camel::runtime::GCGraph *runtimeRoot) {
     GUARD(runtimeRoot != nullptr, "Runtime root graph is null.");
@@ -634,12 +702,37 @@ void FastVMSchedPass::precompile(
     bytecodes_.reserve(bytecodes_.size() + std::max(kLateBytecodeReserve, bytecodes_.size() * 4));
     offsetMap_ = std::move(linked.offsetMap);
     loopPcs_   = std::move(linked.loopPcs);
+    const std::uint64_t epoch = camel::runtime::environmentTableEpoch();
     for (const auto &[offset, length, runtimeGraph] : linked.graphs) {
         if (!runtimeGraph) {
             continue;
         }
-        setFastVmEntryPcOf(runtimeGraph, offset);
-        setFastVmGraphLengthOf(runtimeGraph, length);
+        // The bytecode was compiled from the plans of the current generation. An entry from an
+        // earlier generation was compiled against an earlier environment table, and a by-name call
+        // in it may name a different callee now: that entry's JIT code is dropped and its flags
+        // cleared. This compile replaces the pass's whole bytecode image; an entry made for
+        // another program or table had its pcs in the image that was just replaced and is gone
+        // with it, while this program's entry keeps its code.
+        camel::runtime::FastVmVersionState &state = camel::runtime::fastVmStateOf(*runtimeGraph);
+        for (auto it = state.entries.begin(); it != state.entries.end();) {
+            if (it->program != &program || it->tables != program.envTables()) {
+                dropJitEntry(*it);
+                it = state.entries.erase(it);
+            } else {
+                ++it;
+            }
+        }
+        camel::runtime::FastVmCodeEntry &entry =
+            state.ensureEntryForCompile(&program, program.envTables(), epoch);
+        state.selectEntry(entry);
+        if (entry.planEpoch != epoch) {
+            dropJitEntry(entry);
+            entry.planEpoch = epoch;
+            entry.program   = &program;
+            entry.tables    = program.envTables();
+        }
+        entry.entryPc     = static_cast<uintptr_t>(offset) + 1;
+        entry.graphLength = static_cast<uintptr_t>(length) + 1;
         leaseCode(runtimeGraph, offset, length);
     }
 }
@@ -648,17 +741,38 @@ void FastVMSchedPass::leaseCode(camel::runtime::GCGraph *graph, size_t start, si
     if (&bytecodes_ != &ownBytecodes_) {
         return; // a host's image
     }
-    camel::runtime::fastVmStateOf(*graph).codeLease =
-        std::make_shared<CodeLease>(codeSpace_, start, length);
+    camel::runtime::FastVmVersionState &state = camel::runtime::fastVmStateOf(*graph);
+    if (state.entries.empty()) {
+        return;
+    }
+    camel::runtime::FastVmCodeEntry &entry = state.active();
+    entry.codeLease                        = std::make_shared<CodeLease>(codeSpace_, start, length);
 #if ENABLE_FASTVM_JIT
-    // A version that already has its JIT entry (a second lease of the same graph) keeps the entry
-    // cleared with the new lease.
+    // An entry that already has its JIT code (a second lease of the same graph and program) keeps
+    // the entry cleared with the new lease.
     attachJitEntry(graph, fastVmJitEntryOf(graph));
 #endif
 }
 
-void FastVMSchedPass::compileLate(camel::runtime::GCGraph *graph) {
+void FastVMSchedPass::compileLate(
+    camel::runtime::GCGraph *graph, const camel::runtime::Program *program) {
     const camel::profile::PhaseScope timed("fvm:bytecode");
+    const camel::runtime::Program &resolved =
+        program != nullptr && program->contains(graph) ? *program : programs_.of(graph);
+    const std::uint64_t epoch = camel::runtime::environmentTableEpoch();
+    // An entry is reusable only when it was made for this program's table. Another program's
+    // entry for the same graph version is not this program's code, and neither is its callee's.
+    auto knownForProgram = [&](camel::runtime::GCGraph *candidate) -> std::optional<size_t> {
+        if (candidate == nullptr) {
+            return std::nullopt;
+        }
+        auto *entry =
+            camel::runtime::fastVmStateOf(*candidate).findEntry(&resolved, resolved.envTables());
+        if (entry == nullptr || entry->entryPc == 0) {
+            return std::nullopt;
+        }
+        return static_cast<size_t>(entry->entryPc - 1);
+    };
     // What is compiled is read from the graphs themselves, not from a table keyed by address: a
     // graph created at run time can be collected and its address reused by a new one.
     // Bytecode a freed graph version left is used first. The size is not known before the graph
@@ -670,10 +784,10 @@ void FastVMSchedPass::compileLate(camel::runtime::GCGraph *graph) {
     if (own && codeSpace_->hasFree()) {
         const auto probe = compileAndLinkFrom(
             context_,
-            programs_.of(graph),
+            resolved,
             graph,
             compileStrategyNamed(config_.passName),
-            fastVmEntryPcOf,
+            knownForProgram,
             at,
             /*registerOrigins=*/false);
         if (const auto start = codeSpace_->allocate(probe.codes.size())) {
@@ -683,10 +797,10 @@ void FastVMSchedPass::compileLate(camel::runtime::GCGraph *graph) {
     }
     auto linked = compileAndLinkFrom(
         context_,
-        programs_.of(graph),
+        resolved,
         graph,
         compileStrategyNamed(config_.passName),
-        fastVmEntryPcOf,
+        knownForProgram,
         at);
     if (inGap) {
         std::copy(linked.codes.begin(), linked.codes.end(), bytecodes_.begin() + at);
@@ -703,8 +817,21 @@ void FastVMSchedPass::compileLate(camel::runtime::GCGraph *graph) {
         bytecodes_.insert(bytecodes_.end(), linked.codes.begin(), linked.codes.end());
     }
     for (const auto &[offset, length, runtimeGraph] : linked.graphs) {
-        setFastVmEntryPcOf(runtimeGraph, offset);
-        setFastVmGraphLengthOf(runtimeGraph, length);
+        if (runtimeGraph == nullptr) {
+            continue;
+        }
+        camel::runtime::FastVmVersionState &state = camel::runtime::fastVmStateOf(*runtimeGraph);
+        camel::runtime::FastVmCodeEntry &entry =
+            state.ensureEntryForCompile(&resolved, resolved.envTables(), epoch);
+        state.selectEntry(entry);
+        if (entry.planEpoch != epoch) {
+            dropJitEntry(entry);
+            entry.planEpoch = epoch;
+            entry.program   = &resolved;
+            entry.tables    = resolved.envTables();
+        }
+        entry.entryPc     = static_cast<uintptr_t>(offset) + 1;
+        entry.graphLength = static_cast<uintptr_t>(length) + 1;
         leaseCode(runtimeGraph, offset, length);
         // A graph first compiled here was not in the image when `precompile` filled the loop table.
         // Its places are this compile's, and the run reads them the same way: a loop whose inputs
@@ -1080,7 +1207,7 @@ FastVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os)
 #endif
 
     opperf::start();
-    size_t pc    = graphEntryPc(runtimeRoot);
+    size_t pc    = graphEntryPc(runtimeRoot, program);
     Frame *frame = framePool_.acquire(runtimeRoot->frameLayout());
     try {
         slot_t result = call(pc, frame, true);
@@ -1113,11 +1240,12 @@ slot_t FastVMSchedPass::invoke(
         openedRun.emplace(programs_, ctx ? *ctx : *context_, program);
     }
 
-    // What is prepared is the graph *version's*: the entry pc is stored on the version, so a
-    // version that has one was compiled by an earlier call and this call compiles nothing. A
-    // version the collector freed is gone with its entry, and the version made in its place is
-    // compiled on its own first call -- the state follows the graph, not this pass's table.
-    const bool prepared = fastVmEntryPcOf(graph).has_value();
+    // What is prepared is this program's code for the graph *version*: the entry pc is stored in
+    // the version's entry for the program's table, so a version that has one was compiled by an
+    // earlier call and this call compiles nothing. A version the collector freed is gone with its
+    // entries, and the version made in its place is compiled on its own first call -- the state
+    // follows the graph, not this pass's table.
+    const bool prepared = fastVmEntryPcFor(graph, program, program->envTables()).has_value();
     if (prepared) {
         ++invokeReuse_;
         CAMEL_LOG_INFO_S("invoke", "graph '{}' reused its prepared version", graph->name());
@@ -1129,7 +1257,7 @@ slot_t FastVMSchedPass::invoke(
     if (&bytecodes_ == &ownBytecodes_ && bytecodes_.capacity() == 0) {
         bytecodes_.reserve(kLateBytecodeReserve);
     }
-    const size_t entryPc = graphEntryPc(graph);
+    const size_t entryPc = graphEntryPc(graph, program);
 
     Frame *frame     = framePool_.acquire(graph->frameLayout());
     const auto ports = graph->normPorts();
@@ -1222,7 +1350,7 @@ void FastVMSchedPass::evalMarkedOperator(
 /// exit, so the exit is stated once for every spelling of a call.
 void FastVMSchedPass::runFaultBoundaryNested(
     data_idx_t self, Frame &callerFrame, camel::runtime::GCGraph *calleeGraph,
-    const std::function<void(Frame *)> &fillFrame) {
+    const std::function<void(Frame *)> &fillFrame, const camel::runtime::Program *program) {
     GUARD(calleeGraph != nullptr, "Fault-boundary callee graph is null.");
     // The room for the call is the caller's: a recursion limit reached here is a fault of the
     // enclosing graph, outside the boundary (design principles 3.9, resources exhausted, are not
@@ -1246,7 +1374,8 @@ void FastVMSchedPass::runFaultBoundaryNested(
                 return callElement(
                     HigherOrderCallSite{
                         .runtimeGraph = calleeGraph,
-                        .entryPc      = graphEntryPc(calleeGraph)},
+                        .entryPc      = graphEntryPc(calleeGraph, program),
+                        .program      = program},
                     calleeFrame);
             } catch (...) {
                 faulted = true;
@@ -1280,9 +1409,14 @@ void FastVMSchedPass::runFaultBoundaryCall(
     GUARD(func != nullptr && func->graph() != nullptr, "Fault-boundary callee is null.");
     const HigherOrderCallSite site = higherOrderCallSite(func);
 
-    runFaultBoundaryNested(self, currFrame, site.runtimeGraph, [&](Frame *calleeFrame) {
-        populateIndirectCallFrame(&currFrame, calleeFrame, func, nargs, wargs, self);
-    });
+    runFaultBoundaryNested(
+        self,
+        currFrame,
+        site.runtimeGraph,
+        [&](Frame *calleeFrame) {
+            populateIndirectCallFrame(&currFrame, calleeFrame, func, nargs, wargs, self);
+        },
+        func->program());
 }
 
 #if ENABLE_FASTVM_JIT
@@ -1296,6 +1430,7 @@ slot_t FastVMSchedPass::invokeOwnedJitFrame(JitEntryFn fn, Frame *frame, void *j
     // Framed code has a driver of its own. What follows is for frameless code only: code that
     // calls nothing, keeps frames on the machine stack, and so must not have a safepoint of the
     // collector under it.
+    fastVmSelectEntryOfJit(frame->graph(), fn);
     if (fastVmJitFramedOf(frame->graph())) {
         return runFramedJit(fn, frame, jitCtx);
     }
@@ -1397,6 +1532,7 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
     auto *jc                = static_cast<JitContext *>(jitCtx);
     const size_t depthBase  = stackDepth_;
     const size_t nestedBase = nestedCalls_;
+    fastVmSelectEntryOfJit(frame->graph(), fn);
     // The activation that runs, its code, and where in the code it continues (0: its entry).
     Frame *cur       = frame;
     JitEntryFn curFn = fn;
@@ -1439,9 +1575,10 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
             }
             if (camel::execute::executionObserver() != nullptr) [[unlikely]] {
                 // An observer wants every interpreted activation on its loop (see call()).
-                return call(graphEntryPc(target), callee);
+                return call(graphEntryPc(target, fastVmActiveProgram(target)), callee);
             }
-            CallResult interpreted = callBorrowed(graphEntryPc(target), callee);
+            CallResult interpreted =
+                callBorrowed(graphEntryPc(target, fastVmActiveProgram(target)), callee);
             if (interpreted.tailFn == nullptr) {
                 if (interpreted.rootFrame) {
                     interpreted.rootFrame->releaseHeldCounts(true);
@@ -1611,6 +1748,9 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                         if (target == nullptr) {
                             camel::core::error::throwUnmaterializedCallTarget();
                         }
+                        // Compile the target for the program the function value names, and drop
+                        // machine code an earlier program's table produced for this version.
+                        const size_t targetEntryPc = graphEntryPc(target, function->program());
                         // The plan put this call in tail position, and this activation is not the
                         // entry one: it is replaced by the callee unless the target is a boundary.
                         // That is the same rule the interpreter follows (gotovm.cpp, `label_CALL`).
@@ -1671,12 +1811,8 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                             *targetPlan,
                             callee);
                         ++nestedCalls_;
-                        const slot_t value = invokeCallOrJit(
-                            graphEntryPc(target),
-                            target,
-                            callee,
-                            jitCtx,
-                            callCount);
+                        const slot_t value =
+                            invokeCallOrJit(targetEntryPc, target, callee, jitCtx, callCount);
                         --nestedCalls_;
                         cur->set(bc->result, value);
                         // The rows the plan has at this call's position, the same ones
@@ -1787,8 +1923,13 @@ void FastVMSchedPass::attachJitEntry(camel::runtime::GCGraph *graph, JitEntryFn 
     }
     // The entry names the version: the lease of its bytecode range clears the entry when the
     // collector frees the version. The hook holds the cache weakly, as the version may outlive
-    // the pass (and, with it, the cache it names).
-    auto *lease = static_cast<CodeLease *>(camel::runtime::fastVmStateOf(*graph).codeLease.get());
+    // the pass (and, with it, the cache it names). The lease is the active entry's: a caller that
+    // attaches code has just selected the entry that code was made for.
+    camel::runtime::FastVmVersionState &state = camel::runtime::fastVmStateOf(*graph);
+    if (state.entries.empty()) {
+        return;
+    }
+    auto *lease = static_cast<CodeLease *>(state.active().codeLease.get());
     if (lease == nullptr) {
         return;
     }
@@ -1865,7 +2006,7 @@ bool FastVMSchedPass::ensureJitCodeFor(
     // The version's own entry pc, and the pass's one on-demand compile: the tier policy decides
     // when a version is compiled on its own, and a caller that must not run interpreted decides
     // instead. The refusal is read after the attempt, so the caller learns it before anything runs.
-    compileAndCacheGraph(graph, graphEntryPc(graph));
+    compileAndCacheGraph(graph, graphEntryPc(graph, fastVmActiveProgram(graph)));
     if (!hasJitCodeFor(graph) && why != nullptr) {
         std::lock_guard lock(jitCacheMutex_);
         const auto found = jitRefusals_.find(graph);
@@ -1985,7 +2126,16 @@ bool FastVMSchedPass::callsAcrossFaultBoundary(const camel::runtime::GCGraph *gr
     if (graph == nullptr) {
         return false;
     }
-    const camel::runtime::Program &program = programs_.of(graph);
+    const camel::runtime::FastVmVersionState &state = camel::runtime::fastVmStateOf(*graph);
+    const camel::runtime::Program *entryProgram =
+        state.entries.empty() ? nullptr : state.active().program;
+    const camel::runtime::Program &program =
+        entryProgram != nullptr &&
+                camel::core::mm::graphSpace().isAllocated(
+                    const_cast<camel::runtime::Program *>(entryProgram)) &&
+                entryProgram->contains(graph)
+            ? *entryProgram
+            : programs_.of(graph);
     // The graphs this one names: a `try` block is a graph of its own, named by the node that
     // applies it, and its exit is where the fault becomes a value.
     for (const auto id : graph->refs()) {
@@ -2032,6 +2182,9 @@ void FastVMSchedPass::compileAndCacheGraph(camel::runtime::GCGraph *graph, size_
     if (!graph) {
         return;
     }
+    // The caller hand the code range it wants compiled; select the entry that owns it so the JIT
+    // cache, flags and lease written below are that entry's.
+    fastVmSelectEntryAtPc(graph, entryPc);
     std::lock_guard lock(jitCacheMutex_);
     if (jitFnOf(graph) || jitCompileFailedOf(graph)) {
         return;
@@ -2163,7 +2316,8 @@ void FastVMSchedPass::compileAndCacheGraph(camel::runtime::GCGraph *graph, size_
         for (size_t pc = 0; pc < bytecodes_.size();) {
             Bytecode &bc = bytecodes_[pc];
             if (bc.opcode == OpCode::FUNC || bc.opcode == OpCode::TAIL) {
-                if (getFuncExtraFn(&bc) == nullptr && getFuncExtraRuntimeGraph(&bc) == graph) {
+                if (getFuncExtraFn(&bc) == nullptr && getFuncExtraRuntimeGraph(&bc) == graph &&
+                    getFuncExtraTargetPc(&bc) == entryPc) {
                     // The entry and the shape of the code it enters, together: the driver of framed
                     // code reads both from the call's own bytecode (bytecode.h,
                     // `getFuncExtraFramed`) rather than asking the graph's version state at every
@@ -2288,13 +2442,23 @@ HigherOrderCallSite FastVMSchedPass::higherOrderCallSite(Function *func) {
     GUARD(
         runtimeGraph != nullptr,
         "FastVM higher-order runtime call requires a materialized runtime graph.");
-    return {.runtimeGraph = runtimeGraph, .entryPc = graphEntryPc(runtimeGraph)};
+    const camel::runtime::Program *program = func->program();
+    return {
+        .runtimeGraph = runtimeGraph,
+        .entryPc      = graphEntryPc(runtimeGraph, program),
+        .program      = program};
 }
 
-size_t FastVMSchedPass::graphEntryPc(camel::runtime::GCGraph *graph) {
+size_t FastVMSchedPass::graphEntryPc(
+    camel::runtime::GCGraph *graph, const camel::runtime::Program *program) {
     GUARD(graph != nullptr, "Runtime graph is null.");
+    const camel::runtime::Program &resolved =
+        program != nullptr && program->contains(graph) ? *program : programs_.of(graph);
     if (hostImage_ != nullptr) {
-        if (const auto entry = hostImage_->entryOf(graph)) {
+        // Each program has its own hosted entry for a graph version: a by-name callee in the
+        // bytecode is read in the table of the program that is running. Another program's entry
+        // is not this call's code.
+        if (const auto entry = hostImage_->entryOf(graph, &resolved)) {
             return *entry;
         }
         if (hostImage_->appendAllowed()) {
@@ -2304,11 +2468,15 @@ size_t FastVMSchedPass::graphEntryPc(camel::runtime::GCGraph *graph) {
             if constexpr (camel::profile::kProfile) {
                 firstExecutionPhase.emplace("first_execution");
             }
-            return hostImage_->appendGraph(context_, programs_.of(graph), graph);
+            return hostImage_->appendGraph(context_, resolved, graph);
         }
     }
-    auto pc = fastVmEntryPcOf(graph);
-    if (!pc) [[unlikely]] {
+    // A graph version can be held by more than one program, and a by-name call in it resolves in
+    // the table of the program that is running. Each program's bytecode is kept in its own entry;
+    // this call uses the entry made for this program's table.
+    camel::runtime::FastVmVersionState &state = camel::runtime::fastVmStateOf(*graph);
+    camel::runtime::FastVmCodeEntry *entry    = state.findEntry(&resolved, resolved.envTables());
+    if (entry == nullptr || entry->entryPc == 0) [[unlikely]] {
         // The "first execution of a new version" phase: a version that has no entry point has never
         // run, so this call is its first execution, and the phase measures what that first
         // execution costs here -- giving the new version its bytecode (`compileLate`, which also
@@ -2320,10 +2488,14 @@ size_t FastVMSchedPass::graphEntryPc(camel::runtime::GCGraph *graph) {
         if constexpr (camel::profile::kProfile) {
             firstExecutionPhase.emplace("first_execution");
         }
-        compileLate(graph);
-        pc = fastVmEntryPcOf(graph);
+        compileLate(graph, &resolved);
+        entry = state.findEntry(&resolved, resolved.envTables());
     }
-    return *pc;
+    GUARD(
+        entry != nullptr && entry->entryPc != 0,
+        "FastVM compiled no entry for the graph and program that asked to run it.");
+    state.selectEntry(*entry);
+    return static_cast<size_t>(entry->entryPc - 1);
 }
 
 uint32_t FastVMSchedPass::noteIndirectCall(camel::runtime::GCGraph *graph) const {
@@ -2337,6 +2509,7 @@ slot_t FastVMSchedPass::invokeCallOrJit(
     uint32_t callCount) {
     GUARD(runtimeGraph != nullptr, "FastVM JIT/invoke target runtime graph is null.");
     currentJitCtx_ = jitCtx;
+    fastVmSelectEntryAtPc(runtimeGraph, pc);
     JitEntryFn fn  = jitFnOf(runtimeGraph);
     if (fn) {
         EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(

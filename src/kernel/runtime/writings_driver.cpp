@@ -2038,6 +2038,9 @@ RewriteStats DraftWritings::rewrite(
                             }
                             if (header->kind == GCNodeKind::Func ||
                                 header->kind == GCNodeKind::Bind) {
+                                if (const GCGraph *target = draft_.calleeGraphOf(at)) {
+                                    return target->id();
+                                }
                                 return draft_.calleeIdOf(at);
                             }
                             if (header->kind == GCNodeKind::Call) {
@@ -2047,6 +2050,10 @@ RewriteStats DraftWritings::rewrite(
                                     if (calleeHeader != nullptr &&
                                         (calleeHeader->kind == GCNodeKind::Func ||
                                          calleeHeader->kind == GCNodeKind::Bind)) {
+                                        if (const GCGraph *target =
+                                                draft_.calleeGraphOf(callee[0])) {
+                                            return target->id();
+                                        }
                                         return draft_.calleeIdOf(callee[0]);
                                     }
                                 }

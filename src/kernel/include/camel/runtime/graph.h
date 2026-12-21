@@ -378,6 +378,20 @@ enum GCGraphRefRole : uint8_t {
     kGraphRefLineage = 1 << 4, // the graph this one was derived from (a lift of it: `jvp`)
 };
 
+/// One entry of a graph's reference table as a builder supplies it. A by-value entry names the
+/// graph by its id; a by-name entry names an environment-table entry by its encoded key, interned
+/// as a symbol, and has no graph id. The two are distinct references even when the name currently
+/// resolves to the same graph: a direct call is by name while a function value bound or held stays
+/// by value until those references move to names too.
+struct GCGraphRef {
+    GraphId id              = kInvalidGraphId;
+    camel::core::SymId name = camel::core::kEmptySym;
+    uint8_t roles           = 0;
+
+    bool byName() const { return name != camel::core::kEmptySym; }
+};
+static_assert(std::is_trivially_copyable_v<GCGraphRef>);
+
 /// "No graph" in a GCFuncRef or a GCLoopRef: a FUNC node that names no callee yet, the condition
 /// of a For loop.
 inline constexpr uint32_t kNoLoopGraph = UINT32_MAX;
@@ -901,9 +915,17 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     bool isRoot() const;
     ::Tuple *staticArea() const { return staticArea_; }
 
-    /// The reference table: every graph this one refers to, once each (see the file comment).
-    /// Program::resolve turns it into graphs.
+    /// The reference table: each reference this graph makes, once each (see the file comment).
+    /// An entry with a name is by name and its id is invalid; an entry without a name is by value
+    /// and its id names a graph of the program that holds this graph. Program::resolve turns the
+    /// by-value entries into graphs; Program::calleeOf resolves the by-name entries through the
+    /// environment tables.
     std::span<const GraphId> refs() const { return {refs_, refCount_}; }
+    /// The by-name entries of the reference table, aligned with refs(): the encoded key of the
+    /// entry as an interned symbol, or kEmptySym for a by-value entry.
+    std::span<const camel::core::SymId> refNames() const { return {refNames_, refCount_}; }
+    camel::core::SymId refName(size_t index) const { return refNames_[index]; }
+    bool isNamedRef(size_t index) const { return refNames_[index] != camel::core::kEmptySym; }
     /// The roles of entry `index` of the reference table (GCGraphRefRole bits).
     uint8_t refRoles(size_t index) const { return refRoles_[index]; }
     /// True when a function constant of the static area names a graph (kGraphRefStatic).
@@ -981,8 +1003,12 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     bool containsNodeRef(gc_node_ref_t ref) const { return ref < nativePayload_.nodeCount; }
     /// The NodeId of a record of this graph, kInvalidNodeRef for any other pointer.
     gc_node_ref_t nodeRef(const GCNode *node) const;
-    /// FUNC node `ref`: the callee (invalid when `ref` is not a FUNC node).
+    /// FUNC/BIND node `ref`: the callee by value (invalid when the node names none, is not a
+    /// FUNC/BIND node, or its reference entry is by name).
     GraphId calleeIdOf(gc_node_ref_t ref) const;
+    /// FUNC/BIND node `ref`: the callee by name, the encoded environment-table key as an interned
+    /// symbol; kEmptySym when the node names none or names by value.
+    camel::core::SymId calleeNameOf(gc_node_ref_t ref) const;
     /// The graph a function constant of the static area names, with the reason when it names none.
     ///
     /// `calleeIdOf` answers for a FUNC node -- a call written by name. A function value kept in a
@@ -1258,8 +1284,8 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
         GraphId id, const GCGraphDerivation &derivation, GCGraphDebugRecord *debugRecord,
         camel::core::type::FunctionType *funcType, camel::core::type::TupleType *runtimeDataType,
         camel::core::type::TupleType *staticDataType, camel::core::type::TupleType *closureType,
-        GraphId outerGraph, GraphId *refs, uint8_t *refRoles, gc_cnt_t refCount,
-        const GCGraphNativePayload &payload, ::Tuple *staticArea);
+        GraphId outerGraph, GraphId *refs, uint8_t *refRoles, camel::core::SymId *refNames,
+        gc_cnt_t refCount, const GCGraphNativePayload &payload, ::Tuple *staticArea);
 
     GraphId id_                                = kInvalidGraphId;
     GraphId typeSpecializationRoot_            = kInvalidGraphId; // see typeSpecializationRoot()
@@ -1274,6 +1300,7 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     uint64_t revision_                             = 0; // see revision()
     GraphId *refs_                                 = nullptr;
     uint8_t *refRoles_                             = nullptr;
+    camel::core::SymId *refNames_                  = nullptr;
     gc_cnt_t refCount_                             = 0;
     const GCNodeChunk &chunkOf(gc_node_ref_t ref) const {
         return *nativePayload_.chunks[ref >> kNodeChunkShift];

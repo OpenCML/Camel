@@ -65,12 +65,17 @@ std::vector<std::byte> clonePayloadBytes(
 
     if (sourceNode->kind == GCNodeKind::Func || sourceNode->kind == GCNodeKind::Bind) {
         // The index is into the source graph's reference table: the owner's has its own.
-        GCFuncRef callee{
-            .ref = owner.payloadGraphIndexOf(sourceGraph->calleeIdOf(sourceRef))};
+        const camel::core::SymId sourceName = sourceGraph->calleeNameOf(sourceRef);
+        const auto targetIndex              = [&]() -> uint32_t {
+            return sourceName != camel::core::kEmptySym
+                       ? owner.payloadNameIndexOf(sourceName)
+                       : owner.payloadGraphIndexOf(sourceGraph->calleeIdOf(sourceRef));
+        };
+        GCFuncRef callee{.ref = targetIndex()};
         const auto sourceBytes = sourceGraph->nodePayloadBytes(sourceRef);
         if (sourceBytes.size() >= sizeof(callee)) {
             std::memcpy(&callee, sourceBytes.data(), sizeof(callee));
-            callee.ref = owner.payloadGraphIndexOf(sourceGraph->calleeIdOf(sourceRef));
+            callee.ref = targetIndex();
         }
         std::vector<std::byte> bytes(sizeof(GCFuncRef));
         std::memcpy(bytes.data(), &callee, sizeof(callee));
@@ -131,11 +136,17 @@ std::vector<std::byte> clonePayloadBytes(
 
     if (sourceNode->kind == GCNodeKind::Func || sourceNode->kind == GCNodeKind::Bind) {
         // The index is into the source draft's reference table: the owner's has its own.
-        GCFuncRef callee{.ref = owner.payloadGraphIndexOf(sourceDraft.calleeIdOf(sourceRef))};
+        const camel::core::SymId sourceName = sourceDraft.calleeNameOf(sourceRef);
+        const auto targetIndex              = [&]() -> uint32_t {
+            return sourceName != camel::core::kEmptySym
+                       ? owner.payloadNameIndexOf(sourceName)
+                       : owner.payloadGraphIndexOf(sourceDraft.calleeIdOf(sourceRef));
+        };
+        GCFuncRef callee{.ref = targetIndex()};
         const auto sourceBytes = sourceDraft.payloadOf(sourceRef);
         if (sourceBytes.size() >= sizeof(callee)) {
             std::memcpy(&callee, sourceBytes.data(), sizeof(callee));
-            callee.ref = owner.payloadGraphIndexOf(sourceDraft.calleeIdOf(sourceRef));
+            callee.ref = targetIndex();
         }
         std::vector<std::byte> bytes(sizeof(GCFuncRef));
         std::memcpy(bytes.data(), &callee, sizeof(callee));

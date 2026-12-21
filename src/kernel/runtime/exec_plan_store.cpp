@@ -24,6 +24,7 @@
 #include "camel/core/rtdata/foreign.h"
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/exec_plan.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/storage_reuse.h"
 
 #include <algorithm>
@@ -86,16 +87,21 @@ const ExecPlan &execPlanAtVersion(const FrameLayout &layout, bool *asked) {
     if (asked != nullptr) {
         *asked = false;
     }
-    // Two loads on the steady path: the record's borrow, already filled. The record belongs to one
-    // graph version (frame_layout.h), so nothing here has to compare graph identities or keep a
-    // thread-local slot: a frame of the version that holds a record borrows exactly that version's
-    // plan, and a call that runs another version reaches that version's own record.
-    const void *borrowed = layout.execPlan.load(std::memory_order_acquire);
-    if (borrowed == nullptr) [[unlikely]] {
+    // Two loads on the steady path: the record's borrow, already filled, and the environment-table
+    // generation it was read under. A by-name call's target is a table entry a commit replaces;
+    // when the generation moves, the plan this version borrowed names a callee the tables no
+    // longer bind to, so the fact is asked for again and the new share replaces the borrow. The
+    // old share is kept in `execPlanRetired` rather than released under a reader that may have
+    // loaded it a moment earlier.
+    const std::uint64_t epoch = environmentTableEpoch();
+    const void *borrowed      = layout.execPlan.load(std::memory_order_acquire);
+    const bool current =
+        borrowed != nullptr && layout.execPlanEpoch.load(std::memory_order_acquire) == epoch;
+    if (!current) [[unlikely]] {
         static std::mutex filling;
         std::lock_guard<std::mutex> guard(filling);
         borrowed = layout.execPlan.load(std::memory_order_acquire);
-        if (borrowed == nullptr) {
+        if (borrowed == nullptr || layout.execPlanEpoch.load(std::memory_order_acquire) != epoch) {
             GCGraph *graph = layout.graph;
             if (graph == nullptr) [[unlikely]] {
                 throw std::logic_error(
@@ -106,9 +112,15 @@ const ExecPlan &execPlanAtVersion(const FrameLayout &layout, bool *asked) {
             // this record whether its plan is there by reading `execPlan` below, which is published
             // after this line with a release store and is only ever read. That is why the share
             // needs no atomic of its own -- a `shared_ptr` copied here while another thread read it
-            // would be a race, and `std::prl` runs these calls on several threads.
+            // would be a race, and `std::prl` runs these calls on several threads. A previous share
+            // is moved to `execPlanRetired` before the borrow moves, so that a reader which loaded
+            // the old borrow keeps a live plan until this version dies.
+            if (layout.execPlanOwner) {
+                layout.execPlanRetired.push_back(std::move(layout.execPlanOwner));
+            }
             layout.execPlanOwner = owner;
             borrowed             = owner.get();
+            layout.execPlanEpoch.store(epoch, std::memory_order_relaxed);
             layout.execPlan.store(borrowed, std::memory_order_release);
             if (asked != nullptr) {
                 *asked = true;
@@ -251,9 +263,11 @@ namespace camel::core::context {
 /// back is `base + copies`: a frame that reached its own normal end and keeps the value leaves one
 /// transferred reference and gives back the rest (`base + copies - 1`); a fault or an abandoned
 /// activation gives all of them back and empties the slot. A slot a final give-back already emptied
-/// has no value to give back, so its count is cleared and it is skipped. The plan is already built
-/// for every frame that can be running; a frame with no plan yet holds nothing this step knows
-/// about. Defining this here rather than in frame.cpp keeps the plan's types out of the core layer.
+/// has no value to give back, so its count is cleared and it is skipped. The plan is attached to
+/// every frame that can be running, by its acquisition or by the walk that entered it; only a frame
+/// whose layout cannot run (no graph, or a graph with several writings) has none, and that frame
+/// holds nothing this step knows about. Defining this here rather than in frame.cpp keeps the
+/// plan's types out of the core layer.
 void Frame::releaseHeldCounts(bool normalEnd) noexcept {
     if (!holdsCounts() || layout_ == nullptr || dynamicAreaType_ == nullptr ||
         layout_->execPlan.load(std::memory_order_acquire) == nullptr) {
@@ -305,12 +319,29 @@ void Frame::releaseHeldCounts(bool normalEnd) noexcept {
 /// A loop the frame has not entered has no `loopBegin` to write its round slot and no `loopEnd` to
 /// write -1 when it stops: the slot would hold whatever the frame memory held before. The open-loop
 /// cleanup reads every loop's round slot when an activation leaves, so an unentered loop must read
-/// as stopped from the start. The plan is already built for every frame that can run; a frame with
-/// no plan yet has no loop for this step to know about. Defined here rather than in frame.cpp
-/// because the plan's types live in the runtime layer.
+/// as stopped from the start. A frame is acquired before the walk that runs it publishes the
+/// version's plan, so the plan is attached here when the layout can run: the acquisition path must
+/// not wait for the walk to do it. The plan's compute is a fact of the graph (its own state and the
+/// program's callees; it reads no frame and asks for no other plan), the store keeps it once for
+/// the graph, and a layout that cannot run -- no graph, or a graph with several writings -- gets no
+/// plan here, as before; a refusal the store would raise for any other reason is left for the walk
+/// that asks, which reports it where the ask is made. Defined here rather than in frame.cpp because
+/// the plan's types live in the runtime layer.
 void Frame::initializeLoopRounds() noexcept {
-    if (layout_ == nullptr || layout_->execPlan.load(std::memory_order_acquire) == nullptr) {
+    if (layout_ == nullptr) {
         return;
+    }
+    if (layout_->execPlan.load(std::memory_order_acquire) == nullptr) {
+        camel::runtime::GCGraph *graph = layout_->graph;
+        if (graph == nullptr || !graph->executable() ||
+            camel::runtime::execPlanKind() == camel::facts::kNoKind) {
+            return;
+        }
+        try {
+            (void)camel::runtime::execPlanAtVersion(*layout_);
+        } catch (...) {
+            return;
+        }
     }
     const camel::runtime::ExecPlan &plan = camel::runtime::execPlanAtVersion(*layout_);
     for (const camel::runtime::ExecLoop &loop : plan.loops) {

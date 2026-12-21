@@ -42,6 +42,9 @@ namespace ctx = camel::core::context;
 namespace camel::core::exec {
 class StreamActivity;
 }
+namespace camel::runtime {
+struct FastVmCodeEntry;
+}
 class Stream;
 
 /**
@@ -84,6 +87,8 @@ inline void fastVmCallBoundarySafepoint() {
 struct HigherOrderCallSite {
     camel::runtime::GCGraph *runtimeGraph = nullptr;
     size_t entryPc                        = 0;
+    /// The program whose table the callee's bytecode was made for; the function value names it.
+    const camel::runtime::Program *program = nullptr;
 };
 
 struct FastVMConfig {
@@ -301,6 +306,7 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     // a different rule.
     struct IndirectSite {
         const void *key                 = nullptr; // the Function's graph the record was made for
+        const camel::runtime::Program *program = nullptr; // and the program whose table it reads
         camel::runtime::GCGraph *target = nullptr;
         size_t entryPc                  = 0;
         struct Port {
@@ -363,6 +369,9 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     // Which ranges of the pass's own bytecodes are free (a host's image is never written).
     std::shared_ptr<CodeSpace> codeSpace_ = std::make_shared<CodeSpace>();
     void leaseCode(camel::runtime::GCGraph *graph, size_t start, size_t length);
+    /// Drops the JIT entry and flags of one code entry before its bytecode is replaced by a newer
+    /// generation's. Other entries of the same graph version keep their code and JIT entries.
+    void dropJitEntry(camel::runtime::FastVmCodeEntry &entry);
     std::unordered_map<camel::runtime::GCGraph *, size_t> offsetMap_;
     // Where each graph's loops sit in this image, by the loop's position in its plan. Brought in
     // from the link and read by the scheduler that drives the rounds of an EACH itself; nothing
@@ -531,7 +540,8 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
 
     void precompile(const camel::runtime::Program &program, camel::runtime::GCGraph *runtimeRoot);
     /// Compiles and links a graph that has no bytecode yet (see graphEntryPc).
-    void compileLate(camel::runtime::GCGraph *graph);
+    void
+    compileLate(camel::runtime::GCGraph *graph, const camel::runtime::Program *program = nullptr);
     /// The loop places the hosted image owns for `graph`; nullptr when there is no image or none.
     const std::vector<LoopPc> *hostImageLoopPcsOf(camel::runtime::GCGraph *graph) const;
     HigherOrderCallSite higherOrderCallSite(Function *func);
@@ -558,7 +568,8 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// would have run them. `fillFrame` fills the acquired callee frame; it runs before the call.
     void runFaultBoundaryNested(
         data_idx_t self, ctx::Frame &callerFrame, camel::runtime::GCGraph *calleeGraph,
-        const std::function<void(ctx::Frame *)> &fillFrame);
+        const std::function<void(ctx::Frame *)> &fillFrame,
+        const camel::runtime::Program *program = nullptr);
 
   public:
     /// `hostImage`: the bytecode of a host scheduler to interpret in place of the pass's own
@@ -845,7 +856,8 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
 
     /// Entry pc of `graph`, compiling it (and what it reaches) first when it was created after
     /// startup, e.g. a gradient built at run time.
-    size_t graphEntryPc(camel::runtime::GCGraph *graph);
+    size_t
+    graphEntryPc(camel::runtime::GCGraph *graph, const camel::runtime::Program *program = nullptr);
     uint32_t noteIndirectCall(camel::runtime::GCGraph *graph) const;
 
     // Frames of direct calls and tail calls: used by the interpreter loops with and without

@@ -14,7 +14,9 @@ FunctionData::FunctionData(
     const camel::runtime::Program *program, camel::runtime::GraphId graph,
     std::vector<std::string> closureRefs)
     : CompositeData(program && program->graph(graph) ? program->graph(graph)->funcType() : nullptr),
-      program_(program), graphId_(graph), closureRefs_(std::move(closureRefs)) {}
+      program_(program), graphId_(graph),
+      envTable_(program != nullptr ? program->envTableOfGraph(graph) : nullptr),
+      closureRefs_(std::move(closureRefs)) {}
 
 func_ptr_t FunctionData::create(
     const camel::runtime::Program *program, camel::runtime::GraphId graph,
@@ -30,6 +32,13 @@ func_ptr_t FunctionData::create(
 
 camel::runtime::GCGraph *FunctionData::graph() const {
     return program_ ? program_->graph(graphId_) : nullptr;
+}
+
+const camel::runtime::EnvTable *FunctionData::envTable() const {
+    if (envTable_ != nullptr) {
+        return envTable_;
+    }
+    return program_ != nullptr ? program_->envTableOfGraph(graphId_) : nullptr;
 }
 
 std::string FunctionData::name() const { return graph() ? graph()->name() : "<null>"; }

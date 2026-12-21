@@ -32,10 +32,13 @@
  *    representations keep them at different offsets by design.
  *  - a FUNC node's callee *id*: the callee is compared as the kind of reference it is
  *    (`CalleeRef`), because the two representations name it in two numberings and "the same graph"
- *    is the encoder's id table's answer, not the view's. The operator a node names *is* compared
- *    (`operatorOf`): an operator id is global, so both readings name one operator or two, and the
- *    four kinds plan 2.3 has not declared yet answer `kNoOper` on both sides, which the comparison
- *    reads as agreement rather than as a difference it cannot see.
+ *    is the encoder's id table's answer, not the view's. A direct call whose target is an
+ *    environment-table entry is written by name while the draft holds the graph, so the caller
+ * names that rule (`calleeNamed`) and the two readings of the callee are compared as that one
+ * target. The operator a node names *is* compared (`operatorOf`): an operator id is global, so both
+ *    readings name one operator or two, and the four kinds plan 2.3 has not declared yet answer
+ *    `kNoOper` on both sides, which the comparison reads as agreement rather than as a difference
+ *    it cannot see.
  *  - the node the graph answers (`exit`): a draft keeps a place for a node the encoding dropped
  *    (`camel/runtime/draft.h`: an erased node keeps its place on the draft side and an encoding has
  *    no dead places), and the encoder does not write the answer's reference for a graph whose
@@ -68,14 +71,22 @@ namespace camel::graph {
 /// graph. A node this answers true for is not compared on its order preds -- see the file comment.
 using OrderDropped = std::function<bool(NodeRef)>;
 
+/// Whether the encoding names a callee by name where the draft holds it by value: the encoder's own
+/// rule for a direct call whose target is an environment-table entry, asked by whoever holds both
+/// readings. A node this answers true for is not compared on its callee kind; the two names still
+/// have to be one target. See the file comment.
+using CalleeNamed =
+    std::function<bool(const CalleeRef &draftCallee, const CalleeRef &frozenCallee)>;
+
 /// The first difference between two readings of one graph, in the order the checks run, or an empty
 /// string when they agree. `draft` is the graph the session built and `frozen` the graph it was
 /// encoded to; every line names which side said what, so a difference is a reading and not a
-/// verdict. `orderDropped` names the nodes whose order preds the encoding drops by rule; without it,
-/// every node is compared, which is what a reading of two graphs one of which was not encoded to the
-/// other wants.
+/// verdict. `orderDropped` names the nodes whose order preds the encoding drops by rule, and
+/// `calleeNamed` names the callees the encoding writes by name; without either, every node is
+/// compared, which is what a reading of two graphs one of which was not encoded to the other wants.
 std::string firstDifference(
-    const GraphView &draft, const GraphView &frozen, const OrderDropped &orderDropped = {});
+    const GraphView &draft, const GraphView &frozen, const OrderDropped &orderDropped = {},
+    const CalleeNamed &calleeNamed = {});
 
 /// One graph read through the view, for a diagnostic: the node slots, the kinds in node order and
 /// the number of regions. What a `GUARD` prints beside a difference so that the report names the

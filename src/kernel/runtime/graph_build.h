@@ -102,9 +102,14 @@ struct GCGraphPayloadShape {
 
 struct GCGraphPayloadArena {
     // The graph's reference table, already built, and the index of each entry: the encoder
-    // writes a FUNC node's callee as its index (GCFuncRef).
-    std::span<const GraphId> refs;
+    // writes a FUNC node's callee as its index (GCFuncRef). A by-value callee is looked up by its
+    // graph id; a by-name callee by its interned encoded key.
+    std::span<const GCGraphRef> refs;
     const std::unordered_map<GraphId, uint32_t> *refIndex = nullptr;
+    const std::unordered_map<camel::core::SymId, uint32_t> *refNameIndex = nullptr;
+    // A compile-side encoder that writes a direct FUNC call by name names the target's encoded
+    // key here; a BIND node to the same target keeps the by-value entry. Unused by other builders.
+    const std::unordered_map<GraphId, camel::core::SymId> *refNameByTarget = nullptr;
 
     GCNode *nodes              = nullptr; // nodeCount + 1 records
     uint32_t *origins          = nullptr; // nodeCount source origins
@@ -165,11 +170,19 @@ struct GCGraphDerivation {
 /// (TupleType::constructFrameLayout).
 using FrameSlotTypes = std::optional<std::span<camel::core::type::Type *const>>;
 
+/// Merges the role views of a graph's references into the final reference table. A graph made
+/// from `base` keeps the base table's order for the references it still makes, so a payload that
+/// indexes the table keeps its indices and the chunks that hold it can be shared. A by-value
+/// reference and a by-name reference to the same graph are distinct entries.
+std::vector<GCGraphRef> mergeGraphRefs(
+    std::span<const GraphId> dependencies, std::span<const GraphId> subGraphs,
+    std::span<const GraphId> staticGraphRefs, std::span<const GraphId> ruleGraphs,
+    std::span<const GraphId> lineageRefs, std::span<const GCGraphRef> namedRefs = {},
+    const GCGraph *base = nullptr);
+
 struct GCGraphBuildAccess {
     static size_t requiredBytes(
-        std::span<const GraphId> dependencies, std::span<const GraphId> subGraphs,
-        std::span<const GraphId> staticGraphRefs, std::span<const GraphId> ruleGraphs,
-        std::span<const GraphId> lineageRefs, const GCGraphPayloadShape &payload,
+        std::span<const GCGraphRef> refs, const GCGraphPayloadShape &payload,
         std::span<const slot_t> staticSlots, const FrameSlotTypes &frameSlots);
 
     static GCGraph *constructInPlace(
@@ -177,9 +190,7 @@ struct GCGraphBuildAccess {
         GCGraphDebugRecord *debugRecord, camel::core::type::FunctionType *funcType,
         const FrameSlotTypes &frameSlots, camel::core::type::TupleType *staticDataType,
         camel::core::type::TupleType *closureType, GraphId outerGraph,
-        std::span<const GraphId> dependencies, std::span<const GraphId> subGraphs,
-        std::span<const GraphId> staticGraphRefs, std::span<const GraphId> ruleGraphs,
-        std::span<const GraphId> lineageRefs, const GCGraphPayloadShape &payloadShape,
+        std::span<const GCGraphRef> refs, const GCGraphPayloadShape &payloadShape,
         const std::function<void(GCGraphPayloadArena &)> &emitPayload,
         std::span<const slot_t> staticSlots);
 
@@ -187,9 +198,7 @@ struct GCGraphBuildAccess {
         GraphId id, const GCGraphDerivation &derivation, GCGraphDebugRecord *debugRecord,
         camel::core::type::FunctionType *funcType, const FrameSlotTypes &frameSlots,
         camel::core::type::TupleType *staticDataType, camel::core::type::TupleType *closureType,
-        GraphId outerGraph, std::span<const GraphId> dependencies,
-        std::span<const GraphId> subGraphs, std::span<const GraphId> staticGraphRefs,
-        std::span<const GraphId> ruleGraphs, std::span<const GraphId> lineageRefs,
+        GraphId outerGraph, std::span<const GCGraphRef> refs,
         const GCGraphPayloadShape &payloadShape,
         const std::function<void(GCGraphPayloadArena &)> &emitPayload,
         std::span<const slot_t> staticSlots);

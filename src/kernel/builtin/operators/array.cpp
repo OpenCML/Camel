@@ -27,6 +27,7 @@
 #include "camel/core/operator_table.h"
 #include "camel/core/operator_traits.h"
 #include "camel/core/resource_semantics.h"
+#include "camel/core/rt/make.h"
 #include "camel/core/rtdata/half.h"
 #include "camel/core/rtdata/string.h"
 #include "camel/core/type.h"
@@ -37,6 +38,7 @@
 #include <cmath>
 #include <iterator>
 #include <numeric>
+#include <source_location>
 #include <string>
 #include <string_view>
 #include <unordered_set>
@@ -106,7 +108,11 @@ template <> struct OrderKey<Float16> {
 template <typename Key> slot_t argsortOf(ArgsView &norm) {
     Array *keys    = norm.get<Array *>(0);
     const size_t n = keys->size();
-    Array *result  = Array::create(mm::autoSpace(), ArrayType::create(Type::Int64()), n);
+    Array *result  = Array::createAt(
+        std::source_location::current(),
+        camel::rt::detail::valueAllocator(),
+        ArrayType::create(Type::Int64()),
+        n);
     if constexpr (std::is_same_v<Key, String *>) {
         std::vector<Int64> order(n);
         std::iota(order.begin(), order.end(), Int64(0));
@@ -195,7 +201,11 @@ template <typename T> Array *sortedSlots(Array *arr, const ArrayType *arrType, b
     // could not prove the old value has no other observer, this is the answer of the array
     // itself (docs/design/arrays-memory/README.cn.md 4.3.1).
     const bool ownStorage = inPlace && arr->writableInPlace();
-    Array *target = ownStorage ? arr : static_cast<Array *>(arr->clone(mm::autoSpace(), arrType));
+    Array *target         = ownStorage ? arr
+                                       : static_cast<Array *>(arr->cloneAt(
+                                             std::source_location::current(),
+                                             camel::rt::detail::valueAllocator(),
+                                             arrType));
     if (n <= 1) {
         return target;
     }
@@ -282,7 +292,11 @@ template <typename T> slot_t mergeSortedOf(ArgsView &norm) {
     const auto *arrType = tt::as_ptr<ArrayType>(norm.type(0));
     const size_t n      = xs->size();
     const size_t m      = ys->size();
-    Array *result       = Array::create(mm::autoSpace(), arrType, n + m);
+    Array *result       = Array::createAt(
+        std::source_location::current(),
+        camel::rt::detail::valueAllocator(),
+        arrType,
+        n + m);
     // A merge of enough elements runs outside the region like the sort does, and the three arrays
     // have to qualify for it: the result is a fresh collected object, so it is rooted across the
     // kernel and its bytes are taken from the handle, and the two inputs must own blocks -- an

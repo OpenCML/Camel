@@ -96,6 +96,15 @@ EnvTableSet::EnvTableSet(std::vector<std::shared_ptr<const EnvTable>> tables)
         });
 }
 
+const EnvEntry *EnvTableSet::findEntry(std::string_view encodedKey) const {
+    for (const auto &table : tables_) {
+        if (const EnvEntry *entry = table->findOwn(encodedKey)) {
+            return entry;
+        }
+    }
+    return nullptr;
+}
+
 const EnvTable *EnvTableSet::table(std::string_view moduleKey) const {
     std::size_t low  = 0;
     std::size_t high = tables_.size();
@@ -277,6 +286,34 @@ std::shared_ptr<const EnvTableSet> EnvTableSetBuilder::build() {
         ordered.push_back(std::move(table));
     }
     return std::shared_ptr<const EnvTableSet>(new EnvTableSet(std::move(ordered)));
+}
+
+std::shared_ptr<const EnvTableSet> remapEnvTableGraphs(
+    const EnvTableSet &tables, const std::unordered_map<const GCGraph *, GCGraph *> &fresh) {
+    EnvTableSetBuilder builder;
+    for (const std::shared_ptr<const EnvTable> &table : tables.all()) {
+        if (table == nullptr) {
+            continue;
+        }
+        builder.addModule(table->moduleKey());
+    }
+    for (const std::shared_ptr<const EnvTable> &table : tables.all()) {
+        if (table == nullptr) {
+            continue;
+        }
+        for (const EnvEntry &entry : table->entries()) {
+            GCGraph *graph = entry.graph;
+            if (const auto mapped = fresh.find(graph); mapped != fresh.end()) {
+                graph = mapped->second;
+            }
+            builder.addEntry(entry.key, graph);
+        }
+        for (const auto &[target, targetTable] : table->imports()) {
+            (void)targetTable;
+            builder.addImport(table->moduleKey(), target);
+        }
+    }
+    return builder.build();
 }
 
 } // namespace camel::runtime

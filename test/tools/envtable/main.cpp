@@ -21,11 +21,18 @@
 
 #include "camel/compile/cache/unit_cache.h"
 #include "camel/core/context/context.h"
+#include "camel/core/data/composite/func.h"
 #include "camel/core/error/diagnostics.h"
+#include "camel/core/mm.h"
 #include "camel/core/module/module.h"
 #include "camel/core/module/userdef.h"
+#include "camel/core/rtdata/base.h"
+#include "camel/core/rtdata/func.h"
+#include "camel/core/symbol.h"
+#include "camel/core/type/composite/tuple.h"
 #include "camel/init.h"
 #include "camel/parse/parse.h"
+#include "camel/runtime/draft_session.h"
 #include "camel/runtime/env_table.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/install.h"
@@ -51,6 +58,7 @@
 namespace {
 
 using camel::core::context::Context;
+using camel::core::context::context_ptr_t;
 using camel::core::context::EntryConfig;
 using camel::core::error::DiagsConfig;
 using camel::core::error::Diagnostics;
@@ -185,6 +193,8 @@ import { Point } from types_only
 
 let base: int = 5
 
+let inc = func (x: int) => int { x + 1 }
+
 func helper(x: int, p: Point) => int {
     return x + p.x + p.y + base
 }
@@ -200,7 +210,8 @@ func main() sync {
         keep(2, false),
         other_scale(),
         other_keep(),
-        helper(1, { x: 2, y: 3 })
+        helper(1, { x: 2, y: 3 }),
+        inc(0)
     )
 }
 )cml");
@@ -240,6 +251,12 @@ std::vector<const EnvEntry *> namedEntries(
         }
     }
     return found;
+}
+
+const EnvEntry *
+firstNamedEntry(const EnvTable &table, std::string_view name, EnvEntryKind kind) {
+    const std::vector<const EnvEntry *> found = namedEntries(table, name, kind);
+    return found.empty() ? nullptr : found.front();
 }
 
 /// The module identity the loader gives a fixture module: the entry-root-relative path, named by
@@ -924,7 +941,7 @@ void checkNoGraph(const Program &program, const TableFacts &facts) {
 
 bool compileOnce(
     const std::filesystem::path &root,
-    const std::function<void(const Program &program)> &inspect) {
+    const std::function<void(const Program &program, const context_ptr_t &context)> &inspect) {
     const std::filesystem::path mainPath = root / "main.cml";
     const std::string mainText = camel::utils::pathToUtf8(mainPath);
     const std::string entryDir = camel::utils::pathToUtf8(root);
@@ -958,8 +975,344 @@ bool compileOnce(
         check(false, "the load produced an entry program");
         return false;
     }
-    inspect(*program);
+    inspect(*program, context);
     return true;
+}
+
+void checkCalleeRefs(const Program &program, const TableFacts &facts) {
+    const EnvEntry *hidden = firstNamedEntry(*facts.purelib, "hidden", EnvEntryKind::Plain);
+    const EnvEntry *mainFunction =
+        firstNamedEntry(*facts.main, "main", EnvEntryKind::Plain);
+    check(
+        hidden != nullptr && mainFunction != nullptr,
+        "the fixture has the hidden function and the entry function");
+    if (hidden == nullptr || mainFunction == nullptr) {
+        return;
+    }
+    const camel::core::SymId hiddenName =
+        camel::core::internSymbol(camel::runtime::envEntryKey(hidden->key));
+    bool hiddenCallNamed = false;
+    bool namedNodeHasNoId = true;
+    bool namedNodeResolves = true;
+    bool namedNodeNameResolves = true;
+    bool namedRefInTable = false;
+    bool namedNodeLeavesNoValueCallee = true;
+    std::size_t namedFuncNodes = 0;
+    std::size_t valueFuncNodes = 0;
+    std::size_t valueBindNodes = 0;
+    bool mainHasNamedCall = false;
+    for (const GCGraph *graph : program.graphs()) {
+        for (camel::runtime::gc_node_ref_t ref = 0; ref < graph->nodeCount(); ++ref) {
+            const camel::runtime::GCNode *node = graph->node(ref);
+            if (node == nullptr) {
+                continue;
+            }
+            if (node->kind == camel::runtime::GCNodeKind::Bind) {
+                if (camel::runtime::isValid(graph->calleeIdOf(ref)) &&
+                    graph->calleeNameOf(ref) == camel::core::kEmptySym) {
+                    ++valueBindNodes;
+                }
+                continue;
+            }
+            if (node->kind != camel::runtime::GCNodeKind::Func) {
+                continue;
+            }
+            const camel::core::SymId name = graph->calleeNameOf(ref);
+            if (name == camel::core::kEmptySym) {
+                if (camel::runtime::isValid(graph->calleeIdOf(ref))) {
+                    ++valueFuncNodes;
+                }
+                continue;
+            }
+            ++namedFuncNodes;
+            if (graph == mainFunction->graph) {
+                mainHasNamedCall = true;
+            }
+            if (name == hiddenName) {
+                hiddenCallNamed = true;
+                namedNodeHasNoId =
+                    namedNodeHasNoId &&
+                    graph->calleeIdOf(ref) == camel::runtime::kInvalidGraphId;
+                namedNodeResolves =
+                    namedNodeResolves && program.calleeOf(*graph, ref) == hidden->graph;
+                namedNodeNameResolves =
+                    namedNodeNameResolves && program.calleeOfName(name) == hidden->graph;
+                for (std::size_t i = 0; i < graph->refs().size(); ++i) {
+                    if (graph->isNamedRef(i) && graph->refName(i) == name) {
+                        namedRefInTable = true;
+                    }
+                }
+                for (const camel::runtime::GraphId id :
+                     graph->refsWithRole(camel::runtime::kGraphRefCallee)) {
+                    if (id == hidden->graph->id()) {
+                        namedNodeLeavesNoValueCallee = false;
+                    }
+                }
+            }
+        }
+    }
+    bool rootHasValueRef = false;
+    for (std::size_t i = 0; i < program.root()->refs().size(); ++i) {
+        if (!program.root()->isNamedRef(i) &&
+            camel::runtime::isValid(program.root()->refs()[i])) {
+            rootHasValueRef = true;
+        }
+    }
+    check(hiddenCallNamed, "a direct call to an environment-table entry is written by name");
+    check(namedNodeHasNoId, "a by-name direct call carries no graph id");
+    check(namedRefInTable, "the graph's reference table carries the direct call by name");
+    check(
+        namedNodeLeavesNoValueCallee,
+        "the named direct call leaves no by-value callee entry");
+    check(namedNodeResolves, "the program resolves the named call to the table entry's graph");
+    check(
+        namedNodeNameResolves,
+        "the program resolves the named call by name to the table entry's graph");
+    check(mainHasNamedCall, "the entry function's direct calls are written by name");
+    check(
+        valueFuncNodes > 0 || valueBindNodes > 0 || rootHasValueRef,
+        "a lambda or function value is still held by value");
+    std::cout << "named function nodes: " << namedFuncNodes
+              << ", by-value function nodes: " << valueFuncNodes
+              << ", by-value bind nodes: " << valueBindNodes
+              << ", root by-value references: " << (rootHasValueRef ? 1 : 0) << '\n';
+}
+
+void checkTableCalls(const Program &program, const TableFacts &facts) {
+    const EnvEntry *mainFunction =
+        firstNamedEntry(*facts.main, "main", EnvEntryKind::Plain);
+    check(mainFunction != nullptr, "the entry module's main function has a table entry");
+    if (mainFunction == nullptr) {
+        return;
+    }
+    std::vector<const GCGraph *> entryGraphs;
+    for (const std::shared_ptr<const EnvTable> &table : facts.set->all()) {
+        if (!fixtureModule(table->moduleKey())) {
+            continue;
+        }
+        for (const EnvEntry &entry : table->entries()) {
+            entryGraphs.push_back(entry.graph);
+        }
+    }
+    std::size_t namedCalls = 0;
+    bool allResolve = true;
+    bool allByKey = true;
+    bool allTablesMatch = true;
+    bool allCallersHaveTable = true;
+    bool mainCallsImported = false;
+    for (const std::shared_ptr<const EnvTable> &table : facts.set->all()) {
+        if (!fixtureModule(table->moduleKey())) {
+            continue;
+        }
+        for (const EnvEntry &entry : table->entries()) {
+            const GCGraph *caller = entry.graph;
+            for (camel::runtime::gc_node_ref_t ref = 0; ref < caller->nodeCount(); ++ref) {
+                const camel::runtime::GCNode *node = caller->node(ref);
+                if (node == nullptr || node->kind != camel::runtime::GCNodeKind::Func) {
+                    continue;
+                }
+                const camel::core::SymId name = caller->calleeNameOf(ref);
+                if (name == camel::core::kEmptySym) {
+                    continue;
+                }
+                ++namedCalls;
+                const GCGraph *target = program.calleeOf(*caller, ref);
+                allResolve = allResolve && target != nullptr;
+                const EnvEntry *byKey =
+                    program.envTables()->findEntry(camel::core::symbolText(name));
+                allByKey = allByKey && byKey != nullptr && byKey->graph == target;
+                const EnvTable *targetTable =
+                    target != nullptr ? program.envTableOfGraph(target) : nullptr;
+                const EnvTable *callerTable = program.envTableOfGraph(caller);
+                allCallersHaveTable = allCallersHaveTable && callerTable != nullptr;
+                allTablesMatch =
+                    allTablesMatch && byKey != nullptr && targetTable != nullptr &&
+                    targetTable == program.envTables()->table(byKey->key.module);
+                if (caller == mainFunction->graph && byKey != nullptr &&
+                    byKey->key.module != fixtureModuleKey("main")) {
+                    mainCallsImported = true;
+                }
+            }
+        }
+    }
+    check(namedCalls > 0, "the fixture graphs hold named direct calls");
+    check(allResolve, "every named direct call resolves through the program's tables");
+    check(allByKey, "every named direct call resolves to the entry its key names");
+    check(allTablesMatch, "every resolved callee belongs to the table its entry names");
+    check(allCallersHaveTable, "every calling graph belongs to a module table");
+    check(
+        mainCallsImported,
+        "the entry module's named call resolves to an imported module's entry");
+    std::cout << "named direct calls in the fixture graphs: " << namedCalls << '\n';
+}
+
+void checkFunctionTables(const Program &program, const TableFacts &facts) {
+    const EnvEntry *hidden = firstNamedEntry(*facts.purelib, "hidden", EnvEntryKind::Plain);
+    check(hidden != nullptr, "the fixture has a function entry to make a value of");
+    if (hidden == nullptr) {
+        return;
+    }
+    auto &heap = camel::core::mm::autoSpace();
+    auto *emptyClosure =
+        camel::core::type::TupleType::create(std::vector<camel::core::type::Type *>{});
+    ::Function *fromProgram =
+        ::Function::create(&program, hidden->graph->id(), emptyClosure, heap);
+    check(
+        fromProgram->graph() == hidden->graph,
+        "a function value made for an entry names that entry's graph");
+    check(
+        fromProgram->envTable() == facts.purelib,
+        "a function value made without a table finds its module's table through its program");
+    ::Function *explicitTable = ::Function::create(
+        &program, hidden->graph->id(), emptyClosure, heap, facts.typesOnly);
+    check(
+        explicitTable->envTable() == facts.typesOnly,
+        "a function value's own table is the table it was made with");
+    check(
+        explicitTable->graph() == hidden->graph,
+        "a function value with its own table still names the entry's graph");
+    const camel::core::data::func_ptr_t boxed =
+        camel::core::data::FunctionData::create(&program, hidden->graph->id());
+    check(
+        boxed->graph() == hidden->graph,
+        "a boxed function value names the entry's graph");
+    check(
+        boxed->envTable() == facts.purelib,
+        "a boxed function value finds its module's table through its program");
+}
+
+void checkRebind(
+    const Program &program, const context_ptr_t &context, const TableFacts &facts) {
+    const EnvEntry *hidden = firstNamedEntry(*facts.purelib, "hidden", EnvEntryKind::Plain);
+    check(hidden != nullptr, "the fixture has a function entry to rebind");
+    if (hidden == nullptr) {
+        return;
+    }
+    const camel::core::SymId hiddenName =
+        camel::core::internSymbol(camel::runtime::envEntryKey(hidden->key));
+    GCGraph *caller = nullptr;
+    camel::runtime::gc_node_ref_t callRef = camel::runtime::kInvalidNodeRef;
+    for (const EnvEntry &entry : facts.purelib->entries()) {
+        for (camel::runtime::gc_node_ref_t ref = 0; ref < entry.graph->nodeCount(); ++ref) {
+            const camel::runtime::GCNode *node = entry.graph->node(ref);
+            if (node != nullptr && node->kind == camel::runtime::GCNodeKind::Func &&
+                entry.graph->calleeNameOf(ref) == hiddenName) {
+                caller = entry.graph;
+                callRef = ref;
+                break;
+            }
+        }
+        if (caller != nullptr) {
+            break;
+        }
+    }
+    check(caller != nullptr, "another module function calls the entry by name");
+    if (caller == nullptr) {
+        return;
+    }
+    GCGraph *oldHidden = hidden->graph;
+    const EnvTable *oldTable = facts.purelib;
+    check(
+        program.calleeOf(*caller, callRef) == oldHidden,
+        "before the change the caller's named call resolves to the old graph");
+    auto &heap = camel::core::mm::autoSpace();
+    auto *emptyClosure =
+        camel::core::type::TupleType::create(std::vector<camel::core::type::Type *>{});
+    ::Function *oldFunction =
+        ::Function::create(&program, oldHidden->id(), emptyClosure, heap);
+    const camel::core::data::func_ptr_t oldBoxed =
+        camel::core::data::FunctionData::create(&program, oldHidden->id());
+    check(
+        oldFunction->graph() == oldHidden && oldFunction->envTable() == oldTable,
+        "an old function value names the old graph and the old table");
+    check(
+        oldBoxed->graph() == oldHidden && oldBoxed->envTable() == oldTable,
+        "an old boxed function value names the old graph and the old table");
+
+    camel::runtime::RuntimeGraphDraftSession session(context, &program);
+    camel::runtime::GraphDraft &draft = session.edit(oldHidden).edit();
+    bool changed = false;
+    for (camel::runtime::gc_node_ref_t ref = 0; ref < draft.nodeSlotCount(); ++ref) {
+        if (!draft.alive(ref)) {
+            continue;
+        }
+        const camel::runtime::DraftNodeHeader *header = draft.header(ref);
+        if (header == nullptr || header->kind != camel::runtime::GCNodeKind::Data ||
+            header->dataIndex >= 0) {
+            continue;
+        }
+        const std::size_t slot = static_cast<std::size_t>(-header->dataIndex);
+        if (slot < draft.staticSlots().size() &&
+            camel::core::rtdata::fromSlot<std::int32_t>(draft.staticSlots()[slot]) == 2) {
+            draft.setStaticSlot(
+                slot, camel::core::rtdata::toSlot<std::int32_t>(3));
+            changed = true;
+            break;
+        }
+    }
+    check(changed, "the called function's constant is found in its static slots");
+    if (!changed) {
+        return;
+    }
+    const Program *next = session.commit();
+    check(next != nullptr && next != &program, "the commit produces a new program version");
+    if (next == nullptr) {
+        return;
+    }
+    const EnvEntry *newHiddenEntry =
+        next->envTables() != nullptr
+            ? next->envTables()->findEntry(camel::runtime::envEntryKey(hidden->key))
+            : nullptr;
+    GCGraph *newHidden = newHiddenEntry != nullptr ? newHiddenEntry->graph : nullptr;
+    check(
+        newHidden != nullptr && newHidden != oldHidden,
+        "the changed function is a new graph in the new program's table");
+    GCGraph *newCaller = next->graph(caller->id());
+    check(
+        newCaller == caller,
+        "the caller graph is taken over unchanged, not re-encoded");
+    check(
+        newHidden != nullptr && newCaller != nullptr &&
+            next->calleeOf(*newCaller, callRef) == newHidden,
+        "the new program resolves the unchanged caller's named call to the new graph");
+    check(
+        newHidden != nullptr && next->calleeOfName(hiddenName) == newHidden,
+        "the new program's named lookup answers the new graph");
+    check(
+        program.calleeOf(*caller, callRef) == oldHidden &&
+            program.calleeOfName(hiddenName) == oldHidden,
+        "the old program still resolves the caller's named call to the old graph");
+    const EnvTable *newTable =
+        newHidden != nullptr ? next->envTableOfGraph(newHidden) : nullptr;
+    check(
+        newTable != nullptr && newTable != oldTable,
+        "the new program's table is a new table");
+    check(
+        program.envTableOfGraph(oldHidden) == oldTable &&
+            next->envTableOfGraph(caller) != nullptr,
+        "the old program keeps its table and the caller has a table in the new program");
+    ::Function *newFunction = newHidden != nullptr
+                                  ? ::Function::create(
+                                        next, newHidden->id(), emptyClosure, heap)
+                                  : nullptr;
+    check(
+        newFunction != nullptr && newFunction->graph() == newHidden &&
+            newFunction->envTable() == newTable,
+        "a new function value names the new graph and the new table");
+    check(
+        oldFunction->graph() == oldHidden && oldFunction->envTable() == oldTable,
+        "the old function value still names the old graph and the old table");
+    const camel::core::data::func_ptr_t newBoxed =
+        newHidden != nullptr
+            ? camel::core::data::FunctionData::create(next, newHidden->id())
+            : nullptr;
+    check(
+        newBoxed != nullptr && newBoxed->graph() == newHidden &&
+            newBoxed->envTable() == newTable,
+        "a new boxed function value names the new graph and the new table");
+    check(
+        oldBoxed->graph() == oldHidden && oldBoxed->envTable() == oldTable,
+        "the old boxed function value still names the old graph and the old table");
 }
 
 void printSummary(
@@ -985,7 +1338,7 @@ int run(const std::string &mode) {
     if (mode == "--membership") {
         std::string coldSummary;
         TableFacts coldFacts;
-        const bool cold = compileOnce(scratch.root, [&](const Program &program) {
+        const bool cold = compileOnce(scratch.root, [&](const Program &program, const context_ptr_t &) {
             checkTableStructure(program, coldFacts);
             if (coldFacts.set != nullptr) {
                 checkMembership(program, coldFacts);
@@ -1004,7 +1357,7 @@ int run(const std::string &mode) {
         std::string warmSummary;
         TableFacts warmFacts;
         if (cold) {
-            const bool warm = compileOnce(scratch.root, [&](const Program &program) {
+            const bool warm = compileOnce(scratch.root, [&](const Program &program, const context_ptr_t &) {
                 checkTableStructure(program, warmFacts);
                 if (warmFacts.set != nullptr) {
                     checkMembership(program, warmFacts);
@@ -1031,7 +1384,7 @@ int run(const std::string &mode) {
 
     if (mode == "--imports") {
         TableFacts facts;
-        compileOnce(scratch.root, [&](const Program &program) {
+        compileOnce(scratch.root, [&](const Program &program, const context_ptr_t &) {
             checkTableStructure(program, facts);
             if (facts.set != nullptr) {
                 checkImports(program, facts);
@@ -1045,7 +1398,7 @@ int run(const std::string &mode) {
         TableFacts facts;
         std::size_t graphs = 0;
         std::size_t nodes = 0;
-        compileOnce(scratch.root, [&](const Program &program) {
+        compileOnce(scratch.root, [&](const Program &program, const context_ptr_t &) {
             checkTableStructure(program, facts);
             if (facts.set != nullptr) {
                 checkNoGraph(program, facts);
@@ -1056,7 +1409,57 @@ int run(const std::string &mode) {
         return failures == 0 ? 0 : 1;
     }
 
-    std::cout << "usage: camel-envtable --membership | --imports | --no-graph\n";
+    if (mode == "--callee-refs") {
+        TableFacts facts;
+        compileOnce(scratch.root, [&](const Program &program, const context_ptr_t &) {
+            checkTableStructure(program, facts);
+            if (facts.set != nullptr) {
+                checkCalleeRefs(program, facts);
+            }
+        });
+        printSummary("callee-refs", facts);
+        return failures == 0 ? 0 : 1;
+    }
+
+    if (mode == "--table-calls") {
+        TableFacts facts;
+        compileOnce(scratch.root, [&](const Program &program, const context_ptr_t &) {
+            checkTableStructure(program, facts);
+            if (facts.set != nullptr) {
+                checkTableCalls(program, facts);
+            }
+        });
+        printSummary("table-calls", facts);
+        return failures == 0 ? 0 : 1;
+    }
+
+    if (mode == "--function-tables") {
+        TableFacts facts;
+        compileOnce(scratch.root, [&](const Program &program, const context_ptr_t &) {
+            checkTableStructure(program, facts);
+            if (facts.set != nullptr) {
+                checkFunctionTables(program, facts);
+            }
+        });
+        printSummary("function-tables", facts);
+        return failures == 0 ? 0 : 1;
+    }
+
+    if (mode == "--rebind") {
+        TableFacts facts;
+        compileOnce(scratch.root, [&](const Program &program, const context_ptr_t &context) {
+            checkTableStructure(program, facts);
+            if (facts.set != nullptr) {
+                checkRebind(program, context, facts);
+            }
+        });
+        printSummary("rebind", facts);
+        return failures == 0 ? 0 : 1;
+    }
+
+    std::cout
+        << "usage: camel-envtable --membership | --imports | --no-graph | --callee-refs | "
+           "--table-calls | --function-tables | --rebind\n";
     return 2;
 }
 

@@ -24,8 +24,11 @@
 #include "camel/runtime/graph.h"
 #include "camel/runtime/specializations.h"
 
+#include <algorithm>
+#include <cstdint>
 #include <memory>
 #include <span>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -37,6 +40,15 @@ namespace camel::runtime {
 
 class GCGraphManager;
 
+/// The process-wide generation of the environment-table bindings: every time a program installs
+/// a different table set, by-name resolutions may answer differently. A cached consumer of such
+/// a resolution -- a version's borrowed execution plan, the bytecode a back end compiled from it
+/// -- compares this number with the one it recorded and rebuilds when it moved. Seeing a change
+/// is enough; the table set itself stays the authority.
+std::uint64_t environmentTableEpoch();
+/// Records that a table set was installed (called by `Program::setEnvTables`).
+void noteEnvironmentTablesChanged();
+
 class Program final : public camel::core::rtdata::Object {
   public:
     Program() = default;
@@ -45,7 +57,8 @@ class Program final : public camel::core::rtdata::Object {
     Program(const Program &other)
         : camel::core::rtdata::Object(), byId_(other.byId_), own_(other.own_),
           satellite_(other.satellite_), version_(other.version_), count_(other.count_),
-          root_(other.root_), specializations_(other.specializations_), context_(other.context_) {}
+          root_(other.root_), specializations_(other.specializations_), context_(other.context_),
+          envTables_(other.envTables_), graphTables_(other.graphTables_) {}
     /// Assigning replaces the table and keeps whose program this is.
     Program &operator=(const Program &other) {
         byId_            = other.byId_;
@@ -59,6 +72,7 @@ class Program final : public camel::core::rtdata::Object {
         // The tables belong to the load that made the other program; an assigned copy is a
         // different program and attaches its own when (if) it is loaded.
         envTables_.reset();
+        graphTables_.clear();
         // A copy is a new program and made nothing itself: the commit that produces one records
         // what it made on it (setMadeGraphs). Carrying the source's record would let a work table
         // or a satellite claim graphs it did not make.
@@ -102,9 +116,31 @@ class Program final : public camel::core::rtdata::Object {
     /// program does not hold -- a draft, a graph of another program -- answers nullptr rather than
     /// naming a graph by a number or by an address. This is the one place a reader hands over a
     /// graph and gets a graph back without knowing which representation either one is.
+    /// The graph a by-name callee names: looked up in this program's environment tables by the
+    /// encoded key the reference stores. A miss answers nullptr; it is never guessed from a name.
+    GCGraph *calleeOfName(camel::core::SymId name) const {
+        if (name == camel::core::kEmptySym || envTables_ == nullptr) {
+            return nullptr;
+        }
+        const EnvEntry *entry = envTables_->findEntry(camel::core::symbolText(name));
+        return entry != nullptr ? entry->graph : nullptr;
+    }
     GCGraph *calleeOf(const camel::graph::Graph &graph, gc_node_ref_t ref) const {
         const GCGraph *held = heldGraphOf(graph);
-        return held == nullptr ? nullptr : this->graph(held->calleeIdOf(ref));
+        if (held == nullptr) {
+            return nullptr;
+        }
+        // A direct call names an environment-table entry. The encoded key carries its module, so
+        // the load's table set finds it without this program guessing a module or a graph id.
+        if (const camel::core::SymId name = held->calleeNameOf(ref);
+            name != camel::core::kEmptySym) {
+            if (envTables_ == nullptr) {
+                return nullptr;
+            }
+            const EnvEntry *entry = envTables_->findEntry(camel::core::symbolText(name));
+            return entry != nullptr ? entry->graph : nullptr;
+        }
+        return this->graph(held->calleeIdOf(ref));
     }
     /// True when `graph` is one of the graphs this program holds -- by the identity it names, so a
     /// draft and a value of another program answer false whatever their addresses are.
@@ -121,9 +157,25 @@ class Program final : public camel::core::rtdata::Object {
         }
         return graphs;
     }
-    /// Views of the reference table of `graph` by role (GCGraphRefRole), resolved.
+    /// Views of the reference table of `graph` by role (GCGraphRefRole), resolved. A direct call by
+    /// name is a callee too: its graph id is not in the reference table, so the environment table
+    /// is what turns the name into the graph, and a walk that stops at the ids would leave it out.
     std::vector<GCGraph *> dependencies(const GCGraph &graph) const {
-        return resolve(graph.dependencies());
+        std::vector<GCGraph *> resolved = resolve(graph.dependencies());
+        if (!graph.hasNodePayload()) {
+            return resolved;
+        }
+        for (auto it = graph.nodes().begin(); it != graph.nodes().end(); ++it) {
+            if (graph.calleeNameOf(it.ref()) == camel::core::kEmptySym) {
+                continue;
+            }
+            GCGraph *callee = calleeOf(graph, it.ref());
+            if (callee != nullptr &&
+                std::find(resolved.begin(), resolved.end(), callee) == resolved.end()) {
+                resolved.push_back(callee);
+            }
+        }
+        return resolved;
     }
     std::vector<GCGraph *> subGraphs(const GCGraph &graph) const {
         return resolve(graph.subGraphs());
@@ -138,8 +190,9 @@ class Program final : public camel::core::rtdata::Object {
     /// Calls `visitor` for every graph of the reference table of `graph`. The semantic body of an
     /// `#impl` function is not part of the ordinary program (design principles 10.4): a nested
     /// entry that leads to one is skipped, so an ordinary pass or a dump does not reach the
-    /// body. A graph that takes the function's value still reaches it (a static or callee
-    /// entry), and Program::implBodies lists the bodies for a consumer that expands on demand.
+    /// body. A graph that takes the function's value or calls it still reaches it (a static,
+    /// callee or named-call entry), and Program::implBodies lists the bodies for a consumer that
+    /// expands on demand.
     template <typename Visitor> void traceGraphs(const GCGraph &graph, Visitor &&visitor) const {
         const auto refs = graph.refs();
         for (size_t i = 0; i < refs.size(); ++i) {
@@ -151,6 +204,22 @@ class Program final : public camel::core::rtdata::Object {
             }
             if (GCGraph *found = this->graph(refs[i])) {
                 visitor(found);
+            }
+        }
+        // A by-name direct call is a reference entry in the table, but it has no graph id to look
+        // up: the environment table is what turns its name into a graph. A caller reaches that
+        // callee just as a by-value caller does, so a closure walk that reads only the ids would
+        // leave a named callee behind. The callee is reached whether or not it is the semantic
+        // body of an `#impl` function: a direct call to that body runs it, and a caller that holds
+        // the call must hold the code the call reaches.
+        if (graph.hasNodePayload()) {
+            for (auto it = graph.nodes().begin(); it != graph.nodes().end(); ++it) {
+                if (graph.calleeNameOf(it.ref()) == camel::core::kEmptySym) {
+                    continue;
+                }
+                if (GCGraph *found = calleeOf(graph, it.ref())) {
+                    visitor(found);
+                }
             }
         }
     }
@@ -285,6 +354,10 @@ class Program final : public camel::core::rtdata::Object {
                 add(entry);
             }
         }
+        // A table entry names a graph the module declares or an instance of one of its templates.
+        // The table is a resolution index, not an owner: a graph it names is held where a call or
+        // a declaration reaches it (this walk follows a by-name direct callee too), and an entry
+        // no held graph reaches does not become a pass root merely because the table lists it.
         return holders;
     }
     /// One more than the largest id the table has room for.
@@ -399,10 +472,40 @@ class Program final : public camel::core::rtdata::Object {
 
     /// The environment tables of the load that made this program (env_table.h): one table per
     /// module, shared within the load, built from the compile side's rows after every unit --
-    /// including a cache hit -- is loaded. The read entry serves the probes and the later move of
-    /// name resolution to the tables; it goes away when a function value carries its table.
+    /// including a cache hit -- is loaded. This is the authority a by-name reference resolves
+    /// through; a function value carries the table of its own module as a value.
     const EnvTableSet *envTables() const { return envTables_.get(); }
-    void setEnvTables(std::shared_ptr<const EnvTableSet> tables) { envTables_ = std::move(tables); }
+    void setEnvTables(std::shared_ptr<const EnvTableSet> tables) {
+        if (envTables_ != tables) {
+            noteEnvironmentTablesChanged();
+        }
+        envTables_ = std::move(tables);
+    }
+    /// A working copy of another program holds the same graphs and the same names: a session's
+    /// work table answers a by-name call through the tables of the program it copies, exactly as
+    /// that program does. It is not a load of its own, so it does not build a second table set.
+    void adoptEnvironmentTables(const Program &other) {
+        envTables_   = other.envTables_;
+        graphTables_ = other.graphTables_;
+    }
+
+    /// The table of the module a graph belongs to. A function value carries this table as a
+    /// value, and a by-name callee of the graph resolves in the program's tables; the map is
+    /// attached with the table set so a function created before the set existed still finds the
+    /// table of its graph.
+    const EnvTable *envTableOfGraph(GraphId graph) const {
+        const auto found = graphTables_.find(graph);
+        return found != graphTables_.end() ? found->second : nullptr;
+    }
+    const EnvTable *envTableOfGraph(const GCGraph *graph) const {
+        return graph != nullptr ? envTableOfGraph(graph->id()) : nullptr;
+    }
+    const std::unordered_map<GraphId, const EnvTable *> &graphEnvTables() const {
+        return graphTables_;
+    }
+    void setGraphEnvTables(std::unordered_map<GraphId, const EnvTable *> tables) {
+        graphTables_ = std::move(tables);
+    }
 
   private:
     friend class GCGraphManager;
@@ -453,6 +556,7 @@ class Program final : public camel::core::rtdata::Object {
     /// different program and carries none. The tables are immutable and shared within the load,
     /// and they do not trace or root the graphs they name.
     std::shared_ptr<const EnvTableSet> envTables_;
+    std::unordered_map<GraphId, const EnvTable *> graphTables_;
     /// The ids of the graphs the commit that made this program made (see hasMadeGraphs): not a
     /// copy of the table it came from, and not a difference of tables.
     std::unordered_set<uint32_t> made_;

@@ -26,6 +26,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -66,9 +67,10 @@ struct EnvEntryKey {
 /// arguments, in declaration order, and this function does not re-encode a type.
 std::string envEntryKey(const EnvEntryKey &key);
 
-/// One entry: its key and the graph it names. The graph is not owned; the program or its
-/// declarations root it, and the table does not add a root. A table entry is looked up by its
-/// encoded key, which is also what a by-name reference stores.
+/// One entry: its key and the graph it names. The graph is not owned by the table; a program
+/// that holds the table roots every entry graph (a declaration is kept whether or not a call
+/// reaches it, and a by-name reference names an entry rather than a graph id). A table entry is
+/// looked up by its encoded key, which is also what a by-name reference stores.
 struct EnvEntry {
     EnvEntryKey key;
     GCGraph *graph = nullptr;
@@ -120,6 +122,9 @@ class EnvTableSet final {
     bool contains(std::string_view moduleKey) const { return table(moduleKey) != nullptr; }
     std::span<const std::shared_ptr<const EnvTable>> all() const { return tables_; }
     std::size_t size() const { return tables_.size(); }
+    /// The entry some module table owns for the encoded key `encodedKey`, or nullptr. The key
+    /// already carries its module, so the set finds the declaring table without a module argument.
+    const EnvEntry *findEntry(std::string_view encodedKey) const;
 
   private:
     friend class EnvTableSetBuilder;
@@ -162,5 +167,13 @@ class EnvTableSetBuilder {
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };
+
+/// A new table set with the same modules, entries and import links as `tables`, every entry whose
+/// graph is a key of `fresh` naming the mapped graph instead. A commit passes the graphs it
+/// encoded under their old versions; an entry of a graph the commit did not change keeps the
+/// graph `tables` already named. The returned set is independent of `tables`; the old set and the
+/// old program stay as they were. Nullptr when the set cannot be rebuilt.
+std::shared_ptr<const EnvTableSet> remapEnvTableGraphs(
+    const EnvTableSet &tables, const std::unordered_map<const GCGraph *, GCGraph *> &fresh);
 
 } // namespace camel::runtime

@@ -7,12 +7,14 @@
 #include "camel/core/numeric_convert.h"
 #include "camel/core/numeric_convert_half.h"
 #include "camel/core/numeric_convert_slot.h"
+#include "camel/core/rt/make.h"
 #include "camel/core/rtdata/complex.h"
 #include "camel/core/rtdata/half.h"
 #include "camel/core/type/base.h"
 #include "camel/utils/assert.h"
 
 #include <format>
+#include <source_location>
 #include <sstream>
 
 namespace mm = camel::core::mm;
@@ -114,25 +116,37 @@ slot_t __stod__(ArgsView &with, ArgsView &norm, Context &ctx) {
 
 slot_t __itos__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Int32 v   = norm.get<Int32>(0);
-    String *s = String::from(std::to_string(v), mm::autoSpace());
+    String *s = String::fromAt(
+        std::source_location::current(),
+        std::to_string(v),
+        camel::rt::detail::valueAllocator());
     return toSlot(s);
 }
 
 slot_t __ltos__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Int64 v   = norm.get<Int64>(0);
-    String *s = String::from(std::to_string(v), mm::autoSpace());
+    String *s = String::fromAt(
+        std::source_location::current(),
+        std::to_string(v),
+        camel::rt::detail::valueAllocator());
     return toSlot(s);
 }
 
 slot_t __ftos__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Float32 v = norm.get<Float32>(0);
-    String *s = String::from(camel::utils::floatText(v), mm::autoSpace());
+    String *s = String::fromAt(
+        std::source_location::current(),
+        camel::utils::floatText(v),
+        camel::rt::detail::valueAllocator());
     return toSlot(s);
 }
 
 slot_t __dtos__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Float64 v = norm.get<Float64>(0);
-    String *s = String::from(camel::utils::floatText(v), mm::autoSpace());
+    String *s = String::fromAt(
+        std::source_location::current(),
+        camel::utils::floatText(v),
+        camel::rt::detail::valueAllocator());
     return toSlot(s);
 }
 
@@ -149,15 +163,26 @@ slot_t __atos__(ArgsView &with, ArgsView &norm, Context &ctx) {
     // table of such a run spends most of its time in.
     switch (norm.code(0)) {
     case camel::core::type::TypeCode::Int32:
-        return toSlot(String::from(std::to_string(norm.get<Int32>(0)), mm::autoSpace()));
+        return toSlot(
+            String::fromAt(
+                std::source_location::current(),
+                std::to_string(norm.get<Int32>(0)),
+                camel::rt::detail::valueAllocator()));
     case camel::core::type::TypeCode::Int64:
-        return toSlot(String::from(std::to_string(norm.get<Int64>(0)), mm::autoSpace()));
+        return toSlot(
+            String::fromAt(
+                std::source_location::current(),
+                std::to_string(norm.get<Int64>(0)),
+                camel::rt::detail::valueAllocator()));
     default:
         break;
     }
     std::ostringstream oss;
     printSlot(oss, norm.slot(0), norm.type(0));
-    String *res = String::from(oss.str(), mm::autoSpace());
+    String *res = String::fromAt(
+        std::source_location::current(),
+        oss.str(),
+        camel::rt::detail::valueAllocator());
     return toSlot(res);
 }
 
@@ -172,7 +197,13 @@ namespace {
 
 template <typename T> slot_t realToComplex(ArgsView &norm, camel::core::type::TypeCode code) {
     const T value = norm.get<T>(0);
-    return toSlot(Complex::create(static_cast<double>(value), 0.0, code, mm::autoSpace()));
+    return toSlot(
+        Complex::createAt(
+            std::source_location::current(),
+            static_cast<double>(value),
+            0.0,
+            code,
+            camel::rt::detail::valueAllocator()));
 }
 
 } // namespace
@@ -194,11 +225,12 @@ slot_t __ctoc__(ArgsView &with, ArgsView &norm, Context &ctx) { return norm.slot
 slot_t __ztoc__(ArgsView &with, ArgsView &norm, Context &ctx) {
     const Complex *value = norm.get<Complex *>(0);
     return toSlot(
-        Complex::create(
+        Complex::createAt(
+            std::source_location::current(),
             value->real(),
             value->imaginary(),
             camel::core::type::TypeCode::Complex64,
-            mm::autoSpace()));
+            camel::rt::detail::valueAllocator()));
 }
 
 slot_t __itoz__(ArgsView &with, ArgsView &norm, Context &ctx) {
@@ -216,11 +248,12 @@ slot_t __dtoz__(ArgsView &with, ArgsView &norm, Context &ctx) {
 slot_t __ctoz__(ArgsView &with, ArgsView &norm, Context &ctx) {
     const Complex *value = norm.get<Complex *>(0);
     return toSlot(
-        Complex::create(
+        Complex::createAt(
+            std::source_location::current(),
             value->real(),
             value->imaginary(),
             camel::core::type::TypeCode::Complex128,
-            mm::autoSpace()));
+            camel::rt::detail::valueAllocator()));
 }
 slot_t __ztoz__(ArgsView &with, ArgsView &norm, Context &ctx) { return norm.slot(0); }
 

@@ -31,6 +31,7 @@
 #include "camel/core/module/source_loader.h"
 #include "camel/core/module/userdef.h"
 #include "camel/core/rtdata/tagged.h"
+#include "camel/core/symbol.h"
 #include "camel/execute/executor.h"
 #include "camel/facts/facts.h"
 #include "camel/ops/operator_record.h"
@@ -555,6 +556,21 @@ context_ptr_t Context::create(const EntryConfig &entryConf, const DiagsConfig &d
                     });
                 }
                 return referenced;
+            },
+            // The program's current environment-table answer for a name. A fact that reported a
+            // NameRead is validated against this answer, so a table a commit rebound invalidates
+            // it even when the graph that held the call did not move.
+            [context = ctx.get()](const camel::graph::Graph &graph, std::string_view name)
+                -> const camel::graph::Graph * {
+                const camel::runtime::Program *program = context->programOfRuntimeGraph(graph);
+                if (program == nullptr) {
+                    return nullptr;
+                }
+                const auto found = camel::core::SymbolTable::instance().find(name);
+                if (!found) {
+                    return nullptr;
+                }
+                return static_cast<const camel::graph::Graph *>(program->calleeOfName(*found));
             }),
         true);
     ctx->runtimeGraphMgr_->setFactsStore(ctx->factsStore_.get());

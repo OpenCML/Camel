@@ -236,6 +236,20 @@ struct InheritedRound {
     bool saved_;
 };
 
+// The program whose environment table this activation reads, carried the way the depth and the
+// round answer are: a call through a function value enters the program the value names, a worker
+// that takes the call starts from that program, and when the activation returns the thread has
+// what it had. A by-name callee inside an activation is read in this program's table.
+struct InheritedProgram {
+    InheritedProgram(TaskflowGcGate::ThreadState &thread, const camel::runtime::Program *program)
+        : thread_(thread), saved_(thread.program) {
+        thread.program = program;
+    }
+    ~InheritedProgram() { thread_.program = saved_; }
+    TaskflowGcGate::ThreadState &thread_;
+    const camel::runtime::Program *saved_;
+};
+
 // Gives a worker reservation back on every way out of the scope that took it: the flow finishing,
 // a failure kept for the waiting thread, or an exception on the way. The count is the granularity
 // rule's state (reserveFreeWorker), so a leaked reservation would quietly shrink the pool.
@@ -265,6 +279,14 @@ struct PlanMismatch {
 };
 
 } // namespace
+
+const camel::runtime::Program &TaskflowExecSchedPass::activeProgram(
+    const TaskflowGcGate::ThreadState &thread, const camel::runtime::GCGraph *graph) const {
+    if (thread.program != nullptr && thread.program->contains(graph)) {
+        return *thread.program;
+    }
+    return programs_.of(graph);
+}
 
 namespace {
 
@@ -1605,6 +1627,9 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
         camel::profile::setBackend("std::prl");
     }
     camel::execute::RunScope runScope(programs_, *context_, program);
+    // The root activation reads the tables of the program the run was given; a call through a
+    // function value changes this for the activation it enters and restores it on return.
+    const InheritedProgram runProgram(TaskflowGcGate::instance().self(), program);
 
     forceLinear_ = options_.linear;
     fanOutAll_   = options_.fanOutAll;
@@ -1881,6 +1906,11 @@ slot_t TaskflowExecSchedPass::evalGraph(
     GCGraph *graph, Frame *frame, TaskflowGcRegion &region, GraphPlan *plan,
     bool callerWaitsOnCall) {
     GUARD(graph != nullptr, "Taskflow evaluation requires a runtime graph.");
+    const camel::runtime::Program *entryProgram = region.thread().program;
+    if (entryProgram == nullptr || !entryProgram->contains(graph)) {
+        entryProgram = &programs_.of(graph);
+    }
+    const InheritedProgram graphProgram(region.thread(), entryProgram);
     Frame *currFrame = frame;
     if (plan == nullptr) {
         plan = planFor(graph);
@@ -1967,21 +1997,27 @@ slot_t TaskflowExecSchedPass::evalGraph(
         auto *callerGraph = plan->graph;
         const bool indirect = callerGraph->view().kindOf(tailRef) == camel::graph::NodeKind::Call;
         GCGraph *target     = nullptr;
+        const camel::runtime::Program *tailProgram = nullptr;
         if (indirect) {
             const auto withInputs = callerGraph->withInputsOf(tailRef);
             GUARD(!withInputs.empty(), "Taskflow tail CALL must have function input.");
             Function *func =
                 currFrame->get<Function *>(dataIndexOf(callerGraph, withInputs.front()));
-            target = func ? programs_.graphOf(func) : nullptr;
+            target      = func ? programs_.graphOf(func) : nullptr;
+            tailProgram = func != nullptr ? func->program() : nullptr;
             if (target == nullptr) {
                 camel::core::error::throwUnmaterializedCallTarget();
             }
         } else {
-            target = programs_.of(callerGraph).calleeOf(*callerGraph, tailRef);
+            tailProgram = &activeProgram(region.thread(), callerGraph);
+            target      = tailProgram->calleeOf(*callerGraph, tailRef);
             GUARD(target != nullptr, "Taskflow tail FUNC target graph is null.");
         }
         GraphPlan *targetPlan = planFor(target);
         target                = targetPlan->graph;
+        if (tailProgram != nullptr) {
+            region.thread().program = tailProgram;
+        }
         // The entry graph's call of its callee keeps an activation of its own and counts, and a
         // callee whose exit turns faults into errors opens a boundary of its own: neither is a
         // replacement. Both run the call position as an ordinary call, with its rows and count.
@@ -2051,13 +2087,24 @@ slot_t TaskflowExecSchedPass::evalGraph(
             }
         }
         if (entry == nullptr) {
-            if (targetPlan->bytecodeEntry != kNoBytecode) {
+            // The image entry is the tail target's activation program's. A plan's entry was made
+            // for the program it was prepared under; a tail call through a function value whose
+            // program has no entry for the graph walks instead of running another program's code.
+            size_t tailBytecodeEntry = targetPlan->bytecodeEntry;
+            if (handoff_ != nullptr) {
+                if (const auto imageEntry = handoff_->entryOf(target, tailProgram)) {
+                    tailBytecodeEntry = *imageEntry;
+                } else if (tailBytecodeEntry != kNoBytecode) {
+                    tailBytecodeEntry = kNoBytecode;
+                }
+            }
+            if (tailBytecodeEntry != kNoBytecode) {
                 // A tail call of a serial graph: the rest of this activation is the callee, and
                 // the callee runs as bytecode. Its value is this activation's value. The call
                 // replaces the one open for this activation, so the count is the thread's as
                 // it stands. (A serial graph tail-calls serial graphs only: nothing comes back
                 // here.)
-                return handoff_->call(targetPlan->bytecodeEntry, target, region, [&](Frame *dest) {
+                return handoff_->call(tailBytecodeEntry, target, region, [&](Frame *dest) {
                     fill(dest);
                     camel::execute::applyCalleeIncoming(*targetPlan->shared, dest);
                 });
@@ -2238,6 +2285,9 @@ void TaskflowExecSchedPass::runScope(
                                         const InheritedRound inRound(
                                             taskRegion.thread(),
                                             self->parentInRound);
+                                        const InheritedProgram programScope(
+                                            taskRegion.thread(),
+                                            self->parentProgram);
                                         runItems(
                                             *planPtr,
                                             scopePtr->chains[chain],
@@ -2269,6 +2319,7 @@ void TaskflowExecSchedPass::runScope(
     instance->parentDepth     = region.thread().callDepth;
     instance->parentDomain    = region.thread().faultDomain;
     instance->parentInRound   = region.thread().inRound;
+    instance->parentProgram   = region.thread().program;
     region.leave(); // the calling thread waits for (and helps with) the tasks from here on
     runOnExecutor(instance->flow);
     std::exception_ptr error = std::exchange(instance->error, nullptr);
@@ -2780,7 +2831,11 @@ struct TaskflowExecSchedPass::LinearNodeBodyPolicy {
           position(pos), frame(f), shape(s) {}
 
     NodeOutcome onBind() {
-        result = camel::execute::runBind(pass.programs_.of(graph), *graph, nodeRef, *frame);
+        result = camel::execute::runBind(
+            pass.activeProgram(TaskflowGcGate::instance().self(), graph),
+            *graph,
+            nodeRef,
+            *frame);
         return NodeOutcome::Continue;
     }
     NodeOutcome onShaped() {
@@ -2879,7 +2934,11 @@ struct TaskflowExecSchedPass::PreparedPolicy {
           sf(subflow), shape(s) {}
 
     NodeOutcome onBind() {
-        result = camel::execute::runBind(pass.programs_.of(graph), *graph, nodeRef, *frame);
+        result = camel::execute::runBind(
+            pass.activeProgram(TaskflowGcGate::instance().self(), graph),
+            *graph,
+            nodeRef,
+            *frame);
         return NodeOutcome::Continue;
     }
     NodeOutcome onShaped() {
@@ -2922,16 +2981,21 @@ struct TaskflowExecSchedPass::PreparedPolicy {
         GUARD(targetGraph != nullptr, "Taskflow CALL target graph is null.");
         Frame *calleeFrame =
             pass.acquirePreparedRuntimeCallFrame(targetGraph, nodeRef, position, frame);
-        result = pass.runPreparedSubgraph(sf, targetGraph, calleeFrame);
+        result = pass.runPreparedSubgraph(
+            sf,
+            targetGraph,
+            calleeFrame,
+            func != nullptr ? func->program() : nullptr);
         frame->set(node->dataIndex, result);
         return NodeOutcome::Continue;
     }
     NodeOutcome onFunc() {
-        auto *targetGraph = pass.programs_.of(graph).calleeOf(*graph, nodeRef);
+        const auto &program = pass.activeProgram(TaskflowGcGate::instance().self(), graph);
+        auto *targetGraph   = program.calleeOf(*graph, nodeRef);
         GUARD(targetGraph != nullptr, "Taskflow FUNC target graph is null.");
         Frame *calleeFrame =
             pass.acquirePreparedRuntimeCallFrame(targetGraph, nodeRef, position, frame);
-        result = pass.runPreparedSubgraph(sf, targetGraph, calleeFrame);
+        result = pass.runPreparedSubgraph(sf, targetGraph, calleeFrame, &program);
         frame->set(node->dataIndex, result);
         return NodeOutcome::Continue;
     }
@@ -3130,7 +3194,7 @@ void TaskflowExecSchedPass::runLinearBody(
                         *frame,
                         shared,
                         *delivers,
-                        &programs_.of(graph),
+                        &activeProgram(region.thread(), graph),
                         graph);
                 } catch (const camel::core::error::RuntimeFault &fault) {
                     raiseFault(fault, graph, nodes[i]);
@@ -3465,6 +3529,7 @@ bool TaskflowExecSchedPass::runEachInBlocks(
 
     const uint32_t parentDepth = region.thread().callDepth;
     const auto parentDomain    = region.thread().faultDomain;
+    const auto parentProgram   = region.thread().program;
 
     // The first finish of a `fastest` race is its result, whether it kept a value or faulted. The
     // compare-exchange decides which finish that is; a later finish does not replace it.
@@ -3627,6 +3692,7 @@ bool TaskflowExecSchedPass::runEachInBlocks(
             // later, the frame would be traced while this thread is still filling it.
             TaskflowGcRegion taskRegion;
             InheritedDepth inherited(taskRegion.thread(), parentDepth, parentDomain);
+            const InheritedProgram programScope(taskRegion.thread(), parentProgram);
             // This is the one place a repetition's round runs, so this is the one place the answer
             // is set: the block, and every call the round makes from here on, is the round's work
             // (`ThreadState::inRound`, read by the run's scope question).
@@ -4166,13 +4232,15 @@ void TaskflowExecSchedPass::executeCallNode(
     // callee frame into the caller frame, each inside one region.
     region.enter();
     GCGraph *targetGraph = nullptr;
+    const camel::runtime::Program *calleeProgram = nullptr;
     if (node->kind == GCNodeKind::Func) {
-        targetGraph = programs_.of(graph).calleeOf(*graph, nodeRef);
+        targetGraph = activeProgram(region.thread(), graph).calleeOf(*graph, nodeRef);
     } else {
         const auto withInputs = graph->withInputsOf(nodeRef);
         GUARD(!withInputs.empty(), "Taskflow CALL node must have function input.");
         Function *func = frame->get<Function *>(dataIndexOf(graph, withInputs.front()));
         targetGraph    = func ? programs_.graphOf(func) : nullptr;
+        calleeProgram  = func != nullptr ? func->program() : nullptr;
     }
     // A call through a value names a graph this run never planned: the one wording every back end
     // shares. A FUNC node names its callee in the graph, so a null there is a different fault and
@@ -4199,7 +4267,9 @@ void TaskflowExecSchedPass::executeCallNode(
             }
             camel::execute::prepareCallFrame(*callerPlan, frame, position, *calleePlan, dest);
         },
-        callerWaitsOnCall);
+        callerWaitsOnCall,
+        /*allowWait=*/false,
+        calleeProgram);
     frame->set(node->dataIndex, result);
 }
 
@@ -4280,13 +4350,16 @@ bool TaskflowExecSchedPass::startPendingCall(
     // read the caller's while the caller goes on (the same split the hand-off this replaces made).
     region.enter();
     GCGraph *targetGraph = nullptr;
+    const camel::runtime::Program *calleeProgram = nullptr;
     if (node->kind == GCNodeKind::Func) {
-        targetGraph = programs_.of(graph).calleeOf(*graph, item.node);
+        targetGraph   = activeProgram(region.thread(), graph).calleeOf(*graph, item.node);
+        calleeProgram = &activeProgram(region.thread(), graph);
     } else {
         const auto withInputs = graph->withInputsOf(item.node);
         GUARD(!withInputs.empty(), "Taskflow CALL node must have function input.");
         Function *func = frame->get<Function *>(dataIndexOf(graph, withInputs.front()));
         targetGraph    = func ? programs_.graphOf(func) : nullptr;
+        calleeProgram  = func != nullptr ? func->program() : nullptr;
     }
     // A call through a value names a graph this run never planned: the one wording every back end
     // shares. A FUNC node names its callee in the graph, so a null there is a different fault and
@@ -4349,16 +4422,20 @@ bool TaskflowExecSchedPass::startPendingCall(
     const uint32_t depth        = region.thread().callDepth + 1;
     TaskflowFaultDomain *domain = region.thread().faultDomain;
     const bool inRound          = region.thread().inRound;
+    const camel::runtime::Program *program = calleeProgram;
     // The activation runs on a worker, so a graph whose exit is a fault boundary opens its domain
     // there, on the thread that runs it: the domain is the piece's, not the submitting thread's
     // (design principles 3.9, `opensFaultBoundary`).
     const bool boundary = opensFaultBoundary(targetGraph);
     try {
         pending.value = executor_.async(
-            [this, targetGraph, calleePlan, callee, depth, domain, inRound, boundary]() -> slot_t {
+            [this, targetGraph, calleePlan, callee, depth, domain, inRound, boundary, program]()
+                -> slot_t {
                 const PendingCallFlow flow;
                 TaskflowGcRegion taskRegion;
                 const InheritedDepth inherited(taskRegion.thread(), depth, domain);
+                // The activation is the one the caller's function value named, on the worker too.
+                const InheritedProgram programScope(taskRegion.thread(), program);
                 // The activation continues what the caller was running: a call the caller makes
                 // inside a repetition's round is that round's work on the worker too, and the
                 // scopes inside it are measured as such (`InheritedRound`, `runScope`).
@@ -4507,11 +4584,22 @@ bool TaskflowExecSchedPass::opensFaultBoundary(const GCGraph *callee) {
 template <typename Fill>
 slot_t TaskflowExecSchedPass::callGraph(
     GCGraph *target, GraphPlan *plan, TaskflowGcRegion &region, Fill &&fill, bool callerWaitsOnCall,
-    bool allowWait) {
+    bool allowWait, const camel::runtime::Program *calleeProgram) {
     if (plan == nullptr) {
         plan = planFor(target);
     }
     target = plan->graph;
+    // The activation runs in the program its caller named -- a function value's own program, for
+    // a call through it -- and every by-name callee inside it is read in that table. Direct calls
+    // stay in the caller's program; the root activation's program is set by `apply`.
+    const camel::runtime::Program *activation = calleeProgram;
+    if (activation == nullptr) {
+        activation = region.thread().program;
+    }
+    if (activation == nullptr || !activation->contains(target)) {
+        activation = &programs_.of(target);
+    }
+    const InheritedProgram programScope(region.thread(), activation);
     // The arguments move into the callee frame, and the value comes back to the caller, each
     // inside the region.
     region.enter();
@@ -4527,8 +4615,19 @@ slot_t TaskflowExecSchedPass::callGraph(
     // refuses such a graph as well (`handoff.cpp`, "its own exit is a fault boundary"), so a
     // bytecode entry here is a plan this walk did not make.
     const bool boundary = opensFaultBoundary(target);
-    if (!boundary && plan->bytecodeEntry != kNoBytecode) {
-        return handoff_->call(plan->bytecodeEntry, target, region, fill, allowWait, virtualClock());
+    // The image entry is this activation's program's. A plan built while the run's main program
+    // was prepared names that program's entry; a call through a function value whose program has
+    // no entry for the graph yet walks the graph instead of running another program's bytecode.
+    size_t bytecodeEntry = plan->bytecodeEntry;
+    if (handoff_ != nullptr) {
+        if (const auto entry = handoff_->entryOf(target, activation)) {
+            bytecodeEntry = *entry;
+        } else if (bytecodeEntry != kNoBytecode) {
+            bytecodeEntry = kNoBytecode;
+        }
+    }
+    if (!boundary && bytecodeEntry != kNoBytecode) {
+        return handoff_->call(bytecodeEntry, target, region, fill, allowWait, virtualClock());
     }
     Frame *callee = framePool_.acquire(target->frameLayout());
     fill(callee);
@@ -4622,10 +4721,12 @@ void TaskflowExecSchedPass::runOnExecutor(tf::Taskflow &flow) {
     }
 }
 
-slot_t TaskflowExecSchedPass::runPreparedSubgraph(tf::Subflow &sf, GCGraph *graph, Frame *frame) {
+slot_t TaskflowExecSchedPass::runPreparedSubgraph(
+    tf::Subflow &sf, GCGraph *graph, Frame *frame, const camel::runtime::Program *program) {
     graph = frame->runtimeGraph();
     GUARD(graph != nullptr, "Taskflow subgraph execution requires a runtime graph.");
     (void)sf;
+    const InheritedProgram programScope(TaskflowGcGate::instance().self(), program);
     try {
         slot_t result = evalGraphTF(graph, frame);
         framePool_.release(frame);
@@ -4842,15 +4943,22 @@ slot_t TaskflowExecSchedPass::executePreparedOperator(
                 OpenCall openCall(region.thread().callDepth);
                 auto *target = programs_.graphOf(function);
                 try {
-                    return callGraph(target, nullptr, region, [&](Frame *dest) {
-                        fillClosureCallFrame(dest, target, function->tuple(), normal);
-                        auto *executionTarget = dest->graph();
-                        const auto ports      = executionTarget->withPorts();
-                        for (size_t i = 0; i < ports.size(); ++i) {
-                            dest->set(dataIndexOf(executionTarget, ports[i]), with[i]);
-                        }
-                        camel::runtime::shareCallArgumentsForSecondName(*executionTarget, dest);
-                    });
+                    return callGraph(
+                        target,
+                        nullptr,
+                        region,
+                        [&](Frame *dest) {
+                            fillClosureCallFrame(dest, target, function->tuple(), normal);
+                            auto *executionTarget = dest->graph();
+                            const auto ports      = executionTarget->withPorts();
+                            for (size_t i = 0; i < ports.size(); ++i) {
+                                dest->set(dataIndexOf(executionTarget, ports[i]), with[i]);
+                            }
+                            camel::runtime::shareCallArgumentsForSecondName(*executionTarget, dest);
+                        },
+                        /*callerWaitsOnCall=*/false,
+                        /*allowWait=*/false,
+                        function->program());
                 } catch (...) {
                     // Native code may catch and inspect its rooted arguments before invoking again.
                     region.enter();

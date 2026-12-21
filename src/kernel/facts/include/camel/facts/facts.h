@@ -145,6 +145,11 @@ struct NameRead {
     std::string name;
     /// The graph the name was bound to; null when it was bound to nothing.
     const graph::Graph *holds = nullptr;
+    /// The identity and revision of `holds` when the name was resolved. The store compares them
+    /// with what the name resolves to now, so a binding that moved to a new version of the same
+    /// graph -- or to another graph -- invalidates the fact even though `holds` may be gone.
+    std::uint64_t holdsIdentity = 0;
+    std::uint64_t holdsRevision = 0;
 };
 
 /// One function summary a value fact was derived from, as the stamp carries it: the function's
@@ -297,6 +302,11 @@ struct GraphAccess {
     std::function<void(const graph::Graph &, KindId, const void *)> setSlot;
     /// The same for a Node fact: the slot of its kind holds a dense array indexed by node id.
     std::function<void(const graph::Graph &, KindId, NodeId, const void *)> setNodeSlot;
+    /// The graph the environment name `name` of `graph`'s module resolves to now, or null when it
+    /// resolves to nothing. This is the owner's answer and not the view's for the same reason as
+    /// `callee`; a computation that resolved a name records it through `ReadLog::name`, and the
+    /// store asks this hook again to see whether the binding still names the same graph version.
+    std::function<const graph::Graph *(const graph::Graph &, std::string_view)> name;
 };
 
 /**
@@ -344,7 +354,19 @@ class ReadLog {
         }
     }
     void name(const graph::Graph &in, std::string_view name, const graph::Graph *holds) {
-        reads_.names.push_back(NameRead{&in, std::string(name), holds});
+        NameRead read{&in, std::string(name), holds};
+        if (graphs_ != nullptr && graphs_->identity && graphs_->version) {
+            if (holds != nullptr) {
+                read.holdsIdentity = graphs_->identity(*holds);
+                read.holdsRevision = graphs_->version(*holds);
+            } else {
+                // A name bound to nothing is still a read: the stamp of the absence is 0/0, and
+                // the store re-resolves to see whether the name is bound now.
+                read.holdsIdentity = 0;
+                read.holdsRevision = 0;
+            }
+        }
+        reads_.names.push_back(std::move(read));
     }
     void record(ops::OperId id) { reads_.records.push_back(id); }
     /// A read the owner versions no node for (see `Reads::uncovered`).
@@ -985,6 +1007,9 @@ class Store {
     /// Whether every graph read the computation reported still has the revision it was stamped
     /// with. Caller holds `mutex_`.
     bool graphReadsHoldLocked(const Reads &reads) const;
+    /// Whether every name the computation resolved still names the graph version it named when
+    /// the fact was computed. Caller holds `mutex_`.
+    bool nameReadsHoldLocked(const Reads &reads) const;
     /// Whether this store was ever told about a graph. A store told about one is told when each
     /// ends (graphGone) and clears only through the graphs it still knows are alive; a store nobody
     /// told (a check's own, in `test/plans/feat/tools/facts.plan.toml`) owns the graphs it reads,
@@ -1050,7 +1075,8 @@ GraphAccess frozenGraphs(
     std::function<const graph::Graph *(const graph::Graph &, NodeId)> callee          = {},
     std::function<const graph::Graph *(const graph::Graph &, NodeId)> functionTarget  = {},
     std::function<FunctionBinding(const graph::Graph &)> functionBinding              = {},
-    std::function<std::vector<const graph::Graph *>(const graph::Graph &)> references = {});
+    std::function<std::vector<const graph::Graph *>(const graph::Graph &)> references = {},
+    std::function<const graph::Graph *(const graph::Graph &, std::string_view)> name  = {});
 
 /**
  * The access a store reads a *draft* through -- the graph an editing session is building or
