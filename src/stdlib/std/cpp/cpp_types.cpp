@@ -1345,12 +1345,17 @@ std::string ProgramValues::boxDefinitions(const std::string &programNamespace) c
         return std::format("camel::core::rtdata::fromSlot<{}>({})", cppOfField(field), slot);
     };
 
+    // The specializations are part of every pure aggregate's translation, but a generated
+    // program does not call one unless it boxes or unboxes a value. `inline` lets a translation
+    // unit that never calls them leave their bodies, and the kernel symbols those bodies name,
+    // out of the program: a standalone build holding only the installation's headers still
+    // builds. A call into one still uses the definition and the kernel runtime its manifest names.
     for (size_t id = 0; id < records.size(); ++id) {
         const BoxRecord &rec     = records[id];
         const std::string helper = helperName(id);
-        helpers += std::format("camel::core::type::Type *{}();\n", helper);
+        helpers += std::format("inline camel::core::type::Type *{}();\n", helper);
         helperBodies += std::format(
-            "camel::core::type::Type *{}() {{\n"
+            "inline camel::core::type::Type *{}() {{\n"
             "    static camel::core::type::Type *value = []() -> camel::core::type::Type * {{\n",
             helper);
         if (rec.kind == BoxRecord::Kind::Tuple) {
@@ -1419,10 +1424,10 @@ std::string ProgramValues::boxDefinitions(const std::string &programNamespace) c
         const std::string cpp    = cppOfRecord(id);
         const std::string helper = helperRef(id);
         boxDecls += std::format(
-            "template <>\n"
+            "template <> inline\n"
             "camel::core::rtdata::Object *box<{}>(const {} &value, camel::core::mm::IAllocator "
             "&allocator);\n"
-            "template <> {} unbox<{}>(camel::core::rtdata::Object *boxed);\n\n",
+            "template <> inline {} unbox<{}>(camel::core::rtdata::Object *boxed);\n\n",
             cpp,
             cpp,
             cpp,
@@ -1434,7 +1439,7 @@ std::string ProgramValues::boxDefinitions(const std::string &programNamespace) c
             const std::string descriptorType =
                 isStruct ? "camel::core::type::StructType" : "camel::core::type::TupleType";
             boxDefs += std::format(
-                "template <>\n"
+                "template <> inline\n"
                 "camel::core::rtdata::Object *box<{}>(const {} &value, "
                 "camel::core::mm::IAllocator &allocator) {{\n"
                 "    ::{} *object = ::{}::createAt(std::source_location::current(), {}, "
@@ -1457,7 +1462,7 @@ std::string ProgramValues::boxDefinitions(const std::string &programNamespace) c
         } else if (rec.kind == BoxRecord::Kind::Nullable) {
             BoxField payloadField{rec.payload, {}, rec.payloadChild};
             boxDefs += std::format(
-                "template <>\n"
+                "template <> inline\n"
                 "camel::core::rtdata::Object *box<{}>(const {} &value, "
                 "camel::core::mm::IAllocator &allocator) {{\n"
                 "    if (!value.hasValue()) {{\n"
@@ -1475,7 +1480,7 @@ std::string ProgramValues::boxDefinitions(const std::string &programNamespace) c
                 boxExpression(payloadField, "value.value()"));
         } else {
             boxDefs += std::format(
-                "template <>\n"
+                "template <> inline\n"
                 "camel::core::rtdata::Object *box<{}>(const {} &value, "
                 "camel::core::mm::IAllocator &allocator) {{\n"
                 "    std::size_t fields = 0;\n"
@@ -1523,7 +1528,7 @@ std::string ProgramValues::boxDefinitions(const std::string &programNamespace) c
             const bool isStruct          = rec.kind == BoxRecord::Kind::Struct;
             const std::string objectType = isStruct ? "Struct" : "Tuple";
             boxDefs += std::format(
-                "template <>\n"
+                "template <> inline\n"
                 "{} unbox<{}>(camel::core::rtdata::Object *boxed) {{\n"
                 "    {} out{{}};\n"
                 "    if (boxed == nullptr) {{\n"
@@ -1572,7 +1577,7 @@ std::string ProgramValues::boxDefinitions(const std::string &programNamespace) c
             BoxField payloadField{rec.payload, {}, rec.payloadChild};
             if (payloadField.child) {
                 boxDefs += std::format(
-                    "template <>\n"
+                    "template <> inline\n"
                     "{} unbox<{}>(camel::core::rtdata::Object *boxed) {{\n"
                     "    if (boxed == nullptr) {{\n"
                     "        return {};\n"
@@ -1599,7 +1604,7 @@ std::string ProgramValues::boxDefinitions(const std::string &programNamespace) c
                     cppOfField(payloadField));
             } else {
                 boxDefs += std::format(
-                    "template <>\n"
+                    "template <> inline\n"
                     "{} unbox<{}>(camel::core::rtdata::Object *boxed) {{\n"
                     "    if (boxed == nullptr) {{\n"
                     "        return {};\n"
@@ -1622,7 +1627,7 @@ std::string ProgramValues::boxDefinitions(const std::string &programNamespace) c
             }
         } else {
             boxDefs += std::format(
-                "template <>\n"
+                "template <> inline\n"
                 "{} unbox<{}>(camel::core::rtdata::Object *boxed) {{\n"
                 "    {} out{{}};\n"
                 "    if (boxed == nullptr) {{\n"
