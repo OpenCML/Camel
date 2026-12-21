@@ -1252,7 +1252,9 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                     framePool_.release(currFrame);
                     funcFrame = acquireFrameForTail(runtimeTarget);
                     fillIndirectCallFrameFromValues(site, funcFrame, function, values);
-                    camel::execute::applyCalleeIncoming(*runtimeTarget->execPlan(), funcFrame);
+                    camel::execute::applyCalleeIncoming(
+                        camel::runtime::execPlanAtVersion(*funcFrame->frameLayout()),
+                        funcFrame);
                 }
                 JitEntryFn fn = jitFnOf(runtimeTarget);
 #ifdef CAMEL_FVM_INSPECTED_LOOP
@@ -1312,7 +1314,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             camel::execute::prepareCallFrameForSlot(
                 *currFrame,
                 bc->result,
-                *runtimeTarget->execPlan(),
+                camel::runtime::execPlanAtVersion(*funcFrame->frameLayout()),
                 funcFrame);
 
             _timer.pause();
@@ -1354,7 +1356,9 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 framePool_.release(currFrame);
                 funcFrame = acquireFrameForTail(site.target);
                 fillIndirectCallFrameFromValues(site, funcFrame, function, values);
-                camel::execute::applyCalleeIncoming(*site.target->execPlan(), funcFrame);
+                camel::execute::applyCalleeIncoming(
+                    camel::runtime::execPlanAtVersion(*funcFrame->frameLayout()),
+                    funcFrame);
             }
             if (currFrame == rootActiveFrame) {
                 rootActiveFrame = funcFrame;
@@ -1373,7 +1377,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         camel::execute::prepareCallFrameForSlot(
             *currFrame,
             bc->result,
-            *site.target->execPlan(),
+            camel::runtime::execPlanAtVersion(*funcFrame->frameLayout()),
             funcFrame);
         pc        = site.entryPc;
         currFrame = funcFrame;
@@ -1449,7 +1453,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             camel::execute::prepareCallFrameForSlot(
                 *currFrame,
                 bc->result,
-                *runtimeTarget->execPlan(),
+                camel::runtime::execPlanAtVersion(*funcFrame->frameLayout()),
                 funcFrame);
             pc        = getFuncExtraTargetPc(bc);
             currFrame = funcFrame;
@@ -1507,7 +1511,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             camel::execute::prepareCallFrameForSlot(
                 *currFrame,
                 bc->result,
-                *runtimeTarget->execPlan(),
+                camel::runtime::execPlanAtVersion(*funcFrame->frameLayout()),
                 funcFrame);
             slot_t result;
             try {
@@ -1556,7 +1560,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         camel::execute::prepareCallFrameForSlot(
             *currFrame,
             bc->result,
-            *runtimeTarget->execPlan(),
+            camel::runtime::execPlanAtVersion(*funcFrame->frameLayout()),
             funcFrame);
         pc        = getFuncExtraTargetPc(bc);
         currFrame = funcFrame;
@@ -1580,7 +1584,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         camel::execute::prepareCallFrameForSlot(
             *currFrame,
             bc->result,
-            *runtimeTarget->execPlan(),
+            camel::runtime::execPlanAtVersion(*funcFrame->frameLayout()),
             funcFrame);
         push(pc, currFrame);
         pc        = getFuncExtraTargetPc(bc);
@@ -1642,7 +1646,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             camel::execute::prepareCallFrameForSlot(
                 *currFrame,
                 bc->result,
-                *entryTarget->execPlan(),
+                camel::runtime::execPlanAtVersion(*funcFrame->frameLayout()),
                 funcFrame);
             pc        = getFuncExtraTargetPc(entryBc);
             currFrame = funcFrame;
@@ -1686,7 +1690,9 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             if (targetGraph != lastGraph) {
                 framePool_._resetTop();
             }
-            camel::execute::applyCalleeIncoming(*runtimeTailTarget->execPlan(), currFrame);
+            camel::execute::applyCalleeIncoming(
+                camel::runtime::execPlanAtVersion(*currFrame->frameLayout()),
+                currFrame);
             pc = getFuncExtraTargetPc(bc);
             JUMP();
         }
@@ -1728,7 +1734,9 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 framePool_._resetTop();
                 return frame;
             }();
-            camel::execute::applyCalleeIncoming(*runtimeTailTarget->execPlan(), newFrame);
+            camel::execute::applyCalleeIncoming(
+                camel::runtime::execPlanAtVersion(*newFrame->frameLayout()),
+                newFrame);
 #ifdef CAMEL_FVM_INSPECTED_LOOP
             // Under an execution observer the target stays on this loop, whose hooks compiled
             // code does not have. (A debugger runs std::jit as std::fvm, so this is not
@@ -1809,7 +1817,9 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             framePool_._resetTop();
             return frame;
         }();
-        camel::execute::applyCalleeIncoming(*runtimeTailTarget->execPlan(), currFrame);
+        camel::execute::applyCalleeIncoming(
+            camel::runtime::execPlanAtVersion(*currFrame->frameLayout()),
+            currFrame);
         pc = targetPc;
         JUMP();
 #else
@@ -1845,7 +1855,9 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         if (targetGraph != lastGraph) {
             framePool_._resetTop();
         }
-        camel::execute::applyCalleeIncoming(*runtimeTailTarget->execPlan(), currFrame);
+        camel::execute::applyCalleeIncoming(
+            camel::runtime::execPlanAtVersion(*currFrame->frameLayout()),
+            currFrame);
         pc = getFuncExtraTargetPc(bc);
         JUMP();
 #endif
