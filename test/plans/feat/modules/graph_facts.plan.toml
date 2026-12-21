@@ -745,3 +745,12 @@ args = ["${case}", "test::facts_upstream_seed", "test::facts_upstream_check", "s
 expect_exit = 0
 expect_stdout_contains = ["FACTS upstream checked carried=0 recomputed_differs=1"]
 expect_output_not_contains = ["FACTS upstream seeded none", "FACTS upstream checked none"]
+
+[[tests]]
+name = "sequence_use_of_first_reader"
+desc = "test::sequence_use reads `core.sequenceUse` for every function graph whose answer is not `none`. `prelude::first` is a body over an `if`: its condition asks whether the sequence is empty, its taken arm reads position 0 through `std:op/enter`, and its other arm is the default `null`. The fact must answer `first` for the array readers (the type parameter varies): before the entering operator was followed, the arm's answer was `none` and the reader was indistinguishable from a function that reads its sequence whole."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/first_over_sequence.cml"
+args = ["${case}", "test::sequence_use"]
+expect_exit = 0
+expect_stdout_contains = ["SEQUENCE_USE prelude::first<int> first", "SEQUENCE_USE prelude::first<string> first"]
