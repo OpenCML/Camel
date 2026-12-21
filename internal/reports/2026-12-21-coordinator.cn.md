@@ -344,4 +344,4 @@ C-326 单批      `f39552416a`（13:17；test-only，builds 0、total 112.1 s；
 
 **96 落定（06:54，`06fa262afd`）**：C-399 → `35f9665911`、C-396 → `7057f5206d`、C-382 → `44402b5916`、C-398 → `839e50f54c`（regen `a19be22b9c`）；merged 4/skipped 0/0 冲突；14 files +1660/−1376；ast +5；build 239.4 s、total 1186.0 s；moved +5；trace 0；guards 未升；`EXIT=0`；日志 `batch-96.log`。→ 晋级已交 seat-1 起（号仍 325、基线 324 表），预期新红 131→0、剩 `graph_read_facts.node_types_interchange` 1 条（C-1216-403 候选，C-400 修在 97）。
 
-**未了**：晋级（325 号，96 尖）判读 → 若只剩那 1 条 → 开卡 C-1216-403 + `publish --job` → 97（C-380 `57db37c0aa`、C-374 `e006efd579`、C-400（在做，含 `node_types_interchange`）、C-401 `8fc06eb81a`、C-394、C-393、C-402 候选；C-359/C-361/C-346 交回）→ 清理（本地已合枝 41 条 > 20；树先枝后；item.toml `branches` 78→31 条归位，删一条不存在的枝名）。
+**未了**：晋级（325 号，96 尖）判读 2 = `new red and new crash`（未发布：`node_types_interchange` + `runtime.add_param` SIGSEGV）→ 开卡 **C-1216-403**（`lane-exec-unify`，基 96 尖；新崩挡发布）→ 97（C-380 `57db37c0aa`、C-374 `2902094b97`、C-400、C-401 `216167fa2e`、C-394、C-389、C-359 `f80d09b17e`；C-403 赶得上进 97，否则 98 首项）→ 97/98 落定后再起晋级（号仍 325、基线 324 表）→ 0 新红 0 新崩 → 发布/develop → 清理（本地已合枝 40 条已删、72→32；item.toml `branches` 归位）。
