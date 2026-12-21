@@ -1,0 +1,3 @@
+export func only_b(x: int) => int {
+    return x + 2
+}

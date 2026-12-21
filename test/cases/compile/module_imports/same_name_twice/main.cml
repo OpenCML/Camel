@@ -1,0 +1,6 @@
+import a.lib
+import a.lib
+
+func main() sync {
+    println(lib::libv(1))
+}
