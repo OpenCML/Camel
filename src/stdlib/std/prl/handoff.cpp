@@ -39,6 +39,21 @@ inline auto chainDataIndexOf(const GCGraph *graph, camel::runtime::gc_node_ref_t
     return node->dataIndex;
 }
 
+// True once the thread has used a quarter of its native stack. A chain offered from here would
+// run on another thread; the origin thread runs its own chain and, when the stack is this full,
+// keeps the other chain for itself instead of stacking a helper's work on top of it.
+bool nativeStackIsTight(const TaskflowGcGate::ThreadState &ts) {
+    if (ts.stackLow == 0) {
+        return false;
+    }
+    volatile char marker = 0;
+    const uintptr_t here = reinterpret_cast<uintptr_t>(&marker);
+    if (here <= ts.stackLow || here > ts.stackHigh) {
+        return false;
+    }
+    return (ts.stackHigh - here) > (ts.stackHigh - ts.stackLow) / 4;
+}
+
 } // namespace
 
 // ---------------------------------------------------------------------------------------------
@@ -229,11 +244,18 @@ void TaskflowBytecodeHandoff::ChainScope::onFork(
     task.entryPc    = entryPc;
     task.openCalls  = openCalls;
     task.faultDepth = faultDepth;
+    // A tight native stack must not offer another activation to the pool: the thread would keep
+    // running its own chain and then have no room for the chain at its join, or for the helper's
+    // stack if it had to take one. Keep this chain for the owner, which runs it inline at its
+    // join exactly as the single-threaded image does.
+    task.offered = !nativeStackIsTight(scope.region_.thread());
     camel::execute::WorkToken token;
     token.payload = &task;
     token.run     = &TaskflowBytecodeHandoff::runChainToken;
     scope.tasks_.push_back(std::move(owned));
-    scope.owner_.chainPool_->push(token, task.group);
+    if (task.offered) {
+        scope.owner_.chainPool_->push(token, task.group);
+    }
     scope.forks_.push_back(&task);
     // Hand the segment over: a collector that wants the world to stop may run here, and the
     // thread enters its region again before it goes on. No waiting on a collector.
@@ -265,6 +287,13 @@ bool TaskflowBytecodeHandoff::ChainScope::onJoin(void *host, ctx::Frame *frame, 
             scope.forks_.erase(it);
         }
     };
+    if (!task->offered) {
+        // Kept at the fork because the stack was tight: this thread runs the chain inline without
+        // ever putting its token in the pool.
+        forget();
+        scope.segments_.push_back(Segment{frame, chain, false});
+        return true;
+    }
     camel::execute::WorkToken token;
     if (!scope.owner_.fanOutAll_ && scope.owner_.chainPool_->tryPop(task, token)) {
         // Still here: take it back, finish its accounting and run the chain inline. The chain's

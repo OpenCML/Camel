@@ -175,6 +175,9 @@ struct TaskflowBytecodeHandoff::ChainTask {
     /// depth: the token carries them to the thread that takes the chain (spec 1.8).
     size_t openCalls    = 0;
     uint32_t faultDepth = 0;
+    /// False when the fork was kept on its own thread because the native stack was tight; the
+    /// owner then runs it inline at its join, as a P = 1 run would.
+    bool offered = true;
     camel::execute::WorkPool::JoinGroup group;
     /// A fault the taker propagated out of the activation; the waiter rethrows it.
     std::exception_ptr error;
