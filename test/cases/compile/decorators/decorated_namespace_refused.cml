@@ -1,0 +1,12 @@
+/**
+ * A namespace declaration takes tags, not a decorator.
+ */
+@D
+namespace inner {
+    func one() => int {
+        return 1
+    }
+}
+
+func main() sync {
+}

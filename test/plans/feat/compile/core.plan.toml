@@ -33,16 +33,17 @@ timeout_ms = 10000
 
 [[tests]]
 name = "semantic.decorator_nonfunc_return"
-desc = "A decorator is refused at the annotation: the attribute-decorator mechanism is gone (release 0.3.0), so a decorated function is no longer the function its decorators answered, and the message names the tag form that writes the same facts."
+desc = "Rejects decorators that return data instead of a callable compatible with the decorated function: the refusal is written at the decorator and says what it answered; the value the decorator answered is not a function, and no function is left to call."
 kind = "negative"
 case = "../../../cases/compile/semantic/decorator_nonfunc_return.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::InvalidAnnotation"
+expect_diagnostic_name = "SemanticDiag::ArgumentsRejected"
+expect_diagnostic_code = "0x0300001C"
 expect_diagnostic_line = 18
 expect_diagnostic_column = 1
-expect_output_contains = ["InvalidAnnotation", "decorator_nonfunc_return.cml:18:"]
-expect_output_not_contains = ["Camel Invariant Violation", "Guarantee"]
+expect_output_contains = ["Invalid call to '@bad_decorator' with argument types <(x: int) => int pure> ()", "the value the decorator answered has type 'int', and that is not a function", "no function to be"]
+expect_output_not_contains = ["decorator must return function", "Camel Invariant Violation", "Guarantee"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
