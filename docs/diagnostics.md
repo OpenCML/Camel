@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-376 diagnostics: 351 errors, 25 warnings. 15 carry a machine-applicable edit, 361 say why they carry none.
+377 diagnostics: 352 errors, 25 warnings. 15 carry a machine-applicable edit, 362 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|

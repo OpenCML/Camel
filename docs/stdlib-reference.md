@@ -5121,6 +5121,21 @@ The elements in ascending order, in the order `argsort` gives.
 - Example: `[3, 1, 2]->sort` gives `[1, 2, 3]`
 - Example: `['pear', 'fig']->sort` gives `['fig', 'pear']`
 
+#### `sort`
+
+```camel
+sort: (xs: E[][]) => E[][] when is_ordered::<E>()
+```
+
+The rows in ascending order by their lexicographic order: the first position two rows differ
+at decides, and a row that is a prefix of the other comes first. Equal rows keep their order.
+This is `sort` along the first dimension when the elements are rows (design principles 5.4:
+a rank-n array is its rank-(n-1) rows in first-dimension order; stdlib-core 5.5).
+
+- Written in Camel: a subgraph, pure when the functions passed to it are.
+- Example: `[[3, 1], [1, 2], [2, 0]]->sort` gives `[[1, 2], [2, 0], [3, 1]]`
+- Example: `[[1, 2], [1], [1, 2, 0]]->sort` gives `[[1], [1, 2], [1, 2, 0]]`
+
 #### `merge_sorted`
 
 ```camel
