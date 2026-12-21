@@ -624,6 +624,8 @@ A parameter may also be a function: it is declared as a type parameter with the 
 
 **`#impl(f)`: the Camel body is the semantics, the native kernel is the execution** (design principles 10.4). It is written before a function declaration that has a body:
 
+<!-- camel-snippet: fragment: an excerpt of a module that implements its kernel; a program of its own may not declare another module's operator as its kernel -->
+
 ```cml
 func add_kernel(a: int, b: int) => int from 'std:op/add_l'   // a body-less declaration of this module, the kernel
 
@@ -638,6 +640,8 @@ export func add(a: int, b: int) => int {
 - **A generic function may carry `#impl`**: the kernel is a body-less declaration with the function's own type parameters (`sum_kernel::<T>`), and by the "one operator, per-type executors" rule the executor is chosen at instantiation — a fixed rule of the declaration matches by signature, and a rule declared with type parameters is solved with the instance's types. When a `T` has no executor, that instance runs the function body: the body is the semantics, so the result is the same, and `std::profile` shows which path it took.
 - **The signatures must agree**: the same number of `with` and normal parameters, the same types and `var` marks, the same result type, and no `constas` parameter on the kernel; otherwise `ImplSignatureMismatch`.
 - **Which types a kernel covers is what the kernel declaration's own `when` says** (design principle 4.4: on a rule, `when` means "this rule applies where …"; 10.4). A kernel declaration that carries the function's own type parameters solves for every type the function can be instantiated with, so which instances it implements has to be written down separately: a `when condition` on the body-less declaration is evaluated at instantiation with the instance's argument types (they bind the declaration's type parameters, and the predicate is resolved in the declaring module). A condition that is false makes that rule inapplicable to this instance, and overload selection tries the kernel's other rules (a fixed rule is still the more specific one, design principle 4.3); when no rule applies, the instance has no executor and runs the function body — the same path as "a `T` with no executor", and `std::profile` shows which path it took just the same. A condition that cannot be answered from the types alone (it reads the declaration's own `with` parameter, it is not a compile-time query, …) is reported with the existing diagnostics (`WhenConditionNotConstant` and the rest) rather than silently taken for an arm that applies. For example:
+
+  <!-- camel-snippet: fragment: the same module excerpt; the kernel names an operator of the module that implements it -->
 
   ```cml
   func is_armed::<T>() => bool {
@@ -656,6 +660,8 @@ export func add(a: int, b: int) => int {
   The reader of this condition is the `#impl` path that chooses the executor (`Builder::declaredRuleApplies`); elsewhere a body-less declaration is still matched by signature alone (ordinary call resolution, function values), so a kernel split into arms is chosen by arm only through its `#impl` function: a call written with the kernel's own name, or a function value taken from it, has no condition to choose between same-named kernels.
 - **Same-named kernel declarations are split into arms by `when`**: one kernel name may be declared several times, and when the conditions exclude each other the declarations are overloads, one family of types each (design principles 4.4: same-named declarations split into arms by mutually exclusive `when` conditions are overloads, which is why the run-time `switch (codeOf(norm))` in `array_reduce.cpp` is gone). One declaration per family's executor is all it takes, with no union condition and no dispatch on the type inside the body:
 
+  <!-- camel-snippet: fragment: the same module excerpt; the kernels name the operators of the module that implements them -->
+
   ```cml
   func is_armed::<T>() => bool {
       return match type T {
@@ -671,9 +677,9 @@ export func add(a: int, b: int) => int {
       }
   }
 
-  func add_kernel::<T>(a: T, b: T) => T when is_armed::<T>() from 'std:op/add_i'   // an i32 instance takes :op/add_i
+  func add_kernel::<T>(a: T, b: T) => T when is_armed::<T>() from 'std:op/add_i'   // an i32 instance takes std:op/add_i
 
-  func add_kernel::<T>(a: T, b: T) => T when is_f32::<T>() from 'std:op/add_f'   // an f32 instance takes :op/add_f
+  func add_kernel::<T>(a: T, b: T) => T when is_f32::<T>() from 'std:op/add_f'   // an f32 instance takes std:op/add_f
 
   #impl(add_kernel)
   export func add::<T>(a: T, b: T) => T {

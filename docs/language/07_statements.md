@@ -627,6 +627,8 @@ func main() {
 
 **`#impl(f)`：Camel 函数体是语义，原生内核是执行**（设计原则 10.4）。它写在带函数体的函数声明之前：
 
+<!-- camel-snippet: fragment: an excerpt of a module that implements its kernel; a program of its own may not declare another module's operator as its kernel -->
+
 ```cml
 func add_kernel(a: int, b: int) => int from 'std:op/add_l'   // 本模块的无体声明，内核
 
@@ -641,6 +643,8 @@ export func add(a: int, b: int) => int {
 - **泛型函数可以带 `#impl`**：内核是一条同样带类型参数的无体声明（`sum_kernel::<T>`），按「一个算子、按类型的执行器」在实例化时选执行器——声明里的固定规则按签名匹配，带类型参数的规则用该实例的类型求解。某个 `T` 没有执行器时，这个实例就执行函数体：函数体本来就是语义，结果相同；`std::profile` 标出它走的是哪条路（设计原则 10.4：泛型函数可以带 `#impl`）。
 - **签名必须一致**：`with` 与普通参数的个数、类型和 `var` 标记相同，结果类型相同，内核没有 `constas` 参数；不一致报 `ImplSignatureMismatch`。
 - **内核覆盖哪些类型，由内核声明自己的 `when` 说**（设计原则 4.4：`when` 在规则里就是「这条规则在此适用于……」；10.4）。一条带函数自身类型参数的内核声明对函数能实例化出的每个类型都求解得出，所以「它实现哪些实例」必须另外写下来：在无体声明上写 `when 条件`，条件在实例化时按该实例的实参类型求值（声明的类型参数由这些类型绑定，谓词在声明所在模块里解析）。条件为假时这条规则对这个实例不适用，重载选择去试这个内核的其他规则（固定规则仍是更具体的，设计原则 4.3）；没有一条适用时这个实例就没有执行器、执行函数体——与「某个 `T` 没有执行器」是同一条路，`std::profile` 同样标出走了哪条路。条件不能只按类型回答时（读了声明自己的 `with` 形参、不是编译期查询等）报 `WhenConditionNotConstant` 等既有诊断，不会静默当成适用。例：
+
+  <!-- camel-snippet: fragment: the same module excerpt; the kernel names an operator of the module that implements it -->
 
   ```cml
   func is_armed::<T>() => bool {
@@ -659,6 +663,8 @@ export func add(a: int, b: int) => int {
   这条条件的读者就是 `#impl` 选执行器的这条路径（`Builder::declaredRuleApplies`）；无体声明在别处（普通调用解析、函数值）仍只按签名匹配，所以按 `when` 分臂的内核只有经 `#impl` 函数调用时才按臂选择：直接写内核名调用、或取它的函数值时，同名内核之间没有条件可依据。
 - **同名内核声明按 `when` 分臂**：一个内核名字可以声明多次，条件互斥时它们是重载，各是一族类型的执行器（「同名声明按 `when` 互斥分臂就是重载……`array_reduce.cpp` 里的运行期 `switch (codeOf(norm))` 删除」）。按族的执行器各写一条声明即可，不必把两族写成一个并集条件，也不必在函数体里按类型分派：
 
+  <!-- camel-snippet: fragment: the same module excerpt; the kernels name the operators of the module that implements them -->
+
   ```cml
   func is_armed::<T>() => bool {
       return match type T {
@@ -674,9 +680,9 @@ export func add(a: int, b: int) => int {
       }
   }
 
-  func add_kernel::<T>(a: T, b: T) => T when is_armed::<T>() from 'std:op/add_i'   // i32 的实例走 :op/add_i
+  func add_kernel::<T>(a: T, b: T) => T when is_armed::<T>() from 'std:op/add_i'   // i32 的实例走 std:op/add_i
 
-  func add_kernel::<T>(a: T, b: T) => T when is_f32::<T>() from 'std:op/add_f'   // f32 的实例走 :op/add_f
+  func add_kernel::<T>(a: T, b: T) => T when is_f32::<T>() from 'std:op/add_f'   // f32 的实例走 std:op/add_f
 
   #impl(add_kernel)
   export func add::<T>(a: T, b: T) => T {
