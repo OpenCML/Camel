@@ -10,10 +10,7 @@
 #include "camel/utils/assert.h"
 #include "camel/utils/log.h"
 #include "src/kernel/profile/core/trace.h"
-
-#ifndef NDEBUG
 #include "src/kernel/profile/advanced/advanced_tracer.h"
-#endif
 
 #include <iostream>
 #include <string>
@@ -47,7 +44,9 @@ slot_t __profiler_instant__(ArgsView &with, ArgsView &norm, Context &ctx) {
     EXEC_WHEN_DEBUG({
         const std::string name = "instant_event";
         if (profiler::AdvancedTracer::getInstance().isTracing()) {
+#ifndef NDEBUG
             profiler::TRACE_EVENT_INSTANT(name.c_str());
+#endif
         }
         std::cout << "[PROFILER] Instant: " << name << std::endl;
     });

@@ -28,9 +28,7 @@
 #include "state.h"
 #include "worker.h"
 
-#ifndef NDEBUG
 #include "camel/core/debug_breakpoint.h"
-#endif
 
 #include <cctype>
 #include <csignal>

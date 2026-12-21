@@ -3,11 +3,19 @@
 
 #pragma once
 
-#ifndef NDEBUG
+namespace camel {
+
+#ifdef NDEBUG
+inline constexpr bool kDebugBuild = false;
+#else
+inline constexpr bool kDebugBuild = true;
+#endif
+
+} // namespace camel
+
 #define EXEC_WHEN_DEBUG(code)                                                                      \
     do {                                                                                           \
-        code;                                                                                      \
+        if constexpr (::camel::kDebugBuild) {                                                      \
+            code;                                                                                  \
+        }                                                                                          \
     } while (0)
-#else
-#define EXEC_WHEN_DEBUG(code)
-#endif
