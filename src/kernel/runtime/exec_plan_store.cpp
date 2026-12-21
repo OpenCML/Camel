@@ -30,8 +30,6 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
-#include <cstdio>
-#include <cstdlib>
 #include <format>
 #include <memory>
 #include <mutex>
@@ -277,15 +275,6 @@ void Frame::releaseHeldCounts(bool normalEnd) noexcept {
         return;
     }
     const camel::runtime::ExecPlan &plan = camel::runtime::execPlanAtVersion(*layout_);
-    if (std::getenv("CAMEL_C340_TRACE") != nullptr && graphName() == "main") {
-        std::fprintf(
-            stderr,
-            "[c340] releaseHeldCounts graph=%s normalEnd=%d thread=%zu slots=%zu\n",
-            graphName().c_str(),
-            normalEnd ? 1 : 0,
-            static_cast<size_t>(std::hash<std::thread::id>{}(std::this_thread::get_id())),
-            plan.frameHeldSlots().size());
-    }
     const auto heldSlots                 = plan.frameHeldSlots();
     const auto heldKept                  = plan.frameHeldKept();
     const auto heldBase                  = plan.frameHeldBase();

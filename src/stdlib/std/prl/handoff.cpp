@@ -134,12 +134,6 @@ void TaskflowBytecodeHandoff::markSharedValues(ctx::Frame &frame, uint32_t offer
     if (group == nullptr || group->chainCount < 2) {
         return;
     }
-    const bool trace = std::getenv("CAMEL_C340_TRACE") != nullptr;
-    if (trace) {
-        std::cerr << "[c340] graph " << graph->name() << " offered " << offeredChain << " region "
-                  << regionIndex << " local " << localChain << " chains " << group->chainCount
-                  << " thread " << std::hash<std::thread::id>{}(std::this_thread::get_id()) << "\n";
-    }
     // Which of the group's chains produces `value`, or -1 when no chain of the group does (a value
     // the group takes in from outside its chains, which is live before any chain is offered).
     const auto producerChain = [&](camel::runtime::gc_node_ref_t value) -> int64_t {
@@ -168,13 +162,6 @@ void TaskflowBytecodeHandoff::markSharedValues(ctx::Frame &frame, uint32_t offer
             continue;
         }
         const auto chains = plan.forkSharedChains.begin() + shared.chainBegin;
-        if (trace) {
-            std::cerr << "  shared value " << shared.value << " chains";
-            for (uint32_t i = 0; i < shared.chainCount; ++i) {
-                std::cerr << ' ' << chains[i];
-            }
-            std::cerr << " producerChain " << producerChain(shared.value) << "\n";
-        }
         if (std::find(chains, chains + shared.chainCount, localChain) ==
             chains + shared.chainCount) {
             continue; // another chain of the group; the hand-out that offers it marks it
@@ -188,11 +175,6 @@ void TaskflowBytecodeHandoff::markSharedValues(ctx::Frame &frame, uint32_t offer
             continue;
         }
         const auto slot = chainDataIndexOf(graph, shared.value);
-        if (trace) {
-            std::cerr << "  slot " << slot << " value " << std::hex
-                      << static_cast<uint64_t>(slot > 0 ? frame.get<slot_t>(slot) : 0) << std::dec
-                      << "\n";
-        }
         if (slot <= 0) {
             continue;
         }

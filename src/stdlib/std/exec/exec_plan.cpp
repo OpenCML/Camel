@@ -39,8 +39,6 @@
 
 #include <algorithm>
 #include <atomic>
-#include <cstdio>
-#include <cstdlib>
 #include <format>
 #include <mutex>
 #include <numeric>
@@ -3662,16 +3660,6 @@ void applyRefActions(
             // hand-off still gives the callee a reference of its own; the frame's own is the one
             // kept. The plan's rows and counts are unchanged.
             const bool ownsBase = valueOwnsBase(*rowPlan, action.value);
-            if (std::getenv("CAMEL_C340_TRACE") != nullptr && frame->graph() != nullptr) {
-                std::fprintf(
-                    stderr,
-                    "[c340] defer graph=%s value=%u slot=%d kind=%d count=%u\n",
-                    std::string(frame->graph()->name()).c_str(),
-                    static_cast<unsigned>(action.value),
-                    static_cast<int>(action.slot),
-                    static_cast<int>(action.kind),
-                    action.count);
-            }
             if (action.kind == ExecPlan::RefEntryKind::Handoff) {
                 for (uint32_t taken = 0; taken < action.count; ++taken) {
                     if (holdsCounts) {
@@ -3724,15 +3712,6 @@ void applyRefActions(
             action.releasesSlot) {
             if (camel::execute::ExecutionObserver *observer = camel::execute::executionObserver()) {
                 observer->slotReturned(frame, action.slot, useNode);
-            }
-            if (std::getenv("CAMEL_C340_TRACE") != nullptr && frame->graph() != nullptr) {
-                std::fprintf(
-                    stderr,
-                    "[c340] clear graph=%s value=%u slot=%d kind=%d\n",
-                    std::string(frame->graph()->name()).c_str(),
-                    static_cast<unsigned>(action.value),
-                    static_cast<int>(action.slot),
-                    static_cast<int>(action.kind));
             }
             frame->set(action.slot, NullSlot);
         }
