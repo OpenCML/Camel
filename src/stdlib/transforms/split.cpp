@@ -4747,10 +4747,17 @@ SplitGraph buildSplitGraph(
         // once.
         gc_node_ref_t exit = out;
         if (!exitWaits.empty() || !exitOrder.empty() || !exitSync.empty()) {
-            std::vector<gc_node_ref_t> gateInputs;
-            gateInputs.reserve(exitWaits.size() + 1);
-            gateInputs.push_back(out);
-            gateInputs.insert(gateInputs.end(), exitWaits.begin(), exitWaits.end());
+            // A gate has one data input, the value it forwards; the statements it waits for are
+            // its sync predecessors (graph.h, gateWaitsOf), never trailing ordinary inputs. Keep
+            // the waits the source's exit carried and the statements read off its gates together
+            // in the sync list, once each.
+            std::vector<gc_node_ref_t> gateWaits = exitSync;
+            for (gc_node_ref_t wait : exitWaits) {
+                if (std::find(gateWaits.begin(), gateWaits.end(), wait) == gateWaits.end()) {
+                    gateWaits.push_back(wait);
+                }
+            }
+            std::vector<gc_node_ref_t> gateInputs{out};
             Type *gateType = halves.forward->exitType();
             const gc_node_ref_t gate =
                 draft.addGateNode(gateType, draft.allocateRuntimeSlot(gateType));
@@ -4758,8 +4765,8 @@ SplitGraph buildSplitGraph(
             if (!exitOrder.empty()) {
                 draft.setOrderInputs(gate, exitOrder);
             }
-            if (!exitSync.empty()) {
-                draft.setSyncInputs(gate, exitSync);
+            if (!gateWaits.empty()) {
+                draft.setSyncInputs(gate, gateWaits);
             }
             exit = gate;
         }
