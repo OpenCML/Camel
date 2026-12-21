@@ -1216,7 +1216,8 @@ void Builder::spliceUnitTopGraphs(const std::vector<ModuleUnit *> &order) {
             if (sub == nullptr || sub == program_->rootGraph_) {
                 continue;
             }
-            if (sub->outerGraph() == candidate.graph) {
+            const compile_graph_ptr_t outer = sub->outerGraph();
+            if (outer == candidate.graph) {
                 sub->setOuterGraph(program_->rootGraph_);
             }
             program_->rootGraph_->addSubGraph(sub);

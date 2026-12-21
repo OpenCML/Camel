@@ -178,6 +178,8 @@ class Context : public std::enable_shared_from_this<Context> {
     std::unique_ptr<module::ProgramExports> programExports_;
     /// See graphBuildSession.
     std::shared_ptr<void> graphBuildSession_;
+    /// See programBuildSessions.
+    std::vector<std::shared_ptr<void>> programBuildSessions_;
     /// See genericRuleTemplates.
     std::shared_ptr<void> genericRuleTemplates_;
     /// See libraryState. Declared after the graph manager, so what a library keeps (a watch over
@@ -582,6 +584,14 @@ class Context : public std::enable_shared_from_this<Context> {
      * on first use; the runtime side only carries the handle.
      */
     std::shared_ptr<void> &graphBuildSession() { return graphBuildSession_; }
+
+    /**
+     * The graph builders of the programs a module compiled of its own (a pass module), one per
+     * entry function. They own the modules and graphs they made, as the graph build session does,
+     * and the context keeps them for as long as it keeps that session (`~Context` releases both).
+     * Opaque here: the compiler's GIR builder owns them.
+     */
+    std::vector<std::shared_ptr<void>> &programBuildSessions() { return programBuildSessions_; }
 
     /**
      * The templates of the generic rules this context has compiled, and the instances made from

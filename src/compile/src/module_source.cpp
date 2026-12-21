@@ -90,13 +90,6 @@ struct UserDefinedModuleFrontEnd {
     /// side, everything else from `overloadCandidates` (the graph builder's adapter).
     std::shared_ptr<camel::compile::typecheck::DeclarationCandidates> declarationCandidates;
     std::shared_ptr<camel::compile::typecheck::TypeChecker> typeChecker;
-    /// compileAsLibrary(): the graph builder the module was built by, kept with it. It is the
-    /// program's builder (Context::graphBuildSession), shared rather than owned: see
-    /// buildLibrary.
-    std::shared_ptr<void> libraryBuilder;
-    /// compileAsProgram(): the graph builder of each program of its own, one per entry function,
-    /// kept with the module for as long as the graphs it made are used.
-    std::vector<std::shared_ptr<void>> programBuilders;
 };
 
 namespace {
@@ -260,8 +253,7 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
     }
 
     bool buildLibrary(UserDefinedModule &module) override {
-        UserDefinedModuleFrontEnd *frontEnd = frontEndOf(module);
-        if (frontEnd == nullptr) {
+        if (frontEndOf(module) == nullptr) {
             return false;
         }
         // The `library` phase is the kernel's: it opens around the declaration and this build
@@ -283,8 +275,8 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
             return false;
         }
         // buildLibrary set the program graph (the kernel's stage is Done now); the builder owns
-        // what the graphs of the module refer to and lives as long as the module.
-        frontEnd->libraryBuilder = module.context()->graphBuildSession();
+        // what the graphs of the module refer to and is owned by the context's graph build
+        // session, so the module keeps no reference back to it.
         return true;
     }
 
@@ -436,9 +428,9 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
             return Status::Failed;
         }
         root = built;
-        // The builder owns what the graphs of the program refer to and lives as long as the
-        // module.
-        frontEnd->programBuilders.push_back(builder);
+        // The context keeps the builder of this program of its own for as long as it keeps the
+        // context's graph build session; the builder owns what the module's graphs refer to.
+        module.context()->programBuildSessions().push_back(builder);
         // The module is not marked built: this program's exports are this program's, and another
         // program that loads the module (the one being transformed, another pass) declares it into
         // its own export table (task). The front end (parse, GCT) is done, which is what the

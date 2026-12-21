@@ -898,13 +898,13 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
             // in another module is built in that caller's graph, so a name that is a value of
             // the function's own module has no path to it: say so instead of asserting.
             bool enclosed = false;
-            for (auto outer = currGraph_; outer != nullptr && !enclosed;
-                 outer      = outer->outerGraph()) {
+            for (compile_graph_ptr_t outer = currGraph_; outer != nullptr && !enclosed;
+                 outer                     = outer->outerGraph()) {
                 enclosed = outer.get() == nodeGraphOf(node);
             }
             if (!enclosed && isTopLevelGraph(nodeGraphOf(node))) {
-                for (auto outer = currGraph_; outer != nullptr && !enclosed;
-                     outer      = outer->outerGraph()) {
+                for (compile_graph_ptr_t outer = currGraph_; outer != nullptr && !enclosed;
+                     outer                     = outer->outerGraph()) {
                     enclosed = outer.get() == program_->rootGraph_.get();
                 }
             }

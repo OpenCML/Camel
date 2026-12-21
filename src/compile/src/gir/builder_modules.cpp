@@ -1260,12 +1260,10 @@ void Builder::adoptImplKernel(
 }
 
 bool Builder::insideImplBody() const {
-    for (DraftGraphBuilder *graph = currGraph_.get(); graph != nullptr;) {
-        if (program_->implKernels_.find(graph) != program_->implKernels_.end()) {
+    for (compile_graph_ptr_t graph = currGraph_; graph != nullptr; graph = graph->outerGraph()) {
+        if (program_->implKernels_.find(graph.get()) != program_->implKernels_.end()) {
             return true;
         }
-        const graph_ptr_t &outer = graph->outerGraph();
-        graph                    = outer ? outer.get() : nullptr;
     }
     return false;
 }
