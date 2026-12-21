@@ -858,7 +858,7 @@ void FastVMSchedPass::compileLate(
 }
 
 void FastVMSchedPass::push(size_t pc, Frame *frame) {
-    if (stackDepth_ + nestedCalls_ >= maxRecursionDepth_ + camel::execute::kEntryCalls) {
+    if (chainOpenCalls() >= maxRecursionDepth_ + camel::execute::kEntryCalls) {
         camel::execute::throwRecursionLimitReached(frame->graphName(), maxRecursionDepth_);
     }
     if (stackDepth_ == pcStack_.size()) [[unlikely]] {
@@ -882,7 +882,7 @@ std::pair<size_t, Frame *> FastVMSchedPass::pop() {
 
 void FastVMSchedPass::requireNestedCallRoom(const Frame *caller) const {
     // The entry graph's call of main is open too and is not counted (kEntryCalls).
-    const size_t openCalls = stackDepth_ + nestedCalls_;
+    const size_t openCalls = chainOpenCalls();
     if (openCalls >= maxRecursionDepth_ + camel::execute::kEntryCalls) {
         camel::execute::throwRecursionLimitReached(caller->graphName(), maxRecursionDepth_);
     }
@@ -1451,7 +1451,7 @@ slot_t FastVMSchedPass::invokeOwnedJitFrame(JitEntryFn fn, Frame *frame, void *j
     // Both are subtracted, because the count must not depend on the spelling
     // (camel/execute/limits.h) after std::cxx::devirtualize rewrites one into the other.
     const size_t room = maxRecursionDepth_ + camel::execute::kEntryCalls;
-    jc->depthBudget   = room - std::min(stackDepth_ + nestedCalls_, room);
+    jc->depthBudget   = room - std::min(chainOpenCalls(), room);
     // The count does not bound the machine stack its native calls use: they also stop above
     // the reserve of the stack of the thread that runs them, as the interpreters' nested calls.
     jc->stackLimit = camel::execute::nativeStackFloor();
@@ -2052,7 +2052,7 @@ bool FastVMSchedPass::tryDirectFramelessCall(Bytecode &bc, Frame *frame, void *j
     camel::runtime::applyRefEntriesBeforeCall(callPlan, frame, callSite.position);
     auto *jc          = static_cast<JitContext *>(jitCtx);
     const size_t room = maxRecursionDepth_ + camel::execute::kEntryCalls;
-    jc->depthBudget   = room - std::min(stackDepth_ + nestedCalls_, room);
+    jc->depthBudget   = room - std::min(chainOpenCalls(), room);
     jc->stackLimit    = camel::execute::nativeStackFloor();
     // No safepoint may be reached until the compiled code returns (see mm::detail).
     camel::core::mm::detail::nativeCodeDepth.fetch_add(1, std::memory_order_relaxed);

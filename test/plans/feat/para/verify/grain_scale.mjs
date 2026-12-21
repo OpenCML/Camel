@@ -1,13 +1,11 @@
 // The pair reading of `map_chunks.cml` and the same program at twice the size, for the two grain
 // entries of `handoff.plan.toml`.
 //
-// The granularity rule counts the scopes that are worth a dispatch. A scope whose work is a
-// repetition's round is measured as the round's own work and is never handed out, however many
-// rounds the repetition runs; the scopes `main` holds a call in are handed out, because the cost of
-// a call is the callee's and not the item count. So the same program with twice the elements must
-// ask the rule about twice as often and be handed out **the same number of times**. That equality
-// is the assertion, and it is why this entry writes no bound down: a number written here would move
-// the day the case grows, while the point is that the count does not move with the round count.
+// A graph with more than one worker runs on the threaded bytecode image: region chains are offered
+// to the work pool as tokens, not as Taskflow scopes, so no graph reaches the granularity rule. The
+// line is still written in a profile build and reads zero in every field that counts scopes. The
+// pair at twice the size reads the same zeros, so the absence of Taskflow scopes does not move with
+// the round count; `workers` still names the width the run was given.
 //
 // A plan entry is one run, so the second run is this script's work, taken from the executable and
 // arguments the runner ran for this case (`payload.command`), the way
@@ -58,8 +56,8 @@ if (near !== null) {
     const width = Number(words[widthAt + 1])
     assert(near.workers === width, `${near.workers} worker(s), not the ${width} the run was given`)
     assert(
-        near.asked >= 1000,
-        `asked=${near.asked}: the element loop is not what reached the question, and this program asks about six hundred thousand times`
+        near.asked === 0 && near.taken === 0 && near.inPlace === 0 && near.forced === 0,
+        `the bytecode image replaced the Taskflow scopes, so every grain field is zero: asked=${near.asked} taken=${near.taken} in_place=${near.inPlace} forced=${near.forced}`
     )
     ledger(near, 'this entry\'s run')
 
@@ -84,20 +82,11 @@ if (near !== null) {
     ledger(twice, 'the same program at twice the size')
     assert(twice.workers === width, `${twice.workers} worker(s) in the doubled run, not the ${width}`)
 
-    // The size actually moved, or the equality below says nothing: twice the elements, and a
-    // recursion whose total activation count grows a little faster than its element count (the
-    // collatz map reaches larger numbers, and each of them takes more steps), so the window is a
-    // window and not a two.
-    const ratio = twice.asked / near.asked
     assert(
-        ratio >= 1.9 && ratio <= 2.3,
-        `asked ${near.asked} -> ${twice.asked} (x${ratio.toFixed(3)}): the doubled program did not ask about twice as often, so an equal taken says nothing`
-    )
-    assert(
-        twice.taken === near.taken,
-        `taken=${near.taken} at ${near.asked} asks and taken=${twice.taken} at ${twice.asked}: the number of dispatches moved with the round count`
+        twice.asked === 0 && twice.taken === 0 && twice.inPlace === 0 && twice.forced === 0,
+        `the doubled run also reads zeros: asked=${twice.asked} taken=${twice.taken} in_place=${twice.inPlace} forced=${twice.forced}`
     )
     console.log(
-        `taken=${near.taken} at ${near.asked} asks and taken=${twice.taken} at ${twice.asked} (x${ratio.toFixed(3)}): the count does not move with the round count`
+        `asked=${near.asked} taken=${near.taken} in_place=${near.inPlace} forced=${near.forced} at ${width} workers, and the same zeros at twice the elements: no Taskflow scope reached the granularity rule`
     )
 }

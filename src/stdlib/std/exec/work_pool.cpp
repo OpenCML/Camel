@@ -101,6 +101,50 @@ bool WorkDeque::pop(WorkToken &out) {
     return popOverflow(out);
 }
 
+bool WorkDeque::popIf(void *payload, WorkToken &out) {
+    std::size_t bottom = bottom_.load(std::memory_order_relaxed);
+    std::size_t top    = top_.load(std::memory_order_relaxed);
+    if (bottom == 0 || bottom <= top) {
+        std::lock_guard<std::mutex> lock(overflowMutex_);
+        if (overflow_.empty() || overflow_.back().payload != payload) {
+            return false;
+        }
+        out = overflow_.back();
+        overflow_.pop_back();
+        return true;
+    }
+    Slot &newest = slots_[(bottom - 1) & kMask];
+    if (newest.payload.load(std::memory_order_acquire) != payload) {
+        return false;
+    }
+    bottom -= 1;
+    bottom_.store(bottom, std::memory_order_relaxed);
+    std::atomic_thread_fence(std::memory_order_seq_cst);
+    top = top_.load(std::memory_order_relaxed);
+    if (top > bottom) {
+        // A thief took the token while this owner was reaching for it.
+        bottom_.store(top, std::memory_order_relaxed);
+        return false;
+    }
+    if (top == bottom) {
+        // One token left: the owner and a thief race for it, and the CAS decides.
+        if (!top_.compare_exchange_strong(
+                top,
+                top + 1,
+                std::memory_order_seq_cst,
+                std::memory_order_relaxed)) {
+            bottom_.store(bottom + 1, std::memory_order_relaxed);
+            return false;
+        }
+        bottom_.store(bottom + 1, std::memory_order_relaxed);
+    }
+    Slot &slot  = slots_[bottom & kMask];
+    out.payload = slot.payload.load(std::memory_order_acquire);
+    out.run     = slot.run;
+    out.group   = slot.group;
+    return out.payload == payload;
+}
+
 bool WorkDeque::steal(WorkToken &out) {
     std::size_t top = top_.load(std::memory_order_acquire);
     std::atomic_thread_fence(std::memory_order_seq_cst);
@@ -197,16 +241,20 @@ unsigned WorkPool::hardwareThreads() noexcept {
 }
 
 WorkPool::WorkPool(unsigned threads) : threads_(threads == 0 ? 1u : threads) {
-    queues_.reserve(threads_);
-    for (unsigned i = 0; i < threads_; ++i) {
+    // The last slot is the participant a caller attaches as (attachCurrentThread): a queue it
+    // pushes and pops at the bottom and others steal from, and a row in the per-worker times. It
+    // exists only with a second worker to take a token; a pool of one starts nothing.
+    const unsigned slots = threads_ == 1 ? threads_ : threads_ + 1;
+    queues_.reserve(slots);
+    for (unsigned i = 0; i < slots; ++i) {
         queues_.push_back(std::make_unique<WorkDeque>());
     }
     outsideQueue_ = std::make_unique<WorkDeque>();
     if (threads_ == 1) {
         return;
     }
-    workers_.reserve(threads_);
-    for (unsigned i = 0; i < threads_; ++i) {
+    workers_.reserve(slots);
+    for (unsigned i = 0; i < slots; ++i) {
         auto worker  = std::make_unique<Worker>();
         worker->pool = this;
         worker->id   = i;
@@ -230,6 +278,22 @@ WorkPool::~WorkPool() { stop(); }
 
 unsigned WorkPool::currentWorker() const noexcept {
     return tl_pool == this ? tl_worker : kNotAWorker;
+}
+
+bool WorkPool::attachCurrentThread() {
+    if (threads_ == 1 || tl_pool != nullptr || stopping_.load(std::memory_order_acquire)) {
+        return false;
+    }
+    tl_pool   = this;
+    tl_worker = threads_; // the participant slot, after the workers that were started
+    return true;
+}
+
+void WorkPool::detachCurrentThread() {
+    if (tl_pool == this && tl_worker == threads_) {
+        tl_worker = kNotAWorker;
+        tl_pool   = nullptr;
+    }
 }
 
 void WorkPool::notify() {
@@ -271,6 +335,23 @@ bool WorkPool::tryPop(WorkToken &out) {
         return true;
     }
     return false;
+}
+
+bool WorkPool::tryPop(void *payload, WorkToken &out) {
+    const unsigned me = currentWorker();
+    if (me == kNotAWorker) {
+        return false;
+    }
+    if (queues_[me]->popIf(payload, out)) {
+        selfPops_.fetch_add(1, std::memory_order_relaxed);
+        return true;
+    }
+    return false;
+}
+
+void WorkPool::completeOwned(const WorkToken &token) {
+    outstanding_.fetch_sub(1, std::memory_order_release);
+    finishGroup(token.group);
 }
 
 bool WorkPool::trySteal(WorkToken &out) {
@@ -490,10 +571,18 @@ void WorkPool::fork(JoinGroup &group, std::function<void()> body) {
     push(token, group);
 }
 
-void WorkPool::join(JoinGroup &group) {
+void WorkPool::join(JoinGroup &group, bool helpOwn) {
     const auto start = Clock::now();
     while (group.pending_.load(std::memory_order_acquire) > 0) {
-        if (runOne()) {
+        // With helpOwn false the caller does not pop its own queue: it helps with the oldest token
+        // of another queue and waits. A pool of one has no such token, so it keeps the old path.
+        if (!helpOwn && started_ != 0) {
+            WorkToken token;
+            if (trySteal(token)) {
+                runToken(token, true);
+                continue;
+            }
+        } else if (runOne()) {
             continue;
         }
         if (!waitForWork()) {

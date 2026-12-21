@@ -1234,14 +1234,22 @@ namespace {
 /// plan names first. The order the plan has is one of those orders -- the cut refuses the regions
 /// whose item graph no order covers -- so a set of runs always exists; a cycle would be a cut the
 /// plan did not make, and keeps the chains in the order the plan names them.
+///
+/// The choice among ready chains is by level (the longest chain of precedences behind one): a chain
+/// one precedence away is laid before a chain two or more away, so the setup of a second call is
+/// already behind the first call when the first call starts and the second call can be offered at
+/// that head. A tail call's chain is the original thread's own and stays last.
 std::vector<uint32_t> chainsInRunOrder(const ExecPlan &plan, const ExecPlan::ExecRegion &region) {
     const uint32_t chains = region.chainCount == 0 ? 1 : region.chainCount;
+    const uint32_t tail   = region.tailChain != ExecPlan::kNoChain && region.tailChain < chains
+                                ? region.tailChain
+                                : chains;
     std::vector<std::vector<uint32_t>> successors(chains);
     std::vector<uint32_t> waiting(chains, 0);
     for (uint32_t e = 0; e < region.chainEdgeCount; ++e) {
         const uint32_t from = plan.regionChainEdgeFrom[region.chainEdgeBegin + e];
         const uint32_t to   = plan.regionChainEdgeTo[region.chainEdgeBegin + e];
-        if (from >= chains || to >= chains) {
+        if (from >= chains || to >= chains || from == tail || to == tail) {
             continue;
         }
         successors[from].push_back(to);
@@ -1249,27 +1257,35 @@ std::vector<uint32_t> chainsInRunOrder(const ExecPlan &plan, const ExecPlan::Exe
     }
     std::vector<uint32_t> order;
     order.reserve(chains);
-    std::priority_queue<uint32_t, std::vector<uint32_t>, std::greater<uint32_t>> ready;
+    std::vector<uint32_t> level(chains, 0);
+    std::priority_queue<
+        std::pair<uint32_t, uint32_t>,
+        std::vector<std::pair<uint32_t, uint32_t>>,
+        std::greater<std::pair<uint32_t, uint32_t>>>
+        ready;
     for (uint32_t c = 0; c < chains; ++c) {
-        if (waiting[c] == 0) {
-            ready.push(c);
+        if (c != tail && waiting[c] == 0) {
+            ready.emplace(0, c);
         }
     }
     while (!ready.empty()) {
-        const uint32_t chain = ready.top();
+        const auto [chainLevel, chain] = ready.top();
         ready.pop();
         order.push_back(chain);
         for (const uint32_t after : successors[chain]) {
+            level[after] = std::max(level[after], chainLevel + 1);
             if (--waiting[after] == 0) {
-                ready.push(after);
+                ready.emplace(level[after], after);
             }
         }
     }
-    if (order.size() != chains) {
+    if (order.size() + (tail < chains ? 1 : 0) != chains) {
         order.clear();
         for (uint32_t c = 0; c < chains; ++c) {
             order.push_back(c);
         }
+    } else if (tail < chains) {
+        order.push_back(tail);
     }
     return order;
 }
