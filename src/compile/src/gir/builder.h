@@ -285,6 +285,11 @@ class Builder {
     /// uses this to write a direct FUNC reference by name from the start; a graph id absent here
     /// is not a table entry and its direct reference stays by value.
     std::unordered_map<camel::runtime::GraphId, std::string> environmentKeysByGraph();
+    /// The top-level function and generic instance graphs the build has, by encoded
+    /// environment-table key. With `tableEntriesOnly`, an instance is included only when a
+    /// manifest row names it, as the tables will.
+    std::unordered_map<std::string, DraftGraphBuilder *>
+    environmentGraphsByKey(bool tableEntriesOnly);
     /// The declared graphs of the units this build compiles from source, in graph order, for the
     /// encoder to take as roots beside the entry graph. A unit's output is all its declared
     /// function graphs and the environment tables name every top-level function it declares,
@@ -439,6 +444,11 @@ class Builder {
     /// already holds captures (one whose body a caller built from source before the hit) keeps
     /// them.
     void restoreCachedCaptures(DraftGraphBuilder *callee);
+    /// Turns the captures of the graphs a cached body directly calls by name into with-ports, so
+    /// the With inputs the body passes meet the callee's ports. A callee built from source in this
+    /// run has its captures as closure ports until a source direct call parameterizes it; the
+    /// hit's calls are in the body, which is loaded later, so they do not.
+    void parameterizeCachedCallees(const camel::compile::cache::UnitBody &body);
     /// The graph ids of the unit's declarations that are function graphs, sorted by id.
     std::vector<camel::runtime::GraphId> declaredFunctionGraphs(const ModuleUnit &unit) const;
     /// The graphs the unit owns under the root, sorted by id.
@@ -3291,6 +3301,10 @@ class Builder {
     // CALL of its value when its value was made before).
     node_handle_t createFuncDataNode(
         const compile_graph_ptr_t &graph, bool callableAsResult, bool allowParameterization);
+    // Makes a callee's captured values its with-parameters: each closure port becomes a with port
+    // after the declared `with` parameters and the closure node is removed. A direct call passes
+    // the captures as its With inputs.
+    void parameterizeCallee(DraftGraphBuilder *callee);
     // The FUNC node of a direct call of `callee` in the current graph: its type is the value
     // the call hands on, the callee's lowered exit.
     node_handle_t addCallNodeOf(const compile_graph_ptr_t &callee);

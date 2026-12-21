@@ -833,6 +833,11 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
             info.hit                  = true;
             info.effects                = reading.record.effects;
             info.effectsReady           = true;
+            // A cached graph's direct calls name their callees by environment key, and the body
+            // passes each callee's captures as With inputs. A callee built from source in this run
+            // has those captures as closure ports until a source direct call parameterizes it; the
+            // hit's calls are in the body, so the callee must be given that shape here.
+            parameterizeCachedCallees(reading.body);
             info.body                 = std::move(reading.body);
             info.arrangementFingerprint = arrangementFingerprintOf(info.effects);
             info.arrangementReady       = true;
@@ -1082,6 +1087,33 @@ void Builder::restoreCachedCaptures(DraftGraphBuilder *callee) {
             continue;
         }
         captured.push_back({*node, nullptr, name});
+    }
+}
+
+void Builder::parameterizeCachedCallees(const camel::compile::cache::UnitBody &body) {
+    if (program_ == nullptr) {
+        return;
+    }
+    // A by-name reference in a body is a direct FUNC call whose callee an environment table names.
+    // The program's graphs are known here; a callee still holding closure ports is one this run
+    // built from source and no source call has reached yet.
+    const std::unordered_map<std::string, DraftGraphBuilder *> graphs =
+        environmentGraphsByKey(false);
+    for (const camel::compile::cache::UnitBodyGraph &cached : body.graphs) {
+        for (const camel::compile::cache::UnitBodyCallee &callee : cached.callees) {
+            if (callee.name.empty()) {
+                continue;
+            }
+            const auto found = graphs.find(callee.name);
+            if (found == graphs.end() || found->second == nullptr) {
+                continue;
+            }
+            DraftGraphBuilder *const graph = found->second;
+            if (graph->parameterized() || graph->view().closureNodes().empty()) {
+                continue;
+            }
+            parameterizeCallee(graph);
+        }
     }
 }
 

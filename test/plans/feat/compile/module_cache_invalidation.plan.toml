@@ -1,7 +1,7 @@
 id = "compile.module_cache_invalidation"
 tier = "fast"
 tags = ["feat", "compile", "module-cache"]
-desc = "The module cache's invalidation table, as a run shows it: a change to a library that leaves its interface and arrangement facts alone keeps the dependent unit's entry, a comment added elsewhere keeps it, a change to the interface refuses it, a change to the arrangement facts of a declared function refuses it while the interface bytes stay the same, a change to the interface of a module two imports away refuses it even when the unit in between keeps its interface and the dependent's own source does not move, and a change to a library's top-level value keeps the dependent unit's entry while the answer its cached function prints takes the new value."
+desc = "The module cache's invalidation table, as a run shows it: a change to a library that leaves its interface and arrangement facts alone keeps the dependent unit's entry, a comment added elsewhere keeps it, a change to the interface refuses it, a change to the arrangement facts of a declared function refuses it while the interface bytes stay the same, a change to the interface of a module two imports away refuses it even when the unit in between keeps its interface and the dependent's own source does not move, and a change to a library's top-level value keeps the dependent unit's entry while the answer its cached function prints takes the new value -- both when the dependent reads the value itself and when it directly calls a library function that captures it."
 
 build = ["release"]
 
@@ -12,11 +12,13 @@ build = ["release"]
 # `freelyArranged` flag out of the containers the run wrote, so it holds the interface still and
 # shows the arrangement facts moving. The closure row has `x` import `y` which imports `z`: `x`'s
 # own interface and `y`'s interface stay the same while `z`'s interface changes, and `x`'s entry is
-# refused because its imports key names the interfaces of its whole import closure. The value row
-# gives the library and the unit in between a top-level value each: the unit's body carries only
+# refused because its imports key names the interfaces of its whole import closure. The value rows
+# give the library and the unit in between a top-level value each: the unit's body carries only
 # its function graphs, the hit builds the values from their declarations, and the capture the body
 # recorded for the library's value is handed to the cached function by its caller, so the answer
-# moves with the library's value while the entry is still taken.
+# moves with the library's value while the entry is still taken. In one value row the middle unit
+# reads the library's value itself; in the other it calls a library function that captures the
+# value, so the cached call passes the value to that closure-shaped callee as a With argument.
 
 [[tests]]
 name = "table.readback_invalidation"

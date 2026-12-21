@@ -24,12 +24,14 @@
  * and the interface of the unit it names did not. The key of a unit names the interfaces of its
  * whole import closure, not just the imports written on its own first line.
  *
- * The last row is a program whose library and middle unit each hold a top-level value. A cached
+ * The value rows are programs whose library and middle unit each hold a top-level value. A cached
  * unit's body holds its function graphs and not its values: a hit builds the values from their
  * declarations and hands the captures the body recorded to the cached graphs. Changing the
  * library's value therefore keeps the middle unit's entry -- its source, its interface and the
  * library's interface did not move -- while the answer it prints moves, because the value the hit
- * passes to the cached function is the one this run built.
+ * passes to the cached function is the one this run built. One value row has the middle unit read
+ * the library's value itself; the other has it call a library function that reads the value, so
+ * the cached caller hands the value to that callee as a With argument.
  *
  * Run with `node test/tools/module-cache-invalidation.test.mjs`. It needs an install (this tree's
  * `out/latest`, or `CAMEL_BIN`); without one it says so and exits 3, because a machine that never
@@ -254,6 +256,37 @@ func main() sync {
 }
 `
 
+// A library whose exported function captures a top-level value of its own, and a unit in between
+// that calls that function directly: the middle unit's cached call passes the captured value to
+// the callee as a With argument, and the change rewrites the library's value while its interface
+// and the function's graph stay as they were.
+const CALLEE_LIB = `let factor: int = 5
+
+export func addf(x: int) => int {
+    return x + factor
+}
+`
+const CALLEE_LIB_FACTOR_CHANGED = `let factor: int = 6
+
+export func addf(x: int) => int {
+    return x + factor
+}
+`
+const CALLEE_MID = `import { addf } from lib
+
+let offset: int = 10
+
+export func midv(x: int) => int {
+    return addf(x) + offset
+}
+`
+const CALLEE_MAIN = `import { midv } from mid
+
+func main() sync {
+    println(midv(1))
+}
+`
+
 // Each row: the sources a cold run is given, the one source the change replaces, the unit whose
 // cache entry the change is judged by, and whether the change must invalidate that entry. A change
 // that moves only the library's body (or adds a comment) prints the new answer through the cached
@@ -326,6 +359,18 @@ const ROWS = [
         name: '改库里的顶层值（接口与排布事实不变）：不失效，命中的缓存体读到新值',
         files: { lib: VALUE_LIB, mid: VALUE_MID, main: VALUE_MAIN },
         change: { lib: VALUE_LIB_FACTOR_CHANGED },
+        target: 'mid',
+        units: ['lib', 'mid'],
+        invalidates: false,
+        before: '16\n',
+        after: '17\n',
+        interface: 'unchanged',
+    },
+    {
+        key: 'value_callee',
+        name: '改库函数捕获的顶层值（直呼该函数）：不失效，命中体直呼的闭包形 callee 读到新值',
+        files: { lib: CALLEE_LIB, mid: CALLEE_MID, main: CALLEE_MAIN },
+        change: { lib: CALLEE_LIB_FACTOR_CHANGED },
         target: 'mid',
         units: ['lib', 'mid'],
         invalidates: false,
