@@ -7054,6 +7054,14 @@ build_started_s=`$(date +%s)
     # holds is left.
     bash "`$install_lock_tool" retained-clean 7 ||
         echo "[camel-remote] WARNING: the installs kept for earlier builds could not be cleaned up"
+    # The disk is shared by every slot, every retained install and the cache, and a build writes
+    # several gigabytes: room is made before it starts, by letting go of the retained installs kept
+    # longest ago (not one a reading holds, not a promotion's), rather than found missing minutes in.
+    build_room_gib=`${CAMEL_BUILD_FREE_GIB:-10}
+    if ! bash "`$install_lock_tool" make-room "`$R" "`$(( build_room_gib * 1024 * 1024 ))"; then
+        echo "[camel-remote] WARNING: the disk holding `$R has less than `$build_room_gib GiB free even after letting go of every retained install no reading holds; this build may fail for room"
+        df -h -- "`$R" 2>/dev/null | tail -n 1
+    fi
     if build_install_lock=`$(bash "`$install_lock_tool" install-lock-path "`$build_install_dir" 2>/dev/null) && exec 5>>"`$build_install_lock"; then
         export CAMEL_INSTALL_LOCK_FD=5 CAMEL_INSTALL_LOCK_TOOL="`$install_lock_tool" CAMEL_INSTALL_LOCK_DIR="`$build_install_dir"
         build_install_locked=1

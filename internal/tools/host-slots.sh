@@ -290,6 +290,51 @@ retained_clean() {
     return 0
 }
 
+# The disk the slots live on is shared, and a build needs room on it before it starts, not after it has
+# compiled for minutes. make_room frees space by letting go of retained installs, the one that was kept
+# longest ago first, until the disk has the room asked for; an install a reading holds is skipped, and
+# promotion installs are left, since how many of them are kept is their own rule. It answers whether the
+# room is there, so the caller can stop before building rather than fail in the middle.
+#
+# avail_kib <path>: the kibibytes free on the file system that holds <path>. CAMEL_AVAIL_KIB_COMMAND, when
+# set, is run instead; the self-test uses it to stand for a disk it can fill and empty.
+avail_kib() {
+    if [ -n "${CAMEL_AVAIL_KIB_COMMAND:-}" ]; then
+        bash -c "$CAMEL_AVAIL_KIB_COMMAND"
+        return
+    fi
+    df -Pk -- "$1" 2>/dev/null | awk 'NR == 2 { print $4 }'
+}
+
+# make_room <path> <kib>: let go of retained installs, oldest first, until <path>'s file system has
+# <kib> free. Returns 0 when it has, 1 when every install that could go has gone and it still has not.
+make_room() {
+    need_flock
+    local path="${1:-}" need="${2:-}" root d f have
+    [ -n "$path" ] || die "make-room needs the path a build writes to"
+    case "$need" in ''|*[!0-9]*) die "make-room needs a number of kibibytes, not '$need'" ;; esac
+    have=$(avail_kib "$path")
+    case "$have" in ''|*[!0-9]*) die "make-room could not read the free space of $path" ;; esac
+    [ "$have" -ge "$need" ] && return 0
+    root=$(retained_root)
+    [ -d "$root" ] || return 1
+    while IFS= read -r d; do
+        [ -n "$d" ] || continue
+        d=${d#* }
+        [ "$(basename -- "$(dirname -- "$d")")" = "$PROMOTION_KEY" ] && continue
+        case "$d" in *.new.[0-9]*) continue ;; esac
+        f=$(install_lock_path "$d")
+        (
+            exec 5>>"$f" || exit 1
+            flock -n -x 5 || exit 1
+            rm -rf "$d"
+        ) 2>/dev/null && rmdir "$(dirname -- "$d")" 2>/dev/null
+        have=$(avail_kib "$path")
+        [ "$have" -ge "$need" ] && return 0
+    done < <(find "$root" -mindepth 2 -maxdepth 2 -type d -printf '%T@ %p\n' 2>/dev/null | sort -n)
+    return 1
+}
+
 # --- the tree a build directory came from ------------------------------------------------------
 # A build directory is only worth keeping for the sources it was configured from: objects built from
 # one tree can satisfy another tree's link (a symbol that exists in the old sources, or an older shape
@@ -639,6 +684,36 @@ st_clean_spares_held() {
     [ "$gone" = 1 ] && [ "$kept" = 1 ]
 }
 
+# make_room lets go of the install kept longest ago first, skips one a reading holds and the promotion
+# installs, and stops as soon as the room is there.
+st_make_room_oldest_first() {
+    local src="$st_dir/../src-r" a b c held reader root rc
+    mkdir -p "$src"; echo x > "$src/build-info.json"
+    for k in roomA roomB roomC roomHeld; do st_retain "$k" latest "$src" || return 1; done
+    CAMEL_SLOT_DIR="$st_dir" bash "$0" retain-promotion ppp "$src" || return 1
+    a=$(st_retained_path roomA latest); b=$(st_retained_path roomB latest)
+    c=$(st_retained_path roomC latest); held=$(st_retained_path roomHeld latest)
+    touch -d '4 days ago' "$held"; touch -d '3 days ago' "$a"; touch -d '2 days ago' "$b"; touch -d '1 day ago' "$c"
+    root="$(dirname -- "$st_dir")/retained"
+    reader=$(st_reader 6 "$held" "$st_dir/ready-r")
+    # The stand-in disk has 100 free less 30 for each of this check's four installs still kept. The
+    # slot directory is shared with the checks before this one: their installs may go too, but they
+    # do not count. Four kept leave none; 40 free means two have to go, and the held one is not one.
+    CAMEL_AVAIL_KIB_COMMAND="n=\$(ls -d '$root'/room*/latest 2>/dev/null | wc -l); echo \$((100 - n * 30 < 0 ? 0 : 100 - n * 30))" \
+        CAMEL_SLOT_DIR="$st_dir" bash "$0" make-room "$st_dir" 40
+    rc=$?
+    kill "$reader" 2>/dev/null
+    [ "$rc" = 0 ] && [ -d "$held" ] && [ ! -e "$a" ] && [ ! -e "$b" ] && [ -d "$c" ] && [ -d "$(st_retained_path promotion ppp)" ]
+}
+
+# When every install that may go has gone and the room is still short, make_room says so.
+st_make_room_reports_short() {
+    local src="$st_dir/../src-s"
+    mkdir -p "$src"; echo x > "$src/build-info.json"
+    st_retain keyOnly latest "$src" || return 1
+    ! CAMEL_AVAIL_KIB_COMMAND="echo 10" CAMEL_SLOT_DIR="$st_dir" bash "$0" make-room "$st_dir" 40
+}
+
 self_test() {
     st_dir=$(mktemp -d "${TMPDIR:-/tmp}/host-slots-selftest.XXXXXX") || die "cannot make a scratch slot directory"
     trap 'rm -rf "$st_dir"' EXIT
@@ -660,6 +735,8 @@ self_test() {
     st_check "replacing a retained install waits for the reading that holds it" st_with_slots st_retain_waits_for_reader
     st_check "the cleanup removes an old key's copy and spares a held one and a recent one" st_with_slots st_clean_spares_held
     st_check "promotion installs are kept by revision, the newest two, and the age cleanup leaves them" st_with_slots st_promotion_keeps_two
+    st_check "making room lets go of the oldest retained install first, sparing a held one and the promotion installs" st_with_slots st_make_room_oldest_first
+    st_check "making room says so when the room is still short after everything that may go has gone" st_with_slots st_make_room_reports_short
     echo "selftest: $st_checks checks, $st_failed failed"
     [ "$st_failed" = 0 ]
 }
@@ -687,6 +764,10 @@ case "${1:-}" in
         ;;
     retain-promotion)
         retain_promotion "${2:-}" "${3:-}" "${4:-2}"
+        ;;
+    make-room)
+        make_room "${2:-}" "${3:-}"
+        exit $?
         ;;
     self-test)
         self_test
