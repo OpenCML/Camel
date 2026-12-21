@@ -24,7 +24,7 @@ func publish_now() => bool {
 }
 
 func do_publish::<F>(p: F) => F! sync {
-    return edit d = p {
+    return edit d from p {
         add_constant(d, 1)
         println('added node ', len(nodes(d)))
     }

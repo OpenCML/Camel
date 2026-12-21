@@ -2169,7 +2169,8 @@ compile_graph_ptr_t Builder::instantiateForCall(
                     withTypes,
                     normTypes,
                     call,
-                    [](FunctionType *, bool) { return true; })) {
+                    [](FunctionType *, bool) { return true; },
+                    expectedResult)) {
                 CAMEL_LOG_DEBUG_S(
                     "GIR Builder",
                     "The declaration of '{}' does not take this call; the name's collected body "

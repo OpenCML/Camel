@@ -4,7 +4,7 @@
 // (`exit` hands the node out as a `Node`: a graph that hands nothing out is refused where `exit`
 // is written, so the example hands the node straight to the operators.)
 export func log_result(f: (x: float) => float) => ((x: float) => float uses var console)! {
-    return edit d = f {             // 结果类型取自函数的返回类型
+    return edit d from f {             // 结果类型取自函数的返回类型
         let out = exit(d)           // 出口读出来就是那个节点
         let w = inline(out, func (y: float) sync { println(`result = ${y}`); y }, out)
         replace(out, w)

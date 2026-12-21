@@ -1,0 +1,17 @@
+import state
+
+func main() {
+    let c = state::ref([10, 20, 30])
+    let i = 9
+    let r = try {
+        c[i] := 4
+        'wrote'
+    }
+    let text = match r {
+        case error e => 'error ' + e.kind
+        case v => v
+    }
+    let box = state::get(c)
+    println(text)
+    println(`first=${box[0]} len=${len(box)}`)
+}

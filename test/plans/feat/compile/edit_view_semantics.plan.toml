@@ -16,7 +16,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "editview.syntax_only"
-desc = "`return edit d = f { f }` — the smallest edit block, with a body that needs nothing resolved. Syntax only: what the parser makes of the head. The block's value is the function the commit produces (`G!`), not the last expression of the body, so the enclosing return type is what pins it."
+desc = "`return edit d from f { f }` — the smallest edit block, with a body that needs nothing resolved. Syntax only: what the parser makes of the head. The block's value is the function the commit produces (`G!`), not the last expression of the body, so the enclosing return type is what pins it."
 kind = "behavior"
 case = "../../../cases/compile/edit_view/syntax_only.cml"
 args = ["check", "-s", "${case}"]
@@ -38,7 +38,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "editview.edit_value_is_the_function"
-desc = "`edit d = f { 42 }` where a function is expected: the block hands over the function, not the last expression its body writes (design 6, 15.1)."
+desc = "`edit d from f { 42 }` where a function is expected: the block hands over the function, not the last expression its body writes (design 6, 15.1)."
 kind = "behavior"
 case = "../../../cases/compile/edit_view/edit_value.cml"
 args = ["check", "${case}"]

@@ -7475,8 +7475,8 @@ draft, edits it. The handles `Graph`, `Node`, `Op`, `TypeRef`, `Region` and `Tag
 inside the graphs of one function and compare with `==` and `!=`. Reads are pure.
 
 Handles come from the head of a block and from nowhere else: `view d = f { ... }` reads the graph
-`f` is, `edit d = f { ... }` changes a copy of it and hands on the changed function, and a handle
-is good for as long as its block runs. The root queries take the block's `d` -- `nodes(d)`,
+`f` is, `edit d from f { ... }` changes a copy of it and hands on the changed function, and a
+handle is good for as long as its block runs. The root queries take the block's `d` -- `nodes(d)`,
 `graphs(d)`, `params(d)`, `exit(d)` -- and an edit names the nodes it changes and nothing else:
 `replace(old, new)`, `erase(n)`. The draft is reached through the nodes, so a second argument
 naming it is not needed and not offered (docs/design/graph-editing/README.cn.md 2, 4).
@@ -7532,7 +7532,7 @@ the draft alone, and the opened program never had it. A node the opened graph ha
 removed is refused rather than skipped, because half of that order is not an order a pairing
 reads from. Read before the first edit, the answer is the whole order.
 
-- Example: `edit d = (func (x: int) => int { x + 1 }) { let n = len(nodes_before_edits(d)) }`
+- Example: `edit d from (func (x: int) => int { x + 1 }) { let n = len(nodes_before_edits(d)) }`
 
 #### `graphs`
 
@@ -8537,7 +8537,7 @@ Adds a value to the graph's static values and gives the node that holds it. The 
 number, a bool or a string; a string is copied into the permanent space because a value a draft
 creates may be live at a safepoint where its draft is not traced.
 
-- Example: `edit d = (func (x: int) => int { x + 1 }) { let c = add_constant(d, 7) }`
+- Example: `edit d from (func (x: int) => int { x + 1 }) { let c = add_constant(d, 7) }`
 
 ### Comparison
 

@@ -47,7 +47,7 @@ func firstWhere(ns: Node[]) => Node {
 }
 
 func main() spelling sync {
-    let made = edit d = subject {
+    let made = edit d from subject {
         let at = firstWhere(nodes(d)->filter<isMul>)
         let placed = inline(at, announce)
     }

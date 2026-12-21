@@ -14,7 +14,7 @@
 |---|---|---|
 | 规则（由 `rewrite`、`run`、`saturate` 应用） | 声明式改写 | 对这几个算子的一次调用 |
 | `view d = f { … }` | 读图、分析 | 对块体闭包的一次调用，交出普通值 |
-| `edit d = f { … }` | 改图 | 开草稿、块体末尾提交，整个调用套在故障隔离里，交出新函数或错误值 |
+| `edit d from f { … }` | 改图 | 开草稿、块体末尾提交，整个调用套在故障隔离里，交出新函数或错误值 |
 
 这样也顺带解决了今天接口的三个问题：句柄会逃逸、事务会忘记提交或改到一半、读程序的人看不出哪一段在操作图。
 
@@ -23,14 +23,14 @@
 ```camel
 // 改一个函数：块的值是改好的函数，或一个错误值
 export func fold_zero_adds::<F>(f: F) => F! when is_function::<F>() {
-    return edit d = f {
+    return edit d from f {
         nodes(d)->filter<is_add_zero>->foreach<func (n: Node) { replace(n, inputs(n)[0]) }>
     }
 }
 
 // 加了效应时，块头写出新的函数类型
 export func log_result(f: (x: float) => float) => ((x: float) => float uses var console)! {
-    return edit d = f {             // 结果类型取自函数的返回类型
+    return edit d from f {             // 结果类型取自函数的返回类型
         let out = match exit(d) {   // 出口读出来是 Node?，交给算子前先解包
             case null => nodes(d)[0]
             case n => n
@@ -47,7 +47,7 @@ func count_muls::<F>(f: F) => int when is_function::<F>() {
 
 // 没有"程序"这个单独的概念：编辑一个函数，就是编辑它和它可达的全部图；对 main 编辑就是整个程序
 export func strip_debug_prints::<F>(f: F) => F! when is_function::<F>() {
-    return edit d = f {
+    return edit d from f {
         graphs(d)->foreach<func (g: Graph) { nodes(g)->filter<is_debug_print>->foreach<func (n: Node) { erase(n) }> }>
     }
 }
@@ -65,7 +65,7 @@ export func strip_debug_prints::<F>(f: F) => F! when is_function::<F>() {
 **规则：`graph` 模块导出的类型（`Graph`、`Node<T>`、`Region`、`Op`、`TypeRef`、`Tag`……）都是句柄类型；签名里提到句柄类型的函数就是图算子，只能在块里调用。** 不为每个算子单设关键字，也不在声明上另加标记。
 
 为什么类型就够：
-1. **句柄只从块头来**。`view d = f`、`edit d = f` 把 `d` 绑定成这个块的根句柄；`graph_of` 这类"从普通值拿到句柄"的函数删除。所以块外不存在任何句柄值，图算子在块外根本拿不到实参，调不了。
+1. **句柄只从块头来**。`view d = f`、`edit d from f` 把 `d` 绑定成这个块的根句柄；`graph_of` 这类"从普通值拿到句柄"的函数删除。所以块外不存在任何句柄值，图算子在块外根本拿不到实参，调不了。
 2. **一个标记就是第二份真相**。"这个函数是图算子"若既由签名里的句柄类型决定、又由一个关键字或标记决定，两者迟早不一致（原则：同一件事只有一份）。签名已经说了它操作什么，再标一次是重复。
 3. **用户写的帮助函数自动归位**。`func is_add_zero(n: Node): bool`、`func first_input(n: Node): Node` 写在块外，签名提到 `Node`，所以只能在块里调用。不提到句柄的普通函数（`len`、算术）在块里照常调用。
 
@@ -93,7 +93,7 @@ export func strip_debug_prints::<F>(f: F) => F! when is_function::<F>() {
 
 ## 5. 编译之后：块体是普通闭包（负责人 2026-11-27）
 
-- **块是类型与静态检查层面的构造，执行时没有特殊对待。** `view d = f { B }` 编成对块体闭包的一次调用，参数是 `f` 的只读图句柄与块捕获的值；`edit d = f { B }` 编成同一次调用，外面套故障隔离（`attempt(closure)()`）：闭包体内依次是 `open(f)` 开出的草稿（绑在一个程序写不到的内部名字上）、块体自己的语句、以及**块体末尾的** `commit(草稿)`。提交写在闭包里面，块体里因此不写 `return`（第 2 节：它会跳过块尾的提交，是编译错误）；故障由闭包外面的边界接住，走不到提交，旧函数不动。闭包的结果就是提交产物 `F!`（`attempt` 对已经是 `U!` 的结果不再加第二个 `!`），块的值就是它或那个错误值。草稿的类型 `Draft<F>` 记着打开的是什么类型的函数，`commit` 由它得出新函数的类型，提交成别的类型是类型错误；块体拿到的 `d` 是草稿根图的句柄，`Draft<F>` 本身只出现在降级生成的代码里。`open`、`commit` 与各个查询、编辑算子都是内核里的普通算子；执行器、后端、导出器都不知道"块"存在。
+- **块是类型与静态检查层面的构造，执行时没有特殊对待。** `view d = f { B }` 编成对块体闭包的一次调用，参数是 `f` 的只读图句柄与块捕获的值；`edit d from f { B }` 编成同一次调用，外面套故障隔离（`attempt(closure)()`）：闭包体内依次是 `open(f)` 开出的草稿（绑在一个程序写不到的内部名字上）、块体自己的语句、以及**块体末尾的** `commit(草稿)`。提交写在闭包里面，块体里因此不写 `return`（第 2 节：它会跳过块尾的提交，是编译错误）；故障由闭包外面的边界接住，走不到提交，旧函数不动。闭包的结果就是提交产物 `F!`（`attempt` 对已经是 `U!` 的结果不再加第二个 `!`），块的值就是它或那个错误值。草稿的类型 `Draft<F>` 记着打开的是什么类型的函数，`commit` 由它得出新函数的类型，提交成别的类型是类型错误；块体拿到的 `d` 是草稿根图的句柄，`Draft<F>` 本身只出现在降级生成的代码里。`open`、`commit` 与各个查询、编辑算子都是内核里的普通算子；执行器、后端、导出器都不知道"块"存在。
 - **块体对遍透明**：它和别的代码一样在程序的图里，遍、变换、导出照常处理它，块体的闭包也可以内联。编辑与查询算子按它们读写的资源（`graph`、`spelling`、草稿）排序，所以遍不会把对草稿的写重排或合并；对已提交图的读不会被任何操作写，可以合并、外提，对常量函数值的 `view` 本身就是常量。
 - **`edit` 对外是纯的**：草稿是块内新建、出不了块的局部资源，在块边界按效应遮蔽从访问集里去掉（与 `sync` 块的时间线是同一条规则，原则 3.4）；故障又在块体边界隔离成错误值。所以从外面看，`edit` 是函数值进、新函数值出、不会故障的纯计算。求导与批处理不需要特例：句柄与函数值没有切空间。
 - **中途失败不需要回滚**：草稿是 `f` 的写时复制，`f` 从未改动。一步当场检查不过就产生故障，故障沿草稿上的顺序边传播（原则 3.9），之后对草稿的读写都不执行；故障到块体的隔离边界变成错误值，块的值就是它，草稿没人引用即作废。块体里已经执行的外部效应不在可撤回的范围里：事务管的是图。
@@ -211,14 +211,14 @@ export func strip_debug_prints::<F>(f: F) => F! when is_function::<F>() {
 
 - `src/stdlib/graph.cml`：公开面已删除 `graph_of`、`graphs_of`、`open`、`commit`、`abort`、`Txn<F>`；`add_constant` 暂留（`inline(at, () => v)` 是它的一般形式）。块的降级仍要取块根、开草稿与提交，它们是 `graph.cml` 里不导出的内部算子，降级按算子 id 查表调用，程序写不出它们的名字。查询与编辑算子的签名不变；`inline`、`outline`、`order`、`exit`、`fuse` 已落地。
   - 句柄的块作用域不进类型：编译器在构建函数体时记下每个函数图写在哪种作用域里（`view` 块体、`edit` 块体、签名里提到句柄类型的帮助函数、其他函数；lambda 取它所在的作用域），类型检查之后按这份记录报三条命名错误：`HandleLeavesBlock`（`view` 块的值或块值里的闭包带着句柄）、`HandleOutsideBlock`（非块、签名里也没有句柄的函数里出现句柄类型的值）、`EditNeedsEditBlock`（改图算子写在 `view` 块里）。记录只在编译器里，不进类型、不进图。已知的缺口：经由帮助函数传递的句柄不区分来自哪个块，所以两个块的句柄混用、`edit` 块的句柄交给 `view` 块里调用的帮助函数再去改，这两种不报错。
-- 用 Camel 写的遍（`lib/opt/opt.cml` 的 `fold`/`cse`/`dce`、`examples/case-study/edits.cml`、`test/cases/modules/graph_pass/*`）：`open … commit` 改写成 `edit d = f { … }`；只读分析改写成 `view`。遍的形状不变，仍是 `(f: F) => F!`。
+- 用 Camel 写的遍（`lib/opt/opt.cml` 的 `fold`/`cse`/`dce`、`examples/case-study/edits.cml`、`test/cases/modules/graph_pass/*`）：`open … commit` 改写成 `edit d from f { … }`；只读分析改写成 `view`。遍的形状不变，仍是 `(f: F) => F!`。
 - `check_pass_boundary` 保持函数形式：它取函数值而不取句柄。`probe_handle` 是测试专用的遍（`test::probe_handle`），不再作为 graph 模块的函数导出。
 - 测试：每条现有的 `Txn` 用例改写；另加反例，各报一条具名诊断：句柄作为块的值交出、存进块外的 `Ref`、被离开的闭包带走、图算子写在块外、`view` 的节点交给 `replace`。
 
 ## 12. 示例：报错的样子
 
 ```camel
-let g = edit d = f {
+let g = edit d from f {
     replace(nodes(d)[3], nodes(d)[7])   // 第 2 行
     erase(nodes(d)[5])                  // 第 3 行
 }
@@ -295,19 +295,19 @@ replace(a, b)
 ### 15.1 两种块
 
 ```camel
-edit d = f { 语句 }            // 改：值的类型是 G!，G 默认为 f 的类型
+edit d from f { 语句 }            // 改：值的类型是 G!，G 默认为 f 的类型
 view g = f { 表达式 }          // 读：值是体的值
 ```
 
-- **块头与 `loop` 同形**：`loop s = init …` 读作"以 `init` 为初值的状态 `s`"，`edit d = f` 读作"以 `f` 为底的草稿 `d`"；等号是引入绑定，不是赋值。`d` 只在块里可见。不用 `f as d`（`as` 在 Camel 里是类型转换，也是 `import` 的改名，块头不再借用它）。
+- **块头与 `loop` 同形**：`loop s = init …` 读作"以 `init` 为初值的状态 `s`"，`edit d from f` 读作"以 `f` 为底的草稿 `d`"；等号是引入绑定，不是赋值。`d` 只在块里可见。不用 `f as d`（`as` 在 Camel 里是类型转换，也是 `import` 的改名，块头不再借用它）。
 - **块交出的类型**：块头可以用 `=> 类型` 写出（`edit g = f => Step { … }`、`view s = f => int { … }`，负责人 2026-11-23，取代 11-18 的"块头不写类型"）；不写时由块外的期望类型给出（`let` 标注、函数的返回类型、实参位置），与给 `loop` 的结果标类型一样；再没有就是原函数的类型。这个类型就是提交时核对的声明——改了签名或加了效应，在块头或块外写出新类型：
   ```camel
   func log_result(f: (x: float) => float) => ((x: float) => float uses var console)! {
-      return edit d = f { … }
+      return edit d from f { … }
   }
   ```
 - 两种块都是表达式。**块体里不写 `return`**（第 2 节：块走到尾才结束，`return` 会跳过块尾的提交；诊断原文「块走到尾才结束；不想改就不写编辑」）。`view` 块里最后一个表达式是块的值；`edit` 块的值是提交得到的新函数（`G!`）。
-- 遍照常是函数：`export func fold::<F>(f: F): F! when is_function::<F>() { return edit d = f { … } }`。
+- 遍照常是函数：`export func fold::<F>(f: F): F! when is_function::<F>() { return edit d from f { … } }`。
 
 ### 15.2 句柄与查询
 

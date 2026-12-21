@@ -1,0 +1,5 @@
+func main() {
+    var r = 1
+    let x = (r := 2)
+    println(x)
+}

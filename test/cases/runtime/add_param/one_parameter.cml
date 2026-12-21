@@ -37,7 +37,7 @@ func typeText(n: Node) => string {
 func main() spelling sync {
     let before = view g = subject { len(portsOf(g)) }
     let madeText = ref('')
-    let made = edit d = subject {
+    let made = edit d from subject {
         let port = add_param(portsOf(d)[0])
         set(madeText, typeText(port))
     }

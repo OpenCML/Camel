@@ -12,7 +12,7 @@ func inc(x: int) => int {
 }
 
 func body_returns(f: (x: int) => int) => int sync {
-    let g = edit d = f {
+    let g = edit d from f {
         let _ = len(nodes(d))
         return 100
     }

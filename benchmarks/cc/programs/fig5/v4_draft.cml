@@ -32,7 +32,7 @@ func firstWhere(ns: Node[]) => Node {
 }
 
 export func instrument(f: (n: int) => int uses var console) => ((n: int) => int uses var console)! {
-    return edit d = f {
+    return edit d from f {
         println(`draft writes to console = ${len(nodes(d)->filter<isPrint>)}`)
         let at = firstWhere(nodes(d)->filter<isMul>)
         let placed = inline(at, log_step)

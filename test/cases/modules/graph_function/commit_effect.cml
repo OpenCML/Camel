@@ -69,7 +69,7 @@ func firstWhere(ns: Node[]) => Node {
 
 func main() spelling sync {
     println(`[type] the value the call runs: ${view d = step { typeText(firstWhere(nodes(d)->filter<isGrad>)) }}`)
-    let edited = edit d = step {
+    let edited = edit d from step {
         let at = firstWhere(nodes(d)->filter<isConstant>)
         let placed = inline(at, announce)
     }

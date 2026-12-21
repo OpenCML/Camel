@@ -36,7 +36,7 @@ func arith(g: Graph) => Node[] spelling {
 // Folds the `which`-th arithmetic node and makes the function give that value, then runs the result:
 // the number printed is what the folded node computes.
 func foldAndRun(which: int) => int spelling sync {
-    let made = edit d = subject {
+    let made = edit d from subject {
         let picks = arith(d)
         let n = picks[which]
         println(`[eval] which=${which} op=${opText(n)} operands=${len(inputs(n))}`)

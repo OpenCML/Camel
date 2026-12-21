@@ -15,7 +15,7 @@ func exitNode(g: Graph) => Node spelling {
 }
 
 func main() spelling sync {
-    let made = edit d = subject {
+    let made = edit d from subject {
         let mul = inputs(exitNode(d))[0]
         let a = inputs(mul)[0]
         let text = add_constant(d, 'text')

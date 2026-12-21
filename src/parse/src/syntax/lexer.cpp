@@ -901,7 +901,13 @@ TokenBuffer Lexer::tokenizeImpl(std::string source, size_t from, size_t to) {
                 one(TokenKind::Tilde);
                 break;
             case ':':
-                c1 == ':' ? two(TokenKind::ColonColon) : one(TokenKind::Colon);
+                if (c1 == ':') {
+                    two(TokenKind::ColonColon);
+                } else if (c1 == '=') {
+                    two(TokenKind::ColonAssign);
+                } else {
+                    one(TokenKind::Colon);
+                }
                 break;
             case '.':
                 if (c1 == '.' && c2 == '.') {

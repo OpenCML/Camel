@@ -38,7 +38,7 @@ func narrowed(f: (x: float) => float uses var fs) => ((x: float) => float uses v
     // The declaration is the type written here, in the position outside the block; the block head
     // writes no type (design 2, section 15). It names `console`, and the function that is opened
     // reaches `fs`: one clause is not a wide enough promise for the other's body.
-    let g: ((x: float) => float uses var console)! = edit d = f {
+    let g: ((x: float) => float uses var console)! = edit d from f {
         let out = exit(d)
         out
     }

@@ -38,7 +38,7 @@ func firstWhere(ns: Node[]) => Node {
 
 func main() sync {
     let before = view d = target { len(nodes(d)) }
-    let edited = edit d = target {
+    let edited = edit d from target {
         let at = firstWhere(nodes(d)->filter<isConstant>)
         let one = inline(at, announce, 1)
         let two = inline(at, announce, 2)

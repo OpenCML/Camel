@@ -93,7 +93,7 @@ func anyHit::<F>(p: F) => bool {
 }
 
 func replaceHits::<F>(p: F) => F! {
-    return edit d = p {
+    return edit d from p {
         independent(allNodes(d)->filter<isHit>)->foreach<func (n: Node) {
             replace(n, kept(n))
         }>

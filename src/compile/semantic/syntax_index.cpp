@@ -777,8 +777,8 @@ class Walker {
         popScope();
     }
 
-    /// edit d = f { body } and view d = f { body }: the function the block is over is outside the
-    /// scope of the block's root, the body is inside it with the root declared, and the root is
+    /// edit d from f { body } and view d = f { body }: the function the block is over is outside
+    /// the scope of the block's root, the body is inside it with the root declared, and the root is
     /// visible nowhere else.
     void blockHeadedExpr(syn::Node ctx) {
         walk(ctx.expr());

@@ -12,7 +12,7 @@ func is_add(n: Node) => bool {
 }
 
 func main() sync {
-    let made = edit d = plus_zero {
+    let made = edit d from plus_zero {
         let adds = nodes(d)->filter<is_add>
         println(len(adds))
         replace(adds[0], inputs(adds[0])[0])

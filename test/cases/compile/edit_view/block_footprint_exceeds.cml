@@ -6,7 +6,7 @@ import graph
 func inc(x: int) => int { return x + 1 }
 
 func ok(f: (x: int) => int uses var console) => int uses var console sync {
-    let g = edit d = f {
+    let g = edit d from f {
         let _ = 'a'->write_text<'bfp.txt'>
     }
     return match g {

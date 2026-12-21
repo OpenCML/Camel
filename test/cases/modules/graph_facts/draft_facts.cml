@@ -25,7 +25,7 @@ func subject(xs: f32[]) => f32[...] {
 
 func main() spelling sync {
     view published = subject {
-        let _ = edit draft = subject {
+        let _ = edit draft from subject {
             let p = nodes(published)
             let d = nodes(draft)
             println('published nodes')

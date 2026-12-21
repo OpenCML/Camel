@@ -514,14 +514,23 @@ Value Builder::visitCtrlExpr(syn::Node context) {
 /*
 assignStmt
     : logicalOrExpr (
-        ('=' | '+=' | '-=' | '*=' | '/=' | '%=' | '^=' | '@=' | '&=' | '|=')
+        ('=' | ':=' | '+=' | '-=' | '*=' | '/=' | '%=' | '^=' | '@=' | '&=' | '|=')
         logicalOrExpr
     )
     ;
+`:=` is the one-line reference write (statements 3.2): it is not lowered as an assignment.
+The block builder rewrites it into an edit block over the path's root, with one assignment of the
+draft, and wraps the block's value so the write has no value and a failed write is a fault.
 */
 Value Builder::visitAssignExpr(cst::AssignExpr context) {
     ENTER("AssignExpr");
     node_ptr_t lhsNode = any2node(visitExpr(context->expr(0)));
+    if (context->exprs().size() == 2 && context->child(1)->text() == ":=") {
+        node_ptr_t rhsNode = any2node(visitExpr(context->expr(1)));
+        Value written      = visitReferenceWrite(context, lhsNode, rhsNode);
+        LEAVE("AssignExpr");
+        return written;
+    }
     for (size_t i = 1; i < context->exprs().size(); i++) {
         BinaryDataOp op;
         string strOp = context->child(i * 2 - 1)->text();
@@ -570,6 +579,121 @@ Value Builder::visitAssignExpr(cst::AssignExpr context) {
     }
     LEAVE("AssignExpr");
     return lhsNode;
+}
+
+/*
+The `:=` statement (statements 3.2): `r := v` is `edit d from r { d = v }`, and `r.f := v` is
+`edit d from r { d.f = v }`. The source is the path's root expression, evaluated once; the target
+path starts at a fresh draft name; the block's value is taken out so the assignment is a statement
+with no value, and a failure of the write becomes a fault like `x!`.
+*/
+Value Builder::visitReferenceWrite(
+    cst::AssignExpr context, node_ptr_t lhsNode, node_ptr_t rhsNode) {
+    ENTER("ReferenceWrite");
+    ensureGraphImport(context);
+    auto pathRoot = [](node_ptr_t node) {
+        while (node != nullptr) {
+            const AST::Load *load = node->load().get();
+            if (const auto *access = dynamic_cast<const ReservedExprLoad *>(load);
+                access != nullptr && access->op() == ReservedDataOp::Access) {
+                if (node->size() == 0) {
+                    break;
+                }
+                node = node->at(0);
+                continue;
+            }
+            if (const auto *index = dynamic_cast<const BinaryExprLoad *>(load);
+                index != nullptr && index->op() == BinaryDataOp::Index) {
+                if (node->size() == 0) {
+                    break;
+                }
+                node = node->at(0);
+                continue;
+            }
+            break;
+        }
+        return node;
+    };
+
+    const std::string draftName = "$ref" + std::to_string(nextReferenceWrite_++);
+    const Reference draftRef(draftName);
+    node_ptr_t sourceRoot = pathRoot(lhsNode);
+    node_ptr_t sourceNode = sourceRoot->clone();
+    node_ptr_t targetNode = nullptr;
+    if (sourceRoot == lhsNode) {
+        targetNode = createNodeAs<RefDataLoad>(draftRef);
+        setNodeTokenRangeByContext(targetNode, context);
+    } else {
+        targetNode            = lhsNode->clone();
+        node_ptr_t targetRoot = pathRoot(targetNode);
+        node_ptr_t newRoot    = createNodeAs<RefDataLoad>(draftRef);
+        setNodeTokenRangeByContext(newRoot, context);
+        targetRoot->load() = newRoot->load();
+    }
+
+    node_ptr_t assign = createNodeAs<BinaryExprLoad>(BinaryDataOp::Assign);
+    setNodeTokenRangeByContext(assign, context);
+    *assign << targetNode << rhsNode;
+    registerAstSemanticBundle(
+        assign,
+        {
+            semanticPart(
+                camel::source::SemanticRole::Operator,
+                deriveAstAnchorOrigin(assign, tokenOf(context->child(1)), "ast.refassign.operator"),
+                -1,
+                ":="),
+            semanticPart(camel::source::SemanticRole::Argument, nodeOrigin(targetNode), 0, "lhs"),
+            semanticPart(camel::source::SemanticRole::Argument, nodeOrigin(rhsNode), 1, "rhs"),
+        });
+    node_ptr_t written = createNodeAs<ExprStmtLoad>();
+    setNodeTokenRangeByContext(written, context);
+    *written << assign;
+
+    node_ptr_t body = createNodeAs<StmtBlockLoad>();
+    setNodeTokenRangeByContext(body, context);
+    node_ptr_t bodyStmts = createNodeAs<RepeatedLoad>("Stmt");
+    setNodeTokenRangeByContext(bodyStmts, context);
+    *bodyStmts << written;
+    *body << bodyStmts;
+
+    node_ptr_t node = createNodeAs<BlockHeadLoad>(DataType::EditExpr, draftRef);
+    setNodeTokenRangeByContext(node, context);
+    node->loadAs<BlockHeadLoad>()->markReferenceWrite();
+    *node << sourceNode << body;
+
+    // The execution block has the same shape as a written edit block: the statement itself among
+    // the block's statements, then the hand-over of the draft name. The statement stays in the
+    // block's own statement list so its effects are ordered before the commit; a block of its own
+    // would end its sync chain before the commit and let the commit run beside a failing write.
+    node_ptr_t execStmts = createNodeAs<RepeatedLoad>("Stmt");
+    setNodeTokenRangeByContext(execStmts, context);
+    *execStmts << written->clone();
+    node_ptr_t handOver = createNodeAs<RefDataLoad>(draftRef);
+    setNodeTokenRangeByContext(handOver, context);
+    node_ptr_t handOverStmt = createNodeAs<ExprStmtLoad>();
+    setNodeTokenRangeByContext(handOverStmt, context);
+    *handOverStmt << handOver;
+    *execStmts << handOverStmt;
+    node_ptr_t exec = createNodeAs<StmtBlockLoad>();
+    setNodeTokenRangeByContext(exec, context);
+    *exec << execStmts;
+    *node << exec;
+
+    node_ptr_t unwrap = createNodeAs<ReservedExprLoad>(ReservedDataOp::Unwrap);
+    setNodeTokenRangeByContext(unwrap, context);
+    *unwrap << node;
+    registerAstSemanticBundle(
+        unwrap,
+        {
+            semanticPart(
+                camel::source::SemanticRole::Operator,
+                deriveAstAnchorOrigin(unwrap, tokenOf(context->child(1)), "ast.refassign.unwrap"),
+                -1,
+                ":="),
+            semanticPart(camel::source::SemanticRole::Receiver, nodeOrigin(node), -1, "value"),
+        });
+    LEAVE("ReferenceWrite");
+    return unwrap;
 }
 
 /*
@@ -1765,14 +1889,13 @@ Value Builder::visitEachExpr(cst::EachExpr context) {
 }
 
 /*
-editExpr : 'edit' identDef '=' logicalOrExpr stmtBlock ;
+editExpr : 'edit' identDef 'from' logicalOrExpr stmtBlock ;
 viewExpr : 'view' identDef '=' logicalOrExpr stmtBlock ;
 The children of the node are described at BlockHeadLoad. The third child is the block the head
-stands for: the same body with one statement in front of it, `let d = f`, which is what "a draft
-`d` over `f`" is once the head is read -- a binding of the name the body reads the graph by, to
-the value the head names. Every later stage therefore reads one shape (a block) and writes one
-lowering, for both kinds of block; the kind stays in the node so that what was written is still
-what the tree says.
+stands for: for an edit block, the body as a block of its own followed by the hand-over of the
+draft name (the commit reads it); for a view block, the body's statements as they were written.
+Every later stage therefore reads one shape (a block) and writes one lowering, for both kinds of
+block; the kind stays in the node so that what was written is still what the tree says.
 */
 Value Builder::visitEditExpr(cst::EditExpr context) {
     return visitBlockHeaded(context, DataType::EditExpr);
@@ -1780,6 +1903,22 @@ Value Builder::visitEditExpr(cst::EditExpr context) {
 
 Value Builder::visitViewExpr(cst::ViewExpr context) {
     return visitBlockHeaded(context, DataType::ViewExpr);
+}
+
+void Builder::ensureGraphImport(syn::Node context) {
+    bool graphRead = false;
+    for (const auto &imported : imports_) {
+        if (imported->hasPath() && imported->getPath() == "graph" && !imported->hasRefs()) {
+            graphRead = true;
+            break;
+        }
+    }
+    if (!graphRead) {
+        auto imported = std::make_shared<ImportLoad>();
+        imported->setPath("graph");
+        imported->setTokenRange(extractTokenRangeFromContext(context));
+        imports_.push_back(imported);
+    }
 }
 
 /*
@@ -1795,19 +1934,7 @@ Value Builder::visitEditAction(cst::EditActionExpr context) {
     ENTER("EditActionExpr");
     node_ptr_t node = createNodeAs<DataLoad>(DataType::EditActionExpr);
     setNodeTokenRangeByContext(node, context);
-    bool graphRead = false;
-    for (const auto &imported : imports_) {
-        if (imported->hasPath() && imported->getPath() == "graph" && !imported->hasRefs()) {
-            graphRead = true;
-            break;
-        }
-    }
-    if (!graphRead) {
-        auto imported = std::make_shared<ImportLoad>();
-        imported->setPath("graph");
-        imported->setTokenRange(extractTokenRangeFromContext(context));
-        imports_.push_back(imported);
-    }
+    ensureGraphImport(context);
     // [0] the block: a StmtBlock whether the source wrote statements or a single expression.
     if (const syn::Child body = context.lastChild(); body.isNode()) {
         node_ptr_t bodyNode = any2node(visitBlockExpr(body.node()));
@@ -1845,29 +1972,18 @@ Value Builder::visitBlockHeaded(syn::Node context, DataType type) {
     const Reference root(context.get<cst::IdentDef>().text());
     node_ptr_t node = createNodeAs<BlockHeadLoad>(type, root);
     setNodeTokenRangeByContext(node, context);
-    // A block's head names the root the body reads the graph by, and a root's handle is a type the
+    // A block's head names the draft the body reads, and a graph draft's handles are types the
     // `graph` module exports (graph-editing design 15.1: the handle comes from the head and from
-    // nowhere else), so a program that writes an `edit` or `view` block reads that module whether
-    // it wrote the import or not. The import is the head's own: which module declares a handle is
-    // not a second thing the writer answers.
+    // nowhere else), so a program that writes a headed block reads that module whether it wrote the
+    // import or not. A reference draft uses no graph handle, but reading the module is harmless and
+    // keeps the head's module the same for every headed block. The import is the head's own: which
+    // module declares a handle is not a second thing the writer answers.
     // What the head needs is the module itself, and only an import that names no subset is that
     // module: `import { Node } from graph` brings the names it lists, not the names the module
-    // writes itself -- `edit`, `view`, `open` and the rest are operators of the module rather than
-    // items a list can be asked for, so such an import does not answer this head.
-    bool graphRead = false;
-    for (const auto &imported : imports_) {
-        if (imported->hasPath() && imported->getPath() == "graph" && !imported->hasRefs()) {
-            graphRead = true;
-            break;
-        }
-    }
-    if (!graphRead) {
-        auto imported = std::make_shared<ImportLoad>();
-        imported->setPath("graph");
-        imported->setTokenRange(extractTokenRangeFromContext(context));
-        imports_.push_back(imported);
-    }
-    // [0] the function the block is over. [1] the body: a StmtBlock whether the source wrote
+    // writes itself -- the operators are of the module rather than items a list can be asked for,
+    // so such an import does not answer this head.
+    ensureGraphImport(context);
+    // [0] the source the block is over. [1] the body: a StmtBlock whether the source wrote
     // statements or a single expression, as the arm of an `if` is. A head that lost a piece to a
     // syntax error is built with the pieces it kept.
     node_ptr_t overNode = nullptr;
@@ -1880,7 +1996,7 @@ Value Builder::visitBlockHeaded(syn::Node context, DataType type) {
         bodyNode = any2node(visitBlockExpr(body.node()));
         *node << bodyNode;
     }
-    // [2] the block the head stands for: the body's statements, and nothing in front of them.
+    // [2] the block the head stands for: the body, followed by the hand-over an edit block commits.
     if (bodyNode) {
         // The head's name is not a binding written into the body: it is the block closure's
         // parameter (design `docs/design/graph-editing/README.cn.md` 90: the body runs as a call of
@@ -1917,10 +2033,10 @@ Value Builder::visitBlockHeaded(syn::Node context, DataType type) {
                 *stmts << stmt->clone();
             }
         }
-        // An edit block's value is the function its commit gives, not the last expression its
-        // body writes (graph-editing design 6, 15.1), so the block ends by naming what the commit
-        // hands over: the name the head bound. A view block ends with the body's own last
-        // statement, which is its value.
+        // An edit block's value is what its commit returns, not the last expression its body
+        // writes (graph-editing design 6, 15.1), so the block ends by naming what the commit
+        // receives: the draft's name. A view block ends with the body's own last statement, which
+        // is its value.
         if (type == DataType::EditExpr) {
             node_ptr_t handOver = createNodeAs<RefDataLoad>(root);
             setNodeTokenRangeByContext(handOver, context);

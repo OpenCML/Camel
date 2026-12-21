@@ -21,7 +21,7 @@ func step(n: int) => int {
 }
 
 export func instrument(f: (n: int) => int) => ((n: int) => int uses var console)! {
-    return edit d = f {
+    return edit d from f {
         let at = firstWhere(nodes(d)->filter<isMul>)
         let placed = inline(at, log_step)
     }

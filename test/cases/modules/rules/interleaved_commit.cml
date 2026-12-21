@@ -14,7 +14,7 @@ func redex(x: int) => int {
 }
 
 export func interfere::<F>(p: F) => F! sync {
-    let published = edit d = p {
+    let published = edit d from p {
         add_constant(d, 1)
     }
     return match published {

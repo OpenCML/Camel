@@ -26,7 +26,7 @@ func anyUnused::<F>(p: F) => bool {
 }
 
 func eraseAll::<F>(p: F) => F! {
-    return edit d = p {
+    return edit d from p {
         allNodes(d)->filter<isUnused>->foreach<func (n: Node) {
             erase(n)
         }>

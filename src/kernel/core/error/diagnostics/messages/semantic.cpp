@@ -2142,6 +2142,14 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
+            SemanticDiag::ReferenceWriteRootNotReference,
+            {
+                "ReferenceWriteRootNotReference",
+                "`:=` writes through a reference; '{0}' is not one.",
+                "A `:=` is the one-line form of an `edit` block over a reference (`T&`): it reads the content, writes the new version, and commits it back to the box. A name that is not a reference names a value, and there is no box to write back to -- use `=` for a `var`, or hold the state in a reference (`let r = ref(...)`) and write `r := ...`.",
+            },
+        },
+        {
             SemanticDiag::DimensionNameIsVariable,
             {
                 "DimensionNameIsVariable",

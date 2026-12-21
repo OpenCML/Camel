@@ -58,7 +58,7 @@ func isGolden(n: Node) => bool {
 }
 
 export func fold::<F>(p: F) => F! sync {
-    let made = edit d = p {
+    let made = edit d from p {
         graphs(d)->foreach<func (g: Graph) {
             nodes(g)->foreach<func (n: Node) {
                 foldAdd(g, n)

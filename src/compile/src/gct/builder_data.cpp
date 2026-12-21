@@ -806,7 +806,7 @@ node_ptr_t Builder::visitDataInto(const AST::node_ptr_t &ast, Type *type, bool &
     entered        = false;
     Type *elemType = taggedElementTarget(type);
     // A block-headed value in a position that knows a type takes that type as its own (design
-    // `graph-editing` 2, 15.1): `let g: ((x: float) => float uses var console)! = edit d = f {
+    // `graph-editing` 2, 15.1): `let g: ((x: float) => float uses var console)! = edit d from f {
     // ... }` declares the function the block makes, and the block is where that declaration is
     // written. `entered` says the value already is the declared type, so the caller adds no
     // conversion: a function type has none.

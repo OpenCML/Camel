@@ -416,7 +416,7 @@ class Builder {
     /// group of them) is a resource by key, any other entry an expression whose value names the
     /// handle to lock.
     std::vector<GCT::AtomicLock> atomicLocksOf(const AST::node_ptr_t &ast);
-    /// `view d = f { ... }` and `edit d = f { ... }`: LINK(0)[FUNC[TYPE, EXEC]], the block over
+    /// `view d = f { ... }` and `edit d from f { ... }`: LINK(0)[FUNC[TYPE, EXEC]], the block over
     /// the function applied where it is written. The AST has already put the head's binding in
     /// front of the body's statements, so both kinds are one lowering; the block's value is the
     /// last statement's, and the binding is the value the head names.

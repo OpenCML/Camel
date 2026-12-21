@@ -12,7 +12,7 @@ func inc(x: int) => int {
 }
 
 func family(f: (x: int) => int) => int sync {
-    let g = edit d = f { report(42) }
+    let g = edit d from f { report(42) }
     return match g {
         case error e => -1
         case h => h(5)
