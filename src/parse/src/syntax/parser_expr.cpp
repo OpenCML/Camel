@@ -4,10 +4,11 @@
 /*
  * The parser: expressions.
  *
- * Precedence, loosest first (the levels of the grammar, unchanged):
+ * Precedence of expressions, loosest first (the levels of the grammar):
  *
- *   dataExpr        if / match / try, or assignExpr
- *   assignExpr      =  +=  -=  *=  /=  %=  ^=  @=  &=  |=      one, not associative
+ *   dataExpr        if / match / try, or any expression below
+ *   (assignment is not an expression: `assignStmt` is a statement, parsed only as the
+ *    expression of a statement -- see parseStmt and parseAssign)
  *   logicalOrExpr   ||                                          left
  *   logicalAndExpr  &&                                          left
  *   orExpr          |                both sides evaluated        left
@@ -77,7 +78,7 @@ bool ParserImpl::startsExpr(TK kind) const {
 /// ctrlExpr : 'if' logicalOrExpr 'then' blockExpr ('else' blockExpr)?
 ///          | 'match' identRef '{' matchCase+ '}'
 ///          | 'match' 'type' typeExpr '{' typeCase* '}'
-void ParserImpl::parseExpr() {
+void ParserImpl::parseExpr(bool allowAssignment) {
     Depth depth(*this);
     if (depth.tooDeep()) {
         unexpected({});
@@ -118,15 +119,18 @@ void ParserImpl::parseExpr() {
         if (peek(1) == TK::KwLoop) {
             return parseStaticLoop();
         }
-        return parseAssign();
+        return parseAssign(allowAssignment);
     default:
-        return parseAssign();
+        return parseAssign(allowAssignment);
     }
 }
 
-/// assignExpr : logicalOrExpr (('=' | '+=' | '-=' | '*=' | '/=' | '%=' | '^=' | '@=' | '&='
-///              | '|=') logicalOrExpr)?
-void ParserImpl::parseAssign() {
+/// assignStmt : logicalOrExpr (('=' | '+=' | '-=' | '*=' | '/=' | '%=' | '^=' | '@=' | '&='
+///              | '|=') logicalOrExpr)
+/// The one statement an assignment is allowed to stand as: the whole expression of a
+/// statement. Every other expression is parsed with `allowAssignment` false, so an assignment
+/// inside one is refused at its operator instead of being given a value.
+void ParserImpl::parseAssign(bool allowAssignment) {
     const size_t m = mark();
     parseLogicalOr();
     switch (cur_) {
@@ -141,6 +145,10 @@ void ParserImpl::parseAssign() {
     case TK::AmpAssign:
     case TK::PipeAssign:
         if (panic_) {
+            return;
+        }
+        if (!allowAssignment) {
+            error(SyntaxError::Kind::AssignmentInExpression, {}, pos_);
             return;
         }
         bump();

@@ -15,7 +15,7 @@ func reduce_plain(xs: int[], op: (a: int, b: int) => int, unit: int) => int {
         let pairs = (count + 1) / 2
         let fresh = each for i in 0 .. pairs do
             if 2 * i + 1 < count then op(buffer[2 * i], buffer[2 * i + 1]) else buffer[2 * i]
-        loop for i in range(0, pairs, 1) do buffer[i] = fresh[i]
+        loop for i in range(0, pairs, 1) do { buffer[i] = fresh[i] }
         pairs
     }
     return if n == 0 then unit else buffer[0]

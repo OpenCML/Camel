@@ -11,7 +11,7 @@ func main() sync {
     loop for x in xs do println(x)
     loop for d in [10, 20] do println(d)
     var total = 0
-    loop for x in xs do total = total + x
+    loop for x in xs do { total = total + x }
     println("total =", total)
     let empty: int[] = []
     loop for x in empty do println("never")

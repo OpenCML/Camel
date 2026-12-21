@@ -145,7 +145,7 @@ const FOLDED = {
     loopIf: 'parseLoop',
     eachFor: 'parseEachExpr',
     eachIf: 'parseEachExpr',
-    assignExpr: 'parseAssign',
+    assignStmt: 'parseAssign',
     logicalOrExpr: 'parseLogicalOr',
     logicalAndExpr: 'parseLogicalAnd',
     equalityExpr: 'parseEquality',
@@ -317,6 +317,7 @@ for (const m of readText(NODES).matchAll(/^CAMEL_NODE\((\w+), \w+\)\s*\/\/\s*(.*
         castExpr: 'unaryExpr', refData: 'primaryData', constData: 'typeOrData', refType: 'primaryType',
         parenType: 'primaryType', typeOfExpr: 'primaryType', packType: 'typeExpr', matchTypeType: 'primaryType', typeArm: 'matchTypeType', typeAsType: 'primaryType',
         tupleParam: 'keyParamPair', strayPositional: 'indexValue', bangExpr: 'annoExpr',
+        assignExpr: 'assignStmt',
     }
     const owner = NODE_OF[production] || production
     if (!names.has(owner)) {

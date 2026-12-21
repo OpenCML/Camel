@@ -405,7 +405,7 @@ expect_output_contains = ["debug:print"]
 
 [[tests]]
 name = "dead_write.direct.answer"
-desc = "The program runs and prints 1: `h` is put into the tuple `(1, h)` and `c` is written after it, the closure holds the value `c` had when it was made, so the write binds the name and does not reach it. Allowed since the rule that refused this write was retired (design principles 3.5, '闭包捕获的是值'). The dead write it used to be read as -- `w * 0` is its only reader -- is the shape the judgement's reading lives on, `dead_write_held.direct.kept`."
+desc = "The program runs and prints 1: `h` is put into the tuple `(1, h)` and `c` is written after it, the closure holds the value `c` had when it was made, so the write binds the name and does not reach it. Allowed since the rule that refused this write was retired (design principles 3.5, '闭包捕获的是值'). The write is a statement of its own inside a block and `w` is 0; the dead-write judgement's reading lives on `dead_write_held.direct.kept`."
 kind = "behavior"
 case = "../../../cases/modules/selected_protection/dead_write.cml"
 args = ["${case}"]

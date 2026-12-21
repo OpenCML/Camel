@@ -512,11 +512,11 @@ Value Builder::visitCtrlExpr(syn::Node context) {
 }
 
 /*
-assignExpr
+assignStmt
     : logicalOrExpr (
         ('=' | '+=' | '-=' | '*=' | '/=' | '%=' | '^=' | '@=' | '&=' | '|=')
         logicalOrExpr
-    )?
+    )
     ;
 */
 Value Builder::visitAssignExpr(cst::AssignExpr context) {

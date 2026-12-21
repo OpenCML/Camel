@@ -14,7 +14,7 @@ func nats(n: int) => int.. {
 
 func rounds(s: int..) => int {
     var total = 0
-    loop for i in s do total = total + 1
+    loop for i in s do { total = total + 1 }
     return total
 }
 

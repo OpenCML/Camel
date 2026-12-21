@@ -371,10 +371,10 @@ expect_stdout_exact = ""
 # after (design principles 9.7).
 #
 #   dead_write_dropped_closure  the closure that captured the cell reaches nothing the program keeps
-#                               (`p.0` reads the tuple's first member alone), and `x * 0 => 0` folds
-#                               away the write's only reader. A write after the closure was made is
-#                               allowed (design principles 3.5): it binds the name and the closure keeps
-#                               the value it took, so the program runs and prints 1. The entries that
+#                               (`p.0` reads the tuple's first member alone). The write is a statement
+#                               of its own inside a block and `w` is 0. A write after the closure was
+#                               made is allowed (design principles 3.5): it binds the name and the closure
+#                               keeps the value it took, so the program runs and prints 1. The entries that
 #                               read this case expect that.
 #   dead_write_rooted_closure   the same write, with the closure called in the same `sync` block: the
 #                               value is still read, so it must run, and the program prints the 41
@@ -395,7 +395,7 @@ expect_stdout_exact = ""
 # each write without a pipeline around it.
 [[tests]]
 name = "dead_write_dropped_closure.reference"
-desc = "No pass: the write stands after the closure `h` was made, and `h` is put into the tuple `(1, h)`. The closure holds the value `c` had when it was made, so the write binds the name and does not reach it: the program prints 1, the value `p.0` gives. Allowed since the rule that refused this write was retired (design principles 3.5, '闭包捕获的是值'); the dead write it used to be read as is the shape `dead_write_held_by_program.cml` reads the judgement on."
+desc = "No pass: the write stands after the closure `h` was made, and `h` is put into the tuple `(1, h)`. The closure holds the value `c` had when it was made, so the write binds the name and does not reach it: the program prints 1, the value `p.0` gives. Allowed since the rule that refused this write was retired (design principles 3.5, '闭包捕获的是值'); the write is a statement of its own inside a block and `w` is 0, and the dead-write judgement is read on `dead_write_held_by_program.cml`."
 case = "../../../cases/opt/effects/dead_write_dropped_closure.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm"]

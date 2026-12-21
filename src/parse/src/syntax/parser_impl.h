@@ -364,8 +364,8 @@ class ParserImpl {
         }
         return false;
     }
-    void parseExpr();
-    void parseAssign();
+    void parseExpr(bool allowAssignment = false);
+    void parseAssign(bool allowAssignment = false);
     void parseLogicalOr();
     void parseLogicalAnd();
     void parseEquality();

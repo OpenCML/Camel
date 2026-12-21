@@ -1,0 +1,8 @@
+/// An assignment on the right of another assignment: the right side is a value, and an
+/// assignment has none. The report is at '+='.
+func main() sync {
+    var a = 0
+    var y = 0
+    y = (a += 1)
+    println(y)
+}

@@ -182,6 +182,14 @@ const std::unordered_map<SyntaxDiag, DiagInfo> &getSyntaxDiagInfoMap() {
             },
         },
         {
+            SyntaxDiag::AssignmentInExpression,
+            {
+                "AssignmentInExpression",
+                "An assignment is a statement and has no value; it cannot be used inside an expression.",
+                "Write the assignment as a statement of its own, then use the name where the value is wanted: 'x = 1', then 'f(x)'.",
+            },
+        },
+        {
             SyntaxDiag::ComparisonAcrossLines,
             {
                 "ComparisonAcrossLines",

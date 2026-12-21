@@ -18,7 +18,7 @@ rule unroll_for_runtime(
 ) {
     h(ts, x) + 0 => {
         var acc = x
-        static for i in indices ts do acc = acc + i
+        static for i in indices ts do { acc = acc + i }
         acc
     }
 }

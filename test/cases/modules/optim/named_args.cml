@@ -29,9 +29,9 @@ func main() sync {
     let a_next = update(opt: betas, params: m, grads: g, state: a_state)
     let a_plain = update(betas, m, g, init(betas, m))
     // The state is the one `adam` builds: only it has moments, and they start at zero.
-    if a_state.m.w != 0.0 || a_state.v.w != 0.0 then failures = failures + 1
-    if a_next.1.step != 1 then failures = failures + 1
-    if a_next.0.w != a_plain.0.w then failures = failures + 1
+    if a_state.m.w != 0.0 || a_state.v.w != 0.0 then { failures = failures + 1 }
+    if a_next.1.step != 1 then { failures = failures + 1 }
+    if a_next.0.w != a_plain.0.w then { failures = failures + 1 }
     
     // Sgd, by name, the same call positionally, and the names written in another order.
     let sgd_opt = sgd(rate)
@@ -39,9 +39,9 @@ func main() sync {
     let s_next = update(opt: sgd_opt, params: m, grads: g, state: s_state)
     let s_reordered = update(grads: g, state: s_state, opt: sgd_opt, params: m)
     let s_plain = update(sgd_opt, m, g, init(sgd_opt, m))
-    if s_next.0.w != s_plain.0.w then failures = failures + 1
-    if s_reordered.0.w != s_next.0.w then failures = failures + 1
-    if s_next.1.step != 1 then failures = failures + 1
+    if s_next.0.w != s_plain.0.w then { failures = failures + 1 }
+    if s_reordered.0.w != s_next.0.w then { failures = failures + 1 }
+    if s_next.1.step != 1 then { failures = failures + 1 }
     
     'optim named_args sgd={} sgd_step={} adam={} adam_m={} adam_v={} adam_step={} mismatches={}'->format<s_next.0.w, s_next.1.step, a_next.0.w, a_next.1.m.w, a_next.1.v.w, a_next.1.step, failures>->println
 }

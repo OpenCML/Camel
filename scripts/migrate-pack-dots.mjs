@@ -85,7 +85,7 @@ const PATH_CONTINUATION = new Set(['/', '\\']);
 // table cell has a space on its left; naming the positions costs four lines and says why.
 const GRAMMAR_POSITION = [
     // The parser's production block: `compExpr : annoExpr ('..' annoExpr)*` and the lines around it.
-    /^\s*(?:\/\/\/\s*)?(?:dataExpr|waitExpr|ctrlExpr|assignExpr|logicalOrExpr|logicalAndExpr|equalityExpr|relationalExpr|additiveExpr|multiplicativeExpr|powerExpr|nullableExpr|unaryExpr|linkExpr|negExpr|negPower|compExpr|annoExpr|accessExpr|typeExpr)\s*:/,
+    /^\s*(?:\/\/\/\s*)?(?:dataExpr|waitExpr|ctrlExpr|assignStmt|logicalOrExpr|logicalAndExpr|equalityExpr|relationalExpr|additiveExpr|multiplicativeExpr|powerExpr|nullableExpr|unaryExpr|linkExpr|negExpr|negPower|compExpr|annoExpr|accessExpr|typeExpr)\s*:/,
     // The precedence table: `17  compExpr            ..            repeat, left`.
     /^\s*\d+\s+[A-Za-z]+\s/,
     // The operator list of the lexical page and its mirrors.

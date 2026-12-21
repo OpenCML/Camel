@@ -107,7 +107,7 @@ CAMEL_NODE(EditExpr, Expr)             // 'edit' identDef '=' logicalOrExpr bloc
 CAMEL_NODE(ViewExpr, Expr)             // 'view' identDef '=' logicalOrExpr blockExpr
 CAMEL_NODE(EditActionExpr, Expr)       // 'edit' stmtBlock: the right side of an action rule (graph-editing README 16)
 CAMEL_NODE(TryExpr, Expr)              // 'try' blockExpr
-CAMEL_NODE(AssignExpr, Expr)           // logicalOrExpr (('=' | '+=' | ...) logicalOrExpr)?
+CAMEL_NODE(AssignExpr, Expr)           // assignStmt: logicalOrExpr (('=' | '+=' | ...) logicalOrExpr)
 CAMEL_NODE(LogicalOrExpr, Expr)        // logicalAndExpr ('||' logicalAndExpr)*
 CAMEL_NODE(LogicalAndExpr, Expr)       // orExpr ('&&' orExpr)*
 CAMEL_NODE(OrExpr, Expr)               // andExpr ('|' andExpr)*

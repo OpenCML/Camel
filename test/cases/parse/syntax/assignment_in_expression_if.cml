@@ -1,0 +1,6 @@
+/// An assignment inside the condition of an `if`: the condition is an expression, and an
+/// assignment is a statement. Parentheses do not make it a value; the report is at '='.
+func main() sync {
+    var x = false
+    if (x = true) then { println('not reached') }
+}
