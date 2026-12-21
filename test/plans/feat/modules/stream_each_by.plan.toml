@@ -1,0 +1,149 @@
+id = "modules.stream_each_by"
+order = 1018
+tier = "fast"
+tags = ["feat", "modules", "stream"]
+desc = "`each ... by`: grouping by a key with value, stream and void bodies, `if` before grouping, co-group by a shared key, and `each arrived ... by`; with the four diagnostics that restrict the key and co-group."
+
+[[tests]]
+name = "each_by.values"
+desc = "A value body reduces each group's element stream to a value and the result is a Map from key to that value: a `fold` over amounts, the same with the source written as a stream, an ordinary function taking the group's stream, a key expression `by user = 7` that does not name a pattern leaf, a key expression reading a module function and a pattern leaf, and the empty Map for an empty source. Four schedulers."
+kind = "behavior"
+case = "../../../cases/modules/stream/each_by_values.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "{1: 30, 2: 5}\n{1: 30, 2: 5}\n{1: 30, 2: 5}\n{7: [10, 5, 20]}\n{0: [20], 1: [10, 30]}\n{}\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "each_by.if_before_grouping"
+desc = "`each ... if ... by` filters first and groups what remains: a key whose elements are all filtered out has no entry, and a group's substreams hold only kept elements."
+kind = "behavior"
+case = "../../../cases/modules/stream/each_by_if.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "{1: [20], 2: [25]}\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "each_by.running_total"
+desc = "A stream body over a group's amount substream: a `loop` in the body, `scan` on the substream, and an ordinary function taking that substream all give the group's running totals; for the finite input the outer stream collects to [10, 30, 5] on the four schedulers. The order between groups is not pinned, and an infinite input is the subject of the separate work on incremental grouping."
+kind = "behavior"
+case = "../../../cases/modules/stream/each_by_running_total.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[10, 30, 5]\n[10, 30, 5]\n[10, 30, 5]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "each_by.void_body"
+desc = "A void body runs once per group for its effect and the repetition has no Map value; the body sees the key as a value."
+kind = "behavior"
+case = "../../../cases/modules/stream/each_by_void.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "1\n2\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "each_by.cogroup"
+desc = "Two sources joined by a key name shared by both tuple patterns: the key is one value in the body and every other name is that source's element stream; a key present on only one side has an empty stream on the other. The same result for array sources and stream sources."
+kind = "behavior"
+case = "../../../cases/modules/stream/each_by_cogroup.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "{1: ([100], []), 2: ([200], [50]), 3: ([300], [70, 20]), 4: ([], [90])}\n{1: ([100], []), 2: ([200], [50]), 3: ([300], [70, 20]), 4: ([], [90])}\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "each_by.arrived"
+desc = "`each arrived ... by` is accepted. On a sequential or reference backend arrival order is source order, so the case pins the accepted spelling and the finite result (groups by key, elements within a group in source order, Map keys in key order), not the order between groups: the arrival number is not a value the type checker or graph builder gives the body, so the observable order of out-of-order arrivals is left to the native parallel EACH work; both modifiers are accepted without creating a separate mechanism."
+kind = "behavior"
+case = "../../../cases/modules/stream/each_by_arrived.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "{1: [a1, a2], 2: [b1, b2]}\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "each_by.by_only_with_each"
+desc = "`by` on a `loop` is refused with ByOnlyWithEach."
+kind = "negative"
+case = "../../../cases/modules/stream/each_by_errors/by_on_loop.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ByOnlyWithEach"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "each_by.key_not_in_pattern"
+desc = "A plain `by n` must name a pattern leaf; ByKeyNotInPattern names the missing name."
+kind = "negative"
+case = "../../../cases/modules/stream/each_by_errors/by_key_not_in_pattern.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ByKeyNotInPattern"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "each_by.key_reads_outside_pattern"
+desc = "A key expression that reads a local value of the enclosing function is refused with ByKeyReadsOutsidePattern."
+kind = "negative"
+case = "../../../cases/modules/stream/each_by_errors/by_key_reads_outside_pattern.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ByKeyReadsOutsidePattern"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "each_by.key_reads_local_closure"
+desc = "A local function value is an outer local value too: a key expression reading it is refused with ByKeyReadsOutsidePattern."
+kind = "negative"
+case = "../../../cases/modules/stream/each_by_errors/by_key_reads_local_closure.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ByKeyReadsOutsidePattern"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "each_by.cogroup_key_not_shared"
+desc = "A co-group key name missing from one of the patterns is refused with CoGroupKeyNotShared."
+kind = "negative"
+case = "../../../cases/modules/stream/each_by_errors/cogroup_key_not_shared.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::CoGroupKeyNotShared"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "each_by.cogroup_key_defined"
+desc = "A co-group key is a shared pattern name, not an expression defined by `=`; `by e = k` is refused with CoGroupKeyNotShared."
+kind = "negative"
+case = "../../../cases/modules/stream/each_by_errors/cogroup_key_defined.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::CoGroupKeyNotShared"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000

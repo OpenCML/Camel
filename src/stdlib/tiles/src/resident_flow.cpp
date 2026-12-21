@@ -119,7 +119,8 @@ bool inIndependentRound(const rt::GCGraph &graph, Node node) {
         if (!current)
             return true;
         if (current->kind == rt::GCRegionKind::EachBody ||
-            current->kind == rt::GCRegionKind::EachCond)
+            current->kind == rt::GCRegionKind::EachCond ||
+            current->kind == rt::GCRegionKind::EachKey)
             return true;
         region = current->parent;
     }

@@ -1,0 +1,4 @@
+/** A plain `by n` names a pattern leaf; `n` is not one of the pattern's names. */
+func main() {
+    println(each for (k, v) in [(1, 2)] by n do k)
+}

@@ -2437,9 +2437,12 @@ template <typename Face> std::vector<gc_node_ref_t> liveNodesWith(const Face &fa
                 // it the subset encode drops the port and writes a kInvalidNodeRef into the
                 // region's port table, which the seal refuses for a control region
                 // (validateRuntimeRegions, "a port the graph does not have").
-                for (auto part : {GCRegionKind::EachCond, GCRegionKind::EachBody}) {
-                    if (const uint32_t region = face.loopRegionOf(current, part); region != 0) {
-                        for (gc_node_ref_t port : face.regionPortsOf(region)) {
+                for (const auto regionId : face.regionsOwnedBy(current)) {
+                    const GCRegionKind regionKind = face.regionKindOf(regionId);
+                    if (regionKind == GCRegionKind::EachCond ||
+                        regionKind == GCRegionKind::EachBody ||
+                        regionKind == GCRegionKind::EachKey) {
+                        for (gc_node_ref_t port : face.regionPortsOf(regionId)) {
                             push(port);
                         }
                     }

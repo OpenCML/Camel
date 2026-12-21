@@ -552,7 +552,7 @@ constexpr bool isControlRegionKind(GCRegionKind kind) {
     return kind == GCRegionKind::Arm || kind == GCRegionKind::LoopCond ||
            kind == GCRegionKind::LoopBody || kind == GCRegionKind::LoopFilter ||
            kind == GCRegionKind::EachBody || kind == GCRegionKind::EachCond ||
-           kind == GCRegionKind::JoinSegment;
+           kind == GCRegionKind::EachKey || kind == GCRegionKind::JoinSegment;
 }
 
 /// Whether a control region's result adds its owner to the use relation as an ordinary reader.
@@ -577,7 +577,7 @@ inline bool controlRegionResultAddsNormalReader(
 constexpr bool isRepetitionRegionKind(GCRegionKind kind) {
     return kind == GCRegionKind::LoopCond || kind == GCRegionKind::LoopBody ||
            kind == GCRegionKind::LoopFilter || kind == GCRegionKind::EachBody ||
-           kind == GCRegionKind::EachCond;
+           kind == GCRegionKind::EachCond || kind == GCRegionKind::EachKey;
 }
 
 /// Whether a node takes the regions it owns with it when it leaves the graph -- a PICK's arms, a

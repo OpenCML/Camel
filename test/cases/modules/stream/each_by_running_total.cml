@@ -1,0 +1,21 @@
+/**
+ * `each ... by` with a stream body: the outer value is a stream whose elements are the groups'
+ * body elements. A body that writes a `loop` over the group's amount substream yields that
+ * group's running totals; reading them from the element stream directly, through `scan`, and
+ * through an ordinary function call gives the same finite result.
+ */
+func running(xs: int..) => int.. {
+    loop acc = 0 for x in xs do acc + x
+}
+
+func main() {
+    let events = [(1, 10), (2, 5), (1, 20)]
+    let direct: int[] = (each for (user, amount) in events by user do loop acc = 0 for a in amount do acc + a)->collect
+    let scanned: int[] = (each for (user, amount) in events by user do amount->scan<func (acc: int, x: int) => int {
+        acc + x
+    }, 0>)->collect
+    let called: int[] = (each for (user, amount) in events by user do running(amount))->collect
+    println(direct)
+    println(scanned)
+    println(called)
+}

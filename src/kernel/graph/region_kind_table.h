@@ -37,6 +37,7 @@ inline constexpr RegionKindPair kRegionKinds[] = {
     {camel::runtime::GCRegionKind::LoopFilter, RegionKind::LoopFilter},
     {camel::runtime::GCRegionKind::EachBody, RegionKind::EachBody},
     {camel::runtime::GCRegionKind::EachCond, RegionKind::EachCond},
+    {camel::runtime::GCRegionKind::EachKey, RegionKind::EachKey},
     {camel::runtime::GCRegionKind::Inline, RegionKind::Inline},
     {camel::runtime::GCRegionKind::JoinSegment, RegionKind::JoinSegment},
     {camel::runtime::GCRegionKind::Block, RegionKind::Root},
@@ -64,6 +65,7 @@ static_assert(regionKindOf(camel::runtime::GCRegionKind::LoopBody) == RegionKind
 static_assert(regionKindOf(camel::runtime::GCRegionKind::LoopFilter) == RegionKind::LoopFilter);
 static_assert(regionKindOf(camel::runtime::GCRegionKind::EachBody) == RegionKind::EachBody);
 static_assert(regionKindOf(camel::runtime::GCRegionKind::EachCond) == RegionKind::EachCond);
+static_assert(regionKindOf(camel::runtime::GCRegionKind::EachKey) == RegionKind::EachKey);
 static_assert(regionKindOf(camel::runtime::GCRegionKind::Inline) == RegionKind::Inline);
 static_assert(regionKindOf(camel::runtime::GCRegionKind::JoinSegment) == RegionKind::JoinSegment);
 static_assert(regionKindOf(camel::runtime::GCRegionKind::Block) == RegionKind::Root);

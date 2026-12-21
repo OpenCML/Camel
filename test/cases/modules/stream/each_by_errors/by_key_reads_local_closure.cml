@@ -1,0 +1,7 @@
+/** A function value made in the enclosing function is a local value too; the key expression cannot read it. */
+func main() {
+    let f = func (x: int) => int {
+        x + 1
+    }
+    println(each for (k, v) in [(1, 2)] by e = f(k) do k)
+}

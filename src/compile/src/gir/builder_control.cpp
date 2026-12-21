@@ -32,6 +32,7 @@
 
 #include "camel/core/operator_traits.h"
 #include "camel/core/type/collection.h"
+#include "camel/core/type/composite/struct.h"
 #include "camel/core/type/other.h"
 
 #include "camel/core/operator_table.h"
@@ -3057,6 +3058,274 @@ node_handle_t Builder::rangeBoundNumber(node_handle_t bound, const GCT::node_ptr
     return applyTagOperator(camel::core::oper::TagNullValue, bindTemporary(bound), where);
 }
 
+node_handle_t Builder::visitKeyedEachNode(const GCT::node_ptr_t &gct) {
+    ENTER("EACH (keyed)");
+    const gct::TypedTree::TypedNode *typed = typedRecordOf(gct);
+    const gct::TypedTree::EachFacts *facts =
+        typed != nullptr && typed->each.has_value() ? &*typed->each : nullptr;
+    if (facts == nullptr || !facts->keyed) {
+        diags_->of(SemanticDiag::ByKeyNotInPattern).atOrigin(gct->origin()).commit(std::string());
+        throw BuildAbortException();
+    }
+    const size_t sourceCount  = facts->sources.size();
+    const auto &eachFacts     = *facts;
+    const std::string keyName = eachFacts.keyName;
+    Type *keyType             = eachFacts.keyType;
+    if (keyType == nullptr) {
+        keyType = Type::Int64();
+    }
+
+    // Each source stands as one normal input of the EACH: arrays as arrays, streams as the
+    // stream values they are. A space written as a tuple of sources is split here, so the run
+    // always receives one value per source and never a tuple it has to take apart itself.
+    std::vector<node_handle_t> sourceNodes;
+    sourceNodes.reserve(sourceCount);
+    if (eachFacts.pairSpace) {
+        ExpectedValueScope sequenceScope(expectedValueType_, nullptr);
+        node_handle_t spaceNode = valueNodeOf(visit(gct->eachSpace()));
+        Type *spaceDeclaredType = nodeTypeOf(spaceNode);
+        for (size_t s = 0; s < sourceCount; ++s) {
+            Type *sourceType        = eachFacts.sources[s].type;
+            node_handle_t component = memberReadNodeOf(spaceNode, sourceType, s, gct);
+            registerNodeOrigin(context_, component, gct, "gir.each.source");
+            if (sourceType != nullptr && sourceType->code() == TypeCode::Stream) {
+                sourceNodes.push_back(component);
+            } else if (
+                sourceType != nullptr && rangeValueType() != nullptr &&
+                sourceType->equals(rangeValueType())) {
+                node_handle_t array = rangeArrayNode(component, gct->eachSpace());
+                if (array == nullptr) {
+                    diags_->of(SemanticDiag::ComprehensionSourceRefused)
+                        .atOrigin(gct->eachSpace()->origin())
+                        .commit(sourceType->toString());
+                    throw BuildAbortException();
+                }
+                sourceNodes.push_back(array);
+            } else if (sourceType != nullptr && sourceType->code() == TypeCode::Array) {
+                sourceNodes.push_back(component);
+            } else {
+                node_handle_t streamed = nullptr;
+                Type *elements         = iterableElements(
+                    component,
+                    sourceType,
+                    gct->eachSpace(),
+                    streamed,
+                    "gir.each.source");
+                if (elements == nullptr) {
+                    diags_->of(SemanticDiag::ComprehensionSourceRefused)
+                        .atOrigin(gct->eachSpace()->origin())
+                        .commit(
+                            sourceType != nullptr ? sourceType->toString() : std::string("void"));
+                    throw BuildAbortException();
+                }
+                sourceNodes.push_back(streamed != nullptr ? streamed : component);
+            }
+        }
+        (void)spaceDeclaredType;
+    } else {
+        ExpectedValueScope sequenceScope(expectedValueType_, nullptr);
+        node_handle_t spaceNode = valueNodeOf(visit(gct->eachSpace()));
+        Type *spaceDeclaredType = nodeTypeOf(spaceNode);
+        node_handle_t sequence  = functionValueOf(spaceNode, gct->eachSpace());
+        Type *spaceType         = valueTypeOf(nodeTypeOf(sequence));
+        if (isOpenIntervalExpr(gct->eachSpace())) {
+            diags_->of(SyntaxDiag::OpenIntervalHasNoFinishedEnd)
+                .atOrigin(gct->eachSpace()->origin())
+                .commit("each for");
+            throw BuildAbortException();
+        }
+        if (spaceDeclaredType != nullptr && spaceDeclaredType->code() == TypeCode::Stream) {
+            sourceNodes.push_back(sequence);
+        } else if (
+            spaceType != nullptr && rangeValueType() != nullptr &&
+            spaceType->equals(rangeValueType())) {
+            node_handle_t array = rangeArrayNode(spaceNode, gct->eachSpace());
+            if (array == nullptr) {
+                diags_->of(SemanticDiag::ComprehensionSourceRefused)
+                    .atOrigin(gct->eachSpace()->origin())
+                    .commit(spaceType->toString());
+                throw BuildAbortException();
+            }
+            sourceNodes.push_back(array);
+        } else if (spaceType != nullptr && spaceType->code() == TypeCode::Array) {
+            sourceNodes.push_back(sequence);
+        } else {
+            node_handle_t streamed = nullptr;
+            Type *elements =
+                iterableElements(sequence, spaceType, gct->eachSpace(), streamed, "gir.each.space");
+            if (elements == nullptr) {
+                diags_->of(SemanticDiag::ComprehensionSourceRefused)
+                    .atOrigin(gct->eachSpace()->origin())
+                    .commit(spaceType != nullptr ? spaceType->toString() : std::string("void"));
+                throw BuildAbortException();
+            }
+            sourceNodes.push_back(streamed != nullptr ? streamed : sequence);
+        }
+    }
+
+    // One key region per source. Its single port is that source's whole element, and the pattern
+    // is destructured inside the region: the key expression reads the pattern's names exactly as
+    // it was written. A co-group's shared key name is destructured from each source in turn.
+    const auto bindSourceLeaves = [&](ArmBuild &part, node_handle_t port, size_t source) {
+        std::unordered_set<std::string> bound;
+        for (const auto &leaf : eachFacts.leaves) {
+            if (leaf.source != source || leaf.name == "_" || !bound.insert(leaf.name).second) {
+                continue;
+            }
+            Type *current        = eachFacts.sources[source].element;
+            node_handle_t access = port;
+            for (const auto &step : leaf.path) {
+                Type *next = nullptr;
+                if (current != nullptr && current->code() == TypeCode::Tuple) {
+                    next = tt::as_ptr<TupleType>(current)->typeAt(step.index);
+                } else if (current != nullptr && current->code() == TypeCode::Struct) {
+                    next = tt::as_ptr<StructType>(current)->typeAt(step.index);
+                }
+                access = step.field ? memberReadNodeOf(access, next, step.name, gct)
+                                    : memberReadNodeOf(access, next, step.index, gct);
+                registerNodeOrigin(context_, access, gct, "gir.each.element");
+                current = next;
+            }
+            insertNode(leaf.name, access);
+        }
+    };
+    const auto sourcePorts = [&](ArmBuild &part, size_t source, Type *element) {
+        node_handle_t port = currGraph_->addRegionPortNode(element, "$elem");
+        part.graph->edit().setNodeRegion(nodeIdOf(port), part.region);
+        part.ports.push_back(port);
+        bindSourceLeaves(part, port, source);
+        FunctionTypeFactory params;
+        params.addNormArg("$elem", element, false);
+        params.setExitType(Type::Void());
+        const std::vector<runtime::gc_node_ref_t> ids{nodeIdOf(port)};
+        part.graph->edit().setRegionPorts(part.region, ids);
+        part.graph->edit().setRegionParams(part.region, params.build());
+    };
+    std::vector<arm_ptr_t> keyParts;
+    keyParts.reserve(sourceCount);
+    std::vector<arm_ptr_t> condParts;
+    if (gct->eachCondition() != nullptr) {
+        condParts.reserve(sourceCount);
+    }
+    {
+        ExpectedValueScope partScope(expectedValueType_, nullptr);
+        for (size_t s = 0; s < sourceCount; ++s) {
+            keyParts.push_back(buildArm(
+                gct->eachKeyExpr(),
+                {},
+                runtime::GCRegionKind::EachKey,
+                [&](ArmBuild &part) { sourcePorts(part, s, eachFacts.sources[s].element); }));
+        }
+        if (gct->eachCondition() != nullptr) {
+            for (size_t s = 0; s < sourceCount; ++s) {
+                condParts.push_back(buildArm(
+                    gct->eachCondition(),
+                    {},
+                    runtime::GCRegionKind::EachCond,
+                    [&](ArmBuild &part) { sourcePorts(part, s, eachFacts.sources[s].element); }));
+            }
+        }
+    }
+
+    // The body's ports are the key and one whole-element substream per source. The pattern's
+    // other names are not ports: each is a projection loop over one of these substreams, built in
+    // the body region before the body's statements, and bound to the name the body reads.
+    struct BodyPorts {
+        node_handle_t key = nullptr;
+        std::vector<node_handle_t> subs;
+    } bodyPorts;
+    arm_ptr_t bodyPart;
+    {
+        ExpectedValueScope partScope(expectedValueType_, nullptr);
+        bodyPart = buildArm(
+            gct->eachBody(),
+            [&](ArmBuild &part) -> node_handle_t {
+                for (size_t i = 0;
+                     i < eachFacts.projections.size() && i < gct->eachProjectionCount();
+                     ++i) {
+                    const auto &leaf = eachFacts.projections[i];
+                    if (leaf.name == "_" || leaf.name == keyName) {
+                        continue;
+                    }
+                    node_handle_t projection = visit(gct->eachProjection(i));
+                    if (projection != nullptr) {
+                        insertNode(leaf.name, projection);
+                    }
+                }
+                return visitBodyNode(gct->eachBody());
+            },
+            runtime::GCRegionKind::EachBody,
+            [&](ArmBuild &part) {
+                bodyPorts.key = currGraph_->addRegionPortNode(keyType, "$key");
+                part.graph->edit().setNodeRegion(nodeIdOf(bodyPorts.key), part.region);
+                part.ports.push_back(bodyPorts.key);
+                insertNode(keyName, bodyPorts.key);
+                FunctionTypeFactory params;
+                params.addNormArg("$key", keyType, false);
+                for (size_t s = 0; s < sourceCount; ++s) {
+                    Type *streamType       = eachFacts.sources[s].type;
+                    const std::string name = "$sub" + std::to_string(s);
+                    node_handle_t port     = currGraph_->addRegionPortNode(streamType, name);
+                    part.graph->edit().setNodeRegion(nodeIdOf(port), part.region);
+                    part.ports.push_back(port);
+                    bodyPorts.subs.push_back(port);
+                    insertNode("eachSub" + std::to_string(s), port);
+                    params.addNormArg(name, streamType, false);
+                }
+                params.setExitType(Type::Void());
+                std::vector<runtime::gc_node_ref_t> ids;
+                ids.reserve(part.ports.size());
+                for (node_handle_t port : part.ports) {
+                    ids.push_back(nodeIdOf(port));
+                }
+                part.graph->edit().setRegionPorts(part.region, ids);
+                part.graph->edit().setRegionParams(part.region, params.build());
+            });
+    }
+
+    Type *bodyType  = bodyPart->exitType();
+    Type *valueType = nullptr;
+    if (bodyType == nullptr || bodyType->code() == TypeCode::Void) {
+        valueType = Type::Void();
+    } else if (bodyType->code() == TypeCode::Stream) {
+        valueType = bodyType;
+    } else {
+        valueType = camel::core::type::MapType::get(keyType, bodyType);
+    }
+    node_handle_t eachNode =
+        currGraph_->addRegionEachNode(runtime::EachJoin::Collect, /*spaceForm=*/0, valueType);
+    registerNodeOrigin(context_, eachNode, gct, "gir.each");
+    stampPermissions(eachNode);
+    for (node_handle_t source : sourceNodes) {
+        linkNodes(LinkType::Norm, source, eachNode);
+    }
+    // The body's result comes first, as it does for every EACH; the key and condition results
+    // follow it as inputs of this node, so they stay live, and the round slot comes last. The plan
+    // reads the key and condition regions themselves for their ranges and result slots.
+    linkNodes(LinkType::With, bodyPart->output, eachNode);
+    for (const arm_ptr_t &keyPart : keyParts) {
+        linkNodes(LinkType::With, keyPart->output, eachNode);
+    }
+    for (const arm_ptr_t &condPart : condParts) {
+        linkNodes(LinkType::With, condPart->output, eachNode);
+    }
+    linkNodes(LinkType::With, currGraph_->addRegionPortNode(Type::Int64(), ""), eachNode);
+    auto &draft = currGraph_->transaction().edit();
+    draft.setRegionOwner(bodyPart->region, nodeIdOf(eachNode), 1);
+    draft.setRegionResult(bodyPart->region, nodeIdOf(bodyPart->output));
+    for (size_t s = 0; s < keyParts.size(); ++s) {
+        draft.setRegionOwner(keyParts[s]->region, nodeIdOf(eachNode), static_cast<uint32_t>(2 + s));
+        draft.setRegionResult(keyParts[s]->region, nodeIdOf(keyParts[s]->output));
+    }
+    for (size_t s = 0; s < condParts.size(); ++s) {
+        draft.setRegionOwner(condParts[s]->region, nodeIdOf(eachNode), static_cast<uint32_t>(s));
+        draft.setRegionResult(condParts[s]->region, nodeIdOf(condParts[s]->output));
+    }
+    chainStatement(eachNode, eachNode);
+    LEAVE("EACH (keyed)");
+    return eachNode;
+}
+
 node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     ENTER("EACH");
     // A round has nowhere to leave a value: what it hands out is the round's own value, by
@@ -3068,6 +3337,9 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     // (docs/design/release/structures/delivery.cn.md 3.2).
     if (gct->eachForm() != camel::core::RepetitionForm::Comprehension) {
         reportEachRoundsWritingOutside(gct);
+    }
+    if (gct->eachHasKey()) {
+        return visitKeyedEachNode(gct);
     }
     const EachCombiner combiner = eachJoinOf(gct);
     // A spread written where the body's value goes asks the EACH to put the round's whole run into

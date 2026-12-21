@@ -107,6 +107,8 @@ std::string regionKindName(GCRegionKind kind) {
         return "loop_filter";
     case GCRegionKind::EachCond:
         return "each_cond";
+    case GCRegionKind::EachKey:
+        return "each_key";
     case GCRegionKind::EachBody:
         return "each_body";
     case GCRegionKind::JoinSegment:

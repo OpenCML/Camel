@@ -10,6 +10,9 @@
 #include "camel/core/context/frame.h"
 #include "camel/core/mm.h"
 #include "camel/core/operator.h"
+#include "camel/core/rtdata/array.h"
+#include "camel/core/rtdata/collection.h"
+#include "camel/core/type/collection.h"
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/execute/limits.h"
 #include "camel/execute/loop_frame.h"
@@ -28,6 +31,38 @@ using runtime_data_idx_t = camel::runtime::gc_data_idx_t;
 using gc_node_ref_t      = camel::runtime::gc_node_ref_t;
 
 #include "camel/execute/stream_runtime.h"
+
+/// The run state of one keyed EACH producer. The sources are grouped once; the state then keeps
+/// the groups' elements and, for a delivered stream, the opened body-stream consumptions. It is an
+/// external GC root: the group elements and the values made for the groups are held only here
+/// between the region runs that compute them.
+struct KeyedEachRunState {
+    struct Group {
+        slot_t key = NullSlot;
+        std::vector<std::vector<slot_t>> elements; // one vector per source
+    };
+    struct LiveArray {
+        camel::core::rtdata::Array *array        = nullptr;
+        const camel::core::type::ArrayType *type = nullptr;
+    };
+    const camel::runtime::ExecLoop *loop = nullptr;
+    std::vector<Group> groups;
+    std::vector<std::vector<slot_t>> sourceElements; // one vector per source, while grouping
+    std::vector<slot_t> values;
+    std::vector<LiveArray> arrays;
+    std::vector<std::unique_ptr<camel::core::exec::StreamActivity>> streams;
+    std::size_t currentGroup = 0;
+    bool initialized         = false;
+    bool grouped             = false;
+    slot_t map               = NullSlot;
+
+    KeyedEachRunState();
+    ~KeyedEachRunState();
+    KeyedEachRunState(const KeyedEachRunState &)            = delete;
+    KeyedEachRunState &operator=(const KeyedEachRunState &) = delete;
+
+    void trace(const camel::core::rtdata::Object::RefRelocator &relocate);
+};
 
 class NodeVMSchedPass : public RuntimeGraphSchedulePass {
     /// What a walk answers when `run` stops. `Done` is a walk that reached the end of its graph and
@@ -91,6 +126,9 @@ class NodeVMSchedPass : public RuntimeGraphSchedulePass {
         std::vector<gc_node_ref_t> groupDeferred;
         std::vector<gc_node_ref_t> groupMembersOf;
         std::vector<slot_t> withValuesOf;
+        /// A keyed EACH whose groups this walk is producing: the state a pull after the first
+        /// resumes. Null on every walk that is not producing one.
+        std::shared_ptr<KeyedEachRunState> keyedRun;
 
         /// The frames of this call: the one the graph was entered with, and the two a tail call may
         /// take over (see the comment above call() in nodevm.cpp).
@@ -154,6 +192,20 @@ class NodeVMSchedPass : public RuntimeGraphSchedulePass {
     // writes only the walk: the frame comes from `call`, which also takes it back, so a walk that
     // stops short leaves the frame to whoever holds the walk.
     WalkOutcome run(NodeWalk &walk);
+    // Runs one keyed EACH: `runKeyedCollect` for a node whose value is a Map or nothing, and
+    // `runKeyedProducer` for one that delivers a stream (one pull produces up to one element).
+    void runKeyedCollect(NodeWalk &walk, const camel::runtime::ExecLoop &loop);
+    WalkOutcome runKeyedProducer(NodeWalk &walk);
+    // Groups the sources of `loop` into `state` and runs the body for each group when the value is
+    // not a stream; the delivering producer uses the groups and opens one body stream per group.
+    void keyedGroupSources(
+        NodeWalk &walk, const camel::runtime::ExecLoop &loop, KeyedEachRunState &state);
+    slot_t keyedBodyResult(
+        NodeWalk &walk, const camel::runtime::ExecLoop &loop, KeyedEachRunState &state,
+        std::size_t group);
+    slot_t keyedRunRegion(
+        NodeWalk &walk, uint32_t begin, uint32_t end, slot_t element,
+        camel::runtime::gc_data_idx_t portSlot, camel::runtime::gc_data_idx_t resultSlot);
     // Raises MaxRecursionDepthExceeded when one more non-tail call would exceed the limit, or
     // would not fit the native stack (every call() nests on it). It is checked in the caller,
     // before the call, so the diagnostic points at the call expression (as FastVM's does) and

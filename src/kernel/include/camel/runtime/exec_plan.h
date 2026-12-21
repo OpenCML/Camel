@@ -132,6 +132,25 @@ struct ExecJoin {
     std::vector<gc_data_idx_t> inputSlots;
 };
 
+/// One source of a keyed EACH: what the plan reads the elements from and the element type the
+/// group's substream carries. A source that is an array is read by its first dimension; one that
+/// is a stream is pulled to its end.
+struct ExecEachKeyedSource {
+    gc_data_idx_t slot                         = 0;
+    bool stream                                = false;
+    const camel::core::type::Type *elementType = nullptr;
+};
+
+/// One of a keyed EACH's in-place computations: the key of an element, or the condition that
+/// keeps it. The range is the region's nodes in plan order (ports included); the run reads the
+/// result from `resultSlot` and writes the element port at `slots[portOffset]`.
+struct ExecEachKeyedRegion {
+    uint32_t begin           = 0;
+    uint32_t end             = 0; // exclusive
+    gc_data_idx_t resultSlot = 0;
+    uint32_t portOffset      = 0; // in ExecLoop::slots
+};
+
 /// The number of a delivering EACH's rounds whose stream runs may be live at once when its rounds
 /// are an arrived set over a counted space. The runs in the window are round-robined on the
 /// sequential back ends; a run that ends leaves the window and the next round's run takes its
@@ -388,7 +407,20 @@ struct ExecLoop {
     bool stateComponents            = false;
     uint32_t stateSlotsOffset       = 0;
     const gc_data_idx_t *stateSlots = nullptr; // k slots, by component (stateComponents only)
-    uint64_t origin                 = 0;
+    /// A keyed EACH: the iteration space is one or more sources whose elements are grouped by a
+    /// key computed per element; the body is run once per key with the key and one whole-element
+    /// substream per source. `EachKey` regions are the in-place key computations; `EachCond`
+    /// regions, when present, filter an element before it is grouped. The body's ports are the
+    /// key followed by one substream per source (in `keyedSources` order).
+    bool keyed = false;
+    std::vector<ExecEachKeyedSource> keyedSources;
+    std::vector<ExecEachKeyedRegion> keyedKeys;
+    std::vector<ExecEachKeyedRegion> keyedConds;
+    uint32_t keyedBodyBegin                        = 0;
+    uint32_t keyedBodyEnd                          = 0; // exclusive
+    const camel::core::type::Type *keyedKeyType    = nullptr;
+    const camel::core::type::Type *keyedResultType = nullptr;
+    uint64_t origin                                = 0;
 };
 
 /// What the memory plan decided about an update node's storage: an "returns a new value" update

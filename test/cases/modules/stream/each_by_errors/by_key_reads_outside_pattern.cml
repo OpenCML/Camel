@@ -1,0 +1,5 @@
+/** A key expression may read the pattern's names; a local value of the enclosing function is no part of a round. */
+func main() {
+    let n = 2
+    println(each for (k, v) in [(1, 2)] by e = n do k)
+}

@@ -697,10 +697,15 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         uint32_t condRegion   = 0;
         uint32_t filterRegion = 0;
         uint32_t bodyRegion   = 0;
+        std::vector<uint32_t> keyRegions;
+        std::vector<uint32_t> eachCondRegions;
         for (const camel::graph::RegionId owned : view.regionsOwnedBy(ref)) {
             const camel::graph::RegionRecord record = view.region(owned);
             if (record.kind == camel::graph::RegionKind::LoopCond ||
                 record.kind == camel::graph::RegionKind::EachCond) {
+                if (record.kind == camel::graph::RegionKind::EachCond) {
+                    eachCondRegions.push_back(owned);
+                }
                 condRegion = owned;
             } else if (record.kind == camel::graph::RegionKind::LoopFilter) {
                 filterRegion = owned;
@@ -708,6 +713,8 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
                 bodyRegion = owned;
             } else if (record.kind == camel::graph::RegionKind::EachBody) {
                 bodyRegion = owned;
+            } else if (record.kind == camel::graph::RegionKind::EachKey) {
+                keyRegions.push_back(owned);
             }
         }
         if (bodyRegion == 0) {
@@ -716,6 +723,7 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         if (!regions) {
             regions.emplace(graph);
         }
+        const bool keyed = each && !keyRegions.empty();
         ExecLoop loop;
         loop.position = li;
         if (each) {
@@ -741,6 +749,75 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         }
         const std::span<const gc_node_ref_t> norm =
             view.inputs(ref, camel::graph::PortGroup::Normal);
+        if (keyed) {
+            // A keyed EACH runs through the keyed route: its key and condition regions are its
+            // own, and the generic per-round condition path is not used. The join stays the
+            // regular collection; the key regions are what distinguish the construct.
+            loop.keyed           = true;
+            loop.join            = ExecLoop::Join::Position;
+            loop.hasCond         = false;
+            loop.hasFilter       = false;
+            condRegion           = 0;
+            filterRegion         = 0;
+            loop.keyedResultType = view.typeOf(ref);
+            for (const gc_node_ref_t source : norm) {
+                const gc_node_ref_t behind          = valueBehindGates(graph, source);
+                const camel::core::type::Type *type = view.typeOf(behind);
+                ExecEachKeyedSource entry;
+                entry.slot = dataIndexOf(graph, behind);
+                entry.stream =
+                    type != nullptr && type->code() == camel::core::type::TypeCode::Stream;
+                if (type != nullptr) {
+                    if (entry.stream) {
+                        const auto *streamType =
+                            dynamic_cast<const camel::core::type::StreamType *>(type);
+                        entry.elementType =
+                            streamType != nullptr ? streamType->elemType() : nullptr;
+                    } else if (type->code() == camel::core::type::TypeCode::Array) {
+                        const auto *arrayType =
+                            dynamic_cast<const camel::core::type::ArrayType *>(type);
+                        entry.elementType =
+                            arrayType != nullptr ? arrayType->firstDimensionElement() : nullptr;
+                    }
+                }
+                if (entry.elementType == nullptr) {
+                    throw std::logic_error(
+                        std::format(
+                            "Runtime graph '{}' has a keyed EACH source that is neither an array "
+                            "nor a stream at position {} ({}). This is a defect of the compiler, "
+                            "not an error of the program.",
+                            view.name(),
+                            li,
+                            view.originOf(ref)));
+                }
+                loop.keyedSources.push_back(entry);
+            }
+            const auto keyedKeyTypeOf = [&](uint32_t region) {
+                return view.typeOf(view.region(region).result);
+            };
+            const auto addKeyedRegion = [&](uint32_t region, bool key) {
+                ExecEachKeyedRegion entry;
+                entry.resultSlot =
+                    dataIndexOf(graph, valueBehindGates(graph, view.region(region).result));
+                entry.portOffset = UINT32_MAX;
+                if (key) {
+                    loop.keyedKeys.push_back(entry);
+                } else {
+                    loop.keyedConds.push_back(entry);
+                }
+                return &(key ? loop.keyedKeys.back() : loop.keyedConds.back());
+            };
+            (void)keyedKeyTypeOf;
+            for (uint32_t region : keyRegions) {
+                addKeyedRegion(region, true);
+            }
+            for (uint32_t region : eachCondRegions) {
+                addKeyedRegion(region, false);
+            }
+            if (!keyRegions.empty()) {
+                loop.keyedKeyType = keyedKeyTypeOf(keyRegions.front());
+            }
+        }
         // A space written as several sequences, one of them a stream: its components are read each
         // on its own, so a stream component needs a consumption of its own -- a stream is pulled,
         // and two components pulled through one consumption would read each other's elements -- and
@@ -977,8 +1054,19 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         }
         const auto results = view.inputs(ref, camel::graph::PortGroup::Context);
         ASSERT(
-            results.size() == (loop.hasCond ? 3u : 2u),
+            loop.keyed ? results.size() >= 2 && results.size() <= 64
+                       : results.size() == (loop.hasCond ? 3u : 2u),
             "A loop of regions reads the results of its regions and its round.");
+        if (loop.keyed && (results.size() < 2 || results.size() > 64)) {
+            throw std::logic_error(
+                std::format(
+                    "Runtime graph '{}' has a keyed EACH at position {} with {} context inputs, "
+                    "which cannot be its body, key results, condition results and round. This is a "
+                    "defect of the compiler, not an error of the program.",
+                    view.name(),
+                    li,
+                    results.size()));
+        }
         loop.roundSlot      = dataIndexOf(graph, results.back());
         loop.bodyResultNode = valueBehindGates(graph, results[0]);
         loop.bodyResultSlot = dataIndexOf(graph, loop.bodyResultNode);
@@ -1042,6 +1130,22 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
                 plan.loopSlots.push_back(dataIndexOf(graph, port));
             }
         }
+        if (loop.keyed) {
+            for (size_t r = 0; r < keyRegions.size(); ++r) {
+                loop.keyedKeys[r].portOffset =
+                    static_cast<uint32_t>(plan.loopSlots.size()) - loop.slotsOffset;
+                for (gc_node_ref_t port : view.regionParameters(keyRegions[r])) {
+                    plan.loopSlots.push_back(dataIndexOf(graph, port));
+                }
+            }
+            for (size_t r = 0; r < eachCondRegions.size(); ++r) {
+                loop.keyedConds[r].portOffset =
+                    static_cast<uint32_t>(plan.loopSlots.size()) - loop.slotsOffset;
+                for (gc_node_ref_t port : view.regionParameters(eachCondRegions[r])) {
+                    plan.loopSlots.push_back(dataIndexOf(graph, port));
+                }
+            }
+        }
         // Where the body's part of the table starts: the state's first values and, when the loop
         // has a condition, that region's ports came before it. A reader that needs the element's
         // declared type takes `slots[bodyPortsOffset]` (loop_frame.h, `elementType`) instead of
@@ -1097,11 +1201,46 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         // beginning to leave it out moved every later pc's origin with it.
         uint32_t checkCondFirst = li, checkCondLast = li, checkBodyFirst = li, checkBodyLast = li;
         uint32_t checkFilterFirst = li, checkFilterLast = li;
+        std::vector<std::pair<uint32_t, uint32_t>> keyedKeyRanges(keyRegions.size(), {li, li});
+        std::vector<std::pair<uint32_t, uint32_t>> keyedCondRanges(
+            eachCondRegions.size(),
+            {li, li});
         for (uint32_t at = 0; at < li; ++at) {
             const uint32_t control = regions->controlOf(plan.topo[at]);
             const bool regionPort  = view.kindOf(plan.topo[at]) == camel::graph::NodeKind::Port &&
                                      control != 0 && view.regionOf(plan.topo[at]) == control;
-            if (condRegion != 0 && regions->within(control, condRegion)) {
+            if (loop.keyed) {
+                bool keyedMember = false;
+                for (size_t r = 0; r < keyRegions.size(); ++r) {
+                    if (regions->within(control, keyRegions[r])) {
+                        keyedKeyRanges[r].first  = std::min(keyedKeyRanges[r].first, at);
+                        keyedKeyRanges[r].second = at + 1;
+                        keyedMember              = true;
+                    }
+                }
+                for (size_t r = 0; r < eachCondRegions.size(); ++r) {
+                    if (regions->within(control, eachCondRegions[r])) {
+                        keyedCondRanges[r].first  = std::min(keyedCondRanges[r].first, at);
+                        keyedCondRanges[r].second = at + 1;
+                        keyedMember               = true;
+                    }
+                }
+                if (keyedMember) {
+                    condFirst = std::min(condFirst, at);
+                    condLast  = at + 1;
+                    if (!regionPort) {
+                        checkCondFirst = std::min(checkCondFirst, at);
+                        checkCondLast  = at + 1;
+                    }
+                } else if (regions->within(control, bodyRegion)) {
+                    bodyFirst = std::min(bodyFirst, at);
+                    bodyLast  = at + 1;
+                    if (!regionPort) {
+                        checkBodyFirst = std::min(checkBodyFirst, at);
+                        checkBodyLast  = at + 1;
+                    }
+                }
+            } else if (condRegion != 0 && regions->within(control, condRegion)) {
                 condFirst = std::min(condFirst, at);
                 condLast  = at + 1;
                 if (!regionPort) {
@@ -1123,6 +1262,18 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
                     checkBodyLast  = at + 1;
                 }
             }
+        }
+        if (loop.keyed) {
+            for (size_t r = 0; r < loop.keyedKeys.size(); ++r) {
+                loop.keyedKeys[r].begin = keyedKeyRanges[r].first;
+                loop.keyedKeys[r].end   = keyedKeyRanges[r].second;
+            }
+            for (size_t r = 0; r < loop.keyedConds.size(); ++r) {
+                loop.keyedConds[r].begin = keyedCondRanges[r].first;
+                loop.keyedConds[r].end   = keyedCondRanges[r].second;
+            }
+            loop.keyedBodyBegin = bodyFirst;
+            loop.keyedBodyEnd   = bodyLast;
         }
         // The nodes of the loop: the nodes of its condition and those of its body. They are one
         // piece of the execution order -- one unbroken range that ends at the LOOP node that ends a
@@ -1160,9 +1311,17 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         uint32_t intruder = li;
         for (uint32_t at = spanFirst; at < li && intruder == li; ++at) {
             const uint32_t control = regions->controlOf(plan.topo[at]);
-            const bool member     = (condRegion != 0 && regions->within(control, condRegion)) ||
-                                    (filterRegion != 0 && regions->within(control, filterRegion)) ||
-                                    regions->within(control, bodyRegion);
+            bool member = (condRegion != 0 && regions->within(control, condRegion)) ||
+                          (filterRegion != 0 && regions->within(control, filterRegion)) ||
+                          regions->within(control, bodyRegion);
+            if (loop.keyed) {
+                for (uint32_t region : keyRegions) {
+                    member = member || regions->within(control, region);
+                }
+                for (uint32_t region : eachCondRegions) {
+                    member = member || regions->within(control, region);
+                }
+            }
             const bool regionPort = view.kindOf(plan.topo[at]) == camel::graph::NodeKind::Port &&
                                     control != 0 && view.regionOf(plan.topo[at]) == control;
             if (!member && !regionPort) {
@@ -1219,12 +1378,19 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
             !condEmpty ? condFirst : (hasFilterNodes ? filterFirst : (!bodyEmpty ? bodyFirst : li));
         loop.condEnd = bodyStart;
         loop.testAt  = testAt;
+        if (loop.keyed) {
+            loop.begin   = std::min(loop.begin, bodyFirst);
+            loop.testAt  = bodyFirst;
+            loop.condEnd = bodyFirst;
+        }
         events.push_back({loop.begin, li, execLoopEventCode(index, ExecLoopEvent::Begin)});
         // An EACH with a condition gets a guard record (ExecLoop::guard) after the repetitions.
         if (each && loop.hasCond) {
             guarded.push_back(index);
         }
-        events.push_back({loop.testAt, li, execLoopEventCode(index, ExecLoopEvent::Test)});
+        if (!loop.keyed) {
+            events.push_back({loop.testAt, li, execLoopEventCode(index, ExecLoopEvent::Test)});
+        }
         if (hasFilterNodes) {
             events.push_back({loop.condEnd, li, execLoopEventCode(index, ExecLoopEvent::Filter)});
         }

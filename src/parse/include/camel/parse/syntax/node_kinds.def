@@ -96,14 +96,15 @@ CAMEL_NODE(MatchTypeExpr, Expr)        // 'match' 'type' typeExpr '{' typeCase* 
 CAMEL_NODE(StaticForExpr, Expr)        // 'static' 'for' '(' identDef ',' identDef ')' 'in' 'fields' typeExpr '=>' blockExpr
 CAMEL_NODE(StaticLoopExpr, Expr)       // 'static' 'loop' loopState (',' loopState)* staticLoopHeader 'do' blockExpr
 CAMEL_NODE(StaticCallExpr, Expr)       // 'static' annoExpr
-CAMEL_NODE(LoopExpr, Expr)             // 'loop' loopState (',' loopState)* (loopFor loopWhile? | loopWhile) loopIf? 'do' blockExpr | 'loop' loopFor loopWhile? loopIf? 'do' blockExpr
+CAMEL_NODE(LoopExpr, Expr)             // 'loop' loopState (',' loopState)* (loopFor loopWhile? | loopWhile) loopIf? eachBy? 'do' blockExpr | 'loop' loopFor loopWhile? loopIf? eachBy? 'do' blockExpr
 CAMEL_NODE(LoopState, Other)           // identDef (':' typeExpr)? '=' logicalOrExpr
 CAMEL_NODE(LoopFor, Other)             // 'for' identDef 'in' logicalOrExpr
 CAMEL_NODE(LoopWhile, Other)           // 'while' logicalOrExpr
 CAMEL_NODE(LoopIf, Other)              // 'if' logicalOrExpr
-CAMEL_NODE(EachExpr, Expr)             // 'each' 'arrived'? eachFor eachIf? ('do' blockExpr)?
-CAMEL_NODE(EachFor, Other)             // 'for'? (identDef | enumTuplePattern) 'in' logicalOrExpr
+CAMEL_NODE(EachExpr, Expr)             // 'each' 'arrived'? eachFor eachIf? eachBy? ('do' blockExpr)?
+CAMEL_NODE(EachFor, Other)             // 'for'? (identDef | enumTuplePattern | enumStructPattern) 'in' logicalOrExpr
 CAMEL_NODE(EachIf, Other)              // 'if' logicalOrExpr
+CAMEL_NODE(EachBy, Other)              // 'by' identDef ('=' logicalOrExpr)?
 CAMEL_NODE(EditExpr, Expr)             // 'edit' identDef 'from' logicalOrExpr ('=>' typeExpr)? stmtBlock
 CAMEL_NODE(ViewExpr, Expr)             // 'view' identDef '=' logicalOrExpr ('=>' typeExpr)? stmtBlock
 CAMEL_NODE(EditActionExpr, Expr)       // 'edit' stmtBlock: the right side of an action rule (graph-editing README 16)

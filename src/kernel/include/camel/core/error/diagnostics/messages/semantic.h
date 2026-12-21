@@ -553,6 +553,14 @@ enum class SemanticDiag : uint32_t {
     ReferenceWriteRootNotReference = 0x00024B,
     /// A dimension name bound by a signature is written for a runtime variable of the same function.
     DimensionNameIsVariable = 0x000248,
+    /// `by` groups the rounds of an `each`; a `loop` has no groups to make.
+    ByOnlyWithEach = 0x00024C,
+    /// A bare `by` name is not one of the leaves its head pattern binds.
+    ByKeyNotInPattern = 0x00024D,
+    /// A key expression reads a name outside the pattern that the key may not read.
+    ByKeyReadsOutsidePattern = 0x00024E,
+    /// A grouped `each` over several sources must name a key every source's pattern binds.
+    CoGroupKeyNotShared = 0x00024F,
 
     // Warnings
     // 0x90 and up, clear of the warnings above.

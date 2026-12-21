@@ -99,6 +99,15 @@ const std::vector<Reference> *Tree::usingsOf(const Node *node) const {
     return it == usings_.end() ? nullptr : &it->second;
 }
 
+void Tree::setEachPattern(const Node *node, EachPattern pattern) {
+    eachPatterns_[node] = std::move(pattern);
+}
+
+const EachPattern *Tree::eachPatternOf(const Node *node) const {
+    const auto it = eachPatterns_.find(node);
+    return it == eachPatterns_.end() ? nullptr : &it->second;
+}
+
 void Tree::addTagUses(const Node *node, std::vector<TagUse> uses) {
     if (uses.empty()) {
         return;
@@ -781,7 +790,7 @@ node_ptr_t Tree::makeEach(const std::string &element, bool keep) {
 
 node_ptr_t Tree::makeComprehension(
     const std::vector<std::string> &names, bool keep, camel::core::RepetitionForm form,
-    bool arrived) {
+    bool arrived, bool keyed) {
     Node *node = makeNode(NodeKind::COMPREHENSION);
     // `keep` is how the rounds join: the comprehension wrote an `if`, so the results of the rounds
     // whose condition holds are kept, in the rounds' order; without one, position i of the value is
@@ -789,7 +798,7 @@ node_ptr_t Tree::makeComprehension(
     // the kept results by the order their rounds finish instead; it is orthogonal to `keep`.
     node->tag_ = static_cast<uint16_t>(
         (keep ? Node::kEachKeepBit : 0) | (arrived ? Node::kEachArrivedBit : 0) |
-        (static_cast<uint16_t>(form) << Node::kEachFormShift));
+        (keyed ? Node::kEachKeyedBit : 0) | (static_cast<uint16_t>(form) << Node::kEachFormShift));
     auto *list  = static_cast<Node::NameList *>(allocate(Node::NameList::bytesFor(names.size())));
     list->count = static_cast<uint32_t>(names.size());
     for (size_t i = 0; i < names.size(); ++i) {
@@ -931,6 +940,9 @@ node_ptr_t Tree::clone(const Node *node) {
     }
     if (const auto *usingNames = Tree::of(node)->usingsOf(node)) {
         usings_[copy] = *usingNames;
+    }
+    if (const auto *pattern = Tree::of(node)->eachPatternOf(node)) {
+        eachPatterns_[copy] = *pattern;
     }
     if (const auto *locks = Tree::of(node)->atomicLocksOf(node)) {
         std::vector<AtomicLock> copied = *locks;

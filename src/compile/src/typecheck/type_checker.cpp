@@ -5072,6 +5072,432 @@ struct TypeChecker::Impl {
     /// A repetition (`EACH` / `COMPREHENSION`, `Builder::visitEachNode` / `visitComprehension`):
     /// the space stands where the repetition stands; the round's condition and its body each see
     /// the element names in a scope of their own.
+    void collectDrefNames(
+        const gct::node_ptr_t &node, std::vector<std::string> &names,
+        std::unordered_set<const gct::Node *> &seen) {
+        if (node == nullptr || !seen.insert(node.get()).second) {
+            return;
+        }
+        if (node->type() == gct::NodeKind::DREF) {
+            names.push_back(node->name());
+        }
+        // A function's own body has its own scope: its parameters are not names the key reads
+        // from the enclosing round. (A closure value it makes is still checked where the value is
+        // written, by the surrounding capture rules.)
+        if (node->type() == gct::NodeKind::FUNC) {
+            return;
+        }
+        for (size_t i = 0; i < node->size(); ++i) {
+            collectDrefNames(node->at(i), names, seen);
+        }
+    }
+
+    /// The leaves of one head pattern over one source's element type, with their access paths.
+    /// A name is one leaf; a tuple reads each component by position; a struct reads each field by
+    /// name. A shape the element cannot give is reported as the unpacking mismatch it is.
+    bool resolveEachLeaves(
+        const gct::EachPattern &pattern, Type *type, size_t source,
+        std::vector<gct::TypedTree::EachPathPart> &path,
+        std::vector<gct::TypedTree::EachLeafFact> &leaves, const gct::node_ptr_t &node) {
+        using camel::compile::gct::EachPattern;
+        if (pattern.kind == EachPattern::Kind::Name) {
+            gct::TypedTree::EachLeafFact leaf;
+            leaf.name   = pattern.name;
+            leaf.type   = type;
+            leaf.source = source;
+            leaf.path   = path;
+            leaves.push_back(std::move(leaf));
+            return true;
+        }
+        if (pattern.kind == EachPattern::Kind::Tuple) {
+            if (type == nullptr || !isConcrete(type) || type->code() != TypeCode::Tuple) {
+                diags_->of(SemanticDiag::TupleUnpackingCountMismatch)
+                    .atOrigin(node->origin())
+                    .commit();
+                return false;
+            }
+            const auto *tuple = tt::as_ptr<TupleType>(type);
+            if (tuple->size() != pattern.children.size()) {
+                diags_->of(SemanticDiag::TupleUnpackingCountMismatch)
+                    .atOrigin(node->origin())
+                    .commit();
+                return false;
+            }
+            for (size_t i = 0; i < pattern.children.size(); ++i) {
+                path.push_back(gct::TypedTree::EachPathPart{false, i, {}});
+                if (!resolveEachLeaves(
+                        pattern.children[i],
+                        tuple->typeAt(i),
+                        source,
+                        path,
+                        leaves,
+                        node)) {
+                    return false;
+                }
+                path.pop_back();
+            }
+            return true;
+        }
+        if (type == nullptr || !isConcrete(type) || type->code() != TypeCode::Struct) {
+            diags_->of(SemanticDiag::TupleUnpackingCountMismatch).atOrigin(node->origin()).commit();
+            return false;
+        }
+        const auto *structType = tt::as_ptr<StructType>(type);
+        for (size_t i = 0; i < pattern.children.size(); ++i) {
+            const std::string &field       = pattern.fieldNames[i];
+            const std::optional<size_t> at = structType->findField(field);
+            if (!at.has_value()) {
+                diags_->of(SemanticDiag::TupleUnpackingCountMismatch)
+                    .atOrigin(node->origin())
+                    .commit();
+                return false;
+            }
+            path.push_back(gct::TypedTree::EachPathPart{true, *at, field});
+            if (!resolveEachLeaves(
+                    pattern.children[i],
+                    structType->typeAt(*at),
+                    source,
+                    path,
+                    leaves,
+                    node)) {
+                return false;
+            }
+            path.pop_back();
+        }
+        return true;
+    }
+
+    /// `each for PATTERN in SPACE (if C) (by K)? do B`: the pattern names are grouped by key.
+    /// The leaves are the original element's fields (for the key and the filter), the key is the
+    /// group's key, and every other name is a projection built as a stateless loop over the
+    /// source's whole-element substream.
+    void walkKeyedRepetition(const gct::node_ptr_t &node, const Place &place, Type *spaceType) {
+        using camel::compile::gct::EachPattern;
+        using camel::compile::gct::TypedTree::EachLeafFact;
+        const EachPattern *head = tree.eachPatternOf(node.get());
+        EachPattern fallback;
+        if (head == nullptr) {
+            fallback.kind = EachPattern::Kind::Name;
+            fallback.name = node->eachElementName();
+            fallback.keyName =
+                node->eachKeyExpr() != nullptr && node->eachKeyExpr()->type() == gct::NodeKind::DREF
+                    ? node->eachKeyExpr()->name()
+                    : std::string();
+            head = &fallback;
+        }
+
+        struct Source {
+            Type *type    = nullptr;
+            Type *element = nullptr;
+            bool stream   = false;
+        };
+        std::vector<Source> sources;
+        bool pairSpace = false;
+        std::vector<EachPattern> sourcePatterns;
+        if (spaceType != nullptr && isConcrete(spaceType) && spaceType->code() == TypeCode::Tuple) {
+            const auto *tuple                    = tt::as_ptr<TupleType>(spaceType);
+            const std::vector<Type *> components = loops::tupleComponents(spaceType);
+            if (head->kind == EachPattern::Kind::Tuple && !components.empty() &&
+                head->children.size() == components.size()) {
+                pairSpace = true;
+                for (size_t i = 0; i < components.size(); ++i) {
+                    Type *component = tuple->typeAt(i);
+                    sources.push_back(
+                        Source{
+                            component,
+                            components[i],
+                            component != nullptr && component->code() == TypeCode::Stream});
+                    sourcePatterns.push_back(head->children[i]);
+                }
+            } else {
+                Type *element = loops::singleOrTuple(components);
+                sources.push_back(
+                    Source{
+                        spaceType,
+                        element,
+                        element != nullptr && element->code() == TypeCode::Stream});
+                sourcePatterns.push_back(*head);
+            }
+        } else if (spaceType != nullptr) {
+            const std::optional<Type *> element = loops::sequenceElement(spaceType);
+            sources.push_back(
+                Source{
+                    spaceType,
+                    element.value_or(nullptr),
+                    spaceType->code() == TypeCode::Stream});
+            sourcePatterns.push_back(*head);
+        }
+
+        std::vector<EachLeafFact> leaves;
+        std::vector<EachLeafFact> projections;
+        bool shapeOk = true;
+        for (size_t s = 0; s < sources.size() && shapeOk; ++s) {
+            if (sources[s].element == nullptr) {
+                shapeOk = false;
+                break;
+            }
+            std::vector<gct::TypedTree::EachPathPart> path;
+            shapeOk =
+                resolveEachLeaves(sourcePatterns[s], sources[s].element, s, path, leaves, node);
+        }
+        gct::TypedTree::EachFacts facts;
+        facts.keyed      = true;
+        facts.keyDefined = head->keyDefined;
+        facts.pairSpace  = pairSpace;
+        facts.keyName    = head->keyName;
+        facts.sources.reserve(sources.size());
+        for (const Source &source : sources) {
+            facts.sources.push_back({source.type, source.element, source.stream});
+        }
+        if (!shapeOk) {
+            recordEachFacts(node, std::move(facts));
+            return;
+        }
+
+        const std::string keyName     = head->keyName;
+        const gct::node_ptr_t keyExpr = node->eachKeyExpr();
+        std::vector<EachLeafFact> uniqueLeaves;
+        std::unordered_set<std::string> seenNames;
+        for (const EachLeafFact &leaf : leaves) {
+            if (leaf.name == "_" || !seenNames.insert(leaf.name).second) {
+                continue;
+            }
+            uniqueLeaves.push_back(leaf);
+        }
+        const auto bindLeafValues = [&](const std::vector<EachLeafFact> &which) {
+            for (const EachLeafFact &leaf : which) {
+                if (leaf.name == "_") {
+                    continue;
+                }
+                Binding binding;
+                binding.type   = leaf.type;
+                binding.record = bindingRecord(BindingRef::Kind::LoopElement, node.get(), false);
+                bindValue(leaf.name, binding);
+                if (recordsCapture()) {
+                    capture_.declare(
+                        binding.record.declaration,
+                        leaf.name,
+                        binding.record.writable,
+                        binding.type,
+                        camel::source::kInvalidOriginId);
+                }
+            }
+        };
+        const auto findLeaf = [&](const std::string &name, size_t source) -> const EachLeafFact * {
+            for (const EachLeafFact &leaf : leaves) {
+                if (leaf.name == name && leaf.source == source) {
+                    return &leaf;
+                }
+            }
+            return nullptr;
+        };
+
+        const auto keyOrigin =
+            keyExpr != nullptr && keyExpr->origin() != 0 ? keyExpr->origin() : node->origin();
+        bool keyFound = keyExpr != nullptr && !keyName.empty();
+        if (keyFound) {
+            if (pairSpace && head->keyDefined) {
+                diags_->of(SemanticDiag::CoGroupKeyNotShared).atOrigin(keyOrigin).commit(keyName);
+                keyFound = false;
+            } else if (pairSpace) {
+                for (size_t s = 0; s < sources.size(); ++s) {
+                    if (findLeaf(keyName, s) == nullptr) {
+                        diags_->of(SemanticDiag::CoGroupKeyNotShared)
+                            .atOrigin(keyOrigin)
+                            .commit(keyName);
+                        keyFound = false;
+                        break;
+                    }
+                }
+            } else if (!head->keyDefined && findLeaf(keyName, 0) == nullptr) {
+                diags_->of(SemanticDiag::ByKeyNotInPattern).atOrigin(keyOrigin).commit(keyName);
+                keyFound = false;
+            }
+        } else {
+            diags_->of(SemanticDiag::ByKeyNotInPattern).atOrigin(node->origin()).commit(keyName);
+        }
+
+        Type *keyType = nullptr;
+        const auto keyLeaf =
+            pairSpace ? (sources.empty() ? nullptr : findLeaf(keyName, 0)) : findLeaf(keyName, 0);
+        if (keyFound && keyExpr != nullptr) {
+            {
+                ScopeGuard scope(*this);
+                bindLeafValues(uniqueLeaves);
+                walk(keyExpr, Place{});
+                keyType = typeOfExpression(keyExpr);
+            }
+            // A key expression is evaluated per round before the groups are made. It may read the
+            // pattern's names, the module's functions and constants, function values and
+            // operators; a local value or capture of an enclosing function is no part of a round.
+            // (repetition 5.4, the key-expression rule.)
+            std::vector<std::string> read;
+            std::unordered_set<const gct::Node *> seen;
+            collectDrefNames(keyExpr, read, seen);
+            for (const std::string &name : read) {
+                if (name == "_") {
+                    continue;
+                }
+                bool isLeaf = false;
+                for (const EachLeafFact &leaf : leaves) {
+                    if (leaf.name == name) {
+                        isLeaf = true;
+                        break;
+                    }
+                }
+                if (isLeaf) {
+                    continue;
+                }
+                if (localValueBinding(name) != nullptr) {
+                    diags_->of(SemanticDiag::ByKeyReadsOutsidePattern)
+                        .atOrigin(keyOrigin)
+                        .commit(name);
+                    break;
+                }
+            }
+        }
+        if (keyType == nullptr) {
+            keyType = keyLeaf != nullptr ? keyLeaf->type
+                                         : (leaves.empty() ? nullptr : leaves.front().type);
+        }
+        if (keyType == nullptr) {
+            keyType = Type::Int64();
+        }
+
+        Type *bodyExpected = nullptr;
+        if (place.expected != nullptr) {
+            if (place.expected->code() == TypeCode::Map) {
+                bodyExpected = tt::as_ptr<camel::core::type::MapType>(place.expected)->valueType();
+            } else if (place.expected->code() == TypeCode::Stream) {
+                bodyExpected =
+                    tt::as_ptr<camel::core::type::StreamType>(place.expected)->elemType();
+            } else if (place.expected->code() == TypeCode::Array) {
+                bodyExpected = tt::as_ptr<ArrayType>(place.expected)->firstDimensionElement();
+            }
+        }
+        const auto walkPart = [&](const gct::node_ptr_t &part, Type *expected) {
+            if (part == nullptr) {
+                return;
+            }
+            if (expected != nullptr) {
+                recordExpected(part, expected);
+            }
+            if (part->type() == gct::NodeKind::EXEC) {
+                walkExec(part, Place{expected, false, place.declaredExit, false}, expected);
+            } else {
+                walk(part, Place{expected, false, place.declaredExit, false});
+            }
+        };
+        if (const gct::node_ptr_t condition = node->eachCondition(); condition != nullptr) {
+            ScopeGuard scope(*this);
+            bindLeafValues(uniqueLeaves);
+            walkPart(condition, Type::Bool());
+        }
+        // The body sees the key as one value and every other pattern name as the stream its
+        // projection loop makes from the source's whole-element substream.
+        std::vector<EachLeafFact> projLeaves;
+        {
+            std::unordered_set<std::string> made;
+            for (const EachLeafFact &leaf : leaves) {
+                if (leaf.name == "_" || leaf.name == keyName || !made.insert(leaf.name).second) {
+                    continue;
+                }
+                projLeaves.push_back(leaf);
+            }
+        }
+        if (const gct::node_ptr_t body = node->eachBody(); body != nullptr) {
+            ScopeGuard scope(*this);
+            Binding keyBinding;
+            keyBinding.type   = keyType;
+            keyBinding.record = bindingRecord(BindingRef::Kind::LoopElement, node.get(), false);
+            bindValue(keyName, keyBinding);
+            if (recordsCapture()) {
+                capture_.declare(
+                    keyBinding.record.declaration,
+                    keyName,
+                    keyBinding.record.writable,
+                    keyType,
+                    camel::source::kInvalidOriginId);
+            }
+            for (const EachLeafFact &leaf : projLeaves) {
+                Binding binding;
+                binding.type   = loops::streamOf(leaf.type);
+                binding.record = bindingRecord(BindingRef::Kind::LoopElement, node.get(), false);
+                bindValue(leaf.name, binding);
+                if (recordsCapture()) {
+                    capture_.declare(
+                        binding.record.declaration,
+                        leaf.name,
+                        binding.record.writable,
+                        binding.type,
+                        camel::source::kInvalidOriginId);
+                }
+            }
+            walkPart(body, bodyExpected);
+        }
+        Type *bodyType = node->eachBody() != nullptr ? typeOfExpression(node->eachBody()) : nullptr;
+        Type *resultType = nullptr;
+        if (bodyType == nullptr) {
+            resultType = nullptr;
+        } else if (bodyType->code() == TypeCode::Stream) {
+            resultType = bodyType;
+        } else if (bodyType->code() == TypeCode::Void) {
+            resultType = Type::Void();
+        } else {
+            resultType = camel::core::type::MapType::get(keyType, bodyType);
+        }
+        if (resultType != nullptr) {
+            recordType(node, resultType);
+        }
+
+        // One projection per non-key leaf: a stateless loop over the source's whole-element
+        // substream whose body reads the leaf's path from the round's element. It stands beside the
+        // body, not as a second substream: the body's port stays one stream per source.
+        for (const EachLeafFact &leaf : projLeaves) {
+            const std::string subName = "eachSub" + std::to_string(leaf.source);
+            gct::node_ptr_t projection =
+                tree.makeLoop(camel::core::LoopKind::For, {}, {"eachElem"});
+            projection->setOrigin(node->origin());
+            gct::node_ptr_t sub = tree.makeDRef(subName);
+            sub->setOrigin(node->origin());
+            *projection << sub;
+            gct::node_ptr_t element = tree.makeDRef("eachElem");
+            element->setOrigin(node->origin());
+            gct::node_ptr_t access = element;
+            for (const gct::TypedTree::EachPathPart &part : leaf.path) {
+                gct::node_ptr_t step =
+                    part.field ? tree.makeAccs(part.name) : tree.makeAccs(part.index);
+                step->setOrigin(node->origin());
+                *step << access;
+                access = step;
+            }
+            gct::node_ptr_t body = tree.makeExec(false);
+            body->setOrigin(node->origin());
+            *body << access;
+            *projection << body;
+            {
+                ScopeGuard scope(*this);
+                Binding subBinding;
+                subBinding.type   = loops::streamOf(leaf.type);
+                subBinding.record = bindingRecord(BindingRef::Kind::LoopElement, node.get(), false);
+                bindValue(subName, subBinding);
+                walk(projection, Place{});
+            }
+            *node << projection;
+            facts.projections.push_back(leaf);
+        }
+
+        facts.elements = {};
+        for (const EachLeafFact &leaf : uniqueLeaves) {
+            facts.elements.push_back(leaf.type);
+        }
+        facts.stream   = resultType != nullptr && resultType->code() == TypeCode::Stream;
+        facts.keyType  = keyType;
+        facts.bodyType = bodyType;
+        facts.leaves   = std::move(leaves);
+        recordEachFacts(node, std::move(facts));
+    }
+
     void walkRepetition(const gct::node_ptr_t &node, const Place &place) {
         if (place.expected != nullptr) {
             recordExpected(node, place.expected);
@@ -5082,6 +5508,10 @@ struct TypeChecker::Impl {
         if (const gct::node_ptr_t space = node->eachSpace(); space != nullptr) {
             walk(space, Place{});
             spaceType = typeOfExpression(space);
+        }
+        if (node->eachHasKey()) {
+            walkKeyedRepetition(node, place, spaceType);
+            return;
         }
 
         std::vector<Type *> elements(nameCount, nullptr);

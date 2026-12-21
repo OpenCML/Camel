@@ -1,0 +1,4 @@
+/** `by` groups the rounds of an `each`; a `loop` has no grouping. */
+func main() {
+    loop x in [1, 2] by k do x
+}

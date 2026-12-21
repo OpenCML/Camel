@@ -380,18 +380,21 @@ class Node {
 
     /// EACH: a repetition whose rounds have no order against each other. The children, in order:
     /// the iteration space; an EXEC holding the condition, when the rounds are told apart; the
-    /// EXEC of the body. `keep` is how the rounds join: by position (`filter` with no condition,
-    /// `map`), or by keeping the results of the rounds whose condition holds (`filter` with one,
-    /// the comprehension with an `if`).
+    /// EXEC of the body; and, for an `each … by`, the key expression, then one projection LOOP per
+    /// pattern name other than the key (each over the source's whole-element substream).
+    /// `keep` is how the rounds join: by position (`filter` with no condition, `map`), or by
+    /// keeping the results of the rounds whose condition holds (`filter` with one, the
+    /// comprehension with an `if`).
     ///
     /// A COMPREHENSION has the same children in the same order and answers the same five
     /// questions: it is the comprehension as the front end has it, and
     /// the questions it answers are the ones the shape the graph builder picks from it will ask.
     ///
-    /// The tag holds three things: bit 0 is `keep` (the repetition wrote an `if`); bits 1 and 2 are
+    /// The tag holds four things: bit 0 is `keep` (the repetition wrote an `if`); bits 1 and 2 are
     /// the written form (`core::RepetitionForm`: `each` or the bracket comprehension); bit 3 is
-    /// `arrived` (the rounds are numbered by the order they finish). Only the graph builder reads
-    /// the form and `arrived`, and it is the one place that decides what a form lowers to.
+    /// `arrived` (the rounds are numbered by the order they finish); bit 4 is `keyed` (the head
+    /// wrote `by`). Only the graph builder reads the form and `arrived`, and it is the one place
+    /// that decides what a form lowers to.
     bool eachKeeps() const {
         checkRepetition();
         return (tag_ & kEachKeepBit) != 0;
@@ -401,6 +404,11 @@ class Node {
     bool eachArrived() const {
         checkRepetition();
         return (tag_ & kEachArrivedBit) != 0;
+    }
+    /// EACH: whether the head wrote `by`.
+    bool eachHasKey() const {
+        checkRepetition();
+        return (tag_ & kEachKeyedBit) != 0;
     }
     /// EACH/COMPREHENSION: which form the program wrote.
     camel::core::RepetitionForm eachForm() const {
@@ -426,11 +434,28 @@ class Node {
     }
     node_ptr_t eachCondition() const {
         checkRepetition();
-        return size() == 3 ? at(1) : nullptr;
+        return eachKeeps() ? at(1) : nullptr;
     }
     node_ptr_t eachBody() const {
         checkRepetition();
-        return back();
+        return at(1 + (eachKeeps() ? 1 : 0));
+    }
+    /// EACH: the key expression of `by`, after the body.
+    node_ptr_t eachKeyExpr() const {
+        checkRepetition();
+        return eachHasKey() ? at(2 + (eachKeeps() ? 1 : 0)) : nullptr;
+    }
+    /// EACH: how many projection LOOPs follow the key expression, one per pattern name other than
+    /// the key. They are not children of the body; the typechecker made them.
+    size_t eachProjectionCount() const {
+        checkRepetition();
+        const size_t base = 2 + (eachKeeps() ? 1 : 0) + (eachHasKey() ? 1 : 0);
+        return size() > base ? size() - base : 0;
+    }
+    /// EACH: the `i`th projection LOOP.
+    node_ptr_t eachProjection(size_t i) const {
+        checkRepetition();
+        return at(2 + (eachKeeps() ? 1 : 0) + (eachHasKey() ? 1 : 0) + i);
     }
     /// Whether this node is a repetition, whose two shapes are one EACH and the two built-in calls.
     bool isRepetition() const {
@@ -774,6 +799,7 @@ class Node {
     static constexpr uint16_t kEachKeepBit    = 1;
     static constexpr uint16_t kEachFormShift = 1;
     static constexpr uint16_t kEachArrivedBit = 1 << 3;
+    static constexpr uint16_t kEachKeyedBit   = 1 << 4;
 
     static constexpr uint8_t kFlagA    = 1 << 0;
     static constexpr uint8_t kFlagB    = 1 << 1;

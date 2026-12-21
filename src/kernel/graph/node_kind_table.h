@@ -223,7 +223,7 @@ constexpr NodeKindInfo kindInfo(NodeKind kind) {
             true,
             'E',
             {{PortGroupId::Spaces, N, kPortRest}, {PortGroupId::RoundResults, C, kPortRest}},
-            {{RegionKind::EachCond}, {RegionKind::EachBody}});
+            {{RegionKind::EachCond}, {RegionKind::EachBody}, {RegionKind::EachKey}});
     case NodeKind::Join:
         // A join has no input of its own: every value its segments read is named by the segment
         // regions, and what they read from outside is what the recipe captures.
