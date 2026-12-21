@@ -1,0 +1,12 @@
+func write_through::<T>(x: T) => T {
+    var total: T = x
+    let bump = func () {
+        total = total + x
+    }
+    bump()
+    return total
+}
+
+func main() sync {
+    println(1->write_through)
+}

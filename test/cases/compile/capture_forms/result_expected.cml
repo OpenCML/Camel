@@ -1,0 +1,13 @@
+func from_int::<T>(n: int) => T {
+    var total: int = n
+    let bump = func () {
+        total = total + 1
+    }
+    bump()
+    return T(total)
+}
+
+func main() sync {
+    let x: int = from_int(3)
+    println(x)
+}

@@ -1,0 +1,14 @@
+import { is_integer } from types
+
+func guarded::<T>(x: T) => T when is_integer::<T>() {
+    var total: T = x
+    let bump = func () {
+        total = total + x
+    }
+    bump()
+    return total
+}
+
+func main() sync {
+    println(guarded(1.5))
+}

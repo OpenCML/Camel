@@ -1809,6 +1809,11 @@ bool graphNamesValue(const GCT::node_ptr_t &node, const std::string &name) {
 }
 
 } // namespace
+std::vector<camel::source::origin_id_t>
+Builder::parameterCheckerOrigins(const GCT::node_ptr_t &gct) const {
+    return parameterPortOrigins(context_, gct);
+}
+
 void Builder::buildFuncBody(
     const GCT::node_ptr_t &gct, const compile_graph_ptr_t &graph, FunctionType *funcType,
     const std::string &name, const TagFacts &bodyTags, const FunctionType *written) {
@@ -1895,6 +1900,7 @@ void Builder::buildFuncBody(
     // bound below.
     auto outerStaticValues = std::move(staticValueScopes_);
     staticValueScopes_.clear();
+    bool pushedCaptureOrigins = false;
     try {
         registerGraphOrigin(context_, graph, gct, unitIndexOf(graph), "gir.func.graph");
         const auto withPorts = graph->view().withPorts();
@@ -1917,6 +1923,29 @@ void Builder::buildFuncBody(
             }
             if (recorder_) {
                 recordDeclaration(graph->nodePortName(port), port, gct);
+            }
+        }
+        // The checker reports a captured parameter at its declaration, while a port carries the
+        // origin of the value the caller passes. Map each parameter port to its declaration so a
+        // capture of it names the checker's place.
+        {
+            const auto originSlots = parameterCheckerOrigins(gct);
+            std::unordered_map<node_handle_t, camel::source::origin_id_t> parameterOrigins;
+            for (size_t i = 0; i < withPorts.size() && i < originSlots.size(); ++i) {
+                if (originSlots[i] != camel::source::kInvalidOriginId) {
+                    parameterOrigins[graph->view().ref(withPorts[i])] = originSlots[i];
+                }
+            }
+            for (size_t i = 0; i < normPorts.size(); ++i) {
+                const size_t slot = funcType->withTypesCount() + i;
+                if (slot < originSlots.size() &&
+                    originSlots[slot] != camel::source::kInvalidOriginId) {
+                    parameterOrigins[graph->view().ref(normPorts[i])] = originSlots[slot];
+                }
+            }
+            if (!parameterOrigins.empty()) {
+                pushCaptureCheckerOrigins(std::move(parameterOrigins));
+                pushedCaptureOrigins = true;
             }
         }
         // A lambda's rest parameter is a value in its body, not only a name for the parameters it
@@ -2178,6 +2207,9 @@ void Builder::buildFuncBody(
         activeRestBody_          = outerRestBody;
         restBindings_.resize(outerRestBindings);
         staticValueScopes_ = std::move(outerStaticValues);
+        if (pushedCaptureOrigins) {
+            popCaptureCheckerOrigins();
+        }
         leaveScope();
         throw e.during(
             std::format("compiling function '{}'", name.empty() ? graph->name() : name),
@@ -2191,6 +2223,9 @@ void Builder::buildFuncBody(
         activeRestBody_   = outerRestBody;
         restBindings_.resize(outerRestBindings);
         staticValueScopes_ = std::move(outerStaticValues);
+        if (pushedCaptureOrigins) {
+            popCaptureCheckerOrigins();
+        }
         leaveScope();
         throw;
     }
@@ -2199,6 +2234,9 @@ void Builder::buildFuncBody(
     activeRestBody_   = outerRestBody;
     restBindings_.resize(outerRestBindings);
     staticValueScopes_ = std::move(outerStaticValues);
+    if (pushedCaptureOrigins) {
+        popCaptureCheckerOrigins();
+    }
 }
 
 node_handle_t Builder::droppedValueAt(const GCT::node_ptr_t &last) {

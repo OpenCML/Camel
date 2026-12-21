@@ -94,8 +94,10 @@ class Frame : public rtdata::Object {
     /// exit rows must only run for loops the frame is inside). Started loops still write 0 at
     /// `loopBegin`; stopped loops still write -1. Defined beside `releaseHeldCounts` in
     /// kernel/runtime/exec_plan_store.cpp for the same layer reason; every frame acquisition path
-    /// calls it (`FramePool`, `ActiveFrameStore`, `TaskflowFramePool`).
-    void initializeLoopRounds() noexcept;
+    /// calls it (`FramePool`, `ActiveFrameStore`, `TaskflowFramePool`). It is not `noexcept`: the
+    /// plan it attaches for a layout that can run is the store's to refuse, and a refusal leaves
+    /// through the acquisition to the pass that acquired the frame for the walk, which reports it.
+    void initializeLoopRounds();
 
     // These two stay inline: `codeAt`, `typeAt`, `get` and `set` reach them, and the interpreter
     // runs those for every node it executes -- a static-area operand or a typed read costs one

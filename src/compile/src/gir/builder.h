@@ -1398,6 +1398,17 @@ class Builder {
     /// The name a capture of `origin` is shown with: the qualified name of a top-level value
     /// (with its module when it is not the current module's), `fallback` otherwise.
     std::string captureNameOf(node_handle_t origin, const std::string &fallback) const;
+    /// Maps the nodes that stand for parameters to the origin of the parameter declaration, so
+    /// a capture of a parameter can name the place the checker reports it at. A parameter port
+    /// carries the origin of the value it receives, which is the caller's place; the checker
+    /// reports the declaration. Scopes are pushed by the function body and rest expansion;
+    /// capture ports keep their declaration origin after the scope ends.
+    void pushCaptureCheckerOrigins(
+        std::unordered_map<node_handle_t, camel::source::origin_id_t> origins);
+    void popCaptureCheckerOrigins();
+    std::vector<camel::source::origin_id_t>
+    parameterCheckerOrigins(const GCT::node_ptr_t &gct) const;
+    camel::source::origin_id_t captureCheckerOriginOf(node_handle_t origin) const;
     /// Design principles 3.5, "闭包不能给外面的名字赋值": a closure holds the VALUE a name had when
     /// it was made, not a place, so nothing inside the closure writes a name it captured from the
     /// body around it. The one write this reports: the closure's own body writing the name (the
@@ -2263,6 +2274,10 @@ class Builder {
         /// the attempt as one that did not come about keeps this as its reason, and `why_not` is
         /// where a reader gets it (nothing is reported where the body said it).
         std::string reason() const;
+        /// Whether the bodies held back a capture refusal: such a refusal is the program's error
+        /// even when no candidate can be given its types, and adding a generic-value rejection
+        /// beside it would name the value rather than the capture.
+        bool holdsCaptureError() const;
         /// The sink the user reads: the outermost sink this scope replaced. A verdict about the
         /// program itself is reported here even while a scope is open, so that holding what one
         /// attempt at one type tuple said cannot swallow it.
@@ -5562,6 +5577,12 @@ class Builder {
         std::unordered_set<const void *> failedBodies_;
         std::unordered_map<DraftGraphBuilder *, std::vector<CapturedValue>> capturedValues_;
         std::unordered_map<node_handle_t, node_handle_t> captureOriginOf_;
+        std::unordered_map<node_handle_t, camel::source::origin_id_t> captureCheckerOrigins_;
+        // A capture the checker reported: the instance walk ended on that diagnostic, and the
+        // graph builder must not turn the same refusal into a candidate-rejection error.
+        bool captureCoverageSuppressed_ = false;
+        std::vector<std::unordered_map<node_handle_t, camel::source::origin_id_t>>
+            captureCheckerOriginScopes_;
         std::unordered_map<DraftGraphBuilder *, const GCT::Node *> graphGctOf_;
         std::unordered_map<node_handle_t, std::string> originNames_;
         std::unordered_map<node_handle_t, std::string> moduleVariableResources_;
@@ -5673,6 +5694,7 @@ class Builder {
     std::unordered_map<DraftGraphBuilder *, std::vector<CapturedValue>> &capturedValues_ =
         program_->capturedValues_;
     std::unordered_map<node_handle_t, node_handle_t> &captureOriginOf_ = program_->captureOriginOf_;
+    bool &captureCoverageSuppressed_ = program_->captureCoverageSuppressed_;
     std::unordered_map<DraftGraphBuilder *, const GCT::Node *> &graphGctOf_ = program_->graphGctOf_;
     std::unordered_map<node_handle_t, std::string> &originNames_ = program_->originNames_;
     std::unordered_map<node_handle_t, std::string> &moduleVariableResources_ =

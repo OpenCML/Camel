@@ -1114,6 +1114,7 @@ node_handle_t Builder::inlineRestCall(
         staticValueScopes_.back().push_back(
             {constasName, constasKeyOf(constasValue.data), constasValue.node});
     }
+    bool pushedCaptureOrigins = false;
     try {
         // The fixed `with` parameters enter the body's scope by name; the pack's name is bound by
         // the binding pushed above, as a compile-time tuple of its own arguments.
@@ -1132,6 +1133,29 @@ node_handle_t Builder::inlineRestCall(
                     .atOrigin(call->origin())
                     .commit(name);
                 throw BuildAbortException();
+            }
+        }
+        // The checker reports a captured fixed parameter at its declaration; the expansion binds
+        // the caller's value node. Map each bound value to the declaration so the capture of a
+        // parameter names the checker's place.
+        {
+            const auto originSlots = parameterCheckerOrigins(tmpl->func);
+            std::unordered_map<node_handle_t, camel::source::origin_id_t> parameterOrigins;
+            for (size_t i = 0; i < fixedWith && i < originSlots.size(); ++i) {
+                if (originSlots[i] != camel::source::kInvalidOriginId) {
+                    parameterOrigins[withInputs[i].node] = originSlots[i];
+                }
+            }
+            for (size_t i = 0; i < fixedCount; ++i) {
+                const size_t slot = withCount + runtimeIndices[i];
+                if (slot < originSlots.size() &&
+                    originSlots[slot] != camel::source::kInvalidOriginId) {
+                    parameterOrigins[normInputs[i].node] = originSlots[slot];
+                }
+            }
+            if (!parameterOrigins.empty()) {
+                pushCaptureCheckerOrigins(std::move(parameterOrigins));
+                pushedCaptureOrigins = true;
             }
         }
         node_handle_t bodyResult = visitExecNode(
@@ -1157,8 +1181,14 @@ node_handle_t Builder::inlineRestCall(
         }
         leaveBlockScope();
         LEAVE("REST");
+        if (pushedCaptureOrigins) {
+            popCaptureCheckerOrigins();
+        }
         return bodyResult;
     } catch (...) {
+        if (pushedCaptureOrigins) {
+            popCaptureCheckerOrigins();
+        }
         leaveBlockScope();
         throw;
     }
