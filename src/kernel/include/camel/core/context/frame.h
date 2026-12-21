@@ -893,9 +893,7 @@ class FramePool {
     camel::core::context::FrameActivities *activities_ = nullptr;
     bool holdsCounts_        = false;
     bool gcTracerRegistered_ = false;
-#ifndef NDEBUG
     std::vector<Frame *> frames_;
-#endif
 };
 
 /// The frames of activations that can be suspended and resumed -- a producer that stops where it

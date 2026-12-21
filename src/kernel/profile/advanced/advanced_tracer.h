@@ -3,6 +3,11 @@
 
 #pragma once
 
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <unordered_set>
+
 #ifndef NDEBUG
 
 #include "../analysis/perfetto_integration.h"
@@ -10,15 +15,13 @@
 #include "../core/trace.h"
 #include "../tracers/call_tracer.h"
 #include <memory>
-#include <string>
-#include <unordered_set>
+
+#endif
 
 namespace profiler {
 
 class AdvancedTracer {
   public:
-    static AdvancedTracer &getInstance();
-
     // Configuration options
     struct Config {
         bool enableFunctionTracing     = true;
@@ -45,6 +48,10 @@ class AdvancedTracer {
         // Full mode (--profile-mode full): open the Perfetto UI when the report is written.
         bool openPerfettoUI = false;
     };
+
+#ifndef NDEBUG
+
+    static AdvancedTracer &getInstance();
 
     // Configuration initialization
     void initialize(const Config &config);
@@ -119,12 +126,39 @@ class AdvancedTracer {
     size_t traceEventCount_  = 0;
 
     std::unique_ptr<PerfettoIntegration> perfettoIntegration_;
+#else
+    static AdvancedTracer &getInstance() {
+        static AdvancedTracer instance;
+        return instance;
+    }
+
+    // The advanced profiler is compiled out of a Release build. These no-ops keep the calls the
+    // profiler operators and the CLI make type-checked in both builds.
+    void initialize(const Config &) {}
+    void startTracing() {}
+    bool isTracing() const { return false; }
+    void traceFunctionCall(const std::string &, const std::string & = "", int = 0) {}
+    void traceFunctionReturn(const std::string &) {}
+
+  private:
+    AdvancedTracer()  = default;
+    ~AdvancedTracer() = default;
+#endif
 };
 
 void start_advanced_tracing(const AdvancedTracer::Config &config = AdvancedTracer::Config());
 void stop_advanced_tracing();
 void generate_advanced_report(const std::string &output_file = "");
 
+#ifdef NDEBUG
+inline void start_advanced_tracing(const AdvancedTracer::Config &) {}
+inline void stop_advanced_tracing() {}
+inline void generate_advanced_report(const std::string &) {}
+#endif
+
+} // namespace profiler
+
+#ifndef NDEBUG
 // Advanced tracing macros
 #define ADVANCED_TRACE_START(config) profiler::start_advanced_tracing(config)
 #define ADVANCED_TRACE_STOP() profiler::stop_advanced_tracing()
@@ -163,11 +197,7 @@ void generate_advanced_report(const std::string &output_file = "");
     if (profiler::AdvancedTracer::getInstance().isTracing()) {                                     \
         profiler::AdvancedTracer::getInstance().traceException(type, message);                     \
     }
-
-} // namespace profiler
-
 #else
-
 #define ADVANCED_TRACE_START(config)
 #define ADVANCED_TRACE_STOP()
 #define ADVANCED_TRACE_REPORT(output_file)
@@ -176,5 +206,4 @@ void generate_advanced_report(const std::string &output_file = "");
 #define ADVANCED_TRACE_MEMORY_FREE(ptr)
 #define ADVANCED_TRACE_FILE_OP(operation, filename, bytes, duration_us)
 #define ADVANCED_TRACE_EXCEPTION(type, message)
-
 #endif

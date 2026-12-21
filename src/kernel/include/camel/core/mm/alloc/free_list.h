@@ -9,9 +9,7 @@
 #include "camel/utils/assert.h"
 #include "camel/utils/brpred.h"
 
-#ifndef NDEBUG
 #include "camel/core/mm/debug_hook.h"
-#endif
 
 #include <algorithm>
 #include <cassert>
