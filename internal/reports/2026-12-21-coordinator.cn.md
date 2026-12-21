@@ -22,6 +22,7 @@ C-326 单批      `f39552416a`（13:17；test-only，builds 0、total 112.1 s；
 批 74          `6f52522cab`（基 `f39552416a`；C-314 `9e4c0b7600` + ②-4c `6b05fea59a`；generated 2 笔 `4b146dcee5`/`6f52522cab`；builds 1/1095.5 s、total 1447.2 s；trace 8798→8812 +14；p2=`4b146dcee5`；不含 C-322/C-323/C-327/C-317）
 批 75          `af8415dcc9`（基 `c923dbb819`；C-322 `6988a9f4bb` + C-323 `040d6de372`；generated 2 笔 `9693351644`/`af8415dcc9`；builds 1/873.9 s、total 1133.1 s；trace moved 8812→8812 0；p2=`9693351644`）
 批 76a         `41ca88ea1f`（基 `af8415dcc9`；C-330 并 `9ebfb331b8`；generated 2 笔 `ea16105c01`/`41ca88ea1f`；builds 0，test-only 单枝）
+批 76          `e43e5f09d4`（基 `41ca88ea1f`；C-327 `e85e04d96c` + C-331 `e43e5f09d4`；generated 0；builds 1/724.1 s、total 1055.9 s；diff 17 文件 +279/−72；guards 299/300、82196/85000；moved 8812→8812 0）
 ```
 
 ## 二、发布（312–321）
@@ -62,6 +63,7 @@ C-326 单批      `f39552416a`（13:17；test-only，builds 0、total 112.1 s；
 - **C-326 test-only 单批** `f39552416a`（13:17，seat-2；枝 `lane/C-1216-326-draw-classes-guard` @ `bf56c6872b`，基 `e2219118e8`；`no compile`、builds 0/0.0 s、total 112.1 s；diff 1 文件 1+/1−；生成步跳过；check 全 exit 0；moved 8798→8798）。
 - **批 74**（起 13:16，seat-1；基 `f39552416a`；2 枝：C-314 `d8d18e94dd` + ②-4c `efd3c5de5d`；C-322/C-323 未放行未并入，C-327/C-317 按令不进；落点即报）。 → **落定 `6f52522cab`（13:40）**：p1 `6b05fea59a`（②-4c）、p2 `4b146dcee5`（generated）；合并 `9e4c0b7600`（C-314）、`6b05fea59a`（②-4c）；基祖先 rc=0、两枝 `is-ancestor` rc=0；merged 2/skipped 0；builds 1（1095.5 s，全量重编，ccache hits 344/misses 608）；generated 2（`coverage-table.json` 本地 13.6 s + host regen 172.5 s、`ast_hashes.txt`）；diff 36 文件 +1750/−821（内容 34 +1026/−113、generated 2 +724/−708）；guards 全 0/0 未超；trace 8 笔 5 读 3 合、moved 8798→8812（+14）；未带 C-326/C-322/C-323/C-327/C-317。
 - **批 75**（起 13:45，seat-1；基 `c923dbb819`；2 枝：C-322 `bd984d11d0` + C-323 `0b524edae0`；C-327/C-317/C-330/C-331 不进）→ **落定 `af8415dcc9`（14:04）**：p1 `040d6de372`（C-323）、p2 `9693351644`（generated）；合并 `6988a9f4bb`（C-322）、`040d6de372`（C-323）；基与两枝 `is-ancestor` rc=0；merged 2/skipped 0；builds 1（873.9 s，ccache hits 212/misses 740）；generated 2（`internal/reports/README.md` 本地 0.3 s + host 100.9 s）；diff 13 文件 +111/−38；guards 全 0/0 未超；trace 6 笔 3 读 3 合、moved 8812→8812（0）；未带 C-327/C-317/C-330/C-331；fsh-dev 未动。
+- **批 76**（起 14:17，seat-1；基 `41ca88ea1f`；2 枝：C-327 `628c8d782e` + C-331 `a2e0b2841a`；未带 C-317/C-330）→ **落定 `e43e5f09d4`（14:34）**：p1 `e85e04d96c`（C-327）、p2 `e43e5f09d4`（C-331）；builds 1 profile 724.1 s（ccache 467/485）、total 1055.9 s；generated 0 笔（host regen 137.6 s）；diff 17 文件 +279/−72；guards 299/300、82196/85000；moved 8812→8812 0/0/0；trace 5/3/2；`is-ancestor 628c8d782e`/`a2e0b2841a` rc=0。
 
 
 ## 四、车道与交回
