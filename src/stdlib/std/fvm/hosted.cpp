@@ -5,6 +5,8 @@
 
 #include "hosted.h"
 
+#include "version_state.h"
+
 #include "camel/core/error/runtime.h"
 #include "camel/profile/build_mode.h"
 
@@ -69,6 +71,10 @@ void FastVMHostImage::build(
     graphs_  = std::move(linked.graphs);
     entries_ = std::move(linked.offsetMap);
     loopPcs_ = std::move(linked.loopPcs);
+    // This program's entries are the build's; another program's are appended when a function
+    // value names it at run time.
+    programEntries_[&program] = entries_;
+    programLoopPcs_[&program] = loopPcs_;
     if (appendAllowed_) {
         // Reserve before any interpreter runs: appending only inserts at the end, and the vector's
         // storage must stay where it is while frames hold pcs into it.
@@ -77,15 +83,33 @@ void FastVMHostImage::build(
 }
 
 std::optional<size_t> FastVMHostImage::entryOf(const camel::runtime::GCGraph *graph) const {
+    return entryOf(graph, program_);
+}
+
+std::optional<size_t> FastVMHostImage::entryOf(
+    const camel::runtime::GCGraph *graph, const camel::runtime::Program *program) const {
     std::shared_lock lock(tableMutex_);
-    const auto it = entries_.find(const_cast<camel::runtime::GCGraph *>(graph));
-    return it == entries_.end() ? std::nullopt : std::optional<size_t>{it->second};
+    const auto programIt = programEntries_.find(program);
+    if (programIt == programEntries_.end()) {
+        return std::nullopt;
+    }
+    const auto it = programIt->second.find(const_cast<camel::runtime::GCGraph *>(graph));
+    return it == programIt->second.end() ? std::nullopt : std::optional<size_t>{it->second};
 }
 
 const std::vector<LoopPc> *FastVMHostImage::loopPcsOf(const camel::runtime::GCGraph *graph) const {
+    return loopPcsOf(graph, program_);
+}
+
+const std::vector<LoopPc> *FastVMHostImage::loopPcsOf(
+    const camel::runtime::GCGraph *graph, const camel::runtime::Program *program) const {
     std::shared_lock lock(tableMutex_);
-    const auto it = loopPcs_.find(const_cast<camel::runtime::GCGraph *>(graph));
-    return it == loopPcs_.end() ? nullptr : &it->second;
+    const auto programIt = programLoopPcs_.find(program);
+    if (programIt == programLoopPcs_.end()) {
+        return nullptr;
+    }
+    const auto it = programIt->second.find(const_cast<camel::runtime::GCGraph *>(graph));
+    return it == programIt->second.end() ? nullptr : &it->second;
 }
 
 size_t FastVMHostImage::appendGraph(
@@ -94,7 +118,7 @@ size_t FastVMHostImage::appendGraph(
     GUARD(appendAllowed_, "A host image that is not open to run-time graphs cannot append one.");
     GUARD(graph != nullptr, "A run-time graph to append is null.");
     std::lock_guard appendLock(appendMutex_);
-    if (const auto known = entryOf(graph)) {
+    if (const auto known = entryOf(graph, &program)) {
         return *known;
     }
     CompileStrategy request = kCompileStrategy;
@@ -106,7 +130,9 @@ size_t FastVMHostImage::appendGraph(
         program,
         graph,
         request,
-        [this](camel::runtime::GCGraph *candidate) { return entryOf(candidate); },
+        [this, &program](camel::runtime::GCGraph *candidate) {
+            return entryOf(candidate, &program);
+        },
         base);
     const auto graphEntry = linked.offsetMap.find(graph);
     if (graphEntry == linked.offsetMap.end()) {
@@ -134,10 +160,13 @@ size_t FastVMHostImage::appendGraph(
             graphs_.push_back(range);
         }
         for (const auto &[runtimeGraph, offset] : linked.offsetMap) {
-            entries_.emplace(runtimeGraph, offset);
+            programEntries_[&program].emplace(runtimeGraph, offset);
+            if (&program == program_) {
+                entries_.emplace(runtimeGraph, offset);
+            }
         }
         for (auto &[runtimeGraph, pcs] : linked.loopPcs) {
-            loopPcs_.emplace(runtimeGraph, std::move(pcs));
+            programLoopPcs_[&program].emplace(runtimeGraph, std::move(pcs));
         }
     }
     appendedGraphs_.fetch_add(linked.graphs.size(), std::memory_order_relaxed);
@@ -146,7 +175,13 @@ size_t FastVMHostImage::appendGraph(
 
 const std::vector<LoopPc> *
 FastVMSchedPass::hostImageLoopPcsOf(camel::runtime::GCGraph *graph) const {
-    return hostImage_ == nullptr ? nullptr : hostImage_->loopPcsOf(graph);
+    if (hostImage_ == nullptr) {
+        return nullptr;
+    }
+    const camel::runtime::FastVmVersionState &state = camel::runtime::fastVmStateOf(*graph);
+    const camel::runtime::Program *program =
+        state.entries.empty() ? nullptr : state.active().program;
+    return hostImage_->loopPcsOf(graph, program);
 }
 
 void FastVMSchedPass::beginHostedRun(const camel::runtime::Program &program) {

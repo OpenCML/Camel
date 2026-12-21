@@ -430,13 +430,25 @@ calleeGraphOf(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_
     if (program == nullptr) {
         return nullptr;
     }
+    // The splitter is handed generated halves whose graph the program does not hold yet, so the
+    // call is resolved from the graph's own reference rather than through Program::calleeOf,
+    // which answers only for a graph the program holds. A by-value reference keeps the id
+    // resolution the splitter used before calls could carry a name; a named one is looked up in
+    // the program's environment tables.
+    const auto resolve = [&](gc_node_ref_t node) -> const rt::GCGraph * {
+        if (const camel::core::SymId name = graph.calleeNameOf(node);
+            name != camel::core::kEmptySym) {
+            return program->calleeOfName(name);
+        }
+        const GraphId id = graph.calleeIdOf(node);
+        return rt::isValid(id) ? program->graph(id) : nullptr;
+    };
     if (const auto shape = closureCallShapeOf(graph.view(), ref)) {
         // The code of the closure with its captures as parameters: the graph the cut reads.
-        const GraphId code = graph.calleeIdOf(shape->bind);
-        return rt::isValid(code) ? closureCodeAsParams(program, code) : nullptr;
+        const rt::GCGraph *code = resolve(shape->bind);
+        return code != nullptr ? closureCodeAsParams(program, code->id()) : nullptr;
     }
-    const GraphId callee = graph.calleeIdOf(ref);
-    return rt::isValid(callee) ? program->graph(callee) : nullptr;
+    return resolve(ref);
 }
 
 /// Whether the function a **call through a value** names answers the pair, asked of its **type**:

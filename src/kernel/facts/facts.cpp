@@ -619,7 +619,8 @@ GraphAccess frozenGraphs(
     std::function<const graph::Graph *(const graph::Graph &, NodeId)> callee,
     std::function<const graph::Graph *(const graph::Graph &, NodeId)> functionTarget,
     std::function<FunctionBinding(const graph::Graph &)> functionBinding,
-    std::function<std::vector<const graph::Graph *>(const graph::Graph &)> references) {
+    std::function<std::vector<const graph::Graph *>(const graph::Graph &)> references,
+    std::function<const graph::Graph *(const graph::Graph &, std::string_view)> name) {
     return GraphAccess{
         .view = [](const graph::Graph &graph) { return &graph.view(); },
         .identity =
@@ -656,6 +657,9 @@ GraphAccess frozenGraphs(
             [](const graph::Graph &graph, KindId kind, NodeId node, const void *value) {
                 runtime::setNodeFactSlotOf(graph, kind, node, value);
             },
+        // The owner's current environment-table answer for a name; the store reads it to validate
+        // the NameReads a computation reported (facts.h, GraphAccess::name).
+        .name = std::move(name),
     };
 }
 
@@ -818,6 +822,35 @@ bool Store::graphReadsHoldLocked(const Reads &reads) const {
             }
         }
         if (!found) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool Store::nameReadsHoldLocked(const Reads &reads) const {
+    if (reads.names.empty()) {
+        return true;
+    }
+    if (!graphs_.name || !graphs_.identity || !graphs_.version) {
+        return false;
+    }
+    for (const NameRead &read : reads.names) {
+        if (read.in == nullptr) {
+            return false;
+        }
+        const graph::Graph *current = graphs_.name(*read.in, read.name);
+        if (read.holds == nullptr) {
+            if (current != nullptr) {
+                return false;
+            }
+            continue;
+        }
+        if (current == nullptr || read.holdsIdentity == 0) {
+            return false;
+        }
+        if (graphs_.identity(*current) != read.holdsIdentity ||
+            graphs_.version(*current) != read.holdsRevision) {
             return false;
         }
     }
@@ -1018,7 +1051,7 @@ Store::find(KindId kind, std::span<const Anchor> anchors, std::uint64_t target, 
     // one its fixed point used, and a different scope may have made the same function's parameter
     // unknown for a reason the hash mentions only as the scope's input.
     const KindInfo &info = kindInfo(kind);
-    const bool graphReadsHold = graphReadsHoldLocked(it->reads);
+    const bool graphReadsHold = graphReadsHoldLocked(it->reads) && nameReadsHoldLocked(it->reads);
     if (info.dependence == Dependence::CallStructure) {
         std::shared_ptr<ProgramState> state = pinnedStateFor(*this, identity);
         if (!state) {
@@ -1384,7 +1417,8 @@ std::optional<bool> Store::verify(KindId kind, std::span<const Anchor> anchors) 
             state = it->second;
         }
         if (!state || state->dead || state->root != entry->programRoot || !state->fresh(graphs_) ||
-            !state->readsHold(entry->reads) || !graphReadsHoldLocked(entry->reads)) {
+            !state->readsHold(entry->reads) || !graphReadsHoldLocked(entry->reads) ||
+            !nameReadsHoldLocked(entry->reads)) {
             return std::nullopt;
         }
         const auto snapshot = state->values.find(ProgramValueKey{kind, identity, anchors[0].node});

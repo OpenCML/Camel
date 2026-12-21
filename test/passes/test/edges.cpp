@@ -203,7 +203,6 @@ EdgesOrderPureTestPass::apply(const camel::runtime::Program *program, std::ostre
     shape.nodeCount      = 2;
     shape.orderEdgeCount = 1;
     shape.edgeCount      = 1;
-    std::vector<GraphId> noGraphs;
     const auto sameType = camel::core::type::Type::Float32()->typeId();
     auto *bad           = GCGraphBuildAccess::create(
         context_->graphIds().allocate(),
@@ -214,11 +213,7 @@ EdgesOrderPureTestPass::apply(const camel::runtime::Program *program, std::ostre
         nullptr,
         nullptr,
         kInvalidGraphId,
-        noGraphs,
-        noGraphs,
-        noGraphs,
-        noGraphs,
-        noGraphs,
+        std::span<const GCGraphRef>{},
         shape,
         [&](GCGraphPayloadArena &arena) {
             for (gc_node_ref_t ref = 0; ref < 2; ++ref) {

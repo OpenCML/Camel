@@ -528,8 +528,16 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
                     ->pruneToTheProgram();
             }
         }
+        std::unordered_map<camel::runtime::GraphId, std::string> directCalleeKeys;
+        if (!freshIds) {
+            directCalleeKeys =
+                camel::compile::gir::Builder::of(module.context()).environmentKeysByGraph();
+        }
         camel::compile::gir::encodeToRuntimeProgram(
-            root, program, freshIds ? &module.context()->graphIds() : nullptr);
+            root,
+            program,
+            freshIds ? &module.context()->graphIds() : nullptr,
+            freshIds ? nullptr : &directCalleeKeys);
         if (!freshIds) {
             // The program's graphs now exist: a unit whose body was taken from the cache is loaded
             // at the graph numbers its declarations already have, and the units built from source

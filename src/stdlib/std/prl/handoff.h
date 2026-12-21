@@ -51,6 +51,12 @@ class TaskflowBytecodeHandoff {
     const std::unordered_map<camel::runtime::GCGraph *, size_t> &entries() const {
         return image_.entries();
     }
+    /// The entry pc of `graph` for `program`, when the image has one. A version held by more than
+    /// one program has one image entry per program; another program's entry is not this call's.
+    std::optional<size_t>
+    entryOf(const camel::runtime::GCGraph *graph, const camel::runtime::Program *program) const {
+        return image_.entryOf(graph, program);
+    }
 
     /// One call of the graph `graph` (compiled at `pc`) on the calling thread.
     ///

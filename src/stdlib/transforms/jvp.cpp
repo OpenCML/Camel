@@ -1655,11 +1655,7 @@ struct JvpLift {
             if (program == nullptr || !sequenceFacts.has_value()) {
                 return camel::core::SequenceUse::None;
             }
-            const GraphId callee = function.calleeIdOf(ref);
-            if (callee == rt::kInvalidGraphId) {
-                return camel::core::SequenceUse::None;
-            }
-            const rt::GCGraph *calleeGraph = program->graph(callee);
+            const rt::GCGraph *calleeGraph = program->calleeOf(function, ref);
             if (calleeGraph == nullptr) {
                 return camel::core::SequenceUse::None;
             }
@@ -2322,7 +2318,16 @@ struct JvpLift {
     std::unordered_map<gc_node_ref_t, GraphId> implCalleeAt;
     GraphId calleeIdAt(gc_node_ref_t ref) {
         const auto at = implCalleeAt.find(ref);
-        return at != implCalleeAt.end() ? at->second : function.calleeIdOf(ref);
+        if (at != implCalleeAt.end()) {
+            return at->second;
+        }
+        if (const rt::GCNode *node = function.node(ref);
+            node != nullptr && node->kind == rt::GCNodeKind::Func && program != nullptr) {
+            if (const rt::GCGraph *target = program->calleeOf(function, ref)) {
+                return target->id();
+            }
+        }
+        return function.calleeIdOf(ref);
     }
     std::optional<GraphId>
     liftedCalleeFor(GraphId calleeId, const rt::GCGraph &callee, uint32_t moving) {
@@ -6164,7 +6169,13 @@ bool liftGraph(
                                   at->kind != camel::runtime::GCNodeKind::Call)) {
                 continue;
             }
-            if (function.calleeIdOf(ref) == source) {
+            camel::runtime::GraphId directCallee = camel::runtime::kInvalidGraphId;
+            if (at->kind == camel::runtime::GCNodeKind::Func) {
+                const camel::runtime::GCGraph *callee =
+                    state.program != nullptr ? state.program->calleeOf(function, ref) : nullptr;
+                directCallee = callee != nullptr ? callee->id() : function.calleeIdOf(ref);
+            }
+            if (directCallee == source) {
                 const size_t region = function.nodeRegion(ref);
                 if (region < direct.size()) {
                     ++direct[region];

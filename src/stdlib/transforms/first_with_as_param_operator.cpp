@@ -268,8 +268,11 @@ slot_t firstWithAsParamKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         // recursion of the function the transform answers (and a tail recursion is still one).
         for (const rt::gc_node_ref_t node : cloned.clonedNodes) {
             const rt::DraftNodeHeader *header = draft.header(node);
-            if (header == nullptr || header->kind != rt::GCNodeKind::Func ||
-                draft.calleeIdOf(node) != source->id()) {
+            if (header == nullptr || header->kind != rt::GCNodeKind::Func) {
+                continue;
+            }
+            const rt::GCGraph *callee = draft.calleeGraphOf(node);
+            if (callee == nullptr || callee->id() != source->id()) {
                 continue;
             }
             const std::vector<rt::gc_node_ref_t> withArgs(

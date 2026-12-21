@@ -203,6 +203,14 @@ bool checkUnit(const UnitBody &body, std::string &detail) {
             return false;
         }
         for (const UnitBodyCallee &callee : graph.callees) {
+            if (!callee.name.empty()) {
+                if (callee.external || callee.localId != 0 || !callee.moduleKey.empty()) {
+                    detail = "graph " + std::to_string(graph.localId) +
+                             " names a callee by name and also gives it a graph id or a unit key";
+                    return false;
+                }
+                continue;
+            }
             if (callee.external) {
                 if (callee.moduleKey.empty()) {
                     detail = "graph " + std::to_string(graph.localId) +
@@ -298,6 +306,7 @@ UnitBodyEncoding encodeUnitBody(const UnitBody &body) {
             putU32(bytes, callee.external ? 1u : 0u);
             putU32(bytes, callee.localId);
             putString(bytes, callee.moduleKey);
+            putString(bytes, callee.name);
         }
         putU32(bytes, static_cast<std::uint32_t>(graph.nodeOrigins.size()));
         for (const std::uint32_t origin : graph.nodeOrigins) {
@@ -438,7 +447,7 @@ bool decodeUnitBody(std::string_view bytes, UnitBody &body, std::string &detail)
         for (UnitBodyCallee &callee : graph.callees) {
             std::uint32_t external = 0;
             if (!cursor.u32(external) || !cursor.u32(callee.localId) ||
-                !cursor.text(callee.moduleKey)) {
+                !cursor.text(callee.moduleKey) || !cursor.text(callee.name)) {
                 detail = "the body ends inside a callee of graph " + std::to_string(index);
                 return false;
             }
@@ -516,6 +525,13 @@ bool resolveUnitBody(
         std::vector<UnitBodyCalleeTarget> &targets = resolved[graph.localId];
         targets.reserve(graph.callees.size());
         for (const UnitBodyCallee &callee : graph.callees) {
+            if (!callee.name.empty()) {
+                UnitBodyCalleeTarget target;
+                target.named = true;
+                target.name  = callee.name;
+                targets.push_back(std::move(target));
+                continue;
+            }
             const std::string key = callee.external ? callee.moduleKey : body.unit;
             const auto found      = byKey.find(key);
             if (found == byKey.end()) {

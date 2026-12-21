@@ -9,6 +9,7 @@
 #include "camel/runtime/env_table.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program.h"
+#include "runtime/graph_validate.h"
 
 #include <cstdint>
 #include <map>
@@ -16,6 +17,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -41,6 +43,79 @@ std::string instanceName(const Builder::UnitManifest::InstanceRow &row) {
 }
 
 } // namespace
+
+std::unordered_map<camel::runtime::GraphId, std::string> Builder::environmentKeysByGraph() {
+    std::unordered_map<camel::runtime::GraphId, std::string> keys;
+    if (program_ == nullptr) {
+        return keys;
+    }
+    // The table is built from the program manifest. A key this map names but that manifest has no
+    // row for -- an instance whose owner is not a unit of this program -- is a call no table can
+    // resolve, so it stays by value and the graph keeps the graph id it was built with.
+    const ProgramManifest manifest = programManifest();
+    const auto identityOf          = [&](const camel::core::module::Module *module,
+                                         std::string_view fallback) -> std::string {
+        return module != nullptr && context_ != nullptr ? context_->moduleIdentity(*module)
+                                                        : std::string(fallback);
+    };
+    for (const ModuleUnit *unit : program_->unitOrder_) {
+        if (unit == nullptr || unit->module == nullptr) {
+            continue;
+        }
+        const std::string moduleKey = identityOf(unit->module.get(), unit->module->name());
+        std::unordered_map<std::string, std::uint32_t> overloadCounts;
+        for (const auto &declaration : unit->declarations) {
+            if (declaration == nullptr || declaration->graph == nullptr || declaration->isVar ||
+                declaration->names.empty()) {
+                continue;
+            }
+            const std::string name = declaration->names.front();
+            if (name.empty()) {
+                continue;
+            }
+            const camel::runtime::GraphId id = declaration->graph->graphId();
+            if (!camel::runtime::isValid(id)) {
+                continue;
+            }
+            const FunctionType *type    = declaration->graph->funcType();
+            const std::string signature = type != nullptr ? type->toString() : std::string();
+            const std::string overloadGroup =
+                unit->module->qualifiedName(Reference(name)) + '\0' + signature;
+            camel::runtime::EnvEntryKey key;
+            key.module        = moduleKey;
+            key.qualifiedName = unit->module->qualifiedName(Reference(name));
+            key.signature     = signature;
+            key.overload      = std::to_string(overloadCounts[overloadGroup]++);
+            key.kind          = camel::runtime::EnvEntryKind::Plain;
+            keys.try_emplace(id, camel::runtime::envEntryKey(key));
+        }
+    }
+    for (const auto &record : program_->genericInstances_) {
+        if (record.graph == nullptr || !camel::runtime::isValid(record.graph->graphId())) {
+            continue;
+        }
+        std::string module;
+        if (record.templateModule != nullptr) {
+            module = identityOf(record.templateModule, record.templateModule->name());
+        } else if (record.owner != nullptr && record.owner->module != nullptr) {
+            module = identityOf(record.owner->module.get(), record.owner->module->name());
+        }
+        camel::runtime::EnvEntryKey key;
+        key.module                = module;
+        key.qualifiedName         = record.templateQualifiedName;
+        key.signature             = record.templateSignature;
+        key.overload              = record.templateOverload;
+        key.typeArguments         = record.typeArgs;
+        key.constArguments        = record.constArgs;
+        key.kind                  = camel::runtime::EnvEntryKind::Instance;
+        const std::string encoded = camel::runtime::envEntryKey(key);
+        if (!manifest.mergedInstances.contains(encoded)) {
+            continue;
+        }
+        keys.try_emplace(record.graph->graphId(), encoded);
+    }
+    return keys;
+}
 
 void Builder::buildEnvTables(camel::runtime::Program &program) {
     const ProgramManifest manifest = programManifest();
@@ -162,7 +237,48 @@ void Builder::buildEnvTables(camel::runtime::Program &program) {
     if (tables == nullptr) {
         fail("the table set could not be built: " + builder.error());
     }
-    program.setEnvTables(std::move(tables));
+    // A function value carries the table of the module its graph belongs to. The manifest's graph
+    // rows are the module map: an instance belongs to its template's module, a function or a
+    // lambda to the module that declares or owns it. A graph row that names no loaded table keeps
+    // no table pointer; its function values fall back to their program's graph map, which has no
+    // entry either, and a by-name callee of such a graph will diagnose a miss rather than guess.
+    std::unordered_map<camel::runtime::GraphId, const camel::runtime::EnvTable *> graphTables;
+    for (const UnitManifest &unit : manifest.units) {
+        for (const UnitManifest::GraphRow &row : unit.graphs) {
+            if (!row.installed || row.programId == 0) {
+                continue;
+            }
+            std::string module;
+            if (row.kind == "instance") {
+                module = row.templateModule;
+            } else {
+                module = row.declaringModule;
+                if (module.empty()) {
+                    module = row.ownerModule;
+                }
+            }
+            if (module.empty()) {
+                module = unit.moduleKey;
+            }
+            const camel::runtime::EnvTable *table = tables->table(module);
+            if (table == nullptr) {
+                table = tables->table(unit.moduleKey);
+            }
+            if (table != nullptr) {
+                graphTables.emplace(static_cast<camel::runtime::GraphId>(row.programId), table);
+            }
+        }
+    }
+    program.setEnvTables(tables);
+    program.setGraphEnvTables(std::move(graphTables));
+    // A by-name direct call is resolved through the tables, and the tables exist only now, after
+    // every unit (a cache hit included) has installed its graphs. A by-name miss is therefore
+    // diagnosed here, against the program that is about to run, instead of being guessed at.
+    for (camel::runtime::GCGraph *graph : program.graphs()) {
+        if (graph != nullptr) {
+            camel::runtime::validateRuntimeGraphCalls(program, graph);
+        }
+    }
 }
 
 } // namespace camel::compile::gir

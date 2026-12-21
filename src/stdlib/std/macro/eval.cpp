@@ -264,7 +264,9 @@ constantCaptureSlot(const camel::runtime::Program &program, CapturePort capture,
             }
             const camel::graph::NodeKind kind = owner->view().kindOf(it.ref());
             if (kind == camel::graph::NodeKind::Bind || kind == camel::graph::NodeKind::Func) {
-                callers[owner->calleeIdOf(it.ref())].push_back({owner, it.ref()});
+                if (const camel::runtime::GCGraph *target = program.calleeOf(*owner, it.ref())) {
+                    callers[target->id()].push_back({owner, it.ref()});
+                }
             }
         }
     }

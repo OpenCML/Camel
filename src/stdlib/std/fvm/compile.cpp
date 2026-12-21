@@ -122,16 +122,20 @@ static bytecode_vec_t compileRuntimeGraph(
     // compile is over, at the moment a box is made, and a local table would be gone by then. A
     // compile that is not asked for it writes nothing and allocates nothing for it.
     const bool anchorSitesWanted = camel::core::mm::allocatorChecks().printForeignResources;
+    // The tables belong to the code entry made for this program's table, not to the version as a
+    // whole: another program's entry is still running under its own pc numbering while this one
+    // is rebuilt.
+    auto &compileEntry = camel::runtime::fastVmCompileEntryOf(*graph, program, program.envTables());
+    compileEntry.nodeAtPc.clear();
     std::unordered_map<size_t, camel::runtime::gc_node_ref_t> *countedSites =
-        anchorSitesWanted ? &camel::runtime::fastVmStateOf(*graph).nodeAtPc : nullptr;
+        anchorSitesWanted ? &compileEntry.nodeAtPc : nullptr;
     localPcNodes = countedSites;
     // The node of every instruction a node emits: a fault is recorded at that node, and a gate
     // skips the rest of a node whose value a fault took. The map is kept with the graph's version
     // state and the optimizer moves its keys with the instructions (same call that moves origins).
-    auto &versionState = camel::runtime::fastVmStateOf(*graph);
-    versionState.faultNodeAtPc.clear();
+    compileEntry.faultNodeAtPc.clear();
     std::unordered_map<size_t, camel::runtime::gc_node_ref_t> *faultNodes =
-        &versionState.faultNodeAtPc;
+        &compileEntry.faultNodeAtPc;
     const auto &topoSortedIndices = plan.topo;
     const auto returnNodeRef      = graph->returnNodeRef();
     const auto *returnNode        = graph->returnNode();
@@ -1135,9 +1139,12 @@ LinkedBytecodeResult compileAndLinkGraphs(
         // Where the table's own pc numbering starts in the image this run executes. Set from the
         // table rather than from the flag, so the two cannot describe different things: a graph
         // the compile was not asked to lay out keeps an empty table and no entry pc at all.
-        auto &versionState = camel::runtime::fastVmStateOf(*runtimeGraph);
-        if (!versionState.nodeAtPc.empty() || !versionState.faultNodeAtPc.empty()) {
-            versionState.countedEntryPc = start;
+        auto &compileEntry =
+            camel::runtime::fastVmCompileEntryOf(*runtimeGraph, program, program.envTables());
+        if (!compileEntry.nodeAtPc.empty() || !compileEntry.faultNodeAtPc.empty()) {
+            compileEntry.countedEntryPc = start;
+        } else {
+            compileEntry.countedEntryPc = 0;
         }
 
         linked.insert(linked.end(), codes.begin(), codes.end());
@@ -1177,7 +1184,20 @@ LinkedBytecodeResult compileAndLinkGraphs(
                     "FastVM linker cannot resolve runtime graph for bytecode at pc {}.",
                     baseOffset + scanIndex));
             auto it = offsetMap.find(target);
-            setFuncExtraTargetPc(&bc, it != offsetMap.end() ? it->second : *known(target));
+            if (it != offsetMap.end()) {
+                setFuncExtraTargetPc(&bc, it->second);
+            } else if (const std::optional<size_t> earlier = known(target); earlier.has_value()) {
+                setFuncExtraTargetPc(&bc, *earlier);
+            } else {
+                throw std::runtime_error(
+                    std::format(
+                        "FastVM linker cannot locate the bytecode of callee graph '{}' for the "
+                        "call "
+                        "at pc {}: it is neither in the reachable closure nor in the earlier "
+                        "image.",
+                        target->name(),
+                        baseOffset + scanIndex));
+            }
         } break;
         case OpCode::LTST:
         case OpCode::LEND:

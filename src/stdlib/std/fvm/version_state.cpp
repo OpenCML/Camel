@@ -10,6 +10,7 @@
 
 #include "camel/core/frame_layout.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/program.h"
 
 #include <mutex>
 #include <stdexcept>
@@ -70,6 +71,11 @@ FastVmVersionState &fastVmStateOf(const GCGraph &graph) {
     return *state;
 }
 
+FastVmCodeEntry &
+fastVmCompileEntryOf(const GCGraph &graph, const Program &program, const EnvTableSet *tables) {
+    return fastVmStateOf(graph).ensureEntryForCompile(&program, tables, environmentTableEpoch());
+}
+
 void noteCountedCreationAt(const void *graph, size_t pc, uint64_t boxes) noexcept {
     if (graph == nullptr || boxes == 0) {
         return;
@@ -77,10 +83,12 @@ void noteCountedCreationAt(const void *graph, size_t pc, uint64_t boxes) noexcep
     try {
         const FastVmVersionState &state = fastVmStateOf(*static_cast<const GCGraph *>(graph));
         gc_node_ref_t node              = kInvalidNodeRef;
-        if (pc >= state.countedEntryPc) {
-            const auto row = state.nodeAtPc.find(pc - state.countedEntryPc);
-            if (row != state.nodeAtPc.end()) {
-                node = row->second;
+        if (const FastVmCodeEntry *entry = state.entryAtPc(pc)) {
+            if (pc >= entry->countedEntryPc) {
+                const auto row = entry->nodeAtPc.find(pc - entry->countedEntryPc);
+                if (row != entry->nodeAtPc.end()) {
+                    node = row->second;
+                }
             }
         }
         noteCountedCreationForNode(graph, node, boxes);

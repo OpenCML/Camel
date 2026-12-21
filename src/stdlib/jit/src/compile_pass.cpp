@@ -89,7 +89,7 @@ class JitCompilePass final : public GraphIRPass {
                 if (node == nullptr || node->kind != GCNodeKind::Func) {
                     continue;
                 }
-                const GCGraph *callee = program->graph(graph->calleeIdOf(ref));
+                const GCGraph *callee = program->calleeOf(*graph, ref);
                 if (callee != nullptr && camel::core::tag::declaresJit(*callee)) {
                     sites.push_back(Site{id, ref});
                 }
@@ -113,13 +113,13 @@ class JitCompilePass final : public GraphIRPass {
             if (node == nullptr || node->dataType() == nullptr || !draft.alive(call)) {
                 continue;
             }
-            GCGraph *callee = session.program()->graph(before.calleeIdOf(call));
+            GCGraph *callee = session.program()->calleeOf(before, call);
             if (callee == nullptr) {
                 continue;
             }
-            // A call written by name names its callee in the node (`GCGraph::calleeIdOf`), not in a
-            // value the graph already holds; the operator takes the function as its `with` 0, so
-            // the pass writes that value here -- the way `tiles::compile` writes the constant of
+            // A call written by name names its callee through the program's environment tables, not
+            // in a value the graph already holds; the operator takes the function as its `with` 0,
+            // so the pass writes that value here -- the way `tiles::compile` writes the constant of
             // the region it outlined -- and records the callee in the reference table (design 2.5),
             // because the commit's closure is read from it and would not reach the graph otherwise.
             const std::vector<gc_node_ref_t> arguments(

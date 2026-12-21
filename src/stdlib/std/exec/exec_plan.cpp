@@ -19,6 +19,7 @@
 #include "camel/core/rtdata/foreign.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/tagged.h"
+#include "camel/core/symbol.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/stream.h"
 #include "camel/core/type/composite/tuple.h"
@@ -3987,15 +3988,17 @@ std::unique_ptr<ExecPlan> buildPlanInOrder(
         }
         const bool isFunc = kind == camel::graph::NodeKind::Func;
         if (isFunc) {
-            plan->directCallTargetIds[idx] = graph.calleeIdOf(ref);
-            ASSERT(
-                plan->directCallTargetIds[idx] != kInvalidGraphId,
-                "A direct FUNC target must be materialized into runtime metadata.");
             // What each argument lands on: the callee's parameter at that position. Whether the
             // parameter declares `T!` is the plan's answer to whether the callee sees the failure
             // the argument carries (camel/execute/fault_inputs.h, `inputPositionTakesFailure`);
-            // read off the callee once here, as its exit type is, rather than per call.
+            // read off the callee once here, as its exit type is, rather than per call. A direct
+            // call may name its callee through the program's environment tables.
             const GCGraph *callee = calleeOf ? calleeOf(graph, ref) : nullptr;
+            plan->directCallTargetIds[idx] =
+                callee != nullptr ? callee->id() : graph.calleeIdOf(ref);
+            ASSERT(
+                plan->directCallTargetIds[idx] != kInvalidGraphId,
+                "A direct FUNC target must be materialized into runtime metadata.");
             const std::span<const gc_node_ref_t> normArgs = graph.normInputsOf(ref);
             const std::span<const gc_node_ref_t> withArgs = graph.withInputsOf(ref);
             const std::span<const gc_node_ref_t> normPorts =
@@ -4173,7 +4176,7 @@ CAMEL_FACT_KIND(
             .monotone   = false,
             .perObject  = true,
             .compute = [](std::span<const facts::Anchor> anchors, const facts::GraphAccess &access,
-                          facts::ReadLog &) -> std::shared_ptr<const void> {
+                          facts::ReadLog &log) -> std::shared_ptr<const void> {
                 if (anchors.size() != 1 || anchors[0].graph == nullptr ||
                     anchors[0].node != facts::kWholeGraph) {
                     return nullptr;
@@ -4204,6 +4207,23 @@ CAMEL_FACT_KIND(
                     }
                     return dynamic_cast<const GCGraph *>(access.callee(graph, call));
                 };
+                // A plan is resolved for every by-name call the graph makes: the target is read
+                // through the environment table, which a commit may rebind without the caller
+                // graph moving. Reporting those names lets the store ask the same table again
+                // and drop this plan when a binding names another graph version.
+                if (access.name) {
+                    for (size_t ref = 0; ref < frozen->nodeCount(); ++ref) {
+                        const camel::core::SymId name =
+                            frozen->calleeNameOf(static_cast<gc_node_ref_t>(ref));
+                        if (name == camel::core::kEmptySym) {
+                            continue;
+                        }
+                        const std::string_view text = camel::core::symbolText(name);
+                        const auto *holds =
+                            dynamic_cast<const GCGraph *>(access.name(*frozen, text));
+                        log.name(*frozen, text, holds);
+                    }
+                }
                 std::unique_ptr<ExecPlan> built = buildExecPlan(*frozen, calleeOf);
                 return std::shared_ptr<const void>(std::move(built));
             },

@@ -572,7 +572,7 @@ ClosureAt closureOfValue(const Program &program, const GCGraph &graph, gc_node_r
     }
     // A bind names its target graph, not a function value: the one the callee side reads is the
     // function a call of the target would run.
-    const GCGraph *target = program.graph(graph.calleeIdOf(value));
+    const GCGraph *target = program.calleeOf(graph, value);
     if (target == nullptr) {
         return ClosureAt{};
     }

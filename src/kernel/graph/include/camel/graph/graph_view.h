@@ -303,9 +303,10 @@ struct LoopForm {
  * Neither is a number. `GraphId` is the label a debugger and a dump name a graph by (data model
  * 4.4: a graph's identity in the process is the value itself), so it does not say how a call refers
  * to its callee and is not what this face answers. Replaces `calleeIdOf` and the `GCFuncRef`
- * payload a reader decodes to reach it. Both adapters still translate the id they store into this
- * reference, so every callee they answer today is by value; a name is answered once a function
- * value's environment table exists to answer from.
+ * payload a reader decodes to reach it. Both adapters answer either form from what the graph
+ * stores: a by-name reference is `Kind::Name` with its interned entry key, a by-value reference is
+ * `Kind::Value` with the graph the owner's resolver names. Resolving a name to a graph is the
+ * program's `calleeOf`, which owns the environment tables, not the adapter's.
  */
 struct CalleeRef {
     /// How the reference names its callee.

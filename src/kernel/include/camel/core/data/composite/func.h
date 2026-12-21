@@ -12,6 +12,7 @@
 namespace camel::runtime {
 class GCGraph;
 class Program;
+class EnvTable;
 }
 
 namespace camel::core::data {
@@ -31,6 +32,7 @@ class FunctionData : public CompositeData {
     // no caller); a pin would keep the program of every boxed function alive.
     const camel::runtime::Program *program_;
     camel::runtime::GraphId graphId_;
+    const camel::runtime::EnvTable *envTable_;
     std::vector<std::string> closureRefs_;
     data_vec_t closure_;
 
@@ -48,6 +50,8 @@ class FunctionData : public CompositeData {
     camel::runtime::GCGraph *graph() const;
     const camel::runtime::Program *program() const { return program_; }
     camel::runtime::GraphId graphId() const { return graphId_; }
+    /// The environment table of the module the boxed function belongs to.
+    const camel::runtime::EnvTable *envTable() const;
     type::FunctionType *funcType() const;
     bool isMacro() const;
     const data_vec_t &closure() const { return closure_; }

@@ -25,7 +25,7 @@
  * the parse -- and the record itself, parsed by `parseUnitRecord` on its own, without asking the
  * keys.
  *
- * `--body` is the unit's own bytes (`unit_body.h`), version 6, with its type table and interface
+ * `--body` is the unit's own bytes (`unit_body.h`), version 7, with its type table and interface
  * (`unit_interface.h`) and its source-origin table (`unit_origins.h`): one body encoded, decoded
  * and encoded again; its type table read back unchanged; its interface with two overloads of one
  * qualified name decoded and encoded again; a body of version 1 and a body whose interface names
@@ -58,6 +58,7 @@
 #include "camel/core/module/module.h"
 #include "camel/core/module/userdef.h"
 #include "camel/core/source/manager.h"
+#include "camel/core/symbol.h"
 #include "camel/core/type/stable.h"
 #include "camel/graph/graph_view.h"
 #include "camel/init.h"
@@ -272,7 +273,16 @@ void checkLoadedGraphs(const std::filesystem::path &root) {
         unitGraph.localId = static_cast<std::uint32_t>(i);
         unitGraph.segment = 0;
         unitGraph.block   = blocks[i];
-        for (const camel::runtime::GraphId callee : selected[i]->refs()) {
+        for (std::size_t r = 0; r < selected[i]->refs().size(); ++r) {
+            if (selected[i]->isNamedRef(r)) {
+                unitGraph.callees.push_back(
+                    {false,
+                     0,
+                     "",
+                     std::string(camel::core::symbolText(selected[i]->refName(r)))});
+                continue;
+            }
+            const camel::runtime::GraphId callee = selected[i]->refs()[r];
             std::size_t local = selected.size();
             for (std::size_t j = 0; j < selected.size(); ++j) {
                 if (selected[j]->id() == callee) {
@@ -296,7 +306,8 @@ void checkLoadedGraphs(const std::filesystem::path &root) {
     }
     check(
         allCalleesLocal,
-        "every graph reference of the two graphs names a graph of this unit");
+        "every graph reference of the two graphs names a graph of this unit or an "
+        "environment-table entry");
     if (!allCalleesLocal) {
         return;
     }
@@ -767,15 +778,23 @@ void checkLoadedGraphs(const std::filesystem::path &root) {
     check(
         exportNamesGraph,
         "the linked unit's export names its qualified function and the graph it took");
-    bool localCallLandsOnItsUnit = false;
-    for (const camel::runtime::GraphId callee : local.graphs[1]->refs()) {
-        if (callee == local.unit.graphs[0]) {
-            localCallLandsOnItsUnit = true;
+    std::vector<std::string> sourceNames;
+    std::vector<std::string> loadedNames;
+    for (std::size_t r = 0; r < selected[1]->refs().size(); ++r) {
+        if (selected[1]->isNamedRef(r)) {
+            sourceNames.push_back(
+                std::string(camel::core::symbolText(selected[1]->refName(r))));
+        }
+    }
+    for (std::size_t r = 0; r < local.graphs[1]->refs().size(); ++r) {
+        if (local.graphs[1]->isNamedRef(r)) {
+            loadedNames.push_back(
+                std::string(camel::core::symbolText(local.graphs[1]->refName(r))));
         }
     }
     check(
-        localCallLandsOnItsUnit,
-        "the unit's own call lands on the graph it was linked to");
+        !sourceNames.empty() && sourceNames == loadedNames,
+        "the unit's own call keeps its callee name across the link");
 
     // A second unit calls the first unit's graph. Its body stores that callee as the first unit's
     // key and id, so the link has to resolve it through the table, not through a source program's
@@ -794,16 +813,18 @@ void checkLoadedGraphs(const std::filesystem::path &root) {
     bool switchedToExternal = false;
     for (camel::compile::cache::UnitBodyGraph &graph : extraBody.graphs) {
         for (camel::compile::cache::UnitBodyCallee &callee : graph.callees) {
-            if (!callee.external && graph.localId == 1 && callee.localId == 0) {
+            if (graph.localId == 1 && !callee.name.empty()) {
+                callee.name.clear();
                 callee.external  = true;
                 callee.moduleKey = "unitload_lib";
+                callee.localId   = 0;
                 switchedToExternal = true;
             }
         }
     }
     check(
         switchedToExternal,
-        "the second unit's body names the first unit's graph as an external callee");
+        "the second unit's body calls the first unit's graph as an external callee");
     if (!switchedToExternal) {
         return;
     }

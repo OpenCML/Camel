@@ -843,7 +843,14 @@ gc_node_ref_t DraftWritings::build(
         gc_node_ref_t node       = kInvalidNodeRef;
         const size_t nodeBefore  = draft_.nodeSlotCount();
         if (calleeHeader != nullptr && calleeHeader->kind == GCNodeKind::Func) {
-            const GraphId targetGraph = draft_.calleeIdOf(callee);
+            // A right side writes the call it matched: a call written by name has no graph id in
+            // the node, and the program's table answers the graph it names, as `callee(h)` does in
+            // the condition of the same rule.
+            const GCGraph *const target = draft_.calleeNameOf(callee) != camel::core::kEmptySym
+                                              ? draft_.calleeGraphOf(callee)
+                                              : nullptr;
+            const GraphId targetGraph =
+                target != nullptr ? target->id() : draft_.calleeIdOf(callee);
             if (targetGraph == kInvalidGraphId) {
                 throw RuleSkipped("a rule right side calls a function value with no graph");
             }

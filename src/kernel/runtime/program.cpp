@@ -40,6 +40,23 @@
 
 namespace camel::runtime {
 
+namespace {
+
+std::atomic<std::uint64_t> &environmentTableEpochCell() {
+    static std::atomic<std::uint64_t> epoch{1};
+    return epoch;
+}
+
+} // namespace
+
+std::uint64_t environmentTableEpoch() {
+    return environmentTableEpochCell().load(std::memory_order_acquire);
+}
+
+void noteEnvironmentTablesChanged() {
+    environmentTableEpochCell().fetch_add(1, std::memory_order_release);
+}
+
 namespace mm = camel::core::mm;
 using camel::core::rtdata::Object;
 using camel::core::rtdata::RefTraceInfo;
@@ -164,6 +181,10 @@ const Program *makeProgram(
     Program *program = context.reserveProgram();
     if (base != nullptr) {
         *program = *base;
+        // The satellite holds the base program's graphs and is the program a reader gets back for
+        // them. A graph with its direct call written by name resolves it through the tables of the
+        // load that made it; the satellite shares those immutable tables, as a working copy does.
+        program->adoptEnvironmentTables(*base);
     }
     program->makeSatellite();
     // The program is of this context, and says so: a draft's rewrite types its nodes through the

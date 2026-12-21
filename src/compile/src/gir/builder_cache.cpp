@@ -25,6 +25,7 @@
 #include "camel/compile/cache/unit_origins.h"
 #include "camel/core/error/diagnostics/messages/semantic.h"
 #include "camel/core/rule_index.h"
+#include "camel/core/symbol.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/enum.h"
@@ -1222,8 +1223,15 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
             graph.localId = static_cast<std::uint32_t>(i);
             graph.segment = 0;
             graph.block   = encoded.bytes;
-            for (const camel::runtime::GraphId callee : graphs[i]->refs()) {
-                std::size_t local = graphs.size();
+            for (std::size_t refIndex = 0; refIndex < graphs[i]->refs().size(); ++refIndex) {
+                if (const camel::core::SymId name = graphs[i]->refName(refIndex);
+                    name != camel::core::kEmptySym) {
+                    graph.callees.push_back(
+                        {false, 0, std::string(), std::string(camel::core::symbolText(name))});
+                    continue;
+                }
+                const camel::runtime::GraphId callee = graphs[i]->refs()[refIndex];
+                std::size_t local                    = graphs.size();
                 for (std::size_t j = 0; j < graphs.size(); ++j) {
                     if (graphs[j]->id() == callee) {
                         local = j;
@@ -1237,7 +1245,8 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
                     encodedAll = false;
                     break;
                 }
-                graph.callees.push_back({false, static_cast<std::uint32_t>(local), std::string()});
+                graph.callees.push_back(
+                    {false, static_cast<std::uint32_t>(local), std::string(), std::string()});
             }
             if (!encodedAll) {
                 break;

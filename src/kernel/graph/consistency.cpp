@@ -110,7 +110,8 @@ std::string regionDifference(const GraphView &draft, const GraphView &frozen, Re
 } // namespace
 
 std::string firstDifference(
-    const GraphView &draft, const GraphView &frozen, const OrderDropped &orderDropped) {
+    const GraphView &draft, const GraphView &frozen, const OrderDropped &orderDropped,
+    const CalleeNamed &calleeNamed) {
     // The graph's own facts, before its nodes: the regions it has.
     if (draft.regionCount() != frozen.regionCount()) {
         return std::format(
@@ -262,7 +263,8 @@ std::string firstDifference(
         }
         const CalleeRef leftCallee  = draft.calleeOf(ref);
         const CalleeRef rightCallee = frozen.calleeOf(ref);
-        if (leftCallee.kind != rightCallee.kind) {
+        if (leftCallee.kind != rightCallee.kind &&
+            !(calleeNamed && calleeNamed(leftCallee, rightCallee))) {
             return std::format(
                 "node {}: callee draft kind={} frozen kind={}",
                 ref,

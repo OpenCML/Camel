@@ -30,11 +30,15 @@ std::string sourceNameOf(std::string_view lifted) {
 }
 
 /// The calls `graph` makes by name to the graph `target`, in node order.
-std::vector<gc_node_ref_t> callsTo(const rt::GCGraph &graph, GraphId target) {
+std::vector<gc_node_ref_t>
+callsTo(const rt::GCGraph &graph, GraphId target, const rt::Program &program) {
     std::vector<gc_node_ref_t> calls;
     for (const camel::graph::NodeRef ref : graph.view().nodes()) {
-        if (graph.view().kindOf(ref) == camel::graph::NodeKind::Func &&
-            graph.calleeIdOf(ref) == target) {
+        if (graph.view().kindOf(ref) != camel::graph::NodeKind::Func) {
+            continue;
+        }
+        const rt::GCGraph *callee = program.calleeOf(graph, ref);
+        if ((callee != nullptr ? callee->id() : graph.calleeIdOf(ref)) == target) {
             calls.push_back(ref);
         }
     }
@@ -101,11 +105,11 @@ bool reaches(const rt::GCGraph &from, GraphId target, const rt::Program &program
             if (at->view().kindOf(ref) != camel::graph::NodeKind::Func) {
                 continue;
             }
-            const GraphId calleeId = at->calleeIdOf(ref);
+            const rt::GCGraph *callee = program.calleeOf(*at, ref);
+            const GraphId calleeId    = callee != nullptr ? callee->id() : at->calleeIdOf(ref);
             if (calleeId == target) {
                 return true;
             }
-            const rt::GCGraph *callee = rt::isValid(calleeId) ? program.graph(calleeId) : nullptr;
             if (callee != nullptr && visited.insert(calleeId).second) {
                 stack.push_back(callee);
             }
@@ -117,8 +121,8 @@ bool reaches(const rt::GCGraph &from, GraphId target, const rt::Program &program
 /// The function a call of the lifted graph `graph` means, as the user wrote it: the callee itself
 /// for a call of an ordinary graph, the graph a lifted callee was lifted from.
 GraphId meantCalleeOf(const rt::GCGraph &graph, gc_node_ref_t call, const rt::Program &program) {
-    const GraphId calleeId    = graph.calleeIdOf(call);
-    const rt::GCGraph *callee = rt::isValid(calleeId) ? program.graph(calleeId) : nullptr;
+    const rt::GCGraph *callee = program.calleeOf(graph, call);
+    const GraphId calleeId    = callee != nullptr ? callee->id() : graph.calleeIdOf(call);
     return callee != nullptr && rt::isValid(callee->lineage()) ? callee->lineage() : calleeId;
 }
 
@@ -165,7 +169,7 @@ bool refuseRecursion(
     SplitGraph &refusal) {
     const std::string name                     = std::string(function.name());
     const std::string source                   = sourceNameOf(name);
-    const std::vector<gc_node_ref_t> selfCalls = callsTo(function, function.id());
+    const std::vector<gc_node_ref_t> selfCalls = callsTo(function, function.id(), program);
     std::string construct;
     std::string sentence;
     gc_node_ref_t at = rt::kInvalidNodeRef;
@@ -196,8 +200,7 @@ bool refuseRecursion(
             if (function.view().kindOf(ref) != camel::graph::NodeKind::Func) {
                 continue;
             }
-            const GraphId calleeId    = function.calleeIdOf(ref);
-            const rt::GCGraph *callee = rt::isValid(calleeId) ? program.graph(calleeId) : nullptr;
+            const rt::GCGraph *callee = program.calleeOf(function, ref);
             if (callee != nullptr && reaches(*callee, function.id(), program)) {
                 at        = ref;
                 construct = "mutually recursive calls";
@@ -214,8 +217,7 @@ bool refuseRecursion(
             if (function.view().kindOf(ref) != camel::graph::NodeKind::Func) {
                 continue;
             }
-            const GraphId calleeId    = function.calleeIdOf(ref);
-            const rt::GCGraph *callee = rt::isValid(calleeId) ? program.graph(calleeId) : nullptr;
+            const rt::GCGraph *callee = program.calleeOf(function, ref);
             if (callee != nullptr && callee != &function &&
                 reaches(*callee, callee->id(), program)) {
                 return refuseRecursion(*callee, program, os, refusal);

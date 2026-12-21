@@ -1421,7 +1421,13 @@ rewriteTargets(camel::runtime::RuntimeGraphDraftSession &session, camel::runtime
                 continue;
             }
             if (header->kind == camel::runtime::GCNodeKind::Func) {
-                push(session.work().graph(draft.calleeIdOf(ref)));
+                // The target is the one the draft calls now, not the one the committed graph named
+                // before this pass specialized the call: specialization retargets a FUNC node to a
+                // copy that is neither a graph of the base program nor in its reach set, and the
+                // committed call still names the declaration it replaced.
+                if (camel::runtime::GCGraph *callee = draft.calleeGraphOf(ref)) {
+                    push(callee);
+                }
                 continue;
             }
             if (header->kind != camel::runtime::GCNodeKind::Call) {
@@ -1452,7 +1458,11 @@ rewriteTargets(camel::runtime::RuntimeGraphDraftSession &session, camel::runtime
                 continue;
             }
             if (valueHeader->kind == camel::runtime::GCNodeKind::Bind) {
-                push(session.work().graph(draft.namedGraphOf(value)));
+                // A BIND carries its target the same way a FUNC does, by value or by name; the
+                // draft's resolver answers both, and follows a BIND that a specialization retired.
+                if (camel::runtime::GCGraph *callee = draft.calleeGraphOf(value)) {
+                    push(callee);
+                }
                 continue;
             }
             if (valueHeader->kind != camel::runtime::GCNodeKind::Data ||
@@ -1608,10 +1618,20 @@ MetricMatchArg matchValueOf(
             return MetricField{false, 0, NullSlot};
         }
         camel::runtime::GraphId callee = camel::runtime::kInvalidGraphId;
-        const auto *header             = writings.transaction().edit().header(node);
+        auto &draft                    = writings.transaction().edit();
+        const auto *header             = draft.header(node);
         if (header != nullptr && (header->kind == camel::runtime::GCNodeKind::Func ||
                                   header->kind == camel::runtime::GCNodeKind::Bind)) {
-            callee = writings.transaction().edit().calleeIdOf(node);
+            const camel::core::SymId name = draft.calleeNameOf(node);
+            if (name != camel::core::kEmptySym) {
+                if (base != nullptr) {
+                    if (const camel::runtime::GCGraph *target = base->calleeOfName(name)) {
+                        callee = target->id();
+                    }
+                }
+            } else {
+                callee = draft.calleeIdOf(node);
+            }
         }
         if (!camel::runtime::isValid(callee)) {
             // An operator is not a graph: the field is a Node handle, which a metric that does
@@ -1758,10 +1778,20 @@ MetricMatchArg matchValueOf(
                 // an operator has no graph, so its node handle stands in (and is not read as a
                 // graph by a metric that does not use the field).
                 camel::runtime::GraphId callee = camel::runtime::kInvalidGraphId;
-                const auto *header             = writings.transaction().edit().header(bound);
+                auto &draft                    = writings.transaction().edit();
+                const auto *header             = draft.header(bound);
                 if (header != nullptr && (header->kind == camel::runtime::GCNodeKind::Func ||
                                           header->kind == camel::runtime::GCNodeKind::Bind)) {
-                    callee = writings.transaction().edit().calleeIdOf(bound);
+                    const camel::core::SymId name = draft.calleeNameOf(bound);
+                    if (name != camel::core::kEmptySym) {
+                        if (base != nullptr) {
+                            if (const camel::runtime::GCGraph *target = base->calleeOfName(name)) {
+                                callee = target->id();
+                            }
+                        }
+                    } else {
+                        callee = draft.calleeIdOf(bound);
+                    }
                 }
                 if (camel::runtime::isValid(callee)) {
                     Handle *handle = Handle::create(

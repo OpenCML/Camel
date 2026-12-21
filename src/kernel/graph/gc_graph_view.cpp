@@ -454,8 +454,14 @@ CalleeRef FrozenGraphAdapter::calleeOf(NodeRef ref) const {
     if (node == nullptr || node->kind != GCNodeKind::Func) {
         return callee;
     }
-    const camel::runtime::GraphId id =
-        graph_.calleeIdOf(static_cast<camel::runtime::gc_node_ref_t>(ref));
+    const auto nodeRef = static_cast<camel::runtime::gc_node_ref_t>(ref);
+    if (const camel::core::SymId name = graph_.calleeNameOf(nodeRef);
+        name != camel::core::kEmptySym) {
+        callee.kind = CalleeRef::Kind::Name;
+        callee.name = name;
+        return callee;
+    }
+    const camel::runtime::GraphId id = graph_.calleeIdOf(nodeRef);
     if (id == camel::runtime::kInvalidGraphId) {
         // A FUNC node that names no callee yet: the view's `Kind::None`, which says the same.
         return callee;
