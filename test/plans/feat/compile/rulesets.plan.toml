@@ -698,22 +698,24 @@ timeout_ms = 20000
 # that copies node by node reaches those ports before the `LOOP` node that owns them (the node takes
 # the body's result). The refusal is therefore read from the loop rather than from the node the walk
 # stopped on, and what it is read from is the condition's dependency cone -- the batch, a value the
-# loop carries, or neither. The three cones are three refusals, and this entry pins the first: the
-# row decides how many rounds the row runs. The sentence it prints is a reading of the tier as it
-# stands -- `vmap does not batch ... yet` -- not a statement that this shape is outside the design:
-# the design's answer to rounds that differ per row is the masked loop (run to the slowest row, the
-# rows that finished keep their state), and that loop is what is not built yet.
+# loop carries, or neither -- for a loop that is not a stream. This loop's value is a stream the
+# function reads its last value from, and `vmap` asks for the stream before the cone, so the entry
+# pins the stream sentence (`vmap does not batch a stream-delivering loop yet`, with the unfused
+# stream reason and the `opt::fuse` rewrite) at the loop's own position. It is a reading of the tier
+# as it stands -- `vmap does not batch ... yet` -- not a statement that this shape is outside the
+# design: the design's answer to rounds that differ per row is the masked loop (run to the slowest
+# row, the rows that finished keep their state), and that loop is what is not built yet.
 [[tests]]
 name = "vmap_does_not_batch_a_loop_whose_round_count_reads_the_row"
-desc = "A loop whose round count is read from the example is named, and not batched yet: `counted` runs `while i < int(x)` rounds, so row `j` would run `int(xs[j])` of them, and one batched loop would have to run to the slowest row with the finished rows masked out -- the masked loop the design names, which is not built yet. The refusal names the loop -- `a loop whose round count depends on the example` -- rather than a node inside it, and it carries the loop's own source position: line 20, column 13, the `loop` keyword the region is read from, with the span of the whole loop expression under it. The position is the point: the region's ports are reached before the `LOOP` node that owns them, so a refusal written where the walk stopped had no position to give (`a port`, raised at the `vmap` call) and sent the reader to `transforms.cml` instead of to the loop."
+desc = "A loop whose round count is read from the example is named, and not batched yet: `counted` runs `while i < int(x)` rounds, so row `j` would run `int(xs[j])` of them, and one batched loop would have to run to the slowest row with the finished rows masked out -- the masked loop the design names, which is not built yet. The loop's value is a stream the function reads its last value from and the stream is not fused, so `vmap` names the stream before the loop's round count -- `vmap does not batch a stream-delivering loop yet`, with the unfused-stream reason and the `opt::fuse` rewrite -- at the loop's own source position: line 20, column 13, the `loop` keyword the region is read from, with the span of the whole loop expression under it. The position is the point: the region's ports are reached before the `LOOP` node that owns them, so a refusal written where the walk stopped had no position to give (`a port`, raised at the `vmap` call) and sent the reader to `transforms.cml` instead of to the loop."
 kind = "negative"
 case = "../../../cases/compile/transforms/vmap_loop_count_from_row.cml"
-args = ["--trace", "transforms", "${case}", "${backend}"]
+args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 1
-expect_refusal = ["vmap cause=loop construct=\"a loop whose round count depends on the example\""]
-expect_stderr_contains = ["a loop whose round count depends on the example"]
+expect_stderr_contains = ["vmap does not batch a stream-delivering loop yet", "the stream is not fused: run the function through `opt::fuse` (or `std::opt`) first"]
+expect_output_not_contains = ["a loop whose round count", "vmap does not batch a port yet"]
 verify_script = """
 ({ input, assert }) => {
 const text = input.normalized.stderr

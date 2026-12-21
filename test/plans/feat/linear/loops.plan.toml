@@ -432,12 +432,12 @@ timeout_ms = 20000
 
 [[tests]]
 name = "loops.stats"
-desc = "std::stats counts the LOOP nodes."
+desc = "std::stats counts the LOOP nodes. A comprehension is built as the collecting LOOP and `collect` is a library function, so the stream `last` reaches one collecting LOOP beside the case's five source loops: six."
 kind = "behavior"
 case = "../../../cases/linear/loops/shapes.cml"
 args = ["${case}", "std::stats", "std::nop"]
 expect_exit = 0
-expect_stdout_contains = ["\"loops\":5"]
+expect_stdout_contains = ["\"loops\":6"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 

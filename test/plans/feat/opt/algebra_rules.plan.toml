@@ -223,7 +223,7 @@ expect_stderr_contains = ["[divergence.cml:33:13] 5"]
 
 [[tests]]
 name = "algebra_rules.library_only.by_cpp"
-desc = "The reference from this tree: std::cxx::algebra neutral_only=true performs only the integer coefficient fold and doubling of this corpus (`fold`, `double`), so its table leaves the other seventeen forms as written. It is the column `table` compares against, read from this golden by `tables.mjs`."
+desc = "The reference from this tree: std::cxx::algebra neutral_only=true performs the five integer neutral identities only, none of which this corpus uses, so it leaves the combine, the coefficient fold, the doubling and every floating-point form as written; the library carries the laws for them. A floating-point division cannot fault and takes no order edge on its sync chain, so the `div_one_d` graph has five edges, with its `div_d` node still in it. It is the column `table` compares against, read from this golden by `tables.mjs`."
 kind = "snapshot"
 case = "../../../cases/opt/algebra_rules/library_only.cml"
 args = ["${case}", "std::cxx::algebra neutral_only=true", "std::cxx::dce values_only=true", "measure::report", "std::nvm"]
