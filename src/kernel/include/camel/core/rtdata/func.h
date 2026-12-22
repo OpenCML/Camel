@@ -28,9 +28,9 @@ namespace type   = camel::core::type;
 
 class Function;
 
-/// The target of a function value: the graph the value names, or a native function entry.
-/// The graph arm reserves the program/graph identity a graph value needs while Program and
-/// GraphId are still the representation; a later graph-holding target can use the same arm.
+/// The target of a function value: the graph the value holds, or a native function entry.
+/// A graph value is the graph itself -- the program it is a graph of and the environment table a
+/// by-name callee of the graph resolves in -- with its closure kept beside it.
 enum class FunctionTargetKind : uint8_t {
     Graph,
     Native,
@@ -38,7 +38,7 @@ enum class FunctionTargetKind : uint8_t {
 
 struct GraphFunctionTarget {
     const camel::runtime::Program *program   = nullptr;
-    camel::runtime::GraphId graphId          = camel::runtime::GraphId::Invalid;
+    camel::runtime::GCGraph *graph           = nullptr;
     const camel::runtime::EnvTable *envTable = nullptr;
 };
 
@@ -68,16 +68,17 @@ class Function : public rtdata::Object {
     Function &operator=(const Function &) = delete;
 
     /// A function value of the graph `graph` of `program` with an empty closure of the layout
-    /// `tupleType`.
+    /// `tupleType`. The value holds `graph`; `program` need not hold it yet when the value is made
+    /// -- a draft group binds the graph a member names and fills in the value's slot then.
     static Function *create(
-        const camel::runtime::Program *program, camel::runtime::GraphId graph,
+        const camel::runtime::Program *program, camel::runtime::GCGraph *graph,
         const type::Type *tupleType, camel::core::mm::IAllocator &allocator,
         const camel::runtime::EnvTable *envTable = nullptr);
 
     /// The function factory with the caller's site for the function and its inline closure.
     static Function *createAt(
         const std::source_location &site, const camel::runtime::Program *program,
-        camel::runtime::GraphId graph, const type::Type *tupleType,
+        camel::runtime::GCGraph *graph, const type::Type *tupleType,
         camel::core::mm::IAllocator &allocator, const camel::runtime::EnvTable *envTable = nullptr);
 
     /// A native function value: its target is the slot-interface entry, with its own argument
@@ -89,13 +90,8 @@ class Function : public rtdata::Object {
     FunctionTargetKind targetKind() const { return target_->kind; }
     const FunctionTarget &target() const { return *target_; }
 
-    /// The graph the function value is of: the version `program()` holds of the graph
-    /// `graphId()`. A native function value names no graph.
+    /// The graph the function value holds. A native function value holds no graph.
     camel::runtime::GCGraph *graph() const;
-    camel::runtime::GraphId graphId() const {
-        return target_->kind == FunctionTargetKind::Graph ? target_->graph.graphId
-                                                          : camel::runtime::GraphId::Invalid;
-    }
     const camel::runtime::Program *program() const {
         return target_->kind == FunctionTargetKind::Graph ? target_->graph.program : nullptr;
     }
@@ -104,18 +100,16 @@ class Function : public rtdata::Object {
     /// table through the program it names.
     const camel::runtime::EnvTable *envTable() const;
     /// Makes the function value one of the graph `graph` of `program`.
-    void rebind(const camel::runtime::Program *program, camel::runtime::GraphId graph);
+    void rebind(const camel::runtime::Program *program, camel::runtime::GCGraph *graph);
     Tuple *tuple() { return closure_; }
     const Tuple *tuple() const { return closure_; }
 
     // Resolve the closure tuple layout from the active graph carrier.
     const type::TupleType *tupleType() const;
 
-    /// The closure layout this function was created with. Unlike tupleType() it does not
-    /// require the graph to be bound in the program: a draft group reserves a graph id and
-    /// binds it when it encodes the group, while a function value it puts in a static slot
-    /// already names that id (runtime/draft_session.cpp collects those references before the
-    /// bind). A live function has both; only the encoder is between the two.
+    /// The closure layout this function was created with. Unlike tupleType() it reads no graph, so
+    /// it answers for a native value too: the captures a native function holds still have a layout
+    /// to trace and release with.
     const type::TupleType *closureType() const { return tupleType_; }
 
     virtual bool
@@ -132,7 +126,7 @@ class Function : public rtdata::Object {
         }
         if (target_->kind == FunctionTargetKind::Graph) {
             if (target_->graph.program != fnOther->target_->graph.program ||
-                target_->graph.graphId != fnOther->target_->graph.graphId) {
+                target_->graph.graph != fnOther->target_->graph.graph) {
                 return false;
             }
         } else {

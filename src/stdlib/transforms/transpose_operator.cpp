@@ -159,8 +159,8 @@ class TransposeResolver final : public FuncTypeResolver {
 /// (`FreedGraphWatch`), which drops the entries that named it as the source or as the member.
 struct TransposeMemo {
     struct Entry {
-        const camel::runtime::GCGraph *member = nullptr;
-        camel::runtime::GraphId id            = camel::runtime::kInvalidGraphId;
+        camel::runtime::GCGraph *member = nullptr;
+        camel::runtime::GraphId id      = camel::runtime::kInvalidGraphId;
         /// What the walk printed when it built the member: the reading describes *this* member,
         /// and a caller that asked about the same version is handed it again.
         std::string reading;
@@ -198,7 +198,7 @@ TransposeMemo &transposeMemoOf(Context &ctx) {
 /// residuals its `lin` carries. The walk's own answer and the stored one are made here, so the two
 /// cannot differ in what a call site receives.
 slot_t transposeMemberValue(
-    ::Function *source, const camel::runtime::Program *program, camel::runtime::GraphId graph) {
+    ::Function *source, const camel::runtime::Program *program, camel::runtime::GCGraph *graph) {
     auto *result = ::Function::create(program, graph, source->tupleType(), mm::autoSpace());
     if (::Tuple *closure = source->tuple()) {
         for (size_t i = 0; i < closure->size(); ++i) {
@@ -228,7 +228,7 @@ transposeFunction(::Function *function, Context &ctx, const camel::core::RuleFam
             if (const camel::runtime::Program *program =
                     ctx.programOfRuntimeGraph(*known->second.member)) {
                 readings() << known->second.reading;
-                return transposeMemberValue(function, program, known->second.id);
+                return transposeMemberValue(function, program, known->second.member);
             }
         }
     }
@@ -385,7 +385,7 @@ transposeFunction(::Function *function, Context &ctx, const camel::core::RuleFam
                     "backward half's closure");
         }
     }
-    const slot_t value = transposeMemberValue(function, built.program, built.graph->id());
+    const slot_t value = transposeMemberValue(function, built.program, built.graph);
     // The member is now this graph version's answer, so the calls after this one name it instead
     // of walking the body again, for as long as a value reaches the member.
     {

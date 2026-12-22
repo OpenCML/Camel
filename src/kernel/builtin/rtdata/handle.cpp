@@ -248,7 +248,7 @@ template struct Access<::camel::core::rtdata::ForeignResourceObject>;
 }
 
 ::Function *makeFunctionInRegion(
-    Region &region, const camel::runtime::Program *program, camel::runtime::GraphId graph,
+    Region &region, const camel::runtime::Program *program, camel::runtime::GCGraph *graph,
     const camel::core::type::Type *closureType) {
     return ::Function::createAt(
         std::source_location::current(),

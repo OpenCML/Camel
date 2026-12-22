@@ -99,11 +99,12 @@ void visitGraphsInStaticSlot(
         if (!func) {
             return;
         }
-        visitor(func->graphId(), func->program());
+        const GCGraph *held = func->graph();
+        visitor(held != nullptr ? held->id() : GraphId::Invalid, func->program());
         if (::Tuple *closure = func->tuple()) {
-            // The layout the function was created with, not the one resolved through the graph:
-            // a graph of the group being encoded is bound only after its bytes are collected,
-            // and this function value names it already.
+            // The layout the function was created with: a native value names no graph, and a
+            // closure's slots are traced with the layout the value was made with, never one the
+            // graph's current version would answer.
             auto *closureType = const_cast<TupleType *>(func->closureType());
             for (size_t i = 0; i < closureType->size(); ++i) {
                 if (!shouldTraverseStaticSlotType(closureType->typeAt(i))) {
@@ -275,11 +276,15 @@ slot_t cloneStaticSlot(
 
     switch (type->code()) {
     case TypeCode::Function: {
-        auto *func = fromSlot<::Function *>(slot);
+        auto *func      = fromSlot<::Function *>(slot);
+        auto *held      = func->graph();
+        auto *inProgram = held != nullptr ? program->graph(held->id()) : nullptr;
 
+        // A value whose graph `program` holds becomes one of the copy of that graph; a graph of
+        // another program stays the graph the value holds, named by the program it names.
         auto *cloned = ::Function::create(
-            program->graph(func->graphId()) != nullptr ? program : func->program(),
-            func->graphId(),
+            inProgram != nullptr ? program : func->program(),
+            inProgram != nullptr ? inProgram : held,
             func->closureType(),
             mm::autoSpace());
         objectCache.emplace(object, cloned);
@@ -859,9 +864,13 @@ bool sameStaticValue(slot_t before, slot_t after, Type *type) {
         return false;
     }
     if (type->code() == TypeCode::Function) {
-        auto *a = fromSlot<::Function *>(before);
-        auto *b = fromSlot<::Function *>(after);
-        if (a->graphId() != b->graphId() || a->tupleType() != b->tupleType()) {
+        auto *a              = fromSlot<::Function *>(before);
+        auto *b              = fromSlot<::Function *>(after);
+        const GraphId graphA = a->graph() != nullptr ? a->graph()->id() : GraphId::Invalid;
+        const GraphId graphB = b->graph() != nullptr ? b->graph()->id() : GraphId::Invalid;
+        // The commit's copy is a new graph version at the same id: two values name the same
+        // graph when they name the same id, never when they hold the same object.
+        if (graphA != graphB || a->tupleType() != b->tupleType()) {
             return false;
         }
         const ::Tuple *ca = a->tuple(), *cb = b->tuple();
@@ -3049,6 +3058,22 @@ void GraphDraftGroup::define(GraphId id, std::unique_ptr<GraphTransaction> trans
     member(id).transaction = std::move(transaction);
 }
 
+gc_node_ref_t GraphDraftGroup::materializeFunctionValue(
+    GraphId owner, GraphId graph, camel::core::type::FunctionType *type,
+    const camel::core::type::TupleType *closureType) {
+    ASSERT(
+        members_.find(owner) != members_.end(),
+        "Graph draft group does not contain the member the function value is placed in.");
+    // The value names a member of the group: a graph the group does not build is not a graph
+    // that exists to hold yet.
+    (void)member(graph);
+    GraphDraft &draft        = member(owner).transaction->edit();
+    const gc_node_ref_t node = draft.materializeStaticValue(NullSlot, type);
+    pendingFunctions_.push_back(
+        PendingFunction{owner, graph, draft.staticSlots().size() - 1, closureType});
+    return node;
+}
+
 void GraphDraftGroup::adopt(const Program &program) {
     // The graphs adopted here are the ones the transformation asked for on the way (a rule's
     // instance, a nested cut): the group made them, and its program records them as made, so the
@@ -3080,6 +3105,17 @@ void GraphDraftGroup::encode() {
     }
     if (!order_.empty()) {
         program_->setRoot(graphs.at(order_.front()));
+    }
+    // A member's function value takes the graph it holds now that the graph exists and the
+    // group's program has bound it. The slot stays Null until here: the static-reference walks,
+    // the bytes of a draft and the draft's relocation all ran before this point and skipped it.
+    for (const PendingFunction &pending : pendingFunctions_) {
+        auto *function = ::Function::create(
+            program_.get(),
+            graphs.at(pending.member),
+            pending.closureType,
+            mm::autoSpace());
+        member(pending.owner).transaction->edit().setStaticSlot(pending.slot, toSlot(function));
     }
     for (GraphId id : order_) {
         const Member &m = member(id);

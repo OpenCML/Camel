@@ -140,7 +140,7 @@ class JitCompilePass final : public GraphIRPass {
                 camel::core::type::TupleType::create();
             ::Function *fn = ::Function::create(
                 session.program(),
-                callee->id(),
+                callee,
                 noClosure,
                 camel::core::mm::autoSpace());
             const gc_node_ref_t function =

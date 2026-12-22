@@ -15,9 +15,11 @@
 #include "camel/core/rtdata/variant.h"
 #include "camel/core/rtdata/view.h"
 #include "camel/core/type/composite/array.h"
+#include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/pure.h"
+#include "camel/runtime/graph_txn.h"
 #include "camel/runtime/program.h"
 
 #include <gtest/gtest.h>
@@ -25,6 +27,7 @@
 #include <cstddef>
 #include <cstdlib>
 #include <cstring>
+#include <initializer_list>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -39,6 +42,25 @@ namespace type = camel::core::type;
 
 using camel::core::mm::IAllocator;
 using camel::rt::AllocationTarget;
+
+/// A graph whose parameters are `normTypes`, in order: the value a test makes names this graph.
+camel::runtime::GCGraph *makeTestGraph(
+    camel::runtime::GraphId id,
+    std::initializer_list<const camel::core::type::Type *> normTypes = {}) {
+    camel::core::type::FunctionTypeFactory signature;
+    for (const auto *type : normTypes) {
+        signature.addNormArg(std::string(), const_cast<camel::core::type::Type *>(type), false);
+    }
+    signature.setExitType(camel::core::type::Type::Int64());
+    auto transaction = camel::runtime::GraphTransaction::open(id, signature.build());
+    auto &draft      = transaction->edit();
+    for (const auto *type : normTypes) {
+        auto *portType  = const_cast<camel::core::type::Type *>(type);
+        const auto port = draft.addPortNode(portType, draft.allocateRuntimeSlot(portType));
+        draft.appendNormPort(port);
+    }
+    return draft.encode("test.function.graph", "test.function.graph");
+}
 
 /// Prints the recorded site and checks that it is the caller's, not a factory definition line. A
 /// release build has no site field at all and reports zero.
@@ -440,7 +462,7 @@ TEST(ValueAllocation, FunctionAndInlineClosureCarrySite) {
     Function *function        = Function::createAt(
         site,
         &program,
-        static_cast<camel::runtime::GraphId>(1),
+        makeTestGraph(camel::runtime::GraphId{1}),
         emptyClosure,
         mm::autoSpace());
     ASSERT_NE(function, nullptr);

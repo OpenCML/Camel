@@ -524,7 +524,9 @@ bool findRuleRightSide(
     if (at < slots.size()) {
         const auto *function = camel::core::rtdata::fromSlot<const ::Function *>(slots[at]);
         if (function != nullptr) {
-            found.body = instance.program->graph(function->graphId());
+            found.body = instance.program->graph(
+                function->graph() != nullptr ? function->graph()->id()
+                                             : camel::runtime::kInvalidGraphId);
             if (found.body != nullptr) {
                 return true;
             }

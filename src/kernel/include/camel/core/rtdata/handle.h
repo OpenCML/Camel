@@ -339,7 +339,7 @@ template <typename R, typename... A> class Fn : public detail::ValueHandle {
 
     /// A function value with an empty closure, made in `region`.
     static Fn make(
-        Region &region, const camel::runtime::Program *program, camel::runtime::GraphId graph,
+        Region &region, const camel::runtime::Program *program, camel::runtime::GCGraph *graph,
         const ::camel::core::type::Type *closureType);
 
     /// A native function value with an empty closure, made in `region`. Its target is the
@@ -436,7 +436,7 @@ template <typename T> struct SlotAccess<T, std::enable_if_t<T::kIsHeapHandle>> {
 
 /// The region-making entry points for the values whose classes are only forward-declared here.
 ::Function *makeFunctionInRegion(
-    Region &region, const camel::runtime::Program *program, camel::runtime::GraphId graph,
+    Region &region, const camel::runtime::Program *program, camel::runtime::GCGraph *graph,
     const camel::core::type::Type *closureType);
 ::Function *makeNativeFunctionInRegion(
     Region &region, const NativeFunctionTarget &target, const camel::core::type::Type *closureType);
@@ -465,7 +465,7 @@ template <typename T> Array<T> Array<T>::make(Region &region, size_t n) {
 
 template <typename R, typename... A>
 Fn<R, A...> Fn<R, A...>::make(
-    Region &region, const camel::runtime::Program *program, camel::runtime::GraphId graph,
+    Region &region, const camel::runtime::Program *program, camel::runtime::GCGraph *graph,
     const ::camel::core::type::Type *closureType) {
     return Fn<R, A...>(detail::makeFunctionInRegion(region, program, graph, closureType));
 }

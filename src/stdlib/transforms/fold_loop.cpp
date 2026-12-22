@@ -83,7 +83,8 @@ FoldLoop foldLoopOf(
         (stepFunction->tuple() != nullptr && stepFunction->tuple()->size() != 0)) {
         return notRewritten("the fold's function captures values");
     }
-    const GraphId calleeId    = stepFunction->graphId();
+    const GraphId calleeId =
+        stepFunction->graph() != nullptr ? stepFunction->graph()->id() : GraphId::Invalid;
     const rt::GCGraph *callee = rt::isValid(calleeId) ? program->graph(calleeId) : nullptr;
     if (callee == nullptr || !callee->closureNodes().empty() || callee->normPorts().size() != 2 ||
         !callee->view().ports(camel::graph::PortGroup::Context).empty()) {

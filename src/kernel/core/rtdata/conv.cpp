@@ -283,11 +283,8 @@ Object *makeGCRefFromGCTracedData(const data_ptr_t &data, camel::core::mm::IAllo
         auto funcData = tt::as_shared<camel::core::data::FunctionData>(data);
         auto *graph   = funcData->graph();
         GUARD(graph != nullptr, "FunctionData must carry a runtime graph, and this one carries none: the closure it names has no graph to enter");
-        auto *gcFunc = ::Function::create(
-            funcData->program(),
-            funcData->graphId(),
-            graph->closureType(),
-            allocator);
+        auto *gcFunc =
+            ::Function::create(funcData->program(), graph, graph->closureType(), allocator);
         Tuple *gcTuple          = gcFunc->tuple();
         const auto *closureType = graph->closureType();
 

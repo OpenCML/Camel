@@ -193,7 +193,9 @@ class Flow {
         }
         if (type->code() == ty::TypeCode::Function) {
             auto *function     = slot == NullSlot ? nullptr : td::fromSlot<::Function *>(slot);
-            const auto *target = function ? program_.graph(function->graphId()) : nullptr;
+            const auto *target = function != nullptr && function->graph() != nullptr
+                                     ? program_.graph(function->graph()->id())
+                                     : nullptr;
             changed_ |= facts(out)[path].insert(target).second;
             if (target && function->tuple() && function->tupleType()) {
                 for (size_t i = 0; i < function->tuple()->size(); ++i) {

@@ -834,7 +834,7 @@ MacroEvaluator::tryExecuteDirectFunc(GCGraph *ownerGraph, gc_node_ref_t nodeRef,
     const slot_t value = executeFunction(
         ::Function::create(
             program_,
-            calleeGraph->id(),
+            calleeGraph,
             ensureMacroClosureType(calleeGraph),
             mm::autoSpace()),
         [&](Frame *frame, GCGraph *runtimeGraph) {
@@ -1003,7 +1003,7 @@ MacroEvaluator::tryExecuteStaticOper(GCGraph *ownerGraph, gc_node_ref_t nodeRef,
                 toSlot(
                     ::Function::create(
                         program_,
-                        closureCode->id(),
+                        closureCode,
                         closureCode->closureTupleType(),
                         mm::autoSpace())));
         }
@@ -1310,7 +1310,7 @@ struct MacroEvaluator::NodePolicy {
             "Runtime FUNC node must have a direct runtime callee graph.");
         auto *funcObj = ::Function::create(
             owner.program_,
-            calleeRuntimeGraph->id(),
+            calleeRuntimeGraph,
             ensureMacroClosureType(calleeRuntimeGraph),
             mm::autoSpace());
         slot_t result = owner.executeFunction(

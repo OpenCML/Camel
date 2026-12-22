@@ -18,7 +18,9 @@
 #include "camel/core/type/base.h"
 #include "camel/rt/core.h"
 #include "camel/core/type/composite/array.h"
+#include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/runtime/graph_txn.h"
 #include "camel/runtime/program.h"
 
 #include "region_parent.h"
@@ -28,6 +30,7 @@
 #include <cstdint>
 #include <cstring>
 #include <new>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -56,6 +59,25 @@ void releaseCountedResource(void *resource) {
     auto *r = static_cast<CountedResource *>(resource);
     ++*r->released;
     delete r;
+}
+
+/// A graph whose parameters are `normTypes`, in order: the value a test makes names this graph.
+camel::runtime::GCGraph *makeTestGraph(
+    camel::runtime::GraphId id,
+    std::initializer_list<const camel::core::type::Type *> normTypes = {}) {
+    camel::core::type::FunctionTypeFactory signature;
+    for (const auto *type : normTypes) {
+        signature.addNormArg(std::string(), const_cast<camel::core::type::Type *>(type), false);
+    }
+    signature.setExitType(camel::core::type::Type::Int64());
+    auto transaction = camel::runtime::GraphTransaction::open(id, signature.build());
+    auto &draft      = transaction->edit();
+    for (const auto *type : normTypes) {
+        auto *portType  = const_cast<camel::core::type::Type *>(type);
+        const auto port = draft.addPortNode(portType, draft.allocateRuntimeSlot(portType));
+        draft.appendNormPort(port);
+    }
+    return draft.encode("test.function.graph", "test.function.graph");
 }
 
 camel::core::rtdata::ForeignResourceDescriptor
@@ -128,7 +150,7 @@ TEST(Region, ConstructsAllNineTypesWithZeroCount) {
         camel::core::type::TupleType *emptyClosure =
             camel::core::type::TupleType::create(std::vector<camel::core::type::Type *>{});
         Fn<int64_t(int64_t)> function = Fn<int64_t(int64_t)>::make(
-            region, &program, camel::runtime::GraphId{1}, emptyClosure);
+            region, &program, makeTestGraph(camel::runtime::GraphId{1}), emptyClosure);
         RefBox<int64_t> box = RefBox<int64_t>::make(
             region, camel::core::type::Type::Int64(),
             camel::core::rtdata::toSlot(int64_t{3}));
@@ -235,7 +257,7 @@ TEST(Region, FunctionCloneMarksAndNotesItsCompleteAllocation) {
     camel::runtime::Program program;
     TupleType *closureType = TupleType::create(std::vector<Type *>{Type::Int64()});
     Function *source = Function::create(
-        &program, static_cast<camel::runtime::GraphId>(1), closureType, region);
+        &program, makeTestGraph(camel::runtime::GraphId{1}), closureType, region);
     source->tuple()->data()[0] = camel::core::rtdata::toSlot(int64_t{7});
     ASSERT_EQ(region.objectCount(), 1u);
 
@@ -253,7 +275,7 @@ TEST(Region, FunctionCloneMarksAndNotesItsCompleteAllocation) {
 
     TupleType *emptyClosure = TupleType::create(std::vector<Type *>{});
     Function *emptySource = Function::create(
-        &program, static_cast<camel::runtime::GraphId>(1), emptyClosure, region);
+        &program, makeTestGraph(camel::runtime::GraphId{1}), emptyClosure, region);
     ASSERT_EQ(region.objectCount(), beforeCount + 2);
     const size_t emptyBeforeCount = region.objectCount();
     const size_t emptyBeforeBytes = region.objectBytes();

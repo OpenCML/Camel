@@ -165,8 +165,10 @@ slot_t vmapKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     // value made of it carries an empty closure -- a tuple of a layout the graph does not read would
     // be a capture the value claims and nothing binds.
     auto *result = ::Function::create(
-        built.program, built.graph->id(),
-        camel::core::type::TupleType::create(std::vector<Type *>{}), mm::autoSpace());
+        built.program,
+        built.graph,
+        camel::core::type::TupleType::create(std::vector<Type *>{}),
+        mm::autoSpace());
     return toSlot<::Function *>(result);
 }
 

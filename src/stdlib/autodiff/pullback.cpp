@@ -1078,14 +1078,14 @@ class ForwardRewrite {
     /// function for the graph it runs.
     ::Function *functionOfGraph(rt::GraphId graph) const {
         const rt::Program *program = draft().program();
-        if (program == nullptr || program->graph(graph) == nullptr) {
+        if (program == nullptr) {
             return nullptr;
         }
-        return ::Function::create(
-            program,
-            graph,
-            program->graph(graph)->closureTupleType(),
-            mm::autoSpace());
+        auto *target = program->graph(graph);
+        if (target == nullptr) {
+            return nullptr;
+        }
+        return ::Function::create(program, target, target->closureTupleType(), mm::autoSpace());
     }
 
     ::Function *evidentFunction(gc_node_ref_t node) const {
@@ -3138,7 +3138,7 @@ void ForwardRewrite::rewriteClosureCall(
         // The gradient reads the same captured values as f.
         result = ::Function::create(
             gradient.program,
-            gradient.graph->id(),
+            gradient.graph,
             function->tupleType(),
             mm::autoSpace());
         if (::Tuple *closure = function->tuple()) {
@@ -5542,7 +5542,7 @@ GCGraph *Engine::gradientFromRule(
         // arguments (after the callee, as a call writes them) and its ordinary ones are the call's.
         ::Function *const primal = ::Function::create(
             group_.program(),
-            function->id(),
+            function,
             TupleType::create(std::vector<Type *>{}),
             mm::autoSpace());
         const gc_node_ref_t primalNode =

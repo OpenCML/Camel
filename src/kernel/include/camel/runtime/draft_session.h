@@ -498,11 +498,12 @@ class RuntimeGraphDraftSession {
 
 /// Encodes new graphs that may refer to one another, such as the mutually recursive graphs a
 /// transform synthesizes. Each member is reserved first: the returned GraphId is the graph's,
-/// wherever a graph is named in the drafts (FUNC callees, static Function values), and encode()
-/// builds the graphs. The members form a program with the graphs of the one the group is made
-/// over (program()). That program is held here, in C++ -- through ProgramHold, which roots it for
-/// as long as the group lives: a reserved program nothing reaches is a program whose static values
-/// the collector does not keep fresh, and a group is made inside a running call.
+/// wherever a graph is named in the drafts (FUNC callees, and the member a static Function value
+/// holds, which materializeFunctionValue places and encode() fills in once the graph exists), and
+/// encode() builds the graphs. The members form a program with the graphs of the one the group is
+/// made over (program()). That program is held here, in C++ -- through ProgramHold, which roots it
+/// for as long as the group lives: a reserved program nothing reaches is a program whose static
+/// values the collector does not keep fresh, and a group is made inside a running call.
 class GraphDraftGroup {
   public:
     GraphDraftGroup(const camel::core::context::context_ptr_t &context, const Program *base);
@@ -520,6 +521,18 @@ class GraphDraftGroup {
     /// Replaces the graph of a member.
     void define(GraphId id, std::unique_ptr<GraphTransaction> transaction);
 
+    /// Places a function value of the member `graph` in the draft of the member `owner`. A
+    /// member's graph object exists only when the group encodes, so the value is left out of the
+    /// slot until then: the slot is a static slot of the value's type `type` in `owner`'s draft,
+    /// empty until encode(), and `closureType` is the layout of the value's closure (empty for a
+    /// graph function value). The answer is the Data node that reads the slot, the node
+    /// materializeStaticValue would answer. encode() builds the value once its graph is bound;
+    /// until then the slot is Null, which the static-reference walks skip and the draft's
+    /// relocation leaves alone, and nothing reads it through the draft.
+    gc_node_ref_t materializeFunctionValue(
+        GraphId owner, GraphId graph, camel::core::type::FunctionType *type,
+        const camel::core::type::TupleType *closureType);
+
     /// Makes the graphs of `program` that the group's program lacks visible to the members (the
     /// specializations and copies the transformation made on the way, which members call).
     void adopt(const Program &program);
@@ -530,8 +543,9 @@ class GraphDraftGroup {
     /// The graph encoded for `id`.
     GCGraph *encoded(GraphId id) const;
     /// The program of the group: the graphs of the program it is made over, and the members
-    /// once encoded, the first one reserved as its root. A function value made for a member
-    /// before encode() can name it in this program; it resolves once the group is encoded.
+    /// once encoded, the first one reserved as its root. A draft names a member by the id
+    /// reserve() returned -- a call's callee, a function value's slot -- and it resolves in this
+    /// program once the group is encoded.
     const Program *program() const { return program_.get(); }
 
   private:
@@ -541,6 +555,15 @@ class GraphDraftGroup {
         std::unique_ptr<GraphTransaction> transaction;
         GCGraph *encoded = nullptr;
     };
+    /// A function value a member holds of a graph the group builds: `owner`'s draft has it in
+    /// static slot `slot` (Null until encode() fills it), and its closure has the layout
+    /// `closureType`.
+    struct PendingFunction {
+        GraphId owner                                   = GraphId::Invalid;
+        GraphId member                                  = GraphId::Invalid;
+        size_t slot                                     = 0;
+        const camel::core::type::TupleType *closureType = nullptr;
+    };
 
     Member &member(GraphId id);
     const Member &member(GraphId id) const;
@@ -548,6 +571,7 @@ class GraphDraftGroup {
     camel::core::context::context_ptr_t context_;
     std::unordered_map<GraphId, std::unique_ptr<Member>> members_;
     std::vector<GraphId> order_;
+    std::vector<PendingFunction> pendingFunctions_;
     /// The group's program, and the root that holding it in C++ takes (ProgramHold).
     ProgramHold program_;
     bool encoded_ = false;

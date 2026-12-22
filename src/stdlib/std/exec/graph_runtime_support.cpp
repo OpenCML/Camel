@@ -1724,9 +1724,10 @@ const BindTarget *internBindTarget(const BindTarget &target) {
 Function *makeBoundFunction(
     const BindTarget &target, std::span<const slot_t> values,
     camel::core::context::Frame *rootFrame, camel::runtime::gc_data_idx_t rootSlot) {
-    auto *function = Function::create(
+    auto *targetGraph = target.program != nullptr ? target.program->graph(target.graph) : nullptr;
+    auto *function    = Function::create(
         target.program,
-        target.graph,
+        targetGraph,
         target.closureType,
         camel::core::mm::autoSpace());
     GUARD(function != nullptr, "a bind's function value is null.");

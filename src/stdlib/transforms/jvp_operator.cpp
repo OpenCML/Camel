@@ -256,11 +256,8 @@ slot_t jvpKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     // has to be one string, and is what the call site relies on, is the lifted half: the type the
     // operator says it returns and the type of the graph it hands back.
     printJvpCallReading(readings(), function->graph()->funcType(), built.graph->funcType());
-    auto *result = ::Function::create(
-        built.program,
-        built.graph->id(),
-        function->tupleType(),
-        mm::autoSpace());
+    auto *result =
+        ::Function::create(built.program, built.graph, function->tupleType(), mm::autoSpace());
     if (::Tuple *closure = function->tuple()) {
         for (size_t i = 0; i < closure->size(); ++i) {
             result->tuple()->set<slot_t>(i, closure->get<slot_t>(i), function->tupleType());
@@ -316,8 +313,11 @@ slot_t liftTransposeKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         }
         capturedType = camel::core::type::TupleType::create(members);
     }
-    ::Function *original =
-        ::Function::create(lifted->program(), from, capturedType, mm::autoSpace());
+    ::Function *original = ::Function::create(
+        lifted->program(),
+        lifted->program()->graph(from),
+        capturedType,
+        mm::autoSpace());
     for (size_t i = 0; i < captures; ++i) {
         original->tuple()->set<slot_t>(i, carried->get<slot_t>(i), capturedType);
     }
@@ -340,7 +340,7 @@ slot_t liftTransposeKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         raiseRefusal(TransformName::Jvp, built.stop);
     }
     auto *result =
-        ::Function::create(built.program, built.graph->id(), lifted->tupleType(), mm::autoSpace());
+        ::Function::create(built.program, built.graph, lifted->tupleType(), mm::autoSpace());
     for (size_t i = 0; carried != nullptr && i < carried->size(); ++i) {
         result->tuple()->set<slot_t>(i, carried->get<slot_t>(i), lifted->tupleType());
     }

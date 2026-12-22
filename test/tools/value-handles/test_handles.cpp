@@ -20,7 +20,9 @@
 #include "camel/core/rtdata/tagged.h"
 #include "camel/core/type/base.h"
 #include "camel/core/type/composite/array.h"
+#include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/runtime/graph_txn.h"
 #include "camel/runtime/install.h"
 #include "camel/runtime/program.h"
 
@@ -29,6 +31,7 @@
 #include <array>
 #include <cstdint>
 #include <functional>
+#include <initializer_list>
 #include <mutex>
 #include <sstream>
 #include <string>
@@ -241,7 +244,7 @@ TEST(Handles, AllNineTypesAdoptTheirObject) {
     TupleType *emptyClosure = TupleType::create(std::vector<Type *>{});
     Function *function = Function::create(
         &program,
-        static_cast<camel::runtime::GraphId>(1),
+        makeTestGraph(camel::runtime::GraphId{1}),
         emptyClosure,
         autoSpace());
     checkHandleCounts<Fn<int64_t(int64_t)>>(function);
@@ -450,6 +453,25 @@ std::shared_ptr<camel::core::context::Context> invokeContext() {
         config, camel::core::error::DiagsConfig{});
 }
 
+/// A graph whose parameters are `normTypes`, in order: the value a test makes names this graph.
+camel::runtime::GCGraph *makeTestGraph(
+    camel::runtime::GraphId id,
+    std::initializer_list<const camel::core::type::Type *> normTypes = {}) {
+    camel::core::type::FunctionTypeFactory signature;
+    for (const auto *type : normTypes) {
+        signature.addNormArg(std::string(), const_cast<camel::core::type::Type *>(type), false);
+    }
+    signature.setExitType(camel::core::type::Type::Int64());
+    auto transaction = camel::runtime::GraphTransaction::open(id, signature.build());
+    auto &draft      = transaction->edit();
+    for (const auto *type : normTypes) {
+        auto *portType  = const_cast<camel::core::type::Type *>(type);
+        const auto port = draft.addPortNode(portType, draft.allocateRuntimeSlot(portType));
+        draft.appendNormPort(port);
+    }
+    return draft.encode("test.function.graph", "test.function.graph");
+}
+
 TEST(NativeTarget, DispatchesWithoutGraphScopeAndReadsClosure) {
     using camel::core::mm::autoSpace;
     using camel::core::type::TupleType;
@@ -554,8 +576,12 @@ TEST(NativeTarget, GraphPathStillRequiresItsScopeAndKeepsOriginalErrors) {
     auto context = invokeContext();
     camel::runtime::Program program;
     TupleType *emptyClosure = TupleType::create(std::vector<Type *>{});
-    Function *graph        = Function::create(
-        &program, static_cast<camel::runtime::GraphId>(1), emptyClosure, autoSpace());
+    Type *valueType         = Type::Int64();
+    Function *graph         = Function::create(
+        &program,
+        makeTestGraph(camel::runtime::GraphId{1}, {valueType}),
+        emptyClosure,
+        autoSpace());
     Fn<int64_t(int64_t)> function(graph);
     const std::span<const slot_t> empty;
 
@@ -634,7 +660,7 @@ TEST(NativeTarget, MetadataCloneEqualsPrintAndRegionMaking) {
     EXPECT_EQ(raw->target().native.withCount, 1u);
     EXPECT_EQ(raw->graph(), nullptr);
     EXPECT_EQ(raw->program(), nullptr);
-    EXPECT_EQ(raw->graphId(), camel::runtime::GraphId::Invalid);
+    EXPECT_EQ(raw->target().graph.graph, nullptr);
     EXPECT_EQ(raw->tupleType(), closureType);
     EXPECT_EQ(raw->closureType(), closureType);
 
@@ -670,18 +696,18 @@ TEST(NativeTarget, MetadataCloneEqualsPrintAndRegionMaking) {
     TupleType *emptyClosure = TupleType::create(std::vector<Type *>{});
     camel::runtime::Program program;
     Function *graph = Function::create(
-        &program, static_cast<camel::runtime::GraphId>(1), emptyClosure, autoSpace());
+        &program, makeTestGraph(camel::runtime::GraphId{1}), emptyClosure, autoSpace());
     Fn<int64_t(int64_t)> handleGraph(graph);
     EXPECT_FALSE(a->equals(graph, nullptr));
 
     Function *otherGraphInSameProgram = Function::create(
-        &program, static_cast<camel::runtime::GraphId>(2), emptyClosure, autoSpace());
+        &program, makeTestGraph(camel::runtime::GraphId{2}), emptyClosure, autoSpace());
     Fn<int64_t(int64_t)> handleOtherGraphInSameProgram(otherGraphInSameProgram);
     EXPECT_FALSE(graph->equals(otherGraphInSameProgram, nullptr));
 
     camel::runtime::Program otherProgram;
     Function *otherGraph = Function::create(
-        &otherProgram, static_cast<camel::runtime::GraphId>(1), emptyClosure, autoSpace());
+        &otherProgram, makeTestGraph(camel::runtime::GraphId{1}), emptyClosure, autoSpace());
     Fn<int64_t(int64_t)> handleOtherGraph(otherGraph);
     EXPECT_FALSE(graph->equals(otherGraph, nullptr));
 
@@ -710,7 +736,7 @@ TEST(NativeTarget, RebindRejectsNativeTarget) {
     Fn<int64_t()> function(raw);
     camel::runtime::Program program;
     EXPECT_DEATH(
-        raw->rebind(&program, static_cast<camel::runtime::GraphId>(1)), "native target");
+        raw->rebind(&program, makeTestGraph(camel::runtime::GraphId{1})), "native target");
 }
 
 } // namespace

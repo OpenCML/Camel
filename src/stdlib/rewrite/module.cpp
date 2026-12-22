@@ -625,8 +625,10 @@ sourceOf(const RuleObject &rule, uint16_t id, const std::shared_ptr<WhenCall> &c
     source.needs         = rule.needs();
     source.bidirectional = rule.twoWay();
     source.program       = rule.lhs()->program();
-    source.lhs           = rule.lhs()->graphId();
-    source.rhs           = rule.rhs()->graphId();
+    source.lhs           = rule.lhs()->graph() != nullptr ? rule.lhs()->graph()->id()
+                                                          : camel::runtime::kInvalidGraphId;
+    source.rhs           = rule.rhs()->graph() != nullptr ? rule.rhs()->graph()->id()
+                                                          : camel::runtime::kInvalidGraphId;
     for (int bit = 0; bit < 64; ++bit) {
         source.constParams.push_back((rule.constParams() >> bit) & 1);
     }
@@ -1333,11 +1335,13 @@ uint64_t sampleStreamOf(uint64_t seed, std::string_view identity) {
 /// values it captured are captured still, and the graph it names is the same graph.
 ::Function *functionOver(ArgsView &norm, size_t index, const camel::runtime::Program *committed) {
     ::Function *subject = subjectOf(norm, index);
-    const auto id       = subject->graphId();
+    const camel::runtime::GraphId id =
+        subject->graph() != nullptr ? subject->graph()->id() : camel::runtime::kInvalidGraphId;
     mm::NoCollectionScope noCollection;
     auto *function =
         static_cast<::Function *>(subject->clone(mm::autoSpace(), norm.type(index), false));
-    function->rebind(committed, committed->graph(id) != nullptr ? id : committed->root()->id());
+    auto *target = committed->graph(id);
+    function->rebind(committed, target != nullptr ? target : committed->root());
     return function;
 }
 
@@ -1387,11 +1391,13 @@ void bindCapturedValues(camel::runtime::GraphTransaction &transaction, ::Functio
 /// type it was given).
 ::Function *functionOverBound(ArgsView &norm, size_t index, const camel::runtime::Program *committed) {
     ::Function *subject = subjectOf(norm, index);
-    const auto id       = subject->graphId();
+    const camel::runtime::GraphId id =
+        subject->graph() != nullptr ? subject->graph()->id() : camel::runtime::kInvalidGraphId;
     mm::NoCollectionScope noCollection;
+    auto *target   = committed->graph(id);
     auto *function = ::Function::create(
         committed,
-        committed->graph(id) != nullptr ? id : committed->root()->id(),
+        target != nullptr ? target : committed->root(),
         TupleType::create(),
         mm::autoSpace());
     return function;
@@ -1658,12 +1664,12 @@ MetricMatchArg matchValueOf(
             // mismatch named by the caller's type.
             return nodeOf(node);
         }
-        const camel::runtime::GCGraph *graph = base != nullptr ? base->graph(callee) : nullptr;
+        camel::runtime::GCGraph *graph = base != nullptr ? base->graph(callee) : nullptr;
         if (graph == nullptr) {
             return nodeOf(node);
         }
         ::Function *function =
-            ::Function::create(base, callee, graph->closureTupleType(), mm::autoSpace());
+            ::Function::create(base, graph, graph->closureTupleType(), mm::autoSpace());
         out.roots.push_back(
             std::make_unique<mm::RootHandle>(
                 mm::autoSpace(),
@@ -2665,7 +2671,13 @@ slot_t rewriteKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     const bool strict           = with.size() > 1 && with.get<Bool>(1);
     try {
         const std::vector<camel::runtime::Rule> &compiled = engineRules(ctx, with, 0);
-        const auto picks = atPicksOf(with, 10, base, subjectOf(norm)->graphId(), compiled);
+        const auto *subjectGraph                          = subjectOf(norm)->graph();
+        const auto picks                                  = atPicksOf(
+            with,
+            10,
+            base,
+            subjectGraph != nullptr ? subjectGraph->id() : camel::runtime::kInvalidGraphId,
+            compiled);
         if (picks.has_value() && picks->empty()) {
             return makeOkAt(std::source_location::current(), toSlot(subjectOf(norm)), resultType);
         }

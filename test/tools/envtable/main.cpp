@@ -1157,7 +1157,7 @@ void checkFunctionTables(const Program &program, const TableFacts &facts) {
     auto *emptyClosure =
         camel::core::type::TupleType::create(std::vector<camel::core::type::Type *>{});
     ::Function *fromProgram =
-        ::Function::create(&program, hidden->graph->id(), emptyClosure, heap);
+        ::Function::create(&program, hidden->graph, emptyClosure, heap);
     check(
         fromProgram->graph() == hidden->graph,
         "a function value made for an entry names that entry's graph");
@@ -1165,7 +1165,7 @@ void checkFunctionTables(const Program &program, const TableFacts &facts) {
         fromProgram->envTable() == facts.purelib,
         "a function value made without a table finds its module's table through its program");
     ::Function *explicitTable = ::Function::create(
-        &program, hidden->graph->id(), emptyClosure, heap, facts.typesOnly);
+        &program, hidden->graph, emptyClosure, heap, facts.typesOnly);
     check(
         explicitTable->envTable() == facts.typesOnly,
         "a function value's own table is the table it was made with");
@@ -1220,7 +1220,7 @@ void checkRebind(
     auto *emptyClosure =
         camel::core::type::TupleType::create(std::vector<camel::core::type::Type *>{});
     ::Function *oldFunction =
-        ::Function::create(&program, oldHidden->id(), emptyClosure, heap);
+        ::Function::create(&program, oldHidden, emptyClosure, heap);
     const camel::core::data::func_ptr_t oldBoxed =
         camel::core::data::FunctionData::create(&program, oldHidden->id());
     check(
@@ -1294,7 +1294,7 @@ void checkRebind(
         "the old program keeps its table and the caller has a table in the new program");
     ::Function *newFunction = newHidden != nullptr
                                   ? ::Function::create(
-                                        next, newHidden->id(), emptyClosure, heap)
+                                        next, newHidden, emptyClosure, heap)
                                   : nullptr;
     check(
         newFunction != nullptr && newFunction->graph() == newHidden &&

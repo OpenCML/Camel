@@ -5398,11 +5398,8 @@ Value Evaluator::evalBind(Activation &act, gc_node_ref_t ref) {
         if (target == nullptr) {
             unsupported(act, "a closure without a function body cannot be exported");
         }
-        auto *fn = ::Function::create(
-            &program,
-            target->id(),
-            target->closureTupleType(),
-            core::mm::permSpace());
+        auto *fn =
+            ::Function::create(&program, target, target->closureTupleType(), core::mm::permSpace());
         Value closure = Value::closure(Value::ClosureKind::Plain, targetType);
         closure.slot  = rtdata::toSlot<::Function *>(fn);
         closure.fields.resize(target->closureNodes().size());

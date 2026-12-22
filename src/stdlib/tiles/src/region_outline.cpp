@@ -594,7 +594,7 @@ void declareBodiesOverDrafts(
                     continue;
                 }
                 holdsWidened = std::any_of(wider.begin(), wider.end(), [&](const auto &entry) {
-                    return entry.first->id() == function->graphId();
+                    return entry.first->id() == function->graph()->id();
                 });
             }
             if (!holdsWidened) {
@@ -630,7 +630,7 @@ void declareBodiesOverDrafts(
                     continue;
                 }
                 const auto found = std::find_if(wider.begin(), wider.end(), [&](const auto &entry) {
-                    return entry.first->id() == function->graphId();
+                    return entry.first->id() == function->graph()->id();
                 });
                 if (found == wider.end() || found->second == nodeType) {
                     continue; // names a graph that did not grow, or already says what it does
@@ -1114,7 +1114,7 @@ static const runtime::Program *outlineRegionsAttempt(
             auto *callee    = extracted.graph->edit().encode(name, name);
             auto *fn        = ::Function::create(
                 rt::makeProgram(context, program, std::span(&callee, 1)),
-                callee->id(),
+                callee,
                 core::type::TupleType::create(std::vector<core::type::Type *>{}),
                 core::mm::autoSpace());
             if (!region.metadataInputs.empty()) {
@@ -1609,7 +1609,7 @@ const runtime::Program *settleDeclarations(
                 if (function == nullptr || function->graph() == nullptr)
                     continue;
                 const auto found = std::find_if(wider.begin(), wider.end(), [&](const auto &entry) {
-                    return entry.first->id() == function->graphId();
+                    return entry.first->id() == function->graph()->id();
                 });
                 if (found == wider.end() || found->second == nodeType)
                     continue;

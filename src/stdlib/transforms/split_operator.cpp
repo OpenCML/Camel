@@ -154,11 +154,8 @@ template <bool Reverse> slot_t splitKernel(ArgsView &with, ArgsView &norm, Conte
     if constexpr (Reverse) {
         forwardProgram = stageSplitPullback(ctx, built);
     }
-    auto *forwardFunction = ::Function::create(
-        forwardProgram,
-        built.forward->id(),
-        function->tupleType(),
-        mm::autoSpace());
+    auto *forwardFunction =
+        ::Function::create(forwardProgram, built.forward, function->tupleType(), mm::autoSpace());
     if (::Tuple *closure = function->tuple()) {
         for (size_t i = 0; i < closure->size(); ++i) {
             forwardFunction->tuple()->set<slot_t>(
