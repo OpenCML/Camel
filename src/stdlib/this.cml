@@ -8,5 +8,4 @@
 
 /// The Zen of Camel, the text of the file ZEN.
 /// @example println(zen())
-/// @pure
-export native func zen() => string from 'this:zen'
+export native func zen() => string pure from 'this:zen'

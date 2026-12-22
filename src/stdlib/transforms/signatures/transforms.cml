@@ -55,10 +55,9 @@ export type Tangent<T>
 /// no rule is refused by name at the primitive, never batched by a guess.
 /// @example-context import { rules as jvp_rules } from rulesets.jvp
 /// @example let forward = reinterp<jvp_rules>(func (x: float) { x * x })
-/// @pure
 #macro
 with <h: RuleSet>
-export native func reinterp::<F>(f: F) => Lifted<F> when is_function::<F>() from 'transforms:reinterp'
+export native func reinterp::<F>(f: F) => Lifted<F> pure when is_function::<F>() from 'transforms:reinterp'
 /// The step of `vjp` that separates a lifted function into the part computable now and the linear
 /// residue (design 4.2, 4.4). Implemented for the straight-line tier (`lib/transforms/split.cpp`):
 /// the halves are built from the graph, and what crosses the cut -- the residuals -- is read off the
