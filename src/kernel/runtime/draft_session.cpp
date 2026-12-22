@@ -1735,10 +1735,12 @@ std::vector<GCGraph *> RuntimeGraphDraftSession::collectCommitClosure() const {
     }
 
     // Breadth first: the closure is the graphs in the order they are first reached. The queue is
-    // of ids (a table holds one version of each), marked by id.
+    // of ids (a table holds one version of each), marked by id, and keeps beside each the graph
+    // it resolved to so that the walk does not resolve it again.
     std::vector<uint8_t> visited(work_->tableSize(), 0);
     std::vector<GraphId> queue;
-    const auto reach = [&](GraphId id) {
+    std::vector<GCGraph *> queueGraphs;
+    const auto reach = [&](GraphId id, GCGraph *graph) {
         const size_t index = toValue(id);
         if (index >= visited.size()) {
             visited.resize(index + 1, 0);
@@ -1746,6 +1748,7 @@ std::vector<GCGraph *> RuntimeGraphDraftSession::collectCommitClosure() const {
         if (!visited[index]) {
             visited[index] = 1;
             queue.push_back(id);
+            queueGraphs.push_back(graph);
         }
     };
     // The graph an id names: in the work program, else (a function value of another program)
@@ -1758,25 +1761,31 @@ std::vector<GCGraph *> RuntimeGraphDraftSession::collectCommitClosure() const {
         }
         return found;
     };
-    reach(runtimeRoot_->id());
+    reach(runtimeRoot_->id(), work_->versionOf(*runtimeRoot_));
     // What this transaction made is delivered too, and no draft has to name it (design 2.5: the
     // draft is `f`, the graphs `f` reaches, and the graphs this edit made). They are seeded before
     // the walk so that what they call is reached like anything else -- a made graph stands in the
     // program it is delivered into, and its callees have to be there beside it.
     for (const auto *made : madeGraphs_) {
-        reach(made->id());
+        reach(made->id(), work_->versionOf(*made));
     }
     for (size_t head = 0; head < queue.size(); ++head) {
         const GraphId id = queue[head];
-        GCGraph *graph   = work_->graph(id);
+        GCGraph *graph   = queueGraphs[head];
         if (graph == nullptr) {
-            graph = runtimeRoot_; // the root before the table knows it
+            for (GCGraph *found : work_->resolve(std::span(&id, 1))) {
+                graph = found;
+            }
+            if (graph == nullptr) {
+                graph = runtimeRoot_; // the root before the table knows it
+            }
         }
+        queueGraphs[head]  = graph;
         const size_t index = toValue(id);
         if (index < draftedIds_.size() && draftedIds_[index]) {
             for (const auto &[next, home] : draftRefs(graph)) {
-                if (resolve(next, home) != nullptr) {
-                    reach(next);
+                if (GCGraph *target = resolve(next, home)) {
+                    reach(next, target);
                 }
             }
             // A direct call by name has no graph id in the reference table: the environment table
@@ -1791,7 +1800,7 @@ std::vector<GCGraph *> RuntimeGraphDraftSession::collectCommitClosure() const {
                     continue;
                 }
                 if (GCGraph *target = draft.calleeGraphOf(ref)) {
-                    reach(target->id());
+                    reach(target->id(), work_->versionOf(*target));
                 }
             }
             continue;
@@ -1804,10 +1813,8 @@ std::vector<GCGraph *> RuntimeGraphDraftSession::collectCommitClosure() const {
             kids.graph = graph;
             kids.ids.assign(graph->refs().begin(), graph->refs().end());
         }
-        for (const GraphId next : kids.ids) {
-            if (work_->holdsId(next)) {
-                reach(next);
-            }
+        for (GCGraph *target : work_->resolve(kids.ids)) {
+            reach(target->id(), target);
         }
         // The same for a frozen caller: its by-name direct callee is resolved in the work table,
         // and the target can change between commits without the caller's graph being re-encoded.
@@ -1817,15 +1824,14 @@ std::vector<GCGraph *> RuntimeGraphDraftSession::collectCommitClosure() const {
                     continue;
                 }
                 if (GCGraph *target = work_->calleeOf(*graph, it.ref())) {
-                    reach(target->id());
+                    reach(target->id(), work_->versionOf(*target));
                 }
             }
         }
     }
     closure.reserve(queue.size());
-    for (const GraphId id : queue) {
-        auto *graph = work_->graph(id);
-        closure.push_back(graph != nullptr ? graph : runtimeRoot_);
+    for (size_t i = 0; i < queue.size(); ++i) {
+        closure.push_back(queueGraphs[i] != nullptr ? queueGraphs[i] : runtimeRoot_);
     }
 
     closureCache_ = ClosureCache{
@@ -2554,9 +2560,16 @@ void RuntimeGraphDraftSession::retainNamedGraphs(
     // one.
     std::unordered_set<uint32_t> named;
     std::vector<GCGraph *> worklist;
-    const auto name = [&](GraphId id) {
-        if (isValid(id) && named.insert(toValue(id)).second && committed->graph(id) != nullptr) {
-            worklist.push_back(committed->graph(id));
+    const auto nameIds = [&](std::span<const GraphId> ids) {
+        std::vector<GraphId> fresh;
+        fresh.reserve(ids.size());
+        for (const GraphId id : ids) {
+            if (isValid(id) && named.insert(toValue(id)).second) {
+                fresh.push_back(id);
+            }
+        }
+        for (GCGraph *graph : committed->resolve(fresh)) {
+            worklist.push_back(graph);
         }
     };
     for (GCGraph *graph : closure) {
@@ -2572,18 +2585,17 @@ void RuntimeGraphDraftSession::retainNamedGraphs(
         if (graph == nullptr || !graph->hasNodePayload()) {
             continue;
         }
-        for (const GraphId id : graph->refs()) {
-            name(id);
-        }
+        nameIds(graph->refs());
         for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
             if (const auto *node = graph->node(it.ref());
                 node != nullptr && node->kind == GCNodeKind::Func) {
                 if (const GraphId callee = graph->calleeIdOf(it.ref()); isValid(callee)) {
-                    name(callee);
+                    nameIds(std::span(&callee, 1));
                 } else if (const GCGraph *target = committed->calleeOf(*graph, it.ref())) {
                     // A direct call by name carries no graph id; the environment table of the
                     // committed program is what names the graph the delivery keeps.
-                    name(target->id());
+                    const auto targetId = target->id();
+                    nameIds(std::span(&targetId, 1));
                 }
             }
         }
