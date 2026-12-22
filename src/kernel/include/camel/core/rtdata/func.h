@@ -68,8 +68,11 @@ class Function : public rtdata::Object {
     Function &operator=(const Function &) = delete;
 
     /// A function value of the graph `graph` of `program` with an empty closure of the layout
-    /// `tupleType`. The value holds `graph`; `program` need not hold it yet when the value is made
-    /// -- a draft group binds the graph a member names and fills in the value's slot then.
+    /// `tupleType`. The value holds `graph`, and takes one graph hold of `program`
+    /// (Program::takeGraphHold) when it is made: that hold is what keeps the program it runs in
+    /// alive where a value is not traced (count mode), and the value gives it back when it is
+    /// released. `program` need not hold `graph` yet when the value is made -- a draft group binds
+    /// the graph a member names and fills in the value's slot then.
     static Function *create(
         const camel::runtime::Program *program, camel::runtime::GCGraph *graph,
         const type::Type *tupleType, camel::core::mm::IAllocator &allocator,
@@ -77,6 +80,22 @@ class Function : public rtdata::Object {
 
     /// The function factory with the caller's site for the function and its inline closure.
     static Function *createAt(
+        const std::source_location &site, const camel::runtime::Program *program,
+        camel::runtime::GCGraph *graph, const type::Type *tupleType,
+        camel::core::mm::IAllocator &allocator, const camel::runtime::EnvTable *envTable = nullptr);
+
+    /// A function value that is a constant of a graph's pool: the compile-time static slots and the
+    /// copies a draft or a graph group makes. It names the graph and the program like any other
+    /// value, and takes no graph hold of `program`: the pool holds the value, and the graph the
+    /// pool is in is what the collector roots. Every value the runtime makes of a function takes a
+    /// hold, so a graph function value the program hands out keeps its target.
+    static Function *createConstant(
+        const camel::runtime::Program *program, camel::runtime::GCGraph *graph,
+        const type::Type *tupleType, camel::core::mm::IAllocator &allocator,
+        const camel::runtime::EnvTable *envTable = nullptr);
+
+    /// The constant factory with the caller's site for the function and its inline closure.
+    static Function *createConstantAt(
         const std::source_location &site, const camel::runtime::Program *program,
         camel::runtime::GCGraph *graph, const type::Type *tupleType,
         camel::core::mm::IAllocator &allocator, const camel::runtime::EnvTable *envTable = nullptr);
@@ -99,7 +118,9 @@ class Function : public rtdata::Object {
     /// of its graph resolves in. A value made before the load attached its tables finds the
     /// table through the program it names.
     const camel::runtime::EnvTable *envTable() const;
-    /// Makes the function value one of the graph `graph` of `program`.
+    /// Makes the function value one of the graph `graph` of `program`. A value that holds its
+    /// program moves the hold from the program it named to `program`; a pool constant holds none
+    /// and only names the new target.
     void rebind(const camel::runtime::Program *program, camel::runtime::GCGraph *graph);
     Tuple *tuple() { return closure_; }
     const Tuple *tuple() const { return closure_; }
@@ -173,9 +194,28 @@ class Function : public rtdata::Object {
               source),
           closure_(nullptr), tupleType_(tupleType), target_(target) {}
 
+    /// The one factory body: the value is made with the closure inline, and holds its target graph
+    /// and program when `holds` says so and the storage is counted (a static value has no count to
+    /// give the hold back with).
+    static Function *createImpl(
+        const std::source_location &site, const camel::runtime::Program *program,
+        camel::runtime::GCGraph *graph, const type::Type *tupleType,
+        camel::core::mm::IAllocator &allocator, const camel::runtime::EnvTable *envTable,
+        bool holds);
+
+    /// Takes the one graph hold of the program this value names, and gives it back. A native
+    /// value, a pool constant and a target the collector already freed have no hold to take or
+    /// give. The hold is the only thing that keeps a graph function value's program alive in count
+    /// mode, so it lives here and nowhere else: creation takes it, `rebind` moves it, release gives
+    /// it back.
+    void holdTarget() noexcept;
+    void releaseTarget() noexcept;
+
     Tuple *closure_;
     const type::TupleType *tupleType_ = nullptr;
     FunctionTarget *target_           = nullptr;
+    /// Whether this value holds the program its target names (see holdTarget).
+    bool holdsTarget_ = false;
 };
 
 // The target and the inline closure follow the function fields: the target starts at a

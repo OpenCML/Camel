@@ -23,6 +23,29 @@ const camel::runtime::EnvTable *Function::envTable() const {
                : nullptr;
 }
 
+void Function::holdTarget() noexcept {
+    if (target_->kind != FunctionTargetKind::Graph || holdsTarget_) {
+        return;
+    }
+    const camel::runtime::Program *program = target_->graph.program;
+    if (program == nullptr || !camel::core::mm::graphSpace().isAllocated(
+                                  const_cast<camel::runtime::Program *>(program))) {
+        return;
+    }
+    program->takeGraphHold();
+    holdsTarget_ = true;
+}
+
+void Function::releaseTarget() noexcept {
+    if (!holdsTarget_) {
+        return;
+    }
+    holdsTarget_ = false;
+    if (const camel::runtime::Program *program = target_->graph.program) {
+        program->returnGraphHold();
+    }
+}
+
 void Function::rebind(const camel::runtime::Program *program, camel::runtime::GCGraph *graph) {
     GUARD(
         target_->kind == FunctionTargetKind::Graph,
@@ -36,8 +59,19 @@ void Function::rebind(const camel::runtime::Program *program, camel::runtime::GC
         program->graph(graph->id()) != nullptr,
         "Runtime Function graph must be in its program, and that graph is not one its program "
         "holds");
+    // A value that holds its program moves the hold to the program it names now: the old target is
+    // given back only once the new one is named, and only a value that held takes the new hold. A
+    // pool constant holds none and keeps holding none.
+    const bool retarget = target_->graph.program != program;
+    const bool held     = holdsTarget_;
+    if (retarget && held) {
+        releaseTarget();
+    }
     target_->graph.program = program;
     target_->graph.graph   = graph;
+    if (retarget && held) {
+        holdTarget();
+    }
     if (const camel::runtime::EnvTable *table = program->envTableOfGraph(graph)) {
         target_->graph.envTable = table;
     }
@@ -45,8 +79,10 @@ void Function::rebind(const camel::runtime::Program *program, camel::runtime::GC
 
 void Function::updateRefs(const rtdata::Object::RefRelocator &relocate, const type::Type *type) {
     (void)type;
-    // The Program the function was made in lives as long as the function does. A function the
-    // collector reaches after the program was freed (a dead one, not yet swept) names nothing.
+    // The Program the function was made in lives as long as the function does: a value the runtime
+    // makes holds it through `holdsTarget_`, and this trace is what reaches it in mark-sweep mode,
+    // where a value is traced. A function the collector reaches after the program was freed (a
+    // dead one, not yet swept) names nothing.
     const camel::runtime::Program *program =
         target_->kind == FunctionTargetKind::Graph ? target_->graph.program : nullptr;
     const bool programLive =
@@ -99,6 +135,10 @@ void Function::updateRefs(const rtdata::Object::RefRelocator &relocate, const ty
 }
 
 void Function::releaseReferences(rtdata::ReleaseQueue *queue) noexcept {
+    // The graph hold this value took when it was made ends with the value: the program it runs in
+    // is let go before the captures are, so a value that is itself a capture of the program keeps
+    // it alive until the last of them is released.
+    releaseTarget();
     if (closure_ == nullptr) {
         return;
     }
@@ -132,6 +172,11 @@ Function::clone(camel::core::mm::IAllocator &allocator, const type::Type *type, 
         if (allocator.isRegionAllocator()) {
             fnNew->markRegionObject();
             allocator.noteRegionObject(fnNew, bytes);
+        }
+        // A clone is a value of its own and holds the program it names, as a value the runtime
+        // makes does; a static copy is a pool constant and takes no hold.
+        if (source != camel::core::rtdata::MemorySource::Static) {
+            fnNew->holdTarget();
         }
         return reinterpret_cast<rtdata::Object *>(fnNew);
     };
@@ -192,6 +237,27 @@ Function *Function::createAt(
     const std::source_location &site, const camel::runtime::Program *program,
     camel::runtime::GCGraph *graph, const type::Type *tupleType,
     camel::core::mm::IAllocator &allocator, const camel::runtime::EnvTable *envTable) {
+    return createImpl(site, program, graph, tupleType, allocator, envTable, /*holds=*/true);
+}
+
+Function *Function::createConstant(
+    const camel::runtime::Program *program, camel::runtime::GCGraph *graph,
+    const type::Type *tupleType, camel::core::mm::IAllocator &allocator,
+    const camel::runtime::EnvTable *envTable) {
+    return createConstantAt(std::source_location{}, program, graph, tupleType, allocator, envTable);
+}
+
+Function *Function::createConstantAt(
+    const std::source_location &site, const camel::runtime::Program *program,
+    camel::runtime::GCGraph *graph, const type::Type *tupleType,
+    camel::core::mm::IAllocator &allocator, const camel::runtime::EnvTable *envTable) {
+    return createImpl(site, program, graph, tupleType, allocator, envTable, /*holds=*/false);
+}
+
+Function *Function::createImpl(
+    const std::source_location &site, const camel::runtime::Program *program,
+    camel::runtime::GCGraph *graph, const type::Type *tupleType,
+    camel::core::mm::IAllocator &allocator, const camel::runtime::EnvTable *envTable, bool holds) {
     GUARD(program != nullptr, "Runtime Function program cannot be null, and the call passed none: a function value with no program has no graphs to name");
     GUARD(
         graph != nullptr,
@@ -221,6 +287,11 @@ Function *Function::createAt(
                 reinterpret_cast<std::byte *>(fn) + sizeof(Function) + sizeof(FunctionTarget),
                 tt->size(),
                 source);
+            // The graph hold the value takes on its program: a static value has no count to give
+            // the hold back with and is a pool constant anyway.
+            if (holds && source != camel::core::rtdata::MemorySource::Static) {
+                fn->holdTarget();
+            }
             return fn;
         },
         allocator);

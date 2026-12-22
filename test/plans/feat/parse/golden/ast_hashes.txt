@@ -5793,6 +5793,7 @@ c3a7fb632c18f4b6 ok test/cases/runtime/exit_type/void_undeclared.cml
 e282d6682be11121 ok test/cases/runtime/exit_type/void_value_anchor.cml
 dba0e7566d24e508 ok test/cases/runtime/fastvm_invoke/entry_answers_seven.cml
 9d5dfb0fbe41deb3 ok test/cases/runtime/graph_draft_ledger/probe_handle.cml
+d7e52d2020108f00 ok test/cases/runtime/held_function_values/committed_function_holds_its_graph.cml
 ee53e4420f5766ca ok test/cases/runtime/held_graphs/held_graphs_survive_the_commit.cml
 d03197fa5c1a7ddd ok test/cases/runtime/jit_refusal/compiled_program.cml
 e95413bc60ebc358 ok test/cases/runtime/load/empty.cml

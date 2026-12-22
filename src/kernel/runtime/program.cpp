@@ -427,10 +427,10 @@ Program *GCGraphManager::reserve() {
         program->manager_ = this;
         programs_.push_back(program);
         // A program made while a program runs is reached by the function value made for it; one
-        // made by the pipeline is held until the pass is over (settle).
+        // made by the pipeline is held by the manager until the pass is over (settle).
         if (running_ == 0) {
+            program->takeGraphHold();
             provisional_.push_back(program);
-            gcRoots_.push_back(program);
         }
     }
     // Outside the lock: the collector takes its own lock first and ours in the sweep.
@@ -473,10 +473,18 @@ void GCGraphManager::noteSwept() { liveBytes_ = mm::graphSpace().usage().usedByt
 
 void GCGraphManager::adoptEntry(const Program *program) {
     {
-        mm::NoCollectionScope noCollection;
         std::lock_guard lock(mutex_);
-        entry_ = program;
-        rebuildGcRoots();
+        // The new entry is held before the old one is let go: a collection between the two steps
+        // would otherwise see neither rooted.
+        if (entry_ != program) {
+            if (program != nullptr) {
+                program->takeGraphHold();
+            }
+            if (entry_ != nullptr) {
+                entry_->returnGraphHold();
+            }
+            entry_ = program;
+        }
     }
     collectIfGrown();
 }
@@ -488,52 +496,45 @@ const Program *GCGraphManager::entry() const {
 
 void GCGraphManager::clear() {
     {
-        mm::NoCollectionScope noCollection;
         std::lock_guard lock(mutex_);
-        entry_ = nullptr;
+        if (entry_ != nullptr) {
+            entry_->returnGraphHold();
+            entry_ = nullptr;
+        }
         unbound_.clear();
-        rebuildGcRoots();
     }
     collect();
 }
 
 void GCGraphManager::trackDetached(const Program *program) {
-    mm::NoCollectionScope noCollection;
     std::lock_guard lock(mutex_);
     if (program && std::find(detached_.begin(), detached_.end(), program) == detached_.end()) {
+        program->takeGraphHold();
         detached_.push_back(program);
-        rebuildGcRoots();
     }
 }
 
 void GCGraphManager::releaseDetached() {
     {
-        mm::NoCollectionScope noCollection;
         std::lock_guard lock(mutex_);
+        for (const Program *program : detached_) {
+            program->returnGraphHold();
+        }
         detached_.clear();
-        rebuildGcRoots();
     }
     collectIfGrown();
 }
 
 void GCGraphManager::pin(const Program *program) {
-    mm::NoCollectionScope noCollection;
-    std::lock_guard lock(mutex_);
-    // Counted: every pin is one name in `pinned_`, and unpin() drops one. A program two holders
-    // root at once (a session's committed program, when it is the context's too) stays rooted
-    // until both are done with it.
+    // One graph hold on the program itself: no lock, no list, and no collection inhibited.
     if (program != nullptr) {
-        pinned_.push_back(program);
-        rebuildGcRoots();
+        program->takeGraphHold();
     }
 }
 
 void GCGraphManager::unpin(const Program *program) {
-    mm::NoCollectionScope noCollection;
-    std::lock_guard lock(mutex_);
-    if (auto it = std::find(pinned_.begin(), pinned_.end(), program); it != pinned_.end()) {
-        pinned_.erase(it);
-        rebuildGcRoots();
+    if (program != nullptr) {
+        program->returnGraphHold();
     }
 }
 
@@ -584,51 +585,59 @@ ProgramRunScope::~ProgramRunScope() {
 
 void GCGraphManager::settle(const Program *keep) {
     {
-        mm::NoCollectionScope noCollection;
         std::lock_guard lock(mutex_);
         if (provisional_.empty() && keep == nullptr && unbound_.empty()) {
             return;
         }
-        // `keep`, the program the pass handed on, is the one thing that must stay.
-        provisional_.clear();
+        // `keep`, the program the pass handed on, is the one thing that must stay; every other
+        // reservation the manager took is given back here. The graphs a rewrite encoded and its
+        // commit did not bind belong to the pass that made them; from here they live only if a
+        // program holds them.
+        std::vector<const Program *> previous;
+        previous.swap(provisional_);
+        for (const Program *program : previous) {
+            if (program != keep || keep == entry_) {
+                program->returnGraphHold();
+            }
+        }
         if (keep != nullptr && keep != entry_) {
+            if (std::find(previous.begin(), previous.end(), keep) == previous.end()) {
+                keep->takeGraphHold();
+            }
             provisional_.push_back(keep);
         }
-        // The graphs a rewrite encoded and its commit did not bind belong to the pass that made
-        // them; from here they live only if a program holds them.
         unbound_.clear();
-        rebuildGcRoots();
     }
     collectIfGrown();
 }
 
 void GCGraphManager::rootForRun(const Program *program) {
-    mm::NoCollectionScope noCollection;
-    std::lock_guard lock(mutex_);
-    runRoots_.push_back(program);
-    rebuildGcRoots();
-}
-
-void GCGraphManager::unrootForRun(const Program *program) {
-    mm::NoCollectionScope noCollection;
-    std::lock_guard lock(mutex_);
-    if (auto it = std::find(runRoots_.begin(), runRoots_.end(), program); it != runRoots_.end()) {
-        runRoots_.erase(it);
-        rebuildGcRoots();
+    if (program != nullptr) {
+        program->takeGraphHold();
     }
 }
 
-void GCGraphManager::rebuildGcRoots() {
-    gcRoots_.clear();
-    const auto add = [&](const Program *program) {
-        if (program != nullptr) {
-            gcRoots_.push_back(const_cast<Program *>(program));
-        }
-    };
-    add(entry_);
-    for (const auto *list : {&detached_, &pinned_, &provisional_, &runRoots_}) {
-        for (const Program *program : *list) {
-            add(program);
+void GCGraphManager::unrootForRun(const Program *program) {
+    if (program != nullptr) {
+        program->returnGraphHold();
+    }
+}
+
+void GCGraphManager::markHeldPrograms(
+    const camel::core::rtdata::Object::RefRelocator &relocate) const {
+    std::lock_guard lock(mutex_);
+    for (const Program *program : programs_) {
+        if (program->graphHolds() > 0) {
+            relocate(
+                const_cast<Program *>(program),
+                nullptr,
+                rtdata::RefTraceInfo{
+                    .owner     = nullptr,
+                    .ownerType = nullptr,
+                    .slotType  = nullptr,
+                    .ownerKind = "GraphHold",
+                    .slotName  = "program",
+                });
         }
     }
 }
@@ -670,9 +679,20 @@ void GCGraphManager::reportLiveVersionHolders() const {
     std::cerr << "[camel] live-version-holders:";
     line("entry", entry);
     line("detached", detached_);
-    line("pinned", pinned_);
     line("provisional", provisional_);
-    line("run", runRoots_);
+    // A program whose hold count is above zero and that none of the manager's own holds names is
+    // rooted by its holders (a function value, a handle, an edit session): one count with no list.
+    std::vector<const Program *> held;
+    std::unordered_set<const Program *> listed;
+    for (const auto *list : {&entry, &detached_, &provisional_}) {
+        listed.insert(list->begin(), list->end());
+    }
+    for (const Program *program : programs_) {
+        if (program->graphHolds() > 0 && !listed.contains(program)) {
+            held.push_back(program);
+        }
+    }
+    line("held", held);
     size_t markedGraphs               = 0;
     size_t markedProgramsOutsideRoots = 0;
     size_t heldByHeapOnly             = 0;
@@ -684,10 +704,8 @@ void GCGraphManager::reportLiveVersionHolders() const {
             }
         }
     }
-    std::unordered_set<const Program *> rootedPrograms;
-    for (const auto *list : {&entry, &detached_, &pinned_, &provisional_, &runRoots_}) {
-        rootedPrograms.insert(list->begin(), list->end());
-    }
+    std::unordered_set<const Program *> rootedPrograms = listed;
+    rootedPrograms.insert(held.begin(), held.end());
     for (const Program *program : programs_) {
         if (marked(program) && !rootedPrograms.contains(program)) {
             ++markedProgramsOutsideRoots;
@@ -768,7 +786,6 @@ GCGraphManager::~GCGraphManager() {
         watch->manager_ = nullptr;
     }
     watches_.clear();
-    gcRoots_.clear();
     for (auto *graph : graphs_) {
         freeGraph(graph);
     }

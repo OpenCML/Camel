@@ -1,0 +1,38 @@
+id = "runtime.held_function_values"
+order = 392
+tier = "fast"
+tags = ["feat", "runtime", "graph", "commit", "function"]
+desc = "A function value a runtime commit answers holds the program its graph is in: the session and the draft it held are gone before the value is called, and a collection forced between the commit and the call does not take the program away. Under `--gc kind=count` a value is not traced, so the hold the value took on its program when it was made is the only thing that keeps the program and its graph; under mark-sweep the trace reaches the program through the value. The block's tail is report(42), which runs and says what it was, and the block's value is the edited function, so the call the collection must not have freed is the one that answers 6."
+# The case is `compile.edit_view.body_last_expression_42.cml` with two additions between the commit
+# and the call: `std::mem::collect()` and a printed line. The printed line is the call whose
+# safepoint runs the collection the call before it asked for, so the call after it is made with
+# the collection already over -- not "the collection may happen later and probably did not".
+#
+# The count-mode entry is the one the hold is for: a frame holds the function value by its count,
+# never traces it, and the committed program is reachable only through the value's graph hold. A
+# build that gives the committed program no holder loses the program at the collection and the
+# call enters nothing; the mark-sweep entry is the same case on the mode where the trace finds the
+# program through the value, and pins that the hold changes nothing there.
+[[tests]]
+name = "runtime.held_function_values.count_mode"
+desc = "The edited function a commit answers is called after the session is gone and a collection has run in between, under `--gc kind=count`, where a value is not traced and only the graph hold the value took on its program keeps the program: the call answers 6 and the tail's line says 42."
+kind = "behavior"
+case = "../../../cases/runtime/held_function_values/committed_function_holds_its_graph.cml"
+args = ["--gc", "kind=count", "${case}", "std::nvm"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_contains = ["body last expression= 42", "collected", "answer= 6"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "runtime.held_function_values.mark_sweep"
+desc = "The same committed function value called after the session is gone and a collection has run in between, under mark-sweep, where the trace reaches the program through the value: the call answers 6 and the tail's line says 42, as before the hold."
+kind = "behavior"
+case = "../../../cases/runtime/held_function_values/committed_function_holds_its_graph.cml"
+args = ["${case}", "std::nvm"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_contains = ["body last expression= 42", "collected", "answer= 6"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
