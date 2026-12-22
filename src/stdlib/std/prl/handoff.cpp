@@ -139,7 +139,7 @@ void BytecodeHandoff::build(
     image_.build(context_, program, graphs, allowRuntimeGraphs, emitWaits);
 }
 
-BytecodeHandoff::Interpreter &BytecodeHandoff::interpreterOfThisThread() {
+BytecodeHandoff::Interpreter &BytecodeHandoff::interpreterOfThisThread(bool opensRun) {
     struct Slot {
         uint64_t runId           = 0; // never a run: ids start at 1
         Interpreter *interpreter = nullptr;
@@ -151,7 +151,7 @@ BytecodeHandoff::Interpreter &BytecodeHandoff::interpreterOfThisThread() {
     // The thread's first hosted call of this run. Constructing the interpreter registers its
     // frame pool with the allocator (under the allocator's own lock); the pool is empty until
     // the caller takes a frame from it.
-    auto owned = std::make_unique<Interpreter>(context_, image_);
+    auto owned = std::make_unique<Interpreter>(context_, image_, opensRun);
     slot       = {runId_, owned.get()};
     std::lock_guard lock(interpretersMutex_);
     interpreters_.push_back(std::move(owned));
@@ -172,7 +172,7 @@ void BytecodeHandoff::runChainToken(void *raw) {
 }
 
 void BytecodeHandoff::runChain(ChainTask &task) {
-    Interpreter &interpreter = interpreterOfThisThread();
+    Interpreter &interpreter = interpreterOfThisThread(/*opensRun=*/false);
     GcRegion region;
     region.enter();
     ChainScope scope(*this, region, /*workerEntry=*/true, task.frame, task.chain);
@@ -687,7 +687,7 @@ void BytecodeHandoff::runEachRangeTask(EachRun &run, EachRange &range) {
 }
 
 void BytecodeHandoff::runEachRange(EachRun &run, EachRange &range, FastVmEachHook eachHook) {
-    Interpreter &interpreter = interpreterOfThisThread();
+    Interpreter &interpreter = interpreterOfThisThread(/*opensRun=*/false);
     auto *graph              = run.frame.runtimeGraph();
     auto &loop               = run.loop;
     if (range.frame == nullptr) {

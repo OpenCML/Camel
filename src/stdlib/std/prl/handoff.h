@@ -151,11 +151,15 @@ class BytecodeHandoff {
   private:
     // On a line of its own: `calls` is written at every hosted call of its thread.
     struct alignas(64) Interpreter {
-        Interpreter(const ctx::context_ptr_t &context, FastVMHostImage &image)
+        Interpreter(const ctx::context_ptr_t &context, FastVMHostImage &image, bool opensRun)
             : vm(context, FastVMConfig{}, &image.codes()) {
             vm.setHostImage(&image);
             if (image.appendAllowed() && image.program() != nullptr) {
-                vm.beginHostedRun(*image.program());
+                if (opensRun) {
+                    vm.beginHostedRun(*image.program());
+                } else {
+                    vm.borrowHostedRun(*image.program());
+                }
             }
         }
         FastVMSchedPass vm;
@@ -166,7 +170,9 @@ class BytecodeHandoff {
     static void runChainToken(void *raw);
     /// Runs a taken chain on this thread: its interpreter, a region and the chain hooks.
     void runChain(ChainTask &task);
-    Interpreter &interpreterOfThisThread();
+    /// The thread's interpreter. `opensRun` is true only for the thread that initiated the call:
+    /// it opens the one run every participating thread shares; the others borrow it.
+    Interpreter &interpreterOfThisThread(bool opensRun);
     /// FastVmSafepointHook::poll; `host` is the region of the thread's hosted call.
     static void pollSafepoint(void *host, std::string_view reason);
     /// Marks the values the offered chain shares with its fork group, before the chain can run.
@@ -290,7 +296,7 @@ template <typename Fill>
 slot_t BytecodeHandoff::call(
     size_t pc, camel::runtime::GCGraph *graph, GcRegion &region, Fill &&fill, bool allowWait,
     bool virtualClock) {
-    Interpreter &interpreter = interpreterOfThisThread();
+    Interpreter &interpreter = interpreterOfThisThread(/*opensRun=*/true);
     region.enter();
     ctx::Frame *frame = interpreter.vm.acquireHostedFrame(graph);
     fill(frame);

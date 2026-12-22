@@ -28,3 +28,18 @@ assert(/WORKPOOL idle threads=16 cpuMs=\d+ cpuNs=\d+/.test(out), 'a stopped pool
 """
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 120000
+
+# A scheduling run across worker threads, not only the pool's own token test: the caller opens
+# the run and the workers join it, so the graph manager's run count and the scheduler's shared
+# state are read while several threads execute the program. It pins the result the single-thread
+# run answers, so a scheduler that drops or repeats work is red here, and it is the entry the
+# thread-sanitizer run reads.
+[[tests]]
+name = "prl_fib_t16"
+desc = "Recursive Fibonacci on sixteen participants through `std::prl` answers 832040, the same result as the single-thread run; the workers join the run the caller opened rather than opening their own, so the graph manager's run count and the scheduler's shared state are exercised by several threads. What makes it red: any line other than 832040, or a missing line, which is what a broken fan-out, a lost join or a run counted twice would print."
+kind = "behavior"
+case = "../../../cases/linear/load/fib.cml"
+args = ["--threads", "16", "${case}", "std::prl"]
+expect_exit = 0
+expect_stdout_contains = ["832040"]
+timeout_ms = 120000
