@@ -122,7 +122,7 @@ function print(rows, { paper, ink: fore, dim, cut = [] }) {
     const c = document.createElement('canvas');
     c.width = CW;
     c.height = CH * (rows.length + 1);
-    const g = c.getContext('2d');
+    const g = c.getContext('2d', { willReadFrequently: true }); // kept in main memory, so it outlives a lost graphics context
     g.fillStyle = paper;
     g.fillRect(0, 0, c.width, c.height);
     const glyphs = (s, x, y, size, color) => {
