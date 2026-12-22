@@ -1,4 +1,4 @@
-# 193 failed in this layer; 5 taken in as known; 188 left in this table
+# 194 failed in this layer; 5 taken in as known; 189 left in this table
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
 compile.literal_context	context.loop_state.fvm	exit	expected exit 0, got exit 1
@@ -10,14 +10,14 @@ compile.ref	ref.unrelated_order	assertion	verification exited 1
 compile.static_expansion	comprehension_graph	assertion	verification exited 1
 compile.static_expansion	static_tuple_function_materializes	assertion	verification exited 1
 compile.stream	stream.loop_state_consumes	exit	expected exit 0, got exit 1
-compile.stream	stream.map_three_owners	exit	expected exit 0, got exit 1
+compile.stream	stream.map_three_owners	assertion	stdout does not contain '[2, 4, 6]\n[0, 2, 4, 6]\n642'
 consistency.comprehension	each.arrived_completion_order.prl	assertion	expect_stdout_exact differs: first difference at offset 6 (expected 21 chars, got 21 chars): expected "[100, 600, 200, 900]\\n", got "[100, 900, 600, 200]\\n"
 consistency.comprehension	each.fault_stops_rounds_above.parallel.prl	assertion	verification exited 1
 consistency.comprehension	each.find_around_a_round_that_prints_and_marks.prl	assertion	verification exited 1
-consistency.comprehension	each.imported_stream_for_walks.fvm	exit	expected exit 0, got exit 1
-consistency.comprehension	each.imported_stream_for_walks.jit	exit	expected exit 0, got exit 1
-consistency.comprehension	each.imported_stream_for_walks.nvm	exit	expected exit 0, got exit 1
-consistency.comprehension	each.imported_stream_for_walks.prl	exit	expected exit 0, got exit 1
+consistency.comprehension	each.imported_stream_for_walks.fvm	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 6 chars, got 23 chars): expected "234\\n3\\n", got "[2, 23, 234]\\n[1, 2, 3]\\n"
+consistency.comprehension	each.imported_stream_for_walks.jit	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 6 chars, got 23 chars): expected "234\\n3\\n", got "[2, 23, 234]\\n[1, 2, 3]\\n"
+consistency.comprehension	each.imported_stream_for_walks.nvm	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 6 chars, got 23 chars): expected "234\\n3\\n", got "[2, 23, 234]\\n[1, 2, 3]\\n"
+consistency.comprehension	each.imported_stream_for_walks.prl	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 6 chars, got 23 chars): expected "234\\n3\\n", got "[2, 23, 234]\\n[1, 2, 3]\\n"
 consistency.comprehension	each.nested_each_marks_from_every_round.prl	assertion	verification exited 1
 consistency.comprehension	each.race_an_error_value_is_a_value.parallel.prl	assertion	expect_stdout_exact differs: first difference at offset 12 (expected 23 chars, got 32 chars): expected "error Early\\nerror Late\\n", got "error Early\\nvalue 7999998000007\\n"
 consistency.comprehension	each.race_fastest_takes_the_fast_arm.prl	assertion	verification exited 1
@@ -41,6 +41,7 @@ consistency.function_value_sites	function_value_sites.callees_built_at_run_time.
 consistency.function_value_sites	function_value_sites.callees_built_at_run_time.jit	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 7 chars, got 2076 chars): expected "179550\\n", got "[0, 5, 11, 26, 38, 63, 81, 116, 140, 185, 215, 270, 306, 371, 413, 488..."
 consistency.function_value_sites	function_value_sites.callees_built_at_run_time.nvm	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 7 chars, got 2076 chars): expected "179550\\n", got "[0, 5, 11, 26, 38, 63, 81, 116, 140, 185, 215, 270, 306, 371, 413, 488..."
 consistency.function_value_sites	function_value_sites.callees_built_at_run_time.prl	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 7 chars, got 2076 chars): expected "179550\\n", got "[0, 5, 11, 26, 38, 63, 81, 116, 140, 185, 215, 270, 306, 371, 413, 488..."
+defun	defun.widened_parameter.wrapped	exit	expected exit 0, got exit 1
 feat.modules.onnx_cc_backward	cc_backward_export.ort	exit	expected exit 0, got exit 1
 feat.modules.onnx_cc_backward	cc_backward_residuals.nvm	exit	expected exit 0, got exit 1
 feat.tools.cpu_report_termination	runner.timeout_records_the_cpu_of_a_busy_case	exit	expected exit 0, got exit 1
