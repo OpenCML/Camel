@@ -61,6 +61,7 @@ std::size_t installAll() {
     camelRegisterPass_optimizeKernel();
     camelRegisterPass_orderReductionKernel();
     camelRegisterPass_paramsTestKernel();
+    camelRegisterPass_prlKernel();
     camelRegisterPass_profileKernel();
     camelRegisterPass_rgirKernel();
     camelRegisterPass_rgirRegionsKernel();
@@ -69,8 +70,6 @@ std::size_t installAll() {
     camelRegisterPass_smallInlineKernel();
     camelRegisterPass_specializeKernel();
     camelRegisterPass_statsKernel();
-    camelRegisterPass_taskflowKernel();
-    camelRegisterPass_tfDumpKernel();
     camelRegisterPass_topoNodeSeqKernel();
     camelRegisterPass_typeIdentityKernel();
     return kernelCount();

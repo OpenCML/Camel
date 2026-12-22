@@ -71,7 +71,7 @@ check(
     const cases = [
         ['src/stdlib/std/fvm/bytecode.cpp', 'fvm'],
         ['src/stdlib/std/nvm/nodevm.cpp', 'nvm'],
-        ['src/stdlib/std/prl/taskflow.cpp', 'prl'],
+        ['src/stdlib/std/prl/prl_sched.cpp', 'prl'],
         ['src/stdlib/std/gir/printer.cpp', 'gir'],
         ['src/stdlib/jit/src/compile_pass.cpp', 'jit'],
         ['src/stdlib/std/cxx/inline.cpp', 'cxx'],

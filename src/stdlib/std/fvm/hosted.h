@@ -4,7 +4,7 @@
 // Running bytecode on behalf of another scheduler.
 //
 // FastVMSchedPass is a scheduler of its own: it compiles a whole program and runs it on one
-// thread. A *host* (the parallel scheduler, src/passes/sched/taskflow) evaluates graphs itself
+// thread. A *host* (the parallel scheduler, src/stdlib/std/prl) evaluates graphs itself
 // and wants only some of them run as bytecode, on any of its threads. This file is the whole
 // interface it needs:
 //

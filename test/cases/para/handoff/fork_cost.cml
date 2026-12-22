@@ -4,7 +4,7 @@
  * every activation of `fib` whose argument is above one holds a scope with two items and no path
  * between them: the thread that reaches one of them has the other to run, and the run says whether a
  * worker was free for it when the question reached it (the rule is stated in
- * stdlib/std/prl/taskflow.cpp, `runScope`; the filename is old and kept so the plan's paths and the
+ * stdlib/std/prl/prl_sched.cpp, `runScope`; the filename is old and kept so the plan's paths and the
  * case's name stay as they were).
  *
  * `mix` is the other half: one call, whose body is a single chain, so nothing of it is work the

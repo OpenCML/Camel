@@ -136,14 +136,6 @@ export const GUARDS = [
         'check-fact-kind-registrations',
         'fact kinds registered by a call outside a CAMEL_FACT_KIND',
     ],
-    // The kinds of a plan item in the parallel scheduler's walk: each has to say, in its case body,
-    // what it does about the GC region -- leave it, take a safepoint, or hold it on purpose. Zero is
-    // the whole invariant, so a kind added without an answer is a new finding (the one gap this
-    // guard was written after: `Call` neither left nor polled).
-    [
-        'check-prl-item-disposition',
-        'item kinds of `runItems` that do not say what they do about the GC region',
-    ],
     // A ruleset module is one family: the pattern a transform reads and the value it is handed,
     // and not the arithmetic the rules state (docs/design/program-transforms/README.cn.md:60,
     // docs/design/release/internals/transforms-tiles.cn.md:16). The number is the exported names that are

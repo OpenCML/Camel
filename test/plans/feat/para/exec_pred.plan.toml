@@ -9,7 +9,7 @@ desc = "The nodes one node waits for have one implementation, and the differenti
 # "Which nodes must run before this one" used to be worked out in four places that each read the
 # graph's edges themselves: the execution order (src/stdlib/std/exec/graph_runtime_support.cpp,
 # computeExecutionOrder), the parallel scheduler's node-by-node task graph
-# (src/stdlib/std/prl/taskflow.cpp, connectRuntimeDependencies), its structured plan
+# (src/stdlib/std/prl/prl_sched.cpp, connectRuntimeDependencies), its structured plan
 # (the same file, the `collectWaits` of buildStructuredPlan) and the storage-reuse proof of the
 # plan (src/stdlib/std/exec/exec_plan.cpp, planStorageReuse). They are now one function,
 # `camel::execute::executionPredecessorsOf` (include/camel/execute/graph_runtime_support.h), and
@@ -23,23 +23,16 @@ desc = "The nodes one node waits for have one implementation, and the differenti
 # first differing line (`describeTextDifference` in test/tools/run-tests.mjs) rather than as a
 # bare "differs".
 #
-# Four configurations of the scheduler are run, because they reach the predecessor edges by
+# Three configurations of the scheduler are run, because they reach the predecessor edges by
 # different paths, and a change that breaks one need not break the others:
 #
-#   run_prl               the default: a serial graph goes to the bytecode interpreter, and the
-#                         rest is laid out from the plan;
-#   run_prl_fanout_all    the comparison reading: every scope whose items are not totally ordered
-#                         becomes a task graph whatever the pool is doing (`fanout_all=true`), so the
-#                         edges are what cuts it. Measured on these
-#                         six programs with `segments=true`: the arm of `sumTo` in branch.cml,
-#                         the body of `inner` in sync_block.cml and `main` in fault.cml are cut
-#                         into chains of tasks. The others are totally ordered (a linear chain, a
-#                         loop, and an io body whose statements are all on the chain), which is
-#                         what those three are here to keep true. By that same rule the program
-#                         this entry adds is cut too: `two` of order_edge.cml has two constant
-#                         pairs with no path between them, so it is not totally ordered either;
-#   run_prl_no_bytecode   the scheduler evaluates every graph itself instead of handing a serial
-#                         one to the interpreter.
+#   run_prl               the default: every graph runs on the bytecode interpreter, which
+#                         follows the plan's predecessor edges;
+#   run_prl_fanout_all    the comparison reading: every independent chain is handed to the work
+#                         pool whatever the pool is doing (`fanout_all=true`), so the edges are
+#                         what orders it. Measured on six programs with `fanout_all=true`: the
+#                         arm of `sumTo` in branch.cml, the body of `inner` in sync_block.cml and
+#                         `main` in fault.cml are cut into chains; the others are totally ordered.
 #
 # The seven programs cover the shapes the predecessor function has to answer for: a linear chain,
 # a branch (both arms, and the arm's own pure computation, which is where a task graph appears),
@@ -64,11 +57,6 @@ desc = "The nodes one node waits for have one implementation, and the differenti
 # edge (executionPredecessorsOf reads the data, sync and order predecessors and nothing else), so the
 # blocks below carry the sync entry where a control entry would stand beside it. A GATE's wait is
 # held there -- it is the sync entry, and it is still asserted.
-# The three structural entries at the end close that: `std::tfdump` writes, after its digraph, what
-# every node that runs waits for and the kind of edge that says so, one node per line and sorted
-# (`# <node> <- [<kind>:<node>, ...]`), read from camel::execute::executionPredecessorsOf. The
-# entry holds that whole section to the text it should be, line for line, so a predecessor that is
-# missing and one that should not be there each fail on one line and the message names it.
 
 [defaults]
 kind = "behavior"
@@ -81,7 +69,7 @@ name = "linear"
 desc = "A linear chain: every statement of the body prints, so the order the lines come out in is the order the nodes ran in. The last line prints a value two unordered calls made, which only a back end that ran both before it can print."
 case = "../../../cases/para/exec_pred/linear.cml"
 args = ["${case}", "${backend}"]
-backends = ["nvm", "prl", "prl_fanout_all", "prl_no_bytecode"]
+backends = ["nvm", "prl", "prl_fanout_all"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 expect_stdout_exact = """linear 0
 linear 1 3
@@ -95,7 +83,7 @@ name = "branch"
 desc = "A branch: one arm runs and the other does not, what an arm reads from outside the branch is computed before it is taken, and the arm's own arithmetic is a scope the parallel scheduler cuts into tasks."
 case = "../../../cases/para/exec_pred/branch.cml"
 args = ["${case}", "${backend}"]
-backends = ["nvm", "prl", "prl_fanout_all", "prl_no_bytecode"]
+backends = ["nvm", "prl", "prl_fanout_all"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 expect_stdout_exact = """pick enter 3
 arm odd 3
@@ -113,7 +101,7 @@ tier = "fast"
 desc = "A branch inside another branch's arm: the outer arm's value is the inner branch's merged value. Each arm prints, so a wrong outer or inner choice shows in the lines, and the value printed after the branch shows that both merges delivered it."
 case = "../../../cases/para/exec_pred/branch_nested_arm.cml"
 args = ["${case}", "${backend}"]
-backends = ["nvm", "prl", "prl_fanout_all", "prl_no_bytecode"]
+backends = ["nvm", "prl", "prl_fanout_all"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 expect_stdout_exact = """outer low 0
 choose 0 -1
@@ -131,7 +119,7 @@ name = "loop"
 desc = "A loop: the rounds run in order and each round prints once, and the loop's value is the sequence of its states (so each loop prints its whole sequence, not a last state). The scheduler evaluates a graph with a loop node by node, so this case is the path where the shared function cuts no task graph and the lines must still be the reference's."
 case = "../../../cases/para/exec_pred/loop.cml"
 args = ["${case}", "${backend}"]
-backends = ["nvm", "prl", "prl_fanout_all", "prl_no_bytecode"]
+backends = ["nvm", "prl", "prl_fanout_all"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 expect_stdout_exact = """loop before
 round 0 3
@@ -148,7 +136,7 @@ name = "sync_block"
 desc = "A sync block: its statements run in the order they are written, and a value it hands on that is not its own is forwarded through a GATE -- the node whose sync predecessor the shared function has to keep. A block body in a function and in a lambda."
 case = "../../../cases/para/exec_pred/sync_block.cml"
 args = ["${case}", "${backend}"]
-backends = ["nvm", "prl", "prl_fanout_all", "prl_no_bytecode"]
+backends = ["nvm", "prl", "prl_fanout_all"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 expect_stdout_exact = """main 1
 block 1 5
@@ -163,7 +151,7 @@ name = "fault"
 desc = "A computation that may fault: `divide` stays on the sync chain and its value reaches the next statement through a GATE; the fault itself is caught by `attempt` and becomes an error value, and the statements after it still run in order."
 case = "../../../cases/para/exec_pred/fault.cml"
 args = ["${case}", "${backend}"]
-backends = ["nvm", "prl", "prl_fanout_all", "prl_no_bytecode"]
+backends = ["nvm", "prl", "prl_fanout_all"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 expect_stdout_exact = """fault 1
 fault 2 4
@@ -176,7 +164,7 @@ name = "io"
 desc = "External access: println, a module operator, a value built by a comprehension and a reduction over an array, then two higher-order calls neither of which waits for the other."
 case = "../../../cases/para/exec_pred/io.cml"
 args = ["${case}", "${backend}"]
-backends = ["nvm", "prl", "prl_fanout_all", "prl_no_bytecode"]
+backends = ["nvm", "prl", "prl_fanout_all"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 expect_stdout_exact = """io 1 3.1622776601683795
 io 2 [1, 2, 3]
@@ -190,206 +178,9 @@ name = "order_edge"
 desc = "Two effectful calls with nothing between them but an order edge: both write the console, so the builder orders the call written first before the call written second, and the plan must wait for that edge like for any other (it used to run them at once, and the two lines could come out in either order). The first two lines are the edge's answer; the third is the sum the two calls returned."
 case = "../../../cases/para/exec_pred/order_edge.cml"
 args = ["${case}", "${backend}"]
-backends = ["nvm", "prl", "prl_fanout_all", "prl_no_bytecode"]
+backends = ["nvm", "prl", "prl_fanout_all"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 expect_stdout_exact = """order 1
 order 2
 order 30
 """
-
-[[tests]]
-name = "linear.predecessors"
-desc = "The linear chain's predecessor set, line by line: what every node that runs waits for, and the kind of edge that says so. The two calls the last line adds are the case's only unordered pair (`# 11 <- [data:9, data:10]`). The chain orders the five printing statements and nothing else -- a pure, infallible call is not a statement of a `sync` block (design principles 3.4 read with 3.1, c7cb7f32f), so `step` is only these nodes' data -- and the order edges the builder writes before the printing statements are in it too, which the plan now waits for like NodeVM does."
-case = "../../../cases/para/exec_pred/linear.cml"
-args = ["${case}", "std::tfdump", "std::nop"]
-verify_script = """({ input, assert }) => {
-const out = input.normalized.stdout
-const lines = out.split('\n')
-const start = lines.findIndex((line) => line.startsWith('# predecessors:'))
-assert(start >= 0, `the dump has no predecessor section: ${out.slice(0, 200)}`)
-const got = lines.slice(start).filter((line) => line.startsWith('#'))
-const want = `# predecessors: what each node that runs waits for, and the edge that says so
-# graph __root__
-# 0 <- []
-# 1 <- [data:0]
-# graph main
-# 0 <- []
-# 1 <- [data:0]
-# 2 <- []
-# 3 <- [data:2]
-# 4 <- []
-# 5 <- [order:1, sync:1, data:3, data:4]
-# 6 <- [data:3]
-# 7 <- []
-# 8 <- [order:5, sync:5, data:6, data:7]
-# 9 <- [data:3]
-# 10 <- [data:6]
-# 11 <- [data:9, data:10]
-# 12 <- []
-# 13 <- [order:8, sync:8, data:11, data:12]
-# 14 <- []
-# 15 <- [data:14]
-# 16 <- []
-# 17 <- [data:16]
-# 18 <- []
-# 19 <- [data:15, data:17]
-# 20 <- [order:13, sync:13, data:18, data:19]
-# 21 <- []
-# 22 <- [sync:20, data:21]
-# graph step
-# 0 <- []
-# 1 <- []
-# 2 <- [data:0, data:1]
-# 3 <- []
-# 4 <- [data:2, data:3]
-`.trimEnd().split('\n')
-const count = Math.max(got.length, want.length)
-for (let i = 0; i < count; i++) {
-    const g = i < got.length ? got[i] : '(the dump stops here)'
-    const w = i < want.length ? want[i] : '(nothing should be here)'
-    assert(g === w, 'predecessors differ at line ' + (i + 1) + '\n  expected ' + w + '\n  got      ' + g)
-}
-}"""
-
-[[tests]]
-name = "sync_block.predecessors"
-desc = "The sync block's predecessor set. The GATE that forwards the block's value (`# 7 <- [data:4, sync:6]`) waits for the statement the chain wrote before it, and the lambda's own graph is held to its set as well, so a predecessor added to or lost from any of the four graphs is named."
-case = "../../../cases/para/exec_pred/sync_block.cml"
-args = ["${case}", "std::tfdump", "std::nop"]
-verify_script = """({ input, assert }) => {
-const out = input.normalized.stdout
-const lines = out.split('\n')
-const start = lines.findIndex((line) => line.startsWith('# predecessors:'))
-assert(start >= 0, `the dump has no predecessor section: ${out.slice(0, 200)}`)
-// The anonymous graph's name is how many graphs the compilation had built when it reached this
-// program, not a fact about the program (`agents/refactor.md`: an entry does not measure a count
-// that changes for reasons unrelated to its reading), so the dump is read with that name
-// canonicalized: the first anonymous graph it prints is `__g_1__` wherever the counter had got to.
-// A graph the source names is left alone -- `cost__g_1__` is a source name, not a stamp.
-const renumber = (text) => {
-    const names = new Map()
-    return text.split('\n').map((line) => {
-        if (!line.startsWith('# graph ')) return line
-        const name = line.slice('# graph '.length)
-        if (!/^__g_\d+__$/.test(name)) return line
-        if (!names.has(name)) names.set(name, `__g_${names.size + 1}__`)
-        return '# graph ' + names.get(name)
-    }).join('\n')
-}
-const got = renumber(lines.slice(start).filter((line) => line.startsWith('#')).join('\n')).split('\n')
-const want = `# predecessors: what each node that runs waits for, and the edge that says so
-# graph __root__
-# 0 <- []
-# 1 <- [data:0]
-# graph main
-# 0 <- []
-# 1 <- [data:0]
-# 2 <- []
-# 3 <- []
-# 4 <- [order:1, sync:1, data:2, data:3]
-# 5 <- []
-# 6 <- [data:4, sync:4, data:5]
-# 7 <- []
-# 8 <- [sync:6, data:7]
-# graph inner
-# 0 <- []
-# 1 <- []
-# 2 <- [data:0, data:1]
-# 3 <- []
-# 4 <- [data:0, data:3]
-# 5 <- []
-# 6 <- [order:2, sync:2, data:4, data:5]
-# 7 <- [data:4, sync:6]
-# graph __g_1__
-# 0 <- []
-# 1 <- []
-# 2 <- [data:0, data:1]
-# 3 <- [data:0, order:2, sync:2]
-# 4 <- []
-# 5 <- [data:3, sync:3, data:4]
-# 6 <- []
-# 7 <- [data:3, data:6]
-# 8 <- [sync:5, data:7]
-`.trimEnd().split('\n')
-const count = Math.max(got.length, want.length)
-for (let i = 0; i < count; i++) {
-    const g = i < got.length ? got[i] : '(the dump stops here)'
-    const w = i < want.length ? want[i] : '(nothing should be here)'
-    assert(g === w, 'predecessors differ at line ' + (i + 1) + '\n  expected ' + w + '\n  got      ' + g)
-}
-}"""
-
-[[tests]]
-name = "fault.predecessors"
-desc = "The faulting computation's predecessor set. The call that may fault stays on the chain and its value reaches the next statement through a GATE (`# 13 <- [data:11, sync:11]`), and the arm the fault is caught in is a graph of its own, held to its set like the others. The arm's first statement waits for the node its region starts at (`# 8 <- [sync:6, data:7]`): a region starts its own chain, so the chain's head is its predecessor, not the statement the enclosing block stopped at."
-case = "../../../cases/para/exec_pred/fault.cml"
-args = ["${case}", "std::tfdump", "std::nop"]
-verify_script = """({ input, assert }) => {
-const out = input.normalized.stdout
-const lines = out.split('\n')
-const start = lines.findIndex((line) => line.startsWith('# predecessors:'))
-assert(start >= 0, `the dump has no predecessor section: ${out.slice(0, 200)}`)
-// The anonymous graph's name is how many graphs the compilation had built when it reached this
-// program, not a fact about the program (`agents/refactor.md`: an entry does not measure a count
-// that changes for reasons unrelated to its reading), so the dump is read with that name
-// canonicalized: the first anonymous graph it prints is `__g_1__` wherever the counter had got to.
-// A graph the source names is left alone -- `cost__g_1__` is a source name, not a stamp.
-const renumber = (text) => {
-    const names = new Map()
-    return text.split('\n').map((line) => {
-        if (!line.startsWith('# graph ')) return line
-        const name = line.slice('# graph '.length)
-        if (!/^__g_\d+__$/.test(name)) return line
-        if (!names.has(name)) names.set(name, `__g_${names.size + 1}__`)
-        return '# graph ' + names.get(name)
-    }).join('\n')
-}
-const got = renumber(lines.slice(start).filter((line) => line.startsWith('#')).join('\n')).split('\n')
-const want = `# predecessors: what each node that runs waits for, and the edge that says so
-# graph __root__
-# 0 <- []
-# 1 <- [data:0]
-# graph main
-# 0 <- []
-# 1 <- [data:0]
-# 2 <- []
-# 3 <- []
-# 4 <- [sync:1, data:2, data:3]
-# 5 <- []
-# 6 <- [order:1, data:4, sync:4, data:5]
-# 7 <- []
-# 8 <- [sync:6, data:7]
-# 9 <- []
-# 10 <- []
-# 11 <- [order:6, sync:6, data:8, data:9, data:10]
-# 12 <- []
-# 13 <- [data:11, sync:11]
-# 14 <- [data:11]
-# 15 <- []
-# 16 <- [data:14, data:15]
-# 17 <- []
-# 18 <- [data:13, sync:13, data:16, data:17]
-# 19 <- [data:12, data:18, sync:18]
-# 20 <- []
-# 21 <- []
-# 22 <- []
-# 23 <- [sync:19, data:21, data:22]
-# 24 <- [order:11, order:19, data:20, data:23, sync:23]
-# 25 <- []
-# 26 <- [sync:24, data:25]
-# graph divide
-# 0 <- []
-# 1 <- []
-# 2 <- [data:0, data:1]
-# graph __g_1__
-# 0 <- []
-# 1 <- []
-# 2 <- []
-# 3 <- [data:0, data:1, data:2]`.trimEnd().split('\n')
-const count = Math.max(got.length, want.length)
-for (let i = 0; i < count; i++) {
-    const g = i < got.length ? got[i] : '(the dump stops here)'
-    const w = i < want.length ? want[i] : '(nothing should be here)'
-    assert(g === w, 'predecessors differ at line ' + (i + 1) + '\n  expected ' + w + '\n  got      ' + g)
-}
-}"""

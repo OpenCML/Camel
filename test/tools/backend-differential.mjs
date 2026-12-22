@@ -503,7 +503,7 @@ const MEASURED_DURATION = /\b\d+\.\d+(?=\s*(?:seconds?|milliseconds?|microsecond
 const ITS_OWN_MACHINERY = [
     /^\s*fvm_[a-z0-9_]+=/,
     /^\s*\[camel\] (?:gc|spaces):/,
-    /^\s*\[taskflow\] bytecode:/,
+    /^\s*\[prl\] bytecode:/,
     /^PLAN_REF_SITES\b/
 ]
 

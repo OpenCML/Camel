@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 // The bytecode hand-off of the parallel scheduler: the single image every graph of a run is
-// compiled into (prepareBytecodeHandoff; "Bytecode hand-off" in taskflow.h), and the per-thread
-// interpreters and chain pool that run it (TaskflowBytecodeHandoff, handoff.h).
+// compiled into (prepareBytecodeHandoff; "Bytecode hand-off" in prl_sched.h), and the per-thread
+// interpreters and chain pool that run it (BytecodeHandoff, handoff.h).
 
 #include "handoff.h"
 #include "handed_over.h"
@@ -42,14 +42,14 @@ namespace {
 
 inline auto chainDataIndexOf(const GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef) {
     const auto *node = graph ? graph->node(nodeRef) : nullptr;
-    GUARD(node != nullptr, "Taskflow chain node lookup resolved to null.");
+    GUARD(node != nullptr, "Bytecode chain node lookup resolved to null.");
     return node->dataIndex;
 }
 
 // True once the thread has used a quarter of its native stack. A chain offered from here would
 // run on another thread; the origin thread runs its own chain and, when the stack is this full,
 // keeps the other chain for itself instead of stacking a helper's work on top of it.
-bool nativeStackIsTight(const TaskflowGcGate::ThreadState &ts) {
+bool nativeStackIsTight(const GcGate::ThreadState &ts) {
     if (ts.stackLow == 0) {
         return false;
     }
@@ -65,8 +65,7 @@ bool nativeStackIsTight(const TaskflowGcGate::ThreadState &ts) {
 // calls open below it, its fault domain and program, and that this is a round. Copied from the
 // scheduler's own inheritance helpers without the scheduler's worker-reservation accounting.
 struct EachInheritedDepth {
-    EachInheritedDepth(
-        TaskflowGcGate::ThreadState &thread, uint32_t depth, TaskflowFaultDomain *domain)
+    EachInheritedDepth(GcGate::ThreadState &thread, uint32_t depth, FaultDomain *domain)
         : thread_(thread), savedDepth_(thread.callDepth), savedDomain_(thread.faultDomain),
           isolation_(domain ? domain->isolationDepth : 0) {
         thread.callDepth   = depth;
@@ -76,51 +75,49 @@ struct EachInheritedDepth {
         thread_.callDepth   = savedDepth_;
         thread_.faultDomain = savedDomain_;
     }
-    TaskflowGcGate::ThreadState &thread_;
+    GcGate::ThreadState &thread_;
     uint32_t savedDepth_;
-    TaskflowFaultDomain *savedDomain_;
+    FaultDomain *savedDomain_;
     camel::core::error::InheritedFaultIsolation isolation_;
 };
 
 struct EachInheritedProgram {
-    EachInheritedProgram(
-        TaskflowGcGate::ThreadState &thread, const camel::runtime::Program *program)
+    EachInheritedProgram(GcGate::ThreadState &thread, const camel::runtime::Program *program)
         : thread_(thread), saved_(thread.program) {
         thread.program = program;
     }
     ~EachInheritedProgram() { thread_.program = saved_; }
-    TaskflowGcGate::ThreadState &thread_;
+    GcGate::ThreadState &thread_;
     const camel::runtime::Program *saved_;
 };
 
 struct EachInheritedRound {
-    EachInheritedRound(TaskflowGcGate::ThreadState &thread, bool inRound)
+    EachInheritedRound(GcGate::ThreadState &thread, bool inRound)
         : thread_(thread), saved_(thread.inRound) {
         thread.inRound = inRound;
     }
     ~EachInheritedRound() { thread_.inRound = saved_; }
-    TaskflowGcGate::ThreadState &thread_;
+    GcGate::ThreadState &thread_;
     bool saved_;
 };
 
 } // namespace
 
 // ---------------------------------------------------------------------------------------------
-// TaskflowBytecodeHandoff
+// BytecodeHandoff
 // ---------------------------------------------------------------------------------------------
 
-TaskflowBytecodeHandoff::TaskflowBytecodeHandoff(ctx::context_ptr_t context)
-    : context_(std::move(context)) {}
+BytecodeHandoff::BytecodeHandoff(ctx::context_ptr_t context) : context_(std::move(context)) {}
 
 // The interpreters go before the image they run (members are destroyed in reverse order).
-TaskflowBytecodeHandoff::~TaskflowBytecodeHandoff() = default;
+BytecodeHandoff::~BytecodeHandoff() = default;
 
-uint64_t TaskflowBytecodeHandoff::nextRunId() {
+uint64_t BytecodeHandoff::nextRunId() {
     static std::atomic<uint64_t> next{1};
     return next.fetch_add(1, std::memory_order_relaxed);
 }
 
-void TaskflowBytecodeHandoff::build(
+void BytecodeHandoff::build(
     const camel::runtime::Program &program, std::span<GCGraph *const> graphs,
     bool allowRuntimeGraphs, bool emitWaits) {
     imageHasAtomic_ = false;
@@ -142,7 +139,7 @@ void TaskflowBytecodeHandoff::build(
     image_.build(context_, program, graphs, allowRuntimeGraphs, emitWaits);
 }
 
-TaskflowBytecodeHandoff::Interpreter &TaskflowBytecodeHandoff::interpreterOfThisThread() {
+BytecodeHandoff::Interpreter &BytecodeHandoff::interpreterOfThisThread() {
     struct Slot {
         uint64_t runId           = 0; // never a run: ids start at 1
         Interpreter *interpreter = nullptr;
@@ -161,22 +158,22 @@ TaskflowBytecodeHandoff::Interpreter &TaskflowBytecodeHandoff::interpreterOfThis
     return *slot.interpreter;
 }
 
-void TaskflowBytecodeHandoff::pollSafepoint(void *host, std::string_view reason) {
+void BytecodeHandoff::pollSafepoint(void *host, std::string_view reason) {
     // What evalGraph does at a graph boundary, and then back into the region: the interpreter
     // goes on reading frames as soon as this returns.
-    auto &region = *static_cast<TaskflowGcRegion *>(host);
+    auto &region = *static_cast<GcRegion *>(host);
     region.safepoint(reason);
     region.enter();
 }
 
-void TaskflowBytecodeHandoff::runChainToken(void *raw) {
+void BytecodeHandoff::runChainToken(void *raw) {
     auto *task = static_cast<ChainTask *>(raw);
     task->owner->runChain(*task);
 }
 
-void TaskflowBytecodeHandoff::runChain(ChainTask &task) {
+void BytecodeHandoff::runChain(ChainTask &task) {
     Interpreter &interpreter = interpreterOfThisThread();
-    TaskflowGcRegion region;
+    GcRegion region;
     region.enter();
     ChainScope scope(*this, region, /*workerEntry=*/true, task.frame, task.chain);
     FastVmChainScope chains(scope.hook());
@@ -193,7 +190,7 @@ void TaskflowBytecodeHandoff::runChain(ChainTask &task) {
     }
 }
 
-void TaskflowBytecodeHandoff::markSharedValues(ctx::Frame &frame, uint32_t offeredChain) {
+void BytecodeHandoff::markSharedValues(ctx::Frame &frame, uint32_t offeredChain) {
     const auto *graph = frame.runtimeGraph();
     if (graph == nullptr || frame.frameLayout() == nullptr) {
         return;
@@ -300,21 +297,21 @@ void TaskflowBytecodeHandoff::markSharedValues(ctx::Frame &frame, uint32_t offer
     }
 }
 
-TaskflowBytecodeHandoff::ChainScope::ChainScope(
-    TaskflowBytecodeHandoff &owner, TaskflowGcRegion &region, bool workerEntry,
-    ctx::Frame *entryFrame, uint32_t entryChain)
+BytecodeHandoff::ChainScope::ChainScope(
+    BytecodeHandoff &owner, GcRegion &region, bool workerEntry, ctx::Frame *entryFrame,
+    uint32_t entryChain)
     : owner_(owner), region_(region) {
     if (workerEntry) {
         segments_.push_back(Segment{entryFrame, entryChain, true}); // the chain this entry runs
     }
 }
 
-TaskflowBytecodeHandoff::ChainScope::~ChainScope() {
+BytecodeHandoff::ChainScope::~ChainScope() {
     drain();
     atomic_.reset();
 }
 
-FastVmChainHook TaskflowBytecodeHandoff::ChainScope::hook() {
+FastVmChainHook BytecodeHandoff::ChainScope::hook() {
     FastVmChainHook result;
     result.fork         = &onFork;
     result.join         = &onJoin;
@@ -326,7 +323,7 @@ FastVmChainHook TaskflowBytecodeHandoff::ChainScope::hook() {
     return result;
 }
 
-void TaskflowBytecodeHandoff::ChainScope::onFork(
+void BytecodeHandoff::ChainScope::onFork(
     void *host, size_t entryPc, ctx::Frame *frame, size_t openCalls, uint32_t faultDepth,
     std::optional<uint32_t> offeredChain) {
     auto &scope = *static_cast<ChainScope *>(host);
@@ -351,7 +348,7 @@ void TaskflowBytecodeHandoff::ChainScope::onFork(
     task.offered = !nativeStackIsTight(scope.region_.thread());
     camel::execute::WorkToken token;
     token.payload = &task;
-    token.run     = &TaskflowBytecodeHandoff::runChainToken;
+    token.run     = &BytecodeHandoff::runChainToken;
     scope.tasks_.push_back(std::move(owned));
     if (task.offered) {
         scope.owner_.chainPool_->push(token, task.group);
@@ -363,7 +360,7 @@ void TaskflowBytecodeHandoff::ChainScope::onFork(
     scope.region_.enter();
 }
 
-bool TaskflowBytecodeHandoff::ChainScope::onJoin(void *host, ctx::Frame *frame, uint32_t chain) {
+bool BytecodeHandoff::ChainScope::onJoin(void *host, ctx::Frame *frame, uint32_t chain) {
     auto &scope = *static_cast<ChainScope *>(host);
     if (scope.forks_.empty()) {
         return true;
@@ -419,7 +416,7 @@ bool TaskflowBytecodeHandoff::ChainScope::onJoin(void *host, ctx::Frame *frame, 
     return false;
 }
 
-bool TaskflowBytecodeHandoff::ChainScope::onEnd(void *host, ctx::Frame *frame, uint32_t chain) {
+bool BytecodeHandoff::ChainScope::onEnd(void *host, ctx::Frame *frame, uint32_t chain) {
     auto &scope = *static_cast<ChainScope *>(host);
     if (scope.segments_.empty()) {
         return false;
@@ -435,15 +432,14 @@ bool TaskflowBytecodeHandoff::ChainScope::onEnd(void *host, ctx::Frame *frame, u
     return entry;
 }
 
-void TaskflowBytecodeHandoff::ChainScope::onUnwind(void *host) {
+void BytecodeHandoff::ChainScope::onUnwind(void *host) {
     // A fault ends this activation even when a chain it offered has not reached a join. The
     // frames those chains read go back with the unwind, so wait for them while the frames still
     // exist; the same wait a taker's error takes at its join.
     static_cast<ChainScope *>(host)->drain();
 }
 
-void TaskflowBytecodeHandoff::ChainScope::onAtomicLock(
-    void *host, uint32_t block, ctx::Frame *frame) {
+void BytecodeHandoff::ChainScope::onAtomicLock(void *host, uint32_t block, ctx::Frame *frame) {
     auto &scope = *static_cast<ChainScope *>(host);
     // A guard held here is the outer block of this activation. Constructing the next one while it
     // is still held is what refuses nesting: releasing it first would let a block entered through
@@ -472,12 +468,12 @@ void TaskflowBytecodeHandoff::ChainScope::onAtomicLock(
         origin);
 }
 
-void TaskflowBytecodeHandoff::ChainScope::onAtomicUnlock(void *host) {
+void BytecodeHandoff::ChainScope::onAtomicUnlock(void *host) {
     auto &scope = *static_cast<ChainScope *>(host);
     scope.atomic_.reset();
 }
 
-void TaskflowBytecodeHandoff::ChainScope::drain() {
+void BytecodeHandoff::ChainScope::drain() {
     if (forks_.empty()) {
         return;
     }
@@ -512,7 +508,7 @@ size_t eachRangeCount(ctx::Frame &frame, const camel::runtime::ExecLoop &loop) {
 
 } // namespace
 
-struct TaskflowBytecodeHandoff::EachRange {
+struct BytecodeHandoff::EachRange {
     EachRun *run = nullptr;
     /// The round the range starts at and the exclusive round it stops before. `next` is the owner's
     /// next round and only the owner writes it; `end` is taken from above by a thief and only a
@@ -541,19 +537,19 @@ struct TaskflowBytecodeHandoff::EachRange {
     std::exception_ptr error;
 };
 
-struct TaskflowBytecodeHandoff::EachRun {
-    TaskflowBytecodeHandoff *owner = nullptr;
-    TaskflowGcRegion &region;
+struct BytecodeHandoff::EachRun {
+    BytecodeHandoff *owner = nullptr;
+    GcRegion &region;
     ctx::Frame &frame;
     const camel::runtime::ExecLoop &loop;
     const LoopPc &pcs;
-    camel::core::context::TaskflowFramePool &frames;
+    camel::core::context::EachFramePool &frames;
     size_t rounds                                = 0;
     bool collects                                = false;
     bool givesNothing                            = false;
     bool arrived                                 = false;
     uint32_t parentDepth                         = 0;
-    TaskflowFaultDomain *parentDomain            = nullptr;
+    FaultDomain *parentDomain                    = nullptr;
     const camel::runtime::Program *parentProgram = nullptr;
     std::vector<camel::runtime::gc_data_idx_t> carriedSlots;
     std::atomic<size_t> faultRound{std::numeric_limits<size_t>::max()};
@@ -564,9 +560,9 @@ struct TaskflowBytecodeHandoff::EachRun {
     camel::execute::WorkPool::JoinGroup group;
 
     EachRun(
-        TaskflowBytecodeHandoff *owner, TaskflowGcRegion &region, ctx::Frame &frame,
+        BytecodeHandoff *owner, GcRegion &region, ctx::Frame &frame,
         const camel::runtime::ExecLoop &loop, const LoopPc &pcs,
-        camel::core::context::TaskflowFramePool &frames, size_t rounds, bool collects,
+        camel::core::context::EachFramePool &frames, size_t rounds, bool collects,
         bool givesNothing, bool arrived)
         : owner(owner), region(region), frame(frame), loop(loop), pcs(pcs), frames(frames),
           rounds(rounds), collects(collects), givesNothing(givesNothing), arrived(arrived),
@@ -590,14 +586,14 @@ struct TaskflowBytecodeHandoff::EachRun {
     }
 };
 
-FastVmEachHook TaskflowBytecodeHandoff::EachScope::hook() {
+FastVmEachHook BytecodeHandoff::EachScope::hook() {
     FastVmEachHook result;
     result.begin = &onBegin;
     result.host  = this;
     return result;
 }
 
-bool TaskflowBytecodeHandoff::EachScope::onBegin(
+bool BytecodeHandoff::EachScope::onBegin(
     void *host, ctx::Frame &frame, const camel::runtime::ExecLoop &loop, const LoopPc &pcs) {
     auto &scope = *static_cast<EachScope *>(host);
     if (scope.chains_ != nullptr && scope.chains_->atomicHeld()) {
@@ -606,7 +602,7 @@ bool TaskflowBytecodeHandoff::EachScope::onBegin(
     return scope.owner_.runEach(scope.region_, frame, loop, pcs, scope.hook());
 }
 
-void TaskflowBytecodeHandoff::runEachSnatch(EachRun &run, EachRange &range) {
+void BytecodeHandoff::runEachSnatch(EachRun &run, EachRange &range) {
     {
         const uint64_t n = range.next.load(std::memory_order_seq_cst);
         const uint64_t e = range.end.load(std::memory_order_acquire);
@@ -667,8 +663,8 @@ void TaskflowBytecodeHandoff::runEachSnatch(EachRun &run, EachRange &range) {
     run.owner->runEachRangeTask(run, *mine);
 }
 
-void TaskflowBytecodeHandoff::runEachRangeTask(EachRun &run, EachRange &range) {
-    TaskflowGcRegion region;
+void BytecodeHandoff::runEachRangeTask(EachRun &run, EachRange &range) {
+    GcRegion region;
     EachInheritedDepth inherited(region.thread(), run.parentDepth, run.parentDomain);
     EachInheritedProgram program(region.thread(), run.parentProgram);
     EachInheritedRound inRound(region.thread(), true);
@@ -690,8 +686,7 @@ void TaskflowBytecodeHandoff::runEachRangeTask(EachRun &run, EachRange &range) {
     }
 }
 
-void TaskflowBytecodeHandoff::runEachRange(
-    EachRun &run, EachRange &range, FastVmEachHook eachHook) {
+void BytecodeHandoff::runEachRange(EachRun &run, EachRange &range, FastVmEachHook eachHook) {
     Interpreter &interpreter = interpreterOfThisThread();
     auto *graph              = run.frame.runtimeGraph();
     auto &loop               = run.loop;
@@ -808,9 +803,9 @@ void TaskflowBytecodeHandoff::runEachRange(
     }
 }
 
-bool TaskflowBytecodeHandoff::runEach(
-    TaskflowGcRegion &region, ctx::Frame &frame, const camel::runtime::ExecLoop &loop,
-    const LoopPc &pcs, FastVmEachHook eachHook) {
+bool BytecodeHandoff::runEach(
+    GcRegion &region, ctx::Frame &frame, const camel::runtime::ExecLoop &loop, const LoopPc &pcs,
+    FastVmEachHook eachHook) {
     if (eachFramePool_ == nullptr || chainPool_ == nullptr) {
         return false;
     }
@@ -1160,7 +1155,7 @@ bool TaskflowBytecodeHandoff::runEach(
     return true;
 }
 
-TaskflowBytecodeHandoff::Stats TaskflowBytecodeHandoff::stats() {
+BytecodeHandoff::Stats BytecodeHandoff::stats() {
     Stats total;
     total.graphs    = image_.entries().size();
     total.bytecodes = image_.codes().size();
@@ -1186,9 +1181,9 @@ TaskflowBytecodeHandoff::Stats TaskflowBytecodeHandoff::stats() {
 // The one image of a run
 // ---------------------------------------------------------------------------------------------
 
-TaskflowExecSchedPass::TaskflowExecSchedPass(
-    const ctx::context_ptr_t &ctx, size_t max_concurrent_tasks)
-    : RuntimeGraphSchedulePass(ctx), executor_(workerCount(ctx, max_concurrent_tasks)) {
+PrlSchedPass::PrlSchedPass(const ctx::context_ptr_t &ctx, size_t max_concurrent_tasks)
+    : RuntimeGraphSchedulePass(ctx) {
+    workers_ = workerCount(ctx, max_concurrent_tasks);
     if (ctx) {
         // The same count as on the other schedulers, with the same default (design
         // principles 3.9).
@@ -1197,66 +1192,25 @@ TaskflowExecSchedPass::TaskflowExecSchedPass(
     }
 }
 
-TaskflowExecSchedPass::~TaskflowExecSchedPass() {
-    // The hand-off goes before the pool does (it is declared after it), and a thread that is still
-    // running a hosted call reads the interpreter the hand-off owns: whatever the last run left on
-    // the pool has to be finished first.
-    executor_.wait_for_all();
+PrlSchedPass::~PrlSchedPass() {
+    // The hand-off goes before the pool does (it is declared after it).
+    handoff_.reset();
 }
 
-void TaskflowExecSchedPass::prepareBytecodeHandoff(GCGraph *root) {
+void PrlSchedPass::prepareBytecodeHandoff(GCGraph *root) {
     // The interpreters of the previous hand-off go before the image they read, and nothing of them
     // may still be on the pool: a hosted call of that run would reach an image that is gone. This
     // is the one place the pool is certainly quiet again, so the old hand-off is dropped here.
-    executor_.wait_for_all();
     handoff_.reset();
-    const bool diag = options_.diag;
-    const auto off  = [&](std::string_view why) {
-        if (diag) {
-            std::cerr << std::format("[taskflow] bytecode hand-off is off: {}\n", why);
-        }
-    };
-    if (!options_.bytecode) {
-        return off("std::prl bytecode=false");
-    }
-    if (forceLinear_) {
-        return off("std::prl linear=true asks for the node-by-node evaluator");
-    }
-    // The interpreter reports to an execution observer from whichever thread runs it, and in
-    // inspection mode it keeps one "current origin" for the whole process: both are for one
-    // thread. (A debugger runs a program on std::fvm instead of this scheduler anyway.)
-    if (camel::execute::executionObserver() != nullptr ||
-        InternalGlobalConfig::IsInspectionMode()) {
-        return off("an execution observer or the inspection mode is active");
-    }
-    // The counted-block check names the plan node under which a box was made. The scheduler's
-    // evaluator brackets each operator with its node; a graph run as bytecode has no such
-    // brackets, and the hand-off image does not register the pc ranges through which the anchor
-    // maps an instruction back to its node, so a box made there would be reported without a node.
-    // With the check on, the scheduler runs its own walk and the reading names the plan's nodes.
-    if (camel::core::mm::allocatorChecks().printForeignResources) {
-        return off("the counted-block check reads the scheduler's own operator anchors");
-    }
 
     // Every graph the run can reach is compiled into the image and the entry graph runs on the
-    // calling thread's interpreter (P = 1) or on the pool's workers (P > 1): one execution path,
-    // no classification and no fallback to the walk. A compile failure is the run's failure, and a
-    // graph the run creates later is appended to the same image by its interpreter. The explicit
-    // opt-outs above still hold.
+    // calling thread's interpreter (P = 1) or on the pool's workers (P > 1): one execution path.
+    // A compile failure is the run's failure, and a graph the run creates later is appended to
+    // the same image by its interpreter.
     const std::vector<GCGraph *> reachable =
         camel::runtime::collectReachableGraphs(programs_.of(root), root);
-    for (GCGraph *graph : reachable) {
-        (void)planFor(graph);
-    }
-    auto handoff = std::make_unique<TaskflowBytecodeHandoff>(context_);
+    auto handoff = std::make_unique<BytecodeHandoff>(context_);
     handoff->build(programs_.of(root), reachable, /*allowRuntimeGraphs=*/true, /*emitWaits=*/true);
     handoff->setEachFramePool(&framePool_);
-    // The image owns all entries; the scheduler's plan names the entry of every graph it knows,
-    // and a graph created later is resolved and appended by the interpreter (fastvm.cpp,
-    // graphEntryPc).
-    for (const auto &[graph, pc] : handoff->entries()) {
-        planFor(graph)->bytecodeEntry = pc;
-    }
     handoff_ = std::move(handoff);
 }
-

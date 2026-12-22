@@ -18,8 +18,7 @@ namespace camel::passes::sched::fastvm {
 
 /// `parallelChains` is the executor's answer to the fork-shared question
 /// (`applyRefEntriesAtPosition`), handed to the unselected arms' release rows; the interpreter
-/// takes it from its caller (a chain scheduler's run passes true, fvm and jit leave it).
-size_t selectBranchArm(
-    const Bytecode &bc, camel::core::context::Frame *frame, bool parallelChains = false);
+/// takes it from its caller (a chain scheduler's run passes true, fvm and jit pass false).
+size_t selectBranchArm(const Bytecode &bc, camel::core::context::Frame *frame, bool parallelChains);
 
 } // namespace camel::passes::sched::fastvm

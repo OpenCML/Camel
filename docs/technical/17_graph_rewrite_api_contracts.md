@@ -161,7 +161,7 @@
 第 `1 + i` 条是第 `i` 条臂的结果，也就是该臂区域的 `result`。`PICK` 自己就是分支的值，没有单独的汇合节点，
 也没有臂头、臂尾这样的记录。
 
-**后端怎样执行一个分支。** 四个调度器（NodeVM、FastVM 及其 JIT、Taskflow）和宏求值器都从同一个执行计划出发
+**后端怎样执行一个分支。** 调度器（NodeVM、FastVM 及其 JIT、prl）和宏求值器都从同一个执行计划出发
 （`computeExecutionOrder`，`lib/std/exec/graph_runtime_support.cpp`）：从出口沿三种输入边（norm / with / ctrl）
 做后序遍历。遇到 `PICK` 时，先排好选择子与各臂从分支外面读的一切，然后排 `PICK` 的**头**，再**按臂的顺序**把各臂
 区域的节点各排成一段连续的区间，最后再排一次 `PICK`，这一次是**尾**，它取被走那条臂的结果。一个 `PICK` 因此在

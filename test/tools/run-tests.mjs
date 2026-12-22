@@ -3442,7 +3442,7 @@ const BUILD_NAMES = { Build: 'release', Debug: 'debug', Profile: 'profile' }
  * program. `null` when the entry may run (it declares nothing, or this build is one of its builds).
  *
  * The list exists because an assertion can compare a whole stream: a Profile build prints its
- * readings on stderr (`[camel] live-version-holders`, `[prl-join]`, `[taskflow] threads`, the exit
+ * readings on stderr (`[camel] live-version-holders`, `[prl-join]`, `[prl] threads`, the exit
  * report's `[camel] spaces:` / `blocks-at-peak:` lines), and an entry that says "stderr is empty" is
  * then red for a line the build printed, not for anything the program did. Such an entry is marked
  * `build = ["release"]`: its reading is meaningful only where the readings are not printed.
@@ -4477,14 +4477,14 @@ function runnerCorePool() {
     return RUNNER_CORE_POOL
 }
 
-// The cores a case says its process could use: `[taskflow] grain: ... mask=<n>`, printed by the
+// The cores a case says its process could use: `[prl] grain: ... mask=<n>`, printed by the
 // parallel scheduler that built the pool, from the mask it read (`sched_getaffinity`). That is the
 // one reading of "how many cores this child had" that is the child's own: the cores this runner
 // pinned it to are what it asked for, and a host that gave fewer is exactly what the record has to
 // be able to see. A case that prints no such line (a tool that is not the scheduler, a build that
 // keeps no counts) reports null, and the record says `mask=unknown` rather than substituting the
 // request.
-const CASE_MASK = /\[taskflow\] grain: [^\n]*\bmask=(\d+)/
+const CASE_MASK = /\[prl\] grain: [^\n]*\bmask=(\d+)/
 function caseMaskCores(output) {
     const found = CASE_MASK.exec(String(output ?? ''))
     return found ? Number(found[1]) : null

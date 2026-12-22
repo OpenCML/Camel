@@ -1486,7 +1486,7 @@ const runtime::Program *outlineRegions(
         (!device->upload || !device->execute || !device->download || run != device->execute))
         throw std::invalid_argument(
             "resident region rewriting requires matching transfer and execution operators");
-    // Decorators may run on separate Taskflow workers. The context's graph
+    // Decorators may run on separate prl workers. The context's graph
     // registry needs serialized writes, including the private draft encoding.
     static std::mutex rewriteMutex;
     std::lock_guard rewriteLock(rewriteMutex);

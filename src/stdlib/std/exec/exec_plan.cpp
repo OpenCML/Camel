@@ -3966,10 +3966,10 @@ void applyRefActionsImpl(
 /// run's entry and picks the walk compiled for its answer (the linear one carries no hold branch).
 void applyRefActions(
     camel::core::context::Frame *frame, std::span<const ExecPlan::RefAction> actions,
-    slot_t produced, bool preCallOnly = false, bool postCallOnly = false, bool skipProduced = false,
-    const ExecPlan *valuePlan = nullptr, const camel::runtime::ExecLoop *valueLoop = nullptr,
-    bool insideLoop = true, gc_node_ref_t useNode = kInvalidNodeRef, bool outsideOnly = false,
-    const ExecPlan *rowPlan = nullptr, bool parallelChains = false) noexcept {
+    slot_t produced, bool preCallOnly, bool postCallOnly, bool skipProduced,
+    const ExecPlan *valuePlan, const camel::runtime::ExecLoop *valueLoop, bool insideLoop,
+    gc_node_ref_t useNode, bool outsideOnly, const ExecPlan *rowPlan,
+    bool parallelChains) noexcept {
     if (parallelChains) {
         applyRefActionsImpl<true>(
             frame,
@@ -4003,8 +4003,7 @@ void applyRefActions(
 
 void applyRefRowsAtPosition(
     const ExecPlan &plan, camel::core::context::Frame *frame, size_t position, slot_t produced,
-    bool preCallOnly = false, bool postCallOnly = false, bool skipProduced = false,
-    bool parallelChains = false) noexcept {
+    bool preCallOnly, bool postCallOnly, bool skipProduced, bool parallelChains) noexcept {
     if (frame == nullptr || plan.graph == nullptr) {
         return;
     }
@@ -4085,7 +4084,8 @@ void applyRefIncomingFormals(const ExecPlan &plan, camel::core::context::Frame *
             true,
             plan.topo[position],
             false,
-            &plan);
+            &plan,
+            false);
     }
 }
 

@@ -9,7 +9,7 @@ This is the single reading tool the construction spec asks for
 `prl_bench.py`, `run.sh`, `internal/tools/prl-timing.ps1` and `internal/tools/prl-window.ps1`
 each carried, and nothing here decides whether a number is good.
 
-The three quantities are the ones of docs/design/parallel-scheduling/README.cn.md:40-42, quoted
+The three quantities are the ones of docs/design/release/execution/scheduling.cn.md, quoted
 rather than renamed:
 
     T_S   the fastest serial implementation, `std::fvm`, one thread
@@ -90,7 +90,7 @@ if IS_WIN:
     # the Windows-only parts, each used under its own `if IS_WIN` test below.
     import ctypes.wintypes as wintypes
 DURATION_LINE = re.compile(r"(?i)second|duration|elapsed|\btook\b|\bms\b|: *[0-9.]+ *s\b")
-STATS_LINE = re.compile(r"^\[(taskflow|prl-join)")
+STATS_LINE = re.compile(r"^\[(prl|prl-join)")
 # The one diagnostic a build can leak into a run's stream: `[camel] live-version-holders: ...` is
 # the tool reporting its own version-holder counts, not the program's output, and it can appear in
 # one run and not the next (it is printed by the process at exit). One class, named as it is written,

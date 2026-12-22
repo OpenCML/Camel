@@ -81,7 +81,7 @@ compiler or GPU SDK dependency.
 
 1. Backend-independent native subgraph invocation and its GC/fault tests are done
    (`docs/technical/06_runtime_and_execution.md`, the native operator callback service);
-   NodeVM, FastVM, JIT and Taskflow run the same service.
+   NodeVM, FastVM, JIT and prl run the same service.
 2. Define target/capability selection and revise the `#gpu` placement label and the
    inspection API together; implement the GPU-preferred fallback behavior.
 3. Separate common computation from CUDA physical planning without retaining two
@@ -130,7 +130,7 @@ lineages can retain additional templates in long-lived contexts.
 snapshots. It restores arguments into a rooted typed tuple, invokes the original
 region through the active scheduler without suppressing collection across the
 call, and retains its result as native host storage. This validates the portable
-execution boundary on NVM, FVM, JIT and Taskflow; it is interpretation, not a CPU
+execution boundary on NVM, FVM, JIT and prl; it is interpretation, not a CPU
 kernel compiler.
 
 The internal `test::test_outline_preferred` path now selects GPU execution or

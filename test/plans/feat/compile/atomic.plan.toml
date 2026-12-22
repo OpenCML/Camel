@@ -248,15 +248,6 @@ args = ["${case}", "std::cxx::inline", "std::prl"]
 expect_exit = 0
 expect_stdout_contains = ["20\n10\n0\n0"]
 
-[[tests]]
-name = "atomic.prl_evaluates_the_block_where_it_takes_the_locks"
-desc = "The parallel scheduler keeps a graph whose body is one round out of its task scopes and evaluates it node by node, which is the evaluator that takes an atomic block's locks around its nodes; the diagnostic says so, and the output is the sequential back ends'."
-kind = "behavior"
-case = "../../../cases/effects/atomic_block_list.cml"
-args = ["${case}", "std::prl diag=true"]
-expect_exit = 0
-expect_output_contains = ["evaluated node by node: it has a loop", "32\n10"]
-
 # ---- Probes for the reach of what the block way keeps away ----
 
 # These two are readings, not a promise yet: they ask whether a repetition that reads a `state::Ref`

@@ -163,7 +163,6 @@ set(LIBCAMEL_SRC ${_ALL_SRC})
 
 find_package(fmt REQUIRED)
 find_package(nlohmann_json REQUIRED)
-find_package(Taskflow REQUIRED)
 
 # glibc before 2.34 keeps libpthread, libdl and librt apart from libc; a newer one carries them
 # inside it. Where they are apart, the link of a target that reaches pthread_join through
@@ -345,10 +344,6 @@ camel_layout_block_includes()
 # it to the interface and header-only packages gives its translation units the definitions
 # (ENABLE_FASTVM_JIT and friends) and include paths the library had when it was one target.
 camel_layout_block_links()
-
-# Workers of the parallel scheduler with an 8 MiB stack on every platform.
-include(${PROJECT_SOURCE_DIR}/cmake/TaskflowWorkerStack.cmake)
-camel_layout_block_taskflow()
 
 # The products of the table: static libraries for the three blocks in both shapes, `libcamel` in
 # shape (b) or the three component shared libraries in shape (c), `camel-boot` and `camel-host` in

@@ -1249,7 +1249,7 @@ struct MacroEvaluator::NodePolicy {
         const auto plan                          = runtimeGraph.execPlan();
         const camel::runtime::ExecBranch &branch = *plan->branchAtStep(at);
         const size_t jumpIdx =
-            camel::execute::selectRuntimeBranchArm(&runtimeGraph, runtimeNodeIndex, &frame);
+            camel::execute::selectRuntimeBranchArm(&runtimeGraph, runtimeNodeIndex, &frame, false);
         frame.set(branch.choiceSlot, fromSlot<Int32>(static_cast<Int32>(jumpIdx)));
         return NodeOutcome::Continue;
     }
@@ -1364,7 +1364,7 @@ struct MacroEvaluator::NodePolicy {
         FrameArgsView withView(frame, wargs);
         FrameArgsView normView(frame, nargs);
         // The same reading the static path above takes, and the same one nodevm.cpp and
-        // taskflow.cpp take: the node's own type is the type of the value the call produces.
+        // prl_sched.cpp take: the node's own type is the type of the value the call produces.
         withView.setResultType(node->dataType());
         normView.setResultType(withView.resultType());
         if (camel::core::effect_trace::enabled()) [[unlikely]] {
@@ -1381,7 +1381,8 @@ struct MacroEvaluator::NodePolicy {
                 slot_t value = owner.callNativeOperator(op, body->oper, withView, normView);
                 frame.set(node->dataIndex, value);
                 return value;
-            });
+            },
+            false);
         (void)result;
         return NodeOutcome::Continue;
     }
@@ -1481,7 +1482,8 @@ slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
                             return NullSlot;
                         }
                         return frame->get<slot_t>(node->dataIndex);
-                    });
+                    },
+                    false);
             }
         } catch (const camel::execute::PropagatedFault &passed) {
             camel::execute::recordFrameFault(*frame, passed.fault, passed.site, runtimeNodeIndex);
@@ -1532,7 +1534,9 @@ slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
                                 camel::execute::kMaxMacroRoundsOption));
                     }
                     mm::safepoint("macro loop round");
-                });
+                },
+                nullptr,
+                false);
             if (resume != camel::execute::kNoLoopJump) {
                 at = resume - 1;
                 continue;

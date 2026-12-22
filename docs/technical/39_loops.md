@@ -269,7 +269,7 @@ first node of its regions, which is usually a port of the body, and the `Begin`/
 the first round sit at that position (a filtered loop's `Filter` event sits at the start of its
 body, later in the range). An entry chosen past it would skip the events, so the first
 round would run with unbound ports and the loop would lose it (a bug since fixed). Every back end
-that jumps to an arm entry — NodeVM, FastVM/JIT, Taskflow, the macro evaluator — starts at the
+that jumps to an arm entry — NodeVM, FastVM/JIT, prl, the macro evaluator — starts at the
 range's first node, so a loop in an arm gives the value of the same loop in the function body.
 A loop inside another loop's body that is itself in an arm, and an arm that holds a loop and
 another `if`, are the same: each loop's condition, filter and body are regions of where the loop

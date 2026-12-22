@@ -210,7 +210,7 @@ timeout_ms = 6000
 [[tests]]
 name = "sync_literal_operands.tf"
 tier = "slow"
-desc = "Effects reached through the operands of struct, tuple and array literals in a sync block run in written order, between the statements around the literal. Under: Taskflow."
+desc = "Effects reached through the operands of struct, tuple and array literals in a sync block run in written order, between the statements around the literal. Under: prl."
 kind = "behavior"
 case = "../../../cases/linear/runtime/sync_literal_operands.cml"
 args = ["${case}", "std::prl"]
@@ -261,7 +261,7 @@ timeout_ms = 6000
 [[tests]]
 name = "sync_literal_operands.macro_simplify.tf"
 tier = "slow"
-desc = "Effects reached through the operands of struct, tuple and array literals in a sync block run in written order, between the statements around the literal. Under: std::macro then std::opt on Taskflow."
+desc = "Effects reached through the operands of struct, tuple and array literals in a sync block run in written order, between the statements around the literal. Under: std::macro then std::opt on prl."
 kind = "behavior"
 case = "../../../cases/linear/runtime/sync_literal_operands.cml"
 args = ["${case}", "std::macro", "std::opt", "std::prl"]

@@ -14,7 +14,6 @@ std::rulesets
 std::profile
 std::cpp
 std::topo_node_seq
-std::tfdump
 std::arraytype
 std::identitytype
 std::cpp::module_file

@@ -206,7 +206,7 @@ timeout_ms = 120000
 name = "gc_pacing.churn_prl"
 # Why this arm asks for its collections unpaced (`std::prl gc_stress=true`, stdlib/std.cml: the run
 # serves every collection it asks for one for one, instead of the gate's pacing --
-# src/stdlib/std/prl/taskflow.cpp#TaskflowGcGate::collect
+# src/stdlib/std/prl/prl_sched.cpp#GcGate::collect
 # caps a paced run so that `the next collection starts no sooner than twice the time this one took`,
 # which holds the collector at a third of the run).
 #

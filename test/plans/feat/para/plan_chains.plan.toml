@@ -19,7 +19,7 @@ tier = "fast"
 name = "prl.plan_chains_are_runs"
 kind = "behavior"
 tier = "fast"
-# A Profile build prints its own readings on stderr (`[prl-join]`, `[taskflow] threads`), so the
+# A Profile build prints its own readings on stderr (`[prl-join]`, `[prl] threads`), so the
 # prl stderr is not the program's diagnostics there. The four-back-end stderr agreement this entry
 # reads is meaningful on Release; the plan lines themselves are still checked per back end by the
 # verify script below. See docs/test-plans.md, "An entry that asserts a whole stream".

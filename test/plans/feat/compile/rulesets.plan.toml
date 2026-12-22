@@ -210,34 +210,6 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
-name = "vmap_transform_prl_linear"
-desc = "The same reading on the linear walk: `std::prl linear=true` runs every branch of the transform's graphs node by node. A branch merge reads the plan its scheduler holds, not a plan another worker published and the graph's fact slot may release. The same four values and the same transform trace as `vmap_transform_agrees_with_row_by_row_map` are the cell that says the walk still merges its arms."
-kind = "behavior"
-case = "../../../cases/compile/transforms/vmap_elementwise.cml"
-args = ["--trace", "transforms", "${case}", "std::prl linear=true"]
-expect_exit = 0
-expect_output_contains = ["REINTERP vmap function=f graph=", "kinds=8/8 asked=4 found=4 missing=0 rules=vmap_rule_mul,vmap_rule_div,vmap_rule_add,vmap_rule_sub", "REINTERP vmap function=g graph=", "kinds=9/9 asked=5 found=5 missing=0 rules=vmap_rule_mul,vmap_rule_div,vmap_rule_add,vmap_rule_sub,vmap_rule_neg", "REINTERP vmap op signature=(f: (f32) => f32) => (f32[]) => f32[]", "same=yes"]
-verify_script = """
-({ input, assert }) => {
-const values = input.normalized.stdout.split('\n').filter(line => line.startsWith('['))
-assert(values.length === 4, `printed ${values.length} values: ${JSON.stringify(values)}`)
-assert(values[0] === values[1] && values[0] === '[1.5, 4.0, 6.5, 0.25]', `f: ${values[0]} vs ${values[1]}`)
-assert(values[2] === values[3] && values[2] === '[0.375, 6.0, -9.0]', `g: ${values[2]} vs ${values[3]}`)
-}
-"""
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
-
-# `std::opt` rewrites a body and re-encodes the graph, so a node's place stops being its order of
-# construction: a rewrite appends the nodes it writes after the readers it repoints, and a node it
-# removed leaves a `Dead` place behind that keeps its id (include/camel/runtime/graph.h). A
-# transform that reads a body in *id* order is reading the order the front end happened to build
-# in, not the order the graph's own edges impose. The pair below is that cell: the same program,
-# once with no pass and once after `std::opt`, has to print the same numbers. It is the only door
-# this pair can hold open on its own: the same reading that shows up on `vmap_layout_ops` and on the
-# split cut is held out of a pair here for a reason that is not an order, and the comments beside
-# those two cases say which and why.
-[[tests]]
 name = "vmap_elementwise_without_the_optimizer"
 desc = "The elementwise tier with no pass, the run the optimized one is held to: `vmap(f)(xs)` and `xs->map(f)` print `[1.5, 4.0, 6.5, 0.25]` and `vmap(g)(ys)` and `ys->map(g)` print `[0.375, 6.0, -9.0]`. This entry names no back end and no reading of its own beyond the four values: what it is for is being the base of `vmap_elementwise_after_std_opt`, which has to answer the same bytes."
 kind = "behavior"

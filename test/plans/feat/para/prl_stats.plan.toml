@@ -1,6 +1,6 @@
 tier = "fast"
 
-# Snapshot: the exact `[taskflow] grain:` prefix and `asked=`/`taken=`/`in_place=`/`forced=` field
+# Snapshot: the exact `[prl] grain:` prefix and `asked=`/`taken=`/`in_place=`/`forced=` field
 # names are a diagnostic snapshot of the scheduler's account, not a semantic requirement. The
 # semantic claims are that `stats=true` prints the granularity account in a profile build (a release
 # build reports that the counters are not recorded) and that the line names all four answers.
@@ -18,7 +18,7 @@ verify_script = """
 // counts asserted below, or the line that names what a non-profile build does not keep.
 // Both are the run's own output; the two fragments are quoted from the prints that write it.
 const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
-const counted = input.normalized.stderr.includes('[taskflow] grain: ')
+const counted = input.normalized.stderr.includes('[prl] grain: ')
 assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${input.normalized.stderr}`)
 if (!counted) return
 assert(input.normalized.stderr.includes('asked='), `no asked= field: ${input.normalized.stderr}`)
@@ -28,7 +28,7 @@ assert(input.normalized.stderr.includes('forced='), `no forced= field: ${input.n
 }
 """
 
-# Snapshot: the absence of the exact `[taskflow] grain:` diagnostic line is a snapshot of the
+# Snapshot: the absence of the exact `[prl] grain:` diagnostic line is a snapshot of the
 # scheduler's default reporting, not a semantic requirement. The semantic claim is that without
 # `stats=true` the run does not print the granularity account.
 [[tests]]
@@ -41,6 +41,6 @@ args = ["-t", "4", "${case}", "std::prl"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
-assert(!input.normalized.stderr.includes('[taskflow] grain:'), `unexpected grain line: ${input.normalized.stderr}`)
+assert(!input.normalized.stderr.includes('[prl] grain:'), `unexpected grain line: ${input.normalized.stderr}`)
 }
 """
