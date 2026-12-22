@@ -423,11 +423,13 @@ st_index() {
 }
 
 # st_hold <seconds> <slot-file>: hold one slot file in a child, and print the child's pid. Its
-# output is closed so a caller capturing the pid is not kept waiting for the hold to end.
+# output is closed so a caller capturing the pid is not kept waiting for the hold to end. The child
+# execs its sleep, so the pid printed is the process holding the lock and killing it lets the slot go;
+# a sleep forked under the child would keep the descriptor after the child was killed.
 st_hold() {
     ( exec 9>"$st_dir/$2.lock"
       flock -n 9
-      sleep "$1" ) >/dev/null 2>&1 &
+      exec sleep "$1" ) >/dev/null 2>&1 &
     echo $!
     sleep 0.2
 }
