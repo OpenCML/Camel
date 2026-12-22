@@ -3,8 +3,9 @@
 // region, the stream pulled by the run -- and the rounds end when the bound is reached (the shorter
 // counted sequence) or when the stream has nothing left. `xs` holds two elements, the stream three,
 // so two rounds run: 10 + 3 after the first, then 20 + 2 on top of it after the second. The value of
-// a `loop` is the run of the states after each round (design repetition 2.1, `scan`), so the two
-// states are `[13, 35]`; the stream's third element is never read.
+// a `loop` is the run of the states after each round (design repetition 2.1, `scan`); the space has
+// a stream component, so the loop delivers a stream and the case collects it. The two states are
+// `[13, 35]`; the stream's third element is never read.
 func count(n: int) => int.. {
     return loop st = n + 1 while st > 1 do st - 1
 }
@@ -12,6 +13,6 @@ func count(n: int) => int.. {
 func main() sync {
     let s = count(3)
     let xs = [10, 20]
-    let states = loop acc = 0 for (x, v) in (xs, s) do acc + x + v
+    let states = (loop acc = 0 for (x, v) in (xs, s) do acc + x + v)->collect
     println(states)
 }
