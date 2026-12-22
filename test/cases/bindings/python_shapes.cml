@@ -1,0 +1,28 @@
+/**
+ * The Camel side of the Python shape checks: exported functions whose parameters state a rank
+ * and extents. `row_length` states one extent, `grid_length` two, `prefixed_length` an open rank
+ * with a prefix, and `open_length` any rank. Each returns the first dimension's length, so a call
+ * that reaches it proves the value was not rejected for a reason other than its shape.
+ * `grid_at` reads a position of a rank-2 value, so a copied transpose or reversed axis is checked
+ * by the elements it addresses, not only by its shape.
+ */
+
+export func row_length(xs: f32[3]) => int {
+    return len(xs)
+}
+
+export func grid_length(xs: f32[2, 3]) => int {
+    return len(xs)
+}
+
+export func prefixed_length(xs: f32[2, ...]) => int {
+    return len(xs)
+}
+
+export func open_length(xs: f32[...]) => int {
+    return len(xs)
+}
+
+export func grid_at(xs: f32[2, 3], i: int, j: int) => float {
+    return float(xs[i, j])
+}

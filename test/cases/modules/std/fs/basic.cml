@@ -4,7 +4,14 @@
 
 import { decode } from bytes
 import { get_env } from env
-import { exists, is_file, is_dir, mkdir, mkdirs, read_text, write_text, file_size, read_chunk } from fs
+import { exists, is_file, is_dir, mkdir, mkdirs, read_text, write_text, file_size, read_chunk, read_lines } from fs
+
+func show_line(s: string!) => string {
+    return match s {
+        case error e => 'error:' + e.kind
+        case v => v
+    }
+}
 
 func main() sync {
     println('=== FS Module Basic Tests ===')
@@ -42,5 +49,15 @@ func main() sync {
     println('[10] read_chunk(path, 0, 5)')
     println('  chunk =', path->read_chunk<0, 5>->decode !! '')
     
+    println('\n[11] read_lines')
+    let lines_path = dir + '/fs_lines_tmp.txt'
+    let _ = 'alpha\nbeta\n\n'->write_text<lines_path>
+    let lines = lines_path->read_lines->map<show_line>->collect
+    println('  read_lines count =', len(lines))
+    println('  lines =' + lines->fold<func (acc: string, line: string) => string { acc + '|' + line }, ''>)
+    let missing = (dir + '/fs_lines_missing.txt')->read_lines->map<show_line>->collect
+    println('  missing count =', len(missing))
+    println('  missing =' + missing->fold<func (acc: string, line: string) => string { acc + '|' + line }, ''>)
+
     println('\n=== FS tests completed ===')
 }

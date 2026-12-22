@@ -702,22 +702,22 @@ shr: <count: int> (x: T) => T panic when is_same::<T, u8>()
 shr: <count: int> (x: T) => T panic when is_same::<T, u16>()
 shr: <count: int> (x: T) => T panic when is_same::<T, u32>()
 shr: <count: int> (x: T) => T panic when is_same::<T, u64>()
-floor_div: (a: T, b: T) => T when is_same::<T, i32>()
-floor_div: (a: T, b: T) => T when is_same::<T, int>()
-floor_div: (a: T, b: T) => T when is_same::<T, i8>()
-floor_div: (a: T, b: T) => T when is_same::<T, i16>()
-floor_div: (a: T, b: T) => T when is_same::<T, u8>()
-floor_div: (a: T, b: T) => T when is_same::<T, u16>()
-floor_div: (a: T, b: T) => T when is_same::<T, u32>()
-floor_div: (a: T, b: T) => T when is_same::<T, u64>()
-floor_mod: (a: T, b: T) => T when is_same::<T, i32>()
-floor_mod: (a: T, b: T) => T when is_same::<T, int>()
-floor_mod: (a: T, b: T) => T when is_same::<T, i8>()
-floor_mod: (a: T, b: T) => T when is_same::<T, i16>()
-floor_mod: (a: T, b: T) => T when is_same::<T, u8>()
-floor_mod: (a: T, b: T) => T when is_same::<T, u16>()
-floor_mod: (a: T, b: T) => T when is_same::<T, u32>()
-floor_mod: (a: T, b: T) => T when is_same::<T, u64>()
+floor_div: (a: T, b: T) => T panic when is_same::<T, i32>()
+floor_div: (a: T, b: T) => T panic when is_same::<T, int>()
+floor_div: (a: T, b: T) => T panic when is_same::<T, i8>()
+floor_div: (a: T, b: T) => T panic when is_same::<T, i16>()
+floor_div: (a: T, b: T) => T panic when is_same::<T, u8>()
+floor_div: (a: T, b: T) => T panic when is_same::<T, u16>()
+floor_div: (a: T, b: T) => T panic when is_same::<T, u32>()
+floor_div: (a: T, b: T) => T panic when is_same::<T, u64>()
+floor_mod: (a: T, b: T) => T panic when is_same::<T, i32>()
+floor_mod: (a: T, b: T) => T panic when is_same::<T, int>()
+floor_mod: (a: T, b: T) => T panic when is_same::<T, i8>()
+floor_mod: (a: T, b: T) => T panic when is_same::<T, i16>()
+floor_mod: (a: T, b: T) => T panic when is_same::<T, u8>()
+floor_mod: (a: T, b: T) => T panic when is_same::<T, u16>()
+floor_mod: (a: T, b: T) => T panic when is_same::<T, u32>()
+floor_mod: (a: T, b: T) => T panic when is_same::<T, u64>()
 ```
 
 **`statistics`** — import { ... } from statistics — 4 name(s)
@@ -733,7 +733,7 @@ quantile: <q: float> (xs: T[]) => T when is_float::<T>()
 
 ```text
 key: (seed: int) => Key
-fold: (k: Key, i: int) => Key
+fold_in: (k: Key, i: int) => Key
 split: (k: Key) => (Key, Key)
 uniform: (k: Key) => T when is_float::<T>()
 uniform: <shape: int[]> (k: Key) => T[...] when is_float::<T>()
@@ -763,12 +763,13 @@ timed: (f: ((x: T) => R uses var clock), x: T) => (R, float) uses var clock
 timed: (f: (() => R uses var clock)) => (R, float) uses var clock
 ```
 
-**`fs`** — import { ... } from fs — 16 name(s)
+**`fs`** — import { ... } from fs — 17 name(s)
 
 ```text
 read_text: (path: string) => string! uses fs
 read_bytes: (path: string) => Bytes! uses fs
 read_chunk: <offset: int, size: int> (path: string) => Bytes! panic uses fs
+read_lines: (path: string) => string!.. uses fs
 write_text: <path: string, via_temp: bool = false> (content: string) => void! uses var fs
 write_bytes: <path: string, via_temp: bool = false> (content: Bytes) => void! uses var fs
 append_text: <path: string> (content: string) => void! uses var fs
@@ -1022,7 +1023,7 @@ check_pass_boundary: (before: F, after: F) => F! when is_function::<F>()
 is_columns: () => bool
 ```
 
-**`rewrite`** — import { ... } from rewrite — 17 name(s)
+**`rewrite`** — import { ... } from rewrite — 20 name(s)
 
 ```text
 rewrite: <rules: Rule[], strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false, score: ((m: Match<rules>) => int)? = null, charge: ((m: Match<rules>) => int)? = null, key: ((m: Match<rules>) => int)? = null, budget: int = -1, by: ((n: Node) => float)? = null, at: Match<rules>[]? = null> (f: F) => F! panic when is_function::<F>()
@@ -1034,6 +1035,9 @@ apply: <rules: Rule> (n: Node) => bool panic
 saturate: <rules: Rule[], rounds: int = 6, strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false> (f: F) => F! panic when is_function::<F>()
 extract: <cost: (n: Node) => float> (f: F) => F! when is_function::<F>()
 run: <rules: Rule[], rounds: int = 16, strict: bool = false, explain: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false, by: ((n: Node) => float)? = null> (f: F) => Run<F>! panic when is_function::<F>()
+fixpoint: <t: (f: F) => F!, n: int> (f: F) => F! when is_function::<F>()
+optional: <t: (f: F) => F!> (f: F) => F! when is_function::<F>()
+first: <t1: (f: F) => F!, t2: (f: F) => F!> (f: F) => F! when is_function::<F>()
 check: <samples: int = 100, seed: int = 0> (rules: Rule[]) => CheckReport panic
 check: <samples: int = 100, seed: int = 0> (rules: Rule[], over: F) => CheckReport panic when is_function::<F>()
 check_text: (r: CheckReport) => string

@@ -648,25 +648,25 @@ export native func shr::<T>(x: T) => T panic when is_same::<T, u64>() from 'math
 /// @fails fault `DivisionByZero` when b is zero
 /// @example floor_div(-7, 2)    // -4
 /// @pure
-export native func floor_div::<T>(a: T, b: T) => T when is_same::<T, i32>() from 'math:floor_div_i'
-export native func floor_div::<T>(a: T, b: T) => T when is_same::<T, int>() from 'math:floor_div_l'
-export native func floor_div::<T>(a: T, b: T) => T when is_same::<T, i8>() from 'math:floor_div_i8'
-export native func floor_div::<T>(a: T, b: T) => T when is_same::<T, i16>() from 'math:floor_div_i16'
-export native func floor_div::<T>(a: T, b: T) => T when is_same::<T, u8>() from 'math:floor_div_u8'
-export native func floor_div::<T>(a: T, b: T) => T when is_same::<T, u16>() from 'math:floor_div_u16'
-export native func floor_div::<T>(a: T, b: T) => T when is_same::<T, u32>() from 'math:floor_div_u32'
-export native func floor_div::<T>(a: T, b: T) => T when is_same::<T, u64>() from 'math:floor_div_u64'
+export native func floor_div::<T>(a: T, b: T) => T panic when is_same::<T, i32>() from 'math:floor_div_i'
+export native func floor_div::<T>(a: T, b: T) => T panic when is_same::<T, int>() from 'math:floor_div_l'
+export native func floor_div::<T>(a: T, b: T) => T panic when is_same::<T, i8>() from 'math:floor_div_i8'
+export native func floor_div::<T>(a: T, b: T) => T panic when is_same::<T, i16>() from 'math:floor_div_i16'
+export native func floor_div::<T>(a: T, b: T) => T panic when is_same::<T, u8>() from 'math:floor_div_u8'
+export native func floor_div::<T>(a: T, b: T) => T panic when is_same::<T, u16>() from 'math:floor_div_u16'
+export native func floor_div::<T>(a: T, b: T) => T panic when is_same::<T, u32>() from 'math:floor_div_u32'
+export native func floor_div::<T>(a: T, b: T) => T panic when is_same::<T, u64>() from 'math:floor_div_u64'
 
 /// The remainder that goes with `floor_div`: a - floor_div(a, b) * b, which carries b's sign, so
 /// -7 floor_mod 2 is 1, while `%` carries the dividend's sign.
 /// @fails fault `DivisionByZero` when b is zero
 /// @example floor_mod(-7, 2)    // 1
 /// @pure
-export native func floor_mod::<T>(a: T, b: T) => T when is_same::<T, i32>() from 'math:floor_mod_i'
-export native func floor_mod::<T>(a: T, b: T) => T when is_same::<T, int>() from 'math:floor_mod_l'
-export native func floor_mod::<T>(a: T, b: T) => T when is_same::<T, i8>() from 'math:floor_mod_i8'
-export native func floor_mod::<T>(a: T, b: T) => T when is_same::<T, i16>() from 'math:floor_mod_i16'
-export native func floor_mod::<T>(a: T, b: T) => T when is_same::<T, u8>() from 'math:floor_mod_u8'
-export native func floor_mod::<T>(a: T, b: T) => T when is_same::<T, u16>() from 'math:floor_mod_u16'
-export native func floor_mod::<T>(a: T, b: T) => T when is_same::<T, u32>() from 'math:floor_mod_u32'
-export native func floor_mod::<T>(a: T, b: T) => T when is_same::<T, u64>() from 'math:floor_mod_u64'
+export native func floor_mod::<T>(a: T, b: T) => T panic when is_same::<T, i32>() from 'math:floor_mod_i'
+export native func floor_mod::<T>(a: T, b: T) => T panic when is_same::<T, int>() from 'math:floor_mod_l'
+export native func floor_mod::<T>(a: T, b: T) => T panic when is_same::<T, i8>() from 'math:floor_mod_i8'
+export native func floor_mod::<T>(a: T, b: T) => T panic when is_same::<T, i16>() from 'math:floor_mod_i16'
+export native func floor_mod::<T>(a: T, b: T) => T panic when is_same::<T, u8>() from 'math:floor_mod_u8'
+export native func floor_mod::<T>(a: T, b: T) => T panic when is_same::<T, u16>() from 'math:floor_mod_u16'
+export native func floor_mod::<T>(a: T, b: T) => T panic when is_same::<T, u32>() from 'math:floor_mod_u32'
+export native func floor_mod::<T>(a: T, b: T) => T panic when is_same::<T, u64>() from 'math:floor_mod_u64'

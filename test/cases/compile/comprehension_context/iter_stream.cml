@@ -1,0 +1,35 @@
+/**
+ * A type says how a repetition walks it with `func operator for(v: V) => T..` (design principles
+ * 4.3): the declaration lands in the operator group `__iter__`, and the answer is a stream whose
+ * rounds are pulled one element at a time. A space whose own operator answers a stream is therefore
+ * stream shaped, and a repetition over it hands its rounds out as a stream unless its position asks
+ * for an array: the EACH with no position (`a`) and both LOOPs (`s` without a state, `t` with one)
+ * are stream valued, while the EACH in an `int[]` position (`b`) collects the same rounds. A space
+ * of several sequences one of which is a stream (`u`) is stream shaped the same way, by the
+ * repetition table's row for a tuple space, so that EACH is stream valued too. The checker states
+ * that shape once and the builder follows it.
+ *
+ * The values are the rounds (2, 3, 4 doubled; the states 2, 5, 9; the paired rounds 10, 21, 32),
+ * so the reading says what was walked and delivered, not only that a node answers a stream. The
+ * graph test beside this one pins the five deliveries: one array-valued EACH, two stream-valued
+ * EACHes, and two stream-valued LOOPs.
+ */
+type Counter = {
+    lo: int,
+    hi: int
+}
+
+func operator for(c: Counter) => int.. {
+    return stream([i for i in c.lo .. c.hi])
+}
+
+func main() sync {
+    let c: Counter = { lo: 2, hi: 5 }
+    let a = each for x in c do x * 10
+    let b: int[] = each for x in c do x * 10
+    let s = loop for x in c do x * 10
+    let t = loop acc = 0 for x in c do acc + x
+    let s2: int.. = [1, 2, 3]->stream
+    let u = each for (x, y) in (s2, 0 .. 3) do x * 10 + y
+    println(a->collect, b, s->collect, t->collect, u->collect)
+}

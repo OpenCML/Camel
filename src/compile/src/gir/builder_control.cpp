@@ -3484,7 +3484,6 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     // the node it answers takes the space port.
     const bool streamSpace =
         spaceDeclaredType != nullptr && spaceDeclaredType->code() == TypeCode::Stream;
-    bool streamWalk        = streamSpace;
     node_handle_t streamed = nullptr;
     node_handle_t space    = sequence;
     Type *spaceElements    = nullptr;
@@ -3498,12 +3497,9 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
                     .commit(spaceType != nullptr ? spaceType->toString() : std::string("void"));
                 throw BuildAbortException();
             }
-            if (streamed != nullptr) {
-                streamWalk = true;
-                sequence   = streamed;
-            } else {
-                sequence = space;
-            }
+            // The node an `__iter__` answer walks takes the space port; the answer's shape is the
+            // delivery the type checker states (`EachFacts.stream`), not a reading of this node.
+            sequence = streamed != nullptr ? streamed : space;
         } else {
             spaceElements = tt::as_ptr<StreamType>(spaceDeclaredType)->elemType();
             if (spaceType == nullptr || !spaceType->equals(spaceDeclaredType)) {
@@ -3543,12 +3539,8 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
             }
         }
     }
-    if (tuplePulls) {
-        // The rounds arrive as the stream's elements do: the EACH is a walk of a stream space and
-        // its value is a stream (the repetition table's row for a tuple of sequences), not an array
-        // of the rounds. `streamWalk` is the one name for that shape below.
-        streamWalk = true;
-    }
+    // The rounds of a tuple holding a stream arrive as its elements do: the EACH walks a space
+    // that is pulled. Its delivery is the one `EachFacts.stream` states below.
     // One read per component, from the component's own value and the round's position: an array
     // along its first dimension, a string by its code point at that position, and a range by its
     // two bounds
@@ -3925,19 +3917,15 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     // Delivery follows the position the repetition stands in: an array position takes the array of
     // the rounds' results, a stream position the stream they make as they arrive. Without a
     // position it follows the space (design principles 3.6, 5.4; the repetition reference, delivery
-    // section): a space that is a stream is delivered as a stream, and a counted space as an array.
+    // section): a space that is a stream -- written so, a tuple with a stream component, or a type
+    // whose own `operator for` answers one -- is delivered as a stream, and a counted space as an
+    // array. The type checker states that shape once (`EachFacts.stream`), from the same position,
+    // space and run the builder walks; the builder reads it and names no second judgement.
     Type *valueElement = spreadBody ? spreadRunElementType : resultType;
-    // A round's spread can itself be a stream, and then the EACH delivers its elements as a
-    // stream even over an array space: its value is the concatenation of the runs, in round order.
-    const bool spreadStream =
-        spreadBody && spreadRunType != nullptr && spreadRunType->code() == TypeCode::Stream;
-    const Type *positionType = valueTypeOf(expectedValueType_);
-    const bool expectedArray =
-        !keepsNothing && positionType != nullptr && positionType->code() == TypeCode::Array;
-    const bool expectedStream =
-        !keepsNothing && positionType != nullptr && positionType->code() == TypeCode::Stream;
-    const bool deliversStream =
-        expectedArray ? false : (expectedStream || streamWalk || spreadStream);
+    const gct::TypedTree::TypedNode *typed = typedRecordOf(gct);
+    const gct::TypedTree::EachFacts *eachFacts =
+        typed != nullptr && typed->each.has_value() ? &*typed->each : nullptr;
+    const bool deliversStream = eachFacts != nullptr && eachFacts->stream;
     // An EACH has no state of its own: the value a stream it delivers ends with is the one its
     // iteration space ends with. A single stream hands its terminal over; a tuple space hands the
     // tuple of its components' terminals, a counted component handing the empty tuple; a counted

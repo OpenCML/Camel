@@ -58,11 +58,12 @@ timeout_ms = 10000
 
 [[tests]]
 name = "fs.basic"
-desc = "Exercises directory creation, file IO, metadata queries, and chunk reads from the fs module."
+desc = "Exercises directory creation, file IO, metadata queries, chunk reads, and the line stream of read_lines: read_lines gives the lines back, and a missing file gives one NotFound error position."
 kind = "behavior"
 case = "../../../cases/modules/std/fs/basic.cml"
 args = ["${case}"]
 expect_exit = 0
+expect_stdout_contains = ["read_lines count = 3", "lines =|alpha|beta|", "missing count = 1", "missing =|error:NotFound"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 

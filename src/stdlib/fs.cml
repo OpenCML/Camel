@@ -17,6 +17,7 @@
  */
 
 import { encode, decode } from bytes
+import { lines } from str
 
 // ---- reading ----
 
@@ -39,6 +40,18 @@ export native func read_bytes(path: string) => Bytes! uses fs from 'fs:read_byte
 /// @example 'notes.txt'->read_chunk<0, 16> !! encode('')    // the first 16 bytes
 with <offset: int, size: int>
 export native func read_chunk(path: string) => Bytes! panic uses fs from 'fs:read_chunk'
+
+/// The lines of a file, as a stream of fallible strings. The file is read as text and cut into
+/// lines the way `str::lines` cuts it; when the text cannot be read, the stream has one error
+/// value, of the kind `read_text` gives, and ends. The file is closed when `read_text` has read
+/// it, before the lines are handed out.
+/// @fails each stream position is `T!`: the one error value when the file cannot be read has the kind `read_text` gives; the other positions are lines
+/// @example 'notes.txt'->read_lines->collect
+export func read_lines(path: string) => string!.. uses fs {
+    return try {
+        (path->read_text)!->lines->stream
+    }
+}
 
 // ---- writing ----
 

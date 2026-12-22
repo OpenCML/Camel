@@ -241,6 +241,32 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
 [[tests]]
+name = "loop_gradient.branch_arm_outer_value"
+desc = "A branch whose arms read values computed before it, including the result of a library call whose body a pass expands: the engine gradient agrees with a central difference for a real abs branch and an array branch, and for the scalar functions used as controls."
+kind = "behavior"
+case = "../../../cases/compile/transforms/branch_arm_outer_value_gradient.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 0
+expect_output_contains = ["abs engine=-3.0", "sort engine=10.0", "sqrt engine=2.5", "exp engine=10.87312731383618", "sq engine=24.0"]
+expect_output_not_contains = ["differs"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "loop_gradient.nested_branch_arm_outer_value"
+desc = "Two levels of branches whose arms read the same values computed before both branches: each of the four outer/inner arm combinations agrees with a central difference at both levels."
+kind = "behavior"
+case = "../../../cases/compile/transforms/nested_branch_arm_outer_value_gradient.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 0
+expect_output_contains = ["nested_tt engine=27.0", "nested_tf engine=-12.0", "nested_ft engine=24.0", "nested_ff engine=14.0"]
+expect_output_not_contains = ["differs"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
 name = "loop_gradient.batch_axis_product_gradient"
 desc = "Products with a batch axis (batched by batched, batched by matrix, batched by vector, vector by vector): the cotangent of each operand is the product transposed at every batch index, summed over the batch for an operand shared across it, and every number is the dedicated engine's."
 kind = "behavior"

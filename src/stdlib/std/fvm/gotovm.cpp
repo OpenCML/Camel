@@ -979,6 +979,40 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 // with the interpreter that runs the producer (`openRegion`).
                 camel::core::exec::setRegionOpener(&openRegionOnFastVm);
                 camel::execute::loopBegin(*currFrame, *bc->loopPayload());
+                // A repetition the plan can arrange freely is offered to the host's pool: the host
+                // runs its rounds by ranges and leaves the value in the frame. The range frames
+                // are copies, so the loop's own frame keeps its round at zero until the host says
+                // the repetition is done; a host that does not take it leaves the run linear.
+                if ((bc->flags & BytecodeHeader::kLoopCuttable) != 0 &&
+                    fastVmEachHook().begin != nullptr) {
+                    const camel::runtime::ExecLoop &loop = *bc->loopPayload();
+                    const camel::runtime::ExecPlan &plan = camel::execute::planOf(*currFrame);
+                    const uint32_t loopPosition = static_cast<uint32_t>(&loop - plan.loops.data());
+                    const std::vector<LoopPc> *pcs = loopPcsOf(currFrame->runtimeGraph());
+                    GUARD(
+                        pcs != nullptr,
+                        "The image this run executes has no places for its loops.");
+                    const LoopPc *here = nullptr;
+                    for (const LoopPc &candidate : *pcs) {
+                        if (candidate.loopPosition == loopPosition) {
+                            here = &candidate;
+                            break;
+                        }
+                    }
+                    GUARD(here != nullptr, "A cuttable loop has places in the image.");
+                    const FastVmEachHook hook = fastVmEachHook();
+                    if (hook.begin(hook.host, *currFrame, loop, *here)) {
+                        const camel::runtime::gc_node_ref_t loopNode = plan.topo[loop.position];
+                        if (camel::execute::nodeBlockedByFault(
+                                *currFrame,
+                                *currFrame->runtimeGraph(),
+                                loopNode)) {
+                            camel::execute::markNodeFaulted(*currFrame, loopNode);
+                        }
+                        pc = here->afterLendPc;
+                        JUMP();
+                    }
+                }
 
                 NEXT();
             }
@@ -1020,6 +1054,25 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                             *producing,
                             camel::execute::loopRoundSafepoint(
                                 [&] { fastVmCallBoundarySafepoint(); }))) {
+                        // A ranged run ends after the round that fills its range, whether that
+                        // round kept anything or not: the next round is the next range's, and the
+                        // host enters it in its own frame. A round its condition did not keep
+                        // would otherwise run on past the range's end.
+                        if (eachRangeLoop_ == producing && eachRangeEnd_ != nullptr &&
+                            static_cast<uint64_t>(camel::core::rtdata::fromSlot<int64_t>(
+                                currFrame->get<slot_t>(producing->roundSlot))) >=
+                                eachRangeEnd_->load(std::memory_order_relaxed)) {
+                            producerDelivered_ = false;
+                            return CallResult{NullSlot, currFrame};
+                        }
+                        // A ranged run returns at every round, kept or not: the host owns the
+                        // range's progress and must see the round boundary before the next round
+                        // starts, so a condition that refused this round cannot carry it past the
+                        // range's end.
+                        if (eachRangeLoop_ == producing) {
+                            producerDelivered_ = false;
+                            return CallResult{NullSlot, currFrame};
+                        }
                         // A round its condition did not keep hands nothing out: the run goes on at
                         // the round after it, and the construct's slot still holds the element of
                         // the last round that was kept -- handing that out again would give a
@@ -1200,7 +1253,9 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 // it here would put it in this worker's pool while the offering thread still runs
                 // and releases it. Such a tail call stays an ordinary call and returns into the
                 // borrowed frame, where the chain ends.
-                const bool borrowedRoot = chainEntryStop_ && currFrame == chainEntryFrame_;
+                const bool borrowedRoot =
+                    (chainEntryStop_ && currFrame == chainEntryFrame_) ||
+                    (eachRangeBorrowedRoot_ && currFrame == eachRangeRootFrame_);
                 const bool tailReplacesActivation =
                     tailCall && (stackDepth_ + nestedCalls_ > 0) && !borrowedRoot;
                 // A call through a function value asks the gate first: its args can carry a failure
@@ -1650,7 +1705,8 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         // depend on how a call is spelled (camel/execute/limits.h), so the entry's callee gets an
         // activation of its own, exactly as the value-call spelling gives it one. Every other tail
         // call reuses its caller's activation as before.
-        if (stackDepth_ + nestedCalls_ == 0 || (chainEntryStop_ && currFrame == chainEntryFrame_)) {
+        if (stackDepth_ + nestedCalls_ == 0 || (chainEntryStop_ && currFrame == chainEntryFrame_) ||
+            (eachRangeBorrowedRoot_ && currFrame == eachRangeRootFrame_)) {
             // The entry's callee gets its own activation, and a taken chain's root is another
             // activation's frame: neither may be folded into the caller. A tail call there is
             // entered as an ordinary call and returns into the borrowed frame.
@@ -2174,7 +2230,9 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
 #if (defined(__x86_64__) || defined(_M_X64)) && defined(__clang__) && defined(_WIN32)
         s_jit_save_depth = jitSaveBase;
 #endif
-        const bool borrowedRoot = chainEntryStop_ && rootActiveFrame == chainEntryFrame_;
+        const bool borrowedRoot =
+            (chainEntryStop_ && rootActiveFrame == chainEntryFrame_) ||
+            (eachRangeBorrowedRoot_ && rootActiveFrame == eachRangeRootFrame_);
         nestedCalls_ = nestedCallsBase;
         stackDepth_             = stackDepthBase;
         framePool_.releaseTo(rootActiveFrame, !borrowedRoot);
@@ -2195,7 +2253,9 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         // past it: silently in a Release build, as the pool's assertion in a Debug one
         // (4.1). `releaseTo` takes every frame from the top down to the root, or leaves a
         // borrowed root and takes only what is above it.
-        const bool borrowedRoot = chainEntryStop_ && rootActiveFrame == chainEntryFrame_;
+        const bool borrowedRoot =
+            (chainEntryStop_ && rootActiveFrame == chainEntryFrame_) ||
+            (eachRangeBorrowedRoot_ && rootActiveFrame == eachRangeRootFrame_);
         nestedCalls_ = nestedCallsBase;
         stackDepth_             = stackDepthBase;
         framePool_.releaseTo(rootActiveFrame, !borrowedRoot);
@@ -2211,7 +2271,9 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
 #if (defined(__x86_64__) || defined(_M_X64)) && defined(__clang__) && defined(_WIN32)
         s_jit_save_depth = jitSaveBase;
 #endif
-        const bool borrowedRoot = chainEntryStop_ && rootActiveFrame == chainEntryFrame_;
+        const bool borrowedRoot =
+            (chainEntryStop_ && rootActiveFrame == chainEntryFrame_) ||
+            (eachRangeBorrowedRoot_ && rootActiveFrame == eachRangeRootFrame_);
         nestedCalls_ = nestedCallsBase;
         stackDepth_             = stackDepthBase;
         framePool_.releaseTo(rootActiveFrame, !borrowedRoot);

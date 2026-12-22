@@ -1,0 +1,40 @@
+/**
+ * Two levels of branches whose arms read the same values computed before both branches: an outer
+ * condition on the intermediate `e` and an inner condition on the intermediate `a`. Each leaf arm
+ * reads `a` or `e`, so every level has to hand its pullback the values the arms outside it read.
+ * The four points pick the four combinations of outer arm and inner arm; each gradient is checked
+ * against a central difference.
+ */
+import { grad } from autodiff
+import { abs } from math
+
+with <w: float>
+func loss(x: float, y: float) => float {
+    let e = w * x - y
+    let a = abs(e)
+    return if e < 0.0 then (if a < 5.0 then a * e else a - 0.5) else (if a < 3.0 then a * e else a - 0.5)
+}
+
+func agrees(a: float, b: float) => string {
+    return if (a - b) * (a - b) < 1e-8 then 'ok' else 'differs'
+}
+
+func main() sync {
+    let h = 1e-6
+
+    let g_tt = grad(loss)<0.5>(3.0, 6.0)
+    let fd_tt = (loss<0.5 + h>(3.0, 6.0) - loss<0.5 - h>(3.0, 6.0)) / (2.0 * h)
+    println('nested_tt engine={} fd={} {}'->format<g_tt, fd_tt, agrees(g_tt, fd_tt)>)
+
+    let g_tf = grad(loss)<0.5>(12.0, 12.0)
+    let fd_tf = (loss<0.5 + h>(12.0, 12.0) - loss<0.5 - h>(12.0, 12.0)) / (2.0 * h)
+    println('nested_tf engine={} fd={} {}'->format<g_tf, fd_tf, agrees(g_tf, fd_tf)>)
+
+    let g_ft = grad(loss)<0.5>(6.0, 1.0)
+    let fd_ft = (loss<0.5 + h>(6.0, 1.0) - loss<0.5 - h>(6.0, 1.0)) / (2.0 * h)
+    println('nested_ft engine={} fd={} {}'->format<g_ft, fd_ft, agrees(g_ft, fd_ft)>)
+
+    let g_ff = grad(loss)<0.5>(14.0, 1.0)
+    let fd_ff = (loss<0.5 + h>(14.0, 1.0) - loss<0.5 - h>(14.0, 1.0)) / (2.0 * h)
+    println('nested_ff engine={} fd={} {}'->format<g_ff, fd_ff, agrees(g_ff, fd_ff)>)
+}

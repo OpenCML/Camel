@@ -3,11 +3,11 @@
 // `normal::<float><shape: ...>` and `zeros::<float>(...)`; if those two disagree, then the model
 // cannot be written in one element type, and the block's second matmul is the first place the
 // disagreement is noticed (`'__mat__' with (f32[...], float[...])`).
-import { fold, key, normal } from random
+import { fold_in, key, normal } from random
 import { sum, zeros } from tensor
 
 func main() sync {
-    let drawn = normal::<float><shape: [2, 2]>(fold(key(7), 1))
+    let drawn = normal::<float><shape: [2, 2]>(fold_in(key(7), 1))
     let zeroed = zeros::<float>([2, 2])
     println(`normal + zeros = ${sum(drawn + zeroed):.6f}`)
 }

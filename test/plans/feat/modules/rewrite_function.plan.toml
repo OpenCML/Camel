@@ -11,11 +11,11 @@ timeout_ms = 30000
 
 [[tests]]
 name = "rewrite_function.engines"
-desc = "rewrite changes the function and leaves the one it was given; run counts what it did; saturate keeps every writing and extract chooses by a cost function; check answers a struct whose rows are read as fields and rendered by check_text."
+desc = "rewrite changes the function and leaves the one it was given; run counts what it did; saturate keeps every writing and extract chooses by a cost function; check answers a struct whose rows are read as fields and rendered by check_text; the pass combinators fixpoint, optional and first gate the pass as documented."
 case = "../../../cases/modules/rewrite_function/apply.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_exact = "10 12\n1 true 12\n10\ntrue\n1\n"
+expect_stdout_exact = "10 12\n1 true 12\n10\ntrue\n1\nfixpoint 12 10\noptional 12 10\nfirst 12 NotSupported\n"
 
 [[tests]]
 name = "rewrite_function.pipeline_pass"

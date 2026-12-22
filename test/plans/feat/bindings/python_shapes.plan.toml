@@ -1,0 +1,23 @@
+id = "feat.bindings.python_shapes"
+order = 961
+tier = "fast"
+tags = ["feat", "bindings", "python", "arrays", "diagnostics"]
+desc = "The Python boundary checks an array argument's rank and extents against the parameter type: a two-dimensional value does not enter `f32[]`, a value of another stated extent does not enter `f32[3]`, and an open-rank parameter keeps its prefix and accepts the ranks it states; a refusal is `ArgumentNotConvertible` and names both shapes. A transposed or reversed strided view is copied into a compact array first, then checked by the same shape rule and read at the positions it addresses."
+
+[defaults]
+kind = "behavior"
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 180000
+
+[[tests]]
+name = "python_shapes.rank_extents"
+desc = "A contiguous f32 capsule of shape [3, 4] handed to an `f32[]` parameter and one of shape [4] handed to `f32[3]` are refused with the argument's and the parameter's shapes in the message; a copied [4, 3] transpose is refused the same way, `f32[2, ...]` checks its prefix, `f32[3]`, `f32[2, 3]`, `f32[2, ...]` and `f32[...]` still reach their functions, and a transposed or reversed view reads the elements its strides address after the copy."
+kind = "behavior"
+tool = "python"
+case = "../../../cases/bindings/python_shapes.py"
+require_artifacts = ["<install>/python/_camel*"]
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["rank:          a contiguous [3, 4] capsule is refused where f32[] is expected", "report:        argument 1 of energy: its shape is [3, 4], but the parameter expects f32[]", "transpose:     a copied [4, 3] transpose is refused where f32[] is expected", "extent:        an f32[4] capsule is refused where f32[3] is expected", "report:        argument 1 of row_length: its shape is [4], but the parameter expects f32[3]", "prefix:        an f32[3, 2] capsule is refused where f32[2, ...] is expected", "accept:        f32[3], f32[2, 3], f32[2, ...] and f32[...] reach their functions", "strided:       a transpose and a reversed axis copy to the elements they address", "python shapes: PASS"]
+expect_output_not_contains = ["FAIL", "Traceback", "Segmentation fault", "dumped core", "[Error]"]

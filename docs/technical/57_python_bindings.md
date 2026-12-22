@@ -114,6 +114,7 @@ memory:        8 results of a 4 MiB pass-through hold 4.0 MiB, 8 results of a 4 
 | 库里有未声明的名字 `missing_name` | `DiagnosticError` | `SemanticDiag::UnresolvedReference` | `0x0300000B` | `<...>/python_broken.cml:9:12` | `Unresolved reference: 'missing_name'.` |
 | 函数参数个数不对 | `DiagnosticError` | `ArgumentCountMismatch` | 空 | 空（`:0:0`） | `scale takes 2 argument(s), 1 given` |
 | 参数不是数组也不是 capsule | `DiagnosticError` | `ArgumentNotConvertible` | 空 | 空（`:0:0`） | `argument 1 of energy: a numeric array must offer __dlpack__ (NumPy, PyTorch, CuPy and JAX do), or be a DLPack capsule` |
+| 数组的秩或 extent 与参数类型不符 | `DiagnosticError` | `ArgumentNotConvertible` | 空 | 空（`:0:0`） | `argument 1 of energy: its shape is [3, 4], but the parameter expects f32[]` |
 | 模块没有这个导出 | `DiagnosticError` | `NoSuchExport` | 空 | 空（`:0:0`） | `'python_rules' exports no 'not_declared'` |
 | 模块声明了但没 `export` | `DiagnosticError` | `FunctionNotExported` | 空 | 空（`:0:0`） | 运行时给的那句（`libraryFunction` 的 `problem`） |
 | 模块找不到 | `DiagnosticError` | `LibraryUnavailable` | 空 | 空（`:0:0`） | 运行时给的那句 |
@@ -199,6 +200,11 @@ Successfully installed camel-lang-0.2.30
   capsule 导入的数组标成只读。要写就先 `.copy()`。
 - **元素类型转换**：Python 的 `int`/`float`/`bool`/`str` 会按被调函数的形参转换，数组则要求 dtype
   与形参一致（`f32[]` 只收 float32）；不一致时报 `ArgumentNotConvertible`，不做隐式逐元素转换。
+- **数组形状不转换**：导入后按参数 `ArrayType` 的秩与 extent 检查；`f32[...]` 接受任意秩，
+  `f32[2, ...]` 至少一维且首维为 2，`f32[3]` 与 `f32[2, 3]` 的秩和 extent 必须相等。不符时报
+  `ArgumentNotConvertible`，不做隐式 reshape 或截断；要改形状由 Camel 侧显式 `as` 或操作完成。
+  非连续视图先复制成紧凑数组，再按这里的秩与 extent 检查；转置和反向轴按复制后的实际 shape
+  接受或拒绝。
 
 ## 57.8 跑测试
 
@@ -210,3 +216,6 @@ node scripts/test.js test/plans/feat/bindings/python_binding.plan.toml --jobs 8
 拒绝与复制；`python_binding.session`（slow）经绑定的 `Session` 调一个导出模块，验数组进出与
 `__dlpack__`。没有 NumPy 的解释器也能跑：`ctypes` 那条路不依赖 NumPy，NumPy 只在可导入时额外验一遍
 `__dlpack__`。没有 Python 开发文件、扩展模块没被构建出来时，`skip_unless` 直接跳过这两个测试（不是失败）。
+
+形状与复制视图的用例在 `test/plans/feat/bindings/python_shapes.plan.toml`（fast，一个条目），
+可与上面的计划一起按目录跑或单独点名。

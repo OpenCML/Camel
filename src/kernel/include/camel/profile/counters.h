@@ -48,6 +48,13 @@ struct ThreadCounts {
     /// as asked and as forced, never as taken or in place, so `taken + in_place + forced == asked`
     /// and a reader can subtract them to see what the pool itself answered.
     std::uint64_t grainForced = 0;
+    /// Repetitions offered to the bytecode repetition scheduler: one count for every EACH or
+    /// cuttable LOOP with more than one round, before any thread is asked for a range.
+    std::uint64_t eachAsked = 0;
+    /// Ranges of those repetitions another thread took and ran a round of.
+    std::uint64_t eachTaken = 0;
+    /// Halves a thread cut off a range's end (a successful compare-and-exchange on `end`).
+    std::uint64_t eachSplit = 0;
     /// Nanoseconds this thread spent waiting for the task graphs of a scope it started
     /// (`std::prl`, taskflow.cpp `runScope`): the other half of the granularity reading -- busy
     /// time, the scopes it started, and the wait that nothing else explains.
@@ -115,6 +122,9 @@ inline ThreadCounts totals() {
         sum.grainTaken += counts->grainTaken;
         sum.grainInPlace += counts->grainInPlace;
         sum.grainForced += counts->grainForced;
+        sum.eachAsked += counts->eachAsked;
+        sum.eachTaken += counts->eachTaken;
+        sum.eachSplit += counts->eachSplit;
         sum.joinWaitNs += counts->joinWaitNs;
         sum.taskGraphs += counts->taskGraphs;
         sum.busyNs += counts->busyNs;
@@ -152,6 +162,9 @@ inline ThreadCounts since(const ThreadCounts &before, const ThreadCounts &now) {
     delta.grainTaken        = now.grainTaken - before.grainTaken;
     delta.grainInPlace      = now.grainInPlace - before.grainInPlace;
     delta.grainForced       = now.grainForced - before.grainForced;
+    delta.eachAsked         = now.eachAsked - before.eachAsked;
+    delta.eachTaken         = now.eachTaken - before.eachTaken;
+    delta.eachSplit         = now.eachSplit - before.eachSplit;
     delta.joinWaitNs        = now.joinWaitNs - before.joinWaitNs;
     delta.taskGraphs        = now.taskGraphs - before.taskGraphs;
     delta.busyNs            = now.busyNs - before.busyNs;

@@ -28,7 +28,7 @@
 import { with_grad } from autodiff
 import { sqrt } from math
 import { adam, adam_state } from nn
-import { fold, key, normal } from random
+import { fold_in, key, normal } from random
 import { numel, ones, relu, reshape, sum } from tensor
 
 // The denoiser is a two-layer network over a flattened 4x4 image: 16 -> 8 -> 16.  It is a
@@ -111,9 +111,9 @@ func batch() => float[...] {
 func initial(seed: int) => Denoiser {
     let k = key(seed)
     return {
-        w1: normal::<float><shape: [16, 8]>(fold(k, 1)) * 0.3,
+        w1: normal::<float><shape: [16, 8]>(fold_in(k, 1)) * 0.3,
         b1: reshape<[8]>([0.0 for i in 0 .. 8] as float[]),
-        w2: normal::<float><shape: [8, 16]>(fold(k, 2)) * 0.3,
+        w2: normal::<float><shape: [8, 16]>(fold_in(k, 2)) * 0.3,
         b2: reshape<[16]>([0.0 for i in 0 .. 16] as float[])
     }
 }
@@ -133,7 +133,7 @@ func main(seed: int = 7, steps: int = 3, lr: float = 0.02, t: int = 1) sync {
     
     // The forward process of this run: one timestep, one noise, fixed for every step.
     let (keep, add) = weights(t)
-    let eps = normal::<float><shape: [4, 16]>(fold(key(seed), 10 + t % 4))
+    let eps = normal::<float><shape: [4, 16]>(fold_in(key(seed), 10 + t % 4))
     let x_t = x0 * keep + eps * add
     
     `i2 config seed=${seed} steps=${steps} lr=${lr:.2f} t=${t % 4} bar=${alpha_bar(t):.5f} image=4x4 batch=4`->println

@@ -985,10 +985,18 @@ struct TypeChecker::Impl {
         }
         const name::ModuleNames *table = names.find(&module);
         if (table != nullptr) {
-            if (table->values.contains(preludeName) || table->operators.contains(preludeName) ||
-                table->passes.contains(preludeName)) {
+            if (table->values.contains(preludeName) || table->passes.contains(preludeName)) {
                 row.held = true;
                 row.own  = false;
+                return row;
+            }
+            if (table->operators.contains(preludeName)) {
+                // The module's own body-less declarations -- the prelude's native functions among
+                // them -- are operator rules, not declaration rows. The name is held by this
+                // module, and its native candidates are asked of the module's own layer
+                // (`OverloadCandidates::nameCandidates`, the own layer): they are not in the
+                // declaration list a row is started from.
+                row.held = true;
                 return row;
             }
             const auto add = [&](const auto &found) {
@@ -3486,29 +3494,45 @@ struct TypeChecker::Impl {
             recordExpected(node, place.expected);
         }
         const gct::node_ptr_t &operand = node->size() > 0 ? node->at(0) : nullptr;
-        Type *target                   = node->targetType();
+        Type *written                  = node->targetType();
         // A lambda whose parameter types are unwritten takes the function type at its position.
-        // In an instance body that position may still write a type variable; resolve it only for
-        // such a lambda, so every other cast keeps the records the normal walk gives it.
         const auto *unwritten      = operand != nullptr ? tree.unwrittenParamsOf(operand) : nullptr;
         const bool unwrittenLambda = operand != nullptr && operand->type() == gct::NodeKind::FUNC &&
                                      operand->name().empty() && unwritten != nullptr &&
                                      !unwritten->empty();
-        if (target != nullptr && !typeBindings_.empty() && !isConcrete(target) && unwrittenLambda) {
-            if (Type *resolved = resolveTypeOf(target, node); resolved != nullptr) {
+        // An instance body writes its type variables (`let xs: T[] = ...`): the target read with
+        // the instance's bindings is the position the operand stands in, the same reading
+        // `walkFunction` and `walkNRef` give the written types there, so a repetition in the copy
+        // knows the array or stream its position asks for. The node's own record stays the written
+        // target's (a lambda of unwritten parameters keeps its resolved record, the signature it
+        // takes): the graph builder reads the written type of a cast to tell a literal converted
+        // to a type written with a type variable (`let zero: T = 0`) from a concrete one, and a
+        // resolved record would take that writing for a concrete target.
+        Type *target = written;
+        if (written != nullptr && !typeBindings_.empty() && !isConcrete(written)) {
+            if (Type *resolved = resolveTypeOf(written, node); resolved != nullptr) {
                 target = resolved;
+                if (unwrittenLambda) {
+                    written = resolved;
+                }
             }
         }
-        if (isConcrete(target)) {
-            recordType(node, target);
+        if (isConcrete(written)) {
+            recordType(node, written);
             if (operand != nullptr) {
-                recordExpected(operand, target);
-                walk(operand, Place{target, place.atFunctionBody, place.declaredExit, false});
+                recordExpected(operand, written);
+                walk(operand, Place{written, place.atFunctionBody, place.declaredExit, false});
             }
             return;
         }
         if (operand != nullptr) {
-            walk(operand, Place{nullptr, place.atFunctionBody, place.declaredExit, false});
+            walk(
+                operand,
+                Place{
+                    isConcrete(target) ? target : nullptr,
+                    place.atFunctionBody,
+                    place.declaredExit,
+                    false});
         }
     }
 
@@ -4085,6 +4109,74 @@ struct TypeChecker::Impl {
                           stop->data()->type()->code() == TypeCode::Void;
         }
         return run;
+    }
+
+    /// The value a type's own `operator for` answers: the result type a selected declaration or
+    /// rule of the `__iter__` group gives for the type, when that result is concrete. A repetition
+    /// reads its space's element through the same group the builder's `iterableElements` walks, so
+    /// a type whose operator answers a stream is a stream-shaped space on both sides of the
+    /// compiler. No selected answer, an open result or a stage that cannot decide one (a generic
+    /// operator not yet instantiated) leaves the space with no answer; the repetition keeps what
+    /// its recorded type gives. This is a query only: it records no use site and no type.
+    Type *iterationResultType(Type *valueType) {
+        if (valueType == nullptr || !isConcrete(valueType)) {
+            return nullptr;
+        }
+        const char *group = camel::core::iterationOperatorGroup();
+        if (group == nullptr || *group == '\0') {
+            return nullptr;
+        }
+        UseSite site;
+        site.kind         = UseSiteKind::Operator;
+        site.name         = group;
+        site.tree         = &tree;
+        site.row          = rowForName(group, site.localCandidates);
+        site.operatorSite = true;
+        site.whenOwner    = conditionOwner_;
+        ArgView argument;
+        argument.type = valueType;
+        site.normArgs.push_back(argument);
+        const Resolution resolution = resolveSite(site);
+        if (resolution.status != Resolution::Status::Selected || resolution.resultType == nullptr ||
+            !isConcrete(resolution.resultType)) {
+            return nullptr;
+        }
+        return resolution.resultType;
+    }
+
+    /// The type a value written as an operand block stands for: the block records none of its own,
+    /// so the value's type is the type of the child it hands on, the last one -- the reading a
+    /// call's argument takes (`argumentView`) and the builder's literal build takes. A node that
+    /// records a type keeps it.
+    Type *recordedValueTypeOf(const gct::node_ptr_t &expression) const {
+        if (expression == nullptr) {
+            return nullptr;
+        }
+        gct::node_ptr_t value = expression;
+        while (value->type() == gct::NodeKind::EXEC && value->operands() && value->size() > 0) {
+            if (Type *recorded = recordedTypeOf(value); recorded != nullptr) {
+                return recorded;
+            }
+            value = value->back();
+        }
+        return recordedTypeOf(value);
+    }
+
+    /// The type of a value where the walker reads one: the type its expression records, or, for
+    /// an operand block (`(s, 0..1)`, `[i]` with a computed item), the type of the value it hands
+    /// on. A repetition's space and first value, a block's value and a branch arm's value read
+    /// through this: the builder reads the same value on the same child.
+    Type *valueTypeOf(const gct::node_ptr_t &expression) {
+        if (expression == nullptr) {
+            return nullptr;
+        }
+        if (Type *type = typeOfExpression(expression); type != nullptr) {
+            return type;
+        }
+        if (Type *carried = recordedValueTypeOf(expression); isConcrete(carried)) {
+            return carried;
+        }
+        return nullptr;
     }
 
     /// A name read (`Builder::visitDRefNode`): the type the name stands for where it is written.
@@ -4814,19 +4906,21 @@ struct TypeChecker::Impl {
                 recordExpected(initial, loopExpected[j]);
             }
             walk(initial, Place{loopExpected[j], false, place.declaredExit, false});
-            initialTypes[j] = typeOfExpression(initial);
+            initialTypes[j] = valueTypeOf(initial);
         }
         Type *sequenceType = nullptr;
         if (const gct::node_ptr_t sequence = node->loopSequence(); sequence != nullptr) {
             walk(sequence, Place{});
-            sequenceType = typeOfExpression(sequence);
+            sequenceType = valueTypeOf(sequence);
         }
 
         // The round's element types, from the sequence's type. A tuple space gives one element per
         // sequence component; one name over that space reads the tuple of elements. A Range's
-        // element is its integer position, read by the same query as an array's; a custom
-        // `__iter__` is left undecided, so that element stays empty.
+        // element is its integer position, read by the same query as an array's; a type whose own
+        // `operator for` answers a stream reads its element from that answer, and its space is
+        // stream shaped.
         std::vector<Type *> elements(elementCount, nullptr);
+        bool iterableStream  = false;
         bool tupleSpace      = false;
         Type *spaceTupleType = nullptr;
         if (iterable && sequenceType != nullptr && isConcrete(sequenceType) &&
@@ -4859,8 +4953,15 @@ struct TypeChecker::Impl {
                 recordUnpackFacts(node, std::move(unpack), elementCount != spaceTuple->size());
             }
         } else if (iterable && sequenceType != nullptr && isConcrete(sequenceType)) {
-            if (const std::optional<Type *> element = loops::sequenceElement(sequenceType);
-                element.has_value()) {
+            std::optional<Type *> element = loops::sequenceElement(sequenceType);
+            if (!element.has_value()) {
+                if (Type *iterated = iterationResultType(sequenceType);
+                    iterated != nullptr && iterated->code() == TypeCode::Stream) {
+                    element        = loops::sequenceElement(iterated);
+                    iterableStream = true;
+                }
+            }
+            if (element.has_value()) {
                 if (elementCount == 1) {
                     elements[0] = *element;
                 } else if (
@@ -5085,13 +5186,14 @@ struct TypeChecker::Impl {
 
         // The result: an array or stream of the declared states (one state, or the tuple of them),
         // and with no state an array or stream of the body's value. A stream is delivered when the
-        // space is a stream, there is no finite space (`while`), or a round's spread run is itself
-        // a stream (design/release reference `repetition` 5: what the rounds put in stands one
-        // after another; a run that is a stream is handed out as one); the head's carried states
-        // are not positions the value hands out.
+        // space is a stream -- written so, a tuple with a stream component, or a type whose own
+        // `operator for` answers a stream -- there is no finite space (`while`), or a round's
+        // spread run is itself a stream (design/release reference `repetition` 5: what the rounds
+        // put in stands one after another; a run that is a stream is handed out as one); the
+        // head's carried states are not positions the value hands out.
         const bool streamSpace =
             sequenceType != nullptr &&
-            (sequenceType->code() == TypeCode::Stream || (tupleSpace && [&]() {
+            (sequenceType->code() == TypeCode::Stream || iterableStream || (tupleSpace && [&]() {
                  const auto *spaceTuple = tt::as_ptr<TupleType>(sequenceType);
                  for (size_t i = 0; i < spaceTuple->size(); ++i) {
                      Type *component = spaceTuple->typeAt(i);
@@ -5105,7 +5207,7 @@ struct TypeChecker::Impl {
         // value. Without a spread the body keeps the type its recorded reading gives.
         Type *bodyType = roundRun.element;
         if (bodyType == nullptr && node->loopBody() != nullptr) {
-            bodyType = typeOfExpression(node->loopBody());
+            bodyType = valueTypeOf(node->loopBody());
         }
         const bool hasBodyValue =
             stateCount > 0 || (bodyType != nullptr && bodyType->code() != TypeCode::Void);
@@ -5524,7 +5626,7 @@ struct TypeChecker::Impl {
             }
             walkPart(body, bodyExpected);
         }
-        Type *bodyType = node->eachBody() != nullptr ? typeOfExpression(node->eachBody()) : nullptr;
+        Type *bodyType   = node->eachBody() != nullptr ? valueTypeOf(node->eachBody()) : nullptr;
         Type *resultType = nullptr;
         if (bodyType == nullptr) {
             resultType = nullptr;
@@ -5597,7 +5699,7 @@ struct TypeChecker::Impl {
         Type *spaceType = nullptr;
         if (const gct::node_ptr_t space = node->eachSpace(); space != nullptr) {
             walk(space, Place{});
-            spaceType = typeOfExpression(space);
+            spaceType = valueTypeOf(space);
         }
         if (node->eachHasKey()) {
             walkKeyedRepetition(node, place, spaceType);
@@ -5605,7 +5707,8 @@ struct TypeChecker::Impl {
         }
 
         std::vector<Type *> elements(nameCount, nullptr);
-        bool spaceIsTuple = false;
+        bool iterableStream = false;
+        bool spaceIsTuple   = false;
         if (spaceType != nullptr && isConcrete(spaceType) && spaceType->code() == TypeCode::Tuple) {
             spaceIsTuple                         = true;
             const auto *spaceTuple               = tt::as_ptr<TupleType>(spaceType);
@@ -5632,7 +5735,17 @@ struct TypeChecker::Impl {
                 recordUnpackFacts(node, std::move(unpack), nameCount != spaceTuple->size());
             }
         } else if (spaceType != nullptr && isConcrete(spaceType)) {
-            const std::optional<Type *> element = loops::sequenceElement(spaceType);
+            std::optional<Type *> element = loops::sequenceElement(spaceType);
+            if (!element.has_value()) {
+                // A custom `__iter__` may answer a stream: the space is then stream shaped and
+                // its element the stream's, the same answer the builder's `iterableElements`
+                // takes (`__iter__` group).
+                if (Type *iterated = iterationResultType(spaceType);
+                    iterated != nullptr && iterated->code() == TypeCode::Stream) {
+                    element        = loops::sequenceElement(iterated);
+                    iterableStream = true;
+                }
+            }
             if (element.has_value()) {
                 if (nameCount == 1) {
                     elements[0] = *element;
@@ -5722,17 +5835,21 @@ struct TypeChecker::Impl {
             walkPart(body, bodyExpected);
             // Only an each hands out a round's run; a comprehension's element keeps the reading
             // its recorded type gives (a spread belongs in a loop, an each and an array literal
-            // item, not an element).
-            if (!node->isComprehension()) {
+            // item, not an element). The form is the fact: `each` and a bracket comprehension are
+            // the one COMPREHENSION node kind, told apart by the form they were written in.
+            if (node->eachForm() != camel::core::RepetitionForm::Comprehension) {
                 if (const gct::node_ptr_t spread = spreadValueOf(body); spread != nullptr) {
                     roundRun = roundRunOf(spread);
                 }
             }
         }
 
+        // A space is stream shaped when it is a stream, a tuple with a stream component, or a type
+        // whose own `operator for` answers a stream -- the whole of what the builder's
+        // `iterableElements` reads as a stream space (`__iter__` group).
         const bool streamSpace =
             spaceType != nullptr &&
-            (spaceType->code() == TypeCode::Stream || (spaceIsTuple && [&]() {
+            (spaceType->code() == TypeCode::Stream || iterableStream || (spaceIsTuple && [&]() {
                  const auto *spaceTuple = tt::as_ptr<TupleType>(spaceType);
                  for (size_t i = 0; i < spaceTuple->size(); ++i) {
                      Type *component = spaceTuple->typeAt(i);
@@ -5748,25 +5865,31 @@ struct TypeChecker::Impl {
         if (roundRun.element != nullptr) {
             bodyType = roundRun.element;
         } else if (node->eachBody() != nullptr) {
-            bodyType = typeOfExpression(node->eachBody());
+            bodyType = valueTypeOf(node->eachBody());
         }
         Type *resultType = nullptr;
-        // A comprehension's value is the array of its rounds: the node it is built as always
-        // collects, whatever its source, so a stream space does not make the comprehension a
-        // stream. An `each` answers the shape its position asks for -- an array or a stream -- and
-        // without one follows the space it walks, or the run its round spreads: a run that is a
-        // stream is handed out as one (design/release reference `repetition` 5).
+        // A bracket comprehension's value is the array of its rounds: it always collects, whatever
+        // its source, so a stream space does not make the comprehension a stream. An `each` -- the
+        // COMPREHENSION node kind written with the form `each` -- answers the shape its position
+        // asks for, an array or a stream, and without one follows the space it walks, or the run
+        // its round spreads: a run that is a stream is handed out as one (design/release reference
+        // `repetition` 5). The rounds' delivery is that same shape beside the body: a body that
+        // gives a value, no bracket comprehension and no array position, a stream-shaped space or
+        // a stream run -- the builder reads this one answer (`EachFacts.stream`), whether or not
+        // the body's type is known yet.
         const bool expectedArray =
             place.expected != nullptr && place.expected->code() == TypeCode::Array;
         const bool expectedStream =
             place.expected != nullptr && place.expected->code() == TypeCode::Stream;
+        const bool comprehension  = node->eachForm() == camel::core::RepetitionForm::Comprehension;
+        const bool deliversStream = (bodyType == nullptr || bodyType->code() != TypeCode::Void) &&
+                                    !(comprehension || expectedArray) &&
+                                    (expectedStream || streamSpace || roundRun.streams);
         if (bodyType == nullptr) {
             resultType = nullptr;
         } else if (bodyType->code() == TypeCode::Void) {
             resultType = Type::Void();
-        } else if (node->isComprehension() || expectedArray) {
-            resultType = loops::arrayOf(bodyType);
-        } else if (expectedStream || streamSpace || roundRun.streams) {
+        } else if (deliversStream) {
             resultType = loops::streamOf(bodyType);
         } else {
             resultType = loops::arrayOf(bodyType);
@@ -5776,7 +5899,7 @@ struct TypeChecker::Impl {
         }
         gct::TypedTree::EachFacts facts;
         facts.elements = elements;
-        facts.stream   = resultType != nullptr && resultType->code() == TypeCode::Stream;
+        facts.stream   = deliversStream;
         recordEachFacts(node, std::move(facts));
     }
 
@@ -6422,7 +6545,7 @@ struct TypeChecker::Impl {
                 if (statement->type() == gct::NodeKind::FUNC && !statement->name().empty()) {
                     continue; // a function declaration is a statement, not a value
                 }
-                blockType = recordedTypeOf(statement);
+                blockType = recordedValueTypeOf(statement);
                 break;
             }
         }
@@ -6460,7 +6583,7 @@ struct TypeChecker::Impl {
                 return;
             }
             const gct::node_ptr_t &exec = armCase->at(armCase->size() - 1);
-            Type *armType               = recordedTypeOf(exec);
+            Type *armType               = recordedValueTypeOf(exec);
             if (armType == nullptr) {
                 return; // unrecorded: the graph builder's answer stands
             }

@@ -6,7 +6,7 @@
  * number, and the same key gives the same bits on every device and every scheduler. Nothing is
  * read or changed, so these functions are pure and an optimizer may share, move or batch them.
  * To get several independent streams from one key, derive keys: `split(k)` gives two,
- * `fold(k, i)` gives the i-th. A key is used for one draw, or to derive other keys, not both.
+ * `fold_in(k, i)` gives the i-th. A key is used for one draw, or to derive other keys, not both.
  *
  * The generator is Philox4x32-10 (design principles 13.5). The integer functions are
  * identical on every device. The normal distribution uses `log`, `sqrt`, `cos` and so holds
@@ -56,9 +56,9 @@ export func key(seed: int) => Key {
 /// The i-th key derived from k, i from 0. The same k and i always give the same key, and k is
 /// not changed.
 /// @fails fault `InvalidArgument` when i is negative
-/// @example key(42)->fold(3)
-export func fold(k: Key, i: int) => Key {
-    return if i < 0 then fail('InvalidArgument', 'fold needs a non-negative index') else derive(k, -3 - i)
+/// @example key(42)->fold_in(3)
+export func fold_in(k: Key, i: int) => Key {
+    return if i < 0 then fail('InvalidArgument', 'fold_in needs a non-negative index') else derive(k, -3 - i)
 }
 
 /// Two independent keys derived from k: the same pair every time, and k is not changed.
@@ -95,13 +95,13 @@ export func uniform::<T>(k: Key) => T when is_float::<T>() {
 }
 
 // The kernels of the whole-array draws: the bits of element i are those of the scalar draw from
-// `fold(k, i)`, in whatever order or partition they are made (CPU and Tiles alike).
+// `fold_in(k, i)`, in whatever order or partition they are made (CPU and Tiles alike).
 with <shape: int[]>
 native func uniform_array_kernel::<T>(k: Key) => T[...] when is_float::<T>() from 'rand:uniform_array'
 with <shape: int[]>
 native func normal_array_kernel::<T>(k: Key) => T[...] when is_float::<T>() from 'rand:normal_array'
 
-/// An array of the given shape; element i (row-major) is the scalar `uniform` of `fold(k, i)`.
+/// An array of the given shape; element i (row-major) is the scalar `uniform` of `fold_in(k, i)`.
 /// @example key(42)->uniform::<f32><shape: [3, 4]>
 /// @pure
 #impl(uniform_array_kernel)
@@ -111,7 +111,7 @@ export func uniform::<T>(k: Key) => T[...] when is_float::<T>() {
     // A comprehension walks what `for` walks, so the integers of the range are the source as
     // they are: each element function is applied to one of them, and the array is the shape the
     // caller asked for.
-    return reshape<shape>([uniform::<T>(fold(k, i)) for i in 0 .. n])
+    return reshape<shape>([uniform::<T>(fold_in(k, i)) for i in 0 .. n])
 }
 
 /// A number drawn from the normal distribution with mean 0 and deviation 1 (Box-Muller).
@@ -142,14 +142,14 @@ func below(k: Key, span: int) => int {
     return v % span
 }
 
-/// An array of the given shape; element i (row-major) is the scalar `normal` of `fold(k, i)`.
+/// An array of the given shape; element i (row-major) is the scalar `normal` of `fold_in(k, i)`.
 /// @example key(42)->normal::<f32><shape: [3, 4]>
 /// @pure
 #impl(normal_array_kernel)
 with <shape: int[]>
 export func normal::<T>(k: Key) => T[...] when is_float::<T>() {
     let n = if len(shape) == 0 then 1 else (loop product = 1 for extent in shape do product * extent)->last
-    return reshape<shape>([normal::<T>(fold(k, i)) for i in 0 .. n])
+    return reshape<shape>([normal::<T>(fold_in(k, i)) for i in 0 .. n])
 }
 
 /// An integer drawn uniformly from low (included) to high (excluded).
@@ -163,7 +163,7 @@ export func randint(k: Key) => int {
 }
 
 /// A uniformly random permutation of 0 up to, not including, n: the positions ordered by one
-/// uniform draw each (the key folded with the position), ties keeping position order. Empty when n is not positive.
+/// uniform draw each (the key derived with the position), ties keeping position order. Empty when n is not positive.
 /// @example key(42)->permutation(4)
 /// @pure
 export func permutation(k: Key, n: int) => int[] {

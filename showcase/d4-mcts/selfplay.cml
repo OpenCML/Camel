@@ -22,7 +22,7 @@
 
 import { with_grad } from autodiff
 import { adam, adam_state } from nn
-import { Key, choice, fold, key, normal } from random
+import { Key, choice, fold_in, key, normal } from random
 import { relu, reshape, sum } from tensor
 
 let LINES: int[][] = [
@@ -80,7 +80,7 @@ func selfplay(k: Key) => (int[], float) {
         let places = (0 .. 9)->filter<func (i: int) => bool {
             b[i] == 0
         }>
-        let pick = places->choice<fold(k, turn)>
+        let pick = places->choice<fold_in(k, turn)>
         let mark = turn % 2 + 1
         let nextb = (0 .. 9)->map<func (i: int) => int {
             if i == pick then mark else b[i]
@@ -99,7 +99,7 @@ func main() sync {
     let steps = 10
     let k = key(42)
     let model: Net = {
-        w1: normal::<float><shape: [9, 16]>(fold(k, 1)) * 0.3,
+        w1: normal::<float><shape: [9, 16]>(fold_in(k, 1)) * 0.3,
         b1: reshape<[16]>([0.0 for i in 0 .. 16] as float[]),
         w2: reshape<[16]>([0.0 for i in 0 .. 16] as float[])
     }
@@ -108,7 +108,7 @@ func main() sync {
     // boards, their results and the count; the count is named `_` because the declaration that
     // takes the two arrays has no use for it (and a name too few is a diagnostic now).
     let (boards, results, _) = (loop bs = [] as int[][], rs = [] as float[], g = 0 while g < games do {
-        let (b, r) = selfplay(fold(k, g + 1))
+        let (b, r) = selfplay(fold_in(k, g + 1))
         (concat(bs, [b]), concat(rs, [r]), g + 1)
     })->last
     let step_of = with_grad(batch_loss)

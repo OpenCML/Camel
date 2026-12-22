@@ -40,7 +40,7 @@ expect_output_not_contains = ["error", "warning"]
 
 [[tests]]
 name = "atomic.each_rounds_count_deterministically"
-desc = "Eight rounds of `each for round in 0 .. 8 do atomic { ... }` each read the counter, add one and write it back. The rounds of a repetition in a graph that holds an Atomic region run the linear way -- the block's locks are taken by the walk over the nodes, not by a round handed to a block on the pool -- so no round comes between another's read and write and the count is exactly 8 on every back end."
+desc = "Eight rounds of `each for round in 0 .. 8 do atomic { ... }` each read the counter, add one and write it back. The rounds may run on the pool as parallel ranges, and a round takes the locks of its `do atomic` block when it starts and releases them when it ends, so no round comes between another's read and write and the count is exactly 8 on every back end."
 kind = "behavior"
 case = "../../../cases/effects/atomic_each_rounds_counted.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -261,12 +261,12 @@ expect_output_contains = ["evaluated node by node: it has a loop", "32\n10"]
 
 # These two are readings, not a promise yet: they ask whether a repetition that reads a `state::Ref`
 # it was handed as a parameter -- with no Atomic region anywhere in the graph -- still reaches the
-# parallel scheduler's block way, and what its answer is. They are red when the reference is lost
+# parallel scheduler's range way, and what its answer is. They are red when the reference is lost
 # there, and green when the containment's reach is the whole shape.
 
 [[tests]]
 name = "atomic.each_collects_a_handle_read"
-desc = "A round with no call and no Atomic region: `println(each for round in [0] do state::get(counter))` reads the reference `main` holds and the repetition collects the value. Nothing in the body is a tail call, so the repetition is one the parallel scheduler may hand to blocks, and the round reads `counter` from the frame the block was given. Prints `[7]` when that frame has the reference."
+desc = "A round with no call and no Atomic region: `println(each for round in [0] do state::get(counter))` reads the reference `main` holds and the repetition collects the value. Nothing in the body is a tail call, so the repetition is one the parallel scheduler may hand to parallel ranges, and the round reads `counter` from the frame its range was given. Prints `[7]` when that frame has the reference."
 kind = "behavior"
 case = "../../../cases/effects/each_collects_a_handle_read.cml"
 backends = ["prl"]
@@ -276,7 +276,7 @@ expect_stdout_contains = ["[7]"]
 
 [[tests]]
 name = "atomic.each_reads_a_parameter_ref"
-desc = "A round whose body is the read alone, of the `state::Ref` its function was handed, with no Atomic region anywhere: the round runs in a block, and the slot it reads is the one the parameter's port stands for -- a slot no node of the round writes, so the block's frame gets it carried. Prints `[7]`; a null operand here is the `state:` reading a reference the type says is there."
+desc = "A round whose body is the read alone, of the `state::Ref` its function was handed, with no Atomic region anywhere: the round runs in a range, and the slot it reads is the one the parameter's port stands for -- a slot no node of the round writes, so the range's frame gets it carried. Prints `[7]`; a null operand here is the `state:` reading a reference the type says is there."
 kind = "behavior"
 case = "../../../cases/effects/each_reads_a_parameter_ref.cml"
 backends = ["nvm", "fvm", "jit", "prl"]

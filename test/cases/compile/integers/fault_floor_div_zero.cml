@@ -1,0 +1,11 @@
+// Division by zero in the floor quotient is a fault for the original integer width as it is for
+// the others; the divisor is a value, so the fault is raised at the call when the program reaches it.
+
+import { floor_div } from math
+
+func main() sync {
+    let a: int = 1
+    let b: int = 0
+    println('before')
+    println(floor_div(a, b))
+}

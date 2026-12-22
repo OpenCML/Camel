@@ -37,6 +37,11 @@ FastVmChainHook &fastVmChainHook() noexcept {
     return hook;
 }
 
+FastVmEachHook &fastVmEachHook() noexcept {
+    thread_local FastVmEachHook hook;
+    return hook;
+}
+
 void fastVmSafepointSlowPath() {
     const FastVmSafepointHook &hook = fastVmSafepointHook();
     if (hook.poll != nullptr) {
@@ -139,12 +144,13 @@ FastVMHostImage::compileEntryAtPc(const camel::runtime::GCGraph *graph, size_t p
             return &entry;
         }
     }
-    for (const auto &entry : state.entries) {
-        if (entry.program == program && entry.countedEntryPc == start) {
-            return &entry;
-        }
-    }
-    return nullptr;
+    throwRuntimeFault(
+        RuntimeDiag::RuntimeError,
+        std::format(
+            "FastVM: hosted image has no compiler table for graph '{}' at pc {} for the program it "
+            "was built for.",
+            graph->name(),
+            pc));
 }
 
 const std::vector<LoopPc> *FastVMHostImage::loopPcsOf(const camel::runtime::GCGraph *graph) const {
@@ -265,6 +271,53 @@ FastVMSchedPass::callChainEntry(size_t pc, ctx::Frame *frame, size_t openCalls) 
         chainEntryFrame_ = savedFrame;
         nestedCalls_     = savedNested;
         chainBaseDepth_  = savedChainBase;
+        throw;
+    }
+}
+
+FastVMSchedPass::CallResult FastVMSchedPass::callEachRange(
+    ctx::Frame *frame, const camel::runtime::ExecLoop &loop, size_t roundStartPc, size_t openCalls,
+    const std::atomic<uint64_t> *end) {
+    const size_t savedNested    = nestedCalls_;
+    const bool savedDelivered   = producerDelivered_;
+    const slot_t savedElement   = producerElement_;
+    const size_t savedResume    = producerResumePc_;
+    const auto *savedRangeLoop  = eachRangeLoop_;
+    const auto *savedRangeEnd   = eachRangeEnd_;
+    const bool savedRangeRoot   = eachRangeBorrowedRoot_;
+    ctx::Frame *savedRangeFrame = eachRangeRootFrame_;
+    // A range is its own fault boundary on the thread it runs on: when one of its rounds faults,
+    // the interpreter gives back the open loops of every frame in this pool and releases what it
+    // holds. Frames below this floor belong to the activation that owns the repetition -- the
+    // caller itself when it runs a range inline, or the chain it is part of -- and are not
+    // unwinding: the repetition catches the fault and reports it as a value. The floor keeps
+    // their state slot and held counts alive; only the range's own callee frames are above it.
+    const camel::core::context::FramePool::IsolationFloor floor(framePool_);
+    nestedCalls_           = openCalls > stackDepth_ ? openCalls - stackDepth_ : 0;
+    eachRangeLoop_         = &loop;
+    eachRangeEnd_          = end;
+    eachRangeBorrowedRoot_ = true;
+    eachRangeRootFrame_    = frame;
+    try {
+        CallResult result      = callBorrowed(roundStartPc, frame, &loop);
+        nestedCalls_           = savedNested;
+        producerDelivered_     = savedDelivered;
+        producerElement_       = savedElement;
+        producerResumePc_      = savedResume;
+        eachRangeLoop_         = savedRangeLoop;
+        eachRangeEnd_          = savedRangeEnd;
+        eachRangeBorrowedRoot_ = savedRangeRoot;
+        eachRangeRootFrame_    = savedRangeFrame;
+        return result;
+    } catch (...) {
+        nestedCalls_           = savedNested;
+        producerDelivered_     = savedDelivered;
+        producerElement_       = savedElement;
+        producerResumePc_      = savedResume;
+        eachRangeLoop_         = savedRangeLoop;
+        eachRangeEnd_          = savedRangeEnd;
+        eachRangeBorrowedRoot_ = savedRangeRoot;
+        eachRangeRootFrame_    = savedRangeFrame;
         throw;
     }
 }

@@ -127,3 +127,25 @@ assert(loop.includes('sequential=0'), `the loop's body is said to be totally ord
 assert(loop.includes('can_split=1'), `the loop's rounds are not said to be arrangeable: ${loop}`)
 }
 """
+
+# An EACH whose body is one chain. The body's chain count is not the question for a repetition whose
+# rounds are separate work: the plan still cuts at the repetition, says the body is one chain and
+# says the rounds may be arranged. The old rule refused this body shape; the reading pins that the
+# refusal no longer follows from `chains=1`.
+[[tests]]
+name = "prl.fork_points_one_chain_each"
+kind = "behavior"
+tier = "fast"
+desc = "`std::prl plan_print=true` on an EACH whose body is one chain (`each_body_one_chain`): the `FORKPOINT` line names `kind=each`, `chains=1` and `sequential=1`, and still says the rounds may be arranged (`can_split=1`), because a round is the unit handed to a worker and the body's chain count does not decide the repetition."
+case = "../../../cases/para/core/each_body_one_chain.cml"
+args = ["-t", "4", "${case}", "std::prl", "plan_print=true"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stderr.split('\n').filter((line) => line.startsWith('FORKPOINT '))
+const each = lines.find((line) => line.includes('kind=each') && line.includes('chains=1 '))
+assert(each !== undefined, `no one-chain each line: ${input.normalized.stderr}`)
+assert(each.includes('sequential=1'), `the one-chain body is not said to be one chain: ${each}`)
+assert(each.includes('can_split=1'), `the one-chain each is not said to be arrangeable: ${each}`)
+}
+"""

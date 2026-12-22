@@ -147,7 +147,7 @@ assert(JSON.stringify(byUri.get('tensor:matmul').semantics.laws) === '["fma_f32"
 
 [[tests]]
 name = "declared_math_numeric_semantics"
-desc = "Every operator the math module exports declares its numeric semantics, as `camel inspect --ops` shows them (design principles 7.1; docs/design/op-semantics 6.2): exact for the integer arithmetic, the bit operations, the sign and rounding operators, min, max, clamp, the tests and the complex accessors and conjugate, and for the bf16/f16 min, max and abs the rule adds (the exact operation on the value the operand widens to, so `compute` is the element type itself); correctly rounded for sqrt; bounded for the transcendentals, exp and log within the standard library target of 2 ulp and the others within 4 ulp, complex abs and exp within the platform bound of 4 ulp. pow and hypot declare that they do not always propagate a NaN, as do complex abs and exp. All sixteen shift operators declare `panic`: a count outside the operand's width is an `InvalidArgument`, and the record answers `may_fault` true for the shifts. A declaration missing for any math operator fails the completeness check."
+desc = "Every operator the math module exports declares its numeric semantics, as `camel inspect --ops` shows them (design principles 7.1; docs/design/op-semantics 6.2): exact for the integer arithmetic, the bit operations, the sign and rounding operators, min, max, clamp, the tests and the complex accessors and conjugate, and for the bf16/f16 min, max and abs the rule adds (the exact operation on the value the operand widens to, so `compute` is the element type itself); correctly rounded for sqrt; bounded for the transcendentals, exp and log within the standard library target of 2 ulp and the others within 4 ulp, complex abs and exp within the platform bound of 4 ulp. pow and hypot declare that they do not always propagate a NaN, as do complex abs and exp. All sixteen shift operators declare `panic`: a count outside the operand's width is an `InvalidArgument`, and the record answers `may_fault` true for the shifts. The sixteen floor pair declarations do too: a zero divisor is a `DivisionByZero`, and the record answers `may_fault` true for them as well. A declaration missing for any math operator fails the completeness check."
 kind = "behavior"
 case = "../../../cases/modules/stdlib/math_functions.cml"
 args = ["inspect", "--ops", "${case}"]
@@ -255,6 +255,15 @@ for (const name of ['shl', 'shr']) {
 }
 for (const op of mathOps) {
   if (shifts.has(op.uri)) assert(op.may_fault === true, `${op.uri}: may_fault ${op.may_fault}, expected true`)
+}
+// The floor pair divides by a value that may be zero, so all sixteen floor declarations state
+// `panic` and their records answer may_fault true as well.
+const floors = new Set()
+for (const name of ['floor_div', 'floor_mod']) {
+  for (const suffix of INTEGER_SUFFIXES) floors.add(`math:${name}${suffix}`)
+}
+for (const op of mathOps) {
+  if (floors.has(op.uri)) assert(op.may_fault === true, `${op.uri}: may_fault ${op.may_fault}, expected true`)
 }
 // A declaration writes one row per spelling, so one URI may be listed several times: count distinct URIs, and every row of a URI
 // is held to the same declaration by the loop above.

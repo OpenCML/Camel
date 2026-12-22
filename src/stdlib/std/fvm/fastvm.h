@@ -106,6 +106,28 @@ inline void fastVmUnwindChains() {
         hook.unwind(hook.host);
     }
 }
+/// The hook of a repetition whose rounds a host may hand to a pool: at BEGIN of a cuttable EACH or
+/// LOOP the host runs the rounds and leaves the instruction's value in the frame. True: the loop is
+/// done and the run goes on after its End. False: the run keeps the loop where it stands.
+struct FastVmEachHook {
+    bool (*begin)(
+        void *host, ctx::Frame &frame, const camel::runtime::ExecLoop &loop,
+        const LoopPc &pcs) = nullptr;
+    void *host             = nullptr;
+};
+FastVmEachHook &fastVmEachHook() noexcept;
+class FastVmEachScope {
+  public:
+    explicit FastVmEachScope(FastVmEachHook hook) : saved_(fastVmEachHook()) {
+        fastVmEachHook() = hook;
+    }
+    ~FastVmEachScope() { fastVmEachHook() = saved_; }
+    FastVmEachScope(const FastVmEachScope &)            = delete;
+    FastVmEachScope &operator=(const FastVmEachScope &) = delete;
+
+  private:
+    FastVmEachHook saved_;
+};
 class FastVmChainScope {
   public:
     explicit FastVmChainScope(FastVmChainHook hook) : saved_(fastVmChainHook()) {
@@ -438,6 +460,11 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     bool producerDelivered_  = false;
     slot_t producerElement_  = NullSlot;
     size_t producerResumePc_ = 0;
+    /// The construct whose range a call runs (`callEachRange`), and the round it must not start:
+    /// the loop's End event leaves after the last round of the range, as a producer's leaves after
+    /// one round. Null for every other run.
+    const camel::runtime::ExecLoop *eachRangeLoop_ = nullptr;
+    const std::atomic<uint64_t> *eachRangeEnd_     = nullptr;
     /// A stream consumption the fast interpreter opened and the pulls it made of that producer,
     /// for the run's account of which back end ran the stream. A profile build resets them at the
     /// start of each run and reports them in `statsAtExit` under `gc_stats`; a Release build
@@ -451,6 +478,11 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// that frame without releasing it. Cleared on return and on any exception.
     bool chainEntryStop_         = false;
     ctx::Frame *chainEntryFrame_ = nullptr;
+    /// A run of one range of a repetition (`callEachRange`): the range frame belongs to the
+    /// scheduler's frame pool, so a tail call leaves it in place and an exception must not release
+    /// it to this interpreter's pool. Restored on return and on any exception.
+    bool eachRangeBorrowedRoot_     = false;
+    ctx::Frame *eachRangeRootFrame_ = nullptr;
     // The programs whose graphs the run executes (a frozen graph names its callees by id).
     camel::execute::RunPrograms programs_;
     // The image this pass interprets, when a host owns it (hosted.cpp). Null for the pass's own
@@ -898,6 +930,14 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// other outcome has already released the frame and restored the caller's depth.
     CallResult
     callHosted(size_t pc, ctx::Frame *frame, size_t hostOpenCalls, bool allowWait = false);
+    /// Runs one round of `loop` in a range the host owns: enters at the loop's round start, and
+    /// the loop's End event leaves after the round that fills the range (`round >= end`) instead
+    /// of going on. The frame is the host's: a kept round leaves it for the host to enter again,
+    /// and neither a range end nor the loop's own end releases it. `openCalls` is the number of
+    /// graph calls open on the host thread below the range, as for callHosted.
+    CallResult callEachRange(
+        ctx::Frame *frame, const camel::runtime::ExecLoop &loop, size_t roundStartPc,
+        size_t openCalls, const std::atomic<uint64_t> *end);
     /// Waits for the pending activation of a waiting hosted call. A real-clock run sleeps on the
     /// activation's condition until the table takes the arrival; a virtual-clock run has no other
     /// runnable work, so it moves the clock with advanceVirtualClock() and expects that arrival.

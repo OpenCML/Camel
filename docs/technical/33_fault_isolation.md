@@ -367,7 +367,7 @@ fault and for one that ends the run alike:
 - tasks that have not started do not start: a scope skips its remaining chains
   (`FlowInstance::failed`), and an unordered operator skips the elements after the smallest
   faulting index it knows
-  (`src/stdlib/std/prl/taskflow.cpp#TaskflowExecSchedPass::runEachInBlocks`);
+  (`src/stdlib/std/prl/handoff.cpp#TaskflowBytecodeHandoff::runEachRange`);
 - whoever started the flow waits for all that started, so nothing of a boundary runs after
   the boundary is left.
 

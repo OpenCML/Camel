@@ -40,7 +40,7 @@
 | `array` | 一维与多维数组的通用操作：`map`/`filter`/`reduce`、`sort`（唯一的排序）、`argsort`、`reverse`、`take`、`drop`、`find`、`any`/`all`/`count`（提前结束）、`unique`、`flatten`、`zip` | 大部分 Camel；`sort` 的内核 C++ |
 | `map`、`set` | 映射与集合 | 原语 C++，组合 Camel |
 | `math` | 标量数学（逐元素作用于数组时由重载给出）、常量、位运算、复数函数 | C++ 原语 |
-| `random` | **键式随机数**（`key`、`split`、`fold`、`normal`、`uniform`、`randint`，Philox，纯函数）与带全局状态的随机数（资源 `rng`）；`choice`/`sample`/`shuffle` 用 Camel 写在其上 | 原语 C++，其余 Camel |
+| `random` | **键式随机数**（`key`、`split`、`fold_in`、`normal`、`uniform`、`randint`，Philox，纯函数）与带全局状态的随机数（资源 `rng`）；`choice`/`sample`/`shuffle` 用 Camel 写在其上 | 原语 C++，其余 Camel |
 | `stats` | 描述统计（原 `statistics`），泛型写一份 | Camel |
 | `time` | 时钟（资源 `clock`）、日期时间、时长、格式化与解析（解析失败返回 `T!`） | C++ 原语 |
 | `re`、`csv`、`json` | 完整正则（匹配、查找、替换、分组）；CSV；JSON。三个独立的顶层模块 | 原语 C++ |
