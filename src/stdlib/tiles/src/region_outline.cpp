@@ -849,7 +849,7 @@ static const runtime::Program *outlineRegionsAttempt(
                 // the passes run, and the pass that builds it is `std::macro` (design principles
                 // 8), so a scope that still holds one is refused before anything is asked of the
                 // device (docs/design/gpu/README.cn.md 2.6).
-                if (graph->node(id)->isMacro()) {
+                if (core::OperatorTable::instance().isMacro(oper)) {
                     auto &group = groupOf(*graph);
                     // The function is the operator's ordinary operand; a call reads its callee as
                     // a `with` argument, so both are looked at. A function only the run produces

@@ -17,16 +17,9 @@
             "to": 143,
             "ruling": "D-1219-11",
             "why": "守卫读进包在 coreOperatorUri 里的字面量，多出的 10 条是原来漏数的既有字面量"
-        },
-        {
-            "guard": "check-edge-kind-layer",
-            "from": 0,
-            "to": 49,
-            "ruling": "D-1222-4",
-            "why": "回退 graph-model 重构（节点输入加宽与冷 provenance 记录）后，层外 edge-kind 调用随回退恢复 49 处；C-361 修正重上时收回到 0"
         }
     ],
-    "check-edge-kind-layer": 49,
+    "check-edge-kind-layer": 0,
     "check-effect-facts": 0,
     "check-builtin-module-registrations": 0,
     "check-executor-factory-registrations": 0,

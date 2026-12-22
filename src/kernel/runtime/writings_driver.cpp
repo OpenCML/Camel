@@ -638,7 +638,21 @@ RewriteStats DraftWritings::rewrite(
                 return true;
             }
             const size_t count     = lhs.statements.size();
-            const bool rootOnChain = draft_.hasWaits(root);
+            // A `sync` block's value is behind a GATE that waits on the value itself: the value
+            // is the chain's tail. A read in a plain block also carries a sync predecessor -- the
+            // write it reads -- and the plain block's value may have a GATE user (the function's
+            // return), but that gate waits on the block's writes, not on the value. Neither is a
+            // link of a statement chain (docs/design/release/evaluation/evaluation.cn.md 2: the
+            // read's wait on the latest write is not part of the chain); taking either for one
+            // would make a plain block look like a sync block and hide its statements from a
+            // segment rule.
+            const gc_node_ref_t valueGate = valueGateOf(root);
+            bool rootOnChain              = false;
+            if (valueGate != kInvalidNodeRef) {
+                const auto gateWaits = draft_.waitInputsOf(valueGate);
+                rootOnChain =
+                    std::find(gateWaits.begin(), gateWaits.end(), root) != gateWaits.end();
+            }
             if (rootOnChain) {
                 // The run immediately before the value's place, read backwards from the value.
                 gc_node_ref_t cursor    = root;
@@ -684,7 +698,10 @@ RewriteStats DraftWritings::rewrite(
             std::vector<gc_node_ref_t> statements;
             const uint32_t region = draft_.nodeRegion(root);
             for (gc_node_ref_t id = 0; id < draft_.nodeSlotCount(); ++id) {
-                if (!draft_.alive(id) || id == root || draft_.nodeRegion(id) != region) {
+                // A plain block's value may itself be a statement (the last `get` of a
+                // statement rule that reads the value it returns): the value is then the
+                // segment's last member and not an effect beside it.
+                if (!draft_.alive(id) || draft_.nodeRegion(id) != region) {
                     continue;
                 }
                 if (statementNode(id)) {
@@ -728,8 +745,11 @@ RewriteStats DraftWritings::rewrite(
                     return true;
                 }
                 for (gc_node_ref_t target : statements) {
-                    if (target == root || std::find(matched.begin(), matched.begin() + i, target) !=
-                                              matched.begin() + i) {
+                    // The root can stand for the segment's last statement when the block's
+                    // value is itself an effect.
+                    if ((target == root && i + 1 != count) ||
+                        std::find(matched.begin(), matched.begin() + i, target) !=
+                            matched.begin() + i) {
                         continue;
                     }
                     bool orderKept = true;
@@ -1737,9 +1757,21 @@ RewriteStats DraftWritings::rewrite(
                     // Where the left side's block stood. A statement block's value is the end of
                     // its chain: when the value is itself a statement the root is the chain's tail;
                     // when the value is pure the block's value gate names the chain's tail.
-                    const bool rootOnChain = statementRule && draft_.hasWaits(node);
+                    // A `sync` block's value gate waits on the value itself: the value is the
+                    // chain's tail. A plain block's return gate waits on the block's statements
+                    // (the writes that must run before the value leaves), not on the value, so it
+                    // is not a chain gate.
+                    const gc_node_ref_t candidateGate = valueGateOf(node);
+                    bool gateWaitsOnValue             = false;
+                    if (candidateGate != kInvalidNodeRef) {
+                        const auto gateWaits = draft_.waitInputsOf(candidateGate);
+                        gateWaitsOnValue =
+                            std::find(gateWaits.begin(), gateWaits.end(), node) != gateWaits.end();
+                    }
+                    const bool rootOnChain = statementRule && gateWaitsOnValue;
                     const gc_node_ref_t valueGate =
-                        statementRule && !rootOnChain ? valueGateOf(node) : kInvalidNodeRef;
+                        statementRule && !rootOnChain && !draft_.hasWaits(node) ? candidateGate
+                                                                                : kInvalidNodeRef;
                     const bool syncTarget = rootOnChain || valueGate != kInvalidNodeRef;
                     // The root's own place before the replacement: whether anything followed it on
                     // the chain, and whether it was the block's value. A pure replacement for a
@@ -1866,6 +1898,13 @@ RewriteStats DraftWritings::rewrite(
                     draft_.replaceAllValueUses(node, made);
                     draft_.replaceCompletionRefs(node, made);
                     if (statementRule) {
+                        if (!syncTarget) {
+                            // A plain block has no statement chain: carrying the root's sync
+                            // waits (the read's wait on the write it read) to a pure replacement
+                            // would make it the tail of a chain the block does not have and end
+                            // that chain on a data node. The block's ordering is rebuilt below.
+                            draft_.setSyncInputs(made, {});
+                        }
                         if (syncTarget) {
                             gc_node_ref_t chainEnd = kInvalidNodeRef;
                             const bool rootValueGatesTakeWait =

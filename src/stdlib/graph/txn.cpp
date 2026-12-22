@@ -1487,11 +1487,11 @@ slot_t commitKernel(ArgsView &, ArgsView &norm, Context &ctx) {
                 // opened on is the answer, so an edit that changes nothing leaves the function it
                 // was given.
                 state->done = true;
+                // Reading the held function after `dispose()` is a use-after-free: the wrapper owns
+                // the state, and disposing it frees the graph the function points into.
+                const slot_t held = toSlot(state->function);
                 wrapper->dispose();
-                return makeOkAt(
-                    std::source_location::current(),
-                    toSlot(state->function),
-                    resultType);
+                return makeOkAt(std::source_location::current(), held, resultType);
             }
             const Program *committed = state->session.commit(declaration, declarationStated);
             const auto *published = committed != nullptr ? committed->root()->funcType() : nullptr;

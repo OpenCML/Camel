@@ -1076,7 +1076,7 @@ struct JvpLift {
         if (const std::optional<slot_t> zero = camel::core::zeroTangentConstantOf(type)) {
             // A space that states its zero as a constant: one machine number in the width the
             // type has. Which widths answer is the registry's list, not this file's.
-            made = transaction.edit().materializeStaticValue(*zero, type, rt::kGCNodeFlagConstant);
+            made = transaction.edit().materializeStaticValue(*zero, type, 0);
         } else if (type->code() == camel::core::type::TypeCode::Array) {
             const auto *arrayType = static_cast<const camel::core::type::ArrayType *>(type);
             const std::span<const camel::core::type::ExtentForm> stated = arrayType->extents();
@@ -1116,7 +1116,7 @@ struct JvpLift {
                     made = transaction.edit().materializeStaticValue(
                         camel::core::rtdata::toSlot<::Array *>(zero),
                         type,
-                        rt::kGCNodeFlagConstant);
+                        0);
                 }
             }
         } else if (camel::core::hasPartialTangent(type)) {
@@ -1134,10 +1134,7 @@ struct JvpLift {
                 if (zero == rt::kInvalidNodeRef) {
                     if (const std::optional<slot_t> discrete =
                             camel::core::discreteZeroSlot(member)) {
-                        zero = transaction.edit().materializeStaticValue(
-                            *discrete,
-                            member,
-                            rt::kGCNodeFlagConstant);
+                        zero = transaction.edit().materializeStaticValue(*discrete, member, 0);
                     }
                 }
                 complete = zero != rt::kInvalidNodeRef;
@@ -1252,7 +1249,7 @@ struct JvpLift {
     /// constant for a number, the space's `zeros_like` over the value for an array.
     gc_node_ref_t discreteZeroOf(Type *type, gc_node_ref_t value) {
         if (const std::optional<slot_t> zero = camel::core::discreteZeroSlot(type)) {
-            return transaction.edit().materializeStaticValue(*zero, type, rt::kGCNodeFlagConstant);
+            return transaction.edit().materializeStaticValue(*zero, type, 0);
         }
         if (const std::string zeroUri = camel::core::discreteZeroOperatorOf(type);
             !zeroUri.empty() && value != rt::kInvalidNodeRef) {
@@ -2511,10 +2508,7 @@ struct JvpLift {
         // at all (a function) cached.
         Type *const valueType = in != nullptr ? in->dataType() : nullptr;
         if (const std::optional<slot_t> discreteZero = camel::core::discreteZeroSlot(valueType)) {
-            return transaction.edit().materializeStaticValue(
-                *discreteZero,
-                valueType,
-                rt::kGCNodeFlagConstant);
+            return transaction.edit().materializeStaticValue(*discreteZero, valueType, 0);
         }
         // A discrete array is its own tangent space as well: the lifted callee's slot for it
         // is typed with the array (`liftSignature` asks `gradientTypeOf`), so the call fills
@@ -2761,10 +2755,7 @@ std::optional<bool> JvpLift::liftData(
         // `split.cpp#exitHalvesOf` makes of `typeOf`, and `dataType()` answered a
         // non-const pointer for the same object.
         Type *const constantType = const_cast<Type *>(function.view().typeOf(ref));
-        copyOf[ref]              = transaction.edit().materializeStaticValue(
-            *constant,
-            constantType,
-            rt::kGCNodeFlagConstant);
+        copyOf[ref] = transaction.edit().materializeStaticValue(*constant, constantType, 0);
         // A constant does not move: its tangent is the one zero every rule shares --
         // the zero of the constant's own type, since a tangent is a value of the
         // value's space. A constant of a discrete type (a `bool` condition) has no
@@ -2960,7 +2951,7 @@ std::optional<bool> JvpLift::liftFill(
                         camel::core::rtdata::fromSlot<const ::Tuple *>(*templateSlot)
                             ->slotAt(field),
                         fieldType,
-                        rt::kGCNodeFlagConstant);
+                        0);
                     templateOnlyFields.emplace_back(field, constant);
                 }
                 continue;
@@ -2975,7 +2966,7 @@ std::optional<bool> JvpLift::liftFill(
                     ? camel::core::rtdata::fromSlot<const ::Struct *>(*templateSlot)->slotAt(field)
                     : camel::core::rtdata::fromSlot<const ::Tuple *>(*templateSlot)->slotAt(field),
                 fieldType,
-                rt::kGCNodeFlagConstant);
+                0);
             const bool paired        = interiorPairOf(fieldType) != nullptr;
             const gc_node_ref_t zero = paired ? zeroConstantFor(fieldType) : rt::kInvalidNodeRef;
             if (paired && zero == rt::kInvalidNodeRef) {
@@ -3498,15 +3489,12 @@ std::optional<bool> JvpLift::liftPick(
 std::optional<bool> JvpLift::liftGate(
     [[maybe_unused]] gc_node_ref_t ref, [[maybe_unused]] const rt::GCNode *node,
     [[maybe_unused]] uint32_t region, [[maybe_unused]] NodeCase nodeCase) {
-    // A gate forwards its **first** input and carries an order for the rest (a gate's
-    // trailing inputs are waits, not uses: `camel/runtime/graph.h`). Copied as a gate
-    // with the same order in the same kind it was written in, because the order is the
-    // gate: a wait left behind would stop a statement of the body from running, and one
-    // re-added from outside the body would run a statement where nobody wrote it. The
-    // three kinds a gate's order is written in are the three read here
-    // (`src/kernel/facts/facts.cpp`, "GATE node without a wait"): its control inputs,
-    // its sync predecessors, and the values it hands on beside the value itself -- a
-    // region's exit gate reads what the region wrote after the value it hands out.
+    // A gate forwards its **first** input and waits on its sync predecessors
+    // (`camel/runtime/graph.h`). Copied as a gate with the same waits in the same kind it
+    // was written in, because the waits are the gate: a wait left behind would stop a
+    // statement of the body from running, and one re-added from outside the body would
+    // run a statement where nobody wrote it. The waits are the sync predecessors read here
+    // (`src/kernel/facts/facts.cpp`, "GATE node without a wait").
     // The value it forwards is the copy of what it forwarded, and its type is that
     // value's lifted shape: a state tuple with a paired member (`mixedMemberTypeOf`) is
     // what a loop's body exit gate carries.
@@ -6078,10 +6066,7 @@ bool JvpLift::run() {
             !camel::core::tangentSpaceOf(exitValueType).hasSpace();
         if (discreteWithUserGradient) {
             if (const std::optional<slot_t> zero = camel::core::discreteZeroSlot(exitValueType)) {
-                chainTangent = transaction.edit().materializeStaticValue(
-                    *zero,
-                    exitValueType,
-                    rt::kGCNodeFlagConstant);
+                chainTangent = transaction.edit().materializeStaticValue(*zero, exitValueType, 0);
             }
         }
     }

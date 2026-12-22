@@ -2877,6 +2877,14 @@ PassApplyResult applyPassesDetailed(
         return {nullptr, PassApplyStatus::Failed, NullSlot, nullptr};
     }
     size_t passOutputIndex = 0;
+    // The graph revisions the previous pass left: a graph whose revision moved (or that a pass
+    // added) is stamped with the pass that made this version, so a reader of the provenance record
+    // can name the pass along the version chain. A graph a pass did not change keeps its earlier
+    // pass.
+    std::unordered_map<uint32_t, uint64_t> lastRevisions;
+    if (program != nullptr) {
+        lastRevisions = graphRevisionsOf(program);
+    }
     for (const auto &p : passes) {
         if (program == nullptr) {
             return {nullptr, PassApplyStatus::Consumed, NullSlot, nullptr};
@@ -3106,6 +3114,23 @@ PassApplyResult applyPassesDetailed(
                     commitChecksAskedOf(*pass),
                     &given)) {
                 return {nullptr, PassApplyStatus::Failed, NullSlot, nullptr};
+            }
+            // A graph this pass changed or added carries the pass that made this version in its
+            // cold record; the snapshot reader, the debugger and an offline reader of the record
+            // then name the pass that produced each version in the chain.
+            {
+                std::unordered_map<uint32_t, uint64_t> currentRevisions = graphRevisionsOf(program);
+                for (camel::runtime::GCGraph *graph : program->graphs()) {
+                    if (graph == nullptr) {
+                        continue;
+                    }
+                    const uint32_t id = camel::runtime::toValue(graph->id());
+                    const auto known  = lastRevisions.find(id);
+                    if (known == lastRevisions.end() || known->second != graph->revision()) {
+                        graph->setProvenancePass(p);
+                    }
+                }
+                lastRevisions = std::move(currentRevisions);
             }
             if (PassSnapshotHandler snapshotHandler =
                     passSnapshotHandlerSlot().load(std::memory_order_acquire)) {

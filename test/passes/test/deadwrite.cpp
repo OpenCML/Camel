@@ -93,8 +93,12 @@ DeadWriteTestPass::apply(const camel::runtime::Program *program, std::ostream &o
             os << "FUNC graph=" << graph->name() << " node=" << ref
                << " normUsers=" << graph->view().users(ref, camel::graph::PortGroup::Normal).size()
                << " withUsers=" << graph->view().users(ref, camel::graph::PortGroup::Context).size()
-               << " order=" << (graph->orderInputsOf(ref).size() + graph->view().successors(ref, camel::graph::EdgeKind::Order).size())
-               << " sync=" << (graph->syncInputsOf(ref).size() + graph->view().successors(ref, camel::graph::EdgeKind::Sync).size())
+               << " order="
+               << (graph->view().predecessors(ref, camel::graph::EdgeKind::Order).size() +
+                   graph->view().successors(ref, camel::graph::EdgeKind::Order).size())
+               << " sync="
+               << (graph->view().predecessors(ref, camel::graph::EdgeKind::Sync).size() +
+                   graph->view().successors(ref, camel::graph::EdgeKind::Sync).size())
                << " closureNode=" << (named ? 1 : 0)
                << " unreadClosure=" << (camel::runtime::isUnreadClosure(*graph, ref) ? 1 : 0)
                << "\n";

@@ -22,12 +22,12 @@
  *
  * References
  * ----------
- * A graph's reference table is a list of roles (callee, nested, static constant, rule, lineage),
- * one per entry. The block stores only the roles. Which graph an entry names is the unit body's
- * business (`UnitBodyGraph::callees`), because a program graph number is not stable across loads;
- * the loader hands the resolved graph ids to `loadGraphBlock` in that same order. A graph's owner,
- * its type-specialization root and an inline region's source graph are not entries of that table:
- * the block stores them as a unit-local graph id, the unit-root sentinel, or none.
+ * A graph's reference table is a list of roles (callee, static constant, rule; a by-value entry
+ * carries no role), one per entry. The block stores only the roles. Which graph an entry names is
+ * the unit body's business (`UnitBodyGraph::callees`), because a program graph number is not stable
+ * across loads; the loader hands the resolved graph ids to `loadGraphBlock` in that same order. A
+ * graph's owner, its type-specialization root and an inline region's source graph are not entries
+ * of that table: the block stores them as a unit-local graph id, the unit-root sentinel, or none.
  *
  * A loader that has no unit root yet (a program that loads a unit's function graphs before its
  * top-level segment exists) passes `kInvalidGraphId` as the unit root. A graph whose owner is the

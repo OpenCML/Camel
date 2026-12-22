@@ -12,6 +12,7 @@
 
 #include <atomic>
 #include <source_location>
+#include <utility>
 
 #include "../inline/engine.h"
 
@@ -2284,12 +2285,15 @@ const camel::runtime::Program *simplifyGraph(
     RewriteMemo memo;
     /// The contents of every graph `p` reaches, by name (see graphContentHash). Two graphs of one
     /// name -- a graph and a newer version of it are one name -- are one entry, sorted, so a name
-    /// that appears twice is compared as a set.
+    /// that appears twice is compared as a set. A graph's revision is part of the reading: a round
+    /// that changes a reference table entry (a call's callee, a by-name reference) without
+    /// changing a node record or an edge still changed that graph, and the warning names a graph
+    /// the round changed, not a graph whose nodes differ.
     const auto graphContentsOf = [&](const camel::runtime::Program *p) {
-        std::map<std::string, std::vector<uint64_t>> contents;
+        std::map<std::string, std::vector<std::pair<uint64_t, uint64_t>>> contents;
         camel::runtime::RuntimeGraphDraftSession session(context, p);
         for (auto *graph : session.collectReachableRuntimeGraphs()) {
-            contents[graph->name()].push_back(graphContentHash(*graph));
+            contents[graph->name()].emplace_back(graphContentHash(*graph), graph->revision());
         }
         for (auto &entry : contents) {
             std::sort(entry.second.begin(), entry.second.end());
@@ -2327,7 +2331,7 @@ const camel::runtime::Program *simplifyGraph(
         // What the last round changes is what the message about a bound reached says, so its
         // contents are taken before the round (a round is every stage below, and the graphs a
         // stage adds -- a specialization of a call -- are graphs the round changed).
-        std::map<std::string, std::vector<uint64_t>> contentsBefore;
+        std::map<std::string, std::vector<std::pair<uint64_t, uint64_t>>> contentsBefore;
         if (lastRound) {
             contentsBefore = graphContentsOf(program);
         }
@@ -2473,10 +2477,44 @@ const camel::runtime::Program *simplifyGraph(
     // the graphs the last round changed, which is the question the user asks ("which function?"),
     // and the entry wrapper is left out: `__root__` is where the run starts, not a function of the
     // program, so naming it says nothing about what did not settle.
+    //
+    // Once `main` is inlined into it, though, the entry wrapper is the only graph left holding
+    // that function's body, and the last round changes it for `main`'s sake. The environment table
+    // still names the entry function, and its graph shares the entry origin the compiler recorded
+    // for the wrapper (`buildEntryCall`): the wrapper then speaks for that function, and the
+    // warning names it rather than dropping the only changed graph.
+    std::string entryFunction;
+    if (context != nullptr && program != nullptr) {
+        const auto source = context->sourceContext();
+        if (source != nullptr && program->envTables() != nullptr) {
+            const auto entryOrigin = source->debugMap().entryOrigin();
+            if (entryOrigin != camel::source::kInvalidOriginId) {
+                for (const auto &table : program->envTables()->all()) {
+                    for (const auto &entry : table->entries()) {
+                        if (entry.graph != nullptr &&
+                            source->debugMap().graphOrigin(entry.graph->id()) == entryOrigin) {
+                            entryFunction = entry.key.qualifiedName;
+                            break;
+                        }
+                    }
+                    if (!entryFunction.empty()) {
+                        break;
+                    }
+                }
+            }
+        }
+    }
     std::vector<std::string> settled;
     for (const std::string &graph : stoppedShort) {
-        if (graph != "__root__") {
-            settled.push_back(graph);
+        std::string name = graph;
+        if (name == "__root__") {
+            if (entryFunction.empty()) {
+                continue;
+            }
+            name = entryFunction;
+        }
+        if (std::find(settled.begin(), settled.end(), name) == settled.end()) {
+            settled.push_back(std::move(name));
         }
     }
     std::string where;

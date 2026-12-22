@@ -2268,7 +2268,7 @@ bool buildForwardBranch(
             made.push_back(draft.materializeStaticValue(
                 camel::core::rtdata::toSlot<int64_t>(static_cast<int64_t>(i)),
                 Type::Int64(),
-                rt::kGCNodeFlagConstant));
+                0));
         }
         for (gc_node_ref_t field : plan.fields[i]) {
             if (const auto tape = armTapeValues.find(field); tape != armTapeValues.end()) {
@@ -2311,10 +2311,8 @@ bool buildForwardBranch(
                 if (member == rt::kInvalidNodeRef) {
                     // A constant the literal leaves to its template: written again here, and given
                     // to the arm by a copy, as every constant an arm yields is.
-                    const gc_node_ref_t constant = draft.materializeStaticValue(
-                        arm.memberSlot[j],
-                        plan.memberTypes[j],
-                        rt::kGCNodeFlagConstant);
+                    const gc_node_ref_t constant =
+                        draft.materializeStaticValue(arm.memberSlot[j], plan.memberTypes[j], 0);
                     const gc_node_ref_t again = draft.addOperNode(
                         plan.memberTypes[j],
                         nullptr,
@@ -2366,7 +2364,7 @@ bool buildBackwardBranch(
         return draft.materializeStaticValue(
             camel::core::rtdata::toSlot<int64_t>(value),
             Type::Int64(),
-            rt::kGCNodeFlagConstant);
+            0);
     };
     gc_node_ref_t isFirst = enumPort;
     if (!plan.fieldless) {
@@ -4716,7 +4714,7 @@ SplitGraph buildSplitGraph(
                         *constant,
                         const_cast<camel::core::type::Type *>(
                             function->view().typeOf(residual.node)),
-                        rt::kGCNodeFlagConstant);
+                        0);
                 }
             }
             if (value == rt::kInvalidNodeRef) {
@@ -4749,10 +4747,17 @@ SplitGraph buildSplitGraph(
         // once.
         gc_node_ref_t exit = out;
         if (!exitWaits.empty() || !exitOrder.empty() || !exitSync.empty()) {
-            std::vector<gc_node_ref_t> gateInputs;
-            gateInputs.reserve(exitWaits.size() + 1);
-            gateInputs.push_back(out);
-            gateInputs.insert(gateInputs.end(), exitWaits.begin(), exitWaits.end());
+            // A gate has one data input, the value it forwards; the statements it waits for are
+            // its sync predecessors (graph.h, gateWaitsOf), never trailing ordinary inputs. Keep
+            // the waits the source's exit carried and the statements read off its gates together
+            // in the sync list, once each.
+            std::vector<gc_node_ref_t> gateWaits = exitSync;
+            for (gc_node_ref_t wait : exitWaits) {
+                if (std::find(gateWaits.begin(), gateWaits.end(), wait) == gateWaits.end()) {
+                    gateWaits.push_back(wait);
+                }
+            }
+            std::vector<gc_node_ref_t> gateInputs{out};
             Type *gateType = halves.forward->exitType();
             const gc_node_ref_t gate =
                 draft.addGateNode(gateType, draft.allocateRuntimeSlot(gateType));
@@ -4760,8 +4765,8 @@ SplitGraph buildSplitGraph(
             if (!exitOrder.empty()) {
                 draft.setOrderInputs(gate, exitOrder);
             }
-            if (!exitSync.empty()) {
-                draft.setSyncInputs(gate, exitSync);
+            if (!gateWaits.empty()) {
+                draft.setSyncInputs(gate, gateWaits);
             }
             exit = gate;
         }

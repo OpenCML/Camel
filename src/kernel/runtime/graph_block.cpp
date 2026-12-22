@@ -50,7 +50,8 @@ constexpr std::size_t kFirstSectionOffset = kHeaderBytes + kSectionTableBytes;
 constexpr std::size_t kNodeRecordBytes    = 18;
 constexpr std::uint32_t kCountCeiling     = 1u << 20;
 constexpr std::uint32_t kKnownBlockFlags  = 0x3Fu;
-constexpr std::uint32_t kKnownRefRoles    = 0x1Fu;
+// callee, static, rule. A by-value value reference (a subgraph) carries no role.
+constexpr std::uint32_t kKnownRefRoles = 0x0Du;
 
 enum BlockFlag : std::uint32_t {
     kBlockHasPermissions = 1u << 0,
@@ -863,8 +864,8 @@ encodeGraphBlockImpl(const GCGraph &graph, const GraphBlockEncodeContext &contex
     appendU32(refs, static_cast<std::uint32_t>(graph.refs().size()));
     for (std::size_t i = 0; i < graph.refs().size(); ++i) {
         const std::uint32_t roles = graph.refRoles(i);
-        if ((roles & ~kKnownRefRoles) != 0 || roles == 0) {
-            fail("a graph reference has an unknown or empty role");
+        if ((roles & ~kKnownRefRoles) != 0) {
+            fail("a graph reference has an unknown role");
         }
         appendU32(refs, roles);
     }
@@ -1344,8 +1345,8 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
     decoded.refRoles.resize(refCount);
     for (std::uint32_t i = 0; i < refCount; ++i) {
         const std::uint32_t roles = refs.u32("a reference's roles");
-        if ((roles & ~kKnownRefRoles) != 0 || roles == 0) {
-            fail("a block reference has an unknown or empty role");
+        if ((roles & ~kKnownRefRoles) != 0) {
+            fail("a block reference has an unknown role");
         }
         decoded.refRoles[i] = roles;
     }
@@ -1791,6 +1792,13 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
     debug->captureNames     = decoded.captures;
     debug->implKernelUri    = decoded.implKernelUri;
     debug->declarationFacts = decoded.declarationFacts;
+    // The graphs this one holds by value are the reference entries with no role. Their list is
+    // cold, and this is the one place a loaded block can rebuild it from what it encoded.
+    for (size_t i = 0; i < runtimeRefs.size() && i < decoded.refRoles.size(); ++i) {
+        if (decoded.refRoles[i] == 0 && isValid(runtimeRefs[i].id)) {
+            debug->subGraphs.push_back(runtimeRefs[i].id);
+        }
+    }
 
     const GCGraphDerivation derivation{
         typeSpecializationRoot,

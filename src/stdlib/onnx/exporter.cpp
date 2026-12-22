@@ -633,8 +633,8 @@ void refuseEffectsOf(
                 // therefore not written yet: a program that carries them is refused only if the
                 // simplified graph still does.
                 const bool lowerableBySimplification =
-                    beforeSimplification &&
-                    (n->isMacro() || core::OperatorTable::instance().reusesOperand(uri));
+                    beforeSimplification && (core::OperatorTable::instance().isMacro(body->oper) ||
+                                             core::OperatorTable::instance().reusesOperand(uri));
                 if (!lowerableBySimplification && core::OperatorTable::instance().effectOf(
                                                       body->oper) != core::sem::Effect::Pure) {
                     // A fold is impure as an operator -- it runs the function it is handed, once
@@ -6115,7 +6115,7 @@ void bindCaptures(camel::runtime::GraphTransaction &transaction, std::span<const
         const gc_node_ref_t value = draft.materializeStaticValue(
             captures[i].value,
             exactTypeOf(captures[i].value, captures[i].type),
-            camel::runtime::kGCNodeFlagConstant);
+            0);
         draft.replaceAllValueUses(nodes[i], value);
         draft.removeClosureNode(nodes[i]);
         draft.eraseNode(nodes[i]);
