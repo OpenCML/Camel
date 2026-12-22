@@ -533,3 +533,5 @@ integration    `b549f57f5c`（105b 落点 17:18；16:43 为 328 记录 `b31303ad
 **C-198 交回（19:55）**：pin `5b0aca21ac`（底 `dc642723`，9 笔、63 文件 +639/−435）；45 目标 9102→8907/156/0 崩；对 329 表 156 红 = 152 表内 + 4 表外（全为 C-440 的 `segments` 四后端，`prelude.cml:1848:12` 同错同码）→ 0 新红；`16d99764ea` 清旧基 2 条表外红（inline_jit、container_readback）；105e 不含，进 105f。
 
 **C-435 交回（19:59）/ P6 开工 / 105e pins 令（20:00）**：C-435 pin `75d0a0d9672a`：feat/runtime+feat/para 全后端 248→219/11/18（11 红=329 已知 10 条 runtime+`merge_sort_small.prl`），`src/stdlib/std/fvm` 新增 thread_local 0，无新测试 → 进 105e。prl P6 开工（枝 `lane/C-1216-435-prl-p6` 自 `75d0a0d967` 切）：6 类逐节点入口清单收；第一刀删无调用者旧 Taskflow task-builder 整组 ~360 行；判据 `TaskflowFramePool` 37 / `evalGraphTF` 4 / `find_package(Taskflow)` → 0 含 CMake。105e 正式 pins 令发 seat-2：C-364 `5612325ecd` + C-429 `58bbf9bd91` + C-435 `75d0a0d967`，base 起批时尖（现 `1ce38a0fee`）；C-432、C-440/C-441 修复、C-198 随后另一批。
+
+**D-1222-84（20:12）**：C-440/C-441 归因与处置同意。C-441 补正：计划只留 `forkShared`、删 `forkRowsHeld`；hold 与否由执行方传「正在并行跑链」参数（nvm/单线程传否；编译期可定的按模板/常量；不在每行查运行时标志、不新设 Context 字段）；修好顺带看 nvm/fvm 有分叉的计数用例拷贝次数回 C-366 之前（不加测试）。C-440 定位认可 + 确认给 loop 状态读类型的两处走同一函数。已转两条车道。
