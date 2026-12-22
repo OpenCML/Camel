@@ -692,7 +692,9 @@ class EncodeSession {
                 auto *heldGraph   = programFunc->program() != nullptr
                                         ? programFunc->program()->graph(programFunc->graphId())
                                         : nullptr;
-                auto *runtimeFunc = ::Function::create(
+                // A pool constant: the value names the program and its graph and takes no hold of
+                // either (the graph it sits in is what the collector roots).
+                auto *runtimeFunc = ::Function::createConstant(
                     programFunc->program(),
                     heldGraph,
                     programFunc->tupleType(),
@@ -703,7 +705,8 @@ class EncodeSession {
             auto *funcObj = fromSlot<StaticFunction *>(slot);
             GUARD(funcObj != nullptr, "Compile static function slot payload is null.");
             auto *prepared    = resolvePreparedGraph(funcObj->graph());
-            auto *runtimeFunc = ::Function::create(
+            // A pool constant of this program's static slots (see above).
+            auto *runtimeFunc = ::Function::createConstant(
                 &program_,
                 prepared->runtime,
                 funcObj->tupleType(),

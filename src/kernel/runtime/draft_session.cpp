@@ -281,8 +281,9 @@ slot_t cloneStaticSlot(
         auto *inProgram = held != nullptr ? program->graph(held->id()) : nullptr;
 
         // A value whose graph `program` holds becomes one of the copy of that graph; a graph of
-        // another program stays the graph the value holds, named by the program it names.
-        auto *cloned = ::Function::create(
+        // another program stays the graph the value holds, named by the program it names. It is a
+        // constant of the program's pool and takes no graph hold of the program it names.
+        auto *cloned = ::Function::createConstant(
             inProgram != nullptr ? program : func->program(),
             inProgram != nullptr ? inProgram : held,
             func->closureType(),
@@ -3199,7 +3200,9 @@ void GraphDraftGroup::encode() {
     // the bytes of a draft and the draft's relocation all ran before this point and skipped it;
     // the walks above counted the graph through pendingRefs, where the value now stands.
     for (const PendingFunction &pending : pendingFunctions_) {
-        auto *function = ::Function::create(
+        // A constant of the graph's pool: the group's program is held by `program_` and the value
+        // takes no hold of its own.
+        auto *function = ::Function::createConstant(
             program_.get(),
             graphs.at(pending.member),
             pending.closureType,

@@ -58,18 +58,33 @@ timeout_ms = 30000
 
 [[tests]]
 name = "graph_space.function_value_keeps_program"
-desc = "A function value of the heap keeps the Program it is of: a test pass makes a program, a function value of its graph, and the program that replaces it, then collects the graph space between passes; the function value still reads its graph afterwards (a freed Program would be a dangling pointer)."
+desc = "A function value of the heap keeps the Program it is of: a test pass makes a program, lets the session that made it end, makes a function value of its graph, and commits the program that replaces it; after the graph space is collected between passes the function value still reads its graph (a freed Program would be a dangling pointer), and once the value is dropped and collected again the program is freed."
 kind = "behavior"
 case = "../../../cases/mm/gc/graph_space_grad.cml"
 args = ["${case}", "test::keepfn", "std::nvm"]
 
 expect_exit = 0
-expect_stdout_contains = ["KEEPFN alive=1"]
+expect_stdout_contains = ["KEEPFN alive=1 freed=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 # Slow layer: over the 2 s the fast layer allows -- 2.29 s of
 # child wall clock.
 tier = "slow"
+
+# The same function value under count mode: a value is not traced, so the graph hold the value
+# took on the program it runs in is what keeps the program through the collection, and dropping
+# the value returns the hold so the program is freed. The pass reads the program and stops; the
+# case's graph is only the program the pass is given and is not run.
+[[tests]]
+name = "graph_space.function_value_holds_program_count_mode"
+desc = "The same function value of the heap whose session ended before it was made, under `--gc kind=count`: a value is not traced, so the function value's graph hold on its program keeps the program through the collection (`alive=1`), and dropping the value returns the hold and the program is freed (`freed=1`)."
+kind = "behavior"
+case = "../../../cases/mm/gc/graph_space_grad.cml"
+args = ["--gc", "kind=count", "${case}", "test::keepfn", "std::nop"]
+expect_exit = 0
+expect_stdout_contains = ["KEEPFN alive=1 freed=1"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
 
 [[tests]]
 name = "graph_space.encoded_graph_is_released"

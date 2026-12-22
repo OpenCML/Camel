@@ -198,25 +198,12 @@ class Handle final : public rtdata::Object {
     void releaseReferences(rtdata::ReleaseQueue *queue) noexcept override;
 
   private:
+    /// Defined in handle.cpp: taking the graph hold needs the Program complete, and this header
+    /// names it by a forward declaration only.
     Handle(
         HandleKind kind, const camel::runtime::Program *program,
         const camel::runtime::GraphTransaction *transaction, rtdata::Object *draft,
-        camel::runtime::GraphId graph, uint32_t index, type::Type *typeRef)
-        : Object(
-              camel::core::rtdata::ValueKind::GraphHandle, static_cast<uint32_t>(sizeof(Handle))),
-          kind_(kind), program_(program), transaction_(transaction), draft_(draft), graph_(graph),
-          index_(index), typeRef_(typeRef) {
-        // A handle of a published Program is a value holding a graph: it takes one graph hold of
-        // the Program it names, and gives it back in `finalize`. A handle that names a draft takes
-        // none of its own: the session holds the Program it was opened on, and the handle holds
-        // the value that carries the session (`draft`, below).
-        if (transaction == nullptr && program != nullptr) {
-            program->takeGraphHold();
-        }
-        if (draft != nullptr) {
-            draft->retainCount();
-        }
-    }
+        camel::runtime::GraphId graph, uint32_t index, type::Type *typeRef);
 
     HandleKind kind_;
     // program-holder-exempt: heap-self-tracking -- Handle is a heap object, and its updateRefs
