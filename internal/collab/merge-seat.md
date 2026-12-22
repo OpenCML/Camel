@@ -73,7 +73,7 @@
 ## 5. 推送与核对
 
 - **推成功只认两样**：`MERGE_BATCH_RESULT` 里 `"pushed":true`，和 `git ls-remote origin refs/heads/integration` 回读到的就是这批的尖。本地有合并提交、脚本打了"已推"、`exit 0` 都不算。报给协调者的是回读的 sha 与构建记录在不在。
-- **谁先推**：另一个合并位、协调者的文档批、决策者的 `dm/` 枝都可能要推。推之前在通道说一句（起点 sha、预计多久），已开编的一方先推。带发布的晋级在跑时不推 integration。
+- **谁先推**：另一个合并位、协调者的文档批、决策者的 `dm/` 枝都可能要推。推之前在通道说一句（起点 sha、预计多久），已开编的一方先推。晋级钉在它读的提交上，跑的时候 integration 照常合批；记录枝由晋级自己落，落不上的由合并位补。
 - **`push`、`fetch` 非 0 先读末行**：`pre-push:`、`husky` 开头才是钩子在评判内容；`non-fast-forward`、`fetch first` 是远端动了，`merge-batch` 先自己处理；TLS 握手失败、`unable to access` 是网络，重试同一条命令。
 - **宿主工具**：改了 `internal/tools/host/camel-run.sh` 的车，推完当场在构建机上从尖装（来源树 `HEAD == origin/integration`）：`bash internal/tools/host/camel-run.sh install`，再跑 `camel-run status` 与 `camel-run self-test`，把 `installed <sha>` 与 `selftest: N checks, 0 failed` 两行贴进这批的回报。`camel-remote.ps1` 每次运行随传，不用装。
 
