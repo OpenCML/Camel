@@ -804,7 +804,6 @@ write is the program's output, not a value (design principles 3.1). The other ar
 each have a type of their own. With a format, print<fmt>(...), writes the format with the
 arguments put in, also without a line end. To watch a value on its way through a pipeline,
 write `debug::print(x)`, which gives `x` back.
-@effect writes the console
 
 - With effects: uses var console.
 - Failure: fault `FormatFailed` when `fmt` is a runtime value and its placeholders do not match the arguments.
@@ -823,7 +822,6 @@ is the program's output, not a value (design principles 3.1). The other argument
 have a type of their own. With a format, println<fmt>(...), writes the format with the
 arguments put in and one line end. To watch a value on its way through a pipeline, write
 `debug::print(x)`, which gives `x` back.
-@effect writes the console
 
 - With effects: uses var console.
 - Failure: fault `FormatFailed` when `fmt` is a runtime value and its placeholders do not match the arguments.
@@ -841,7 +839,6 @@ Writes the arguments, separated by spaces, and a line end, to standard error, an
 nothing: the write is the program's output, not a value (design principles 3.1). The other
 arguments may each have a type of their own. With a format, eprintln<fmt>(...), writes the
 format with the arguments put in and one line end.
-@effect writes the console
 
 - With effects: uses var console.
 - Failure: fault `FormatFailed` when `fmt` is a runtime value and its placeholders do not match the arguments.
@@ -1231,7 +1228,6 @@ is_empty: (r: Range) => bool
 
 Whether r holds no integer: its length is zero, and the length is `range_count`'s -- the one
 place a range is counted -- so this asks it and builds no array to measure either.
-@pure
 
 - Failure: fault `RangeWithoutEnd` when stop is null.
 - Failure: fault `InvalidArgument` when the step is 0.
@@ -1438,7 +1434,6 @@ last_or: <dflt: T> (xs: T[]) => T
 The last element, or `dflt` when the array is empty: the state a sequence of a loop's rounds
 answers when it made no round, `dflt` being the state the loop started from. Unlike `last`,
 this is written where the array may be empty, so a reader does not test `len` itself.
-@pure
 
 - Example: `[1, 2]->last_or<0>` gives `2`
 - Example: `([] as int[])->last_or<0>` gives `0`
@@ -1452,7 +1447,6 @@ last: (s: T..) => T
 The last element a stream hands out. A stream with no element hands out none, so this is the
 fault an empty array is read with: `last_or` is the reader written where the stream may be
 empty. The stream must end: a stream without end never returns.
-@effect performs the effects of the stream it reads
 
 - Failure: fault `IndexOutOfRange` when the stream hands out no element.
 - Example: `stream([1, 2, 3])->last` gives `3`
@@ -1467,7 +1461,6 @@ The last element a stream hands out, or `dflt` when it hands out none: the state
 loop's rounds answers when it made no round, `dflt` being the state the loop started from. Unlike
 `last`, this is written where the stream may be empty, so a reader does not test for one. The
 stream must end: a stream without end never returns.
-@effect performs the effects of the stream it reads
 
 - Example: `stream([1, 2])->last_or<0>` gives `2`
 - Example: `stream([] as int[])->last_or<0>` gives `0`
@@ -1480,7 +1473,6 @@ first: (xs: T[]) => T? when is_array::<T[]>()
 
 The first element of an array, or `null` when the array has none. An array is a whole value:
 this reads the first position the array already holds and computes no round of it.
-@pure
 
 - Example: `[1, 2, 3]->first` gives `1`
 - Example: `([] as int[])->first` gives `null`
@@ -1494,7 +1486,6 @@ first: (s: T..) => T?
 The first element a stream hands out, or `null` when it hands out none. A stream is read only
 to its first position: it is asked for the element at position 0 and not for the position after
 it, so the rounds a producer would start for the later positions do not start.
-@effect performs the effects of the stream it reads
 
 - Example: `stream([1, 2, 3])->first` gives `1`
 - Example: `stream([] as int[])->first` gives `null`
@@ -1507,7 +1498,6 @@ collect: (s: T..) => T[]
 
 All the elements of a stream, as an array. The stream must end: a stream without end never
 returns.
-@effect performs the effects of the stream it reads
 
 - Example: `stream([1, 2, 3])->collect` gives `[1, 2, 3]`
 - Example: `stream([] as int[])->collect` gives `[]`
@@ -1592,7 +1582,6 @@ zip: (a: T.., b: U..) => (T, U)..
 ```
 
 The elements of two streams in pairs, until the shorter ends.
-@effect performs the effects of the streams it reads
 
 - Example: `zip(stream([1, 2]), stream(['a', 'b', 'c']))->collect` gives `[(1, 'a'), (2, 'b')]`
 
@@ -1607,7 +1596,6 @@ runs of the two rounds are read round-robin, so each element is followed by the 
 and not by the next element of the same source; a source that ends leaves the other's elements
 to follow. The two sources are independent producers, so which one hands out an element first
 is the scheduler's answer.
-@effect performs the effects of the streams it reads
 
 - Example: `merge(stream([1, 2]), empty::<int>())->collect` gives `[1, 2]`
 
@@ -1807,7 +1795,6 @@ any: <pred: (x: T) => bool> (xs: T[]) => bool when is_array::<T[]>()
 
 Whether pred holds for at least one element of `xs`; false when `xs` has none. The search stops
 at the first element pred holds for, so later elements are not asked.
-@pure
 
 - Example: `[3, 9, 2]->any<func (x: int) => bool { x > 4 }>` gives `true`
 - Example: `[3, 9, 2]->any<func (x: int) => bool { x > 9 }>` gives `false`
@@ -1820,7 +1807,6 @@ any: <pred: (x: T) => bool> (s: T..) => bool
 
 Whether pred holds for at least one element of a stream; false when the stream hands out none.
 The stream is pulled only to the first element pred holds for.
-@effect performs the effects of the stream it reads
 
 - Example: `stream([3, 9, 2])->any<func (x: int) => bool { x > 4 }>` gives `true`
 - Example: `stream([3, 9, 2])->any<func (x: int) => bool { x > 9 }>` gives `false`
@@ -1833,7 +1819,6 @@ all: <pred: (x: T) => bool> (xs: T[]) => bool when is_array::<T[]>()
 
 Whether pred holds for every element of `xs`; true when `xs` has none. The search stops at the
 first element pred refuses, so later elements are not asked.
-@pure
 
 - Example: `[3, 9, 2]->all<func (x: int) => bool { x > 1 }>` gives `true`
 - Example: `[3, 9, 2]->all<func (x: int) => bool { x > 2 }>` gives `false`
@@ -1846,7 +1831,6 @@ all: <pred: (x: T) => bool> (s: T..) => bool
 
 Whether pred holds for every element a stream hands out; true when the stream hands out none.
 The stream is pulled only to the first element pred refuses.
-@effect performs the effects of the stream it reads
 
 - Example: `stream([3, 9, 2])->all<func (x: int) => bool { x > 1 }>` gives `true`
 - Example: `stream([3, 9, 2])->all<func (x: int) => bool { x > 2 }>` gives `false`
@@ -2166,7 +2150,6 @@ from_codepoints: (xs: int[]) => string! pure
 ```
 
 The string made of the given code points.
-@pure
 
 - Pure.
 - Failure: error `EncodingError` when an element is not a code point (negative, above 0x10FFFF, or a surrogate), or when the result is longer than a string can be.
@@ -2209,7 +2192,6 @@ index_of: <sub: string> (s: string) => int?
 
 The index (in code points) of the first occurrence of sub in s, or null when there is none.
 An empty sub is found at 0.
-@pure
 
 - Example: `'hello'->index_of<'l'>` gives `2`
 
@@ -2220,7 +2202,6 @@ starts_with: <prefix: string> (s: string) => bool
 ```
 
 Whether s begins with prefix. Every string begins with the empty string.
-@pure
 
 - Example: `'hello'->starts_with<'he'>` gives `true`
 
@@ -2231,7 +2212,6 @@ ends_with: <suffix: string> (s: string) => bool
 ```
 
 Whether s ends with suffix. Every string ends with the empty string.
-@pure
 
 - Example: `'hello'->ends_with<'lo'>` gives `true`
 
@@ -2242,7 +2222,6 @@ strip_prefix: <prefix: string> (s: string) => string?
 ```
 
 s without the prefix at its start, or null when s does not begin with it.
-@pure
 
 - Example: `'v1.2'->strip_prefix<'v'>` gives `'1.2'`
 
@@ -2253,7 +2232,6 @@ strip_suffix: <suffix: string> (s: string) => string?
 ```
 
 s without the suffix at its end, or null when s does not end with it.
-@pure
 
 - Example: `'a.cml'->strip_suffix<'.cml'>` gives `'a'`
 
@@ -2268,7 +2246,6 @@ split: <sep: string> (s: string) => string[]
 The pieces of s between occurrences of sep. An empty s gives one empty piece; a separator at
 the start or the end gives an empty piece there. An empty sep cuts s into its code points
 (no pieces for an empty s).
-@pure
 
 - Example: `'a,b,,c'->split<','>` gives `['a', 'b', '', 'c']`
 
@@ -2280,7 +2257,6 @@ lines: (s: string) => string[]
 
 The lines of s, cut at a line feed or a carriage return followed by a line feed. A line
 feed at the very end does not start another line.
-@pure
 
 - Example: `'a\r\nb\n'->lines` gives `['a', 'b']`
 
@@ -2292,7 +2268,6 @@ replace: <old: string, new: string> (s: string) => string
 
 s with every occurrence of old replaced by new, found from left to right without overlap.
 An empty old puts new between the code points of s.
-@pure
 
 - Example: `'a-b-c'->replace<'-', '+'>` gives `'a+b+c'`
 
@@ -2303,7 +2278,6 @@ repeat: <count: int> (s: string) => string
 ```
 
 s written count times in a row; the empty string when count is not positive.
-@pure
 
 - Example: `'ab'->repeat<3>` gives `'ababab'`
 
@@ -2317,7 +2291,6 @@ trim_start: (s: string) => string
 
 s without the ASCII white space (space, tab, line feed, carriage return, vertical tab, form
 feed) at its start.
-@pure
 
 - Example: `trim_start('  hi  ')` gives `'hi  '`
 
@@ -2328,7 +2301,6 @@ trim_end: (s: string) => string
 ```
 
 s without the ASCII white space at its end.
-@pure
 
 - Example: `trim_end('  hi  ')` gives `'  hi'`
 
@@ -2339,7 +2311,6 @@ trim: (s: string) => string
 ```
 
 s without the ASCII white space at both ends. Other white space, such as U+00A0, is kept.
-@pure
 
 - Example: `trim('  hi \n')` gives `'hi'`
 
@@ -2523,7 +2494,6 @@ program. The second position is the call-site place the compiler fills in for `p
 stream form does not use it, and the stream call is written without one. There is no formatted
 stream form: `<fmt>` selects the form for a value. An array argument still takes the value form
 above and is written once, whole.
-@effect writes the debug channel
 
 - Example: `stream([1, 2])->print->collect` gives `writes 1 and 2 to the standard error, then [1, 2]`
 
@@ -2562,7 +2532,6 @@ tree_paths: (t: T, here: string = '') => ?
 
 The path of every leaf, as a tree of the same shape. `here` is the path of `t` itself; the
 caller leaves it out.
-@pure
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `tree_paths({ a: 1, b: (2, 3) })` gives `{ a: 'a', b: ('b.0', 'b.1') }`
@@ -2599,7 +2568,6 @@ tree_unzip: (r: R, s: S) => ?
 
 Turns a tree of tuples into a tuple of trees: the shape is that of `reference`, and every
 leaf of `tree` at a leaf of the reference is a tuple of the same length.
-@pure
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `tree_unzip({ a: (1, 2.0) }, { a: 0 })` gives `({ a: 1 }, { a: 2.0 })`
@@ -2752,7 +2720,6 @@ Forward mode: `jvp(f)` is `reinterp<jvp>(f)`, whose type is `Jvp<F>` (`types.cml
 member), the function that takes the parameters of `f`
 followed by their tangents and answers the pair `(value, tangent)`. `jvp(f)(2.0, 1.0)` is the value
 `f(2.0)` together with the derivative of `f` at 2 in the direction 1.
-@pure
 
 - Example: `let forward = jvp(func (x: float) { x * x })`
 
@@ -4794,7 +4761,6 @@ reverse: (xs: T[]) => T[]
 ```
 
 The elements in reverse order.
-@pure
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `[1, 2, 3]->reverse` gives `[3, 2, 1]`
@@ -4840,7 +4806,6 @@ enumerate: (xs: T[]) => (int, T)[]
 ```
 
 Each element with its index.
-@pure
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `['a', 'b']->enumerate` gives `[(0, 'a'), (1, 'b')]`
@@ -4852,7 +4817,6 @@ flatten: (xss: T[][]) => T[]
 ```
 
 The elements of the inner arrays, in order.
-@pure
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `[[1, 2], [3]]->flatten` gives `[1, 2, 3]`
@@ -4864,7 +4828,6 @@ flatten: (xs: T[...]) => T[] when !is_array::<T>()
 ```
 
 The elements of an array of any rank, in row-major order, as an array of one dimension.
-@pure
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `([[1, 2], [3, 4]] as int[2, 2])->flatten` gives `[1, 2, 3, 4]`
@@ -4879,7 +4842,6 @@ The first occurrence of every value, in order. Values are compared as `==` compa
 a NaN equals nothing and every NaN is kept. The time is quadratic in the number of distinct
 values; to drop repeats of numbers or strings in a long array, `sort` it and compare
 neighbours.
-@pure
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `[3, 1, 3, 2, 1]->unique` gives `[3, 1, 2]`
@@ -5202,7 +5164,6 @@ sort: (xs: T[]) => T[] when is_ordered::<T>()
 ```
 
 The elements in ascending order, in the order `argsort` gives.
-@pure
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `[3, 1, 2]->sort` gives `[1, 2, 3]`
@@ -5218,7 +5179,6 @@ The rows in ascending order by their lexicographic order: the first position two
 at decides, and a row that is a prefix of the other comes first. Equal rows keep their order.
 This is `sort` along the first dimension when the elements are rows (design principles 5.4:
 a rank-n array is its rank-(n-1) rows in first-dimension order; stdlib-core 5.5).
-@pure
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `[[3, 1], [1, 2], [2, 0]]->sort` gives `[[1, 2], [2, 0], [3, 1]]`
@@ -5236,7 +5196,6 @@ already in order, which is what the function is for: the cost is O(n + m), again
 O((n + m) log (n + m)) of the sort it stands for. An input that is not in order is sorted with
 the other, so the result is the same array for every input; equal elements keep their order,
 those of `xs` first.
-@pure
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `merge_sorted([1, 4, 6], [2, 3, 7])` gives `[1, 2, 3, 4, 6, 7]`
@@ -5420,7 +5379,6 @@ expm1: (x: T) => T when is_float::<T>()
 ```
 
 exp(x) - 1, accurate for x near 0.
-@pure
 
 - Example: `expm1(0.0)` gives `0`
 
@@ -5441,7 +5399,6 @@ log2: (x: T) => T when is_float::<T>()
 ```
 
 The logarithm to base 2.
-@pure
 
 - Example: `log2(8.0)` gives `3`
 
@@ -5452,7 +5409,6 @@ log10: (x: T) => T when is_float::<T>()
 ```
 
 The logarithm to base 10.
-@pure
 
 - Example: `log10(1000.0)` gives `3`
 
@@ -5463,7 +5419,6 @@ log1p: (x: T) => T when is_float::<T>()
 ```
 
 log(1 + x), accurate for x near 0.
-@pure
 
 - Example: `log1p(0.0)` gives `0`
 
@@ -5484,7 +5439,6 @@ hypot: (x: T, y: T) => T when is_float::<T>()
 ```
 
 The square root of x*x + y*y, without overflow in the squares.
-@pure
 
 - Example: `hypot(3.0, 4.0)` gives `5`
 
@@ -5495,7 +5449,6 @@ sin: (x: T) => T when is_float::<T>()
 ```
 
 The sine of x, x in radians.
-@pure
 
 - Example: `sin(0.0)` gives `0`
 
@@ -5506,7 +5459,6 @@ cos: (x: T) => T when is_float::<T>()
 ```
 
 The cosine of x, x in radians.
-@pure
 
 - Example: `cos(0.0)` gives `1`
 
@@ -5517,7 +5469,6 @@ tan: (x: T) => T when is_float::<T>()
 ```
 
 The tangent of x, x in radians.
-@pure
 
 - Example: `tan(0.0)` gives `0`
 
@@ -5528,7 +5479,6 @@ asin: (x: T) => T when is_float::<T>()
 ```
 
 The arc sine, in radians; NaN outside -1 to 1.
-@pure
 
 - Example: `asin(1.0)` gives `1.5708`
 
@@ -5539,7 +5489,6 @@ acos: (x: T) => T when is_float::<T>()
 ```
 
 The arc cosine, in radians; NaN outside -1 to 1.
-@pure
 
 - Example: `acos(1.0)` gives `0`
 
@@ -5550,7 +5499,6 @@ atan: (x: T) => T when is_float::<T>()
 ```
 
 The arc tangent, in radians.
-@pure
 
 - Example: `atan(1.0)` gives `0.785398`
 
@@ -5561,7 +5509,6 @@ atan2: (y: T, x: T) => T when is_float::<T>()
 ```
 
 The angle of the point (x, y) in radians, between -pi and pi. Note the order: y first.
-@pure
 
 - Example: `atan2(1.0, 1.0)` gives `0.785398`
 
@@ -5572,7 +5519,6 @@ sinh: (x: T) => T when is_float::<T>()
 ```
 
 The hyperbolic sine.
-@pure
 
 - Example: `sinh(0.0)` gives `0`
 
@@ -5583,7 +5529,6 @@ cosh: (x: T) => T when is_float::<T>()
 ```
 
 The hyperbolic cosine.
-@pure
 
 - Example: `cosh(0.0)` gives `1`
 
@@ -5627,7 +5572,6 @@ floor: (x: T) => T when is_float::<T>()
 ```
 
 The largest whole number not above x, as a float.
-@pure
 
 - Example: `floor(-2.5)` gives `-3`
 
@@ -5638,7 +5582,6 @@ ceil: (x: T) => T when is_float::<T>()
 ```
 
 The smallest whole number not below x, as a float.
-@pure
 
 - Example: `ceil(2.1)` gives `3`
 
@@ -5649,7 +5592,6 @@ round: (x: T) => T when is_float::<T>()
 ```
 
 The nearest whole number, halves away from zero, as a float.
-@pure
 
 - Example: `round(2.5)` gives `3`
 
@@ -5660,7 +5602,6 @@ trunc: (x: T) => T when is_float::<T>()
 ```
 
 x without its fraction (rounded toward zero), as a float.
-@pure
 
 - Example: `trunc(-2.7)` gives `-2`
 
@@ -5710,7 +5651,6 @@ clamp: (x: T, lo: T, hi: T) => T when is_real::<T>()
 ```
 
 x held between lo and hi: lo when x is below, hi when above. A NaN x stays NaN.
-@pure
 
 - Failure: fault `InvalidArgument` when lo is above hi, or a bound is NaN.
 - Example: `clamp(15, 0, 10)` gives `10`
@@ -5760,7 +5700,6 @@ sign: (x: T) => T when is_real::<T>()
 
 -1, 0 or 1 by the sign of x, in the type of x. An unsigned integer's sign is 1 or 0; a zero and
 a NaN are returned as they are.
-@pure
 
 - Example: `sign(-2.5)` gives `-1`
 
@@ -5771,7 +5710,6 @@ is_nan: (x: T) => bool when is_float::<T>()
 ```
 
 Whether x is a NaN.
-@pure
 
 - Example: `is_nan(inf - inf)` gives `true`
 
@@ -5782,7 +5720,6 @@ is_inf: (x: T) => bool when is_float::<T>()
 ```
 
 Whether x is positive or negative infinity.
-@pure
 
 - Example: `is_inf(1.0)` gives `false`
 
@@ -5793,7 +5730,6 @@ is_finite: (x: T) => bool when is_float::<T>()
 ```
 
 Whether x is neither a NaN nor an infinity.
-@pure
 
 - Example: `is_finite(1.0)` gives `true`
 
@@ -5847,7 +5783,6 @@ gcd: (a: T, b: T) => T when is_integer::<T>()
 
 The greatest common divisor, never negative; gcd(0, 0) is 0. The smallest integer, which has
 no positive counterpart, is not accepted.
-@pure
 
 - Failure: fault `InvalidArgument` when an argument is the smallest integer of its type.
 - Example: `gcd(12, 18)` gives `6`
@@ -5859,7 +5794,6 @@ lcm: (a: T, b: T) => T when is_integer::<T>()
 ```
 
 The least common multiple, never negative; 0 when either argument is 0.
-@pure
 
 - Failure: fault `InvalidArgument` when an argument is the smallest integer, or the result does not fit the type.
 - Example: `lcm(4, 6)` gives `12`
@@ -6099,7 +6033,6 @@ key: (seed: int) => Key
 ```
 
 The key of a seed.
-@pure
 
 - Example: `key(42)` gives `{ hi: 0, lo: 42 }`
 
@@ -6122,7 +6055,6 @@ split: (k: Key) => (Key, Key)
 ```
 
 Two independent keys derived from k: the same pair every time, and k is not changed.
-@pure
 
 - Example: `let (a, b) = split(key(42))`
 
@@ -6135,7 +6067,6 @@ uniform: (k: Key) => T when is_float::<T>()
 ```
 
 A number drawn uniformly from 0 (included) to 1 (excluded).
-@pure
 
 - Example: `key(42)->uniform::<f32>`
 
@@ -6146,7 +6077,6 @@ uniform: <shape: int[]> (k: Key) => T[...] when is_float::<T>()
 ```
 
 An array of the given shape; element i (row-major) is the scalar `uniform` of `fold_in(k, i)`.
-@pure
 
 - Example: `key(42)->uniform::<f32><shape: [3, 4]>`
 
@@ -6157,7 +6087,6 @@ normal: (k: Key) => T when is_float::<T>()
 ```
 
 A number drawn from the normal distribution with mean 0 and deviation 1 (Box-Muller).
-@pure
 
 - Example: `key(42)->normal::<f32>`
 
@@ -6168,7 +6097,6 @@ normal: <shape: int[]> (k: Key) => T[...] when is_float::<T>()
 ```
 
 An array of the given shape; element i (row-major) is the scalar `normal` of `fold_in(k, i)`.
-@pure
 
 - Example: `key(42)->normal::<f32><shape: [3, 4]>`
 
@@ -6179,7 +6107,6 @@ randint: <low: int, high: int> (k: Key) => int
 ```
 
 An integer drawn uniformly from low (included) to high (excluded).
-@pure
 
 - Failure: fault `InvalidArgument` when high is not above low, or the range is wider than 2^62.
 - Example: `key(42)->randint<1, 7>`
@@ -6192,7 +6119,6 @@ permutation: (k: Key, n: int) => int[]
 
 A uniformly random permutation of 0 up to, not including, n: the positions ordered by one
 uniform draw each (the key derived with the position), ties keeping position order. Empty when n is not positive.
-@pure
 
 - Example: `key(42)->permutation(4)`
 
@@ -6206,7 +6132,6 @@ The elements of xs in a random order, as a new array; xs is not changed. The mea
 `xs[permutation(k, len(xs))]`; numbers are shuffled by a kernel that makes the same
 permutation in O(n log n) time (the cost of ordering n draws) and 16 bytes of working memory
 for each element.
-@pure
 
 - Example: `[1, 2, 3]->shuffle<key(42)>`
 
@@ -6217,7 +6142,6 @@ choice: <k: Key> (xs: T[]) => T
 ```
 
 One element of xs, drawn uniformly.
-@pure
 
 - Failure: fault `InvalidArgument` when xs is empty.
 - Example: `['a', 'b', 'c']->choice<key(42)>`
@@ -6229,7 +6153,6 @@ sample: <k: Key, n: int> (xs: T[]) => T[]
 ```
 
 n elements of xs drawn without replacement, as a new array.
-@pure
 
 - Failure: fault `IndexOutOfRange` when n is negative or above the number of elements.
 - Example: `[1, 2, 3, 4]->sample<key(42), 2>`
@@ -6243,7 +6166,6 @@ seed: (value: int) => void uses var rng
 ```
 
 Starts the global stream: the same seed gives the same sequence of keys.
-@effect writes the global random stream
 
 - With effects: uses var rng.
 - Example: `seed(42)`
@@ -6255,7 +6177,6 @@ next_key: () => Key uses var rng
 ```
 
 The next key of the global stream, and the stream moves on: two calls give two keys.
-@effect writes the global random stream
 
 - With effects: uses var rng.
 - Example: `next_key()`
@@ -6267,7 +6188,6 @@ rand: () => float
 ```
 
 A number drawn uniformly from 0 (included) to 1 (excluded) from the global stream.
-@effect writes the global random stream
 
 - Example: `rand()`
 
@@ -6278,7 +6198,6 @@ randn: () => float
 ```
 
 A number drawn from the normal distribution with mean 0 and deviation 1, from the global stream.
-@effect writes the global random stream
 
 - Example: `randn()`
 
@@ -6455,7 +6374,6 @@ read_text: (path: string) => string! uses fs
 ```
 
 The whole content of a file, as text.
-@effect reads a file
 
 - With effects: uses fs.
 - Failure: error value `NotFound` when nothing exists at the path; error value `PermissionDenied` when the file system refuses the read; error value `IOError` when the path is a directory or the read fails for another reason; error value `EncodingError` when the content is not valid UTF-8.
@@ -6513,7 +6431,6 @@ Replaces the content of the file at path with a text, creating the file and its 
 directories when they are not there. With via_temp the content is first written to a temporary
 file in the same directory and then renamed over the destination, so a reader sees the old
 content or the new, never half of it.
-@effect writes a file
 
 - With effects: uses var fs.
 - Failure: error value `PermissionDenied` when the file system refuses the write; error value `IOError` when the path is a directory or the write fails for another reason (no space left included).
@@ -6540,7 +6457,6 @@ append_text: <path: string> (content: string) => void! uses var fs
 
 Adds a text to the end of the file at path, creating the file and its parent directories when
 they are not there.
-@effect writes a file
 
 - With effects: uses var fs.
 - Failure: error value `PermissionDenied` when the file system refuses the write; error value `IOError` when the path is a directory or the write fails for another reason.
@@ -6736,7 +6652,6 @@ get_char: () => string? uses var console
 ```
 
 The next character of the input that is waiting; null when none is.
-@effect reads the terminal input
 
 - With effects: uses var console.
 - Example: `get_char() ?? ''` gives `'w'`
@@ -6769,7 +6684,6 @@ exit: (code: int) => never uses var process
 Ends the program with the given exit code, after the buffered output is written and the
 external resources are released. Nothing that is written after the call runs. It gives no
 value at all: its type is the bottom type `never` (design principles 3.9).
-@effect ends the process
 
 - With effects: uses var process.
 - Example: `exit(2)`
@@ -6880,7 +6794,6 @@ is_null: (j: Json) => bool
 ```
 
 Whether a Json is the JSON null.
-@pure
 
 - Example: `decode('null') -> is_null !! false` gives `true`
 
@@ -7047,7 +6960,6 @@ sha256: (data: Bytes) => string
 ```
 
 The SHA-256 digest of a `Bytes` value, as 64 lower-case hexadecimal digits.
-@pure
 
 - Example: `sha256(encode('abc'))` gives `'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'`
 
@@ -7058,7 +6970,6 @@ sha256: (text: string) => string
 ```
 
 The SHA-256 digest of the UTF-8 bytes of a text, as 64 lower-case hexadecimal digits.
-@pure
 
 - Example: `sha256('abc')` gives `'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'`
 
@@ -7111,7 +7022,6 @@ get: (r: T&) => T uses r
 The content of the box `r` points at: a read of the reference, and nothing else. A read cannot
 fail: a reference is made by `ref(v)` alone, so the box always holds a value and the type system
 hands this operator a reference, never anything else (design principles 3.3, 3.9).
-@effect reads the reference
 
 - With effects: uses r.
 - Example: `get(ref(3))` gives `3`
@@ -7124,7 +7034,6 @@ set: (r: T&, v: T) => T panic uses var r
 
 Writes `v` into the box `r` points at, and answers `v`. A write of the box: the handle itself is
 not replaced.
-@effect writes the reference
 
 - With effects: uses var r.
 - Example:
@@ -7144,7 +7053,6 @@ fetch_add: (r: T&, n: T) => T uses var r when is_supported_by_fetch_add::<T>()
 Adds `n` to the box `r` points at and answers the content from before the add. One access of
 the reference, so two `fetch_add` calls in the rounds of an `each` never lose an addition. An
 integer wraps around on overflow, as `+` does.
-@effect writes the reference
 
 - With effects: uses var r.
 - Example:
@@ -7164,7 +7072,6 @@ set_if_null: (r: T?&, v: T) => bool panic uses var r
 Writes `v` into the box `r` points at when its content is `null`, and answers whether it wrote.
 One access of the reference: of several calls racing for one empty box, exactly one answers
 `true` and the box keeps that one's value.
-@effect writes the reference
 
 - With effects: uses var r.
 - Example:
@@ -7185,7 +7092,6 @@ Replaces the content of the box `r` points at with `new` when it equals `expecte
 and answers whether it replaced. One access of the reference, so a read-compute-write that
 retries until this answers `true` loses no update. Only the numbers, `bool` and `string` are
 supported yet: a reference to any other type is refused where the call is compiled.
-@effect writes the reference
 
 - With effects: uses var r.
 - Example:
@@ -7207,7 +7113,6 @@ call of `f` and a `set`. It is two accesses of the reference, so the rounds of a
 `each arrived` that update one box are not atomic as a whole and can lose an
 update. For an update that must not lose one, retry `compare_and_set` until it answers `true`,
 or put the read and the write in an `atomic` block.
-@effect reads and writes the reference
 
 - Example:
 
@@ -7267,7 +7172,6 @@ has_match: <pattern: string> (text: string) => bool
 ```
 
 Whether pattern matches somewhere in text.
-@pure
 
 - Failure: fault `RegexInvalid` when pattern is not a regular expression.
 - Example: `'room 42'->has_match<'[0-9]+'>` gives `true`
@@ -7280,7 +7184,6 @@ find_all: <pattern: string> (text: string) => Match[]
 
 Every match of pattern in text, left to right, without overlap. After an empty match the
 search goes on one code point further.
-@pure
 
 - Failure: fault `RegexInvalid` when pattern is not a regular expression.
 - Example: `'a1b22'->find_all<'[0-9]+'>->map<func (m: Match) => string { m.text }>` gives `['1', '22']`
@@ -7305,7 +7208,6 @@ replace: <pattern: string, new: string> (text: string) => string
 ```
 
 text with every match of pattern replaced by the text new, which is taken literally.
-@pure
 
 - Failure: fault `RegexInvalid` when pattern is not a regular expression.
 - Example: `'a1b22'->replace<'[0-9]+', '#'>` gives `'a#b#'`
@@ -7318,7 +7220,6 @@ split: <pattern: string> (text: string) => string[]
 
 The pieces of text between the matches of pattern; one piece, the whole text, when there is
 no match.
-@pure
 
 - Failure: fault `RegexInvalid` when pattern is not a regular expression.
 - Example: `'a1b22c'->split<'[0-9]+'>` gives `['a', 'b', 'c']`
@@ -8154,7 +8055,6 @@ Whether an operator node is a computation a pass may replace by a constant: pure
 not one whose result is its holder's private storage, and not an anchor or a value written in
 place. This is the condition the fold rules use to recognise an operation they may evaluate
 (graph-editing design 2.3).
-@effect reads the graph resource (readonly; no order effect and no purity change)
 
 - Example (a fragment, not compiled): `foldable(n)`
 - Why it is not compiled: n is a node of the surrounding pass
@@ -8166,7 +8066,6 @@ recursive: (n: Node) => bool
 ```
 
 The same for a call or function node: whether the graph of its callee reaches itself.
-@effect reads the graph resource (readonly; no order effect and no purity change)
 
 - Example (a fragment, not compiled): `recursive(n)`
 - Why it is not compiled: n is a node of the surrounding pass
@@ -8269,7 +8168,6 @@ declaration_tags: (n: Node) => Tag[]
 
 The same for a call or function node: the tags of the graph of its callee, or none when the
 callee names no graph.
-@effect reads the graph resource (readonly; no order effect and no purity change)
 
 - Example (a fragment, not compiled): `declaration_tags(n)`
 - Why it is not compiled: n is a call node of the surrounding pass
@@ -8459,7 +8357,6 @@ size: (f: F) => int uses graph when is_function::<F>()
 How many nodes the graph has, the whole body of a function: the size a rewrite metric uses to
 order candidates and to charge the budget of an expansion (graph-editing design 2.11). A
 function value is read outside a block and answers the same count.
-@effect reads the graph resource (readonly; no order effect and no purity change)
 
 - Example: `size(func (x: int) => int { x + 1 })`
 
