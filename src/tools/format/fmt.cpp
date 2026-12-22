@@ -1422,6 +1422,13 @@ any Formatter::visitPattern(cst::Pattern context) {
     if (context->get<cst::Literal>()) {
         return visitLiteral(context->get<cst::Literal>());
     }
+    // A nested tuple or struct in an `each` head is a Pattern around the pattern it wraps.
+    if (const auto tuple = context->get<cst::EnumTuplePattern>()) {
+        return visitEnumTuplePattern(tuple);
+    }
+    if (const auto record = context->get<cst::EnumStructPattern>()) {
+        return visitEnumStructPattern(record);
+    }
     const string open = context->firstToken()->text();
     if (open == "(") {
         string body;
