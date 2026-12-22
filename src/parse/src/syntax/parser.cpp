@@ -1169,6 +1169,10 @@ void ParserImpl::parseWhenClause() {
 
 /// The part of funcDecl after its annotations; `m` marks where the declaration began.
 void ParserImpl::parseFuncDeclRest(size_t m) {
+    // A signature that already failed to parse is answered for what failed, not told that it names
+    // no implementation: the recovery of a malformed type or parameter list can come to rest where
+    // the head of a declaration is, and the body it never reached is not a body that was left out.
+    const size_t errorsBefore = tree_.errors_.size();
     if (eat(TK::KwWith)) {
         parseAngledParams(true, true);
     }
@@ -1224,7 +1228,8 @@ void ParserImpl::parseFuncDeclRest(size_t m) {
     const bool from     = cur_ == TK::KwFrom;
     if (from) {
         parseNativeFrom();
-    } else if (hasResult && (!hasBlock || native) && !panic_) {
+    } else if (
+        hasResult && (!hasBlock || native) && !panic_ && tree_.errors_.size() == errorsBefore) {
         // A signature that wrote no result type is answered by `NativeDeclarationIncomplete`
         // (the GIR builder), the same answer a declaration with no result has always had; only a
         // signature that is otherwise whole gets the refusal about the missing implementation.
