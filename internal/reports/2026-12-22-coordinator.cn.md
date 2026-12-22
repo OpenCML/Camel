@@ -114,3 +114,68 @@ integration    `b889fb1332b45e588c1dc5715712855ac20a5127`（105l 落点 01:40）
 
 - docs 批 37：本页 §三 + `internal/backlog.md`（12 行状态更新 + 新卡 C-1216-453/454 两行 + 6 车道派工行 + 105k/105l 落点）+ `internal/work/release-0-3-0/history.md`（105k/105l 落定、333 起测、两新卡、D-1223-05/06/07、C-291 P4、C-198 B、C-446 heap、C-450 归因）+ `item.toml` branches 加 7 条新枝（347/353/354/447/451/453/454）与 4 条（432-instance/446/449/452）。
 - 下一段：333 判词（~02:05）；105m（fsh `5f00c69131` + C-198 B + C-450 + C-446 heap，由 seat-1 起）；C-453/454/449/447/451/444 读数；C-347/354/353 核现状；02:00 报点起本页续写。
+
+---
+
+## 02:00–06:00 续写
+
+### 位置（02:36 后）
+
+```
+develop        `b889fb1332b45e588c1dc5715712855ac20a5127`（333 发布；tag `promotion/331`）
+integration    `311348b9b3ab831dca1957e9ce2f9ee22c864bf7`（02:02 落 333 记录枝 `5013c8807692`，第二父；105m-fsh 由 seat-1 推中）
+fsh-dev        `74991577be6330d0646c54a365279c05f11f533d`（`cc023c979a` 合 integration + `74991577be` 撤 holder 复检）
+record/promotion-331  `a62e539fed62`（duration 表）；判词件 `2026-12-23-promotion-331*.{tsv,json}`
+```
+
+### 333 判词与发布（02:02）
+
+- 件 `D:\Temp\camel-gate-state\promotion\20261222-174128-b889fb13\reports\2026-12-23-promotion-331.record.json`：**no new red**——total 9586 = pass 9324 / fail 172 / skip 85 / known 5；红表 172 行 = 330 表 182 − 转绿 10；`new_reds 0`、`new_crashes 0`、`unread 0`、`unjudgeable 0`、`rerun-timeouts 0`；25 个改名 missing 经 `--accept-missing` 收（列在 record 的 missing_cases，全是 P6 改名/删的旧名）。
+- 卡表 184 句、174 句已花；**旧卡担保红 0**（D-1223-04 口径）。
+- 发布：`develop` `dc642723dae9` → **`b889fb1332`**；记录枝 `record/promotion-331-b889fb1332b4` @ `a62e539fed62`；integration 落 `311348b9b3ab`（第二父 `5013c8807692`）；job `20261222-174128-b889fb13` 23m30s。
+
+### 槽位事故与裁定（D-1223-12/13/14/15）
+
+- 28 趟读数里出现 `restoring … (left by run …, which is still running)`。D-1223-13 曾定「重叠→两趟作废重跑」；D-1223-15 撤回：`still running` 是 `orphan_end`（归还后 TERM→10 s→KILL）尾巴的误报，**28 趟不作废、不重跑**。
+- 按 D-1223-15 的算式抽 `11284`（C-447 parse）：`BUILD_SECONDS=30.2`、产物 02:01:38 → 建树起 02:01:07；`49864` 归还 02:00:42（stream 末两行）→ **+25.0 s** → 正常交接，两趟读数恢复有效（C-451 的 `987` 照用）。
+- 全 28 对扫描（产物 mtime − BUILD_SECONDS 对上一任归还）：26 对 **+0.1~+134 s**；`47616` 建树失败无产物（`optim.cpp.o` FAILED，其留者 `39680` 是 clock-arrival 趟）；**唯一反例 `small-ints 45660 ← frontend-typing 49072`**：45660 建树 23:24:30−271.8=**23:19:58**，49072 建树 23:20:19−45.3=23:19:34、归还 ≈**23:20:37**（stream 末写 23:20:38）；两趟同 `build tree .slots/build-2`、重叠 23:19:58–23:20:19（21 s）；`run.sh` 核 `slot_tree_sync` L2113 在 `build_started_ns` L2170 之前（BUILD_SECONDS 不含 restore/tar）。**D-1223-17 一裁：28 趟全部有效、45660/49072 也不作废**——`产物时刻−BUILD_SECONDS` 只是最早可能起点（产物写出后构建还有后续步骤，272 s 的构建差 40 s 说明不了重叠）；锁文件从未重建、持锁进程都有 7 号 fd，两趟不可能同时拿到；**D-1223-19 补**：`BUILD_SECONDS` 截止到构建结束（产物写出后还编别的模块/安装），故「产物−BUILD_SECONDS」比真实起点早，272 s 冷构建差一分钟平常、热构建看不出，只有这一对是负的；45660 先起跑只等 20 s，正与它从 23:20:17 等到 49072 归还 23:20:37 相符 → 是交接；两趟不专门重跑、不再追。槽位到此为止。
+- 修：`origin/fsh-dev` `22fefab956`（归还后不再判 running、holder 仍 running 不拿槽）→ `74991577be`（「the slot lock alone admits a run」撤掉 holder 复检）；**105m-fsh** 由 merge-seat-1 单独成批（工具先行），按铁律 10 在合并树上经 `camel-remote` 跑不带计划的最小运行、正常收尾再推。
+
+### D-1223-08..11 与其后派工
+
+- **D-1223-08**（01:47）：C-455 派 lane-frontend-typing（内层函数看见外层 `constas`；statements.cn.md:42），先只读 8 例报结果与改法。
+- **D-1223-09**（01:59）：C-456 补、**不放宽**（principle cn.md:176、repetition.cn.md:174）；C-457 条件先报；C-363 ①③ 取 ③（只做 ③）。
+- **D-1223-10**（02:07）：C-444 单线程达标收；`-t16` 慢 40% 是 0.3.0 定版前必修、现在就查（①②③，不等负载窗口）；C-363 ③ 派 lane-kernel-tidy；C-456 先跑用例再进 105m。
+- **D-1223-11**（02:09）：审计四类不恢复（旧调度打印/块数/任务图数断言；到达次序改与完成标记对照；旧路径专有用例；改名与措辞）；补 **C-1216-459**（fork_points 七条、exec_pred 三条 predecessors、两处文字）；C-455/444/333 出一件报一件。
+- **D-1223-12**（02:19 起）：槽位只读取证（slot 目录 inode/锁、持槽记录、`.holder`/`.last-holder`、`/proc/locks`）；**D-1223-13**（02:26）：槽位重叠→两趟重跑；**C-363 ③ A/B 裁：A 同意、B 同意**（B 附条件：交回列输出移动清单、「跨臂」单列逐条说明、说不清停下报）→ 已发 lane-kernel-tidy 动手（`clock-arrival` 树，枝 `lane/C-1216-363-facts-normalize`，基 `311348b9b3ab`）；**D-1223-14**：防线只看未清登记、不误挡正常交接，用例先跑再进 105m；**D-1223-15**（02:31）：撤回 D-1223-13，见上。
+
+### 交回（02:24–02:36，均本地枝、未推）
+
+- **C-1216-447 `9e043abae6`**（lane-fact-layer，基 `1405824a57`，5 文件 +38/−31，clean）：`rewrite/module.cpp` 的 `readsGraph`（7 算子共用）→ `ambientAccess("graph::graph", Read, readonly)`；`rewrite.cml` 加 `import graph` + 7 声明各 `uses graph` + 删 3 标签（`@effect changes the draft`×2、`@pure`×1）；两份生成参考（7/7 签名 + `- With effects: uses graph.`）；AST 1 行。读数：changed `7353=4799/81/2472`（`NEW REDS 0`、81/182 全 330 表、ast 0 stale、doc-links 0）；点名 `4047=2420/55/1571`（opt 12/modules 41/onnx_cc_backward 2，全表内；`compile.effects_syntax` 92/0、`modules.graph_facts` 9/0、`feat/parse` 118/0）；guards 0、traces 0。问答复：登记口子不能查「资源有模块声明」（`OperatorTable::declareResources` 无 CML 表；只有声明编译的 `resourceIdentities`）；全库 `ambientAccess` 字面 10 处，裸名跨模块唯一就是 rewrite 的 graph。→ **105m 候选**。
+- **C-1216-446 `779e3a6bc6`**（lane-fmt，heap+prelude 两笔 +417/−413 净 +4，枝 `lane/C-1216-446-untagged-native`）：prelude 399 条写 `pure` 272、`pure panic` 127（2 条 heap 排除，`len::<C>` 语法修正 + AST 重录）；读数点名 opt+modules+effects_syntax+stdlib_registry `3904=2302/55/1546`、**55 红全 330 表 0 off-table**、与 heap 笔同 55 名；ast 0、doc-links 0、guards 0、traces 0；未跑 changed。`779e3a6bc6` 冻结，transforms 另起 `lane/C-1216-446-transforms`。→ **105m 候选**（卡不关）。
+- **C-1216-444 三问**（lane-exec-unify，未改代码，树 clean @ `b889fb`；报告 `D:\Temp\c444-prl-speedup\report.md`）：① **不是 P6 带来**（pre-P6 `098635b7c8` 同慢：fib T_16 0.736–0.832、map 1.398–1.560；`work_pool.cpp` 098635→b889fb 无 diff、旧 taskflow 也走 WorkPool；时间线 `1ee96a7589`→`7ba03f5635`→`b73aa33b3f`→**`b4a016bffc`（reapply `4fa970a5a3`）链交接接进 WorkPool**）；② 线程数 fib 墙钟 .482/.543/.540/.627/.821、CPU .469/1.469/2.375/5.062/11.359；map 墙钟 .921/.921/.927/1.191/1.489、CPU .906/2.562/4.266/9.891/22.516（每 worker 多 0.7/1.4 s，CPU 放大 24–25×）；③ -t16 按调用点交接 85%（pushToken 43.5%、completeOwned 40.8%），按叶 **ntdll 锁/等待 80.0%**（`0xd566e` 自旋 50.1%）、msvcp140 mutex 1.4%、**libcamel 自有交接 1.8%**、分配回收 3.4%、有用 6.7%；根因 `wakeMutex_` `notify_all` 惊群（`work_pool.cpp:318-324/371-374/463/526-539`）；fib -t16 无 each 也 11.4 s CPU；map `each_split=47`、平均 1.33 元素/range（t2 8 split/7.1）。默认：不改代码、待裁（建议另开卡 C-1216-461）。
+- **C-1216-451 `558c8ddfb0`**（lane-moved-witness，基 `34f0d9e50439`，4 files +48/−13）：新 case 两臂（慢臂先 `rendezvous`、快臂 `fib(16)` 后 `rendezvous`）；49864 探针趟有效（D-1223-15）；计划式两趟读数回：点名 default `46060` 113=3/0/110、count `52196` 113=3/0/110（3 条 race 全 PASS）；changed fast `5736` 351=213/2/136（2 红全 330 表、0 new；负载 33.64 下 race 仍 PASS）；ast `6156/0 stale`、guards 0、traces 0、doc-links 0；无 restore 行 → **105m 候选**。
+- **C-1216-198 A `b53acf3636`**（lane-prl-each，2 文件）：`DraftRefs` 存 `(id, 图或 null)`、闭包按 null id 入队、出队时 `currentGraph` 再取、`draftRefs` 先采纳 home；又查出第三处偏差（旧闭包 `versionOf` 可 null、以 id 入队、出队再 `resolve`；提前回退会把错误版本带进闭包），改回「只给 `currentGraph(id)`，null 按 id 入队延后解」+ `(id,图或null)` memo，A pin 提到 **`8e90c57f9c`**（0a5 未动；全口径 95/draft 17），定向两条重跑中。
+- **C-1216-454**（02:30 归因更正）：run `55584` 加扫描后 `program_form` count 仍 SIGSEGV 且与逃出常量无关——全进程一次回收（`scan graphs=4 topFunctionSlots=0 escaped=0`），崩在 `same_function` view 块 `graph:eq graph=__g_451__` 的已释放 Graph 句柄（`equalHandles` 读 vptr），疑 inline 生成的 `graph_of` 句柄多还一次；用例改堆池常量（count 1→2）；runE/E2、清探针、changed fast、干净 count 复跑中；归因更正单列报决策者等裁。
+- **C-1216-363 ③**：A/B 裁后已由 lane-kernel-tidy 动手（见上）；**C-1216-443** 新派 lane-fact-layer（`lane/C-1216-443-keyed-co-group`，树 `fn-values-r2`，基当次尖）：keyed co-group 两条组子流 zip 只交一对，先只读判语义/缺陷，拿不准停下报。
+- 工具小事：`Generate`(7516)/点名(28480) 在 phase-copy 的 `ssh mkdir -p` 挂住，非致命（`camel-staging-push-phases.ps1`），杀挂死 ssh 后继续。
+- 提醒/清理：已合进 develop 未删本地分支 42 条 → merge-seat-2 清理（先工作树后枝）；主检出落后 develop 不进（主检出归负责人）；fsh-dev 未合 → 105m-fsh。
+
+### D-1223-16/17 与续派（02:43–02:45）
+
+- **C-453 进度**（lane-graph-fuse，枝尖 `68523467a1` = 修 `9cf79f0375` + 四后端×count/default tail-capture 用例/AST，clean）：`runtime.held_function_values -Backends all` **10/10 绿**；21 条 count 点名 19 PASS、2 条 `rules_libraries`（`accuracy_scalar_log1p_rule`/`expm1_rule`，SIGABRT，`scalar_counts::report` 单跑 exit 0）**归 C-449**（78 例表）；changed fast 在跑；随后按 D-1223-16 在计数模式跑 `opt.camel_optimize/camel_optimize.program_form`（PASS → 记 C-453 名下并加回归；仍崩 → 开新卡派 C-453 车道）。
+- **D-1223-16（C-454）**：① 不打断、按原顺序收完；② 用例改堆池常量（静态槽常量 count 0 到不了 2）同意；③ 归因更正接受（`program_form` 不是逃出的常量）；④ 不搁置、先不开新卡——`program_form`（`view da = a { view db = b { … } }`）与 C-453 尾调用释放序同形，交 C-453 枝 `9cf79f0375` 计数模式验。已转 lane-graph-fuse / lane-nvm-residual。
+- **D-1223-17**：一 28 趟全部有效、45660/49072 不作废、槽位到此为止（见上）；二 **开 C-1216-461「prl 工作池：交接不经过共享的锁」**交 lane-exec-unify 现在做、0.3.0 定版前必须合入（七条改法+判据①–⑤ 进卡；`each` 切碎先不动）；三 工具批照推、他随后从 fsh-dev 撤掉「登记的人还活着就不占槽」防线（新尖由下一批顺带合）。
+- **C-458** 派 lane-moved-witness（`lane/C-1216-458-tiles-slow-counts`，树 `keyed-incremental`）：只点名 tiles 5 条（`-Tier slow -Entry`），105k 复现 3、105e/105h 对照 2，先定性真退步/设计迁移，不改期望。
+- **C-443** 已派 lane-fact-layer（`lane/C-1216-443-keyed-co-group`，树 `fn-values-r2`）：keyed co-group zip 只交一对，先只读判语义/缺陷。
+- **105m-fsh**：seat-1 改钉 `74991577be`（base..pin 净 3 文件 +29/−6），合并树 `e3e7c6b863`，02:41:14 起第二趟最小运行（用新脚本，02:45 在等槽）。**D-1223-18（02:47）：105m 立即发 Go**——447 `9e043abae6`、446 `779e3a6bc6`、198 B `@0a5e273690`、fsh-dev `74991577be` 四枝一批交 seat-1（fsh 批未推、并进去只走一批）；451/198A/450/453 到齐编 **105n** 交 seat-2（已在做只读 merge-tree 预检）。D-1223-14 不再做；不做二分。
+- **C-455 只读 8 例回**（lane-frontend-typing，未改代码；b889 安装 vs 34f0 安装）：5e06 后 8 例全红；34f0 对照 ①②④⑤ 绿、③⑥⑦⑧ 已红 → **只有 ①②④⑤ 是 5e06 才变红**；⑦⑧ 根因 `buildFuncBody` 清 `staticValueScopes_`（105① 前）；③⑥ 是 **GCT 维度名作用域**不含 `constas` 名（`builder_func.cpp:268-293`/`builder_type.cpp:2138`，连 `f` 自己体内 `let a: int[n]` 都错、34f0 即然）→ **D-1223-18 待裁、默认另立 C-1216-462**；①②④⑤⑦⑧ 按拟改法默认开工（检查器 `forwardedConstantOf` 逐帧、`walkFunctionBody` 参数；建图器 `buildFuncBody` `writtenInBody`；旧否定例保持绿）。
+- **C-443 形状**（lane-fact-layer）：**实现缺陷**（规格 repetition.cn.md 2.2/6.3、streams.cn.md §5）；根因 `pullTupleRound`（`loop_frame.h` ~905）逐分量拉流，后一分量 Pending 时前面已消费→重试重拉丢/错位；改 `pullTupleRound` 跳过本轮已交付分量；探针 A `[27]`→`[17, 8, 41]`；B 基上 materialized 正常、C-442 后一起错；已令动手（不动 C-442 枝）。
+
+- **C-453 交回**（lane-graph-fuse，pin `68523467a1`，11 文件 +201/−13）：`Frame` 逐帧「closure captures owned」位；尾调用进目标帧前对 closure 捕获取计数引用（`holdsCounts()` 统一判、NVM/FVM/PRL 共用、PRL 默认 no-op），目标帧结束/放弃/再尾调用时 `releaseHeldCounts` 归还；读数：`runtime.held_function_values -Backends all` **10/10**、21 条 count **19 PASS + 2 归 C-449**、changed fast 8427=5177/88/3161（88 红全 330 表、0 新红、0 signal）、guards 0、traces 0、AST ok；provenance restore 遇 `52232 clock-arrival` 17 残留 → 按 D-1223-17/19 判交接（sha 一致、读数不受影响）→ **105n 候选**；紧随做 `program_form` count 验（D-1223-16）与 C-449 换底（78 例表）。
+- **D-1223-20（C-455 分卡与改准）**：①②④⑤⑦⑧ 在 C-455（lane-frontend-typing 第一件、修好随最近一批、**334 必须含它再起**）；③⑥→**C-1216-462**（另立确定、C-455 后同车道、同一规则；`types.cn.md:190` 依据）。改准：帧上带「到此为止」标记（按需入口推的帧带、往外找到就停；写在体内不带）；建图器 `writtenInBody` 按书写位置定、不按入口定（`visitFuncNode` 也会被按需建图走到，两边同一判断）。加用例 ⑨ 同名参数遮蔽、⑩ 两实例读 3/4 不串、⑪ 体内泛型读外层 n 两值（`instantiateGeneric` 键分层实例；牵动大单独报）。
+- **105m 落定 `61b497ad4287cb6e2d5de19deebe6834fe02cf9d`**（03:19:31；HTTPS push/fetch 各 5 次 schannel 失败 → EXIT=3，提交保留未重建 → 按 D-1223-23 用 ssh 地址推同一提交、未改 remote）。第二父：`1133d8ff2b`←447 `9e043abae6`、`36032c3aef`←446 `779e3a6bc6`、`4be52a374a`←198 B `0a5e273690`、`29e223187d`←fsh-dev `74991577be`；`61b497ad42` p1=`29e223187d` p2=`da296d13c7`（生成物）。读数：build 803.1 s、host regen 370.9 s、ast 6157→6157、moved 8990→8990、guards 274/300·81231/85000·31/31·143/143、17 文件 +1116/−964、merged 4/skipped 0。
+- **105n**：451、453 已在手；等 450、446t 读数；198A 仍红、C-455 在改 → 默认 450/446t 到齐即起 451+450+453+446t，198A/C-455 绿了随下一批（已报决策者）。
+### 下一段
+
+105m **落定 `61b497ad42`**（03:19:31）；105n 等 450/446t 读数（451、453 在手），198A（红）/C-455（改）绿后随下一批；C-449 联合表 25 PASS/53 红→分类中（改用 `-Sanitize address`）；334 从含 C-455 的尖起；C-461/C-458/C-443/C-455（①②④⑤⑦⑧ 在改，③⑥→C-1216-462 待裁）/C-456→459→457/C-454 收尾/C-363 ③；C-449 换底 78 例表；06:00 报点/收工。
