@@ -133,13 +133,13 @@ std::string permissionsText(PermissionMask mask) {
 double elementEpsilon(type::TypeCode element) {
     switch (element) {
     case type::TypeCode::BFloat16:
-        return 0x1p-8; // 2^-8
+        return 0x1p-7; // 2^-7: 8 significand bits
     case type::TypeCode::Float16:
-        return 0x1p-10; // 2^-10
+        return 0x1p-10; // 2^-10: 11 significand bits
     case type::TypeCode::Float32:
-        return 0x1p-24; // 2^-24
+        return 0x1p-23; // 2^-23: 24 significand bits
     case type::TypeCode::Float64:
-        return 0x1p-53; // 2^-53
+        return 0x1p-52; // 2^-52: 53 significand bits
     default:
         // Not a floating element type: no number, and never f32's by default (the table exists
         // so that a reduced-precision question cannot be answered with f32's precision).
@@ -182,8 +182,9 @@ RewriteErrorBound rewriteErrorBound(PermissionMask needs, size_t steps, double d
         // A contraction removes a rounding; it never adds error beyond a step's declaration.
     }
     if ((needs & kChangePrecision) != 0) {
-        // Design principles 7.3: bf16 is the least precision the permission admits (8 mantissa
-        // bits), and each of the rule's steps may round there.
+        // Design principles 7.3: bf16 is the least precision the permission admits (8
+        // significand bits), and each of the rule's steps may round there. This is the
+        // one-rounding relative error bound 2^-8, not the machine epsilon.
         bound.relative += std::ldexp(1.0, -8) * stepCount;
     }
     if ((needs & kNonDeterministic) != 0) {

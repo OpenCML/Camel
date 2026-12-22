@@ -254,28 +254,27 @@ struct RewriteErrorBound {
 };
 
 /**
- * The element epsilon of a floating element type: the relative difference one rounding in that
- * type may introduce, which is the unit a rule's error bound is measured in
- * (`RewriteErrorBound.ulps`; modules/rewrite/module.cpp compares two sides with it).
+ * The element epsilon of a floating element type: its machine epsilon, the relative spacing
+ * between adjacent values of that type, 2^(1-p) (design principles 7.3; reference/types.cn.md
+ * 2.3). It is the unit a rule's error bound is measured in (`RewriteErrorBound.ulps`) and the
+ * tolerance every floating comparison in the rule checker uses (`agreeFloat` and
+ * `refScalarsAgree` in modules/rewrite/module.cpp); an instance is measured at its own element
+ * type.
  *
- * Every element type has its own, and the two reduced-precision floating types are not f32 with
- * its number (design principles 7.3; the rule on `check-generic-instance-space`,
- * 3, which opened the lane: "误差界里的 epsilon 取元素类型的（bf16 是 2^-8，f16 是 2^-10）"):
+ * Every element type has its own:
  *
- *   bf16   2^-8    8 significand bits (1 sign, 8 exponent, 7 stored)
- *    f16 2^-10 the number for the type
- *   f32    2^-24   24 significand bits
- *   f64    2^-53   53 significand bits
+ *   bf16   2^-7    8 significand bits (1 sign, 8 exponent, 7 stored)
+ *   f16    2^-10   11 significand bits
+ *   f32    2^-23   24 significand bits
+ *   f64    2^-52   53 significand bits
  *
  * A type that is not one of these four has no element epsilon and reads as 0: a caller that asks
  * about an integer or a boolean is asking the wrong question, and a silent f32 answer would be
  * the one thing this table exists to prevent.
  *
- * This is a *declaration* of a type fact, not the tolerance every comparison uses:
- * `agreeFloat` in modules/rewrite/module.cpp keeps the two constants its f32 and f64 verdicts
- * were measured with (1.2e-7 and 2.3e-16, one full ulp of the type where this is the half of it,
- * rounded to two digits). Changing those halves every f32 bound and moves existing readings, so it
- * is a numeric-contract change of its own.
+ * This is not the one-rounding relative error bound of `change_precision` (bf16 2^-8 per step,
+ * `rewriteErrorBound`): one rounding may land half the spacing away, so that bound is half the
+ * machine epsilon for the same type.
  */
 double elementEpsilon(type::TypeCode element);
 
