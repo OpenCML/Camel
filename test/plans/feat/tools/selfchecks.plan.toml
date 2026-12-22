@@ -790,6 +790,20 @@ expect_stdout_contains = ["promote: ", " checks, 0 failed", "[check] "]
 normalizers = ["normalize_newlines"]
 timeout_ms = 150000
 
+# A card stops answering for its case once a published promotion read that case green.
+[[tests]]
+name = "selfchecks.promote.spent_cards"
+tier = "slow"
+desc = "`test/tools/promote.test.mjs --sections spent-cards`: a card row written before the baseline does not answer for a case the baseline read green, so a later red of that case is new, and a row written since does."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/promote.test.mjs"
+args = ["${case}", "--sections", "spent-cards"]
+expect_exit = 0
+expect_stdout_contains = ["promote: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 60000
+
 # Slow: two promotions excused the same case as "not comparable" and this reading excuses it again:
 # the record names it, the run says it out loud, and a named re-read of that case clears the backlog.
 # A third silent exemption is what the entry is for: with the re-read removed, two of its checks fail.

@@ -29,6 +29,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { isRedStatus } from './run-tests.mjs'
 import { execFileSync, spawn, spawnSync } from '../../scripts/lib/child-process.mjs'
+import { cardsByCase, knownByCardOf, standingCards } from '../../scripts/lib/promotion-cards.mjs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { acquireLock, killJobProcesses, startTimeOf } from '../../scripts/lib/job.mjs'
@@ -2026,6 +2027,32 @@ fs.writeFileSync(
             `${job.verdict} ${JSON.stringify(job.newReds)} / ${JSON.stringify(fate.hung)}`,
         )
     }
+}
+// ---- 10b. a card answers for the red it was written about, not for a later one of the same case
+if (want('spent-cards')) {
+    const isBackEnd = (name) => ['fvm', 'nvm'].includes(name)
+    const rowsAtBaseline = [
+        { plan: 'p', entry: 'fixed.fvm', item: 'C-1' },
+        { plan: 'p', entry: 'still_red.fvm', item: 'C-2' },
+    ]
+    const baselineReds = new Set(['p\tstill_red.nvm'])
+    const later = { plan: 'p', entry: 'fixed.fvm', item: 'C-3' }
+    const known = (rows) => {
+        const { standing } = standingCards(rows, { baselineReds, rowsAtBaseline, isBackEnd })
+        return knownByCardOf(['p\tfixed.nvm', 'p\tstill_red.fvm'], cardsByCase(standing, isBackEnd), isBackEnd)
+    }
+    const before = known(rowsAtBaseline)
+    check(
+        'a case the baseline read green is new when it turns red again, whatever card once named it',
+        before.newReds.join() === 'p\tfixed.nvm' && before.knownByCard.map((row) => row.card).join() === 'C-2',
+        JSON.stringify(before),
+    )
+    const after = known([...rowsAtBaseline, later])
+    check(
+        'a card written since the baseline answers for the later red',
+        after.newReds.length === 0 && after.knownByCard.map((row) => row.card).join() === 'C-3,C-2',
+        JSON.stringify(after),
+    )
 }
 // ---- 11. the publish reads the card table at the integration tip it builds on
 if (want('publish')) {
