@@ -2407,6 +2407,7 @@ void RuntimeGraphDraftSession::encodeChangedGraphs(
                 markReaches(namedCallers.from[k]);
             }
         }
+        std::vector<GCGraph *> holders;
         for (auto *holder : closure) {
             if (encoding.fresh.contains(holder)) {
                 continue;
@@ -2416,6 +2417,13 @@ void RuntimeGraphDraftSession::encodeChangedGraphs(
                 continue;
             }
             allocate(holder);
+            holders.push_back(holder);
+        }
+        // Every new version is bound before any holder is encoded: a function value a holder
+        // carries names the graph the program holds, so a holder encoded before the graph it
+        // names got its new version would keep the old one, a graph the program no longer holds
+        // and the back end cannot place in it.
+        for (auto *holder : holders) {
             encode(holder);
         }
     }
