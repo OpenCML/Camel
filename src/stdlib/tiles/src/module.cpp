@@ -682,12 +682,18 @@ slot_t invokeResidentWrapper(
     });
     // The arguments the caller already owns are borrowed from its frame; the callee's binding
     // retains them. A converted argument is fresh here and keeps its count through the call, so
-    // the callee's first safepoint cannot free it before its frame holds it.
+    // the callee's first safepoint cannot free it before its frame holds it. They stay counted
+    // until the result has been transferred: a result that is one of them must outlive the read.
+    struct ReleaseArguments {
+        const std::vector<slot_t> &slots;
+        ~ReleaseArguments() {
+            for (const slot_t slot : slots) {
+                if (auto *object = td::fromSlot<td::Object *>(slot))
+                    object->releaseCount();
+            }
+        }
+    } releaseArguments{ownedArguments};
     const auto result = execute::invokeFunction(ctx, with.get<::Function *>(0), {}, arguments);
-    for (const slot_t slot : ownedArguments) {
-        if (auto *object = td::fromSlot<td::Object *>(slot))
-            object->releaseCount();
-    }
     return checked([&] {
         if (blocks)
             return transferBlockTree(type->exitType(), result, true, device);

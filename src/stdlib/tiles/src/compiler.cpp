@@ -284,15 +284,9 @@ struct IntegerArrayInput {
     std::shared_ptr<const DeviceValue> resident;
     size_t node   = SIZE_MAX;
     bool embedded = true;
-    /// The host slot is a temporary this input owns, not a graph value it borrows.
-    bool owned = false;
-
-    ~IntegerArrayInput() {
-        if (owned && hostSlot) {
-            if (auto *object = td::fromSlot<td::Object *>(*hostSlot))
-                object->releaseCount();
-        }
-    }
+    /// The host slot is a temporary this input owns, not a graph value it borrows. It is shared so
+    /// that constructing and copying the input hands the temporary's one reference back once.
+    std::shared_ptr<::Array> ownedHost;
 };
 struct Value {
     ty::Type *type = nullptr;
@@ -778,8 +772,10 @@ class Compiler {
             .type = tensor::ops::tensorOf(
                 ty::TypeCode::Int64,
                 tensor::knownShape({static_cast<int64_t>(values.size())})),
-            .integerArrayInput = std::make_shared<IntegerArrayInput>(
-                IntegerArrayInput{.hostSlot = slot, .owned = true})};
+            .integerArrayInput = std::make_shared<IntegerArrayInput>(IntegerArrayInput{
+                .hostSlot = slot,
+                .ownedHost =
+                    std::shared_ptr<::Array>(array, [](::Array *held) { held->releaseCount(); })})};
     }
     static Value residentIntegers(ty::Type *type, std::shared_ptr<const DeviceValue> resident) {
         return {
