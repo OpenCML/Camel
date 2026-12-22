@@ -216,6 +216,7 @@ export func exp::<T>(z: T) => T when is_complex::<T>() {
 
 /// exp(x) - 1, accurate for x near 0.
 /// @example expm1(0.0)    // 0
+/// @pure
 #impl(expm1_kernel)
 export func expm1::<T>(x: T) => T when is_float::<T>() {
     return T(expm1_kernel(float(x)))
@@ -230,6 +231,7 @@ export func log::<T>(x: T) => T when is_float::<T>() {
 
 /// The logarithm to base 2.
 /// @example log2(8.0)    // 3
+/// @pure
 #impl(log2_kernel)
 export func log2::<T>(x: T) => T when is_float::<T>() {
     return T(log2_kernel(float(x)))
@@ -237,6 +239,7 @@ export func log2::<T>(x: T) => T when is_float::<T>() {
 
 /// The logarithm to base 10.
 /// @example log10(1000.0)    // 3
+/// @pure
 #impl(log10_kernel)
 export func log10::<T>(x: T) => T when is_float::<T>() {
     return T(log10_kernel(float(x)))
@@ -244,6 +247,7 @@ export func log10::<T>(x: T) => T when is_float::<T>() {
 
 /// log(1 + x), accurate for x near 0.
 /// @example log1p(0.0)    // 0
+/// @pure
 #impl(log1p_kernel)
 export func log1p::<T>(x: T) => T when is_float::<T>() {
     return T(log1p_kernel(float(x)))
@@ -258,6 +262,7 @@ export func pow::<T>(x: T, y: T) => T when is_float::<T>() {
 
 /// The square root of x*x + y*y, without overflow in the squares.
 /// @example hypot(3.0, 4.0)    // 5
+/// @pure
 #impl(hypot_kernel)
 export func hypot::<T>(x: T, y: T) => T when is_float::<T>() {
     return T(hypot_kernel(float(x), float(y)))
@@ -265,6 +270,7 @@ export func hypot::<T>(x: T, y: T) => T when is_float::<T>() {
 
 /// The sine of x, x in radians.
 /// @example sin(0.0)    // 0
+/// @pure
 #impl(sin_kernel)
 export func sin::<T>(x: T) => T when is_float::<T>() {
     return T(sin_kernel(float(x)))
@@ -272,6 +278,7 @@ export func sin::<T>(x: T) => T when is_float::<T>() {
 
 /// The cosine of x, x in radians.
 /// @example cos(0.0)    // 1
+/// @pure
 #impl(cos_kernel)
 export func cos::<T>(x: T) => T when is_float::<T>() {
     return T(cos_kernel(float(x)))
@@ -279,6 +286,7 @@ export func cos::<T>(x: T) => T when is_float::<T>() {
 
 /// The tangent of x, x in radians.
 /// @example tan(0.0)    // 0
+/// @pure
 #impl(tan_kernel)
 export func tan::<T>(x: T) => T when is_float::<T>() {
     return T(tan_kernel(float(x)))
@@ -286,6 +294,7 @@ export func tan::<T>(x: T) => T when is_float::<T>() {
 
 /// The arc sine, in radians; NaN outside -1 to 1.
 /// @example asin(1.0)    // 1.5708
+/// @pure
 #impl(asin_kernel)
 export func asin::<T>(x: T) => T when is_float::<T>() {
     return T(asin_kernel(float(x)))
@@ -293,6 +302,7 @@ export func asin::<T>(x: T) => T when is_float::<T>() {
 
 /// The arc cosine, in radians; NaN outside -1 to 1.
 /// @example acos(1.0)    // 0
+/// @pure
 #impl(acos_kernel)
 export func acos::<T>(x: T) => T when is_float::<T>() {
     return T(acos_kernel(float(x)))
@@ -300,6 +310,7 @@ export func acos::<T>(x: T) => T when is_float::<T>() {
 
 /// The arc tangent, in radians.
 /// @example atan(1.0)    // 0.785398
+/// @pure
 #impl(atan_kernel)
 export func atan::<T>(x: T) => T when is_float::<T>() {
     return T(atan_kernel(float(x)))
@@ -307,6 +318,7 @@ export func atan::<T>(x: T) => T when is_float::<T>() {
 
 /// The angle of the point (x, y) in radians, between -pi and pi. Note the order: y first.
 /// @example atan2(1.0, 1.0)    // 0.785398
+/// @pure
 #impl(atan2_kernel)
 export func atan2::<T>(y: T, x: T) => T when is_float::<T>() {
     return T(atan2_kernel(float(y), float(x)))
@@ -314,6 +326,7 @@ export func atan2::<T>(y: T, x: T) => T when is_float::<T>() {
 
 /// The hyperbolic sine.
 /// @example sinh(0.0)    // 0
+/// @pure
 #impl(sinh_kernel)
 export func sinh::<T>(x: T) => T when is_float::<T>() {
     return T(sinh_kernel(float(x)))
@@ -321,6 +334,7 @@ export func sinh::<T>(x: T) => T when is_float::<T>() {
 
 /// The hyperbolic cosine.
 /// @example cosh(0.0)    // 1
+/// @pure
 #impl(cosh_kernel)
 export func cosh::<T>(x: T) => T when is_float::<T>() {
     return T(cosh_kernel(float(x)))
@@ -352,6 +366,7 @@ export func erfc::<T>(x: T) => T when is_float::<T>() {
 
 /// The largest whole number not above x, as a float.
 /// @example floor(-2.5)    // -3
+/// @pure
 #impl(floor_kernel)
 export func floor::<T>(x: T) => T when is_float::<T>() {
     return T(floor_kernel(float(x)))
@@ -359,6 +374,7 @@ export func floor::<T>(x: T) => T when is_float::<T>() {
 
 /// The smallest whole number not below x, as a float.
 /// @example ceil(2.1)    // 3
+/// @pure
 #impl(ceil_kernel)
 export func ceil::<T>(x: T) => T when is_float::<T>() {
     return T(ceil_kernel(float(x)))
@@ -366,6 +382,7 @@ export func ceil::<T>(x: T) => T when is_float::<T>() {
 
 /// The nearest whole number, halves away from zero, as a float.
 /// @example round(2.5)    // 3
+/// @pure
 #impl(round_kernel)
 export func round::<T>(x: T) => T when is_float::<T>() {
     return T(round_kernel(float(x)))
@@ -373,6 +390,7 @@ export func round::<T>(x: T) => T when is_float::<T>() {
 
 /// x without its fraction (rounded toward zero), as a float.
 /// @example trunc(-2.7)    // -2
+/// @pure
 #impl(trunc_kernel)
 export func trunc::<T>(x: T) => T when is_float::<T>() {
     return T(trunc_kernel(float(x)))
@@ -422,6 +440,7 @@ export func max::<T>(a: T, b: T) => T when is_ordered::<T>() {
 /// x held between lo and hi: lo when x is below, hi when above. A NaN x stays NaN.
 /// @fails fault `InvalidArgument` when lo is above hi, or a bound is NaN
 /// @example clamp(15, 0, 10)    // 10
+/// @pure
 export func clamp::<T>(x: T, lo: T, hi: T) => T when is_real::<T>() {
     return if !(lo <= hi) then fail('InvalidArgument', 'clamp needs lo <= hi') else min(max(x, lo), hi)
 }
@@ -460,6 +479,7 @@ export func abs::<T>(z: T) => float when is_same::<T, c128>() {
 /// -1, 0 or 1 by the sign of x, in the type of x. An unsigned integer's sign is 1 or 0; a zero and
 /// a NaN are returned as they are.
 /// @example sign(-2.5)    // -1
+/// @pure
 #impl(sign_kernel)
 export func sign::<T>(x: T) => T when is_real::<T>() {
     return match type T {
@@ -470,18 +490,21 @@ export func sign::<T>(x: T) => T when is_real::<T>() {
 
 /// Whether x is a NaN.
 /// @example is_nan(inf - inf)    // true
+/// @pure
 export func is_nan::<T>(x: T) => bool when is_float::<T>() {
     return x != x
 }
 
 /// Whether x is positive or negative infinity.
 /// @example is_inf(1.0)    // false
+/// @pure
 export func is_inf::<T>(x: T) => bool when is_float::<T>() {
     return abs(float(x)) == inf
 }
 
 /// Whether x is neither a NaN nor an infinity.
 /// @example is_finite(1.0)    // true
+/// @pure
 export func is_finite::<T>(x: T) => bool when is_float::<T>() {
     return abs(float(x)) < inf
 }
@@ -491,16 +514,19 @@ export func is_finite::<T>(x: T) => bool when is_float::<T>() {
 
 /// The real part of a complex number.
 /// @example re(3.0+4.0i)    // 3.0
+/// @pure
 export native func re(z: c64) => f32 from 'math:re_c'
 export native func re(z: c128) => float from 'math:re_z'
 
 /// The imaginary part of a complex number.
 /// @example im(3.0+4.0i)    // 4.0
+/// @pure
 export native func im(z: c64) => f32 from 'math:im_c'
 export native func im(z: c128) => float from 'math:im_z'
 
 /// The conjugate of a complex number: the imaginary part is negated, a zero's sign included.
 /// @example conj(3.0+4.0i)    // 3-4i
+/// @pure
 export native func conj::<T>(z: T) => T when is_same::<T, c64>() from 'math:conj_c'
 export native func conj::<T>(z: T) => T when is_same::<T, c128>() from 'math:conj_z'
 
@@ -510,6 +536,7 @@ export native func conj::<T>(z: T) => T when is_same::<T, c128>() from 'math:con
 /// no positive counterpart, is not accepted.
 /// @fails fault `InvalidArgument` when an argument is the smallest integer of its type
 /// @example gcd(12, 18)    // 6
+/// @pure
 export func gcd::<T>(a: T, b: T) => T when is_integer::<T>() {
     return if abs(a) < 0 || abs(b) < 0 then fail('InvalidArgument', 'gcd does not accept the smallest integer') else gcd_of(abs(a), abs(b))
 }
@@ -522,6 +549,7 @@ func gcd_of::<T>(a: T, b: T) => T {
 /// The least common multiple, never negative; 0 when either argument is 0.
 /// @fails fault `InvalidArgument` when an argument is the smallest integer, or the result does not fit the type
 /// @example lcm(4, 6)    // 12
+/// @pure
 export func lcm::<T>(a: T, b: T) => T when is_integer::<T>() {
     let g = gcd(a, b)
     let q = if g == 0 then T(0) else abs(a) / g
@@ -537,6 +565,7 @@ export func lcm::<T>(a: T, b: T) => T when is_integer::<T>() {
 
 /// The bits set in both a and b.
 /// @example bit_and(12, 10)    // 8
+/// @pure
 export native func bit_and::<T>(a: T, b: T) => T when is_same::<T, i32>() from 'math:bit_and_i'
 export native func bit_and::<T>(a: T, b: T) => T when is_same::<T, int>() from 'math:bit_and_l'
 export native func bit_and::<T>(a: T, b: T) => T when is_same::<T, i8>() from 'math:bit_and_i8'
@@ -548,6 +577,7 @@ export native func bit_and::<T>(a: T, b: T) => T when is_same::<T, u64>() from '
 
 /// The bits set in a or in b.
 /// @example bit_or(12, 10)    // 14
+/// @pure
 export native func bit_or::<T>(a: T, b: T) => T when is_same::<T, i32>() from 'math:bit_or_i'
 export native func bit_or::<T>(a: T, b: T) => T when is_same::<T, int>() from 'math:bit_or_l'
 export native func bit_or::<T>(a: T, b: T) => T when is_same::<T, i8>() from 'math:bit_or_i8'
@@ -559,6 +589,7 @@ export native func bit_or::<T>(a: T, b: T) => T when is_same::<T, u64>() from 'm
 
 /// The bits set in exactly one of a and b.
 /// @example bit_xor(12, 10)    // 6
+/// @pure
 export native func bit_xor::<T>(a: T, b: T) => T when is_same::<T, i32>() from 'math:bit_xor_i'
 export native func bit_xor::<T>(a: T, b: T) => T when is_same::<T, int>() from 'math:bit_xor_l'
 export native func bit_xor::<T>(a: T, b: T) => T when is_same::<T, i8>() from 'math:bit_xor_i8'
@@ -572,6 +603,7 @@ export native func bit_xor::<T>(a: T, b: T) => T when is_same::<T, u64>() from '
 /// change.
 /// @fails fault `InvalidArgument` when count is negative or not below the width of x
 /// @example 1->shl<4>    // 16
+/// @pure
 with <count: int>
 export native func shl::<T>(x: T) => T panic when is_same::<T, i32>() from 'math:shl_i'
 with <count: int>
@@ -593,6 +625,7 @@ export native func shl::<T>(x: T) => T panic when is_same::<T, u64>() from 'math
 /// `-8->shr<1>` is -4), an unsigned x shifts in zeros (a logical shift).
 /// @fails fault `InvalidArgument` when count is negative or not below the width of x
 /// @example 256->shr<4>    // 16
+/// @pure
 with <count: int>
 export native func shr::<T>(x: T) => T panic when is_same::<T, i32>() from 'math:shr_i'
 with <count: int>
@@ -614,6 +647,7 @@ export native func shr::<T>(x: T) => T panic when is_same::<T, u64>() from 'math
 /// sign, so -7 floor_div 2 is -4, while `/` rounds towards zero.
 /// @fails fault `DivisionByZero` when b is zero
 /// @example floor_div(-7, 2)    // -4
+/// @pure
 export native func floor_div::<T>(a: T, b: T) => T when is_same::<T, i32>() from 'math:floor_div_i'
 export native func floor_div::<T>(a: T, b: T) => T when is_same::<T, int>() from 'math:floor_div_l'
 export native func floor_div::<T>(a: T, b: T) => T when is_same::<T, i8>() from 'math:floor_div_i8'
@@ -627,6 +661,7 @@ export native func floor_div::<T>(a: T, b: T) => T when is_same::<T, u64>() from
 /// -7 floor_mod 2 is 1, while `%` carries the dividend's sign.
 /// @fails fault `DivisionByZero` when b is zero
 /// @example floor_mod(-7, 2)    // 1
+/// @pure
 export native func floor_mod::<T>(a: T, b: T) => T when is_same::<T, i32>() from 'math:floor_mod_i'
 export native func floor_mod::<T>(a: T, b: T) => T when is_same::<T, int>() from 'math:floor_mod_l'
 export native func floor_mod::<T>(a: T, b: T) => T when is_same::<T, i8>() from 'math:floor_mod_i8'

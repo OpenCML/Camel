@@ -33,6 +33,7 @@ export tag leaf on type
 /// The path of every leaf, as a tree of the same shape. `here` is the path of `t` itself; the
 /// caller leaves it out.
 /// @example tree_paths({ a: 1, b: (2, 3) })    // { a: 'a', b: ('b.0', 'b.1') }
+/// @pure
 export func tree_paths::<T>(t: T, here: string = '') {
     return match type T {
         // A type the program marked `leaf` is one leaf, however it is built.
@@ -77,6 +78,7 @@ export func tree_fold::<T, R, A>(t: T, init: R) => R {
 /// Turns a tree of tuples into a tuple of trees: the shape is that of `reference`, and every
 /// leaf of `tree` at a leaf of the reference is a tuple of the same length.
 /// @example tree_unzip({ a: (1, 2.0) }, { a: 0 })    // ({ a: 1 }, { a: 2.0 })
+/// @pure
 export func tree_unzip::<R, S>(r: R, s: S) {
     return (static for j, _ in fields typeof (first_leaf(r, s)) do unzip_at(r, s, j))
 }

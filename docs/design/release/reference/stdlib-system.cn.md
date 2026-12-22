@@ -9,7 +9,7 @@
 签名写成 `名字<with 参数>(普通参数) => 结果`，后面跟纯度或资源子句。
 
 - **被处理的值是普通参数，配置是 `with` 参数**（原则 11.4）：`path->read_text`、`text->write_text<'out.txt'>`、`'a,b'->split<','>`。两个参数地位对等时都是普通参数（`merge(m1, m2)`）。
-- **没有函数体的声明是原子算子**，用 `native func … from 'uri'` 声明；其余都是用 Camel 写的库函数。参考只写接口，不区分两者。
+- **没有函数体的声明是原子算子**，签名后写 `from 'uri'` 指出实现；其余都是用 Camel 写的库函数。参考只写接口，不区分两者。
 - **位置**：字符串的位置与长度按码点计；文件的偏移与大小按字节计，文件接口分文本（`string`，UTF-8）与二进制（`Bytes`）两套，之间只经 `bytes::encode`、`bytes::decode` 相接。
 - **时刻与时长**：时刻是 `float`，自 1970-01-01 00:00 UTC 起的秒数，带小数；时长是秒数的 `float`。
 
@@ -404,7 +404,7 @@ export type Interval<T> = { lo: T, hi: T }
 | `control_regions(n) => int[]` | 节点所处的控制区域的编号，升序 |
 | `shape_text(n) => string?`；`shape_dims(n) => (int?)[]?` | 值的形状（文字，或各维的数值长度，未知的维是 `null`） |
 | `range::<T>(n: Node<T>) => Interval<T>`；`range(n: Node<Range>) => Interval<int>` | 标量值的区间（`T` 为 `int`、`i32`、`float`、`f32`）；`Range` 值命名的整数区间 |
-| `permissions(n) => int`；`tags(n) => string` | 程序授予节点的数值许可（位集）；节点的属性文字 |
+| `permissions(n) => int`；`tags(n) => string[]` | 程序授予节点的数值许可（位集）；节点上写着的属性文字，按属性名的次序 |
 | `relative_cost(n) => float` | 节点跑一次的相对代价，只算它自己 |
 | `show(n) => string` | 一行文字：编号、种类、算子、类型，`uses spelling` |
 | `origin(n) => int` | 节点的源码来源编号，不知道时 0，`uses spelling` |

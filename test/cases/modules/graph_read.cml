@@ -52,7 +52,7 @@ func main() spelling sync {
         }>)
         println(nodes(g)->map<opText>)
         println(nodes(g)->map<typeText>)
-        println(nodes(g)->map<func (n: Node) => string {
+        println(nodes(g)->map<func (n: Node) => string[] {
             tags(n)
         }>)
         println(nodes(g)->map<func (n: Node) => int? {

@@ -68,6 +68,7 @@ CORPUS = [
     CML / "unused_if.cml",
     CML / "loop.cml",
     CML / "interval.cml",
+    CML / "each.cml",
     CML / "closure.cml",
     CML / "with_param.cml",
     CML / "var_param.cml",

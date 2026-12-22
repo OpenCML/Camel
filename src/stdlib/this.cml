@@ -8,4 +8,5 @@
 
 /// The Zen of Camel, the text of the file ZEN.
 /// @example println(zen())
+/// @pure
 export func zen() => string
