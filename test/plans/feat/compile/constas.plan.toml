@@ -842,3 +842,25 @@ expect_exit = 0
 expect_stdout_exact = "4\n12\n3 10\n12\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
+
+[[tests]]
+name = "constas_nested_body_name_refused"
+desc = "A body read while another body's `constas` values are on the stack has no values of its own: `inner` is written after `main`, so its body is checked on demand inside `outer<3>`'s body, and the `n` it reads is the module's function `n`, not outer's value 3. `take(n)` is refused as ConstasValueNotConstant."
+kind = "negative"
+case = "../../../cases/compile/constas/err_constas_nested_body_name.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ConstasValueNotConstant"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "constas_local_function_name_refused"
+desc = "A local function a body declares itself stands over a `constas` parameter of the same name: `take(n)` in `probe` passes the local `func n`, not the value the instance gave `n`, and is refused as ConstasValueNotConstant."
+kind = "negative"
+case = "../../../cases/compile/constas/err_constas_local_function_name.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ConstasValueNotConstant"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000

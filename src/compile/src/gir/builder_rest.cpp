@@ -654,9 +654,7 @@ node_handle_t Builder::visitArrayLiteralWithSpreads(const GCT::node_ptr_t &gct) 
             draft.setRegionResult(segmentRegions[k], copyRef);
             segmentNodes[k].insert(static_cast<uint32_t>(copyRef));
         }
-        // A JOIN runs its spread pieces when it is pulled; fill its stream before a consumer
-        // written after the literal is instantiated with its resources.
-        resolveRepetitionStreamResources(currGraph_, true);
+        writeRepetitionResultType(joinNode, streamType);
         return joinNode;
     }
 

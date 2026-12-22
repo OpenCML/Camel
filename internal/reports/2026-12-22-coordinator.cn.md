@@ -55,3 +55,62 @@ fsh-dev        `7d992347fa`（merge-batch 连接失败重试修，105h 带入；
 **记录/批次**
 - docs 批 33 `e45a7387b8`、34 `35806bc6ec`、35 `778d32d4a1`；docs 批 35 内容：backlog、history、item.toml；item.toml branches 加三条（291/428-split-dedup/432-repetition-resources）后去一条（370）→ 57 named。
 - 报告：本页（00:00 落笔）。
+## 三、02:00 报点（00:00–02:00）
+
+### 位置（02:00 前）
+
+```
+develop        `dc642723dae9`（329 发布后未再前进；332 只测不发；333 已起、将发布）
+integration    `b889fb1332b45e588c1dc5715712855ac20a5127`（105l 落点 01:40）
+332 晋级       测 `390c8d7ec2aa`（`--publish` 不带，D-1222-110）：判 **new red**、未发布——10 条 `opt.stream_fuse` 真新红 + `runtime.program_graphs` 1 条命名缺陷
+333 晋级       测 `b889fb1332b4`（含 fsh `a95507a3a5` 新工具；`--publish`，钉 105l 落点）：01:41 起，job `20261222-174128-b889fb13`；判词待出
+105k           `34f0d9e50439`（01:20；基 `098635b7c8`；六条：291 `ca127438ab` → P6 `bc3b5095d2` → 433-2 `bdf7c31b58` → 428sd `a95c499770` → 命名修 `6b580cd10b` → stream 修 `d5a8613219` + regen `34f0d9e504`；153 文件 +3807/−10281；build 1148.4 s + host regen 438.2 s）
+105l           `b889fb1332`（01:40；基 `34f0d9e50439`；三条：fsh `d968f38a0a` → 前端 `b79ad68bab` → 432 形状 `cd5e549acf` + regen；18 文件 +1143/−926；build 379.4 s + host regen 413.9 s）
+```
+
+### 332 判词与处理（D-1223-02/03/04）
+
+- 332（测 `390c8d7ec2aa`，默认 MarkSweep，不带 `--publish`）红表 183 行；对 330 表 182 行：**330→332 转绿 10 = `defun.widened_parameter.wrapped`、`graph_function.fuse_primitive`×4、`stream_library.segments`×4、`debugger.explain_returned`**；**332-only 11 = `runtime.program_graphs` 1（命名缺陷）+ `opt.stream_fuse` 10（真新红）**。
+- 命名修 `6ec3b6596e`（lane-exec-unify，`builder_generics.cpp` +15）：拼 `typeText` 按流资源绑定只追加资源子句（`<int, pure>` / `<int, uses fs>`），实例键不动；同步 `program_graphs.py` 4 钉名、`graph_facts.plan.toml` 28 行、`stream.plan.toml` 4 处。读数：关键组 163/159/2（2 红 `loop_state_consumes`/`map_three_owners` 330 既有）、`program_graphs` PASS、`graph_facts` 8/8、`stream.type_resources_each*` 全 PASS；changed fast 3814/3767/41 全 330 表（new 0、off 0）；AST 6153/0 stale。
+- stream 修 `b125e4f813`（lane-fact-layer，`draft_fuse.cpp` +9/−2）：shape3 融合流资源改 `both(producer, consumer)`；不带修时 `opt.stream_fuse` 点名 98/88/10（10 红全同 `graph.cml:764` `write unknown`）、修后 10 条全 PASS（含 `take_effects.backends.{nvm,fvm,jit,prl}` 4 变体，13/13 PASS）；changed 2160/855/15 全 330 表 new 0；`feat/opt` 12 红全 330 表；AST 0 stale。**两笔必须成对**（`6ec3b6596e` 与 `b125e4f813` 同进 105k）。
+- 造点扫描（D-1223-03）：fuse 管线里造 LOOP/EACH/JOIN/新流类型且写空签名者**只 shape3 一处**（已修）；`handle.cpp:151`、`draft_undo.cpp:169`、`retype.cpp:145` 不该动；`stream.cpp:96` 与 `src/compile/src/**` 属建图期开签名，归 D-1222-107 那刀。
+
+### 105k 六条（01:20 落定）
+
+- **C-291 P4 `142cc331bc`**（lane-nvm-residual）：shape `351ecdc4b6`（11 文件 +166/−641，净 −475：Program 自带 `graphHolds_`/`takeGraphHold/returnGraphHold/graphHolds`，删 `holdRegistry()` 进程锁与 program_hold）+ 第二笔 `0f6bd27b4a`（11 文件 +285/−50：`Function` 持目标、`handle.h` 16 行删、`keepfn.h/.cpp`、graph_space plan + 新用例+新 plan）+ `f9507c3d30`（合 098635）+ `142cc331bc`（ast_hashes +1）。枝净 −194。读数：87 行 113 测 = 101 pass/12 fail、**0 signal/0 crashed/0 timeout**（此前 111 崩）；12 fail = 7 条 330 表内 + 5 条 `opt.stream_fuse`（`b125e4f813` 修）；keepfn slow 两模式 pass、`program_form` mark-sweep pass、`ast_record`/`ast_record_changed` pass；changed 7121 测 = 6968/133/1 xfail，表内 130（125 仍红 + 5 转绿）、8 表外全 `opt.stream_fuse` → **本枝 0 新红/0 崩**；A/B 探针 2.61/2.25×；mm.blocks 自测过。**`program_form` count 模式 SIGSEGV = 逃逸常量缺口（→ C-454）**；rules report 崩归 C-453。
+- **C-435-P6 + C-441 `e33101640a`**（lane-exec-unify）：taskflow→prl_sched、删旧调度器；9 条 stale `.cml` AST 在 105k 批内 host 回写（ast_hashes 9 行）。
+- **C-433-2 `3572d4842e`**（lane-kernel-tidy，底 `e33101640a`）：15 文件 +306/−49；Debug 171=166/0/5；Release 4847=4763/59/25（59 红全 330）；changed 第一趟 7284=7115/129/39（known 126、off 3 归因 P6 stale×1 + 缺 C-364 的 rq3×2）；第二趟（`-NoBuild`，base e3310）6394=6242/117/34（known 113、off 4 为 `-NoBuild` 旧 `test-modules` 假红；第一趟新鲜构建全 pass）；ast_record_changed pass。
+- **C-428 split 去重 `66f9be722d`**（lane-stream-s3-fuse）。
+- **命名修 `6ec3b6596e`**、**stream 修 `b125e4f813`**（见上）。
+
+### 105l 三条（01:40 落定）
+
+- **fsh-dev `d968f38a0a`**（= `a95507a3a5` 合入）：晋级工具与选择规则（`scripts/lib/promotion-cards.mjs`、`scripts/promote.mjs`、`test/plan-selection.json` 补 `program_graphs`/`stream_fuse` 两计划、`test/tools/promote.test.mjs`、`selfchecks.plan.toml`）：**旧卡行不再担保已发布读绿的用例**（D-1223-04 已对 330 核过：184 行里 174 作废、流融合 10 条判新红；自检 spent-cards 2/publish 42/compare 66 全绿）。
+- **前端 105① `b79ad68bab`**（`lane/release-0-3-0-fe2-finish` @ `5e06ab8e63`，底 098635，8 文件 +165/−51，换底 1:1）：constas 嵌套/局部函数名拒绝（两条金用例 `constas_nested_body_name_refused`/`constas_local_function_name_refused` PASS、期望 `ConstasValueNotConstant`/exit 1 未改）；changed 5142/3210/33（33 全 330 表）；constas 61 PASS/0 FAIL；AST 6155/0 stale；判词过；检查器 Ⓐ 无独立可观察用例记 C-1216-370 待补。
+- **C-432 形状 `cd5e549acf`**（`lane/C-1216-432-repetition-resources` @ `27d884a8dd`，底 098635，+128/−135）：建图侧 5 个 LOOP/EACH/JOIN 造点统一经 `writeRepetitionResultType` 写结果类型 + 单节点早趟；删 `resolveOpenReturnStream` 重复全图扫描；6/6 图转储 stdout SHA256 不变；点名 278/195/1（唯一红 `context.loop_state.fvm` 330 表内）、`loop.stream_resources` 等全绿；changed 4997/3090/33 全 330 表；AST 0 stale。shape1/2/3 统一与「忘写资源当场报错」等 A 落定后由 lane-moved-witness 换底做。
+
+### 333 晋级（01:41 起）
+
+- 钉 **`b889fb1332b4`**（105l 落点），`node scripts/promote.mjs start --publish`，job **`20261222-174128-b889fb13`**；seat 树 HEAD==落点、clean；`scripts/promote.mjs` 与 `scripts/lib/promotion-cards.mjs` 的 `git log -1` 均为 `fc641ad198`（fsh 新工具）✓。
+- 判词口径（D-1223-04）：红表逐名对 330 表——**旧卡行不再担保已发布读绿的用例，冒出的「旧卡担保」红按新红逐条报决策者**；新崩不可发。
+- 起测时已知：105l 无源改动冲突；`opt.stream_fuse` 10 条与 `program_graphs` 已在 105k 修好；本趟预期 332 的 11 条转绿、新红 0、新崩 0（待判词确认）。
+
+### 两新卡与派工（D-1223-05/06/07）
+
+- **C-1216-453**（lane-graph-fuse，枝 `lane/C-1216-453-tail-closure-hold`，底 `34f0d9e50439`，已提交 `9cf79f0375`）：Count 下 `when_rules::report` SIGSEGV 只读归因——**不是取错槽/参数落位**：写侧（视图闭包 tuple[1]=`keep` → 视图帧 slot6，与 TNS 一致）与读侧（`fillFrameForIndirectCall` 按 with port slot1）都对；真因是 **Count 尾调用释放序少目标帧 holder**：`applyTailCallRows` 先释放 countIn 帧的视图闭包 `func`（释放唯一 holder `keep`，FreeList 复用为 GraphHandle）；**MarkSweep `FramePool::traceFrame` 把 active frame 的 dynamic slots 当 GC 根 → 默认无 UAF**；四后端 `--gc kind=count` 均复现、默认全过。修法（决策者同意「按普通错误修」）：`holdsCounts()` 通用规则，尾调用在 `applyTailCallRows` 前给目标帧 capture 取计数（或持被调 Function），目标帧结束还回；无 Count 特判；四后端 × count/default 回归 + 21 条 rules + changed 对 330 表。
+- **C-1216-454**（lane-nvm-residual，枝 `lane/C-1216-454-escaped-constant-roots`，底 `34f0d9e50439`）：**不建登记表**（D-1223-05）——回收时 `GCGraphManager` 扫自身 graphs 的 static 区，count>1 常量函数值→目标图入根；用例照 C-291 改「常量函数值逃进帧、原图被换掉、强制回收后仍能调用」；`program_form` count 转绿当机制验证。
+- **D-1223-07 补位 6 车道**（C-446 仍 lane-fmt）：C-444→lane-exec-unify（工作站量 prl 单路 `T_1/T_S ≤ 1.1`、`-t16` 加速，带原始数与提交号，不达标只报哪段花时间、先不改）；C-447→lane-fact-layer（`lane/C-1216-447-rewrite-graph-resource`：rewrite 4 处 `ambientAccess("graph")`→`graph::graph`、`rewrite.cml` 导入、3A+4 未打标、全扫裸名）；C-451→lane-moved-witness（`lane/C-1216-451-race-by-signal`：竞速用例改由信号决定先后）；C-347→lane-kernel-tidy（`lane/C-1216-347-ref-holds-closure-capture`：先核 86 现状与 D-1221-80 抽查）；C-354→lane-stream-s3-fuse（`lane/C-1216-354-comprehension`）；C-353→lane-frontend-typing（`lane/C-1216-353-spread-remainders`）。
+- **选型缺口**：`draft_fuse.cpp` 的 changed 目标无 feat/opt → fsh-dev `5f00c69131` 补（含 a955 + 合 34f0d9e5，只加此笔），排 105m、不改 105l 钉点。
+
+### 在办读数与余项
+
+- **C-198 B `0a5e273690`**（lane-prl-each，底 `34f0d9e50439`；链 `784d→d764→0a5`，原 757/285/B 换底 1:1）：命名 20 = 289/242/7 → 换底后 **289/243/6**（6 红全 330 已知；`program_graphs` 绿、`graph_function.fuse_primitive.fvm` 绿）；全口径 104（B 单笔 105→104）；changed fast（14 target）在跑；105m 候选。**A 改法已签**（D-1222-109 A 口径）：只动 `draft_session.cpp/.h` 删 9 处按号读问（cloneStaticSlot 1 + collectCommitClosure 8 → 记已解析 `GCGraph*`/fresh），预期 draft_session 26→17、全口径 104→95；外部 78 处归 S1/环境表下一刀。
+- **C-450**（lane-loop-delivery，`lane/C-1216-450-v6c-tiles-memory` @ `ca88f2074c`）：3 tiles 附加红已绿；2 条 loop_gradient 附加红（`tail_recursion_scalar.fvm`、`tail_recursion_is_lifted_as_a_loop.nvm`）在基 b57 probe 10 次复现（6/10、5/10 SIGABRT，同 `__range_ints__`/FreeList Unaligned 栈）→ **基上既有 Count 缺陷、不进批**；6 计划 fast Count 全量 + Debug counts + changed 在跑；105m 候选。
+- **C-446**（lane-fmt）：heap 笔换底后 `f21b483f2f`（底 `34f0d9e50439`，原 `4ef445e590` 作废）：`prelude.cml` `export resource heap`、`std::mem::blocks` `uses heap`、`collect` `uses var heap`、算子记录 `mm`→`heap`（4 文件 +16/−12）；新底 changed/点名读数在跑；prelude 399（一模块一笔）随后；105m 候选。
+- **C-449**（lane-graph-fuse，`7bb39531e6`）：hold 笔已提交；换底 105l 尖重出 78 例 Count 最终表 + apply/report 拆分 + AST/guards/traces/净行数；C-453 修后看 21 条是否仍红。
+- **330 的 5 条新红**（`stream_library.segments.{fvm,jit,nvm,prl}`、`debugger.explain_returned`）在 332 已转绿（330→332 差集 10 含这 5 条），integration 已含修复，**不二分、不回退**。
+
+### 记录/批次
+
+- docs 批 37：本页 §三 + `internal/backlog.md`（12 行状态更新 + 新卡 C-1216-453/454 两行 + 6 车道派工行 + 105k/105l 落点）+ `internal/work/release-0-3-0/history.md`（105k/105l 落定、333 起测、两新卡、D-1223-05/06/07、C-291 P4、C-198 B、C-446 heap、C-450 归因）+ `item.toml` branches 加 7 条新枝（347/353/354/447/451/453/454）与 4 条（432-instance/446/449/452）。
+- 下一段：333 判词（~02:05）；105m（fsh `5f00c69131` + C-198 B + C-450 + C-446 heap，由 seat-1 起）；C-453/454/449/447/451/444 读数；C-347/354/353 核现状；02:00 报点起本页续写。
