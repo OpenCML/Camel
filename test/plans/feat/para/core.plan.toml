@@ -654,7 +654,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "concurrent_alloc.prl_rounds"
-desc = "A repetition's rounds are its own work: the twelve rounds of the `each` are handed to parallel ranges, so the work -- and the allocation inside it -- is on several workers at once, and with the collector forced at every safepoint (alloc=5,safepoint=1) a collection runs while the rounds are out (`collections > 0`, measured at -t 4). The rounds run on the bytecode image rather than in a Taskflow flow, so the gate's `in_flow` count is zero and the profile build's `each_taken > 0` is the reading that a range was taken by another worker. The merge sort inside a round runs in place; the old assertion that counted task graphs for the split is gone because the granularity rule no longer hands out a round's scope. Every build reads the collector's counts and the root's shape; the profile build also gives the range counters (`each_asked`, `each_taken`, `each_split`) and the per-thread busy time, and this entry asserts `each_taken > 0` when that line is written. A Release build says in the same run that it keeps the counters nowhere; `concurrent_alloc_fanout.prl` is the same twelve calls at the top level, where task graphs are still handed out."
+desc = "A repetition's rounds are its own work: the twelve rounds of the `each` are handed to parallel ranges, so the work -- and the allocation inside it -- is on several workers at once, and with the collector forced at every safepoint (alloc=5,safepoint=1) a collection runs while the rounds are out (`collections > 0`, measured at -t 4). The rounds run on the bytecode image rather than in a Taskflow flow, so the gate's `in_flow` count is zero and the profile build's `each_taken > 0` is the reading that a range was taken by another worker. The merge sort inside a round runs in place; the old assertion that counted task graphs for the split is gone because the granularity rule no longer hands out a round's scope. Every build reads the collector's counts and the root's shape; the profile build also gives the range counters (`each_asked`, `each_taken`, `each_split`) and the per-thread busy time (the busy line counts Taskflow task time; the rounds are not tasks, so the spread here is read from `each_taken`, not that line), and this entry asserts `each_taken > 0` when that line is written. A Release build says in the same run that it keeps the counters nowhere; `concurrent_alloc_fanout.prl` is the same twelve calls at the top level, where task graphs are still handed out."
 kind = "behavior"
 case = "../../../cases/para/core/concurrent_alloc.cml"
 args = ["--gc-stress", "alloc=5,safepoint=1", "-t", "4", "${case}", "std::prl gc_stats=1 diag=true stats=true"]
@@ -703,19 +703,19 @@ if (grain !== null) {
 // `in_flow` counts collections that began while a Taskflow flow was running; the rounds run on the
 // bytecode image instead, so that count reads zero here and the grain line above (`each_taken`)
 // is the concurrency reading. No figure is per worker: the gate counts collections, not allocators,
-// and the spread over workers is the block count above plus the busy time below.
+// and the spread over workers is the `each_taken` count above, not the busy line below: that line
+// counts Taskflow task time, and these rounds are not tasks.
 const gc = /\[taskflow\] gc: pending_polls=[0-9]+ collections=([0-9]+) in_flow=([0-9]+)/.exec(input.normalized.stderr)
 assert(gc !== null, `no gc line in stderr: ${input.normalized.stderr}`)
 assert(Number(gc[1]) > 0, `no collection ran (collections=${gc[1]}): the forced collector did not start`)
-// The scheduler's counters, in the build that keeps them: two workers or more did the work (the
-// per-thread busy time is the pool's own reading, and a round in place still leaves its trace
-// there when several ranges ran), and the pool was the four workers the run was given.
+// The scheduler's counters, in the build that keeps them: the pool was the four workers the run
+// was given and the thread line was printed. The busy line counts Taskflow task time; the range
+// rounds are not tasks (the gate's `in_flow` reads zero above), so the spread over workers is
+// `each_taken` above, not the busy line here.
 if (!graphsCounted) return
 const threads = /\[taskflow\] threads: count=([0-9]+) wall_ms=[0-9.]+ busy_ms=\[([^\]]*)\]/.exec(input.normalized.stderr)
 assert(threads !== null, `the build counted task graphs but printed no thread line: ${input.normalized.stderr}`)
 assert(Number(threads[1]) >= 2, `the pool had ${threads[1]} thread(s)`)
-const busy = threads[2].split(',').map(Number).filter((v) => v > 0)
-assert(busy.length >= 2, `work was recorded on ${busy.length} thread(s): ${threads[2]}`)
 const run = /\[taskflow\] run: task_graphs=[0-9]+ workers=([0-9]+)/.exec(input.normalized.stderr)
 assert(run !== null, `the statistics line does not say what the pool was: ${input.normalized.stderr}`)
 assert(Number(run[1]) === 4, `four workers were given, the run says ${run[1]}`)
