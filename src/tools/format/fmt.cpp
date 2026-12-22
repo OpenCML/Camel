@@ -1461,6 +1461,13 @@ any Formatter::visitPattern(cst::Pattern context) {
     if (context->get<cst::Literal>()) {
         return visitLiteral(context->get<cst::Literal>());
     }
+    // A nested tuple or struct in an `each` head is a Pattern around the pattern it wraps.
+    if (const auto tuple = context->get<cst::EnumTuplePattern>()) {
+        return visitEnumTuplePattern(tuple);
+    }
+    if (const auto record = context->get<cst::EnumStructPattern>()) {
+        return visitEnumStructPattern(record);
+    }
     const string open = context->firstToken()->text();
     if (open == "(") {
         string body;
@@ -2573,7 +2580,8 @@ any Formatter::dispatch(syn::Node context) {
         CAMEL_FORMAT(AdditiveExpr)
         CAMEL_FORMAT(MultiplicativeExpr)
     case NK::EachExpr: {
-        // (each ('arrived')? | find | race) for (x, y) in (xs, ys) (if c)? (do body)?
+        // (each ('arrived')? | find | race) for (x, y) in (xs, ys) (if c)?
+        // (by name ('=' e)?)? (do body)?
         const string head = context.firstToken().text();
         string text       = head;
         if (head == "each") {
@@ -2597,6 +2605,12 @@ any Formatter::dispatch(syn::Node context) {
         }
         if (const auto clause = context.get<cst::EachIf>()) {
             text += " if " + any_cast<string>(visit(clause.expr()));
+        }
+        if (const auto clause = context.get<cst::EachBy>()) {
+            text += " by " + any_cast<string>(visitIdentDef(clause.get<cst::IdentDef>()));
+            if (clause.tok(TK::Assign)) {
+                text += " = " + any_cast<string>(visit(clause.expr()));
+            }
         }
         if (context.tok(TK::KwDo)) {
             text += " do " + any_cast<string>(visitBlockExpr(context.lastChild().node()));
