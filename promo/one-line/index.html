@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>The Program Is the Graph: sample</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  canvas { position: absolute; inset: 0; margin: auto; max-width: 100vw; max-height: 100vh; }
+  #start { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; background: #000c;
+           font: 600 28px "Segoe UI", sans-serif; cursor: pointer; border: 0; width: 100%; }
+</style>
+<canvas id="c" width="1920" height="1080"></canvas>
+<button id="start">Play &nbsp;·&nbsp; space: pause &nbsp;·&nbsp; ← →: 2 s &nbsp;·&nbsp; F: full screen</button>
+<script src="film.js"></script>
+<script src="sound.js"></script>
+<script src="player.js"></script>
+</html>
