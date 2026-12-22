@@ -37,11 +37,6 @@ FastVmChainHook &fastVmChainHook() noexcept {
     return hook;
 }
 
-FastVmEachHook &fastVmEachHook() noexcept {
-    thread_local FastVmEachHook hook;
-    return hook;
-}
-
 void fastVmSafepointSlowPath() {
     const FastVmSafepointHook &hook = fastVmSafepointHook();
     if (hook.poll != nullptr) {
@@ -246,46 +241,49 @@ void FastVMSchedPass::beginHostedRun(const camel::runtime::Program &program) {
     }
 }
 
-FastVMSchedPass::CallResult
-FastVMSchedPass::callChainEntry(size_t pc, ctx::Frame *frame, size_t openCalls) {
-    const bool savedStop        = chainEntryStop_;
-    ctx::Frame *savedFrame      = chainEntryFrame_;
-    const size_t savedNested    = nestedCalls_;
-    const size_t savedChainBase = chainBaseDepth_;
-    chainEntryStop_             = true;
-    chainEntryFrame_            = frame;
+FastVMSchedPass::CallResult FastVMSchedPass::callChainEntry(
+    size_t pc, ctx::Frame *frame, size_t openCalls, FastVmEachHook eachHook) {
+    const bool savedStop           = chainEntryStop_;
+    ctx::Frame *savedBorrowed      = borrowedRootFrame_;
+    const FastVmEachHook savedHook = eachHook_;
+    const size_t savedNested       = nestedCalls_;
+    const size_t savedChainBase    = chainBaseDepth_;
+    chainEntryStop_                = true;
+    borrowedRootFrame_             = frame;
+    eachHook_                      = eachHook;
     // A worker helping at a join enters this chain with the frames of the chain it was already
     // running below it. Those frames are not open calls of this chain; counting them would make
     // every nested handoff add them again. The chain's own open calls are counted from its entry.
     chainBaseDepth_ = stackDepth_;
     nestedCalls_    = openCalls;
     try {
-        CallResult result = callBorrowed(pc, frame);
-        chainEntryStop_   = savedStop;
-        chainEntryFrame_  = savedFrame;
-        nestedCalls_      = savedNested;
-        chainBaseDepth_   = savedChainBase;
+        CallResult result  = callBorrowed(pc, frame);
+        chainEntryStop_    = savedStop;
+        borrowedRootFrame_ = savedBorrowed;
+        eachHook_          = savedHook;
+        nestedCalls_       = savedNested;
+        chainBaseDepth_    = savedChainBase;
         return result;
     } catch (...) {
-        chainEntryStop_  = savedStop;
-        chainEntryFrame_ = savedFrame;
-        nestedCalls_     = savedNested;
-        chainBaseDepth_  = savedChainBase;
+        chainEntryStop_    = savedStop;
+        borrowedRootFrame_ = savedBorrowed;
+        eachHook_          = savedHook;
+        nestedCalls_       = savedNested;
+        chainBaseDepth_    = savedChainBase;
         throw;
     }
 }
 
 FastVMSchedPass::CallResult FastVMSchedPass::callEachRange(
     ctx::Frame *frame, const camel::runtime::ExecLoop &loop, size_t roundStartPc, size_t openCalls,
-    const std::atomic<uint64_t> *end) {
-    const size_t savedNested    = nestedCalls_;
-    const bool savedDelivered   = producerDelivered_;
-    const slot_t savedElement   = producerElement_;
-    const size_t savedResume    = producerResumePc_;
-    const auto *savedRangeLoop  = eachRangeLoop_;
-    const auto *savedRangeEnd   = eachRangeEnd_;
-    const bool savedRangeRoot   = eachRangeBorrowedRoot_;
-    ctx::Frame *savedRangeFrame = eachRangeRootFrame_;
+    FastVmEachHook eachHook) {
+    const size_t savedNested       = nestedCalls_;
+    const bool savedDelivered      = producerDelivered_;
+    const slot_t savedElement      = producerElement_;
+    const size_t savedResume       = producerResumePc_;
+    const auto *savedRangeLoop     = eachRangeLoop_;
+    ctx::Frame *savedBorrowed      = borrowedRootFrame_;
+    const FastVmEachHook savedHook = eachHook_;
     // A range is its own fault boundary on the thread it runs on: when one of its rounds faults,
     // the interpreter gives back the open loops of every frame in this pool and releases what it
     // holds. Frames below this floor belong to the activation that owns the repetition -- the
@@ -293,31 +291,28 @@ FastVMSchedPass::CallResult FastVMSchedPass::callEachRange(
     // unwinding: the repetition catches the fault and reports it as a value. The floor keeps
     // their state slot and held counts alive; only the range's own callee frames are above it.
     const camel::core::context::FramePool::IsolationFloor floor(framePool_);
-    nestedCalls_           = openCalls > stackDepth_ ? openCalls - stackDepth_ : 0;
-    eachRangeLoop_         = &loop;
-    eachRangeEnd_          = end;
-    eachRangeBorrowedRoot_ = true;
-    eachRangeRootFrame_    = frame;
+    nestedCalls_       = openCalls > stackDepth_ ? openCalls - stackDepth_ : 0;
+    eachRangeLoop_     = &loop;
+    borrowedRootFrame_ = frame;
+    eachHook_          = eachHook;
     try {
-        CallResult result      = callBorrowed(roundStartPc, frame, &loop);
-        nestedCalls_           = savedNested;
-        producerDelivered_     = savedDelivered;
-        producerElement_       = savedElement;
-        producerResumePc_      = savedResume;
-        eachRangeLoop_         = savedRangeLoop;
-        eachRangeEnd_          = savedRangeEnd;
-        eachRangeBorrowedRoot_ = savedRangeRoot;
-        eachRangeRootFrame_    = savedRangeFrame;
+        CallResult result  = callBorrowed(roundStartPc, frame, &loop);
+        nestedCalls_       = savedNested;
+        producerDelivered_ = savedDelivered;
+        producerElement_   = savedElement;
+        producerResumePc_  = savedResume;
+        eachRangeLoop_     = savedRangeLoop;
+        borrowedRootFrame_ = savedBorrowed;
+        eachHook_          = savedHook;
         return result;
     } catch (...) {
-        nestedCalls_           = savedNested;
-        producerDelivered_     = savedDelivered;
-        producerElement_       = savedElement;
-        producerResumePc_      = savedResume;
-        eachRangeLoop_         = savedRangeLoop;
-        eachRangeEnd_          = savedRangeEnd;
-        eachRangeBorrowedRoot_ = savedRangeRoot;
-        eachRangeRootFrame_    = savedRangeFrame;
+        nestedCalls_       = savedNested;
+        producerDelivered_ = savedDelivered;
+        producerElement_   = savedElement;
+        producerResumePc_  = savedResume;
+        eachRangeLoop_     = savedRangeLoop;
+        borrowedRootFrame_ = savedBorrowed;
+        eachHook_          = savedHook;
         throw;
     }
 }
@@ -333,16 +328,17 @@ FastVMSchedPass::WaitActivation::~WaitActivation() {
     }
 }
 
-FastVMSchedPass::CallResult
-FastVMSchedPass::callHosted(size_t pc, Frame *frame, size_t hostOpenCalls, bool allowWait) {
+FastVMSchedPass::CallResult FastVMSchedPass::callHosted(
+    size_t pc, Frame *frame, size_t hostOpenCalls, bool allowWait, FastVmEachHook eachHook) {
     // The limit is on stackDepth_ + nestedCalls_ (push, requireNestedCallRoom). The calls open
     // in the host nest on the native stack below this activation, which is what nestedCalls_
     // counts; a hosted call entered from inside another one (an operator that called back into
     // the host) finds the first one's direct calls in stackDepth_ already.
-    const size_t savedNested  = nestedCalls_;
-    const size_t savedDepth   = stackDepth_;
-    const bool wasActive      = hostedCall_.active;
-    const bool savedWaitAllow = hostedCall_.waitAllowed;
+    const size_t savedNested       = nestedCalls_;
+    const size_t savedDepth        = stackDepth_;
+    const bool wasActive           = hostedCall_.active;
+    const bool savedWaitAllow      = hostedCall_.waitAllowed;
+    const FastVmEachHook savedHook = eachHook_;
     if (!wasActive) {
         hostedCall_.rootFrame         = frame;
         hostedCall_.callerSavedDepth  = savedDepth;
@@ -357,6 +353,7 @@ FastVMSchedPass::callHosted(size_t pc, Frame *frame, size_t hostOpenCalls, bool 
     if (!wasActive) {
         hostedCall_.waitBaseNested = nestedCalls_;
     }
+    eachHook_ = eachHook;
     try {
         // callBorrowed, not call(): a host does not hand graphs over while an execution
         // observer is installed, so the inspected loop is never wanted here.
@@ -365,6 +362,7 @@ FastVMSchedPass::callHosted(size_t pc, Frame *frame, size_t hostOpenCalls, bool 
         if (result.waiting) {
             // The activation's frames and call stack stay as they are, and the host resumes this
             // same call after the wait; the caller's depth and wait permission are restored then.
+            eachHook_ = savedHook;
             return result;
         }
         nestedCalls_ = savedNested;
@@ -382,23 +380,23 @@ FastVMSchedPass::callHosted(size_t pc, Frame *frame, size_t hostOpenCalls, bool 
         if (result.tailFn != nullptr) {
             // The interpreted activation the host entered ended in a tail call of compiled code;
             // run that code here, as call() does for the interpreter's own entry.
-            return CallResult{
-                invokeOwnedJitFrame(
-                    reinterpret_cast<camel::jit::JitEntryFn>(result.tailFn),
-                    result.rootFrame,
-                    currentJitCtx_),
-                nullptr,
-                nullptr,
-                false};
+            const slot_t value = invokeOwnedJitFrame(
+                reinterpret_cast<camel::jit::JitEntryFn>(result.tailFn),
+                result.rootFrame,
+                currentJitCtx_);
+            eachHook_ = savedHook;
+            return CallResult{value, nullptr, nullptr, false};
         }
 #endif
         if (result.rootFrame) {
             result.rootFrame->releaseHeldCounts(true);
             framePool_.release(result.rootFrame);
         }
+        eachHook_ = savedHook;
         return CallResult{result.result, nullptr, nullptr, false};
     } catch (const Diagnostic &) {
         // A fault: the loop released every frame of the activation and unwound its stack.
+        eachHook_    = savedHook;
         nestedCalls_ = savedNested;
         activeWait_.reset();
         if (wasActive) {
@@ -417,6 +415,7 @@ FastVMSchedPass::callHosted(size_t pc, Frame *frame, size_t hostOpenCalls, bool 
         // the call opened above its root goes back first, in reverse order, and the root last.
         // The pool is a stack, and a C++ exception can leave frames above the root that no return
         // gave back; releasing the root alone would pass over them.
+        eachHook_    = savedHook;
         stackDepth_  = savedDepth;
         nestedCalls_ = savedNested;
         activeWait_.reset();
@@ -457,7 +456,7 @@ void FastVMSchedPass::waitForHostedWait(bool virtualMode) {
     }
 }
 
-FastVMSchedPass::CallResult FastVMSchedPass::resumeHostedWait() {
+FastVMSchedPass::CallResult FastVMSchedPass::resumeHostedWait(FastVmEachHook eachHook) {
     GUARD(hostedCall_.active && activeWait_ != nullptr, "No hosted wait to resume.");
     const std::shared_ptr<WaitActivation> activation = activeWait_;
     {
@@ -466,12 +465,14 @@ FastVMSchedPass::CallResult FastVMSchedPass::resumeHostedWait() {
             activation->state == WaitActivation::State::Arrived,
             "A hosted wait was resumed before its arrival.");
     }
-    const size_t savedNested = hostedCall_.callerSavedNested;
-    const size_t savedDepth  = hostedCall_.callerSavedDepth;
-    Frame *activeRoot        = activation->resume.rootActiveFrame;
+    const size_t savedNested       = hostedCall_.callerSavedNested;
+    const size_t savedDepth        = hostedCall_.callerSavedDepth;
+    const FastVmEachHook savedHook = eachHook_;
+    Frame *activeRoot              = activation->resume.rootActiveFrame;
     if constexpr (camel::profile::kProfile) {
         ++waitResumes_;
     }
+    eachHook_ = eachHook;
     try {
         const CallResult result = callBorrowed(
             activation->resume.pc,
@@ -481,6 +482,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::resumeHostedWait() {
             /*mayWait=*/true);
         if (result.waiting) {
             // The resumed code reached another arrivesLater operator; the host waits again.
+            eachHook_ = savedHook;
             return result;
         }
         stackDepth_                = savedDepth;
@@ -492,21 +494,21 @@ FastVMSchedPass::CallResult FastVMSchedPass::resumeHostedWait() {
         activeWait_.reset();
 #if ENABLE_FASTVM_JIT
         if (result.tailFn != nullptr) {
-            return CallResult{
-                invokeOwnedJitFrame(
-                    reinterpret_cast<camel::jit::JitEntryFn>(result.tailFn),
-                    result.rootFrame,
-                    currentJitCtx_),
-                nullptr,
-                nullptr,
-                false};
+            const slot_t value = invokeOwnedJitFrame(
+                reinterpret_cast<camel::jit::JitEntryFn>(result.tailFn),
+                result.rootFrame,
+                currentJitCtx_);
+            eachHook_ = savedHook;
+            return CallResult{value, nullptr, nullptr, false};
         }
 #endif
         if (result.rootFrame) {
             framePool_.release(result.rootFrame);
         }
+        eachHook_ = savedHook;
         return CallResult{result.result, nullptr, nullptr, false};
     } catch (const Diagnostic &) {
+        eachHook_ = savedHook;
         activeWait_.reset();
         nestedCalls_               = savedNested;
         hostedCall_.rootFrame      = nullptr;
@@ -515,6 +517,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::resumeHostedWait() {
         hostedCall_.waitAllowed    = false;
         throw;
     } catch (...) {
+        eachHook_ = savedHook;
         activeWait_.reset();
         stackDepth_             = savedDepth;
         nestedCalls_            = savedNested;
