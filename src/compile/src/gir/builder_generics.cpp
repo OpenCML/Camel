@@ -300,7 +300,11 @@ bool Builder::compileTimeNameOf(const GCT::node_ptr_t &expression) {
         return false;
     }
     const std::string &name = expression->name();
-    return staticValueNamed(name).has_value() && !nodeAt(name).has_value();
+    // A name this body declares locally -- a value, a function or a template below the module's
+    // top level -- is what the name means here, as the checker reads it (`localShadowed`): a
+    // `constas` value or the `n` of a `static for` is not the argument the name stands for.
+    return staticValueNamed(name).has_value() && !nodeAt(name).has_value() &&
+           !declaredLocally(name);
 }
 
 void Builder::registerGenericTemplates(const GCT::node_ptr_t &exec) {
@@ -3923,7 +3927,7 @@ compile_graph_ptr_t Builder::instantiateGeneric(
         // The instance whose checked body this build consumes: the body's node reads go through
         // the instance table's record for it.
         InstanceReadScope instanceRead(*this, bodyKey);
-        buildFuncBody(bodyFunction, graph, funcType, instanceName, tags);
+        buildFuncBody(bodyFunction, graph, funcType, instanceName, tags, nullptr, &constas);
         // The instance carries the generic declaration's facts on its exit node, the way a named
         // function's graph does: `#macro` is one of them (design principles 8), read back by
         // tag::declaresMacro rather than written as a flag, and `#jit` another (tag::declaresJit).

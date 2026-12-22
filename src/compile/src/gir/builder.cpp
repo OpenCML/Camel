@@ -1867,7 +1867,8 @@ Builder::parameterCheckerOrigins(const GCT::node_ptr_t &gct) const {
 
 void Builder::buildFuncBody(
     const GCT::node_ptr_t &gct, const compile_graph_ptr_t &graph, FunctionType *funcType,
-    const std::string &name, const TagFacts &bodyTags, const FunctionType *written) {
+    const std::string &name, const TagFacts &bodyTags, const FunctionType *written,
+    const ConstasValues *bodyConstas) {
     // A rule's right side is expanded where the rule is applied: while the pattern is built its
     // `static` calls stay marked calls (design principles 6.5). A lambda written in the right side
     // is part of it; a function it calls is a body of its own and is built as one.
@@ -1951,6 +1952,16 @@ void Builder::buildFuncBody(
     // bound below.
     auto outerStaticValues = std::move(staticValueScopes_);
     staticValueScopes_.clear();
+    // The same boundary for the `constas` values: the body reads the values it was built with
+    // (`bodyConstas`, the instance's own), and nothing of an enclosing body's is a name of this
+    // body -- not for the static values bound below, nor for the types a written type resolves.
+    auto outerConstas = std::move(constasBindings_);
+    constasBindings_  = bodyConstas != nullptr ? *bodyConstas : ConstasValues{};
+    struct ConstasBodyScope {
+        ConstasValues &slot;
+        ConstasValues outer;
+        ~ConstasBodyScope() { slot = std::move(outer); }
+    } constasBodyScope{constasBindings_, std::move(outerConstas)};
     bool pushedCaptureOrigins = false;
     try {
         registerGraphOrigin(context_, graph, gct, unitIndexOf(graph), "gir.func.graph");

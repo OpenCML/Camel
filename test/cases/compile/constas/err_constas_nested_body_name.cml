@@ -1,0 +1,28 @@
+/**
+ * A body checked while another body's `constas` frame is on the stack has no compile-time values
+ * of its own. `inner` is written after `main`, so its body is read on demand while `outer<3>`'s
+ * body is being checked; the `n` that body reads is the module's function `n`, not the value of
+ * `outer`'s `constas` parameter: `take(n)` hands a function where a compile-time int is needed
+ * and is refused as `ConstasValueNotConstant`.
+ */
+
+func n() => int {
+    return 7
+}
+
+func take(constas k: int) => int {
+    return k
+}
+
+func outer(constas n: int, x: int) => int {
+    inner()
+    return x
+}
+
+func main() sync {
+    println(outer(3, 1))
+}
+
+func inner() {
+    println(take(n))
+}

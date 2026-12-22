@@ -1930,10 +1930,11 @@ class Builder {
     data_ptr_t constantOfNode(node_handle_t node) const;
     /// Whether `expression` reads a name that is a compile-time value at this point: a `constas`
     /// value handed on (in an instance body, in an expansion), the `n` of a `static for`, the `j`
-    /// of `indices`, or a field's tags, and not a runtime binding of the same name that shadows
-    /// it. The builder also folds a local `let` into a constant node when it can; that is still a
-    /// variable and a value argument must name the compile-time value itself (design principles
-    /// 5.4, 5.6). False for every expression that is not a name read.
+    /// of `indices`, or a field's tags, and not a binding of the same name that shadows it (a local
+    /// value, function or template: `declaredLocally`). The builder also folds a local `let` into a
+    /// constant node when it can; that is still a variable and a value argument must name the
+    /// compile-time value itself (design principles 5.4, 5.6). False for every expression that is
+    /// not a name read.
     bool compileTimeNameOf(const GCT::node_ptr_t &expression);
     /// The sequence a `static loop` walks when its head writes one out (`for i in <序列>`;
     /// and the rule on which `in` forms count). One rule draws the line:
@@ -2820,9 +2821,14 @@ class Builder {
     /// position are read from, since `funcType` holds the expanded parameters (`xs_0`, `xs_1`, ...)
     /// and no longer the one name the body writes. Null where the caller has none (a generic
     /// instance's own body), which only means no rest parameter can be expanded there.
+    /// `bodyConstas` are the `constas` values the body reads as compile-time names, which are the
+    /// body's own: a generic instance passes the values its instance was made with, and every
+    /// other build (a function written in a body, a lambda, a named function built on demand) has
+    /// none -- the enclosing body's values are not names of this body (design principles 5.4).
     void buildFuncBody(
         const GCT::node_ptr_t &gct, const compile_graph_ptr_t &graph, FunctionType *funcType,
-        const std::string &name, const TagFacts &bodyTags, const FunctionType *written = nullptr);
+        const std::string &name, const TagFacts &bodyTags, const FunctionType *written = nullptr,
+        const ConstasValues *bodyConstas = nullptr);
 
     /// Evaluates a declaration's `when` condition at one instantiation. `signature` is the
     /// declaration's signature with the instance's types bound, so the `with` parameter names
