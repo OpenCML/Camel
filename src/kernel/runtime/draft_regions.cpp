@@ -4,11 +4,14 @@
 /* The regions of a graph under construction (camel/runtime/graph.h, GCRegion). */
 
 #include "camel/core/symbol.h"
+#include "camel/facts/chain_place.h"
 #include "camel/graph/graph_view.h"
+#include "camel/runtime/control_regions.h"
 #include "camel/runtime/draft.h"
 
 #include <algorithm>
 #include <stdexcept>
+#include <unordered_map>
 
 namespace camel::runtime {
 
@@ -334,101 +337,107 @@ void GraphDraft::flattenRegion(uint32_t id) {
     touchRefs();
 }
 
-/// The control regions a node runs with, outermost first: the arms and the parts of a loop. A
-/// region that only records where code came from -- an inlined body, a tagged block -- is looked
-/// through, because the code inside it is the code of the block it was moved into.
-namespace {
-
-std::vector<uint32_t> controlChainOf(const GraphDraft &draft, const std::vector<GCRegion> &regions,
-                                     gc_node_ref_t id) {
-    std::vector<uint32_t> chain;
-    for (uint32_t region = draft.nodeRegion(id); region != 0 && region < regions.size();
-         region = regions[region].parent) {
-        const GCRegionKind kind = regions[region].kind;
-        if (kind == GCRegionKind::Arm || kind == GCRegionKind::LoopCond ||
-            kind == GCRegionKind::LoopBody || kind == GCRegionKind::LoopFilter) {
-            chain.push_back(region);
-        }
+/// Where the ends of one order edge stand: the node itself when its region holds it, and the owner
+/// of the region (the `PICK` or the `LOOP`) when the other end is outside that region. Returns
+/// false when an owner cannot be named -- a region nothing owns yet -- and the edge is then left
+/// where it was written rather than moved onto a node that is not there.
+bool orderEndsOnOneRegion(
+    const ControlRegions &control, gc_node_ref_t pred, gc_node_ref_t user, gc_node_ref_t &predOut,
+    gc_node_ref_t &userOut) {
+    const std::vector<uint32_t> predChain = control.controlChainOf(pred);
+    const std::vector<uint32_t> userChain = control.controlChainOf(user);
+    size_t common                         = 0;
+    while (common < predChain.size() && common < userChain.size() &&
+           predChain[common] == userChain[common]) {
+        ++common;
     }
-    std::reverse(chain.begin(), chain.end());
-    return chain;
+    predOut             = pred;
+    userOut             = user;
+    const auto handOver = [&](gc_node_ref_t &end, const std::vector<uint32_t> &chain) {
+        if (common >= chain.size()) {
+            return true; // the end is in the region both share
+        }
+        const gc_node_ref_t owner = control.graph().region(chain[common]).owner;
+        if (owner == kInvalidNodeRef) {
+            return false;
+        }
+        end = owner;
+        return true;
+    };
+    return handOver(predOut, predChain) && handOver(userOut, userChain);
 }
 
-} // namespace
-
 size_t GraphDraft::rehomeOrderEdges() {
-    if (regions_.size() <= 1) {
+    // Most bodies order nothing: their effects are on the sync chain, and a body of pure
+    // computation writes no order edge at all.
+    bool ordersAnything = false;
+    for (gc_node_ref_t id = 0; id < nodeSlotCount() && !ordersAnything; ++id) {
+        ordersAnything =
+            alive(id) && !view().predecessors(id, camel::graph::EdgeKind::Order).empty();
+    }
+    if (!ordersAnything) {
         return 0;
     }
-    const size_t count = nodeSlotCount();
-    std::vector<std::vector<gc_node_ref_t>> wanted(count);
-    std::vector<uint8_t> touched(count, 0);
-    for (gc_node_ref_t user = 0; user < static_cast<gc_node_ref_t>(count); ++user) {
-        if (!alive(user)) {
+    const ControlRegions control(*this);
+    // The edges are collected first and written afterwards: an end that moves goes onto another
+    // node's list, which may be one this walk has already passed or one it is about to.
+    std::unordered_map<gc_node_ref_t, std::vector<gc_node_ref_t>> rewritten;
+    std::vector<gc_node_ref_t> touched;
+    const auto listOf = [&](gc_node_ref_t id) -> std::vector<gc_node_ref_t> & {
+        if (auto known = rewritten.find(id); known != rewritten.end()) {
+            return known->second;
+        }
+        const std::vector<gc_node_ref_t> written =
+            view().predecessors(id, camel::graph::EdgeKind::Order);
+        touched.push_back(id);
+        return rewritten.emplace(id, written).first->second;
+    };
+    for (gc_node_ref_t id = 0; id < nodeSlotCount(); ++id) {
+        if (!alive(id)) {
             continue;
         }
-        for (gc_node_ref_t pred : view().predecessors(user, camel::graph::EdgeKind::Order)) {
-            gc_node_ref_t from  = pred;
-            gc_node_ref_t to    = user;
-            // The deeper end of an order edge that reaches into a region is the region itself, and
-            // the node that stands for it is its owner (docs/design/effects/edges.cn.md 4.6). Its
-            // own place may still be inside another region, so the walk repeats.
-            for (;;) {
-                const std::vector<uint32_t> fromChain = controlChainOf(*this, regions_, from);
-                const std::vector<uint32_t> toChain   = controlChainOf(*this, regions_, to);
-                size_t common                         = 0;
-                while (common < fromChain.size() && common < toChain.size() &&
-                       fromChain[common] == toChain[common]) {
-                    ++common;
-                }
-                if (common == fromChain.size() && common == toChain.size()) {
-                    break; // the two ends run in the control regions that hold them both
-                }
-                bool rehomed = false;
-                if (common < fromChain.size()) {
-                    const gc_node_ref_t owner = regions_[fromChain[common]].owner;
-                    if (owner != kInvalidNodeRef && owner != from && alive(owner)) {
-                        from   = owner;
-                        rehomed = true;
-                    }
-                }
-                if (!rehomed && common < toChain.size()) {
-                    const gc_node_ref_t owner = regions_[toChain[common]].owner;
-                    if (owner != kInvalidNodeRef && owner != to && alive(owner)) {
-                        to      = owner;
-                        rehomed = true;
-                    }
-                }
-                if (!rehomed) {
-                    break; // nothing to hang the edge on: the seal check says so, not this pass
-                }
+        const std::vector<gc_node_ref_t> written =
+            view().predecessors(id, camel::graph::EdgeKind::Order);
+        if (written.empty()) {
+            continue;
+        }
+        for (gc_node_ref_t pred : written) {
+            gc_node_ref_t from = pred;
+            gc_node_ref_t to   = id;
+            if (!orderEndsOnOneRegion(control, pred, id, from, to)) {
+                continue;
             }
-            wanted[to].push_back(from);
-            if (from != pred || to != user) {
-                touched[user] = 1;
-                touched[to]   = 1;
+            if (from == pred && to == id) {
+                continue; // the edge already names the regions its two ends are in
+            }
+            std::vector<gc_node_ref_t> &own = listOf(id);
+            // Two arms of one branch (or two parts of one loop) never run together, so an order
+            // between them constrains nothing.
+            //
+            // An order the data path already carries is not written twice either: the pair is
+            // ordered by the values it passes (design principles 2.1). Asked again here, because
+            // moving an end can put it on a node the other end feeds -- the condition a branch
+            // reads -- and the edge then says nothing new.
+            std::erase(own, pred);
+            if (from == to || camel::facts::hasDirectDataDependency(view(), from, to) ||
+                camel::facts::dataPathReaches(view(), from, to)) {
+                continue;
+            }
+            std::vector<gc_node_ref_t> &target = to == id ? own : listOf(to);
+            if (std::ranges::find(target, from) == target.end()) {
+                target.push_back(from);
             }
         }
     }
     size_t changed = 0;
-    for (gc_node_ref_t user = 0; user < static_cast<gc_node_ref_t>(count); ++user) {
-        if (!touched[user]) {
-            continue;
-        }
-        std::vector<gc_node_ref_t> inputs;
-        for (gc_node_ref_t pred : wanted[user]) {
-            // An edge whose two ends came out as one node is gone: the owner runs before the code
-            // written inside its region, so the edge says nothing it has to keep.
-            if (pred != user && std::ranges::find(inputs, pred) == inputs.end()) {
-                inputs.push_back(pred);
-            }
-        }
+    for (gc_node_ref_t id : touched) {
+        const std::vector<gc_node_ref_t> &inputs = rewritten.at(id);
         const std::vector<gc_node_ref_t> held =
-            view().predecessors(user, camel::graph::EdgeKind::Order);
+            view().predecessors(id, camel::graph::EdgeKind::Order);
         if (inputs == held) {
             continue;
         }
-        setOrderInputs(user, inputs);
+        setOrderInputs(id, inputs);
         ++changed;
     }
     return changed;

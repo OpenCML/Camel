@@ -3,7 +3,7 @@
  *
  * `helper` has a `sync` block of its own: one pure computation and one `println`. When `main`'s
  * block calls it, the callee's body is inlined into the caller, and its statements carry a region of
- * kind `RegionKind::Inline` -- which `chain_place.h`'s `statementRegionOf` reads to decide that these
+ * kind `RegionKind::Inline` -- which `facts/chain_place.h`'s `statementRegionOf` reads to decide that these
  * statements are another function's code, so a chain boundary falls where that block begins and ends
  * rather than the statements being pulled into the caller's chain.
  *

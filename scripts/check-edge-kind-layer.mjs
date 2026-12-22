@@ -64,7 +64,7 @@
  * is the same violation as any other reader doing it. From here the number only goes down.
  * Raised once from 207 to 215: the S3 hand-over code of generic.cpp, rewrite.cpp and screen.cpp
  * reads a node's sync inputs to move waits across a removed node (the chain-gate predicate itself
- * is one kernel function over the view now, graph/chain_place.h); those reads go when the
+ * is one kernel function over the view now, facts/chain_place.h); those reads go when the
  * hand-over goes through one `closeChainOver`, and the number goes back down.
  *
  * --- usage -----------------------------------------------------------------

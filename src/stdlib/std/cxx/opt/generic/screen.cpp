@@ -19,9 +19,9 @@
 #include "camel/core/tags.h"
 #include "camel/core/type/intern.h"
 #include "camel/execute/shaped_operators.h"
+#include "camel/facts/chain_place.h"
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/graph.h"
-#include "graph/chain_place.h"
 
 #include <algorithm>
 #include <map>
@@ -130,7 +130,7 @@ bool mayFold(const GCGraph &graph) {
         const auto with         = graph.withInputsOf(ref);
         // The fold stage also erases the chain gates nothing reads or follows
         // (`eraseOrphanedChainGates`), so a graph holding one is a graph it writes.
-        if (camel::graph::isOrphanedChainGate(graph.view(), ref)) {
+        if (camel::facts::isOrphanedChainGate(graph.view(), ref)) {
             return true;
         }
         // A conversion, a copy, a construction and a member read are asked by their shape, not by

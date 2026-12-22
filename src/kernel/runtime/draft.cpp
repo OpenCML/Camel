@@ -13,9 +13,9 @@
 
 #include "camel/runtime/draft.h"
 #include "camel/facts/arrangeable.h"
+#include "camel/facts/chain_place.h"
 #include "camel/runtime/control_regions.h"
 #include "camel/runtime/draft_writes.h"
-#include "graph/chain_place.h"
 #include "runtime/graph_build.h"
 
 #include "camel/graph/draft_view.h"
@@ -1470,20 +1470,8 @@ uint32_t controlRegionOf(const GraphDraft &draft, gc_node_ref_t id) {
     return controlRegionOfRegion(draft, draft.nodeRegion(id));
 }
 
-/// The region a node's code is written in, with the region a splice gave the code it moved (Inline)
-/// looked through: that code is the code of the block it was moved into (docs/design/effects/
-/// edges.cn.md 5.7), so the region annotating it is not a block of its own. Nothing else is looked
-/// through: a region that holds code of its own -- an arm, a part of a loop -- separates blocks.
-uint32_t statementRegionOf(const GraphDraft &draft, gc_node_ref_t id) {
-    uint32_t region = draft.nodeRegion(id);
-    while (region != 0 && draft.region(region).kind == GCRegionKind::Inline) {
-        region = draft.region(region).parent;
-    }
-    return region;
-}
-
 bool sameSyncBlock(const GraphDraft &draft, gc_node_ref_t a, gc_node_ref_t b) {
-    return statementRegionOf(draft, a) == statementRegionOf(draft, b);
+    return camel::facts::sameSyncBlock(draft.view(), a, b);
 }
 
 namespace {
@@ -1500,7 +1488,7 @@ ChainPlaceEnds prepareChainPlace(
 bool reachesBlockValue(const GraphDraft &draft, gc_node_ref_t id) {
     // A draft keeps the node its value comes from (`exit`), the one it returns and the one it
     // outputs apart: all three are values of the body.
-    return camel::graph::reachesBlockValue(
+    return camel::facts::reachesBlockValue(
         draft.view(),
         id,
         {draft.outputNode(), draft.returnNode()});
@@ -2707,7 +2695,7 @@ size_t GraphDraft::eraseOrphanedChainGates() {
     size_t removed = 0;
     for (gc_node_ref_t id = 0; id < nodeSlotCount(); ++id) {
         const DraftNodeHeader *header = this->header(id);
-        if (header == nullptr || !camel::graph::isOrphanedChainGate(view(), id)) {
+        if (header == nullptr || !camel::facts::isOrphanedChainGate(view(), id)) {
             continue;
         }
         const gc_node_ref_t value =
