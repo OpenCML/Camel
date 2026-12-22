@@ -356,6 +356,10 @@ node_ptr_t Builder::visitFuncData(const AST::node_ptr_t &ast) {
     // `graph-editing` 2, 15.1). Saved and restored around the body so a function written inside
     // this one does not inherit it.
     returnTypes_.push_back(funcType->exitType());
+    // The nodes the body makes, so that once the function node exists the functions written
+    // directly in it can be told whose body they are written in
+    // (`Tree::setEnclosingFunctionOfBody`): the body is built before its function node.
+    const Tree::NodeId bodyBegin = static_cast<Tree::NodeId>(tree_->nodeCount());
     node_ptr_t stmtsNode = visitStmtBlock(bodyAst);
     returnTypes_.pop_back();
     reportUnusedHead(stmtsNode, whenNode);
@@ -378,6 +382,7 @@ node_ptr_t Builder::visitFuncData(const AST::node_ptr_t &ast) {
     }
     setOriginFromAst(context_, typeNode, ast, camel::source::OriginKind::GctNode, "gct.func.type");
     setOriginFromAst(context_, funcNode, ast, camel::source::OriginKind::GctNode, "gct.func");
+    tree_->setEnclosingFunctionOfBody(bodyBegin, funcNode);
     registerGctSemantic(
         context_,
         funcNode,

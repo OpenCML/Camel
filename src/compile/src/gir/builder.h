@@ -1256,6 +1256,17 @@ class Builder {
     /// A `return` gives the value of the block it is written in (design principles 7.3), and only
     /// the body's own `return` writes the value the function hands on.
     const GCT::Node *currentBlock_ = nullptr;
+    /// The functions whose bodies the builder is in, outermost first: a body whose declaration is
+    /// written in one of them is written inside that body (`writtenInOpenBody`), the judgment the
+    /// type checker makes too.
+    std::vector<const GCT::Node *> openFunctions_;
+    /// Whether the declaration of `func` is written in one of the bodies being built: the
+    /// enclosing function the GCT builder recorded (`GCT::Tree::enclosingFunctionOf`) is one of
+    /// the functions the builder is in. The one judgment about the compile-time names a body
+    /// reads by where it is written (statements.cn.md:42), shared with the checker; the entry a
+    /// body was reached by (a build asked for on demand, an instance, a rest expansion) does not
+    /// decide it.
+    bool writtenInOpenBody(const GCT::Node *func) const;
     /// Sets currentAttrs_ for a scope and puts the previous value back at its end.
     struct AttrScope {
         camel::core::attr::AttrSetId &current;
@@ -2812,9 +2823,17 @@ class Builder {
     /// and no longer the one name the body writes. Null where the caller has none (a generic
     /// instance's own body), which only means no rest parameter can be expanded there.
     /// `bodyConstas` are the `constas` values the body reads as compile-time names, which are the
-    /// body's own: a generic instance passes the values its instance was made with, and every
-    /// other build (a function written in a body, a lambda, a named function built on demand) has
-    /// none -- the enclosing body's values are not names of this body (design principles 5.4).
+    /// body's own: a generic instance passes the values its instance was made with.
+    ///
+    /// A body written inside the body being built (a lambda, a function or a block declared in
+    /// it) reads the enclosing body's compile-time names by where it is written -- the `n` of an
+    /// enclosing `static for` round and the value of an enclosing `constas` parameter -- and a
+    /// declaration it writes itself of a name stands over them (statements.cn.md:42, design
+    /// principles 5.4). Whether it is written there is asked of where the declaration stands
+    /// (`Builder::writtenInOpenBody`, from `GCT::Tree::enclosingFunctionOf`), the same judgment
+    /// the type checker makes: the entry the body was reached by -- `visitFuncNode` building a
+    /// declaration on demand, an instance, a rest expansion -- does not decide it, so a body
+    /// reached from elsewhere reads only its own values.
     void buildFuncBody(
         const GCT::node_ptr_t &gct, const compile_graph_ptr_t &graph, FunctionType *funcType,
         const std::string &name, const TagFacts &bodyTags, const FunctionType *written = nullptr,

@@ -1,0 +1,10 @@
+// A lambda written in a `static for` round uses the round's name as a tuple index: `t.[i]` picks
+// the element the round stands for, so the lambda is built for each round's value.
+func main() sync {
+    let t = (10, 20, 30)
+    let runs = (static for i in indices t do {
+        let g = func () => int { return t.[i] }
+        g()
+    })
+    println(runs)
+}
