@@ -175,23 +175,27 @@ from a place a library does claim.
 ### Memory
 
 Data blocks (design principles 10.5): the process-wide counters, read between two operations.
+The heap they describe and `std::mem::collect()` reclaims is one process-level resource: the
+counters read it and a collection writes it, so a call that does either is ordered against the
+other calls by it.
 
 #### `std::mem::blocks`
 
 ```camel
-std::mem::blocks: () => { allocs: int, frees: int, live: int, bytes: int }
+std::mem::blocks: () => { allocs: int, frees: int, live: int, bytes: int } uses heap
 ```
 
 The data-block counters: blocks allocated so far, freed so far, live now, and the bytes the
 live blocks hold. The call is not pure: it reports process state, so the optimizer must not
 fold, merge or drop it.
 
+- With effects: uses heap.
 - Example: `std::mem::blocks().live` gives `0 when no block is alive`
 
 #### `std::mem::collect`
 
 ```camel
-std::mem::collect: () => void
+std::mem::collect: () => void uses var heap
 ```
 
 Asks for a full collection of the heap, which the caller's next safepoint runs: the counters
@@ -200,6 +204,7 @@ holds any more has left the count. Measuring only -- no value a program holds sa
 different after it. The call is not pure for the same reason `blocks()` is not: it changes
 process state.
 
+- With effects: uses var heap.
 - Example: `std::mem::collect()` gives `blocks() then reads the count after a collection`
 
 ### Conversions
@@ -214,345 +219,359 @@ is declared below, with the core's conversions: it needs no import. Converting a
 #### `int`
 
 ```camel
-int: (x: i32) => int
-int: (x: int) => int
-int: (x: f32) => int panic
-int: (x: float) => int panic
-int: (x: string) => int panic
-int: (x: bf16) => int panic
-int: (x: f16) => int panic
-int: (x: i8) => int
-int: (x: i16) => int
-int: (x: u8) => int panic
-int: (x: u16) => int panic
-int: (x: u32) => int panic
-int: (x: u64) => int panic
-int: (x: bool) => int
+int: (x: i32) => int pure
+int: (x: int) => int pure
+int: (x: f32) => int pure panic
+int: (x: float) => int pure panic
+int: (x: string) => int pure panic
+int: (x: bf16) => int pure panic
+int: (x: f16) => int pure panic
+int: (x: i8) => int pure
+int: (x: i16) => int pure
+int: (x: u8) => int pure panic
+int: (x: u16) => int pure panic
+int: (x: u32) => int pure panic
+int: (x: u64) => int pure panic
+int: (x: bool) => int pure
 ```
 
 x as a 64-bit integer.
 
+- Pure.
 - Failure: fault `InvalidNumberText` when x is a string that is not, as a whole, one integer (blanks and a trailing part included); fault `ConversionOutOfRange` when x is a string that is an integer beyond the range, or a float that is NaN, infinite or beyond the range; use parse_int to handle text in the program.
 - Example: `int(2.9)` gives `2`
 
 #### `i64`
 
 ```camel
-i64: (x: i32) => int
-i64: (x: int) => int
-i64: (x: f32) => int panic
-i64: (x: float) => int panic
-i64: (x: string) => int panic
-i64: (x: bf16) => int panic
-i64: (x: f16) => int panic
-i64: (x: i8) => int
-i64: (x: i16) => int
-i64: (x: u8) => int panic
-i64: (x: u16) => int panic
-i64: (x: u32) => int panic
-i64: (x: u64) => int panic
-i64: (x: bool) => int
+i64: (x: i32) => int pure
+i64: (x: int) => int pure
+i64: (x: f32) => int pure panic
+i64: (x: float) => int pure panic
+i64: (x: string) => int pure panic
+i64: (x: bf16) => int pure panic
+i64: (x: f16) => int pure panic
+i64: (x: i8) => int pure
+i64: (x: i16) => int pure
+i64: (x: u8) => int pure panic
+i64: (x: u16) => int pure panic
+i64: (x: u32) => int pure panic
+i64: (x: u64) => int pure panic
+i64: (x: bool) => int pure
 ```
 
 The same as int.
 
+- Pure.
 - Failure: fault `InvalidNumberText` when x is a string that is not, as a whole, one integer; fault `ConversionOutOfRange` when x is a string that is an integer beyond the range, or an int or a float beyond the range of i32, or NaN.
 - Example: `i64('42')` gives `42`
 
 #### `i32`
 
 ```camel
-i32: (x: i32) => i32
-i32: (x: int) => i32 panic
-i32: (x: f32) => i32 panic
-i32: (x: float) => i32 panic
-i32: (x: string) => i32 panic
-i32: (x: bf16) => i32 panic
-i32: (x: f16) => i32 panic
-i32: (x: i8) => i32
-i32: (x: i16) => i32
-i32: (x: u8) => i32 panic
-i32: (x: u16) => i32 panic
-i32: (x: u32) => i32 panic
-i32: (x: u64) => i32 panic
-i32: (x: bool) => i32
+i32: (x: i32) => i32 pure
+i32: (x: int) => i32 pure panic
+i32: (x: f32) => i32 pure panic
+i32: (x: float) => i32 pure panic
+i32: (x: string) => i32 pure panic
+i32: (x: bf16) => i32 pure panic
+i32: (x: f16) => i32 pure panic
+i32: (x: i8) => i32 pure
+i32: (x: i16) => i32 pure
+i32: (x: u8) => i32 pure panic
+i32: (x: u16) => i32 pure panic
+i32: (x: u32) => i32 pure panic
+i32: (x: u64) => i32 pure panic
+i32: (x: bool) => i32 pure
 ```
 
 x as a 32-bit integer.
 
+- Pure.
 - Failure: fault `InvalidNumberText` when x is a string that is not, as a whole, one integer; fault `ConversionOutOfRange` when x is a string that is an integer beyond the range, or an int or a float beyond the range of i32, or NaN.
 - Example: `i32(7)` gives `7`
 
 #### `float`
 
 ```camel
-float: (x: i32) => float
-float: (x: int) => float
-float: (x: f32) => float
-float: (x: float) => float
-float: (x: string) => float panic
-float: (x: bf16) => float
-float: (x: f16) => float
-float: (x: i8) => float
-float: (x: i16) => float
-float: (x: u8) => float
-float: (x: u16) => float
-float: (x: u32) => float
-float: (x: u64) => float
-float: (x: bool) => float
+float: (x: i32) => float pure
+float: (x: int) => float pure
+float: (x: f32) => float pure
+float: (x: float) => float pure
+float: (x: string) => float pure panic
+float: (x: bf16) => float pure
+float: (x: f16) => float pure
+float: (x: i8) => float pure
+float: (x: i16) => float pure
+float: (x: u8) => float pure
+float: (x: u16) => float pure
+float: (x: u32) => float pure
+float: (x: u64) => float pure
+float: (x: bool) => float pure
 ```
 
 x as a 64-bit float.
 
+- Pure.
 - Failure: fault `InvalidNumberText` when x is a string that is not, as a whole, one number; fault `ConversionOutOfRange` when x is a string that is a number beyond the range of float (overflow or underflow); use parse_float to handle that in the program.
 - Example: `float(3)` gives `3`
 
 #### `f64`
 
 ```camel
-f64: (x: i32) => float
-f64: (x: int) => float
-f64: (x: f32) => float
-f64: (x: float) => float
-f64: (x: string) => float panic
-f64: (x: bf16) => float
-f64: (x: f16) => float
-f64: (x: i8) => float
-f64: (x: i16) => float
-f64: (x: u8) => float
-f64: (x: u16) => float
-f64: (x: u32) => float
-f64: (x: u64) => float
-f64: (x: bool) => float
+f64: (x: i32) => float pure
+f64: (x: int) => float pure
+f64: (x: f32) => float pure
+f64: (x: float) => float pure
+f64: (x: string) => float pure panic
+f64: (x: bf16) => float pure
+f64: (x: f16) => float pure
+f64: (x: i8) => float pure
+f64: (x: i16) => float pure
+f64: (x: u8) => float pure
+f64: (x: u16) => float pure
+f64: (x: u32) => float pure
+f64: (x: u64) => float pure
+f64: (x: bool) => float pure
 ```
 
 The same as float.
 
+- Pure.
 - Failure: fault `InvalidNumberText` when x is a string that is not a number; fault `ConversionOutOfRange` when x is a string that is a number beyond the range of float (overflow or underflow).
 - Example: `f64('2.5')` gives `2.5`
 
 #### `f32`
 
 ```camel
-f32: (x: i32) => f32
-f32: (x: int) => f32
-f32: (x: f32) => f32
-f32: (x: float) => f32
-f32: (x: string) => f32 panic
-f32: (x: bf16) => f32
-f32: (x: f16) => f32
-f32: (x: i8) => f32
-f32: (x: i16) => f32
-f32: (x: u8) => f32
-f32: (x: u16) => f32
-f32: (x: u32) => f32
-f32: (x: u64) => f32
-f32: (x: bool) => f32
+f32: (x: i32) => f32 pure
+f32: (x: int) => f32 pure
+f32: (x: f32) => f32 pure
+f32: (x: float) => f32 pure
+f32: (x: string) => f32 pure panic
+f32: (x: bf16) => f32 pure
+f32: (x: f16) => f32 pure
+f32: (x: i8) => f32 pure
+f32: (x: i16) => f32 pure
+f32: (x: u8) => f32 pure
+f32: (x: u16) => f32 pure
+f32: (x: u32) => f32 pure
+f32: (x: u64) => f32 pure
+f32: (x: bool) => f32 pure
 ```
 
 x as a 32-bit float.
 
+- Pure.
 - Failure: fault `InvalidNumberText` when x is a string that is not a number; fault `ConversionOutOfRange` when x is a string that is a number beyond the range of f32 (overflow or underflow).
 - Example: `f32(0.5)` gives `0.5`
 
 #### `bf16`
 
 ```camel
-bf16: (x: i32) => bf16
-bf16: (x: int) => bf16
-bf16: (x: f32) => bf16
-bf16: (x: float) => bf16
-bf16: (x: bf16) => bf16
-bf16: (x: string) => bf16 panic
-bf16: (x: i8) => bf16
-bf16: (x: i16) => bf16
-bf16: (x: u8) => bf16
-bf16: (x: u16) => bf16
-bf16: (x: u32) => bf16
-bf16: (x: u64) => bf16
-bf16: (x: bool) => bf16
-bf16: (x: f16) => bf16
+bf16: (x: i32) => bf16 pure
+bf16: (x: int) => bf16 pure
+bf16: (x: f32) => bf16 pure
+bf16: (x: float) => bf16 pure
+bf16: (x: bf16) => bf16 pure
+bf16: (x: string) => bf16 pure panic
+bf16: (x: i8) => bf16 pure
+bf16: (x: i16) => bf16 pure
+bf16: (x: u8) => bf16 pure
+bf16: (x: u16) => bf16 pure
+bf16: (x: u32) => bf16 pure
+bf16: (x: u64) => bf16 pure
+bf16: (x: bool) => bf16 pure
+bf16: (x: f16) => bf16 pure
 ```
 
 x as a bf16: the nearest bf16 of x, rounding to nearest with ties to even, once. A bf16 is a
 floating-point type of the language (design principles 7.3), not only a tensor element type,
 and writing the conversion asks for that precision, so no numeric permission is involved.
 
+- Pure.
 - Failure: fault `InvalidNumberText` when x is a string that is not a number; fault `ConversionOutOfRange` when x is a string that is a number beyond the range of bf16 (overflow or underflow).
 - Example: `bf16(0.5)` gives `0.5`
 
 #### `f16`
 
 ```camel
-f16: (x: i32) => f16
-f16: (x: int) => f16
-f16: (x: f32) => f16
-f16: (x: float) => f16
-f16: (x: f16) => f16
-f16: (x: string) => f16 panic
-f16: (x: i8) => f16
-f16: (x: i16) => f16
-f16: (x: u8) => f16
-f16: (x: u16) => f16
-f16: (x: u32) => f16
-f16: (x: u64) => f16
-f16: (x: bool) => f16
-f16: (x: bf16) => f16
+f16: (x: i32) => f16 pure
+f16: (x: int) => f16 pure
+f16: (x: f32) => f16 pure
+f16: (x: float) => f16 pure
+f16: (x: f16) => f16 pure
+f16: (x: string) => f16 pure panic
+f16: (x: i8) => f16 pure
+f16: (x: i16) => f16 pure
+f16: (x: u8) => f16 pure
+f16: (x: u16) => f16 pure
+f16: (x: u32) => f16 pure
+f16: (x: u64) => f16 pure
+f16: (x: bool) => f16 pure
+f16: (x: bf16) => f16 pure
 ```
 
 x as an f16: the nearest f16 of x, rounding to nearest with ties to even, once. The same
 conversion as bf16, at the other reduced precision (design principles 7.3).
 
+- Pure.
 - Failure: fault `InvalidNumberText` when x is a string that is not a number; fault `ConversionOutOfRange` when x is a string that is a number beyond the range of f16 (overflow or underflow).
 - Example: `f16(0.5)` gives `0.5`
 
 #### `i8`
 
 ```camel
-i8: (x: i8) => i8
-i8: (x: i16) => i8 panic
-i8: (x: i32) => i8 panic
-i8: (x: int) => i8 panic
-i8: (x: u8) => i8 panic
-i8: (x: u16) => i8 panic
-i8: (x: u32) => i8 panic
-i8: (x: u64) => i8 panic
-i8: (x: f32) => i8 panic
-i8: (x: float) => i8 panic
-i8: (x: bf16) => i8 panic
-i8: (x: f16) => i8 panic
-i8: (x: string) => i8 panic
-i8: (x: bool) => i8
+i8: (x: i8) => i8 pure
+i8: (x: i16) => i8 pure panic
+i8: (x: i32) => i8 pure panic
+i8: (x: int) => i8 pure panic
+i8: (x: u8) => i8 pure panic
+i8: (x: u16) => i8 pure panic
+i8: (x: u32) => i8 pure panic
+i8: (x: u64) => i8 pure panic
+i8: (x: f32) => i8 pure panic
+i8: (x: float) => i8 pure panic
+i8: (x: bf16) => i8 pure panic
+i8: (x: f16) => i8 pure panic
+i8: (x: string) => i8 pure panic
+i8: (x: bool) => i8 pure
 ```
 
 x as an 8-bit signed integer (`-128` to `127`): the value when it fits, `ConversionOutOfRange` otherwise; a
 float truncates toward zero, a text must be one integer, and a bool is 0 or 1.
 
+- Pure.
 - Failure: fault `InvalidNumberText` when x is a string that is not, as a whole, one integer; fault `ConversionOutOfRange` when a value does not fit the type, or a float is NaN or infinite.
 - Example: `i8(1)` gives `1`
 
 #### `i16`
 
 ```camel
-i16: (x: i8) => i16
-i16: (x: i16) => i16
-i16: (x: i32) => i16 panic
-i16: (x: int) => i16 panic
-i16: (x: u8) => i16 panic
-i16: (x: u16) => i16 panic
-i16: (x: u32) => i16 panic
-i16: (x: u64) => i16 panic
-i16: (x: f32) => i16 panic
-i16: (x: float) => i16 panic
-i16: (x: bf16) => i16 panic
-i16: (x: f16) => i16 panic
-i16: (x: string) => i16 panic
-i16: (x: bool) => i16
+i16: (x: i8) => i16 pure
+i16: (x: i16) => i16 pure
+i16: (x: i32) => i16 pure panic
+i16: (x: int) => i16 pure panic
+i16: (x: u8) => i16 pure panic
+i16: (x: u16) => i16 pure panic
+i16: (x: u32) => i16 pure panic
+i16: (x: u64) => i16 pure panic
+i16: (x: f32) => i16 pure panic
+i16: (x: float) => i16 pure panic
+i16: (x: bf16) => i16 pure panic
+i16: (x: f16) => i16 pure panic
+i16: (x: string) => i16 pure panic
+i16: (x: bool) => i16 pure
 ```
 
 x as a 16-bit signed integer (`-32768` to `32767`): the value when it fits, `ConversionOutOfRange` otherwise; a
 float truncates toward zero, a text must be one integer, and a bool is 0 or 1.
 
+- Pure.
 - Failure: fault `InvalidNumberText` when x is a string that is not, as a whole, one integer; fault `ConversionOutOfRange` when a value does not fit the type, or a float is NaN or infinite.
 - Example: `i16(1)` gives `1`
 
 #### `u8`
 
 ```camel
-u8: (x: i8) => u8 panic
-u8: (x: i16) => u8 panic
-u8: (x: i32) => u8 panic
-u8: (x: int) => u8 panic
-u8: (x: u8) => u8
-u8: (x: u16) => u8 panic
-u8: (x: u32) => u8 panic
-u8: (x: u64) => u8 panic
-u8: (x: f32) => u8 panic
-u8: (x: float) => u8 panic
-u8: (x: bf16) => u8 panic
-u8: (x: f16) => u8 panic
-u8: (x: string) => u8 panic
-u8: (x: bool) => u8
+u8: (x: i8) => u8 pure panic
+u8: (x: i16) => u8 pure panic
+u8: (x: i32) => u8 pure panic
+u8: (x: int) => u8 pure panic
+u8: (x: u8) => u8 pure
+u8: (x: u16) => u8 pure panic
+u8: (x: u32) => u8 pure panic
+u8: (x: u64) => u8 pure panic
+u8: (x: f32) => u8 pure panic
+u8: (x: float) => u8 pure panic
+u8: (x: bf16) => u8 pure panic
+u8: (x: f16) => u8 pure panic
+u8: (x: string) => u8 pure panic
+u8: (x: bool) => u8 pure
 ```
 
 x as an 8-bit unsigned integer (`0` to `255`): the value when it fits, `ConversionOutOfRange` otherwise; a
 float truncates toward zero, a text must be one integer, and a bool is 0 or 1.
 
+- Pure.
 - Failure: fault `InvalidNumberText` when x is a string that is not, as a whole, one integer; fault `ConversionOutOfRange` when a value does not fit the type, or a float is NaN or infinite.
 - Example: `u8(1)` gives `1`
 
 #### `u16`
 
 ```camel
-u16: (x: i8) => u16 panic
-u16: (x: i16) => u16 panic
-u16: (x: i32) => u16 panic
-u16: (x: int) => u16 panic
-u16: (x: u8) => u16
-u16: (x: u16) => u16
-u16: (x: u32) => u16 panic
-u16: (x: u64) => u16 panic
-u16: (x: f32) => u16 panic
-u16: (x: float) => u16 panic
-u16: (x: bf16) => u16 panic
-u16: (x: f16) => u16 panic
-u16: (x: string) => u16 panic
-u16: (x: bool) => u16
+u16: (x: i8) => u16 pure panic
+u16: (x: i16) => u16 pure panic
+u16: (x: i32) => u16 pure panic
+u16: (x: int) => u16 pure panic
+u16: (x: u8) => u16 pure
+u16: (x: u16) => u16 pure
+u16: (x: u32) => u16 pure panic
+u16: (x: u64) => u16 pure panic
+u16: (x: f32) => u16 pure panic
+u16: (x: float) => u16 pure panic
+u16: (x: bf16) => u16 pure panic
+u16: (x: f16) => u16 pure panic
+u16: (x: string) => u16 pure panic
+u16: (x: bool) => u16 pure
 ```
 
 x as a 16-bit unsigned integer (`0` to `65535`): the value when it fits, `ConversionOutOfRange` otherwise; a
 float truncates toward zero, a text must be one integer, and a bool is 0 or 1.
 
+- Pure.
 - Failure: fault `InvalidNumberText` when x is a string that is not, as a whole, one integer; fault `ConversionOutOfRange` when a value does not fit the type, or a float is NaN or infinite.
 - Example: `u16(1)` gives `1`
 
 #### `u32`
 
 ```camel
-u32: (x: i8) => u32 panic
-u32: (x: i16) => u32 panic
-u32: (x: i32) => u32 panic
-u32: (x: int) => u32 panic
-u32: (x: u8) => u32
-u32: (x: u16) => u32
-u32: (x: u32) => u32
-u32: (x: u64) => u32 panic
-u32: (x: f32) => u32 panic
-u32: (x: float) => u32 panic
-u32: (x: bf16) => u32 panic
-u32: (x: f16) => u32 panic
-u32: (x: string) => u32 panic
-u32: (x: bool) => u32
+u32: (x: i8) => u32 pure panic
+u32: (x: i16) => u32 pure panic
+u32: (x: i32) => u32 pure panic
+u32: (x: int) => u32 pure panic
+u32: (x: u8) => u32 pure
+u32: (x: u16) => u32 pure
+u32: (x: u32) => u32 pure
+u32: (x: u64) => u32 pure panic
+u32: (x: f32) => u32 pure panic
+u32: (x: float) => u32 pure panic
+u32: (x: bf16) => u32 pure panic
+u32: (x: f16) => u32 pure panic
+u32: (x: string) => u32 pure panic
+u32: (x: bool) => u32 pure
 ```
 
 x as a 32-bit unsigned integer (`0` to `4294967295`): the value when it fits, `ConversionOutOfRange` otherwise; a
 float truncates toward zero, a text must be one integer, and a bool is 0 or 1.
 
+- Pure.
 - Failure: fault `InvalidNumberText` when x is a string that is not, as a whole, one integer; fault `ConversionOutOfRange` when a value does not fit the type, or a float is NaN or infinite.
 - Example: `u32(1)` gives `1`
 
 #### `u64`
 
 ```camel
-u64: (x: i8) => u64 panic
-u64: (x: i16) => u64 panic
-u64: (x: i32) => u64 panic
-u64: (x: int) => u64 panic
-u64: (x: u8) => u64
-u64: (x: u16) => u64
-u64: (x: u32) => u64
-u64: (x: u64) => u64
-u64: (x: f32) => u64 panic
-u64: (x: float) => u64 panic
-u64: (x: bf16) => u64 panic
-u64: (x: f16) => u64 panic
-u64: (x: string) => u64 panic
-u64: (x: bool) => u64
+u64: (x: i8) => u64 pure panic
+u64: (x: i16) => u64 pure panic
+u64: (x: i32) => u64 pure panic
+u64: (x: int) => u64 pure panic
+u64: (x: u8) => u64 pure
+u64: (x: u16) => u64 pure
+u64: (x: u32) => u64 pure
+u64: (x: u64) => u64 pure
+u64: (x: f32) => u64 pure panic
+u64: (x: float) => u64 pure panic
+u64: (x: bf16) => u64 pure panic
+u64: (x: f16) => u64 pure panic
+u64: (x: string) => u64 pure panic
+u64: (x: bool) => u64 pure
 ```
 
 x as a 64-bit unsigned integer (`0` to `18446744073709551615`): the value when it fits, `ConversionOutOfRange` otherwise; a
 float truncates toward zero, a text must be one integer, and a bool is 0 or 1.
 
+- Pure.
 - Failure: fault `InvalidNumberText` when x is a string that is not, as a whole, one integer; fault `ConversionOutOfRange` when a value does not fit the type, or a float is NaN or infinite.
 - Example: `u64(1)` gives `1`
 
@@ -713,32 +732,34 @@ The conversion `u64` applied to every element of a numeric array: the result has
 #### `c64`
 
 ```camel
-c64: (x: i32) => c64
-c64: (x: int) => c64
-c64: (x: f32) => c64
-c64: (x: float) => c64
-c64: (x: c64) => c64
-c64: (x: c128) => c64
+c64: (x: i32) => c64 pure
+c64: (x: int) => c64 pure
+c64: (x: f32) => c64 pure
+c64: (x: float) => c64 pure
+c64: (x: c64) => c64 pure
+c64: (x: c128) => c64 pure
 ```
 
 x as a 64-bit complex number: the real part is x and the imaginary part is zero. A c128
 keeps both parts as they are.
 
+- Pure.
 - Example: `c64(2)` gives `2+0i`
 
 #### `c128`
 
 ```camel
-c128: (x: i32) => c128
-c128: (x: int) => c128
-c128: (x: f32) => c128
-c128: (x: float) => c128
-c128: (x: c64) => c128
-c128: (x: c128) => c128
+c128: (x: i32) => c128 pure
+c128: (x: int) => c128 pure
+c128: (x: f32) => c128 pure
+c128: (x: float) => c128 pure
+c128: (x: c64) => c128 pure
+c128: (x: c128) => c128 pure
 ```
 
 x as a 128-bit complex number: the real part is x and the imaginary part is zero.
 
+- Pure.
 - Example: `c128(2)` gives `2+0i`
 
 #### `string`
@@ -1135,20 +1156,21 @@ compiler writes its name for `a..b` like any other operator's.
 #### `to_range`
 
 ```camel
-to_range: (start: int, stop: int, step: int) => Range panic
+to_range: (start: int, stop: int, step: int) => Range pure panic
 ```
 
 The range from start up to, not including, stop, taken in steps of step: what the interval
 `a..b` is, with a step of 1, and what its three numbers are. `step` must move, as `range`
 requires.
 
+- Pure.
 - Failure: fault `InvalidArgument` when the step is 0.
 - Example: `to_range(1, 5, 1)->to_array()` gives `[1, 2, 3, 4]`
 
 #### `range`
 
 ```camel
-range: (start: int, end: int, step: int) => Range panic
+range: (start: int, end: int, step: int) => Range pure panic
 ```
 
 The integers of a step as the value of the range type: `start`, `start + step`, ... up to, not
@@ -1158,6 +1180,7 @@ those integers is `to_array`, the one conversion from a range. `step` must move:
 a fault, and a constant call with a step of 0 is refused where it is written. The range is
 empty when the step does not carry `start` towards `end`.
 
+- Pure.
 - Failure: fault `InvalidArgument` when the step is 0.
 - Example: `range(0, 10, 3)->to_array()` gives `[0, 3, 6, 9]`
 - Example: `range(10, 0, -3)->to_array()` gives `[10, 7, 4, 1]`
@@ -1646,11 +1669,12 @@ The same slice of a `Bytes`, by byte: it has the one axis 0, and the result is a
 #### `concat`
 
 ```camel
-concat: (xs: T[], ys: T[]) => T[]
+concat: (xs: T[], ys: T[]) => T[] pure
 ```
 
 The elements of xs followed by those of ys, as a new array.
 
+- Pure.
 - Example: `concat([1], [2, 3])` gives `[1, 2, 3]`
 
 #### `contains`
@@ -1928,23 +1952,25 @@ and then it is the empty string: the kind alone says what went wrong.
 #### `len`
 
 ```camel
-len: (x: C) => int when is_map::<C>() || is_set::<C>()
+len: (x: C) => int pure when is_map::<C>() || is_set::<C>()
 ```
 
 The number of entries of a map or of elements of a set. The collection is `x`, the name the
 string and array declarations above give their one parameter: the position means the value
 whose length is asked for, whatever its type.
 
+- Pure.
 - Example: `len([('a', 1), ('b', 2)] as Map<string, int>)` gives `2`
 
 #### `get`
 
 ```camel
-get: <key: K> (m: Map<K, V>) => V?
+get: <key: K> (m: Map<K, V>) => V? pure
 ```
 
 The value stored under key, or null when the map has no such key. `m[key]` is the same lookup.
 
+- Pure.
 - Example: `([('a', 1)] as Map<string, int>)->get<'z'> ?? 0` gives `0 when the map has no 'z'`
 
 #### `get_or`
@@ -1972,12 +1998,13 @@ A map with value stored under key; an existing entry of that key is replaced. m 
 #### `remove`
 
 ```camel
-remove: <key: K> (c: Map<K, V>) => Map<K, V>
-remove: <key: K> (c: Set<K>) => Set<K>
+remove: <key: K> (c: Map<K, V>) => Map<K, V> pure
+remove: <key: K> (c: Set<K>) => Set<K> pure
 ```
 
 A map without the entry of key, or a set without the element; a key or element that is not there changes nothing. The argument is unchanged.
 
+- Pure.
 - Example: `([('a', 1), ('b', 2)] as Map<string, int>)->remove<'a'>` gives `{b: 2}`
 
 #### `has`
@@ -2062,11 +2089,12 @@ Whether value is an element of the set.
 #### `add`
 
 ```camel
-add: <value: T> (s: Set<T>) => Set<T>
+add: <value: T> (s: Set<T>) => Set<T> pure
 ```
 
 A set with value added; s is unchanged.
 
+- Pure.
 - Example: `([1, 2, 3] as Set<int>)->add<9>` gives `{1, 2, 3, 9}`
 
 #### `union`
