@@ -1,10 +1,12 @@
-# 192 failed in this layer; 5 taken in as known; 187 left in this table
+# 193 failed in this layer; 5 taken in as known; 188 left in this table
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
 compile.literal_context	context.loop_state.fvm	exit	expected exit 0, got exit 1
 compile.literal_context	context.loop_state.jit	exit	expected exit 0, got exit 1
 compile.literal_context	context.loop_state.nvm	exit	expected exit 0, got exit 1
 compile.literal_context	context.loop_state.prl	exit	expected exit 0, got exit 1
+compile.ref	ref.one_box_two_names_order	assertion	verification exited 1
+compile.ref	ref.unrelated_order	assertion	verification exited 1
 compile.static_expansion	comprehension_graph	assertion	verification exited 1
 compile.static_expansion	static_tuple_function_materializes	assertion	verification exited 1
 compile.stream	stream.loop_state_consumes	exit	expected exit 0, got exit 1
@@ -149,7 +151,6 @@ opt.camel_passes	camel_passes.cse.after_inline.by_cpp	assertion	stdout does not 
 opt.camel_passes	camel_passes.dce.by_cpp	assertion	snapshot differs from golden
 opt.commit_refusal	commit_refusal.loop_body_read	exit	expected exit 0, got exit 1
 opt.cxx_isolation	cxx_isolation.inline_figure1.by_cpp	assertion	verification exited 1
-opt.generic	fold_cast.failing_is_kept	assertion	verification exited 1
 opt.inline_cycle	inline_cycle.within_call_fold_then_inline	assertion	verification exited 1
 opt.inline_cycle	inline_cycle.within_call_no_pass	assertion	verification exited 1
 para.core	concurrent_alloc.prl_rounds	assertion	verification exited 1
