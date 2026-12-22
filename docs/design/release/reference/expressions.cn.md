@@ -82,7 +82,7 @@
 - 形状断言：`x as f32[n, 3]`，在转换处检查，不符是故障；
 - 把值转成它自己的类型，什么也不做。
 
-`as` 不会不经检查地改变一个值的类型：`json::decode` 的结果是 `Json`，不能 `as` 成别的类型，已知形状的 JSON 用 `json::decode_as::<T>`。数值之间的转换用目标类型的名字（[types.cn.md](types.cn.md) 第 2.4 节）。
+`as` 不会不经检查地改变一个值的类型：`json::decode` 的结果是 `Json`，不能 `as` 成别的类型，已知形状的 JSON 用 `json::decode_as::<T>`。数值之间的转换惯用目标类型的名字，`n as float` 与 `float(n)` 是同一个转换（[types.cn.md](types.cn.md) 第 2.4 节）。
 
 ## 3. 调用
 
