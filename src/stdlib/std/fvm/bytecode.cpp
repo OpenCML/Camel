@@ -166,9 +166,12 @@ std::string to_string(const MarkOpCode &op) {
 }
 
 std::string BytecodeHeader::toString() const {
+    // An indirect tail call keeps CALL as its opcode because its target is a value; the header's
+    // tail flag is what makes it one, so the dump names it TAIL as it names a direct tail call.
+    const bool indirectTail = opcode == OpCode::CALL && (flags & kTailCall) != 0;
     return std::format(
         "{} ({}) [{}] | [{}, {}]",
-        to_string(opcode),
+        indirectTail ? "TAIL" : to_string(opcode),
         opsize,
         formatIndex(result, 2),
         formatIndex(fastop[0], 2),

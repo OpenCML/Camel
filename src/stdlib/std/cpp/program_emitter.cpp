@@ -42,6 +42,25 @@ namespace {
 
 using camel::graph::PortGroup;
 
+/// The heap-value headers a generated program includes beside camel/rt.h. Naming each keeps the
+/// generated file's dependency on the standard library's heap values visible.
+constexpr const char *kStandaloneHeapHeaders[] = {
+    "array",
+    "bytes",
+    "case_tables",
+    "clock",
+    "enum",
+    "fn",
+    "format",
+    "hof",
+    "library",
+    "opt",
+    "parse",
+    "random",
+    "record",
+    "str",
+    "text"};
+
 /// Whether the graph is a function the source did not name, and so one the writer names itself:
 /// `lambda` where a source name would be used, and left out of the program's roots.
 bool isAnonymous(const camel::runtime::GCGraph *graph) {
@@ -936,7 +955,9 @@ std::string ProgramEmitter::emit(const camel::runtime::Program &runtimeProgram, 
             list);
     }
     out += "#include \"camel/rt.h\"\n";
-    out += "#include \"camel/standalone/heap.h\"\n";
+    for (const char *header : kStandaloneHeapHeaders) {
+        out += std::format("#include \"camel/standalone/{}.h\"\n", header);
+    }
     out += bridged ? "#include \"camel/standalone/bridge.h\"\n\n" : "\n";
     out += std::format("namespace {} {{\n\nnamespace rt = camel::rt;\n", ns);
     // The text of a value of a struct declared here calls appendText on its members: the

@@ -976,9 +976,9 @@ def main():
             rec["timing"] = runtime_reading(camel, env, rel, rec["binary_path"])
         runtime_records.append(rec)
 
-    # Header closures: the facade alone, and the heap header a generated program adds.
+    # Header closures: the facade alone, and a heap-value header a generated program includes.
     header_readings = {}
-    for header in ("camel/rt.h", "camel/standalone/heap.h"):
+    for header in ("camel/rt.h", "camel/standalone/array.h"):
         try:
             header_readings[header] = rt_header_closure(compiler, header, workdir)
         except Exception as error:

@@ -1,0 +1,32 @@
+/**
+ * One call faults inside a `try` block and the independent call beside it still runs to its end.
+ *
+ * `left` writes before it divides by zero; `right` writes, waits and writes again. Neither reads
+ * the other, so the fault of `left` takes only the sum that reads it: the join of the try body
+ * still runs `right` to its end before the boundary turns the fault into the caught error value.
+ * The output is the evidence -- both of `right`'s writes are present and the caught fault is the
+ * last line. The same shape runs with four workers, where the two calls may be separate chains
+ * offered to workers, and with one, where the thread runs both calls in place.
+ */
+
+import { sleep } from time
+
+func left() => int sync {
+    println('left')
+    return 1 / 0
+}
+
+func right() => int sync {
+    println('right start')
+    sleep(0.01)
+    println('right end')
+    return 7
+}
+
+func main() sync {
+    let r = try { left() + right() }
+    println(match r {
+        case error e => 'caught: ' + e.message
+        case v => 'no fault'
+    })
+}

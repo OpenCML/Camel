@@ -1,0 +1,28 @@
+/**
+ * A fault in a macro body skips what reads it and still runs the independent call beside it.
+ *
+ * `left` writes and divides by zero; `right` writes and returns a value it does not compute from
+ * `left`. Both are ordinary functions called from the macro body. The `try` body is a graph of its
+ * own that std::macro calls like any other step: the fault stays a value of that graph, the sum
+ * that reads it is skipped, `right` runs, and the boundary turns the fault into the error value
+ * the `!! -1` arm reads. The expansion prints `left`, `right` and then the program's `-1`.
+ */
+
+func left() => int sync {
+    println('left')
+    return 1 / 0
+}
+
+func right() => int sync {
+    println('right')
+    return 7
+}
+
+#macro
+func pair() => int sync {
+    return (try { left() + right() }) !! -1
+}
+
+func main() sync {
+    println(pair())
+}

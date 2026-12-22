@@ -5,13 +5,13 @@ tags = ["feat", "trans", "cpp"]
 
 [[tests]]
 name = "exec_mod_scalar"
-desc = "A program of scalars is translated into C++ for the kernel runtime: it includes camel/rt.h and camel/standalone/heap.h, its manifest names only camel-kernel, and `%` goes through rt::mod, which faults on zero at a located site (the program itself is built and run by agree_with_fvm)."
+desc = "A program of scalars is translated into C++ for the kernel runtime: it includes camel/rt.h and the heap-value headers under camel/standalone/ one by one, not the heap umbrella, its manifest names only camel-kernel, and `%` goes through rt::mod, which faults on zero at a located site (the program itself is built and run by agree_with_fvm)."
 kind = "behavior"
 case = "../../../cases/trans/cpp/exec_mod_scalar.cml"
 args = ["${case}", "std::cpp", "std::nop"]
 expect_exit = 0
-expect_stdout_contains = ["#include \"camel/rt.h\"", "#include \"camel/standalone/heap.h\"", "// CAMEL_LINK: modules=; libraries=camel-kernel; open=0", "A program of the kernel runtime", "rt::mod(", "int main(int argc, char **argv) {", "return camel::rt::run(1000, [&] { return program::entry(argc, argv); });"]
-expect_output_not_contains = ["bridge.h", "camel/core/", "libcamel"]
+expect_stdout_contains = ["#include \"camel/rt.h\"", "#include \"camel/standalone/array.h\"", "#include \"camel/standalone/opt.h\"", "#include \"camel/standalone/text.h\"", "// CAMEL_LINK: modules=; libraries=camel-kernel; open=0", "A program of the kernel runtime", "rt::mod(", "int main(int argc, char **argv) {", "return camel::rt::run(1000, [&] { return program::entry(argc, argv); });"]
+expect_output_not_contains = ["bridge.h", "camel/standalone/heap", "camel/core/", "libcamel"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 

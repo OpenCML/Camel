@@ -62,6 +62,20 @@ class TaskflowBytecodeHandoff {
     entryOf(const camel::runtime::GCGraph *graph, const camel::runtime::Program *program) const {
         return image_.entryOf(graph, program);
     }
+    /// The entry pc of `graph` for `program`, compiling and appending it when the image was
+    /// built open to runtime graphs. A function value names a program of its own; the graph it
+    /// calls is compiled for that program's tables the first time a call reaches it, as the
+    /// interpreter does for the same call.
+    std::optional<size_t>
+    entryFor(camel::runtime::GCGraph *graph, const camel::runtime::Program *program) {
+        if (const auto entry = image_.entryOf(graph, program)) {
+            return entry;
+        }
+        if (program != nullptr && image_.appendAllowed()) {
+            return image_.appendGraph(context_, *program, graph);
+        }
+        return std::nullopt;
+    }
 
     /// The pool the chain instructions of the image are wired to, and whether every offered chain
     /// is to run on another thread (`fanout_all`). Null: the image runs in plan order (P = 1).
