@@ -16,26 +16,31 @@
 </style>
 <div id="stage"><canvas id="ink" width="1920" height="1080"></canvas><canvas id="light" width="480" height="270"></canvas><button id="play"><span>Preparing the sound</span></button><label id="voice"><input type="checkbox" checked> Draft voice: this browser reads the narration</label></div>
 <script src="film.js"></script>
+<script src="acts.js"></script>
 <script src="sound.js"></script>
 <script>
     const WORDMARK = '../../assets/brand/camel-wordmark.svg', $ = (id) => document.getElementById(id), say = $('play').firstChild;
     c = $('ink').getContext('2d', { alpha: false });
-    glow = $('light').getContext('2d');
+    // the light is drawn small, blurred small, and only then laid over the picture
+    const light = Object.assign(document.createElement('canvas'), { width: 480, height: 270 }), spread = $('light').getContext('2d');
+    glow = light.getContext('2d');
     glow.setTransform(0.25, 0, 0, 0.25, 0, 0);
     c.lineJoin = glow.lineJoin = 'round';
     const paint = (t) => {
         glow.clearRect(-60, -60, 2040, 1200);
         draw(clamp(t, 0, LENGTH - 1e-4));
         $('light').style.display = lit(t) ? '' : 'none';
-        const k = $('stage').clientWidth / 1920;
-        $('light').style.filter = `blur(${14 * k}px) brightness(1.5)`;
+        if (!lit(t)) return;
+        spread.globalCompositeOperation = 'copy';
+        spread.filter = 'blur(3.5px) brightness(1.5)';
+        spread.drawImage(light, 0, 0);
     };
     (async () => {
         await load(WORDMARK);
         mathematics(CUE.math);
-        paint(7);
+        paint(parseFloat(location.hash.slice(3)) || 7);
         const sound = await score(0, LENGTH);
-        let ac, node, began = 0, at = 0, playing = false;
+        let ac, node, began = 0, at = clamp(parseFloat(location.hash.slice(3)) || 0, 0, LENGTH - 1), playing = false; // #t=85 starts there
         say.textContent = 'Play';
         const chosen = () => { const all = speechSynthesis.getVoices().filter((v) => /^en/.test(v.lang)), like = [/Ava.*Natural/, /Natural.*United States|(Andrew|Ava|Brian|Emma).*Natural/, /Natural/, /Google US/, /Samantha|Daniel|Alex/]; return like.map((k) => all.find((v) => k.test(v.name))).find(Boolean) || all[0]; };
         // a voice starts a moment after it is asked: how long that takes is learnt from each sentence
@@ -45,7 +50,7 @@
                 const begins = SAY[said][0], breath = [SAY[said++][2]];
                 while (said < SAY.length && SAY[said][4]) breath.push(SAY[said++][2]);
                 if (t - begins > 0.4 || !$('voice').firstChild.checked || !window.speechSynthesis) continue;
-                const u = new SpeechSynthesisUtterance(breath.join(' ').replace(/\b[qkv]\b/g, (n) => n.toUpperCase())), asked = performance.now();
+                const u = new SpeechSynthesisUtterance(breath.join(' ').replace(/\b[qkv]\b/g, (n) => n.toUpperCase()).replace('vmap', 'V map').replace(/^grad/, 'Grad')), asked = performance.now();
                 u.voice = chosen() || null;
                 u.lang = 'en-US';
                 u.rate = 1.1;
@@ -79,5 +84,16 @@
             $('play').style.background = 'transparent';
             step();
         };
+        // the arrows go five seconds back and forth, space plays and pauses
+        addEventListener('keydown', (e) => {
+            const by = { ArrowLeft: -5, ArrowRight: 5 }[e.key];
+            if (!by) return;
+            const was = playing;
+            if (was) $('play').onclick();
+            at = clamp(at + by, 0, LENGTH - 1);
+            paint(at);
+            if (was) $('play').onclick();
+        });
+        $('play').focus();
     })().catch((e) => { say.textContent = 'This browser could not play the film: ' + e.message; });
 </script>

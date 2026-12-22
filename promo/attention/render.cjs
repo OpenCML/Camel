@@ -11,9 +11,9 @@ const [mode, file, times] = process.argv.slice(2);
 const opt = (k, d) => (process.argv.includes('--' + k) ? process.argv[process.argv.indexOf('--' + k) + 1] : d);
 const job = { mode, times, n: +opt('n', mode === 'film' ? 24 : 8), w: +opt('w', 1920), fps: +opt('fps', 60) };
 const browser = opt('browser', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe');
-const files = { '/film.js': 'film.js', '/word.svg': '../../assets/brand/camel-wordmark.svg', '/sound.js': 'sound.js', '/page.js': 'page.js' };
+const files = { '/film.js': 'film.js', '/acts.js': 'acts.js', '/word.svg': '../../assets/brand/camel-wordmark.svg', '/sound.js': 'sound.js', '/page.js': 'page.js' };
 const page = `<!doctype html><meta charset="utf-8"><script>const JOB = ${JSON.stringify(job)}; const tell = (p, b) => fetch(p, { method: 'POST', body: b }); onerror = (m, f, l) => tell('/fail', m + ' ' + f + ':' + l); onunhandledrejection = (e) => tell('/fail', e.reason?.stack || String(e.reason));</script>
-${['three', 'film', 'sound'].map((s) => `<script src="/${s}.js"></script>`).join('')}${mode === 'film' ? '<script src="/muxer.js"></script>' : ''}<script src="/page.js"></script>`;
+${['three', 'film', 'acts', 'sound'].map((s) => `<script src="/${s}.js"></script>`).join('')}${mode === 'film' ? '<script src="/muxer.js"></script>' : ''}<script src="/page.js"></script>`;
 let child, tries = 0;
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'film-'));
 const stop = (code) => { child?.kill(); setTimeout(() => { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5 }); process.exit(code); }, 800); };

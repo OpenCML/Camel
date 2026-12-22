@@ -34,7 +34,9 @@ async function score(from, to, rate = 48000) {
         }
         return wave;
     }
+    let shift = 0; // where the scene being scored begins
     const mix2 = (wave, at, gain, pan) => {
+        at += shift;
         const i0 = Math.round(at * rate), l = gain * Math.cos(((pan + 1) * Math.PI) / 4), r = gain * Math.sin(((pan + 1) * Math.PI) / 4), n = Math.min(wave.length, size - i0);
         for (let i = Math.max(0, -i0); i < n; i++) { const e = Math.min(1, (wave.length - i) / 400); dry[0][i0 + i] += l * e * wave[i]; dry[1][i0 + i] += r * e * wave[i]; }
     };
@@ -88,9 +90,10 @@ async function score(from, to, rate = 48000) {
     const leave = (into) => {
         for (const [n, p] of Object.entries(WORD)) { pluck(p, into + NODES[n][4] * 0.09 * LIFT, 0.55, { pan: NODES[n][1] / 60 - 0.9, long: 0.9 }); knock(into + (NODES[n][4] * 0.09 + 0.6) * LIFT, 0.22, 1.7, NODES[n][1] / 60 - 0.9); }
     };
+    shift = RUNS;
     leave(CUE.lift);
     {
-        const a = Math.round((CUE.lift - 0.02) * rate), n = Math.round(2.35 * rate), b = Math.round((CUE.home - 2.35) * rate);
+        const a = Math.round((CUE.lift - 0.02 + RUNS) * rate), n = Math.round(2.35 * rate), b = Math.round((CUE.home - 2.35 + ENDS) * rate);
         for (const d of dry) for (let i = 0; i < n; i++) d[b + i] += 0.8 * d[a + n - 1 - i] * Math.min(1, i / (0.7 * rate));
     }
     pluck(38, CUE.lift + 2 * LIFT + 0.15, 0.5, { long: 2.2 });
@@ -118,6 +121,62 @@ async function score(from, to, rate = 48000) {
     // the whole graph again, in one stroke of the hand
     knock(CUE.whole, 0.9, 0.8);
     [38, 45, 50, 57, 62, 64, 65, 69, 74, 76].forEach((p, i) => pluck(p, film(13.05 + i * 0.075), 0.5, { pan: i / 5 - 0.9, long: 1.6 }));
+
+    // ---- the acts ----
+    shift = 0;
+    const SCALE = [50, 52, 53, 57, 60, 62, 64, 65, 69, 72, 74, 76], hand = (from, to, force = 0.4, root = 38) => {
+        for (let i = 0, at = from; at < to; i++, at = from + i * 0.3) {
+            const hit = [0, 3, 6].includes(i % 8);
+            knock(at, (hit ? 1 : 0.28) * force, hit ? 0.85 : 1.9, hit ? 0 : 0.3);
+            if (hit) pluck([0, 0, -4, -4, 3, 0][Math.floor(i / 8) % 6] + root, at, 0.8 * force, { long: 0.5 });
+        }
+    };
+    // what waits for what: forwards, then the same backwards, then one falls away
+    for (const [n, [, y, s]] of Object.entries(SHAPE)) { const p = SCALE[s * 1.6 | 0] + (y < -12 ? 7 : y > 12 ? -5 : 0); pluck(p, 27.9 + s * 0.27, 0.5, { long: 0.9 }); if (n !== 'u') pluck(p, 30.3 + (6 - s) * 0.24, 0.42, { long: 0.7 }); }
+    pluck(45, 33.05, 0.5, { damp: true }); scrape(33.1, 0.5, 0.7, 0.4);
+    // the recording: four dry strokes; played again they no longer fit
+    const TAPED = [57, 60, 64, 65];
+    [39.4, 39.9, 40.5, 41.1].forEach((at, i) => { knock(at, 0.7, 1.4); pluck(TAPED[i], at + 0.02, 0.55, { damp: true, pan: 0.4 }); });
+    together(TAPED, 42.75, 0.3, { damp: true, pan: 0.4 });
+    pluck(41, 45.4, 0.4, { long: 2 });
+    TAPED.forEach((p, i) => pluck(p, 48.65 + i * 0.2, 0.5, { damp: true, pan: 0.4 }));
+    together([65, 66], 49.85, 0.75, { long: 0.8 }); knock(50, 0.8, 0.7);
+    // Camel
+    knock(54.45, 0.8, 0.75); together([38, 50, 57, 64, 74], 54.45, 0.7, { long: 1.8 });
+    [0, 1, 2, 3, 4].forEach((i) => pluck(SCALE[i * 2], 56.8 + i * 0.1, 0.3, { damp: true, pan: i / 4 - 0.5 }));
+    // the loss: its steps climb, and each road has its own note
+    const graphed = (at, d, v, more, force = 0.45) => {
+        for (const [n, [x, , s]] of Object.entries(more ? { ...NET, ...BACK } : NET)) {
+            const road = { h: 'then', s: 'then', p: 'then', l: 'else', n: 'else' }[n];
+            if ((road && road !== v.road) || s === 0 && n !== 'w') continue;
+            pluck(n in BACK ? [69, 65, 62, 57][Math.round(s - 8.4)] : { w: 50, m: 52, e: 57, a: 60, c: 62, h: 69, s: 72, l: 58, out: v.road === 'then' ? 74 : 62 }[n], at + s * d, force, { pan: x / 70 - 0.8, long: 0.9 });
+        }
+    };
+    knock(86.75, 0.5); [0, 1, 2, 3, 4, 5, 6].forEach((i) => pluck(SCALE[i], 86.8 + i * 0.07, 0.3, { damp: true }));
+    graphed(89.0, 0.21, FAR); graphed(91.9, 0.21, NEAR);
+    knock(96.2, 0.8, 0.8); pluck(38, 96.2, 0.6); knock(99.5, 0.6);
+    hand(98.6, 114.4, 0.3);
+    graphed(102.1, 0.1, NEAR, true); graphed(103.45, 0.09, FAR, true, 0.35); graphed(104.55, 0.09, NEAR, true, 0.35);
+    for (let i = 0; i < 9; i++) pluck([38, 45, 50, 57, 62, 64, 69, 74, 76][i], 107.2 + i * 0.14, 0.55, { pan: i / 5 - 0.8, long: 1.4 });
+    for (const at of [109.4, 112]) for (let i = 0; i < 9; i += 2) graphed(at + i * 0.05, 0.14, BATCH[i], true, 0.13);
+    // the rewriting: every pair closes on one stroke
+    hand(114.8, 119.7, 0.35);
+    pluck(69, 118.3, 0.3); scrape(119.8, 0.7, 0.8);
+    knock(120.6, 1, 0.8); together([38, 50, 57, 65, 74], 120.6, 0.75, { long: 1.2 });
+    // eight strings, one to a worker, each sounding when its worker takes something up
+    for (const n of FIELD.at) pluck([38, 45, 50, 53, 57, 62, 65, 69][7 - n.lane], 124.75 + (n.from / FIELD.span / 1.02) * 3.15, 0.18 + 0.1 * n.cost, { damp: n.cost < 1, pan: n.lane / 5 - 0.7, long: 0.4 });
+    hand(124.75, 127.7, 0.4);
+    // the read is heard only when the write has ended; the printed line is heard at once
+    pluck(45, 130.0, 0.4); pluck(50, 133, 0.7, { long: 1.8, pan: -0.4 }); pluck(74, 133.02, 0.35, { pan: 0.4, long: 1 }); pluck(57, 135, 0.7, { long: 1.6 }); pluck(74, 137, 0.3, { pan: 0.4 });
+    // the training: every round is the same figure, quicker and quicker, until it settles
+    knock(139.4, 0.6); pluck(38, 139.4, 0.5);
+    hand(142.6, 154.6, 0.26);
+    ROUNDS.forEach((r, i) => r.slice(0, i < 4 ? 6 : 1).forEach((at, k) => pluck(i < 4 ? [50, 57, 62, 65, 60, 50][k] : SCALE[i % 12] + (i > 20 ? 12 : 0), at, i < 4 ? 0.45 : 0.3, { long: i < 4 ? 0.8 : 0.3, damp: i >= 4, pan: k / 5 - 0.5 })));
+    knock(157.45, 0.8, 0.8); together([38, 50, 57, 62, 66, 74], 157.45, 0.6, { long: 2.4 });
+    [159.7, 160.35, 161.05, 161.7].forEach((at, i) => pluck([57, 62, 66, 74][i], at, 0.4, { long: 1.4 }));
+    // the whole model: a slow step for each layer the light goes through, drawing near
+    for (let i = 0; i < 8; i++) { knock(163.4 + i * 0.4, 0.35, 0.7); pluck([38, 45, 50, 53, 57, 62, 65, 69][i], 163.4 + i * 0.4, 0.4, { long: 1.2, pan: i / 5 - 0.7 }); }
+    shift = ENDS;
 
     // ---- the program: the tune again, q, k and v at once this time ----
     knock(CUE.home, 0.6, 0.9);

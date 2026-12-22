@@ -3,9 +3,10 @@
 
 // A voice explains, the picture demonstrates, and lettering only labels. A pure function of time.
 //
-// One program, scaled dot-product attention, is read line by line, taken apart into what waits for what, run, and
-// put back as it was. Every cell drawn is a number computed here from the same few lines.
-const LENGTH = 60.8, BEAT = 0.5;
+// Scaled dot-product attention is read line by line, and nothing in it says what waits for what. Tools record a run to
+// find out, and miss the road not taken (acts.js). In Camel the same program is the graph: it is taken out of the page
+// and run here, and the acts show what follows from that. Every cell drawn is a number computed from the lines shown.
+const LENGTH = 177.4, BEAT = 0.5;
 // The narration: when a sentence starts, how long it takes, and whether it is said in one breath with the one before.
 // The times are those of a voice, measured word by word, and the picture is cut to them.
 const SAY = [
@@ -19,20 +20,71 @@ const SAY = [
     [18.3, 1.8, 'They could all happen at the same time.', '它们完全可以同时进行。'],
     [20.8, 1.7, 'The math always knew that.', '数学一直知道这一点。'],
     [22.75, 1.8, 'The code just had no way to say it.', '只是代码没有办法说出来。', true],
-    [25.0, 2.2, 'So keep only what truly has to wait.', '那就只留下真正需要等待的。'],
-    [27.75, 1.5, 'And this is what’s left.', '剩下的，就是它。'],
-    [29.55, 0.9, 'Let’s run it.', '让它跑起来。', true],
-    [31.0, 2.2, 'q, k and v go together.', 'q、k、v 一起出发。'],
-    [33.5, 1.2, 'Nothing holds them back.', '没有什么拦着它们。', true],
-    [35.3, 4.1, 'The scores need q and k, so they wait for those two, and nothing else.', '分数要用到 q 和 k，所以等这两个，也只等这两个。'],
-    [40.1, 2.5, 'Softmax turns the scores into weights.', 'softmax 把分数变成权重。'],
-    [43.2, 3.1, 'And v, ready all along, is finally used.', '早就准备好的 v，终于派上用场。'],
-    [47.0, 2.3, 'No first line. No last.', '没有第一行，也没有最后一行。'],
-    [49.6, 1.3, 'Only what depends on what.', '只有谁依赖谁。', true],
-    [51.4, 1.7, 'This is not a picture of the program.', '它不是程序的示意图。'],
-    [53.7, 1.5, 'It is the program.', '它就是程序。'],
+
+    [25.2, 1.2, 'And that matters.', '这很重要。'],
+    [26.7, 2.9, 'What waits for what tells a machine what to run side by side,', '知道谁等谁，机器才知道哪些可以同时算，', true],
+    [29.9, 2.1, 'how to run it backwards, to learn,', '怎样倒着算一遍，从中学习，'],
+    [32.3, 1.5, 'and what it can leave out.', '以及哪些可以不算。'],
+    [34.5, 1.6, 'Our code never says.', '可代码从来不说。'],
+    [36.4, 1.9, 'So our tools try to find out.', '工具只好自己去找。', true],
+    [39.0, 2.6, 'They run it once, and write down every step.', '它们跑一遍，把每一步记下来。'],
+    [42.2, 2.3, 'But a recording only knows the road it took.', '但录下来的，只有走过的那条路。'],
+    [45.2, 1.8, 'The other road was never seen.', '另一条路，它从没见过。'],
+    [47.7, 2.8, 'So give it a new number, and the recording gets it wrong.', '所以换一个数，这份记录就算错了。'],
+
+    [52.0, 1.7, 'What if there were nothing to find out?', '如果根本不需要去找呢？'],
+    [54.4, 1.1, 'This is Camel.', '这是 Camel。'],
+    [56.1, 1.5, 'You write the same program.', '你写的还是同一个程序。'],
+    [58.2, 2.0, 'But the words are only how you write it.', '但文字只是书写的方式。'],
+    [60.35, 1.5, 'What you have written is this.', '你写下的，其实是它。', true],
+    [62.7, 0.9, 'Let’s run it.', '让它跑起来。'],
+    [64.3, 2.2, 'q, k and v go together.', 'q、k、v 一起出发。'],
+    [66.8, 1.2, 'Nothing holds them back.', '没有什么拦着它们。', true],
+    [68.6, 4.1, 'The scores need q and k, so they wait for those two, and nothing else.', '分数要用到 q 和 k，所以等这两个，也只等这两个。'],
+    [73.4, 2.5, 'Softmax turns the scores into weights.', 'softmax 把分数变成权重。'],
+    [76.5, 3.1, 'And v, ready all along, is finally used.', '早就准备好的 v，终于派上用场。'],
+    [80.3, 2.3, 'No first line. No last.', '没有第一行，也没有最后一行。'],
+    [82.9, 1.3, 'Only what depends on what.', '只有谁依赖谁。', true],
+
+    [85.0, 1.2, 'What about an if?', '那 if 呢？'],
+    [87.0, 1.6, 'Both roads are in the graph.', '两条路都在图里。'],
+    [89.2, 1.8, 'Only the one that’s needed will run.', '只有需要的那条会执行。'],
+    [92.0, 2.0, 'A new number simply takes the other.', '换一个数，就走另一条。'],
+
+    [95.0, 1.6, 'And a graph is a value.', '而且，图是一个值。'],
+    [97.15, 1.5, 'You can hand it to a function.', '可以把它交给一个函数。', true],
+    [99.3, 3.6, 'grad takes this graph, and returns another: the way back.', 'grad 接过这张图，交回另一张：往回走的路。'],
+    [103.4, 1.6, 'With both roads still in it.', '两条路仍然都在。'],
+    [105.6, 3.2, 'vmap takes that one, and makes room for a whole batch.', 'vmap 再接过它，让它装下整批数据。'],
+    [109.5, 1.6, 'No special machinery.', '没有特殊的机关。'],
+    [111.3, 2.6, 'Just functions, from one graph to the next.', '只是函数，从一张图到下一张图。', true],
+
+    [115.0, 2.0, 'Making it faster is a function, too.', '让它更快，也是一个函数。'],
+    [117.7, 2.8, 'Write down what may change, and it happens everywhere.', '写下什么可以改，处处都会改。'],
+    [121.6, 1.2, 'And running in parallel?', '那并行呢？'],
+    [123.15, 1.0, 'You don’t have to ask.', '不用你开口。', true],
+    [124.9, 1.5, 'Whatever isn’t waiting, goes.', '不用等的，就直接走。'],
+
+    [128.8, 2.7, 'And where order does matter, it’s in the graph as well.', '真正需要先后的地方，图里也有。'],
+    [132.0, 3.8, 'Write a file, then read it back: the read waits for the write.', '写一个文件再读回来：读要等写。'],
+    [136.4, 2.0, 'Printing a line waits for neither.', '打印一行字，谁也不用等。'],
+
+    [139.2, 2.4, 'Now put it together, and train something.', '现在合起来，真的训练一次。'],
+    [142.2, 3.9, 'One loop. Each round needs the last one, so the rounds wait.', '一个循环。每一轮都要用上一轮的结果，所以要等。'],
+    [146.7, 3.2, 'Inside a round, nothing waits that doesn’t have to.', '一轮之内，不必等的都不等。'],
+    [150.5, 3.7, 'Predict. Measure the error. Walk back. Adjust.', '预测，量出误差，往回走，调整。'],
+    [155.0, 2.0, 'Again, and again, until the line fits.', '一遍又一遍，直到这条线对上。'],
+    [158.5, 4.0, 'And all of it, the loop, the branch, the way back, is one graph.', '循环、分支、往回走的路，全在一张图里。'],
+
+    [163.6, 1.2, 'Nothing to record.', '不用记录。'],
+    [165.05, 1.2, 'Nothing to guess.', '不用猜测。', true],
+    [166.4, 1.4, 'Nothing lost on the way.', '一路上什么也没丢。', true],
+    [168.4, 1.7, 'This is not a picture of the program.', '它不是程序的示意图。'],
+    [170.7, 1.5, 'It is the program.', '它就是程序。'],
 ];
-const CUE = { read: 8.6, machine: 10.45, steps: [10.45, 11.1, 12.0, 13.1, 13.45, 13.8, 14.1], stop: 14.35, three: 15.1, apart: 16.2, same: 19.55, math: 20.6, knew: 21.95, named: 22.95, struck: 23.85, page: 24.75, lift: 25.5, run: 30.3, whole: 47, back: 52, home: 54.2, title: 56.4, name: 58.4 };
+// The program itself has its own time, in which its three scenes follow one another: read, taken out and run, put back.
+const RUNS = 33.3, ENDS = 117;
+const CUE = { read: 8.6, machine: 10.45, steps: [10.45, 11.1, 12.0, 13.1, 13.45, 13.8, 14.1], stop: 14.35, three: 15.1, apart: 16.2, same: 19.55, math: 20.6, knew: 21.95, named: 22.95, struck: 23.85, page: 24.75, lift: 27.25, run: 30, whole: 47, back: 52, home: 54.2, title: 56.4, name: 58.4, end: 60.4 };
 const LIFT = 1.25, RETURN = 1; // seconds of film for one of the graph's, out of the page and back into it
 // The graph keeps its own clock: from 6 to 8 it is taken out of the page, from 8 to 13 it runs, from 13 to 14 it runs
 // again in one sweep. The voice sets its speed: a step is worked while it is being told.
@@ -60,7 +112,17 @@ const SOURCE = [
     '    return softmax(score) @ v',
     '}',
 ];
-const KEYWORD = /^(with|func|let|return)$/;
+const PYTHON = [
+    'class Attention(nn.Module):',
+    '    def forward(self, x):',
+    '        q = x @ self.wq',
+    '        k = x @ self.wk',
+    '        v = x @ self.wv',
+    '        score = q @ k.T / self.scale',
+    '        return softmax(score, -1) @ v',
+    '',
+];
+const KEYWORD = /^(with|func|let|return|class|def|if|then|else|rule)$/;
 
 // ---- the computation ----
 
@@ -170,7 +232,7 @@ function page(t) {
     ground(INK);
     // from one word out to the whole program; later a step closer to the three lines
     const away = inout(ramp(t, 0.9, 4.1)), near = t < CUE.math ? inout(ramp(t, CUE.three - 0.5, CUE.three + 1.6)) : 0;
-    const word = spot(1, 5, 9), z = Math.exp(mix(Math.log(4.4), 0, away)) * mix(1, 1.08, near), fx = mix(word[0], 960, away), fy = mix(mix(word[1], 540, away), 500, near);
+    const word = spot(0, 6, 9), z = Math.exp(mix(Math.log(4.4), 0, away)) * mix(1, 1.08, near), fx = mix(word[0], 960, away), fy = mix(mix(word[1], 540, away), 500, near);
     c.save();
     glow.save();
     for (const g of [c, glow]) { g.translate(960, 540); g.scale(z, z); g.translate(-fx, -fy); }
@@ -185,7 +247,7 @@ function page(t) {
     if (all) for (const l of [2, 3, 4]) { c.fillStyle = AMBER; c.fillRect(-300, cell(l, 0)[1] - 68, 2600 * out(ramp(t, CUE.same, CUE.same + 0.55)), PAGE.pitch); }
     if (t > CUE.apart && !all && t < CUE.math) for (const l of [2, 3, 4]) {
         // down the gap before each x: from the one the function is given to the three that use it
-        const p = cell(1, 15.5), gap = cell(l, 11.45), use = cell(l, 11.95), turn = p[1] + 30, e = inout(ramp(t, CUE.apart, CUE.apart + 1));
+        const p = cell(1, 22.5), gap = cell(l, 11.45), use = cell(l, 11.95), turn = p[1] + 30, e = inout(ramp(t, CUE.apart, CUE.apart + 1));
         for (const g of [c, glow]) {
             g.strokeStyle = AMBER;
             g.lineWidth = 4;
@@ -201,7 +263,7 @@ function page(t) {
         }
     }
 
-    SOURCE.forEach((s, l) => {
+    (t < CUE.math ? PYTHON : SOURCE).forEach((s, l) => {
         const own = l >= 2 && l <= 4, [x, y] = cell(l, 0), lit = (step === l && !all && stopped < 0.5) || (all && own && t > CUE.same + 0.08);
         // the eye goes down the page, then the machine does
         const eye = Math.exp(-(((t - (CUE.read + l * 0.11)) / 0.18) ** 2));
@@ -210,9 +272,9 @@ function page(t) {
         if (step >= 0) color = l < step ? '#7d786f' : BONE;
         if (step >= 0 && (stopped > 0 || three > 0)) color = own ? blend('#7d786f', BONE, stopped) : blend('#7d786f', '#4a4743', three);
         if (lit) color = INK;
-        text(String(l + 1), 96, y, 26, lit ? INK : '#5b5751', 'mono', 'right');
+        if (s) text(String(l + 1), 96, y, 26, lit ? INK : '#5b5751', 'mono', 'right');
         code(s, x, y, PAGE.px, () => color);
-        if (l === 1 && t > CUE.apart && t < CUE.math) text('x', ...cell(1, 15), PAGE.px, AMBER);
+        if (l === 1 && t > CUE.apart && t < CUE.math) text('x', ...cell(1, 22), PAGE.px, AMBER);
         if (own && !lit && t > CUE.apart + 0.6 && t < CUE.math) text('x', ...cell(l, 12), PAGE.px, blend(BONE, AMBER, ramp(t, CUE.apart + 0.6, CUE.apart + 0.9)));
         if (RESULT[l] && step >= 0) {
             const again = own && t > CUE.same - 0.7, at = again ? CUE.same + 0.12 : CUE.steps[l];
@@ -333,11 +395,11 @@ function quad(x0, y0, x1, y1, color, z = 0, g = c) {
     g.fill();
 }
 // lettering lying in the plane, each letter by its own affine piece of the projection
-function lay(s, x, y, em, color, font = 'mono') {
+function lay(s, x, y, em, color, font = 'mono', z = 0) {
     c.font = `100px ${font}`;
     c.fillStyle = color;
     for (let i = 0; i < s.length; i++) {
-        const u = x + i * ADV * em, [px, py] = project(u, y), [ax, ay] = project(u + em, y), [bx, by] = project(u, y + em);
+        const u = x + i * ADV * em, [px, py] = project(u, y, z), [ax, ay] = project(u + em, y, z), [bx, by] = project(u, y + em, z);
         c.save();
         c.transform((ax - px) / 100, (ay - py) / 100, (bx - px) / 100, (by - py) / 100, px, py);
         c.fillText(s[i], 0, 0);
@@ -372,11 +434,13 @@ function made(n, i, j, t) {
     const late = { q: j / w, k: j / w, v: j / w, kt: (i + j) / (r + w), dot: (i * w + j) / (r * w), scaled: 0.4 * ((i + j) / (r + w)), soft: i / r, out: j / w }[n] ?? 0;
     return ramp(t, at + late * (n === 'dot' ? 0.75 : 0.36), at + late * (n === 'dot' ? 0.75 : 0.36) + 0.12);
 }
+let far = 1; // how many times further away than the whole graph the eye is
 function graph(now) {
     const t = clock(now);
     back = now >= CUE.back;
     ground(INK);
     aim(t);
+    if (far > 1) { view.d *= far; view.cy = 1; view.sy = 0; blocks(); }
     const drawn = (n) => (t >= 8 ? 1 : out(ramp(t, 6.5 + NODES[n][4] * 0.1, 7 + NODES[n][4] * 0.1)));
     // the plane is ruled every ten units
     c.lineWidth = 1;
@@ -458,13 +522,13 @@ let logo;
 function name(t) {
     ground(INK);
     const e = out(ramp(t, CUE.name, CUE.name + 1.2)), k = mix(1.05, 1, e), w = 1080 * k, h = (w * logo.height) / logo.width;
-    c.globalAlpha = Math.min(e, 1 - ramp(t, LENGTH - 0.5, LENGTH - 0.05));
+    c.globalAlpha = Math.min(e, 1 - ramp(t, CUE.end - 0.5, CUE.end - 0.05));
     c.drawImage(logo, 960 - w / 2, 540 - h / 2, w, h);
     c.globalAlpha = 1;
 }
 function subtitles(t) {
     const now = SAY.findLast(([at, d]) => t >= at - 0.05 && t < at + d + 0.3);
-    if (t >= CUE.lift && t < CUE.home) {
+    if (t >= 60 && t < 171 && !(t >= 84.5 && t < 86.6)) {
         const shade = c.createLinearGradient(0, 840, 0, 970);
         shade.addColorStop(0, rgba(INK, 0));
         shade.addColorStop(1, rgba(INK, 0.92));
@@ -479,7 +543,7 @@ function subtitles(t) {
     c.globalAlpha = 1;
 }
 
-function draw(t) {
+function attention(t) {
     if (t < CUE.math) page(t);
     else if (t < CUE.page) mathematics(t);
     else if (t < CUE.lift) page(t);
@@ -487,9 +551,14 @@ function draw(t) {
     else if (t < CUE.title) home(t);
     else if (t < CUE.name) title(t);
     else name(t);
+}
+// each scene lasts until its second
+const SCENES = [[24.75, attention], [34.3, (t) => needs(t)], [51.75, (t) => recording(t)], [58.05, (t) => turn(t)], [84.5, (t) => attention(t - RUNS)], [94.7, (t) => branch(t)], [114.7, (t) => handed(t)], [128.4, (t) => faster(t)], [138.8, (t) => order(t)], [163.2, (t) => train(t)], [168.1, (t) => away(t)], [Infinity, (t) => attention(t - ENDS)]];
+function draw(t) {
+    SCENES.find(([until]) => t < until)[1](t);
     subtitles(t);
 }
-const lit = (t) => (t >= CUE.three && t < CUE.math) || (t >= CUE.lift && t < CUE.title);
+const lit = (t) => (t >= CUE.three && t < CUE.math) || (t >= CUE.page && t < CUE.title + ENDS);
 
 // ---- exposures ----
 
@@ -504,9 +573,9 @@ async function load(wordmark = 'word.svg') {
 
 // how many exposures the frame at t is worth: all of them while a statement opens or the camera flies, few at rest
 function exposures(t, most) {
-    const g = t >= CUE.lift && t < CUE.home ? clock(t) : 0;
+    const u = t - RUNS, g = u >= CUE.lift && t < 84.5 ? clock(u) : 0;
     const fast = g ? g < 7.8 || KEYS.some(([k, d]) => g >= k - 0.02 && g < k + d + 0.02) : (t > 0.9 && t < 4.1) || CUE.steps.some((k) => t >= k && t < k + 0.3);
-    return fast ? most : Math.min(most, g ? 6 : 4);
+    return fast || t > 84.5 ? most : Math.min(most, g ? 6 : 4);
 }
 
 class Film {
@@ -548,7 +617,7 @@ class Film {
     run(p, into) { this.renderer.setRenderTarget(into); this.renderer.render(p.s, this.eye); }
     // the frame at second t: the mean of exposures spread over the shutter, never across a cut
     shoot(t, shutter) {
-        const r = this.renderer, cut = Math.max(0, ...[CUE.math, CUE.page, CUE.title, CUE.name].filter((k) => k <= t + 1e-6));
+        const r = this.renderer, cut = Math.max(0, ...[CUE.math, CUE.title + ENDS, CUE.name + ENDS, ...SCENES.map(([k]) => k)].filter((k) => k <= t + 1e-6));
         for (const g of [this.sum, this.halo]) { r.setRenderTarget(g); r.setClearColor(0, 1); r.clear(); }
         const count = exposures(t, this.count), shines = lit(t);
         for (let i = 0; i < count; i++) {
