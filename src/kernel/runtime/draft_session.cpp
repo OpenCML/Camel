@@ -263,8 +263,7 @@ std::unordered_set<size_t> staticSlotsReadAsValues(const GraphDraft &draft) {
 slot_t cloneStaticSlot(
     const camel::core::context::context_ptr_t &context, slot_t slot, Type *type,
     const Program *program, ObjectCache &objectCache,
-    const std::unordered_map<GCGraph *, GCGraph *> *fresh       = nullptr,
-    const std::unordered_map<GraphId, GCGraph *> *heldByProgram = nullptr) {
+    const std::unordered_map<GCGraph *, GCGraph *> *fresh = nullptr) {
     if (!shouldTraverseStaticSlotType(type) || slot == NullSlot) {
         return slot;
     }
@@ -288,11 +287,12 @@ slot_t cloneStaticSlot(
                     inProgram = encoded->second;
                 }
             }
-            if (inProgram == nullptr && heldByProgram != nullptr) {
-                if (const auto heldNow = heldByProgram->find(held->id());
-                    heldNow != heldByProgram->end()) {
-                    inProgram = heldNow->second;
-                }
+            // The value the slot holds is the graph this commit means when the program
+            // already holds that value; only a different version under the same id is looked
+            // up by id. A graph that has no id yet belongs to a build still in progress and
+            // stays on the program the value names.
+            if (inProgram == nullptr && isValid(held->id())) {
+                inProgram = program->holds(*held) ? held : program->graph(held->id());
             }
         }
 
@@ -319,8 +319,7 @@ slot_t cloneStaticSlot(
                               closureType->typeAt(i),
                               program,
                               objectCache,
-                              fresh,
-                              heldByProgram)
+                              fresh)
                         : closure->get<slot_t>(i),
                     closureType);
             }
@@ -341,8 +340,7 @@ slot_t cloneStaticSlot(
                                                                          tupleType->typeAt(i),
                                                                          program,
                                                                          objectCache,
-                                                                         fresh,
-                                                                         heldByProgram)
+                                                                         fresh)
                                                                    : tuple->get<slot_t>(i),
                 tupleType);
         }
@@ -387,8 +385,7 @@ slot_t cloneStaticSlot(
                                                                           arrayType->elemType(),
                                                                           program,
                                                                           objectCache,
-                                                                          fresh,
-                                                                          heldByProgram)
+                                                                          fresh)
                                                                     : array->get<slot_t>(i),
                 arrayType);
         }
@@ -408,8 +405,7 @@ slot_t cloneStaticSlot(
                                                                           structType->typeAt(i),
                                                                           program,
                                                                           objectCache,
-                                                                          fresh,
-                                                                          heldByProgram)
+                                                                          fresh)
                                                                     : st->get<slot_t>(i),
                 structType);
         }
@@ -431,8 +427,7 @@ slot_t cloneStaticSlot(
                                                                          innerType,
                                                                          program,
                                                                          objectCache,
-                                                                         fresh,
-                                                                         heldByProgram)
+                                                                         fresh)
                                                                    : inner;
                 });
             objectCache.emplace(object, cloned);
@@ -773,13 +768,6 @@ GCGraph *encodeDraftGraph(
         // its scope over calls; every other commit clones the value with the graphs it names.
         const std::unordered_set<size_t> valueHeldSlots =
             keepValueHeldFunctions ? staticSlotsReadAsValues(draft) : std::unordered_set<size_t>{};
-        std::unordered_map<GraphId, GCGraph *> heldByProgram;
-        for (GCGraph *held : program->graphs()) {
-            if (!isValid(held->id())) {
-                continue; // an allocated graph has no id until its own encoding sets it
-            }
-            heldByProgram.insert_or_assign(held->id(), held);
-        }
         ObjectCache objectCache;
         for (size_t i = 1; i < tupleType->size(); ++i) {
             if (!shouldTraverseStaticSlotType(tupleType->typeAt(i)) || valueHeldSlots.contains(i)) {
@@ -791,8 +779,7 @@ GCGraph *encodeDraftGraph(
                 tupleType->typeAt(i),
                 program,
                 objectCache,
-                fresh,
-                &heldByProgram);
+                fresh);
         }
     }
 
@@ -1759,21 +1746,6 @@ void RuntimeGraphDraftSession::noteTypeSpecialization(GraphId root) {
     ++typeSpecializationCounts_[root];
 }
 
-namespace {
-
-// The graphs a program holds, indexed once for a walk that has to follow a reference beside the
-// graph it resolved to. This is the graph values the table holds, not a lookup by id in it.
-void indexCurrentGraphs(const Program &program, std::unordered_map<GraphId, GCGraph *> &current) {
-    for (GCGraph *graph : program.graphs()) {
-        if (!isValid(graph->id())) {
-            continue; // a graph still being allocated has its id set only when it is encoded
-        }
-        current.insert_or_assign(graph->id(), graph);
-    }
-}
-
-} // namespace
-
 std::vector<GCGraph *> RuntimeGraphDraftSession::collectCommitClosure() const {
     std::vector<GCGraph *> closure;
     if (!runtimeRoot_) {
@@ -1793,12 +1765,6 @@ std::vector<GCGraph *> RuntimeGraphDraftSession::collectCommitClosure() const {
     std::vector<uint8_t> visited(work_->tableSize(), 0);
     std::vector<GraphId> queue;
     std::vector<GCGraph *> queueGraphs;
-    std::unordered_map<GraphId, GCGraph *> current;
-    indexCurrentGraphs(*work_, current);
-    const auto currentGraph = [&](GraphId id) -> GCGraph * {
-        const auto found = current.find(id);
-        return found != current.end() ? found->second : nullptr;
-    };
     const auto reach = [&](GraphId id, GCGraph *graph) {
         const size_t index = toValue(id);
         if (index >= visited.size()) {
@@ -1810,20 +1776,20 @@ std::vector<GCGraph *> RuntimeGraphDraftSession::collectCommitClosure() const {
             queueGraphs.push_back(graph);
         }
     };
-    GCGraph *root = currentGraph(runtimeRoot_->id());
+    GCGraph *root = work_->graph(runtimeRoot_->id());
     reach(runtimeRoot_->id(), root);
     // What this transaction made is delivered too, and no draft has to name it (design 2.5: the
     // draft is `f`, the graphs `f` reaches, and the graphs this edit made). They are seeded before
     // the walk so that what they call is reached like anything else -- a made graph stands in the
     // program it is delivered into, and its callees have to be there beside it.
     for (auto *made : madeGraphs_) {
-        reach(made->id(), currentGraph(made->id()));
+        reach(made->id(), work_->graph(made->id()));
     }
     for (size_t head = 0; head < queue.size(); ++head) {
         const GraphId id = queue[head];
         GCGraph *graph   = queueGraphs[head];
         if (graph == nullptr) {
-            graph = currentGraph(id);
+            graph = work_->graph(id);
             if (graph == nullptr) {
                 graph = runtimeRoot_; // the root before the table knows it
             }
@@ -1831,13 +1797,9 @@ std::vector<GCGraph *> RuntimeGraphDraftSession::collectCommitClosure() const {
         queueGraphs[head]  = graph;
         const size_t index = toValue(id);
         if (index < draftedIds_.size() && draftedIds_[index]) {
-            const uint64_t table = work_->version();
-            const auto &refs     = draftRefs(graph);
-            if (work_->version() != table) {
-                indexCurrentGraphs(*work_, current);
-            }
+            const auto &refs = draftRefs(graph);
             for (const auto &[next, resolved] : refs) {
-                reach(next, resolved != nullptr ? resolved : currentGraph(next));
+                reach(next, resolved != nullptr ? resolved : work_->graph(next));
             }
             // A direct call by name has no graph id in the reference table: the environment table
             // is what turns its name into a graph, so the closure has to ask it too, or a callee
@@ -1851,7 +1813,7 @@ std::vector<GCGraph *> RuntimeGraphDraftSession::collectCommitClosure() const {
                     continue;
                 }
                 if (GCGraph *target = draft.calleeGraphOf(ref)) {
-                    reach(target->id(), currentGraph(target->id()));
+                    reach(target->id(), work_->graph(target->id()));
                 }
             }
             continue;
@@ -1865,7 +1827,7 @@ std::vector<GCGraph *> RuntimeGraphDraftSession::collectCommitClosure() const {
             kids.ids.assign(graph->refs().begin(), graph->refs().end());
         }
         for (GraphId target : kids.ids) {
-            if (GCGraph *found = currentGraph(target)) {
+            if (GCGraph *found = work_->graph(target)) {
                 reach(found->id(), found);
             }
         }
@@ -1877,7 +1839,7 @@ std::vector<GCGraph *> RuntimeGraphDraftSession::collectCommitClosure() const {
                     continue;
                 }
                 if (GCGraph *target = work_->calleeOf(*graph, it.ref())) {
-                    reach(target->id(), currentGraph(target->id()));
+                    reach(target->id(), work_->graph(target->id()));
                 }
             }
         }
@@ -1905,19 +1867,16 @@ RuntimeGraphDraftSession::draftRefs(GCGraph *graph) const {
     DraftRefs &refs   = draftRefs_[graph];
     if (!refs.valid || refs.revision != draft.revision() || refs.table != work_->version()) {
         refs.graphs.clear();
-        std::unordered_map<GraphId, GCGraph *> current;
-        indexCurrentGraphs(*work_, current);
         visitDraftGraphs(
             context_,
             *drafts_.at(graph)->transaction,
             [&](GraphId ref, const Program *home) {
-                auto found = current.find(ref);
-                if (found == current.end() && home != nullptr) {
+                GCGraph *found = work_->graph(ref);
+                if (found == nullptr && home != nullptr) {
                     adoptProgram(*home);
-                    indexCurrentGraphs(*work_, current);
-                    found = current.find(ref);
+                    found = work_->graph(ref);
                 }
-                refs.graphs.emplace_back(ref, found != current.end() ? found->second : nullptr);
+                refs.graphs.emplace_back(ref, found);
             });
         refs.revision = draft.revision();
         refs.table    = work_->version();
@@ -3296,7 +3255,6 @@ void GraphDraftGroup::encode() {
         const auto found = pendingRefs.find(id);
         return found != pendingRefs.end() ? found->second : kNoPendingRefs;
     };
-    std::unordered_map<GraphId, GCGraph *> graphs;
     std::unordered_map<GraphId, size_t> bytes;
     for (GraphId id : order_) {
         Member &m   = member(id);
@@ -3307,14 +3265,14 @@ void GraphDraftGroup::encode() {
         bytes.emplace(
             id,
             draftGraphBytesWithPending(context_, *m.transaction, nullptr, pendingOf(id)));
-        graphs.emplace(id, allocateGraph(context_, m.identity, *m.transaction, bytes.at(id)));
+        m.encoded = allocateGraph(context_, m.identity, *m.transaction, bytes.at(id));
     }
     // The members form a program with the graphs of the one the group is made over.
     for (GraphId id : order_) {
-        program_->bindOwn(id, graphs.at(id));
+        program_->bindOwn(id, member(id).encoded);
     }
     if (!order_.empty()) {
-        program_->setRoot(graphs.at(order_.front()));
+        program_->setRoot(member(order_.front()).encoded);
     }
     // A member's function value takes the graph it holds now that the graph exists and the
     // group's program has bound it. The slot stays Null until here: the static-reference walks,
@@ -3325,7 +3283,7 @@ void GraphDraftGroup::encode() {
         // takes no hold of its own.
         auto *function = ::Function::createConstant(
             program_.get(),
-            graphs.at(pending.member),
+            member(pending.member).encoded,
             pending.closureType,
             mm::autoSpace());
         member(pending.owner).transaction->edit().setStaticSlot(pending.slot, toSlot(function));
@@ -3337,7 +3295,7 @@ void GraphDraftGroup::encode() {
             m.identity,
             *m.transaction,
             program_.get(),
-            graphs.at(id),
+            member(id).encoded,
             bytes.at(id),
             false,
             pendingOf(id));
@@ -3349,7 +3307,7 @@ void GraphDraftGroup::encode() {
     for (GraphId id : order_) {
         camel::runtime::validateGraphForEdit(
             *program_,
-            graphs.at(id),
+            member(id).encoded,
             camel::runtime::GraphValidationTier::Structure);
     }
     // The third promise, asked of every graph a commit encodes (the session commit asks it beside
@@ -3364,7 +3322,7 @@ void GraphDraftGroup::encode() {
     for (GraphId id : order_) {
         camel::runtime::validateGraphForEdit(
             *program_,
-            graphs.at(id),
+            member(id).encoded,
             camel::runtime::GraphValidationTier::Whole);
     }
     // The commit checks of a session commit (effect and order, `commitViolation`), asked of a group
@@ -3382,7 +3340,7 @@ void GraphDraftGroup::encode() {
             sharedWalks.emplace(*program_);
         }
         for (GraphId id : order_) {
-            const GCGraph &graph = *graphs.at(id);
+            const GCGraph &graph = *member(id).encoded;
             std::vector<gc_node_ref_t> made;
             for (gc_node_ref_t ref = 0; ref < graph.nodeCount(); ++ref) {
                 if (graph.node(ref) != nullptr) {
@@ -3404,9 +3362,6 @@ void GraphDraftGroup::encode() {
                 throw GraphCommitRefused(*violation);
             }
         }
-    }
-    for (GraphId id : order_) {
-        member(id).encoded = graphs.at(id);
     }
     encoded_ = true;
 }
