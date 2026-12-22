@@ -1740,7 +1740,7 @@ NodeVMSchedPass::WalkOutcome NodeVMSchedPass::runKeyedProducer(NodeWalk &walk) {
                 "A delivering keyed EACH names no stream type, so its body streams have no "
                 "element type. This is a defect of the compiler, not an error of the program.");
         }
-        if (loop.keyedDirect || loop.keyedCalledBody) {
+        if (loop.keyedIncremental) {
             keyedInitIncremental(walk, loop, *state);
         } else {
             keyedGroupSources(walk, loop, *state);

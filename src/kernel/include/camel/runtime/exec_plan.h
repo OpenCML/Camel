@@ -420,18 +420,14 @@ struct ExecLoop {
     uint32_t keyedBodyEnd                          = 0; // exclusive
     const camel::core::type::Type *keyedKeyType    = nullptr;
     const camel::core::type::Type *keyedResultType = nullptr;
-    /// Whether a stream body is produced by a repetition written directly in the body region of
-    /// this graph, rather than by a function the body calls. Such a body hands its group substream
-    /// directly to a loop the router can suspend in place (streams spec 2.9). Filled once, after
-    /// every repetition record is in the plan.
-    bool keyedDirect = false;
-    /// Whether a stream body's value is the result of an ordinary function call (a call node, or a
-    /// static function's node whose value is the call's result) and a source of the keyed EACH is
-    /// a stream. The callee's repetition returns the stream recipe over the group's substream,
-    /// which the router can open and resume as a queue; with a stream source the group body must
-    /// be read incrementally rather than after the source ends. A body over array sources alone
-    /// keeps the materialized finite route. Filled with `keyedDirect`.
-    bool keyedCalledBody = false;
+    /// Whether a keyed EACH whose body delivers a stream reads its group substreams incrementally,
+    /// while a source is still producing, rather than only after every source ends. A stream body
+    /// is read this way when at least one source is a stream, whatever produces the body's value
+    /// (a call, a branch, a repetition or a composition of them). A repetition written directly in
+    /// the body region is read this way whatever its sources are, since its loops can suspend in
+    /// place and pull their group substreams through the router (streams spec 2.9). Filled once,
+    /// after every repetition record is in the plan.
+    bool keyedIncremental = false;
     uint64_t origin      = 0;
 };
 

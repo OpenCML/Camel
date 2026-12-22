@@ -1411,17 +1411,16 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
     if (plan.loops.empty()) {
         return;
     }
-    // A keyed EACH's stream body is produced directly by a repetition in the body region when the
-    // body's result slot is that repetition's own value and its end stands inside the body. Such a
-    // body reads its group substreams through loops of this graph, which can suspend in place and
-    // answer Pending when a substream is empty and still open (streams spec 2.9, repetition 6.3).
-    // A body whose value is an ordinary function call's result is the other shape that can suspend:
-    // the callee returns the stream recipe over the group's substream, and opening that recipe runs
-    // the callee's repetition over the group's queue. A call through a function value is a CALL
-    // node, and a call by a static function's name is the FUNC node whose value is its result.
-    // When a source is a stream those recipes must be read while the source is still producing;
-    // with array sources alone the materialized route is kept, so a finite body still runs after
-    // its sources end.
+    // A keyed EACH whose body delivers a stream reads its group substreams incrementally, while a
+    // source is still producing, when at least one source is a stream. The body's value type is
+    // what decides that, not the node that produces it: a call, a branch, a repetition or a
+    // composition of them all deliver the same stream recipe over the group's substream. With
+    // array sources alone the materialized route is kept, so a finite body still runs after its
+    // sources end.
+    // A stream body produced directly by a repetition in the body region is read incrementally
+    // whatever the sources are: the body's result slot is that repetition's own value and its end
+    // stands inside the body, so its loops can suspend in place and answer Pending when a
+    // substream is empty and still open (streams spec 2.9, repetition 6.3).
     for (ExecLoop &loop : plan.loops) {
         if (!loop.keyed || !loop.delivers) {
             continue;
@@ -1432,15 +1431,11 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
                 continue;
             }
             if (inner.stateSlot == loop.bodyResultSlot) {
-                loop.keyedDirect = true;
+                loop.keyedIncremental = true;
                 break;
             }
         }
-        if (loop.keyedDirect || loop.bodyResultNode == kInvalidNodeRef) {
-            continue;
-        }
-        const camel::graph::NodeKind bodyKind = graph.view().kindOf(loop.bodyResultNode);
-        if (bodyKind != camel::graph::NodeKind::Call && bodyKind != camel::graph::NodeKind::Func) {
+        if (loop.keyedIncremental || loop.bodyResultNode == kInvalidNodeRef) {
             continue;
         }
         const auto *bodyType = graph.view().typeOf(loop.bodyResultNode);
@@ -1448,7 +1443,10 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
             continue;
         }
         for (const ExecEachKeyedSource &source : loop.keyedSources) {
-            loop.keyedCalledBody = loop.keyedCalledBody || source.stream;
+            if (source.stream) {
+                loop.keyedIncremental = true;
+                break;
+            }
         }
     }
     for (ExecLoop &loop : plan.loops) {
