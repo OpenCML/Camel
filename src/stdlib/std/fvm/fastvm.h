@@ -395,6 +395,8 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     struct IndirectCallValues {
         std::vector<slot_t> ports;
         std::vector<slot_t> closure;
+        /// The closure captures were counted for the target frame before the caller was released.
+        bool ownsClosureCaptures = false;
     };
     IndirectCallValues captureIndirectCallValues(
         const IndirectSite &site, ctx::Frame *callerFrame, Function *function);
