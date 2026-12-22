@@ -331,19 +331,7 @@ FastVMSchedPass::callHosted(size_t pc, Frame *frame, size_t hostOpenCalls, bool 
             hostedCall_.waitAllowed    = false;
         }
         if (framePool_.isActive(frame)) {
-            std::vector<Frame *> active;
-            framePool_.foreach ([&](Frame *one) { active.push_back(one); });
-            for (auto it = active.rbegin(); it != active.rend(); ++it) {
-                Frame *one = *it;
-                if (!framePool_.isActive(one)) {
-                    continue;
-                }
-                one->releaseHeldCounts();
-                framePool_.release(one);
-                if (one == frame) {
-                    break;
-                }
-            }
+            framePool_.releaseTo(frame);
         }
         throw;
     }

@@ -706,9 +706,7 @@ slot_t NodeVMSchedPass::call(
         camel::execute::giveBackOpenLoopsOfEveryFrame(framePool_);
         currRecursionDepth_--;
         releaseTailFrames(walk.tailLow, walk.tailHigh);
-        if (walk.rootFrame) {
-            framePool_.release(walk.rootFrame);
-        }
+        framePool_.releaseTo(walk.rootFrame);
         uint64_t origin = camel::source::kInvalidOriginId;
         if (walk.runtimeGraph != nullptr && walk.faultNodeRef != kInvalidNodeRef) {
             origin = walk.runtimeGraph->nodeOrigin(walk.faultNodeRef);
@@ -727,9 +725,7 @@ slot_t NodeVMSchedPass::call(
         }
         currRecursionDepth_--;
         releaseTailFrames(walk.tailLow, walk.tailHigh);
-        if (walk.rootFrame) {
-            framePool_.release(walk.rootFrame);
-        }
+        framePool_.releaseTo(walk.rootFrame);
         auto sourceContext      = context_ ? context_->sourceContext() : nullptr;
         auto *faultRuntimeGraph = walk.frame ? walk.frame->runtimeGraph() : walk.runtimeGraph;
         auto site               = makeGraphExecutionSite(
@@ -746,9 +742,7 @@ slot_t NodeVMSchedPass::call(
         camel::execute::giveBackOpenLoopsOfEveryFrame(framePool_);
         currRecursionDepth_--;
         releaseTailFrames(walk.tailLow, walk.tailHigh);
-        if (walk.rootFrame) {
-            framePool_.release(walk.rootFrame);
-        }
+        framePool_.releaseTo(walk.rootFrame);
         throw;
     } catch (...) {
         // Every other exception a native operator throws leaves this device the same way a fault
@@ -766,9 +760,7 @@ slot_t NodeVMSchedPass::call(
         camel::execute::giveBackOpenLoopsOfEveryFrame(framePool_);
         currRecursionDepth_--;
         releaseTailFrames(walk.tailLow, walk.tailHigh);
-        if (walk.rootFrame) {
-            framePool_.release(walk.rootFrame);
-        }
+        framePool_.releaseTo(walk.rootFrame);
         throw;
     }
 }
