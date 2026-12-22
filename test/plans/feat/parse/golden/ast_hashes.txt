@@ -995,6 +995,7 @@ ef83dd7b2611f00b ok test/cases/compile/collections/refuse_onnx.cml
 c2f1e095f7b037bb ok test/cases/compile/comprehension_context/annotated.cml
 a38ce44044e42ad5 ok test/cases/compile/comprehension_context/each_regions.cml
 e9d8f7050b4d2e9e ok test/cases/compile/comprehension_context/expected_delivery.cml
+37db8d1c1b8b9680 ok test/cases/compile/comprehension_context/iter_stream.cml
 dcd5d488828931cd ok test/cases/compile/comprehension_context/stream_collect.cml
 a31c99ba5f2232d5 ok test/cases/compile/constas/arms_with_one_result_type.cml
 15c22e7e915e7d1a ok test/cases/compile/constas/arms_with_one_result_type_no_match.cml
@@ -2348,7 +2349,7 @@ d02b21dbcf6dcf18 ok test/cases/compile/stream/delivering_loop_not_run.cml
 6f894773976556cb ok test/cases/compile/stream/delivering_loop_positions.cml
 b43301604286fd1e ok test/cases/compile/stream/each_filter_keeps_nothing.cml
 2e91e4d33d03a1ae ok test/cases/compile/stream/each_filter_over_a_stream.cml
-9047ec91c6258444 ok test/cases/compile/stream/each_paired_stream_space.cml
+99612e76378f441f ok test/cases/compile/stream/each_paired_stream_space.cml
 59c957f73e85a1f1 ok test/cases/compile/stream/ending_rounds.cml
 729e2f32bcd5ea68 ok test/cases/compile/stream/ending_rounds_join.cml
 0f803e679ae660a0 ok test/cases/compile/stream/err_last_of_an_empty_stream.cml

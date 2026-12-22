@@ -1414,7 +1414,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "stream.probe_once"
-desc = "A repetition whose space is a tuple holding a stream, run as it stands: the reading says whether the space builds and what a run does with it."
+desc = "A repetition whose space is a tuple holding a stream, run as it stands: the loop delivers the stream of its states (repetition 5), the case collects it into an array and prints it, and the entry pins only that the space builds and the run exits 0 -- the printed states are read by eye, not pinned."
 kind = "behavior"
 case = "../../../cases/compile/stream/each_paired_stream_space.cml"
 args = ["${case}", "std::nvm"]
@@ -1423,7 +1423,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "stream.probe_gir"
-desc = "The same case translated: the space node and the repetition's value type as the graph writes them. Its output is read by eye, so nothing is pinned."
+desc = "The same case translated: the space node and the loop's value type as the graph writes them -- the stream of its states -- beside the comprehension that collects it. Its output is read by eye, so nothing is pinned beyond exit 0."
 kind = "behavior"
 case = "../../../cases/compile/stream/each_paired_stream_space.cml"
 args = ["${case}", "std::gir", "std::nop"]

@@ -68,3 +68,43 @@ assert(casts.length === 0, `the expectations added ${casts.length} cast node(s):
 """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
+
+[[tests]]
+name = "comprehension_context.iter_stream"
+desc = "A type whose own `operator for` answers a stream is a stream-shaped space: an `each` over it with no position and a `loop`, with and without a state, hand their rounds out as a stream, and an `each` in an `int[]` position collects them. A space of several sequences one of which is a stream is stream shaped the same way, so its `each` with no position hands its rounds out as a stream too. The values are the rounds and states, so the reading says what was walked and delivered."
+kind = "behavior"
+case = "../../../cases/compile/comprehension_context/iter_stream.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[20, 30, 40] [20, 30, 40] [20, 30, 40] [2, 5, 9] [10, 21, 32]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "comprehension_context.iter_stream.graph"
+desc = "The graph of the five repetitions: one EACH is array valued (the annotated position), two are stream valued (the type's own `operator for` and a tuple space holding a stream), and both LOOP nodes -- with a state and without -- are stream valued."
+kind = "behavior"
+case = "../../../cases/compile/comprehension_context/iter_stream.cml"
+args = ["${case}", "std::jgir", "std::nop"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const doc = JSON.parse(input.normalized.stdout)
+const main = (doc.graphs || []).find((g) => g.name === 'main')
+assert(main, `main is missing from ${(doc.graphs || []).map((g) => g.name).join(', ')}`)
+const eaches = (main.nodes || []).filter((n) => n.kind === 'EACH')
+assert(eaches.length === 3, `expected three EACH nodes in main, got ${eaches.map((n) => n.outputType).join(', ')}`)
+const arrays = eaches.filter((n) => n.outputType === 'int[]')
+assert(arrays.length === 1, `expected one array-valued EACH node, got ${eaches.map((n) => n.outputType).join(', ')}`)
+const streams = eaches.filter((n) => n.outputType === 'int..')
+assert(streams.length === 2, `expected two stream-valued EACH nodes, got ${eaches.map((n) => n.outputType).join(', ')}`)
+const loops = (main.nodes || []).filter((n) => n.kind === 'LOOP')
+assert(loops.length === 2, `expected two LOOP nodes in main, got ${loops.map((n) => n.outputType).join(', ')}`)
+const loopStreams = loops.filter((n) => n.outputType === 'int..')
+assert(loopStreams.length === 2, `expected two stream-valued LOOP nodes, got ${loops.map((n) => n.outputType).join(', ')}`)
+}
+"""
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
