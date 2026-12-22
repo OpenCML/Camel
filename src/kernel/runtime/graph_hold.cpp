@@ -18,6 +18,7 @@
 #include "camel/core/mm.h"
 #include "camel/core/mm/gen.h"
 #include "camel/core/rtdata/base.h"
+#include "camel/profile/build_mode.h"
 #include "camel/runtime/program.h"
 #include "camel/utils/assert.h"
 
@@ -37,6 +38,10 @@ using camel::core::mm::CollectorMode;
 using camel::core::mm::GenerationalAllocatorWithGC;
 using camel::core::rtdata::Object;
 using camel::core::rtdata::RefTraceInfo;
+
+/// The reading counters are maintained in a profile build only (`camel/profile/build_mode.h`);
+/// Release keeps the target counts alone, and `graphHoldReading()` answers zero for the rest.
+constexpr bool kReadings = camel::profile::kProfile;
 
 struct HoldRegistry {
     std::mutex mutex;
@@ -93,7 +98,7 @@ void ensureRootTracer() {
     (void)registered;
 }
 
-void requireHold(bool condition, std::string_view what) {
+[[maybe_unused]] void requireHold(bool condition, std::string_view what) {
     if (!condition) {
         throw std::runtime_error(std::format("graph hold self-test: {}", what));
     }
@@ -104,23 +109,27 @@ void releaseHeld(const Program *program, GraphId graph, GraphHoldOwner owner) no
     std::lock_guard<std::mutex> lock(registry.mutex);
     const auto found = registry.targets.find({program, graph});
     if (found == registry.targets.end() || found->second == 0) {
-        ++registry.unknownReleases;
+        if constexpr (kReadings) {
+            ++registry.unknownReleases;
+        }
         return;
     }
     if (--found->second == 0) {
         registry.targets.erase(found);
     }
-    if (registry.tokens > 0) {
-        --registry.tokens;
-    }
-    if (owner == GraphHoldOwner::PublishedHandle) {
-        if (registry.publishedHandleTokens > 0) {
-            --registry.publishedHandleTokens;
+    if constexpr (kReadings) {
+        if (registry.tokens > 0) {
+            --registry.tokens;
         }
-    } else if (registry.sessionTokens > 0) {
-        --registry.sessionTokens;
+        if (owner == GraphHoldOwner::PublishedHandle) {
+            if (registry.publishedHandleTokens > 0) {
+                --registry.publishedHandleTokens;
+            }
+        } else if (registry.sessionTokens > 0) {
+            --registry.sessionTokens;
+        }
+        ++registry.released;
     }
-    ++registry.released;
 }
 
 } // namespace
@@ -176,13 +185,15 @@ GraphHoldToken holdGraph(const Program &program, GraphId graph, GraphHoldOwner o
         HoldRegistry &registry = holdRegistry();
         std::lock_guard<std::mutex> lock(registry.mutex);
         ++registry.targets[{&program, graph}];
-        ++registry.tokens;
-        if (owner == GraphHoldOwner::PublishedHandle) {
-            ++registry.publishedHandleTokens;
-        } else {
-            ++registry.sessionTokens;
+        if constexpr (kReadings) {
+            ++registry.tokens;
+            if (owner == GraphHoldOwner::PublishedHandle) {
+                ++registry.publishedHandleTokens;
+            } else {
+                ++registry.sessionTokens;
+            }
+            ++registry.acquired;
         }
-        ++registry.acquired;
     }
     GraphHoldToken token;
     token.program_ = &program;
@@ -210,39 +221,50 @@ std::vector<GraphHoldTarget> heldGraphsForRoots() {
 }
 
 GraphHoldReading graphHoldReading() noexcept {
-    HoldRegistry &registry = holdRegistry();
-    std::lock_guard<std::mutex> lock(registry.mutex);
     GraphHoldReading reading;
-    reading.tokens                = registry.tokens;
-    reading.targets               = registry.targets.size();
-    reading.publishedHandleTokens = registry.publishedHandleTokens;
-    reading.sessionTokens         = registry.sessionTokens;
-    reading.acquired              = registry.acquired;
-    reading.released              = registry.released;
-    reading.unknownReleases       = registry.unknownReleases;
+    if constexpr (kReadings) {
+        HoldRegistry &registry = holdRegistry();
+        std::lock_guard<std::mutex> lock(registry.mutex);
+        reading.tokens                = registry.tokens;
+        reading.targets               = registry.targets.size();
+        reading.publishedHandleTokens = registry.publishedHandleTokens;
+        reading.sessionTokens         = registry.sessionTokens;
+        reading.acquired              = registry.acquired;
+        reading.released              = registry.released;
+        reading.unknownReleases       = registry.unknownReleases;
+    }
     return reading;
 }
 
 void printGraphHoldReadings(std::FILE *out) noexcept {
-    if (out == nullptr) {
-        return;
+    if constexpr (kReadings) {
+        if (out == nullptr) {
+            return;
+        }
+        const GraphHoldReading reading = graphHoldReading();
+        std::fprintf(
+            out,
+            "camel-hold: tokens=%llu targets=%llu published=%llu sessions=%llu acquired=%llu "
+            "released=%llu unmatched=%llu\n",
+            static_cast<unsigned long long>(reading.tokens),
+            static_cast<unsigned long long>(reading.targets),
+            static_cast<unsigned long long>(reading.publishedHandleTokens),
+            static_cast<unsigned long long>(reading.sessionTokens),
+            static_cast<unsigned long long>(reading.acquired),
+            static_cast<unsigned long long>(reading.released),
+            static_cast<unsigned long long>(reading.unknownReleases));
+        std::fflush(out);
+    } else {
+        (void)out;
     }
-    const GraphHoldReading reading = graphHoldReading();
-    std::fprintf(
-        out,
-        "camel-hold: tokens=%llu targets=%llu published=%llu sessions=%llu acquired=%llu "
-        "released=%llu unmatched=%llu\n",
-        static_cast<unsigned long long>(reading.tokens),
-        static_cast<unsigned long long>(reading.targets),
-        static_cast<unsigned long long>(reading.publishedHandleTokens),
-        static_cast<unsigned long long>(reading.sessionTokens),
-        static_cast<unsigned long long>(reading.acquired),
-        static_cast<unsigned long long>(reading.released),
-        static_cast<unsigned long long>(reading.unknownReleases));
-    std::fflush(out);
 }
 
 void debugRunGraphHoldSelfTest(const Program &program, std::ostream &out) {
+    (void)program;
+    (void)out;
+    if constexpr (!kReadings) {
+        return;
+    }
     ASSERT(
         program.root() != nullptr,
         "The graph hold self-test needs a program with a root graph.");

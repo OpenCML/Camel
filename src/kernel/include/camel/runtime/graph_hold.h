@@ -16,13 +16,15 @@
  * Ownership is counted by category, not one token per Handle site: a published Handle holds the
  * Program it names (`PublishedHandle`), and a transaction session holds the Program it was opened
  * on once (`Session`), its draft handles reaching the session through the draft value they keep.
- * `graphHoldReading()` says how many tokens are held by each category and whether take and give
- * back pair.
+ * A profile build keeps the take/give-back counts (`camel/profile/build_mode.h`), and
+ * `graphHoldReading()` says how many tokens are held by each category and whether the two pair;
+ * Release keeps only the targets themselves.
  */
 
 #pragma once
 
 #include "camel/core/graph_id.h"
+#include "camel/profile/build_mode.h"
 
 #include <cstdint>
 #include <cstdio>
@@ -90,7 +92,8 @@ void releaseGraph(GraphHoldToken &token) noexcept;
 std::vector<GraphHoldTarget> heldGraphsForRoots();
 
 /// The debug counts: tokens held now (by category), distinct targets, and the take/give-back
-/// pairing.
+/// pairing. A profile build keeps them (camel/profile/build_mode.h); in Release the registry still
+/// counts the targets it holds, and every reading here answers zero.
 struct GraphHoldReading {
     uint64_t tokens                = 0;
     uint64_t targets               = 0;
@@ -103,14 +106,16 @@ struct GraphHoldReading {
 
 GraphHoldReading graphHoldReading() noexcept;
 
-/// Writes the reading to `out` as one `camel-hold:` line. Nothing goes to a standard stream unless
-/// a caller asks for the reading.
+/// Writes the reading to `out` as one `camel-hold:` line. A profile build writes one; in Release
+/// nothing is written, and nothing goes to a standard stream unless a caller asks for the reading.
 void printGraphHoldReadings(std::FILE *out) noexcept;
 
 /// Runs the graph-hold self-test for a Program of the graph space: seven published-handle tokens
 /// and one session token are taken, the reading and the root enumeration are checked, and the
 /// tokens are given back. Writes one `GRAPH_HOLD_SELFTEST ok ...` line naming the counts the run
-/// saw; throws std::runtime_error naming the first disagreement. For the `std::gc::blocks` pass.
+/// saw; throws std::runtime_error naming the first disagreement. For the `std::gc::blocks` pass,
+/// and only a profile build runs it: in Release the calls are compiled out, so the pass prints the
+/// other self-test lines alone.
 void debugRunGraphHoldSelfTest(const Program &program, std::ostream &out);
 
 } // namespace camel::runtime
