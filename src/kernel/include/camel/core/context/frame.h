@@ -94,11 +94,21 @@ class Frame : public rtdata::Object {
     bool holdsCounts() const noexcept { return holdsCountsInFrame(); }
     void markHoldsCounts() noexcept { markHoldsCountsInFrame(); }
 
+    /// Whether this frame owns the counted closure captures it received when an indirect tail call
+    /// replaced its caller. The caller's function value is released before the target runs, so
+    /// the target frame takes those captures from the function's tuple and gives them back when
+    /// it ends. A frame filled by an ordinary call keeps borrowing them from the caller's function
+    /// value and does not set this.
+    bool ownsClosureCaptures() const noexcept { return ownsClosureCapturesInFrame(); }
+    void markClosureCapturesOwned() noexcept { markClosureCapturesOwnedInFrame(); }
+
     /// Gives back the references this frame still holds in the slots the plan names: a value whose
     /// last-use row has not run (a fault, an abandoned activation). A slot the plan already
     /// released is empty and is skipped; a slot that was never the frame's (an argument, a closure)
-    /// is not named by the plan and is not touched. Defined in kernel/runtime/exec_plan_store.cpp,
-    /// which can name the plan's types without putting them in the core layer.
+    /// is not named by the plan and is not touched. A frame that owns closure captures also gives
+    /// those back here, whether it reached its own end or was abandoned. Defined in
+    /// kernel/runtime/exec_plan_store.cpp, which can name the plan's types without putting them in
+    /// the core layer.
     ///
     /// `normalEnd` is the activation's own ending, including a graph result and a join handover:
     /// a slot the plan keeps for the program transferred its reference to the caller and is not
@@ -470,9 +480,11 @@ class Frame : public rtdata::Object {
         return layout_ != nullptr ? layout_->loopOwnedSlots : 0;
     }
 
-    /// Clears the per-frame ownership marks: every dynamic slot starts unborrowed, and no loop
-    /// owns a state base yet. A frame is acquired into a known-empty state before a walk runs it.
+    /// Clears the per-frame ownership marks: every dynamic slot starts unborrowed, no loop owns a
+    /// state base yet, and the frame owns no closure captures. A frame is acquired into a
+    /// known-empty state before a walk runs it.
     void clearFrameOwnership() noexcept {
+        clearClosureCapturesOwnedInFrame();
         if (layout_ == nullptr) {
             return;
         }
@@ -606,6 +618,7 @@ class Frame : public rtdata::Object {
     /// Copies the ownership marks with the frame's slots when a suspended walk adopts it.
     void copyFrameOwnershipFrom(const Frame &source) {
         if (layout_ == nullptr) {
+            clearClosureCapturesOwnedInFrame();
             return;
         }
         const size_t slots = dynamicAreaType_ != nullptr ? dynamicAreaType_->size() : 0;
@@ -617,6 +630,13 @@ class Frame : public rtdata::Object {
         }
         if (slots != 0 && hasBorrowedFlags()) {
             std::memcpy(borrowedFlagsBase(), source.borrowedFlagsBase(), slots * sizeof(uint32_t));
+        }
+        // A frame that owns its closure captures holds them for an activation that may outlive the
+        // pool frame it was copied from; the adopted frame takes that ownership with the slots.
+        if (source.ownsClosureCaptures()) {
+            markClosureCapturesOwned();
+        } else {
+            clearClosureCapturesOwnedInFrame();
         }
         const uint32_t capacity = loopOwnedCapacity();
         if (capacity == 0) {

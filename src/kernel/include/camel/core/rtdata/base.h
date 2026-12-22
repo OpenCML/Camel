@@ -183,6 +183,19 @@ class Object {
         flags_ = static_cast<uint8_t>(flags_ | kFlagFrameHoldsCounts);
     }
 
+    /// Whether this frame took the references its closure capture slots hold. An indirect tail
+    /// call releases the caller's function value before the target frame runs; the target frame
+    /// takes the counted captures from that function's tuple and gives them back when it ends.
+    bool ownsClosureCapturesInFrame() const noexcept {
+        return (flags_ & kFlagFrameOwnsClosureCaptures) != 0;
+    }
+    void markClosureCapturesOwnedInFrame() noexcept {
+        flags_ = static_cast<uint8_t>(flags_ | kFlagFrameOwnsClosureCaptures);
+    }
+    void clearClosureCapturesOwnedInFrame() noexcept {
+        flags_ = static_cast<uint8_t>(flags_ & ~kFlagFrameOwnsClosureCaptures);
+    }
+
     /// Whether this object belongs to a value region. A region owns the objects it holds: they
     /// have no holder count, and the region releases their children when it is reset or destroyed.
     bool isRegionObject() const noexcept { return (flags_ & kFlagRegion) != 0; }
@@ -391,6 +404,9 @@ class Object {
         /// The allocation readings count this object's allocation; its release drops the live
         /// reading once.
         kFlagCountedAllocation = 0x40,
+        /// The frame holds a reference for each counted capture in its closure ports that it took
+        /// when an indirect tail call replaced its caller (`ownsClosureCapturesInFrame`).
+        kFlagFrameOwnsClosureCaptures = 0x80,
     };
 
     // The object's own header (design section 1.2), after the vtable pointer: 8 bytes. `kind` is

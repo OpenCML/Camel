@@ -642,21 +642,23 @@ expect_output_not_contains = ["LOOP for-while", "repetition.ordered", "[Error]",
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
-# The same program run: eight threads let the arm that answers at once win, one thread cannot. This
-# is the winner half of the shape above, and the pair the case's own comment describes.
+# The arrived `each` of recursive arms run with workers, with the slow arm held at a rendezvous
+# until the fast arm has answered: the winner follows from that release, not from either arm's
+# running time. The one-thread entry runs the plain program, where no round can finish before the
+# round started earlier is done.
 [[tests]]
 cores = 8
 name = "each.race_with_a_recursive_arm_takes_the_fast_arm_at_eight_threads"
-desc = "The same arrived `each` of recursive arms run with workers: the arm written second (`fib(16)` = 987) answers at once while the first one (`fib(26)` = 121393) is still computing, so the line is `987`. The entry pins that value and not the pair: the first arm's answer is the round that cannot arrive first at eight threads, and accepting it would pass a run whose arrival order took the slow arm. What makes it red: a line other than `987` -- what program-order arrival would print -- and the nvm entry beside it asserts the shape is an `EACH[arrived]`, so a graph that had degraded the repetition away would have no such reading at all."
+desc = "The arrived `each` of recursive arms with the first arm (`fib(26)` = 121393) held at a rendezvous before it starts and the second arm (`fib(16)` = 987) releasing it only after it has its value: the line is `987`. The slow arm cannot answer before the fast arm, whatever the machine's load; the timeout on the rendezvous is only a way out of a run where the fast arm never reaches it. What makes it red: a line other than `987` -- the slow arm's value, which a run that let that arm answer first would print -- and the nvm entry beside it asserts the shape is an `EACH[arrived]`, so a graph that had degraded the repetition away would have no such reading at all."
 kind = "behavior"
-case = "../../../cases/consistency/comprehension/race_with_a_recursive_arm_is_an_each.cml"
+case = "../../../cases/consistency/comprehension/race_with_a_recursive_arm_a_fast_arm_releases_the_slow_one.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl"]
 backends = ["prl"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
-// With workers the arm that answers at once wins: `fib(16)` is 987 and the arm written first
-// (`fib(26)`) is still computing, so its 121393 is the value this thread count cannot produce.
+// With workers the slow arm is held until the fast arm has answered: `fib(16)` is 987 and the
+// first arm (`fib(26)`) cannot have its 121393 before the fast arm already has a value.
 const lines = input.normalized.stdout.trim().split(String.fromCharCode(10)).map(l => l.trim()).filter(l => l.length > 0)
 assert(lines.length === 1, `${lines.length} result(s), expected 1`)
 const allowed = ['987']
@@ -670,7 +672,7 @@ timeout_ms = 120000
 [[tests]]
 cores = 1
 name = "each.race_with_a_recursive_arm_falls_back_to_first_on_one_thread"
-desc = "The same program on one thread: no round can finish before the round started earlier, so arrival order is program order, the arm written first (`fib(26)` = 121393), and the line is `121393`. The fast arm's 987 is the value this thread count cannot produce, and accepting it would pass a run whose arrival order took the other arm. What makes it red: a line other than `121393`. The `-t 8` half of the pair pins `987`. The one thread is this entry's own width (`cores = 1`), and `-Jobs` does not narrow it: a run's `-Jobs` decides how many entries run at once and how many slots an entry holds, while the `--threads` this entry passes stays one."
+desc = "The arrived `each` of recursive arms on one thread: no round can finish before the round started earlier, so arrival order is program order, the arm written first (`fib(26)` = 121393), and the line is `121393`. The fast arm's 987 is the value this thread count cannot produce, and accepting it would pass a run whose arrival order took the other arm. What makes it red: a line other than `121393`. The `-t 8` half of the pair pins `987` with the slow arm held at a rendezvous. The one thread is this entry's own width (`cores = 1`), and `-Jobs` does not narrow it: a run's `-Jobs` decides how many entries run at once and how many slots an entry holds, while the `--threads` this entry passes stays one."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_with_a_recursive_arm_is_an_each.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl"]

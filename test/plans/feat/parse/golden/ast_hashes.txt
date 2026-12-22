@@ -760,7 +760,7 @@ e065061c9e91b782 ok src/stdlib/statistics.cml
 ca541240c06e52b2 ok src/stdlib/this.cml
 443beaaaed941d20 ok src/stdlib/tiles.cml
 78edc942a435b01a ok src/stdlib/time.cml
-4bc7fb5a7923fc65 ok src/stdlib/transforms.cml
+153083a889fb31ee ok src/stdlib/transforms.cml
 ab4d52a751c95e25 ok src/stdlib/tree.cml
 fe024716c7c8454c ok src/stdlib/types.cml
 2275ad8f67a258c5 ok src/stdlib/vjp.cml
@@ -775,7 +775,7 @@ e09e3ce27ad5316e ok src/stdlib/rulesets/probe_missing.cml
 77945a0800941304 ok src/stdlib/rulesets/vmap.cml
 957eee9814bdc397 no src/stdlib/tensor/signatures/tensor.cml
 bb0b57f6c6b71aa7 ok src/stdlib/tiles/signatures/tiles.cml
-a6809cdb4339ae1b no src/stdlib/transforms/signatures/transforms.cml
+ec0eba8f4a42700f no src/stdlib/transforms/signatures/transforms.cml
 58f2a1144eea4ff4 ok test/cases/bindings/python_boundary.cml
 a35781b26d5c9bd1 ok test/cases/bindings/python_broken.cml
 6ef514816ffb92f2 ok test/cases/bindings/python_rules.cml
@@ -3174,7 +3174,8 @@ b1f7a470ee1fac5a ok test/cases/consistency/comprehension/race_over_string.cml
 1d84ea5e9fc3d492 ok test/cases/consistency/comprehension/race_settlement.cml
 5fd19783e74dc952 ok test/cases/consistency/comprehension/race_the_lowest_fault_wins.cml
 22516c5e559f7b90 ok test/cases/consistency/comprehension/race_with_a_function_value_arm_stays_an_each.cml
-b150a1db3258a079 ok test/cases/consistency/comprehension/race_with_a_recursive_arm_is_an_each.cml
+6975fef7d234bd22 ok test/cases/consistency/comprehension/race_with_a_recursive_arm_a_fast_arm_releases_the_slow_one.cml
+b459482367f13ce6 ok test/cases/consistency/comprehension/race_with_a_recursive_arm_is_an_each.cml
 b4cdbbafe41c9fd1 ok test/cases/consistency/comprehension/race_with_direct_arms_answers_every_call.cml
 7d11785391059f2a ok test/cases/consistency/comprehension/range_rounds.cml
 b1aa8b3516151f19 ok test/cases/consistency/comprehension/shadowed.cml
@@ -5797,6 +5798,7 @@ e282d6682be11121 ok test/cases/runtime/exit_type/void_value_anchor.cml
 dba0e7566d24e508 ok test/cases/runtime/fastvm_invoke/entry_answers_seven.cml
 9d5dfb0fbe41deb3 ok test/cases/runtime/graph_draft_ledger/probe_handle.cml
 d7e52d2020108f00 ok test/cases/runtime/held_function_values/committed_function_holds_its_graph.cml
+762d37a6a24bb44e ok test/cases/runtime/held_function_values/tail_call_capture.cml
 ee53e4420f5766ca ok test/cases/runtime/held_graphs/held_graphs_survive_the_commit.cml
 d03197fa5c1a7ddd ok test/cases/runtime/jit_refusal/compiled_program.cml
 e95413bc60ebc358 ok test/cases/runtime/load/empty.cml

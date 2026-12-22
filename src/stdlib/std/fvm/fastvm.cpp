@@ -591,6 +591,18 @@ FastVMSchedPass::IndirectCallValues FastVMSchedPass::captureIndirectCallValues(
         for (size_t i = 0; i < site.closure.size(); ++i) {
             values.closure[i] = closure->get<slot_t>(i);
         }
+        // The tail replacement releases the caller's frame, whose function value holds these
+        // captures; the target frame takes the counted ones before that release.
+        if (callerFrame->holdsCounts()) {
+            for (size_t i = 0; i < site.closure.size(); ++i) {
+                if (camel::execute::holdClosureCapture(
+                        site.target,
+                        site.target->closureNodes()[i],
+                        values.closure[i])) {
+                    values.ownsClosureCaptures = true;
+                }
+            }
+        }
     }
     return values;
 }
@@ -615,6 +627,9 @@ void FastVMSchedPass::fillIndirectCallFrameFromValues(
         calleeFrame->set(
             site.closure[i].first,
             camel::runtime::formalSlotValue(site.closure[i].second, values.closure[i]));
+    }
+    if (values.ownsClosureCaptures) {
+        calleeFrame->markClosureCapturesOwned();
     }
 }
 
