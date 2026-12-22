@@ -1961,10 +1961,12 @@ function main() {
         return reason ? { kind: 'traces', reason } : { kind: 'clean', reason: '' }
     }
 
-    // A lane's own commits (merge base to tip, first parent, no merges) that change only generated
-    // files or records (the reports, and a work item's own record: `internal/work/<id>/item.toml` and
-    // `internal/work/<id>/history.md`). A page written under internal/work/ (a design or a plan) is not
-    // a record and is delivered like any page.
+    // A lane's own commits (merge base to tip, first parent, no merges) that change only records (the
+    // reports, and a work item's own record: `internal/work/<id>/item.toml` and
+    // `internal/work/<id>/history.md`), which a records branch delivers and a lane does not. A page written
+    // under internal/work/ (a design or a plan) is not a record and is delivered like any page. A commit
+    // that changes only generated files is not one of them: the batch regenerates those files on the
+    // merged tree whatever a lane committed, so such a commit costs nothing and is carried like any other.
     // Returns up to three "<hash> <title>" strings joined; null when there is none or the lane's history
     // could not be read.
     const noiseCommits = (sha) => {
@@ -1976,9 +1978,8 @@ function main() {
         if (laneFiles.code !== 0 || !['build', 'read'].includes(arrivalClass(laneFiles.out.split('\n').filter(Boolean), generated.map((one) => one.file)))) return null
         const listed = git(['rev-list', '--first-parent', '--no-merges', `${base.out}..${sha}`], { allowFailure: true })
         if (listed.code !== 0 || !listed.out) return null
-        const generatedFiles = new Set(generated.map((one) => one.file))
         const workRecord = (file) => file.startsWith('internal/work/') && /\/(item\.toml|history\.md)$/.test(file)
-        const noisy = (file) => generatedFiles.has(file) || file.startsWith('internal/reports/') || workRecord(file)
+        const noisy = (file) => file.startsWith('internal/reports/') || workRecord(file)
         const hits = []
         for (const commit of listed.out.split('\n')) {
             const files = git(['diff-tree', '--no-commit-id', '--name-only', '-r', '--root', commit], { allowFailure: true })
@@ -2012,7 +2013,7 @@ function main() {
             // lane rule that a branch does not commit them is not its rule.
             const noise = args.recordsBranches.includes(lane.branch) ? null : noiseCommits(sha)
             if (noise) {
-                skipped.push({ branch: lane.branch, reason: `it carries commits that change only generated files or records (internal/reports/, a work item's item.toml or history.md), which a lane does not commit: ${noise}` })
+                skipped.push({ branch: lane.branch, reason: `it carries commits that change only records (internal/reports/, a work item's item.toml or history.md), which a lane does not commit: ${noise}` })
                 continue
             }
             const result = mergeOne(lane, sha, args.integration, baseSha, args.allowRevert)
