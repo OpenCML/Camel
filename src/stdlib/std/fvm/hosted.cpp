@@ -101,6 +101,51 @@ std::optional<size_t> FastVMHostImage::entryOf(
     return it == programIt->second.end() ? std::nullopt : std::optional<size_t>{it->second};
 }
 
+const camel::runtime::FastVmCodeEntry *
+FastVMHostImage::compileEntryAtPc(const camel::runtime::GCGraph *graph, size_t pc) const {
+    if (graph == nullptr) {
+        return nullptr;
+    }
+    std::shared_lock lock(tableMutex_);
+    size_t start = static_cast<size_t>(-1);
+    for (const BytecodeIndex &range : graphs_) {
+        if (range.runtimeGraph != graph) {
+            continue;
+        }
+        if (pc >= range.offset && pc < range.offset + range.length) {
+            start = range.offset;
+            break;
+        }
+    }
+    if (start == static_cast<size_t>(-1)) {
+        return nullptr;
+    }
+    const camel::runtime::Program *program = nullptr;
+    for (const auto &[candidate, entries] : programEntries_) {
+        const auto it = entries.find(const_cast<camel::runtime::GCGraph *>(graph));
+        if (it != entries.end() && it->second == start) {
+            program = candidate;
+            break;
+        }
+    }
+    if (program == nullptr) {
+        return nullptr;
+    }
+    const auto &state = camel::runtime::fastVmStateOf(*graph);
+    for (const auto &entry : state.entries) {
+        if (entry.program == program && entry.countedEntryPc == start &&
+            entry.tables == program->envTables()) {
+            return &entry;
+        }
+    }
+    for (const auto &entry : state.entries) {
+        if (entry.program == program && entry.countedEntryPc == start) {
+            return &entry;
+        }
+    }
+    return nullptr;
+}
+
 const std::vector<LoopPc> *FastVMHostImage::loopPcsOf(const camel::runtime::GCGraph *graph) const {
     return loopPcsOf(graph, program_);
 }

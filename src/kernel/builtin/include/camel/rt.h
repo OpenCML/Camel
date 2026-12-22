@@ -5,8 +5,8 @@
  * The kernel side of the runtime a generated program uses: faults and the recursion limit, the
  * number rules, the two reduced-precision types, complex arithmetic, the entry arguments and the
  * scalar formatter. The kernel's handles are included from `camel/core/rtdata/handle.h`; the
- * heap values are still the standard library's and are included through `camel/standalone/heap.h`
- * until they move into the kernel.
+ * heap values are still the standard library's and a generated program includes their headers
+ * under `camel/standalone/` until they move into the kernel.
  *
  * The facade only gathers the kernel headers and forwards the heap names the standard library
  * still owns, so a generated program can write `rt::` for both.

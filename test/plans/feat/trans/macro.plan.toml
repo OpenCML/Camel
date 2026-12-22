@@ -566,3 +566,23 @@ expect_stdout_exact = "27\n"
 expect_output_not_contains = ["Execute direct macro 'cube"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "fault_independent_effects"
+desc = "A fault in a macro body skips what reads it and still runs the independent call beside it: `left` writes and divides by zero, `right` writes and returns 7, the try body's fault is caught by its own boundary, and both writes happen before the program prints the expanded `-1`."
+kind = "behavior"
+case = "../../../cases/trans/macro/fault_independent_effects.cml"
+args = ["${case}", "std::macro"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stdout.trimEnd().split('\n').map((l) => l.trim()).filter(Boolean)
+assert(lines.length > 0, 'the program produced no output')
+assert(lines[lines.length - 1] === '-1', 'the expanded macro did not print its result: ' + JSON.stringify(lines))
+assert(lines.includes('left'), 'the faulting call did not run: ' + JSON.stringify(lines))
+assert(lines.includes('right'), 'the independent call did not run: ' + JSON.stringify(lines))
+assert(lines.every((l) => l === 'left' || l === 'right' || l === '-1'), 'unexpected output: ' + JSON.stringify(lines))
+}
+"""
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000

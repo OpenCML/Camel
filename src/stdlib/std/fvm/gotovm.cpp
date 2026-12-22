@@ -121,7 +121,7 @@ static thread_local size_t s_jit_save_depth = 0;
          * recursive-call benchmarks. */                                                           \
         SYNC_RUNTIME_ORIGIN();                                                                     \
         bc = &base[pc];                                                                            \
-        while (faultSkipAtPc(pc, currFrame)) {                                                     \
+        while (faultSkipAtPc(pc, currFrame, hostImage_)) {                                         \
         }                                                                                          \
         bc = &base[pc];                                                                            \
         goto *dispatchTable[static_cast<size_t>(bc->opcode)];                                      \
@@ -132,7 +132,7 @@ static thread_local size_t s_jit_save_depth = 0;
         /* Keep branch/call transitions on the same no-per-bytecode-safepoint policy as NEXT(). */ \
         SYNC_RUNTIME_ORIGIN();                                                                     \
         bc = &base[pc];                                                                            \
-        while (faultSkipAtPc(pc, currFrame)) {                                                     \
+        while (faultSkipAtPc(pc, currFrame, hostImage_)) {                                         \
         }                                                                                          \
         bc = &base[pc];                                                                            \
         goto *dispatchTable[static_cast<size_t>(bc->opcode)];                                      \
@@ -281,10 +281,23 @@ slot_t FastVMSchedPass::invokeJitEntry(jit::JitEntryFn fn, Frame *frame, void *j
 
 namespace {
 
+/// The compiler's tables for the graph whose code holds `pc`. A hosted image keeps its own
+/// entries, which are not the process-shared version entries; a fault in hosted bytecode is
+/// recorded and skipped through the table of the image the instruction came from.
+const camel::runtime::FastVmCodeEntry *
+faultEntryAtPc(FastVMHostImage *hostImage, const camel::runtime::GCGraph *graph, size_t pc) {
+    if (hostImage != nullptr) {
+        if (const auto *entry = hostImage->compileEntryAtPc(graph, pc)) {
+            return entry;
+        }
+    }
+    return camel::runtime::fastVmStateOf(*graph).entryAtPc(pc);
+}
+
 /// A node whose value a fault took does not run; the instructions of that node are skipped up to
 /// the first instruction that is not its own. `pc` is moved there and true answered. A branch head
 /// that has no selector is prepared and still runs, so its arms' control jumps are walked.
-bool faultSkipAtPc(size_t &pc, Frame *frame) {
+bool faultSkipAtPc(size_t &pc, Frame *frame, FastVMHostImage *hostImage) {
     if (frame == nullptr || !camel::execute::frameHasFaults(*frame)) {
         return false;
     }
@@ -292,8 +305,7 @@ bool faultSkipAtPc(size_t &pc, Frame *frame) {
     if (graph == nullptr) {
         return false;
     }
-    const auto &state = camel::runtime::fastVmStateOf(*graph);
-    const auto *entry = state.entryAtPc(pc);
+    const auto *entry = faultEntryAtPc(hostImage, graph, pc);
     if (entry == nullptr || pc < entry->countedEntryPc) {
         return false;
     }
@@ -327,7 +339,8 @@ bool faultSkipAtPc(size_t &pc, Frame *frame) {
 
 /// The node whose instruction is at `pc`, and the pc just after that node's instructions. The
 /// caller learns `kInvalidNodeRef` when the instruction is control and belongs to no node.
-camel::runtime::gc_node_ref_t faultNodeAtPc(Frame *frame, size_t pc, size_t &end) {
+camel::runtime::gc_node_ref_t
+faultNodeAtPc(Frame *frame, size_t pc, size_t &end, FastVMHostImage *hostImage) {
     end = pc;
     if (frame == nullptr) {
         return camel::runtime::kInvalidNodeRef;
@@ -336,8 +349,7 @@ camel::runtime::gc_node_ref_t faultNodeAtPc(Frame *frame, size_t pc, size_t &end
     if (graph == nullptr) {
         return camel::runtime::kInvalidNodeRef;
     }
-    const auto &state = camel::runtime::fastVmStateOf(*graph);
-    const auto *entry = state.entryAtPc(pc);
+    const auto *entry = faultEntryAtPc(hostImage, graph, pc);
     if (entry == nullptr || pc < entry->countedEntryPc) {
         return camel::runtime::kInvalidNodeRef;
     }
@@ -397,7 +409,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             }
             size_t nodeEnd      = 0;
             const auto callNode = callerFrame != nullptr
-                                      ? faultNodeAtPc(callerFrame, callerPc, nodeEnd)
+                                      ? faultNodeAtPc(callerFrame, callerPc, nodeEnd, hostImage_)
                                       : camel::runtime::kInvalidNodeRef;
             if (callNode == camel::runtime::kInvalidNodeRef) {
                 return false;
@@ -425,7 +437,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             // Every entry into the dispatch, including the one a caught fault resumes at, skips the
             // nodes whose value a fault took: skipping one node lands on the next, which can itself
             // be blocked by the same fault.
-            while (faultSkipAtPc(pc, currFrame)) {
+            while (faultSkipAtPc(pc, currFrame, hostImage_)) {
             }
             bc = &base[pc];
             try {
@@ -611,9 +623,10 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                             callerFrame = frameStack_[stackDepth_ - 1];
                         }
                         size_t ignoredEnd   = 0;
-                        const auto callNode = callerFrame != nullptr
-                                                  ? faultNodeAtPc(callerFrame, callerPc, ignoredEnd)
-                                                  : camel::runtime::kInvalidNodeRef;
+                        const auto callNode =
+                            callerFrame != nullptr
+                                ? faultNodeAtPc(callerFrame, callerPc, ignoredEnd, hostImage_)
+                                : camel::runtime::kInvalidNodeRef;
                         if (callNode == camel::runtime::kInvalidNodeRef) {
                             throw camel::execute::PropagatedFault(
                                 selectedFault.fault,
@@ -634,9 +647,12 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                         return 1;
                     }
                     if (hostImage_ != nullptr) {
-                        // A hosted activation's exit belongs to its host: the fault leaves as a
+                        // Only the activation the host called has no caller inside this
+                        // interpreter: its exit belongs to its host, so the fault leaves as a
                         // located diagnostic nothing has recorded (handoff.h, "Faults"), and the
-                        // scheduler chooses among concurrent faults.
+                        // scheduler chooses among concurrent faults. A callee inside it handed
+                        // its fault to its caller above, which keeps the caller's independent
+                        // nodes running.
                         throw camel::execute::describeFrameFault(*context_, selectedFault);
                     }
                     if (boundary) {
@@ -2120,7 +2136,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         DEF_CMP_OP_LABEL(DGE, Float64, >=);
     } catch (const camel::execute::PropagatedFault &passed) {
         size_t nodeEnd       = 0;
-        const auto faultNode = faultNodeAtPc(currFrame, pc, nodeEnd);
+        const auto faultNode = faultNodeAtPc(currFrame, pc, nodeEnd, hostImage_);
         if (faultNode == camel::runtime::kInvalidNodeRef || currFrame == nullptr) {
             throw;
         }
@@ -2133,7 +2149,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             throw;
         }
         size_t nodeEnd       = 0;
-        const auto faultNode = faultNodeAtPc(currFrame, pc, nodeEnd);
+        const auto faultNode = faultNodeAtPc(currFrame, pc, nodeEnd, hostImage_);
         if (faultNode == camel::runtime::kInvalidNodeRef || currFrame == nullptr) {
             throw;
         }

@@ -198,7 +198,8 @@ const camelHome = path.dirname(path.dirname(camel))
 const includeDir = path.join(camelHome, 'include')
 const libsDir = path.join(camelHome, 'libs')
 const windows = process.platform === 'win32'
-// The generated C++ carries `#include "camel/rt.h"`, `#include "camel/standalone/heap.h"` and, for
+// The generated C++ carries `#include "camel/rt.h"`, the heap-value headers under
+// `camel/standalone/` and, for
 // a program of runtime modules, `bridge.h`; it needs the install's include directory. Without it
 // the cell reads `compile-failed`, which is not the back end refusing.
 // The archives are the ones its `CAMEL_LINK` manifest names, in the order it names them. The
