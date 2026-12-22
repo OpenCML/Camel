@@ -96,23 +96,53 @@ held_by() {
     echo "?"
 }
 
+# Waiters are served in the order they began to wait. Each waiter of one kind and class (lane or
+# reserved) leaves a ticket in that queue's directory, named by the time it arrived and its pid, and
+# only the ticket at the head tries the slots; polling alone would hand a freed slot to whichever
+# waiter happened to look first. A ticket whose process is gone is removed by the next waiter that
+# reads the queue, so a killed waiter does not hold the line.
+queue_dir() {
+    if [ "$reserved" = 1 ]; then echo "$slot_dir/queue-$1-reserved"; else echo "$slot_dir/queue-$1-lane"; fi
+}
+
+queue_head() {
+    local q="$1" t pid
+    for t in $(ls -1 "$q" 2>/dev/null | sort); do
+        pid=${t##*-}
+        if kill -0 "$pid" 2>/dev/null; then
+            echo "$t"
+            return 0
+        fi
+        rm -f -- "${q:?}/${t:?}"
+    done
+}
+
 take() {
     need_flock
-    local k="$1" i f first tries
+    local k="$1" i f first tries q ticket
+    q=$(queue_dir "$k")
+    mkdir -p "$q" || die "cannot make $q"
+    ticket=$(printf '%020d-%s' "$(date +%s%N)" "$BASHPID")
+    : > "$q/$ticket" || die "cannot write a ticket in $q"
     # A take that is interrupted lets go of what it holds and exits. The descriptor is closed here
     # rather than left to whichever shell forked this one: a slot held by a process the run no longer
     # has is a slot nobody can take. `INT` and `TERM` are what a Ctrl-C and an operator's `kill`
     # deliver, and `HUP` what a session that goes away delivers. The line goes to stderr, because
     # stdout is the answer the caller reads through `eval "$(...)"` and a word added to it would be
     # run as a command.
-    trap 'exec 9>&-; echo "host-slots: interrupted; the slot this take held was let go" >&2; exit 2' INT TERM HUP
+    trap 'exec 9>&-; rm -f -- "${q:?}/${ticket:?}"; echo "host-slots: interrupted; the slot this take held was let go" >&2; exit 2' INT TERM HUP
     first=$(first_index)
     while :; do
+        if [ "$(queue_head "$q")" != "$ticket" ]; then
+            sleep "${CAMEL_SLOT_POLL:-5}"
+            continue
+        fi
         i=$first
         while [ "$i" -le 2 ]; do
             f=$(path_of "$k" "$i")
             exec 9>"$f" || die "cannot open $f"
             if flock -n 9; then
+                rm -f -- "${q:?}/${ticket:?}"
                 CAMEL_SLOT_KIND="$k"
                 CAMEL_SLOT_INDEX="$i"
                 CAMEL_SLOT_FD=9
@@ -433,6 +463,28 @@ st_lane_waits_for_zero() {
     [ "$rc" = 124 ] && [ "$zero" = 0 ]
 }
 
+# Two lane callers wait behind both lane slots; the one that began to wait first is given the first
+# slot let go, whichever of the two polls first afterwards. The later one is still waiting then, and is
+# given the next slot let go.
+st_first_come_first_served() {
+    local one two early late got_early got_late
+    one=$(st_hold 20 build-1)
+    two=$(st_hold 20 build-2)
+    ( export CAMEL_SLOT_POLL=0.2; st_index build > "$st_dir/early.index" ) &
+    early=$!
+    sleep 0.5
+    ( export CAMEL_SLOT_POLL=0.2; st_index build > "$st_dir/late.index" ) &
+    late=$!
+    sleep 0.5
+    kill "$one" 2>/dev/null
+    wait "$early" 2>/dev/null
+    got_early=$(cat "$st_dir/early.index" 2>/dev/null)
+    got_late=$(cat "$st_dir/late.index" 2>/dev/null)
+    kill "$two" 2>/dev/null
+    wait "$late" 2>/dev/null
+    [ "$got_early" = 1 ] && [ -z "$got_late" ] && [ "$(cat "$st_dir/late.index" 2>/dev/null)" = 2 ]
+}
+
 # One tree packed twice fingerprints the same, and a tree with one changed file does not -- the file
 # in that second copy carries a time older than the first copy's, which is the case the time-based
 # answer gets wrong.
@@ -721,6 +773,7 @@ self_test() {
     st_check "a reserved caller is given slot 0" [ "$(st_index build --reserved)" = 0 ]
     st_check "slot 0 goes to the next run as the build's process exits, not on a poll" st_returns_at_once
     st_check "a lane caller does not take slot 0 while the seat holds it" st_lane_waits_for_zero
+    st_check "two waiting callers are served in the order they began to wait" st_first_come_first_served
     st_check "one tree packed twice fingerprints the same whatever its files' times" st_same_tree_same_fingerprint
     st_check "a changed file fingerprints differently even with an older time" st_changed_content_differs
     st_check "a take interrupted by INT ends itself and leaves nothing holding a slot" st_interrupted_by INT
