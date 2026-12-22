@@ -169,16 +169,47 @@ bool slotFitsType(slot_t slot, const type::Type *type) {
     if (slot == NullSlot || type == nullptr) {
         return true;
     }
-    const SlotContent content = contentOfSlot(slot);
-    const bool object         = content.form == SlotContent::Form::Object;
-    const ValueKind kind      = content.kind;
-    switch (type->code()) {
+    const type::TypeCode code = type->code();
+    switch (code) {
     case type::TypeCode::Void:
     case type::TypeCode::Never:
     case type::TypeCode::TypeVar:
     case type::TypeCode::TypeFunc:
     case type::TypeCode::EnumHole:
         return false;
+    case type::TypeCode::String:
+    case type::TypeCode::Array:
+    case type::TypeCode::Tuple:
+    case type::TypeCode::Struct:
+    case type::TypeCode::Function:
+    case type::TypeCode::Ref:
+    case type::TypeCode::Complex64:
+    case type::TypeCode::Complex128:
+    case type::TypeCode::Stream:
+        break;
+    default:
+        if (isScalarCode(code)) {
+            // A scalar type takes any word, and the question is not asked of the spaces: a word
+            // carries no tag, so a scalar that happens to equal a live object's address cannot
+            // be told from the object. Reading the word as an object here would refuse a legal
+            // scalar.
+            return true;
+        }
+        if (type->isAuxiliary()) {
+            return false;
+        }
+        // A type whose values may be one of several kinds (a module's own handle, an enum, a JSON
+        // value): the code names the type, not the kind, so any managed object fits it.
+        if (type->isGCTraced()) {
+            break;
+        }
+        // An unmanaged type outside the listed ones takes a scalar and not an object, as before.
+        return contentOfSlot(slot).form != SlotContent::Form::Object;
+    }
+    const SlotContent content = contentOfSlot(slot);
+    const bool object         = content.form == SlotContent::Form::Object;
+    const ValueKind kind      = content.kind;
+    switch (code) {
     case type::TypeCode::String:
         return object && kind == ValueKind::String;
     case type::TypeCode::Array:
@@ -198,20 +229,9 @@ bool slotFitsType(slot_t slot, const type::Type *type) {
     case type::TypeCode::Stream:
         return object && kind == ValueKind::Stream;
     default:
-        break;
-    }
-    if (isScalarCode(type->code())) {
-        return !object;
-    }
-    if (type->isAuxiliary()) {
-        return false;
-    }
-    // A type whose values may be of several kinds (a module's own handle, an enum, a JSON value):
-    // the code names the type, not the kind, so any managed object fits and a scalar does not.
-    if (type->isGCTraced()) {
+        // A traced type whose values may be of several kinds: any managed object fits.
         return object;
     }
-    return !object;
 }
 
 std::string slotMismatchReading(

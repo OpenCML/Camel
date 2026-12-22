@@ -55,9 +55,10 @@ throwFramePoolExhausted(const camel::runtime::FrameLayout *layout, size_t poolBy
 
 /// The refusal of a store into dynamic slot `slotIndex` of the graph `graphName` that would put
 /// into the slot a value its declared `type` does not take: the reading names the slot's content,
-/// the type, the slot and the graph, and the store's own position `site`. Debug fails the
-/// assertion at the store; Release raises a located runtime fault there, which the run reports at
-/// the node that stored (`camel/core/rtdata/slot_contract.h#requireSlotFitsType`).
+/// the type, the slot and the graph, and the store's own position `site`. The checked build fails
+/// the assertion at the store; the shipped build does not call this check (a dynamic store is a
+/// hot path), and the cold `GraphDraft::materializeStaticValue` check keeps its own reading in both
+/// builds (`camel/core/rtdata/slot_contract.h#requireSlotFitsType`).
 [[noreturn]] void throwMisplacedFrameValue(
     std::string_view graphName, size_t slotIndex, slot_t value, const camel::core::type::Type *type,
     const std::source_location &site);
@@ -308,9 +309,16 @@ class Frame : public rtdata::Object {
             // that test reads a Struct/Tuple header, and any other object's header read that way
             // is a kind's bytes misread as a size -- and a scalar read as an object is a
             // dereference of an address that was never a pointer.
+            //
+            // This check is made in the checked build only. A dynamic store is a hot path, and
+            // the shipped build keeps it at the view test below; the checked build still refuses
+            // every word that is not what the declared type takes. `materializeStaticValue`'s
+            // check, on the cold graph-building path, stays in both builds.
+#ifndef NDEBUG
             if (CAMEL_UNLIKELY(!rtdata::slotFitsType(slot, declared))) {
                 throwMisplacedFrameValue(graphName(), idx, slot, declared, site);
             }
+#endif
             if ((code == type::TypeCode::Struct || code == type::TypeCode::Tuple) &&
                 rtdata::isViewValue(slot, code)) {
                 slot = rtdata::materializeIfViewAt(

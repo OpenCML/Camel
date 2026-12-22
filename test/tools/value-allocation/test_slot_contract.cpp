@@ -10,9 +10,15 @@
  * reached a count that dereferenced it, and a Function stored where a Tuple was declared made
  * `Frame::set` read the Function's header as `Tuple::size_`.
  *
+ * `materializeStaticValue` is on the cold graph-building path and is checked in both builds. A
+ * dynamic store is hot: `Frame::set` checks only in Debug, and the shipped build keeps the store
+ * at its view test. A scalar type takes any word in either build: a word carries no tag, so a
+ * scalar equal to a live object's address cannot be told from the object and is accepted.
+ *
  * The printed lines are the readings: a Debug build prints the assertion's suggestion, a Release
  * build the fault's message, and both name the slot's content, the declared type and the call's
- * own file(line).
+ * own file(line). Only the materialize refusal is printed in Release; the frame refusals are
+ * Debug-only and the frame tests there pin the accepted stores instead.
  */
 
 #include "camel/core/context/frame.h"
@@ -131,6 +137,7 @@ TEST(SlotContract, MaterializeStaticValueTakesWhatTheTypeTakes) {
     SUCCEED();
 }
 
+#ifndef NDEBUG
 TEST(SlotContract, FrameSetRefusesAScalarForATupleSlot) {
     type::TupleType *pair = pairType();
     camel::runtime::FrameLayout layout;
@@ -183,6 +190,7 @@ TEST(SlotContract, FrameSetRefusesAFunctionForATupleSlot) {
         std::string::npos);
     EXPECT_NE(text.find("a dynamic slot of frame 'slot_contract' (slot 1)"), std::string::npos);
 }
+#endif
 
 TEST(SlotContract, FrameSetTakesWhatTheTypeTakes) {
     type::TupleType *pair = pairType();
@@ -224,7 +232,9 @@ TEST(SlotContract, FrameSetTakesWhatTheTypeTakes) {
     EXPECT_EQ(materialized->get<int64_t>(0), first);
     EXPECT_EQ(materialized->get<int64_t>(1), second);
 
-    // A Struct object in a Tuple slot does not fit it: kinds are what the type takes.
+#ifndef NDEBUG
+    // The checked build also refuses a Struct object in a Tuple slot: kinds are what the type
+    // takes. The shipped build has no check at this hot store and stores the word it was given.
     type::StructTypeFactory factory;
     ASSERT_TRUE(factory.add("x", type::Type::Int64()));
     type::StructType *named = factory.build();
@@ -235,6 +245,34 @@ TEST(SlotContract, FrameSetTakesWhatTheTypeTakes) {
     printReading("frame.struct", text);
     EXPECT_NE(text.find("holds a Struct object"), std::string::npos);
     EXPECT_NE(text.find("takes (a Tuple object)"), std::string::npos);
+#endif
+}
+
+TEST(SlotContract, FrameSetTakesAScalarEqualToALiveObjectsAddress) {
+    // A word carries no tag: the integer equal to a live Tuple's address is a scalar value under
+    // an Int64 type, not the Tuple. Both builds must accept it, and the checked build must not
+    // ask the managed spaces whether the word names an object: that question cannot be answered
+    // from the word (a scalar can equal any address the process can reach).
+    type::TupleType *pair = pairType();
+    Tuple *live           = makePair(pair, 7, 8);
+    ASSERT_NE(live, nullptr);
+    const int64_t word = static_cast<int64_t>(reinterpret_cast<intptr_t>(live));
+    ASSERT_NE(word, 0);
+
+    EXPECT_TRUE(rtdata::slotFitsType(rtdata::toSlot<int64_t>(word), type::Type::Int64()));
+
+    camel::runtime::FrameLayout layout;
+    layout.name            = "slot_contract";
+    layout.runtimeDataType = type::TupleType::create(
+        std::vector<type::Type *>{type::Type::Void(), pair, type::Type::Int64()});
+    layout.finalized = true;
+    layout.frameSize = camel::core::context::ActiveFrameStore::frameBytesOf(&layout);
+    camel::core::context::FramePool pool(2 * layout.frameSize + sizeof(camel::core::context::Frame) + 64);
+    camel::core::context::Frame *frame = pool.acquire(&layout);
+    ASSERT_NE(frame, nullptr);
+
+    frame->set<int64_t>(2, word);
+    EXPECT_EQ(frame->get<int64_t>(2), word);
 }
 
 } // namespace
