@@ -1,0 +1,20 @@
+/**
+ * A name a body declares itself stands over a `constas` parameter of the same name. The local
+ * function `n` is the name `take(n)` passes, not the compile-time value the instance gave `n`:
+ * the call is refused as `ConstasValueNotConstant`.
+ */
+
+func take(constas k: int) => int {
+    return k
+}
+
+func probe(constas n: int, x: int) => int {
+    func n() => int {
+        return 9
+    }
+    return take(n)
+}
+
+func main() sync {
+    println(probe(3, 1))
+}

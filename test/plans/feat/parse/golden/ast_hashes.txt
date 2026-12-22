@@ -1041,7 +1041,9 @@ a6a02c47f2a38986 ok test/cases/compile/constas/constas_with_param.cml
 ba866b2e2dd16469 ok test/cases/compile/constas/err_constas_bool_not_constant.cml
 603f188116d1d866 ok test/cases/compile/constas/err_constas_call_effect.cml
 d7efbfb42d648151 ok test/cases/compile/constas/err_constas_call_runtime_arg.cml
+d9f60e81d1060670 ok test/cases/compile/constas/err_constas_local_function_name.cml
 16a94935db004cea ok test/cases/compile/constas/err_constas_map_not_value.cml
+c5bc322cea57f9f3 ok test/cases/compile/constas/err_constas_nested_body_name.cml
 1fd732f0a7351756 no test/cases/compile/constas/err_constas_type_arg_literal.cml
 185f4ec169499a0e ok test/cases/compile/constas/err_constas_type_arg_not_const.cml
 c9d74d3430659ea8 ok test/cases/compile/constas/err_constas_type_default_after.cml

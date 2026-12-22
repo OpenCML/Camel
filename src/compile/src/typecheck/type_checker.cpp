@@ -1179,13 +1179,25 @@ struct TypeChecker::Impl {
         }
     }
 
-    /// The compile-time values the body being checked holds for its `constas` parameters: one
-    /// frame per body the walk entered with the values of an instance or a rest call.
+    /// The compile-time values the body being checked holds for its `constas` parameters: the frame
+    /// of the body the walk is in, pushed when that body starts and taken off when it ends. A body
+    /// with no values pushes an empty frame of its own: the values of the body the walk came from
+    /// are its caller's names, not its own.
     struct ConstasFrame {
         const gct::Node *function = nullptr;
         std::map<std::string, camel::core::data::data_ptr_t> values;
     };
     std::vector<ConstasFrame> constasFrames_;
+
+    /// The frame of the body a walk is in, for as long as the body is walked
+    /// (`walkFunctionBody`): a report that unwinds the walk takes the frame with it.
+    struct ConstasFrameGuard {
+        std::vector<ConstasFrame> &frames;
+        ConstasFrameGuard(std::vector<ConstasFrame> &into, ConstasFrame frame) : frames(into) {
+            frames.push_back(std::move(frame));
+        }
+        ~ConstasFrameGuard() { frames.pop_back(); }
+    };
 
     /// The compile-time value a `constas` parameter of the body being checked holds, when `node`
     /// reads that parameter by name and no binding the body wrote stands over the name.
@@ -1194,26 +1206,31 @@ struct TypeChecker::Impl {
             return std::nullopt;
         }
         const std::string name = moduleLevelName(node->name());
-        const Binding *binding = lookupValueBinding(name);
-        for (auto frame = constasFrames_.rbegin(); frame != constasFrames_.rend(); ++frame) {
-            const auto found = frame->values.find(name);
-            if (found == frame->values.end()) {
-                continue;
-            }
-            // An instance's signature has no `constas` parameter (its value is in the instance
-            // key, not in a value the body is handed), so the body has no binding for the name:
-            // a binding the body wrote over it, or a parameter of another function, is not the
-            // value. A parameter binding is the frame's own only when it names that function.
-            if (binding != nullptr && (binding->record.kind != BindingRef::Kind::Parameter ||
-                                       binding->record.declaration != frame->function)) {
-                return std::nullopt;
-            }
-            ConstValue value;
-            value.known = true;
-            value.value = found->second;
-            return value;
+        // Only the body the walk is in answers: another body's frame names its values under names
+        // this body does not take them by.
+        const ConstasFrame &frame = constasFrames_.back();
+        const auto found          = frame.values.find(name);
+        if (found == frame.values.end()) {
+            return std::nullopt;
         }
-        return std::nullopt;
+        // A local template or function of the name is what the name means in this body, even where
+        // the parameter has a value here.
+        if (localShadowed(name)) {
+            return std::nullopt;
+        }
+        const Binding *binding = lookupValueBinding(name);
+        // An instance's signature has no `constas` parameter (its value is in the instance key,
+        // not in a value the body is handed), so the body has no binding for the name: a binding
+        // the body wrote over it, or a parameter of another function, is not the value. A
+        // parameter binding is the frame's own only when it names that function.
+        if (binding != nullptr && (binding->record.kind != BindingRef::Kind::Parameter ||
+                                   binding->record.declaration != frame.function)) {
+            return std::nullopt;
+        }
+        ConstValue value;
+        value.known = true;
+        value.value = found->second;
+        return value;
     }
 
     ArgView
@@ -2034,15 +2051,23 @@ struct TypeChecker::Impl {
 
     /// A function body as the normal walk checks it (a scope of its own, its parameters bound,
     /// its block a function body). Shared by the normal walk and by a body checked on demand.
+    /// The `constas` values are the body's own: the body's frame is pushed here (empty when it has
+    /// none), so a body the walk enters from another body's frame reads no value of that body.
     void walkFunctionBody(
         const gct::Node *node, camel::core::type::FunctionType *funcType, Type *declaredExit,
         bool dropsBodyValue, bool withDecorators, const gct::node_ptr_t &functionRecord = nullptr,
-        bool normal = false) {
+        bool normal                                                         = false,
+        const std::map<std::string, camel::core::data::data_ptr_t> *constas = nullptr) {
         // The body is a scope of its own: its parameters and its lets are names of the body, not
         // of the place the function is written in. A headed block's head module answers for the
         // names its body reads (`Builder::buildFuncBody`).
         ScopeGuard scope(*this);
         CaptureBodyGuard captureBody(*this, normal, node);
+        ConstasFrame bodyFrame{node, {}};
+        if (constas != nullptr) {
+            bodyFrame.values = *constas;
+        }
+        ConstasFrameGuard constasFrame(constasFrames_, std::move(bodyFrame));
         bindParameters(funcType, node);
         bindTupleParameters(functionRecord, funcType);
         const std::shared_ptr<camel::core::module::Module> head = tree.blockHeadModuleOf(node);
@@ -2143,24 +2168,22 @@ struct TypeChecker::Impl {
         gct::node_ptr_t function = const_cast<gct::Node *>(func);
         RestCaptureGuard guard(*this);
         const auto outerBindings = typeBindings_;
-        const bool pushedFrame   = constas != nullptr;
-        if (pushedFrame) {
-            constasFrames_.push_back(ConstasFrame{function, *constas});
-        }
         try {
             typeBindings_ = bindings;
-            walkFunctionBody(function, concreteType, exitType, false, false, function, true);
+            walkFunctionBody(
+                function,
+                concreteType,
+                exitType,
+                false,
+                false,
+                function,
+                true,
+                constas);
         } catch (...) {
             typeBindings_ = outerBindings;
-            if (pushedFrame) {
-                constasFrames_.pop_back();
-            }
             throw;
         }
         typeBindings_ = outerBindings;
-        if (pushedFrame) {
-            constasFrames_.pop_back();
-        }
         return true;
     }
 
@@ -2227,21 +2250,22 @@ struct TypeChecker::Impl {
         const bool checkerTriggered             = origin == InstanceRequestOrigin::Checker;
         InstanceGuard guard(*this, checkerTriggered);
         const auto outerBindings = typeBindings_;
-        const bool pushedFrame   = constas != nullptr;
-        if (pushedFrame) {
-            constasFrames_.push_back(ConstasFrame{copy, *constas});
-        }
         try {
             typeBindings_      = bindings;
             Type *declaredExit = funcType->hasExitType() && isConcrete(funcType->exitType())
                                      ? funcType->exitType()
                                      : nullptr;
-            walkFunctionBody(copy, funcType, declaredExit, false, false, copy, checkerTriggered);
+            walkFunctionBody(
+                copy,
+                funcType,
+                declaredExit,
+                false,
+                false,
+                copy,
+                checkerTriggered,
+                constas);
         } catch (...) {
             typeBindings_ = outerBindings;
-            if (pushedFrame) {
-                constasFrames_.pop_back();
-            }
             record->state = InstanceRecord::State::Failed;
             if (table != nullptr) {
                 table->noteFailed();
@@ -2251,9 +2275,6 @@ struct TypeChecker::Impl {
             throw;
         }
         typeBindings_ = outerBindings;
-        if (pushedFrame) {
-            constasFrames_.pop_back();
-        }
         const auto [typedAfter, overlayAfter] = recordCounts();
         if (table != nullptr) {
             table->noteChecked();
