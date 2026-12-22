@@ -138,6 +138,16 @@ slot_t stringSlot(std::string_view text) {
     return toSlot(String::from(std::string(text), mm::autoSpace()));
 }
 
+/// An array of the strings in `items`, of the string array type.
+slot_t stringArraySlot(const std::vector<std::string> &items) {
+    static const ArrayType *arrayType = ArrayType::create(Type::String());
+    Array *array                      = Array::create(mm::autoSpace(), items.size());
+    for (size_t i = 0; i < items.size(); ++i) {
+        array->set<slot_t>(i, stringSlot(items[i]), arrayType);
+    }
+    return toSlot(array);
+}
+
 /// The result type `T?` for a handle type or a scalar.
 TupleType *nullableOf(Type *payload) { return TupleType::nullable(payload); }
 
@@ -1140,6 +1150,20 @@ slot_t declarationTagsKernel(ArgsView &, ArgsView &norm, Context &) {
     return handleArray(HandleKind::Tag, tags);
 }
 
+slot_t declarationTagNamesKernel(ArgsView &, ArgsView &norm, Context &) {
+    const auto *handle   = norm.get<Handle *>(0);
+    const GCGraph &graph = graphOf(handle, "graph.declaration_tag_names");
+    std::vector<std::string> names;
+    for (const attr::Attr &entry : attr::entries(graph.declarationFacts())) {
+        if (const auto decl = tagOf(entry); decl != nullptr) {
+            names.push_back(decl->ident);
+        } else {
+            names.push_back(std::string(attr::keyName(entry.key)));
+        }
+    }
+    return stringArraySlot(names);
+}
+
 slot_t tagNameKernel(ArgsView &, ArgsView &norm, Context &) {
     const auto *handle = norm.get<Handle *>(0);
     const auto fact    = factOf(handle, "graph.tag_name");
@@ -1671,6 +1695,7 @@ const std::vector<ReadOp> &readOps() {
         {"callee", calleeKernel},
         {"tags", tagsKernel},
         {"declaration_tags", declarationTagsKernel},
+        {"declaration_tag_names", declarationTagNamesKernel},
         {"tag_name", tagNameKernel},
         {"tag_graphs", tagGraphsKernel},
         {"rule_of", ruleOfKernel},

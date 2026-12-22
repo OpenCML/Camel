@@ -686,22 +686,22 @@ bit_xor: (a: T, b: T) => T when is_same::<T, u8>()
 bit_xor: (a: T, b: T) => T when is_same::<T, u16>()
 bit_xor: (a: T, b: T) => T when is_same::<T, u32>()
 bit_xor: (a: T, b: T) => T when is_same::<T, u64>()
-shl: <count: int> (x: T) => T when is_same::<T, i32>()
-shl: <count: int> (x: T) => T when is_same::<T, int>()
-shl: <count: int> (x: T) => T when is_same::<T, i8>()
-shl: <count: int> (x: T) => T when is_same::<T, i16>()
-shl: <count: int> (x: T) => T when is_same::<T, u8>()
-shl: <count: int> (x: T) => T when is_same::<T, u16>()
-shl: <count: int> (x: T) => T when is_same::<T, u32>()
-shl: <count: int> (x: T) => T when is_same::<T, u64>()
-shr: <count: int> (x: T) => T when is_same::<T, i32>()
-shr: <count: int> (x: T) => T when is_same::<T, int>()
-shr: <count: int> (x: T) => T when is_same::<T, i8>()
-shr: <count: int> (x: T) => T when is_same::<T, i16>()
-shr: <count: int> (x: T) => T when is_same::<T, u8>()
-shr: <count: int> (x: T) => T when is_same::<T, u16>()
-shr: <count: int> (x: T) => T when is_same::<T, u32>()
-shr: <count: int> (x: T) => T when is_same::<T, u64>()
+shl: <count: int> (x: T) => T panic when is_same::<T, i32>()
+shl: <count: int> (x: T) => T panic when is_same::<T, int>()
+shl: <count: int> (x: T) => T panic when is_same::<T, i8>()
+shl: <count: int> (x: T) => T panic when is_same::<T, i16>()
+shl: <count: int> (x: T) => T panic when is_same::<T, u8>()
+shl: <count: int> (x: T) => T panic when is_same::<T, u16>()
+shl: <count: int> (x: T) => T panic when is_same::<T, u32>()
+shl: <count: int> (x: T) => T panic when is_same::<T, u64>()
+shr: <count: int> (x: T) => T panic when is_same::<T, i32>()
+shr: <count: int> (x: T) => T panic when is_same::<T, int>()
+shr: <count: int> (x: T) => T panic when is_same::<T, i8>()
+shr: <count: int> (x: T) => T panic when is_same::<T, i16>()
+shr: <count: int> (x: T) => T panic when is_same::<T, u8>()
+shr: <count: int> (x: T) => T panic when is_same::<T, u16>()
+shr: <count: int> (x: T) => T panic when is_same::<T, u32>()
+shr: <count: int> (x: T) => T panic when is_same::<T, u64>()
 floor_div: (a: T, b: T) => T when is_same::<T, i32>()
 floor_div: (a: T, b: T) => T when is_same::<T, int>()
 floor_div: (a: T, b: T) => T when is_same::<T, i8>()
@@ -932,7 +932,7 @@ overload_set: (s: string) => string
 zen: () => string
 ```
 
-**`graph`** — import { ... } from graph — 72 name(s)
+**`graph`** — import { ... } from graph — 73 name(s)
 
 ```text
 nodes: (d: Graph) => Node[]
@@ -972,6 +972,7 @@ type_name: (t: TypeRef) => string
 callee: (n: Node) => Graph?
 tags: (n: Node) => string
 declaration_tags: (g: Graph) => Tag[]
+declaration_tag_names: (g: Graph) => string[]
 declaration_tags: (n: Node) => Tag[]
 tag_name: (t: Tag) => string
 tag_graphs: (t: Tag) => Graph[]
@@ -1013,6 +1014,12 @@ fuse: (consumer: Node) => Node?
 add_param: (like: Node) => Node
 add_constant: (g: Graph, value: T) => Node when is_ordered::<T>()
 check_pass_boundary: (before: F, after: F) => F! when is_function::<F>()
+```
+
+**`columns`** — import { ... } from columns — 1 name(s)
+
+```text
+is_columns: () => bool
 ```
 
 **`rewrite`** — import { ... } from rewrite — 17 name(s)

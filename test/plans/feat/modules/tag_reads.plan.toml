@@ -1,0 +1,20 @@
+id = "modules.tag_reads"
+order = 1018
+tier = "fast"
+tags = ["feat", "modules", "tags"]
+desc = "The six library tags are declared by the library modules that own them and can be read back: `#inline` and `#noinline` (intent tags of a function declaration, `std`), `#unroll(n)`, `#tile(n)` and `#fuse` (scheduling tags of the nodes a block wraps, `schedule`), and `#columns` (the representation tag of a struct type, `columns`). The program reads the function declarations with `declaration_tag_names`, the block tags with `tags` on the wrapped nodes, and the type tag with `columns::is_columns`; the reading shows the tag name with the argument it carries. This is the reading facility: the inliner, a scheduler and the column store are the readers that would give these tags their effect, and none of them reads these tags in this tree yet."
+
+[defaults]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "tag_reads.all_six"
+desc = "One program declares all six tags and reads each one back: the two function intent tags through the declaration facts (`[inline]`, `[noinline]`), the three scheduling tags through the facts of the nodes their blocks wrap (`true true true`), and the type representation tag through the `match type` predicate (`true`)."
+kind = "behavior"
+case = "../../../cases/modules/tag_reads.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "inline tags\n[inline]\nnoinline tags\n[noinline]\ncolumns\ntrue\nunroll tile fuse\ntrue true true\n"

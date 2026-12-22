@@ -10,7 +10,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "core"
-desc = "test::index_semantics (test-only): expressions simplify and intern as they are built (constants fold, a constant term goes right and a constant factor left, nested scales multiply), floordiv and mod are mathematical (-7 floordiv 2 = -4, -7 mod 2 = 1), the affine form of an expression with known parameters, and the forms outside the quasi-affine language are rejected (a product of two dims, a division by zero or by a dim, overflow). validate rejects a combining write without a law, a reduction written uniquely, an extent that depends on a dim, a divisor parameter not known to be positive (and accepts it once a constraint requires it), an expression id outside the instance. instantiate returns the declared instance, and none for an operator without index semantics, an instantiation function that finds none, one that throws, one that returns an invalid instance. splitDims of a matrix product by 4 on m and k keeps exactly M*N*K points inside the guard, with the original bounds as the guard; rowMajorView gives a transpose's and a slice's offset and strides, and none for a reshape across axes."
+desc = "test::index_semantics (test-only): expressions simplify and intern as they are built (constants fold, a constant term goes right and a constant factor left, nested scales multiply), floordiv and mod are mathematical (-7 floordiv 2 = -4, -7 mod 2 = 1), the affine form of an expression with known parameters, and the forms outside the quasi-affine language are rejected (a product of two dims, a division by zero or by a dim, overflow). validate rejects a combining write without a law, a reduction written uniquely, an extent that depends on a dim, a divisor parameter not known to be positive (and accepts it once a constraint requires it), an expression id outside the instance. instantiate returns the declared instance, and none for an operator without index semantics, an instantiation function that finds none, one that throws, one that returns an invalid instance. splitDims of a matrix product by 4 on m and k keeps exactly M*N*K points inside the guard, with the original bounds as the guard; rowMajorView gives a transpose's and a slice's offset and strides, and none for a reshape across axes. A custom law whose order is `Unordered` gives no reordering at a node with no permission; an explicit `reassociate` grant regroups it."
 kind = "behavior"
 case = "../../../cases/consistency/values/max_min_special.cml"
 args = ["${case}", "test::index_semantics"]
@@ -56,7 +56,7 @@ for (const l of [
   'INDEX freedom sum_f32_from_minus_zero [reassociate] regroup permute block_identity',
   'INDEX freedom max_f32 [none] regroup permute block_identity',
   'INDEX freedom mul_add_f32 [none] none', 'INDEX freedom mul_add_f32 [contract,change_precision] contract change_precision',
-  'INDEX freedom unordered [none] regroup',
+  'INDEX freedom unordered [none] none', 'INDEX freedom unordered [reassociate] regroup',
   'INDEX law_valid accepted',
 ]) line(l)
 for (const [check, reason] of [

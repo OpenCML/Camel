@@ -980,9 +980,9 @@ std::optional<std::string> checkLaw(const ReductionLaw &law) {
 }
 
 ReorderFreedom reorderFreedom(const ReductionLaw &law, uint16_t granted) {
-    const PermissionMask g =
-        granted |
-        (law.order == LawOrder::Unordered ? PermissionMask{kReassociate} : PermissionMask{0});
+    // The law's `Unordered` order describes what the operator itself leaves open; it grants no
+    // permission to the node. A pass that regroups needs reassociate in `granted` like any other.
+    const PermissionMask g = granted;
     ReorderFreedom f;
     f.regroup       = law.exactAssociative || (g & kReassociate) != 0;
     f.permute       = law.exactCommutative && f.regroup;

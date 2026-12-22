@@ -1,0 +1,84 @@
+/**
+ * The six library tags are declared by the modules that own them and read back through the
+ * reading facilities, not through a pass that gives them an effect: `#inline` and `#noinline` are
+ * intent tags of a function declaration (`std`), `#unroll`, `#tile` and `#fuse` are scheduling tags
+ * of the nodes a block wraps (`schedule`), and `#columns` is the representation tag of a struct
+ * type (`columns`).
+ *
+ * One declaration carries each tag here and the program reads each one: the function
+ * declarations are read by `declaration_tag_names`, the block tags by `tags` on the nodes the
+ * block wraps, and the type tag by `columns::is_columns`. This is the reading facility; the
+ * inliner, a scheduler and a column store are the readers that would give these tags their
+ * effect, none of them reads these tags in this tree yet, and none of them is this case.
+ *
+ * An imported tag is written through the module that declares it (`#tree::leaf` is the existing
+ * example), so the declarations above read `#std::inline`, `#columns::columns` and
+ * `#schedule::unroll(4)`.
+ */
+import { Node, declaration_tag_names, nodes, tags } from graph
+import std
+import schedule
+import columns
+
+#std::inline
+func inlined(x: int) => int {
+    return x + 1
+}
+
+#std::noinline
+func kept(x: int) => int {
+    return x + 2
+}
+
+#columns::columns
+type Point = {
+    x: float,
+    y: float
+}
+
+func marked_blocks(n: int) => int {
+    var acc = 0
+    #schedule::unroll(4)
+    {
+        let unrolled = (loop sum = 0 for k in 0 .. n do sum + k)->last
+        acc = acc + unrolled
+    }
+    #schedule::tile(2)
+    {
+        let tiled = (loop sum = 0 for k in 0 .. n do sum + k)->last
+        acc = acc + tiled
+    }
+    #schedule::fuse
+    {
+        let fused = (loop sum = 0 for k in 0 .. n do sum + k)->last
+        acc = acc + fused
+    }
+    return acc
+}
+
+func main() sync {
+    let inlineTags = view g = inlined {
+        declaration_tag_names(g)
+    }
+    let noinlineTags = view g = kept {
+        declaration_tag_names(g)
+    }
+    let columnsMarked = columns::is_columns::<Point>()
+    let unrollSeen = view g = marked_blocks {
+        nodes(g)->map<func (n: Node) => bool { tags(n)->contains<'schedule::unroll=4'> }>->contains<true>
+    }
+    let tileSeen = view g = marked_blocks {
+        nodes(g)->map<func (n: Node) => bool { tags(n)->contains<'schedule::tile=2'> }>->contains<true>
+    }
+    let fuseSeen = view g = marked_blocks {
+        nodes(g)->map<func (n: Node) => bool { tags(n)->contains<'schedule::fuse'> }>->contains<true>
+    }
+    println('inline tags')
+    println(inlineTags)
+    println('noinline tags')
+    println(noinlineTags)
+    println('columns')
+    println(columnsMarked)
+    println('unroll tile fuse')
+    println(unrollSeen, tileSeen, fuseSeen)
+}

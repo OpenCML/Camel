@@ -328,6 +328,11 @@ const MODULES = [
         declaration: true,
     },
     {
+        name: 'columns',
+        title: '`columns`: the representation tag of column storage',
+        kind: 'camel',
+    },
+    {
         name: 'rewrite',
         title: '`rewrite`: rules applied to a program',
         kind: 'cpp',
