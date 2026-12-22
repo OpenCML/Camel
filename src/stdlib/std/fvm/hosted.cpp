@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <format>
 #include <stdexcept>
+#include <vector>
 
 using namespace camel::core::context;
 using namespace camel::core::error;
@@ -314,8 +315,10 @@ FastVMSchedPass::callHosted(size_t pc, Frame *frame, size_t hostOpenCalls, bool 
     } catch (...) {
         // Anything else an operator throws (ProcessExit of `exit`, a C++ exception) passes the
         // loop untouched. The thread runs further hosted calls afterwards (the other elements
-        // of a `map` run to their end), so the interpreter is put back as it was: the pool is a
-        // stack, releasing the root frame releases everything above it.
+        // of a `map` run to their end), so the interpreter is put back as it was: every frame
+        // the call opened above its root goes back first, in reverse order, and the root last.
+        // The pool is a stack, and a C++ exception can leave frames above the root that no return
+        // gave back; releasing the root alone would pass over them.
         stackDepth_  = savedDepth;
         nestedCalls_ = savedNested;
         activeWait_.reset();
@@ -328,8 +331,19 @@ FastVMSchedPass::callHosted(size_t pc, Frame *frame, size_t hostOpenCalls, bool 
             hostedCall_.waitAllowed    = false;
         }
         if (framePool_.isActive(frame)) {
-            frame->releaseHeldCounts();
-            framePool_.release(frame);
+            std::vector<Frame *> active;
+            framePool_.foreach ([&](Frame *one) { active.push_back(one); });
+            for (auto it = active.rbegin(); it != active.rend(); ++it) {
+                Frame *one = *it;
+                if (!framePool_.isActive(one)) {
+                    continue;
+                }
+                one->releaseHeldCounts();
+                framePool_.release(one);
+                if (one == frame) {
+                    break;
+                }
+            }
         }
         throw;
     }
