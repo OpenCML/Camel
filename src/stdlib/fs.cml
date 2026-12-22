@@ -87,6 +87,31 @@ export func append_text(content: string) => void! uses var fs {
 with <path: string>
 export native func append_bytes(content: Bytes) => void! uses var fs from 'fs:append_bytes'
 
+// Whether a write produced its value. An error value ends the consumption while staying carried as
+// the loop's state, so the write that failed is the one handed on.
+func write_succeeded(r: void!) => bool pure {
+    return match r {
+        case error => false
+        case _ => true
+    }
+}
+
+/// Writes `lines` to the file at path, each line followed by a line feed, including the last;
+/// creating the file and its parent directories when they are not there. Every line is written as
+/// soon as it is read from the stream: the file is created empty first, and each line is appended
+/// before the next one is taken. The value is handed on only after the stream has ended and every
+/// write has landed; a write that fails stops the consumption and hands on that error.
+/// @fails error value `PermissionDenied` when the file system refuses the write; error value `IOError` when the path is a directory or the write fails for another reason (no space left included)
+/// @example stream(['a', 'b'])->write_lines<'out/lines.txt'>
+with <path: string>
+export func write_lines(lines: string.. uses fs) => void! uses var fs {
+    let start = ''->write_text<path>
+    let state = (loop state: void! = start for line in lines while write_succeeded(state) do {
+        (line + '\n')->append_text<path>
+    })->last_or<start>
+    return state
+}
+
 // ---- questions about a path ----
 
 /// Whether anything exists at the path. A path that cannot be looked at (a directory that may not

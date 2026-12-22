@@ -3360,6 +3360,11 @@ node_handle_t Builder::visitKeyedEachNode(const GCT::node_ptr_t &gct) {
         draft.setRegionResult(condParts[s]->region, nodeIdOf(condParts[s]->output));
     }
     chainStatement(eachNode, eachNode);
+    if (valueType != nullptr && valueType->code() == TypeCode::Stream) {
+        // A keyed EACH whose body gives a stream delivers that stream: fill it before a consumer
+        // written after the EACH is instantiated with its resources.
+        resolveRepetitionStreamResources(currGraph_, true);
+    }
     LEAVE("EACH (keyed)");
     return eachNode;
 }
@@ -4018,6 +4023,11 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
         draft.setRegionResult(condPart->region, nodeIdOf(condPart->output));
     }
     chainStatement(eachNode, eachNode);
+    if (deliversStream) {
+        // Fill the stream before a consumer written after the EACH is instantiated with its
+        // resources; the body, condition and key regions are owned by the node by now.
+        resolveRepetitionStreamResources(currGraph_, true);
+    }
     LEAVE("EACH");
     return eachNode;
 }
@@ -5778,6 +5788,11 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             sequenceDelivery,
             "gir.loop: a struct state was split out of a loop whose value is not the sequence of "
             "its rounds, so the parts have no row to be handed out as");
+    }
+    if (deliversStream) {
+        // A consumer written after the loop is instantiated with the resources the stream names;
+        // fill them now, before it is built, while the body and condition are already in hand.
+        resolveRepetitionStreamResources(currGraph_, true);
     }
     LEAVE("LOOP");
     return loopValue;

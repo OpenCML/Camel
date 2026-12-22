@@ -349,7 +349,10 @@ class GraphModule final : public BuiltinModule {
             // call, so the type says the answer depends on how the function was written. A caller
             // imports this module's resource as `graph::graph`, so that is the ambient name its
             // promise names; the bare `graph` names the resource only inside this module.
-            readsDraft.accesses.push_back(ambientAccess("graph::graph", AccessMode::Read));
+            readsDraft.accesses.push_back(ambientAccess(
+                "graph::graph",
+                AccessMode::Read,
+                camel::core::sem::ResourceModifiers{.readonly = true}));
             table.declareResources(
                 "graph",
                 {

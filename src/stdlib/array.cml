@@ -341,15 +341,14 @@ export native func to_bytes::<T>(xs: T[...]) => Bytes panic when is_plain::<T>()
 /// strings are ordered by their bytes and false is below true. This is the atom the sorts are
 /// written on.
 /// @example [30, 10, 20]->argsort    // [1, 2, 0]
-/// @pure
-export native func argsort(keys: i32[]) => int[] from 'array:argsort_i'
-export native func argsort(keys: int[]) => int[] from 'array:argsort_l'
-export native func argsort(keys: f32[]) => int[] from 'array:argsort_f'
-export native func argsort(keys: float[]) => int[] from 'array:argsort_d'
-export native func argsort(keys: bf16[]) => int[] from 'array:argsort_bf'
-export native func argsort(keys: f16[]) => int[] from 'array:argsort_f6'
-export native func argsort(keys: bool[]) => int[] from 'array:argsort_b'
-export native func argsort(keys: string[]) => int[] from 'array:argsort_s'
+export native func argsort(keys: i32[]) => int[] pure from 'array:argsort_i'
+export native func argsort(keys: int[]) => int[] pure from 'array:argsort_l'
+export native func argsort(keys: f32[]) => int[] pure from 'array:argsort_f'
+export native func argsort(keys: float[]) => int[] pure from 'array:argsort_d'
+export native func argsort(keys: bf16[]) => int[] pure from 'array:argsort_bf'
+export native func argsort(keys: f16[]) => int[] pure from 'array:argsort_f6'
+export native func argsort(keys: bool[]) => int[] pure from 'array:argsort_b'
+export native func argsort(keys: string[]) => int[] pure from 'array:argsort_s'
 
 /// The elements in ascending order, in the order `argsort` gives.
 /// @example [3, 1, 2]->sort    // [1, 2, 3]

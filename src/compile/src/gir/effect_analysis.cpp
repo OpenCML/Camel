@@ -1648,17 +1648,18 @@ std::optional<camel::core::sem::ResourceSignature> Builder::EffectAnalysis::foot
     return walk.reach;
 }
 
-void Builder::EffectAnalysis::resolvePureStreamProducers(const compile_graph_ptr_t &graph) {
-    // A repetition over a stream runs its body and condition on every pull, and pulling the stream
-    // it delivers consumes its space. Where the body and condition reach nothing, what those pulls
-    // reach is exactly what the space's pulls reach. Filling the delivered stream from the space
-    // lets a JOIN that follows it be measured as one producer; an open repetition inside the JOIN
-    // otherwise reads as reaching anything, and the function's open return stays unresolved.
+void Builder::EffectAnalysis::resolveRepetitionStreamResources(
+    const compile_graph_ptr_t &graph, bool early) {
+    // Pulling the stream a repetition delivers runs its space, its body and its condition. Its
+    // resources are therefore the union of what those reach, whether the body touches a named
+    // resource or nothing at all, and whether the stream is consumed here or only returned. Only a
+    // parameter or a captured value cannot be named by a stream type; leaving the stream open is
+    // then the conservative reading, while named ambient resources and classes are carried.
     //
-    // The body and condition are measured here, after the bodies they call are built, so a pure
-    // repetition is not missed because one of its callees had not settled when it was written. A
-    // body that reaches anything at all keeps the open signature: a stream type cannot name a
-    // parameter or a captured value, and leaving it open is the conservative reading.
+    // The body and condition are measured after the bodies they call are built. The walk runs for
+    // every function once its body is built, before its own body is measured and its clause
+    // checked, so a repetition's stream is filled for the consumer wherever it appears. A JOIN runs
+    // its segments and is filled the same way.
     if (graph == nullptr) {
         return;
     }
@@ -1666,10 +1667,50 @@ void Builder::EffectAnalysis::resolvePureStreamProducers(const compile_graph_ptr
     bool changed      = true;
     while (changed) {
         changed = false;
+        std::vector<runtime::gc_node_ref_t> candidates;
         for (runtime::gc_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
             if (!draft.alive(id)) {
                 continue;
             }
+            node_handle_t node = graph->view().ref(id);
+            if (node == nullptr) {
+                continue;
+            }
+            Type *type = nodeTypeOf(node);
+            if (type == nullptr || type->code() != TypeCode::Stream) {
+                continue;
+            }
+            if (tt::as_ptr<StreamType>(type)->resources().mode !=
+                sem::ResourceSignature::Mode::Generic) {
+                continue;
+            }
+            const runtime::GCNodeKind kind = nodeKindOf(node);
+            if (kind != runtime::GCNodeKind::Loop && kind != runtime::GCNodeKind::Each &&
+                kind != runtime::GCNodeKind::Join) {
+                continue;
+            }
+            candidates.push_back(id);
+        }
+        // Inner producers first: a body footprint walks a nested repetition through its stream
+        // type, and a nested stream still open would read as reaching any class. Ordering by the
+        // depth of the region the producer sits in resolves what a body contains before its owner.
+        std::sort(
+            candidates.begin(),
+            candidates.end(),
+            [&](runtime::gc_node_ref_t left, runtime::gc_node_ref_t right) {
+                const auto depth = [&](runtime::gc_node_ref_t id) {
+                    uint32_t at = 0;
+                    for (uint32_t region = draft.nodeRegion(id); region != 0;
+                         region          = draft.region(region).parent) {
+                        ++at;
+                    }
+                    return at;
+                };
+                const uint32_t leftDepth  = depth(left);
+                const uint32_t rightDepth = depth(right);
+                return leftDepth != rightDepth ? leftDepth > rightDepth : left < right;
+            });
+        for (runtime::gc_node_ref_t id : candidates) {
             node_handle_t node = graph->view().ref(id);
             if (node == nullptr) {
                 continue;
@@ -1693,42 +1734,46 @@ void Builder::EffectAnalysis::resolvePureStreamProducers(const compile_graph_ptr
                 // settled reads the receiver's pull and the function's answer together.
                 const auto measured = footprintOf(graph.get(), std::nullopt, nullptr, nullptr, id);
                 if (!measured || measured->mode != sem::ResourceSignature::Mode::Concrete ||
-                    !measured->params.empty() || !measured->captures.empty() ||
-                    !measured->ambient.empty() || !measured->anyOf.empty() ||
-                    measured->allocates.has_value() || measured->external || measured->spelling) {
+                    !measured->params.empty() || !measured->captures.empty()) {
+                    continue;
+                }
+                if (early && !measured->anyOf.empty()) {
                     continue;
                 }
                 resources = *measured;
             } else {
-                const auto inputs = draft.normInputsOf(id);
-                if (inputs.empty()) {
-                    continue;
-                }
-                Type *spaceType = nodeTypeOf(graph->view().ref(inputs.front()));
-                if (spaceType == nullptr) {
-                    continue;
-                }
-                if (spaceType->code() == TypeCode::Stream) {
-                    const auto *space = tt::as_ptr<StreamType>(spaceType);
-                    if (space->resources().mode != sem::ResourceSignature::Mode::Concrete ||
-                        !space->resources().params.empty() ||
-                        !space->resources().captures.empty()) {
+                bool hasStreamSpace = false;
+                const auto inputs   = draft.normInputsOf(id);
+                if (!inputs.empty()) {
+                    Type *spaceType = nodeTypeOf(graph->view().ref(inputs.front()));
+                    if (spaceType == nullptr) {
                         continue;
                     }
-                    resources = space->resources();
-                } else {
-                    // A counted or `while` space has no stream input: what its pulls reach is what
-                    // its body and condition reach, which this walk does not read yet.
-                    continue;
+                    if (spaceType->code() == TypeCode::Stream) {
+                        const auto *space = tt::as_ptr<StreamType>(spaceType);
+                        const sem::ResourceSignature &spaceReach = space->resources();
+                        if (spaceReach.mode != sem::ResourceSignature::Mode::Concrete ||
+                            !spaceReach.params.empty() || !spaceReach.captures.empty()) {
+                            continue;
+                        }
+                        if (early && !spaceReach.anyOf.empty()) {
+                            continue;
+                        }
+                        resources      = spaceReach;
+                        hasStreamSpace = true;
+                    }
                 }
                 const auto measured = footprintOf(graph.get(), std::nullopt, nullptr, nullptr, id);
                 if (!measured || measured->mode != sem::ResourceSignature::Mode::Concrete ||
-                    !measured->params.empty() || !measured->captures.empty() ||
-                    !measured->ambient.empty() || !measured->anyOf.empty() ||
-                    measured->allocates.has_value() || measured->external || measured->spelling) {
+                    !measured->params.empty() || !measured->captures.empty()) {
                     continue;
                 }
+                if (early && !measured->anyOf.empty()) {
+                    continue;
+                }
+                resources = hasStreamSpace ? uniteReach(resources, *measured) : *measured;
             }
+            sem::ambientCarriesExternal(resources);
             Type *filled = narrowStreamByDeclaration(out, out, &resources);
             setNodeType(node, filled);
             changed = true;
@@ -1754,7 +1799,7 @@ void Builder::EffectAnalysis::resolveOpenReturnStream(const compile_graph_ptr_t 
         containsTypeVar(open->elemType())) {
         return;
     }
-    resolvePureStreamProducers(graph);
+    resolveRepetitionStreamResources(graph);
     const auto &view                      = graph->view();
     const runtime::gc_node_ref_t returned = view.returnNode();
     if (returned == runtime::kInvalidNodeRef) {
@@ -2038,10 +2083,11 @@ void Builder::EffectAnalysis::buildCallGraph() {
     // Every node whose walk reads another body's footprint is an edge: a direct call, a call
     // through a value, and a higher-order operator's function operand. The body's own callees are
     // reached through those bodies, so the graph is closed without a separate pass for captures or
-    // streams. A stream's pull reads the resources baked into its type, and an open return is
-    // resolved when its body is built (`resolveOpenReturnStream`), so neither adds a settle edge;
-    // a branch arm or a loop body is a region of the same body, not another node. Bodies that are
-    // not built here are not nodes; the walk reads nothing they settle.
+    // streams. A stream's pull reads the resources baked into its type; a repetition's delivered
+    // stream and an open return are resolved when their body is built
+    // (`resolveRepetitionStreamResources`, `resolveOpenReturnStream`), so neither adds a settle
+    // edge; a branch arm or a loop body is a region of the same body, not another node. Bodies that
+    // are not built here are not nodes; the walk reads nothing they settle.
     bodyIndex_.clear();
     callees_.assign(bodies_.size(), {});
     callers_.assign(bodies_.size(), {});
@@ -2889,6 +2935,10 @@ std::optional<camel::core::sem::ResourceSignature> Builder::footprintOf(
 
 void Builder::resolveOpenReturnStream(const compile_graph_ptr_t &graph) {
     program_->effects_.withHost(*this).resolveOpenReturnStream(graph);
+}
+
+void Builder::resolveRepetitionStreamResources(const compile_graph_ptr_t &graph, bool early) {
+    program_->effects_.withHost(*this).resolveRepetitionStreamResources(graph, early);
 }
 
 bool Builder::recordResourceConflict(

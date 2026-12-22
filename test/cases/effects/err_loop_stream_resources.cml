@@ -1,0 +1,58 @@
+/**
+ * A repetition's delivered stream names the console its body reaches, and a caller of read_lines or
+ * write_lines carries the fs that its stream and its writes reach. `unnamed_console` promises only fs
+ * while its loop body prints, so the report names the console and not an unnamed resource;
+ * `read_lines_under_console` promises only the console while the upstream stream uses fs, and the
+ * copy function promises only the console while its read/write pipeline uses fs, so each report
+ * names fs. `declared_pure_later` writes `float.. pure` on a loop whose body calls `prints_later`,
+ * defined after it, so the resources that settle later must still meet the written clause; the
+ * refusal is a declared-type mismatch.
+ */
+
+import { read_lines, write_lines } from fs
+
+func show_line(s: string!) => string {
+    return match s {
+        case error e => 'error:' + e.kind
+        case v => v
+    }
+}
+
+func unnamed_console() => int uses var fs {
+    return (loop acc = 0 for x in stream([1, 2]) do {
+        println('item', x)
+        acc + x
+    })->last_or<0>
+}
+
+func read_lines_under_console(src: string) => string[] uses var console {
+    return src->read_lines->map<show_line>->collect
+}
+
+func write_lines_under_console(src: string, dst: string) => void! uses var console {
+    println('copying')
+    return src->read_lines->map<show_line>->write_lines<dst>
+}
+
+func declared_pure_later() => float uses var console {
+    let p: float.. pure = loop acc = 0.0 for x in stream([1.0, 2.0]) do {
+        prints_later(x)
+        acc + x
+    }
+    return p->last_or<0.0>
+}
+
+func prints_later(x: float) => float {
+    println('later', x)
+    return x
+}
+
+func main() sync {
+    let bad_console = unnamed_console()
+    let bad_read = read_lines_under_console('in.txt')
+    let bad_copy = write_lines_under_console('in.txt', 'out.txt')
+    println(bad_console)
+    println(bad_read)
+    println(bad_copy)
+    println(declared_pure_later())
+}
