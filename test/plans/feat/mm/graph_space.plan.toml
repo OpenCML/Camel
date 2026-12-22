@@ -112,6 +112,29 @@ assert(grown < Number(m[3]) / 2, `the space grew by ${grown} bytes of the ${m[3]
 timeout_ms = 30000
 
 [[tests]]
+name = "graph_space.two_commits_keep_made_graph"
+tier = "slow"
+desc = "test::graph_release, two commits of one session with a collection between: the first commit delivers a copy of the graph the session made, so the session's book must name that copy for the second commit; after the pass settles the program the first commit handed on, the collection frees the old graph (which has no owner left), and the second commit still delivers the made graph."
+kind = "behavior"
+case = "../../../cases/tools/facts/two_functions.cml"
+args = ["${case}", "test::graph_release", "std::nvm"]
+
+expect_exit = 0
+expect_stdout_contains = ["41"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout
+const m = /TWO_COMMIT old_freed=(\d) session_copy=(\d) kept=(\d)/.exec(out)
+assert(m !== null, `no two-commit report in stdout: ${out}`)
+assert(m[1] === '1', 'the old made graph was still allocated after the collection')
+assert(m[2] === '1', 'the session kept the old made graph, not the copy the first commit delivered')
+assert(m[3] === '1', 'the second commit lost the made graph the first one delivered')
+}
+"""
+timeout_ms = 30000
+
+[[tests]]
 name = "graph_space.jit_entries_of_freed_versions"
 tier = "slow"
 desc = "The JIT compiles the graph of a run-time specialization the first time it is called and keeps the version it compiled for, by entry, so that the interpreter can find the graph of an entry. A version the collector frees has its entry erased (its address can be given to another graph, and the map would otherwise grow with every specialization). 4000 gradients are 12000 graph versions; with their entries kept it names 4000 versions (the JIT compiles lazily, once per version), with them erased only the versions alive at the end remain: 306. The fvm_* readings are carried only by a profile build: a Release build prints none, and a profile build without the JIT prints no such line, where the check is skipped (the JIT is compiled on x86-64 only)."

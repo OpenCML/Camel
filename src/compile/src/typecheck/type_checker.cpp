@@ -1179,13 +1179,19 @@ struct TypeChecker::Impl {
         }
     }
 
-    /// The compile-time values the body being checked holds for its `constas` parameters: the frame
-    /// of the body the walk is in, pushed when that body starts and taken off when it ends. A body
-    /// with no values pushes an empty frame of its own: the values of the body the walk came from
-    /// are its caller's names, not its own.
+    /// The compile-time values a body being checked holds for its `constas` parameters: the frames
+    /// of the bodies the walk is in, innermost last. A body written inside another body reads the
+    /// enclosing body's values by where it is written (statements.cn.md:42): a lambda or a named
+    /// inner function names the enclosing `constas` parameter, and only a declaration it writes
+    /// itself of the same name stands over it. A body reached from elsewhere -- checked on
+    /// demand, an instance, a rest expansion -- is not written in any body the walk is in: its
+    /// frame is a barrier, and the frames outside it are its caller's names, not its own.
     struct ConstasFrame {
         const gct::Node *function = nullptr;
         std::map<std::string, camel::core::data::data_ptr_t> values;
+        /// The body is written outside the bodies the walk is in: the search outward stops at
+        /// this frame. Its own values still answer here, and for the bodies written in it.
+        bool barrier = false;
     };
     std::vector<ConstasFrame> constasFrames_;
 
@@ -1199,38 +1205,68 @@ struct TypeChecker::Impl {
         ~ConstasFrameGuard() { frames.pop_back(); }
     };
 
-    /// The compile-time value a `constas` parameter of the body being checked holds, when `node`
-    /// reads that parameter by name and no binding the body wrote stands over the name.
+    /// Whether the declaration of `func` is written in one of the bodies the walk is in: the
+    /// enclosing functions the GCT builder recorded (`gct::Tree::enclosingFunctionOf`), matched
+    /// with the functions of the frames. The one judgment the graph builder makes too
+    /// (`Builder::writtenInOpenBody`), so both read the compile-time names a body sees by where
+    /// it is written; the entry the walk reached it by does not decide it.
+    bool writtenInWalkedBody(const gct::Node *func) const {
+        if (func == nullptr || constasFrames_.empty()) {
+            return false;
+        }
+        const gct::Tree *tree      = gct::Tree::of(func);
+        const gct::Node *enclosing = tree != nullptr ? tree->enclosingFunctionOf(func) : nullptr;
+        if (enclosing == nullptr) {
+            return false;
+        }
+        for (const ConstasFrame &frame : constasFrames_) {
+            if (frame.function == enclosing) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// The compile-time value a `constas` parameter of an enclosing body holds, when `node` reads
+    /// that parameter by name and no declaration of the body the walk is in stands over the name.
     std::optional<ConstValue> forwardedConstantOf(const gct::Node *node) const {
         if (node == nullptr || node->type() != gct::NodeKind::DREF || constasFrames_.empty()) {
             return std::nullopt;
         }
         const std::string name = moduleLevelName(node->name());
-        // Only the body the walk is in answers: another body's frame names its values under names
-        // this body does not take them by.
-        const ConstasFrame &frame = constasFrames_.back();
-        const auto found          = frame.values.find(name);
-        if (found == frame.values.end()) {
-            return std::nullopt;
-        }
-        // A local template or function of the name is what the name means in this body, even where
-        // the parameter has a value here.
-        if (localShadowed(name)) {
-            return std::nullopt;
-        }
         const Binding *binding = lookupValueBinding(name);
-        // An instance's signature has no `constas` parameter (its value is in the instance key,
-        // not in a value the body is handed), so the body has no binding for the name: a binding
-        // the body wrote over it, or a parameter of another function, is not the value. A
-        // parameter binding is the frame's own only when it names that function.
-        if (binding != nullptr && (binding->record.kind != BindingRef::Kind::Parameter ||
-                                   binding->record.declaration != frame.function)) {
-            return std::nullopt;
+        // From the innermost body out: the first body with the name decides, and a body the walk
+        // reached from elsewhere stops the search at its frame. A parameter of an outer body is a
+        // name an inner body reads by where it is written; a body that shares the name with a
+        // declaration of its own, or with a binding it wrote over it, is answered by that
+        // declaration and not by the value.
+        for (auto frame = constasFrames_.rbegin(); frame != constasFrames_.rend(); ++frame) {
+            const auto found = frame->values.find(name);
+            if (found == frame->values.end()) {
+                if (frame->barrier) {
+                    return std::nullopt;
+                }
+                continue;
+            }
+            // A local template or function of the name is what the name means in this body, even
+            // where the enclosing body's parameter has a value here.
+            if (localShadowed(name)) {
+                return std::nullopt;
+            }
+            // An instance's signature has no `constas` parameter (its value is in the instance key,
+            // not in a value the body is handed), so the body has no binding for the name: a
+            // binding the body wrote over it, or a parameter of another function, is not the value.
+            // A parameter binding is the frame's own only when it names that function.
+            if (binding != nullptr && (binding->record.kind != BindingRef::Kind::Parameter ||
+                                       binding->record.declaration != frame->function)) {
+                return std::nullopt;
+            }
+            ConstValue value;
+            value.known = true;
+            value.value = found->second;
+            return value;
         }
-        ConstValue value;
-        value.known = true;
-        value.value = found->second;
-        return value;
+        return std::nullopt;
     }
 
     ArgView
@@ -2051,8 +2087,11 @@ struct TypeChecker::Impl {
 
     /// A function body as the normal walk checks it (a scope of its own, its parameters bound,
     /// its block a function body). Shared by the normal walk and by a body checked on demand.
-    /// The `constas` values are the body's own: the body's frame is pushed here (empty when it has
-    /// none), so a body the walk enters from another body's frame reads no value of that body.
+    /// The body's frame is pushed here. Whether the body is written inside one of the bodies the
+    /// walk is in (`writtenInWalkedBody`) decides whether its frame lets the search go out to
+    /// the enclosing values: a body written in a body that is open reads the enclosing bodies'
+    /// `constas` values by where it is written, and a body the walk reaches from elsewhere
+    /// (checked on demand, an instance, a rest expansion) stops the search at its frame.
     void walkFunctionBody(
         const gct::Node *node, camel::core::type::FunctionType *funcType, Type *declaredExit,
         bool dropsBodyValue, bool withDecorators, const gct::node_ptr_t &functionRecord = nullptr,
@@ -2063,7 +2102,7 @@ struct TypeChecker::Impl {
         // names its body reads (`Builder::buildFuncBody`).
         ScopeGuard scope(*this);
         CaptureBodyGuard captureBody(*this, normal, node);
-        ConstasFrame bodyFrame{node, {}};
+        ConstasFrame bodyFrame{node, {}, !writtenInWalkedBody(node)};
         if (constas != nullptr) {
             bodyFrame.values = *constas;
         }
@@ -6523,7 +6562,7 @@ struct TypeChecker::Impl {
         // asks may resolve a call whose result type reaches this function, and that read has to
         // see the `Checking` fact to mark the recursion.
         walkConditionOf(node);
-        walkFunctionBody(node, funcType, declaredExit, dropsBodyValue, true, node, true);
+        walkFunctionBody(node, funcType, declaredExit, dropsBodyValue, true, node, true, nullptr);
         walkedBodies_.insert(node);
         Type *exitType    = nullptr;
         bool inconclusive = false;

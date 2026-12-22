@@ -7,11 +7,16 @@
 #include "camel/utils/big_stack_thread.h"
 
 #include <algorithm>
+#include <bit>
 #include <chrono>
 #include <cinttypes>
 #include <cstdio>
 #include <thread>
 #include <utility>
+
+#if defined(_MSC_VER) || defined(__i386__) || defined(__x86_64__)
+#include <immintrin.h>
+#endif
 
 namespace camel::execute {
 namespace {
@@ -27,7 +32,7 @@ thread_local unsigned tl_worker = WorkPool::kNotAWorker;
 /// elsewhere, which is the platform's own answer to "wait a moment without blocking".
 inline void relaxCpu() noexcept {
 #if defined(_MSC_VER) || defined(__i386__) || defined(__x86_64__)
-    std::this_thread::yield();
+    _mm_pause();
 #else
     std::this_thread::yield();
 #endif
@@ -39,8 +44,9 @@ std::uint64_t sinceNanos(Clock::time_point start) noexcept {
 }
 
 /// How long a worker spins before it blocks. A token is usually pushed and taken in the same
-/// instant; a few thousand pauses cover that and cost nothing when it does not happen.
-constexpr unsigned kSpinRounds = 2000;
+/// instant; a hundred-odd pauses cover that without making fifteen idle threads burn a
+/// measurable amount of CPU while they wait.
+constexpr unsigned kSpinRounds = 128;
 
 /// True once the calling thread has used a quarter of its native stack. Helping at a join runs
 /// another chain on this stack; when the stack is this full, wait for the others instead of
@@ -88,6 +94,24 @@ bool WorkDeque::pop(WorkToken &out) {
     if (bottom == 0 || bottom <= top) {
         return popOverflow(out);
     }
+    if (bottom - top == 1) {
+        // One token left. It is the race with a thief, and the top CAS decides it; the owner needs
+        // neither a bottom store nor the full fence the general path takes, because there is no
+        // second token a thief could take while the owner's bottom store is still in flight. The
+        // CAS also leaves the ring empty with bottom unchanged (top catches up to it).
+        if (!top_.compare_exchange_strong(
+                top,
+                top + 1,
+                std::memory_order_seq_cst,
+                std::memory_order_relaxed)) {
+            return popOverflow(out);
+        }
+        Slot &slot  = slots_[top & kMask];
+        out.payload = slot.payload.load(std::memory_order_acquire);
+        out.run     = slot.run;
+        out.group   = slot.group;
+        return true;
+    }
     bottom -= 1;
     bottom_.store(bottom, std::memory_order_relaxed);
     std::atomic_thread_fence(std::memory_order_seq_cst);
@@ -124,12 +148,16 @@ bool WorkDeque::popIf(void *payload, WorkToken &out) {
     std::size_t bottom = bottom_.load(std::memory_order_relaxed);
     std::size_t top    = top_.load(std::memory_order_relaxed);
     if (bottom == 0 || bottom <= top) {
+        if (overflowCount_.load(std::memory_order_acquire) == 0) {
+            return false;
+        }
         std::lock_guard<std::mutex> lock(overflowMutex_);
         if (overflow_.empty() || overflow_.back().payload != payload) {
             return false;
         }
         out = overflow_.back();
         overflow_.pop_back();
+        overflowCount_.fetch_sub(1, std::memory_order_release);
         return true;
     }
     Slot &newest = slots_[(bottom - 1) & kMask];
@@ -170,12 +198,16 @@ bool WorkDeque::steal(WorkToken &out) {
     const std::size_t bottom = bottom_.load(std::memory_order_acquire);
     if (top >= bottom) {
         // Nothing in the ring: the oldest token is the front of the overflow, if any.
+        if (overflowCount_.load(std::memory_order_acquire) == 0) {
+            return false;
+        }
         std::lock_guard<std::mutex> lock(overflowMutex_);
         if (overflow_.empty()) {
             return false;
         }
         out = overflow_.front();
         overflow_.erase(overflow_.begin());
+        overflowCount_.fetch_sub(1, std::memory_order_release);
         return true;
     }
     Slot &slot          = slots_[top & kMask];
@@ -202,26 +234,27 @@ bool WorkDeque::empty() const { return size() == 0; }
 std::size_t WorkDeque::size() const {
     const std::size_t bottom = bottom_.load(std::memory_order_acquire);
     const std::size_t top    = top_.load(std::memory_order_acquire);
-    std::size_t overflow     = 0;
-    {
-        std::lock_guard<std::mutex> lock(overflowMutex_);
-        overflow = overflow_.size();
-    }
+    const std::size_t overflow = overflowCount_.load(std::memory_order_acquire);
     return (bottom > top ? bottom - top : 0) + overflow;
 }
 
 void WorkDeque::pushOverflow(const WorkToken &token) {
     std::lock_guard<std::mutex> lock(overflowMutex_);
     overflow_.push_back(token);
+    overflowCount_.fetch_add(1, std::memory_order_release);
 }
 
 bool WorkDeque::popOverflow(WorkToken &out) {
+    if (overflowCount_.load(std::memory_order_acquire) == 0) {
+        return false;
+    }
     std::lock_guard<std::mutex> lock(overflowMutex_);
     if (overflow_.empty()) {
         return false;
     }
     out = overflow_.back();
     overflow_.pop_back();
+    overflowCount_.fetch_sub(1, std::memory_order_release);
     return true;
 }
 
@@ -234,15 +267,20 @@ struct WorkPool::Task {
     JoinGroup *group = nullptr;
 };
 
-struct WorkPool::Worker {
+struct alignas(64) WorkPool::Worker {
     WorkPool *pool = nullptr;
     unsigned id    = 0;
-    /// The worker that last took one of this worker's tokens: the queue a join looks at first.
+    /// This participant's own parking spot: 1 means parked, 0 awake/wake requested. The worker
+    /// sets it before its bit in `parked_`; a waker clears the bit, then stores 0 and notifies.
+    std::atomic<std::uint32_t> wake{0};
+    /// The participant that last took one of this worker's tokens: the queue a join looks at first.
     std::atomic<unsigned> lastThief{WorkPool::kNotAWorker};
     std::atomic<std::uint64_t> claimedAtNanos{0};
     std::atomic<std::uint64_t> ownNanos{0};
     std::atomic<std::uint64_t> helpNanos{0};
     std::atomic<std::uint64_t> idleNanos{0};
+    /// This participant's counts. Kept on its own cache line, away from other participants'.
+    Counters counters;
 };
 
 struct WorkPool::Thread {
@@ -260,27 +298,30 @@ unsigned WorkPool::hardwareThreads() noexcept {
 }
 
 WorkPool::WorkPool(unsigned threads) : threads_(threads == 0 ? 1u : threads) {
-    // The last slot is the participant a caller attaches as (attachCurrentThread): a queue it
-    // pushes and pops at the bottom and others steal from, and a row in the per-worker times. It
-    // exists only with a second worker to take a token; a pool of one starts nothing.
-    const unsigned slots = threads_ == 1 ? threads_ : threads_ + 1;
+    // A pool of P participants starts P - 1 threads; the caller takes the last slot, either
+    // through attachCurrentThread() or, if it has not, at its first join. Every slot has a queue
+    // and a row of counters, so the caller is not a special case in the data.
+    const unsigned slots = threads_;
+    parkedWords_         = (slots + 63u) / 64u;
+    parked_              = std::make_unique<std::atomic<std::uint64_t>[]>(parkedWords_);
+    for (unsigned word = 0; word < parkedWords_; ++word) {
+        parked_[word].store(0, std::memory_order_relaxed);
+    }
     queues_.reserve(slots);
-    for (unsigned i = 0; i < slots; ++i) {
-        queues_.push_back(std::make_unique<WorkDeque>());
-    }
-    outsideQueue_ = std::make_unique<WorkDeque>();
-    if (threads_ == 1) {
-        return;
-    }
     workers_.reserve(slots);
     for (unsigned i = 0; i < slots; ++i) {
+        queues_.push_back(std::make_unique<WorkDeque>());
         auto worker  = std::make_unique<Worker>();
         worker->pool = this;
         worker->id   = i;
         workers_.push_back(std::move(worker));
     }
-    thread_handles_.reserve(threads_);
-    for (unsigned i = 0; i < threads_; ++i) {
+    outsideQueue_ = std::make_unique<WorkDeque>();
+    if (threads_ == 1) {
+        return;
+    }
+    thread_handles_.reserve(threads_ - 1);
+    for (unsigned i = 0; i + 1 < threads_; ++i) {
         thread_handles_.push_back(std::make_unique<Thread>([this, i] {
             Worker &worker = *workers_[i];
             tl_pool        = this;
@@ -290,37 +331,36 @@ WorkPool::WorkPool(unsigned threads) : threads_(threads == 0 ? 1u : threads) {
             tl_pool   = nullptr;
         }));
     }
-    started_ = threads_;
+    started_ = threads_ - 1;
 }
 
-WorkPool::~WorkPool() { stop(); }
+WorkPool::~WorkPool() {
+    const bool selfAttached = tl_pool == this;
+    stop();
+    if (selfAttached) {
+        tl_pool   = nullptr;
+        tl_worker = kNotAWorker;
+    }
+}
 
 unsigned WorkPool::currentWorker() const noexcept {
     return tl_pool == this ? tl_worker : kNotAWorker;
 }
 
 bool WorkPool::attachCurrentThread() {
-    if (threads_ == 1 || tl_pool != nullptr || stopping_.load(std::memory_order_acquire)) {
+    if (tl_pool != nullptr || stopping_.load(std::memory_order_acquire)) {
         return false;
     }
     tl_pool   = this;
-    tl_worker = threads_; // the participant slot, after the workers that were started
+    tl_worker = threads_ - 1; // the participant slot, after the threads that were started
     return true;
 }
 
 void WorkPool::detachCurrentThread() {
-    if (tl_pool == this && tl_worker == threads_) {
+    if (tl_pool == this && tl_worker == threads_ - 1) {
         tl_worker = kNotAWorker;
         tl_pool   = nullptr;
     }
-}
-
-void WorkPool::notify() {
-    {
-        std::lock_guard<std::mutex> lock(wakeMutex_);
-        ++epoch_;
-    }
-    wakeCv_.notify_one();
 }
 
 void WorkPool::push(const WorkToken &token) { pushToken(token, nullptr); }
@@ -329,7 +369,7 @@ void WorkPool::push(const WorkToken &token, JoinGroup &group) { pushToken(token,
 
 void WorkPool::pushToken(const WorkToken &token, JoinGroup *group) {
     if (group != nullptr) {
-        group->pending_.fetch_add(1, std::memory_order_release);
+        group->state_.fetch_add(1, std::memory_order_release);
     }
     WorkToken queued  = token;
     queued.group      = group;
@@ -339,9 +379,15 @@ void WorkPool::pushToken(const WorkToken &token, JoinGroup *group) {
     } else {
         outsideQueue_->push(queued);
     }
-    forks_.fetch_add(1, std::memory_order_relaxed);
-    outstanding_.fetch_add(1, std::memory_order_release);
-    notify();
+    countersFor(me).forks.fetch_add(1, std::memory_order_relaxed);
+    // Full order after the enqueue. A searcher that sees nobody looking and no parked thread has
+    // already left its last scan behind its own seq_cst decrement of `searching_`; this fence and
+    // that ordering make one of the two see the other, so a push cannot fall between a worker's
+    // last look and its park without setting its parked bit first.
+    std::atomic_thread_fence(std::memory_order_seq_cst);
+    if (searching_.load(std::memory_order_seq_cst) == 0) {
+        wakeOne();
+    }
 }
 
 bool WorkPool::tryPop(WorkToken &out) {
@@ -350,7 +396,7 @@ bool WorkPool::tryPop(WorkToken &out) {
         return false; // a caller outside the pool has no own queue to pop
     }
     if (queues_[me]->pop(out)) {
-        selfPops_.fetch_add(1, std::memory_order_relaxed);
+        countersFor(me).selfPops.fetch_add(1, std::memory_order_relaxed);
         return true;
     }
     return false;
@@ -362,14 +408,15 @@ bool WorkPool::tryPop(void *payload, WorkToken &out) {
         return false;
     }
     if (queues_[me]->popIf(payload, out)) {
-        selfPops_.fetch_add(1, std::memory_order_relaxed);
+        countersFor(me).selfPops.fetch_add(1, std::memory_order_relaxed);
         return true;
     }
     return false;
 }
 
 void WorkPool::completeOwned(const WorkToken &token) {
-    outstanding_.fetch_sub(1, std::memory_order_release);
+    // The caller ran the token itself. Its group has no parked waiter (the join that would wait
+    // for it is this same call), so finishGroup wakes nobody.
     finishGroup(token.group);
 }
 
@@ -390,7 +437,7 @@ bool WorkPool::trySteal(WorkToken &out) {
             continue;
         }
         if (queues_[victim]->steal(out)) {
-            stolen_.fetch_add(1, std::memory_order_relaxed);
+            countersFor(me).stolen.fetch_add(1, std::memory_order_relaxed);
             if (me != kNotAWorker) {
                 workers_[me]->claimedAtNanos.store(
                     static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -403,7 +450,7 @@ bool WorkPool::trySteal(WorkToken &out) {
         }
     }
     if (outsideQueue_->steal(out)) {
-        stolen_.fetch_add(1, std::memory_order_relaxed);
+        countersFor(me).stolen.fetch_add(1, std::memory_order_relaxed);
         if (me != kNotAWorker) {
             // The same stamp as the ring's path: the count of taken-to-started is only a reading
             // when every token that was taken has one.
@@ -418,17 +465,26 @@ bool WorkPool::trySteal(WorkToken &out) {
     return false;
 }
 
-bool WorkPool::runOne() {
-    WorkToken token;
-    if (tryPop(token)) {
-        runToken(token, false);
+bool WorkPool::tryTake(WorkToken &out, bool &taken) {
+    if (tryPop(out)) {
+        taken = false;
         return true;
     }
-    if (trySteal(token)) {
-        runToken(token, true);
+    if (trySteal(out)) {
+        taken = true;
         return true;
     }
     return false;
+}
+
+bool WorkPool::runOne() {
+    WorkToken token;
+    bool taken = false;
+    if (!tryTake(token, taken)) {
+        return false;
+    }
+    runToken(token, taken);
+    return true;
 }
 
 void WorkPool::runToken(const WorkToken &token, bool taken) {
@@ -440,14 +496,12 @@ void WorkPool::runToken(const WorkToken &token, bool taken) {
         const std::uint64_t now     = static_cast<std::uint64_t>(
             std::chrono::duration_cast<std::chrono::nanoseconds>(start.time_since_epoch()).count());
         if (now >= claimed) {
-            takeToStartNs_.fetch_add(now - claimed, std::memory_order_relaxed);
+            countersFor(me).takeToStartNs.fetch_add(now - claimed, std::memory_order_relaxed);
         }
     }
-    running_.fetch_add(1, std::memory_order_acq_rel);
     if (token.run != nullptr) {
         token.run(token.payload);
     }
-    running_.fetch_sub(1, std::memory_order_acq_rel);
     if (worker != nullptr) {
         const std::uint64_t spent = sinceNanos(start);
         if (taken) {
@@ -456,7 +510,6 @@ void WorkPool::runToken(const WorkToken &token, bool taken) {
             worker->ownNanos.fetch_add(spent, std::memory_order_relaxed);
         }
     }
-    outstanding_.fetch_sub(1, std::memory_order_release);
     finishGroup(token.group);
 }
 
@@ -465,12 +518,17 @@ void WorkPool::finishGroup(void *raw) {
         return;
     }
     JoinGroup *group = static_cast<JoinGroup *>(raw);
-    group->pending_.fetch_sub(1, std::memory_order_release);
-    {
-        std::lock_guard<std::mutex> lock(wakeMutex_);
-        ++epoch_;
+    // One decrement both lowers the unfinished count and reads who, if anyone, is waiting. The
+    // waiter may be asleep on its own parking spot; it is named by the word's high half, and the
+    // group is not touched again after the decrement: it may be on the waiter's stack and already
+    // gone when the finisher returns.
+    const std::uint64_t before  = group->state_.fetch_sub(1, std::memory_order_seq_cst);
+    const std::uint64_t pending = before & JoinGroup::kPendingMask;
+    const std::uint32_t waiterPlus =
+        static_cast<std::uint32_t>((before >> JoinGroup::kWaiterShift) & 0xffffffffu);
+    if (pending == 1 && waiterPlus != 0) {
+        wakeSlot(waiterPlus - 1);
     }
-    wakeCv_.notify_all();
 }
 
 void WorkPool::runTask(void *raw) {
@@ -481,7 +539,83 @@ void WorkPool::runTask(void *raw) {
     body();
 }
 
+WorkPool::Counters &WorkPool::countersFor(unsigned id) noexcept {
+    if (id == kNotAWorker || id >= workers_.size()) {
+        return outsideCounters_;
+    }
+    return workers_[id]->counters;
+}
+
+void WorkPool::parkSelf(unsigned id) {
+    Worker &worker = *workers_[id];
+    worker.wake.store(1, std::memory_order_release);
+    parked_[id >> 6].fetch_or(1ull << (id & 63u), std::memory_order_seq_cst);
+}
+
+void WorkPool::unparkSelf(unsigned id) {
+    parked_[id >> 6].fetch_and(~(1ull << (id & 63u)), std::memory_order_seq_cst);
+    workers_[id]->wake.store(0, std::memory_order_release);
+}
+
+void WorkPool::wakeSlot(unsigned id) {
+    if (id >= workers_.size()) {
+        return;
+    }
+    const std::uint64_t old =
+        parked_[id >> 6].fetch_and(~(1ull << (id & 63u)), std::memory_order_seq_cst);
+    Worker &worker = *workers_[id];
+    worker.wake.store(0, std::memory_order_release);
+    // Only a thread whose parked bit was set can be in the system wait (its wait loop tests the
+    // same bit); waking one that is running or looking costs a futex call for nothing.
+    if ((old & (1ull << (id & 63u))) != 0) {
+        worker.wake.notify_one();
+    }
+}
+
+void WorkPool::wakeOne() {
+    for (unsigned word = 0; word < parkedWords_; ++word) {
+        std::uint64_t bits = parked_[word].load(std::memory_order_seq_cst);
+        while (bits != 0) {
+            const unsigned bit       = static_cast<unsigned>(std::countr_zero(bits));
+            const std::uint64_t mask = 1ull << bit;
+            const std::uint64_t old  = parked_[word].fetch_and(~mask, std::memory_order_seq_cst);
+            if ((old & mask) != 0) {
+                const unsigned id = word * 64u + bit;
+                if (id < workers_.size()) {
+                    Worker &worker = *workers_[id];
+                    worker.wake.store(0, std::memory_order_release);
+                    worker.wake.notify_one();
+                }
+                return;
+            }
+            bits = old & ~mask;
+        }
+    }
+}
+
+bool WorkPool::ensureJoinWaiter(JoinGroup &group, unsigned id) {
+    const std::uint64_t mine = (static_cast<std::uint64_t>(id) + 1u) << JoinGroup::kWaiterShift;
+    std::uint64_t state      = group.state_.load(std::memory_order_seq_cst);
+    for (;;) {
+        const std::uint32_t waiter = static_cast<std::uint32_t>(state >> JoinGroup::kWaiterShift);
+        if (waiter != 0) {
+            return waiter == static_cast<std::uint32_t>(id + 1u);
+        }
+        if ((state & JoinGroup::kPendingMask) == 0) {
+            return true;
+        }
+        if (group.state_.compare_exchange_weak(
+                state,
+                state | mine,
+                std::memory_order_seq_cst,
+                std::memory_order_seq_cst)) {
+            return true;
+        }
+    }
+}
+
 void WorkPool::runWorker(Worker &worker) {
+    const unsigned id = worker.id;
     for (;;) {
         if (stopping_.load(std::memory_order_acquire)) {
             return;
@@ -489,65 +623,72 @@ void WorkPool::runWorker(Worker &worker) {
         if (runOne()) {
             continue;
         }
+        // Publish "looking" before the scans. A push that sees this nonzero leaves its token to
+        // one of the searchers: a searcher that then stops looking decrements before its last
+        // complete scan, so a push ordered before that decrement is still in front of that scan.
+        searching_.fetch_add(1, std::memory_order_seq_cst);
         bool found = false;
+        WorkToken token;
+        bool taken = false;
         for (unsigned round = 0; round < kSpinRounds; ++round) {
-            if (runOne()) {
+            if (stopping_.load(std::memory_order_acquire)) {
+                break;
+            }
+            if (tryTake(token, taken)) {
                 found = true;
                 break;
             }
             relaxCpu();
         }
         if (found) {
+            // Stop counting as a searcher before running the token: a participant that is running
+            // work is not looking, and a pusher must be able to wake a parked one meanwhile.
+            // Counting a runner as a searcher would hide a parked participant from the pusher
+            // for the whole run of its token.
+            const unsigned before = searching_.fetch_sub(1, std::memory_order_seq_cst);
+            if (before == 1) {
+                wakeOne();
+            }
+            runToken(token, taken);
             continue;
         }
-        // The count is read before the last look, not after it. A push puts its token in a queue
-        // and then takes the lock to move the count: one that moves the count before this reading
-        // left its token where the look below finds it, and one that moves it afterwards moves it
-        // past this reading, so the wait does not sleep on it. Read after the look, a push landing
-        // in between is part of what the thread remembers, and the thread blocks over a full queue:
-        // a wakeup lost between "nothing there" and "block".
-        std::uint64_t seen = 0;
-        {
-            std::lock_guard<std::mutex> lock(wakeMutex_);
-            seen = epoch_;
-        }
-        if (runOne()) {
-            continue;
-        }
-        std::unique_lock<std::mutex> lock(wakeMutex_);
-        const auto idleStart = Clock::now();
-        wakeCv_.wait(lock, [&] {
-            return epoch_ != seen || stopping_.load(std::memory_order_acquire);
-        });
-        worker.idleNanos.fetch_add(sinceNanos(idleStart), std::memory_order_relaxed);
-    }
-}
-
-bool WorkPool::waitForWork() {
-    std::uint64_t seen = 0;
-    {
-        std::lock_guard<std::mutex> lock(wakeMutex_);
-        seen = epoch_;
-    }
-    if (stopping_.load(std::memory_order_acquire)) {
-        return false;
-    }
-    std::unique_lock<std::mutex> lock(wakeMutex_);
-    wakeCv_.wait_for(lock, std::chrono::microseconds(500), [&] {
-        return epoch_ != seen || stopping_.load(std::memory_order_acquire);
-    });
-    return !stopping_.load(std::memory_order_acquire);
-}
-
-void WorkPool::waitForIdle() {
-    for (;;) {
-        while (runOne()) {
-        }
-        if (outstanding_.load(std::memory_order_acquire) <= 0 &&
-            running_.load(std::memory_order_acquire) == 0) {
+        if (stopping_.load(std::memory_order_acquire)) {
+            searching_.fetch_sub(1, std::memory_order_seq_cst);
             return;
         }
-        if (!waitForWork()) {
+        // Register this thread parked, drop the searching count, then look at every queue one
+        // last time. A pusher ordered after the decrement sees the parked bit and wakes someone;
+        // one ordered before it is in front of this last scan. The order is what makes a push
+        // between the last look and the wait either visible here or a wakeup. As in the spin, the
+        // token found by that last look is run only after the parked bit is cleared, so the pool
+        // never counts a running participant as parked or searching.
+        parkSelf(id);
+        const unsigned before = searching_.fetch_sub(1, std::memory_order_seq_cst);
+        const bool last       = before == 1;
+        bool took             = false;
+        if (tryTake(token, taken)) {
+            took = true;
+        }
+        if (took) {
+            unparkSelf(id);
+            if (last) {
+                wakeOne();
+            }
+            runToken(token, taken);
+            continue;
+        }
+        if (stopping_.load(std::memory_order_acquire)) {
+            unparkSelf(id);
+            return;
+        }
+        const auto idleStart = Clock::now();
+        while (worker.wake.load(std::memory_order_acquire) == 1 &&
+               (parked_[id >> 6].load(std::memory_order_acquire) & (1ull << (id & 63u))) != 0) {
+            worker.wake.wait(1, std::memory_order_acquire);
+        }
+        worker.idleNanos.fetch_add(sinceNanos(idleStart), std::memory_order_relaxed);
+        unparkSelf(id);
+        if (stopping_.load(std::memory_order_acquire)) {
             return;
         }
     }
@@ -555,14 +696,13 @@ void WorkPool::waitForIdle() {
 
 void WorkPool::stop() {
     if (thread_handles_.empty()) {
+        stopping_.store(true, std::memory_order_release);
         return;
     }
     stopping_.store(true, std::memory_order_release);
-    {
-        std::lock_guard<std::mutex> lock(wakeMutex_);
-        ++epoch_;
+    for (unsigned id = 0; id < workers_.size(); ++id) {
+        wakeSlot(id);
     }
-    wakeCv_.notify_all();
     for (auto &handle : thread_handles_) {
         handle->thread.join();
     }
@@ -583,6 +723,7 @@ void WorkPool::fork(JoinGroup &group, std::function<void()> body) {
     {
         std::lock_guard<std::mutex> lock(taskMutex_);
         tasks_.push_back(std::move(task));
+        taskCount_.fetch_add(1, std::memory_order_release);
     }
     WorkToken token;
     token.payload = raw;
@@ -592,9 +733,25 @@ void WorkPool::fork(JoinGroup &group, std::function<void()> body) {
 
 void WorkPool::join(JoinGroup &group, bool helpOwn) {
     const auto start = Clock::now();
-    while (group.pending_.load(std::memory_order_acquire) > 0) {
+    if (currentWorker() == kNotAWorker) {
+        // A joining caller takes the participant slot when it has not attached; it then has a
+        // parking word the finisher can wake.
+        attachCurrentThread();
+    }
+    const unsigned me = currentWorker();
+    bool woken        = false;
+    for (;;) {
+        if (stopping_.load(std::memory_order_acquire)) {
+            break;
+        }
+        const bool pending =
+            (group.state_.load(std::memory_order_seq_cst) & JoinGroup::kPendingMask) != 0;
+        if (!pending && !woken) {
+            break;
+        }
         // With helpOwn false the caller does not pop its own queue: it helps with the oldest token
         // of another queue and waits. A pool of one has no such token, so it keeps the old path.
+        bool helped = false;
         if (!helpOwn && started_ != 0) {
             // When the stack is tight, helping would stack another chain on this one: wait for the
             // thread that is already running it instead (1.6).
@@ -602,41 +759,118 @@ void WorkPool::join(JoinGroup &group, bool helpOwn) {
                 WorkToken token;
                 if (trySteal(token)) {
                     runToken(token, true);
-                    continue;
+                    helped = true;
                 }
             }
         } else if (runOne()) {
+            helped = true;
+        }
+        if (helped) {
+            woken = false;
             continue;
         }
-        if (!waitForWork()) {
+        if (stopping_.load(std::memory_order_acquire)) {
             break;
         }
+        if (!pending) {
+            // A wake with nothing left to help: the group finished while this caller was waking.
+            woken = false;
+            break;
+        }
+        if (me == kNotAWorker) {
+            // Another thread holds the only participant slot; without a parking word this join
+            // can only keep helping or yield until the group ends.
+            std::this_thread::yield();
+            woken = false;
+            continue;
+        }
+        if (!ensureJoinWaiter(group, me)) {
+            // A second joiner on the same group: the one-word waiter field names the first, so
+            // this one keeps helping instead of parking on a wakeup that cannot come.
+            std::this_thread::yield();
+            woken = false;
+            continue;
+        }
+        // Park, then look at the group's word once more: the finisher decrements and reads the
+        // waiter in one operation, so a finish before this look is visible here and a finish after
+        // it sees this waiter and wakes this parking spot. A push that wakes a parked joiner is
+        // treated as a request to help once more, so a token cannot be stranded by a wake meant
+        // for join completion.
+        parkSelf(me);
+        // The last complete look after setting the parked bit: work pushed while this joiner was
+        // finishing its previous look is either still in front of this scan, or the pusher sees
+        // the bit and wakes this participant. A join that finds a token here helps with it before
+        // deciding whether the group is done or it should wait.
+        bool took = false;
+        if (!helpOwn && started_ != 0) {
+            if (!nativeStackIsTightForHelp()) {
+                WorkToken token;
+                if (trySteal(token)) {
+                    runToken(token, true);
+                    took = true;
+                }
+            }
+        } else if (runOne()) {
+            took = true;
+        }
+        if (took) {
+            unparkSelf(me);
+            woken = false;
+            continue;
+        }
+        if ((group.state_.load(std::memory_order_seq_cst) & JoinGroup::kPendingMask) == 0) {
+            unparkSelf(me);
+            woken = true;
+            continue;
+        }
+        if (stopping_.load(std::memory_order_acquire)) {
+            // stop() may have passed this participant's slot before it was registered; without
+            // this look the joiner could wait on a wake that was already sent.
+            unparkSelf(me);
+            break;
+        }
+        while (workers_[me]->wake.load(std::memory_order_acquire) == 1 &&
+               (parked_[me >> 6].load(std::memory_order_acquire) & (1ull << (me & 63u))) != 0) {
+            workers_[me]->wake.wait(1, std::memory_order_acquire);
+        }
+        unparkSelf(me);
+        woken = true;
     }
-    group.waitNs_ += sinceNanos(start);
-    joinWaitNs_.fetch_add(group.waitNs_, std::memory_order_relaxed);
-    group.waitNs_ = 0;
-    if (group.pending_.load(std::memory_order_acquire) == 0) {
+    countersFor(me).joinWaitNs.fetch_add(sinceNanos(start), std::memory_order_relaxed);
+    if ((group.state_.load(std::memory_order_acquire) & JoinGroup::kPendingMask) == 0 &&
+        taskCount_.load(std::memory_order_acquire) != 0) {
+        // The high-level fork keeps its tasks in this pool's list. A join of the bytecode
+        // hand-off's groups has no such task, so it does not take this shared lock at all.
         std::lock_guard<std::mutex> lock(taskMutex_);
+        const std::size_t before = tasks_.size();
         tasks_.erase(
             std::remove_if(
                 tasks_.begin(),
                 tasks_.end(),
                 [&group](const std::unique_ptr<Task> &task) { return task->group == &group; }),
             tasks_.end());
+        const std::size_t removed = before - tasks_.size();
+        if (removed != 0) {
+            taskCount_.fetch_sub(static_cast<unsigned>(removed), std::memory_order_relaxed);
+        }
     }
 }
 
 WorkPoolStats WorkPool::stats() const {
     WorkPoolStats out;
-    out.forks         = forks_.load(std::memory_order_relaxed);
-    out.selfPops      = selfPops_.load(std::memory_order_relaxed);
-    out.stolen        = stolen_.load(std::memory_order_relaxed);
-    out.takeToStartNs = takeToStartNs_.load(std::memory_order_relaxed);
-    out.joinWaitNs    = joinWaitNs_.load(std::memory_order_relaxed);
+    const auto add = [&out](const Counters &counters) {
+        out.forks += counters.forks.load(std::memory_order_relaxed);
+        out.selfPops += counters.selfPops.load(std::memory_order_relaxed);
+        out.stolen += counters.stolen.load(std::memory_order_relaxed);
+        out.takeToStartNs += counters.takeToStartNs.load(std::memory_order_relaxed);
+        out.joinWaitNs += counters.joinWaitNs.load(std::memory_order_relaxed);
+    };
+    add(outsideCounters_);
     out.ownNs.resize(workers_.size());
     out.helpNs.resize(workers_.size());
     out.idleNs.resize(workers_.size());
     for (std::size_t i = 0; i < workers_.size(); ++i) {
+        add(workers_[i]->counters);
         out.ownNs[i]  = workers_[i]->ownNanos.load(std::memory_order_relaxed);
         out.helpNs[i] = workers_[i]->helpNanos.load(std::memory_order_relaxed);
         out.idleNs[i] = workers_[i]->idleNanos.load(std::memory_order_relaxed);
@@ -658,7 +892,7 @@ void WorkPool::printStats(const char *label) const {
         " takeToStartNs=%" PRIu64 " joinWaitNs=%" PRIu64 " ownNs=%" PRIu64 " helpNs=%" PRIu64
         " idleNs=%" PRIu64 "\n",
         label == nullptr ? "work pool" : label,
-        started_,
+        threads_,
         numbers.forks,
         numbers.selfPops,
         numbers.stolen,

@@ -102,19 +102,29 @@ class Program final : public camel::core::rtdata::Object {
         const camel::core::rtdata::Object::RefRelocator &relocate,
         const camel::core::type::Type *type) override;
 
-    /// The version of graph `id` this program holds; nullptr when it holds none.
+    /// The version of graph `id` this program holds; nullptr when it holds none. A graph id that
+    /// names no graph (GraphId::Invalid) is never held.
     GCGraph *graph(GraphId id) const {
+        if (!isValid(id)) {
+            return nullptr;
+        }
         const size_t index = toValue(id);
         return index < byId_.size() ? byId_[index] : nullptr;
     }
     /// Whether this program holds a version under `id`; the version itself is `graph(id)`.
     bool holdsId(GraphId id) const {
+        if (!isValid(id)) {
+            return false;
+        }
         const size_t index = toValue(id);
         return index < byId_.size() && byId_[index] != nullptr;
     }
     /// The version under `graph`'s id this program holds; nullptr when it holds none. The answer
     /// need not be `graph` itself: the table holds one version for an id.
     GCGraph *versionOf(const GCGraph &graph) const {
+        if (!isValid(graph.id())) {
+            return nullptr;
+        }
         const size_t index = toValue(graph.id());
         return index < byId_.size() ? byId_[index] : nullptr;
     }
@@ -155,7 +165,8 @@ class Program final : public camel::core::rtdata::Object {
         return this->graph(held->calleeIdOf(ref));
     }
     /// True when `graph` is one of the graphs this program holds -- by the identity it names, so a
-    /// draft and a value of another program answer false whatever their addresses are.
+    /// draft and a value of another program answer false whatever their addresses are. A graph
+    /// whose id is invalid is held by no program.
     bool holds(const camel::graph::Graph &graph) const { return heldGraphOf(graph) != nullptr; }
     GCGraph *outerOf(const GCGraph &graph) const { return this->graph(graph.outerGraphId()); }
     /// The graphs `ids` name that the program holds, in order.
@@ -398,6 +409,9 @@ class Program final : public camel::core::rtdata::Object {
     /// then, which a later commit may have replaced and freed; those it only holds. A program
     /// that is not a satellite owns all it holds: no commit has moved past it.
     bool owns(GraphId id) const {
+        if (!isValid(id)) {
+            return false;
+        }
         if (!satellite_) {
             return graph(id) != nullptr;
         }
@@ -453,9 +467,8 @@ class Program final : public camel::core::rtdata::Object {
         if (graph == nullptr) {
             return nullptr;
         }
-        const size_t index = toValue(graph->id());
-        if (index < byId_.size() && byId_[index] != nullptr) {
-            return byId_[index];
+        if (GCGraph *held = this->graph(graph->id())) {
+            return held;
         }
         bind(graph->id(), graph);
         if (bound != nullptr) {
@@ -465,8 +478,12 @@ class Program final : public camel::core::rtdata::Object {
     }
     /// Makes the program a satellite of what it holds.
     void makeSatellite() { satellite_ = true; }
-    /// Construction; see the file comment.
+    /// Construction; see the file comment. The id is the graph's allocated GraphId; a graph is
+    /// never bound under GraphId::Invalid (0), which is not a key, in any build.
     void bind(GraphId id, GCGraph *graph) {
+        GUARD(
+            isValid(id),
+            "A graph was bound under GraphId::Invalid (0); a bind needs an allocated graph id.");
         ++version_;
         if (manager_ != nullptr && graph != nullptr) {
             note(graph, id);
@@ -606,6 +623,9 @@ class Program final : public camel::core::rtdata::Object {
     /// replaced holds a cell that is empty or holds a different value, and nullptr is the answer
     /// those are owed, which is a real answer and not a miss to be searched for.
     const GCGraph *heldGraph(const GCGraph &graph) const {
+        if (!isValid(graph.id())) {
+            return nullptr;
+        }
         const size_t index = toValue(graph.id());
         return index < byId_.size() && byId_[index] == &graph ? &graph : nullptr;
     }

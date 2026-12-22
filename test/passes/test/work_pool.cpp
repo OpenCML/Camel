@@ -9,6 +9,7 @@
 #include "camel/execute/pass/registration.h"
 #include "camel/execute/work_pool.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -151,6 +152,40 @@ struct GroupTree {
         }
     }
 };
+
+/// A token that counts its run, for the wakeup race where only "the probe ran" matters.
+struct RanToken {
+    std::atomic<int> ran{0};
+
+    static void run(void *raw) {
+        static_cast<RanToken *>(raw)->ran.fetch_add(1, std::memory_order_release);
+    }
+
+    WorkToken token() {
+        WorkToken out;
+        out.payload = this;
+        out.run     = &RanToken::run;
+        return out;
+    }
+};
+
+bool waitForCount(const std::atomic<int> &value, int target, std::chrono::microseconds limit) {
+    const auto deadline = Clock::now() + limit;
+    while (value.load(std::memory_order_acquire) < target) {
+        if (Clock::now() >= deadline) {
+            return false;
+        }
+        std::this_thread::yield();
+    }
+    return true;
+}
+
+void spinFor(std::chrono::microseconds span) {
+    const auto until = Clock::now() + span;
+    while (Clock::now() < until) {
+        std::this_thread::yield();
+    }
+}
 
 /// Tokens that stay running until released, so a join can wait on a group whose work is in hand.
 struct GroupGate {
@@ -391,7 +426,6 @@ WorkPoolTestPass::apply(const camel::runtime::Program *program, std::ostream &os
             });
         }
         pool.join(group);
-        pool.waitForIdle();
         const long long expectedRan = 3ll * kOuter;
         const long long expectedSum = 6ll * kOuter * (kOuter - 1) / 2;
         const bool ok = ran.load() == expectedRan && sum.load() == expectedSum;
@@ -430,6 +464,35 @@ WorkPoolTestPass::apply(const camel::runtime::Program *program, std::ostream &os
             sink += static_cast<std::uintptr_t>(index) & 7u;
         }
         const std::uint64_t emptyLoopNs = nanosSince(start) / kRounds;
+        // The average above is one number; one push+pop's cost has a spread too. Keep each
+        // sample of many pairs and read the order statistics, so a report can say where the
+        // cost sits and how long its tail is rather than only where the mean sits.
+        constexpr int kSamples       = 201;
+        constexpr int kSampleRounds  = 8192;
+        std::vector<std::uint64_t> sampleNs;
+        sampleNs.reserve(kSamples);
+        for (int sample = 0; sample < kSamples; ++sample) {
+            const auto sampleStart = Clock::now();
+            for (int index = 0; index < kSampleRounds; ++index) {
+                queue.push(token);
+                queue.pop(taken);
+            }
+            sampleNs.push_back(nanosSince(sampleStart) / kSampleRounds);
+        }
+        std::sort(sampleNs.begin(), sampleNs.end());
+        const auto at = [&sampleNs](int percent) {
+            return sampleNs[static_cast<std::size_t>((sampleNs.size() - 1) * percent / 100)];
+        };
+        os << std::format(
+            "WORKPOOL benchSample samples={} rounds={} minNs={} p50Ns={} p90Ns={} p99Ns={} "
+            "maxNs={}\n",
+            kSamples,
+            kSampleRounds,
+            sampleNs.front(),
+            at(50),
+            at(90),
+            at(99),
+            sampleNs.back());
         // A zero here is not a small ratio: it is the empty loop falling below what the clock
         // resolves per round, and a number would be read as "pushing and popping is nearly free".
         const std::string ratio =
@@ -447,9 +510,59 @@ WorkPoolTestPass::apply(const camel::runtime::Program *program, std::ostream &os
         }
     }
 
-    // 10. A pool idling: sixteen threads stopped for one second use no CPU (the reading the
-    //    schedule's `-t16` asks for). The process CPU delta is the whole process, and nothing
-    //    else here runs in the window.
+    // 10. A push landing as a worker stops looking must not be slept on. One worker is held
+    //     inside a token for the whole run, so exactly one other worker can be parking; that
+    //     worker runs a tick token, then walks into its stop while the push of a probe sweeps
+    //     across the spin and the park. A probe that has not run by the timeout is a lost
+    //     wakeup, counted rather than assumed. The sweep walks one microsecond per attempt in no
+    //     fixed order, so it lands in every part of that instant over the run.
+    {
+        WorkPool pool(3); // two started threads: the held one and the one that parks
+        GroupGate hold;
+        pool.push(hold.token());
+        // A generous wait per token: under TSan a worker can be descheduled for a stretch, and
+        // that is not the same as a push that no one ever wakes up to take.
+        const bool held = waitForCount(hold.started, 1, std::chrono::milliseconds(1000));
+        RanToken tick;
+        RanToken probe;
+        constexpr int kAttempts    = 800;
+        constexpr int kSweepMicros = 300;
+        int lost                   = 0;
+        int attempts               = 0;
+        if (held) {
+            for (; attempts < kAttempts; ++attempts) {
+                tick.ran.store(0, std::memory_order_relaxed);
+                pool.push(tick.token());
+                if (!waitForCount(tick.ran, 1, std::chrono::milliseconds(1000))) {
+                    ++lost;
+                    break;
+                }
+                const int delay = static_cast<int>(
+                    (static_cast<unsigned>(attempts) * 2654435761u) %
+                    static_cast<unsigned>(kSweepMicros));
+                if (delay > 0) {
+                    spinFor(std::chrono::microseconds(delay));
+                }
+                probe.ran.store(0, std::memory_order_relaxed);
+                pool.push(probe.token());
+                if (!waitForCount(probe.ran, 1, std::chrono::milliseconds(1000))) {
+                    ++lost;
+                    break;
+                }
+            }
+        }
+        hold.release.store(true, std::memory_order_release);
+        os << std::format(
+            "WORKPOOL wake-race ok={} held={} attempts={} lost={}\n",
+            held && lost == 0 ? "yes" : "no",
+            held ? "yes" : "no",
+            attempts,
+            lost);
+    }
+
+    // 11. A pool idling: sixteen participants (fifteen started threads plus the caller) stopped
+    //     for one second use no CPU (the reading the schedule's `-t16` asks for). The process
+    //     CPU delta is the whole process, and nothing else here runs in the window.
     {
         constexpr unsigned kThreads = 16;
         WorkPool pool(kThreads);

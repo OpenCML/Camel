@@ -1,0 +1,10 @@
+// A lambda written in a `static for` round reads the round's name as a value: the round's `i`
+// is a compile-time name of the body the lambda is written in (statements.cn.md:42).
+func main() sync {
+    let t = (10, 20, 30)
+    let runs = (static for i in indices t do {
+        let g = func () => int { return i }
+        g()
+    })
+    println(runs)
+}

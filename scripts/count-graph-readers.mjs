@@ -2,14 +2,17 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-// The 3a count and the kinds-to-oper count, as one command that cannot report a beautiful zero.
+// The 3a count, the graph-table count and the kinds-to-oper count, as one command that cannot
+// report a beautiful zero.
 //
-// The two numbers the lanes are judged by are counts of `git grep` matches:
+// The numbers the lanes are judged by are counts of `git grep` matches:
 //
 //   3a            how many places still read `GCGraph` / `GraphDraft` directly, per directory
+//   graphTable    how many tables are keyed by `GraphId` with a graph as the value: a second
+//                 copy of the program's `GraphId` -> graph table that a by-id lookup would use
 //   kinds-to-oper how many `Kind::Cast|Copy|Fill|Accs` references and `add*Node` builder calls
 //
-// Both were typed by hand into dispatch notes and backlog rows, and a dispatch named
+// These were typed by hand into dispatch notes and backlog rows, and a dispatch named
 // `src/stdlib/std/onnx` and `src/stdlib/std/tiles` -- directories that do not exist; the real ones
 // are `src/stdlib/onnx` and `src/stdlib/tiles`. `git grep -cE '...' <rev> -- <missing path>`
 // prints nothing and exits 1. So does `git grep` finding no match. The two are opposite facts --
@@ -31,9 +34,9 @@
 //
 // Output is one line per directory plus a total, and nothing else on stdout:
 //
-//   src/stdlib/onnx  graph=70  kind=7  addNode=0
-//   src/stdlib/tiles  graph=71  kind=8  addNode=4
-//   total  graph=141  kind=15  addNode=4  dirs=2  rev=e3c6e02933
+//   src/stdlib/onnx  graph=70  kind=7  addNode=0  graphTable=0
+//   src/stdlib/tiles  graph=71  kind=8  addNode=4  graphTable=0
+//   total  graph=141  kind=15  addNode=4  graphTable=0  dirs=2  rev=<short sha>
 //
 // Exit codes: 0 counted; 2 a path, revision or argument is not usable (nothing was counted);
 // 3 `git` itself failed in a way this script does not know how to read (this is not a zero).
@@ -49,8 +52,9 @@ const SELF = fileURLToPath(import.meta.url)
 const SOURCE = /\.(?:c|cc|cpp|h|hpp|cml)$/i
 const SOURCE_LIST = '.c/.cc/.cpp/.h/.hpp/.cml'
 
-/** The three readings. A pattern is passed to `git grep -E` as one argument, unquoted. */
+/** The four readings. A pattern is passed to `git grep -E` as one argument, unquoted. */
 const GRAPH = String.raw`\bGCGraph\b|\bGraphDraft\b`
+const GRAPH_TABLE = String.raw`(unordered_|flat_)?map<\s*GraphId\s*,\s*(const\s+)?GCGraph\s*\*`
 const KIND = String.raw`(NodeKind|GCNodeKind|Kind)::(Cast|Copy|Fill|Accs|CAST|COPY|FILL|ACCS)\b`
 const ADD_NODE = String.raw`add(Cast|Copy|Fill|Accs)Node\b`
 
@@ -238,13 +242,18 @@ function count(root, rev, directories) {
     }
 
     const rows = []
-    const total = { graph: 0, kind: 0, addNode: 0 }
+    const total = { graph: 0, graphTable: 0, kind: 0, addNode: 0 }
     for (const directory of directories) {
         const graph = countMatches(root, rev, directory, GRAPH)
+        const graphTable = countMatches(root, rev, directory, GRAPH_TABLE)
         const kind = countMatches(root, rev, directory, KIND)
         const addNode = countMatches(root, rev, directory, ADD_NODE)
-        rows.push(`${directory}  graph=${graph}  kind=${kind}  addNode=${addNode}`)
+        rows.push(
+            `${directory}  graph=${graph}  kind=${kind}  addNode=${addNode}  ` +
+                `graphTable=${graphTable}`
+        )
         total.graph += graph
+        total.graphTable += graphTable
         total.kind += kind
         total.addNode += addNode
     }
@@ -253,7 +262,7 @@ function count(root, rev, directories) {
     for (const row of rows) console.log(row)
     console.log(
         `total  graph=${total.graph}  kind=${total.kind}  addNode=${total.addNode}  ` +
-            `dirs=${directories.length}  rev=${short}`
+            `graphTable=${total.graphTable}  dirs=${directories.length}  rev=${short}`
     )
     return 0
 }
@@ -324,20 +333,31 @@ function selfTest(root) {
         `exit ${noSourceRun.status}`
     )
 
-    // 4. A real directory: exit 0, three counts and a total, in the one shape this prints.
+    // 4. A real directory: exit 0, four counts and a total, in the one shape this prints.
     const realRun = runSelf(['src/kernel/graph'], cwd)
     const row = realRun.stdout.split('\n')[0] ?? ''
     const shape = new RegExp(
-        '^src/kernel/graph {2}graph=\\d+ {2}kind=\\d+ {2}addNode=\\d+$'
+        '^src/kernel/graph {2}graph=\\d+ {2}kind=\\d+ {2}addNode=\\d+ {2}graphTable=\\d+$'
     )
     check('a real directory exits 0', realRun.status === 0, `exit ${realRun.status}`)
     check('... with a readable row', shape.test(row), JSON.stringify(row))
     check(
         '... and one total line',
-        /^total {2}graph=\d+ {2}kind=\d+ {2}addNode=\d+ {2}dirs=1 {2}rev=[0-9a-f]+$/.test(
+        /^total {2}graph=\d+ {2}kind=\d+ {2}addNode=\d+ {2}graphTable=\d+ {2}dirs=1 {2}rev=[0-9a-f]+$/.test(
             realRun.stdout.split('\n')[1] ?? ''
         ),
         JSON.stringify(realRun.stdout.split('\n')[1] ?? '')
+    )
+    const tablePattern = new RegExp(GRAPH_TABLE)
+    check(
+        'a GraphId-keyed graph table is counted',
+        tablePattern.test('std::unordered_map<GraphId, GCGraph *> current;'),
+        'std::unordered_map<GraphId, GCGraph *> current;'
+    )
+    check(
+        'a GraphId-keyed non-graph table is not counted',
+        !tablePattern.test('std::unordered_map<GraphId, size_t> bytes;'),
+        'std::unordered_map<GraphId, size_t> bytes;'
     )
 
     // 5. A `git grep` with no match is a zero, and is read as one through the same path a caller

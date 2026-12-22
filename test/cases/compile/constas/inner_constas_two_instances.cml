@@ -1,0 +1,13 @@
+// Two builds of the same body with different values: the function and the lambda written in it
+// are built inside each body, so each reads the value of the build it is written in -- 3 and 4,
+// not one of them for both calls.
+func f(constas n: int, x: int) => int {
+    func g() => int { return x + n }
+    let h = func () => int { return x + n }
+    return g() + h()
+}
+
+func main() sync {
+    println(f(3, 1))
+    println(f(4, 10))
+}

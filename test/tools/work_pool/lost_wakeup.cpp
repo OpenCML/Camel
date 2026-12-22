@@ -8,11 +8,11 @@
 //
 //   /tmp/wp_lost_wakeup [workers] [attempts] [sweep-microseconds] [timeout-milliseconds]
 //
-// The reading is about the instant a worker stops looking: it has just found nothing, and it is
-// about to take the lock and remember the count so it can sleep on the difference. A push that
-// lands between the remembering and the sleeping is a push the thread has already counted in what
-// it remembers -- so it sleeps over a queued token. The driver puts a push into that instant and
-// asks whether the token ran.
+// The reading is about the instant a worker stops looking: it has found nothing, registers itself
+// parked in the bitmap, and scans every queue one last time before it waits on its own atomic
+// word. A push that lands before that scan finds the token there; a push that lands after it sees
+// the parked bit and wakes the thread. A push that lands in between must not slip past both: the
+// driver puts a push into that instant and asks whether the token ran.
 //
 // One worker is parked inside a token for the whole run, so exactly one worker can ever be waiting:
 // the reading is about one thread's instant, and a second waiting worker would be woken by the
@@ -110,7 +110,9 @@ int main(int argc, char **argv) {
     const unsigned workers = argc > 1 ? static_cast<unsigned>(std::strtoul(argv[1], nullptr, 10)) : 2u;
     const int attempts     = argc > 2 ? std::atoi(argv[2]) : 20000;
     const int sweepMicros  = argc > 3 ? std::atoi(argv[3]) : 300;
-    const int timeoutMs    = argc > 4 ? std::atoi(argv[4]) : 20;
+    // Wide enough that a worker descheduled under TSan is not read as a token that no one
+    // ever woke for; a genuinely lost wakeup does not run no matter how long the wait.
+    const int timeoutMs    = argc > 4 ? std::atoi(argv[4]) : 1000;
     if (workers < 2 || attempts < 1 || sweepMicros < 1 || timeoutMs < 1) {
         std::fprintf(
             stderr,
@@ -119,7 +121,9 @@ int main(int argc, char **argv) {
         return 2;
     }
 
-    WorkPool pool(workers);
+    // `workers` is how many threads to start; the pool asks for participants and starts one
+    // fewer than that, so asking for workers + 1 starts `workers` and leaves the caller out.
+    WorkPool pool(workers + 1);
     Park park;
     Token tick;
     Token probe;

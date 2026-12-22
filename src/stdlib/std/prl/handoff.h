@@ -32,6 +32,7 @@
 #include "prl_sched.h"
 #include "src/stdlib/std/fvm/hosted.h"
 
+#include <array>
 #include <deque>
 #include <exception>
 #include <memory>
@@ -219,6 +220,9 @@ struct BytecodeHandoff::ChainTask {
     camel::execute::WorkPool::JoinGroup group;
     /// A fault the taker propagated out of the activation; the waiter rethrows it.
     std::exception_ptr error;
+    /// Links a returned task on the activation's free list; a task is never handed to a second
+    /// fork while a token still names it.
+    ChainTask *nextFree = nullptr;
 };
 
 /// The chain state of one activation: its offered tasks, the chain segments it is itself running,
@@ -252,10 +256,47 @@ class BytecodeHandoff::ChainScope {
     /// have finished, so no worker writes a frame the activation is unwinding.
     void drain();
 
+    /// Tasks this activation forks live in its own storage and are reused by later forks: a fork
+    /// takes a ready task when one has come back, otherwise the next slot of the inline block,
+    /// then of a larger block, so a repeated fork does not allocate and a task's address never
+    /// moves while a token names it. Most activations fork once or twice; the inline block keeps
+    /// those out of the allocator entirely.
+    static constexpr std::size_t kInlineTasks = 4;
+    static constexpr std::size_t kTaskBlock   = 64;
+    static constexpr std::size_t kInlineForks = 4;
+    ChainTask *acquireTask();
+    void releaseTask(ChainTask *task);
+    std::size_t forkCount() const { return forkInlineCount_ + forkOverflow_.size(); }
+    ChainTask *forkAt(std::size_t index) {
+        return index < forkInlineCount_ ? forkInline_[index]
+                                        : forkOverflow_[index - forkInlineCount_];
+    }
+    void pushFork(ChainTask *task) {
+        if (forkInlineCount_ < kInlineForks) {
+            forkInline_[forkInlineCount_++] = task;
+        } else {
+            forkOverflow_.push_back(task);
+        }
+    }
+    void popFork() {
+        if (!forkOverflow_.empty()) {
+            forkOverflow_.pop_back();
+        } else {
+            --forkInlineCount_;
+        }
+    }
+    void eraseFork(ChainTask *task);
+    std::array<ChainTask, kInlineTasks> inlineTasks_;
+    std::size_t inlineTaskNext_ = 0;
+    std::vector<std::unique_ptr<ChainTask[]>> taskBlocks_;
+    ChainTask *freeHead_  = nullptr;
+    std::size_t taskNext_ = 0;
+    std::array<ChainTask *, kInlineForks> forkInline_;
+    std::size_t forkInlineCount_ = 0;
+    std::vector<ChainTask *> forkOverflow_;
+
     BytecodeHandoff &owner_;
     GcRegion &region_;
-    std::deque<std::unique_ptr<ChainTask>> tasks_;
-    std::vector<ChainTask *> forks_;
     /// One marker per chain segment this thread runs itself: `entry` for the entry of a taken chain
     /// and `frame`/`chain` for the chain and activation it belongs to. A chain taken back at its
     /// own join pushes its own marker (entry false). An ENDCHAIN ends a segment only when both
@@ -313,8 +354,7 @@ slot_t BytecodeHandoff::call(
             break;
         }
     }
-    if (chainPool_ != nullptr &&
-        (chainPool_->startedThreads() > 1 || graphHasAtomic || imageHasAtomic_)) {
+    if (chainPool_ != nullptr && (chainPool_->threads() > 1 || graphHasAtomic || imageHasAtomic_)) {
         chains    = std::make_unique<ChainScope>(*this, region, false);
         chainHook = std::make_unique<FastVmChainScope>(chains->hook());
         eachScope = std::make_unique<EachScope>(*this, region, chains.get());

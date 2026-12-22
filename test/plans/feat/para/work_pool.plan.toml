@@ -5,7 +5,7 @@ tags = ["feat", "para", "exec"]
 
 [[tests]]
 name = "checks"
-desc = "The work-stealing pool of the schedule's card P2, read from its own pass: a token taken at the top of a queue is the oldest it holds and one popped at the bottom is the newest; a pool of one thread starts no thread and runs the fork on the caller (so a program on one core pays only the dispatch); a group counts low-level tokens and forks alike, completes on the thread that runs them, runs tokens together, and keeps its count while a token pushes children; a join waits for a group already running and wakes when it finishes; every token of a nested fork runs exactly once while four workers take each other's, which is the shape TSan reads; and the two costs the schedule asks for and the CPU a stopped 16-thread pool uses come out as numbers."
+desc = "The work-stealing pool of the schedule's card P2, read from its own pass: a token taken at the top of a queue is the oldest it holds and one popped at the bottom is the newest; a pool of one thread starts no thread and runs the fork on the caller (so a program on one core pays only the dispatch); a group counts low-level tokens and forks alike, completes on the thread that runs them, runs tokens together, and keeps its count while a token pushes children; a join waits for a group already running and wakes when it finishes; a push that lands as the last search loop stops looking is not lost; every token of a nested fork runs exactly once while four participants take each other's, which is the shape TSan reads; and the two costs the schedule asks for and the CPU a stopped 16-participant pool (15 started threads and the caller) uses come out as numbers."
 kind = "behavior"
 case = "../../../cases/feat/exec/work_pool.cml"
 args = ["${case}", "test::work_pool"]
@@ -21,9 +21,11 @@ assert(out.includes('WORKPOOL group-barrier ok=yes started=3 finished=3'), 'the 
 assert(out.includes('WORKPOOL group-tree ok=yes rounds=64 ran=960 expected=960'), 'a token may push children into the group it belongs to, and every node ran once in every round')
 assert(/WORKPOOL group-wake ok=yes started=3 finished=3 waitedMs=\d+/.test(out), 'a join waits for a group that is running and wakes when it finishes')
 assert(out.includes('WORKPOOL stress ok=yes'), 'every token of the nested fork ran exactly once')
+assert(/WORKPOOL wake-race ok=yes held=yes attempts=\d+ lost=0/.test(out), 'a push landing as the last worker stops looking is not lost')
+assert(/WORKPOOL benchSample samples=\d+ rounds=\d+ minNs=\d+ p50Ns=\d+ p90Ns=\d+ p99Ns=\d+ maxNs=\d+/.test(out), 'the queue reports the spread of its push-and-pop cost, not only its mean')
 assert(/WORKPOOL bench pushPopNs=\d+ emptyLoopNs=\d+ ratio=(?:\d+|n\/a)/.test(out), 'the queue reports its push-and-pop cost, and says n/a when the empty loop is below the clock instead of printing a zero')
 assert(/WORKPOOL bench takeToStartNs=\d+ forks=\d+ stolen=\d+ selfPops=\d+/.test(out), 'the pool reports the taken-to-started cost and the three counts')
-assert(/WORKPOOL idle threads=16 cpuMs=\d+ cpuNs=\d+/.test(out), 'a stopped pool of sixteen reports the CPU it used in a second')
+assert(/WORKPOOL idle threads=15 cpuMs=\d+ cpuNs=\d+/.test(out), 'a stopped pool of sixteen participants (15 started threads and the caller) reports the CPU it used in a second')
 }
 """
 normalizers = ["strip_ansi", "normalize_newlines"]

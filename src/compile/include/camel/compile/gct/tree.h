@@ -187,6 +187,23 @@ class Tree {
     /// Whether the body of `func` is a `try` block's (setTryBlock).
     bool isTryBlock(const Node *func) const;
 
+    /// The functions (and lambdas) whose declarations are written directly in the body of
+    /// `bodyFunction`: the FUNC nodes the tree made since node id `begin`, before `bodyFunction`'s
+    /// own node (a body is built before its function node, so that node comes last). Each gets
+    /// `bodyFunction` as its enclosing function (`enclosingFunctionOf`); one a body nearer to it
+    /// already claimed keeps that nearer body. The GCT builder calls this when it has made the
+    /// function node of the body it built (`visitFuncData`).
+    void setEnclosingFunctionOfBody(NodeId begin, const Node *bodyFunction);
+    /// The function whose body the declaration of `func` is written in (a lambda or a function
+    /// declared in a body), or nullptr for a declaration written at the top level of a module.
+    /// This is the judgment the type checker and the graph builder both make about the
+    /// compile-time names a body reads by where it is written (statements.cn.md:42): a body
+    /// written in a body that is open sees the values of the bodies around it, one reached from
+    /// elsewhere does not. The identity is the node, not its origin: a declaration's origin is
+    /// the statement it stands at, which the builder gives it after its body is built; an equal
+    /// origin is not the same function. A copied body (`clone`) keeps the judgment.
+    const Node *enclosingFunctionOf(const Node *func) const;
+
     // One function per kind of node. A new node has no children, no origin and no parent.
     // A name is the written reference (`a::b`); one that is empty or ends in `::` is not a
     // reference and is refused with std::runtime_error (makeFunc takes the empty name of an
@@ -535,6 +552,12 @@ class Tree {
   private:
     friend class Node;
 
+    /// The copy `clone` makes: `copiedNodes` maps each node of the copied subtree to its copy, so a
+    /// copied function's `enclosingFunctionOf` names the copy of the function whose body it is
+    /// written in (or the same function of this tree, when that function is not being copied).
+    node_ptr_t
+    cloneInto(const Node *node, std::unordered_map<const Node *, const Node *> &copiedNodes);
+
     /// Chunks are aligned to their size, so that masking the address of anything inside one
     /// gives its header. 16 KiB holds about 500 nodes: a small module takes one chunk.
     static constexpr size_t kChunkBytes = 16 * 1024;
@@ -614,6 +637,9 @@ class Tree {
     // that turns the faults arising in them into error values.
     std::unordered_set<const Node *> tryBlocks_;
     std::unordered_map<const Node *, node_ptr_t> caseGuards_;
+    // The function (by node id) whose body each function's declaration is written in
+    // (setEnclosingFunctionOfBody). A node id, not an origin: see `enclosingFunctionOf`.
+    std::unordered_map<const Node *, NodeId> enclosingFunctions_;
     std::unordered_map<const Node *, std::vector<std::string>> headTypeParams_;
     std::unordered_map<const Node *, ParameterDefaults> parameterDefaults_;
     std::unordered_map<const Node *, std::vector<std::optional<std::string>>> argumentNames_;
