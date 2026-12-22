@@ -1,0 +1,17 @@
+/**
+ * A lambda written in a body names a `constas` parameter of the declaration around it in a type by
+ * where the type is written (the same scope a value read follows, statements.cn.md 42): `int[n]` in
+ * the lambda's body is the array of the length the instance's value gives.
+ */
+func f(constas n: int, x: int) => int {
+    let g = func () => int {
+        let a: int[n] = [1, 2, 3]
+        return len(a)
+    }
+    return g() + x
+}
+
+func main() sync {
+    println(f(3, 1))
+    println(f(3, 10))
+}

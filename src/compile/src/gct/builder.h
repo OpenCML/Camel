@@ -243,6 +243,14 @@ class Builder {
     // never a value the call will bind. Nested function types keep the enclosing declaration's
     // names, because a callback's parameter type may name a value of the function it is passed to.
     std::set<std::string> signatureValueParamNames_;
+    // The compile-time names a type written here may use as an extent besides the dimension names
+    // `dimNames_` holds: the `constas` parameters of the declarations around the type (types.cn.md
+    // 5.2: a dimension expression names the dimension names and the `constas` parameters). They
+    // are values, not dimension names: a declaration's own runtime parameter shadows an enclosing
+    // `constas` name (erased for its signature and body), the names are never suggested as `?`
+    // uses, and the reservation rule of `dimNames_` does not read them. A name in the set stays a
+    // name in the extent, and an instance's value is substituted for it.
+    std::set<std::string> constasExtentNames_;
 
     // Where the value of what is being lowered goes, as far as the warning
     // ExitInUnusedBranch needs it. A `return` in a branch arm ends the arm and

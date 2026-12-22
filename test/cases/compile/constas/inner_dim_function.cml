@@ -1,0 +1,17 @@
+/**
+ * A function declared in a body names an enclosing `constas` parameter in a type (`int[n]` in `g`)
+ * the same way a lambda does, and the enclosing body writes its own `int[n]` too.
+ */
+func f(constas n: int, x: int) => int {
+    func g() => int {
+        let a: int[n] = [1, 2, 3]
+        return len(a)
+    }
+    let b: int[n] = [4, 5, 6]
+    return g() + len(b) + x
+}
+
+func main() sync {
+    println(f(3, 1))
+    println(f(3, 10))
+}
