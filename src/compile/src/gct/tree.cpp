@@ -191,6 +191,33 @@ void Tree::setTryBlock(const Node *func) {
 
 bool Tree::isTryBlock(const Node *func) const { return tryBlocks_.contains(func); }
 
+void Tree::setEnclosingFunctionOfBody(NodeId begin, const Node *bodyFunction) {
+    if (bodyFunction == nullptr) {
+        return;
+    }
+    // The id the function node has, and keeps: a node's origin is the place a statement stands
+    // at (a declaration's node takes its statement's origin after the body is built), so it is
+    // not an identity that outlives the body; the node is.
+    const NodeId enclosing = idOf(bodyFunction);
+    if (enclosing == kInvalidNodeId) {
+        return;
+    }
+    for (NodeId id = begin; id < enclosing && id < static_cast<NodeId>(nodesById_.size()); ++id) {
+        const Node *node = nodesById_[id];
+        // A function a body nearer to it already claimed (a function written in a lambda or a
+        // function inside this body) keeps that one: it is the body it is written in.
+        if (node->type() != NodeKind::FUNC || enclosingFunctions_.contains(node)) {
+            continue;
+        }
+        enclosingFunctions_[node] = enclosing;
+    }
+}
+
+const Node *Tree::enclosingFunctionOf(const Node *func) const {
+    const auto found = enclosingFunctions_.find(func);
+    return found == enclosingFunctions_.end() ? nullptr : nodeOf(found->second);
+}
+
 void Tree::addFieldTagUses(const Node *decl, size_t field, std::vector<TagUse> uses) {
     if (uses.empty()) {
         return;
@@ -809,10 +836,21 @@ node_ptr_t Tree::makeComprehension(
 }
 
 node_ptr_t Tree::clone(const Node *node) {
+    std::unordered_map<const Node *, const Node *> copies;
+    return cloneInto(node, copies);
+}
+
+node_ptr_t
+Tree::cloneInto(const Node *node, std::unordered_map<const Node *, const Node *> &copiedNodes) {
     Node *copy    = makeNode(node->kind_);
     copy->flags_  = static_cast<uint8_t>(node->flags_ & ~Node::kAttached);
     copy->tag_    = node->tag_;
     copy->origin_ = node->origin_;
+    if (node->kind_ == NodeKind::FUNC) {
+        // A function below is written in the body of this function's copy, when it was
+        // written in this function's body: the copy names the copy (see the FUNC block below).
+        copiedNodes[node] = copy;
+    }
     // What the payload points to is taken into this tree, so that the copy does not depend
     // on the tree of the original for more than its own lifetime requires.
     switch (node->kind_) {
@@ -948,7 +986,7 @@ node_ptr_t Tree::clone(const Node *node) {
         std::vector<AtomicLock> copied = *locks;
         for (AtomicLock &lock : copied) {
             if (lock.value != nullptr) {
-                lock.value = clone(lock.value);
+                lock.value = cloneInto(lock.value, copiedNodes);
             }
         }
         atomicLocks_[copy] = std::move(copied);
@@ -995,7 +1033,7 @@ node_ptr_t Tree::clone(const Node *node) {
         fieldTagUses_[copy] = *fieldTags;
     }
     if (const auto *guard = Tree::of(node)->caseGuardOf(node)) {
-        caseGuards_[copy] = clone(guard);
+        caseGuards_[copy] = cloneInto(guard, copiedNodes);
     }
     if (Type *native = Tree::of(node)->nativeValueTypeOf(node)) {
         nativeValues_[copy] = native;
@@ -1004,9 +1042,23 @@ node_ptr_t Tree::clone(const Node *node) {
         unpackCounts_[copy] = unpack;
     }
     for (const Node *child : *node) {
-        append(*copy, clone(child));
+        append(*copy, cloneInto(child, copiedNodes));
     }
     if (node->kind_ == NodeKind::FUNC) {
+        // The function whose body this one is written in comes with the copy: the copy of the
+        // function when the whole body was copied (the instance of a declaration written in a
+        // body), and the same function of this tree when only the function itself was copied.
+        // The identity is the node, not its origin: the node keeps its id across a copy, while a
+        // declaration's origin is its statement's.
+        if (const Node *enclosing = Tree::of(node)->enclosingFunctionOf(node);
+            enclosing != nullptr) {
+            const auto copied = copiedNodes.find(enclosing);
+            if (copied != copiedNodes.end()) {
+                enclosingFunctions_[copy] = idOf(copied->second);
+            } else if (Tree::of(enclosing) == this) {
+                enclosingFunctions_[copy] = idOf(enclosing);
+            }
+        }
         // A lambda's unwritten parameters come with it: the copy is the same lambda.
         if (const auto *params = Tree::of(node)->unwrittenParamsOf(node)) {
             unwrittenParams_[copy] = *params;
@@ -1017,7 +1069,8 @@ node_ptr_t Tree::clone(const Node *node) {
         // A declaration's `when` condition is part of the copy too: the copy is instantiated
         // with the same rules.
         if (const auto *when = Tree::of(node)->whenOf(node)) {
-            whenClauses_[copy] = WhenClause{clone(when->condition), when->text, when->origin};
+            whenClauses_[copy] =
+                WhenClause{cloneInto(when->condition, copiedNodes), when->text, when->origin};
         }
         if (const auto *head = Tree::of(node)->headTypeParamsOf(node)) {
             headTypeParams_[copy] = *head;
@@ -1047,7 +1100,8 @@ node_ptr_t Tree::clone(const Node *node) {
                 copies.reserve(written.size());
                 for (const ParameterDefault &one : written) {
                     copies.push_back(
-                        {one.expr != nullptr ? clone(one.expr) : nullptr, one.origin});
+                        {one.expr != nullptr ? cloneInto(one.expr, copiedNodes) : nullptr,
+                         one.origin});
                 }
                 return copies;
             };

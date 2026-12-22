@@ -1,0 +1,10 @@
+// A named function declared in a `constas` function's body reads the enclosing `constas`
+// parameter as a value: an inner function names the outer parameter by where it is written.
+func f(constas n: int, x: int) => int {
+    func g() => int { return x + n }
+    return g()
+}
+
+func main() sync {
+    println(f(3, 1))
+}

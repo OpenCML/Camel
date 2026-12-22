@@ -1,0 +1,14 @@
+// A lambda written in a `constas` function's body hands the enclosing `constas` value on as a
+// `constas` argument: `n` is the instance's value where the lambda is written.
+func take(constas k: int) => int {
+    return k
+}
+
+func f(constas n: int, x: int) => int {
+    let g = func () => int { return take(n) }
+    return g()
+}
+
+func main() sync {
+    println(f(3, 1))
+}

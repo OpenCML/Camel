@@ -1,0 +1,10 @@
+// A lambda written in a `constas` function's body reads the enclosing `constas` parameter as a
+// value: an inner function names the outer parameter by where it is written (statements.cn.md:42).
+func f(constas n: int, x: int) => int {
+    let g = func () => int { return x + n }
+    return g()
+}
+
+func main() sync {
+    println(f(3, 1))
+}

@@ -1476,7 +1476,10 @@ compile_graph_ptr_t Builder::visitFuncNode(const GCT::node_ptr_t &gct) {
         if (!name.empty()) {
             enclosingDeclaration_ = tags.declaration;
         }
-        buildFuncBody(gct, graph, funcType, name, tags, written);
+        // `buildFuncBody` reads whether this body is written in the body being built from where
+        // the declaration stands (`writtenInOpenBody`): a lambda or function written here is,
+        // and a declaration this same call builds on demand from elsewhere is not.
+        buildFuncBody(gct, graph, funcType, name, tags, written, nullptr);
         // A `try` block's body is the graph whose exit turns a fault into an error value: the
         // value that exit boxes is the body's own, so the type is read off the node the body
         // returns -- not off `funcType`, which an open signature leaves unset and a written
@@ -1865,6 +1868,19 @@ Builder::parameterCheckerOrigins(const GCT::node_ptr_t &gct) const {
     return parameterPortOrigins(context_, gct);
 }
 
+bool Builder::writtenInOpenBody(const GCT::Node *func) const {
+    if (func == nullptr) {
+        return false;
+    }
+    const GCT::Tree *tree      = GCT::Tree::of(func);
+    const GCT::Node *enclosing = tree != nullptr ? tree->enclosingFunctionOf(func) : nullptr;
+    if (enclosing == nullptr) {
+        return false;
+    }
+    return std::find(openFunctions_.begin(), openFunctions_.end(), enclosing) !=
+           openFunctions_.end();
+}
+
 void Builder::buildFuncBody(
     const GCT::node_ptr_t &gct, const compile_graph_ptr_t &graph, FunctionType *funcType,
     const std::string &name, const TagFacts &bodyTags, const FunctionType *written,
@@ -1946,17 +1962,41 @@ void Builder::buildFuncBody(
         }
         ~FunctionBodyScope() { slot = outer; }
     } bodyScope(functionBody_, gct->at(1));
-    // A nested function is a boundary for the compile-time names of an enclosing expansion
-    // too: the `n` of a `static for` and the value of an enclosing `constas` parameter are not
-    // names of its body. Its own `constas` values (when it is an instance being built) are
-    // bound below.
-    auto outerStaticValues = std::move(staticValueScopes_);
-    staticValueScopes_.clear();
-    // The same boundary for the `constas` values: the body reads the values it was built with
-    // (`bodyConstas`, the instance's own), and nothing of an enclosing body's is a name of this
-    // body -- not for the static values bound below, nor for the types a written type resolves.
-    auto outerConstas = std::move(constasBindings_);
-    constasBindings_  = bodyConstas != nullptr ? *bodyConstas : ConstasValues{};
+    // A function or lambda written inside the body being built reads the body's compile-time
+    // names by where it is written: the `n` of an enclosing `static for` round and the value of
+    // an enclosing `constas` parameter are names of its body, and a name it declares itself
+    // stands over them (the node and template scopes, and `declaredLocally`, do that). Whether
+    // this body is written inside a body the builder is in is where its declaration stands
+    // (`writtenInOpenBody`), not the entry it was reached by: a declaration built on demand
+    // inside another body, an instance and a rest expansion are not written there, and start
+    // from their own values.
+    const bool writtenInBody = writtenInOpenBody(gct);
+    struct OpenFunctionScope {
+        std::vector<const GCT::Node *> &functions;
+        OpenFunctionScope(std::vector<const GCT::Node *> &into, const GCT::Node *function)
+            : functions(into) {
+            functions.push_back(function);
+        }
+        ~OpenFunctionScope() { functions.pop_back(); }
+    } openFunctionScope(openFunctions_, gct);
+    auto outerStaticValues = staticValueScopes_;
+    if (!writtenInBody) {
+        staticValueScopes_.clear();
+    }
+    // The same rule for the `constas` values: a body written in the body being built reads the
+    // enclosing values, and the values it was built with as an instance (its own `constas`
+    // parameters, which stand over a name of an enclosing body) are read over them. A body the
+    // builder reached from elsewhere starts from its own values only.
+    ConstasValues outerConstas = std::move(constasBindings_);
+    constasBindings_.clear();
+    if (writtenInBody) {
+        constasBindings_ = outerConstas;
+    }
+    if (bodyConstas != nullptr) {
+        for (const auto &[constasName, constasValue] : *bodyConstas) {
+            constasBindings_[constasName] = constasValue;
+        }
+    }
     struct ConstasBodyScope {
         ConstasValues &slot;
         ConstasValues outer;
@@ -2285,7 +2325,7 @@ void Builder::buildFuncBody(
         staticDepth_             = outerStaticDepth;
         activeRestBody_          = outerRestBody;
         restBindings_.resize(outerRestBindings);
-        staticValueScopes_ = std::move(outerStaticValues);
+        staticValueScopes_ = outerStaticValues;
         if (pushedCaptureOrigins) {
             popCaptureCheckerOrigins();
         }
@@ -2301,7 +2341,7 @@ void Builder::buildFuncBody(
         staticDepth_      = outerStaticDepth;
         activeRestBody_   = outerRestBody;
         restBindings_.resize(outerRestBindings);
-        staticValueScopes_ = std::move(outerStaticValues);
+        staticValueScopes_ = outerStaticValues;
         if (pushedCaptureOrigins) {
             popCaptureCheckerOrigins();
         }
@@ -2312,7 +2352,7 @@ void Builder::buildFuncBody(
     staticDepth_      = outerStaticDepth;
     activeRestBody_   = outerRestBody;
     restBindings_.resize(outerRestBindings);
-    staticValueScopes_ = std::move(outerStaticValues);
+    staticValueScopes_ = outerStaticValues;
     if (pushedCaptureOrigins) {
         popCaptureCheckerOrigins();
     }

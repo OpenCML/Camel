@@ -859,6 +859,18 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
     if (auto staticValue = staticValueNamed(gct->name());
         staticValue.has_value() && !nodeAt(gct->name()).has_value()) {
         if (node_handle_t valueNode = staticValueNodeNamed(gct->name())) {
+            // A value written in a body the builder is in (`static for` round's `j`): its node is
+            // the enclosing graph's. A use in this body is a static node of this graph, so that a
+            // value the body hands on -- its exit, an operand of its own node -- is its node.
+            if (!sameGraph(valueNode, currGraph_)) {
+                if (const data_ptr_t constant = constantOfNode(valueNode); constant != nullptr) {
+                    node_handle_t node = currGraph_->addStaticDataNode(constant);
+                    rememberConstant(node, constant);
+                    registerNodeOrigin(context_, node, gct, "gir.data.static.enclosing");
+                    LEAVE("DREF");
+                    return node;
+                }
+            }
             LEAVE("DREF");
             return valueNode;
         }

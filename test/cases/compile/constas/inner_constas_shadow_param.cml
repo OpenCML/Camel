@@ -1,0 +1,12 @@
+// A function or lambda written in a body that declares a parameter of the enclosing `constas`
+// parameter's name reads its own parameter: the value 3 is the function's own `n` only where no
+// declaration of the body stands over the name.
+func f(constas n: int, x: int) => int {
+    func g(n: int) => int { return x + n }
+    let h = func (n: int) => int { return x + n }
+    return g(10) + h(20) + n
+}
+
+func main() sync {
+    println(f(3, 1))
+}

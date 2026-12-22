@@ -864,3 +864,97 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ConstasValueNotConstant"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
+
+# A function or lambda written inside a body reads the compile-time names around it by where it
+# is written (statements.cn.md:42): the enclosing `constas` value and the `n` of an enclosing
+# `static for` round are names of its body, and only a declaration it writes itself of that name
+# stands over them. These six are the read, the `constas` argument and the round's two uses, for
+# a lambda and for a named inner function.
+
+[[tests]]
+name = "constas_inner_lambda_value"
+desc = "A lambda written in a `constas` function's body reads the enclosing value: `x + n` is 1 + 3, not an unresolved name."
+kind = "behavior"
+case = "../../../cases/compile/constas/inner_constas_lambda_value.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "4\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "constas_inner_lambda_argument"
+desc = "A lambda written in a `constas` function's body hands the enclosing value on as a `constas` argument: `take(n)` is `take<3>`."
+kind = "behavior"
+case = "../../../cases/compile/constas/inner_constas_lambda_argument.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "3\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "constas_inner_function_value"
+desc = "A named function declared in a `constas` function's body reads the enclosing value: `x + n` is 1 + 3."
+kind = "behavior"
+case = "../../../cases/compile/constas/inner_constas_function_value.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "4\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "constas_inner_function_argument"
+desc = "A named function declared in a `constas` function's body hands the enclosing value on as a `constas` argument: `take(n)` is `take<3>`."
+kind = "behavior"
+case = "../../../cases/compile/constas/inner_constas_function_argument.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "3\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "constas_inner_static_for_value"
+desc = "A lambda written in a `static for` round reads the round's `i` as a value: each round's lambda is built for its own index, so the tuple is (0, 1, 2)."
+kind = "behavior"
+case = "../../../cases/compile/constas/inner_static_for_lambda_value.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "(0, 1, 2)\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "constas_inner_static_for_access"
+desc = "A lambda written in a `static for` round uses the round's `i` as a tuple index: `t.[i]` is the round's element, so the tuple is (10, 20, 30)."
+kind = "behavior"
+case = "../../../cases/compile/constas/inner_static_for_lambda_access.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "(10, 20, 30)\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "constas_inner_shadow_param"
+desc = "A function and a lambda written in a body that declare a parameter of the enclosing `constas` name read their own parameter (10 and 20), while the body itself reads the value 3: the inner declaration stands over the value."
+kind = "behavior"
+case = "../../../cases/compile/constas/inner_constas_shadow_param.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "35\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "constas_inner_two_instances"
+desc = "A body built twice with different values: the function and the lambda written in it are built inside each body, so the calls read 3 and 4 respectively, not one value for both."
+kind = "behavior"
+case = "../../../cases/compile/constas/inner_constas_two_instances.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "8\n28\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
