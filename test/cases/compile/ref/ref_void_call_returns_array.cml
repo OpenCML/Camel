@@ -1,0 +1,28 @@
+/**
+ * A call in void position may hand back an array.
+ *
+ * `make_plain` builds an array and `apply` calls it through a function value whose declared
+ * result is void. That call is `apply`'s exit value, but `apply` declares void and keeps no
+ * result: the call's result is dropped at its return, and the outer call's result is dropped
+ * too. The live block count reads that the array came back with one reference and was given
+ * back once.
+ */
+
+import state
+
+func make_plain(n: int, seen: int&) => int[] {
+    state::set(seen, n)
+    return [n, n + 1, n + 2]
+}
+
+func apply(f: (x: int, seen: int&) => void, v: int, seen: int&) {
+    f(v, seen)
+}
+
+func main() sync {
+    let seen = state::ref(0)
+    let b0 = std::mem::blocks()
+    apply(make_plain, 2, seen)
+    let b1 = std::mem::blocks()
+    println('seen', state::get(seen), 'live', b1.live - b0.live)
+}

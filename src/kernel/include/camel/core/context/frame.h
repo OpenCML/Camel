@@ -254,8 +254,12 @@ class Frame : public rtdata::Object {
 
     template <typename T>
     void
-    set(data_idx_t index, T value,
-        const std::source_location &site = std::source_location::current()) {
+    set(data_idx_t index, T value
+#ifndef NDEBUG
+        ,
+        const std::source_location &site = std::source_location::current()
+#endif
+    ) {
         if (index == 0) {
             // Slot 0 is the canonical "no runtime storage" sentinel. Void-return
             // calls and control-only nodes may still flow through generic write
@@ -301,8 +305,7 @@ class Frame : public rtdata::Object {
             // operator hands an element of a compact array to its callback through this path.
             // The view test below pays one code comparison for a scalar slot and two loads for a
             // real aggregate.
-            const type::Type *declared = dynamicAreaType_->typeAt(idx);
-            const type::TypeCode code  = dynamicAreaType_->codes()[idx];
+            const type::TypeCode code = dynamicAreaType_->codes()[idx];
             // A slot holds one word and the frame has no tag for it: what the word is can be read
             // from the value (a scalar, or an object whose kind its header states) but not from
             // the slot. A word of another kind must not reach the view test below or the store:
@@ -315,6 +318,7 @@ class Frame : public rtdata::Object {
             // every word that is not what the declared type takes. `materializeStaticValue`'s
             // check, on the cold graph-building path, stays in both builds.
 #ifndef NDEBUG
+            const type::Type *declared = dynamicAreaType_->typeAt(idx);
             if (CAMEL_UNLIKELY(!rtdata::slotFitsType(slot, declared))) {
                 throwMisplacedFrameValue(graphName(), idx, slot, declared, site);
             }

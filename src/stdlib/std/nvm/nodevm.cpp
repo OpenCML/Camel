@@ -14,6 +14,7 @@
 #include "camel/core/operator.h"
 #include "camel/core/rtdata/base.h"
 #include "camel/core/rtdata/foreign.h"
+#include "camel/execute/call_result.h"
 #include "camel/execute/executor.h"
 #include "camel/execute/fault_isolation.h"
 #include "camel/execute/fault_propagation.h"
@@ -995,6 +996,8 @@ struct NodeVMSchedPass::NodePolicy {
                 false);
             callResult = owner.call(funcRuntimeGraph, funcFrame, func->program());
         }
+        callResult =
+            camel::execute::finishCallResult(callResult, currPlan->dropsCallResultAt(i), currFrame);
         if (n->dataIndex != 0) {
             currFrame->set(n->dataIndex, callResult);
         }
@@ -1151,6 +1154,8 @@ struct NodeVMSchedPass::NodePolicy {
             callResult = owner.call(runtimeTarget, funcFrame, currProgram);
         }
 
+        callResult =
+            camel::execute::finishCallResult(callResult, currPlan->dropsCallResultAt(i), currFrame);
         if (n->dataIndex != 0) {
             currFrame->set(n->dataIndex, callResult);
         }

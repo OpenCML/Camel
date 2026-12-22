@@ -1723,6 +1723,11 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
             // and the body is entered directly, with no frame pool and no C++ in between.
             if (getFuncExtraRuntimeGraph(&bc) != unit.runtimeGraph)
                 return fail("pc=" + std::to_string(pc) + " FUNC targets another graph");
+            if ((bc.flags & BytecodeHeader::kDropsResult) != 0)
+                return fail(
+                    "pc=" + std::to_string(pc) +
+                    " self call drops its result: its frame is on the machine stack and has no "
+                    "count to give the value back to");
             const data_arr_t srcArgs  = bc.directCallSrcArgs();
             const data_arr_t dstSlots = bc.directCallDstSlots();
             if (srcArgs.size() != dstSlots.size())
