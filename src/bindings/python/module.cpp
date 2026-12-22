@@ -391,6 +391,41 @@ std::optional<std::string> adoptArray(PyObject *object, Array *&out, const std::
     return std::nullopt;
 }
 
+/// Whether a runtime array fits the shape an `ArrayType` states. A closed rank must match
+/// exactly; an open rank must have at least the stated prefix, and every stated extent that can
+/// be evaluated without names must equal the value's dimension. Unknown extents accept what they
+/// do not state.
+bool fitsDeclaredShape(const Array *array, const ArrayType *declared) {
+    const auto extents = declared->extents();
+    if (declared->anyRank()) {
+        if (array->rank() < extents.size()) {
+            return false;
+        }
+    } else if (array->rank() != extents.size()) {
+        return false;
+    }
+    for (size_t i = 0; i < extents.size(); ++i) {
+        const std::optional<int64_t> stated = extents[i].evaluate({});
+        if (stated.has_value() && *stated != array->dim(i)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/// A runtime shape as an error message writes it: `[3, 4]`.
+std::string shapeOf(const Array *array) {
+    std::string text = "[";
+    for (size_t i = 0; i < array->rank(); ++i) {
+        if (i != 0) {
+            text += ", ";
+        }
+        text += std::to_string(array->dim(i));
+    }
+    text += "]";
+    return text;
+}
+
 /// Converts one Python argument to the slot its declared type asks for.
 std::optional<std::string> convertArgument(PyObject *object, Type *declared, Arguments &out) {
     switch (declared->code()) {
@@ -457,6 +492,13 @@ std::optional<std::string> convertArgument(PyObject *object, Type *declared, Arg
         if (element != nullptr && element->code() != array->dtype()) {
             return "its element type is not the parameter's " +
                    std::string(element->toString());
+        }
+        // A value of another rank or extent does not enter a position that states its shape; the
+        // explicit conversion is `as` in Camel, so a Python caller is refused rather than given a
+        // view of the wrong shape.
+        if (!fitsDeclaredShape(array, declaredArray)) {
+            return "its shape is " + shapeOf(array) + ", but the parameter expects " +
+                   std::string(declaredArray->toString());
         }
         // The block of an imported array is external and freed by the producer's deleter; the
         // array itself is a heap object and must be rooted for the call.
