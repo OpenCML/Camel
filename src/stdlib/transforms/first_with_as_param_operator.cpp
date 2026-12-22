@@ -329,14 +329,17 @@ slot_t firstWithAsParamKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         }
     }
     group.encode();
-    const auto *reinterpretedGraph        = group.encoded(made);
+    auto *reinterpretedGraph = group.encoded(made);
     if (reinterpretedGraph == nullptr) {
         throwRuntimeFault(
             RuntimeDiag::RuntimeError,
             "transforms: first_with_as_param could not publish the graph it built");
     }
-    auto *copy =
-        ::Function::create(group.program(), made, function->tupleType(), mm::autoSpace());
+    auto *copy = ::Function::create(
+        group.program(),
+        reinterpretedGraph,
+        function->tupleType(),
+        mm::autoSpace());
     if (::Tuple *closure = function->tuple()) {
         for (size_t i = 0; i < closure->size(); ++i) {
             copy->tuple()->set<slot_t>(i, closure->get<slot_t>(i), function->tupleType());

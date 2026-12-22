@@ -29,7 +29,6 @@ export native func has_input() => bool uses console from 'io:has_input'
 export native func get_chars(max: int) => string panic uses var console from 'io:get_chars'
 
 /// The next character of the input that is waiting; null when none is.
-/// @effect reads the terminal input
 /// @example get_char() ?? ''    // 'w'
 export func get_char() => string? uses var console {
     let typed = get_chars(1)

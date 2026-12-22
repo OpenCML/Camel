@@ -623,13 +623,13 @@ bool MemberWalk::nodeCallFunc(
             // refusing that is the next question this shape asks, not one this step
             // answers.
             auto *closureType = camel::core::type::TupleType::create(std::vector<Type *>{});
-            auto *function    = ::Function::create(
-                state.program,
+            // The transposed member's graph exists only once the group encodes: the value takes
+            // a static slot here and the group fills in the graph it holds then.
+            calleeValue = group.materializeFunctionValue(
+                walkCtx.member,
                 transposed,
-                closureType,
-                camel::core::mm::autoSpace());
-            calleeValue =
-                draft.materializeStaticValue(toSlot<::Function *>(function), transposedType);
+                transposedType,
+                closureType);
         }
     }
     callArgs.insert(callArgs.end(), arguments.begin(), arguments.end());

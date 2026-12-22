@@ -1787,13 +1787,14 @@ ValueRetypeTwiceTestPass::apply(const camel::runtime::Program *program, std::ost
                 continue;
             }
             const auto *function = camel::core::rtdata::fromSlot<Function *>(graph->staticSlots()[index]);
-            if (function == nullptr || program->graph(function->graphId()) == nullptr) {
+            const auto *held     = function != nullptr ? function->graph() : nullptr;
+            if (held == nullptr || program->graph(held->id()) == nullptr) {
                 continue;
             }
             caller   = graph;
             site     = static_cast<gc_node_ref_t>(i);
             slot     = index;
-            calleeId = function->graphId();
+            calleeId = held->id();
             break;
         }
         if (caller != nullptr) {

@@ -28,8 +28,7 @@ bool hasRule(const camel::runtime::GCGraph *graph) {
     // A rule is a function of the program, not a closure: an empty closure layout.
     auto *closure =
         camel::core::type::TupleType::create(std::vector<camel::core::type::Type *>{});
-    return ::Function::create(
-        program, ruleGraph->id(), closure, camel::core::mm::autoSpace());
+    return ::Function::create(program, ruleGraph, closure, camel::core::mm::autoSpace());
 }
 
 ::Function *ruleOf(const ::Function *function) {

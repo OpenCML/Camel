@@ -212,7 +212,7 @@ std::string leafNameOf(const std::string &filed) {
 /// one the rule's syntax writes (`rhsCallee`, read by the same walk that files the rule); the graph
 /// is what a function value is made from, and the instance is the program to make it in. A generic
 /// function is filed under its declared name, so the graph is the one with that name.
-const rt::GCGraph *calleeGraphOf(
+rt::GCGraph *calleeGraphOf(
     const camel::compile::gir::GenericRuleInstance &instance, const std::string &name,
     std::string &why) {
     if (instance.program == nullptr) {
@@ -223,7 +223,7 @@ const rt::GCGraph *calleeGraphOf(
         why = "the rule's right side calls no named function";
         return nullptr;
     }
-    for (const auto *graph : instance.program->graphs()) {
+    for (auto *graph : instance.program->graphs()) {
         if (graph != nullptr && graph->name() == name) {
             return graph;
         }
@@ -232,14 +232,14 @@ const rt::GCGraph *calleeGraphOf(
     // generic instance after its own name: `rulesets.vmap::vmap_mul<float>` is the graph the rule's
     // right side names by `vmap_mul`. So the leaf of the filed name, without its qualifier and its
     // type arguments, is what the rule's syntax writes.
-    for (const auto *graph : instance.program->graphs()) {
+    for (auto *graph : instance.program->graphs()) {
         if (graph != nullptr && leafNameOf(graph->name()) == name) {
             return graph;
         }
     }
     std::string listed;
     size_t shown = 0;
-    for (const auto *graph : instance.program->graphs()) {
+    for (auto *graph : instance.program->graphs()) {
         if (graph == nullptr || shown++ >= 12) {
             continue;
         }
@@ -708,7 +708,7 @@ class VmapHost final : public WalkHost {
             return rt::kInvalidNodeRef;
         }
         std::string calleeWhy;
-        const auto *callee = calleeGraphOf(entry->instances[at], match.rule.rhsCallee, calleeWhy);
+        auto *callee = calleeGraphOf(entry->instances[at], match.rule.rhsCallee, calleeWhy);
         if (callee == nullptr || entry->instances[at].program == nullptr) {
             refused.origin = static_cast<camel::source::origin_id_t>(function->nodeOrigin(ref));
             refused.uri    = uri;
@@ -716,11 +716,8 @@ class VmapHost final : public WalkHost {
             return rt::kInvalidNodeRef;
         }
         const auto *closureType = camel::core::type::TupleType::create(std::vector<Type *>{});
-        auto *functionValue     = ::Function::create(
-            entry->instances[at].program,
-            callee->id(),
-            closureType,
-            mm::autoSpace());
+        auto *functionValue =
+            ::Function::create(entry->instances[at].program, callee, closureType, mm::autoSpace());
         if (functionValue == nullptr) {
             refused.origin = static_cast<camel::source::origin_id_t>(function->nodeOrigin(ref));
             refused.uri    = uri;
@@ -804,7 +801,7 @@ class VmapHost final : public WalkHost {
             return rt::kInvalidNodeRef;
         }
         std::string calleeWhy;
-        const auto *callee = calleeGraphOf(entry->instances[at], match.rule.rhsCallee, calleeWhy);
+        auto *callee = calleeGraphOf(entry->instances[at], match.rule.rhsCallee, calleeWhy);
         if (callee == nullptr || entry->instances[at].program == nullptr) {
             refused.origin = static_cast<camel::source::origin_id_t>(function->nodeOrigin(ref));
             refused.uri    = uri;
@@ -812,11 +809,8 @@ class VmapHost final : public WalkHost {
             return rt::kInvalidNodeRef;
         }
         const auto *closureType = camel::core::type::TupleType::create(std::vector<Type *>{});
-        auto *functionValue     = ::Function::create(
-            entry->instances[at].program,
-            callee->id(),
-            closureType,
-            mm::autoSpace());
+        auto *functionValue =
+            ::Function::create(entry->instances[at].program, callee, closureType, mm::autoSpace());
         if (functionValue == nullptr) {
             refused.origin = static_cast<camel::source::origin_id_t>(function->nodeOrigin(ref));
             refused.uri    = uri;

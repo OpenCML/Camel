@@ -14,7 +14,6 @@ export resource process
 /// Ends the program with the given exit code, after the buffered output is written and the
 /// external resources are released. Nothing that is written after the call runs. It gives no
 /// value at all: its type is the bottom type `never` (design principles 3.9).
-/// @effect ends the process
 /// @example exit(2)
 export native func exit(code: int) => never uses var process from 'process:exit'
 

@@ -696,7 +696,10 @@ std::optional<camel::execute::detail::ParamProblem> bindFunctionValues(
         static const camel::core::type::TupleType *noClosure =
             camel::core::type::TupleType::create();
         ::Function *value = ::Function::create(
-            found->program, found->graph->id(), noClosure, camel::core::mm::autoSpace());
+            found->program,
+            found->graph,
+            noClosure,
+            camel::core::mm::autoSpace());
         PassFunction argument;
         argument.name = written;
         argument.value = camel::core::rtdata::toSlot(value);

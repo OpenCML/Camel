@@ -23,7 +23,6 @@ import { lines } from str
 
 /// The whole content of a file, as text.
 /// @fails error value `NotFound` when nothing exists at the path; error value `PermissionDenied` when the file system refuses the read; error value `IOError` when the path is a directory or the read fails for another reason; error value `EncodingError` when the content is not valid UTF-8
-/// @effect reads a file
 /// @example 'notes.txt'->read_text !! ''    // the text of the file, or '' when it cannot be read
 export func read_text(path: string) => string! uses fs {
     return path->read_bytes->decode
@@ -60,7 +59,6 @@ export func read_lines(path: string) => string!.. uses fs {
 /// file in the same directory and then renamed over the destination, so a reader sees the old
 /// content or the new, never half of it.
 /// @fails error value `PermissionDenied` when the file system refuses the write; error value `IOError` when the path is a directory or the write fails for another reason (no space left included)
-/// @effect writes a file
 /// @example 'done'->write_text<'out/log.txt'>
 with <path: string, via_temp: bool = false>
 export func write_text(content: string) => void! uses var fs {
@@ -77,7 +75,6 @@ export native func write_bytes(content: Bytes) => void! uses var fs from 'fs:wri
 /// Adds a text to the end of the file at path, creating the file and its parent directories when
 /// they are not there.
 /// @fails error value `PermissionDenied` when the file system refuses the write; error value `IOError` when the path is a directory or the write fails for another reason
-/// @effect writes a file
 /// @example 'one more line\n'->append_text<'out/log.txt'>
 with <path: string>
 export func append_text(content: string) => void! uses var fs {

@@ -40,7 +40,6 @@ export native func find(text: string) => Match? pure panic from 're:find'
 /// Whether pattern matches somewhere in text.
 /// @fails fault `RegexInvalid` when pattern is not a regular expression
 /// @example 'room 42'->has_match<'[0-9]+'>    // true
-/// @pure
 #impl(has_match_kernel)
 with <pattern: string>
 export func has_match(text: string) => bool {
@@ -51,7 +50,6 @@ export func has_match(text: string) => bool {
 /// search goes on one code point further.
 /// @fails fault `RegexInvalid` when pattern is not a regular expression
 /// @example 'a1b22'->find_all<'[0-9]+'>->map<func (m: Match) => string { m.text }>    // ['1', '22']
-/// @pure
 with <pattern: string>
 export func find_all(text: string) => Match[] {
     // The loop's value is one element per round -- the round's two states -- so the states after the
@@ -80,7 +78,6 @@ export func replace_with(text: string) => string {
 
 /// text with every match of pattern replaced by the text new, which is taken literally.
 /// @fails fault `RegexInvalid` when pattern is not a regular expression
-/// @pure
 /// @example 'a1b22'->replace<'[0-9]+', '#'>    // 'a#b#'
 with <pattern: string, new: string>
 export func replace(text: string) => string {
@@ -92,7 +89,6 @@ export func replace(text: string) => string {
 /// The pieces of text between the matches of pattern; one piece, the whole text, when there is
 /// no match.
 /// @fails fault `RegexInvalid` when pattern is not a regular expression
-/// @pure
 /// @example 'a1b22c'->split<'[0-9]+'>    // ['a', 'b', 'c']
 with <pattern: string>
 export func split(text: string) => string[] {

@@ -8,10 +8,7 @@
 #include "camel/runtime/program.h"
 
 camel::runtime::GCGraph *Function::graph() const {
-    if (target_->kind != FunctionTargetKind::Graph || target_->graph.program == nullptr) {
-        return nullptr;
-    }
-    return target_->graph.program->graph(target_->graph.graphId);
+    return target_->kind == FunctionTargetKind::Graph ? target_->graph.graph : nullptr;
 }
 
 const camel::runtime::EnvTable *Function::envTable() const {
@@ -22,19 +19,25 @@ const camel::runtime::EnvTable *Function::envTable() const {
         return target_->graph.envTable;
     }
     return target_->graph.program != nullptr
-               ? target_->graph.program->envTableOfGraph(target_->graph.graphId)
+               ? target_->graph.program->envTableOfGraph(target_->graph.graph)
                : nullptr;
 }
 
-void Function::rebind(const camel::runtime::Program *program, camel::runtime::GraphId graph) {
+void Function::rebind(const camel::runtime::Program *program, camel::runtime::GCGraph *graph) {
     GUARD(
         target_->kind == FunctionTargetKind::Graph,
         "Runtime Function native target has no graph to rebind: a native function value names its "
         "entry, not a program graph");
     GUARD(program != nullptr, "Runtime Function program cannot be null, and the call passed none: a function value with no program has no graphs to name");
-    GUARD(program->graph(graph) != nullptr, "Runtime Function graph must be in its program, and that graph is not one its program holds");
+    GUARD(
+        graph != nullptr,
+        "Runtime Function graph cannot be null: a function value must hold the graph it is of");
+    GUARD(
+        program->graph(graph->id()) != nullptr,
+        "Runtime Function graph must be in its program, and that graph is not one its program "
+        "holds");
     target_->graph.program = program;
-    target_->graph.graphId = graph;
+    target_->graph.graph   = graph;
     if (const camel::runtime::EnvTable *table = program->envTableOfGraph(graph)) {
         target_->graph.envTable = table;
     }
@@ -62,12 +65,16 @@ void Function::updateRefs(const rtdata::Object::RefRelocator &relocate, const ty
                 .slotIndex = rtdata::RefTraceInfo::npos,
             });
     }
-    if (camel::runtime::GCGraph *runtimeGraph = programLive ? graph() : nullptr) {
-        // A runtime-created graph (e.g. an autodiff gradient graph built while the program
-        // runs) is no graph-carrier root: it is only reachable through this Function. Trace it
-        // so its static constants live exactly as long as the Function does. Program graphs
-        // are carrier roots already; re-tracing them is a no-op via their mark bit. Graph
-        // carriers live in graphSpace and never move, so the assignment is stable.
+    // The graph the value holds. A runtime-created graph (e.g. an autodiff gradient graph built
+    // while the program runs) is no graph-carrier root: it is only reachable through this
+    // Function. Trace it so its static constants live exactly as long as the Function does.
+    // Program graphs are carrier roots already; re-tracing them is a no-op via their mark bit.
+    // Graph carriers live in graphSpace and never move, so the assignment is stable. A graph
+    // the collector already freed is nothing this value can keep alive.
+    camel::runtime::GCGraph *held =
+        target_->kind == FunctionTargetKind::Graph ? target_->graph.graph : nullptr;
+    if (camel::runtime::GCGraph *runtimeGraph =
+            held != nullptr && camel::core::mm::graphSpace().isAllocated(held) ? held : nullptr) {
         runtimeGraph = static_cast<camel::runtime::GCGraph *>(relocate(
             static_cast<rtdata::Object *>(runtimeGraph),
             nullptr,
@@ -175,7 +182,7 @@ const type::TupleType *Function::tupleType() const {
 }
 
 Function *Function::create(
-    const camel::runtime::Program *program, camel::runtime::GraphId graph,
+    const camel::runtime::Program *program, camel::runtime::GCGraph *graph,
     const type::Type *tupleType, camel::core::mm::IAllocator &allocator,
     const camel::runtime::EnvTable *envTable) {
     return createAt(std::source_location{}, program, graph, tupleType, allocator, envTable);
@@ -183,10 +190,12 @@ Function *Function::create(
 
 Function *Function::createAt(
     const std::source_location &site, const camel::runtime::Program *program,
-    camel::runtime::GraphId graph, const type::Type *tupleType,
+    camel::runtime::GCGraph *graph, const type::Type *tupleType,
     camel::core::mm::IAllocator &allocator, const camel::runtime::EnvTable *envTable) {
     GUARD(program != nullptr, "Runtime Function program cannot be null, and the call passed none: a function value with no program has no graphs to name");
-    GUARD(camel::runtime::isValid(graph), "Runtime Function graph cannot be null: this function value names a graph the program does not hold");
+    GUARD(
+        graph != nullptr,
+        "Runtime Function graph cannot be null: a function value must hold the graph it is of");
     GUARD(
         tupleType && tupleType->code() == type::TypeCode::Tuple,
         "Type must be TupleType, and this call passed none or another kind: the closure's slots "
@@ -198,7 +207,7 @@ Function *Function::createAt(
     FunctionTarget target;
     target.kind           = FunctionTargetKind::Graph;
     target.graph.program  = program;
-    target.graph.graphId  = graph;
+    target.graph.graph    = graph;
     target.graph.envTable = envTable != nullptr ? envTable : program->envTableOfGraph(graph);
     return camel::rt::makeSizedAt<Function>(
         site,

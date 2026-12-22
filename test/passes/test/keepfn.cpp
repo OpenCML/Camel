@@ -45,7 +45,7 @@ KeepFnTestPass::apply(const camel::runtime::Program *program, std::ostream &os) 
     auto &heap = camel::core::mm::autoSpace();
     auto *emptyClosure =
         camel::core::type::TupleType::create(std::vector<camel::core::type::Type *>{});
-    auto *function = ::Function::create(middle, edited->id(), emptyClosure, heap);
+    auto *function = ::Function::create(middle, edited, emptyClosure, heap);
     camel::core::mm::RootHandle held(heap, function, edited->funcType(), "test::keepfn");
 
     RuntimeGraphDraftSession second(context_, middle);

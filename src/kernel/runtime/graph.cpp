@@ -4537,7 +4537,8 @@ void collectStaticGraphRefsRecursive(
         if (!funcObj) {
             return;
         }
-        const GraphId target = funcObj->graphId();
+        const GCGraph *held  = funcObj->graph();
+        const GraphId target = held != nullptr ? held->id() : GraphId::Invalid;
         GUARD(
             isValid(target),
             std::format(

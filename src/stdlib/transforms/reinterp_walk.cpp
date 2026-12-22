@@ -437,16 +437,15 @@ bool ReinterpWalk::run() {
                         }
                         return false;
                     }
-                    auto *named = ::Function::create(
-                        group.program(),
-                        *lifted,
-                        TupleType::create(std::vector<Type *>{}),
-                        mm::autoSpace());
+                    // The lifted graph is a member of the group until encode() builds it: the
+                    // value that names it takes a static slot here, and the group fills it in
+                    // when the graph exists.
                     lift_[at] = Lift{
-                        draft.materializeStaticValue(
-                            toSlot<::Function *>(named),
+                        group.materializeFunctionValue(
+                            member_,
+                            *lifted,
                             liftedSignature,
-                            0),
+                            TupleType::create(std::vector<Type *>{})),
                         rt::kInvalidNodeRef,
                         true};
                     return true;
@@ -501,8 +500,11 @@ bool ReinterpWalk::run() {
                             auto *fn = fromSlot<::Function *>(value);
                             lifted   = liftFunctionValue(
                                 ref,
-                                fn != nullptr ? program->graph(fn->graphId()) : nullptr,
-                                fn != nullptr ? fn->graphId() : GraphId{},
+                                fn != nullptr && fn->graph() != nullptr
+                                    ? program->graph(fn->graph()->id())
+                                    : nullptr,
+                                fn != nullptr && fn->graph() != nullptr ? fn->graph()->id()
+                                                                        : GraphId{},
                                 fn != nullptr ? fn->tuple() : nullptr);
                         } else {
                             Lift out;
@@ -557,8 +559,11 @@ bool ReinterpWalk::run() {
                         auto *fn = fromSlot<::Function *>(*constant);
                         if (!liftFunctionValue(
                                 ref,
-                                fn != nullptr ? program->graph(fn->graphId()) : nullptr,
-                                fn != nullptr ? fn->graphId() : GraphId{},
+                                fn != nullptr && fn->graph() != nullptr
+                                    ? program->graph(fn->graph()->id())
+                                    : nullptr,
+                                fn != nullptr && fn->graph() != nullptr ? fn->graph()->id()
+                                                                        : GraphId{},
                                 fn != nullptr ? fn->tuple() : nullptr)) {
                             complete = false;
                             break;

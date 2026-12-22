@@ -25,7 +25,12 @@
 
 #include "camel/core/context/context.h"
 #include "camel/core/mm.h"
+#include "camel/core/rtdata/array.h"
+#include "camel/core/rtdata/collection.h"
 #include "camel/core/rtdata/func.h"
+#include "camel/core/rtdata/struct.h"
+#include "camel/core/rtdata/tuple.h"
+#include "camel/core/type/composite/composite.h"
 #include "camel/facts/facts.h"
 #include "camel/profile/build_mode.h"
 #include "camel/profile/profile.h"
@@ -197,6 +202,127 @@ const Program *makeProgram(
         program->setRoot(graphs.front());
     }
     return program;
+}
+
+namespace {
+
+/// Rebinds the function values `slot` holds, and the ones they capture, to the graphs `program`
+/// holds. `visited` keeps a value read once: a closure can reach itself and a constant can be
+/// shared by two slots.
+void rebindFunctionValuesInSlot(
+    Program &program, camel::core::type::Type *type, slot_t slot,
+    std::unordered_set<const camel::core::rtdata::Object *> &visited) {
+    using namespace camel::core;
+    if (type == nullptr || slot == NullSlot || !shouldTraverseStaticSlotType(type)) {
+        return;
+    }
+    auto *object = rtdata::fromSlot<rtdata::Object *>(slot);
+    if (object == nullptr || !visited.insert(object).second) {
+        return;
+    }
+    switch (type->code()) {
+    case type::TypeCode::Function: {
+        auto *function = rtdata::fromSlot<::Function *>(slot);
+        if (function == nullptr) {
+            return;
+        }
+        GCGraph *held = function->graph();
+        if (held != nullptr && function->program() == &program) {
+            if (GCGraph *version = program.graph(held->id());
+                version != nullptr && version != held) {
+                function->rebind(&program, version);
+            }
+        }
+        ::Tuple *closure                   = function->tuple();
+        const type::TupleType *closureType = function->closureType();
+        for (size_t i = 0; closure != nullptr && closureType != nullptr &&
+                           i < closureType->size() && i < closure->size();
+             ++i) {
+            rebindFunctionValuesInSlot(
+                program,
+                closureType->typeAt(i),
+                closure->get<slot_t>(i),
+                visited);
+        }
+        return;
+    }
+    case type::TypeCode::Tuple: {
+        auto *tuple     = rtdata::fromSlot<::Tuple *>(slot);
+        auto *tupleType = static_cast<type::TupleType *>(type);
+        if (tuple == nullptr) {
+            return;
+        }
+        for (size_t i = 0; i < tupleType->size() && i < tuple->size(); ++i) {
+            rebindFunctionValuesInSlot(
+                program,
+                tupleType->typeAt(i),
+                tuple->get<slot_t>(i),
+                visited);
+        }
+        return;
+    }
+    case type::TypeCode::Array: {
+        auto *array     = rtdata::fromSlot<::Array *>(slot);
+        auto *arrayType = static_cast<type::ArrayType *>(type);
+        if (array == nullptr) {
+            return;
+        }
+        for (size_t i = 0; i < array->numel(); ++i) {
+            rebindFunctionValuesInSlot(
+                program,
+                arrayType->elemType(),
+                array->get<slot_t>(i),
+                visited);
+        }
+        return;
+    }
+    case type::TypeCode::Struct: {
+        auto *st         = rtdata::fromSlot<::Struct *>(slot);
+        auto *structType = static_cast<type::StructType *>(type);
+        if (st == nullptr) {
+            return;
+        }
+        for (size_t i = 0; i < structType->size() && i < st->size(); ++i) {
+            rebindFunctionValuesInSlot(program, structType->typeAt(i), st->get<slot_t>(i), visited);
+        }
+        return;
+    }
+    default:
+        if (const auto *coll = type::asCollectionType(type)) {
+            rtdata::table::forEachSlot(
+                rtdata::fromSlot<rtdata::Table *>(slot),
+                coll,
+                [&](slot_t inner, type::Type *innerType) {
+                    rebindFunctionValuesInSlot(program, innerType, inner, visited);
+                });
+        }
+        return;
+    }
+}
+
+} // namespace
+
+void rebindProgramFunctionValues(Program &program, std::span<GCGraph *const> graphs) {
+    std::unordered_set<const camel::core::rtdata::Object *> visited;
+    for (GCGraph *graph : graphs) {
+        if (graph == nullptr) {
+            continue;
+        }
+        const camel::core::type::TupleType *staticType = graph->staticDataType();
+        const auto slots                               = graph->staticSlots();
+        if (staticType == nullptr) {
+            continue;
+        }
+        // Slot 0 is the reserved place and is never read.
+        for (size_t i = 1; i < slots.size() && i < staticType->size(); ++i) {
+            rebindFunctionValuesInSlot(program, staticType->typeAt(i), slots[i], visited);
+        }
+    }
+}
+
+void rebindProgramFunctionValues(Program &program) {
+    const std::vector<GCGraph *> graphs = program.graphs();
+    rebindProgramFunctionValues(program, std::span<GCGraph *const>(graphs.data(), graphs.size()));
 }
 
 void GCGraphManager::noteGraph(GCGraph *graph, GraphId id) {

@@ -154,7 +154,8 @@ applyPassToFunctionValue(ArgsView &with, ArgsView &norm, camel::core::context::C
     // The graph the answer keeps: a rewrite keeps the id of the graph it rewrote, and the function
     // value handed back names the same graph (the way `functionOver` in rewrite/module.cpp reads
     // it). Read before the pass runs, since the argument may be moved while it does.
-    const camel::runtime::GraphId subjectId       = function->graphId();
+    const camel::runtime::GraphId subjectId =
+        function->graph() != nullptr ? function->graph()->id() : camel::runtime::kInvalidGraphId;
     const camel::runtime::Program *subjectProgram = function->program();
     ASSERT(subjectProgram != nullptr, "A function value belongs to a program.");
     PassCallDriver driver(ctx.handle());
@@ -218,9 +219,8 @@ applyPassToFunctionValue(ArgsView &with, ArgsView &norm, camel::core::context::C
     const camel::core::mm::NoCollectionScope noCollection;
     auto *result =
         static_cast<::Function *>(held->clone(camel::core::mm::autoSpace(), norm.type(0), false));
-    result->rebind(
-        run.program,
-        run.program->graph(subjectId) != nullptr ? subjectId : run.program->root()->id());
+    auto *subjectGraph = run.program->graph(subjectId);
+    result->rebind(run.program, subjectGraph != nullptr ? subjectGraph : run.program->root());
     // The call's own answer is fallible (`(f: F) => F!`): an Ok carrying the function value, on the
     // type the call was written with, which is where `makeOk` reads the tag it sets. Handing the
     // bare function value back instead crashes in `materializeAggregate`: an `F!` result is a

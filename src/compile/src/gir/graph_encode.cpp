@@ -689,9 +689,12 @@ class EncodeSession {
                 // would name a graph of *this* program, so there is none: the call enters the
                 // value's own program (src/kernel/runtime/graph.cpp, validateRuntimeGraphCalls).
                 auto *programFunc = static_cast<StaticProgramFunction *>(object);
+                auto *heldGraph   = programFunc->program() != nullptr
+                                        ? programFunc->program()->graph(programFunc->graphId())
+                                        : nullptr;
                 auto *runtimeFunc = ::Function::create(
                     programFunc->program(),
-                    programFunc->graphId(),
+                    heldGraph,
                     programFunc->tupleType(),
                     programStaticValues());
                 objectCache.emplace(object, runtimeFunc);
@@ -699,9 +702,10 @@ class EncodeSession {
             }
             auto *funcObj = fromSlot<StaticFunction *>(slot);
             GUARD(funcObj != nullptr, "Compile static function slot payload is null.");
+            auto *prepared    = resolvePreparedGraph(funcObj->graph());
             auto *runtimeFunc = ::Function::create(
                 &program_,
-                resolvePreparedGraph(funcObj->graph())->runtimeId,
+                prepared->runtime,
                 funcObj->tupleType(),
                 programStaticValues());
             objectCache.emplace(object, runtimeFunc);

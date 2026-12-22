@@ -178,11 +178,11 @@ slot_t runAccess(const GCGraph &graph, const camel::runtime::ExecNode &node, Fra
 slot_t runBind(
     const camel::runtime::Program &program, const GCGraph &graph,
     const camel::runtime::ExecNode &node, Frame &frame) {
-    const GCGraph *target = program.graph(graph.calleeIdOf(node.ref));
+    GCGraph *target = program.graph(graph.calleeIdOf(node.ref));
     GUARD(target != nullptr, "a bind names a graph that is not in the program.");
     auto *function = ::Function::create(
         &program,
-        target->id(),
+        target,
         target->closureTupleType(),
         camel::core::mm::autoSpace());
     GUARD(function != nullptr, "a bind's function value is null.");

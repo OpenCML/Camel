@@ -71,7 +71,7 @@ void checkBindingKinds(core::context::Context &context) {
     auto *graph    = draft.encode("tiles.test.binding", "tiles.test.binding");
     auto *function = ::Function::create(
         runtime::makeProgram(context, nullptr, std::span(&graph, 1)),
-        graph->id(),
+        graph,
         ty::TupleType::create(std::vector<ty::Type *>{}),
         core::mm::autoSpace());
     const auto prototype = compileTypes(function, context.factsStore());
@@ -132,7 +132,7 @@ void checkInvocationTemplate(core::context::Context &context) {
     auto *graph    = draft.encode("tiles.test.open_shape", "tiles.test.open_shape");
     auto *function = ::Function::create(
         runtime::makeProgram(context, nullptr, std::span(&graph, 1)),
-        graph->id(),
+        graph,
         ty::TupleType::create(std::vector<ty::Type *>{}),
         core::mm::autoSpace());
     markQueuedRegion(function, context.factsStore());
@@ -181,7 +181,7 @@ void checkIntegerArrayBindings(core::context::Context &context) {
     auto *graph    = draft.encode("tiles.test.i64_binding", "tiles.test.i64_binding");
     auto *function = ::Function::create(
         runtime::makeProgram(context, nullptr, std::span(&graph, 1)),
-        graph->id(),
+        graph,
         ty::TupleType::create(std::vector<ty::Type *>{}),
         core::mm::autoSpace());
 
@@ -228,7 +228,7 @@ void checkNestedBindings(core::context::Context &context) {
     auto *graph    = draft.encode("tiles.test.tree_binding", "tiles.test.tree_binding");
     auto *function = ::Function::create(
         runtime::makeProgram(context, nullptr, std::span(&graph, 1)),
-        graph->id(),
+        graph,
         ty::TupleType::create(std::vector<ty::Type *>{}),
         core::mm::autoSpace());
     const auto prototype = compileTypes(function, context.factsStore());
@@ -334,7 +334,7 @@ void checkInvalidation(::Function *function, core::context::Context &context) {
     const auto *revised   = session.commit();
     auto *revisedFunction = ::Function::create(
         revised,
-        revised->root()->id(),
+        revised->root(),
         function->tupleType(),
         core::mm::autoSpace());
     if (hasCompiledScope(revisedFunction, context.factsStore()))
@@ -386,7 +386,7 @@ void checkContentGuard(core::context::Context &context, const runtime::Program *
     const auto functionOf = [&](const runtime::Program *program, runtime::GCGraph *graph) {
         return ::Function::create(
             program,
-            graph->id(),
+            graph,
             ty::TupleType::create(std::vector<ty::Type *>{}),
             core::mm::autoSpace());
     };
@@ -514,7 +514,7 @@ class RegionOutlineTestPass final : public RuntimeGraphRewritePass {
             for (auto *graph : session.collectReachableRuntimeGraphs()) {
                 auto *function = ::Function::create(
                     result,
-                    graph->id(),
+                    graph,
                     core::type::TupleType::create(std::vector<core::type::Type *>{}),
                     core::mm::autoSpace());
                 if (hasCompiledScope(function, context_->factsStore()))

@@ -232,7 +232,7 @@ class CamelPassApplier final : public GraphIRPass {
             argument = camel::core::rtdata::toSlot(
                 ::Function::create(
                     program,
-                    program->root()->id(),
+                    program->root(),
                     noClosure,
                     camel::core::mm::autoSpace()));
         }
@@ -269,10 +269,13 @@ class CamelPassApplier final : public GraphIRPass {
         const auto *function = camel::core::rtdata::fromSlot<::Function *>(
             camel::core::rtdata::falliblePayload(result));
         const Program *produced = function->program();
+        const camel::runtime::GraphId subjectId = function->graph() != nullptr
+                                                      ? function->graph()->id()
+                                                      : camel::runtime::GraphId::Invalid;
         // Held for as long as this pass lives: the function value that carries the program is a
         // slot in a C++ local, which is no root, and the caller reads the program after the call.
         producedHold_.emplace(*context_, produced);
-        if (produced->root() == nullptr || produced->root()->id() != function->graphId()) {
+        if (produced->root() == nullptr || produced->root()->id() != subjectId) {
             failWithErrorValue(
                 camel::core::rtdata::makeErrorAt(
                     std::source_location::current(),

@@ -249,7 +249,7 @@ slot_t gradFunction(ArgsView &norm, Context &ctx, bool withValue, bool hasAux) {
     // The gradient graph keeps f's closure: it reads the same captured values.
     auto *result = ::Function::create(
         gradient.program,
-        gradient.graph->id(),
+        gradient.graph,
         function->tupleType(),
         mm::autoSpace());
     if (::Tuple *closure = function->tuple()) {

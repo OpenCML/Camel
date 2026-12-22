@@ -364,7 +364,6 @@ export native func bit_pattern(n: Node) => int? from 'graph:bit_pattern'
 /// (graph-editing design 2.3).
 /// @example-fragment n is a node of the surrounding pass
 /// @example foldable(n)
-/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func foldable(n: Node) => bool {
     return kind(n) == NodeKind::Oper && may_be_recomputed(n) && !fresh_result(n) && !is_anchor(n) && !is_written_slot(n)
 }
@@ -372,7 +371,6 @@ export func foldable(n: Node) => bool {
 /// The same for a call or function node: whether the graph of its callee reaches itself.
 /// @example-fragment n is a node of the surrounding pass
 /// @example recursive(n)
-/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func recursive(n: Node) => bool {
     return match callee(n) {
         case null => false
@@ -437,7 +435,6 @@ export native func declaration_tag_names(g: Graph) => string[] from 'graph:decla
 /// callee names no graph.
 /// @example-fragment n is a call node of the surrounding pass
 /// @example declaration_tags(n)
-/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func declaration_tags(n: Node) => Tag[] {
     return match callee(n) {
         case null => []
@@ -555,7 +552,6 @@ export native func creation_id(h: Op) => int spelling from 'graph:creation_id'
 /// order candidates and to charge the budget of an expansion (graph-editing design 2.11). A
 /// function value is read outside a block and answers the same count.
 /// @example size(func (x: int) => int { x + 1 })
-/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func size(g: Graph) => int {
     return len(nodes(g))
 }

@@ -250,7 +250,7 @@ void refuseInSaturateAction(const Handle *node, const char *site, const char *op
 /// the committed function is that type. The opened type is the fallback for the call that names
 /// none, where the two are the same type anyway.
 slot_t functionOf(TxnState &state, const Program *program, const TupleType *resultType) {
-    const auto *graph = program->root();
+    auto *graph = program->root();
     if (graph == nullptr || state.function == nullptr) {
         return makeErrorAt(
             std::source_location::current(),
@@ -268,7 +268,7 @@ slot_t functionOf(TxnState &state, const Program *program, const TupleType *resu
                                              : nullptr);
     auto *function =
         static_cast<::Function *>(state.function->clone(mm::autoSpace(), committedType, false));
-    function->rebind(program, graph->id());
+    function->rebind(program, graph);
     return makeOkAt(std::source_location::current(), toSlot(function), resultType);
 }
 
@@ -1559,7 +1559,8 @@ slot_t graphOfKernel(ArgsView &, ArgsView &norm, Context &) {
         Handle::create(
             HandleKind::Graph,
             function->program(),
-            function->graphId(),
+            function->graph() != nullptr ? function->graph()->id()
+                                         : camel::runtime::kInvalidGraphId,
             0,
             nullptr,
             mm::autoSpace()));

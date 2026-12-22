@@ -58,7 +58,6 @@ export native func kind(j: Json) => string pure panic from 'json:kind'
 
 /// Whether a Json is the JSON null.
 /// @example decode('null') -> is_null !! false    // true
-/// @pure
 export func is_null(j: Json) => bool {
     return kind(j) == 'null'
 }
