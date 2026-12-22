@@ -714,11 +714,12 @@ class ExecPlan {
     std::vector<ForkShared> forkShared;
     std::vector<uint32_t> forkSharedChains;
     std::vector<gc_node_ref_t> forkSharedUpdates;
-    /// Whether the plan has a fork group sharing a value. The ref rows of such a plan keep their
-    /// reference in the slot until the frame ends, so no chain of the group gives back a value
-    /// another chain still reads; the plan builder sets this from `forkShared` and the ref-row
-    /// walk reads it, with no activation state outside the plan.
-    bool forkRowsHeld = false;
+    // What the plan says about a fork group is the graph's fact: which values one group's chains
+    // share (`forkShared`) and where their rows run. Whether a run has to keep such a value's
+    // reference in the slot until the frame ends is not the plan's to answer: it holds only when
+    // the run really runs the group's chains on other threads, which the executor that calls the
+    // ref-row walk says with its `parallelChains` argument (nvm, fvm and jit never do; the prl
+    // chain schedulers do).
 
     /// The node whose value is the result of the graph (see resolveRuntimeTailValueRef); invalid
     /// when the graph returns nothing or the value is not a slot.
@@ -1374,23 +1375,33 @@ constexpr PositionValue positionValueAt(GCNodeKind kind, ExecStep step) noexcept
 /// The position is the one the back end ran; a position no node occupies (`kNotInPlan`) runs
 /// nothing. This is the post-call half at an operator or call position and the whole of every other
 /// kind's rows.
+///
+/// `parallelChains` is the executor's answer to one question about this run: are the chains of a
+/// fork group of this frame's plan running on other threads as this row runs? A value the plan
+/// records as shared by such a group (`ExecPlan::forkShared`) keeps its reference in the slot
+/// until the frame ends only then -- another chain may read the slot at any time. A back end whose
+/// chains stay in plan order on one thread (nvm, fvm, jit) never runs them in parallel and leaves
+/// the argument at its default; the prl chain schedulers pass their own answer down. The plan
+/// itself says only which values are shared; whether this run holds them is the executor's.
 void applyRefEntriesAtPosition(
-    const ExecPlan &plan, camel::core::context::Frame *frame, uint32_t position,
-    slot_t produced) noexcept;
+    const ExecPlan &plan, camel::core::context::Frame *frame, uint32_t position, slot_t produced,
+    bool parallelChains = false) noexcept;
 
 /// The rows of a call position that run before the call: the retains that take a copy for a
 /// constant, a capture or a per-round argument, and the handoffs that move references into the
 /// callee's formals. The caller is the frame of the call position's node. A give-back at the same
 /// position is left to `applyRefEntriesAtPosition` after the call.
 void applyRefEntriesBeforeCall(
-    const ExecPlan &plan, camel::core::context::Frame *frame, uint32_t position) noexcept;
+    const ExecPlan &plan, camel::core::context::Frame *frame, uint32_t position,
+    bool parallelChains = false) noexcept;
 
 /// The rows of a tail call at its source position: the pre-call rows, then the post-call rows of
 /// every value except the call's own result (which the target graph produces and returns). The
 /// caller then transfers its frame to the target; the target's incoming formals are applied by
 /// `applyRefIncomingFormals` after the arguments are bound.
 void applyRefEntriesAtCallForTail(
-    const ExecPlan &plan, camel::core::context::Frame *frame, uint32_t position) noexcept;
+    const ExecPlan &plan, camel::core::context::Frame *frame, uint32_t position,
+    bool parallelChains = false) noexcept;
 
 /// The rows of every incoming formal of the callee frame, run once when the callee enters: the
 /// prefetched copies of a formal that is read more than once, and the give-back of a formal that is
@@ -1408,7 +1419,7 @@ void applyRefIncomingFormals(const ExecPlan &plan, camel::core::context::Frame *
 /// unselected arm, and the merge's use of that arm's value, find nothing to give back again.
 void releaseUnselectedArmRefs(
     const ExecPlan &plan, camel::core::context::Frame *frame, const ExecBranch &branch,
-    size_t chosen) noexcept;
+    size_t chosen, bool parallelChains = false) noexcept;
 
 /// The same rows, for the one position no operator runs: the LOOP node's own position, which is run
 /// every round and therefore cannot carry the rows of a use inside the round. What is laid there is
@@ -1420,7 +1431,8 @@ void releaseUnselectedArmRefs(
 /// the JIT through `jitHelperLoopEnd`. The rows are applied by the same function an operator's rows
 /// go through, so the two cannot disagree about what a row means.
 void applyRefEntriesForLoopExit(
-    const ExecPlan &plan, camel::core::context::Frame *frame, size_t position) noexcept;
+    const ExecPlan &plan, camel::core::context::Frame *frame, size_t position,
+    bool parallelChains = false) noexcept;
 
 /// The rows at a collecting LOOP node's position whose value the round itself made, run at the
 /// end of every round. A value made inside such a round is read by the round's own state hand-over
@@ -1429,8 +1441,8 @@ void applyRefEntriesForLoopExit(
 /// (`applyRefEntriesForLoopExit`). A loop that does not collect reads its state once, when it
 /// leaves, so its rows stay there.
 void applyRefEntriesForLoopRound(
-    const ExecPlan &plan, camel::core::context::Frame *frame,
-    const camel::runtime::ExecLoop &loop) noexcept;
+    const ExecPlan &plan, camel::core::context::Frame *frame, const camel::runtime::ExecLoop &loop,
+    bool parallelChains = false) noexcept;
 
 /// The same rows, run for a construct that delivers its sequence as a stream, at the moment its
 /// recipe is written into the construct's value slot (`writeRegionRecipe`, stream_recipe.cpp).
@@ -1444,8 +1456,8 @@ void applyRefEntriesForLoopRound(
 /// gives it back here; a construct that collects its value has no such moment, and its rows stay at
 /// the exit.
 void applyRefEntriesForDeliveredValue(
-    const ExecPlan &plan, camel::core::context::Frame *frame, size_t position,
-    slot_t produced) noexcept;
+    const ExecPlan &plan, camel::core::context::Frame *frame, size_t position, slot_t produced,
+    bool parallelChains = false) noexcept;
 
 /// The same rows of every loop of `frame`'s graph that the run is still inside, given back because
 /// the run is not going to leave them: a fault -- or any other exception -- unwinds past
@@ -1460,7 +1472,8 @@ void applyRefEntriesForDeliveredValue(
 /// and ran its rows there -- so a run that ends normally gives back nothing here, and no frame
 /// gives a row twice. A frame whose graph is not the one the plan was built for reads nothing: the
 /// round slots are the plan's, and another graph means something else by them.
-void applyRefEntriesOfOpenLoops(camel::core::context::Frame *frame) noexcept;
+void applyRefEntriesOfOpenLoops(
+    camel::core::context::Frame *frame, bool parallelChains = false) noexcept;
 
 /// How many boxes the node being run made: the sites bracket the operator call with it, and hand
 /// the answer to the call above.

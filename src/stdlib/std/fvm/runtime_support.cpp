@@ -21,7 +21,7 @@ using namespace camel::core::type;
 
 namespace camel::passes::sched::fastvm {
 
-size_t selectBranchArm(const Bytecode &bc, Frame *frame) {
+size_t selectBranchArm(const Bytecode &bc, Frame *frame, bool parallelChains) {
     GUARD(frame != nullptr, "FastVM branch selection requires a frame.");
 
     const data_arr_t nargs = bc.nargs();
@@ -59,7 +59,12 @@ size_t selectBranchArm(const Bytecode &bc, Frame *frame) {
         const camel::runtime::ExecPlan &plan = camel::execute::planOf(*frame);
         if (!plan.armReleaseActions.empty()) {
             if (const camel::runtime::ExecBranch *branch = plan.branchByChoiceSlot(bc.result)) {
-                camel::runtime::releaseUnselectedArmRefs(plan, frame, *branch, chosen);
+                camel::runtime::releaseUnselectedArmRefs(
+                    plan,
+                    frame,
+                    *branch,
+                    chosen,
+                    parallelChains);
             }
         }
     }

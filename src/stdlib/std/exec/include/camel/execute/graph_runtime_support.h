@@ -277,13 +277,16 @@ runtimeBranchOf(const camel::runtime::ExecPlan &plan, camel::runtime::gc_node_re
 slot_t mergeRuntimeBranch(
     const camel::runtime::GCGraph &graph, const camel::runtime::ExecBranch &branch,
     const camel::runtime::GCNode &node, camel::core::context::Frame &frame);
+/// `parallelChains` is the executor's answer to the fork-shared question
+/// (`applyRefEntriesAtPosition`), handed to the unselected arms' release rows: an executor that
+/// runs this frame's fork groups' chains on other threads passes true, the others leave it.
 size_t selectRuntimeBranchArm(
     camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t pickRef,
-    camel::core::context::Frame *frame);
+    camel::core::context::Frame *frame, bool parallelChains = false);
 /// The same for a PICK of the execution plan, without looking anything up in the graph.
 size_t selectRuntimeBranchArm(
     const camel::runtime::ExecPlan &plan, const camel::runtime::ExecNode &pick,
-    camel::core::context::Frame *frame);
+    camel::core::context::Frame *frame, bool parallelChains = false);
 /// Takes the one reference a borrowed result needs at handback. A value the graph reads but does
 /// not own and that carries a count is borrowed from its holder -- a closure capture or a trailing
 /// `with` port (the plan's external values); when the graph hands that value to its caller as its

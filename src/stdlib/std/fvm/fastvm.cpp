@@ -1354,6 +1354,10 @@ void FastVMSchedPass::runFaultBoundaryNested(
     // enclosing graph, outside the boundary (design principles 3.9, resources exhausted, are not
     // faults a boundary turns).
     requireNestedCallRoom(&callerFrame);
+    // The executor's answer to the fork-shared question, as the interpreter loop reads it once:
+    // a host that runs this image's chains through the chain scheduler (std::prl) installed its
+    // hook on this thread; fvm and jit have none.
+    const bool parallelChains      = fastVmChainHook().fork != nullptr;
     const size_t stackDepthBefore  = stackDepth_;
     const size_t nestedCallsBefore = nestedCalls_;
     bool faulted                   = false;
@@ -1367,7 +1371,12 @@ void FastVMSchedPass::runFaultBoundaryNested(
         camel::execute::runAcrossBoundary(camel::execute::exitValueType(*calleeGraph), true, [&] {
             fillFrame(calleeFrame);
             const auto calleePlan = calleeGraph->execPlan();
-            camel::execute::prepareCallFrameForSlot(callerFrame, self, *calleePlan, calleeFrame);
+            camel::execute::prepareCallFrameForSlot(
+                callerFrame,
+                self,
+                *calleePlan,
+                calleeFrame,
+                parallelChains);
             try {
                 return callElement(
                     HigherOrderCallSite{
@@ -1395,7 +1404,8 @@ void FastVMSchedPass::runFaultBoundaryNested(
     // the call made of what it was given.
     (void)camel::execute::runNode(
         camel::execute::siteOfSlot(callerFrame, self, camel::execute::planOf(callerFrame)),
-        [&] { return value; });
+        [&] { return value; },
+        parallelChains);
 }
 
 /// The call of a function value whose callee graph's exit turns faults into errors: the frame is

@@ -1825,7 +1825,7 @@ slot_t TaskflowExecSchedPass::evalGraph(
             const auto tailSite =
                 camel::execute::siteOfNode(plan->graph, *currFrame, tailRef, tailPos);
             if (camel::execute::faultOfInputs(tailSite).has_value()) {
-                (void)camel::execute::runNode(tailSite, [] { return NullSlot; });
+                (void)camel::execute::runNode(tailSite, [] { return NullSlot; }, true);
                 break;
             }
         }
@@ -1910,7 +1910,11 @@ slot_t TaskflowExecSchedPass::evalGraph(
         // The source's pre/post rows run before the target is filled, and the call's own result
         // slot is cleared without a count: the result belongs to the target, which writes it where
         // the caller reads it.
-        camel::execute::applyTailCallRows(camel::execute::planOf(*currFrame), currFrame, tailPos);
+        camel::execute::applyTailCallRows(
+            camel::execute::planOf(*currFrame),
+            currFrame,
+            tailPos,
+            true);
         if (const GCNode *tailNode = callerGraph->node(tailRef);
             tailNode != nullptr && tailNode->dataIndex != 0) {
             currFrame->set(tailNode->dataIndex, NullSlot);
@@ -2311,7 +2315,8 @@ void TaskflowExecSchedPass::runItems(
             const PlanBranch &branch = plan.branches[item.branch];
             region.safepoint("taskflow branch boundary");
             region.enter();
-            const size_t arm = camel::execute::selectRuntimeBranchArm(graph, branch.pick, frame);
+            const size_t arm =
+                camel::execute::selectRuntimeBranchArm(graph, branch.pick, frame, true);
             const auto *execBranch = camel::execute::runtimeBranchOf(*plan.shared, branch.pick);
             frame->set(execBranch->choiceSlot, static_cast<Int32>(arm));
             if (arm >= branch.armScopes.size()) {
@@ -2480,7 +2485,7 @@ struct TaskflowExecSchedPass::LinearWalkPolicy {
         region.leave();
         region.poll("taskflow branch boundary");
         region.enter();
-        const size_t jumpIdx = camel::execute::selectRuntimeBranchArm(graph, nodeRef, frame);
+        const size_t jumpIdx = camel::execute::selectRuntimeBranchArm(graph, nodeRef, frame, true);
         const camel::runtime::ExecBranch *branch =
             camel::execute::runtimeBranchOf(*plan.shared, nodeRef);
         frame->set(branch->choiceSlot, static_cast<Int32>(jumpIdx));
@@ -2599,7 +2604,7 @@ struct TaskflowExecSchedPass::LinearRangePolicy {
         region.leave();
         region.poll("taskflow each branch boundary");
         region.enter();
-        const size_t jumpIdx = camel::execute::selectRuntimeBranchArm(graph, nodeRef, frame);
+        const size_t jumpIdx = camel::execute::selectRuntimeBranchArm(graph, nodeRef, frame, true);
         const camel::runtime::ExecBranch *branch =
             camel::execute::runtimeBranchOf(*plan.shared, nodeRef);
         frame->set(branch->choiceSlot, static_cast<Int32>(jumpIdx));
@@ -2690,7 +2695,8 @@ struct TaskflowExecSchedPass::LinearNodeBodyPolicy {
                     }
                 }
                 return camel::execute::runShapedOperator(*graph, nodeRef, *frame);
-            });
+            },
+            true);
         return NodeOutcome::Continue;
     }
     NodeOutcome onBranchHead() {
@@ -2796,7 +2802,8 @@ struct TaskflowExecSchedPass::PreparedPolicy {
                     }
                 }
                 return camel::execute::runShapedOperator(*graph, nodeRef, *frame);
-            });
+            },
+            true);
         return NodeOutcome::Continue;
     }
     NodeOutcome onBranchHead() {
@@ -3007,7 +3014,8 @@ void TaskflowExecSchedPass::runLinearBody(
                         shared,
                         *delivers,
                         &activeProgram(region.thread(), graph),
-                        graph);
+                        graph,
+                        true);
                 } catch (const camel::core::error::RuntimeFault &fault) {
                     raiseFault(fault, graph, nodes[i]);
                 }
@@ -3057,7 +3065,9 @@ void TaskflowExecSchedPass::runLinearBody(
                             region.poll("taskflow loop round");
                             region.enter();
                         }
-                    }));
+                    }),
+                    nullptr,
+                    true);
             } catch (const Diagnostic &) {
                 throw; // located where it was raised
             } catch (const camel::core::error::RuntimeFault &fault) {
@@ -3184,7 +3194,7 @@ slot_t TaskflowExecSchedPass::runLinearOperator(
     // The rows run after the call and before the value is published, in this position's order --
     // the order `callOperator` gave them when every backend ran them itself.
     if (step.hasRows) {
-        camel::runtime::applyRefEntriesAtPosition(*plan.execPlan, frame, position, result);
+        camel::runtime::applyRefEntriesAtPosition(*plan.execPlan, frame, position, result, true);
     }
     frame->set(step.resultSlot, result);
     return result;
@@ -3337,7 +3347,7 @@ void TaskflowExecSchedPass::executeCallNode(
             } else {
                 camel::execute::fillFrameForDirectInvoke(frame, dest, graph, nodeRef);
             }
-            camel::execute::prepareCallFrame(*callerPlan, frame, position, *calleePlan, dest);
+            camel::execute::prepareCallFrame(*callerPlan, frame, position, *calleePlan, dest, true);
         },
         callerWaitsOnCall,
         /*allowWait=*/false,
@@ -3368,7 +3378,8 @@ slot_t TaskflowExecSchedPass::executeCallNodeWithRows(
         [&] {
             executeCallNode(graph, nodeRef, position, frame, region, callerWaitsOnCall);
             return node->dataIndex == 0 ? NullSlot : frame->get<slot_t>(node->dataIndex);
-        });
+        },
+        true);
 }
 
 namespace {
@@ -3459,7 +3470,8 @@ bool TaskflowExecSchedPass::startPendingCall(
         frame,
         item.position,
         *calleePlan->shared,
-        callee);
+        callee,
+        true);
     // The activation runs on a worker, so the parameters copied into its frame above are held by
     // two tasks from here on -- the caller's, in its own frame, and the worker's -- and neither of
     // them may write through a value believing it is alone with it. The hand-out is marked where it
@@ -3620,7 +3632,8 @@ void TaskflowExecSchedPass::joinPendingCall(
                 }
                 frame->set(pending.slot, value);
                 return pending.slot == 0 ? NullSlot : frame->get<slot_t>(pending.slot);
-            });
+            },
+            true);
     } catch (...) {
         releaseCallee(false);
         throw;
@@ -3754,7 +3767,7 @@ slot_t TaskflowExecSchedPass::callGraph(
                         // while the slots still name it (camel/runtime/exec_plan.h,
                         // `applyRefEntriesOfOpenLoops`). The fault itself is the boundary's to
                         // turn, and it is turned after the frame is given back.
-                        camel::runtime::applyRefEntriesOfOpenLoops(callee);
+                        camel::runtime::applyRefEntriesOfOpenLoops(callee, true);
                         callee->releaseHeldCounts(false);
                         framePool_.release(callee);
                         throw;
@@ -3768,7 +3781,7 @@ slot_t TaskflowExecSchedPass::callGraph(
         // A call that crossed the boundary gave its frame back inside `run`; this is the call
         // that did not, and the box that could not be made.
         if (!boundary) {
-            camel::runtime::applyRefEntriesOfOpenLoops(callee);
+            camel::runtime::applyRefEntriesOfOpenLoops(callee, true);
             callee->releaseHeldCounts(false);
             framePool_.release(callee);
         }
@@ -3831,7 +3844,7 @@ slot_t TaskflowExecSchedPass::runPreparedSubgraph(
         framePool_.release(frame);
         return result;
     } catch (...) {
-        camel::runtime::applyRefEntriesOfOpenLoops(frame);
+        camel::runtime::applyRefEntriesOfOpenLoops(frame, true);
         frame->releaseHeldCounts(false);
         framePool_.release(frame);
         throw;
@@ -3884,7 +3897,8 @@ slot_t TaskflowExecSchedPass::executeLinearMarkedOperator(
             }
             const auto *node = requireNode(graph, nodeRef);
             return node->dataIndex == 0 ? NullSlot : frame->get<slot_t>(node->dataIndex);
-        });
+        },
+        true);
 }
 
 slot_t TaskflowExecSchedPass::executeLinearNode(
@@ -3900,7 +3914,8 @@ slot_t TaskflowExecSchedPass::executeLinearNode(
         camel::execute::siteOfNode(graph, *frame, nodeRef, position),
         [&] {
             return executeLinearNodeBody(graph, nodeRef, position, frame, plan, region, heldPlan);
-        });
+        },
+        true);
 }
 
 slot_t TaskflowExecSchedPass::executeLinearNodeBody(
@@ -3976,7 +3991,13 @@ Frame *TaskflowExecSchedPass::acquirePreparedRuntimeCallFrame(
     }
     const auto callerPlan = sourceFrame->runtimeGraph()->execPlan();
     const auto targetPlan = targetGraph->execPlan();
-    camel::execute::prepareCallFrame(*callerPlan, sourceFrame, callPosition, *targetPlan, dest);
+    camel::execute::prepareCallFrame(
+        *callerPlan,
+        sourceFrame,
+        callPosition,
+        *targetPlan,
+        dest,
+        true);
     return dest;
 }
 
@@ -4085,9 +4106,10 @@ slot_t TaskflowExecSchedPass::executePreparedOperator(
             if (operatorOutsideRegion) {
                 outsideRegion.emplace(true);
             }
-            return camel::execute::callOperator({*resolvedPlan, *frame, nodeRef, position}, [&] {
-                return function(with, normal, *context_);
-            });
+            return camel::execute::callOperator(
+                {*resolvedPlan, *frame, nodeRef, position},
+                [&] { return function(with, normal, *context_); },
+                true);
         }();
         if (anchorWanted) {
             camel::runtime::noteCountedCreationForNodeInPlan(
@@ -4248,7 +4270,8 @@ slot_t TaskflowExecSchedPass::executePreparedNode(
                 sf,
                 buildInfo,
                 execPlan);
-        });
+        },
+        true);
 }
 
 slot_t TaskflowExecSchedPass::executePreparedNodeBody(
@@ -4582,8 +4605,11 @@ void TaskflowExecSchedPass::buildRuntimeBranchJoinRegion(
                 const auto pickSlot =
                     camel::execute::runtimeBranchOf(*buildInfo->execPlan, pickRuntimeIndex)
                         ->choiceSlot;
-                const size_t jumpIdx =
-                    camel::execute::selectRuntimeBranchArm(runtimeGraph, pickRuntimeIndex, frame);
+                const size_t jumpIdx = camel::execute::selectRuntimeBranchArm(
+                    runtimeGraph,
+                    pickRuntimeIndex,
+                    frame,
+                    true);
                 frame->set(pickSlot, static_cast<Int32>(jumpIdx));
                 (void)executePreparedBranchArm(
                     runtimeGraph,

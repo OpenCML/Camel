@@ -858,17 +858,20 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     // is, in the image the caller executes: the anchor names the node it belongs to through it
     // (native_call.cpp), so it is stated rather than found. `runRows` is false only for the JIT
     // helper that left the position's count rows to the compiled code; an input failure still
-    // reaches the slot and is answered, as it is with the rows.
-    slot_t
-    invokeNativeOperator(const Bytecode &bc, ctx::Frame &frame, size_t pc, bool runRows = true);
+    // reaches the slot and is answered, as it is with the rows. `parallelChains` is the interpreter
+    // loop's answer to the fork-shared question (`applyRefEntriesAtPosition`), handed to the rows.
+    slot_t invokeNativeOperator(
+        const Bytecode &bc, ctx::Frame &frame, size_t pc, bool runRows = true,
+        bool parallelChains = false);
     /// Forms the arrival request of an `arrivesLater` operator without running its kernel. The
     /// views are the ones invokeNativeOperator builds, so the declaration sees the same call.
     bool invokeArrivalHook(
         const Bytecode &bc, ctx::Frame &frame, camel::core::sem::ArrivalRequest &request);
     /// Runs the completion rows of a waiting operator once, with the arrival its slot now holds.
     /// The kernel is not run a second time; the rows see the value the arrival produced.
-    slot_t
-    completeWaitingOperator(const Bytecode &bc, ctx::Frame &frame, size_t pc, double arrival);
+    slot_t completeWaitingOperator(
+        const Bytecode &bc, ctx::Frame &frame, size_t pc, double arrival,
+        bool parallelChains = false);
 
     /// Wait counters of this interpreter, for the host's `wait_stats` line in a profile build.
     struct WaitStats {

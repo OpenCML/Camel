@@ -1666,12 +1666,14 @@ inline bool loopFilter(camel::core::context::Frame &frame, const camel::runtime:
 /// This lives here, beside `loopEnd`, because the ordering "give back before the frame goes back to
 /// the pool" is the loop's own knowledge and not a backend's: the twelve fault paths in nodevm,
 /// fastvm, gotovm, the JIT trampoline and taskflow each carries a copy of that two-line sentence.
-void giveBackOpenLoopsOfEveryFrame(camel::core::context::FramePool &pool);
+void giveBackOpenLoopsOfEveryFrame(
+    camel::core::context::FramePool &pool, bool parallelChains = false);
 
 /// The frame a fault abandons: give back what it held, then hand it back to the pool. One call,
 /// because the two cannot come apart -- after the release the slots the give-back reads are gone.
 void releaseWithOpenLoops(
-    camel::core::context::FramePool &pool, camel::core::context::Frame *frame);
+    camel::core::context::FramePool &pool, camel::core::context::Frame *frame,
+    bool parallelChains = false);
 
 /// The body has run: true when another round starts (`roundDone(loop, rounds)` is called first,
 /// the interpreter's safepoint and limits), false when the test had stopped the loop; its state
@@ -1761,10 +1763,14 @@ inline bool endedWithRepetition(
     return true;
 }
 
+/// `parallelChains` is the executor's answer to the fork-shared question
+/// (`applyRefEntriesAtPosition`): the rows this runs at the loop's leave and at a round's end hold
+/// a fork-shared value only when this run's chains are on other threads. The back ends whose chains
+/// stay on one thread leave it at its default; the prl chain schedulers pass their answer.
 template <typename RoundDone>
 inline bool loopEnd(
     camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, RoundDone &&roundDone,
-    const camel::runtime::ExecPlan *plan = nullptr) {
+    const camel::runtime::ExecPlan *plan = nullptr, bool parallelChains = false) {
     // The plan the loop runs under when the caller holds one: a concurrent worker may replace
     // and release the graph's plan fact while this round ends, so reading the fact here would
     // leave this call holding a freed plan. The single-threaded back ends pass nothing and keep
@@ -1845,7 +1851,11 @@ inline bool loopEnd(
         // this runs after the tuple above was brought up to date.
         detail::releaseLoopStateAtExit(frame, loop);
         if (heldPlan != nullptr) {
-            camel::runtime::applyRefEntriesForLoopExit(*heldPlan, &frame, loop.position);
+            camel::runtime::applyRefEntriesForLoopExit(
+                *heldPlan,
+                &frame,
+                loop.position,
+                parallelChains);
         }
         return false;
     }
@@ -1876,7 +1886,7 @@ inline bool loopEnd(
         }
         if (loop.hasCond && !detail::eachRoundExists(frame, loop, static_cast<size_t>(round + 1))) {
             frame.set(loop.roundSlot, toSlot(int64_t{-1}));
-            return loopEnd(frame, loop, roundDone, heldPlan);
+            return loopEnd(frame, loop, roundDone, heldPlan, parallelChains);
         }
         // The condition's ports name the next round: this is where a round after the first gets
         // them, because it resumes at the condition without running `loopBegin` again.
@@ -1929,7 +1939,7 @@ inline bool loopEnd(
     }
     detail::settleLoopStateAfterHandover(frame, loop, oldState);
     if (heldPlan != nullptr) {
-        camel::runtime::applyRefEntriesForLoopRound(*heldPlan, &frame, loop);
+        camel::runtime::applyRefEntriesForLoopRound(*heldPlan, &frame, loop, parallelChains);
     }
     frame.set(loop.roundSlot, toSlot(round + 1));
     roundDone(loop, static_cast<size_t>(round + 1));
@@ -1977,7 +1987,8 @@ inline constexpr uint32_t kNoLoop = UINT32_MAX;
 template <typename RoundDone>
 inline size_t stepLoops(
     const camel::runtime::ExecPlan &plan, size_t at, camel::core::context::Frame &frame,
-    uint32_t &resumed, RoundDone &&roundDone, bool *pending = nullptr) {
+    uint32_t &resumed, RoundDone &&roundDone, bool *pending = nullptr,
+    bool parallelChains = false) {
     using camel::runtime::ExecLoopEvent;
     const uint32_t resumedHere = resumed;
     resumed                    = kNoLoop;
@@ -2049,7 +2060,7 @@ inline size_t stepLoops(
             }
             break;
         case ExecLoopEvent::End:
-            if (loopEnd(frame, loop, roundDone, &plan)) {
+            if (loopEnd(frame, loop, roundDone, &plan, parallelChains)) {
                 resumed = index;
                 return loop.begin;
             }

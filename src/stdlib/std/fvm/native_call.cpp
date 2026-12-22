@@ -31,7 +31,7 @@ bool FastVMSchedPass::invokeArrivalHook(
 }
 
 slot_t FastVMSchedPass::completeWaitingOperator(
-    const Bytecode &bc, ctx::Frame &frame, size_t pc, double arrival) {
+    const Bytecode &bc, ctx::Frame &frame, size_t pc, double arrival, bool parallelChains) {
     const auto oper             = static_cast<camel::core::OperId>(*bc.extra2());
     const data_arr_t withArgs   = bc.wargs();
     const data_arr_t normalArgs = bc.nargs();
@@ -52,7 +52,8 @@ slot_t FastVMSchedPass::completeWaitingOperator(
     }
     const slot_t result = camel::execute::callOperator(
         camel::execute::siteOfSlot(frame, bc.result, camel::execute::planOf(frame)),
-        [&] { return camel::core::rtdata::toSlot(arrival); });
+        [&] { return camel::core::rtdata::toSlot(arrival); },
+        parallelChains);
     if (anchorWanted) {
         camel::runtime::noteCountedCreationAt(frame.graph(), pc, boxes.sinceBegin());
     }
@@ -60,7 +61,7 @@ slot_t FastVMSchedPass::completeWaitingOperator(
 }
 
 slot_t FastVMSchedPass::invokeNativeOperator(
-    const Bytecode &bc, ctx::Frame &frame, size_t pc, bool runRows) {
+    const Bytecode &bc, ctx::Frame &frame, size_t pc, bool runRows, bool parallelChains) {
     const auto oper             = static_cast<camel::core::OperId>(*bc.extra2());
     const auto function         = bc.extra()->func;
     const data_arr_t withArgs   = bc.wargs();
@@ -118,7 +119,7 @@ slot_t FastVMSchedPass::invokeNativeOperator(
     // after this returns.
     const auto site = camel::execute::siteOfSlot(frame, bc.result, camel::execute::planOf(frame));
     const auto run  = [&] { return function(withView, normalView, *context_); };
-    const slot_t result = runRows ? camel::execute::callOperator(site, run)
+    const slot_t result = runRows ? camel::execute::callOperator(site, run, parallelChains)
                                   : camel::execute::runNodeWithoutRows(site, run);
     // The anchor reads its bracket after the rows as well as after the call: a row disposes a box
     // and never makes one, so what it reports is what the operator made.
