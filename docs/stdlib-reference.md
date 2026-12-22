@@ -1027,6 +1027,7 @@ terminal here. The call is lowered to a JOIN whose second segment reads the term
 gate the first segment's ending fills.
 
 - Pure.
+- Example: `[1, 2, 3]->followed_by<func (st: ()) { 99 }>->collect` gives `[99]`
 
 #### `cast`
 
@@ -8396,6 +8397,12 @@ recursive: (g: Graph) => bool
 recursive: (f: F) => bool uses graph when is_function::<F>()
 ```
 
+Whether the graph reaches itself through the graphs its calls name (direct recursion, or a cycle
+through other functions). The inline rule leaves a call whose callee recurses as it is. A
+function value is read outside a block and answers the same question.
+
+- Example: `recursive(func (x: int) => int { x + 1 })`
+
 ### Facts
 
 #### `effects`
@@ -10979,6 +10986,8 @@ readings below print to standard error and change nothing the exporter does: `tr
 lowered call with the facts of its arguments, `dump` the prepared graph that is translated (as
 `std::rgir` does), `prep_stats` the size of the graph when the export receives it and after
 its preparation.
+
+- Example: `(func (x: int) => int { x + 1 })->export_model<'model.onnx'>`
 
 #### `save`
 

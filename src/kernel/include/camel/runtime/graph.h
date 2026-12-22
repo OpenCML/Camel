@@ -1496,8 +1496,14 @@ class GCGraphManager {
     void unrootForRun(const Program *program);
     /// While programs run, the explicit collection is off: the heap may hold their function
     /// values, which only the collector of run-time values sees.
-    void enterRun() { ++running_; }
-    void leaveRun() { --running_; }
+    void enterRun() {
+        std::lock_guard lock(mutex_);
+        ++running_;
+    }
+    void leaveRun() {
+        std::lock_guard lock(mutex_);
+        --running_;
+    }
     /// Frees a graph no program holds (a commit's encoding it did not need).
     void release(GCGraph *graph);
     /// The newest program of the manager that holds this graph, nullptr when none does. A version
@@ -1590,10 +1596,18 @@ class GCGraphManager {
     friend class Program;
     void unwatch(FreedGraphWatch *watch);
     std::vector<FreedGraphWatch *> watches_;
+    /// A graph taken out of every manager table under `mutex_`, with the two facts needed after
+    /// that lock is given up: whether it was built (an unbuilt block has no destructor to announce
+    /// its end) and the identity it was bound under.
+    struct DetachedGraph {
+        GCGraph *graph;
+        GraphId bound;
+        bool built;
+    };
+    DetachedGraph detachGraphLocked(GCGraph *graph);
+    static void freeDetachedGraph(DetachedGraph detached);
     void freeGraph(GCGraph *graph);
     static void freeProgram(Program *program);
-    void
-    freeDead(const std::vector<Program *> &deadPrograms, const std::vector<GCGraph *> &deadGraphs);
 
     mutable std::recursive_mutex mutex_;
     std::vector<Program *> programs_;

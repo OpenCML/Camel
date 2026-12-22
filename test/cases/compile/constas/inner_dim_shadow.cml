@@ -1,0 +1,18 @@
+/**
+ * A declaration's own `constas` parameter shadows the enclosing `constas` name of the same name:
+ * `inner(constas n: int)` writes `int[n]` with its own value (3) while the body around it writes
+ * `int[n]` with `outer`'s value (4).
+ */
+func outer(constas n: int, x: int) => int {
+    func inner(constas n: int) => int {
+        let a: int[n] = [1, 2, 3]
+        return len(a)
+    }
+    let b: int[n] = [1, 2, 3, 4]
+    return inner(3) + len(b) + x
+}
+
+func main() sync {
+    println(outer(4, 1))
+    println(outer(4, 10))
+}

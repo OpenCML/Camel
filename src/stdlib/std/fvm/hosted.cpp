@@ -241,6 +241,12 @@ void FastVMSchedPass::beginHostedRun(const camel::runtime::Program &program) {
     }
 }
 
+void FastVMSchedPass::borrowHostedRun(const camel::runtime::Program &program) {
+    if (!programs_.hasRunFor(&program)) {
+        programs_.borrowRun(&program);
+    }
+}
+
 FastVMSchedPass::CallResult FastVMSchedPass::callChainEntry(
     size_t pc, ctx::Frame *frame, size_t openCalls, FastVmEachHook eachHook) {
     const bool savedStop           = chainEntryStop_;

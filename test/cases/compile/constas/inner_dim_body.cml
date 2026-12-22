@@ -1,0 +1,15 @@
+/**
+ * A `constas` parameter is a compile-time name a type written in its own declaration's body may use
+ * as an extent (design principles 5.4; types.cn.md 5.2: the names a dimension expression writes are
+ * the dimension names and the `constas` parameters): `int[n]` is the array of the length the
+ * instance's value gives.
+ */
+func f(constas n: int, x: int) => int {
+    let a: int[n] = [1, 2, 3]
+    return len(a) + x
+}
+
+func main() sync {
+    println(f(3, 1))
+    println(f(3, 10))
+}

@@ -1,0 +1,12 @@
+/**
+ * A `constas` parameter names an extent in the declaration's return type, and the value the body
+ * returns is judged at the instance's value: `int[n]` under `f(3)` is `int[3]`.
+ */
+func f(constas n: int) => int[n] {
+    let a: int[n] = [1, 2, 3]
+    return a
+}
+
+func main() sync {
+    println(len(f(3)))
+}

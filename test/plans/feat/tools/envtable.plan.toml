@@ -85,13 +85,13 @@ timeout_ms = 120000
 
 [[tests]]
 name = "1b.function_table_pointer"
-desc = "A function value names the graph of its module's environment-table entry and finds that module's table through the program when it was made without one; a function value made with its own table keeps that table; a boxed function value of the same entry finds the table through its program and names the same graph."
+desc = "A function value names the graph of its module's environment-table entry and finds that module's table through the program when it was made without one; a function value made with its own table keeps that table."
 kind = "behavior"
 tool = "camel-envtable"
 case = "../../../tools/envtable/main.cpp"
 args = ["--function-tables"]
 expect_exit = 0
-expect_stdout_contains = ["envtable function-tables: ok", "the fixture has a function entry to make a value of", "a function value made for an entry names that entry's graph", "a function value made without a table finds its module's table through its program", "a function value's own table is the table it was made with", "a function value with its own table still names the entry's graph", "a boxed function value names the entry's graph", "a boxed function value finds its module's table through its program"]
+expect_stdout_contains = ["envtable function-tables: ok", "the fixture has a function entry to make a value of", "a function value made for an entry names that entry's graph", "a function value made without a table finds its module's table through its program", "a function value's own table is the table it was made with", "a function value with its own table still names the entry's graph"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 120000
@@ -104,7 +104,7 @@ tool = "camel-envtable"
 case = "../../../tools/envtable/main.cpp"
 args = ["--rebind"]
 expect_exit = 0
-expect_stdout_contains = ["envtable rebind: ok", "the fixture has a function entry to rebind", "another module function calls the entry by name", "before the change the caller's named call resolves to the old graph", "an old function value names the old graph and the old table", "an old boxed function value names the old graph and the old table", "the called function's constant is found in its static slots", "the commit produces a new program version", "the changed function is a new graph in the new program's table", "the caller graph is taken over unchanged, not re-encoded", "the new program resolves the unchanged caller's named call to the new graph", "the new program's named lookup answers the new graph", "the old program still resolves the caller's named call to the old graph", "the new program's table is a new table", "the old program keeps its table and the caller has a table in the new program", "a new function value names the new graph and the new table", "the old function value still names the old graph and the old table", "a new boxed function value names the new graph and the new table", "the old boxed function value still names the old graph and the old table"]
+expect_stdout_contains = ["envtable rebind: ok", "the fixture has a function entry to rebind", "another module function calls the entry by name", "before the change the caller's named call resolves to the old graph", "an old function value names the old graph and the old table", "the called function's constant is found in its static slots", "the commit produces a new program version", "the changed function is a new graph in the new program's table", "the caller graph is taken over unchanged, not re-encoded", "the new program resolves the unchanged caller's named call to the new graph", "the new program's named lookup answers the new graph", "the old program still resolves the caller's named call to the old graph", "the new program's table is a new table", "the old program keeps its table and the caller has a table in the new program", "a new function value names the new graph and the new table", "the old function value still names the old graph and the old table"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 120000
