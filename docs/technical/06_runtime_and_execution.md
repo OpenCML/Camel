@@ -138,7 +138,7 @@ ran an element and how many task graphs a run started can differ between two run
 with a light `map`; the result does not. The fault rule is unchanged (design principles 3.6):
 elements that started run to their end, elements after the smallest faulting index known do not
 start, the fault of the smallest index is reported
-(`src/stdlib/std/prl/taskflow.cpp#TaskflowExecSchedPass::runEachInBlocks`); within a chunk the
+(`src/stdlib/std/prl/handoff.cpp#TaskflowBytecodeHandoff::runEachRange`); within a range the
 elements run in index order.
 
 **Where the time went before** (stack samples of the trunk build, `stack_sample.sh`):

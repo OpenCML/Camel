@@ -125,7 +125,9 @@ void planForkPoints(const GCGraph &graph, ExecPlan &plan) {
         work.chains     = std::move(cut.chains);
 
         // Two chains that write one slot cannot run beside each other: the body is one chain and
-        // gets no fork point, but the conflict stays readable.
+        // gets no fork point, but the conflict stays readable. An EACH is still cuttable by round:
+        // the conflict is about its body's chains inside one round, while the rounds are separate
+        // work and can be arranged across workers.
         std::vector<ChainWriteConflict> conflicts;
         if (!cut.sequential && work.chains.size() > 1) {
             std::vector<std::vector<gc_node_ref_t>> chainNodes(work.chains.size());
@@ -141,8 +143,13 @@ void planForkPoints(const GCGraph &graph, ExecPlan &plan) {
             point.bodyChains          = 1;
             point.widestChain         = point.bodyItems;
             point.chainWriteConflicts = std::move(conflicts);
-            point.canSplit            = false;
-            point.why                 = "the body's chains write the same slot";
+            point.canSplit            = point.each && !point.pulls && !loop.delivers;
+            point.why =
+                point.canSplit ? ""
+                : point.pulls
+                    ? "the space is pulled (a stream): a round starts where the one before it read"
+                : loop.delivers ? "the sequence is delivered as a stream"
+                                : "the body's chains write the same slot";
             plan.forkPoints.push_back(std::move(point));
             continue;
         }
@@ -164,8 +171,9 @@ void planForkPoints(const GCGraph &graph, ExecPlan &plan) {
         }
 
         // The design's answers: an EACH splits unless its space is pulled or its sequence is
-        // delivered as a stream, a LOOP only when it carries no state from a round to the next and
-        // its rounds are freely arrangeable, and neither splits where the body is one chain. The
+        // delivered as a stream; its body's chain count does not matter, because a round is the
+        // unit handed to a worker. A LOOP splits only when it carries no state from a round to the
+        // next, its rounds are freely arrangeable, and its body has more than one chain. The
         // arrangeable predicate is asked of the LOOP node: the node is the conjunction of its form
         // (its termination) and every region it owns (the condition and the body), so a round is
         // freely arrangeable only when the whole repetition is.
@@ -181,7 +189,7 @@ void planForkPoints(const GCGraph &graph, ExecPlan &plan) {
             point.why = "the rounds carry state";
         } else if (!point.each && !freelyArrangeable()) {
             point.why = "the rounds are not freely arrangeable";
-        } else if (point.bodyChains < 2) {
+        } else if (!point.each && point.bodyChains < 2) {
             point.why = "the body is one chain";
         } else {
             point.canSplit = true;

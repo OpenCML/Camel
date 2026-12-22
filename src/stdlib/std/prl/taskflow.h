@@ -166,7 +166,7 @@ namespace ctx = camel::core::context;
 // a root domain; every fault-isolation node opens one for the call it makes. Tasks belong to
 // the domain of the thread that started them (ThreadState::faultDomain). A fault is carried
 // to the end of its domain as an exception; which of several concurrent faults that is, is
-// decided where their operator waited for them (runEachInBlocks in taskflow.cpp).
+// decided where their repetition waited for them (the split range's join in handoff.cpp).
 struct TaskflowFaultDomain {
     // Fault-isolation boundaries open around the domain (0: the root domain).
     uint32_t isolationDepth = 0;
@@ -182,8 +182,9 @@ class TaskflowGcGate {
         // Calls of graphs now open on this thread's native stack (for the diagnostic of a
         // recursion that is too deep).
         uint32_t callDepth = 0;
-        // This thread is running a repetition's round -- one block of an EACH whose rounds the
-        // pool split (`runEachInBlocks`, the only place a round runs). Set there, inherited by the
+        // This thread is running a repetition's round -- one range of an EACH or LOOP whose rounds
+        // the pool split (`runEachRangeTask` in handoff.cpp, the only place a round runs). Set
+        // there, inherited by the
         // tasks the round starts, and read by the run's scope question: a round is already the
         // answer a repetition got from the pool, and the scopes inside it are that round's work,
         // so they are measured by their own size (the floor) rather than by the presence of a call
@@ -638,10 +639,7 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         std::vector<std::unique_ptr<PlanScope>> scopes; // [0]: top level
         std::vector<PlanBranch> branches;
         std::vector<camel::runtime::gc_node_ref_t> topo;
-        /// Per repetition of the execution plan: 1 when its rounds may run in blocks on the pool
-        /// (an EACH whose regions hold no other repetition and no tail call), 0 when it must run
-        /// the linear way. Filled when the plan is built, read by the linear walk without a lock.
-        std::vector<uint8_t> eachInBlocks;
+
         camel::runtime::gc_node_ref_t lastNode = camel::runtime::kInvalidNodeRef;
         bool lastNodeIsBranchValue             = false;
         bool anchorOk                          = false;
@@ -714,7 +712,7 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // waits for all that started before the failure goes on. There is no preemption and no
     // flag polled by running code: a scope skips its remaining chains (FlowInstance::failed),
     // and a repetition skips the rounds after the smallest faulting index it
-    // knows (runEachInBlocks).
+    // knows (the split range's join in handoff.cpp).
 
     // The limit on calls open at once that are not tail calls: the option, the environment
     // or the default, as on the other schedulers (camel/execute/limits.h). 0 only without a
@@ -728,7 +726,7 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // raises a fault with no node behind it (`requireHostElements("each")`), and that place is the
     // repetition's own. Nothing is recorded here: element functions that
     // run concurrently can fault together, and of their faults the one of the smallest
-    // element index is reported (design principles 3.6; runEachInBlocks), by the outer index
+    // element index is reported (design principles 3.6; the split range's join), by the outer index
     // first for nested operators. The fault that arrives at the entry of the run is recorded
     // there; the one that arrives at a fault-isolation node becomes its error value.
     [[noreturn]] void raiseFault(
@@ -793,10 +791,6 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // Reserves one worker for a task graph: false when every worker but the caller's own share is
     // already committed (the scope then runs inline).
     bool reserveFreeWorker();
-    // How many blocks a repetition may be cut into right now: the workers that are free, the
-    // caller's own share included. Read where a repetition is handed to the pool (runEachInBlocks),
-    // never stored as a limit.
-    size_t freeWorkerSlots() const;
 
     // ---- Bytecode hand-off (handoff.h, handoff.cpp) ---------------------------------------
     //
@@ -920,13 +914,6 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         GraphPlan &plan, ctx::Frame *frame, std::atomic<uint32_t> &tailNode,
         std::atomic<uint32_t> &tailPosition, TaskflowGcRegion &region, size_t from = 0,
         PrlRegionWalk *walk = nullptr);
-    /// Runs the repeating chain of `plan` that starts at `loop.begin` on the pool: the rounds are
-    /// given out in blocks, each block runs in a frame of its own, and the join the loop's payload
-    /// names decides what the rounds' results become (exec_plan.h, ExecLoop::Join). `false` when
-    /// this repetition must run the linear way after all.
-    bool runEachInBlocks(
-        GraphPlan &plan, const camel::runtime::ExecLoop &loop, ctx::Frame *frame,
-        TaskflowGcRegion &region);
     /// The nodes of the linear order in [from, to), run in `frame` on the calling thread: one
     /// region of a graph whose whole order is not walked. A branch inside the range takes its arm
     /// the way the whole walk takes it, and a repetition in it is refused (the caller has checked).

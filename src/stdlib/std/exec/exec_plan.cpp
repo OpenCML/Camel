@@ -52,10 +52,6 @@ namespace camel::runtime {
 
 namespace {
 
-thread_local uint32_t chainForkRowsDepth = 0;
-
-bool chainForkRowsActive() noexcept { return chainForkRowsDepth != 0; }
-
 /// The face a reader asks about the graph's **content** (`graph/graph_view.h`): a node's kind, its
 /// ports, its users, the operator it names, the type of its value, the region it is in. What the
 /// plan is about -- the runtime slot a node writes (`dataIndex`, section 13) and the execution plan
@@ -2152,6 +2148,11 @@ void planStorageReuse(
             }
         }
     }
+    // A plan with a gap between the update of a shared value and its read by another chain keeps
+    // the value's reference in the slot until the frame ends (the ref-row walk reads this member);
+    // the plan builder is where both the gap and the rule are known, so the reader carries no
+    // thread-local mode of its own.
+    plan.forkRowsHeld = !plan.forkShared.empty();
     // The counts of the decision, for the profile report (`std::profile`): updates that reuse the
     // storage of the value they are given, updates left to the array's own count, and updates that
     // copy. Counted from the column once every decision is in it, so the three numbers describe the
@@ -3860,7 +3861,7 @@ void applyRefActions(
             }
             continue;
         }
-        if (rowPlan != nullptr && chainForkRowsActive() && frameSlot && action.releasesSlot &&
+        if (rowPlan != nullptr && rowPlan->forkRowsHeld && frameSlot && action.releasesSlot &&
             (action.kind == ExecPlan::RefEntryKind::GiveBack ||
              action.kind == ExecPlan::RefEntryKind::Handoff) &&
             !borrowed && !loopOwned && valueIsForkShared(*rowPlan, action.value)) {
@@ -4753,14 +4754,6 @@ void noteCountedCreationForNodeInPlan(
 // is defined by the bytecode engine that keeps the pc table beside the plan
 // (fvm/version_state.cpp): the table is the engine's own state, so the reader that finds a node
 // through it is there too.
-
-void enterChainForkRows() noexcept { ++chainForkRowsDepth; }
-
-void leaveChainForkRows() noexcept {
-    if (chainForkRowsDepth != 0) {
-        --chainForkRowsDepth;
-    }
-}
 
 } // namespace camel::runtime
 

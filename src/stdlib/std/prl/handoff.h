@@ -84,8 +84,14 @@ class TaskflowBytecodeHandoff {
         fanOutAll_ = fanOutAll;
     }
 
+    /// The concurrent frame pool the scheduler lends the rounds of a split repetition: their frames
+    /// must outlive the worker that filled them until the repeating thread joins the results. Null
+    /// keeps every repetition on its own thread.
+    void setEachFramePool(camel::core::context::TaskflowFramePool *pool) { eachFramePool_ = pool; }
+
     struct ChainTask;
     class ChainScope;
+    class EachScope;
 
     /// One call of the graph `graph` (compiled at `pc`) on the calling thread.
     ///
@@ -167,7 +173,21 @@ class TaskflowBytecodeHandoff {
     void markSharedValues(ctx::Frame &frame, uint32_t offeredChain);
     static uint64_t nextRunId();
 
+    struct EachRun;
+    struct EachRange;
+    /// Runs a cuttable repetition's rounds in ranges on the pool and joins them into `frame`.
+    bool runEach(
+        TaskflowGcRegion &region, ctx::Frame &frame, const camel::runtime::ExecLoop &loop,
+        const LoopPc &pcs);
+    /// Runs one range, from its owner's current `next` until its `end` or a lower fault.
+    void runEachRange(EachRun &run, EachRange &range);
+    /// A range that runs on a pool worker: its own region, chain activation and fault scope.
+    void runEachRangeTask(EachRun &run, EachRange &range);
+    /// One offer of a range: takes its upper half when another round is left to take.
+    void runEachSnatch(EachRun &run, EachRange &range);
+
     camel::execute::WorkPool *chainPool_ = nullptr;
+    camel::core::context::TaskflowFramePool *eachFramePool_ = nullptr;
     bool fanOutAll_                      = false;
     /// Whether any graph in the image holds an `atomic` region. A call into a graph without a
     /// block can reach one through the bytecode's own CALL; its lock instructions then need the
@@ -214,6 +234,10 @@ class TaskflowBytecodeHandoff::ChainScope {
     ChainScope &operator=(const ChainScope &) = delete;
 
     FastVmChainHook hook();
+    /// Whether this activation currently holds an atomic block's locks. A repetition split out
+    /// inside one cannot run its rounds on other threads: they would wait for locks this thread
+    /// holds while this thread waits for them.
+    bool atomicHeld() const { return atomic_ != nullptr; }
 
   private:
     static void onFork(
@@ -246,6 +270,23 @@ class TaskflowBytecodeHandoff::ChainScope {
     std::unique_ptr<camel::execute::AtomicGuard> atomic_;
 };
 
+/// The repetition hook of one activation: a cuttable EACH or LOOP the plan allows to split is run
+/// by `runEach` on the pool, with the calling thread's region and depth as its parent.
+class TaskflowBytecodeHandoff::EachScope {
+  public:
+    EachScope(
+        TaskflowBytecodeHandoff &owner, TaskflowGcRegion &region, ChainScope *chains = nullptr)
+        : owner_(owner), region_(region), chains_(chains) {}
+    FastVmEachHook hook();
+    static bool
+    onBegin(void *host, ctx::Frame &frame, const camel::runtime::ExecLoop &loop, const LoopPc &pcs);
+
+  private:
+    TaskflowBytecodeHandoff &owner_;
+    TaskflowGcRegion &region_;
+    ChainScope *chains_ = nullptr;
+};
+
 template <typename Fill>
 slot_t TaskflowBytecodeHandoff::call(
     size_t pc, camel::runtime::GCGraph *graph, TaskflowGcRegion &region, Fill &&fill,
@@ -259,6 +300,8 @@ slot_t TaskflowBytecodeHandoff::call(
     const camel::core::error::DescribedFaultScope describedFaults;
     std::unique_ptr<ChainScope> chains;
     std::unique_ptr<FastVmChainScope> chainHook;
+    std::unique_ptr<EachScope> eachScope;
+    std::unique_ptr<FastVmEachScope> eachHook;
     // A block's locks are taken by the chain hook's ATOMICLOCK arm. Even a run whose pool has no
     // second thread yet runs a graph that holds an `atomic` region through this path when a call
     // hands it to bytecode, and its guard must still be taken and its nesting refused there. A
@@ -276,6 +319,8 @@ slot_t TaskflowBytecodeHandoff::call(
         (chainPool_->startedThreads() > 1 || graphHasAtomic || imageHasAtomic_)) {
         chains    = std::make_unique<ChainScope>(*this, region, false);
         chainHook = std::make_unique<FastVmChainScope>(chains->hook());
+        eachScope = std::make_unique<EachScope>(*this, region, chains.get());
+        eachHook  = std::make_unique<FastVmEachScope>(eachScope->hook());
     }
     FastVMSchedPass::CallResult result =
         interpreter.vm.callHosted(pc, frame, region.thread().callDepth, allowWait);

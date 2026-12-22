@@ -718,6 +718,11 @@ class ExecPlan {
     std::vector<ForkShared> forkShared;
     std::vector<uint32_t> forkSharedChains;
     std::vector<gc_node_ref_t> forkSharedUpdates;
+    /// Whether the plan has a fork group sharing a value. The ref rows of such a plan keep their
+    /// reference in the slot until the frame ends, so no chain of the group gives back a value
+    /// another chain still reads; the plan builder sets this from `forkShared` and the ref-row
+    /// walk reads it, with no activation state outside the plan.
+    bool forkRowsHeld = false;
 
     /// The node whose value is the result of the graph (see resolveRuntimeTailValueRef); invalid
     /// when the graph returns nothing or the value is not a slot.
@@ -1390,14 +1395,6 @@ void applyRefEntriesBeforeCall(
 /// `applyRefIncomingFormals` after the arguments are bound.
 void applyRefEntriesAtCallForTail(
     const ExecPlan &plan, camel::core::context::Frame *frame, uint32_t position) noexcept;
-
-/// Window in which this thread runs an activation through the chain scheduler. A value a fork
-/// group shares has its base reference kept in the frame's slot until the frame ends: another
-/// chain of the group may read that slot at any time, so the row that would normally return the
-/// base at its last use is deferred. The rows and their counts are unchanged; old back ends never
-/// open this window and keep the row's own answer.
-void enterChainForkRows() noexcept;
-void leaveChainForkRows() noexcept;
 
 /// The rows of every incoming formal of the callee frame, run once when the callee enters: the
 /// prefetched copies of a formal that is read more than once, and the give-back of a formal that is
