@@ -132,6 +132,8 @@ function Copy-GateSettings {
     param([string] $Tree)
     $settingsSource = Join-Path $repoRoot 'internal/tools/camel-gate.local.json'
     $settingsTarget = Join-Path $Tree 'internal/tools/camel-gate.local.json'
+    # A tree switched from inside itself has its settings already: a file cannot be copied onto itself.
+    if ([System.IO.Path]::GetFullPath($settingsSource) -ieq [System.IO.Path]::GetFullPath($settingsTarget)) { return }
     if (Test-Path -LiteralPath $settingsSource) {
         Copy-Item -LiteralPath $settingsSource -Destination $settingsTarget -Force
         Write-Host "copied internal/tools/camel-gate.local.json from $repoRoot"
