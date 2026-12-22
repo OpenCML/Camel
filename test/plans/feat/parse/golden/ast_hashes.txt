@@ -726,7 +726,7 @@ bb59fea2d00363e0 ok src/stdlib/ckpt.cml
 b410581e9dcbce59 ok src/stdlib/debug.cml
 19f2f2efb970ee43 ok src/stdlib/env.cml
 f26e6b05f311f803 ok src/stdlib/fs.cml
-c15a5016fa518a2b ok src/stdlib/graph.cml
+e897c0cbc9ead452 ok src/stdlib/graph.cml
 797181c6950ffd98 ok src/stdlib/hash.cml
 6e8aeda32f00ec96 ok src/stdlib/hot.cml
 eb8f3309aa610713 ok src/stdlib/io.cml
@@ -735,12 +735,12 @@ a7c5d1350ca32ee4 ok src/stdlib/jit.cml
 bfee6b5e91c4421a ok src/stdlib/laws.cml
 fc6bd1b13c686ba6 ok src/stdlib/math.cml
 97cb1cd8a8a11ad5 ok src/stdlib/nn.cml
-157ebce07c2fe8a9 ok src/stdlib/onnx.cml
+9d6b9d5aea4c2b66 ok src/stdlib/onnx.cml
 fe929ddff754a9e3 ok src/stdlib/opt.cml
 3c94f9126e4007f3 ok src/stdlib/optim.cml
 066d7c2af2869946 ok src/stdlib/para.cml
 8b2a79d7ea5441d5 ok src/stdlib/perf.cml
-117eb965628e18c0 ok src/stdlib/prelude.cml
+3e91f20093d97f0b ok src/stdlib/prelude.cml
 f77d94100757ea7b ok src/stdlib/process.cml
 81d87c7e8290f661 ok src/stdlib/pyplot.cml
 017d3f1485f9eddd ok src/stdlib/python.cml

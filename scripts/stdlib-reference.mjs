@@ -2520,22 +2520,33 @@ function partnerBracket(text, open) {
     return -1
 }
 
-// The index of the `=>` between a signature's parameters and its result: the last one outside
-// every group (the `=>` of a function type written as a parameter is inside one).
+// The index of the `=>` between a signature's parameters and its result: the first one outside
+// every group. The arrow of a function type written as a parameter is inside the parameter list's
+// parentheses; an arrow after the outer one belongs to a function type written as the result itself
+// (`(f: F) => (ct: int) => (int,)`). Taking the last top-level arrow read that result's tail as the
+// whole result and dropped the returned function's parameters.
+//
+// A result that opens with type parameters (`Gradient<F>` reads as `<...WithOf<F>>(...) => ...`)
+// is a generic function wrapper; the exception table states the derivative phrase inside it, not
+// the wrapper, so that one keeps its terminal body. A parenthesized function type is the result
+// itself and is read whole.
 function resultArrow(signature) {
     let depth = 0
-    let arrow = -1
+    const arrows = []
     for (let i = 0; i < signature.length; i++) {
         const c = signature[i]
         if (c === '=' && signature[i + 1] === '>') {
-            if (depth === 0) arrow = i
+            if (depth === 0) arrows.push(i)
             i++
             continue
         }
         if ('([{<'.includes(c)) depth++
         else if (')]}>'.includes(c)) depth--
     }
-    return arrow
+    if (arrows.length === 0) return -1
+    const first = arrows[0]
+    const result = signature.slice(first + 2).trimStart()
+    return result.startsWith('<') ? arrows[arrows.length - 1] : first
 }
 
 // The name the parameter `spelling` writes at its head; '' when it writes none, or writes a
@@ -3264,6 +3275,8 @@ const EXCEPTIONS = {
                 'the rule answers a pair whose second half is a function type, `(float, (float) => float)`; the declaration spells the same pair as text, and a function type is not compared',
             'split_transpose (transforms:split_transpose)#result':
                 'the rule answers the transposed forward half, whose call result is a pair with a function type in it, `(float, (float) => (float,))`; the declaration writes the same half as the function type `(v: float) => (float, (float) => (float,))`, and a function type is not compared',
+            'transpose (transforms:transpose)#result':
+                'the rule answers the transposed function type `((ct: Tangent<ResultOf<F>>) => (...Tangent<ParamsOf<F>>,)) pure`; the declaration writes `Transpose<F>`, a type function this checker does not expand, and the transpose implementation builds that function value',
         },
         'rule states a tuple': {
             'batch_norm_train (nn:batch_norm_train)#result':
@@ -3272,8 +3285,6 @@ const EXCEPTIONS = {
                 'the rule answers `(Tensor, Tensor, Tensor)`; the declaration writes the same three as `f32[...]`',
             'grad (autodiff:grad_aux)#result':
                 'the rule answers `(gradient of W0, aux)`, a pair one half of which is a phrase; the declaration writes `GradientAndAux<F>`',
-            'transpose (transforms:transpose)#result':
-                'the rule answers `(cotangents..)`, a rest pack; the declaration writes `Transpose<F>`',
             'with_grad (autodiff:with_grad)#result':
                 'the rule answers `(float, gradient of W0)`; the declaration writes `ValueAndGradient<F>`',
             'with_grad (autodiff:with_grad_aux)#result':
@@ -3283,6 +3294,8 @@ const EXCEPTIONS = {
         },
         'rule states a record': {
             'effects (graph:effects)#result':
+                'the rule answers a record literal, `{ external: bool, ... }`; the declaration names it `Effects`',
+            'effects (graph:effects_function)#result':
                 'the rule answers a record literal, `{ external: bool, ... }`; the declaration names it `Effects`',
         },
         'rule states a gradient-of result': {
@@ -3794,6 +3807,93 @@ function signatureParams(signature) {
     return types
 }
 
+// ---- pairing the rules of one overloaded URI with their declarations ----
+//
+// A URI may carry several rules (graph:name registers the handle read and the function-value read).
+// A declaration is one rule's declaration: under one name and URI each rule pairs with exactly one
+// declaration, and each declaration with one rule. Pairing by parameter types reads what the rules
+// promise first; the names are then compared on the pair, so the other overload's name cannot hide
+// a wrong one. A rule or declaration left without a partner is reported by its own side.
+function pairOverloads(ops, declarations) {
+    const edges = new Map()
+    for (const op of ops) {
+        const ruleParams = signatureParams(op.signature)
+        const candidates = []
+        for (const entry of declarations) {
+            const declaredWith = entry.with.length ? countParams(entry.with) : 0
+            const declaredNorm = countParams(entry.norm)
+            if (!countsAgree(declaredWith, op.with) || !countsAgree(declaredNorm, op.norm)) {
+                continue
+            }
+            if (ruleParams === null) {
+                // The rule's parameter list is not a readable `name: type` list (an untyped
+                // `..rest` pack on the print family, a sentence in its place elsewhere). Its counts
+                // are still known, so that is what pairs it with the declaration that states the
+                // same counts; the parameter comparison reports the pack as it always did. An exact
+                // count beats a pack that could take any number.
+                const exact = (declaredWith === op.with ? 2 : 0) + (declaredNorm === op.norm ? 2 : 0)
+                candidates.push({ entry, score: exact })
+                continue
+            }
+            const params = declaredParams(entry)
+            if (params.length !== ruleParams.length) continue
+            let score = 0
+            let fits = true
+            for (let i = 0; i < params.length; i++) {
+                if (paramVerdict(params[i].type, ruleParams[i]) !== 'fit') {
+                    fits = false
+                    break
+                }
+                score += sameTypeText(params[i].type, ruleParams[i]) ? 2 : 1
+            }
+            if (fits) candidates.push({ entry, score })
+        }
+        // An exact spelling is preferred when a generic rule accepts both: the declaration naming
+        // the rule's own type belongs to it before one that only narrows the type.
+        candidates.sort((a, b) => b.score - a.score)
+        edges.set(op, candidates)
+    }
+    const pairByOp = new Map()
+    const entryOfOp = new Map()
+    const assign = (op, seen) => {
+        for (const { entry } of edges.get(op) || []) {
+            if (seen.has(entry)) continue
+            seen.add(entry)
+            if (!entryOfOp.has(entry) || assign(entryOfOp.get(entry), seen)) {
+                entryOfOp.set(entry, op)
+                pairByOp.set(op, entry)
+                return true
+            }
+        }
+        return false
+    }
+    for (const op of ops) assign(op, new Set())
+    return {
+        pairByOp,
+        unpairedRules: ops.filter((op) => !pairByOp.has(op)),
+        unpairedDeclarations: declarations.filter((entry) => !entryOfOp.has(entry)),
+    }
+}
+
+// The lines a pairing that left either side without a partner reports. One per unpaired rule and
+// one per unpaired declaration, so neither side's absence is passed over.
+function overloadPairingProblems(file, pairing) {
+    const problems = []
+    for (const op of pairing.unpairedRules) {
+        problems.push(
+            `${file}: '${op.name}' (${op.uri}) is registered with ${op.with} with-parameter(s) and ` +
+                `${op.norm} parameter(s), but no declaration pairs with its parameter types: ${op.signature}`,
+        )
+    }
+    for (const entry of pairing.unpairedDeclarations) {
+        problems.push(
+            `${entry.file}:${entry.line}: '${entry.name}' (${entry.uri}) pairs with no registered rule ` +
+                `under this name and URI: its parameter types match none of them`,
+        )
+    }
+    return problems
+}
+
 function verifyOps() {
     const registered = registeredOperators()
     const problems = []
@@ -3834,12 +3934,16 @@ function verifyOps() {
             problems.push(`${file}: the module '${registeredName}' registers no operator (is it imported by ${path.relative(REPO_ROOT, PROBE)}?)`)
             continue
         }
+        // The declarations the page reads, bodies included: a name's comment sits on its first
+        // declaration in a section, and the page prints it once for every overload of that name.
+        // `entries` below keeps the body-less ones for the operator comparisons; the docs check at
+        // the end reads this list so an overload group documented at its handle is not reported
+        // again at its function-value form.
+        const allEntries = parseDeclarations(module, { registered: registeredByModule(allOps) })
         // Values are not operators: inspect --ops does not list them. Only the body-less
         // declarations are verified, whichever language the module is written in: a function
         // with a body is a Camel function, not an operator.
-        const entries = parseDeclarations(module, { registered: registeredByModule(allOps) }).filter(
-            (e) => !e.value && e.native,
-        )
+        const entries = allEntries.filter((e) => !e.value && e.native)
         // The same module's private operators: a kernel an `#impl` function runs is declared
         // body-less in the module's own file and registered by the compiler, so `inspect --ops`
         // lists it marked private and it is checked here like any other declaration. Leaving it
@@ -3892,6 +3996,27 @@ function verifyOps() {
                 }
             }
         }
+        // Rules sharing a name and a URI are paired with their declarations before either side is
+        // compared: one rule, one declaration. A URI with one rule keeps the many-declarations
+        // reading (a declaration may narrow the kinds a rule accepts).
+        const ruleGroups = new Map()
+        for (const op of ops) {
+            const key = `${op.private === true ? 'private' : 'exported'}\u0000${op.name}\u0000${op.uri}`
+            const group = ruleGroups.get(key)
+            if (group === undefined) ruleGroups.set(key, [op])
+            else group.push(op)
+        }
+        const overloadPairings = new Map()
+        for (const [key, group] of ruleGroups) {
+            if (group.length < 2) continue
+            const first = group[0]
+            const pool = first.private === true ? kernels : entries
+            const declarations = pool.filter((e) => e.name === first.name && uriMatches(e.uri, first.uri))
+            if (declarations.length === 0) continue
+            const pairing = pairOverloads(group, declarations)
+            overloadPairings.set(key, pairing)
+            problems.push(...overloadPairingProblems(file, pairing))
+        }
         for (const op of ops) {
             // A private operator is answered by the module's private declarations: an exported
             // declaration that happened to have the same name is a different operator.
@@ -3905,9 +4030,17 @@ function verifyOps() {
                 )
                 continue
             }
-            const matching = sameName.filter(
+            let matching = sameName.filter(
                 (e) => uriMatches(e.uri, op.uri) && countsAgree(e.with.length ? countParams(e.with) : 0, op.with) && countsAgree(countParams(e.norm), op.norm),
             )
+            const pairing = overloadPairings.get(
+                `${op.private === true ? 'private' : 'exported'}\u0000${op.name}\u0000${op.uri}`,
+            )
+            if (pairing !== undefined) {
+                const paired = pairing.pairByOp.get(op)
+                if (paired === undefined) continue
+                matching = [paired]
+            }
             if (matching.length === 0) {
                 problems.push(
                     `${file}: no declaration of '${op.name}' matches the registered ${op.uri} with ${op.with} with-parameter(s) and ${op.norm} parameter(s): ${op.signature}`,
@@ -4190,11 +4323,19 @@ function verifyOps() {
             if (!hit) {
                 problems.push(`${entry.file}:${entry.line}: '${entry.name}' (${entry.uri}) is declared but no such operator is registered`)
             }
-            if (entries.find((each) => each.name === entry.name) !== entry) {
+            // One comment documents a section's overloads of a name, and it sits on the first of
+            // them (the handle's body, when there is one). The native form is read against that
+            // comment, not required to repeat it.
+            if (entries.find((each) => each.name === entry.name && each.section === entry.section) !== entry) {
                 continue
             }
-            if (entry.doc.length === 0) problems.push(`${entry.file}:${entry.line}: '${entry.name}' has no description`)
-            if (entry.examples.length === 0) problems.push(`${entry.file}:${entry.line}: '${entry.name}' has no @example`)
+            const documented = allEntries.find((each) => each.name === entry.name && each.section === entry.section)
+            if (documented === undefined || documented.doc.length === 0) {
+                problems.push(`${entry.file}:${entry.line}: '${entry.name}' has no description`)
+            }
+            if (documented === undefined || documented.examples.length === 0) {
+                problems.push(`${entry.file}:${entry.line}: '${entry.name}' has no @example`)
+            }
         }
     }
     // A signature file without a module of the reference would never be checked.
@@ -4307,8 +4448,93 @@ function verifyMatchType(declarationFile, probeFile) {
 
 // ---- main -----------------------------------------------------------------------------------
 
+// The two overload cases the pairing rule is for, and the arrow reading that says where a result
+// that is itself a function type starts: it was read from the last top-level arrow, so the
+// returned function's parameters were dropped and the tail read as the result. All three are read
+// without a compiler: the frames are the shapes `inspect --ops` prints.
+function selfTest() {
+    let checks = 0
+    const failures = []
+    const check = (condition, message) => {
+        checks++
+        if (!condition) failures.push(message)
+    }
+    const rule = (signature) => ({
+        name: 'name',
+        uri: 'graph:name',
+        private: false,
+        with: 0,
+        norm: 1,
+        signature,
+    })
+    const graphRule = rule('(g: Graph) => string spelling')
+    const valueRule = rule('(f: F) => string spelling uses graph::graph')
+    const declaration = (name, type, line) => ({
+        name: 'name',
+        uri: 'graph:name',
+        with: [],
+        norm: [`${name}: ${type}`],
+        file: 'src/stdlib/graph.cml',
+        line,
+    })
+    const handle = declaration('g', 'Graph', 1)
+    const value = declaration('f', 'F', 2)
+    for (const [label, ops, declarations] of [
+        ['in order', [graphRule, valueRule], [handle, value]],
+        // Only the rules are reversed: matching by position would put each rule on the other
+        // overload's declaration, so this is the order a type pairing has to survive.
+        ['reversed', [valueRule, graphRule], [handle, value]],
+    ]) {
+        const pairing = pairOverloads(ops, declarations)
+        check(
+            pairing.unpairedRules.length === 0 && pairing.unpairedDeclarations.length === 0,
+            `${label}: a pair of overloads with one declaration each left a side unpaired`,
+        )
+        check(pairing.pairByOp.get(graphRule) === handle, `${label}: the handle rule did not pair with the Graph declaration`)
+        check(pairing.pairByOp.get(valueRule) === value, `${label}: the value rule did not pair with the F declaration`)
+    }
+    const missing = pairOverloads([graphRule, valueRule], [handle])
+    check(
+        missing.unpairedRules.length === 1 && missing.unpairedRules[0] === valueRule,
+        'a rule with no declaration of its parameter type was not reported as unpaired',
+    )
+    check(missing.pairByOp.get(graphRule) === handle, 'the remaining declaration did not pair with its own rule')
+    const reported = overloadPairingProblems('src/stdlib/graph.cml', missing)
+    check(
+        reported.length === 1 && reported[0].includes("'name' (graph:name)") && reported[0].includes('no declaration pairs'),
+        'the unpaired rule was not reported in the run',
+    )
+    const extra = declaration('g', 'Graph', 3)
+    const surplus = pairOverloads([graphRule, valueRule], [handle, value, extra])
+    check(
+        surplus.unpairedRules.length === 0 && surplus.unpairedDeclarations.length === 1 && surplus.unpairedDeclarations[0] === extra,
+        'a declaration with no rule of its parameter type was not reported as unpaired',
+    )
+    check(surplus.pairByOp.get(graphRule) === handle && surplus.pairByOp.get(valueRule) === value, 'a surplus declaration displaced its own rule pairing')
+    const surplusReported = overloadPairingProblems('src/stdlib/graph.cml', surplus)
+    check(
+        surplusReported.length === 1 && surplusReported[0].includes("'name' (graph:name)") && surplusReported[0].includes('pairs with no registered rule'),
+        'the unpaired declaration was not reported in the run',
+    )
+    check(
+        claimedResult('(f: F) => (ct: int) => (int,)').trim() === '(ct: int) => (int,)',
+        'a function-typed result was read from its own arrow instead of the declaration arrow',
+    )
+    check(
+        claimedResult('(f: F) => ((ct: int) => (int,)) pure').trim() === '((ct: int) => (int,)) pure',
+        'a parenthesized function-typed result with a clause was not read whole',
+    )
+    if (failures.length > 0) {
+        for (const failure of failures) console.log(`SELF-TEST: ${failure}`)
+        console.log(`${failures.length} of ${checks} self-test check(s) failed`)
+        return 1
+    }
+    console.log(`stdlib-reference self-test: passed (${checks} checks)`)
+    return 0
+}
+
 const USAGE =
-    'usage: node scripts/stdlib-reference.mjs --write | --verify-doc | --verify-ops | --verify-docs | --audit | --verify-match-type <declarations> <probes> [--compile] [--camel <path>] [--only <file#name#k>]'
+    'usage: node scripts/stdlib-reference.mjs --write | --verify-doc | --verify-ops | --verify-docs | --audit | --self-test | --verify-match-type <declarations> <probes> [--compile] [--camel <path>] [--only <file#name#k>]'
 
 // `--camel <path>` names the install a mode that needs a compiler measures; it is taken out of the
 // arguments here so the mode stays the first word that is not a flag.
@@ -4349,6 +4575,9 @@ if (bodyProblems.length > 0) {
     for (const problem of bodyProblems) console.log(problem)
     console.log(`${bodyProblems.length} declaration(s) in the signature files carry a body; a declaration has no body`)
     process.exit(1)
+}
+if (mode === '--self-test') {
+    process.exit(selfTest())
 }
 if (mode === '--write' || mode === '--verify-doc') {
     announcePending()

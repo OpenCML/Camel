@@ -510,11 +510,12 @@ export func size(g: Graph) => int {
 }
 export native func size::<F>(f: F) => int uses graph when is_function::<F>() from 'graph:size'
 
+native func recursive_graph(g: Graph) => bool uses graph from 'graph:recursive_graph'
+
 /// Whether the graph reaches itself through the graphs its calls name (direct recursion, or a cycle
 /// through other functions). The inline rule leaves a call whose callee recurses as it is. A
 /// function value is read outside a block and answers the same question.
 /// @example recursive(func (x: int) => int { x + 1 })
-native func recursive_graph(g: Graph) => bool uses graph from 'graph:recursive_graph'
 export func recursive(g: Graph) => bool {
     return recursive_graph(g)
 }

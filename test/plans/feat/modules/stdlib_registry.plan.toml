@@ -490,6 +490,19 @@ timeout_ms = 20000
 # a change moves, in about half a second.
 
 [[tests]]
+name = "registry.overload_pairing_self_test"
+tier = "fast"
+desc = "The overload pairing of `--verify-ops` reads one URI's rules and declarations one to one by parameter types: two overloads pair in either order, a rule or declaration with no partner of its parameter type is reported, and an operator whose result is itself a function type keeps the whole result instead of its tail."
+kind = "behavior"
+tool = "node"
+case = "../../../../scripts/stdlib-reference.mjs"
+args = ["${case}", "--self-test"]
+expect_exit = 0
+expect_stdout_contains = ["stdlib-reference self-test: passed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 20000
+
+[[tests]]
 name = "registry.verify_ops"
 desc = "Every operator a module registers has a declaration that answers to it, and every declaration is read: the one entry of this plan the fast layer can run"
 kind = "behavior"
