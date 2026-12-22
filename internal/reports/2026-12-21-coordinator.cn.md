@@ -535,3 +535,11 @@ integration    `b549f57f5c`（105b 落点 17:18；16:43 为 328 记录 `b31303ad
 **C-435 交回（19:59）/ P6 开工 / 105e pins 令（20:00）**：C-435 pin `75d0a0d9672a`：feat/runtime+feat/para 全后端 248→219/11/18（11 红=329 已知 10 条 runtime+`merge_sort_small.prl`），`src/stdlib/std/fvm` 新增 thread_local 0，无新测试 → 进 105e。prl P6 开工（枝 `lane/C-1216-435-prl-p6` 自 `75d0a0d967` 切）：6 类逐节点入口清单收；第一刀删无调用者旧 Taskflow task-builder 整组 ~360 行；判据 `TaskflowFramePool` 37 / `evalGraphTF` 4 / `find_package(Taskflow)` → 0 含 CMake。105e 正式 pins 令发 seat-2：C-364 `5612325ecd` + C-429 `58bbf9bd91` + C-435 `75d0a0d967`，base 起批时尖（现 `1ce38a0fee`）；C-432、C-440/C-441 修复、C-198 随后另一批。
 
 **D-1222-84（20:12）**：C-440/C-441 归因与处置同意。C-441 补正：计划只留 `forkShared`、删 `forkRowsHeld`；hold 与否由执行方传「正在并行跑链」参数（nvm/单线程传否；编译期可定的按模板/常量；不在每行查运行时标志、不新设 Context 字段）；修好顺带看 nvm/fvm 有分叉的计数用例拷贝次数回 C-366 之前（不加测试）。C-440 定位认可 + 确认给 loop 状态读类型的两处走同一函数。已转两条车道。
+
+## 21（20:00–20:30 续）
+
+- **105e-r2 落定**（20:28:26）：integration `2f449c9068`（base `cf9d250f9f`）；C-364 `1aa608e6d71a`、C-429 `39f9ddc47387`、C-435 `d55eb1456daa`、fsh-dev `0b09739aff`（stale 修复）`09ab6420792d`；build 221.6 s；moved-entries +2。原 105e 误拒（20:02）→ 20:15:47 收、0 落（C-364 子批 597.8 s 白编、generate 步同误拒）→ 20:18 重组 105e-r2 → **损失 ≈18 分钟**。
+- **交回认可**：C-429 `58bbf9bd91`；C-434 `e49c1ab7a1`（判据 3/3、feat/opt fast 12 红=329 表 12/12、`wrapped` 转绿）→ 105f。
+- **归因**（20:05）：C-440=C-424（`6c0818dbd9`；修 `b2be5a7c2c` 待交回）；C-441=C-366（`f41679f1c5`；修 `dcb4a523b0` 待交回，派 lane-nvm-residual）。
+- **D-1222-85**：stale-tool 误拒已改（fsh-dev `0b09739aff`，随 105e-r2 进）；起批后推完前不推文档批。**D-1222-86**：C-432 ③ 落点接受在建图阶段标注处理处，不抄当时资源、未写资源处不参与比较、其余相同直接用原值；核 `int.. pure` + 后置打印函数一例。
+- **item.toml**：登记 3 条在跑枝（`lane/C-1216-435-prl-p6`、`lane/C-1216-440-segments-stream`、`lane/C-1216-441-explain-returned`），45 branches。
