@@ -1590,10 +1590,18 @@ class GCGraphManager {
     friend class Program;
     void unwatch(FreedGraphWatch *watch);
     std::vector<FreedGraphWatch *> watches_;
+    /// A graph taken out of every manager table under `mutex_`, with the two facts needed after
+    /// that lock is given up: whether it was built (an unbuilt block has no destructor to announce
+    /// its end) and the identity it was bound under.
+    struct DetachedGraph {
+        GCGraph *graph;
+        GraphId bound;
+        bool built;
+    };
+    DetachedGraph detachGraphLocked(GCGraph *graph);
+    static void freeDetachedGraph(DetachedGraph detached);
     void freeGraph(GCGraph *graph);
     static void freeProgram(Program *program);
-    void
-    freeDead(const std::vector<Program *> &deadPrograms, const std::vector<GCGraph *> &deadGraphs);
 
     mutable std::recursive_mutex mutex_;
     std::vector<Program *> programs_;

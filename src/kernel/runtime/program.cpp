@@ -142,10 +142,21 @@ void GCGraphManager::unwatch(FreedGraphWatch *watch) {
     std::erase(watches_, watch);
 }
 
-void GCGraphManager::freeGraph(GCGraph *graph) {
-    // Every cache keyed by this graph's address is told before the memory can be handed on.
+GCGraphManager::DetachedGraph GCGraphManager::detachGraphLocked(GCGraph *graph) {
+    // A graph leaves every table of the manager here, under mutex_, and is only destroyed after
+    // the lock is given up: ~GCGraph tells the facts store (Store::graphGone), and a reader that
+    // holds the store's lock may call back into programOf, which takes mutex_. The store's lock
+    // is therefore taken outside the manager's, the same rule noteGraph/forget already follow.
     for (FreedGraphWatch *watch : watches_) {
         watch->noteFreed(graph);
+    }
+    graphs_.erase(graph);
+    unbound_.erase(graph);
+    DetachedGraph detached{graph, kInvalidGraphId, false};
+    const auto bound = boundIds_.find(graph);
+    if (bound != boundIds_.end()) {
+        detached.bound = bound->second;
+        boundIds_.erase(bound);
     }
     // A graph-space block can be in the manager's books before it is a graph: an encoder binds
     // the memory a graph is built in, then builds it (graph_encode.cpp, a draft session), and a
@@ -155,25 +166,33 @@ void GCGraphManager::freeGraph(GCGraph *graph) {
     // block that names no graph is memory to give back, not an object to destruct: destructing it
     // dispatches through a vtable that was never written (a segmentation fault after the
     // out-of-memory diagnostic, which is the error the run was reporting).
-    if (!isValid(graph->id())) {
+    detached.built = isValid(graph->id());
+    return detached;
+}
+
+void GCGraphManager::freeDetachedGraph(DetachedGraph detached) {
+    GCGraph *graph = detached.graph;
+    if (!detached.built) {
         // A block that was never built has no destructor to announce its end, and the facts store
         // was told about it when it was bound (`noteGraph`): the announcement a built graph makes
         // in `~GCGraph` is made here for it, or the store keeps a record naming freed memory and
         // reads it when it goes (`Store::~Store`).
         // The identity it was bound under is what the store keyed its line by (`boundIds_`).
-        const auto bound = boundIds_.find(graph);
-        camel::facts::forgetGraph(graph, bound != boundIds_.end() ? toValue(bound->second) : 0);
-        boundIds_.erase(graph);
+        camel::facts::forgetGraph(graph, isValid(detached.bound) ? toValue(detached.bound) : 0);
         // The graph's storage was laid out for its nodes; the space recorded the length it handed
         // out, and there is nothing at the payload to read it from.
         mm::graphSpace().freeRecorded(graph);
         return;
     }
-    boundIds_.erase(graph);
     delete graph->debug_;
     graph->releaseNodeChunks();
     graph->~GCGraph();
     mm::graphSpace().freeRecorded(graph);
+}
+
+void GCGraphManager::freeGraph(GCGraph *graph) {
+    const DetachedGraph detached = detachGraphLocked(graph);
+    freeDetachedGraph(detached);
 }
 
 void GCGraphManager::freeProgram(Program *program) {
@@ -394,12 +413,7 @@ void GCGraphManager::noteUnbound(GCGraph *graph) {
     }
 }
 
-void GCGraphManager::release(GCGraph *graph) {
-    std::lock_guard lock(mutex_);
-    graphs_.erase(graph);
-    unbound_.erase(graph);
-    freeGraph(graph);
-}
+void GCGraphManager::release(GCGraph *graph) { freeGraph(graph); }
 
 const Program *GCGraphManager::programOf(const camel::graph::Graph &graph) const {
     std::lock_guard lock(mutex_);
@@ -719,81 +733,95 @@ void GCGraphManager::reportLiveVersionHolders() const {
 
 void GCGraphManager::sweepMarked() {
     const auto started = std::chrono::steady_clock::now();
-    std::lock_guard lock(mutex_);
-    const auto marked = [](const void *object) {
+    const auto marked  = [](const void *object) {
         return reinterpret_cast<const rtdata::Object *>(object)->marked();
     };
-    struct Swept {
-        GCGraphManager &manager;
-        ~Swept() { manager.noteSwept(); }
-    } swept{*this};
+    std::vector<DetachedGraph> detached;
     std::vector<Program *> deadPrograms;
-    for (Program *program : programs_) {
-        if (!marked(program)) {
-            deadPrograms.push_back(program);
+    {
+        std::lock_guard lock(mutex_);
+        for (Program *program : programs_) {
+            if (!marked(program)) {
+                deadPrograms.push_back(program);
+            }
+        }
+        std::vector<GCGraph *> deadGraphs;
+        for (auto *graph : graphs_) {
+            // A graph a rewrite encoded and no program bound yet is only reachable from the
+            // session that encoded it: it is freed once that pass is over (settle).
+            if (unbound_.contains(graph)) {
+                continue;
+            }
+            if (!marked(graph)) {
+                deadGraphs.push_back(graph);
+            }
+        }
+        // A reading of the collector, not a part of every profile run's stderr: the line is
+        // printed only when the run asks for it (`std::profile live_version_holders=true`), which
+        // is the parameter's declared default (`src/stdlib/std.cml`). `kProfile` is the second,
+        // independent condition -- a Release or Debug build has no such reading to print and
+        // discards the block, so the flag stays in every build while only one build can act on it.
+        if constexpr (camel::profile::kProfile) {
+            if (camel::profile::liveVersionHolders()) {
+                reportLiveVersionHolders();
+            }
+        }
+        // Take every dead graph out of the manager's tables under this lock; the Store is told
+        // and the destructor runs after the lock is given up (detachGraphLocked).
+        for (auto *graph : deadGraphs) {
+            detached.push_back(detachGraphLocked(graph));
+        }
+        mm::noteGraphVersionCount(graphs_.size() - unbound_.size());
+        if (!deadPrograms.empty()) {
+            const std::unordered_set<Program *> dead(deadPrograms.begin(), deadPrograms.end());
+            std::erase_if(programs_, [&](Program *program) { return dead.contains(program); });
         }
     }
-    std::vector<GCGraph *> deadGraphs;
-    for (auto *graph : graphs_) {
-        // A graph a rewrite encoded and no program bound yet is only reachable from the session
-        // that encoded it: it is freed once that pass is over (settle).
-        if (unbound_.contains(graph)) {
-            continue;
-        }
-        if (!marked(graph)) {
-            deadGraphs.push_back(graph);
-        }
+    for (const DetachedGraph &graph : detached) {
+        freeDetachedGraph(graph);
     }
-    // A reading of the collector, not a part of every profile run's stderr: the line is printed
-    // only when the run asks for it (`std::profile live_version_holders=true`), which is the
-    // parameter's declared default (`src/stdlib/std.cml`). `kProfile` is the second, independent
-    // condition -- a Release or Debug build has no such reading to print and discards the block, so
-    // the flag stays in every build while only one build can act on it.
-    if constexpr (camel::profile::kProfile) {
-        if (camel::profile::liveVersionHolders()) {
-            reportLiveVersionHolders();
-        }
+    for (Program *program : deadPrograms) {
+        freeProgram(program);
     }
-    freeDead(deadPrograms, deadGraphs);
-    mm::noteGraphSpaceCollection(
-        programs_.size(),
-        graphs_.size(),
-        static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
-                                  std::chrono::steady_clock::now() - started)
-                                  .count()));
-}
-
-void GCGraphManager::freeDead(
-    const std::vector<Program *> &deadPrograms, const std::vector<GCGraph *> &deadGraphs) {
-    for (auto *graph : deadGraphs) {
-        graphs_.erase(graph);
-        freeGraph(graph);
-    }
-    mm::noteGraphVersionCount(graphs_.size() - unbound_.size());
-    if (!deadPrograms.empty()) {
-        const std::unordered_set<Program *> dead(deadPrograms.begin(), deadPrograms.end());
-        std::erase_if(programs_, [&](Program *program) { return dead.contains(program); });
-        for (Program *program : deadPrograms) {
-            freeProgram(program);
-        }
+    {
+        std::lock_guard lock(mutex_);
+        mm::noteGraphSpaceCollection(
+            programs_.size(),
+            graphs_.size(),
+            static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                      std::chrono::steady_clock::now() - started)
+                                      .count()));
+        noteSwept();
     }
 }
 
 GCGraphManager::~GCGraphManager() {
-    std::lock_guard lock(mutex_);
-    // A watch that outlives the manager has no manager to leave.
-    for (FreedGraphWatch *watch : watches_) {
-        watch->manager_ = nullptr;
+    std::vector<DetachedGraph> detached;
+    std::vector<Program *> programs;
+    {
+        std::lock_guard lock(mutex_);
+        // A watch that outlives the manager has no manager to leave.
+        for (FreedGraphWatch *watch : watches_) {
+            watch->manager_ = nullptr;
+        }
+        watches_.clear();
+        const std::vector<GCGraph *> graphs(graphs_.begin(), graphs_.end());
+        detached.reserve(graphs.size());
+        for (auto *graph : graphs) {
+            detached.push_back(detachGraphLocked(graph));
+        }
+        graphs_.clear();
+        unbound_.clear();
+        boundIds_.clear();
+        programs.assign(programs_.begin(), programs_.end());
+        programs_.clear();
     }
-    watches_.clear();
-    for (auto *graph : graphs_) {
-        freeGraph(graph);
+    for (const DetachedGraph &graph : detached) {
+        freeDetachedGraph(graph);
     }
-    graphs_.clear();
-    for (Program *program : programs_) {
+    for (Program *program : programs) {
         freeProgram(program);
     }
-    programs_.clear();
 }
 
 } // namespace camel::runtime
