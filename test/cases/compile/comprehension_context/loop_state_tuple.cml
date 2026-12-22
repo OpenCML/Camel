@@ -1,0 +1,23 @@
+/**
+ * A loop's state starts from a tuple whose elements are computed: `let initial = (f(1), g(2, 3))`
+ * is an operand block whose literal is the value it hands on, so the name carries the tuple type,
+ * the `loop` that starts from it hands its rounds on as the stream it walks (`int..`), and the
+ * `each` over that loop -- with no position expecting an array -- delivers a stream. The values
+ * say what was walked and delivered.
+ */
+func unary(x: int) => int {
+    return x
+}
+
+func binary(x: int, y: int) => int {
+    return x + y
+}
+
+func main() sync {
+    let initial = (unary(1), binary(2, 3))
+    let s = stream([1, 2, 3])
+    let states = loop st = initial for x in s do (st.0 + x, st.1 + x)
+    let out = each for st in states do st.0
+    let tails = each for st in states do st.1
+    println(out->collect, tails->collect)
+}
