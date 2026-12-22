@@ -380,7 +380,8 @@ enum class LawEmpty : uint8_t {
 
 enum class LawOrder : uint8_t {
     Ascending, // the canonical order of the domain
-    Unordered, // the operator itself leaves the order open: a tree whose halves combine either way
+    Unordered, // the operator itself leaves the order open: its implementation may combine either
+               // way, but neither the order nor this law adds a node permission
 };
 
 enum class LawFinalize : uint8_t {
@@ -431,7 +432,9 @@ struct ReorderFreedom {
 
 /**
  * The freedom `law` leaves at a node granted `granted` (camel/runtime/graph.h,
- * nodePermissions), design 7.3. With g = granted plus reassociate when the law is Unordered:
+ * nodePermissions), design 7.3. With g = granted: the law's `Unordered` order describes the
+ * operator's own implementation and adds no permission, so a pass that regroups needs
+ * reassociate in `granted` like any other.
  *
  *   regroup          exactAssociative or reassociate in g
  *   permute          exactCommutative and regroup
