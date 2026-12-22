@@ -77,6 +77,8 @@
 
 **`try` 边界**：`try { … }` 在建图时成为自己的子图，出口行为写在图自己的标志里，建图器给它写 `FaultsBecomeErrors`；内联不把这张图溶进外层，因为把可能出故障的计算挪出块外会在应得错误值处造出故障。跨边界的调用分两层：
 
+**出口携带的是体的值类型**：`FaultsBecomeErrors` 子图的出口 `GATE` 的 `value_type` 是体图交出的正常值 `T`，不是 `T!`；把它变成错误值并装成 `T!` 的是出口行为（`wrapExitResult`），块/函数声明写 `T!`，提交检查（`checkReturnValueType`）按 `faultIsolationResultType` 对照——出口的 `T` 与声明的 `T!` 不是不一致；普通 `try { … }` 同形（单值 `try` 的出口没有 `GATE`）。
+
 - 语义层是内核的 `runAcrossBoundary`（`src/kernel/execute/fault_isolation.cpp`）：开边界、执行后端交来的激活、把可转换的故障变成错误值（`faultToExitError`）、把正常值装成 `T!` 的成功形式（`wrapExitResult`，已是 `U!` 不再加一层）。四个后端都调它，转换与装箱只写这里。
 - 激活是各后端自己的：取帧、告诉帧池边界起点（`FramePool::IsolationFloor`，回卷只归还被调者打开的帧与循环）、线程与帧的释放。允许转换的是程序自己计算的故障、算子拒绝其操作数、`fail` 造的 `ProgramFault`；资源极限取决于机器而不是程序，照常穿过边界。边界里 `var` 写过的不回滚，已输出的不撤回。
 

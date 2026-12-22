@@ -927,3 +927,14 @@ ativeUri、isOperatorUse 只认符号组/operRefOf；concat 同候选、genericA
 - **C-409 归属（D-1222-34）**：clean 20 次 96 12/8、e190(97) 12/8、98 15/5、324 20/0 同签；324 的 20/0 非对照（324 上 `edit d = subject`，C-349 才 `edit d from subject`）；根因 `259c6b8dd4`（12-11，在 324 内）把 `if (n->dataIndex != 0) wrapExitResult` 两臂改成 `resultIsStoredAt(i)`、未用结果仍 `set`；C-349 的 edit 闭包踩到 → 按本轮新引入间歇崩、修好前不发布；修法两臂 `resultIsStoredAt(i) || n->dataIndex != 0`；新枝 `lane/C-1216-409-nvm-unused-fallible` 基 `9a4077aa0f`，初 pin `fedbc62c6f`；卡 C-1216-410（`Frame::set` 动态类型核对）。
 - **D-1222-35 host-slots 自检**：`ce65a140cc` 版在构建机上挂死（`$BASHPID` 在命令替换里是子壳 pid → 票被删 → take 空转）；临时副本来 `$$` → 20/21 过，唯一 FAIL = 先来先得检查（take 退出即放锁，late 拿到刚放的 1 而非 2）；已报决策者；**fsh-dev 小批压住**（含 `bf2f1e3bd0` ETXTBSY 修）。
 - **100 备**（seat 只读核，基 `aa9e3abd84`）：C-409 `fedbc62c6f` merge-tree rc=0；C-361 `ff6af21086` rc=0；C-346 尖 `c9204eaa5267`（8 笔 172 files）只撞 generated 可 settle；C-366 尖 `0363936985b6` 手写冲突 `fastvm.h`/`handoff.h` 需换底；C-393 枝未出现。
+- **D-1222-36（10:10）**：C-409 修法 (a) 认（NodeVM 两臂与 FVM `fastvm.cpp:1384` 同规则传 `resultIsStored=true`）→ 改字面 `true`；新尖 `314b6c59e6c9`（只 `nodevm.cpp` +29/−34）。① GATE `value_type` 不一致开 **C-1216-412**（建图侧错在建图处修）；② `Frame::set` 动态类型核对并入 **C-407**（Debug 断言、Release 带位置故障），C-410 并掉。
+- **D-1222-37/38 host-slots 自检**：`cf3e5793b1` 三遍 `21 checks, 1 failed`（唯一 FIFO 条）；插桩定根因 = 自检 `st_hold` 的 `sleep` 没 `exec`（杀子壳后 sleep 仍持 fd 9 锁 20 s → 下条 FIFO 检查两条 take 15 s 超时）；`exec sleep` 后 `950e7fabca` 上 `selftest: 21 checks, 0 failed` ×3（`SELFTEST_RC=0`）→ fsh-dev 整枝工具批 10:11 起（3 files +103/−22；推前 `camel-remote` 无计划最小运行）。
+- **D-1222-39**：① 旧设计页 `op-semantics/README.cn.md` 不改、以已审 `release/internals/operators.cn.md` 为准、0.3.0 切换时整组退役；② C-413 按缺陷修（`floor_div`/`floor_mod` 零除 + 8 整数后缀地板）排第 3 档；③ **100 = C-409 + C-346 + C-369 + C-371 → 晋级 → 101 只放 C-361**（碰过目录的全后端快层读数、guard 收回 0）→ 再晋级。
+- **C-371 交回** `479c64d11a`（3 笔 13 files +113/−127；41/41 点名 fast+slow；ast 0 stale；guards 0；0 新红/0 新崩）→ 100。
+- **C-369 切片换底交回** `350024cb28`（12 files +250/−3；6/6；ast 6124 0 stale；判据 1/2 未满足、卡不关）→ 100 切片。
+- **C-361**：116 读数 123/115/8（8 红 = C-405 两条 + 98/99 既有红；0 新红/0 新崩）；37 Debug → 89 named；**101**。
+- **C-346**：换底 `dc335fde5a` → 尖 `6837626ef7e5`（9 笔 172 files）；终读中 → 100。
+- **C-393** 派 `lane-loop-delivery`（枝 `lane/C-1216-393-call-pending`，基 `dc335fde5a`；`exec_plan.cpp` `keyedDirect` + `nodevm.cpp` `NodeWalk::call`；2–3 h）。
+- **C-411/412/413 开卡**；C-410 并入 C-407；`item.toml` 去不存在的 `lane/C-1216-340-rnn-residual-check`。
+- **C-369 过程异常**：`fcc` 那趟 build 的 provenance 带槽位恢复括注（`build-2` 恢复 discarding 了仍在跑的 run `23944-20261222100205`（pid 2419467）的 24 处改动）→ 报决策者（疑槽位并发/恢复缺陷）；终轮无此括注。
+- **D-1222-40（10:30）**：C-412 **关卡（非缺陷）**——FaultsBecomeErrors 故障边界的出口 GATE 携带体的值 T，由出口行为装箱成 T!；声明写 T!、提交检查按 aultIsolationResultType 对照，三者一致（原则 2.2）；docs/design/release/internals/exec-relation.cn.md 补一句（本批）。lane/C-1216-412-gate-value-type 空枝删。
