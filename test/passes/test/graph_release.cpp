@@ -62,6 +62,43 @@ GraphReleaseTestPass::apply(const camel::runtime::Program *program, std::ostream
     os << "GRAPH_RELEASE alive=" << (alive ? 1 : 0) << " freed=" << (freed ? 1 : 0)
        << " encoded=" << (afterEncode - before) << " before=" << before << " after=" << after
        << "\n";
+
+    // Two commits of one session, with a collection between: the first commit delivers a copy
+    // of the graph the session made, so the session's book must name that copy for the second
+    // commit; the old graph no longer has an owner and the collection after the settle frees it.
+    {
+        RuntimeGraphDraftSession session(context_, program);
+        GCGraph *made = nullptr;
+        {
+            auto transaction = GraphTransaction::decode(*program, program->root());
+            auto &draft      = transaction->edit();
+            draft.setId(context_->graphIds().allocate());
+            blankNode(*transaction);
+            made = draft.encode("test$made", "test$made");
+        }
+        session.noteMadeGraph(made);
+        const Program *first = session.commit();
+        const GCGraph *copy =
+            first != nullptr && first->hasMadeGraphs() && first->madeGraphs().size() == 1
+                ? *first->madeGraphs().begin()
+                : nullptr;
+        const bool namesCopy = copy != nullptr && session.madeGraphs().size() == 1 &&
+                               session.madeGraphs().front() == copy;
+        context_->settleRuntimeGraphs(first);
+        context_->collectRuntimeGraphs();
+        const bool oldFreed = !camel::core::mm::graphSpace().isAllocated(made);
+        bool kept = false;
+        if (copy != nullptr && namesCopy) {
+            const Program *second = session.commit();
+            kept = second != nullptr && second->madeGraphs().contains(copy);
+        }
+        // The settle above holds the program it kept until the pass ends; settle the pass's
+        // original program here so the scenario leaves no copy behind in the graph space.
+        context_->settleRuntimeGraphs(program);
+        context_->collectRuntimeGraphs();
+        os << "TWO_COMMIT old_freed=" << (oldFreed ? 1 : 0)
+           << " session_copy=" << (namesCopy ? 1 : 0) << " kept=" << (kept ? 1 : 0) << "\n";
+    }
     return program;
 }
 
