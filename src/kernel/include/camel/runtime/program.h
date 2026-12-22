@@ -106,6 +106,11 @@ class Program final : public camel::core::rtdata::Object {
         const size_t index = toValue(id);
         return index < byId_.size() ? byId_[index] : nullptr;
     }
+    /// Whether this program holds a version under `id`; the version itself is `graph(id)`.
+    bool holdsId(GraphId id) const {
+        const size_t index = toValue(id);
+        return index < byId_.size() && byId_[index] != nullptr;
+    }
     /// The graphs a graph refers to, read in this program (graph.h, GCGraph::refs): the graph
     /// of FUNC node `ref`, and the graph a graph is written in. A loop names no graph -- it is its
     /// regions (design principles 3.10). nullptr where the id names no graph of the program.
@@ -408,6 +413,34 @@ class Program final : public camel::core::rtdata::Object {
         if (made) {
             made_.insert(toValue(id));
         }
+    }
+    /// Takes `graph` in unless the table already holds a version under its id: a version already
+    /// held keeps its place. `made` means what it does in `bindTaken`.
+    void bindTakenIfMissing(GCGraph *graph, bool made = false) {
+        if (graph == nullptr || holdsId(graph->id())) {
+            return;
+        }
+        bindTaken(graph->id(), graph, made);
+    }
+    /// Binds `graph` when the table has no version under its id, and returns the version the
+    /// table holds then (the one it already held, or `graph`); `bound` says whether this call
+    /// bound it. A null `graph` binds nothing and answers nullptr.
+    GCGraph *bindIfMissing(GCGraph *graph, bool *bound = nullptr) {
+        if (bound != nullptr) {
+            *bound = false;
+        }
+        if (graph == nullptr) {
+            return nullptr;
+        }
+        const size_t index = toValue(graph->id());
+        if (index < byId_.size() && byId_[index] != nullptr) {
+            return byId_[index];
+        }
+        bind(graph->id(), graph);
+        if (bound != nullptr) {
+            *bound = true;
+        }
+        return graph;
     }
     /// Makes the program a satellite of what it holds.
     void makeSatellite() { satellite_ = true; }
