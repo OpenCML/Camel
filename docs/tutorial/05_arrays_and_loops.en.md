@@ -72,7 +72,8 @@ item c
 
 Some repetitions carry state, and each round needs the previous round's result. That is what `loop` is for: the
 names on the head are the state, the value of the expression after `do` is the **next state**, and the value of
-the loop is the last state. [`examples/05_loops.cml`](examples/05_loops.cml):
+the loop is the sequence of the states after each round, in round order. For only the final state, take `->last`
+after the loop (or `->last_or<initial>` when it may run zero rounds). [`examples/05_loops.cml`](examples/05_loops.cml):
 
 ```cml
 // `loop` carries its state from one round to the next; the body's value is the next state.
@@ -80,19 +81,19 @@ the loop is the last state. [`examples/05_loops.cml`](examples/05_loops.cml):
 
 func main() sync {
     // One round per element of the sequence.
-    let total = loop acc = 0 for x in 1..6 do acc + x * x
+    let total = (loop acc = 0 for x in 1..6 do acc + x * x)->last
     println(total)
 
     // The condition decides when to stop; there is no `break` and no `continue`.
-    let halved = loop n = 100 while n > 1 do n / 2
+    let halved = (loop n = 100 while n > 1 do n / 2)->last
     println(halved)
 
     // Two names on the loop head: the body's value is the next pair.
-    let (i, acc) = loop i = 1, acc = 0 while i <= 4 do (i + 1, acc + i)
+    let (i, acc) = (loop i = 1, acc = 0 while i <= 4 do (i + 1, acc + i))->last
     println(i, acc)
 
     // Both forms: the condition is checked before each round.
-    let first_big = loop hit = 0 for x in [2, 7, 9] while hit == 0 do if x > 5 then x else hit
+    let first_big = (loop hit = 0 for x in [2, 7, 9] while hit == 0 do if x > 5 then x else hit)->last
     println(first_big)
 }
 ```
@@ -114,7 +115,8 @@ camel docs/tutorial/examples/05_loops.cml
   round, write an `if`.
 - With one name, what follows `do` is the next state; with several, it is a tuple of the next states (the third
   example above).
-- `for x in xs` over an empty array runs no round at all, and the value of the loop is the initial state.
+- `for x in xs` over an empty array runs no round at all and the loop's value is the empty sequence; for the final
+  state use `->last` when at least one round runs, and `->last_or<initial>` when it may run zero rounds.
 
 ## Which one to use
 
@@ -235,7 +237,7 @@ func main() sync {
     println('lines:', len(lines), 'words:', len(words))
 
     // A `loop` carries the counts from one round to the next.
-    let counts = loop acc = [] as (string, int)[] for w in words do bump(acc, w)
+    let counts = (loop acc = [] as (string, int)[] for w in words do bump(acc, w))->last
     println('distinct:', len(counts))
 
     // sort_by is stable: ordering by word first and by count second leaves the words of one count
@@ -288,7 +290,7 @@ Answer [`examples/05_exercise.cml`](examples/05_exercise.cml):
 // Run: camel docs/tutorial/examples/05_exercise.cml
 
 func main() sync {
-    let total = loop acc = 0 for x in 1..11 do if x % 2 == 0 then acc + x * x else acc
+    let total = (loop acc = 0 for x in 1..11 do if x % 2 == 0 then acc + x * x else acc)->last
     println(total)
 }
 ```

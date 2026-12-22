@@ -67,7 +67,8 @@ item c
 ## `loop`
 
 有些重复计算有状态，每一轮要用上一轮的结果。这时用 `loop`：名字是状态，`do` 后面的表达式的值是**下一轮的
-状态**，循环的值是最后一轮的状态。[`examples/05_loops.cml`](examples/05_loops.cml)：
+状态**；`loop` 的值是各轮之后的状态按轮次排成的序列。只要最后一轮的状态，就在循环之后取 `->last`（可能
+零轮时用 `->last_or<初值>`）。[`examples/05_loops.cml`](examples/05_loops.cml)：
 
 ```cml
 // `loop` carries its state from one round to the next; the body's value is the next state.
@@ -75,19 +76,19 @@ item c
 
 func main() sync {
     // One round per element of the sequence.
-    let total = loop acc = 0 for x in 1..6 do acc + x * x
+    let total = (loop acc = 0 for x in 1..6 do acc + x * x)->last
     println(total)
 
     // The condition decides when to stop; there is no `break` and no `continue`.
-    let halved = loop n = 100 while n > 1 do n / 2
+    let halved = (loop n = 100 while n > 1 do n / 2)->last
     println(halved)
 
     // Two names on the loop head: the body's value is the next pair.
-    let (i, acc) = loop i = 1, acc = 0 while i <= 4 do (i + 1, acc + i)
+    let (i, acc) = (loop i = 1, acc = 0 while i <= 4 do (i + 1, acc + i))->last
     println(i, acc)
 
     // Both forms: the condition is checked before each round.
-    let first_big = loop hit = 0 for x in [2, 7, 9] while hit == 0 do if x > 5 then x else hit
+    let first_big = (loop hit = 0 for x in [2, 7, 9] while hit == 0 do if x > 5 then x else hit)->last
     println(first_big)
 }
 ```
@@ -107,7 +108,8 @@ camel docs/tutorial/examples/05_loops.cml
   至少写一个。
 - **没有 `break` 与 `continue`**：提前结束写成 `while` 条件，跳过一轮的其余部分写成 `if`。
 - 一个名字时，`do` 后面是下一个状态；多个名字时，`do` 后面是下一组状态的元组（上面第三个例子）。
-- `for x in xs` 对空数组一轮都不执行，循环的值就是初值。
+- `for x in xs` 对空数组一轮都不执行，循环的值是空序列；要最终状态，非空时用 `->last`，可能零轮时用
+  `->last_or<初值>`（初值就是零轮时的最终状态）。
 
 ## 什么时候用哪个
 
@@ -223,7 +225,7 @@ func main() sync {
     println('lines:', len(lines), 'words:', len(words))
 
     // A `loop` carries the counts from one round to the next.
-    let counts = loop acc = [] as (string, int)[] for w in words do bump(acc, w)
+    let counts = (loop acc = [] as (string, int)[] for w in words do bump(acc, w))->last
     println('distinct:', len(counts))
 
     // sort_by is stable: ordering by word first and by count second leaves the words of one count
@@ -273,7 +275,7 @@ and 1
 // Run: camel docs/tutorial/examples/05_exercise.cml
 
 func main() sync {
-    let total = loop acc = 0 for x in 1..11 do if x % 2 == 0 then acc + x * x else acc
+    let total = (loop acc = 0 for x in 1..11 do if x % 2 == 0 then acc + x * x else acc)->last
     println(total)
 }
 ```
