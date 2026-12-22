@@ -93,6 +93,11 @@ struct LoopShape {
     /// name of it (`ExecLoop::handedStates`, decided where the plan is built): the value is the one
     /// this graph's own update made, with no other reader, so no share is made at the entry.
     uint32_t handedStates = 0;
+    /// Bit j set when the entry copies state j (`ExecLoop::entryCopyStates`): the plan answers the
+    /// state in place, the loop does not take its first value over, and the graph does not already
+    /// copy that value in front of the loop. A state the plan replaces each round, or one the graph
+    /// already copies, starts as a name and makes no entry copy.
+    uint32_t entryCopyStates = 0;
     /// The loop's node value is the terminal record `(terminal, rounds)`, not its state and
     /// collection (ExecLoop::terminalRecord). Its body result's collection components are the
     /// values a round collects, not the arrays of a non-terminal collecting loop's value.
@@ -285,16 +290,17 @@ template <typename Host> inline void startLoopState(const LoopShape &shape, Host
     for (size_t j = 0; j < k; ++j) {
         const camel::core::type::Type *stateType =
             shape.valueType == nullptr ? nullptr : shape.valueType->typeAt(j);
-        const bool takesItOver =
-            j < 32 && (shape.handedStates & (static_cast<uint32_t>(1u) << j)) != 0;
-        if (stateType != nullptr && stateType->code() == camel::core::type::TypeCode::Array &&
-            !takesItOver) {
-            // The loop's state is its own storage from the first round. An initial array the loop
-            // does not take over -- a static literal, a name of another value -- is copied once at
-            // the entry (doc 18: the loop copies its state once at the entry), so a round the plan
-            // runs in place writes the loop's array and not the literal or the other name's array.
-            // The copy is the loop's own, and its creator's count is handed to the field: the
-            // tuple's `set` adds the field's one count, and the creator gives its own back.
+        const bool copiesAtEntry =
+            j < 32 && (shape.entryCopyStates & (static_cast<uint32_t>(1u) << j)) != 0;
+        if (copiesAtEntry && stateType != nullptr &&
+            stateType->code() == camel::core::type::TypeCode::Array) {
+            // An array state the plan writes in place, whose first value is neither the loop's own
+            // nor a copy the graph already made (a literal, or another name's array): the entry
+            // copies it once, so the rounds write the loop's own array and the literal or the other
+            // name keeps its value. A state the plan replaces each round, or one the graph already
+            // copies in front of the loop, is not copied here: its entry only records the field's
+            // holder (`set`), and the array's own count or the graph's copy decides at that round's
+            // write. That is what the plan's row says, not "every array state".
             auto *array = camel::core::rtdata::fromSlot<::Array *>(host.initialState(j));
             if (array != nullptr) {
                 ::Array *own = static_cast<::Array *>(array->clone(

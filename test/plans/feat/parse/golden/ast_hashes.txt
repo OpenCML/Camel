@@ -3792,7 +3792,7 @@ d188e35c1a9ebd41 ok test/cases/linear/loops/spread_exit_last.cml
 9990c2e508286a8a ok test/cases/linear/loops/state_in_place.cml
 2005647eaf8e2bfd ok test/cases/linear/loops/state_in_place_block.cml
 033a3ee6f01292af ok test/cases/linear/loops/state_in_place_multi.cml
-9f03b4ce5b0c77ae ok test/cases/linear/loops/state_nested_in_place.cml
+e1befe5ea6501434 ok test/cases/linear/loops/state_nested_in_place.cml
 a4ba968dac7dd3ff ok test/cases/linear/loops/state_sequence_struct.cml
 73ad784f46cafcfa ok test/cases/linear/loops/struct_state.cml
 2dae1d8d59e8082d ok test/cases/linear/loops/terminal_record_eaches.cml
