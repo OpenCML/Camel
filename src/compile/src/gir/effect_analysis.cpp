@@ -1656,129 +1656,124 @@ void Builder::EffectAnalysis::resolveRepetitionStreamResources(
     // parameter or a captured value cannot be named by a stream type; leaving the stream open is
     // then the conservative reading, while named ambient resources and classes are carried.
     //
-    // The body and condition are measured after the bodies they call are built. The walk runs for
-    // every function once its body is built, before its own body is measured and its clause
-    // checked, so a repetition's stream is filled for the consumer wherever it appears. A JOIN runs
-    // its segments and is filled the same way.
+    // The body and condition are measured after the bodies they call are built. The construction
+    // that just built one repetition settles that node through `settleRepetitionStreamNode`; the
+    // walk here fills what the early pass left open, for every function before its clause is
+    // checked. A JOIN runs its segments and is filled the same way.
     if (graph == nullptr) {
         return;
     }
     const auto &draft = graph->transaction().graph();
-    bool changed      = true;
-    while (changed) {
-        changed = false;
-        std::vector<runtime::gc_node_ref_t> candidates;
-        for (runtime::gc_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
-            if (!draft.alive(id)) {
-                continue;
-            }
-            node_handle_t node = graph->view().ref(id);
-            if (node == nullptr) {
-                continue;
-            }
-            Type *type = nodeTypeOf(node);
-            if (type == nullptr || type->code() != TypeCode::Stream) {
-                continue;
-            }
-            if (tt::as_ptr<StreamType>(type)->resources().mode !=
-                sem::ResourceSignature::Mode::Generic) {
-                continue;
-            }
-            const runtime::GCNodeKind kind = nodeKindOf(node);
-            if (kind != runtime::GCNodeKind::Loop && kind != runtime::GCNodeKind::Each &&
-                kind != runtime::GCNodeKind::Join) {
-                continue;
-            }
+    std::vector<runtime::gc_node_ref_t> candidates;
+    for (runtime::gc_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
+        if (!draft.alive(id)) {
+            continue;
+        }
+        node_handle_t node = graph->view().ref(id);
+        if (node == nullptr) {
+            continue;
+        }
+        const runtime::GCNodeKind kind = nodeKindOf(node);
+        if (kind == runtime::GCNodeKind::Loop || kind == runtime::GCNodeKind::Each ||
+            kind == runtime::GCNodeKind::Join) {
             candidates.push_back(id);
         }
-        // Inner producers first: a body footprint walks a nested repetition through its stream
-        // type, and a nested stream still open would read as reaching any class. Ordering by the
-        // depth of the region the producer sits in resolves what a body contains before its owner.
-        std::sort(
-            candidates.begin(),
-            candidates.end(),
-            [&](runtime::gc_node_ref_t left, runtime::gc_node_ref_t right) {
-                const auto depth = [&](runtime::gc_node_ref_t id) {
-                    uint32_t at = 0;
-                    for (uint32_t region = draft.nodeRegion(id); region != 0;
-                         region          = draft.region(region).parent) {
-                        ++at;
-                    }
-                    return at;
-                };
-                const uint32_t leftDepth  = depth(left);
-                const uint32_t rightDepth = depth(right);
-                return leftDepth != rightDepth ? leftDepth > rightDepth : left < right;
-            });
+    }
+    // Inner producers first: a body footprint walks a nested repetition through its stream
+    // type, and a nested stream still open would read as reaching any class. Ordering by the
+    // depth of the region the producer sits in resolves what a body contains before its owner.
+    std::sort(
+        candidates.begin(),
+        candidates.end(),
+        [&](runtime::gc_node_ref_t left, runtime::gc_node_ref_t right) {
+            const auto depth = [&](runtime::gc_node_ref_t id) {
+                uint32_t at = 0;
+                for (uint32_t region = draft.nodeRegion(id); region != 0;
+                     region          = draft.region(region).parent) {
+                    ++at;
+                }
+                return at;
+            };
+            const uint32_t leftDepth  = depth(left);
+            const uint32_t rightDepth = depth(right);
+            return leftDepth != rightDepth ? leftDepth > rightDepth : left < right;
+        });
+    bool changed = true;
+    while (changed) {
+        changed = false;
         for (runtime::gc_node_ref_t id : candidates) {
-            node_handle_t node = graph->view().ref(id);
-            if (node == nullptr) {
-                continue;
+            if (settleRepetitionStreamNode(graph, graph->view().ref(id), early)) {
+                changed = true;
             }
-            Type *type = nodeTypeOf(node);
-            if (type == nullptr || type->code() != TypeCode::Stream) {
-                continue;
-            }
-            auto *out = tt::as_ptr<StreamType>(type);
-            if (out->resources().mode != sem::ResourceSignature::Mode::Generic) {
-                continue;
-            }
-            const runtime::GCNodeKind kind = nodeKindOf(node);
-            if (kind != runtime::GCNodeKind::Loop && kind != runtime::GCNodeKind::Each &&
-                kind != runtime::GCNodeKind::Join) {
-                continue;
-            }
-            sem::ResourceSignature resources;
-            if (kind == runtime::GCNodeKind::Join) {
-                // A JOIN runs both segments. Measuring it after the producers inside its segments
-                // settled reads the receiver's pull and the function's answer together.
-                const auto measured = footprintOf(graph.get(), std::nullopt, nullptr, nullptr, id);
-                if (!measured || measured->mode != sem::ResourceSignature::Mode::Concrete ||
-                    !measured->params.empty() || !measured->captures.empty()) {
-                    continue;
-                }
-                if (early && !measured->anyOf.empty()) {
-                    continue;
-                }
-                resources = *measured;
-            } else {
-                bool hasStreamSpace = false;
-                const auto inputs   = draft.normInputsOf(id);
-                if (!inputs.empty()) {
-                    Type *spaceType = nodeTypeOf(graph->view().ref(inputs.front()));
-                    if (spaceType == nullptr) {
-                        continue;
-                    }
-                    if (spaceType->code() == TypeCode::Stream) {
-                        const auto *space = tt::as_ptr<StreamType>(spaceType);
-                        const sem::ResourceSignature &spaceReach = space->resources();
-                        if (spaceReach.mode != sem::ResourceSignature::Mode::Concrete ||
-                            !spaceReach.params.empty() || !spaceReach.captures.empty()) {
-                            continue;
-                        }
-                        if (early && !spaceReach.anyOf.empty()) {
-                            continue;
-                        }
-                        resources      = spaceReach;
-                        hasStreamSpace = true;
-                    }
-                }
-                const auto measured = footprintOf(graph.get(), std::nullopt, nullptr, nullptr, id);
-                if (!measured || measured->mode != sem::ResourceSignature::Mode::Concrete ||
-                    !measured->params.empty() || !measured->captures.empty()) {
-                    continue;
-                }
-                if (early && !measured->anyOf.empty()) {
-                    continue;
-                }
-                resources = hasStreamSpace ? uniteReach(resources, *measured) : *measured;
-            }
-            sem::ambientCarriesExternal(resources);
-            Type *filled = narrowStreamByDeclaration(out, out, &resources);
-            setNodeType(node, filled);
-            changed = true;
         }
     }
+}
+
+bool Builder::EffectAnalysis::settleRepetitionStreamNode(
+    const compile_graph_ptr_t &graph, node_handle_t node, bool early) {
+    if (graph == nullptr || node == nullptr) {
+        return false;
+    }
+    Type *type = nodeTypeOf(node);
+    if (type == nullptr || type->code() != TypeCode::Stream) {
+        return false;
+    }
+    auto *out = tt::as_ptr<StreamType>(type);
+    if (out->resources().mode != sem::ResourceSignature::Mode::Generic) {
+        return false;
+    }
+    const runtime::GCNodeKind kind  = nodeKindOf(node);
+    const auto &draft               = graph->transaction().graph();
+    const runtime::gc_node_ref_t id = nodeIdOf(node);
+    sem::ResourceSignature resources;
+    if (kind == runtime::GCNodeKind::Join) {
+        // A JOIN runs both segments. Measuring it after the producers inside its segments settled
+        // reads the receiver's pull and the function's answer together.
+        const auto measured = footprintOf(graph.get(), std::nullopt, nullptr, nullptr, id);
+        if (!measured || measured->mode != sem::ResourceSignature::Mode::Concrete ||
+            !measured->params.empty() || !measured->captures.empty()) {
+            return false;
+        }
+        if (early && !measured->anyOf.empty()) {
+            return false;
+        }
+        resources = *measured;
+    } else {
+        bool hasStreamSpace = false;
+        const auto inputs   = draft.normInputsOf(id);
+        if (!inputs.empty()) {
+            Type *spaceType = nodeTypeOf(graph->view().ref(inputs.front()));
+            if (spaceType == nullptr) {
+                return false;
+            }
+            if (spaceType->code() == TypeCode::Stream) {
+                const auto *space                        = tt::as_ptr<StreamType>(spaceType);
+                const sem::ResourceSignature &spaceReach = space->resources();
+                if (spaceReach.mode != sem::ResourceSignature::Mode::Concrete ||
+                    !spaceReach.params.empty() || !spaceReach.captures.empty()) {
+                    return false;
+                }
+                if (early && !spaceReach.anyOf.empty()) {
+                    return false;
+                }
+                resources      = spaceReach;
+                hasStreamSpace = true;
+            }
+        }
+        const auto measured = footprintOf(graph.get(), std::nullopt, nullptr, nullptr, id);
+        if (!measured || measured->mode != sem::ResourceSignature::Mode::Concrete ||
+            !measured->params.empty() || !measured->captures.empty()) {
+            return false;
+        }
+        if (early && !measured->anyOf.empty()) {
+            return false;
+        }
+        resources = hasStreamSpace ? uniteReach(resources, *measured) : *measured;
+    }
+    sem::ambientCarriesExternal(resources);
+    Type *filled = narrowStreamByDeclaration(out, out, &resources);
+    setNodeType(node, filled);
+    return true;
 }
 
 void Builder::EffectAnalysis::resolveOpenReturnStream(const compile_graph_ptr_t &graph) {
@@ -1799,7 +1794,6 @@ void Builder::EffectAnalysis::resolveOpenReturnStream(const compile_graph_ptr_t 
         containsTypeVar(open->elemType())) {
         return;
     }
-    resolveRepetitionStreamResources(graph);
     const auto &view                      = graph->view();
     const runtime::gc_node_ref_t returned = view.returnNode();
     if (returned == runtime::kInvalidNodeRef) {
@@ -2939,6 +2933,16 @@ void Builder::resolveOpenReturnStream(const compile_graph_ptr_t &graph) {
 
 void Builder::resolveRepetitionStreamResources(const compile_graph_ptr_t &graph, bool early) {
     program_->effects_.withHost(*this).resolveRepetitionStreamResources(graph, early);
+}
+
+void Builder::writeRepetitionResultType(node_handle_t node, Type *type) {
+    if (node == nullptr) {
+        return;
+    }
+    if (type != nullptr && nodeTypeOf(node) != type) {
+        setNodeType(node, type);
+    }
+    program_->effects_.withHost(*this).settleRepetitionStreamNode(currGraph_, node, /*early=*/true);
 }
 
 bool Builder::recordResourceConflict(

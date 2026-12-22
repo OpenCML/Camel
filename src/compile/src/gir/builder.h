@@ -3640,6 +3640,9 @@ class Builder {
         std::optional<draft_node_ref_t> regionOwner           = std::nullopt) const;
     void resolveOpenReturnStream(const compile_graph_ptr_t &graph);
     void resolveRepetitionStreamResources(const compile_graph_ptr_t &graph, bool early = false);
+    // Finishes a LOOP, EACH or JOIN's result type: writes it, then settles that node's stream
+    // resources so a consumer written after it reads them; the body-end walk fills what is left.
+    void writeRepetitionResultType(node_handle_t node, Type *type);
     // An `atomic` block built in some body (design concurrency, layer 4): the region it is, the
     // list it wrote and the value built for each entry of it. What the block locks is settled once
     // the bodies it calls are measured (`checkAtomicBlocks`), because a call reaches what its
@@ -5473,11 +5476,13 @@ class Builder {
         // whether or not the function returns it. Only resources a stream type cannot name (a
         // parameter or a captured value) leave the stream open; named ambient resources and
         // classes are carried. A JOIN runs its segments, so it is measured by the same walk.
-        // The early walk runs as soon as the repetition is built, so a consumer written after it
-        // is instantiated with those resources; it leaves a measurement still open to a class
-        // for the walk at the end of the body, which runs for every function before its clause
-        // is checked.
+        // The early walk runs on the repetition just built through `writeRepetitionResultType`;
+        // the walk at the end of the body runs for every function before its clause is checked.
         void resolveRepetitionStreamResources(const compile_graph_ptr_t &graph, bool early = false);
+        // One just-built repetition node: settle its stream resources and write the filled result
+        // type. `early` leaves a class open for the walk at the end of the body.
+        bool settleRepetitionStreamNode(
+            const compile_graph_ptr_t &graph, node_handle_t node, bool early);
 
         // The builder's effect queries forward here; these are the rules themselves, with the
         // current graph passed in where a chain question needs it.

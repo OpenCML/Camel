@@ -773,9 +773,7 @@ node_handle_t Builder::visitFollowedBy(const GCT::node_ptr_t &gct, const GCT::no
         seg2,
         spread ? runtime::GCRegionExit::Spread : runtime::GCRegionExit::Value);
     draft.setInsertRegion(outer);
-    // A JOIN runs both segments when it is pulled; fill its stream before a consumer written
-    // after it is instantiated with the resources the two segments reach.
-    resolveRepetitionStreamResources(currGraph_, true);
+    writeRepetitionResultType(joinNode, resultType);
     return joinNode;
 }
 
