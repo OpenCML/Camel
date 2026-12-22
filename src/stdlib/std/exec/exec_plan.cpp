@@ -1418,8 +1418,14 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
     // A keyed EACH's stream body is produced directly by a repetition in the body region when the
     // body's result slot is that repetition's own value and its end stands inside the body. Such a
     // body reads its group substreams through loops of this graph, which can suspend in place and
-    // answer Pending; a body whose stream comes from a callee's repetition does not, and waits for
-    // its sources to end (streams spec 2.9, repetition 6.3).
+    // answer Pending when a substream is empty and still open (streams spec 2.9, repetition 6.3).
+    // A body whose value is an ordinary function call's result is the other shape that can suspend:
+    // the callee returns the stream recipe over the group's substream, and opening that recipe runs
+    // the callee's repetition over the group's queue. A call through a function value is a CALL
+    // node, and a call by a static function's name is the FUNC node whose value is its result.
+    // When a source is a stream those recipes must be read while the source is still producing;
+    // with array sources alone the materialized route is kept, so a finite body still runs after
+    // its sources end.
     for (ExecLoop &loop : plan.loops) {
         if (!loop.keyed || !loop.delivers) {
             continue;
@@ -1433,6 +1439,20 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
                 loop.keyedDirect = true;
                 break;
             }
+        }
+        if (loop.keyedDirect || loop.bodyResultNode == kInvalidNodeRef) {
+            continue;
+        }
+        const camel::graph::NodeKind bodyKind = graph.view().kindOf(loop.bodyResultNode);
+        if (bodyKind != camel::graph::NodeKind::Call && bodyKind != camel::graph::NodeKind::Func) {
+            continue;
+        }
+        const auto *bodyType = graph.view().typeOf(loop.bodyResultNode);
+        if (bodyType == nullptr || bodyType->code() != camel::core::type::TypeCode::Stream) {
+            continue;
+        }
+        for (const ExecEachKeyedSource &source : loop.keyedSources) {
+            loop.keyedCalledBody = loop.keyedCalledBody || source.stream;
         }
     }
     for (ExecLoop &loop : plan.loops) {
