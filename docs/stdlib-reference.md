@@ -6474,6 +6474,22 @@ Adds bytes to the end of the file at path; creating and errors as for `append_te
 - Failure: error value `PermissionDenied` when the file system refuses the write; error value `IOError` when the path is a directory or the write fails for another reason.
 - Example: `encode('abc')->append_bytes<'payload.bin'>`
 
+#### `write_lines`
+
+```camel
+write_lines: <path: string> (lines: string.. uses fs) => void! uses var fs
+```
+
+Writes `lines` to the file at path, each line followed by a line feed, including the last;
+creating the file and its parent directories when they are not there. Every line is written as
+soon as it is read from the stream: the file is created empty first, and each line is appended
+before the next one is taken. The value is handed on only after the stream has ended and every
+write has landed; a write that fails stops the consumption and hands on that error.
+
+- With effects: uses var fs.
+- Failure: error value `PermissionDenied` when the file system refuses the write; error value `IOError` when the path is a directory or the write fails for another reason (no space left included).
+- Example: `stream(['a', 'b'])->write_lines<'out/lines.txt'>`
+
 ### Questions about a path
 
 #### `exists`

@@ -68,6 +68,17 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
+name = "fs.write_lines"
+desc = "write_lines consumes read_lines(..)->map(..) one line at a time and writes each line with its line feed (including the last empty one); the caller names fs, since the upstream stream, its map and the writes all reach fs, and the copied text reads back as written."
+kind = "behavior"
+case = "../../../cases/modules/std/fs/write_lines.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["write_lines = ok", "copied text = true", "copied count = 3", "copied lines =|alpha|beta|"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
 name = "fs.remove"
 desc = "fs.remove and fs.remove_dir return void!: a missing path is a NotFound error value, a directory passed to remove and a file or non-empty directory passed to remove_dir are IOError with the operator as location, and no removal recurses."
 kind = "behavior"

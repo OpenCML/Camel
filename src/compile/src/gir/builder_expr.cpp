@@ -39,6 +39,7 @@
 #include "camel/core/type/composite/stream.h"
 #include "camel/core/type/other.h"
 #include "camel/core/type/ref.h"
+#include "camel/core/type/text.h"
 
 #include <atomic>
 #include <cctype>
@@ -68,6 +69,32 @@ void reportFunctionReference(
         }
     }
     recorder->functionReferenced(gct->origin(), name, std::move(ids));
+}
+
+// A stream or function type without a resource clause is resource-generic: the value settles the
+// resources, and an annotation that left them out does not constrain them. A written `pure` or
+// `uses S` is a clause the annotation asks the value to keep.
+bool annotationWritesResources(const Type *type) {
+    if (const auto *stream = asStreamType(type); stream != nullptr) {
+        return stream->resources().mode != camel::core::sem::ResourceSignature::Mode::Generic;
+    }
+    if (const auto *function = asFunctionType(type); function != nullptr) {
+        return function->resources().mode != camel::core::sem::ResourceSignature::Mode::Generic;
+    }
+    return false;
+}
+
+// The same type with its resource clause left open, for comparing the components an annotation
+// does write before its clause has been judged against settled resources. This is a reading of the
+// annotation for the comparison, never a type written on a node or a name.
+Type *withoutResourceClause(Type *type) {
+    if (auto *stream = asStreamType(type); stream != nullptr) {
+        return stream->withResources(camel::core::sem::ResourceSignature{});
+    }
+    if (auto *function = asFunctionType(type); function != nullptr) {
+        return function->withResources(camel::core::sem::ResourceSignature{});
+    }
+    return type;
 }
 } // namespace
 node_handle_t Builder::literalDataInType(const GCT::node_ptr_t &gct, Type *expected) {
@@ -1434,12 +1461,22 @@ node_handle_t Builder::visitCastNode(const GCT::node_ptr_t &gct) {
         } else {
             node = functionValueOf(node, gct->at(0));
         }
-        Type *actual = valueTypeOf(nodeTypeOf(node));
-        if (!targetType->assignableFrom(actual)) {
+        Type *actual       = valueTypeOf(nodeTypeOf(node));
+        Type *declaredType = targetType;
+        // The components other than the resource clause are judged here. A written clause is
+        // judged once every body has settled, so a function value whose resources come through
+        // another body is not compared before that body has been measured.
+        const bool deferResources = annotationWritesResources(targetType);
+        Type *comparedType        = deferResources ? withoutResourceClause(targetType) : targetType;
+        if (!sameTypeWithUnwrittenResources(comparedType, actual) &&
+            !comparedType->assignableFrom(actual)) {
             diags_->of(SemanticDiag::DynamicCastForbidden)
                 .atOrigin(gct->origin())
-                .commit(actual->toString(), targetType->toString());
+                .commit(actual->toString(), declaredType->toString());
             throw BuildAbortException();
+        }
+        if (deferResources) {
+            pendingAnnotationResources_.push_back({gct->origin(), node, declaredType, true});
         }
         LEAVE("CAST");
         return node;
@@ -1501,8 +1538,21 @@ node_handle_t Builder::visitCastNode(const GCT::node_ptr_t &gct) {
         // value to its own type does nothing, design principles 5.1); one of a type the
         // declared type accepts is cast to it, so that the name has the declared type; any
         // other is refused, as numbers are not converted implicitly (design principles 5.1).
-        Type *have = valueTypeOf(sourceType);
-        if (targetType->equals(have)) {
+        Type *have               = valueTypeOf(sourceType);
+        Type *declaredType       = targetType;
+        // The components other than the resource clause are judged here. A written clause is
+        // judged once every body has settled, so a value whose resources come through another
+        // body is not compared before that body has been measured.
+        const bool deferResources = annotationWritesResources(targetType);
+        Type *comparedType        = deferResources ? withoutResourceClause(targetType) : targetType;
+        const auto deferResourceCheck = [&]() {
+            if (deferResources) {
+                pendingAnnotationResources_.push_back(
+                    {gct->origin(), valueNode, declaredType, false});
+            }
+        };
+        if (sameTypeWithUnwrittenResources(comparedType, have)) {
+            deferResourceCheck();
             LEAVE("CAST");
             return valueNode;
         }
@@ -1511,23 +1561,24 @@ node_handle_t Builder::visitCastNode(const GCT::node_ptr_t &gct) {
         // annotation is how the type is written, not a value of its own, so the name takes the
         // value as it is; a read of the erased terminal through the name is refused where it is
         // asked for (visitFollowedBy), and every later step reads the terminal the stream has.
-        auto *targetStream = asStreamType(targetType);
+        auto *targetStream = asStreamType(comparedType);
         auto *haveStream   = asStreamType(have);
         if (targetStream != nullptr && haveStream != nullptr &&
             targetStream->terminalType() == nullptr) {
             StreamType *narrowed = narrowStreamByDeclaration(targetStream, haveStream);
-            if (narrowed != nullptr && narrowed->equals(haveStream)) {
+            if (narrowed != nullptr && sameTypeWithUnwrittenResources(narrowed, haveStream)) {
+                deferResourceCheck();
                 LEAVE("CAST");
                 return valueNode;
             }
         }
-        if (!targetType->assignableFrom(have)) {
+        if (!comparedType->assignableFrom(have)) {
             // An unnamed struct value whose fields are the declared type's fields, by name
             // but in another order, is copied into the declared type (design principles 5.2);
             // a value of another named type never is (`as` is written where it is made).
             bool converted = false;
-            if (targetType->code() == TypeCode::Struct && have->code() == TypeCode::Struct) {
-                auto *targetStruct = tt::as_ptr<StructType>(targetType);
+            if (comparedType->code() == TypeCode::Struct && have->code() == TypeCode::Struct) {
+                auto *targetStruct = tt::as_ptr<StructType>(comparedType);
                 auto *haveStruct   = tt::as_ptr<StructType>(have);
                 if (targetStruct != nullptr && haveStruct != nullptr && targetStruct->named() &&
                     !haveStruct->named()) {
@@ -1544,17 +1595,18 @@ node_handle_t Builder::visitCastNode(const GCT::node_ptr_t &gct) {
                 // element there (design principles 5.4), and a position converts its literal in
                 // one place (`Builder::coerceTo`). Refusing here would refuse a value the
                 // declaration itself makes, so the position is asked first.
-                if (node_handle_t entered = coerceTo(valueNode, targetType, gct->at(0));
+                if (node_handle_t entered = coerceTo(valueNode, comparedType, gct->at(0));
                     entered != nullptr) {
                     LEAVE("CAST");
                     return entered;
                 }
                 diags_->of(SemanticDiag::DeclaredTypeMismatch)
                     .atOrigin(gct->origin())
-                    .commit(have->toString(), targetType->toString());
+                    .commit(have->toString(), declaredType->toString());
                 throw BuildAbortException();
             }
         }
+        deferResourceCheck();
     }
     if (asTagged(targetType) != nullptr &&
         targetType->castSafetyFrom(sourceType) != CastSafety::Safe) {

@@ -1238,3 +1238,24 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
 expect_output_contains = ["console"]
+
+[[tests]]
+name = "loop.stream_resources"
+desc = "`drain` consumes a loop over a literal stream under an upper bound of `fs`; `announce` prints in the loop body and `countdown` prints in the loop condition, both under `console`. A repetition's delivered stream carries the named resource its space, body or condition reaches, whatever the function's exit type, so each clause keeps its promise and the program prints the accumulated values."
+kind = "behavior"
+case = "../../../cases/effects/loop_stream_resources.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "3\nitem 1\nitem 2\n3\ncheck 0\ncheck 1\ncheck 2\n2\n"
+
+[[tests]]
+name = "err.loop_stream_resources"
+desc = "`unnamed_console` promises `fs` while its loop body prints: the delivered stream names the console, so the refusal names only the console and no unnamed class. `read_lines_under_console` promises the console while only the upstream `read_lines` stream uses fs, and `write_lines_under_console` promises the console while the whole `read_lines`/`map`/`write_lines` pipeline uses fs: the upstream stream and the writes are counted toward the caller, so each refusal names fs. All three are refused with the promise diagnostic. `declared_pure` writes `int.. pure` on a loop whose body prints, and `declared_pure_later` writes `float.. pure` on a loop whose body calls `prints_later`, defined after it, so the later-settled resources must still meet the written clause; both annotations' written resources disagree with the delivered stream's resources and each refusal is a type mismatch."
+kind = "negative"
+case = "../../../cases/effects/err_loop_stream_resources.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
+expect_diagnostic_code = "0x030001F1"
+expect_output_contains = ["does not keep its resource promise: console.", "does not keep its resource promise: fs.", "This value has type 'int.. uses var console', which is not the declared type 'int.. pure'", "This value has type 'float.. uses var console', which is not the declared type 'float.. pure'"]
+expect_output_not_contains = ["any ambient, any foreign, any handle, any object"]

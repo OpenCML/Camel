@@ -2250,6 +2250,11 @@ void Builder::buildFuncBody(
             }
             effects().measuredThroughOpenCallee() = false;
         }
+        // A repetition's delivered stream carries what its space, body and condition reach. It is
+        // filled as soon as the repetition is built, so a consumer in the same body reads those
+        // resources; this second walk catches what a recursive body or a later-settled callee left
+        // open. It runs for every function, whatever its exit type, before the clause is checked.
+        resolveRepetitionStreamResources(graph);
         // The value a function returns carries the resources its pull reaches: an open stream
         // return takes them from the returned stream parameter, call result, or producer node,
         // while the function's own resources stay what its body reaches.

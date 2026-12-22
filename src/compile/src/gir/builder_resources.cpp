@@ -535,6 +535,29 @@ camel::source::origin_id_t Builder::firstUnpromisedEffectOrigin(
     return 0;
 }
 
+void Builder::checkPendingAnnotationResources() {
+    for (const PendingAnnotationResource &pending : pendingAnnotationResources_) {
+        if (pending.value == nullptr || pending.declared == nullptr ||
+            !nodeIsCurrent(pending.value)) {
+            continue;
+        }
+        Type *have = valueTypeOf(nodeTypeOf(pending.value));
+        if (have == nullptr || pending.declared->assignableFrom(have)) {
+            continue;
+        }
+        if (pending.function) {
+            diags_->of(SemanticDiag::DynamicCastForbidden)
+                .atOrigin(pending.origin)
+                .commit(have->toString(), pending.declared->toString());
+        } else {
+            diags_->of(SemanticDiag::DeclaredTypeMismatch)
+                .atOrigin(pending.origin)
+                .commit(have->toString(), pending.declared->toString());
+        }
+    }
+    pendingAnnotationResources_.clear();
+}
+
 void Builder::checkInferredResources() {
     using sem::ResourceSignature;
     // A lambda written in place has no clause of its own to write: its signature is the one the
@@ -658,6 +681,7 @@ void Builder::checkInferredResources() {
         }
         reportResourceConflict(conflict, leftOwner, rightOwner);
     }
+    checkPendingAnnotationResources();
 }
 
 // ---- The transition bridge (TEST-ONLY; see resource_transition.h) -------------------------------

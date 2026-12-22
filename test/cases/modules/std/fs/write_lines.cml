@@ -1,0 +1,38 @@
+/**
+ * write_lines consumes a stream one line at a time and writes each line as it is read: the caller's
+ * copy function names fs, because the stream it consumes, the map over it and the writes all reach
+ * fs. The copy is read back to check that every line, including the last empty one, landed.
+ */
+
+import { get_env } from env
+import { read_lines, write_lines, read_text, write_text } from fs
+
+func show_line(s: string!) => string {
+    return match s {
+        case error e => 'error:' + e.kind
+        case v => v
+    }
+}
+
+func copy_lines(src: string, dst: string) => void! uses var fs {
+    return src->read_lines->map<show_line>->write_lines<dst>
+}
+
+func main() sync {
+    println('=== write_lines ===')
+    let root = get_env('CAMEL_TEST_TMPDIR') ?? ''
+    let dir = if root == '' then 'test/tmp' else root + '/fs'
+    let src = dir + '/write_lines_in_tmp.txt'
+    let dst = dir + '/write_lines_out_tmp.txt'
+    let _ = 'alpha\nbeta\n\n'->write_text<src>
+    let wrote = copy_lines(src, dst)
+    println('write_lines =', match wrote {
+        case error e => e.kind
+        case _ => 'ok'
+    })
+    println('copied text =', (dst->read_text !! '') == 'alpha\nbeta\n\n')
+    let lines = dst->read_lines->map<show_line>->collect
+    println('copied count =', len(lines))
+    println('copied lines =' + lines->fold<func (acc: string, line: string) => string { acc + '|' + line }, ''>)
+    println('=== write_lines completed ===')
+}
