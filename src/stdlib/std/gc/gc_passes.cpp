@@ -19,6 +19,7 @@
 #include "camel/core/mm/profiler.h"
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/runtime/graph_hold.h"
 #include "count_selftest.h"
 #include "view_selftest.h"
 
@@ -141,6 +142,11 @@ class GcBlocksPass final : public GraphIRPass {
             camel::core::mm::blockLiveCount(),
             camel::core::mm::blockCreations());
         os << "COUNT_SELFTEST ok chain=1000000\n";
+        // The graph-hold registry (camel/runtime/graph_hold.h): seven published-handle tokens and
+        // one session token on the program's root graph, then the pairing back to where it started.
+        if (program != nullptr) {
+            camel::runtime::debugRunGraphHoldSelfTest(*program, os);
+        }
         return program;
     }
 };

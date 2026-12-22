@@ -16,7 +16,7 @@ timeout_ms = 60000
 [[tests]]
 name = "blocks.selftest"
 desc = "The core self-test: inline int[3], promotion by a view, int[100] block backed, zero-copy DLPack round trip."
-expect_stdout_contains = ["BLOCK_SELFTEST ok", "COUNT_SELFTEST ok chain=1000000"]
+expect_stdout_contains = ["BLOCK_SELFTEST ok", "COUNT_SELFTEST ok chain=1000000", "GRAPH_HOLD_SELFTEST ok published=7 sessions=1 tokens=8 acquired=9 released=9 targets=1 unmatched=0"]
 args = ["${case}", "std::gc::blocks", "std::nvm"]
 
 [[tests]]

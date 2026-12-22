@@ -206,6 +206,14 @@ const std::unordered_map<RuntimeDiag, DiagInfo> &getRuntimeDiagInfoMap() {
             },
         },
         {
+            RuntimeDiag::NodeInputLimitExceeded,
+            {
+                "NodeInputLimitExceeded",
+                "Node {0} of this graph has {1} inputs, past the 65535 a node record can address.",
+                "A node record addresses its four input groups with 16-bit offsets from its first input, so one node holds at most 65535 inputs. This is a format limit, not a budget that a setting can raise: split the work over more than one node, or reduce the number of inputs the pass gives this one. The report takes the source position of the node that was over the limit.",
+            },
+        },
+        {
             RuntimeDiag::InvalidNumberText,
             {
                 "InvalidNumberText",

@@ -2,7 +2,7 @@ id = "consistency.limits"
 order = 354
 tier = "fast"
 tags = ["feat", "consistency", "runtime", "limits"]
-desc = "The configurable limit on non-tail recursion (--max-recursion-depth) and on the macro evaluator (--max-macro-depth)"
+desc = "The configurable limit on non-tail recursion (--max-recursion-depth), the macro evaluator (--max-macro-depth), and the 65535-input format limit of a node"
 
 # The limit counts the calls open at once that are not tail calls. With the same limit the same
 # program gives the same result on std::nvm, std::fvm, std::jit and std::prl: the deepest
@@ -729,3 +729,30 @@ for (const line of [lines[2], lines[3]]) {
 }
 assert(lines[2] === lines[3], JSON.stringify(lines))
 """
+
+# --- the node-input format limit -------------------------------------------------------------
+#
+# A node record addresses its inputs with 16-bit offsets, so one node holds at most 65535 inputs
+# (design principles 2.4; design/graph-model, R4). A program with 65536 arguments is too large to
+# write here, so `test::node_input_limit` gives the program's `println` node 65536 copies of its
+# own input: the node already has a source origin, and the commit must reach the encoder and stop
+# with the resource limit at that call, not as a pass-internal defect and not as a runtime fault.
+# `try` does not turn a resource limit into an error value (reference/program.cn.md 3); the
+# exception is not a RuntimeFault.
+
+[[tests]]
+name = "limit.node_inputs.exceeds"
+desc = "A node with 65536 inputs is RuntimeDiag::NodeInputLimitExceeded at the node's own origin (the println call), not a pass defect; the over-limit graph never runs."
+kind = "behavior"
+case = "../../../cases/runtime/node_input_limit/over_limit.cml"
+args = ["${case}", "test::node_input_limit", "${backend}"]
+# The commit stops before a back end runs; naming the default back end keeps the reading in the
+# default filter instead of running as written outside the back ends asked for.
+backends = ["fvm"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::NodeInputLimitExceeded"
+expect_diagnostic_line = 5
+expect_output_contains = ["past the 65535 a node record can address"]
+expect_output_not_contains = ["PassInternalError", "NODE_INPUT_LIMIT MISSING", "NODE_INPUT_LIMIT UNEXPECTED", "Segmentation fault", "dumped core"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000

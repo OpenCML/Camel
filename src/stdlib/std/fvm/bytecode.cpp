@@ -236,6 +236,11 @@ Bytecode *appendBytecode(
         hasExtra ? (extraWords * sizeof(BytecodeExtra) + sizeof(Bytecode) - 1) / sizeof(Bytecode)
                  : 0;
     size_t totalUnits = 1 + operandUnits + extraUnits;
+    // Four operand words (4 bytes each) fill one 16-byte instruction unit. The graph's format limit
+    // is 65535 inputs per node (camel/runtime/graph_limits.h): at worst every input is a `with`
+    // slot that also carries one type word, so 2 * 65535 words are 32768 operand units, plus the
+    // instruction (1) and at most four extra words (2 units) is 32771. That is below the 65535
+    // units `opsize` addresses, so this bound does not refuse a node the graph format admits.
     if (totalUnits > std::numeric_limits<uint16_t>::max()) {
         throw std::runtime_error(
             std::format("FastVM: an instruction of {} units does not fit a bytecode", totalUnits));

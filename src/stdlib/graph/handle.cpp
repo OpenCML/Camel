@@ -550,6 +550,23 @@ void Handle::updateRefs(const rtdata::Object::RefRelocator &relocate, const Type
         });
 }
 
+void Handle::finalize() noexcept {
+    // The hold a handle of a published Program took when it was made ends with the handle: in count
+    // mode this is what lets the Program go once no other value names it, and in tracing mode the
+    // Program was already reached through the handle, so the hold ends with the same reach.
+    hold_.reset();
+}
+
+void Handle::releaseReferences(rtdata::ReleaseQueue *queue) noexcept {
+    // The draft value is the handle's to keep: the handle carries the session through it, so one
+    // holder is given back here, whichever path ends the handle (a release that reaches zero in
+    // count mode, or the sweep of a dead handle under the collector). The last holder's release is
+    // what frees the session and the Program it holds.
+    if (draft_ != nullptr) {
+        rtdata::dropCountedReference(draft_, queue);
+    }
+}
+
 namespace {
 
 /// The kind a handle type is, read off its registered name. The hook is registered once per kind,

@@ -28,6 +28,7 @@
 #include "camel/runtime/effects.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_exit_type.h"
+#include "camel/runtime/graph_limits.h"
 #include "camel/runtime/resources.h"
 #include "camel/runtime/writings.h"
 #include "camel_pass.h"
@@ -3011,6 +3012,20 @@ PassApplyResult applyPassesDetailed(
                 ctx->setProcessExitCode(exit.code);
                 CAMEL_LOG_INFO_S("Pass", "run | passes | OK {} -> exit({})", p, exit.code);
                 return {nullptr, PassApplyStatus::Consumed, NullSlot, nullptr};
+            } catch (const camel::runtime::NodeInputLimitExceeded &e) {
+                // The pass built a node past the 65535 inputs a node record addresses. This is a
+                // resource limit, not a fault of the compiled program and not a defect of the
+                // compiler: report it at the node's own source origin. It is not a RuntimeFault, so
+                // a `try` in the program would not turn it into an error value
+                // (docs/design/release/reference/program.cn.md 3).
+                setPipelineStage("pass:" + specName(p));
+                auto diag = ctx->rtmDiags()->of(RuntimeDiag::NodeInputLimitExceeded);
+                if (e.origin() != camel::source::kInvalidOriginId) {
+                    diag.atOrigin(e.origin());
+                }
+                diag.commit(e.node(), e.inputs());
+                CAMEL_LOG_INFO_S("Pass", "run | passes | FAIL {} (node input limit)", p);
+                return {nullptr, PassApplyStatus::Failed, NullSlot, nullptr};
             } catch (const camel::core::mm::MemoryExhausted &e) {
                 // A memory space is at its limit, or the host has no memory left. This is a
                 // limit the program (or what the pass made of it) ran into: it is reported with the

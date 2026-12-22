@@ -109,6 +109,7 @@ std::size_t installAll() {
     camelRegisterPass_noValueReturnKernel();
     camelRegisterPass_noValueReturnRunKernel();
     camelRegisterPass_nodeBodyWithoutPayloadKernel();
+    camelRegisterPass_nodeInputLimitKernel();
     camelRegisterPass_nodePortsKernel();
     camelRegisterPass_operSelectionKernel();
     camelRegisterPass_operShapeKernel();
