@@ -6322,6 +6322,21 @@ slot_tree_is_mine() {   # the slot lock is still held and its holder record name
     exec 8<&-
     return 0
 }
+slot_holder_alive() {   # slot_holder_alive <kind> <index>: the record names another run that is still running
+    # The lock is what admits a run, and a lock can be lost while its run goes on: the lock file is
+    # removed and made again under it, or its descriptor is closed. The next run then gets the lock and
+    # empties a tree somebody is building in. The record outlives the lock, so it is read as well.
+    # A pid that started after the record was written is another process that was given the number.
+    _alive_rec=`$(head -n 1 "`$(slot_holder_path "`$1" "`$2" holder)" 2>/dev/null)
+    _alive_pid=`$(printf '%s' "`$_alive_rec" | sed -n 's/^host=[^ ]* pid=\([0-9][0-9]*\) .*/\1/p')
+    [ -n "`$_alive_pid" ] && [ "`$_alive_pid" != "`$`$" ] || return 1
+    kill -0 "`$_alive_pid" 2>/dev/null || return 1
+    _alive_since=`$(printf '%s' "`$_alive_rec" | sed -n 's/^.* since=\([^ ]*\) .*/\1/p')
+    _alive_since=`$(date -d "`$_alive_since" +%s 2>/dev/null) || return 0
+    _alive_age=`$(ps -o etimes= -p "`$_alive_pid" 2>/dev/null | tr -d ' ')
+    [ -n "`$_alive_age" ] || return 0
+    [ `$(( `$(date +%s) - _alive_age )) -le `$(( _alive_since + 5 )) ]
+}
 take_slot() {   # take_slot <kind> <fd>: hold one slot of that kind, waiting for one
     slot_kind=`$1
     slot_fd=`$2
@@ -6337,6 +6352,12 @@ take_slot() {   # take_slot <kind> <fd>: hold one slot of that kind, waiting for
             while [ "`$i" -le 2 ]; do
                 open_slot_fd "`$slot_fd" "`$slot_dir/`$slot_kind-`$i.lock" || { wait_notice_stop; return 1; }
                 if flock -n "`$slot_fd"; then
+                    if slot_holder_alive "`$slot_kind" "`$i"; then
+                        echo "[camel-remote] WARNING: the lock of `$slot_kind slot `$i is free and the run its record names is still running (`$_alive_rec); the slot is left to that run" >&2
+                        close_slot_fd "`$slot_fd"
+                        i=`$(( i + 1 ))
+                        continue
+                    fi
                     [ -n "`${wait_notice_pid:-}" ] && wait_notice_end
                     if ! slot_holder_write "`$slot_kind" "`$i"; then
                         echo "[camel-remote] the slot holder record could not be written; giving the slot back" >&2
