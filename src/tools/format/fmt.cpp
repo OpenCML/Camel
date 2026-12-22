@@ -960,8 +960,10 @@ any Formatter::visitResourceDecl(cst::ResourceDecl context) {
 }
 
 /*
-resourceClause : 'spelling'? ('pure' | 'panic')* ('uses' usesEntry (',' usesEntry)* | 'pure')*
+resourceClause : 'spelling'? ('pure' | 'panic')* ('uses' usesEntry (',' usesEntry)* | 'uses'
+                 'only' '[' onlySelector (',' onlySelector)* ']' | 'pure')*
 usesEntry : 'var'? identRef
+onlySelector : 'var'? (identRef | '*' | 'handle')
 */
 any Formatter::visitResourceClause(cst::ResourceClause context) {
     // `pure` and `panic` have no name to print; `uses` prints every entry as it was written. The
@@ -970,12 +972,28 @@ any Formatter::visitResourceClause(cst::ResourceClause context) {
     // dropped. A clause that says both is refused by the semantic check (PureAndUses), and
     // formatting keeps what was written.
     //
+    // `uses only [...]` promises the call touches nothing beyond the selectors; dropping the list
+    // turns the declaration into one that promises nothing, so the list and its selectors are
+    // printed as written: a name, `*`, or `handle`, with `var` when the selector allows writes.
+    //
     // `spelling` is the clause's leading word (design principles 9.5) and stands where it was
     // written: a format that dropped it would print a body that no longer declares the capability
     // it reads, which is a different program. Only the word before `pure`/`uses` is the clause's
     // own -- a resource may be named `spelling` too (`uses spelling` names one), and that entry is
     // printed by the loop below like any other.
-    const auto entries = context->all<cst::UsesEntry>();
+    const auto entries       = context->all<cst::UsesEntry>();
+    const auto onlySelectors = context->all<cst::OnlySelector>();
+    // `only` is contextual: an entry may name a resource called `only` (`uses only`), and the
+    // list is told from it by the `[` the parser read after the word. The keyword is a direct
+    // token child of the clause; a resource name is inside a UsesEntry, so its token is not one.
+    bool onlyList = false;
+    for (size_t i = 0; i < context->childCount(); ++i) {
+        const auto child = context->child(i);
+        if (child.isToken() && child.text() == "only") {
+            onlyList = true;
+            break;
+        }
+    }
     const bool leading = context->firstToken() && context->firstToken()->text() == "spelling";
     // The words stand before the list, and that is what tells a word from a resource of the same
     // name: `uses panic` names a resource called `panic` (the parser stops reading words at
@@ -1015,6 +1033,27 @@ any Formatter::visitResourceClause(cst::ResourceClause context) {
             result += (i > 0 ? ", " : "") + (entries[i]->has(TK::KwVar) ? string("var ") : "") +
                       any_cast<string>(visitIdentRef(entries[i]->get<cst::IdentRef>()));
         }
+    }
+    if (onlyList || !onlySelectors.empty()) {
+        if (!result.empty()) {
+            result += " ";
+        }
+        result += "uses only [";
+        for (size_t i = 0; i < onlySelectors.size(); ++i) {
+            const auto selector = onlySelectors[i];
+            result += (i > 0 ? ", " : "");
+            if (selector->has(TK::KwVar)) {
+                result += "var ";
+            }
+            if (const auto ident = selector->get<cst::IdentRef>()) {
+                result += any_cast<string>(visitIdentRef(ident));
+            } else if (selector->tok(TK::Star)) {
+                result += "*";
+            } else {
+                result += "handle";
+            }
+        }
+        result += "]";
     }
     return result;
 }
