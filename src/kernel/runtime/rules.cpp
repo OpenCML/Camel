@@ -637,8 +637,8 @@ Rule compileDirection(
 } // namespace
 
 std::vector<Rule> compileRule(camel::core::context::Context &context, const RuleSource &source) {
-    const GCGraph *left  = source.program != nullptr ? source.program->graph(source.lhs) : nullptr;
-    const auto *right = source.program != nullptr ? source.program->graph(source.rhs) : nullptr;
+    const GCGraph *left = source.lhs;
+    const auto *right   = source.rhs;
     if (left == nullptr || right == nullptr) {
         throw RuleCompileError(std::format("Rule '{}': its two sides are not in the program.", source.name));
     }

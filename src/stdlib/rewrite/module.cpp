@@ -625,10 +625,8 @@ sourceOf(const RuleObject &rule, uint16_t id, const std::shared_ptr<WhenCall> &c
     source.needs         = rule.needs();
     source.bidirectional = rule.twoWay();
     source.program       = rule.lhs()->program();
-    source.lhs           = rule.lhs()->graph() != nullptr ? rule.lhs()->graph()->id()
-                                                          : camel::runtime::kInvalidGraphId;
-    source.rhs           = rule.rhs()->graph() != nullptr ? rule.rhs()->graph()->id()
-                                                          : camel::runtime::kInvalidGraphId;
+    source.lhs           = rule.lhs()->graph();
+    source.rhs           = rule.rhs()->graph();
     for (int bit = 0; bit < 64; ++bit) {
         source.constParams.push_back((rule.constParams() >> bit) & 1);
     }
@@ -686,8 +684,8 @@ camel::runtime::RuleSource instanceOf(
     source.needs         = rule.needs();
     source.bidirectional = rule.twoWay();
     source.program       = instance.program;
-    source.lhs           = instance.lhs->id();
-    source.rhs           = instance.rhs->id();
+    source.lhs           = instance.lhs;
+    source.rhs           = instance.rhs;
     source.action        = rule.action();
     for (int bit = 0; bit < 64; ++bit) {
         source.constParams.push_back((rule.constParams() >> bit) & 1);
@@ -5743,14 +5741,13 @@ void checkOneRule(
     };
     const uint64_t constParams             = constMaskOf(source);
     const camel::runtime::Program *program = source.program;
-    const camel::runtime::GraphId lhsId    = source.lhs;
-    const camel::runtime::GraphId rhsId    = source.rhs;
-    const auto *lhsGraph                   = program->graph(lhsId);
+    const auto *lhsGraph                   = source.lhs;
+    const auto *rhsGraph                   = source.rhs;
     const auto *lhsType                    = lhsGraph->funcType();
     const size_t params                    = lhsType->normTypesCount();
     const Type *resultType                 = lhsType->exitType();
-    const size_t steps                     = stepsOf(*lhsGraph) + stepsOf(*program->graph(rhsId));
-    const double declaredUlps = declaredUlpsOf(*lhsGraph) + declaredUlpsOf(*program->graph(rhsId));
+    const size_t steps                     = stepsOf(*lhsGraph) + stepsOf(*rhsGraph);
+    const double declaredUlps              = declaredUlpsOf(*lhsGraph) + declaredUlpsOf(*rhsGraph);
     // The bound is the numeric contract of the permissions the rule needs, read together
     // with the operators' declarations (not one uniform rounding bound).
     const camel::core::sem::RewriteErrorBound bound =
@@ -5760,7 +5757,7 @@ void checkOneRule(
     // otherwise unshaped tensor follows the axis it is reduced over, and rotates through 1,
     // 2 and 3 so that a vector, a matrix and a rank-3 tensor are all sampled.
     std::vector<uint8_t> axisPorts          = axisPortsOf(*lhsGraph);
-    const std::vector<uint8_t> rhsAxisPorts = axisPortsOf(*program->graph(rhsId));
+    const std::vector<uint8_t> rhsAxisPorts = axisPortsOf(*rhsGraph);
     for (size_t i = 0; i < axisPorts.size() && i < rhsAxisPorts.size(); ++i) {
         axisPorts[i] = static_cast<uint8_t>(axisPorts[i] | rhsAxisPorts[i]);
     }
@@ -5855,15 +5852,17 @@ void checkOneRule(
             }
         };
         fillArgs();
-        const Sample left =
-            resultOf(vm.callGraph(program, program->graph(lhsId), args), resultType);
+        const Sample left = resultOf(
+            vm.callGraph(program, const_cast<camel::runtime::GCGraph *>(lhsGraph), args),
+            resultType);
         fillArgs();
-        const Sample right =
-            resultOf(vm.callGraph(program, program->graph(rhsId), args), resultType);
+        const Sample right = resultOf(
+            vm.callGraph(program, const_cast<camel::runtime::GCGraph *>(rhsGraph), args),
+            resultType);
         if (accuracy) {
             const AccuracyResult checked = compareAgainstReference(
                 *lhsGraph,
-                *program->graph(rhsId),
+                *rhsGraph,
                 values,
                 left,
                 right,
@@ -5903,7 +5902,7 @@ void checkOneRule(
             const RealComparison real = propositionComparison(
                 proposition,
                 *lhsGraph,
-                *program->graph(rhsId),
+                *rhsGraph,
                 values,
                 left,
                 right,
@@ -6034,15 +6033,17 @@ void checkOneRule(
                 }
             };
             fillArgs();
-            const Sample before =
-                resultOf(vm.callGraph(program, program->graph(lhsId), args), resultType);
+            const Sample before = resultOf(
+                vm.callGraph(program, const_cast<camel::runtime::GCGraph *>(lhsGraph), args),
+                resultType);
             fillArgs();
-            const Sample after =
-                resultOf(vm.callGraph(rewritten, rewritten->graph(lhsId), args), resultType);
+            const Sample after = resultOf(
+                vm.callGraph(rewritten, rewritten->graph(lhsGraph->id()), args),
+                resultType);
             if (accuracy) {
                 const AccuracyResult checked = compareBeforeAfter(
                     *lhsGraph,
-                    *rewritten->graph(lhsId),
+                    *rewritten->graph(lhsGraph->id()),
                     values,
                     before,
                     after,
@@ -6079,7 +6080,7 @@ void checkOneRule(
                 const RealComparison real = propositionComparison(
                     proposition,
                     *lhsGraph,
-                    *rewritten->graph(lhsId),
+                    *rewritten->graph(lhsGraph->id()),
                     values,
                     before,
                     after,
