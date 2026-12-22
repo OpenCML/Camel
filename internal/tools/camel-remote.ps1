@@ -5745,7 +5745,7 @@ R=`$HOME/camel-work/$name
 # spaces or a longer path cannot produce an invalid lock file name.
 tree_key=`$(printf '%s' "`$R" | cksum | cut -d' ' -f1)
 # The same notion of "this tree" names the install a build keeps for it (`internal/tools/host-slots.sh`:
-# `retain`): the checkout's name and the checksum of its path, taken here, before a build moves `R` into
+# ``retain``): the checkout's name and the checksum of its path, taken here, before a build moves ``R`` into
 # a slot's tree.
 retain_key="`$(basename "`$R")-`$tree_key"
 tree_lock="/tmp/camel-tree-`$tree_key.lock"
@@ -6513,7 +6513,7 @@ if [ '$NoBuild' = 'True' ]; then
     # matches is the install; the others are only listed, with the reason each one was not it.
     wait_notice_begin "the install search for out/$verifyTag" "the install kept for this tree by its last build, this tree's out/$verifyTag, the other checkouts' under `$HOME/camel-work, the slot trees' under `$HOME/camel-work/.slots; each candidate is checked with build-info.js"
     # The install a build of this very tree kept comes first: it is the one no slot's next build can have
-    # written over (host-slots.sh: `retain`), and it is judged by the same stamp as every other candidate.
+    # written over (host-slots.sh: ``retain``), and it is judged by the same stamp as every other candidate.
     retained_cand=`$(bash "`$install_lock_tool" retained-path "`$retain_key" "$verifyTag" 2>/dev/null)
     for cand in "`$retained_cand" "out/$verifyTag" "`$HOME/camel-work"/*/out/"$verifyTag" "`$HOME/camel-work/.slots"/build-*/out/"$verifyTag"; do
         [ -n "`$cand" ] || continue
