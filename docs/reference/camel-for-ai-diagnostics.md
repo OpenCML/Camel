@@ -53,7 +53,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `FuncTypeNeedsNames` | A function type names its parameters: write '(x: float, y: float) => float', not a list of types. |
 | `WhenAfterBody` | A 'when' condition comes before what it guards, so {0} cannot follow it. |
 | `LambdaParametersNeedParentheses` | A lambda is written 'func (x) { … }': a name standing before a '=>' that fits nothing is not one. |
-| `NativeNeedsFrom` | A 'native func' declaration names the implementation that computes it: write from 'module:name' after the signature. |
+| `NativeNeedsFrom` | A declaration with no body names the implementation that computes it: write from 'module:name' after the signature. |
 | `OpenIntervalHasNoFinishedEnd` | This range leaves an end out, and '{0}' reads a range's ends: a value with no finished end names no integers. |
 | `AssignmentInExpression` | An assignment is a statement and has no value; it cannot be used inside an expression. |
 
@@ -61,7 +61,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 
 | `ComparisonAcrossLines` | This '>' is read as a comparison with the next line, which starts with {0}: two statements may have been joined into one. |
 
-**Semantic — errors** (`SemanticDiag`) — 272
+**Semantic — errors** (`SemanticDiag`) — 271
 
 | `Redeclaration` | Redeclaration of reference: '{0}'. |
 | `ModuleNotFound` | Module '{0}' not found. {1} |
@@ -200,7 +200,6 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `UnknownResource` | The name '{0}' in the resource clause of '{1}' is neither a parameter nor a resource. |
 | `PureAndUses` | The signature of '{0}' says both 'pure' and 'uses'. |
 | `ResourceGroupCycle` | The resource group '{0}' contains itself: {1}. |
-| `HandleTypeNotNominal` | '{0}' is not a nominal type declaration, so '#resource' says nothing about it. |
 | `NativeResourceMismatch` | The declaration '{0}' says '{1}', but the operator '{2}' declares '{3}'. |
 | `ReadonlyResourceWritten` | The resource '{0}' is declared 'readonly', but the clause '{1}' writes it. |
 | `VariableInUses` | The variable '{0}' is named in the resource clause '{1}'. |
