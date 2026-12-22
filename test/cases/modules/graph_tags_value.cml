@@ -1,0 +1,18 @@
+/**
+ * `tags(n)` is a value: an array of the node's attribute texts, one text per attribute. The
+ * comprehension in `main` lowers to a loop with the attribute `repetition.ordered=comprehension`;
+ * the printed array holds that text as an element, so a caller can compare and transform the
+ * attributes instead of receiving pre-joined text.
+ */
+import { Graph, Node, nodes, tags } from graph
+
+func main() spelling sync {
+    let xs: int[] = [1, 2, 3]
+    let ys = [x * 2 for x in xs]
+    let p = main
+    view d = p {
+        let marked = [tags(n) for n in nodes(d) if len(tags(n)) > 0]
+        println(marked)
+        len(ys)
+    }
+}

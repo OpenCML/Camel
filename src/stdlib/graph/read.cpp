@@ -147,7 +147,6 @@ slot_t stringArraySlot(const std::vector<std::string> &items) {
     }
     return toSlot(array);
 }
-
 /// The result type `T?` for a handle type or a scalar.
 TupleType *nullableOf(Type *payload) { return TupleType::nullable(payload); }
 
@@ -1053,7 +1052,11 @@ slot_t tagsKernel(ArgsView &, ArgsView &norm, Context &) {
     const auto facts =
         node.isDraft() ? camel::core::tag::factsOf(node.draft(), node.ref)
                        : camel::core::tag::factsOf(graphOf(handle, "graph.tags"), handle->index());
-    return stringSlot(camel::core::attr::text(facts.tags));
+    std::vector<std::string> tags;
+    for (const camel::core::attr::Attr &entry : camel::core::attr::entries(facts.tags)) {
+        tags.push_back(camel::core::attr::text(camel::core::attr::single(entry.key, entry.value)));
+    }
+    return stringArraySlot(tags);
 }
 
 // ---- the rules a declaration writes ----

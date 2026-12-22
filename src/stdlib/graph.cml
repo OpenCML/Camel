@@ -99,6 +99,7 @@ func graph_of::<F>(f: F) => Graph when is_function::<F>()
 /// commit replaces them -- so a draft answers its own order, and `id` of one of its nodes is
 /// refused rather than answered with a number that says nothing.
 /// @example view d = (func (x: int) => int { x + 1 }) { len(nodes(d)) }
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func nodes(d: Graph) => Node[]
 
 /// The nodes the graph the draft was opened on had, in that graph's canonical order, as nodes of
@@ -109,18 +110,21 @@ export func nodes(d: Graph) => Node[]
 /// removed is refused rather than skipped, because half of that order is not an order a pairing
 /// reads from. Read before the first edit, the answer is the whole order.
 /// @example edit d from (func (x: int) => int { x + 1 }) { let n = len(nodes_before_edits(d)) }
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func nodes_before_edits(d: Graph) => Node[]
 
 /// The graphs of the draft, `d` included: every graph the function of `d` calls, directly or not,
 /// each once, in the order of their ids. Each is the draft of that graph, so a node read through
 /// one of them is a node an edit changes.
 /// @example view d = (func (x: int) => int { x + 1 }) { len(graphs(d)) }
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func graphs(d: Graph) => Graph[]
 
 /// The parameter ports of the graph, in the order the declaration states them: the nodes the body
 /// takes its parameters as. A port is where an edit adds a parameter (`add_param`), and it is the
 /// node a caller's argument is read into.
 /// @example view d = (func (x: int) => int { x + 1 }) { len(params(d)) }
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func params(d: Graph) => Node[]
 
 /// The node the graph hands its value out of: the node a graph returns, the port of a function that
@@ -130,6 +134,7 @@ export func params(d: Graph) => Node[]
 /// nothing out (a function of `void`) has no node to put anything in the place of, so `exit` is a
 /// fault there: there is no result to read.
 /// @example view d = (func (x: int) => int { x + 1 }) { is_anchor(exit(d)) }
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func exit(d: Graph) => Node
 
 // ---- reading nodes ----
@@ -137,28 +142,33 @@ export func exit(d: Graph) => Node
 /// The nodes whose values `n` takes as ordinary inputs, in order.
 /// @example-fragment n is a node of the surrounding pass
 /// @example inputs(n)
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func inputs(n: Node) => Node[]
 
 /// The nodes whose values `n` takes as with inputs.
 /// @example-fragment n is a node of the surrounding pass
 /// @example with_inputs(n)
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func with_inputs(n: Node) => Node[]
 
 /// The nodes that must run before `n` when both run, because a sync block puts them in one chain
 /// (the sync edges of design principles 3.1).
 /// @example-fragment n is a node of the surrounding pass
 /// @example sync_inputs(n)
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func sync_inputs(n: Node) => Node[]
 
 /// The nodes that must run before `n` when both run, because they use the same resource (the
 /// order edges of design principles 3.1); an order edge never makes a node run.
 /// @example-fragment n is a node of the surrounding pass
 /// @example order_inputs(n)
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func order_inputs(n: Node) => Node[]
 
 /// The nodes that read `n` as an input of any kind, once each, in NodeId order.
 /// @example-fragment n is a node of the surrounding pass
 /// @example users(n)
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func users(n: Node) => Node[]
 
 /// Whether `n` is still in its graph. A draft that replaces or erases a node takes it out, and every
@@ -167,31 +177,37 @@ export func users(n: Node) => Node[]
 /// own replacements can ask whether each one still stands. A published graph is frozen: its nodes do.
 /// @example-fragment n is a node of the surrounding pass
 /// @example alive(n)
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func alive(n: Node) => bool
 
 /// The nodes that read the value of `n` (ordinary or with input), once each.
 /// @example-fragment n is a node of the surrounding pass
 /// @example len(value_users(n)) == 0
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func value_users(n: Node) => Node[]
 
 /// The kind of the node.
 /// @example-fragment n is a node of the surrounding pass
 /// @example kind(n) == NodeKind::Oper
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func kind(n: Node) => NodeKind
 
 /// The operator of an operation node, null for any other node.
 /// @example-fragment n is a node of the surrounding pass
 /// @example op(n)
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func op(n: Node) => Op?
 
 /// The URI of the operator, such as `:op/add_l`.
 /// @example-fragment `o` is an operator taken from a node of the surrounding pass
 /// @example op_name(o)
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func op_name(o: Op) => string
 
 /// Whether the node is an operation whose operator is declared pure.
 /// @example-fragment n is a node of the surrounding pass
 /// @example is_pure(n)
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func is_pure(n: Node) => bool
 
 /// Whether a pass may compute the node's value itself and treat it as a value: its operator is
@@ -202,6 +218,7 @@ export func is_pure(n: Node) => bool
 /// the call may also be *moved* or dropped asks `may_fault` as well.
 /// @example-fragment n is a node of the surrounding pass
 /// @example may_be_recomputed(n)
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func may_be_recomputed(n: Node) => bool
 
 /// Whether the node's operator hands its result to its holder alone, as storage the program may
@@ -214,6 +231,7 @@ export func may_be_recomputed(n: Node) => bool
 /// operator by name.
 /// @example-fragment n is a node of the surrounding pass
 /// @example fresh_result(n)
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func fresh_result(n: Node) => bool
 
 /// Whether running the node can raise a fault where the program writes it (a division by zero, an
@@ -224,6 +242,7 @@ export func fresh_result(n: Node) => bool
 /// pass may drop, move or merge away, whatever the purity of its operator.
 /// @example-fragment n is a node of the surrounding pass
 /// @example may_fault(n)
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func may_fault(n: Node) => bool
 
 /// Whether a pass may arrange the node anywhere: drop it, move it, merge it with an identical
@@ -236,12 +255,14 @@ export func may_fault(n: Node) => bool
 /// `is_pure(n) && may_be_recomputed(n) && !may_fault(n)`: the two writings drift apart.
 /// @example-fragment n is a node of the surrounding pass
 /// @example may_be_rearranged(n)
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func may_be_rearranged(n: Node) => bool
 
 /// Whether the node anchors its graph (its exit, output or return, or the end of a branch arm); a
 /// transaction does not replace or erase it.
 /// @example-fragment n is a node of the surrounding pass
 /// @example is_anchor(n)
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func is_anchor(n: Node) => bool
 
 /// Whether the value of the node may be written in place: it is passed to a `var` parameter or to
@@ -249,6 +270,7 @@ export func is_anchor(n: Node) => bool
 /// a node as one value.
 /// @example-fragment n is a node of the surrounding pass
 /// @example is_written_slot(n)
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func is_written_slot(n: Node) => bool
 
 /// Whether reading the node twice may read two values: one of its inputs is a value a write may
@@ -258,6 +280,7 @@ export func is_written_slot(n: Node) => bool
 /// expressions asks it rather than listing the operators that write in place.
 /// @example-fragment n is a node of the surrounding pass
 /// @example reads_written_slot(n)
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func reads_written_slot(n: Node) => bool
 
 /// The value a chain of GATEs passes on: a gate orders the value it reads after other nodes and
@@ -267,6 +290,7 @@ export func reads_written_slot(n: Node) => bool
 /// an expression compares the values and not the places they were written in.
 /// @example-fragment n is a node of the surrounding pass
 /// @example ungated(n)
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func ungated(n: Node) => Node
 
 /// Whether the second node is computed from the first: a path runs from the first to the second
@@ -276,6 +300,7 @@ export func ungated(n: Node) => Node
 /// the answer says the node it would remove is one the candidate is computed from.
 /// @example-fragment a and b are two nodes of the surrounding pass
 /// @example reaches(a, b)
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func reaches(a: Node, b: Node) => bool
 
 /// The control regions the node lies in, as their ids in ascending order: the arms, loop
@@ -285,6 +310,7 @@ export func reaches(a: Node, b: Node) => bool
 /// replaces would have (`armRegions`, std/cxx/opt/generic/generic.cpp).
 /// @example-fragment n is a node of the surrounding pass
 /// @example control_regions(n)
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func control_regions(n: Node) => int[]
 
 /// Whether the attributes of two nodes may become one: each attribute's key says whether two nodes
@@ -302,11 +328,13 @@ export func control_regions(n: Node) => int[]
 /// need, and the answer of the read is the only thing the plan may depend on.
 /// @example-fragment a and b are two nodes of the surrounding pass
 /// @example attributes_merge(a, b)
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func attributes_merge(a: Node, b: Node) => bool
 
 /// Whether the node is a constant of the graph.
 /// @example-fragment n is a node of the surrounding pass
 /// @example is_constant(n)
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func is_constant(n: Node) => bool
 
 /// The bytes the node's constant value occupies: the measure `std::opt` and `std::cxx::fold` clamp with
@@ -315,6 +343,7 @@ export func is_constant(n: Node) => bool
 /// node that is no constant costs 0.
 /// @example-fragment n is a node of the surrounding pass
 /// @example constant_bytes(n)
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func constant_bytes(n: Node) => int
 /// The bit pattern of a scalar float constant, as an integer: `f64` read as its 64 bits, `f32` as
 /// its 32, `f16` and `bf16` as their 16. The pattern is the value the graph holds, so two
@@ -326,6 +355,7 @@ export func constant_bytes(n: Node) => int
 /// one has to say which part of it it means.
 /// @example-fragment n is a node of the surrounding pass
 /// @example bit_pattern(n)
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func bit_pattern(n: Node) => int?
 
 /// Whether an operator node is a computation a pass may replace by a constant: pure and foldable,
@@ -334,6 +364,7 @@ export func bit_pattern(n: Node) => int?
 /// (graph-editing design 2.3).
 /// @example-fragment n is a node of the surrounding pass
 /// @example foldable(n)
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func foldable(n: Node) => bool {
     return kind(n) == NodeKind::Oper && may_be_recomputed(n) && !fresh_result(n) && !is_anchor(n) && !is_written_slot(n)
 }
@@ -341,6 +372,7 @@ export func foldable(n: Node) => bool {
 /// The same for a call or function node: whether the graph of its callee reaches itself.
 /// @example-fragment n is a node of the surrounding pass
 /// @example recursive(n)
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func recursive(n: Node) => bool {
     return match callee(n) {
         case null => false
@@ -351,11 +383,13 @@ export func recursive(n: Node) => bool {
 /// The type of the node's value, null when it has none.
 /// @example-fragment n is a node of the surrounding pass
 /// @example type_of(n)
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func type_of(n: Node) => TypeRef?
 
 /// The type as a program writes it.
 /// @example-fragment t is the type of a node of the surrounding pass
 /// @example type_name(t)    // 'int'
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func type_name(t: TypeRef) => string
 
 /// The graph a call or function node names, null for any other node, and null for a call whose
@@ -366,12 +400,16 @@ export func type_name(t: TypeRef) => string
 /// pass reaches the body it is there to rewrite without naming a graph (design principles 9.5).
 /// @example-fragment n is a node of the surrounding pass
 /// @example callee(n)
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func callee(n: Node) => Graph?
 
-/// The attributes of the node as text (empty when there are none).
+/// The attributes of the node, one text per attribute in name order, the text a tag writes:
+/// `name`, or `name=value` for a tag that takes an argument. An empty array when the node has
+/// none.
 /// @example-fragment n is a node of the surrounding pass
 /// @example tags(n)
-export func tags(n: Node) => string
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
+export func tags(n: Node) => string[]
 
 // ---- the tags a declaration writes ----
 // A tag whose argument is a function (`#jvp(rule)`, `#transpose(rule)`, `#vjp(rule)`) is a fact
@@ -383,6 +421,7 @@ export func tags(n: Node) => string
 /// for a declaration that writes none. The declaration's facts travel with the graph, so a pass
 /// reads them without the module that declares the function.
 /// @example view d = (func (x: int) => int { x + 1 }) { len(declaration_tags(d)) }
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func declaration_tags(g: Graph) => Tag[]
 
 /// The names of every tag written on the declaration of the function of this graph, with or
@@ -398,6 +437,7 @@ export func declaration_tag_names(g: Graph) => string[]
 /// callee names no graph.
 /// @example-fragment n is a call node of the surrounding pass
 /// @example declaration_tags(n)
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func declaration_tags(n: Node) => Tag[] {
     return match callee(n) {
         case null => []
@@ -409,11 +449,13 @@ export func declaration_tags(n: Node) => Tag[] {
 /// not declared.
 /// @example-fragment t is a tag read from a declaration
 /// @example tag_name(t)    // 'jvp'
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func tag_name(t: Tag) => string
 
 /// The graphs the tag's arguments name, in the order written: `#jvp(mul_jvp)` names one.
 /// @example-fragment t is a tag read from a declaration
 /// @example tag_graphs(t)
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func tag_graphs(t: Tag) => Graph[]
 
 /// The rule the declaration of `g` writes for the transformation `name`: `jvp` is forward mode,
@@ -421,6 +463,7 @@ export func tag_graphs(t: Tag) => Graph[]
 /// Null when the declaration writes none, when it writes that tag twice, and when what the tag
 /// names is not a function. The name is the one the program writes, or its qualified spelling.
 /// @example view d = (func (x: int) => int { x + 1 }) { rule_of(d, 'vjp') == null }
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func rule_of(g: Graph, name: string) => Graph?
 
 // ---- reading spelling ----
@@ -435,6 +478,7 @@ export func rule_of(g: Graph, name: string) => Graph?
 /// value answers the name of its graph outside a block.
 /// @example-clause spelling
 /// @example name(func (x: int) => int { x + 1 })
+/// @effect reads the graph and spelling resources (readonly; no order effect and no purity change)
 export func name(g: Graph) => string spelling
 export native func name::<F>(f: F) => string spelling uses graph when is_function::<F>() from 'graph:name'
 
@@ -443,11 +487,13 @@ export native func name::<F>(f: F) => string spelling uses graph when is_functio
 /// principles 9.5). Diagnostics and the debugger declare it; a transform does not read it.
 /// @example-clause spelling
 /// @example view d = (func (x: int) => int { x + 1 }) { origin(nodes(d)[0]) }
+/// @effect reads the graph and spelling resources (readonly; no order effect and no purity change)
 export func origin(n: Node) => int spelling
 
 /// The value of a constant node as the type T (a number, a bool or a string), null for a node
 /// that is no constant of that type. T is written (`constant::<int>(n)`).
 /// @example view d = (func (x: int) => int { 7 }) { constant::<int>(nodes(d)[0]) }    // 7: the root is that constant
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func constant::<T>(n: Node) => T? when is_ordered::<T>()
 
 // ---- regions ----
@@ -456,17 +502,20 @@ export func constant::<T>(n: Node) => T? when is_ordered::<T>()
 /// graph whose region table is empty.
 /// @example-fragment n is a node of the surrounding pass
 /// @example region_of(n)
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func region_of(n: Node) => Region
 
 /// The kind of the region: `Root` (the function body, region 0), `Arm`, `LoopCond`, `LoopBody`,
 /// `Inline`, `Block` or `Dead`.
 /// @example-fragment r is a region of the surrounding pass
 /// @example region_kind(r) == RegionKind::Inline
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func region_kind(r: Region) => RegionKind
 
 /// The region the region is in; null for the body (region 0).
 /// @example-fragment r is a region of the surrounding pass
 /// @example region_parent(r)
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func region_parent(r: Region) => Region?
 
 /// The node on one line: its id, kind, operator and type. The text is *spelling*: it shows the
@@ -474,6 +523,7 @@ export func region_parent(r: Region) => Region?
 /// its clause (design principles 9.5). Diagnostics and the debugger declare it.
 /// @example-clause spelling
 /// @example view d = (func (x: int) => int { x + 1 }) { show(nodes(d)[0]) }    // the node's spelling
+/// @effect reads the graph and spelling resources (readonly; no order effect and no purity change)
 export func show(n: Node) => string spelling
 
 /// The canonical number of the node: its position in the order `nodes` gives, which the graph's own
@@ -487,6 +537,7 @@ export func show(n: Node) => string spelling
 /// read `creation_id` (which declares `spelling`) for the draft's own order.
 /// @example-fragment n is a node of the surrounding pass
 /// @example id(n)
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export native func id(h: Node) => int from 'graph:id'
 
 /// The number a graph, a node or an operator was created with inside its program: the GraphId, the
@@ -495,6 +546,7 @@ export native func id(h: Node) => int from 'graph:id'
 /// writes `spelling` in its clause (design principles 9.5); to order two nodes, use `id`.
 /// @example-clause spelling
 /// @example view d = (func (x: int) => int { x + 1 }) { creation_id(nodes(d)[0]) }
+/// @effect reads the graph and spelling resources (readonly; no order effect and no purity change)
 export native func creation_id(h: Graph) => int spelling from 'graph:creation_id'
 export native func creation_id(h: Node) => int spelling from 'graph:creation_id'
 export native func creation_id(h: Op) => int spelling from 'graph:creation_id'
@@ -503,6 +555,7 @@ export native func creation_id(h: Op) => int spelling from 'graph:creation_id'
 /// order candidates and to charge the budget of an expansion (graph-editing design 2.11). A
 /// function value is read outside a block and answers the same count.
 /// @example size(func (x: int) => int { x + 1 })
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func size(g: Graph) => int {
     return len(nodes(g))
 }
@@ -512,6 +565,7 @@ export native func size::<F>(f: F) => int uses graph when is_function::<F>() fro
 /// through other functions). The inline rule leaves a call whose callee recurses as it is. A
 /// function value is read outside a block and answers the same question.
 /// @example recursive(func (x: int) => int { x + 1 })
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 func recursive_graph(g: Graph) => bool
 export func recursive(g: Graph) => bool {
     return recursive_graph(g)
@@ -524,6 +578,7 @@ export native func recursive::<F>(f: F) => bool uses graph when is_function::<F>
 /// `may_fault`, `may_not_terminate`. A function value is read outside a block and answers the
 /// same summary.
 /// @example effects(func (x: int) => int { x + 1 }).external
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func effects(g: Graph) => Effects
 // The handle form of `effects` reads the draft it is handed, so it stays before the commit. A
 // function value has no draft, so its read is an operator of its own naming only the graph.
@@ -532,6 +587,7 @@ export native func effects::<F>(f: F) => Effects uses graph when is_function::<F
 /// The shape of the node's value as text, null when its value is no array of known element type.
 /// @example-fragment n is a node of the surrounding pass
 /// @example shape_text(n)    // 'f32 [2, 3]'
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func shape_text(n: Node) => string?
 
 /// The numeric extents of the node's value, one per dimension; an entry is null when that extent
@@ -540,11 +596,13 @@ export func shape_text(n: Node) => string?
 /// operator's price formula read (`relative_cost`); `shape_text` is for display only.
 /// @example-fragment n is a node of the surrounding pass
 /// @example shape_dims(n)    // [2, 3]
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func shape_dims(n: Node) => (int?)[]?
 
 /// The numeric permissions the program granted the node, as a bit set (0 for none).
 /// @example-fragment n is a node of the surrounding pass
 /// @example permissions(n)
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func permissions(n: Node) => int
 
 /// The range of the integers a node's scalar value can take, in its own type: the bounds the
@@ -552,10 +610,12 @@ export func permissions(n: Node) => int
 /// query with no value answers no value, which a rule's `when` reads as a false condition.
 /// @example-fragment n is a node of the surrounding pass
 /// @example range::<int>(n)
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func range::<T>(n: Node<T>) => Interval<T> when is_same::<T, i32>() || is_same::<T, int>() || is_same::<T, f32>() || is_same::<T, float>()
 
 /// The interval of the integers a `Range` value names: the element domain of the value, not the
 /// bounds of the record's fields.
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func range(n: Node<Range>) => Interval<int>
 
 /// How dear one run of the node is -- the node's price alone, not the total of what it reads -- as
@@ -568,6 +628,7 @@ export func range(n: Node<Range>) => Interval<int>
 /// selected nodes, each once.
 /// @example-fragment n is a node of the surrounding pass
 /// @example relative_cost(n)
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func relative_cost(n: Node) => float
 
 // ---- the draft ----
@@ -592,6 +653,7 @@ export func replace(old: Node, new: Node) => void
 /// @fails fault `InvalidArgument` when the value is read, when the node anchors its graph, when the node is of a published graph, or when the draft is over
 /// @example-fragment n is a node of the surrounding draft
 /// @example erase(n)
+/// @effect changes the draft
 export func erase(n: Node) => void
 
 /// Merges the attributes of two nodes a rewrite is about to make one: the node `kept` keeps the
@@ -607,6 +669,7 @@ export func erase(n: Node) => void
 /// @fails fault `InvalidArgument` when either node is of a published graph, when the two are not of the same draft, or when the draft is over
 /// @example-fragment kept and n are nodes of the surrounding draft
 /// @example merge_attributes(kept, n)
+/// @effect changes the draft
 export func merge_attributes(kept: Node, other: Node) => bool
 
 /// Evaluates the pure operator of the node over its constant operands and gives the node holding
@@ -616,6 +679,7 @@ export func merge_attributes(kept: Node, other: Node) => bool
 /// and warned about, as the C++ fold does.
 /// @example-fragment n is a node of the surrounding draft
 /// @example eval(n)
+/// @effect changes the draft
 export func eval(n: Node) => Node?
 
 /// Adds an ordering to the graph: when both nodes run, `before` runs before `after`. An order edge
@@ -628,6 +692,7 @@ export func eval(n: Node) => Node?
 /// @fails fault `InvalidArgument` when the two nodes are not of one graph, when either is gone, when either is of a published graph, or when the edge would form a cycle
 /// @example-fragment a and b are nodes of the surrounding draft
 /// @example order(a, b)
+/// @effect changes the draft
 export func order(before: Node, after: Node) => void
 
 /// Splices the body of the function value `fn` into the region `at` is in and gives the node that
@@ -652,6 +717,7 @@ export func order(before: Node, after: Node) => void
 /// @example-fragment n is a node of the surrounding draft
 /// @example inline(n, func () { 0 })
 /// @example inline(n, func (y: int) { y + 1 }, 3)
+/// @effect changes the draft
 export func inline::<G>(at: Node, fn: G, ...args) => Node when is_function::<G>()
 
 /// Expands the call `at` where it stands: the body of the function the call names is spliced into
@@ -666,6 +732,7 @@ export func inline::<G>(at: Node, fn: G, ...args) => Node when is_function::<G>(
 /// @fails fault `InvalidArgument` when the node is not a call, when the callee of the call is not known in this graph (a call through a parameter, or through a closure still being assembled), or when the call is of the graph being edited (a recursion)
 /// @example-fragment n is a call of the surrounding draft
 /// @example inline_call(n)
+/// @effect changes the draft
 export func inline_call(at: Node) => Node
 
 /// Whether the call `at` names the graph it is being edited in -- a recursive call, the one
@@ -679,6 +746,7 @@ export func inline_call(at: Node) => Node
 /// read does not refuse a second time.
 /// @example-fragment n is a call of the surrounding draft
 /// @example callee_is_self(n)
+/// @effect reads the graph resource (readonly; no order effect and no purity change)
 export func callee_is_self(at: Node) => bool
 
 /// Collects a group of the graph's nodes into a function of its own and puts a call of it where the
@@ -695,6 +763,7 @@ export func callee_is_self(at: Node) => bool
 /// @fails fault `InvalidArgument` when the group is empty, when its nodes are not all of one graph of the draft, when one of them anchors its graph, when one of them is no pure operation, when the group hands on no value or more than one, or when the draft is over
 /// @example-fragment ns is a group of the surrounding draft's nodes
 /// @example outline(ns)
+/// @effect changes the draft
 export func outline(ns: Node[]) => Node
 
 /// Fuses the for-loop `consumer` with the stream-delivering loop that is its iteration space: the
@@ -719,6 +788,7 @@ export func outline(ns: Node[]) => Node
 /// @fails fault `InvalidArgument` when the node is not a for loop, when it was removed, when it belongs to another graph, or when the draft is over
 /// @example-fragment c is a for loop over a stream loop of the surrounding draft
 /// @example fuse(c)
+/// @effect changes the draft
 export func fuse(consumer: Node) => Node?
 
 /// Adds a parameter to the draft's graph and gives the port node it is: a node of that graph's own
@@ -738,12 +808,14 @@ export func fuse(consumer: Node) => Node?
 /// @fails fault `InvalidArgument` when `like` is not a node of the graph the draft edits, when it has no type, or when the draft is over
 /// @example-fragment n is a node of the surrounding draft
 /// @example add_param(n)
+/// @effect changes the draft
 export func add_param(like: Node) => Node
 
 /// Adds a value to the graph's static values and gives the node that holds it. The value is a
 /// number, a bool or a string; a string is copied into the permanent space because a value a draft
 /// creates may be live at a safepoint where its draft is not traced.
 /// @example edit d from (func (x: int) => int { x + 1 }) { let c = add_constant(d, 7) }
+/// @effect changes the draft
 export func add_constant::<T>(g: Graph, value: T) => Node when is_ordered::<T>()
 
 func commit::<F, G>(d: Draft<F>) => G! when is_function::<F>()

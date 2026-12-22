@@ -251,15 +251,15 @@ string: (x: T) => string
 parse_int: (text: string) => int!
 parse_float: (text: string) => float!
 error: (kind: string, message: string = '') => Error
-print: <fmt: string> (x: T, ...rest) => void panic
-print: (x: T, ...rest) => void panic
-print: () => void panic
-println: <fmt: string> (x: T, ...rest) => void panic
-println: (x: T, ...rest) => void panic
-println: () => void panic
-eprintln: <fmt: string> (x: T, ...rest) => void panic
-eprintln: (x: T, ...rest) => void panic
-eprintln: () => void panic
+print: <fmt: string> (x: T, ...rest) => void panic uses var console
+print: (x: T, ...rest) => void panic uses var console
+print: () => void panic uses var console
+println: <fmt: string> (x: T, ...rest) => void panic uses var console
+println: (x: T, ...rest) => void panic uses var console
+println: () => void panic uses var console
+eprintln: <fmt: string> (x: T, ...rest) => void panic uses var console
+eprintln: (x: T, ...rest) => void panic uses var console
+eprintln: () => void panic uses var console
 format: <...args> (fmt: string) => string panic
 join: <sep: string> (xs: string[]) => string
 len: (x: string) => int
@@ -359,7 +359,7 @@ is_subset: (s: Set<T>, other: Set<T>) => bool
 
 ```text
 codepoints: (s: string) => int[]
-from_codepoints: (xs: int[]) => string! panic
+from_codepoints: (xs: int[]) => string!
 to_upper: (s: string) => string
 to_lower: (s: string) => string
 index_of: <sub: string> (s: string) => int?
@@ -755,59 +755,59 @@ randn: () => float
 ```text
 now: () => float uses var clock
 until: (t: float) => float panic uses var clock
-sleep: (seconds: float) => void
+sleep: (seconds: float) => void uses var clock
 ticks: (seconds: float) => float.. panic uses var clock
-strftime: <format: string> (timestamp: float) => string panic
-strptime: <format: string> (text: string) => float!
-timed: (f: ((x: T) => R uses var clock), x: T) => (R, float)
-timed: (f: (() => R uses var clock)) => (R, float)
+strftime: <format: string> (timestamp: float) => string pure panic
+strptime: <format: string> (text: string) => float! pure
+timed: (f: ((x: T) => R uses var clock), x: T) => (R, float) uses var clock
+timed: (f: (() => R uses var clock)) => (R, float) uses var clock
 ```
 
 **`fs`** — import { ... } from fs — 16 name(s)
 
 ```text
-read_text: (path: string) => string!
-read_bytes: (path: string) => Bytes!
-read_chunk: <offset: int, size: int> (path: string) => Bytes! panic
-write_text: <path: string, via_temp: bool = false> (content: string) => void!
-write_bytes: <path: string, via_temp: bool = false> (content: Bytes) => void!
-append_text: <path: string> (content: string) => void!
-append_bytes: <path: string> (content: Bytes) => void!
-exists: (path: string) => bool
-is_file: (path: string) => bool
-is_dir: (path: string) => bool
-file_size: (path: string) => int!
-list_dir: (path: string) => string[]!
-mkdir: (path: string) => void!
-mkdirs: (path: string) => void!
-remove: (path: string) => void!
-remove_dir: (path: string) => void!
+read_text: (path: string) => string! uses fs
+read_bytes: (path: string) => Bytes! uses fs
+read_chunk: <offset: int, size: int> (path: string) => Bytes! panic uses fs
+write_text: <path: string, via_temp: bool = false> (content: string) => void! uses var fs
+write_bytes: <path: string, via_temp: bool = false> (content: Bytes) => void! uses var fs
+append_text: <path: string> (content: string) => void! uses var fs
+append_bytes: <path: string> (content: Bytes) => void! uses var fs
+exists: (path: string) => bool uses fs
+is_file: (path: string) => bool uses fs
+is_dir: (path: string) => bool uses fs
+file_size: (path: string) => int! uses fs
+list_dir: (path: string) => string[]! uses fs
+mkdir: (path: string) => void! uses var fs
+mkdirs: (path: string) => void! uses var fs
+remove: (path: string) => void! uses var fs
+remove_dir: (path: string) => void! uses var fs
 ```
 
 **`io`** — import { ... } from io — 6 name(s)
 
 ```text
-set_terminal_raw_mode: (enabled: bool) => void!
-input: (prompt: string) => string
-has_input: () => bool
-get_chars: (max: int) => string panic
-get_char: () => string?
-clear_input_buffer: () => void
+set_terminal_raw_mode: (enabled: bool) => void! uses var console
+input: (prompt: string) => string uses var console
+has_input: () => bool uses console
+get_chars: (max: int) => string panic uses var console
+get_char: () => string? uses var console
+clear_input_buffer: () => void uses var console
 ```
 
 **`process`** — import { ... } from process — 3 name(s)
 
 ```text
 exit: (code: int) => never uses var process
-user_name: () => string!
-cpu_count: () => int
+user_name: () => string! uses env
+cpu_count: () => int uses env
 ```
 
 **`env`** — import { ... } from env — 2 name(s)
 
 ```text
-get_env: (name: string) => string?
-get_cwd: () => string!
+get_env: (name: string) => string? uses env
+get_cwd: () => string! uses env
 ```
 
 **`json`** — import { ... } from json — 13 name(s)
@@ -818,36 +818,36 @@ kind: (j: Json) => string panic
 is_null: (j: Json) => bool
 get: <key: string> (j: Json) => Json?
 get: <key: string> (j: Json?) => Json?
-get: <key: string> (j: Json!) => Json!?
-get: <key: string> (j: Json!?) => Json!?
+get: <key: string> (j: Json!) => Json?!
+get: <key: string> (j: Json?!) => Json?!
 get: <key: int> (j: Json) => Json?
 get: <key: int> (j: Json?) => Json?
-get: <key: int> (j: Json!) => Json!?
-get: <key: int> (j: Json!?) => Json!?
+get: <key: int> (j: Json!) => Json?!
+get: <key: int> (j: Json?!) => Json?!
 as_bool: (j: Json) => bool?
 as_bool: (j: Json?) => bool?
-as_bool: (j: Json!) => bool!?
-as_bool: (j: Json!?) => bool!?
+as_bool: (j: Json!) => bool?!
+as_bool: (j: Json?!) => bool?!
 as_int: (j: Json) => int?
 as_int: (j: Json?) => int?
-as_int: (j: Json!) => int!?
-as_int: (j: Json!?) => int!?
+as_int: (j: Json!) => int?!
+as_int: (j: Json?!) => int?!
 as_float: (j: Json) => float?
 as_float: (j: Json?) => float?
-as_float: (j: Json!) => float!?
-as_float: (j: Json!?) => float!?
+as_float: (j: Json!) => float?!
+as_float: (j: Json?!) => float?!
 as_string: (j: Json) => string?
 as_string: (j: Json?) => string?
-as_string: (j: Json!) => string!?
-as_string: (j: Json!?) => string!?
+as_string: (j: Json!) => string?!
+as_string: (j: Json?!) => string?!
 as_array: (j: Json) => Json[]?
 as_array: (j: Json?) => Json[]?
-as_array: (j: Json!) => Json[]!?
-as_array: (j: Json!?) => Json[]!?
+as_array: (j: Json!) => Json[]?!
+as_array: (j: Json?!) => Json[]?!
 as_object: (j: Json) => Map<string, Json>?
 as_object: (j: Json?) => Map<string, Json>?
-as_object: (j: Json!) => Map<string, Json>!?
-as_object: (j: Json!?) => Map<string, Json>!?
+as_object: (j: Json!) => Map<string, Json>?!
+as_object: (j: Json?!) => Map<string, Json>?!
 encode: <indent: int? = null> (value: T) => string panic when has_json_form::<T>()
 decode_as: (source: string) => T! panic when has_json_form::<T>()
 decode_as: (source: Json) => T! panic when has_json_form::<T>()
@@ -970,7 +970,7 @@ recursive: (n: Node) => bool
 type_of: (n: Node) => TypeRef?
 type_name: (t: TypeRef) => string
 callee: (n: Node) => Graph?
-tags: (n: Node) => string
+tags: (n: Node) => string[]
 declaration_tags: (g: Graph) => Tag[]
 declaration_tag_names: (g: Graph) => string[]
 declaration_tags: (n: Node) => Tag[]

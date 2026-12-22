@@ -1,0 +1,14 @@
+/**
+ * An explicit `each` over an array. The head prints as `each for x in xs do ...`, the spelling
+ * that lowers to the EACH join whose rounds are declared unordered; the brackets of a
+ * comprehension lower to a loop with attributes and are a different graph.
+ */
+func twice(x: int) => int {
+    return x * 2
+}
+
+func main() sync {
+    let xs: int[] = [1, 2, 3]
+    let ys = each for x in xs do twice(x)
+    println(len(ys))
+}

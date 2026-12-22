@@ -61,6 +61,10 @@ bool TimeModule::load() {
                 // A wait is an access to the same resource: the arrival is the clock reaching a
                 // moment, so it is written there and ordered with `now` like any other write.
                 {"until", externalAmbient("clock", AccessMode::Write)},
+                // The two pure conversions state the empty access list: their declaration in
+                // `time.cml` writes `pure`, and a clause is held to the operator's footprint.
+                {"strftime", camel::core::sem::ResourceSpec{}},
+                {"strptime", camel::core::sem::ResourceSpec{}},
             });
     }
     // The wait does not answer where it is written (design principles 3.3): a call of it hands the

@@ -1203,12 +1203,7 @@ Rules buildRules() {
                 value->elemType()->code() != TypeCode::Int64) {
                 return std::nullopt;
             }
-            return std::format(
-                "rt::textOfCodePoints({}, {})",
-                c.operand(0),
-                c.site(
-                    RuntimeDiag::InvalidArgument,
-                    {"str.from_codepoints", "the result is longer than a string can be"}));
+            return std::format("rt::textOfCodePoints({})", c.operand(0));
         },
         false,
     };

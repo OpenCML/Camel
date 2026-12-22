@@ -25,6 +25,16 @@
 
 import { ElementOf, WithElement, is_array, is_map, is_set, is_complex, is_numeric, is_real, is_same, is_string, is_function } from types
 
+// ---- the resources every program can name ----
+// They name what lies outside the program -- the terminal, the file system, the clock, the
+// environment -- and are visible in every module without an import. A function that touches one
+// writes the access in its signature: `uses console` reads it, `uses var console` writes it.
+
+export resource console
+export resource fs
+export resource clock
+export resource env
+
 // An array of numbers or booleans (the element types an array stores compactly): the argument the
 // elementwise conversions below take.
 func is_compact_array::<A>() => bool {
@@ -1103,21 +1113,25 @@ export native func c128(x: c128) => c128 from 'std:op/ztoz'
 
 /// x as text, as println writes it. A float is written as the shortest text that reads back as
 /// the same number: string(2.5) is '2.5', string(2.0) is '2.0'.
+/// @pure
 /// @example string(42)    // '42'
 export native func string::<T>(x: T) => string from 'std:op/atos'
 
 /// The integer a text spells, or an error value.
 /// @fails error `ParseError` when the text is not, as a whole, one integer (blanks are not skipped)
+/// @pure
 /// @example parse_int('42') !! 0    // 42
 export native func parse_int(text: string) => int! from 'std:op/parse_int'
 
 /// The number a text spells, or an error value.
 /// @fails error `ParseError` when the text is not a number
+/// @pure
 /// @example parse_float('2.5') !! 0.0    // 2.5
 export native func parse_float(text: string) => float! from 'std:op/parse_float'
 
 /// An Error value of the given kind with the given message; the compiler adds the source
 /// position of the call. `return error(...)` hands it out of a function declared `T!`.
+/// @pure
 /// @example return error('RangeError', 'too large')
 export native func error(kind: string, message: string = '') => Error from 'std:op/error_new'
 
@@ -1128,32 +1142,38 @@ export native func error(kind: string, message: string = '') => Error from 'std:
 /// each have a type of their own. With a format, print<fmt>(...), writes the format with the
 /// arguments put in, also without a line end. To watch a value on its way through a pipeline,
 /// write `debug::print(x)`, which gives `x` back.
+/// @effect writes the console
+/// @fails fault `FormatFailed` when `fmt` is a runtime value and its placeholders do not match the arguments
 /// @example print('a', 1)    // a 1
 with <fmt: string>
-export native func print::<T>(x: T, ...rest) => void panic from 'std:io/print'
-export native func print::<T>(x: T, ...rest) => void panic from 'std:io/print'
-export native func print() => void panic from 'std:io/print'
+export native func print::<T>(x: T, ...rest) => void panic uses var console from 'std:io/print'
+export native func print::<T>(x: T, ...rest) => void panic uses var console from 'std:io/print'
+export native func print() => void panic uses var console from 'std:io/print'
 
 /// Writes the arguments, separated by spaces, and a line end, and gives back nothing: the write
 /// is the program's output, not a value (design principles 3.1). The other arguments may each
 /// have a type of their own. With a format, println<fmt>(...), writes the format with the
 /// arguments put in and one line end. To watch a value on its way through a pipeline, write
 /// `debug::print(x)`, which gives `x` back.
+/// @effect writes the console
+/// @fails fault `FormatFailed` when `fmt` is a runtime value and its placeholders do not match the arguments
 /// @example println('a', 1)    // a 1
 with <fmt: string>
-export native func println::<T>(x: T, ...rest) => void panic from 'std:io/println'
-export native func println::<T>(x: T, ...rest) => void panic from 'std:io/println'
-export native func println() => void panic from 'std:io/println'
+export native func println::<T>(x: T, ...rest) => void panic uses var console from 'std:io/println'
+export native func println::<T>(x: T, ...rest) => void panic uses var console from 'std:io/println'
+export native func println() => void panic uses var console from 'std:io/println'
 
 /// Writes the arguments, separated by spaces, and a line end, to standard error, and gives back
 /// nothing: the write is the program's output, not a value (design principles 3.1). The other
 /// arguments may each have a type of their own. With a format, eprintln<fmt>(...), writes the
 /// format with the arguments put in and one line end.
+/// @effect writes the console
+/// @fails fault `FormatFailed` when `fmt` is a runtime value and its placeholders do not match the arguments
 /// @example eprintln('a', 1)    // a 1
 with <fmt: string>
-export native func eprintln::<T>(x: T, ...rest) => void panic from 'std:io/eprintln'
-export native func eprintln::<T>(x: T, ...rest) => void panic from 'std:io/eprintln'
-export native func eprintln() => void panic from 'std:io/eprintln'
+export native func eprintln::<T>(x: T, ...rest) => void panic uses var console from 'std:io/eprintln'
+export native func eprintln::<T>(x: T, ...rest) => void panic uses var console from 'std:io/eprintln'
+export native func eprintln() => void panic uses var console from 'std:io/eprintln'
 
 // ---- strings ----
 
@@ -1170,10 +1190,12 @@ export native func eprintln() => void panic from 'std:io/eprintln'
 /// number, which is `'{}'->format<xs>` giving `[0.7692267, 0.780836, 0.77707076]`.
 /// @fails fault `FormatFailed` when the placeholders and the arguments do not fit
 /// @example '{} is {:.2f}'->format<'x', 2.5>    // 'x is 2.50'
+/// @pure
 with <...args>
 export native func format(fmt: string) => string panic from 'std:str/format'
 
 /// The strings of xs joined with sep between them.
+/// @pure
 /// @example ['a', 'b']->join<', '>    // 'a, b'
 with <sep: string>
 export native func join(xs: string[]) => string from 'std:str/join'
@@ -1451,6 +1473,7 @@ export func range_nth(r: Range, k: int) => int {
 /// @fails fault `RangeWithoutEnd` when stop is null
 /// @fails fault `InvalidArgument` when the step is 0
 /// @example to_range(3, 3, 1)->is_empty()    // true
+/// @pure
 export func is_empty(r: Range) => bool {
     return range_count(r) == 0
 }
@@ -1636,6 +1659,7 @@ export func print(r: Range) => void {
 /// array (operator shape `Emptiness`), so a reader that asks it does not need the sequence whole.
 /// @example [1, 2]->is_empty()    // false
 /// @example ([] as int[])->is_empty()    // true
+/// @pure
 export native func is_empty::<A>(x: A) => bool when is_array::<A>() from 'std:struct/is_empty_arr'
 
 /// The last element. An empty array has none: check len first. Negative indices are not
@@ -1643,6 +1667,7 @@ export native func is_empty::<A>(x: A) => bool when is_array::<A>() from 'std:st
 /// written.
 /// @fails fault `IndexOutOfRange` when the array is empty
 /// @example last([1, 2, 3])    // 3
+/// @pure
 export native func last::<T>(xs: T[]) => T panic from 'std:struct/last_arr'
 
 /// The last element, or `dflt` when the array is empty: the state a sequence of a loop's rounds
@@ -1650,6 +1675,7 @@ export native func last::<T>(xs: T[]) => T panic from 'std:struct/last_arr'
 /// this is written where the array may be empty, so a reader does not test `len` itself.
 /// @example [1, 2]->last_or<0>    // 2
 /// @example ([] as int[])->last_or<0>    // 0
+/// @pure
 with <dflt: T>
 export func last_or::<T>(xs: T[]) => T {
     return if xs->is_empty() then dflt else xs->last
@@ -1660,6 +1686,7 @@ export func last_or::<T>(xs: T[]) => T {
 /// empty. The stream must end: a stream without end never returns.
 /// @fails fault `IndexOutOfRange` when the stream hands out no element
 /// @example stream([1, 2, 3])->last    // 3
+/// @effect performs the effects of the stream it reads
 export func last::<T>(s: T..) => T {
     return (collect(s))->last
 }
@@ -1670,6 +1697,7 @@ export func last::<T>(s: T..) => T {
 /// stream must end: a stream without end never returns.
 /// @example stream([1, 2])->last_or<0>    // 2
 /// @example stream([] as int[])->last_or<0>    // 0
+/// @effect performs the effects of the stream it reads
 with <dflt: T>
 export func last_or::<T>(s: T..) => T {
     return (collect(s))->last_or<dflt>
@@ -1679,6 +1707,7 @@ export func last_or::<T>(s: T..) => T {
 /// this reads the first position the array already holds and computes no round of it.
 /// @example [1, 2, 3]->first    // 1
 /// @example ([] as int[])->first    // null
+/// @pure
 export func first::<T>(xs: T[]) => T? when is_array::<T[]>() {
     return if xs->is_empty() then null else xs[0]
 }
@@ -1688,6 +1717,7 @@ export func first::<T>(xs: T[]) => T? when is_array::<T[]>() {
 /// it, so the rounds a producer would start for the later positions do not start.
 /// @example stream([1, 2, 3])->first    // 1
 /// @example stream([] as int[])->first    // null
+/// @effect performs the effects of the stream it reads
 export func first::<T>(s: T..) => T? {
     // The one position this asks for is cut out by the same tuple space `take` uses: the range
     // ends the repetition after one round, so the source is pulled once. The position's expected
@@ -1700,6 +1730,7 @@ export func first::<T>(s: T..) => T? {
 /// returns.
 /// @example stream([1, 2, 3])->collect    // [1, 2, 3]
 /// @example stream([] as int[])->collect    // []
+/// @effect performs the effects of the stream it reads
 export func collect::<T>(s: T..) => T[] {
     // The elements as they arrive, taken into an array: the comprehension's value is the array of
     // its rounds, including when its source is a stream. No round of a stream leaves a state
@@ -1859,6 +1890,7 @@ export func segments::<K, T>(s: T..) => (K, T[]).. {
 
 /// The elements of two streams in pairs, until the shorter ends.
 /// @example zip(stream([1, 2]), stream(['a', 'b', 'c']))->collect    // [(1, 'a'), (2, 'b')]
+/// @effect performs the effects of the streams it reads
 export func zip::<T, U>(a: T.., b: U..) => (T, U).. {
     return each for (x, y) in (a, b) do (x, y)
 }
@@ -1869,6 +1901,7 @@ export func zip::<T, U>(a: T.., b: U..) => (T, U).. {
 /// to follow. The two sources are independent producers, so which one hands out an element first
 /// is the scheduler's answer.
 /// @example merge(stream([1, 2]), empty::<int>())->collect    // [1, 2]
+/// @effect performs the effects of the streams it reads
 export func merge::<T>(a: T.., b: T..) => T.. {
     return each arrived for i in 0..2 do ...(if i == 0 then a else b)
 }
@@ -1883,12 +1916,14 @@ export func merge::<T>(a: T.., b: T..) => T.. {
 /// `last(x)` and the length of an axis `dim(x, axis)`.
 /// @fails fault `IndexOutOfRange` when a bound lies outside the axis; fault `InvalidArgument` when the step is 0
 /// @example [1, 2, 3, 4]->slice<0, 1, 3>    // [2, 3]
+/// @pure
 with <axis: int, start: int? = null, end: int? = null, step: int = 1>
 export native func slice::<T>(x: T[]) => T[] panic from 'std:op/slice_sub'
 
 /// The same slice of a string, by code point: a string has the one axis 0, and the result is a
 /// string. `'中文字'[1..3]` and `'中文字'->slice<0, 1, 3>` are both `'文字'`.
 /// @example 'hello'->slice<0, 1, 4>    // 'ell'
+/// @pure
 with <axis: int, start: int? = null, end: int? = null, step: int = 1>
 export native func slice(x: string) => string panic from 'std:op/slice_str'
 
@@ -1896,6 +1931,7 @@ export native func slice(x: string) => string panic from 'std:op/slice_str'
 /// `b[1..3]` and `b->slice<0, 1, 3>` are the same bytes.
 /// @example encode('hello')->slice<0, 1, 4>    // the bytes of 'ell'
 /// @example-fragment the example names `encode`, which is `bytes`'s, and a doc example is compiled with this module's names only
+/// @pure
 with <axis: int, start: int? = null, end: int? = null, step: int = 1>
 export native func slice(x: Bytes) => Bytes panic from 'std:op/slice_bytes'
 
@@ -1959,12 +1995,14 @@ export native func concat::<T>(xs: T[], ys: T[]) => T[] from 'std:struct/concat_
 
 /// Whether an element of xs equals value, by the `==` of the element type (by content for
 /// arrays, tuples and structs).
+/// @pure
 /// @example [1, 2, 3]->contains<2>    // true
 with <value: T>
 export native func contains::<T>(xs: T[]) => bool from 'std:struct/contains_arr'
 
 /// Whether sub occurs in the string s (bytes are compared). The empty string occurs in every
 /// string.
+/// @pure
 /// @example 'hello'->contains<'ell'>    // true
 with <sub: string>
 export native func contains(s: string) => bool from 'std:struct/contains_str'
@@ -1973,12 +2011,14 @@ export native func contains(s: string) => bool from 'std:struct/contains_str'
 /// pairing ends with the shortest array, and the elements a longer array has past it are left out.
 /// Three or more arrays (`zip(xs, ys, zs)`) give tuples of that many elements.
 /// @example zip([1, 2], ['a', 'b', 'c'])    // [(1, 'a'), (2, 'b')]
+/// @pure
 export native func zip::<...A>(...xs: ...A) => (...ElementOf<A>)[] panic
     when ...is_array::<A>() from 'std:struct/zip'
 
 /// A new array: the elements of xs, then value. xs is unchanged; to add to a variable, bind it
 /// to the result: `acc = acc->append<4>` (as a statement, that form grows the array in place
 /// when nothing else refers to it, which cannot be observed).
+/// @pure
 /// @example [1, 2, 3]->append<4>    // [1, 2, 3, 4]
 with <value: T>
 export native func append::<T>(xs: T[]) => T[] from 'std:struct/append_arr'
@@ -2053,6 +2093,7 @@ export func find::<T>(s: T..) => T? {
 /// at the first element pred holds for, so later elements are not asked.
 /// @example [3, 9, 2]->any<func (x: int) => bool { x > 4 }>    // true
 /// @example [3, 9, 2]->any<func (x: int) => bool { x > 9 }>    // false
+/// @pure
 with <pred: (x: T) => bool>
 export func any::<T>(xs: T[]) => bool when is_array::<T[]>() {
     return xs->find<pred> != null
@@ -2062,6 +2103,7 @@ export func any::<T>(xs: T[]) => bool when is_array::<T[]>() {
 /// The stream is pulled only to the first element pred holds for.
 /// @example stream([3, 9, 2])->any<func (x: int) => bool { x > 4 }>    // true
 /// @example stream([3, 9, 2])->any<func (x: int) => bool { x > 9 }>    // false
+/// @effect performs the effects of the stream it reads
 with <pred: (x: T) => bool>
 export func any::<T>(s: T..) => bool {
     return s->find<pred> != null
@@ -2071,6 +2113,7 @@ export func any::<T>(s: T..) => bool {
 /// first element pred refuses, so later elements are not asked.
 /// @example [3, 9, 2]->all<func (x: int) => bool { x > 1 }>    // true
 /// @example [3, 9, 2]->all<func (x: int) => bool { x > 2 }>    // false
+/// @pure
 with <pred: (x: T) => bool>
 export func all::<T>(xs: T[]) => bool when is_array::<T[]>() {
     return xs->find<func (x) { !pred(x) }> == null
@@ -2080,6 +2123,7 @@ export func all::<T>(xs: T[]) => bool when is_array::<T[]>() {
 /// The stream is pulled only to the first element pred refuses.
 /// @example stream([3, 9, 2])->all<func (x: int) => bool { x > 1 }>    // true
 /// @example stream([3, 9, 2])->all<func (x: int) => bool { x > 2 }>    // false
+/// @effect performs the effects of the stream it reads
 with <pred: (x: T) => bool>
 export func all::<T>(s: T..) => bool {
     return s->find<func (x) { !pred(x) }> == null
@@ -2163,6 +2207,7 @@ export func foreach::<T>(s: T..) => void {
 /// and then it is the empty string: the kind alone says what went wrong.
 /// @fails fault `Kind` with the message, which a `try` block isolates
 /// @example fail('BadLimit', 'the limit must be positive')
+/// @pure
 export native func fail(kind: string, message: string = '') => never panic from 'std:op/fail'
 
 // ---- Map<K, V> and Set<T> ---------------------------------------------------------------------
@@ -2183,11 +2228,13 @@ export native func get::<K, V>(m: Map<K, V>) => V? from 'std:coll/map_get'
 
 /// The value stored under key, or fallback when the map has no such key.
 /// @example ([('a', 1)] as Map<string, int>)->get_or<'z', -1>    // -1 when the map has no 'z'
+/// @pure
 with <key: K, fallback: V>
 export native func get_or::<K, V>(m: Map<K, V>) => V from 'std:coll/map_get_or'
 
 /// A map with value stored under key; an existing entry of that key is replaced. m is unchanged.
 /// @example ([('a', 1), ('b', 2)] as Map<string, int>)->put<'c', 3>    // {a: 1, b: 2, c: 3}
+/// @pure
 with <key: K, value: V>
 export native func put::<K, V>(m: Map<K, V>) => Map<K, V> from 'std:coll/map_put'
 
@@ -2200,32 +2247,39 @@ export native func remove::<K>(c: Set<K>) => Set<K> from 'std:coll/remove'
 
 /// Whether a map has an entry of key. (A set is asked with `contains`.)
 /// @example ([('a', 1)] as Map<string, int>)->has<'a'>    // true
+/// @pure
 with <key: K>
 export native func has::<K, V>(c: Map<K, V>) => bool from 'std:coll/has'
 
 /// The keys of a map, in ascending order.
 /// @example keys([('b', 2), ('a', 1)] as Map<string, int>)    // [a, b]
+/// @pure
 export native func keys::<K, V>(m: Map<K, V>) => K[] from 'std:coll/keys'
 
 /// The values of a map, in the ascending order of their keys.
 /// @example values([('b', 2), ('a', 1)] as Map<string, int>)    // [1, 2]
+/// @pure
 export native func values::<K, V>(m: Map<K, V>) => V[] from 'std:coll/map_values'
 
 /// The entries of a map as (key, value) tuples, in ascending order of the keys.
 /// @example items([('b', 2), ('a', 1)] as Map<string, int>)    // [(a, 1), (b, 2)]
+/// @pure
 export native func items::<K, V>(m: Map<K, V>) => (K, V)[] from 'std:coll/map_items'
 
 /// The elements of a set as an array, in ascending order. The collection is `m`, the name the
 /// map declaration above gives its one parameter: the position means the collection whose items
 /// are listed.
 /// @example items([3, 1, 2] as Set<int>)    // [1, 2, 3]
+/// @pure
 export native func items::<T>(m: Set<T>) => T[] from 'std:coll/set_items'
 
 /// A map with the entries of both maps; for a key in both, the entry of other is taken. Neither argument is changed.
 /// @example merge([('a', 1), ('b', 2)] as Map<string, int>, [('b', 20), ('c', 30)] as Map<string, int>)    // {a: 1, b: 20, c: 30}
+/// @pure
 export native func merge::<K, V>(m: Map<K, V>, other: Map<K, V>) => Map<K, V> from 'std:coll/merge'
 
 /// Whether value is an element of the set.
+/// @pure
 /// @example ([1, 2, 3] as Set<int>)->contains<9>    // false
 with <value: T>
 export native func contains::<T>(s: Set<T>) => bool from 'std:coll/set_contains'
@@ -2237,16 +2291,20 @@ export native func add::<T>(s: Set<T>) => Set<T> from 'std:coll/set_add'
 
 /// The set of the elements that are in either set.
 /// @example union([1, 2, 3] as Set<int>, [3, 4] as Set<int>)    // {1, 2, 3, 4}
+/// @pure
 export native func union::<T>(s: Set<T>, other: Set<T>) => Set<T> from 'std:coll/set_union'
 
 /// The set of the elements that are in both sets.
 /// @example intersect([1, 2, 3] as Set<int>, [3, 4] as Set<int>)    // {3}
+/// @pure
 export native func intersect::<T>(s: Set<T>, other: Set<T>) => Set<T> from 'std:coll/set_intersect'
 
 /// The set of the elements of s that are not in other.
 /// @example difference([1, 2, 3] as Set<int>, [3, 4] as Set<int>)    // {1, 2}
+/// @pure
 export native func difference::<T>(s: Set<T>, other: Set<T>) => Set<T> from 'std:coll/set_difference'
 
 /// Whether every element of s is an element of other.
 /// @example is_subset([1, 2] as Set<int>, [1, 2, 3] as Set<int>)    // true
+/// @pure
 export native func is_subset::<T>(s: Set<T>, other: Set<T>) => bool from 'std:coll/set_is_subset'
