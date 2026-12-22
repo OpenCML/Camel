@@ -3690,24 +3690,6 @@ double smallestSubnormalOf(TypeCode dtype) {
     }
 }
 
-/// The epsilon two floating sides of an element type are compared with. It is the element type's
-/// own (camel::core::sem::elementEpsilon: bf16 2^-8, f16 2^-10, and the reduced types' instances
-/// are what this comparison exists to make checkable), except that f32 and f64 keep the two
-/// constants the check has always measured their verdicts with. Those two are one *full* ulp of the
-/// type (1.2e-7 = 2^-23, 2.3e-16 = 2^-52) where `elementEpsilon` declares the half of it (2^-24,
-/// 2^-53), and a change may neither loosen an f32 bound nor move an f32 or f64 reading: changing
-/// them halves every f32 bound and belongs to a numeric-contract change of its own.
-double checkEpsilon(TypeCode dtype) {
-    switch (dtype) {
-    case TypeCode::Float32:
-        return 1.2e-7;
-    case TypeCode::Float64:
-        return 2.3e-16;
-    default:
-        return camel::core::sem::elementEpsilon(dtype);
-    }
-}
-
 // ---- the reference's own precision: an explicit wide type, the same on every platform ---------
 //
 // A rule that asks for `refine_accuracy` is judged by the error of each side against this
@@ -4695,38 +4677,27 @@ WideReal refSampleError(const Sample &native, const RefValue &reference) {
     return refScalarError(WideReal(native.asDouble), reference.scalar);
 }
 
-/// The one rounding step the element type can make, the measurement noise of "not worse". f32 and
-/// f64 keep the numbers this comparison has always used (their full ulp); the two reduced-precision
-/// types take their own element epsilon (camel/core/operator_semantics.h, `elementEpsilon`:
-/// bf16 2^-8, f16 2^-10), because no accuracy rule of the library has an instance at either of
-/// them today and the next one that does must not be measured in f32's rounding.
-double refTypeEpsilon(TypeCode code) {
-    switch (code) {
-    case TypeCode::Float32:
-        return 1.1920928955078125e-7;
-    case TypeCode::Float64:
-        return 2.220446049250313e-16;
-    default:
-        return camel::core::sem::elementEpsilon(code);
-    }
-}
+/// The measurement floor of "not worse" and of the error ratio is two machine epsilons of the
+/// element type (camel/core/operator_semantics.h, `elementEpsilon`): one rounding may move a value
+/// by half the spacing, so two of them is the noise the comparison must not charge to the rule.
 
-/// Whether the right side's error is not larger than the left side's, allowing one rounding step
-/// of the element type so that the measurement itself does not make an accurate rule fail.
+/// Whether the right side's error is not larger than the left side's, allowing the two-machine-
+/// epsilon measurement floor of the element type so that the measurement itself does not make an
+/// accurate rule fail.
 bool refNotWorse(const WideReal &left, const WideReal &right, TypeCode code) {
     if (left.isInf()) {
         return true; // both sides missed the same special value; the rewrite adds nothing
     }
-    return right <= left + WideReal(2.0 * refTypeEpsilon(code));
+    return right <= left + WideReal(2.0 * camel::core::sem::elementEpsilon(code));
 }
 
-/// The reported ratio of the right side's error to the left side's, with the element type's two
-/// ULP measurement floor so that an exact left side does not divide by zero.
+/// The reported ratio of the right side's error to the left side's, with the element type's
+/// two-machine-epsilon measurement floor so that an exact left side does not divide by zero.
 double refErrorRatio(const WideReal &left, const WideReal &right, TypeCode code) {
     if (right.isZero()) {
         return 0.0;
     }
-    const WideReal floor(2.0 * refTypeEpsilon(code));
+    const WideReal floor(2.0 * camel::core::sem::elementEpsilon(code));
     return (right / std::max(left, floor)).toDouble();
 }
 
@@ -5220,7 +5191,7 @@ bool agreeFloat(
     if (std::isinf(x) || std::isinf(y)) {
         return x == y;
     }
-    const double eps       = checkEpsilon(element);
+    const double eps       = camel::core::sem::elementEpsilon(element);
     const double magnitude = std::abs(x) + std::abs(y) + scale;
     // The smallest subnormal: a rounding in the subnormal range is absolute, not relative.
     const double smallest = smallestSubnormalOf(element);
@@ -5329,10 +5300,11 @@ bool refScalarsAgree(
     if (x.isInf() || y.isInf()) {
         return x == y;
     }
-    const double eps         = single ? 1.2e-7 : 2.3e-16;
+    const TypeCode element   = single ? TypeCode::Float32 : TypeCode::Float64;
+    const double eps         = camel::core::sem::elementEpsilon(element);
     const WideReal magnitude = wideAbs(x) + wideAbs(y) + WideReal(scale);
     // The smallest subnormal: a rounding in the subnormal range is absolute, not relative.
-    const WideReal smallest(single ? 1.4e-45 : 4.9e-324);
+    const WideReal smallest(smallestSubnormalOf(element));
     const WideReal allowed =
         WideReal(bound.ulps * eps + bound.relative) * magnitude + WideReal(bound.ulps) * smallest;
     return wideAbs(x - y) <= allowed;
