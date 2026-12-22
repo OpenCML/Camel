@@ -284,6 +284,17 @@ inline constexpr NodeKind viewKindOf(camel::runtime::GCNodeKind stored) {
     return NodeKind::Data;
 }
 
+/// The stored kind of a view's kind. Every view kind has one row; a view kind no row names is not
+/// a node of the view and answers `Dead`.
+inline constexpr camel::runtime::GCNodeKind storedKindOf(NodeKind view) {
+    for (const StoredKindPair &pair : kStoredKinds) {
+        if (pair.view == view) {
+            return pair.stored;
+        }
+    }
+    return camel::runtime::GCNodeKind::Dead;
+}
+
 /// Where a group lies: in which run, the first input of the group counted from the start of that
 /// run, and how many it has. `present` is false for a group the kind does not declare or that is
 /// absent under the node's `PortShape`; the count is then 0.

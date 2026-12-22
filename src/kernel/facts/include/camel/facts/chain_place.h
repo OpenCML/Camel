@@ -1,0 +1,84 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+/*
+ * The chain-place readings of a graph, over the one face both representations share.
+ *
+ * A node's place in a `sync` block's chain, the block its statements belong to, the gate whose
+ * value never leaves its block, and the data path an order edge would repeat are questions about
+ * the graph, not about the representation that stores it. The rule for "is this a chain statement"
+ * and the reader that follows a direct call into the body it names live here: the frozen graph,
+ * a draft, the builder's screens and the commit checks read the same answer through the public
+ * entry points in `graph_placement.h`, `runtime/draft.h` and `graph.h`.
+ *
+ * The callee of a direct call is resolved by the caller: a frozen graph resolves it in its
+ * `Program`, and a draft resolves it in the program the draft holds. The reader below reads only
+ * the shared view and the graph's stored kinds; the resolver is the one piece each representation
+ * still supplies.
+ */
+
+#pragma once
+
+#include "camel/graph/graph.h"
+#include "camel/graph/graph_view.h"
+
+#include <cstdint>
+#include <functional>
+#include <initializer_list>
+#include <vector>
+
+namespace camel::facts {
+
+/// The callee of a direct call node, resolved in the representation that holds the call. Null when
+/// the callee cannot be seen; the chain walk reads that as "carries the chain".
+using ChainCalleeOf = std::function<const graph::Graph *(const graph::Graph &, graph::NodeRef)>;
+
+/// The region a node's statements belong to: its own, looking through the regions a splice put
+/// around code that came from another function (`RegionKind::Inline`). That code is the code of
+/// the block it was moved into (edges.cn.md 5.7).
+graph::RegionId statementRegionOf(const graph::GraphView &view, graph::NodeRef node);
+
+/// Whether `node` or anything reading it (through a normal or a context port) is the value of the
+/// block `node` is a statement of: the graph's exit for the body (and any other node the caller
+/// names as a value of the body, which a draft keeps as its output and return nodes), the result
+/// of a region otherwise.
+bool reachesBlockValue(
+    const graph::GraphView &view, graph::NodeRef node,
+    std::initializer_list<graph::NodeRef> bodyValues = {});
+
+/// Whether GATE `node` waits for statements, nothing is written after it, and neither it nor
+/// anything that reads it is the value of a block.
+bool isOrphanedChainGate(const graph::GraphView &view, graph::NodeRef node);
+
+/// Whether `node` stands for a control region it owns: a branch, a loop or an each whose arm or
+/// part runs as a whole with its owner (edges.cn.md 4.6).
+bool standsForItsRegion(const graph::GraphView &view, graph::NodeRef node);
+
+/// The chain-place answer for `node`, following a direct call through `callee`. A node that does
+/// not exist in `graph` is not a statement.
+bool isChainStatement(const graph::Graph &graph, graph::NodeRef node, const ChainCalleeOf &callee);
+
+/// Whether `node` is a value a block hands on: the graph's exit, one of `bodyValues`, or the
+/// result of a region.
+bool isBlockValue(
+    const graph::GraphView &view, graph::NodeRef node,
+    std::initializer_list<graph::NodeRef> bodyValues = {});
+
+/// Whether `node` occupies a place in a chain: it has a statement after it, or it is a statement
+/// that waits on the chain (a GATE is not one of those: it waits so that a value can be handed on,
+/// and is itself the chain's value).
+bool occupiesChainPlace(
+    const graph::Graph &graph, graph::NodeRef node, const ChainCalleeOf &callee);
+
+/// Whether the declarations of `a` and `b` belong to the same block.
+bool sameSyncBlock(const graph::GraphView &view, graph::NodeRef a, graph::NodeRef b);
+
+/// Whether `lhs` and `rhs` pass a value directly to each other.
+bool hasDirectDataDependency(const graph::GraphView &view, graph::NodeRef lhs, graph::NodeRef rhs);
+
+/// Whether `from` already reaches `to` over data edges, directly or through the nodes between
+/// them: `to` reads what `from` produced, so it is computed after it, and an order edge that only
+/// says "after" says nothing new. This is the transitive form of `hasDirectDataDependency`.
+bool dataPathReaches(const graph::GraphView &view, graph::NodeRef from, graph::NodeRef to);
+
+} // namespace camel::facts

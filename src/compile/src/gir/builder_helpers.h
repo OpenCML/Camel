@@ -35,6 +35,7 @@
 #include "camel/execute/entry_args.h"
 #include "camel/execute/fault_isolation.h"
 #include "camel/facts/arrangeable.h"
+#include "camel/facts/chain_place.h"
 #include "camel/graph/oper_shape.h"
 #include "camel/runtime/control.h"
 #include "camel/runtime/graph.h"
@@ -805,12 +806,10 @@ inline bool hasDirectDataDependency(node_handle_t lhs, node_handle_t rhs) {
     if (!lhs || !rhs || nodeGraphOf(lhs) != nodeGraphOf(rhs)) {
         return false;
     }
-    const draft_node_ref_t lhsId = nodeIdOf(lhs);
-    const draft_node_ref_t rhsId = nodeIdOf(rhs);
-    return std::ranges::find(normInputsOf(rhs), lhsId) != normInputsOf(rhs).end() ||
-           std::ranges::find(withInputsOf(rhs), lhsId) != withInputsOf(rhs).end() ||
-           std::ranges::find(normInputsOf(lhs), rhsId) != normInputsOf(lhs).end() ||
-           std::ranges::find(withInputsOf(lhs), rhsId) != withInputsOf(lhs).end();
+    return camel::facts::hasDirectDataDependency(
+        nodeDraftOf(lhs)->view(),
+        nodeIdOf(lhs),
+        nodeIdOf(rhs));
 }
 
 /// Whether `from` already reaches `to` over data edges, directly or through the nodes between them:
@@ -823,26 +822,7 @@ inline bool dataPathReaches(node_handle_t from, node_handle_t to) {
     if (!from || !to || from == to || nodeGraphOf(from) != nodeGraphOf(to)) {
         return false;
     }
-    const draft_node_ref_t target = nodeIdOf(from);
-    std::vector<draft_node_ref_t> pending{nodeIdOf(to)};
-    std::set<draft_node_ref_t> seen;
-    while (!pending.empty()) {
-        const draft_node_ref_t id = pending.back();
-        pending.pop_back();
-        if (id == target) {
-            return true;
-        }
-        if (!seen.insert(id).second) {
-            continue;
-        }
-        const node_handle_t node = nodeDraftOf(to)->ref(id);
-        for (const auto inputs : {normInputsOf(node), withInputsOf(node)}) {
-            for (draft_node_ref_t input : inputs) {
-                pending.push_back(input);
-            }
-        }
-    }
-    return false;
+    return camel::facts::dataPathReaches(nodeDraftOf(from)->view(), nodeIdOf(from), nodeIdOf(to));
 }
 
 /// Whether `node` owns a control region -- a `PICK`, a `LOOP` or an `EACH` whose arm or part is a
@@ -900,7 +880,7 @@ inline bool nodeTakesAnOrder(node_handle_t node) {
         return false;
     }
     // A region's owner carries the order of what its region holds, and the order the region as a
-    // whole has with the code around it is written on it (Builder::rehomeOrderEdges).
+    // whole has with the code around it is written on it (`GraphDraft::rehomeOrderEdges`).
     if (nodeStandsForItsRegion(node)) {
         return true;
     }
