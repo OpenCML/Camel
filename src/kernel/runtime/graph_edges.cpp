@@ -678,7 +678,7 @@ class EdgeChecker {
     /// The block a statement is written in: the innermost region that holds code of its own, with
     /// the region an inline splice gave the code it moved looked through -- that code is the code
     /// of the block it was moved into (docs/design/effects/edges.cn.md 5.7), which is exactly what
-    /// `statementRegionOf` reads back on the draft (src/kernel/runtime/draft.cpp, beside
+    /// `statementRegionOf` reads back in the fact layer (`facts/chain_place.cpp`, beside
     /// `sameSyncBlock`). Nothing else is looked through: a region that holds code of its own -- an
     /// arm, a part of a loop, a block written as a statement -- separates blocks, and its chain is
     /// its own.
@@ -828,9 +828,10 @@ class EdgeChecker {
     /// order edge orders two nodes that both run, and an arm or a part of a loop runs as a whole
     /// with the node that owns it: the order such a region has with the code around it is an order
     /// on the owner (the `PICK` or the `LOOP`), never one that reaches inside the region
-    /// (docs/design/effects/ edges.cn.md 4.6; the builder puts them there in
-    /// Builder::rehomeOrderEdges). A region that only records where code came from -- an inlined
-    /// body, a tagged block -- is looked through: it holds no execution of its own (section 5.8).
+    /// (docs/design/effects/ edges.cn.md 4.6; the builder puts them there through
+    /// `GraphDraft::rehomeOrderEdges`). A region that only records where code came from -- an
+    /// inlined body, a tagged block -- is looked through: it holds no execution of its own
+    /// (section 5.8).
     uint32_t crossedControlRegion(gc_node_ref_t pred, gc_node_ref_t user) const {
         const std::vector<uint32_t> predChain = controlRegionChain(pred);
         const std::vector<uint32_t> userChain = controlRegionChain(user);

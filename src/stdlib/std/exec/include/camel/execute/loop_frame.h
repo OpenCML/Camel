@@ -932,9 +932,19 @@ CAMEL_ALWAYS_INLINE bool pullTupleRound(
     if (loop.indexPortSlot != 0) {
         frame.set(loop.indexPortSlot, roundValue);
     }
+    // A round asked for again after a component answered Pending: the components before that one
+    // were pulled on the earlier ask, and their elements are held in their ports. A consumption
+    // that delivered this round's element has delivered one element more than the round's number,
+    // and pulling it again would take the element after this round's and drop the one the port
+    // holds; so only the components whose element of the round is still to come are pulled.
     for (uint32_t component = 0; component < loop.cursorCount; ++component) {
         const camel::runtime::gc_data_idx_t port =
             loop.slots[loop.bodyPortsOffset + streamPortBase + component];
+        const auto *activity =
+            camel::core::context::FrameActivities::at(&frame, loop.cursorSlot + component);
+        if (activity != nullptr && activity->deliveredRounds() > static_cast<std::int64_t>(round)) {
+            continue;
+        }
         slot_t value = NullSlot;
         if (!pullOneStreamElement(
                 frame,

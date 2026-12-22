@@ -21,10 +21,12 @@
 
 #include "camel/graph/graph_view.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <memory>
 #include <span>
+#include <vector>
 
 namespace camel::runtime {
 
@@ -52,6 +54,23 @@ class ControlRegions {
     uint32_t parentControl(uint32_t control) const {
         const uint32_t parent = view_->region(control).parent;
         return parent == 0 || parent >= tree_->enclosing.size() ? 0 : tree_->enclosing[parent];
+    }
+    /// The control regions `node` runs with, outermost first: the arms and the parts of a loop.
+    /// Regions that only record where code came from (Inline, Block) are looked through by
+    /// `controlOf`, and an each's or a join's region is not a place an order edge is carried by.
+    std::vector<uint32_t> controlChainOf(gc_node_ref_t node) const {
+        std::vector<uint32_t> chain;
+        for (uint32_t control = controlOf(node); control != 0; control = parentControl(control)) {
+            const camel::graph::RegionKind kind = view_->region(control).kind;
+            if (kind == camel::graph::RegionKind::Arm ||
+                kind == camel::graph::RegionKind::LoopCond ||
+                kind == camel::graph::RegionKind::LoopBody ||
+                kind == camel::graph::RegionKind::LoopFilter) {
+                chain.push_back(control);
+            }
+        }
+        std::reverse(chain.begin(), chain.end());
+        return chain;
     }
     /// `inner` is `outer` or lies in it (0 is the body: everything lies in it).
     bool within(uint32_t inner, uint32_t outer) const {

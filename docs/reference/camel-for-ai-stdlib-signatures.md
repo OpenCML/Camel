@@ -589,10 +589,10 @@ min: <axis: int, keepdims: bool = false> (xs: T[...]) => T[...] when is_integer:
 max: <axis: int, keepdims: bool = false> (xs: T[...]) => T[...] when is_integer::<T>() || is_float::<T>()
 argmax: <axis: int, keepdims: bool = false> (xs: T[...]) => int[...] when is_integer::<T>() || is_float::<T>()
 argmin: <axis: int, keepdims: bool = false> (xs: T[...]) => int[...] when is_integer::<T>() || is_float::<T>()
-shape: (xs: T[...]) => int[]
-numel: (xs: T[...]) => int
+shape: (xs: T[...]) => int[] pure
+numel: (xs: T[...]) => int pure
 dim: <axis: int> (xs: T[...]) => int when is_numeric::<T>()
-to_bytes: (xs: T[...]) => Bytes panic when is_plain::<T>()
+to_bytes: (xs: T[...]) => Bytes pure panic when is_plain::<T>()
 argsort: (keys: i32[]) => int[] pure
 argsort: (keys: int[]) => int[] pure
 argsort: (keys: f32[]) => int[] pure
