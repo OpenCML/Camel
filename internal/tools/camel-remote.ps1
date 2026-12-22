@@ -6829,7 +6829,11 @@ if [ '$NoBuild' != 'True' ]; then
         build_width="`$requested_build_jobs"
     fi
     echo "HOST_BUILD_JOBS=`$build_width"
+    # The run list names the stage: a run still waiting for its build slot shares no tree with the run
+    # that holds it, and a list that called both "starting" read as two runs in one slot.
+    run_note build-wait
     take_slot build 7 || exit 2
+    run_note build
     echo "HOST_SLOTS_HELD=`${CAMEL_SLOT_BUILD_INDEX:-none}/`${CAMEL_SLOT_TEST_INDEX:-none}"
     # The guard, called from inside the slot it was just given: this is the reading that says a stage
     # started through the pump is allowed, and the same call from a bare shell on the host is refused
