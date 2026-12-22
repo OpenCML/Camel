@@ -233,7 +233,7 @@ deliveringJoinAt(const camel::runtime::ExecPlan &plan, std::size_t at) {
 void writeRegionRecipe(
     camel::core::context::Frame &frame, const camel::runtime::ExecPlan &plan,
     const camel::runtime::ExecLoop &construct, const camel::runtime::Program *program,
-    camel::runtime::GCGraph *graph) {
+    camel::runtime::GCGraph *graph, bool parallelChains) {
     if (program == nullptr || graph == nullptr) {
         return;
     }
@@ -291,7 +291,8 @@ void writeRegionRecipe(
         plan,
         &frame,
         construct.position,
-        frame.get<slot_t>(slot));
+        frame.get<slot_t>(slot),
+        parallelChains);
 }
 
 void putRecipeCapturesBack(
@@ -348,7 +349,7 @@ void putRecipeCapturesBack(
 void writeJoinRecipe(
     camel::core::context::Frame &frame, const camel::runtime::ExecPlan &plan,
     const camel::runtime::ExecJoin &construct, const camel::runtime::Program *program,
-    camel::runtime::GCGraph *graph) {
+    camel::runtime::GCGraph *graph, bool parallelChains) {
     if (program == nullptr || graph == nullptr) {
         return;
     }
@@ -394,7 +395,8 @@ void writeJoinRecipe(
         plan,
         &frame,
         construct.position,
-        frame.get<slot_t>(slot));
+        frame.get<slot_t>(slot),
+        parallelChains);
 }
 
 void putRecipeCapturesBack(

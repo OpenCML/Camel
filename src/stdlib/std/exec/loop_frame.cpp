@@ -16,15 +16,16 @@
 
 namespace camel::execute {
 
-void giveBackOpenLoopsOfEveryFrame(camel::core::context::FramePool &pool) {
-    pool.foreachUnwinding([](camel::core::context::Frame *frame) {
-        camel::runtime::applyRefEntriesOfOpenLoops(frame);
+void giveBackOpenLoopsOfEveryFrame(camel::core::context::FramePool &pool, bool parallelChains) {
+    pool.foreachUnwinding([parallelChains](camel::core::context::Frame *frame) {
+        camel::runtime::applyRefEntriesOfOpenLoops(frame, parallelChains);
     });
 }
 
 void releaseWithOpenLoops(
-    camel::core::context::FramePool &pool, camel::core::context::Frame *frame) {
-    camel::runtime::applyRefEntriesOfOpenLoops(frame);
+    camel::core::context::FramePool &pool, camel::core::context::Frame *frame,
+    bool parallelChains) {
+    camel::runtime::applyRefEntriesOfOpenLoops(frame, parallelChains);
     if (pool.isActive(frame)) {
         frame->releaseHeldCounts();
         pool.release(frame);
