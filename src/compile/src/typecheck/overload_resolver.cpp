@@ -427,6 +427,14 @@ knownFor(const Candidate &candidate, const Fit &fit, const UseSite &site, const 
     return known;
 }
 
+/// A `constas` argument is known when it is a DATA literal the program wrote, or a constant the
+/// walk already holds for it (a `constas` parameter of the body being checked, passed on by name).
+bool knownConstas(const ArgView &arg) {
+    const bool literal =
+        arg.literalData && arg.node != nullptr && arg.node->type() == gct::NodeKind::DATA;
+    return literal || (arg.value.known && arg.value.value != nullptr);
+}
+
 ConditionAnswer checkWhen(
     const Candidate &candidate, const ResolveEnv &env, const ConstantBindings &known, Fit &fit) {
     if (candidate.when == nullptr || candidate.when->condition == nullptr) {
@@ -745,8 +753,7 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
             }
             Type *parameter = resolved->withTypeAt(i);
             if (resolved->withIsConstasAt(i)) {
-                if (!arg.literalData || arg.node == nullptr ||
-                    arg.node->type() != gct::NodeKind::DATA) {
+                if (!knownConstas(arg)) {
                     fit.state = Fit::State::Undecided;
                     return fit;
                 }
@@ -762,8 +769,7 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
             }
             Type *parameter = resolved->normTypeAt(i);
             if (resolved->normIsConstasAt(i)) {
-                if (!arg.literalData || arg.node == nullptr ||
-                    arg.node->type() != gct::NodeKind::DATA) {
+                if (!knownConstas(arg)) {
                     fit.state = Fit::State::Undecided;
                     return fit;
                 }
@@ -793,8 +799,7 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
             }
             Type *parameter = resolved->withTypeAt(i);
             if (resolved->withIsConstasAt(i)) {
-                if (!arg.literalData || arg.node == nullptr ||
-                    arg.node->type() != gct::NodeKind::DATA) {
+                if (!knownConstas(arg)) {
                     fit.state = Fit::State::Undecided;
                     return fit;
                 }
@@ -810,8 +815,7 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
             }
             Type *parameter = resolved->normTypeAt(i);
             if (resolved->normIsConstasAt(i)) {
-                if (!arg.literalData || arg.node == nullptr ||
-                    arg.node->type() != gct::NodeKind::DATA) {
+                if (!knownConstas(arg)) {
                     fit.state = Fit::State::Undecided;
                     return fit;
                 }
@@ -1789,9 +1793,7 @@ Resolution resolveStage(
                         continue;
                     }
                     for (const auto &[knownName, value] : known.values) {
-                        if (knownName == name && value.known && value.data != nullptr &&
-                            value.data->type() == gct::NodeKind::DATA &&
-                            value.data->data() != nullptr) {
+                        if (knownName == name && value.known && value.value != nullptr) {
                             resolution.instanceConstas.emplace(name, value);
                             break;
                         }

@@ -3423,7 +3423,7 @@ std::string Builder::instanceKeyOf(
 
 GCT::node_ptr_t Builder::typedInstanceFunction(
     const generic_template_ptr_t &tmpl, FunctionType *instanceType, const type_bindings_t &bindings,
-    const std::string &key) const {
+    const std::string &key, const ConstasValues *constas) const {
     if (tmpl == nullptr || tmpl->func == nullptr) {
         return tmpl == nullptr ? nullptr : tmpl->func;
     }
@@ -3435,7 +3435,13 @@ GCT::node_ptr_t Builder::typedInstanceFunction(
     if (source == nullptr) {
         return tmpl->func;
     }
-    gct::node_ptr_t checked = source->instanceFunction(tmpl->func, instanceType, bindings, key);
+    const std::map<std::string, camel::core::data::data_ptr_t> values = constasDataOf(constas);
+    gct::node_ptr_t checked                                           = source->instanceFunction(
+        tmpl->func,
+        instanceType,
+        bindings,
+        key,
+        constas != nullptr ? &values : nullptr);
     return checked != nullptr ? checked : tmpl->func;
 }
 
@@ -3916,7 +3922,7 @@ compile_graph_ptr_t Builder::instantiateGeneric(
         GuardValueScope bodyGuardScope(*this, std::move(bodyGuardValues));
         const std::string bodyKey = instanceKeyOf(tmpl, bindings, &constas);
         const GCT::node_ptr_t bodyFunction =
-            typedInstanceFunction(tmpl, funcType, typeBindings_, bodyKey);
+            typedInstanceFunction(tmpl, funcType, typeBindings_, bodyKey, &constas);
         // The instance whose checked body this build consumes: the body's node reads go through
         // the instance table's record for it.
         InstanceReadScope instanceRead(*this, bodyKey);

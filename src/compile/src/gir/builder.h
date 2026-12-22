@@ -2554,10 +2554,12 @@ class Builder {
         const generic_template_ptr_t &tmpl, const camel::core::type::type_bindings_t &bindings,
         const ConstasValues *constas) const;
     /// The checked copy of a generic function's body for one instance, when the declaring tree's
-    /// type checker supplies one; otherwise the template's own function node.
+    /// type checker supplies one; otherwise the template's own function node. `constas` are the
+    /// values the instance's compile-time parameters take, null when the caller has none.
     GCT::node_ptr_t typedInstanceFunction(
         const generic_template_ptr_t &tmpl, camel::core::type::FunctionType *instanceType,
-        const camel::core::type::type_bindings_t &bindings, const std::string &key) const;
+        const camel::core::type::type_bindings_t &bindings, const std::string &key,
+        const ConstasValues *constas) const;
     /// While the graph builder consumes an instance's checked body (builds it as a graph, runs it
     /// as a predicate or folds it), the reads of the body copy go through the instance table's
     /// record for `key`: the entry sets the record it holds. One scope per instance entry point.
