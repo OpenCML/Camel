@@ -2,6 +2,6 @@
 // Run: camel docs/tutorial/examples/05_exercise.cml
 
 func main() sync {
-    let total = loop acc = 0 for x in 1 .. 11 do if x % 2 == 0 then acc + x * x else acc
+    let total = (loop acc = 0 for x in 1 .. 11 do if x % 2 == 0 then acc + x * x else acc)->last
     println(total)
 }

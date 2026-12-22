@@ -35,11 +35,11 @@ PROBES = HERE / "probes"
 # regression, and either one means the report has to be rewritten -- so the reader exits non-zero
 # on a mismatch instead of leaving it to a human to diff.
 EXPECTED = {
-    # This one answered on develop as of 2026-11-03: `grad square at 3 = 6.0` and `at -2 = -4.0`,
-    # which are the two numbers the probe itself names as what it has to answer before any other
-    # probe's refusal can be read as the library's.  The wall fell when `stdlib/vjp.cml` was rewritten
-    # (`8194d89fd` and the author's ruling of 2026-11-02 11:30) -- before that the module did not
-    # compile at all and the probe reported a refusal that belonged to the module, not to the shape.
+    # The control answers: `grad square at 3 = 6.0` and `at -2 = -4.0`, the two numbers the probe
+    # itself names as what it has to answer before any other probe's refusal can be read as the
+    # library's.  `grad` differentiates the first `with` parameter (design principles 9.9), so the
+    # probe writes its one scalar as that weight and calls `grad(square)<x>()`; a plain parameter is
+    # not a weight and `first_with_as_param` refuses it.
     "01_grad_scalar": "ok",
     # 02 and 07 were pinned `refused` on 2026-11-02 because they genuinely refused then: the library
     # `vjp` was being rewritten and `stdlib/vjp.cml` did not compile, so every probe that went through
@@ -75,7 +75,12 @@ EXPECTED = {
     # a uniform direction exactly -- so the tangent is `2 * 0 = 0.0`.  The wall here was
     # `tensor:subtract` (and then `tensor:multiply`), both of which have forward rules now.
     "05_reduction": "ok",
-    "06_layout": "refused",
+    # 06 answers now: `reshape<[3, 2]>`, `transpose`, and `sum(t * t)` over `x = [1, ..., 6]` print
+    # `value = 91.000000` and `tangent = 42.000000`.  By hand, the layout moves no value, so the
+    # sum of squares is `1+4+9+16+25+36 = 91.0`, and along the all-ones direction its derivative is
+    # `2 * sum(x) = 2 * 21 = 42.0`; the `tensor:reshape` wall has fallen with the forward and
+    # transpose rules for `reshape` and `transpose` in `rulesets/jvp.cml` and `rulesets/transpose.cml`.
+    "06_layout": "ok",
     # `dot` again: 26.0, with one cotangent per parameter, `a -> [2.0, 5.0]` and `b -> [3.0, 4.0]`.
     "07_two_parameters": "ok",
     # `sum(take(table, [1]) * take(table, [1]))` over `[[1, 2], [3, 4]]`: the row read is `[3, 4]`, so

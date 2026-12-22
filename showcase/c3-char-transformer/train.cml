@@ -339,7 +339,7 @@ func main(
     // cotangent per parameter -- the model's own type, which `adam` consumes without this program
     // naming a leaf.
     let differentiate = vjp(window_loss)
-    let (trained, state, final_step, losses) = loop m = model, opt = adam_state(model), step = 0, losses = [] as float[] while step < steps do {
+    let (trained, state, final_step, losses) = (loop m = model, opt = adam_state(model), step = 0, losses = [] as float[] while step < steps do {
         // The window walks one character per step, so consecutive steps are different training
         // examples and the loop covers the corpus in `chars - context` steps.
         let offset = step % (len(data) - 9)
@@ -349,7 +349,7 @@ func main(
         let gradient = pullback(1.0).0
         let next = adam(m, gradient, opt, lr)
         (next.0, next.1, step + 1, losses->append<value>)
-    }
+    })->last
     let _ = state
     let after = window_loss(trained, first, first_targets)
     `c3 trained steps=${final_step} loss=${after:.6f} logged=${len(losses)}`->println
