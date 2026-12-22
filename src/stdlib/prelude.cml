@@ -75,12 +75,16 @@ export let host: Place = { kind: 'std.host', index: 0 }
 // ---- memory ----
 //
 // Data blocks (design principles 10.5): the process-wide counters, read between two operations.
+// The heap they describe and `std::mem::collect()` reclaims is one process-level resource: the
+// counters read it and a collection writes it, so a call that does either is ordered against the
+// other calls by it.
+export resource heap
 
 /// The data-block counters: blocks allocated so far, freed so far, live now, and the bytes the
 /// live blocks hold. The call is not pure: it reports process state, so the optimizer must not
 /// fold, merge or drop it.
 /// @example std::mem::blocks().live    // 0 when no block is alive
-export native func std::mem::blocks() => { allocs: int, frees: int, live: int, bytes: int } from 'std:op/mem_blocks'
+export native func std::mem::blocks() => { allocs: int, frees: int, live: int, bytes: int } uses heap from 'std:op/mem_blocks'
 
 /// Asks for a full collection of the heap, which the caller's next safepoint runs: the counters
 /// `blocks()` reads after that are the ones of a collected heap, so a block whose owner nothing
@@ -88,7 +92,7 @@ export native func std::mem::blocks() => { allocs: int, frees: int, live: int, b
 /// different after it. The call is not pure for the same reason `blocks()` is not: it changes
 /// process state.
 /// @example std::mem::collect()    // blocks() then reads the count after a collection
-export native func std::mem::collect() => void from 'std:op/mem_collect'
+export native func std::mem::collect() => void uses var heap from 'std:op/mem_collect'
 
 // ---- the tags of a derivative rule ----
 //
