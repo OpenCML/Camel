@@ -839,6 +839,9 @@ static bytecode_vec_t compileRuntimeGraph(
                 if (opt.enableTailCallDetection && plan.isTailCallAt(i)) {
                     callBc->flags |= BytecodeHeader::kTailCall;
                 }
+                if (plan.dropsCallResultAt(i)) {
+                    callBc->flags |= BytecodeHeader::kDropsResult;
+                }
                 break;
             }
 
@@ -875,6 +878,9 @@ static bytecode_vec_t compileRuntimeGraph(
                     {.runtimeGraph = targetRuntimeGraph},
                     BytecodeHeader::directCallExtraWordCount(),
                     directCall.types);
+                if (plan.dropsCallResultAt(i)) {
+                    callBc->flags |= BytecodeHeader::kDropsResult;
+                }
                 break;
             }
 

@@ -266,6 +266,13 @@ inline slot_t startStateValue(
 template <typename Host> inline void startLoopState(const LoopShape &shape, Host &host) {
     const size_t k = shape.layout.stateCount;
     if (!shape.collecting()) {
+        // A loop without state has no initial state to write. The value of a loop that hands out
+        // `()` is the loop's own value and is written where the loop's value is set at its exit;
+        // writing an empty tuple here would put it into the body result slot, whose declared type
+        // is what the body returns.
+        if (k == 0) {
+            return;
+        }
         if (k == 1) {
             host.setStateValue(
                 detail::startStateValue(shape, 0, host.initialState(0), shape.valueType));

@@ -300,6 +300,11 @@ struct BytecodeHeader {                  // 16 bytes
     /// interpreter and the JIT driver ask the target's exit behavior and the entry level at run
     /// time before reusing the activation, since a function value does not name its graph.
     static constexpr uint8_t kTailCall = 1u << 0;
+    /// CALL/FUNC/TAIL's dropped-result flag: the call's result type is void and nothing reads it,
+    /// so the value the callee hands back is dropped at the call's return
+    /// (camel/execute/call_result.h). The plan decided it when the call was compiled; the
+    /// interpreter and the JIT driver read this flag and do not ask the type or the readers again.
+    static constexpr uint8_t kDropsResult = 1u << 1;
     /// LTST's filter flag: the test runs only the loop's `if` filter (`loopFilter`) and jumps when
     /// the filter refuses the round. It does not run the while condition or pull an element: the
     /// unmarked LTST at the head of the round already did.

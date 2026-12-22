@@ -644,7 +644,8 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// arguments and `wargs` the sites the call names -- `wargs[0]` is the function and the rest
     /// are the call's `with` arguments, the layout `populateIndirectCallFrame` reads.
     void runFaultBoundaryCall(
-        data_idx_t self, Function *func, data_arr_t nargs, data_arr_t wargs, ctx::Frame &currFrame);
+        data_idx_t self, Function *func, data_arr_t nargs, data_arr_t wargs, ctx::Frame &currFrame,
+        bool resultIsDropped);
     /// A call whose callee graph's exit turns faults into errors, for a call site that fills the
     /// callee frame its own way: the frames of the call are the ones a fault inside it unwinds and
     /// the caller's are not (`FramePool::IsolationFloor`, taken before the frame is acquired), the
@@ -654,8 +655,8 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// would have run them. `fillFrame` fills the acquired callee frame; it runs before the call.
     void runFaultBoundaryNested(
         data_idx_t self, ctx::Frame &callerFrame, camel::runtime::GCGraph *calleeGraph,
-        const std::function<void(ctx::Frame *)> &fillFrame,
-        const camel::runtime::Program *program = nullptr);
+        const std::function<void(ctx::Frame *)> &fillFrame, const camel::runtime::Program *program,
+        bool resultIsDropped);
 
   public:
     /// `hostImage`: the bytecode of a host scheduler to interpret in place of the pass's own

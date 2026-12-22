@@ -8,6 +8,7 @@
 #include "camel/core/rtdata/aggregate.h"
 #include "camel/core/rtdata/base.h"
 #include "camel/core/rtdata/view.h"
+#include "camel/execute/call_result.h"
 #include "camel/execute/executor.h"
 #include "camel/execute/fault_isolation.h"
 #include "camel/execute/fault_propagation.h"
@@ -1348,7 +1349,8 @@ void FastVMSchedPass::evalMarkedOperator(
 /// exit, so the exit is stated once for every spelling of a call.
 void FastVMSchedPass::runFaultBoundaryNested(
     data_idx_t self, Frame &callerFrame, camel::runtime::GCGraph *calleeGraph,
-    const std::function<void(Frame *)> &fillFrame, const camel::runtime::Program *program) {
+    const std::function<void(Frame *)> &fillFrame, const camel::runtime::Program *program,
+    bool resultIsDropped) {
     GUARD(calleeGraph != nullptr, "Fault-boundary callee graph is null.");
     // The room for the call is the caller's: a recursion limit reached here is a fault of the
     // enclosing graph, outside the boundary (design principles 3.9, resources exhausted, are not
@@ -1397,14 +1399,15 @@ void FastVMSchedPass::runFaultBoundaryNested(
         // callElement counts its nested activation without a guard.
         nestedCalls_ = nestedCallsBefore;
     }
-    callerFrame.set(self, value);
+    const slot_t settled = camel::execute::finishCallResult(value, resultIsDropped, &callerFrame);
+    callerFrame.set(self, settled);
     // The rows the plan has at this call's position (camel/execute/operator_call.h, `runNode`):
     // the call neither jumped into the callee nor returned through `label_RETN`, so this is the
     // place the node ran and the rows run here -- for the value that was born and for the uses
     // the call made of what it was given.
     (void)camel::execute::runNode(
         camel::execute::siteOfSlot(callerFrame, self, camel::execute::planOf(callerFrame)),
-        [&] { return value; },
+        [&] { return settled; },
         parallelChains);
 }
 
@@ -1413,7 +1416,8 @@ void FastVMSchedPass::runFaultBoundaryNested(
 /// behind the function this call was read from -- and the boundary itself belongs to
 /// `runFaultBoundaryNested`.
 void FastVMSchedPass::runFaultBoundaryCall(
-    data_idx_t self, Function *func, data_arr_t nargs, data_arr_t wargs, Frame &currFrame) {
+    data_idx_t self, Function *func, data_arr_t nargs, data_arr_t wargs, Frame &currFrame,
+    bool resultIsDropped) {
     GUARD(func != nullptr && func->graph() != nullptr, "Fault-boundary callee is null.");
     const HigherOrderCallSite site = higherOrderCallSite(func);
 
@@ -1424,7 +1428,8 @@ void FastVMSchedPass::runFaultBoundaryCall(
         [&](Frame *calleeFrame) {
             populateIndirectCallFrame(&currFrame, calleeFrame, func, nargs, wargs, self);
         },
-        func->program());
+        func->program(),
+        resultIsDropped);
 }
 
 #if ENABLE_FASTVM_JIT
@@ -1649,14 +1654,20 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                     if (target != nullptr &&
                         target->exitBehavior() ==
                             camel::runtime::GraphExitBehavior::FaultsBecomeErrors) {
-                        runFaultBoundaryNested(bc->result, *cur, target, [&](Frame *calleeFrame) {
-                            populateDirectCallFrame(
-                                cur,
-                                calleeFrame,
-                                bc->directCallSrcArgs(),
-                                bc->directCallDstSlots(),
-                                bc->directCallArgTypes());
-                        });
+                        runFaultBoundaryNested(
+                            bc->result,
+                            *cur,
+                            target,
+                            [&](Frame *calleeFrame) {
+                                populateDirectCallFrame(
+                                    cur,
+                                    calleeFrame,
+                                    bc->directCallSrcArgs(),
+                                    bc->directCallDstSlots(),
+                                    bc->directCallArgTypes());
+                            },
+                            nullptr,
+                            (bc->flags & BytecodeHeader::kDropsResult) != 0);
                         break;
                     }
                     // What the compile wrote onto this call's own bytecode: the callee's entry and
@@ -1779,7 +1790,13 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                         // Compiled code enters the callee without one otherwise.
                         if (target->exitBehavior() ==
                             camel::runtime::GraphExitBehavior::FaultsBecomeErrors) {
-                            runFaultBoundaryCall(bc->result, function, nargs, wargs, *cur);
+                            runFaultBoundaryCall(
+                                bc->result,
+                                function,
+                                nargs,
+                                wargs,
+                                *cur,
+                                (bc->flags & BytecodeHeader::kDropsResult) != 0);
                             if (tailReplacesActivation) {
                                 result = bc->result == 0 ? NullSlot : cur->get<slot_t>(bc->result);
                                 cur->releaseHeldCounts();
@@ -1831,7 +1848,11 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                         const slot_t value =
                             invokeCallOrJit(targetEntryPc, target, callee, jitCtx, callCount);
                         --nestedCalls_;
-                        cur->set(bc->result, value);
+                        const slot_t settled = camel::execute::finishCallResult(
+                            value,
+                            (bc->flags & BytecodeHeader::kDropsResult) != 0,
+                            cur);
+                        cur->set(bc->result, settled);
                         // The rows the plan has at this call's position, the same ones
                         // gotovm.cpp's `label_CALL` runs (camel/execute/operator_call.h,
                         // `runNode`).
@@ -1840,7 +1861,7 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                                 *cur,
                                 bc->result,
                                 camel::execute::planOf(*cur)),
-                            [&] { return value; },
+                            [&] { return settled; },
                             false);
                     }
                     break;
@@ -1862,8 +1883,13 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
             }
             auto [callPc, caller] = pop();
             pc                    = callPc;
-            const data_idx_t callResult = bytecodes_[callPc].result;
-            writeCallSlot(caller, callResult, result);
+            const Bytecode &callBytecode = bytecodes_[callPc];
+            const data_idx_t callResult  = callBytecode.result;
+            const slot_t settled         = camel::execute::finishCallResult(
+                result,
+                (callBytecode.flags & BytecodeHeader::kDropsResult) != 0,
+                caller);
+            writeCallSlot(caller, callResult, settled);
             if (callResult != 0) {
                 // The pre-call rows ran when the call entered the callee; the rows at the call's
                 // position run here, where the call's value is born, as the interpreter's
@@ -1873,7 +1899,7 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                         *caller,
                         callResult,
                         camel::execute::planOf(*caller)),
-                    [&] { return result; },
+                    [&] { return settled; },
                     false);
             }
             cur    = caller;
@@ -2074,10 +2100,14 @@ bool FastVMSchedPass::tryDirectFramelessCall(Bytecode &bc, Frame *frame, void *j
     camel::core::mm::detail::nativeCodeDepth.fetch_add(1, std::memory_order_relaxed);
     const slot_t result = fn(block, jitCtx);
     camel::core::mm::detail::nativeCodeDepth.fetch_sub(1, std::memory_order_relaxed);
-    frame->set(bc.result, result);
+    const slot_t settled = camel::execute::finishCallResult(
+        result,
+        (bc.flags & BytecodeHeader::kDropsResult) != 0,
+        frame);
+    frame->set(bc.result, settled);
     // The rows at the call's position run where the call's value is born, as they do when the
     // driver or the interpreter returns from a callee (camel/execute/operator_call.h, `runNode`).
-    (void)camel::execute::runNode(callSite, [&] { return result; }, false);
+    (void)camel::execute::runNode(callSite, [&] { return settled; }, false);
     return true;
 }
 

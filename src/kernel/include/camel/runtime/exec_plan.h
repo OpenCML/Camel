@@ -528,8 +528,15 @@ class ExecPlan {
     std::vector<uint8_t> directCallCrossesFaultBoundary;
     std::vector<uint8_t> directCallResultIsStored;
     std::vector<const camel::core::type::Type *> directCallExitTypes;
+    /// Per topo index: the call at that position (a FUNC or a CALL) declares a void result type and
+    /// nothing reads it. Such a call has no value to keep: the back end drops what the callee hands
+    /// back at the call's return instead of storing it, and the plan states that once, where it is
+    /// built, rather than leaving every back end to ask the type or the readers at each call. A
+    /// void result that a reader does use keeps its value, as the graph's ports say it does.
+    std::vector<uint8_t> callResultIsDropped;
     bool crossesFaultBoundaryAt(size_t topoIndex) const;
     bool resultIsStoredAt(size_t topoIndex) const;
+    bool dropsCallResultAt(size_t topoIndex) const;
     const camel::core::type::Type *exitTypeAt(size_t topoIndex) const;
     /// Whether the direct call at topo index i takes the failure its argument `argIndex` carries
     /// (norm, then with): the callee's parameter at that position declares `T!`. False for a node
