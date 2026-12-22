@@ -1,8 +1,0 @@
-scope	candidate_rows_in_316	candidate_files_in_316	A	B	C	D	E	note
-test/cases	245	139	185	40	0	9	11
-benchmarks	65	46	0	0	0	53	12
-src/stdlib	6	4	0	2	0	0	4
-test/probe	0	0	0	0	0	0	0	316 主清单无候选；报告单独尾账 8（非本 316）
-docs	0	0	0	0	0	0	0	316 主清单无候选；报告单独尾账 1（有限值示例 05_loops.cml:14）
-showcase	0	0	0	0	0	0	0	316 主清单无候选；报告单独尾账 25 value（24 finite）、1 discarded
-root examples	0	0	0	0	0	0	0	316 主清单无候选；报告单独尾账 1 有限值

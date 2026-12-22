@@ -1,6 +1,6 @@
 # 2026-12-21 协调者报点（06:00 落笔、10:00、14:00、18:00 续写；覆盖 00:00 之后：312–321 发布、批 57–74 与 fsh-dev 工具批、C-296/301/302/303/306/307/282/310/311/300/315/316/317/318/319/320/322/323/324/325/326/327/329/330–333、V6/V8 值表示）
 
-上一页是 12-20 的 `2026-12-20-coordinator.cn.md`。本页覆盖 12-21 00:00 之后到 10:00：九趟发布（312–320，其中 **320 因 1 条新红未发布**）、合并批 57–70 与 fsh-dev 工具批、Debug/count/ASan 读数与归因、C-296/301/302/303/306/307/282/310/311/300/315/316/317/318/319/320 各车道、V6a/V6d/V6e 与 V8-1/V8-2/V8-3、盘满事故与清理、du 读数。逐条细节在 `internal/work/release-0-3-0/history.md` 的 12-21 段。 **14:00 续写补 10:00–14:00**：批 71–74 与 321 发布、C-300、C-324、C-322、C-323、C-314、C-317、C-325/C-329、C-326、C-327、②-4c、C-320；逐条细节在 `internal/work/release-0-3-0/history.md` 与 `internal/backlog.md`。
+上一页是 12-20 的 `2026-12-20-coordinator.cn.md`（已归档，见归档仓库同路径）。本页覆盖 12-21 00:00 之后到 10:00：九趟发布（312–320，其中 **320 因 1 条新红未发布**）、合并批 57–70 与 fsh-dev 工具批、Debug/count/ASan 读数与归因、C-296/301/302/303/306/307/282/310/311/300/315/316/317/318/319/320 各车道、V6a/V6d/V6e 与 V8-1/V8-2/V8-3、盘满事故与清理、du 读数。逐条细节在 `internal/work/release-0-3-0/history.md` 的 12-21 段。 **14:00 续写补 10:00–14:00**：批 71–74 与 321 发布、C-300、C-324、C-322、C-323、C-314、C-317、C-325/C-329、C-326、C-327、②-4c、C-320；逐条细节在 `internal/work/release-0-3-0/history.md` 与 `internal/backlog.md`。
 
 ## 一、位置（10:00 前；14:00 续段在块末）
 
@@ -543,3 +543,13 @@ integration    `b549f57f5c`（105b 落点 17:18；16:43 为 328 记录 `b31303ad
 - **归因**（20:05）：C-440=C-424（`6c0818dbd9`；修 `b2be5a7c2c` 待交回）；C-441=C-366（`f41679f1c5`；修 `dcb4a523b0` 待交回，派 lane-nvm-residual）。
 - **D-1222-85**：stale-tool 误拒已改（fsh-dev `0b09739aff`，随 105e-r2 进）；起批后推完前不推文档批。**D-1222-86**：C-432 ③ 落点接受在建图阶段标注处理处，不抄当时资源、未写资源处不参与比较、其余相同直接用原值；核 `int.. pure` + 后置打印函数一例。
 - **item.toml**：登记 3 条在跑枝（`lane/C-1216-435-prl-p6`、`lane/C-1216-440-segments-stream`、`lane/C-1216-441-explain-returned`），45 branches。
+
+## 22（20:30–21:00 续）
+
+- **105f 排队**：C-440 `b2be5a7c2c`（run `20261222_201328_2924_1jfd`；segments 四后端 61/66/64/65 ms 绿、新例通过、54 红=52 表内+2 prl 超时负载）、C-428 `1ec3440206`（`20261222_203050_42008_cw7v` 1971 pass/60 fail/6 skip/1 xfail，60 红全在 330 表）、C-434 `e49c1ab7a1`、C-198 `5b0aca21ac`；等 C-441、C-432。
+- **D-1222-87/88**：C-364/C-435 认可；C-429 续开 `C-1216-442`（lane-moved-witness）；105f 名单同意；internal 腾地方随文档批。
+- **C-442 探针**：两种写法次序不同（direct 10/5/20 vs call 10/20/5，`20261222_204034_49672_ixvk`）→ 按预裁统一；改后两写法一致 10/5/20（`20261222_204611_43644_q64p`）；`keyedIncremental` 删、nodevm keyed stream body 统一走增量、`each_by.running_total` 期望迁移待交回。
+- **树位撞车已平**：`frontend-typing` 归还 lane-frontend-typing（FE step 2 wip 8 文件 + lease），witness 独立树 `keyed-incremental`。
+- **C-433 第二刀**：Debug 168 点名 160 pass / 3 fail / 5 skip；计数口径已回（归份 → 谁取谁还按可算份数）；不赶 105f。
+- **留存清理（D-1222-88）**：29 文件抄进归档仓库 `D:\Projects\Camel-Archive` 同路径（逐个核字节数）后从 internal 删；internal **299 → 270 文件、83590 → 80170 行**（cap 300/85000）；引用改到归档路径（backlog C-1210-802、C-1216-60、test-corpus-audit history、12-21 页上一页）；`reports-index` 重生成（索引 4 页）；留下未定：12-12、12-16 两页，12-21 两页+卡表，330 记录+红表，questions 六页，graph-editing-design 旧稿，release-0-3-0 规格/计划，docs-rewrite 2 份，daily-review 合页，release-note-draft。
+- **网络**：GitHub https 握手失败一段时间（`schannel`），ssh 可达（ls-remote 慢：integration `a631491471`、develop `dc642723` 未变）；文档批 30 推前视 https 是否恢复、否则改走 ssh 推。
