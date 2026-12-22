@@ -104,6 +104,20 @@ try {
         assert.equal(runDemo(s.dir).status, 2, 'a difference under internal/tools refuses')
         checks += 1
     }
+    // the checkout's own commit adds a tool file while origin/integration moved elsewhere: proceeds;
+    // origin/integration changing a tool file as well is refused, and only that file is counted
+    for (const [changed, status] of [['docs/page.md', 0], ['scripts/other-tool.mjs', 2]]) {
+        const s = scratch(changed)
+        dirs.push(s.dir)
+        fs.mkdirSync(path.join(s.dir, 'test', 'tools'), { recursive: true })
+        fs.writeFileSync(path.join(s.dir, 'test', 'tools', 'own.mjs'), 'own\n')
+        git(s.dir, 'add', '-A')
+        git(s.dir, 'commit', '-q', '-m', 'own work')
+        const done = runDemo(s.dir)
+        assert.equal(done.status, status, `own tool file, origin changed ${changed}:\n${done.stdout}${done.stderr}`)
+        if (status === 2) assert.ok(done.stderr.includes('1 tool file differ'), 'only the file the checkout lacks is counted')
+        checks += 1
+    }
     // no origin/integration: warns and proceeds
     {
         const s = scratch(null)

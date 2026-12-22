@@ -13,9 +13,11 @@
  * The rule (the same text is in `internal/tools/camel-remote.ps1`):
  *
  *   - The checkout is behind when `origin/integration` is not an ancestor of its HEAD.
- *   - A behind checkout is refused when any file under `scripts`, `internal/tools` or `test/tools`
- *     differs between its HEAD and `origin/integration`. The refusal names the tool's HEAD, the
- *     `origin/integration` commit, the number of differing files and the fix.
+ *   - A behind checkout is refused when it lacks a change `origin/integration` made to the tools: a
+ *     file under `scripts`, `internal/tools` or `test/tools` that `origin/integration` changed since
+ *     the two parted, and whose content still differs. A tool file only the checkout's own commits
+ *     changed is not counted: that is the work being built, not an old tool. The refusal names the
+ *     tool's HEAD, the `origin/integration` commit, the number of files it lacks and the fix.
  *   - Every run prints one line naming the tool's own HEAD.
  *   - The override flag lets a deliberate run proceed; it prints a warning.
  *   - A checkout with no `origin/integration`, or that is not a git checkout, gets a warning and runs.
@@ -76,7 +78,13 @@ export function readToolVersion({ scriptPath, allow = false }) {
         lines.push('warning: the tool files could not be compared with origin/integration')
         return { ok: true, lines, refusal: null }
     }
-    const count = diff.out ? diff.out.split('\n').length : 0
+    const since = git(root, ['diff', '--name-only', `${head.out}...${origin.out}`, '--', ...TOOL_PATHS])
+    if (since.code !== 0) {
+        lines.push('warning: the tool files could not be compared with origin/integration')
+        return { ok: true, lines, refusal: null }
+    }
+    const differing = new Set(diff.out.split('\n'))
+    const count = since.out.split('\n').filter((name) => name && differing.has(name)).length
     if (count === 0) return { ok: true, lines, refusal: null }
     const message = staleToolMessage(head.out, origin.out, count, ALLOW_STALE_TOOL_FLAG)
     if (allow) {

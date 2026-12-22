@@ -8,9 +8,11 @@
 # The rule (the same text is in `scripts/lib/tool-self-version.mjs`):
 #
 #   - The checkout is behind when `origin/integration` is not an ancestor of its HEAD.
-#   - A behind checkout is refused when any file under `scripts`, `internal/tools` or `test/tools`
-#     differs between its HEAD and `origin/integration`. The refusal names the tool's HEAD, the
-#     `origin/integration` commit, the number of differing files and the fix.
+#   - A behind checkout is refused when it lacks a change `origin/integration` made to the tools: a
+#     file under `scripts`, `internal/tools` or `test/tools` that `origin/integration` changed since
+#     the two parted, and whose content still differs. A tool file only the checkout's own commits
+#     changed is not counted: that is the work being built, not an old tool. The refusal names the
+#     tool's HEAD, the `origin/integration` commit, the number of files it lacks and the fix.
 #   - Every run prints one line naming the tool's own HEAD.
 #   - The override flag lets a deliberate run proceed; it prints a warning.
 #   - A checkout with no `origin/integration`, or that is not a git checkout, gets a warning and runs.
@@ -62,7 +64,13 @@ function Read-ToolVersion {
         $lines += 'warning: the tool files could not be compared with origin/integration'
         return [pscustomobject]@{ Ok = $true; Lines = $lines; Refusal = $null }
     }
-    $count = if ($diff.Out) { @($diff.Out -split "`n").Count } else { 0 }
+    $since = Invoke-ToolGit $root (@('diff', '--name-only', "$($head.Out)...$($origin.Out)", '--') + $script:ToolPaths)
+    if ($since.Code -ne 0) {
+        $lines += 'warning: the tool files could not be compared with origin/integration'
+        return [pscustomobject]@{ Ok = $true; Lines = $lines; Refusal = $null }
+    }
+    $differing = @($diff.Out -split '\r?\n')
+    $count = @($since.Out -split '\r?\n' | Where-Object { $_ -and ($differing -contains $_) }).Count
     if ($count -eq 0) { return [pscustomobject]@{ Ok = $true; Lines = $lines; Refusal = $null } }
     $message = Get-StaleToolMessage $head.Out $origin.Out $count $flag
     if ($Allow) {
