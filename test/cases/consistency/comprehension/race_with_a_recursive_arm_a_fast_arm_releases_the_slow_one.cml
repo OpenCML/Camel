@@ -1,0 +1,31 @@
+// An arrived `each` of recursive arms with the slow arm held at a meeting point until the fast arm
+// has answered: the winner is fixed by the release, not by how long either arm takes.
+//
+// The first arm (`fib(26)` = 121393) waits at a rendezvous before it starts; the second
+// (`fib(16)` = 987) computes its value and then meets it once. The slow arm is released only after
+// the fast arm already has a value, so at eight threads the fast arm finishes first while the slow
+// arm is still held. The shape of this repetition is the arrived `each` of
+// `race_with_a_recursive_arm_is_an_each.cml`; the one-thread case runs that program without the
+// rendezvous, where no round can finish before the round started earlier is done.
+
+import { rendezvous } from test_support
+
+func fib(n: int) => int {
+    return if n < 2 then n else fib(n - 1) + fib(n - 2)
+}
+
+func slow() => int sync {
+    rendezvous(2, 60.0)
+    return fib(26)
+}
+
+func fast() => int sync {
+    let value = fib(16)
+    rendezvous(2, 60.0)
+    return value
+}
+
+func main() sync {
+    println((each arrived for x in [0, 1]
+        do if x == 0 then slow() else fast())->first)
+}
