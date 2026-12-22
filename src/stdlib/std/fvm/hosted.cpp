@@ -139,12 +139,13 @@ FastVMHostImage::compileEntryAtPc(const camel::runtime::GCGraph *graph, size_t p
             return &entry;
         }
     }
-    for (const auto &entry : state.entries) {
-        if (entry.program == program && entry.countedEntryPc == start) {
-            return &entry;
-        }
-    }
-    return nullptr;
+    throwRuntimeFault(
+        RuntimeDiag::RuntimeError,
+        std::format(
+            "FastVM: hosted image has no compiler table for graph '{}' at pc {} for the program it "
+            "was built for.",
+            graph->name(),
+            pc));
 }
 
 const std::vector<LoopPc> *FastVMHostImage::loopPcsOf(const camel::runtime::GCGraph *graph) const {
