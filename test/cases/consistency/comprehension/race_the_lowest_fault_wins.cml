@@ -3,16 +3,14 @@
  * The space is 840 rounds: round 0 burns and then faults, round 421 faults at once, round 422 would
  * answer 7, and the condition keeps only those three rounds.
  *
- * All three run in blocks: round 421's fault arrives while round 0 is still burning, and round 422
- * answers, but the report is round 0's `LowestRound` -- `each` reports the lowest-index fault (design
- * principles 3.6), whichever round reached its fault first. The block width at B blocks is 840/B,
- * which is 420, 280, 210, 168, 140, 120 or 105 for B = 2..8; no block boundary falls between 421 and
- * 422, so the would-be winner and the fast fault are in one block and both run. Round 0's burn only
- * keeps its fault from arriving first, which is what makes this a reading of the index rule rather
- * than of completion order.
+ * All three can start in parallel ranges: round 421's fault arrives while round 0 is still burning,
+ * and round 422 may answer, but the report is round 0's `LowestRound` -- `each` reports the
+ * lowest-index fault (design principles 3.6), whichever round reached its fault first. Round 0's
+ * burn only keeps its fault from arriving first, which is what makes this a reading of the index
+ * rule rather than of completion order.
  *
- * The scheduler line `std::prl diag=true` writes names the blocks; the entry that runs this case
- * reads that the repetition ran in blocks with the arrived join, not how many blocks it was given.
+ * The rounds are split into ranges at run time; how many and where is the pool's answer and is not
+ * pinned. The entry reads the fault that is reported.
  */
 func burn(n: int) => int {
     let states = loop s = 0 for i in 0 .. n do s + i

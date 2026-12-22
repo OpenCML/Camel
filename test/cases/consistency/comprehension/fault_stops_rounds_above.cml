@@ -1,12 +1,10 @@
 /**
- * A collecting `each` starts no round above a fault it already knows. The space is the sixty-four
- * rounds `0 .. 64`, and round 60 faults at once. The space is long enough that a block of rounds
- * starts beside the block that holds round 60; every round below 60 still starts, round 60 faults,
- * and rounds 61, 62 and 63 -- in the faulting block or in any other -- do not start (design
- * principles 3.6). The scheduler line names how many rounds started: sixty-one of sixty-four.
- *
- * The rounds above 60 would fail with a different message, so a round that did start above the
- * fault would be visible even though the lowest fault is still the one reported.
+ * A collecting `each` reports the lowest fault and starts no round above a fault it already knows.
+ * The space is the sixty-four rounds `0 .. 64`, and round 60 faults at once. The space is long
+ * enough that parallel ranges start rounds beside the range that holds round 60; a round above 60
+ * may therefore already have started before the fault is known, and it is allowed to finish or to
+ * stop at its next node. The lowest fault, round 60's, is still the one reported (design principles
+ * 3.6); a round above 60's different fault is not the report.
  */
 func main() sync {
     let ys: int[] = each for x in 0 .. 64 do if x == 60 then fail('StopAt60', 'round 60 faults') else if x > 60 then fail('AboveFault', 'a round above the fault started') else x

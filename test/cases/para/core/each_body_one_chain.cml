@@ -1,0 +1,10 @@
+/**
+ * An `each` whose round is one chain: the absence of a second chain in the body is not a reason to
+ * keep the rounds in order, so the plan still cuts at the repetition and says the rounds may be
+ * arranged. The answer below is the program's own; the reading is the plan's `FORKPOINT` line.
+ */
+
+func main() sync {
+    let xs = each for i in 0 .. 4 do i * 2
+    println(xs)
+}

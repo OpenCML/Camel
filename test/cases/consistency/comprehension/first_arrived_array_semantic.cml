@@ -1,0 +1,20 @@
+/**
+ * `each arrived` over an array, read by `->first`: the array is eagerly computed and the first
+ * element is the round that finished first. The rounds print a marker when they have slept, before
+ * they hand their value back, and the arrived array must be the marker order; `->first` must be
+ * that same first element. The marker order is not pinned -- with the parallel back end it follows
+ * completion, which is the reading here, not the index order of the delays.
+ */
+
+import { sleep } from time
+
+func main() sync {
+    let arrived: int[] = each arrived for ms in [900, 100, 600, 200] do {
+        sleep(float(ms) / 1000.0)
+        println('done ' + string(ms))
+        ms
+    }
+    println(arrived)
+    let first_finished = arrived->first
+    println(first_finished)
+}

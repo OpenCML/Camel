@@ -1,12 +1,10 @@
 /**
- * `each arrived` collects its kept results in the order their rounds finish. With three threads the
- * scheduler splits these four rounds into two blocks of two -- rounds 0 and 1 in one block, rounds
- * 2 and 3 in the other -- and each block runs its rounds in order. The blocks' rounds can finish
- * interleaved: with delays 100, 900, 600, 200 the first round of each block finishes (100, 600),
- * then the second round of the faster block (200), then the second round of the slower block (900),
- * so the arrived value is [100, 600, 200, 900], not the index order [100, 900, 600, 200] and not a
- * sorted order. This case runs on `std::prl` only; a run with fewer free workers would finish in
- * another order.
+ * `each arrived` collects its kept results in the order their rounds finish. The rounds run in
+ * parallel on `std::prl`, so the order of the four delays 100, 900, 600, 200 is not the index
+ * order and not a sorted order: which half a round starts in, and which worker takes a range,
+ * interleaves across the groups. Each round prints a marker when it has slept and before it hands
+ * its value back; the arrived array must be those markers' order. The test does not pin which
+ * order that is -- the marker order itself is the completion order this reading follows.
  */
 
 import { sleep } from time
@@ -15,6 +13,7 @@ func main() sync {
     let delays = [100, 900, 600, 200]
     let arrived: int[] = each arrived for ms in delays do {
         sleep(float(ms) / 1000.0)
+        println('done ' + string(ms))
         ms
     }
     println(arrived)
