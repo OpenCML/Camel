@@ -1447,9 +1447,15 @@ node_handle_t Builder::visitCastNode(const GCT::node_ptr_t &gct) {
         }
     }
     // The declared type is a type expression like any other position (design principles 5.6): a
-    // `typeof` written in it is resolved here, without evaluating the expression it names.
+    // `typeof` written in it is resolved here, without evaluating the expression it names. The
+    // stage's record is the type as it wrote it where the body is written, so the type variables
+    // and the named extents of the instance are replaced in it as in a type read from the tree
+    // (`boundType`): `int[n]` under `constas n` is the array of the length the instance's value
+    // gives.
     Type *targetType = typedTypeOf(gct);
-    if (targetType == nullptr) {
+    if (targetType != nullptr) {
+        targetType = boundType(targetType);
+    } else {
         targetType = resolveTypeNode(boundType(written), gct);
     }
     if (targetType != nullptr && targetType->code() == TypeCode::Function) {

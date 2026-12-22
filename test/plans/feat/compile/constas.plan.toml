@@ -958,3 +958,69 @@ expect_exit = 0
 expect_stdout_exact = "8\n28\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
+
+[[tests]]
+name = "constas_dim_body"
+desc = "A `constas` parameter is a compile-time name a type written in its own declaration's body may use as an extent: `int[n]` is the array of the length the instance's value gives (types.cn.md 5.2)."
+kind = "behavior"
+case = "../../../cases/compile/constas/inner_dim_body.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "4\n13\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "constas_dim_lambda"
+desc = "A lambda written in a body names an enclosing `constas` parameter in a type by where the type is written (the same scope a value read follows, statements.cn.md 42): `int[n]` in the lambda's body is the array of the length the instance's value gives."
+kind = "behavior"
+case = "../../../cases/compile/constas/inner_dim_lambda.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "4\n13\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "constas_dim_inner_function"
+desc = "A function declared in a body names an enclosing `constas` parameter in a type (`int[n]` in `g`) the same way a lambda does, and the enclosing body writes its own `int[n]` too."
+kind = "behavior"
+case = "../../../cases/compile/constas/inner_dim_function.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "7\n16\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "constas_dim_inner_shadow"
+desc = "A declaration's own `constas` parameter shadows the enclosing `constas` name of the same name: `inner(constas n: int)` writes `int[n]` with its own value while the body around it writes `int[n]` with `outer`'s value."
+kind = "behavior"
+case = "../../../cases/compile/constas/inner_dim_shadow.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "8\n17\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "constas_dim_return"
+desc = "A `constas` parameter names an extent in the declaration's return type too, and the value `return` writes is judged at the instance's value: `int[n]` under `f(3)` is `int[3]` (types.cn.md 5.2)."
+kind = "behavior"
+case = "../../../cases/compile/constas/inner_dim_return.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "3\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "constas_dim_body_mismatch"
+desc = "The extent an instance writes is the value the call gives: in `f<4>` the declared `int[n]` is `int[4]`, so a literal of three elements is not its type (DeclaredTypeMismatch)."
+kind = "negative"
+case = "../../../cases/compile/constas/err_inner_dim_body_mismatch.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::DeclaredTypeMismatch"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000

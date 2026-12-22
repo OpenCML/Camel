@@ -507,6 +507,44 @@ Type *Builder::visitFuncType(const AST::node_ptr_t &ast, Tree::ParameterDefaults
             self.dimBindAllowed_ = bind;
         }
     } dimGuard(*this);
+    // The compile-time names an extent may write (the `constas` parameters around this type) are
+    // read by where the type is written: the names a dimension expression writes are the dimension
+    // names and the `constas` parameters in scope (types.cn.md 5.2), and an inner block or lambda
+    // reads the names around it (statements.cn.md 42). A declaration's or lambda's own runtime
+    // parameter shadows an enclosing name of the same name for the rest of its signature and body,
+    // and the shadowing stays after the signature for the body (`open` is true for a lambda as for
+    // a declaration). A function type nested in a signature is no declaration: its parameter names
+    // shadow the names only for its own parameter list.
+    struct ExtentNamesGuard {
+        Builder &self;
+        std::set<std::string> outer;
+        bool restore;
+        ExtentNamesGuard(Builder &builder, bool restoreOuter)
+            : self(builder), outer(builder.constasExtentNames_), restore(restoreOuter) {}
+        ~ExtentNamesGuard() {
+            if (restore) {
+                self.constasExtentNames_ = std::move(outer);
+            }
+        }
+    } extentNamesGuard(*this, !open);
+    for (size_t group = 0; group < 2; ++group) {
+        for (const auto &paramPair : *ast->atAs<AST::RepeatedLoad>(group)) {
+            if (paramPair == nullptr || paramPair->size() == 0) {
+                continue;
+            }
+            const auto paramLoad = paramPair->loadAs<AST::NamedPairLoad>();
+            if (paramLoad == nullptr || paramLoad->isConstas()) {
+                continue;
+            }
+            const std::string name = paramLoad->getRef().ident();
+            if (!name.empty() && name != "_") {
+                constasExtentNames_.erase(name);
+            }
+            for (const std::string &tupleName : paramLoad->tupleNames()) {
+                constasExtentNames_.erase(tupleName);
+            }
+        }
+    }
     if (signature) {
         dimNames_  = std::make_shared<std::set<std::string>>();
         boundDims_ = std::make_shared<std::set<std::string>>();
@@ -571,6 +609,10 @@ Type *Builder::visitFuncType(const AST::node_ptr_t &ast, Tree::ParameterDefaults
                     const std::string &name = paramLoad->getRef().ident();
                     dimNames_->insert(name);
                     signatureConstasNames_.insert(name);
+                    // A `constas` parameter is a compile-time value the signature and its body may
+                    // name in an extent (types.cn.md 5.2); the names of the declarations around
+                    // stay too, since the type is written inside them.
+                    constasExtentNames_.insert(name);
                     (*dimUses_)[name] = 2;
                 }
             }
@@ -1665,9 +1707,14 @@ Type *Builder::visitSpecType(const AST::node_ptr_t &ast) {
                     value.value             = TypeValue::ofParam(name);
                     value.waitsForParameter = true;
                 } else {
+                    // A number the type is written under is an extent too: a dimension name, a
+                    // pack, or a compile-time name in scope (`constas` parameter) in a body as well
+                    // as in a signature. A bool written as a `constas` of another declaration waits
+                    // for that declaration's value, not for this one's.
                     const bool bound =
                         !name.empty() && ((dimNames_ != nullptr && dimNames_->contains(name)) ||
-                                          (dimPacks_ != nullptr && dimPacks_->contains(name)));
+                                          (dimPacks_ != nullptr && dimPacks_->contains(name)) ||
+                                          (!boolValueParam && constasExtentNames_.contains(name)));
                     if (bound) {
                         value.form = visitExtent(child);
                     }
@@ -2148,6 +2195,16 @@ camel::core::type::ExtentForm Builder::visitExtent(const AST::node_ptr_t &ast) {
             // -- the count `indices` walks in the value layer, spelled with the name the type
             // already gave the pack: `int[rest]` is the array of the rank `rest` reaches, and a
             // `match type` case that binds `Dims` writes `int[Dims]` (design principles 5.4).
+            return ExtentForm::linear({{name, 1}});
+        }
+        if (constasExtentNames_.contains(name)) {
+            // A `constas` parameter the type is written under is a compile-time value: a name an
+            // extent may write where it is in scope (types.cn.md 5.2: the names a dimension
+            // expression writes are the dimension names and the `constas` parameters; the scope is
+            // where the type is written). It stays a name in the extent -- an instance substitutes
+            // its value -- and it is not a dimension name: it is not counted as a one-use dimension
+            // and it does not reserve a runtime name. An existing dimension name or pack of the
+            // same name was answered above.
             return ExtentForm::linear({{name, 1}});
         }
         if (dimBindAllowed_ && dimNames_ != nullptr) {
