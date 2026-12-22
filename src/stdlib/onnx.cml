@@ -49,7 +49,7 @@ export native func supported_operators() => string[] pure from 'onnx:supported_o
 // is for the generator to read the block form. Do not
 // read this as the house style for pass parameters.
 with <out: string = '', target: string = '', trace: bool = false, dump: bool = false, prep_stats: bool = false>
-export native func export_model::<F>(f: F) => F! pure when is_function::<F>() from 'onnx:export_model'
+export native func export_model::<F>(f: F) => F! when is_function::<F>() from 'onnx:export_model'
 
 export type Model<F>
 

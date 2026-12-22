@@ -99,4 +99,4 @@ export native func compile::<F>(f: F) => F! uses var driver when is_function::<F
 /// queries, and `ops=` counts all three groups. A device recipe can require particular types and
 /// shapes at a call site. Run `std::macro` first to count the operators in derived graphs.
 /// @example census(func (x: int) => int { x + 1 })    // the pass, as a function a pipeline can name
-export native func census::<F>(f: F) => F! pure when is_function::<F>() from 'tiles:census'
+export native func census::<F>(f: F) => F! when is_function::<F>() from 'tiles:census'
