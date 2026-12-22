@@ -422,6 +422,26 @@ class Program final : public camel::core::rtdata::Object {
         }
         bindTaken(graph->id(), graph, made);
     }
+    /// Binds `graph` when the table has no version under its id, and returns the version the
+    /// table holds then (the one it already held, or `graph`); `bound` says whether this call
+    /// bound it. A null `graph` binds nothing and answers nullptr.
+    GCGraph *bindIfMissing(GCGraph *graph, bool *bound = nullptr) {
+        if (bound != nullptr) {
+            *bound = false;
+        }
+        if (graph == nullptr) {
+            return nullptr;
+        }
+        const size_t index = toValue(graph->id());
+        if (index < byId_.size() && byId_[index] != nullptr) {
+            return byId_[index];
+        }
+        bind(graph->id(), graph);
+        if (bound != nullptr) {
+            *bound = true;
+        }
+        return graph;
+    }
     /// Makes the program a satellite of what it holds.
     void makeSatellite() { satellite_ = true; }
     /// Construction; see the file comment.

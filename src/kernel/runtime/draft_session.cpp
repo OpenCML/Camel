@@ -2156,9 +2156,7 @@ Program *RuntimeGraphDraftSession::bindCommittedTable(
     const std::vector<GCGraph *> &closure, CommitEncoding &encoding) {
     Program *committed = context_->reserveProgram();
     for (auto *graph : closure) {
-        if (committed->graph(graph->id()) == nullptr) {
-            committed->bind(graph->id(), graph);
-        }
+        committed->bindIfMissing(graph);
     }
     // The program this commit produces carries the specializations the session made (and the ones
     // it found in the program it started from), so the next session over it finds them again.
@@ -2168,8 +2166,9 @@ Program *RuntimeGraphDraftSession::bindCommittedTable(
     // delivery turns out to name is kept when the encoding is done (below): the program handed on
     // holds the ids its graphs name and no other.
     for (GCGraph *graph : work_->graphs()) {
-        if (committed->graph(graph->id()) == nullptr) {
-            committed->bind(graph->id(), graph);
+        bool bound = false;
+        committed->bindIfMissing(graph, &bound);
+        if (bound) {
             encoding.tableBound.push_back(toValue(graph->id()));
         }
     }
@@ -2186,7 +2185,7 @@ std::unordered_set<uint32_t> RuntimeGraphDraftSession::keptGraphIds(const Progra
 }
 
 bool RuntimeGraphDraftSession::holdsGraphVersion(const GCGraph *graph) const {
-    return program_->graph(graph->id()) == graph;
+    return program_->holds(*graph);
 }
 
 void RuntimeGraphDraftSession::encodeChangedGraphs(
@@ -2611,10 +2610,7 @@ std::unordered_set<uint32_t> RuntimeGraphDraftSession::bindDeclarations(
     // and a rewrite is not a deletion.
     std::vector<GCGraph *> keptRoots;
     for (GCGraph *root : base->holders()) {
-        if (committed->graph(root->id()) == nullptr) {
-            committed->bind(root->id(), root);
-        }
-        if (GCGraph *held = committed->graph(root->id())) {
+        if (GCGraph *held = committed->bindIfMissing(root)) {
             keptRoots.push_back(held);
         }
     }
@@ -2701,7 +2697,7 @@ void RuntimeGraphDraftSession::askCommitChecks(
                 return entry.first != nullptr && entry.first->id() == deliveredId;
             });
         if (!askedAlready) {
-            if (const GCGraph *delivered = committed->graph(deliveredId); delivered != nullptr) {
+            if (const GCGraph *delivered = committed->root(); delivered != nullptr) {
                 asked.emplace_back(nullptr, delivered);
             }
         }
@@ -2941,7 +2937,7 @@ void RuntimeGraphDraftSession::retractUnreachedGraphs(
         if (keptAfter.contains(id) || !keptBefore.contains(id)) {
             continue;
         }
-        if (committed->graph(static_cast<GraphId>(id)) != nullptr) {
+        if (committed->holdsId(static_cast<GraphId>(id))) {
             candidates.push_back(id);
         }
     }
