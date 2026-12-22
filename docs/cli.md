@@ -220,9 +220,9 @@ allowed. The parenthesised form (`std::opt(safe_fp=true)`), the colon spelling o
 `RuntimeDiag::InvalidPassParameter`, and the message says how to write the parameter.
 
 A pass word on the command line has the shape of a **module path in the source**: `std::gir`,
-`tiles::compile`. The value of `#op` is another layer: a **URI**, `<module>:<module-internal path>`
-(`std:gir`, `std:cxx::cse`), the identity a declaration gives an operator. Do not unify the two
-spellings: they are not resolved by the same table today — see the note on `#op` in
+`tiles::compile`. The URI a declaration names in its `from` clause is another layer: a **URI**,
+`<module>:<module-internal path>` (`std:gir`, `std:cxx::cse`), the identity a declaration gives an
+operator. Do not unify the two spellings: they are not resolved by the same table today — see
 [the operator registration page](technical/09_operator_registration.md).
 
 The declarations are read when the pipeline is resolved, from the module search paths. If the
@@ -258,7 +258,7 @@ with <
     /// read as "never report".
     settle_runs: int = 32
 >
-export func opt::<F>(f: F): F! when is_function::<F>()
+export native func opt::<F>(f: F) => F! when is_function::<F>() from 'std:opt'
 ```
 
 The type is `bool`, `int`, `float`, `string`, `int[]` or a function type

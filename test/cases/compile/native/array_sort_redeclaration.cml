@@ -5,11 +5,9 @@
  * first: neither belongs to this module, so neither is a redeclaration of anything here.
  */
 
-#op('std:op/add_i')
-func dup_sort(xs: i32[]) => i32[]
+func dup_sort(xs: i32[]) => i32[] from 'std:op/add_i'
 
-#op('std:op/add_l')
-func dup_sort(xs: i32[]) => i32[]
+func dup_sort(xs: i32[]) => i32[] from 'std:op/add_l'
 
 func main() sync {
     let xs: i32[] = [1, 2]

@@ -161,7 +161,7 @@ std::optional<Builder::OperatorOverloads> Builder::mergedOverloadsNamed(const st
     //
     // So this gathers THIS module's layer and nothing else: the functions of the name with a
     // body (or a generic body) this module declares, and the rules of a body-less declaration of
-    // the name this module makes. A name a body-less `#op` declaration and a body both write is
+    // the name this module makes. A name a body-less `from` declaration and a body both write is
     // one set (6.4), and it stays one set when the same spelling also exists in a layer below --
     // the prelude's `filter` and `map` among them, which a module's own `filter` and `map`
     // shadow rather than join. Merging those in made a name that has a body here and a group
@@ -197,11 +197,11 @@ std::optional<Builder::OperatorOverloads> Builder::mergedOverloadsNamed(const st
             }
         }
     }
-    // The rules of a body-less declaration of the name this module makes (`#op`): the same
+    // The rules of a body-less declaration of the name this module makes (`from`): the same
     // layer's, so they join the functions above and nothing else.
     //
     // The prelude is the exception that proves the rule: it IS the built-in layer -- the names
-    // it declares are the built-in ones -- and the rules of its own `#op` declarations are
+    // it declares are the built-in ones -- and the rules of its own `from` declarations are
     // installed into the built-in module's group of that name rather than kept here
     // (builder_modules.cpp, the `preludeModule` branch: "the name is the built-in group's own").
     // Inside the prelude, then, the built-in group of a name is not a layer below it; it is the
@@ -258,7 +258,7 @@ std::optional<Builder::OperatorOverloads> Builder::mergedOverloadsNamed(const st
 
 std::optional<Builder::OperatorOverloads>
 Builder::overloadsOfLayer(const camel::core::module::entity &e) {
-    // One layer's name as one call's overload set: a module exports a body-less `#op`
+    // One layer's name as one call's overload set: a module exports a body-less `from`
     // declaration of a name and a declaration of the same name with a body as ONE entity
     // (design principles 6.4; ProgramExports::exportedEntity), so a name that reaches this
     // module from that layer carries both forms here.
@@ -290,7 +290,7 @@ Builder::overloadsOfLayer(const camel::core::module::entity &e) {
 void Builder::gatherOverloads(
     const camel::core::module::entity &e, OperatorOverloads &out, bool includeTemplates) {
     // What one entity carries of a name, into a set being assembled: the rules of a body-less
-    // `#op` declaration of it (`ops`), the functions of it with a body (`graphs`), the generic
+    // `from` declaration of it (`ops`), the functions of it with a body (`graphs`), the generic
     // ones (`templates`). No completeness check -- a caller that joins two halves of one layer
     // needs each half as it is, and one half alone is what an entity of one form holds.
     using camel::core::module::detail::EntityAccess;
@@ -327,7 +327,7 @@ void Builder::gatherOverloads(
 std::optional<Builder::OperatorOverloads>
 Builder::builtinLayerNamed(const std::string &name, const camel::core::module::entity &answered) {
     // The built-in layer's name, assembled. The prelude IS the built-in layer (design principles
-    // 10.2), and the two halves of such a name are kept in two places only because a `#op`
+    // 10.2), and the two halves of such a name are kept in two places only because a `from`
     // declaration of the prelude installs its rules into the built-in module's group of that name
     // rather than keeping them (builder_modules.cpp, the `preludeModule` branch). So `filter`,
     // `map`, `len` and `fold` are ONE set here: the built-in group's rules and the functions

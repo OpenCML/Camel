@@ -1,12 +1,12 @@
 /// The sum, documented above its tag rather than below it.
 ///
 /// The comment, the tag and the declaration stand in the order a reader writes them, which is the
-/// order the rest of the standard library writes (the description, then the `#op(...)` line, then
+/// order the rest of the standard library writes (the description, then the `#macro` line, then
 /// the declaration). The formatter keeps it, and the reference reader reads the description
 /// through the tag, because the tag belongs to the declaration the comment describes.
 /// @example add(19, 23)    // 42
-#op('std:op/add_l')
-func add_kernel(a: int, b: int) => int
+#macro
+func add_kernel(a: int, b: int) => int from 'std:op/add_l'
 
 /// The sum, documented above its tag.
 #impl(add_kernel)
@@ -16,8 +16,8 @@ export func add(a: int, b: int) => int {
 
 /// The difference, documented above its tag, with a blank line between the comment and the tag.
 
-#op('std:op/sub_l')
-func sub_kernel(a: int, b: int) => int
+#macro
+func sub_kernel(a: int, b: int) => int from 'std:op/sub_l'
 
 /// The difference, documented above its tag, with a blank line between the tag and the declaration.
 #impl(sub_kernel)

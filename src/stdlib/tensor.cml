@@ -19,10 +19,14 @@
 // The fixed signatures of the operators of `lib/tensor` (design principles 6.4).
 // This file is the one source of those signatures; the C++ side keeps the kernels, the
 // executors, the operator traits, the resources and the folds (`shape`, `numel` and `dim` still
-// fold from a type that fixes every extent). A declaration names `tensor:<function>` by
-// convention, so no `#op` tag is needed.
+// fold from a type that fixes every extent). A declaration names `tensor:<function>` in its
+// `from` clause.
 
 import { is_float, is_function, is_numeric, is_plain, is_same, ShapeOf } from types
+
+/// The module's worker pool: the count `set_num_threads` changes and `num_threads`, `gemm_threads`
+/// and `gemm_library_threads` read. The operators that touch it name it in their clause.
+export resource threads
 
 // Every signature here writes the element type of its operand as an explicit type variable of
 // the head -- `func f::<T>(x: T[...]) when is_numeric::<T>()` -- and the call site's argument type
@@ -61,24 +65,21 @@ import { is_float, is_function, is_numeric, is_plain, is_same, ShapeOf } from ty
 /// The extents of a tensor, in order: as many as the type states dimensions, so a tensor whose
 /// shape the type fixes has a list whose length is fixed too (`ShapeOf`); a scalar is a tensor of
 /// rank zero and answers the empty list.
-/// @pure
 /// @example shape([[1.0, 2.0], [3.0, 4.0]] as float[2, 2])    // [2, 2]
-export func shape::<T>(t: T) => ShapeOf<T>
+export native func shape::<T>(t: T) => ShapeOf<T> pure from 'tensor:shape'
 
 /// The number of elements in a tensor: the product of its extents.
-/// @pure
 /// @example numel(zeros::<f32>([2, 3]))    // 6
-export func numel::<T>(t: T[...]) => int when is_numeric::<T>()
+export native func numel::<T>(t: T[...]) => int pure when is_numeric::<T>() from 'tensor:numel'
 
 /// The extent of one axis: the axis is a position counted from 0.
-/// @pure
 /// @fails fault `InvalidArgument` when the axis is negative
 /// @fails fault `InvalidArgument` when the axis is outside the rank
 /// @example dim<1>(zeros::<f32>([2, 2]))    // 2
 with <axis: int>
-export func dim::<T>(t: T[...]) => int when is_numeric::<T>()
+export native func dim::<T>(t: T[...]) => int pure when is_numeric::<T>() from 'tensor:dim'
 with <axis: i32>
-export func dim::<T>(t: T[...]) => int when is_numeric::<T>()
+export native func dim::<T>(t: T[...]) => int when is_numeric::<T>() from 'tensor:dim'
 
 /// The element at `position` of a rank-1 tensor whose length is `length`: `t[position]`, with the
 /// length stated by whoever holds the value.
@@ -100,10 +101,9 @@ export func dim::<T>(t: T[...]) => int when is_numeric::<T>()
 ///
 /// The stated length is checked against the tensor and the position against both, so a wrong length
 /// is a fault rather than an array of the wrong shape.
-/// @pure
 /// @fails fault `RuntimeError` when `length` disagrees with the tensor, or `position` is outside it
 /// @example pick_at([1.0, 2.0, 3.0] as float[], 2, 3)    // 3.0
-export func pick_at::<T>(t: T[...], position: int, length: int) => T
+export native func pick_at::<T>(t: T[...], position: int, length: int) => T pure from 'tensor:pick_at'
 
 // ---- the same operations, with the extents the reverse law needs ----
 //
@@ -131,10 +131,9 @@ export func pick_at::<T>(t: T[...], position: int, length: int) => T
 /// the sum, and the accumulation, the element type and the one rounding are `sum`'s own. A list that
 /// disagrees with the tensor's shape is a fault, because a spread over extents nobody verified is a
 /// gradient of the wrong shape.
-/// @pure
 /// @fails fault `RuntimeError` when `extents` disagrees with the tensor's shape
 /// @example sum_stated([1.0, 2.0, 3.0] as float[], [3])    // 6.0
-export func sum_stated::<T>(t: T[...], extents: int[]) => T when is_numeric::<T>()
+export native func sum_stated::<T>(t: T[...], extents: int[]) => T pure when is_numeric::<T>() from 'tensor:sum_stated'
 
 /// `concat`, with the extents of both parts stated: `concat_stated(a, b, axis, extents_a, extents_b)` is
 /// `concat<axis>(a, b)`, and the two lists are the parts' shapes.
@@ -142,12 +141,11 @@ export func sum_stated::<T>(t: T[...], extents: int[]) => T when is_numeric::<T>
 /// The value is that concat. A concat forgets how long each part was along the axis, and its adjoint
 /// hands each part the slice of the cotangent its length selects, so `rulesets.transpose`'s
 /// `concat_stated_t` reads the lists and nothing of the parts.
-/// @pure
 /// @fails fault `RuntimeError` when a list disagrees with its tensor's shape, or the parts do not fit
 /// along the axis
 /// @example concat_stated([1.0, 2.0] as float[2], [3.0] as float[1], 0, [2], [1])    // [1.0, 2.0, 3.0]
-export func concat_stated::<T>(a: T[...], b: T[...], axis: int, extents_a: int[], extents_b: int[]) => T[...]
-    when is_numeric::<T>()
+export native func concat_stated::<T>(a: T[...], b: T[...], axis: int, extents_a: int[], extents_b: int[]) => T[...] pure
+    when is_numeric::<T>() from 'tensor:concat_stated'
 
 /// `reshape`, with the extents of the operand stated beside the target:
 /// `reshape_stated(t, shape, extents)` is `reshape<shape>(t)`, and `extents` is the shape of `t`.
@@ -155,12 +153,11 @@ export func concat_stated::<T>(a: T[...], b: T[...], axis: int, extents_a: int[]
 /// The value is that reshape. A reshape forgets the shape it was given, so its adjoint -- the reshape
 /// back -- needs it from a known operand; `rulesets.transpose`'s `reshape_stated_t` reads `extents`
 /// for that and nothing of `t`.
-/// @pure
 /// @fails fault `RuntimeError` when `extents` disagrees with the tensor's shape, or the target does not
 /// fit the element count
 /// @example reshape_stated([1.0, 2.0, 3.0, 4.0] as float[4], [2, 2], [4])    // [[1.0, 2.0], [3.0, 4.0]]
-export func reshape_stated::<T>(t: T[...], shape: int[], extents: int[]) => T[...]
-    when is_numeric::<T>()
+export native func reshape_stated::<T>(t: T[...], shape: int[], extents: int[]) => T[...] pure
+    when is_numeric::<T>() from 'tensor:reshape_stated'
 
 /// The rows `take` reads, with the indices it reads **and** the operand's extents stated:
 /// `take_stated(t, [i0, ..., i(n-1)], [d0, ..., d(rank-1)])` is `take(t, [i0, ..., i(n-1)])`.
@@ -171,12 +168,11 @@ export func reshape_stated::<T>(t: T[...], shape: int[], extents: int[]) => T[..
 /// first one: `indices` is what `take` reads and `extents` is the shape to spread the rows back into.
 /// `indices` is `int[...]` and not `int[]` because the array a program reads rows from may be a field
 /// declared open rank (`i64[...]`), and a forward rule hands the positions it was given straight here.
-/// @pure
 /// @fails fault `RuntimeError` when `extents` disagrees with the tensor's shape, or an index is
 /// outside the first dimension
 /// @example take_stated([[1.0, 2.0], [3.0, 4.0]] as float[2, 2], [1], [2, 2])    // [[3.0, 4.0]]
-export func take_stated::<T>(t: T[...], indices: int[...], extents: int[]) => T[...]
-    when is_numeric::<T>()
+export native func take_stated::<T>(t: T[...], indices: int[...], extents: int[]) => T[...] pure
+    when is_numeric::<T>() from 'tensor:take_stated'
 
 /// The product of two tensors, with **both** operands' extents stated: `x * w`, where `ax` is
 /// `shape(x)` and `aw` is `shape(w)`.
@@ -190,11 +186,10 @@ export func take_stated::<T>(t: T[...], indices: int[...], extents: int[]) => T[
 /// Two lists and not one, unlike the stated reductions above: a product broadcasts, so the operands'
 /// shapes differ (`[2, 2, 3] * [3]`), and each cotangent comes back to its **own** operand's shape. An
 /// operand that is one number states no extents, and its list is empty.
-/// @pure
 /// @fails fault `RuntimeError` when either list disagrees with its operand's shape
 /// @example mul_stated([1.0, 2.0] as float[2], [3.0, 4.0] as float[2], [2], [2])    // [3.0, 8.0]
-export func mul_stated::<T>(x: T[...], w: T[...], ax: int[], aw: int[]) => T[...]
-    when is_numeric::<T>()
+export native func mul_stated::<T>(x: T[...], w: T[...], ax: int[], aw: int[]) => T[...] pure
+    when is_numeric::<T>() from 'tensor:mul_stated'
 
 /// The sum of two tensors, with **both** operands' extents stated: `x + w`, where `ax` is
 /// `shape(x)` and `aw` is `shape(w)`.
@@ -209,11 +204,10 @@ export func mul_stated::<T>(x: T[...], w: T[...], ax: int[], aw: int[]) => T[...
 /// Two lists and not one, for the reason `mul_stated` states: a sum broadcasts, so `[2, 2, 3] + [3]`
 /// has two different operand shapes and each cotangent comes back to its **own**. An operand that is
 /// one number states no extents, and its list is empty.
-/// @pure
 /// @fails fault `RuntimeError` when either list disagrees with its operand's shape
 /// @example add_stated([[1.0, 2.0], [3.0, 4.0]] as float[2, 2], [10.0, 20.0] as float[2], [2, 2], [2])    // [[11.0, 22.0], [13.0, 24.0]]
-export func add_stated::<T>(x: T[...], w: T[...], ax: int[], aw: int[]) => T[...]
-    when is_numeric::<T>()
+export native func add_stated::<T>(x: T[...], w: T[...], ax: int[], aw: int[]) => T[...] pure
+    when is_numeric::<T>() from 'tensor:add_stated'
 
 /// The difference of two tensors, with **both** operands' extents stated: `x - w`, where `ax` is
 /// `shape(x)` and `aw` is `shape(w)`.
@@ -222,11 +216,10 @@ export func add_stated::<T>(x: T[...], w: T[...], ax: int[], aw: int[]) => T[...
 /// `rulesets.transpose`'s `subtract_stated_t` for the reason `add_stated` records: an answer that
 /// may not be the operand's shape is refused and not guessed, and a tangent's shape is not in its
 /// type. The forward half is `rulesets.jvp`'s `jvp_subtract`.
-/// @pure
 /// @fails fault `RuntimeError` when either list disagrees with its operand's shape
 /// @example subtract_stated([[1.0, 2.0], [3.0, 4.0]] as float[2, 2], [10.0, 20.0] as float[2], [2, 2], [2])    // [[-9.0, -18.0], [-7.0, -16.0]]
-export func subtract_stated::<T>(x: T[...], w: T[...], ax: int[], aw: int[]) => T[...]
-    when is_numeric::<T>()
+export native func subtract_stated::<T>(x: T[...], w: T[...], ax: int[], aw: int[]) => T[...] pure
+    when is_numeric::<T>() from 'tensor:subtract_stated'
 
 /// The quotient of two tensors, with **both** operands' extents stated: `x / w`, where `ax` is
 /// `shape(x)` and `aw` is `shape(w)`.
@@ -240,11 +233,10 @@ export func subtract_stated::<T>(x: T[...], w: T[...], ax: int[], aw: int[]) => 
 /// itself), where both operands are values.
 ///
 /// An operand that is one number states no extents, and its list is empty.
-/// @pure
 /// @fails fault `RuntimeError` when either list disagrees with its operand's shape
 /// @example div_stated([[1.0, 2.0], [2.0, 4.0]] as float[2, 2], [2.0, 4.0] as float[2], [2, 2], [2])    // [[0.5, 0.5], [1.0, 1.0]]
-export func div_stated::<T>(x: T[...], w: T[...], ax: int[], aw: int[]) => T[...]
-    when is_numeric::<T>()
+export native func div_stated::<T>(x: T[...], w: T[...], ax: int[], aw: int[]) => T[...] pure
+    when is_numeric::<T>() from 'tensor:div_stated'
 
 /// The matrix product, with **both** operands' extents stated: `a @ b`, where `sa` is `shape(a)` and
 /// `sb` is `shape(b)`.
@@ -254,11 +246,10 @@ export func div_stated::<T>(x: T[...], w: T[...], ax: int[], aw: int[]) => T[...
 /// reduces each cotangent to its own operand's shape without reading that operand. Two lists because
 /// the answer's shape is neither operand's: a `[3, 4] @ [4, 2]` product reduces the left cotangent to
 /// `[3, 4]` and the right one to `[4, 2]`.
-/// @pure
 /// @fails fault `RuntimeError` when either list disagrees with its operand's shape
 /// @example matmul_stated([[1.0, 2.0]] as float[1, 2], [[3.0], [4.0]] as float[2, 1], [1, 2], [2, 1])    // [[11.0]]
-export func matmul_stated::<T>(a: T[...], b: T[...], sa: int[], sb: int[]) => T[...]
-    when is_numeric::<T>()
+export native func matmul_stated::<T>(a: T[...], b: T[...], sa: int[], sb: int[]) => T[...] pure
+    when is_numeric::<T>() from 'tensor:matmul_stated'
 
 // The lane mean with its extents stated -- `mean_axis_stated(t, axis, keepdims, extents)` -- is not
 // declared here. Its result's extents are the operand's with the axis removed, or kept as an extent
@@ -283,17 +274,16 @@ export func matmul_stated::<T>(a: T[...], b: T[...], sa: int[], sb: int[]) => T[
 /// cotangent back over the lane, which is a shape of the primal. The axis is a position counted from
 /// 0, as it is in the axis form: this spelling hands the axis to the same kernel, which refuses a
 /// negative one rather than reading it from the last.
-/// @pure
 /// @fails fault `RuntimeError` when `extents` disagrees with the tensor's shape, or the axis is
 /// outside the rank
 /// @example sum_axis_stated([[1.0, 2.0], [3.0, 4.0]] as float[2, 2], 0, false, [2, 2])    // [4.0, 6.0]
-export func sum_axis_stated::<T>(
+export native func sum_axis_stated::<T>(
     t: T[...],
     axis: int,
     keepdims: bool,
     extents: int[]
-) => T[...]
-    when is_numeric::<T>()
+) => T[...] pure
+    when is_numeric::<T>() from 'tensor:sum_axis_stated'
 
 /// The mean of every element, with the operand's extents stated: `mean(t)`, and `extents` is
 /// `shape(t)`.
@@ -302,11 +292,10 @@ export func sum_axis_stated::<T>(
 /// once, which is `mean`'s own definition -- and the extents are what its adjoint needs: the reverse
 /// law (`rulesets.transpose`'s `mean_stated_t`) divides the cotangent by the number of elements and
 /// spreads it over those extents, and neither number is in the cotangent's type.
-/// @pure
 /// @fails fault `RuntimeError` when `extents` disagrees with the tensor's shape, or the tensor has no
 /// element
 /// @example mean_stated([1.0, 2.0, 3.0, 4.0] as float[], [4])    // 2.5
-export func mean_stated::<T>(t: T[...], extents: int[]) => T when is_numeric::<T>()
+export native func mean_stated::<T>(t: T[...], extents: int[]) => T pure when is_numeric::<T>() from 'tensor:mean_stated'
 
 /// The largest element of each lane along one axis, with the tie selection, the axis, `keepdims` and
 /// the operand's extents stated: `max_axis_stated(t, mask, axis, keepdims, extents)` is
@@ -319,34 +308,32 @@ export func mean_stated::<T>(t: T[...], extents: int[]) => T when is_numeric::<T
 /// `rulesets.transpose`'s `max_axis_stated_t` and by nothing else -- the value is the axis form's own
 /// reduction -- so a mask of another shape is answered where it is used: the reverse law's `where`
 /// broadcasts it against the stated extents.
-/// @pure
 /// @fails fault `RuntimeError` when `extents` disagrees with the tensor's shape, or the axis is
 /// outside the rank
 /// @example max_axis_stated([[1.0, 2.0], [3.0, 4.0]] as float[2, 2], [[false, true], [false, true]] as bool[2, 2], 1, false, [2, 2])    // [2.0, 4.0]
-export func max_axis_stated::<T>(
+export native func max_axis_stated::<T>(
     t: T[...],
     mask: bool[...],
     axis: int,
     keepdims: bool,
     extents: int[]
-) => T[...]
-    when is_numeric::<T>()
+) => T[...] pure
+    when is_numeric::<T>() from 'tensor:max_axis_stated'
 
 /// The smallest element of each lane along one axis, with the tie selection, the axis, `keepdims` and
 /// the operand's extents stated: `min<axis, keepdims>(t)`, laid out exactly as
 /// `max_axis_stated` is.
-/// @pure
 /// @fails fault `RuntimeError` when `extents` disagrees with the tensor's shape, or the axis is
 /// outside the rank
 /// @example min_axis_stated([[1.0, 2.0], [3.0, 4.0]] as float[2, 2], [[true, false], [true, false]] as bool[2, 2], 1, false, [2, 2])    // [1.0, 3.0]
-export func min_axis_stated::<T>(
+export native func min_axis_stated::<T>(
     t: T[...],
     mask: bool[...],
     axis: int,
     keepdims: bool,
     extents: int[]
-) => T[...]
-    when is_numeric::<T>()
+) => T[...] pure
+    when is_numeric::<T>() from 'tensor:min_axis_stated'
 
 // ---- binary form ----
 
@@ -354,15 +341,13 @@ export func min_axis_stated::<T>(
 /// reads back. The elements are the tensor's own bytes, so every pure-data element type has them:
 /// one byte an element for a `bool` tensor, four for an `f32` one and eight for an `f64` or `c64`
 /// one.
-/// @pure
 /// @example to_bytes([1.0, 2.0] as float[])    // [0, 0, 128, 63, 0, 0, 0, 64]
-export func to_bytes::<T>(t: T[...]) => Bytes when is_plain::<T>()
+export native func to_bytes::<T>(t: T[...]) => Bytes pure when is_plain::<T>() from 'tensor:to_bytes'
 
 /// Writes a tensor to a NumPy `.npy` file, replacing it.
-/// @effect writes a file
 /// @fails fault `RuntimeError` when the file cannot be written
 /// @example save_npy(zeros::<f32>([2, 2]), 'x.npy')
-export func save_npy::<T>(t: T[...], path: string) => void when is_numeric::<T>()
+export native func save_npy::<T>(t: T[...], path: string) => void uses var fs when is_numeric::<T>() from 'tensor:save_npy'
 
 // ---- conversion and display ----
 
@@ -374,56 +359,48 @@ export func save_npy::<T>(t: T[...], path: string) => void when is_numeric::<T>(
 /// is refused at the call and not left to the runtime. The parameter takes `A[...]`, which includes
 /// rank 0 (design principles 5.4), so the condition is what keeps a `string` from being read as one
 /// element of a rank-zero array.
-/// @effect writes the console
 /// @example show([[1.0, 2.0]] as float[1, 2])
-export func show::<A>(t: A[...]) => void when is_numeric::<A>() || is_same::<A, bool>()
+export native func show::<A>(t: A[...]) => void uses var console when is_numeric::<A>() || is_same::<A, bool>() from 'tensor:show'
 
 // ---- module state ----
 
 /// The size of the module's worker pool.
-/// @effect reads the size of the worker pool
 /// @example num_threads()
-export func num_threads() => int
+export native func num_threads() => int uses threads from 'tensor:num_threads'
 
 /// Sets the size of the module's worker pool; a value below 1 is read as 1.
-/// @effect changes the size of the worker pool
 /// @example set_num_threads(4)
-export func set_num_threads(n: int) => void
-export func set_num_threads(n: i32) => void
+export native func set_num_threads(n: int) => void uses var threads from 'tensor:set_num_threads'
+export native func set_num_threads(n: i32) => void uses var threads from 'tensor:set_num_threads'
 
 /// The name of the matrix-multiplication kernel the module dispatches to.
-/// @pure
 /// @example gemm_backend()
-export func gemm_backend() => string
+export native func gemm_backend() => string pure from 'tensor:gemm_backend'
 
 /// The thread count the matrix multiplication had for its most recent call: the tensor-pool
 /// chunks that split a whole-work library product, the worker pool's width for a canonical call,
 /// and 1 inside a region or for a library call inside a batch chunk. The count is what one
 /// product got: `num_threads()` is what the run was given, and this is what one product spent.
-/// @effect reads the size of the worker pool
 /// @example gemm_threads()
-export func gemm_threads() => int
+export native func gemm_threads() => int uses threads from 'tensor:gemm_threads'
 
 /// The library's own thread count for the most recent call: 1 when a library call ran (each chunk
 /// of a split product is one such call), 0 when the canonical kernel did. `gemm_threads()` is the
 /// pool that split the product; this is what each of its library calls got.
-/// @effect reads the thread count of the last library call
 /// @example gemm_library_threads()
-export func gemm_library_threads() => int
+export native func gemm_library_threads() => int uses threads from 'tensor:gemm_library_threads'
 
 /// The matrix-multiplication kernel the library path calls: `openblas@<path>` when the run opened
 /// OpenBLAS, otherwise the canonical kernel's name, which is what the path forwards to. The path is
 /// the file the loader mapped, relative to the executable's directory when it is below it.
-/// @pure
 /// @example gemm_library()
-export func gemm_library() => string
+export native func gemm_library() => string pure from 'tensor:gemm_library'
 
 /// The whole account of the library GEMM's source, as a reading writes its `gemm=` field:
 /// `openblas@<path> version=<v> sha256=<h>`, or `builtin (openblas not opened: tried "<name>"
 /// (<error>), ...)` with every candidate name and the loader's error for each.
-/// @pure
 /// @example gemm_library_status()
-export func gemm_library_status() => string
+export native func gemm_library_status() => string pure from 'tensor:gemm_library_status'
 
 // -----------------------------------------------------------------------------
 // Passes: functions the pipeline applies to the program
@@ -434,7 +411,7 @@ export func gemm_library_status() => string
 /// principles 7.4); the default lets a matmul the 7.3 rule permits use the library GEMM.
 with <safe_fp: bool = false>
 /// @example fuse(func (x: int) => int { x + 1 })    // the pass, as a function a pipeline can name
-export func fuse::<F>(f: F) => F! when is_function::<F>()
+export native func fuse::<F>(f: F) => F! when is_function::<F>() from 'tensor:fuse'
 
 // ---- the reductions along an axis, computed rather than declared ----
 //
@@ -486,11 +463,10 @@ export func fuse::<F>(f: F) => F! when is_function::<F>()
 /// The transposition laws reduce a product's cotangents with it (`rulesets.transpose`:
 /// `sum_to(ct * other, ax)` is one operand's cotangent at the extents that operand states), and the
 /// engine accumulates a tensor operand with it (`lib/tensor/ops/vjp.cpp#accumulateOperand`).
-/// @pure
 /// @example sum_to([[1.0, 2.0], [3.0, 4.0]] as float[2, 2], [2])    // [4.0, 6.0]
 /// @example sum_to([[1.0, 2.0], [3.0, 4.0]] as float[2, 2], [])    // 10.0
 /// @example sum_to([1.0, 2.0, 3.0] as float[], [3])    // [1.0, 2.0, 3.0]
-export func sum_to::<T>(t: T[...], at: int[]) => T[...] when is_float::<T>()
+export native func sum_to::<T>(t: T[...], at: int[]) => T[...] pure when is_float::<T>() from 'tensor:sum_to'
 
 /// `sum_to`, with the extents of the operand stated beside the target:
 /// `sum_to_stated(t, at, extents)` is `sum_to(t, at)`, and `extents` is the shape of `t`.
@@ -498,11 +474,10 @@ export func sum_to::<T>(t: T[...], at: int[]) => T[...] when is_float::<T>()
 /// The value is that reduction. A reduction forgets the lengths of the axes it added up, so its adjoint
 /// -- the spread back -- needs them from a known operand; `rulesets.transpose`'s `sum_to_stated_t` reads
 /// `extents` for that and nothing of `t`.
-/// @pure
 /// @fails fault `RuntimeError` when `extents` disagrees with the tensor's shape, or `at` is not a
 /// suffix of it
 /// @example sum_to_stated([[1.0, 2.0], [3.0, 4.0]] as float[2, 2], [2], [2, 2])    // [4.0, 6.0]
-export func sum_to_stated::<T>(t: T[...], at: int[], extents: int[]) => T[...] when is_float::<T>()
+export native func sum_to_stated::<T>(t: T[...], at: int[], extents: int[]) => T[...] pure when is_float::<T>() from 'tensor:sum_to_stated'
 
 /// `t` spread out to the shape `like` states: the **other** direction of the same adjoint, and the
 /// operator that owns it.
@@ -524,10 +499,9 @@ export func sum_to_stated::<T>(t: T[...], at: int[], extents: int[]) => T[...] w
 ///
 /// It is what the transpose laws of the broadcast products write where an operand has to grow
 /// (`lib/rulesets/transpose.cml`), and it is the adjoint-turned-around of `sum_to`.
-/// @pure
 /// @example broadcast_like(2.0, [[0.0, 0.0], [0.0, 0.0]] as float[2, 2])    // [[2.0, 2.0], [2.0, 2.0]]
 /// @example broadcast_like([1.0, 2.0] as float[2], [[0.0, 0.0], [0.0, 0.0]] as float[2, 2])    // [[1.0, 2.0], [1.0, 2.0]]
-export func broadcast_like::<T, S>(t: T, like: S) => S
+export native func broadcast_like::<T, S>(t: T, like: S) => S pure from 'tensor:broadcast_like'
 
 // The axis forms of `mean`, `min`, `max`, `argmax` and `argmin` stand beside the axis form of `sum`
 // above and for the same reason: the extents of their result follow from the operand's type and

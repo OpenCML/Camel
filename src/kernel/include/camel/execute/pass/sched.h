@@ -51,7 +51,7 @@ class NopPass : public GraphSchedulePass {
     /// The URI the operator table files the kernel under, beside `kName` because it is the same
     /// pass in the other spelling the two readers use: a registration writes the URI, and
     /// `passListEndsWithoutExecuting` compares the name a pipeline wrote. The declaration is the
-    /// one place the two meet; `std.cml` writes no `#op` for this pass, so its operator is its own
+    /// one place the two meet; `std.cml` writes no `from` for this pass, so its operator is its own
     /// `module:name` (`std` + `nop`, pass_declarations.h, `operatorUriOf` in pass.cpp).
     static constexpr const char *kUri = "std:nop";
 

@@ -1244,7 +1244,7 @@ func linear_read::<T>(dxs: T[...], i: int, xs: T[...]) => T {
 ///
 /// Private, like `index_into` above and for the same reason: a family cannot read another module's
 /// private function, so each family that files a law for this key spells it itself. It is a
-/// declaration of a *call form* of the same operator (`#op`) rather than a function with a body,
+/// declaration of a *call form* of the same operator (`from`) rather than a function with a body,
 /// because the third word is not a written dimension here but an operand the law receives: the
 /// subscript spells an axis by where its dots are, and a body cannot say "the dimension this number
 /// names" (`xs[.., at]` would fix the dimension to the last one). The operator's own entry in the

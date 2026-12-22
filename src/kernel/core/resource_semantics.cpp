@@ -965,39 +965,18 @@ bool isHandleType(const type::Type *type) {
     if (type == nullptr) {
         return false;
     }
-    if (type->code() == type::TypeCode::Struct) {
-        const auto *structType = static_cast<const type::StructType *>(type);
-        return structType->decl() != nullptr && structType->decl()->handle();
-    }
-    if (type->code() == type::EnumType::typeCode()) {
-        const auto *enumType = static_cast<const type::EnumType *>(type);
-        return enumType->decl() != nullptr && enumType->decl()->handle();
-    }
-    if (type->isOtherType()) {
-        return static_cast<const type::OtherType *>(type)->isResourceHandle();
-    }
-    return false;
+    // A handle type is a reference type: `type X& = T` (state in the program) or `type X&`
+    // (state outside it), whose values are references and one resource per value (design
+    // principles 3.3, 3.5). The reference type answers whether it is a handle and what the
+    // handle is named.
+    return type->isOtherType() && static_cast<const type::OtherType *>(type)->isResourceHandle();
 }
 
 std::string handleResourceName(const type::Type *type) {
     if (!isHandleType(type)) {
         return {};
     }
-    if (type->isOtherType()) {
-        return static_cast<const type::OtherType *>(type)->resourceHandleName();
-    }
-    std::string name;
-    const module::Module *declaring = nullptr;
-    if (type->code() == type::TypeCode::Struct) {
-        const type::StructDecl *decl = static_cast<const type::StructType *>(type)->decl();
-        name                         = decl->name();
-        declaring                    = decl->module();
-    } else {
-        const type::EnumDecl *decl = static_cast<const type::EnumType *>(type)->decl();
-        name                       = decl->name();
-        declaring                  = decl->module();
-    }
-    return declaring == nullptr ? name : declaring->name() + "::" + name;
+    return static_cast<const type::OtherType *>(type)->resourceHandleName();
 }
 
 std::string toString(const ResourceSignature &signature) {

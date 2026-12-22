@@ -123,11 +123,9 @@ func is_arm_i32::<T>() => bool {
  * (`test_support:op/when_arms_disjoint_sub_i` and `_add_l` are registered by the module's binary, so
  * no operator is named that no module implements). `second` is the condition the second one writes.
  */
-const pair = (second) => `#op('test_support:op/when_arms_disjoint_sub_i')
-func when_arms_overlap_kernel::<T>(a: T, b: T) => T when is_arm_int::<T>()
+const pair = (second) => `func when_arms_overlap_kernel::<T>(a: T, b: T) => T when is_arm_int::<T>() from 'test_support:op/when_arms_disjoint_sub_i'
 
-#op('test_support:op/when_arms_disjoint_add_l')
-func when_arms_overlap_kernel::<T>(a: T, b: T) => T when ${second}
+func when_arms_overlap_kernel::<T>(a: T, b: T) => T when ${second} from 'test_support:op/when_arms_disjoint_add_l'
 `
 
 // ---- A: the install's module, with no pair of one name written anywhere ----

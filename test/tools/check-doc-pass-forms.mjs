@@ -452,7 +452,7 @@ const PASS_NAMES = new Set()
             namespace.pop()
             continue
         }
-        const func = line.trim().match(/^export\s+func\s+([A-Za-z_][A-Za-z0-9_]*)::<F>/)
+        const func = line.trim().match(/^export\s+(?:native\s+)?func\s+([A-Za-z_][A-Za-z0-9_]*)::<F>/)
         if (func) PASS_NAMES.add('std::' + [...namespace, func[1]].join('::'))
     }
     // The core has no alias table: a pass is written by the name its declaration writes, so the
@@ -486,7 +486,7 @@ const PASS_NAMES = new Set()
         const module = entry.slice(0, -'.cml'.length)
         if (module === 'std' || module === 'prelude') continue
         for (const match of read(relative(declarationFile(module))).matchAll(
-            /^\s*export\s+func\s+([A-Za-z_][A-Za-z0-9_]*)\s*::\s*<([A-Za-z_][A-Za-z0-9_]*)>\s*\([^\n]*when\s+is_function::<\2>\(\)/gm
+            /^\s*export\s+(?:native\s+)?func\s+([A-Za-z_][A-Za-z0-9_]*)\s*::\s*<([A-Za-z_][A-Za-z0-9_]*)>\s*\([^\n]*when\s+is_function::<\2>\(\)/gm
         )) {
             PASS_NAMES.add(`${module}::${match[1]}`)
         }

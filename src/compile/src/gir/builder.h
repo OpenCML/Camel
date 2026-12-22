@@ -746,7 +746,7 @@ class Builder {
         // is walked twice (declarations, then bodies), and the declaration is read once.
         std::set<std::string> passOperatorDeclarations;
         // The names whose declaration is the built-in operator's own, not the module's entity: the
-        // rules of a prelude `#op` join the built-in group of the same name, and a rule a loaded
+        // rules of a prelude `from` join the built-in group of the same name, and a rule a loaded
         // module already answers belongs to that module. The module exports no entity of its own
         // under such a name -- unless it also declares the name with a body, since the two
         // declarations of one name are one overload set (design principles 6.4) and the functions
@@ -1071,7 +1071,7 @@ class Builder {
     // declarations (exported or private) or a name the C++ module it declares brings, before
     // what an import brings under the same name (design principles 10.1, 10.2).
     std::optional<camel::core::module::entity> ownNativeEntity(const Reference &ref);
-    // The operator URI a body-less declaration names, from its `#op('...')` tag when it has one.
+    // The operator URI a body-less declaration names, from its `from '...'` clause when it has one.
     std::optional<std::string> nativeOperatorUri(const GCT::node_ptr_t &gct);
     // Notes the nodes of the root graph added since `firstNode` as nodes of the current module.
     void claimRootNodes(size_t firstNode);
@@ -1536,7 +1536,7 @@ class Builder {
     // template of a generic declaration.
     /// A native operator's declaration has no graph of its own: a call reaches it through the
     /// operator group, which carries the URI of each of its entries. The defaults of such a
-    /// declaration (a `#op` line with `with <p: int = 8>`) are kept under that URI.
+    /// declaration (a `from` clause with `with <p: int = 8>`) are kept under that URI.
     /// A function value made by explicit type arguments (`f::<int>`) is instantiated where it is
     /// written, so the call cannot reach the declaration's graph: the defaults are kept under
     /// the value here. A value that is then bound to a name carries no defaults, as any function
@@ -4540,7 +4540,7 @@ class Builder {
     /// question about which entry a call reaches reads this list rather than gathering its own.
     std::vector<camel::core::type::FunctionType *>
     callCandidateSignatures(node_handle_t target) const;
-    /// The one overload set `name` stands for when a body-less `#op` declaration of it and a
+    /// The one overload set `name` stands for when a body-less `from` declaration of it and a
     /// declaration of it with a body are both THIS layer's (design principles 6.4): the rules of
     /// its operator group and the functions its body declarations make, as the candidates of one
     /// call. The two used to be two pools of which the name lookup kept the one it found first --
@@ -4557,21 +4557,21 @@ class Builder {
     std::optional<OperatorOverloads> mergedOverloadsNamed(const std::string &name);
     /// The overload set one layer's entity stands for: the entity a module exports under a name
     /// is one name's whole set (6.4; `ProgramExports::exportedEntity`), so it may carry the rules
-    /// of a body-less `#op` declaration and the functions of the same name with a body at once,
+    /// of a body-less `from` declaration and the functions of the same name with a body at once,
     /// and a call site that took one half of it was taking one half of the name.
     ///
     /// Nullopt when the entity carries one form only: the plain branches of `resolveDRefNode`
     /// resolve a group, a set of functions or a template on their own.
     std::optional<OperatorOverloads> overloadsOfLayer(const camel::core::module::entity &e);
     /// What one entity carries of a name, into a set being assembled: the rules of its body-less
-    /// `#op` declaration, the functions of the name with a body, the generic ones. Unlike
+    /// `from` declaration, the functions of the name with a body, the generic ones. Unlike
     /// `overloadsOfLayer` it asks for no completeness: a caller joining two halves of one layer
     /// needs each half as it is, and one half alone is what an entity of one form holds.
     void gatherOverloads(
         const camel::core::module::entity &e, OperatorOverloads &out, bool includeTemplates = true);
     /// The built-in layer's name, assembled from the two places its halves live: the rules of the
     /// built-in module's group of `name` and the functions the prelude declares under it. The
-    /// prelude IS the built-in layer (design principles 10.2), and a `#op` declaration of the
+    /// prelude IS the built-in layer (design principles 10.2), and a `from` declaration of the
     /// prelude installs its rules into the built-in group rather than keeping them
     /// (`builder_modules.cpp`, the `preludeModule` branch), so `filter`, `map`, `len` and `fold`
     /// are one set here -- the array's function and the range's, not one of the two -- even
@@ -4807,12 +4807,12 @@ class Builder {
     /// lookup order of visitDRefNode); nullptr otherwise.
     oper_group_ptr_t importedOperatorGroupNamed(const std::string &name);
     /// The built-in operator group `name` stands for, taken from the builtins module alone: the
-    /// group the prelude's `#op` rules joined (builder_modules.cpp, "the rules of the prelude join
+    /// group the prelude's `from` rules joined (builder_modules.cpp, "the rules of the prelude join
     /// the built-in group of their name"). No scope is consulted, so no binding, parameter or
     /// import of the program can shadow it -- which is what a call the compiler wrote itself
     /// needs (`cast`, `copy`): the conversion a `var` binding makes is the language's, not the
     /// program's. nullptr when the builtins module exports no operator group under that name,
-    /// which only a prelude missing its `#op` declaration produces.
+    /// which only a prelude missing its `from` declaration produces.
     oper_group_ptr_t builtinOperatorGroupNamed(const std::string &name);
     /// UnusedPureResult at the statement `stmt` when it is a call of an operator declared
     /// pure (`xs->append<5>` on its own line): the operation returns a new value and changes

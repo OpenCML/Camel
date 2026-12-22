@@ -16,15 +16,13 @@ export resource process
 /// value at all: its type is the bottom type `never` (design principles 3.9).
 /// @effect ends the process
 /// @example exit(2)
-export func exit(code: int) => never uses var process
+export native func exit(code: int) => never uses var process from 'process:exit'
 
 /// The name of the user the process runs as.
-/// @effect reads the environment
 /// @fails error value `NotFound` when the system has no name for the user
 /// @example user_name() !! 'unknown'    // 'alice'
-export func user_name() => string! uses env
+export native func user_name() => string! uses env from 'process:user_name'
 
 /// The number of hardware threads, at least 1.
-/// @effect reads the machine
 /// @example cpu_count()    // 8
-export func cpu_count() => int uses env
+export native func cpu_count() => int uses env from 'process:cpu_count'

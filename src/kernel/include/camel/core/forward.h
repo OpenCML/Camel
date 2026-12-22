@@ -11,7 +11,7 @@
  * **Nothing is registered per operator.** The key a rule is filed under is a fact about the
  * operator, so it is read off the operator: `:op/add_d` is written `+` with two operands because
  * that is what `add` means, and `tensor:matmul` is written `matmul(...)` because that is the
- * operator's own name. A declaration names the operator it declares (`#op('std:op/idx_arr')`), and
+ * operator's own name. A declaration names the operator it declares (`from 'std:op/idx_arr'`), and
  * a law's head that reads as a call of that declaration is filed under the operator itself at the
  * count the law is written with, so an operator the language gave no token to needs no list here as
  * long as some ruleset writes its law as that call. One operator has no such call: `xs[i]` is a

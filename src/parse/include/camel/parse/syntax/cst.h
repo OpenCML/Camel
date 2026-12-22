@@ -87,7 +87,7 @@ struct SyntaxError {
         AsRightSideIsType,      // `x as int..5`: the interval reading of `..` where a type stands
         FuncTypeNeedsNames, // `(float, float) => float`: a function type whose parameters have no
                             // names
-        NativeNeedsFrom,    // `native func f(x) => int`: the declaration names no implementation
+        NativeNeedsFrom,    // a declaration with no body and no `from`: it names no implementation
     };
     /// Members of `expected` that are not token kinds.
     enum Pseudo : uint8_t {

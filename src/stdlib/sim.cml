@@ -25,16 +25,14 @@
 /// Draws `samples` points uniformly from the square [-1, 1]^2 with a generator seeded by `seed`
 /// and returns how many fall inside the unit circle. The estimate of pi is `4 * hits / samples`;
 /// a negative sample count is a fault.
-/// @pure
 /// @fails fault `RuntimeError` when `samples` is negative
 /// @example pi_hits(10000, 42)    // 7863
-export native func pi_hits(samples: int, seed: int) => int panic from 'sim:pi_hits'
+export native func pi_hits(samples: int, seed: int) => int pure panic from 'sim:pi_hits'
 
 /// Prices a one-year Asian call on a geometric random walk with `paths` simulated paths of
 /// `steps` steps each, using the fixed parameters S0 = 100, K = 100, r = 0.05 and sigma = 0.2,
 /// and a generator seeded by `seed`; the result is the discounted average payoff. A negative
 /// path count or a non-positive step count is a fault.
-/// @pure
 /// @fails fault `RuntimeError` when `paths` is negative or `steps` is not positive
 /// @example asian_call_price(2000, 128, 42)    // 5.894325529519635
-export native func asian_call_price(paths: int, steps: int, seed: int) => float panic from 'sim:asian_call_price'
+export native func asian_call_price(paths: int, steps: int, seed: int) => float pure panic from 'sim:asian_call_price'

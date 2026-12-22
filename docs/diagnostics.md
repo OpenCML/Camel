@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-381 diagnostics: 356 errors, 25 warnings. 15 carry a machine-applicable edit, 366 say why they carry none.
+380 diagnostics: 355 errors, 25 warnings. 15 carry a machine-applicable edit, 365 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -181,7 +181,6 @@ prints one entry.
 | `0x030001A0` | [SemanticDiag::UnknownResource](#unknownresource) | Error | no |
 | `0x030001A1` | [SemanticDiag::PureAndUses](#pureanduses) | Error | no |
 | `0x030001A2` | [SemanticDiag::ResourceGroupCycle](#resourcegroupcycle) | Error | no |
-| `0x030001A3` | [SemanticDiag::HandleTypeNotNominal](#handletypenotnominal) | Error | no |
 | `0x030001A4` | [SemanticDiag::NativeResourceMismatch](#nativeresourcemismatch) | Error | no |
 | `0x030001A5` | [SemanticDiag::CmlUnsupportedConstruct](#cmlunsupportedconstruct) | Error | no |
 | `0x030001A6` | [SemanticDiag::CmlBigConstant](#cmlbigconstant) | Error | no |
@@ -1227,13 +1226,13 @@ None: choice: the declaration either names its implementation with from 'module:
 **Message**
 
 ```text
-A 'native func' declaration names the implementation that computes it: write from 'module:name' after the signature.
+A declaration with no body names the implementation that computes it: write from 'module:name' after the signature.
 ```
 
 **Help**
 
 ```text
-A native declaration has no Camel body, so its meaning is the implementation it names: 'from' says where that implementation lives (design principles 6.4). A function that has a body writes none.
+A declaration with no Camel body -- written `native`, or written with no block -- has no semantics of its own: its meaning is the implementation the clause names, so `from 'module:name'` says where that implementation lives (design principles 6.4). A function that has a body writes none; a declaration with neither is refused here.
 ```
 
 **Example** (`test/cases/compile/native/native_from_without_from.cml`, run as `camel test/cases/compile/native/native_from_without_from.cml`)
@@ -2100,9 +2099,8 @@ Use a valid operator URI in the form protocol:path (e.g. std:add).
 **Example** (`test/cases/compile/native/operator_uri_invalid.cml`, run as `camel test/cases/compile/native/operator_uri_invalid.cml`)
 
 ```camel
-/// '#op' names an operator by URI: a URI without 'protocol:path' is refused.
-#op('stdadd')
-func add(a: int, b: int) => int
+/// 'from' names an operator by URI: a URI without 'protocol:path' is refused.
+func add(a: int, b: int) => int from 'stdadd'
 
 func main() sync {
     add(1, 2)
@@ -5664,38 +5662,6 @@ func main() {
 }
 ```
 
-### HandleTypeNotNominal
-
-`0x030001A3` · Error · `SemanticDiag::HandleTypeNotNominal`
-
-**Fix**
-
-None: choice: the repair is a decision only the writer can make
-
-**Message**
-
-```text
-'{0}' is not a nominal type declaration, so '#resource' says nothing about it.
-```
-
-**Help**
-
-```text
-A handle is a type with an identity of its own, one resource per value. Write the tag before a struct or an enum declaration (a `type` that names its fields or variants), not before an alias or a type function.
-```
-
-**Example** (`test/cases/effects/err_handle_not_nominal.cml`, run as `camel test/cases/effects/err_handle_not_nominal.cml`)
-
-```camel
-// `#resource` says a type is a handle: one resource per value, named by the declaration. An alias
-// has no identity of its own to name (HandleTypeNotNominal).
-#resource
-type Id = int
-
-func main() {
-}
-```
-
 ### NativeResourceMismatch
 
 `0x030001A4` · Error · `SemanticDiag::NativeResourceMismatch`
@@ -5721,8 +5687,7 @@ A body-less declaration is the whole signature of a C++ operator, its resources 
 ```camel
 import { read_text } from fs
 
-#op('fs:exists')
-export func exists(path: string) => bool pure
+export func exists(path: string) => bool pure from 'fs:exists'
 
 func main() sync {
     println(exists('no/such/file'))
@@ -7228,9 +7193,8 @@ The body-less declaration '{0}' cannot carry '#impl({1})': it has no Camel body.
 **Example** (`test/cases/compile/native/impl_on_bodyless.cml`, run as `camel test/cases/compile/native/impl_on_bodyless.cml`)
 
 ```camel
-#op('std:op/add_l')
 #impl(add_kernel)
-func add_kernel(a: int, b: int) => int
+func add_kernel(a: int, b: int) => int from 'std:op/add_l'
 
 func main() sync {
 }
@@ -7327,8 +7291,7 @@ The kernel is another implementation of the very same function: same 'with' and 
 **Example** (`test/cases/compile/native/impl_signature.cml`, run as `camel test/cases/compile/native/impl_signature.cml`)
 
 ```camel
-#op('std:op/add_l')
-func add_kernel(a: int, b: int) => int
+func add_kernel(a: int, b: int) => int from 'std:op/add_l'
 
 #impl(add_kernel)
 func add(a: float, b: float) => float {
@@ -11567,11 +11530,15 @@ A graph runs from its entry node to its exit node. A rewrite may replace either 
 // is measured from the body -- so `bump` gets its footprint from the write in its body while the
 // other two bodies touch nothing and the clause is the whole truth a call site reads.
 
+import state
+
 resource db
 resource io = [db, console]
 
-#resource
-type Stream = { id: int }
+/// The content of the handle, and the handle type naming it: `type Stream& = Slot` declares a
+/// named reference type whose values are handles (design principles 3.3, 3.5).
+type Slot = { id: int }
+type Stream& = Slot
 
 /// The body touches nothing; the clause says a call writes the handle it is given.
 func consume(s: Stream) => int uses var s {
@@ -11589,7 +11556,8 @@ func bump(var t: int) => int sync {
 }
 
 func main() sync {
-    let s: Stream = { id: 7 }
+    let initial: Slot = { id: 7 }
+    let s: Stream = state::ref(initial)
     consume(s)
     consume(s)
     tick()
@@ -11597,7 +11565,7 @@ func main() sync {
     var cell = 0
     bump(cell)
     bump(cell)
-    println(s.id)
+    println(state::get(s).id)
     println(cell)
 }
 ```
@@ -11719,11 +11687,15 @@ An operator node's ordinary ports are the arguments of the declaration it names,
 // is measured from the body -- so `bump` gets its footprint from the write in its body while the
 // other two bodies touch nothing and the clause is the whole truth a call site reads.
 
+import state
+
 resource db
 resource io = [db, console]
 
-#resource
-type Stream = { id: int }
+/// The content of the handle, and the handle type naming it: `type Stream& = Slot` declares a
+/// named reference type whose values are handles (design principles 3.3, 3.5).
+type Slot = { id: int }
+type Stream& = Slot
 
 /// The body touches nothing; the clause says a call writes the handle it is given.
 func consume(s: Stream) => int uses var s {
@@ -11741,7 +11713,8 @@ func bump(var t: int) => int sync {
 }
 
 func main() sync {
-    let s: Stream = { id: 7 }
+    let initial: Slot = { id: 7 }
+    let s: Stream = state::ref(initial)
     consume(s)
     consume(s)
     tick()
@@ -11749,7 +11722,7 @@ func main() sync {
     var cell = 0
     bump(cell)
     bump(cell)
-    println(s.id)
+    println(state::get(s).id)
     println(cell)
 }
 ```

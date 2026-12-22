@@ -20,13 +20,12 @@
 /// Draws the values of `data` and writes the image to `filename` (`plot.png` when it is omitted).
 /// `data` may be an `i32`, `int`, `f32` or `float` array; an empty array is drawn as an empty
 /// plot. matplotlib is used when it is importable, and an SVG file is written otherwise.
-/// @effect writes an image file
 /// @example plot([1.0, 2.0, 3.0], "myplot.png")
-export native func plot(data: i32[]) => void panic from 'pyplot:plot'
-export func plot(data: int[]) => void panic
-export func plot(data: f32[]) => void panic
-export func plot(data: float[]) => void panic
-export func plot(data: i32[], filename: string) => void panic
-export func plot(data: int[], filename: string) => void panic
-export func plot(data: f32[], filename: string) => void panic
-export func plot(data: float[], filename: string) => void panic
+export native func plot(data: i32[]) => void panic uses var fs from 'pyplot:plot'
+export native func plot(data: int[]) => void panic from 'pyplot:plot'
+export native func plot(data: f32[]) => void panic from 'pyplot:plot'
+export native func plot(data: float[]) => void panic from 'pyplot:plot'
+export native func plot(data: i32[], filename: string) => void panic from 'pyplot:plot'
+export native func plot(data: int[], filename: string) => void panic from 'pyplot:plot'
+export native func plot(data: f32[], filename: string) => void panic from 'pyplot:plot'
+export native func plot(data: float[], filename: string) => void panic from 'pyplot:plot'

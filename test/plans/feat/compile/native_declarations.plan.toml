@@ -9,7 +9,7 @@ desc = "A body-less `export func` in a `.cml` is the declaration of an operator 
 #
 # The four cases the step has to prove: a declaration of a generic operator mixed with ordinary
 # functions of the module; a declaration whose operator is not loaded (a located diagnostic, not
-# silence); a call of the wrong arity and of the wrong type; and the `#op` exception for a name
+# silence); a call of the wrong arity and of the wrong type; and the `from` exception for a name
 # whose module is not the declaration's.
 #
 # The other half of a native operator's declaration -- what it touches -- is refused where the
@@ -78,7 +78,7 @@ expect_output_contains = ["missing_module.cml:", "nowhere:absent", "which no loa
 
 [[tests]]
 name = "native.pass_shaped_not_loaded"
-desc = "A body-less declaration shaped like a pass, written under `#op`: the shape says the name may be used as a pass, and the declaration is still a declaration of an operator, so an operator nothing implements is refused where it is written rather than skipped because nothing needs the pass."
+desc = "A body-less declaration shaped like a pass, written with a `from` clause: the shape says the name may be used as a pass, and the declaration is still a declaration of an operator, so an operator nothing implements is refused where it is written rather than skipped because nothing needs the pass."
 kind = "negative"
 case = "../../../cases/compile/native/pass_shaped_unimplemented.cml"
 args = ["${case}"]
@@ -350,7 +350,7 @@ expect_output_contains = ["private_import.cml:9", "Reference 'at_private'"]
 
 [[tests]]
 name = "native.foreign_operator_refused"
-desc = "`#op('bytes:to_array')` in a module other than `bytes` names another module's operator: refused at the declaration, in the file that wrote it, before any call."
+desc = "`from 'bytes:to_array'` in a module other than `bytes` names another module's operator: refused at the declaration, in the file that wrote it, before any call."
 kind = "negative"
 case = "../../../cases/compile/native/foreign_operator.cml"
 args = ["${case}"]
@@ -366,7 +366,7 @@ expect_output_contains = ["bytes_tag.cml:10", "'to_array'", "bytes:to_array"]
 # name for the operators it implements.
 [[tests]]
 name = "native.core_protocol_refused"
-desc = "`#op('std:cxx::inline')` in a module of its own names an operator the core implements: refused at the declaration, in the file that wrote it, before any call. The protocols a module answers on are its own statement (`operatorProtocols()`), and the core's is the core's alone: a module that claims it would publish the core's signature from its own file."
+desc = "`from 'std:cxx::inline'` in a module of its own names an operator the core implements: refused at the declaration, in the file that wrote it, before any call. The protocols a module answers on are its own statement (`operatorProtocols()`), and the core's is the core's alone: a module that claims it would publish the core's signature from its own file."
 kind = "negative"
 case = "../../../cases/compile/native/std_operator_declared_elsewhere.cml"
 args = ["${case}"]
@@ -1209,7 +1209,7 @@ expect_output_contains = ["SemanticDiag::NoMatchingFunction", "code=0x0300000F",
 
 # `env`, `process` and `hash` are declaration modules now (`stdlib/env.cml`,
 # `stdlib/process.cml`, `stdlib/hash.cml`). `env` and `process` keep their resources and their
-# effects in C++; `hash` is pure, and `sha256` is two declarations with two `#op` URIs. Each
+# effects in C++; `hash` is pure, and `sha256` is two declarations with two `from` URIs. Each
 # module has the three cases the migration adds: the importer sees the declared types, a wrong
 # arity and a wrong type are refused at the call with the declaration's own signature in the
 # message.
@@ -1373,7 +1373,7 @@ expect_output_contains = ["SemanticDiag::WhenConditionUnmet","code=0x030001AC","
 
 [[tests]]
 name = "native.operator_uri_invalid"
-desc = "A `#op` argument without a protocol (`stdadd`) is not an operator URI: refused at the declaration, before any call, with the expected `protocol:path` form."
+desc = "A `from` argument without a protocol (`stdadd`) is not an operator URI: refused at the declaration, before any call, with the expected `protocol:path` form."
 kind = "negative"
 case = "../../../cases/compile/native/operator_uri_invalid.cml"
 args = ["${case}"]
@@ -1411,15 +1411,14 @@ expect_output_contains = ["names the operator 'native_not_pass_shaped_lib:twice'
 
 # ---- The implementation is named after the signature: `native … from 'module:name'` ----
 #
-# A declaration with no Camel body writes `native` in front of `func` and names the implementation
-# after its signature. The clause and the tag say one thing -- which operator computes the
-# declaration -- so the two spellings are one fact, read by one reader: the graph a call compiles to
-# names the same operator, character for character, and a declaration whose implementation is
-# absent is refused by the same rule.
+# A declaration with no Camel body names the implementation after its signature, with or without
+# `native` in front of `func`: the clause says which operator computes the declaration, a call
+# reaches that operator, and a declaration whose implementation is absent is refused where it is
+# written. `from` is the one way to say it.
 
 [[tests]]
 name = "native.from_uri_builds_the_same_graph"
-desc = "One program in both spellings of the same declaration: `#op('math:sqrt')` before it, and `from 'math:sqrt'` after its signature. Both compile, both build a graph, and the operator a call reaches is printed with the same URI -- the clause is not a second mechanism beside the tag. Twice more with the effect clause written, `… => T pure when c from 'uri'`, which is the whole order the migration writes; and once on the `hash` declaration the migration moves in the library, so the operator it names is compared before and after that move."
+desc = "One program written with and without `native` before `func`: `func … => T from 'uri'` and `native func … => T from 'uri'` both compile, both build a graph, and the operator a call reaches is printed with the same URI. Twice more with the effect clause written, `… => T pure when c from 'uri'`, which is the order the library writes; and once on the `hash` module's declaration, so the operator it names is read directly."
 kind = "behavior"
 tool = "node"
 case = "../../../cases/compile/native/native_from.mjs"
@@ -1430,7 +1429,7 @@ timeout_ms = 120000
 
 [[tests]]
 name = "native.from_missing_module"
-desc = "The declaration names `nowhere:absent`, which no loaded module implements: refused where it is written, when the module is loaded, with the diagnostic the tag spelling of the same declaration gets."
+desc = "The declaration names `nowhere:absent`, which no loaded module implements: refused where it is written, when the module is loaded."
 kind = "negative"
 case = "../../../cases/compile/native/native_from_missing_module.cml"
 args = ["${case}"]
@@ -1448,4 +1447,15 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::NativeNeedsFrom"
 expect_diagnostic_code = "0x02000016"
-expect_output_contains = ["native_from_without_from.cml:7:41", "A 'native func' declaration names the implementation that computes it", "write from 'module:name' after the signature"]
+expect_output_contains = ["native_from_without_from.cml:7:41", "A declaration with no body names the implementation that computes it", "write from 'module:name' after the signature"]
+
+[[tests]]
+name = "native.bodyless_without_from"
+desc = "A body-less declaration that writes no `native` and no `from` is refused by the same rule: the shape alone -- no block -- says the signature is the whole declaration, so the clause naming the implementation is required of every body-less declaration."
+kind = "negative"
+case = "../../../cases/compile/native/bodyless_without_from.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SyntaxDiag::NativeNeedsFrom"
+expect_diagnostic_code = "0x02000016"
+expect_output_contains = ["bodyless_without_from.cml:7:", "A declaration with no body names the implementation that computes it", "write from 'module:name' after the signature"]

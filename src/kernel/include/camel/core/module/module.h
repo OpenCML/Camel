@@ -290,7 +290,7 @@ class Module : public std::enable_shared_from_this<Module> {
     /// The URI protocols the operators of this module answer on, that is the part before the
     /// colon of their URIs: its own name, unless the module registers its operators under another
     /// name (`random` answers on `rand:`; design principles 6.4; rule 6). A
-    /// declaration may name an operator of this module with a `#op` tag whose prefix is one of
+    /// declaration may name an operator of this module with a `from` clause whose prefix is one of
     /// these, or empty for an operator the compiler itself names (`:op/...`); naming another
     /// module's operator is refused (NativeDeclarationForeignOperator).
     virtual std::vector<std::string> operatorProtocols() const { return {name_}; }

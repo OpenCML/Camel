@@ -10,24 +10,20 @@
 
 /// Switches the terminal to raw mode (keys arrive one by one, unechoed) or back. Turning raw mode
 /// off always succeeds. Raw mode is left again when the program ends.
-/// @effect changes the terminal
 /// @fails error value `NotATerminal` when raw mode is asked for and standard input is not a terminal (a pipe, a file); error value `IOError` when the terminal refuses
 /// @example set_terminal_raw_mode(true)
-export func set_terminal_raw_mode(enabled: bool) => void! uses var console
+export native func set_terminal_raw_mode(enabled: bool) => void! uses var console from 'io:set_terminal_raw_mode'
 
 /// Writes prompt to standard output and reads one line from standard input, without its line end.
-/// @effect writes standard output, reads standard input
 /// @example input('name: ')
-export func input(prompt: string) => string uses var console
+export native func input(prompt: string) => string uses var console from 'io:input'
 
 /// Whether a key press is waiting to be read.
-/// @effect reads the terminal
 /// @example has_input()    // true or false
-export func has_input() => bool uses console
+export native func has_input() => bool uses console from 'io:has_input'
 
 /// Up to max characters of the input that is waiting, as text; the empty text when none is. A
 /// character is read whole, so max counts code points, not bytes.
-/// @effect reads the terminal
 /// @fails fault `InvalidArgument` when max is negative
 /// @example get_chars(3)    // at most three characters
 export native func get_chars(max: int) => string panic uses var console from 'io:get_chars'
@@ -41,6 +37,5 @@ export func get_char() => string? uses var console {
 }
 
 /// Discards the input that is waiting.
-/// @effect reads the terminal
 /// @example clear_input_buffer()
-export func clear_input_buffer() => void uses var console
+export native func clear_input_buffer() => void uses var console from 'io:clear_input_buffer'

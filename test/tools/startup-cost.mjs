@@ -245,7 +245,7 @@ function declarationCount() {
             throw new Error(`no declaration for module ${module}: tried ${where}`)
         }
         const text = fs.readFileSync(file, 'utf8')
-        const declarations = (text.match(/^\s*export\s+func\s/gm) || []).length
+        const declarations = (text.match(/^\s*export\s+(?:native\s+)?func\s/gm) || []).length
         // A module the compiler loads that declares nothing of its own is a module whose operators
         // are declared by another one (the engine's transforms are `vjp`'s and `transforms`'
         // declarations): it contributes 0 to the unit and is named, never thrown over.

@@ -445,7 +445,7 @@ ResourcesTestPass::apply(const camel::runtime::Program *program, std::ostream &o
     table.set("semtest:cell_write", {.stateOnly = true});
     table.set("semtest:io", {.pure = false});
     table.set("semtest:pure", {.pure = true});
-    // Synthetic handle operators: the model's shapes before the `#resource`/`uses` syntax exists.
+    // Synthetic handle operators: the model's shapes before named reference types and `uses` existed.
     table.set("semtest:handle_open", {.stateOnly = true});
     table.set("semtest:handle_next", {.stateOnly = true});
     table.set("semtest:handle_same", {.stateOnly = true});

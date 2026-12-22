@@ -2427,7 +2427,7 @@ bool Builder::buildFrom(ModuleUnit &unit) {
                 continue;
             }
             // The name resolved to no group, but a declaration of the name may say which
-            // operator it belongs to: `#op('std:op/idx_arr')` on `index_into_axis` makes that
+            // operator it belongs to: `from 'std:op/idx_arr'` on `index_into_axis` makes that
             // function the operator whose own spelling is a bracket form a rule's left side
             // cannot be written with, so a call named `index_into_axis` at three operands is
             // that operator. The name, its operand count and the operator are the declaration's

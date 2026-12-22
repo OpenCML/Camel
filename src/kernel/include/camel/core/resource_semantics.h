@@ -71,7 +71,7 @@ enum class ResourceClass : uint8_t {
     /// State no value names; the resource's name says which (`fs`, `console`, `rng`). Two ambient
     /// resources are the same exactly when their names are.
     Ambient,
-    /// A value with identity a handle type declares (`#resource type Stream<T>`); the resource's
+    /// A value with identity a handle type declares (`type Stream& = ...`); the resource's
     /// name is the declaring type's qualified name, and the value node tells one handle from
     /// another (design effects plan 3.2). Two handles of one declaration are two resources.
     Handle,
@@ -541,8 +541,8 @@ std::string resourceDisplayName(std::string_view key);
 bool isStandardResource(std::string_view name);
 
 /// Whether values of `type` are handles (design effects plan 3.1): the type is a nominal type
-/// declaration written `#resource`. A handle is one resource per value; two values of the type
-/// are two resources.
+/// declaration written as a named reference type (`type Stream& = ...`). A handle is one resource
+/// per value; two values of the type are two resources.
 bool isHandleType(const type::Type *type);
 /// The resource name a handle of `type` carries: the declaration's qualified name
 /// (`module::Type`), empty when `type` is not a handle type.

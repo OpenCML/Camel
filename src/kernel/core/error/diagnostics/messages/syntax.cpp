@@ -169,8 +169,8 @@ const std::unordered_map<SyntaxDiag, DiagInfo> &getSyntaxDiagInfoMap() {
             SyntaxDiag::NativeNeedsFrom,
             {
                 "NativeNeedsFrom",
-                "A 'native func' declaration names the implementation that computes it: write from 'module:name' after the signature.",
-                "A native declaration has no Camel body, so its meaning is the implementation it names: 'from' says where that implementation lives (design principles 6.4). A function that has a body writes none.",
+                "A declaration with no body names the implementation that computes it: write from 'module:name' after the signature.",
+                "A declaration with no Camel body -- written `native`, or written with no block -- has no semantics of its own: its meaning is the implementation the clause names, so `from 'module:name'` says where that implementation lives (design principles 6.4). A function that has a body writes none; a declaration with neither is refused here.",
             },
         },
         {

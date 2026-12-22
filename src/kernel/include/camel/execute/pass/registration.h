@@ -21,7 +21,7 @@
  * The string is the operator's URI, not the source name a pipeline writes: `std::opt` is the name,
  * `std:opt` is the URI, and `std::cxx::cse` is the name of the URI `std:cxx::cse` (only the first
  * `::` is the module separator, so the rest of the name keeps its `::`). The declaration is the one
- * place a name and a URI meet (`#op('module:name')`, pass_declarations.h), and the kernel is filed
+ * place a name and a URI meet (`from 'module:name'`, pass_declarations.h), and the kernel is filed
  * on the operator's entry: one table of what an operator is, and no registry of implementations
  * beside it. A pass whose name no declaration covers -- a test-only pass, a pass written in Camel
  * -- names its operator by its own `module:name`.

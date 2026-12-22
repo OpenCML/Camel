@@ -17,7 +17,7 @@ class Program;
 namespace camel::tiles {
 class GpuScopes;
 
-// A node fact for this pass, with no Camel tag declaration. A direct #op declaration
+// A node fact for this pass, with no Camel tag declaration. A direct from declaration
 // of the internal implementation cannot authorize the device candidate.
 inline constexpr char kAdamRatesGuardAttr[] = ":tiles.internal.adam-rates-guard";
 

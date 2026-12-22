@@ -1169,6 +1169,10 @@ void ParserImpl::parseWhenClause() {
 
 /// The part of funcDecl after its annotations; `m` marks where the declaration began.
 void ParserImpl::parseFuncDeclRest(size_t m) {
+    // A signature that already failed to parse is answered for what failed, not told that it names
+    // no implementation: the recovery of a malformed type or parameter list can come to rest where
+    // the head of a declaration is, and the body it never reached is not a body that was left out.
+    const size_t errorsBefore = tree_.errors_.size();
     if (eat(TK::KwWith)) {
         parseAngledParams(true, true);
     }
@@ -1201,7 +1205,9 @@ void ParserImpl::parseFuncDeclRest(size_t m) {
     // type of what it declares. A `:` here introduces no type: it is the older spelling, and a
     // declaration that writes it is refused at the `:`, which is the token the reader has to
     // change.
+    bool hasResult = false;
     if (cur_ == TK::FatArrow) {
+        hasResult = true;
         bump();
         parseType();
     }
@@ -1211,20 +1217,24 @@ void ParserImpl::parseFuncDeclRest(size_t m) {
     if (atWord(0, "when")) {
         parseWhenClause();
     }
-    // Where the implementation lives, for the declaration that has no body of its own: it comes
-    // after the signature read whole, and a `native` declaration that leaves it out is refused
-    // where it belongs rather than told that a token did not fit.
-    const bool from = cur_ == TK::KwFrom;
+    // A function written without a body is the declaration of an operator of a C++ module: the
+    // signature is the whole of it (design principles 6.4 step 1). A block is still what follows a
+    // signature in every other case, so the next token decides; `sync` belongs to the block and is
+    // read with it (parseStmtBlock). Where the implementation lives comes after the signature read
+    // whole, and a declaration that has no body of its own and leaves `from` out is refused where
+    // it belongs rather than told that a token did not fit. `native` says the same thing and is
+    // refused the same way when it leaves the clause out.
+    const bool hasBlock = cur_ == TK::LBrace || (cur_ == TK::KwSync && peek(1) == TK::LBrace);
+    const bool from     = cur_ == TK::KwFrom;
     if (from) {
         parseNativeFrom();
-    } else if (native && !panic_) {
+    } else if (
+        hasResult && (!hasBlock || native) && !panic_ && tree_.errors_.size() == errorsBefore) {
+        // A signature that wrote no result type is answered by `NativeDeclarationIncomplete`
+        // (the GIR builder), the same answer a declaration with no result has always had; only a
+        // signature that is otherwise whole gets the refusal about the missing implementation.
         error(SyntaxError::Kind::NativeNeedsFrom, {}, pos_);
     }
-    // A function written without a body is the declaration of an operator of a C++ module: the
-    // signature is the whole of it (design principles 6.4 step 1). A block is
-    // still what follows a signature in every other case, so the next token decides; `sync`
-    // belongs to the block and is read with it (parseStmtBlock).
-    const bool hasBlock = cur_ == TK::LBrace || (cur_ == TK::KwSync && peek(1) == TK::LBrace);
     if (!panic_ && hasBlock) {
         parseStmtBlock();
     }

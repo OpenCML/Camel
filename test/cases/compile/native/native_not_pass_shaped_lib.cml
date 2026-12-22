@@ -7,4 +7,4 @@
  * a declaration that answers no operator-table entry is checked for an implementer.
  */
 
-export func twice(f: ((x: int) => int)) => ((x: int) => int)
+export func twice(f: ((x: int) => int)) => ((x: int) => int) from 'native_not_pass_shaped_lib:twice'

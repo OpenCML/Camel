@@ -30,7 +30,7 @@ const importedModules = (program) =>
         ),
     ].sort()
 
-const declarationsIn = (file) => (fs.readFileSync(file, 'utf8').match(/^\s*export\s+func\s/gm) || []).length
+const declarationsIn = (file) => (fs.readFileSync(file, 'utf8').match(/^\s*export\s+(?:native\s+)?func\s/gm) || []).length
 
 test('a program that imports one module enumerates that one module, not the directory', () => {
     // A fixture program, not the tree's: `src/stdlib` holds thirty-odd `.cml` files, so a listing of the

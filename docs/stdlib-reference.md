@@ -559,7 +559,7 @@ float truncates toward zero, a text must be one integer, and a bool is 0 or 1.
 #### `i32`
 
 ```camel
-i32: (x: A) => WithElement<A, i32> when is_compact_array::<A>()
+i32: (x: A) => WithElement<A, i32> pure when is_compact_array::<A>()
 ```
 
 The conversion `i32` applied to every element of a numeric array: the result has the input's extents and element type `i32`. A scalar converts by the declaration above.
@@ -570,7 +570,7 @@ The conversion `i32` applied to every element of a numeric array: the result has
 #### `i64`
 
 ```camel
-i64: (x: A) => WithElement<A, int> when is_compact_array::<A>()
+i64: (x: A) => WithElement<A, int> pure when is_compact_array::<A>()
 ```
 
 The conversion `i64` applied to every element of a numeric array: the result has the input's extents and element type `int64`. A scalar converts by the declaration above.
@@ -581,7 +581,7 @@ The conversion `i64` applied to every element of a numeric array: the result has
 #### `int`
 
 ```camel
-int: (x: A) => WithElement<A, int> when is_compact_array::<A>()
+int: (x: A) => WithElement<A, int> pure when is_compact_array::<A>()
 ```
 
 The conversion `int` applied to every element of a numeric array: the result has the input's extents and element type `int64`. A scalar converts by the declaration above.
@@ -592,7 +592,7 @@ The conversion `int` applied to every element of a numeric array: the result has
 #### `f32`
 
 ```camel
-f32: (x: A) => WithElement<A, f32> when is_compact_array::<A>()
+f32: (x: A) => WithElement<A, f32> pure when is_compact_array::<A>()
 ```
 
 The conversion `f32` applied to every element of a numeric array: the result has the input's extents and element type `f32`. A scalar converts by the declaration above.
@@ -603,7 +603,7 @@ The conversion `f32` applied to every element of a numeric array: the result has
 #### `f64`
 
 ```camel
-f64: (x: A) => WithElement<A, float> when is_compact_array::<A>()
+f64: (x: A) => WithElement<A, float> pure when is_compact_array::<A>()
 ```
 
 The conversion `f64` applied to every element of a numeric array: the result has the input's extents and element type `f64`. A scalar converts by the declaration above.
@@ -614,7 +614,7 @@ The conversion `f64` applied to every element of a numeric array: the result has
 #### `float`
 
 ```camel
-float: (x: A) => WithElement<A, float> when is_compact_array::<A>()
+float: (x: A) => WithElement<A, float> pure when is_compact_array::<A>()
 ```
 
 The conversion `float` applied to every element of a numeric array: the result has the input's extents and element type `f64`. A scalar converts by the declaration above.
@@ -625,7 +625,7 @@ The conversion `float` applied to every element of a numeric array: the result h
 #### `bf16`
 
 ```camel
-bf16: (x: A) => WithElement<A, bf16> when is_compact_array::<A>()
+bf16: (x: A) => WithElement<A, bf16> pure when is_compact_array::<A>()
 ```
 
 The conversion `bf16` applied to every element of a numeric array: the result has the input's extents and element type `bf16`. A scalar converts by the declaration above. A conversion into `bf16` or `f16` rounds (to nearest, ties to even); writing it asks for that precision, so it needs no numeric permission (`change_precision` governs a computation the compiler moves to lower precision, design principles 7.2-7.3).
@@ -636,7 +636,7 @@ The conversion `bf16` applied to every element of a numeric array: the result ha
 #### `f16`
 
 ```camel
-f16: (x: A) => WithElement<A, f16> when is_compact_array::<A>()
+f16: (x: A) => WithElement<A, f16> pure when is_compact_array::<A>()
 ```
 
 The conversion `f16` applied to every element of a numeric array: the result has the input's extents and element type `f16`. A scalar converts by the declaration above. A conversion into `bf16` or `f16` rounds (to nearest, ties to even); writing it asks for that precision, so it needs no numeric permission (`change_precision` governs a computation the compiler moves to lower precision, design principles 7.2-7.3).
@@ -647,7 +647,7 @@ The conversion `f16` applied to every element of a numeric array: the result has
 #### `i8`
 
 ```camel
-i8: (x: A) => WithElement<A, i8> when is_compact_array::<A>()
+i8: (x: A) => WithElement<A, i8> pure when is_compact_array::<A>()
 ```
 
 The conversion `i8` applied to every element of a numeric array: the result has the input's extents and element type `i8`. A scalar converts by the declaration above.
@@ -658,7 +658,7 @@ The conversion `i8` applied to every element of a numeric array: the result has 
 #### `i16`
 
 ```camel
-i16: (x: A) => WithElement<A, i16> when is_compact_array::<A>()
+i16: (x: A) => WithElement<A, i16> pure when is_compact_array::<A>()
 ```
 
 The conversion `i16` applied to every element of a numeric array: the result has the input's extents and element type `i16`. A scalar converts by the declaration above.
@@ -669,7 +669,7 @@ The conversion `i16` applied to every element of a numeric array: the result has
 #### `u8`
 
 ```camel
-u8: (x: A) => WithElement<A, u8> when is_compact_array::<A>()
+u8: (x: A) => WithElement<A, u8> pure when is_compact_array::<A>()
 ```
 
 The conversion `u8` applied to every element of a numeric array: the result has the input's extents and element type `u8`. A scalar converts by the declaration above.
@@ -680,7 +680,7 @@ The conversion `u8` applied to every element of a numeric array: the result has 
 #### `u16`
 
 ```camel
-u16: (x: A) => WithElement<A, u16> when is_compact_array::<A>()
+u16: (x: A) => WithElement<A, u16> pure when is_compact_array::<A>()
 ```
 
 The conversion `u16` applied to every element of a numeric array: the result has the input's extents and element type `u16`. A scalar converts by the declaration above.
@@ -691,7 +691,7 @@ The conversion `u16` applied to every element of a numeric array: the result has
 #### `u32`
 
 ```camel
-u32: (x: A) => WithElement<A, u32> when is_compact_array::<A>()
+u32: (x: A) => WithElement<A, u32> pure when is_compact_array::<A>()
 ```
 
 The conversion `u32` applied to every element of a numeric array: the result has the input's extents and element type `u32`. A scalar converts by the declaration above.
@@ -702,7 +702,7 @@ The conversion `u32` applied to every element of a numeric array: the result has
 #### `u64`
 
 ```camel
-u64: (x: A) => WithElement<A, u64> when is_compact_array::<A>()
+u64: (x: A) => WithElement<A, u64> pure when is_compact_array::<A>()
 ```
 
 The conversion `u64` applied to every element of a numeric array: the result has the input's extents and element type `u64`. A scalar converts by the declaration above.
@@ -749,8 +749,8 @@ string: (x: T) => string
 
 x as text, as println writes it. A float is written as the shortest text that reads back as
 the same number: string(2.5) is '2.5', string(2.0) is '2.0'.
+@pure
 
-- Pure.
 - Example: `string(42)` gives `'42'`
 
 #### `parse_int`
@@ -760,8 +760,8 @@ parse_int: (text: string) => int!
 ```
 
 The integer a text spells, or an error value.
+@pure
 
-- Pure.
 - Failure: error `ParseError` when the text is not, as a whole, one integer (blanks are not skipped).
 - Example: `parse_int('42') !! 0` gives `42`
 
@@ -772,8 +772,8 @@ parse_float: (text: string) => float!
 ```
 
 The number a text spells, or an error value.
+@pure
 
-- Pure.
 - Failure: error `ParseError` when the text is not a number.
 - Example: `parse_float('2.5') !! 0.0` gives `2.5`
 
@@ -785,8 +785,8 @@ error: (kind: string, message: string = '') => Error
 
 An Error value of the given kind with the given message; the compiler adds the source
 position of the call. `return error(...)` hands it out of a function declared `T!`.
+@pure
 
-- Pure.
 - Example: `return error('RangeError', 'too large')`
 
 ### Input and output
@@ -804,8 +804,9 @@ write is the program's output, not a value (design principles 3.1). The other ar
 each have a type of their own. With a format, print<fmt>(...), writes the format with the
 arguments put in, also without a line end. To watch a value on its way through a pipeline,
 write `debug::print(x)`, which gives `x` back.
+@effect writes the console
 
-- With effects: writes the console.
+- With effects: uses var console.
 - Failure: fault `FormatFailed` when `fmt` is a runtime value and its placeholders do not match the arguments.
 - Example: `print('a', 1)` gives `a 1`
 
@@ -822,8 +823,9 @@ is the program's output, not a value (design principles 3.1). The other argument
 have a type of their own. With a format, println<fmt>(...), writes the format with the
 arguments put in and one line end. To watch a value on its way through a pipeline, write
 `debug::print(x)`, which gives `x` back.
+@effect writes the console
 
-- With effects: writes the console.
+- With effects: uses var console.
 - Failure: fault `FormatFailed` when `fmt` is a runtime value and its placeholders do not match the arguments.
 - Example: `println('a', 1)` gives `a 1`
 
@@ -839,8 +841,9 @@ Writes the arguments, separated by spaces, and a line end, to standard error, an
 nothing: the write is the program's output, not a value (design principles 3.1). The other
 arguments may each have a type of their own. With a format, eprintln<fmt>(...), writes the
 format with the arguments put in and one line end.
+@effect writes the console
 
-- With effects: writes the console.
+- With effects: uses var console.
 - Failure: fault `FormatFailed` when `fmt` is a runtime value and its placeholders do not match the arguments.
 - Example: `eprintln('a', 1)` gives `a 1`
 
@@ -863,8 +866,8 @@ element is written by the specification and by its own type, so `{:.2f}` rounds 
 element and an `f64` element each at two places. An array without a specification prints as
 it does everywhere else: every element in the shortest text that reads back as the same
 number, which is `'{}'->format<xs>` giving `[0.7692267, 0.780836, 0.77707076]`.
+@pure
 
-- Pure.
 - Failure: fault `FormatFailed` when the placeholders and the arguments do not fit.
 - Example: `'{} is {:.2f}'->format<'x', 2.5>` gives `'x is 2.50'`
 
@@ -875,14 +878,14 @@ join: <sep: string> (xs: string[]) => string
 ```
 
 The strings of xs joined with sep between them.
+@pure
 
-- Pure.
 - Example: `['a', 'b']->join<', '>` gives `'a, b'`
 
 #### `len`
 
 ```camel
-len: (x: string) => int
+len: (x: string) => int pure
 ```
 
 The number of code points of a string.
@@ -893,7 +896,7 @@ The number of code points of a string.
 #### `len`
 
 ```camel
-len: (x: A) => int when is_array::<A>()
+len: (x: A) => int pure when is_array::<A>()
 ```
 
 The length of the first dimension of an array of any rank.
@@ -904,7 +907,7 @@ The length of the first dimension of an array of any rank.
 #### `shortest`
 
 ```camel
-shortest: (a: int, b: int) => int
+shortest: (a: int, b: int) => int pure
 ```
 
 The shorter of two counts. A repetition whose iteration space is a tuple of sequences (`each for
@@ -917,7 +920,7 @@ reads that count from here: the rule is the language's, so it is written in the 
 #### `len`
 
 ```camel
-len: (x: Bytes) => int
+len: (x: Bytes) => int pure
 ```
 
 The number of bytes of a `Bytes`.
@@ -929,7 +932,7 @@ The number of bytes of a `Bytes`.
 #### `extent_of`
 
 ```camel
-extent_of: () => int[] when is_array::<A>()
+extent_of: () => int[] pure when is_array::<A>()
 ```
 
 The extents an array type writes down, in order: `extent_of::<float[2, 3]>()` is `[2, 3]`.
@@ -961,7 +964,7 @@ type argument it was written with, so the run has nothing left to read
 #### `copy`
 
 ```camel
-copy: (x: T) => T
+copy: (x: T) => T pure
 ```
 
 A second name of a mutable value: a write the program makes through the copy is not seen
@@ -1010,7 +1013,7 @@ gate the first segment's ending fills.
 #### `cast`
 
 ```camel
-cast: (x: T) => U panic
+cast: (x: T) => U pure panic
 ```
 
 A conversion is a call of `:op/cast`, an `OPER` node like any other operator call (plan 2.3,
@@ -1032,7 +1035,7 @@ The two type parameters are the pair a conversion is about, so a call names them
 #### `enter`
 
 ```camel
-enter: (x: T) => U
+enter: (x: T) => U pure
 ```
 
 Entering is a call of `:op/enter`, the operator the **compiler** writes and a program does not
@@ -1053,7 +1056,7 @@ is built at all, so what the compiler inserted never fails at run time.
 #### `fill`
 
 ```camel
-fill: <...slots: int> (template: T, ...fields: ...F) => T
+fill: <...slots: int> (template: T, ...fields: ...F) => T pure
 ```
 
 A construction as an ordinary operator: the graph's one way to make a tuple, an array or a
@@ -1085,7 +1088,7 @@ that answered "cannot fault" while it was a node kind.
 #### `access`
 
 ```camel
-access: <constas at: int> (x: T) => U
+access: <constas at: int> (x: T) => U pure
 ```
 
 A member read as an ordinary operator: the graph's one way to read one member of an aggregate.
@@ -1108,7 +1111,7 @@ check.
 #### `access_key`
 
 ```camel
-access_key: <constas key: string> (x: T) => U
+access_key: <constas key: string> (x: T) => U pure
 ```
 
 The same member read by name: the field of a struct, which the compiler spells `s.x`. It is a
@@ -1228,8 +1231,8 @@ is_empty: (r: Range) => bool
 
 Whether r holds no integer: its length is zero, and the length is `range_count`'s -- the one
 place a range is counted -- so this asks it and builds no array to measure either.
+@pure
 
-- Pure.
 - Failure: fault `RangeWithoutEnd` when stop is null.
 - Failure: fault `InvalidArgument` when the step is 0.
 - Example: `to_range(3, 3, 1)->is_empty()` gives `true`
@@ -1407,8 +1410,8 @@ is_empty: (x: A) => bool when is_array::<A>()
 Whether the array has no element at all: `len(xs) == 0` as one reader, and the one a loop's
 sequence is asked when the question is only whether it made a round. It reads no element of the
 array (operator shape `Emptiness`), so a reader that asks it does not need the sequence whole.
+@pure
 
-- Pure.
 - Example: `[1, 2]->is_empty()` gives `false`
 - Example: `([] as int[])->is_empty()` gives `true`
 
@@ -1421,8 +1424,8 @@ last: (xs: T[]) => T panic
 The last element. An empty array has none: check len first. Negative indices are not
 counted from the end (a negative index is a fault), so this is how the last element is
 written.
+@pure
 
-- Pure.
 - Failure: fault `IndexOutOfRange` when the array is empty.
 - Example: `last([1, 2, 3])` gives `3`
 
@@ -1435,8 +1438,8 @@ last_or: <dflt: T> (xs: T[]) => T
 The last element, or `dflt` when the array is empty: the state a sequence of a loop's rounds
 answers when it made no round, `dflt` being the state the loop started from. Unlike `last`,
 this is written where the array may be empty, so a reader does not test `len` itself.
+@pure
 
-- Pure.
 - Example: `[1, 2]->last_or<0>` gives `2`
 - Example: `([] as int[])->last_or<0>` gives `0`
 
@@ -1449,8 +1452,8 @@ last: (s: T..) => T
 The last element a stream hands out. A stream with no element hands out none, so this is the
 fault an empty array is read with: `last_or` is the reader written where the stream may be
 empty. The stream must end: a stream without end never returns.
+@effect performs the effects of the stream it reads
 
-- With effects: performs the effects of the stream it reads.
 - Failure: fault `IndexOutOfRange` when the stream hands out no element.
 - Example: `stream([1, 2, 3])->last` gives `3`
 
@@ -1464,8 +1467,8 @@ The last element a stream hands out, or `dflt` when it hands out none: the state
 loop's rounds answers when it made no round, `dflt` being the state the loop started from. Unlike
 `last`, this is written where the stream may be empty, so a reader does not test for one. The
 stream must end: a stream without end never returns.
+@effect performs the effects of the stream it reads
 
-- With effects: performs the effects of the stream it reads.
 - Example: `stream([1, 2])->last_or<0>` gives `2`
 - Example: `stream([] as int[])->last_or<0>` gives `0`
 
@@ -1477,8 +1480,8 @@ first: (xs: T[]) => T? when is_array::<T[]>()
 
 The first element of an array, or `null` when the array has none. An array is a whole value:
 this reads the first position the array already holds and computes no round of it.
+@pure
 
-- Pure.
 - Example: `[1, 2, 3]->first` gives `1`
 - Example: `([] as int[])->first` gives `null`
 
@@ -1491,8 +1494,8 @@ first: (s: T..) => T?
 The first element a stream hands out, or `null` when it hands out none. A stream is read only
 to its first position: it is asked for the element at position 0 and not for the position after
 it, so the rounds a producer would start for the later positions do not start.
+@effect performs the effects of the stream it reads
 
-- With effects: performs the effects of the stream it reads.
 - Example: `stream([1, 2, 3])->first` gives `1`
 - Example: `stream([] as int[])->first` gives `null`
 
@@ -1504,8 +1507,8 @@ collect: (s: T..) => T[]
 
 All the elements of a stream, as an array. The stream must end: a stream without end never
 returns.
+@effect performs the effects of the stream it reads
 
-- With effects: performs the effects of the stream it reads.
 - Example: `stream([1, 2, 3])->collect` gives `[1, 2, 3]`
 - Example: `stream([] as int[])->collect` gives `[]`
 
@@ -1589,8 +1592,8 @@ zip: (a: T.., b: U..) => (T, U)..
 ```
 
 The elements of two streams in pairs, until the shorter ends.
+@effect performs the effects of the streams it reads
 
-- With effects: performs the effects of the streams it reads.
 - Example: `zip(stream([1, 2]), stream(['a', 'b', 'c']))->collect` gives `[(1, 'a'), (2, 'b')]`
 
 #### `merge`
@@ -1604,8 +1607,8 @@ runs of the two rounds are read round-robin, so each element is followed by the 
 and not by the next element of the same source; a source that ends leaves the other's elements
 to follow. The two sources are independent producers, so which one hands out an element first
 is the scheduler's answer.
+@effect performs the effects of the streams it reads
 
-- With effects: performs the effects of the streams it reads.
 - Example: `merge(stream([1, 2]), empty::<int>())->collect` gives `[1, 2]`
 
 #### `slice`
@@ -1622,8 +1625,8 @@ included) is a fault, as an index out of range is; a start after the end gives t
 value. A bound left null -- both are null unless written -- stands for the axis' own end on
 that side, by the step's direction, so `x[a..]` is `x->slice<0, a, null>`. The last element is
 `last(x)` and the length of an axis `dim(x, axis)`.
+@pure
 
-- Pure.
 - Failure: fault `IndexOutOfRange` when a bound lies outside the axis; fault `InvalidArgument` when the step is 0.
 - Example: `[1, 2, 3, 4]->slice<0, 1, 3>` gives `[2, 3]`
 
@@ -1635,8 +1638,8 @@ slice: <axis: int, start: int? = null, end: int? = null, step: int = 1> (x: stri
 
 The same slice of a string, by code point: a string has the one axis 0, and the result is a
 string. `'中文字'[1..3]` and `'中文字'->slice<0, 1, 3>` are both `'文字'`.
+@pure
 
-- Pure.
 - Example: `'hello'->slice<0, 1, 4>` gives `'ell'`
 
 #### `slice`
@@ -1647,8 +1650,8 @@ slice: <axis: int, start: int? = null, end: int? = null, step: int = 1> (x: Byte
 
 The same slice of a `Bytes`, by byte: it has the one axis 0, and the result is a `Bytes`.
 `b[1..3]` and `b->slice<0, 1, 3>` are the same bytes.
+@pure
 
-- Pure.
 - Example (a fragment, not compiled): `encode('hello')->slice<0, 1, 4>` gives `the bytes of 'ell'`
 - Why it is not compiled: the example names `encode`, which is `bytes`'s, and a doc example is compiled with this module's names only
 
@@ -1670,8 +1673,8 @@ contains: <value: T> (xs: T[]) => bool
 
 Whether an element of xs equals value, by the `==` of the element type (by content for
 arrays, tuples and structs).
+@pure
 
-- Pure.
 - Example: `[1, 2, 3]->contains<2>` gives `true`
 
 #### `contains`
@@ -1682,8 +1685,8 @@ contains: <sub: string> (s: string) => bool
 
 Whether sub occurs in the string s (bytes are compared). The empty string occurs in every
 string.
+@pure
 
-- Pure.
 - Example: `'hello'->contains<'ell'>` gives `true`
 
 #### `zip`
@@ -1695,8 +1698,8 @@ zip: (...xs: ...A) => (...ElementOf<A>)[] panic when ...is_array::<A>()
 Two arrays combined element by element into pairs, one pair per position they all have. The
 pairing ends with the shortest array, and the elements a longer array has past it are left out.
 Three or more arrays (`zip(xs, ys, zs)`) give tuples of that many elements.
+@pure
 
-- Pure.
 - Example: `zip([1, 2], ['a', 'b', 'c'])` gives `[(1, 'a'), (2, 'b')]`
 
 #### `append`
@@ -1708,8 +1711,8 @@ append: <value: T> (xs: T[]) => T[]
 A new array: the elements of xs, then value. xs is unchanged; to add to a variable, bind it
 to the result: `acc = acc->append<4>` (as a statement, that form grows the array in place
 when nothing else refers to it, which cannot be observed).
+@pure
 
-- Pure.
 - Example: `[1, 2, 3]->append<4>` gives `[1, 2, 3, 4]`
 
 ### Higher-order functions
@@ -1804,8 +1807,8 @@ any: <pred: (x: T) => bool> (xs: T[]) => bool when is_array::<T[]>()
 
 Whether pred holds for at least one element of `xs`; false when `xs` has none. The search stops
 at the first element pred holds for, so later elements are not asked.
+@pure
 
-- Pure.
 - Example: `[3, 9, 2]->any<func (x: int) => bool { x > 4 }>` gives `true`
 - Example: `[3, 9, 2]->any<func (x: int) => bool { x > 9 }>` gives `false`
 
@@ -1817,8 +1820,8 @@ any: <pred: (x: T) => bool> (s: T..) => bool
 
 Whether pred holds for at least one element of a stream; false when the stream hands out none.
 The stream is pulled only to the first element pred holds for.
+@effect performs the effects of the stream it reads
 
-- With effects: performs the effects of the stream it reads.
 - Example: `stream([3, 9, 2])->any<func (x: int) => bool { x > 4 }>` gives `true`
 - Example: `stream([3, 9, 2])->any<func (x: int) => bool { x > 9 }>` gives `false`
 
@@ -1830,8 +1833,8 @@ all: <pred: (x: T) => bool> (xs: T[]) => bool when is_array::<T[]>()
 
 Whether pred holds for every element of `xs`; true when `xs` has none. The search stops at the
 first element pred refuses, so later elements are not asked.
+@pure
 
-- Pure.
 - Example: `[3, 9, 2]->all<func (x: int) => bool { x > 1 }>` gives `true`
 - Example: `[3, 9, 2]->all<func (x: int) => bool { x > 2 }>` gives `false`
 
@@ -1843,8 +1846,8 @@ all: <pred: (x: T) => bool> (s: T..) => bool
 
 Whether pred holds for every element a stream hands out; true when the stream hands out none.
 The stream is pulled only to the first element pred refuses.
+@effect performs the effects of the stream it reads
 
-- With effects: performs the effects of the stream it reads.
 - Example: `stream([3, 9, 2])->all<func (x: int) => bool { x > 1 }>` gives `true`
 - Example: `stream([3, 9, 2])->all<func (x: int) => bool { x > 2 }>` gives `false`
 
@@ -1933,8 +1936,8 @@ where any type is expected, and a branch arm that raises the fault leaves the br
 to the other arm. The fault is raised where the call is written, and a `try` block around it
 isolates it into an error value whose kind is the first argument. The message may be left out,
 and then it is the empty string: the kind alone says what went wrong.
+@pure
 
-- Pure.
 - Failure: fault `Kind` with the message, which a `try` block isolates.
 - Example: `fail('BadLimit', 'the limit must be positive')`
 
@@ -1967,8 +1970,8 @@ get_or: <key: K, fallback: V> (m: Map<K, V>) => V
 ```
 
 The value stored under key, or fallback when the map has no such key.
+@pure
 
-- Pure.
 - Example: `([('a', 1)] as Map<string, int>)->get_or<'z', -1>` gives `-1 when the map has no 'z'`
 
 #### `put`
@@ -1978,8 +1981,8 @@ put: <key: K, value: V> (m: Map<K, V>) => Map<K, V>
 ```
 
 A map with value stored under key; an existing entry of that key is replaced. m is unchanged.
+@pure
 
-- Pure.
 - Example: `([('a', 1), ('b', 2)] as Map<string, int>)->put<'c', 3>` gives `{a: 1, b: 2, c: 3}`
 
 #### `remove`
@@ -2000,8 +2003,8 @@ has: <key: K> (c: Map<K, V>) => bool
 ```
 
 Whether a map has an entry of key. (A set is asked with `contains`.)
+@pure
 
-- Pure.
 - Example: `([('a', 1)] as Map<string, int>)->has<'a'>` gives `true`
 
 #### `keys`
@@ -2011,8 +2014,8 @@ keys: (m: Map<K, V>) => K[]
 ```
 
 The keys of a map, in ascending order.
+@pure
 
-- Pure.
 - Example: `keys([('b', 2), ('a', 1)] as Map<string, int>)` gives `[a, b]`
 
 #### `values`
@@ -2022,8 +2025,8 @@ values: (m: Map<K, V>) => V[]
 ```
 
 The values of a map, in the ascending order of their keys.
+@pure
 
-- Pure.
 - Example: `values([('b', 2), ('a', 1)] as Map<string, int>)` gives `[1, 2]`
 
 #### `items`
@@ -2033,8 +2036,8 @@ items: (m: Map<K, V>) => (K, V)[]
 ```
 
 The entries of a map as (key, value) tuples, in ascending order of the keys.
+@pure
 
-- Pure.
 - Example: `items([('b', 2), ('a', 1)] as Map<string, int>)` gives `[(a, 1), (b, 2)]`
 
 #### `items`
@@ -2046,8 +2049,8 @@ items: (m: Set<T>) => T[]
 The elements of a set as an array, in ascending order. The collection is `m`, the name the
 map declaration above gives its one parameter: the position means the collection whose items
 are listed.
+@pure
 
-- Pure.
 - Example: `items([3, 1, 2] as Set<int>)` gives `[1, 2, 3]`
 
 #### `merge`
@@ -2057,8 +2060,8 @@ merge: (m: Map<K, V>, other: Map<K, V>) => Map<K, V>
 ```
 
 A map with the entries of both maps; for a key in both, the entry of other is taken. Neither argument is changed.
+@pure
 
-- Pure.
 - Example: `merge([('a', 1), ('b', 2)] as Map<string, int>, [('b', 20), ('c', 30)] as Map<string, int>)` gives `{a: 1, b: 20, c: 30}`
 
 #### `contains`
@@ -2068,8 +2071,8 @@ contains: <value: T> (s: Set<T>) => bool
 ```
 
 Whether value is an element of the set.
+@pure
 
-- Pure.
 - Example: `([1, 2, 3] as Set<int>)->contains<9>` gives `false`
 
 #### `add`
@@ -2089,8 +2092,8 @@ union: (s: Set<T>, other: Set<T>) => Set<T>
 ```
 
 The set of the elements that are in either set.
+@pure
 
-- Pure.
 - Example: `union([1, 2, 3] as Set<int>, [3, 4] as Set<int>)` gives `{1, 2, 3, 4}`
 
 #### `intersect`
@@ -2100,8 +2103,8 @@ intersect: (s: Set<T>, other: Set<T>) => Set<T>
 ```
 
 The set of the elements that are in both sets.
+@pure
 
-- Pure.
 - Example: `intersect([1, 2, 3] as Set<int>, [3, 4] as Set<int>)` gives `{3}`
 
 #### `difference`
@@ -2111,8 +2114,8 @@ difference: (s: Set<T>, other: Set<T>) => Set<T>
 ```
 
 The set of the elements of s that are not in other.
+@pure
 
-- Pure.
 - Example: `difference([1, 2, 3] as Set<int>, [3, 4] as Set<int>)` gives `{1, 2}`
 
 #### `is_subset`
@@ -2122,8 +2125,8 @@ is_subset: (s: Set<T>, other: Set<T>) => bool
 ```
 
 Whether every element of s is an element of other.
+@pure
 
-- Pure.
 - Example: `is_subset([1, 2] as Set<int>, [1, 2, 3] as Set<int>)` gives `true`
 
 <a id="str"></a>
@@ -2148,7 +2151,7 @@ Text functions. A string is always valid UTF-8, and its length and indices count
 #### `codepoints`
 
 ```camel
-codepoints: (s: string) => int[]
+codepoints: (s: string) => int[] pure
 ```
 
 The code points of s, as numbers.
@@ -2159,10 +2162,11 @@ The code points of s, as numbers.
 #### `from_codepoints`
 
 ```camel
-from_codepoints: (xs: int[]) => string!
+from_codepoints: (xs: int[]) => string! pure
 ```
 
 The string made of the given code points.
+@pure
 
 - Pure.
 - Failure: error `EncodingError` when an element is not a code point (negative, above 0x10FFFF, or a surrogate), or when the result is longer than a string can be.
@@ -2171,7 +2175,7 @@ The string made of the given code points.
 #### `to_upper`
 
 ```camel
-to_upper: (s: string) => string
+to_upper: (s: string) => string pure
 ```
 
 s with every letter in upper case, by the Unicode case mapping that does not depend on a
@@ -2186,7 +2190,7 @@ even at the end of a word.
 #### `to_lower`
 
 ```camel
-to_lower: (s: string) => string
+to_lower: (s: string) => string pure
 ```
 
 s with every letter in lower case, by the same mapping as `to_upper`: `'İ'` is `'i'` followed
@@ -2205,8 +2209,8 @@ index_of: <sub: string> (s: string) => int?
 
 The index (in code points) of the first occurrence of sub in s, or null when there is none.
 An empty sub is found at 0.
+@pure
 
-- Pure.
 - Example: `'hello'->index_of<'l'>` gives `2`
 
 #### `starts_with`
@@ -2216,8 +2220,8 @@ starts_with: <prefix: string> (s: string) => bool
 ```
 
 Whether s begins with prefix. Every string begins with the empty string.
+@pure
 
-- Pure.
 - Example: `'hello'->starts_with<'he'>` gives `true`
 
 #### `ends_with`
@@ -2227,8 +2231,8 @@ ends_with: <suffix: string> (s: string) => bool
 ```
 
 Whether s ends with suffix. Every string ends with the empty string.
+@pure
 
-- Pure.
 - Example: `'hello'->ends_with<'lo'>` gives `true`
 
 #### `strip_prefix`
@@ -2238,8 +2242,8 @@ strip_prefix: <prefix: string> (s: string) => string?
 ```
 
 s without the prefix at its start, or null when s does not begin with it.
+@pure
 
-- Pure.
 - Example: `'v1.2'->strip_prefix<'v'>` gives `'1.2'`
 
 #### `strip_suffix`
@@ -2249,8 +2253,8 @@ strip_suffix: <suffix: string> (s: string) => string?
 ```
 
 s without the suffix at its end, or null when s does not end with it.
+@pure
 
-- Pure.
 - Example: `'a.cml'->strip_suffix<'.cml'>` gives `'a'`
 
 ### Cutting and joining
@@ -2264,8 +2268,8 @@ split: <sep: string> (s: string) => string[]
 The pieces of s between occurrences of sep. An empty s gives one empty piece; a separator at
 the start or the end gives an empty piece there. An empty sep cuts s into its code points
 (no pieces for an empty s).
+@pure
 
-- Pure.
 - Example: `'a,b,,c'->split<','>` gives `['a', 'b', '', 'c']`
 
 #### `lines`
@@ -2276,8 +2280,8 @@ lines: (s: string) => string[]
 
 The lines of s, cut at a line feed or a carriage return followed by a line feed. A line
 feed at the very end does not start another line.
+@pure
 
-- Pure.
 - Example: `'a\r\nb\n'->lines` gives `['a', 'b']`
 
 #### `replace`
@@ -2288,8 +2292,8 @@ replace: <old: string, new: string> (s: string) => string
 
 s with every occurrence of old replaced by new, found from left to right without overlap.
 An empty old puts new between the code points of s.
+@pure
 
-- Pure.
 - Example: `'a-b-c'->replace<'-', '+'>` gives `'a+b+c'`
 
 #### `repeat`
@@ -2299,8 +2303,8 @@ repeat: <count: int> (s: string) => string
 ```
 
 s written count times in a row; the empty string when count is not positive.
+@pure
 
-- Pure.
 - Example: `'ab'->repeat<3>` gives `'ababab'`
 
 ### White space
@@ -2313,8 +2317,8 @@ trim_start: (s: string) => string
 
 s without the ASCII white space (space, tab, line feed, carriage return, vertical tab, form
 feed) at its start.
+@pure
 
-- Pure.
 - Example: `trim_start('  hi  ')` gives `'hi  '`
 
 #### `trim_end`
@@ -2324,8 +2328,8 @@ trim_end: (s: string) => string
 ```
 
 s without the ASCII white space at its end.
+@pure
 
-- Pure.
 - Example: `trim_end('  hi  ')` gives `'  hi'`
 
 #### `trim`
@@ -2335,8 +2339,8 @@ trim: (s: string) => string
 ```
 
 s without the ASCII white space at both ends. Other white space, such as U+00A0, is kept.
+@pure
 
-- Pure.
 - Example: `trim('  hi \n')` gives `'hi'`
 
 <a id="bytes"></a>
@@ -2353,7 +2357,7 @@ building one needs the layout control the language does not show (design princip
 #### `encode`
 
 ```camel
-encode: (text: string) => Bytes
+encode: (text: string) => Bytes pure
 ```
 
 The UTF-8 bytes of text.
@@ -2364,7 +2368,7 @@ The UTF-8 bytes of text.
 #### `decode`
 
 ```camel
-decode: (content: Bytes) => string!
+decode: (content: Bytes) => string! pure
 ```
 
 The text the bytes spell. Bytes that are not valid UTF-8 are an error value, not a fault: they
@@ -2377,7 +2381,7 @@ come from the outside world.
 #### `from_array`
 
 ```camel
-from_array: (values: int[]) => Bytes
+from_array: (values: int[]) => Bytes pure
 ```
 
 The bytes with the given values.
@@ -2389,7 +2393,7 @@ The bytes with the given values.
 #### `to_array`
 
 ```camel
-to_array: (content: Bytes) => int[]
+to_array: (content: Bytes) => int[] pure
 ```
 
 The values of the bytes, each in 0..255.
@@ -2420,7 +2424,7 @@ trade.
 #### `tree_leaves`
 
 ```camel
-tree_leaves: (tree: T) => L
+tree_leaves: (tree: T) => L pure
 ```
 
 The leaves of a tree, as a tuple.
@@ -2445,6 +2449,7 @@ refused. If the process dies between the two renames, `load_tree` reads the sibl
 next `save_tree` restores it before replacing it. Only one writer may save to a directory at a
 time; one of two racing saves fails, and a reader still sees a complete checkpoint.
 
+- With effects: uses var fs.
 - Failure: error value `PermissionDenied` when the file system refuses a write; error value `IOError` when the directory cannot be written or published, or a symbolic link is in the way.
 - Example: `{ w: 1.0, step: 10 }->save_tree<dir: 'out/ckpt'>`
 
@@ -2461,6 +2466,7 @@ standard error, not an error. T is the explicit type argument or the expected ty
 result. When a save was interrupted after moving the old directory aside, the complete
 `.<name>.ckpt-previous` sibling is read instead, with a warning on standard error.
 
+- With effects: uses fs, var console.
 - Failure: error value `NotFound` when there is no checkpoint at the path; error value `CheckpointError` when the directory does not hold a tree of the type T, or a file is missing or does not match its recorded sum.
 - Example: `'out/ckpt'->load_tree::<{ w: float, step: int }> !! { w: 0.0, step: 0 }`
 
@@ -2500,8 +2506,8 @@ the value back, so the observation can be written in the middle of an expression
 position is where the call was written: the compiler fills it with the place of the call, so a
 program writes `debug::print(x)` and never the place itself. Inside this module the name is
 `print`, which is the spelling an `@example` written here is compiled with.
+@effect writes the debug channel
 
-- With effects: writes the debug channel.
 - Example: `print(1)` gives `writes 1, and where the call was written, to the standard error`
 
 #### `print`
@@ -2517,8 +2523,8 @@ program. The second position is the call-site place the compiler fills in for `p
 stream form does not use it, and the stream call is written without one. There is no formatted
 stream form: `<fmt>` selects the form for a value. An array argument still takes the value form
 above and is written once, whole.
+@effect writes the debug channel
 
-- With effects: writes the debug channel.
 - Example: `stream([1, 2])->print->collect` gives `writes 1 and 2 to the standard error, then [1, 2]`
 
 <a id="tree"></a>
@@ -2556,6 +2562,7 @@ tree_paths: (t: T, here: string = '') => ?
 
 The path of every leaf, as a tree of the same shape. `here` is the path of `t` itself; the
 caller leaves it out.
+@pure
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `tree_paths({ a: 1, b: (2, 3) })` gives `{ a: 'a', b: ('b.0', 'b.1') }`
@@ -2592,6 +2599,7 @@ tree_unzip: (r: R, s: S) => ?
 
 Turns a tree of tuples into a tuple of trees: the shape is that of `reference`, and every
 leaf of `tree` at a leaf of the reference is a tuple of the same length.
+@pure
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `tree_unzip({ a: (1, 2.0) }, { a: 0 })` gives `({ a: 1 }, { a: 2.0 })`
@@ -2619,8 +2627,8 @@ returns the pair `(value, tangent)`; `jvp(f)(2.0, 1.0)` is the value `f(2.0)` to
 derivative of `f` at 2 in the direction 1. Batching, `vmap(f)`: the function that applies `f` to every
 row of a batch (`Lift<T> = RowsOf<T>`, one dimension of unknown length in front); an operator with
 no rule is refused by name at the primitive, never batched by a guess.
+@pure
 
-- Pure.
 - Example:
 
 ```camel
@@ -2744,8 +2752,8 @@ Forward mode: `jvp(f)` is `reinterp<jvp>(f)`, whose type is `Jvp<F>` (`types.cml
 member), the function that takes the parameters of `f`
 followed by their tangents and answers the pair `(value, tangent)`. `jvp(f)(2.0, 1.0)` is the value
 `f(2.0)` together with the derivative of `f` at 2 in the direction 1.
+@pure
 
-- Pure.
 - Example: `let forward = jvp(func (x: float) { x * x })`
 
 #### `vmap`
@@ -2967,7 +2975,7 @@ whose signature the page renders from `lib/tensor/signatures/tensor.cml` are the
 #### `zeros`
 
 ```camel
-zeros: (shape: int[]) => T[...] when is_numeric::<T>()
+zeros: (shape: int[]) => T[...] pure when is_numeric::<T>()
 ```
 
 An array of the given extents whose elements are all 0. The element type is written
@@ -2980,7 +2988,7 @@ zeros([2, 3])`); there is no default.
 #### `ones`
 
 ```camel
-ones: (shape: int[]) => T[...] when is_numeric::<T>()
+ones: (shape: int[]) => T[...] pure when is_numeric::<T>()
 ```
 
 An array of the given extents whose elements are all 1; the element type is the call's, as for
@@ -2992,7 +3000,7 @@ An array of the given extents whose elements are all 1; the element type is the 
 #### `full`
 
 ```camel
-full: (shape: int[], value: number) => float[...]
+full: (shape: int[], value: number) => float[...] pure
 ```
 
 A tensor of the given extents whose elements are all value; the element type is the value's.
@@ -3003,7 +3011,7 @@ A tensor of the given extents whose elements are all value; the element type is 
 #### `eye`
 
 ```camel
-eye: (n: int) => T[...] when is_numeric::<T>()
+eye: (n: int) => T[...] pure when is_numeric::<T>()
 ```
 
 The n by n identity matrix; the element type is the call's, as for `zeros`.
@@ -3016,7 +3024,7 @@ The n by n identity matrix; the element type is the call's, as for `zeros`.
 #### `maximum`
 
 ```camel
-maximum: (lhs: float[...] | number, rhs: float[...] | number) => float[...]
+maximum: (lhs: float[...] | number, rhs: float[...] | number) => float[...] pure
 ```
 
 IEEE 754-2019 maximum per element, with NumPy broadcasting: NaN on either side gives the
@@ -3028,7 +3036,7 @@ canonical quiet NaN, and -0 is below +0.
 #### `minimum`
 
 ```camel
-minimum: (lhs: float[...] | number, rhs: float[...] | number) => float[...]
+minimum: (lhs: float[...] | number, rhs: float[...] | number) => float[...] pure
 ```
 
 IEEE 754-2019 minimum per element, with NumPy broadcasting: NaN on either side gives the
@@ -3040,7 +3048,7 @@ canonical quiet NaN, and -0 is below +0.
 #### `where`
 
 ```camel
-where: (cond: bool[...], lhs: float[...] | number, rhs: float[...] | number) => float[...]
+where: (cond: bool[...], lhs: float[...] | number, rhs: float[...] | number) => float[...] pure
 ```
 
 lhs where cond holds, rhs elsewhere, broadcast to one shape; the element type is the wider of
@@ -3052,7 +3060,7 @@ lhs and rhs.
 #### `abs`
 
 ```camel
-abs: (t: T[...]) => T[...] when is_numeric::<T>()
+abs: (t: T[...]) => T[...] pure when is_numeric::<T>()
 ```
 
 |x| per element: the sign cleared.
@@ -3063,7 +3071,7 @@ abs: (t: T[...]) => T[...] when is_numeric::<T>()
 #### `exp`
 
 ```camel
-exp: (t: float[...]) => float[...]
+exp: (t: float[...]) => float[...] pure
 ```
 
 e^x per element, within 2 ulp, subnormal results included.
@@ -3074,7 +3082,7 @@ e^x per element, within 2 ulp, subnormal results included.
 #### `log`
 
 ```camel
-log: (t: float[...]) => float[...]
+log: (t: float[...]) => float[...] pure
 ```
 
 ln x per element, within 2 ulp; NaN, +-inf, +-0 and negative x are exact (negative x gives
@@ -3086,7 +3094,7 @@ NaN).
 #### `sqrt`
 
 ```camel
-sqrt: (t: float[...]) => float[...]
+sqrt: (t: float[...]) => float[...] pure
 ```
 
 sqrt(x) per element, rounded once in `f32`.
@@ -3097,7 +3105,7 @@ sqrt(x) per element, rounded once in `f32`.
 #### `rsqrt`
 
 ```camel
-rsqrt: (t: float[...]) => float[...]
+rsqrt: (t: float[...]) => float[...] pure
 ```
 
 1 / sqrt(x) per element: two steps, each rounded in `f32`.
@@ -3108,7 +3116,7 @@ rsqrt: (t: float[...]) => float[...]
 #### `sigmoid`
 
 ```camel
-sigmoid: (t: float[...]) => float[...]
+sigmoid: (t: float[...]) => float[...] pure
 ```
 
 The logistic function 1 / (1 + e^-x) per element.
@@ -3119,7 +3127,7 @@ The logistic function 1 / (1 + e^-x) per element.
 #### `tanh`
 
 ```camel
-tanh: (t: float[...]) => float[...]
+tanh: (t: float[...]) => float[...] pure
 ```
 
 The hyperbolic tangent per element.
@@ -3130,7 +3138,7 @@ The hyperbolic tangent per element.
 #### `relu`
 
 ```camel
-relu: (t: T[...]) => T[...] when is_numeric::<T>()
+relu: (t: T[...]) => T[...] pure when is_numeric::<T>()
 ```
 
 maximum(x, +0) per element: NaN gives the canonical NaN, and -0 gives +0.
@@ -3141,7 +3149,7 @@ maximum(x, +0) per element: NaN gives the canonical NaN, and -0 gives +0.
 #### `gelu`
 
 ```camel
-gelu: (t: float[...]) => float[...]
+gelu: (t: float[...]) => float[...] pure
 ```
 
 The Gaussian error linear unit per element, computed as its normative definition in Camel.
@@ -3152,7 +3160,7 @@ The Gaussian error linear unit per element, computed as its normative definition
 #### `erf`
 
 ```camel
-erf: (t: float[...]) => float[...]
+erf: (t: float[...]) => float[...] pure
 ```
 
 The Gauss error function per element.
@@ -3163,7 +3171,7 @@ The Gauss error function per element.
 #### `erfc`
 
 ```camel
-erfc: (t: float[...]) => float[...]
+erfc: (t: float[...]) => float[...] pure
 ```
 
 The complementary error function 1 - erf(x) per element.
@@ -3176,7 +3184,7 @@ The complementary error function 1 - erf(x) per element.
 #### `add`
 
 ```camel
-add: (lhs: float[...] | number, rhs: float[...] | number) => float[...]
+add: (lhs: float[...] | number, rhs: float[...] | number) => float[...] pure
 ```
 
 Elementwise `lhs + rhs`, with NumPy broadcasting: a numeric operand spreads over the other side,
@@ -3188,7 +3196,7 @@ and the result's element type is the wider of the two. `a + b` is this operator.
 #### `subtract`
 
 ```camel
-subtract: (lhs: float[...] | number, rhs: float[...] | number) => float[...]
+subtract: (lhs: float[...] | number, rhs: float[...] | number) => float[...] pure
 ```
 
 Elementwise `lhs - rhs`, with NumPy broadcasting and the same promotion as `add`. `a - b` is
@@ -3200,7 +3208,7 @@ this operator.
 #### `multiply`
 
 ```camel
-multiply: (lhs: float[...] | number, rhs: float[...] | number) => float[...]
+multiply: (lhs: float[...] | number, rhs: float[...] | number) => float[...] pure
 ```
 
 Elementwise `lhs * rhs`, with NumPy broadcasting and the same promotion as `add`. `a * b` is this
@@ -3213,7 +3221,7 @@ value.
 #### `divide`
 
 ```camel
-divide: (lhs: float[...] | number, rhs: float[...] | number) => float[...]
+divide: (lhs: float[...] | number, rhs: float[...] | number) => float[...] pure
 ```
 
 Elementwise `lhs / rhs`, with NumPy broadcasting and the same promotion as `add`; an integer
@@ -3226,7 +3234,7 @@ this operator.
 #### `mod`
 
 ```camel
-mod: (lhs: float[...] | number, rhs: float[...] | number) => float[...]
+mod: (lhs: float[...] | number, rhs: float[...] | number) => float[...] pure
 ```
 
 Elementwise `lhs % rhs` (the remainder with the sign of the divisor), with NumPy broadcasting and
@@ -3238,7 +3246,7 @@ the same promotion as `add`. `a % b` is this operator.
 #### `pow`
 
 ```camel
-pow: (lhs: float[...] | number, rhs: float[...] | number) => float[...]
+pow: (lhs: float[...] | number, rhs: float[...] | number) => float[...] pure
 ```
 
 Elementwise `lhs ** rhs`, with NumPy broadcasting: the result's element type is the promoted one
@@ -3250,7 +3258,7 @@ of the operands, and the operator is also exported under the name `pow`.
 #### `neg`
 
 ```camel
-neg: (t: T[...]) => T[...] when is_numeric::<T>()
+neg: (t: T[...]) => T[...] pure when is_numeric::<T>()
 ```
 
 Elementwise `-t`: the sign of every element flipped, in the operand's own element type. `-a` is
@@ -3262,7 +3270,7 @@ this operator.
 #### `not`
 
 ```camel
-not: (t: bool[]) => bool[...]
+not: (t: bool[]) => bool[...] pure
 ```
 
 Elementwise `!t` on a mask: `true` where the mask is false and the same shape back, which is why the
@@ -3276,7 +3284,7 @@ admits a plain mask.
 #### `lt`
 
 ```camel
-lt: (lhs: float[...] | number, rhs: float[...] | number) => bool[...]
+lt: (lhs: float[...] | number, rhs: float[...] | number) => bool[...] pure
 ```
 
 Elementwise `lhs < rhs`, with NumPy broadcasting: a `bool` mask of the broadcast shape. `a < b` is
@@ -3288,7 +3296,7 @@ this operator.
 #### `gt`
 
 ```camel
-gt: (lhs: float[...] | number, rhs: float[...] | number) => bool[...]
+gt: (lhs: float[...] | number, rhs: float[...] | number) => bool[...] pure
 ```
 
 Elementwise `lhs > rhs`, with NumPy broadcasting: a `bool` mask of the broadcast shape. `a > b` is
@@ -3300,7 +3308,7 @@ this operator.
 #### `le`
 
 ```camel
-le: (lhs: float[...] | number, rhs: float[...] | number) => bool[...]
+le: (lhs: float[...] | number, rhs: float[...] | number) => bool[...] pure
 ```
 
 Elementwise `lhs <= rhs`, with NumPy broadcasting: a `bool` mask of the broadcast shape. `a <= b`
@@ -3312,7 +3320,7 @@ is this operator.
 #### `ge`
 
 ```camel
-ge: (lhs: float[...] | number, rhs: float[...] | number) => bool[...]
+ge: (lhs: float[...] | number, rhs: float[...] | number) => bool[...] pure
 ```
 
 Elementwise `lhs >= rhs`, with NumPy broadcasting: a `bool` mask of the broadcast shape. `a >= b`
@@ -3324,7 +3332,7 @@ is this operator.
 #### `strict_eq`
 
 ```camel
-strict_eq: (lhs: float[...] | number, rhs: float[...] | number) => bool[...]
+strict_eq: (lhs: float[...] | number, rhs: float[...] | number) => bool[...] pure
 ```
 
 Elementwise strict equality, `lhs === rhs`: a `bool` mask of the broadcast shape, with no numeric
@@ -3337,7 +3345,7 @@ one comparison and its negation, which is why `!` has to admit a mask.
 #### `strict_neq`
 
 ```camel
-strict_neq: (lhs: float[...] | number, rhs: float[...] | number) => bool[...]
+strict_neq: (lhs: float[...] | number, rhs: float[...] | number) => bool[...] pure
 ```
 
 Elementwise strict inequality, `lhs !== rhs`: the negation of `strict_eq`, in the same shape and
@@ -3351,7 +3359,7 @@ with the same no-coercion rule. `a !== b` is this operator.
 #### `reshape`
 
 ```camel
-reshape: (t: float[...] | number[], shape: int[]) => float[...]
+reshape: (t: float[...] | number[], shape: int[]) => float[...] pure
 ```
 
 The elements in row-major order, in a new shape; one extent may be -1, which the element
@@ -3363,7 +3371,7 @@ count fills.
 #### `unsqueeze`
 
 ```camel
-unsqueeze: (t: float[...], axis: int) => float[...]
+unsqueeze: (t: float[...], axis: int) => float[...] pure
 ```
 
 The elements unchanged, with an axis of extent 1 added at axis.
@@ -3374,7 +3382,7 @@ The elements unchanged, with an axis of extent 1 added at axis.
 #### `transpose`
 
 ```camel
-transpose: (t: float[...]) => float[...]
+transpose: (t: float[...]) => float[...] pure
 ```
 
 The last two axes swapped (a vector becomes a column, a matrix its transpose).
@@ -3385,7 +3393,7 @@ The last two axes swapped (a vector becomes a column, a matrix its transpose).
 #### `permute`
 
 ```camel
-permute: (t: float[...], perm: int[]) => float[...]
+permute: (t: float[...], perm: int[]) => float[...] pure
 ```
 
 The axes reordered as perm lists them.
@@ -3396,7 +3404,7 @@ The axes reordered as perm lists them.
 #### `concat`
 
 ```camel
-concat: (a: float[...] | number[], b: float[...] | number[], axis: int) => float[...]
+concat: (a: float[...] | number[], b: float[...] | number[], axis: int) => float[...] pure
 ```
 
 a and b joined along axis; every other extent must agree.
@@ -3407,7 +3415,7 @@ a and b joined along axis; every other extent must agree.
 #### `take`
 
 ```camel
-take: (t: float[...], indices: int64[...] | number[]) => float[...]
+take: (t: float[...], indices: int64[...] | number[]) => float[...] pure
 ```
 
 The entries of the first axis that indices name, in that order.
@@ -3419,7 +3427,7 @@ The entries of the first axis that indices name, in that order.
 #### `one_hot`
 
 ```camel
-one_hot: (labels: int64[...] | number[], classes: int) => f32[...]
+one_hot: (labels: int64[...] | number[], classes: int) => f32[...] pure
 ```
 
 Each label (an integer below classes) expanded to a row of classes with a 1 at its position:
@@ -3432,7 +3440,7 @@ a `f32` tensor of shape [labels, classes], each row a distribution over the clas
 #### `shape`
 
 ```camel
-shape: (t: T) => ShapeOf<T>
+shape: (t: T) => ShapeOf<T> pure
 ```
 
 The extents of a tensor, in order: as many as the type states dimensions, so a tensor whose
@@ -3445,7 +3453,7 @@ rank zero and answers the empty list.
 #### `numel`
 
 ```camel
-numel: (t: T[...]) => int when is_numeric::<T>()
+numel: (t: T[...]) => int pure when is_numeric::<T>()
 ```
 
 The number of elements in a tensor: the product of its extents.
@@ -3456,7 +3464,7 @@ The number of elements in a tensor: the product of its extents.
 #### `dim`
 
 ```camel
-dim: <axis: int> (t: T[...]) => int when is_numeric::<T>()
+dim: <axis: int> (t: T[...]) => int pure when is_numeric::<T>()
 dim: <axis: i32> (t: T[...]) => int when is_numeric::<T>()
 ```
 
@@ -3470,7 +3478,7 @@ The extent of one axis: the axis is a position counted from 0.
 #### `pick_at`
 
 ```camel
-pick_at: (t: T[...], position: int, length: int) => T
+pick_at: (t: T[...], position: int, length: int) => T pure
 ```
 
 The element at `position` of a rank-1 tensor whose length is `length`: `t[position]`, with the
@@ -3503,7 +3511,7 @@ is a fault rather than an array of the wrong shape.
 #### `sum`
 
 ```camel
-sum: (t: T[...]) => T
+sum: (t: T[...]) => T pure
 ```
 
 The sum of every element, in the operand's element type: the canonical form of the element
@@ -3522,7 +3530,7 @@ its element type, `bool` as `int64`.
 #### `sum`
 
 ```camel
-sum: <axis: int, keepdims: bool = false> (t: T[...]) => T[...]
+sum: <axis: int, keepdims: bool = false> (t: T[...]) => T[...] pure
 ```
 
 The sum of each lane along one axis, accumulated in `f64` from `+0` in ascending order and
@@ -3539,7 +3547,7 @@ the type a call reads states them (`float[2, 3]` along axis 0 is a `float[3]`).
 #### `mean`
 
 ```camel
-mean: (t: T[...]) => T
+mean: (t: T[...]) => T pure
 ```
 
 The mean of every element, in the operand's element type, with one rounding: the canonical
@@ -3563,7 +3571,7 @@ two written values, and here there is no value at all. The axis form refuses the
 #### `mean`
 
 ```camel
-mean: <axis: int, keepdims: bool = false> (t: T[...]) => T[...]
+mean: <axis: int, keepdims: bool = false> (t: T[...]) => T[...] pure
 ```
 
 The mean of each lane along one axis: the sum and the count both in `f64`, one rounding into
@@ -3579,7 +3587,7 @@ one.
 #### `max`
 
 ```camel
-max: (t: T[...]) => T
+max: (t: T[...]) => T pure
 ```
 
 IEEE 754-2019 maximum of every element (design principles 7.7): a NaN anywhere gives `nan`, and
@@ -3593,7 +3601,7 @@ an answer. The axis form below is the same name, chosen by arity (design princip
 #### `min`
 
 ```camel
-min: (t: T[...]) => T
+min: (t: T[...]) => T pure
 ```
 
 IEEE 754-2019 minimum of every element: a NaN anywhere gives `nan`, and -0 is below +0. A tensor
@@ -3606,7 +3614,7 @@ with no element is a fault.
 #### `argmax`
 
 ```camel
-argmax: (t: T[...]) => int
+argmax: (t: T[...]) => int pure
 ```
 
 The position of the maximum of every element, counted in row-major order and answered as an
@@ -3620,7 +3628,7 @@ tie (design principles 7.7). A tensor with no element is a fault.
 #### `argmin`
 
 ```camel
-argmin: (t: T[...]) => int
+argmin: (t: T[...]) => int pure
 ```
 
 The position of the minimum of every element, counted in row-major order and answered as an
@@ -3634,7 +3642,7 @@ tie. A tensor with no element is a fault.
 #### `max`
 
 ```camel
-max: <axis: int, keepdims: bool = false> (t: T[...]) => T[...]
+max: <axis: int, keepdims: bool = false> (t: T[...]) => T[...] pure
 ```
 
 The largest element of each lane along one axis. An empty axis is a fault, as for the whole
@@ -3649,7 +3657,7 @@ operand's, with that axis removed or kept.
 #### `min`
 
 ```camel
-min: <axis: int, keepdims: bool = false> (t: T[...]) => T[...]
+min: <axis: int, keepdims: bool = false> (t: T[...]) => T[...] pure
 ```
 
 The smallest element of each lane along one axis. An empty axis is a fault: a minimum over no
@@ -3664,7 +3672,7 @@ result's extents are the operand's, with that axis removed or kept.
 #### `argmax`
 
 ```camel
-argmax: <axis: int, keepdims: bool = false> (t: float[...]) => int64[...]
+argmax: <axis: int, keepdims: bool = false> (t: float[...]) => int64[...] pure
 ```
 
 The position of the largest element of each lane along one axis, an `int` index along that
@@ -3680,7 +3688,7 @@ kept.
 #### `argmin`
 
 ```camel
-argmin: <axis: int, keepdims: bool = false> (t: float[...]) => int64[...]
+argmin: <axis: int, keepdims: bool = false> (t: float[...]) => int64[...] pure
 ```
 
 The position of the smallest element of each lane along one axis; a tie keeps the earlier
@@ -3697,7 +3705,7 @@ result's extents are the operand's, with that axis removed or kept.
 #### `mean_axis_stated`
 
 ```camel
-mean_axis_stated: (t: T[...], axis: int, keepdims: bool, extents: int[]) => T[...]
+mean_axis_stated: (t: T[...], axis: int, keepdims: bool, extents: int[]) => T[...] pure
 ```
 
 The mean of each lane along one axis, with the axis, `keepdims` and the operand's extents stated
@@ -3717,7 +3725,7 @@ values of the run states the operand's element type at a rank nobody fixed.
 #### `softmax`
 
 ```camel
-softmax: (t: f32[...], axis?: int) => f32[...]
+softmax: (t: f32[...], axis?: int) => f32[...] pure
 ```
 
 The softmax over `axis`, an axis being a position counted from 0; a caller that leaves it out
@@ -3731,7 +3739,7 @@ in `f32`.
 #### `softmax`
 
 ```camel
-softmax: (t: float[...], axis?: int) => float[...]
+softmax: (t: float[...], axis?: int) => float[...] pure
 ```
 
 The same softmax of an `f64` tensor: the kernel takes the element type of the tensor it is
@@ -3744,7 +3752,7 @@ given, so the result is `f64` as well.
 #### `log_softmax`
 
 ```camel
-log_softmax: (t: f32[...], axis?: int) => f32[...]
+log_softmax: (t: f32[...], axis?: int) => f32[...] pure
 ```
 
 The log of the softmax over `axis`, a position counted from 0 (left out, the last one,
@@ -3757,7 +3765,7 @@ The log of the softmax over `axis`, a position counted from 0 (left out, the las
 #### `log_softmax`
 
 ```camel
-log_softmax: (t: float[...], axis?: int) => float[...]
+log_softmax: (t: float[...], axis?: int) => float[...] pure
 ```
 
 The same log softmax of an `f64` tensor, in `f64`.
@@ -3769,7 +3777,7 @@ The same log softmax of an `f64` tensor, in `f64`.
 #### `softmax_grad`
 
 ```camel
-softmax_grad: (y: f32[...], dy: f32[...], axis?: int) => f32[...]
+softmax_grad: (y: f32[...], dy: f32[...], axis?: int) => f32[...] pure
 ```
 
 The gradient of the softmax of y with the incoming gradient dy, over the axis (-1 by default).
@@ -3781,7 +3789,7 @@ The gradient of the softmax of y with the incoming gradient dy, over the axis (-
 #### `softmax_grad`
 
 ```camel
-softmax_grad: (y: float[...], dy: float[...], axis?: int) => float[...]
+softmax_grad: (y: float[...], dy: float[...], axis?: int) => float[...] pure
 ```
 
 The same gradient in `f64`: y and dy are `f64` tensors and the result is one too.
@@ -3793,7 +3801,7 @@ The same gradient in `f64`: y and dy are `f64` tensors and the result is one too
 #### `layer_norm`
 
 ```camel
-layer_norm: (x: f32[...], gamma: f32[...], beta: f32[...], eps?: number) => f32[...]
+layer_norm: (x: f32[...], gamma: f32[...], beta: f32[...], eps?: number) => f32[...] pure
 ```
 
 Layer normalization of x with gamma and beta, whose extents are the trailing ones of x, over
@@ -3806,7 +3814,7 @@ the trailing axes; eps is 1e-5 by default. The result is `f32`.
 #### `layer_norm`
 
 ```camel
-layer_norm: (x: float[...], gamma: float[...], beta: float[...], eps?: number) => float[...]
+layer_norm: (x: float[...], gamma: float[...], beta: float[...], eps?: number) => float[...] pure
 ```
 
 The same normalization of `f64` tensors, in `f64`: x, gamma and beta are `f64` and the result
@@ -3819,7 +3827,7 @@ is one too.
 #### `layer_norm_grad`
 
 ```camel
-layer_norm_grad: (x: f32[...], gamma: f32[...], dy: f32[...], which: int, eps?: number) => f32[...]
+layer_norm_grad: (x: f32[...], gamma: f32[...], dy: f32[...], which: int, eps?: number) => f32[...] pure
 ```
 
 The gradient of the `f32` layer normalization with respect to one of its three operands, chosen
@@ -3835,7 +3843,7 @@ same default the forward call has. The result has the shape of the operand `whic
 #### `layer_norm_grad`
 
 ```camel
-layer_norm_grad: (x: float[...], gamma: float[...], dy: float[...], which: int, eps?: number) => float[...]
+layer_norm_grad: (x: float[...], gamma: float[...], dy: float[...], which: int, eps?: number) => float[...] pure
 ```
 
 The same gradient of `f64` operands, in `f64`: x, gamma and dy are `f64` and the result is one
@@ -3851,7 +3859,7 @@ too.
 #### `matmul`
 
 ```camel
-matmul: (lhs: float[...], rhs: float[...]) => float[...]
+matmul: (lhs: float[...], rhs: float[...]) => float[...] pure
 ```
 
 The matrix product of lhs and rhs: per output element acc = +0, then acc = fma(a[i][k],
@@ -3864,7 +3872,7 @@ b[k][j], acc) for k ascending, every fused multiply-add rounded once in `f32`.
 #### `linear`
 
 ```camel
-linear: (x: f32[...], weight: f32[...], bias?: f32[...]) => f32[...]
+linear: (x: f32[...], weight: f32[...], bias?: f32[...]) => f32[...] pure
 ```
 
 The affine transform of x by a rank-2 weight [in, out] whose rows are the features of x, plus
@@ -3877,7 +3885,7 @@ a rank-1 bias [out] when given.
 #### `linear`
 
 ```camel
-linear: (x: float[...], weight: float[...], bias?: float[...]) => float[...]
+linear: (x: float[...], weight: float[...], bias?: float[...]) => float[...] pure
 ```
 
 The same transform of `f64` operands, in `f64`: it takes the element type of its operands
@@ -3892,7 +3900,7 @@ The same transform of `f64` operands, in `f64`: it takes the element type of its
 #### `zeros_like`
 
 ```camel
-zeros_like: (t: float[...]) => float[...]
+zeros_like: (t: float[...]) => float[...] pure
 ```
 
 A tensor of zeros shaped and typed like t.
@@ -3903,7 +3911,7 @@ A tensor of zeros shaped and typed like t.
 #### `ones_like`
 
 ```camel
-ones_like: (t: float[...]) => float[...]
+ones_like: (t: float[...]) => float[...] pure
 ```
 
 A tensor of ones shaped and typed like t.
@@ -3916,7 +3924,7 @@ A tensor of ones shaped and typed like t.
 #### `load_npy`
 
 ```camel
-load_npy: (path: string) => T[...]
+load_npy: (path: string) => T[...] uses fs
 ```
 
 The tensor a NumPy `.npy` file holds, as the element type the program declares: the extents are
@@ -3928,14 +3936,14 @@ the call (`load_npy::<f32>(p)`) or taken from the type of the position the call 
 (`f32[3]`, `f32[...]`); `T` is the one type variable no parameter mentions, so a call
 that says neither is not a use of this operator.
 
-- With effects: reads a file.
+- With effects: uses fs.
 - Failure: fault `RuntimeError` when the file is missing, is not a NumPy file, holds a storage type the module does not read, or holds another element type than `T`.
 - Example: `load_npy::<f32>('x.npy')`
 
 #### `show`
 
 ```camel
-show: (t: A[...]) => void when is_numeric::<A>() || is_same::<A, bool>()
+show: (t: A[...]) => void uses var console when is_numeric::<A>() || is_same::<A, bool>()
 ```
 
 Prints t to the console, in the module's layout.
@@ -3947,7 +3955,7 @@ is refused at the call and not left to the runtime. The parameter takes `A[...]`
 rank 0 (design principles 5.4), so the condition is what keeps a `string` from being read as one
 element of a rank-zero array.
 
-- With effects: writes the console.
+- With effects: uses var console.
 - Example: `show([[1.0, 2.0]] as float[1, 2])`
 
 ### Binary form
@@ -3955,7 +3963,7 @@ element of a rank-zero array.
 #### `from_bytes`
 
 ```camel
-from_bytes: (bytes: Bytes, shape: int[]) => T[...] when is_plain::<T>()
+from_bytes: (bytes: Bytes, shape: int[]) => T[...] pure when is_plain::<T>()
 ```
 
 An array of the given shape made of little-endian elements: the payload `to_bytes` wrote. The
@@ -3975,7 +3983,7 @@ needs no numeric permission.
 #### `to_bytes`
 
 ```camel
-to_bytes: (t: T[...]) => Bytes when is_plain::<T>()
+to_bytes: (t: T[...]) => Bytes pure when is_plain::<T>()
 ```
 
 The elements of a tensor as little-endian bytes, in row-major order: the payload `from_bytes`
@@ -3989,12 +3997,12 @@ one.
 #### `save_npy`
 
 ```camel
-save_npy: (t: T[...], path: string) => void when is_numeric::<T>()
+save_npy: (t: T[...], path: string) => void uses var fs when is_numeric::<T>()
 ```
 
 Writes a tensor to a NumPy `.npy` file, replacing it.
 
-- With effects: writes a file.
+- With effects: uses var fs.
 - Failure: fault `RuntimeError` when the file cannot be written.
 - Example: `save_npy(zeros::<f32>([2, 2]), 'x.npy')`
 
@@ -4021,7 +4029,7 @@ a third port, their tie selection, which no extent list could carry.)
 #### `sum_stated`
 
 ```camel
-sum_stated: (t: T[...], extents: int[]) => T when is_numeric::<T>()
+sum_stated: (t: T[...], extents: int[]) => T pure when is_numeric::<T>()
 ```
 
 The sum of every element, with the operand's extents stated: `sum(t)`, and `extents` is `shape(t)`.
@@ -4038,7 +4046,7 @@ gradient of the wrong shape.
 #### `concat_stated`
 
 ```camel
-concat_stated: (a: T[...], b: T[...], axis: int, extents_a: int[], extents_b: int[]) => T[...] when is_numeric::<T>()
+concat_stated: (a: T[...], b: T[...], axis: int, extents_a: int[], extents_b: int[]) => T[...] pure when is_numeric::<T>()
 ```
 
 `concat`, with the extents of both parts stated: `concat_stated(a, b, axis, extents_a, extents_b)` is
@@ -4056,7 +4064,7 @@ along the axis
 #### `reshape_stated`
 
 ```camel
-reshape_stated: (t: T[...], shape: int[], extents: int[]) => T[...] when is_numeric::<T>()
+reshape_stated: (t: T[...], shape: int[], extents: int[]) => T[...] pure when is_numeric::<T>()
 ```
 
 `reshape`, with the extents of the operand stated beside the target:
@@ -4074,7 +4082,7 @@ fit the element count
 #### `take_stated`
 
 ```camel
-take_stated: (t: T[...], indices: int[...], extents: int[]) => T[...] when is_numeric::<T>()
+take_stated: (t: T[...], indices: int[...], extents: int[]) => T[...] pure when is_numeric::<T>()
 ```
 
 The rows `take` reads, with the indices it reads **and** the operand's extents stated:
@@ -4095,7 +4103,7 @@ outside the first dimension
 #### `mul_stated`
 
 ```camel
-mul_stated: (x: T[...], w: T[...], ax: int[], aw: int[]) => T[...] when is_numeric::<T>()
+mul_stated: (x: T[...], w: T[...], ax: int[], aw: int[]) => T[...] pure when is_numeric::<T>()
 ```
 
 The product of two tensors, with **both** operands' extents stated: `x * w`, where `ax` is
@@ -4118,7 +4126,7 @@ operand that is one number states no extents, and its list is empty.
 #### `add_stated`
 
 ```camel
-add_stated: (x: T[...], w: T[...], ax: int[], aw: int[]) => T[...] when is_numeric::<T>()
+add_stated: (x: T[...], w: T[...], ax: int[], aw: int[]) => T[...] pure when is_numeric::<T>()
 ```
 
 The sum of two tensors, with **both** operands' extents stated: `x + w`, where `ax` is
@@ -4142,7 +4150,7 @@ one number states no extents, and its list is empty.
 #### `subtract_stated`
 
 ```camel
-subtract_stated: (x: T[...], w: T[...], ax: int[], aw: int[]) => T[...] when is_numeric::<T>()
+subtract_stated: (x: T[...], w: T[...], ax: int[], aw: int[]) => T[...] pure when is_numeric::<T>()
 ```
 
 The difference of two tensors, with **both** operands' extents stated: `x - w`, where `ax` is
@@ -4160,7 +4168,7 @@ type. The forward half is `rulesets.jvp`'s `jvp_subtract`.
 #### `div_stated`
 
 ```camel
-div_stated: (x: T[...], w: T[...], ax: int[], aw: int[]) => T[...] when is_numeric::<T>()
+div_stated: (x: T[...], w: T[...], ax: int[], aw: int[]) => T[...] pure when is_numeric::<T>()
 ```
 
 The quotient of two tensors, with **both** operands' extents stated: `x / w`, where `ax` is
@@ -4183,7 +4191,7 @@ An operand that is one number states no extents, and its list is empty.
 #### `matmul_stated`
 
 ```camel
-matmul_stated: (a: T[...], b: T[...], sa: int[], sb: int[]) => T[...] when is_numeric::<T>()
+matmul_stated: (a: T[...], b: T[...], sa: int[], sb: int[]) => T[...] pure when is_numeric::<T>()
 ```
 
 The matrix product, with **both** operands' extents stated: `a @ b`, where `sa` is `shape(a)` and
@@ -4202,7 +4210,7 @@ the answer's shape is neither operand's: a `[3, 4] @ [4, 2]` product reduces the
 #### `sum_axis_stated`
 
 ```camel
-sum_axis_stated: (t: T[...], axis: int, keepdims: bool, extents: int[]) => T[...] when is_numeric::<T>()
+sum_axis_stated: (t: T[...], axis: int, keepdims: bool, extents: int[]) => T[...] pure when is_numeric::<T>()
 ```
 
 The sum of each lane along one axis, with the axis, `keepdims` and the operand's extents
@@ -4224,7 +4232,7 @@ outside the rank
 #### `mean_stated`
 
 ```camel
-mean_stated: (t: T[...], extents: int[]) => T when is_numeric::<T>()
+mean_stated: (t: T[...], extents: int[]) => T pure when is_numeric::<T>()
 ```
 
 The mean of every element, with the operand's extents stated: `mean(t)`, and `extents` is
@@ -4243,7 +4251,7 @@ element
 #### `max_axis_stated`
 
 ```camel
-max_axis_stated: (t: T[...], mask: bool[...], axis: int, keepdims: bool, extents: int[]) => T[...] when is_numeric::<T>()
+max_axis_stated: (t: T[...], mask: bool[...], axis: int, keepdims: bool, extents: int[]) => T[...] pure when is_numeric::<T>()
 ```
 
 The largest element of each lane along one axis, with the tie selection, the axis, `keepdims` and
@@ -4266,7 +4274,7 @@ outside the rank
 #### `min_axis_stated`
 
 ```camel
-min_axis_stated: (t: T[...], mask: bool[...], axis: int, keepdims: bool, extents: int[]) => T[...] when is_numeric::<T>()
+min_axis_stated: (t: T[...], mask: bool[...], axis: int, keepdims: bool, extents: int[]) => T[...] pure when is_numeric::<T>()
 ```
 
 The smallest element of each lane along one axis, with the tie selection, the axis, `keepdims` and
@@ -4283,30 +4291,30 @@ outside the rank
 #### `num_threads`
 
 ```camel
-num_threads: () => int
+num_threads: () => int uses threads
 ```
 
 The size of the module's worker pool.
 
-- With effects: reads the size of the worker pool.
+- With effects: uses threads.
 - Example: `num_threads()`
 
 #### `set_num_threads`
 
 ```camel
-set_num_threads: (n: int) => void
-set_num_threads: (n: i32) => void
+set_num_threads: (n: int) => void uses var threads
+set_num_threads: (n: i32) => void uses var threads
 ```
 
 Sets the size of the module's worker pool; a value below 1 is read as 1.
 
-- With effects: changes the size of the worker pool.
+- With effects: uses var threads.
 - Example: `set_num_threads(4)`
 
 #### `gemm_backend`
 
 ```camel
-gemm_backend: () => string
+gemm_backend: () => string pure
 ```
 
 The name of the matrix-multiplication kernel the module dispatches to.
@@ -4317,7 +4325,7 @@ The name of the matrix-multiplication kernel the module dispatches to.
 #### `gemm_threads`
 
 ```camel
-gemm_threads: () => int
+gemm_threads: () => int uses threads
 ```
 
 The thread count the matrix multiplication had for its most recent call: the tensor-pool
@@ -4325,26 +4333,26 @@ chunks that split a whole-work library product, the worker pool's width for a ca
 and 1 inside a region or for a library call inside a batch chunk. The count is what one
 product got: `num_threads()` is what the run was given, and this is what one product spent.
 
-- With effects: reads the size of the worker pool.
+- With effects: uses threads.
 - Example: `gemm_threads()`
 
 #### `gemm_library_threads`
 
 ```camel
-gemm_library_threads: () => int
+gemm_library_threads: () => int uses threads
 ```
 
 The library's own thread count for the most recent call: 1 when a library call ran (each chunk
 of a split product is one such call), 0 when the canonical kernel did. `gemm_threads()` is the
 pool that split the product; this is what each of its library calls got.
 
-- With effects: reads the thread count of the last library call.
+- With effects: uses threads.
 - Example: `gemm_library_threads()`
 
 #### `gemm_library`
 
 ```camel
-gemm_library: () => string
+gemm_library: () => string pure
 ```
 
 The matrix-multiplication kernel the library path calls: `openblas@<path>` when the run opened
@@ -4357,7 +4365,7 @@ the file the loader mapped, relative to the executable's directory when it is be
 #### `gemm_library_status`
 
 ```camel
-gemm_library_status: () => string
+gemm_library_status: () => string pure
 ```
 
 The whole account of the library GEMM's source, as a reading writes its `gemm=` field:
@@ -4404,7 +4412,7 @@ the names instead of declaring a second spelling of each.
 #### `sum_to`
 
 ```camel
-sum_to: (t: T[...], at: int[]) => T[...] when is_float::<T>()
+sum_to: (t: T[...], at: int[]) => T[...] pure when is_float::<T>()
 ```
 
 `t` reduced over its **leading axes** to the extents `at`: a leading-axis reduction, and nothing
@@ -4444,7 +4452,7 @@ engine accumulates a tensor operand with it (`lib/tensor/ops/vjp.cpp#accumulateO
 #### `sum_to_stated`
 
 ```camel
-sum_to_stated: (t: T[...], at: int[], extents: int[]) => T[...] when is_float::<T>()
+sum_to_stated: (t: T[...], at: int[], extents: int[]) => T[...] pure when is_float::<T>()
 ```
 
 `sum_to`, with the extents of the operand stated beside the target:
@@ -4462,7 +4470,7 @@ suffix of it
 #### `broadcast_like`
 
 ```camel
-broadcast_like: (t: T, like: S) => S
+broadcast_like: (t: T, like: S) => S pure
 ```
 
 `t` spread out to the shape `like` states: the **other** direction of the same adjoint, and the
@@ -4786,6 +4794,7 @@ reverse: (xs: T[]) => T[]
 ```
 
 The elements in reverse order.
+@pure
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `[1, 2, 3]->reverse` gives `[3, 2, 1]`
@@ -4831,6 +4840,7 @@ enumerate: (xs: T[]) => (int, T)[]
 ```
 
 Each element with its index.
+@pure
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `['a', 'b']->enumerate` gives `[(0, 'a'), (1, 'b')]`
@@ -4842,6 +4852,7 @@ flatten: (xss: T[][]) => T[]
 ```
 
 The elements of the inner arrays, in order.
+@pure
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `[[1, 2], [3]]->flatten` gives `[1, 2, 3]`
@@ -4853,6 +4864,7 @@ flatten: (xs: T[...]) => T[] when !is_array::<T>()
 ```
 
 The elements of an array of any rank, in row-major order, as an array of one dimension.
+@pure
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `([[1, 2], [3, 4]] as int[2, 2])->flatten` gives `[1, 2, 3, 4]`
@@ -4867,6 +4879,7 @@ The first occurrence of every value, in order. Values are compared as `==` compa
 a NaN equals nothing and every NaN is kept. The time is quadratic in the number of distinct
 values; to drop repeats of numbers or strings in a long array, `sort` it and compare
 neighbours.
+@pure
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `[3, 1, 3, 2, 1]->unique` gives `[3, 1, 2]`
@@ -5177,6 +5190,7 @@ The positions of the keys in ascending order of key; equal keys keep their order
 are ordered as `min` and `max` order them, with -0 below +0 and every NaN after the numbers;
 strings are ordered by their bytes and false is below true. This is the atom the sorts are
 written on.
+@pure
 
 - A native operator of this module: an opaque node, pure.
 - Example: `[30, 10, 20]->argsort` gives `[1, 2, 0]`
@@ -5188,6 +5202,7 @@ sort: (xs: T[]) => T[] when is_ordered::<T>()
 ```
 
 The elements in ascending order, in the order `argsort` gives.
+@pure
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `[3, 1, 2]->sort` gives `[1, 2, 3]`
@@ -5203,6 +5218,7 @@ The rows in ascending order by their lexicographic order: the first position two
 at decides, and a row that is a prefix of the other comes first. Equal rows keep their order.
 This is `sort` along the first dimension when the elements are rows (design principles 5.4:
 a rank-n array is its rank-(n-1) rows in first-dimension order; stdlib-core 5.5).
+@pure
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `[[3, 1], [1, 2], [2, 0]]->sort` gives `[[1, 2], [2, 0], [3, 1]]`
@@ -5220,6 +5236,7 @@ already in order, which is what the function is for: the cost is O(n + m), again
 O((n + m) log (n + m)) of the sort it stands for. An input that is not in order is sorted with
 the other, so the result is the same array for every input; equal elements keep their order,
 those of `xs` first.
+@pure
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `merge_sorted([1, 4, 6], [2, 3, 7])` gives `[1, 2, 3, 4, 6, 7]`
@@ -5403,8 +5420,8 @@ expm1: (x: T) => T when is_float::<T>()
 ```
 
 exp(x) - 1, accurate for x near 0.
+@pure
 
-- Pure.
 - Example: `expm1(0.0)` gives `0`
 
 #### `log`
@@ -5424,8 +5441,8 @@ log2: (x: T) => T when is_float::<T>()
 ```
 
 The logarithm to base 2.
+@pure
 
-- Pure.
 - Example: `log2(8.0)` gives `3`
 
 #### `log10`
@@ -5435,8 +5452,8 @@ log10: (x: T) => T when is_float::<T>()
 ```
 
 The logarithm to base 10.
+@pure
 
-- Pure.
 - Example: `log10(1000.0)` gives `3`
 
 #### `log1p`
@@ -5446,8 +5463,8 @@ log1p: (x: T) => T when is_float::<T>()
 ```
 
 log(1 + x), accurate for x near 0.
+@pure
 
-- Pure.
 - Example: `log1p(0.0)` gives `0`
 
 #### `pow`
@@ -5467,8 +5484,8 @@ hypot: (x: T, y: T) => T when is_float::<T>()
 ```
 
 The square root of x*x + y*y, without overflow in the squares.
+@pure
 
-- Pure.
 - Example: `hypot(3.0, 4.0)` gives `5`
 
 #### `sin`
@@ -5478,8 +5495,8 @@ sin: (x: T) => T when is_float::<T>()
 ```
 
 The sine of x, x in radians.
+@pure
 
-- Pure.
 - Example: `sin(0.0)` gives `0`
 
 #### `cos`
@@ -5489,8 +5506,8 @@ cos: (x: T) => T when is_float::<T>()
 ```
 
 The cosine of x, x in radians.
+@pure
 
-- Pure.
 - Example: `cos(0.0)` gives `1`
 
 #### `tan`
@@ -5500,8 +5517,8 @@ tan: (x: T) => T when is_float::<T>()
 ```
 
 The tangent of x, x in radians.
+@pure
 
-- Pure.
 - Example: `tan(0.0)` gives `0`
 
 #### `asin`
@@ -5511,8 +5528,8 @@ asin: (x: T) => T when is_float::<T>()
 ```
 
 The arc sine, in radians; NaN outside -1 to 1.
+@pure
 
-- Pure.
 - Example: `asin(1.0)` gives `1.5708`
 
 #### `acos`
@@ -5522,8 +5539,8 @@ acos: (x: T) => T when is_float::<T>()
 ```
 
 The arc cosine, in radians; NaN outside -1 to 1.
+@pure
 
-- Pure.
 - Example: `acos(1.0)` gives `0`
 
 #### `atan`
@@ -5533,8 +5550,8 @@ atan: (x: T) => T when is_float::<T>()
 ```
 
 The arc tangent, in radians.
+@pure
 
-- Pure.
 - Example: `atan(1.0)` gives `0.785398`
 
 #### `atan2`
@@ -5544,8 +5561,8 @@ atan2: (y: T, x: T) => T when is_float::<T>()
 ```
 
 The angle of the point (x, y) in radians, between -pi and pi. Note the order: y first.
+@pure
 
-- Pure.
 - Example: `atan2(1.0, 1.0)` gives `0.785398`
 
 #### `sinh`
@@ -5555,8 +5572,8 @@ sinh: (x: T) => T when is_float::<T>()
 ```
 
 The hyperbolic sine.
+@pure
 
-- Pure.
 - Example: `sinh(0.0)` gives `0`
 
 #### `cosh`
@@ -5566,8 +5583,8 @@ cosh: (x: T) => T when is_float::<T>()
 ```
 
 The hyperbolic cosine.
+@pure
 
-- Pure.
 - Example: `cosh(0.0)` gives `1`
 
 #### `tanh`
@@ -5610,8 +5627,8 @@ floor: (x: T) => T when is_float::<T>()
 ```
 
 The largest whole number not above x, as a float.
+@pure
 
-- Pure.
 - Example: `floor(-2.5)` gives `-3`
 
 #### `ceil`
@@ -5621,8 +5638,8 @@ ceil: (x: T) => T when is_float::<T>()
 ```
 
 The smallest whole number not below x, as a float.
+@pure
 
-- Pure.
 - Example: `ceil(2.1)` gives `3`
 
 #### `round`
@@ -5632,8 +5649,8 @@ round: (x: T) => T when is_float::<T>()
 ```
 
 The nearest whole number, halves away from zero, as a float.
+@pure
 
-- Pure.
 - Example: `round(2.5)` gives `3`
 
 #### `trunc`
@@ -5643,8 +5660,8 @@ trunc: (x: T) => T when is_float::<T>()
 ```
 
 x without its fraction (rounded toward zero), as a float.
+@pure
 
-- Pure.
 - Example: `trunc(-2.7)` gives `-2`
 
 ### Comparing
@@ -5693,8 +5710,8 @@ clamp: (x: T, lo: T, hi: T) => T when is_real::<T>()
 ```
 
 x held between lo and hi: lo when x is below, hi when above. A NaN x stays NaN.
+@pure
 
-- Pure.
 - Failure: fault `InvalidArgument` when lo is above hi, or a bound is NaN.
 - Example: `clamp(15, 0, 10)` gives `10`
 
@@ -5743,8 +5760,8 @@ sign: (x: T) => T when is_real::<T>()
 
 -1, 0 or 1 by the sign of x, in the type of x. An unsigned integer's sign is 1 or 0; a zero and
 a NaN are returned as they are.
+@pure
 
-- Pure.
 - Example: `sign(-2.5)` gives `-1`
 
 #### `is_nan`
@@ -5754,8 +5771,8 @@ is_nan: (x: T) => bool when is_float::<T>()
 ```
 
 Whether x is a NaN.
+@pure
 
-- Pure.
 - Example: `is_nan(inf - inf)` gives `true`
 
 #### `is_inf`
@@ -5765,8 +5782,8 @@ is_inf: (x: T) => bool when is_float::<T>()
 ```
 
 Whether x is positive or negative infinity.
+@pure
 
-- Pure.
 - Example: `is_inf(1.0)` gives `false`
 
 #### `is_finite`
@@ -5776,8 +5793,8 @@ is_finite: (x: T) => bool when is_float::<T>()
 ```
 
 Whether x is neither a NaN nor an infinity.
+@pure
 
-- Pure.
 - Example: `is_finite(1.0)` gives `true`
 
 ### Complex numbers
@@ -5792,8 +5809,8 @@ re: (z: c128) => float
 ```
 
 The real part of a complex number.
+@pure
 
-- Pure.
 - Example: `re(3.0+4.0i)` gives `3.0`
 
 #### `im`
@@ -5804,8 +5821,8 @@ im: (z: c128) => float
 ```
 
 The imaginary part of a complex number.
+@pure
 
-- Pure.
 - Example: `im(3.0+4.0i)` gives `4.0`
 
 #### `conj`
@@ -5816,8 +5833,8 @@ conj: (z: T) => T when is_same::<T, c128>()
 ```
 
 The conjugate of a complex number: the imaginary part is negated, a zero's sign included.
+@pure
 
-- Pure.
 - Example: `conj(3.0+4.0i)` gives `3-4i`
 
 ### Integers
@@ -5830,8 +5847,8 @@ gcd: (a: T, b: T) => T when is_integer::<T>()
 
 The greatest common divisor, never negative; gcd(0, 0) is 0. The smallest integer, which has
 no positive counterpart, is not accepted.
+@pure
 
-- Pure.
 - Failure: fault `InvalidArgument` when an argument is the smallest integer of its type.
 - Example: `gcd(12, 18)` gives `6`
 
@@ -5842,8 +5859,8 @@ lcm: (a: T, b: T) => T when is_integer::<T>()
 ```
 
 The least common multiple, never negative; 0 when either argument is 0.
+@pure
 
-- Pure.
 - Failure: fault `InvalidArgument` when an argument is the smallest integer, or the result does not fit the type.
 - Example: `lcm(4, 6)` gives `12`
 
@@ -5867,8 +5884,8 @@ bit_and: (a: T, b: T) => T when is_same::<T, u64>()
 ```
 
 The bits set in both a and b.
+@pure
 
-- Pure.
 - Example: `bit_and(12, 10)` gives `8`
 
 #### `bit_or`
@@ -5885,8 +5902,8 @@ bit_or: (a: T, b: T) => T when is_same::<T, u64>()
 ```
 
 The bits set in a or in b.
+@pure
 
-- Pure.
 - Example: `bit_or(12, 10)` gives `14`
 
 #### `bit_xor`
@@ -5903,8 +5920,8 @@ bit_xor: (a: T, b: T) => T when is_same::<T, u64>()
 ```
 
 The bits set in exactly one of a and b.
+@pure
 
-- Pure.
 - Example: `bit_xor(12, 10)` gives `6`
 
 #### `shl`
@@ -5922,8 +5939,8 @@ shl: <count: int> (x: T) => T panic when is_same::<T, u64>()
 
 x shifted left by count bits: bits shifted out are lost and zeros come in, so the sign may
 change.
+@pure
 
-- Pure.
 - Failure: fault `InvalidArgument` when count is negative or not below the width of x.
 - Example: `1->shl<4>` gives `16`
 
@@ -5942,8 +5959,8 @@ shr: <count: int> (x: T) => T panic when is_same::<T, u64>()
 
 x shifted right by count bits: a signed x keeps its sign (an arithmetic shift, so
 `-8->shr<1>` is -4), an unsigned x shifts in zeros (a logical shift).
+@pure
 
-- Pure.
 - Failure: fault `InvalidArgument` when count is negative or not below the width of x.
 - Example: `256->shr<4>` gives `16`
 
@@ -5962,8 +5979,8 @@ floor_div: (a: T, b: T) => T when is_same::<T, u64>()
 
 a divided by b, rounded towards negative infinity: the quotient whose remainder carries b's
 sign, so -7 floor_div 2 is -4, while `/` rounds towards zero.
+@pure
 
-- Pure.
 - Failure: fault `DivisionByZero` when b is zero.
 - Example: `floor_div(-7, 2)` gives `-4`
 
@@ -5982,8 +5999,8 @@ floor_mod: (a: T, b: T) => T when is_same::<T, u64>()
 
 The remainder that goes with `floor_div`: a - floor_div(a, b) * b, which carries b's sign, so
 -7 floor_mod 2 is 1, while `%` carries the dividend's sign.
+@pure
 
-- Pure.
 - Failure: fault `DivisionByZero` when b is zero.
 - Example: `floor_mod(-7, 2)` gives `1`
 
@@ -6082,8 +6099,8 @@ key: (seed: int) => Key
 ```
 
 The key of a seed.
+@pure
 
-- Pure.
 - Example: `key(42)` gives `{ hi: 0, lo: 42 }`
 
 #### `fold`
@@ -6105,8 +6122,8 @@ split: (k: Key) => (Key, Key)
 ```
 
 Two independent keys derived from k: the same pair every time, and k is not changed.
+@pure
 
-- Pure.
 - Example: `let (a, b) = split(key(42))`
 
 ### Draws
@@ -6118,8 +6135,8 @@ uniform: (k: Key) => T when is_float::<T>()
 ```
 
 A number drawn uniformly from 0 (included) to 1 (excluded).
+@pure
 
-- Pure.
 - Example: `key(42)->uniform::<f32>`
 
 #### `uniform`
@@ -6129,8 +6146,8 @@ uniform: <shape: int[]> (k: Key) => T[...] when is_float::<T>()
 ```
 
 An array of the given shape; element i (row-major) is the scalar `uniform` of `fold(k, i)`.
+@pure
 
-- Pure.
 - Example: `key(42)->uniform::<f32><shape: [3, 4]>`
 
 #### `normal`
@@ -6140,8 +6157,8 @@ normal: (k: Key) => T when is_float::<T>()
 ```
 
 A number drawn from the normal distribution with mean 0 and deviation 1 (Box-Muller).
+@pure
 
-- Pure.
 - Example: `key(42)->normal::<f32>`
 
 #### `normal`
@@ -6151,8 +6168,8 @@ normal: <shape: int[]> (k: Key) => T[...] when is_float::<T>()
 ```
 
 An array of the given shape; element i (row-major) is the scalar `normal` of `fold(k, i)`.
+@pure
 
-- Pure.
 - Example: `key(42)->normal::<f32><shape: [3, 4]>`
 
 #### `randint`
@@ -6162,8 +6179,8 @@ randint: <low: int, high: int> (k: Key) => int
 ```
 
 An integer drawn uniformly from low (included) to high (excluded).
+@pure
 
-- Pure.
 - Failure: fault `InvalidArgument` when high is not above low, or the range is wider than 2^62.
 - Example: `key(42)->randint<1, 7>`
 
@@ -6175,8 +6192,8 @@ permutation: (k: Key, n: int) => int[]
 
 A uniformly random permutation of 0 up to, not including, n: the positions ordered by one
 uniform draw each (the key folded with the position), ties keeping position order. Empty when n is not positive.
+@pure
 
-- Pure.
 - Example: `key(42)->permutation(4)`
 
 #### `shuffle`
@@ -6189,8 +6206,8 @@ The elements of xs in a random order, as a new array; xs is not changed. The mea
 `xs[permutation(k, len(xs))]`; numbers are shuffled by a kernel that makes the same
 permutation in O(n log n) time (the cost of ordering n draws) and 16 bytes of working memory
 for each element.
+@pure
 
-- Pure.
 - Example: `[1, 2, 3]->shuffle<key(42)>`
 
 #### `choice`
@@ -6200,8 +6217,8 @@ choice: <k: Key> (xs: T[]) => T
 ```
 
 One element of xs, drawn uniformly.
+@pure
 
-- Pure.
 - Failure: fault `InvalidArgument` when xs is empty.
 - Example: `['a', 'b', 'c']->choice<key(42)>`
 
@@ -6212,8 +6229,8 @@ sample: <k: Key, n: int> (xs: T[]) => T[]
 ```
 
 n elements of xs drawn without replacement, as a new array.
+@pure
 
-- Pure.
 - Failure: fault `IndexOutOfRange` when n is negative or above the number of elements.
 - Example: `[1, 2, 3, 4]->sample<key(42), 2>`
 
@@ -6226,8 +6243,9 @@ seed: (value: int) => void uses var rng
 ```
 
 Starts the global stream: the same seed gives the same sequence of keys.
+@effect writes the global random stream
 
-- With effects: writes the global random stream.
+- With effects: uses var rng.
 - Example: `seed(42)`
 
 #### `next_key`
@@ -6237,8 +6255,9 @@ next_key: () => Key uses var rng
 ```
 
 The next key of the global stream, and the stream moves on: two calls give two keys.
+@effect writes the global random stream
 
-- With effects: writes the global random stream.
+- With effects: uses var rng.
 - Example: `next_key()`
 
 #### `rand`
@@ -6248,8 +6267,8 @@ rand: () => float
 ```
 
 A number drawn uniformly from 0 (included) to 1 (excluded) from the global stream.
+@effect writes the global random stream
 
-- With effects: writes the global random stream.
 - Example: `rand()`
 
 #### `randn`
@@ -6259,8 +6278,8 @@ randn: () => float
 ```
 
 A number drawn from the normal distribution with mean 0 and deviation 1, from the global stream.
+@effect writes the global random stream
 
-- With effects: writes the global random stream.
 - Example: `randn()`
 
 <a id="time"></a>
@@ -6284,7 +6303,7 @@ The clock is an outside thing that moves on without the program, so taking a mom
 of it and not a read of a value (design principles 3.3): two calls are two accesses, neither may be
 reused for the other, and neither may be dropped because nothing reads what it answered.
 
-- With effects: writes the clock.
+- With effects: uses var clock.
 - Example: `now()` gives `1791806400.25`
 
 #### `until`
@@ -6304,7 +6323,7 @@ do its successors become ready. The wait itself costs no execution unit; a back 
 one node at a time may instead wait on its entry, which is the same wait with no other runnable
 work to overlap.
 
-- With effects: waits on the clock.
+- With effects: uses var clock.
 - Failure: fault `InvalidArgument` when t is not a number.
 - Example: `until(now() + 0.05)` gives `1791806400.30`
 
@@ -6322,7 +6341,7 @@ written after the call is ordered after the wait it holds. A `d` that is not a n
 `InvalidArgument` (that is `until`'s check); a negative `d` names a moment already gone, so the
 wait is over when it starts.
 
-- With effects: waits on the clock.
+- With effects: uses var clock.
 - Failure: fault `InvalidArgument` when seconds is not a number.
 - Example: `sleep(0.1)`
 
@@ -6345,7 +6364,7 @@ A period that is not positive (zero, negative, or NaN) is refused as `InvalidArg
 stream is made: a stream in which no moment is later than the one before it has no first instant
 to plan.
 
-- With effects: waits on the clock.
+- With effects: uses var clock.
 - Failure: fault `InvalidArgument` when seconds is not positive.
 - Example: `ticks(1.0)->take<3>->collect` gives `three planned instants, one second apart`
 
@@ -6392,7 +6411,7 @@ its resources from the position it goes through.
 `timeit` (module `bench`) is built on this: it repeats the measurement and reports the statistics
 a benchmark needs, and it does not read the clock itself.
 
-- With effects: reads the clock; runs `f`.
+- With effects: uses var clock.
 - Failure: fault `T` whatever `f(x)` raises, at the call's own position.
 - Example: `timed(func (x: int) => int { return x * x }, 7)` gives `(49, 0.000002)`
 
@@ -6406,7 +6425,7 @@ The no-argument form of `timed`: runs `f()` once and answers its result with how
 took, in seconds. A function that takes nothing is a different call, so it is a different
 signature and not a value of the one above.
 
-- With effects: reads the clock; runs `f`.
+- With effects: uses var clock.
 - Failure: fault `T` whatever `f()` raises, at the call's own position.
 - Example: `timed(func () => int { return 6 * 7 })` gives `(42, 0.000002)`
 
@@ -6436,8 +6455,9 @@ read_text: (path: string) => string! uses fs
 ```
 
 The whole content of a file, as text.
+@effect reads a file
 
-- With effects: reads a file.
+- With effects: uses fs.
 - Failure: error value `NotFound` when nothing exists at the path; error value `PermissionDenied` when the file system refuses the read; error value `IOError` when the path is a directory or the read fails for another reason; error value `EncodingError` when the content is not valid UTF-8.
 - Example: `'notes.txt'->read_text !! ''` gives `the text of the file, or '' when it cannot be read`
 
@@ -6449,7 +6469,7 @@ read_bytes: (path: string) => Bytes! uses fs
 
 The whole content of a file, every byte preserved.
 
-- With effects: reads a file.
+- With effects: uses fs.
 - Failure: error value `NotFound` when nothing exists at the path; error value `PermissionDenied` when the file system refuses the read; error value `IOError` when the path is a directory or the read fails for another reason.
 - Example: `'pixels.bin'->read_bytes !! encode('')` gives `the bytes of the file`
 
@@ -6462,7 +6482,7 @@ read_chunk: <offset: int, size: int> (path: string) => Bytes! panic uses fs
 Up to size bytes of a file from byte offset on; fewer at the end of the file, none at or past
 it. Reading a large file piece by piece is `read_chunk` with a growing offset.
 
-- With effects: reads a file.
+- With effects: uses fs.
 - Failure: fault `InvalidArgument` when offset or size is negative; error value `NotFound`, `PermissionDenied` or `IOError` as for `read_bytes`.
 - Example: `'notes.txt'->read_chunk<0, 16> !! encode('')` gives `the first 16 bytes`
 
@@ -6478,8 +6498,9 @@ Replaces the content of the file at path with a text, creating the file and its 
 directories when they are not there. With via_temp the content is first written to a temporary
 file in the same directory and then renamed over the destination, so a reader sees the old
 content or the new, never half of it.
+@effect writes a file
 
-- With effects: writes a file.
+- With effects: uses var fs.
 - Failure: error value `PermissionDenied` when the file system refuses the write; error value `IOError` when the path is a directory or the write fails for another reason (no space left included).
 - Example: `'done'->write_text<'out/log.txt'>`
 
@@ -6492,7 +6513,7 @@ write_bytes: <path: string, via_temp: bool = false> (content: Bytes) => void! us
 Replaces the content of the file at path with bytes; creating, via_temp and errors as for
 `write_text`.
 
-- With effects: writes a file.
+- With effects: uses var fs.
 - Failure: error value `PermissionDenied` when the file system refuses the write; error value `IOError` when the path is a directory or the write fails for another reason (no space left included).
 - Example: `encode('abc')->write_bytes<'payload.bin', via_temp: true>`
 
@@ -6504,8 +6525,9 @@ append_text: <path: string> (content: string) => void! uses var fs
 
 Adds a text to the end of the file at path, creating the file and its parent directories when
 they are not there.
+@effect writes a file
 
-- With effects: writes a file.
+- With effects: uses var fs.
 - Failure: error value `PermissionDenied` when the file system refuses the write; error value `IOError` when the path is a directory or the write fails for another reason.
 - Example: `'one more line\n'->append_text<'out/log.txt'>`
 
@@ -6517,7 +6539,7 @@ append_bytes: <path: string> (content: Bytes) => void! uses var fs
 
 Adds bytes to the end of the file at path; creating and errors as for `append_text`.
 
-- With effects: writes a file.
+- With effects: uses var fs.
 - Failure: error value `PermissionDenied` when the file system refuses the write; error value `IOError` when the path is a directory or the write fails for another reason.
 - Example: `encode('abc')->append_bytes<'payload.bin'>`
 
@@ -6532,7 +6554,7 @@ exists: (path: string) => bool uses fs
 Whether anything exists at the path. A path that cannot be looked at (a directory that may not
 be searched) is reported as not existing.
 
-- With effects: reads the file system.
+- With effects: uses fs.
 - Example: `'notes.txt'->exists` gives `true or false`
 
 #### `is_file`
@@ -6543,7 +6565,7 @@ is_file: (path: string) => bool uses fs
 
 Whether the path names a regular file.
 
-- With effects: reads the file system.
+- With effects: uses fs.
 - Example: `'notes.txt'->is_file` gives `true or false`
 
 #### `is_dir`
@@ -6554,7 +6576,7 @@ is_dir: (path: string) => bool uses fs
 
 Whether the path names a directory.
 
-- With effects: reads the file system.
+- With effects: uses fs.
 - Example: `'out'->is_dir` gives `true or false`
 
 #### `file_size`
@@ -6565,7 +6587,7 @@ file_size: (path: string) => int! uses fs
 
 The size of a file in bytes.
 
-- With effects: reads the file system.
+- With effects: uses fs.
 - Failure: error value `NotFound` when nothing exists at the path; error value `PermissionDenied` when the file system refuses the question; error value `IOError` otherwise.
 - Example: `'notes.txt'->file_size !! 0` gives `1024`
 
@@ -6578,7 +6600,7 @@ list_dir: (path: string) => string[]! uses fs
 The names of what a directory holds, without the path in front of them, in the byte order of
 the names (so the order is the same on every platform). `.` and `..` are not listed.
 
-- With effects: reads the file system.
+- With effects: uses fs.
 - Failure: error value `NotFound` when nothing exists at the path; error value `PermissionDenied` when the file system refuses the listing; error value `IOError` when the path is not a directory.
 - Example: `'out'->list_dir !! []` gives `['log.txt', 'today']`
 
@@ -6592,7 +6614,7 @@ mkdir: (path: string) => void! uses var fs
 
 Creates one directory. The parent directory must exist, and the directory must not.
 
-- With effects: changes the file system.
+- With effects: uses var fs.
 - Failure: error value `AlreadyExists` when something exists at the path; error value `NotFound` when the parent directory does not exist; error value `PermissionDenied` when the file system refuses; error value `IOError` otherwise.
 - Example: `'out'->mkdir`
 
@@ -6605,7 +6627,7 @@ mkdirs: (path: string) => void! uses var fs
 Creates a directory and every missing parent. A directory that is already there is not an
 error, so the call can be repeated.
 
-- With effects: changes the file system.
+- With effects: uses var fs.
 - Failure: error value `AlreadyExists` when a file, not a directory, exists at the path; error value `PermissionDenied` when the file system refuses; error value `IOError` otherwise.
 - Example: `'out/logs/today'->mkdirs`
 
@@ -6618,7 +6640,7 @@ remove: (path: string) => void! uses var fs
 Removes a file or a symbolic link; a directory, even an empty one, is an error (use
 `remove_dir`). Removing a path that is not there is an error, not a silent success.
 
-- With effects: removes a file.
+- With effects: uses var fs.
 - Failure: error value `NotFound` when nothing exists at the path; error value `PermissionDenied` when the file system refuses the removal; error value `IOError` when the path is a directory or the removal fails for another reason.
 - Example: `'notes.txt'->remove`
 
@@ -6631,7 +6653,7 @@ remove_dir: (path: string) => void! uses var fs
 Removes one empty directory. A directory that is not empty is an error, not a recursive
 delete; a file or a symbolic link is an error too.
 
-- With effects: removes a directory.
+- With effects: uses var fs.
 - Failure: error value `NotFound` when nothing exists at the path; error value `PermissionDenied` when the file system refuses the removal; error value `IOError` when the path is a file, a symbolic link, or a directory that is not empty.
 - Example: `'out/old'->remove_dir`
 
@@ -6653,7 +6675,7 @@ set_terminal_raw_mode: (enabled: bool) => void! uses var console
 Switches the terminal to raw mode (keys arrive one by one, unechoed) or back. Turning raw mode
 off always succeeds. Raw mode is left again when the program ends.
 
-- With effects: changes the terminal.
+- With effects: uses var console.
 - Failure: error value `NotATerminal` when raw mode is asked for and standard input is not a terminal (a pipe, a file); error value `IOError` when the terminal refuses.
 - Example: `set_terminal_raw_mode(true)`
 
@@ -6665,7 +6687,7 @@ input: (prompt: string) => string uses var console
 
 Writes prompt to standard output and reads one line from standard input, without its line end.
 
-- With effects: writes standard output, reads standard input.
+- With effects: uses var console.
 - Example: `input('name: ')`
 
 #### `has_input`
@@ -6676,7 +6698,7 @@ has_input: () => bool uses console
 
 Whether a key press is waiting to be read.
 
-- With effects: reads the terminal.
+- With effects: uses console.
 - Example: `has_input()` gives `true or false`
 
 #### `get_chars`
@@ -6688,7 +6710,7 @@ get_chars: (max: int) => string panic uses var console
 Up to max characters of the input that is waiting, as text; the empty text when none is. A
 character is read whole, so max counts code points, not bytes.
 
-- With effects: reads the terminal.
+- With effects: uses var console.
 - Failure: fault `InvalidArgument` when max is negative.
 - Example: `get_chars(3)` gives `at most three characters`
 
@@ -6699,8 +6721,9 @@ get_char: () => string? uses var console
 ```
 
 The next character of the input that is waiting; null when none is.
+@effect reads the terminal input
 
-- With effects: reads the terminal input.
+- With effects: uses var console.
 - Example: `get_char() ?? ''` gives `'w'`
 
 #### `clear_input_buffer`
@@ -6711,7 +6734,7 @@ clear_input_buffer: () => void uses var console
 
 Discards the input that is waiting.
 
-- With effects: reads the terminal.
+- With effects: uses var console.
 - Example: `clear_input_buffer()`
 
 <a id="process"></a>
@@ -6731,8 +6754,9 @@ exit: (code: int) => never uses var process
 Ends the program with the given exit code, after the buffered output is written and the
 external resources are released. Nothing that is written after the call runs. It gives no
 value at all: its type is the bottom type `never` (design principles 3.9).
+@effect ends the process
 
-- With effects: ends the process.
+- With effects: uses var process.
 - Example: `exit(2)`
 
 #### `user_name`
@@ -6743,7 +6767,7 @@ user_name: () => string! uses env
 
 The name of the user the process runs as.
 
-- With effects: reads the environment.
+- With effects: uses env.
 - Failure: error value `NotFound` when the system has no name for the user.
 - Example: `user_name() !! 'unknown'` gives `'alice'`
 
@@ -6755,7 +6779,7 @@ cpu_count: () => int uses env
 
 The number of hardware threads, at least 1.
 
-- With effects: reads the machine.
+- With effects: uses env.
 - Example: `cpu_count()` gives `8`
 
 <a id="env"></a>
@@ -6775,7 +6799,7 @@ get_env: (name: string) => string? uses env
 The value of an environment variable; null when it is not set. A variable that is set to the
 empty text gives the empty text, not null.
 
-- With effects: reads the environment.
+- With effects: uses env.
 - Example: `'HOME'->get_env ?? ''` gives `'/home/alice'`
 
 #### `get_cwd`
@@ -6786,7 +6810,7 @@ get_cwd: () => string! uses env
 
 The current working directory, the directory relative paths start at.
 
-- With effects: reads the environment.
+- With effects: uses env.
 - Failure: error value `NotFound` when the working directory has been removed; error value `PermissionDenied` when it cannot be read.
 - Example: `get_cwd() !! ''` gives `'/home/alice/project'`
 
@@ -6811,7 +6835,7 @@ by `??` for a missing part.
 #### `decode`
 
 ```camel
-decode: (text: string) => Json!
+decode: (text: string) => Json! pure
 ```
 
 The value a JSON text describes, as a `Json`: a value of a definite type whose content is
@@ -6825,7 +6849,7 @@ accessors below.
 #### `kind`
 
 ```camel
-kind: (j: Json) => string panic
+kind: (j: Json) => string pure panic
 ```
 
 The kind of a Json: 'null', 'bool', 'int', 'float', 'string', 'array' or 'object'.
@@ -6841,14 +6865,14 @@ is_null: (j: Json) => bool
 ```
 
 Whether a Json is the JSON null.
+@pure
 
-- Pure.
 - Example: `decode('null') -> is_null !! false` gives `true`
 
 #### `get`
 
 ```camel
-get: <key: string> (j: Json) => Json?
+get: <key: string> (j: Json) => Json? pure
 get: <key: string> (j: Json?) => Json?
 get: <key: string> (j: Json!) => Json?!
 get: <key: string> (j: Json?!) => Json?!
@@ -6863,7 +6887,7 @@ itself (so that calls chain: `j->get<key: 'a'>->get<key: 'b'>`).
 #### `get`
 
 ```camel
-get: <key: int> (j: Json) => Json?
+get: <key: int> (j: Json) => Json? pure
 get: <key: int> (j: Json?) => Json?
 get: <key: int> (j: Json!) => Json?!
 get: <key: int> (j: Json?!) => Json?!
@@ -6879,7 +6903,7 @@ the Json to take is written as a string or as an integer, and the argument's typ
 #### `as_bool`
 
 ```camel
-as_bool: (j: Json) => bool?
+as_bool: (j: Json) => bool? pure
 as_bool: (j: Json?) => bool?
 as_bool: (j: Json!) => bool?!
 as_bool: (j: Json?!) => bool?!
@@ -6893,7 +6917,7 @@ The bool a Json holds; null for any other kind.
 #### `as_int`
 
 ```camel
-as_int: (j: Json) => int?
+as_int: (j: Json) => int? pure
 as_int: (j: Json?) => int?
 as_int: (j: Json!) => int?!
 as_int: (j: Json?!) => int?!
@@ -6907,7 +6931,7 @@ The integer a Json holds; null for any other kind (a number with a fraction is n
 #### `as_float`
 
 ```camel
-as_float: (j: Json) => float?
+as_float: (j: Json) => float? pure
 as_float: (j: Json?) => float?
 as_float: (j: Json!) => float?!
 as_float: (j: Json?!) => float?!
@@ -6921,7 +6945,7 @@ The number a Json holds, an integer included; null for any other kind.
 #### `as_string`
 
 ```camel
-as_string: (j: Json) => string?
+as_string: (j: Json) => string? pure
 as_string: (j: Json?) => string?
 as_string: (j: Json!) => string?!
 as_string: (j: Json?!) => string?!
@@ -6935,7 +6959,7 @@ The string a Json holds; null for any other kind.
 #### `as_array`
 
 ```camel
-as_array: (j: Json) => Json[]?
+as_array: (j: Json) => Json[]? pure
 as_array: (j: Json?) => Json[]?
 as_array: (j: Json!) => Json[]?!
 as_array: (j: Json?!) => Json[]?!
@@ -6949,7 +6973,7 @@ The elements of a JSON array; null for any other kind.
 #### `as_object`
 
 ```camel
-as_object: (j: Json) => Map<string, Json>?
+as_object: (j: Json) => Map<string, Json>? pure
 as_object: (j: Json?) => Map<string, Json>?
 as_object: (j: Json!) => Map<string, Json>?!
 as_object: (j: Json?!) => Map<string, Json>?!
@@ -6963,7 +6987,7 @@ The members of a JSON object, by name; null for any other kind.
 #### `encode`
 
 ```camel
-encode: <indent: int? = null> (value: T) => string panic when has_json_form::<T>()
+encode: <indent: int? = null> (value: T) => string pure panic when has_json_form::<T>()
 ```
 
 The JSON text of a value, on one line, or indented by `indent` spaces per level when an indent
@@ -6980,7 +7004,7 @@ fields in the order of its type, so the same value gives the same text.
 #### `decode_as`
 
 ```camel
-decode_as: (source: string) => T! panic when has_json_form::<T>()
+decode_as: (source: string) => T! pure panic when has_json_form::<T>()
 decode_as: (source: Json) => T! panic when has_json_form::<T>()
 ```
 
@@ -7008,8 +7032,8 @@ sha256: (data: Bytes) => string
 ```
 
 The SHA-256 digest of a `Bytes` value, as 64 lower-case hexadecimal digits.
+@pure
 
-- Pure.
 - Example: `sha256(encode('abc'))` gives `'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'`
 
 #### `sha256`
@@ -7019,8 +7043,8 @@ sha256: (text: string) => string
 ```
 
 The SHA-256 digest of the UTF-8 bytes of a text, as 64 lower-case hexadecimal digits.
+@pure
 
-- Pure.
 - Example: `sha256('abc')` gives `'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'`
 
 <a id="state"></a>
@@ -7059,8 +7083,8 @@ ref: (v: T) => T&
 
 A new box holding `v`, and a handle to it. The box is a new resource: the value written into it
 is the value `v` gives, not a `var` the program handed in.
+@pure
 
-- Pure.
 - Example: `get(ref(3))` gives `3`
 
 #### `get`
@@ -7072,8 +7096,9 @@ get: (r: T&) => T uses r
 The content of the box `r` points at: a read of the reference, and nothing else. A read cannot
 fail: a reference is made by `ref(v)` alone, so the box always holds a value and the type system
 hands this operator a reference, never anything else (design principles 3.3, 3.9).
+@effect reads the reference
 
-- With effects: reads the reference.
+- With effects: uses r.
 - Example: `get(ref(3))` gives `3`
 
 #### `set`
@@ -7084,8 +7109,9 @@ set: (r: T&, v: T) => T panic uses var r
 
 Writes `v` into the box `r` points at, and answers `v`. A write of the box: the handle itself is
 not replaced.
+@effect writes the reference
 
-- With effects: writes the reference.
+- With effects: uses var r.
 - Example:
 
 ```camel
@@ -7103,8 +7129,9 @@ fetch_add: (r: T&, n: T) => T uses var r when is_supported_by_fetch_add::<T>()
 Adds `n` to the box `r` points at and answers the content from before the add. One access of
 the reference, so two `fetch_add` calls in the rounds of an `each` never lose an addition. An
 integer wraps around on overflow, as `+` does.
+@effect writes the reference
 
-- With effects: writes the reference.
+- With effects: uses var r.
 - Example:
 
 ```camel
@@ -7122,8 +7149,9 @@ set_if_null: (r: T?&, v: T) => bool panic uses var r
 Writes `v` into the box `r` points at when its content is `null`, and answers whether it wrote.
 One access of the reference: of several calls racing for one empty box, exactly one answers
 `true` and the box keeps that one's value.
+@effect writes the reference
 
-- With effects: writes the reference.
+- With effects: uses var r.
 - Example:
 
 ```camel
@@ -7142,8 +7170,9 @@ Replaces the content of the box `r` points at with `new` when it equals `expecte
 and answers whether it replaced. One access of the reference, so a read-compute-write that
 retries until this answers `true` loses no update. Only the numbers, `bool` and `string` are
 supported yet: a reference to any other type is refused where the call is compiled.
+@effect writes the reference
 
-- With effects: writes the reference.
+- With effects: uses var r.
 - Example:
 
 ```camel
@@ -7163,8 +7192,8 @@ call of `f` and a `set`. It is two accesses of the reference, so the rounds of a
 `each arrived` that update one box are not atomic as a whole and can lose an
 update. For an update that must not lose one, retry `compare_and_set` until it answers `true`,
 or put the read and the write in an `atomic` block.
+@effect reads and writes the reference
 
-- With effects: reads and writes the reference.
 - Example:
 
 ```camel
@@ -7192,7 +7221,7 @@ as everywhere in a string, so `text[m.start, m.end>` is `m.text`.
 #### `validate`
 
 ```camel
-validate: (pattern: string) => string!
+validate: (pattern: string) => string! pure
 ```
 
 The pattern itself when it is a regular expression.
@@ -7206,7 +7235,7 @@ The pattern itself when it is a regular expression.
 #### `find`
 
 ```camel
-find: <pattern: string, start: int = 0> (text: string) => Match? panic
+find: <pattern: string, start: int = 0> (text: string) => Match? pure panic
 ```
 
 The first match of pattern in text that starts at or after start, or null. Native: the kernel
@@ -7223,8 +7252,8 @@ has_match: <pattern: string> (text: string) => bool
 ```
 
 Whether pattern matches somewhere in text.
+@pure
 
-- Pure.
 - Failure: fault `RegexInvalid` when pattern is not a regular expression.
 - Example: `'room 42'->has_match<'[0-9]+'>` gives `true`
 
@@ -7236,8 +7265,8 @@ find_all: <pattern: string> (text: string) => Match[]
 
 Every match of pattern in text, left to right, without overlap. After an empty match the
 search goes on one code point further.
+@pure
 
-- Pure.
 - Failure: fault `RegexInvalid` when pattern is not a regular expression.
 - Example: `'a1b22'->find_all<'[0-9]+'>->map<func (m: Match) => string { m.text }>` gives `['1', '22']`
 
@@ -7261,8 +7290,8 @@ replace: <pattern: string, new: string> (text: string) => string
 ```
 
 text with every match of pattern replaced by the text new, which is taken literally.
+@pure
 
-- Pure.
 - Failure: fault `RegexInvalid` when pattern is not a regular expression.
 - Example: `'a1b22'->replace<'[0-9]+', '#'>` gives `'a#b#'`
 
@@ -7274,8 +7303,8 @@ split: <pattern: string> (text: string) => string[]
 
 The pieces of text between the matches of pattern; one piece, the whole text, when there is
 no match.
+@pure
 
-- Pure.
 - Failure: fault `RegexInvalid` when pattern is not a regular expression.
 - Example: `'a1b22c'->split<'[0-9]+'>` gives `['a', 'b', 'c']`
 
@@ -7327,6 +7356,7 @@ The number of threads this process has, the caller included: the count the opera
 reports for the process, not the number of processors. A test reads it to pin how many worker
 threads a run creates.
 
+- With effects: uses process.
 - Example: `thread_count()` gives `1 at -t 1`
 
 #### `cpu_seconds`
@@ -7339,6 +7369,7 @@ The CPU time this process has used, in seconds: the time its threads spent runni
 time that passed. A test reads it around a wait to pin that the wait was held by the runtime
 rather than spun through by the program.
 
+- With effects: uses process.
 - Example: `cpu_seconds()` gives `0.031`
 
 #### `with_probe`
@@ -7606,8 +7637,8 @@ zen: () => string
 ```
 
 The Zen of Camel, the text of the file ZEN.
+@pure
 
-- Pure.
 - Example: `println(zen())`
 
 <a id="graph"></a>
@@ -7663,8 +7694,8 @@ from the exit (a pure computation nobody uses) comes after the ones that are rea
 A draft has no canonical order -- its places are the order its nodes were made in, and the
 commit replaces them -- so a draft answers its own order, and `id` of one of its nodes is
 refused rather than answered with a number that says nothing.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example: `view d = (func (x: int) => int { x + 1 }) { len(nodes(d)) }`
 
 #### `nodes_before_edits`
@@ -7680,8 +7711,8 @@ edits move the draft's places. It is the order of the opened graph, not an order
 the draft alone, and the opened program never had it. A node the opened graph had and an edit
 removed is refused rather than skipped, because half of that order is not an order a pairing
 reads from. Read before the first edit, the answer is the whole order.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example: `edit d from (func (x: int) => int { x + 1 }) { let n = len(nodes_before_edits(d)) }`
 
 #### `graphs`
@@ -7693,8 +7724,8 @@ graphs: (d: Graph) => Graph[]
 The graphs of the draft, `d` included: every graph the function of `d` calls, directly or not,
 each once, in the order of their ids. Each is the draft of that graph, so a node read through
 one of them is a node an edit changes.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example: `view d = (func (x: int) => int { x + 1 }) { len(graphs(d)) }`
 
 #### `params`
@@ -7706,8 +7737,8 @@ params: (d: Graph) => Node[]
 The parameter ports of the graph, in the order the declaration states them: the nodes the body
 takes its parameters as. A port is where an edit adds a parameter (`add_param`), and it is the
 node a caller's argument is read into.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example: `view d = (func (x: int) => int { x + 1 }) { len(params(d)) }`
 
 #### `exit`
@@ -7722,8 +7753,8 @@ changes what the function gives has to name, since `replace` refuses an anchor: 
 build the value that takes its place, and `replace` this node by that value. A graph that hands
 nothing out (a function of `void`) has no node to put anything in the place of, so `exit` is a
 fault there: there is no result to read.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example: `view d = (func (x: int) => int { x + 1 }) { is_anchor(exit(d)) }`
 
 ### Reading nodes
@@ -7735,8 +7766,8 @@ inputs: (n: Node) => Node[]
 ```
 
 The nodes whose values `n` takes as ordinary inputs, in order.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example (a fragment, not compiled): `inputs(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
@@ -7747,8 +7778,8 @@ with_inputs: (n: Node) => Node[]
 ```
 
 The nodes whose values `n` takes as with inputs.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example (a fragment, not compiled): `with_inputs(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
@@ -7760,8 +7791,8 @@ sync_inputs: (n: Node) => Node[]
 
 The nodes that must run before `n` when both run, because a sync block puts them in one chain
 (the sync edges of design principles 3.1).
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example (a fragment, not compiled): `sync_inputs(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
@@ -7773,8 +7804,8 @@ order_inputs: (n: Node) => Node[]
 
 The nodes that must run before `n` when both run, because they use the same resource (the
 order edges of design principles 3.1); an order edge never makes a node run.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example (a fragment, not compiled): `order_inputs(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
@@ -7785,8 +7816,8 @@ users: (n: Node) => Node[]
 ```
 
 The nodes that read `n` as an input of any kind, once each, in NodeId order.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example (a fragment, not compiled): `users(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
@@ -7800,8 +7831,8 @@ Whether `n` is still in its graph. A draft that replaces or erases a node takes 
 other question about it is refused (`kind(n)`, `inputs(n)`, `users(n)` all diagnose "the node is
 not in its graph"); this one answers false instead, so a pass that keeps node handles across its
 own replacements can ask whether each one still stands. A published graph is frozen: its nodes do.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example (a fragment, not compiled): `alive(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
@@ -7812,8 +7843,8 @@ value_users: (n: Node) => Node[]
 ```
 
 The nodes that read the value of `n` (ordinary or with input), once each.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example (a fragment, not compiled): `len(value_users(n)) == 0`
 - Why it is not compiled: n is a node of the surrounding pass
 
@@ -7824,8 +7855,8 @@ kind: (n: Node) => NodeKind
 ```
 
 The kind of the node.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example (a fragment, not compiled): `kind(n) == NodeKind::Oper`
 - Why it is not compiled: n is a node of the surrounding pass
 
@@ -7836,8 +7867,8 @@ op: (n: Node) => Op?
 ```
 
 The operator of an operation node, null for any other node.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example (a fragment, not compiled): `op(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
@@ -7848,8 +7879,8 @@ op_name: (o: Op) => string
 ```
 
 The URI of the operator, such as `:op/add_l`.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example (a fragment, not compiled): `op_name(o)`
 - Why it is not compiled: `o` is an operator taken from a node of the surrounding pass
 
@@ -7860,8 +7891,8 @@ is_pure: (n: Node) => bool
 ```
 
 Whether the node is an operation whose operator is declared pure.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example (a fragment, not compiled): `is_pure(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
@@ -7877,8 +7908,8 @@ nothing reads it cannot change the program. A pure operator that must run where 
 writes it (a rule's value, a `fact`) is not one, and neither is any node that is no operation.
 This is the question the C++ fold, cse and dce ask (`OperatorTable::mayBeRecomputed`); whether
 the call may also be *moved* or dropped asks `may_fault` as well.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example (a fragment, not compiled): `may_be_recomputed(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
@@ -7896,8 +7927,8 @@ carry one run's state into the next (design principles 11.3). This is not "the r
 allocates" -- an allocated value nothing writes in place may be folded like any other -- and the
 two folds of the library ask it by this name (`opt.cml` and `std/cxx/opt`), so neither knows an
 operator by name.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example (a fragment, not compiled): `fresh_result(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
@@ -7913,8 +7944,8 @@ index out of range, a conversion whose value does not fit). It is the operator t
 a call, a loop or a gate nobody declared answers true, and an elementwise operator whose
 operands' shapes the types state in full answers false. A node that may fault is not a value a
 pass may drop, move or merge away, whatever the purity of its operator.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example (a fragment, not compiled): `may_fault(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
@@ -7932,8 +7963,8 @@ predicate behind that question on both sides of the boundary: `core.arrangeable`
 (`camel/facts/arrangeable.h`, `nodeIsFreelyArrangeable`) is the fact it reads, the C++ passes
 ask that fact, and a pass written in Camel reads this name. Ask it rather than writing
 `is_pure(n) && may_be_recomputed(n) && !may_fault(n)`: the two writings drift apart.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example (a fragment, not compiled): `may_be_rearranged(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
@@ -7945,8 +7976,8 @@ is_anchor: (n: Node) => bool
 
 Whether the node anchors its graph (its exit, output or return, or the end of a branch arm); a
 transaction does not replace or erase it.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example (a fragment, not compiled): `is_anchor(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
@@ -7959,8 +7990,8 @@ is_written_slot: (n: Node) => bool
 Whether the value of the node may be written in place: it is passed to a `var` parameter or to
 an operator that changes its operand, directly or through gates. A rewrite must not treat such
 a node as one value.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example (a fragment, not compiled): `is_written_slot(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
@@ -7975,8 +8006,8 @@ land in (the array an in-place update changes). It is what makes two equal expre
 values -- `len(xs)`, then an in-place update of `xs`, then `len(xs)` again reads the array
 twice, and the second read may answer something else -- so a sweep that merges equal
 expressions asks it rather than listing the operators that write in place.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example (a fragment, not compiled): `reads_written_slot(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
@@ -7991,8 +8022,8 @@ changes nothing else (docs/design/effects/edges.cn.md 4.6 and 5.3), so the value
 is what the gate's first ordinary input carries. A node that is no gate is its own value. The
 walk is the runtime's own (`camel::runtime::ungated`), so a pass that compares two writings of
 an expression compares the values and not the places they were written in.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example (a fragment, not compiled): `ungated(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
@@ -8007,8 +8038,8 @@ over the edges a value and an order travel (`passes::generic::reaches`). A rewri
 the value of a node in the place of a node it is computed from -- a transaction refuses that
 (`replace`) -- so a pass asks this before it replaces, and skips the candidate it holds when
 the answer says the node it would remove is one the candidate is computed from.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example (a fragment, not compiled): `reaches(a, b)`
 - Why it is not compiled: a and b are two nodes of the surrounding pass
 
@@ -8023,8 +8054,8 @@ conditions and loop bodies around it, and nothing else. An `inline` body, a bloc
 region are not control regions: they do not decide when the node runs. Two nodes may only be
 merged when they lie in exactly the same ones, so the survivor runs whenever the node it
 replaces would have (`armRegions`, std/cxx/opt/generic/generic.cpp).
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example (a fragment, not compiled): `control_regions(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
@@ -8047,8 +8078,8 @@ nowhere to put a write: a single "merge the attributes" fact would have to be a 
 a published graph (refused) or a read that answers and changes nothing (a plan that then
 applies a replacement whose kept node lacks the merged set). The pair is what the two moments
 need, and the answer of the read is the only thing the plan may depend on.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example (a fragment, not compiled): `attributes_merge(a, b)`
 - Why it is not compiled: a and b are two nodes of the surrounding pass
 
@@ -8059,8 +8090,8 @@ is_constant: (n: Node) => bool
 ```
 
 Whether the node is a constant of the graph.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example (a fragment, not compiled): `is_constant(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
@@ -8074,8 +8105,8 @@ The bytes the node's constant value occupies: the measure `std::opt` and `std::c
 `constant_budget`, so that a pass written in Camel can ask the same question the native pass asks. The
 cost is the value's elements plus the shape that describes them, the walk follows members 8 deep, and a
 node that is no constant costs 0.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example (a fragment, not compiled): `constant_bytes(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
@@ -8093,8 +8124,8 @@ since it answers the equality of the numbers and not of the words that hold them
 Null for a node that is no constant, and for a constant whose value is not a scalar float
 (a `c64`/`c128`, an array, an `int`): its value is not one word, and a caller that wants
 one has to say which part of it it means.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example (a fragment, not compiled): `bit_pattern(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
@@ -8108,8 +8139,8 @@ Whether an operator node is a computation a pass may replace by a constant: pure
 not one whose result is its holder's private storage, and not an anchor or a value written in
 place. This is the condition the fold rules use to recognise an operation they may evaluate
 (graph-editing design 2.3).
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example (a fragment, not compiled): `foldable(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
@@ -8120,8 +8151,8 @@ recursive: (n: Node) => bool
 ```
 
 The same for a call or function node: whether the graph of its callee reaches itself.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example (a fragment, not compiled): `recursive(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
@@ -8132,8 +8163,8 @@ type_of: (n: Node) => TypeRef?
 ```
 
 The type of the node's value, null when it has none.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example (a fragment, not compiled): `type_of(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
@@ -8144,8 +8175,8 @@ type_name: (t: TypeRef) => string
 ```
 
 The type as a program writes it.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example (a fragment, not compiled): `type_name(t)` gives `'int'`
 - Why it is not compiled: t is the type of a node of the surrounding pass
 
@@ -8161,8 +8192,8 @@ graph runs is decided when the call runs. A call written by name answers through
 node it reads, and a call through a value through the function value the graph holds. So the
 call a program's graph makes answers the graph of the program's entry function, which is how a
 pass reaches the body it is there to rewrite without naming a graph (design principles 9.5).
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example (a fragment, not compiled): `callee(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
@@ -8175,8 +8206,8 @@ tags: (n: Node) => string[]
 The attributes of the node, one text per attribute in name order, the text a tag writes:
 `name`, or `name=value` for a tag that takes an argument. An empty array when the node has
 none.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example (a fragment, not compiled): `tags(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
@@ -8196,8 +8227,8 @@ The tags written on the declaration of the function of this graph whose argument
 function, in the order of their names; empty for a graph that is no declaration (a lambda) and
 for a declaration that writes none. The declaration's facts travel with the graph, so a pass
 reads them without the module that declares the function.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example: `view d = (func (x: int) => int { x + 1 }) { len(declaration_tags(d)) }`
 
 #### `declaration_tag_names`
@@ -8223,8 +8254,8 @@ declaration_tags: (n: Node) => Tag[]
 
 The same for a call or function node: the tags of the graph of its callee, or none when the
 callee names no graph.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example (a fragment, not compiled): `declaration_tags(n)`
 - Why it is not compiled: n is a call node of the surrounding pass
 
@@ -8236,8 +8267,8 @@ tag_name: (t: Tag) => string
 
 The name of the tag as the program writes it (`jvp`, `vjp`); the qualified name when the tag is
 not declared.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example (a fragment, not compiled): `tag_name(t)` gives `'jvp'`
 - Why it is not compiled: t is a tag read from a declaration
 
@@ -8248,8 +8279,8 @@ tag_graphs: (t: Tag) => Graph[]
 ```
 
 The graphs the tag's arguments name, in the order written: `#jvp(mul_jvp)` names one.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example (a fragment, not compiled): `tag_graphs(t)`
 - Why it is not compiled: t is a tag read from a declaration
 
@@ -8263,8 +8294,8 @@ The rule the declaration of `g` writes for the transformation `name`: `jvp` is f
 `transpose` the rule of a linear function, and `vjp` the rule that gives the pullback directly.
 Null when the declaration writes none, when it writes that tag twice, and when what the tag
 names is not a function. The name is the one the program writes, or its qualified spelling.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example: `view d = (func (x: int) => int { x + 1 }) { rule_of(d, 'vjp') == null }`
 
 ### Reading spelling
@@ -8285,8 +8316,8 @@ The name of the graph. This is *spelling*: it is the identifier the source wrote
 needs a declaration that writes `spelling` in its clause (design principles 9.5). A transform
 that would pick a function by its name takes the function value instead, and the function
 value answers the name of its graph outside a block.
+@effect reads the graph and spelling resources (readonly; no order effect and no purity change)
 
-- With effects: reads the graph and spelling resources (readonly; no order effect and no purity change).
 - Example: `name(func (x: int) => int { x + 1 })`
 
 #### `origin`
@@ -8298,8 +8329,8 @@ origin: (n: Node) => int spelling
 The source origin id of the node, 0 when unknown. This is *spelling*: it is where the node was
 written, so reading it needs a declaration that writes `spelling` in its clause (design
 principles 9.5). Diagnostics and the debugger declare it; a transform does not read it.
+@effect reads the graph and spelling resources (readonly; no order effect and no purity change)
 
-- With effects: reads the graph and spelling resources (readonly; no order effect and no purity change).
 - Example: `view d = (func (x: int) => int { x + 1 }) { origin(nodes(d)[0]) }`
 
 #### `constant`
@@ -8310,8 +8341,8 @@ constant: (n: Node) => T? when is_ordered::<T>()
 
 The value of a constant node as the type T (a number, a bool or a string), null for a node
 that is no constant of that type. T is written (`constant::<int>(n)`).
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example: `view d = (func (x: int) => int { 7 }) { constant::<int>(nodes(d)[0]) }` gives `7: the root is that constant`
 
 ### Regions
@@ -8324,8 +8355,8 @@ region_of: (n: Node) => Region
 
 The innermost region the node is in. Every node is in one: region 0 is the body, also in a
 graph whose region table is empty.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example (a fragment, not compiled): `region_of(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
@@ -8337,8 +8368,8 @@ region_kind: (r: Region) => RegionKind
 
 The kind of the region: `Root` (the function body, region 0), `Arm`, `LoopCond`, `LoopBody`,
 `Inline`, `Block` or `Dead`.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example (a fragment, not compiled): `region_kind(r) == RegionKind::Inline`
 - Why it is not compiled: r is a region of the surrounding pass
 
@@ -8349,8 +8380,8 @@ region_parent: (r: Region) => Region?
 ```
 
 The region the region is in; null for the body (region 0).
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example (a fragment, not compiled): `region_parent(r)`
 - Why it is not compiled: r is a region of the surrounding pass
 
@@ -8363,8 +8394,8 @@ show: (n: Node) => string spelling
 The node on one line: its id, kind, operator and type. The text is *spelling*: it shows the
 number the node was created with, so reading it needs a declaration that writes `spelling` in
 its clause (design principles 9.5). Diagnostics and the debugger declare it.
+@effect reads the graph and spelling resources (readonly; no order effect and no purity change)
 
-- With effects: reads the graph and spelling resources (readonly; no order effect and no purity change).
 - Example: `view d = (func (x: int) => int { x + 1 }) { show(nodes(d)[0]) }` gives `the node's spelling`
 
 #### `id`
@@ -8382,8 +8413,8 @@ reading one is refused with the fault `InvalidArgument` of `graph.id`: the posit
 while the draft is open is the order the nodes were made in, and the commit replaces it, so an
 answer there would be a number that changes. Read `id` after the commit publishes the program, or
 read `creation_id` (which declares `spelling`) for the draft's own order.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example (a fragment, not compiled): `id(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
@@ -8399,8 +8430,8 @@ The number a graph, a node or an operator was created with inside its program: t
 NodeId or the OperId. It is stable for the program, and it is *spelling*: it says the order the
 program was written in, which a transform may not depend on. Reading it needs a declaration that
 writes `spelling` in its clause (design principles 9.5); to order two nodes, use `id`.
+@effect reads the graph and spelling resources (readonly; no order effect and no purity change)
 
-- With effects: reads the graph and spelling resources (readonly; no order effect and no purity change).
 - Example: `view d = (func (x: int) => int { x + 1 }) { creation_id(nodes(d)[0]) }`
 
 #### `size`
@@ -8413,8 +8444,8 @@ size: (f: F) => int uses graph when is_function::<F>()
 How many nodes the graph has, the whole body of a function: the size a rewrite metric uses to
 order candidates and to charge the budget of an expansion (graph-editing design 2.11). A
 function value is read outside a block and answers the same count.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example: `size(func (x: int) => int { x + 1 })`
 
 #### `recursive`
@@ -8436,8 +8467,8 @@ effects: (f: F) => Effects uses graph when is_function::<F>()
 What running the graph once does besides computing its value: `external`, `writes_variables`,
 `may_fault`, `may_not_terminate`. A function value is read outside a block and answers the
 same summary.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example: `effects(func (x: int) => int { x + 1 }).external`
 
 #### `shape_text`
@@ -8447,8 +8478,8 @@ shape_text: (n: Node) => string?
 ```
 
 The shape of the node's value as text, null when its value is no array of known element type.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example (a fragment, not compiled): `shape_text(n)` gives `'f32 [2, 3]'`
 - Why it is not compiled: n is a node of the surrounding pass
 
@@ -8462,8 +8493,8 @@ The numeric extents of the node's value, one per dimension; an entry is null whe
 is unknown, and the whole result is null when the value is not a tensor or its rank is unknown.
 A rank-zero tensor is the empty array. This is the numeric shape a cost function and an
 operator's price formula read (`relative_cost`); `shape_text` is for display only.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example (a fragment, not compiled): `shape_dims(n)` gives `[2, 3]`
 - Why it is not compiled: n is a node of the surrounding pass
 
@@ -8474,8 +8505,8 @@ permissions: (n: Node) => int
 ```
 
 The numeric permissions the program granted the node, as a bit set (0 for none).
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example (a fragment, not compiled): `permissions(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
@@ -8488,8 +8519,8 @@ range: (n: Node<T>) => Interval<T> when is_same::<T, i32>() || is_same::<T, int>
 The range of the integers a node's scalar value can take, in its own type: the bounds the
 program's value facts give the node, or the range of the elements a `Range` value names. A
 query with no value answers no value, which a rule's `when` reads as a false condition.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example (a fragment, not compiled): `range::<int>(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
@@ -8501,8 +8532,7 @@ range: (n: Node<Range>) => Interval<int>
 
 The interval of the integers a `Range` value names: the element domain of the value, not the
 bounds of the record's fields.
-
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
 #### `relative_cost`
 
@@ -8518,8 +8548,8 @@ function makes instead of comparing the operator's name: the number is the opera
 statement, and every cost function that reads it agrees on which of two writings is dearer
 (design principles 9.11, "the cost of an extraction"). The engine sums these prices over the
 selected nodes, each once.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example (a fragment, not compiled): `relative_cost(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
@@ -8553,8 +8583,8 @@ erase: (n: Node) => void
 ```
 
 Removes a node whose value nobody reads.
+@effect changes the draft
 
-- With effects: changes the draft.
 - Failure: fault `InvalidArgument` when the value is read, when the node anchors its graph, when the node is of a published graph, or when the draft is over.
 - Example (a fragment, not compiled): `erase(n)`
 - Why it is not compiled: n is a node of the surrounding draft
@@ -8575,8 +8605,8 @@ because a pair of nodes that differ in one may still become one, with the merged
 What it may not become is the plan's question: `attributes_merge` answers that one on published
 graphs, where this write cannot go. The pair is the only shape the two moments allow -- a plan
 read before a draft is open, and the set written inside it -- so it is two facts, not one.
+@effect changes the draft
 
-- With effects: changes the draft.
 - Failure: fault `InvalidArgument` when either node is of a published graph, when the two are not of the same draft, or when the draft is over.
 - Example (a fragment, not compiled): `merge_attributes(kept, n)`
 - Why it is not compiled: kept and n are nodes of the surrounding draft
@@ -8592,8 +8622,8 @@ the result, null when there is no value to compute (an operand is no constant of
 node is no pure operation, or evaluating it faults). The node the answer names is the draft's to
 put in place of `n` with `replace`. A constant expression that can only fault is left as written
 and warned about, as the C++ fold does.
+@effect changes the draft
 
-- With effects: changes the draft.
 - Example (a fragment, not compiled): `eval(n)`
 - Why it is not compiled: n is a node of the surrounding draft
 
@@ -8610,8 +8640,8 @@ a pass gives a node the place it needs among the accesses of one resource. Both 
 one graph, and the edge is refused when the graph already computes `before` from `after`, which
 is the cycle it would close. Ordering two nodes that are ordered that way already changes
 nothing and is not an error.
+@effect changes the draft
 
-- With effects: changes the draft.
 - Failure: fault `InvalidArgument` when the two nodes are not of one graph, when either is gone, when either is of a published graph, or when the edge would form a cycle.
 - Example (a fragment, not compiled): `order(a, b)`
 - Why it is not compiled: a and b are nodes of the surrounding draft
@@ -8640,8 +8670,8 @@ A function that takes no parameter is expanded with no argument, which is what
 `inline(n, func () { 0 })` writes. Only a function value that captures no variable can be
 expanded: the captures of a function are values of the frame the value was made in, and a splice
 into another graph cannot name them.
+@effect changes the draft
 
-- With effects: changes the draft.
 - Failure: fault `InvalidArgument` when the arguments do not match the function value's parameters, when the function value captures variables, when the node anchors its graph (`at` standing in a chain), when the body cannot be spliced, when `at` is of a published graph, or when the draft is over.
 - Example (a fragment, not compiled): `inline(n, func () { 0 })`
 - Example (a fragment, not compiled): `inline(n, func (y: int) { y + 1 }, 3)`
@@ -8662,8 +8692,8 @@ It is the splice `inline` makes, asked with the call alone: the callee is the gr
 names, so a pass that walks the calls of a program can expand one without holding the function
 value it names. The captures of the callee come with that function value, the same way the
 parameters do.
+@effect changes the draft
 
-- With effects: changes the draft.
 - Failure: fault `InvalidArgument` when the node is not a call, when the callee of the call is not known in this graph (a call through a parameter, or through a closure still being assembled), or when the call is of the graph being edited (a recursion).
 - Example (a fragment, not compiled): `inline_call(n)`
 - Why it is not compiled: n is a call of the surrounding draft
@@ -8683,8 +8713,8 @@ Every other node answers `false`: a node that is not a call, a call whose callee
 (through a parameter, or a closure still being assembled), and a node of a published graph name
 no graph an edit holds, so the answer is no. Those calls are refused by `inline_call`, and this
 read does not refuse a second time.
+@effect reads the graph resource (readonly; no order effect and no purity change)
 
-- With effects: reads the graph resource (readonly; no order effect and no purity change).
 - Example (a fragment, not compiled): `callee_is_self(n)`
 - Why it is not compiled: n is a call of the surrounding draft
 
@@ -8705,8 +8735,8 @@ A group is a segment with a clear boundary: operations only, whose values come i
 and go out through one node, with no anchor of the graph in it, no access, no ordering and no
 place in a chain. A group that is not that is refused with the rule it broke, before anything of
 it is copied.
+@effect changes the draft
 
-- With effects: changes the draft.
 - Failure: fault `InvalidArgument` when the group is empty, when its nodes are not all of one graph of the draft, when one of them anchors its graph, when one of them is no pure operation, when the group hands on no value or more than one, or when the draft is over.
 - Example (a fragment, not compiled): `outline(ns)`
 - Why it is not compiled: ns is a group of the surrounding draft's nodes
@@ -8736,8 +8766,8 @@ the producer's body before the consumer's. The projection answers positions, not
 reader of the consumer's stream can ask for: a consumer whose value the graph returns or a JOIN
 receives as a segment, and a consumer another loop reads, stay as they are. Any shape the
 operator does not recognise answers no node and changes nothing.
+@effect changes the draft
 
-- With effects: changes the draft.
 - Failure: fault `InvalidArgument` when the node is not a for loop, when it was removed, when it belongs to another graph, or when the draft is over.
 - Example (a fragment, not compiled): `fuse(c)`
 - Why it is not compiled: c is a for loop over a stream loop of the surrounding draft
@@ -8762,8 +8792,8 @@ its new parameter is by naming a value of that type, which is the statement a ca
 today (`type_of` gives a `TypeRef?`, and nothing in the language turns one into a `TypeRef`).
 The block form of 15.3 states it in the head instead, `add_param(d)`, and needs no argument
 here.
+@effect changes the draft
 
-- With effects: changes the draft.
 - Failure: fault `InvalidArgument` when `like` is not a node of the graph the draft edits, when it has no type, or when the draft is over.
 - Example (a fragment, not compiled): `add_param(n)`
 - Why it is not compiled: n is a node of the surrounding draft
@@ -8777,8 +8807,8 @@ add_constant: (g: Graph, value: T) => Node when is_ordered::<T>()
 Adds a value to the graph's static values and gives the node that holds it. The value is a
 number, a bool or a string; a string is copied into the permanent space because a value a draft
 creates may be live at a safepoint where its draft is not traced.
+@effect changes the draft
 
-- With effects: changes the draft.
 - Example: `edit d from (func (x: int) => int { x + 1 }) { let c = add_constant(d, 7) }`
 
 ### Comparison
@@ -8878,8 +8908,8 @@ still orders the chosen matches. Without `by` such a collision is an error.
 in the canonical order of the matches; a match a previous application changed is skipped. A
 match names the graph it was read from, so a set from another function is refused. An empty
 set applies nothing and returns the function it was given.
+@effect changes the draft
 
-- With effects: changes the draft.
 - Failure: error value `RuleInvalid` when a rule does not compile; error value `RuleTwoWay` when a rule is applied in a direction it does not allow.
 - Example:
 
@@ -8903,8 +8933,8 @@ Every match of `rules` in the draft `d` of a `view` block, each with its root an
 ordered by the canonical order of the root and then by binding. The values hold handles of the
 block and cannot leave it; hand them to `rewrite<rules, at: …>` inside the same block.
 The single-rule form `matches<r>(d)` is the one-rule set.
+@effect changes the draft
 
-- With effects: changes the draft.
 - Example (a fragment, not compiled): `matches<rules>(d)`
 - Why it is not compiled: `rules` and `d` are a rule set and the draft of the surrounding block
 
@@ -8922,8 +8952,8 @@ taken; a collision between rules is chosen by `by`, and an absent `by` with seve
 writings is an error. A rule that does not match, whose condition is false, or whose
 application is refused leaves the draft as it was and answers false.
 The single-rule form `apply<r>(n)` is the one-rule set.
+@effect changes the draft
 
-- With effects: changes the draft.
 - Example (a fragment, not compiled): `apply<rules>(n)`
 - Why it is not compiled: `rules` and `n` are a rule set and a node of the surrounding edit block
 
@@ -8941,8 +8971,8 @@ principles 9.7). Extraction cannot restore protection disabled during saturation
 The resulting alternatives are derivations under the rules, not full observational equalities.
 `ordered` selects positional pattern binding as in `rewrite`; existing class alternatives
 remain searchable, and an explicit commutativity rule may still add exchanged writings.
+@effect changes the draft
 
-- With effects: changes the draft.
 - Failure: error value `RuleInvalid` when a rule does not compile.
 - Example:
 
@@ -9110,8 +9140,8 @@ explain_all: (r: Run<F>) => Proof!
 Every rewrite of the run `r`, in the order it made them, each naming the rule, the round, the
 graph and the nodes that matched, were produced and were erased. This is the full record
 `explain` narrows to one chain.
+@pure
 
-- Pure.
 - Failure: error value `NoAttribution` when the run was made without `explain: true`; error value `InvalidArgument` for a value of another function.
 - Example:
 
@@ -9136,8 +9166,8 @@ Why the rule `rule` did not fire at the value `v` of the run `r`: the first plac
 fails to match, the value the pattern wanted there and the value the program has, a missing
 permission, or the rule's condition being false with the values it read. A rule that did fire
 at `v` is reported as such.
+@pure
 
-- Pure.
 - Failure: error value `NoAttribution` when the run was made without `explain: true`; error value `InvalidArgument` for a value of another function.
 - Example:
 
@@ -9163,8 +9193,8 @@ rule_name: (r: Rule) => string
 ```
 
 The name of the rule `r`.
+@pure
 
-- Pure.
 - Example (a fragment, not compiled): `rule_name(r)` gives `'int_add_zero'`
 - Why it is not compiled: `r` is a rule of the library: the example writes the question, and a doc example has no library to take one from
 
@@ -9175,8 +9205,8 @@ rule_two_way: (r: Rule) => bool
 ```
 
 Whether the rule `r` may also be applied from right to left.
+@pure
 
-- Pure.
 - Example (a fragment, not compiled): `rule_two_way(r)` gives `false`
 - Why it is not compiled: `r` is a rule of the library: the example writes the question, and a doc example has no library to take one from
 
@@ -9187,8 +9217,8 @@ rule_needs: (r: Rule) => int
 ```
 
 How many rewrites the rule `r` needs before it may fire.
+@pure
 
-- Pure.
 - Example (a fragment, not compiled): `rule_needs(r)` gives `0`
 - Why it is not compiled: `r` is a rule of the library: the example writes the question, and a doc example has no library to take one from
 
@@ -9199,8 +9229,8 @@ rule_consts: (r: Rule) => int
 ```
 
 How many constants the rule `r` adds to the function.
+@pure
 
-- Pure.
 - Example (a fragment, not compiled): `rule_consts(r)` gives `0`
 - Why it is not compiled: `r` is a rule of the library: the example writes the question, and a doc example has no library to take one from
 
@@ -9276,6 +9306,7 @@ array result keeps its data block on the device until `download` or a host read)
 operator `tiles::compile` inserts for an outlined region and the tests use; a program asks for
 the device with `#on(tiles::gpu(0))`, not with this.
 
+- With effects: uses var driver.
 - Example: `(f32(2.0), f32(3.0))->run_preferred_resident<func (a: f32, b: f32) => f32 { a + b }>` gives `an ordinary f32`
 
 #### `source`
@@ -9286,6 +9317,7 @@ source: <fn: (a: f32, b: f32) => f32> (inputs: (f32, f32)) => string uses driver
 
 The CUDA source the function compiles to, without running it.
 
+- With effects: uses driver.
 - Example: `(f32(2.0), f32(3.0))->source<func (a: f32, b: f32) => f32 { a + b }>`
 
 #### `inspect`
@@ -9297,6 +9329,7 @@ inspect: <fn: (a: f32, b: f32) => f32> (inputs: (f32, f32)) => string uses drive
 A report on the function's device plan, without running it: the kernel, its launch shape and
 the values it would keep on the device.
 
+- With effects: uses driver.
 - Example: `(f32(2.0), f32(3.0))->inspect<func (a: f32, b: f32) => f32 { a + b }>`
 
 #### `benchmark`
@@ -9308,6 +9341,7 @@ benchmark: <fn: (a: f32, b: f32) => f32> (inputs: (f32, f32)) => string uses var
 Times the function on the device, and on the host for comparison, and gives the report as JSON
 text.
 
+- With effects: uses var driver.
 - Example: `(f32(2.0), f32(3.0))->benchmark<func (a: f32, b: f32) => f32 { a + b }>`
 
 #### `regions`
@@ -9345,6 +9379,7 @@ Whether this machine can run a program on a CUDA device: false when the driver, 
 a visible device is missing. A capability question only -- a device the run names with
 `--devices` and that is not there is a fault at start-up, never `false`.
 
+- With effects: uses var driver.
 - Example: `available()`
 
 #### `device`
@@ -9356,6 +9391,7 @@ device: () => string! uses var driver
 A description of the CUDA device the run selects: its ordinal, name, compute capability and
 memory.
 
+- With effects: uses var driver.
 - Failure: error value `DeviceUnavailable` when this build or this machine has no CUDA device.
 - Example: `device() !! 'no device'`
 
@@ -9370,6 +9406,7 @@ The selected device's Tiles memory pool as JSON. `live_bytes` is checked-out cap
 `peak_live_bytes`, `peak_idle_bytes`, and `peak_reserved_bytes` are high-water marks since
 this pool was created. Capacity is measured after rounding to pool size classes.
 
+- With effects: uses var driver.
 - Failure: error value `DeviceUnavailable` when this run has no CUDA device.
 - Example: `memory_stats() !! 'no device'`
 
@@ -9383,6 +9420,7 @@ Wait for previously issued CUDA work in this process's primary context on the
 selected device. This includes work on independent streams and copies no data.
 A run selecting the host cannot synchronize a CUDA device.
 
+- With effects: uses var driver.
 - Example: `synchronize()`
 
 #### `compile`
@@ -9405,6 +9443,7 @@ gradients. `#strict` and an explicit `tensor.kernel=canonical` select that order
 `report_calls=true` prints post-compile `TILES_CALL_TARGETS` with the IDs of a following
 `std::jgir` and the number of outlined execution blocks in each resolved callee.
 
+- With effects: uses var driver.
 - Failure: error value `GpuScopeUnsupported` when a `#on(tiles::gpu(0))` scope holds an operator the device cannot run (the error names the operator and the scope).
 - Example: `(func (x: int) => int { x + 1 })->compile` gives `the pass as a value in a composition; its type carries the `uses var driver` this declaration writes`
 
@@ -9465,7 +9504,6 @@ the arguments as the function's parameter list (the rule `onnx::run` follows).
 The result type is the function's own (`ResultOf<F>!`). What the call reads and writes is what
 the function reads and writes: the effect is the callee's, not this operator's.
 
-- With effects: the effect of the function it is given.
 - Failure: error value `JitExecHasNoKernel` when this build has no code generator for an operator: the pass and the graph are there, the machine code is not, and the function is not replayed on the interpreter.
 - Example: `let v = exec<f: func (x: int) => int { x * x }>(7)`
 
@@ -9504,7 +9542,7 @@ parameter `filename?: string` either, which is why the two arities are separate.
 #### `plot`
 
 ```camel
-plot: (data: i32[]) => void panic
+plot: (data: i32[]) => void panic uses var fs
 plot: (data: int[]) => void panic
 plot: (data: f32[]) => void panic
 plot: (data: float[]) => void panic
@@ -9518,7 +9556,7 @@ Draws the values of `data` and writes the image to `filename` (`plot.png` when i
 `data` may be an `i32`, `int`, `f32` or `float` array; an empty array is drawn as an empty
 plot. matplotlib is used when it is importable, and an SVG file is written otherwise.
 
-- With effects: writes an image file.
+- With effects: uses var fs.
 - Example: `plot([1.0, 2.0, 3.0], "myplot.png")`
 
 <a id="python"></a>
@@ -9681,7 +9719,7 @@ array type; nothing here needs PyTorch or a GPU.
 #### `conv2d`
 
 ```camel
-conv2d: <stride: int, padding: int> (input: f32[...], kernel: f32[...], bias: f32[...]) => f32[...]
+conv2d: <stride: int, padding: int> (input: f32[...], kernel: f32[...], bias: f32[...]) => f32[...] pure
 ```
 
 2-D convolution: `input` is `[N, C, H, W]` f32, `kernel` is `[O, C, KH, KW]` f32 and `bias` is
@@ -9697,7 +9735,7 @@ window that does not fit, is refused when the call is compiled.
 #### `conv2d_input_grad`
 
 ```camel
-conv2d_input_grad: <stride: int, padding: int> (input: f32[...], kernel: f32[...], dy: f32[...]) => f32[...]
+conv2d_input_grad: <stride: int, padding: int> (input: f32[...], kernel: f32[...], dy: f32[...]) => f32[...] pure
 ```
 
 The gradient of `conv2d` with respect to its input, given the upstream gradient `dy` shaped
@@ -9710,7 +9748,7 @@ on `conv2d`: `conv2d_input_grad<2, 1>(input, kernel, dy)`.
 #### `conv2d_kernel_grad`
 
 ```camel
-conv2d_kernel_grad: <stride: int, padding: int> (input: f32[...], kernel: f32[...], dy: f32[...]) => f32[...]
+conv2d_kernel_grad: <stride: int, padding: int> (input: f32[...], kernel: f32[...], dy: f32[...]) => f32[...] pure
 ```
 
 The gradient of `conv2d` with respect to its kernel, given `dy` shaped like the convolution's
@@ -9722,7 +9760,7 @@ result; the result is shaped like `kernel`. The window is the call's, as on `con
 #### `conv2d_bias_grad`
 
 ```camel
-conv2d_bias_grad: (bias: f32[...], dy: f32[...]) => f32[...]
+conv2d_bias_grad: (bias: f32[...], dy: f32[...]) => f32[...] pure
 ```
 
 The gradient of `conv2d` with respect to its bias: the sum of `dy` over the batch and the
@@ -9736,7 +9774,7 @@ spatial axes, shaped like `bias`.
 #### `conv2d_input_grad_shaped`
 
 ```camel
-conv2d_input_grad_shaped: (kernel: f32[...], dy: f32[...], stride?: int, padding?: int) => f32[...]
+conv2d_input_grad_shaped: (kernel: f32[...], dy: f32[...], stride?: int, padding?: int) => f32[...] pure
 ```
 
 `conv2d_input_grad` with the input's extents **derived** from the kernel and `dy`: the answer is
@@ -9752,7 +9790,7 @@ cotangent of one operand and no value of it.
 #### `conv2d_kernel_grad_shaped`
 
 ```camel
-conv2d_kernel_grad_shaped: (input: f32[...], dy: f32[...], stride?: int, padding?: int) => f32[...]
+conv2d_kernel_grad_shaped: (input: f32[...], dy: f32[...], stride?: int, padding?: int) => f32[...] pure
 ```
 
 `conv2d_kernel_grad` with the kernel's extents **derived** from the input and `dy`, the same
@@ -9765,7 +9803,7 @@ every element and starts at zero -- so the shape is all this needs of it.
 #### `conv2d_bias_grad_shaped`
 
 ```camel
-conv2d_bias_grad_shaped: (dy: f32[...]) => f32[...]
+conv2d_bias_grad_shaped: (dy: f32[...]) => f32[...] pure
 ```
 
 `conv2d_bias_grad`'s answer is the channels of `dy` alone -- the bias's values are never read --
@@ -9779,7 +9817,7 @@ so this is the same operator under the name a rule answers its third cotangent w
 #### `max_pool2d`
 
 ```camel
-max_pool2d: <kernel: int, stride: int, padding: int> (input: f32[...]) => f32[...]
+max_pool2d: <kernel: int, stride: int, padding: int> (input: f32[...]) => f32[...] pure
 ```
 
 Max pooling over a square window of `kernel` on `input` `[N, C, H, W]` f32. The window is the
@@ -9795,7 +9833,7 @@ maximum).
 #### `avg_pool2d`
 
 ```camel
-avg_pool2d: <kernel: int, stride: int, padding: int> (input: f32[...]) => f32[...]
+avg_pool2d: <kernel: int, stride: int, padding: int> (input: f32[...]) => f32[...] pure
 ```
 
 Average pooling over a square window of `kernel`: the window's elements plus +0 for those in
@@ -9809,7 +9847,7 @@ from it.
 #### `avg_pool2d_stated`
 
 ```camel
-avg_pool2d_stated: <kernel: int, stride: int, padding: int> (input: f32[...], extents: int[]) => f32[...]
+avg_pool2d_stated: <kernel: int, stride: int, padding: int> (input: f32[...], extents: int[]) => f32[...] pure
 ```
 
 `avg_pool2d`, with the extents of the input stated beside it: `avg_pool2d_stated<k, s, p>(input,
@@ -9824,7 +9862,7 @@ from a known operand; `rulesets.transpose`'s `avg_pool2d_stated_t` reads them an
 #### `max_pool2d_grad`
 
 ```camel
-max_pool2d_grad: <kernel: int, stride: int, padding: int> (input: f32[...], dy: f32[...]) => f32[...]
+max_pool2d_grad: <kernel: int, stride: int, padding: int> (input: f32[...], dy: f32[...]) => f32[...] pure
 ```
 
 The gradient of `max_pool2d` with respect to its input, given `dy` shaped like the pooling
@@ -9836,7 +9874,7 @@ result; the result is shaped like `input`. The window is the call's, as on `max_
 #### `avg_pool2d_grad`
 
 ```camel
-avg_pool2d_grad: <kernel: int, stride: int, padding: int> (input: f32[...], dy: f32[...]) => f32[...]
+avg_pool2d_grad: <kernel: int, stride: int, padding: int> (input: f32[...], dy: f32[...]) => f32[...] pure
 ```
 
 The gradient of `avg_pool2d` with respect to its input, given `dy` shaped like the pooling
@@ -9850,7 +9888,7 @@ result; the result is shaped like `input`. The window is the call's, as on `avg_
 #### `batch_norm`
 
 ```camel
-batch_norm: (input: f32[...], mean: f32[...], var: f32[...], gamma: f32[...], beta: f32[...], eps?: number) => f32[...]
+batch_norm: (input: f32[...], mean: f32[...], var: f32[...], gamma: f32[...], beta: f32[...], eps?: number) => f32[...] pure
 ```
 
 Inference-mode batch normalization: `(input - mean) / sqrt(var + eps) * gamma + beta`, with
@@ -9862,7 +9900,7 @@ Inference-mode batch normalization: `(input - mean) / sqrt(var + eps) * gamma + 
 #### `batch_norm_train`
 
 ```camel
-batch_norm_train: (input: f32[...], gamma: f32[...], beta: f32[...], running_mean: f32[...], running_var: f32[...], momentum?: number, eps?: number) => (f32[...], f32[...], f32[...])
+batch_norm_train: (input: f32[...], gamma: f32[...], beta: f32[...], running_mean: f32[...], running_var: f32[...], momentum?: number, eps?: number) => (f32[...], f32[...], f32[...]) pure
 ```
 
 Training-mode batch normalization: normalizes `input` with the batch statistics, and answers
@@ -9876,7 +9914,7 @@ to 1e-5.
 #### `batch_norm_train_grad`
 
 ```camel
-batch_norm_train_grad: (input: f32[...], gamma: f32[...], dy: f32[...], eps?: number) => (f32[...], f32[...], f32[...])
+batch_norm_train_grad: (input: f32[...], gamma: f32[...], dy: f32[...], eps?: number) => (f32[...], f32[...], f32[...]) pure
 ```
 
 The gradients of training-mode batch normalization: `(dx, dgamma, dbeta)`, shaped like
@@ -9891,7 +9929,7 @@ differentiated, so the operator takes `dy` (the gradient of `y`) and `eps`.
 #### `embedding`
 
 ```camel
-embedding: (table: f32[...], indices: f32[...]) => f32[...]
+embedding: (table: f32[...], indices: f32[...]) => f32[...] pure
 ```
 
 Gathers rows of the rank-2 int-or-float table `[rows, dim]` by the rank-1 integer indices; the
@@ -9904,7 +9942,7 @@ result is `[indices.length, dim]`. An index outside `[0, rows)` is a fault.
 #### `embedding_table_grad`
 
 ```camel
-embedding_table_grad: (table: f32[...], indices: f32[...], dy: f32[...]) => f32[...]
+embedding_table_grad: (table: f32[...], indices: f32[...], dy: f32[...]) => f32[...] pure
 ```
 
 The gradient of `embedding` with respect to its table: unvisited rows stay zero, and the
@@ -9918,7 +9956,7 @@ result is shaped like `table`.
 #### `softmax_cross_entropy`
 
 ```camel
-softmax_cross_entropy: (logits: f32[...], target: f32[...]) => float
+softmax_cross_entropy: (logits: f32[...], target: f32[...]) => float pure
 softmax_cross_entropy: (logits: f32[...], target: f32[...] | number[]) => float
 ```
 
@@ -9934,7 +9972,7 @@ the same as the one-hot form's.
 #### `softmax_cross_entropy_grad`
 
 ```camel
-softmax_cross_entropy_grad: (logits: f32[...], target: f32[...], dy: number) => f32[...]
+softmax_cross_entropy_grad: (logits: f32[...], target: f32[...], dy: number) => f32[...] pure
 softmax_cross_entropy_grad: (logits: f32[...], target: f32[...] | number[], dy: number) => f32[...]
 ```
 
@@ -9951,7 +9989,7 @@ integer class labels instead of a target distribution and answers the same shape
 #### `sgd`
 
 ```camel
-sgd: (params: P, grads: P, lr: float) => P
+sgd: (params: P, grads: P, lr: float) => P pure
 ```
 
 One step of stochastic gradient descent on a parameter tree: `params - grads * lr`, with the
@@ -9963,7 +10001,7 @@ result shaped like `params`. `grads` must be the gradient of `params` and `lr` i
 #### `adam_state`
 
 ```camel
-adam_state: (params: P) => OptimizerState
+adam_state: (params: P) => OptimizerState pure
 ```
 
 The initial `OptimizerState` of a parameter tree: zero first and second moments, and step 0.
@@ -9975,7 +10013,7 @@ The state's moment trees are shaped like `params`.
 #### `adam`
 
 ```camel
-adam: (params: P, grads: P, state: OptimizerState, lr: float, beta1?: number, beta2?: number, eps?: number) => (P, OptimizerState)
+adam: (params: P, grads: P, state: OptimizerState, lr: float, beta1?: number, beta2?: number, eps?: number) => (P, OptimizerState) pure
 ```
 
 One step of Adam on a parameter tree: answers `(new_params, new_state)`, both shaped like
@@ -9987,14 +10025,14 @@ One step of Adam on a parameter tree: answers `(new_params, new_state)`, both sh
 #### `save_params`
 
 ```camel
-save_params: (params: P, dir: string) => void
+save_params: (params: P, dir: string) => void uses var fs
 ```
 
 Saves every tensor leaf of `params` under `dir`, as `<dir>/<path>.npy`, the path joining struct
 field names and tuple indices with dots; other leaves are ignored. The directories are
 created when missing.
 
-- With effects: writes files under `dir`.
+- With effects: uses var fs.
 - Failure: fault `RuntimeError` when the directory cannot be created or a leaf cannot be written.
 - Example: `save_params({ w: [1.0, 2.0] as float[], b: [0.0] as float[] }, 'checkpoints/step-1')`
 
@@ -10106,8 +10144,9 @@ and the function itself when it is not. A function the profile does not list is 
 
 ## `optim`: optimizers written in Camel over `tree`
 
-The optimizers: `sgd` and `adam`, each a value, with `init` and `update` the two pure functions
-a training loop calls.
+The optimizers: `sgd` and `adam`, each a value, with `init` and `update` the two functions a
+training loop calls. `init` is pure; `update` touches whatever the schedule it is given touches,
+so an update over a schedule that touches nothing is itself pure.
 
     let opt = adam(cosine_decay(0.001, steps, 0.0001));
     let state = init(opt, model);
@@ -10127,7 +10166,7 @@ trajectory `lib/tensor/kernels/update.h` defines, bit for bit.
 #### `constant`
 
 ```camel
-constant: (rate: float) => (step: int) => float
+constant: (rate: float) => (step: int) => float pure
 ```
 
 The same rate at every step.
@@ -10138,7 +10177,7 @@ The same rate at every step.
 #### `linear_decay`
 
 ```camel
-linear_decay: (peak: float, total: int, floor: float) => (step: int) => float
+linear_decay: (peak: float, total: int, floor: float) => (step: int) => float pure
 ```
 
 A rate that falls from `peak` to `floor` in a straight line: `peak * (1 - step / total)` below
@@ -10150,7 +10189,7 @@ step `total`, and exactly `floor` from there on. `total` is at least one.
 #### `cosine_decay`
 
 ```camel
-cosine_decay: (peak: float, total: int, floor: float) => (step: int) => float
+cosine_decay: (peak: float, total: int, floor: float) => (step: int) => float pure
 ```
 
 A rate that falls from `peak` to `floor` along a cosine: `floor + (peak - floor) *
@@ -10162,7 +10201,7 @@ A rate that falls from `peak` to `floor` along a cosine: `floor + (peak - floor)
 #### `sgd`
 
 ```camel
-sgd: (schedule: (step: int) => float) => Sgd
+sgd: (schedule: (step: int) => float) => Sgd pure
 ```
 
 Plain stochastic gradient descent: `p - rate * g` at every leaf, the rate of the step taken.
@@ -10173,7 +10212,7 @@ Plain stochastic gradient descent: `p - rate * g` at every leaf, the rate of the
 #### `adam`
 
 ```camel
-adam: (schedule: (step: int) => float, beta1: float = 0.9, beta2: float = 0.999, eps: float = 0.00000001, decay: float = 0.0) => Adam
+adam: (schedule: (step: int) => float, beta1: float = 0.9, beta2: float = 0.999, eps: float = 0.00000001, decay: float = 0.0) => Adam pure
 ```
 
 Adam. The constants default to the ones the reference kernel's callers use: beta1 0.9, beta2
@@ -10186,7 +10225,7 @@ Adam. The constants default to the ones the reference kernel's callers use: beta
 #### `adamw`
 
 ```camel
-adamw: (schedule: (step: int) => float, beta1: float = 0.9, beta2: float = 0.999, eps: float = 0.00000001, decay: float = 0.01) => Adam
+adamw: (schedule: (step: int) => float, beta1: float = 0.9, beta2: float = 0.999, eps: float = 0.00000001, decay: float = 0.01) => Adam pure
 ```
 
 `adam` with a decoupled weight decay, 0.01 by default: the parameter is first moved by
@@ -10200,7 +10239,7 @@ see the gradient alone, which is what makes the decay decoupled.
 #### `init`
 
 ```camel
-init: (opt: Sgd, params: P) => SgdState
+init: (opt: Sgd, params: P) => SgdState pure
 ```
 
 The state `sgd` starts from: no moments to carry, only the step count.
@@ -10211,7 +10250,7 @@ The state `sgd` starts from: no moments to carry, only the step count.
 #### `init`
 
 ```camel
-init: (opt: Adam, params: P) => AdamState<P>
+init: (opt: Adam, params: P) => AdamState<P> pure
 ```
 
 The state `adam` starts from: the two moment trees at zero, shaped like the parameters, and the
@@ -10874,7 +10913,7 @@ are pure.
 #### `pi_hits`
 
 ```camel
-pi_hits: (samples: int, seed: int) => int panic
+pi_hits: (samples: int, seed: int) => int pure panic
 ```
 
 Draws `samples` points uniformly from the square [-1, 1]^2 with a generator seeded by `seed`
@@ -10888,7 +10927,7 @@ a negative sample count is a fault.
 #### `asian_call_price`
 
 ```camel
-asian_call_price: (paths: int, steps: int, seed: int) => float panic
+asian_call_price: (paths: int, steps: int, seed: int) => float pure panic
 ```
 
 Prices a one-year Asian call on a geometric random walk with `paths` simulated paths of
@@ -10913,7 +10952,7 @@ nor a GPU; only a run of `save` writes a file.
 #### `supported_operators`
 
 ```camel
-supported_operators: () => string[]
+supported_operators: () => string[] pure
 ```
 
 Lists the operator URIs the ONNX backend can lower at its default opset, in the order the
@@ -10942,7 +10981,7 @@ its preparation.
 #### `save`
 
 ```camel
-save: <out: string> (m: Model<F>) => void!
+save: <out: string> (m: Model<F>) => void! uses var fs
 ```
 
 Writes `m`, a model, to the file `out`. The bytes are the model itself, so this is the whole
@@ -10950,7 +10989,7 @@ of what writing a model is once the translation is done: `save` of what `model` 
 the export pass for the same translation, write the same file. `out` is a `with` parameter
 because it decides which file, not what is written.
 
-- With effects: writes a file.
+- With effects: uses var fs.
 - Failure: error value `IOError` when the file cannot be written.
 - Example: `let m = model(func (x: float) { x * 2.0 }, 2.0); m->save<out: "/tmp/model.onnx">`
 
@@ -10979,7 +11018,7 @@ Reads the function's graph and writes nothing outside the program: the operator 
 #### `run`
 
 ```camel
-run: <model: Model<F>> (args: A) => ResultOf<F>! when is_function::<F>()
+run: <model: Model<F>> (args: A) => ResultOf<F>! uses var fs when is_function::<F>()
 ```
 
 Runs a model on the arguments its function takes, given the way `model` took their example:
@@ -10993,7 +11032,7 @@ The result type is the function's own (`ResultOf<F>!`). `A` stands for the argum
 declaration cannot write a rest parameter with a type, so the declaration names one parameter and
 the kernel reads the arguments as the function's parameter list.
 
-- With effects: the effect of the model's function.
+- With effects: uses var fs.
 - Failure: error value `ExportUnsupported` when the runtime the model targets is unavailable, or its session cannot be loaded or run.
 - Example:
 

@@ -128,16 +128,16 @@ node_handle_t Builder::enterNodeOf(
     }
     // The same three failures `conversionNodeOf` tells apart, and they are three different things
     // (design principles 3.3, "one statement per fact"): no declaration to name (a prelude missing
-    // its `#op` line, which is a defect of the build), a type not known yet (neither the holder's
-    // nor the program's), and a pair the operator's own rule refuses -- which the relation above
-    // has already refused, so reaching it here means the declaration and the relation disagree and
-    // that is the compiler's defect, not the program's.
+    // its `from` clause, which is a defect of the build), a type not known yet (neither the
+    // holder's nor the program's), and a pair the operator's own rule refuses -- which the relation
+    // above has already refused, so reaching it here means the declaration and the relation
+    // disagree and that is the compiler's defect, not the program's.
     const oper_group_ptr_t group = builtinOperatorGroupNamed("enter");
     if (group == nullptr) {
         diags_->of(InternalDiag::UnknownInternalError)
             .atOrigin(origin != nullptr ? origin->origin() : camel::source::kInvalidOriginId)
             .commit(
-                "the built-in operator 'enter' has no group: the prelude's #op declaration of "
+                "the built-in operator 'enter' has no group: the prelude's declaration of "
                 "'std:op/enter' did not load");
         throw BuildAbortException();
     }
@@ -192,7 +192,7 @@ Builder::conversionNodeOf(node_handle_t value, Type *target, const GCT::node_ptr
     //
     // Three failures reach this line and they are three different things, so each says its own
     // (design principles 3.3, "one statement per fact"): the built-in group is not there at all,
-    // which only a prelude missing its `#op` declaration produces and is a defect of the build;
+    // which only a prelude missing its `from` declaration produces and is a defect of the build;
     // the group is there and no rule takes the pair, which is a conversion the language does not
     // have and is the program's to write differently; and the types are not known yet, which is
     // neither -- the call cannot name an operator because the signature it would point at does
@@ -203,7 +203,7 @@ Builder::conversionNodeOf(node_handle_t value, Type *target, const GCT::node_ptr
         diags_->of(InternalDiag::UnknownInternalError)
             .atOrigin(origin != nullptr ? origin->origin() : camel::source::kInvalidOriginId)
             .commit(
-                "the built-in operator 'cast' has no group: the prelude's #op declaration of "
+                "the built-in operator 'cast' has no group: the prelude's declaration of "
                 "'std:op/cast' did not load");
         throw BuildAbortException();
     }

@@ -29,14 +29,12 @@ export func read_text(path: string) => string! uses fs {
 }
 
 /// The whole content of a file, every byte preserved.
-/// @effect reads a file
 /// @fails error value `NotFound` when nothing exists at the path; error value `PermissionDenied` when the file system refuses the read; error value `IOError` when the path is a directory or the read fails for another reason
 /// @example 'pixels.bin'->read_bytes !! encode('')    // the bytes of the file
-export func read_bytes(path: string) => Bytes! uses fs
+export native func read_bytes(path: string) => Bytes! uses fs from 'fs:read_bytes'
 
 /// Up to size bytes of a file from byte offset on; fewer at the end of the file, none at or past
 /// it. Reading a large file piece by piece is `read_chunk` with a growing offset.
-/// @effect reads a file
 /// @fails fault `InvalidArgument` when offset or size is negative; error value `NotFound`, `PermissionDenied` or `IOError` as for `read_bytes`
 /// @example 'notes.txt'->read_chunk<0, 16> !! encode('')    // the first 16 bytes
 with <offset: int, size: int>
@@ -58,11 +56,10 @@ export func write_text(content: string) => void! uses var fs {
 
 /// Replaces the content of the file at path with bytes; creating, via_temp and errors as for
 /// `write_text`.
-/// @effect writes a file
 /// @fails error value `PermissionDenied` when the file system refuses the write; error value `IOError` when the path is a directory or the write fails for another reason (no space left included)
 /// @example encode('abc')->write_bytes<'payload.bin', via_temp: true>
 with <path: string, via_temp: bool = false>
-export func write_bytes(content: Bytes) => void! uses var fs
+export native func write_bytes(content: Bytes) => void! uses var fs from 'fs:write_bytes'
 
 /// Adds a text to the end of the file at path, creating the file and its parent directories when
 /// they are not there.
@@ -75,68 +72,58 @@ export func append_text(content: string) => void! uses var fs {
 }
 
 /// Adds bytes to the end of the file at path; creating and errors as for `append_text`.
-/// @effect writes a file
 /// @fails error value `PermissionDenied` when the file system refuses the write; error value `IOError` when the path is a directory or the write fails for another reason
 /// @example encode('abc')->append_bytes<'payload.bin'>
 with <path: string>
-export func append_bytes(content: Bytes) => void! uses var fs
+export native func append_bytes(content: Bytes) => void! uses var fs from 'fs:append_bytes'
 
 // ---- questions about a path ----
 
 /// Whether anything exists at the path. A path that cannot be looked at (a directory that may not
 /// be searched) is reported as not existing.
-/// @effect reads the file system
 /// @example 'notes.txt'->exists    // true or false
-export func exists(path: string) => bool uses fs
+export native func exists(path: string) => bool uses fs from 'fs:exists'
 
 /// Whether the path names a regular file.
-/// @effect reads the file system
 /// @example 'notes.txt'->is_file    // true or false
-export func is_file(path: string) => bool uses fs
+export native func is_file(path: string) => bool uses fs from 'fs:is_file'
 
 /// Whether the path names a directory.
-/// @effect reads the file system
 /// @example 'out'->is_dir    // true or false
-export func is_dir(path: string) => bool uses fs
+export native func is_dir(path: string) => bool uses fs from 'fs:is_dir'
 
 /// The size of a file in bytes.
-/// @effect reads the file system
 /// @fails error value `NotFound` when nothing exists at the path; error value `PermissionDenied` when the file system refuses the question; error value `IOError` otherwise
 /// @example 'notes.txt'->file_size !! 0    // 1024
-export func file_size(path: string) => int! uses fs
+export native func file_size(path: string) => int! uses fs from 'fs:file_size'
 
 /// The names of what a directory holds, without the path in front of them, in the byte order of
 /// the names (so the order is the same on every platform). `.` and `..` are not listed.
-/// @effect reads the file system
 /// @fails error value `NotFound` when nothing exists at the path; error value `PermissionDenied` when the file system refuses the listing; error value `IOError` when the path is not a directory
 /// @example 'out'->list_dir !! []    // ['log.txt', 'today']
-export func list_dir(path: string) => string[]! uses fs
+export native func list_dir(path: string) => string[]! uses fs from 'fs:list_dir'
 
 // ---- creating and removing ----
 
 /// Creates one directory. The parent directory must exist, and the directory must not.
-/// @effect changes the file system
 /// @fails error value `AlreadyExists` when something exists at the path; error value `NotFound` when the parent directory does not exist; error value `PermissionDenied` when the file system refuses; error value `IOError` otherwise
 /// @example 'out'->mkdir
-export func mkdir(path: string) => void! uses var fs
+export native func mkdir(path: string) => void! uses var fs from 'fs:mkdir'
 
 /// Creates a directory and every missing parent. A directory that is already there is not an
 /// error, so the call can be repeated.
-/// @effect changes the file system
 /// @fails error value `AlreadyExists` when a file, not a directory, exists at the path; error value `PermissionDenied` when the file system refuses; error value `IOError` otherwise
 /// @example 'out/logs/today'->mkdirs
-export func mkdirs(path: string) => void! uses var fs
+export native func mkdirs(path: string) => void! uses var fs from 'fs:mkdirs'
 
 /// Removes a file or a symbolic link; a directory, even an empty one, is an error (use
 /// `remove_dir`). Removing a path that is not there is an error, not a silent success.
-/// @effect removes a file
 /// @fails error value `NotFound` when nothing exists at the path; error value `PermissionDenied` when the file system refuses the removal; error value `IOError` when the path is a directory or the removal fails for another reason
 /// @example 'notes.txt'->remove
-export func remove(path: string) => void! uses var fs
+export native func remove(path: string) => void! uses var fs from 'fs:remove'
 
 /// Removes one empty directory. A directory that is not empty is an error, not a recursive
 /// delete; a file or a symbolic link is an error too.
-/// @effect removes a directory
 /// @fails error value `NotFound` when nothing exists at the path; error value `PermissionDenied` when the file system refuses the removal; error value `IOError` when the path is a file, a symbolic link, or a directory that is not empty
 /// @example 'out/old'->remove_dir
-export func remove_dir(path: string) => void! uses var fs
+export native func remove_dir(path: string) => void! uses var fs from 'fs:remove_dir'

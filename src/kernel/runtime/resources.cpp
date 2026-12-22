@@ -1150,7 +1150,7 @@ NodeResources Resolver::fromSignature(
     // closure when it is a function value). Its class therefore comes from *the captured value's
     // type*, never from a guess:
     //
-    //   * a handle (`Ref<T>`, a `#resource` declaration) is one resource per value (design effects
+    //   * a handle (`Ref<T>`, a named reference type) is one resource per value (design effects
     //     plan 3.2), so the class is the declaration's name for it and the value says which one.
     //     When this graph hands that value over -- a direct call's `with` argument, a FILL's input
     //     for a closure built here -- the access names it; when it does not, the access is "one

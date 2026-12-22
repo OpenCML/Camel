@@ -22,9 +22,8 @@ export type Match = { start: int, end: int, text: string, groups: (string?)[] }
 
 /// The pattern itself when it is a regular expression.
 /// @fails error `RegexInvalid` when pattern is not a regular expression
-/// @pure
 /// @example validate('[0-9]+') !! ''    // '[0-9]+'
-export func validate(pattern: string) => string!
+export native func validate(pattern: string) => string! pure from 're:validate'
 
 with <pattern: string>
 native func has_match_kernel(text: string) => bool panic from 're:test'
@@ -34,10 +33,9 @@ native func has_match_kernel(text: string) => bool panic from 're:test'
 /// The first match of pattern in text that starts at or after start, or null. Native: the kernel
 /// builds the `Match`, compiling each pattern once per run.
 /// @fails fault `RegexInvalid` when pattern is not a regular expression
-/// @pure
 /// @example 'room 42'->find<'[0-9]+', 6> != null    // true
 with <pattern: string, start: int = 0>
-export native func find(text: string) => Match? panic from 're:find'
+export native func find(text: string) => Match? pure panic from 're:find'
 
 /// Whether pattern matches somewhere in text.
 /// @fails fault `RegexInvalid` when pattern is not a regular expression

@@ -127,7 +127,7 @@ case = "../../../cases/modules/tensor/binary_aggregate_not_plain.cml"
 args = ["${case}", "std::fvm"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::WhenConditionUnmet"
-expect_output_contains = ["No candidate of 'to_bytes' applies to", "(t: T[...]) => Bytes — when is_plain::<T>()"]
+expect_output_contains = ["No candidate of 'to_bytes' applies to", "(t: T[...]) => Bytes pure — when is_plain::<T>()"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 

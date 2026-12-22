@@ -212,7 +212,7 @@ const Program *foldTypeOf(
     return program;
 }
 
-/// The console a case prints to. `println` in the prelude is `#op('std:io/println')`
+/// The console a case prints to. `println` in the prelude is `from 'std:io/println'`
 /// (stdlib/prelude.cml), so a node with this uri is the program's own write of `stdout` and a node
 /// this file adds with the same uri writes it too: one resource, two writers, which is what the
 /// order check is about.
@@ -228,7 +228,7 @@ struct ConsoleWrite {
 };
 
 /// Whether `ref` is a node of `graph` that writes the console. `println` in the prelude is
-/// `#op('std:io/println')` (stdlib/prelude.cml), so a node that names that operator writes `stdout`,
+/// `from 'std:io/println'` (stdlib/prelude.cml), so a node that names that operator writes `stdout`,
 /// and a node this file adds with the same uri writes it too: one resource, two writers. The
 /// question is the node's operator, asked of the graph's face, rather than a payload read.
 bool writesTheConsole(const camel::graph::GraphView &graph, gc_node_ref_t ref) {
@@ -961,12 +961,21 @@ CommitEffectTestPass::apply(const camel::runtime::Program *program, std::ostream
     // the type the graph publishes. This is the same defect `test::fold_function_type` leaves behind
     // (a printing body under a type that declares nothing), reached by the door a rewrite actually
     // uses: a spliced node, not a replaced type.
+    //
+    // The quiet graph is the fixture's own: the pure function its source defines, whose name carries
+    // no module. A graph a module contributes (`prelude::...`, a library's) is not the graph this
+    // splice is about, and a declaration that types such a graph `pure` must not move which graph
+    // the reading drafts over; so the scan skips those and takes the fixture's first pure body.
     const GCGraph *quiet = nullptr;
     for (const auto *graph : program->graphs()) {
-        if (graph != nullptr && graph->nodeCount() > 1 && declaresNothing(graph->view())) {
-            quiet = graph;
-            break;
+        if (graph == nullptr || graph->nodeCount() <= 1 || !declaresNothing(graph->view())) {
+            continue;
         }
+        if (graph->name().find("::") != std::string::npos) {
+            continue; // a module's graph, not the fixture's
+        }
+        quiet = graph;
+        break;
     }
     if (quiet == nullptr) {
         noInjectionPoint(

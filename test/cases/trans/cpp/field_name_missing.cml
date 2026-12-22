@@ -7,8 +7,7 @@
 
 type S = { x: int }
 
-#op('std:op/idx_str')
-func field(s: S, k: string) => int
+func field(s: S, k: string) => int from 'std:op/idx_str'
 
 func main() sync {
     let s: S = { x: 1 }

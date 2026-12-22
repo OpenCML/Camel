@@ -400,11 +400,11 @@ std::unique_ptr<camel::compile::name::ModuleNames> Builder::buildModuleNames(
     // Whether a body-less declaration makes the module's own operator group of the name: the
     // declaration registers an operator rule, which is what `declareNativeOperator` decides
     // before it keeps one, and the group is the module's own. The name phase reads that from the
-    // operator the declaration names -- the URI its `op` tag writes (`from '...'` writes the
-    // same tag), or its own `module:name` -- and the operator table, the executor's loaded rules
+    // operator the declaration names -- the URI its `from` clause writes, or its own
+    // `module:name` -- and the operator table, the executor's loaded rules
     // and the module's protocols, the checks the declaration applies; the declaration's shape
-    // alone does not say it. The tag's own resolution (`tagFactsOf`) stays in the declaration; a
-    // URI given by a constant tag argument is read by the declaration and counted as the
+    // alone does not say it. The clause's own resolution (`tagFactsOf`) stays in the declaration;
+    // a URI given by a constant clause argument is read by the declaration and counted as the
     // declaration's own here.
     const auto sameNameDeclarations = [&](const std::string &name) -> size_t {
         size_t same                                        = 0;
@@ -433,23 +433,13 @@ std::unique_ptr<camel::compile::name::ModuleNames> Builder::buildModuleNames(
             // their groups join the built-in module's, which answers every one of them.
             return true;
         }
-        const bool pass = isPassDeclaration(declaration);
         bool tagged     = false;
         bool uriKnown   = false;
         std::string uri;
         if (const auto *uses = tree.tagUsesOf(declaration); uses != nullptr) {
             for (const gct::TagUse &use : *uses) {
                 const Reference ref(use.name);
-                bool isOp = ref.plain() && ref.ident() == "op";
-                if (!isOp) {
-                    for (const auto &source : module.importedSourcesOf(ref, ImportLayer::Named)) {
-                        if (source.second.ident() == "op") {
-                            isOp = true;
-                            break;
-                        }
-                    }
-                }
-                if (!isOp) {
+                if (!(ref.plain() && ref.ident() == "from")) {
                     continue;
                 }
                 tagged = true;
@@ -470,14 +460,9 @@ std::unique_ptr<camel::compile::name::ModuleNames> Builder::buildModuleNames(
             uriKnown = true;
         }
         if (!uriKnown) {
-            // A `#op` argument this phase cannot read: the declaration is read as one of this
+            // A `from` argument this phase cannot read: the declaration is read as one of this
             // module's operators, as it was when the export list was read at the declaration.
             return true;
-        }
-        if (pass && !tagged && sameNameDeclarations(declaration->name()) > 1) {
-            // A pass-shaped declaration among declarations of the same name is an operator only
-            // when it writes `#op`; without the tag the declaration is the pass alone.
-            return false;
         }
         // The checks `declareNativeOperator` applies before it keeps a rule.
         const std::string protocol = uri.substr(0, uri.find(':'));

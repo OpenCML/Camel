@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * The optimizers: `sgd` and `adam`, each a value, with `init` and `update` the two pure functions
- * a training loop calls.
+ * The optimizers: `sgd` and `adam`, each a value, with `init` and `update` the two functions a
+ * training loop calls. `init` is pure; `update` touches whatever the schedule it is given touches,
+ * so an update over a schedule that touches nothing is itself pure.
  *
  *     let opt = adam(cosine_decay(0.001, steps, 0.0001));
  *     let state = init(opt, model);
@@ -30,9 +31,8 @@ import { is_float } from types
 // of the update at step `n` is `schedule(n)`, and `n` counts from one.
 
 /// The same rate at every step.
-/// @pure
 /// @example constant(0.1)(3)    // 0.1
-export func constant(rate: float) => (step: int) => float {
+export func constant(rate: float) => (step: int) => float pure {
     return func (step: int) {
         rate
     }
@@ -40,9 +40,8 @@ export func constant(rate: float) => (step: int) => float {
 
 /// A rate that falls from `peak` to `floor` in a straight line: `peak * (1 - step / total)` below
 /// step `total`, and exactly `floor` from there on. `total` is at least one.
-/// @pure
 /// @example linear_decay(0.1, 4, 0.0)(2)    // 0.05
-export func linear_decay(peak: float, total: int, floor: float) => (step: int) => float {
+export func linear_decay(peak: float, total: int, floor: float) => (step: int) => float pure {
     return func (step: int) {
         linear_rate(peak, total, floor, step)
     }
@@ -55,9 +54,8 @@ func linear_rate(peak: float, total: int, floor: float, step: int) => float {
 
 /// A rate that falls from `peak` to `floor` along a cosine: `floor + (peak - floor) *
 /// (1 + cos(pi * step / total)) / 2` below step `total`, and exactly `floor` from there on.
-/// @pure
 /// @example cosine_decay(0.1, 4, 0.0)(1)    // 0.08535533905932738
-export func cosine_decay(peak: float, total: int, floor: float) => (step: int) => float {
+export func cosine_decay(peak: float, total: int, floor: float) => (step: int) => float pure {
     return func (step: int) {
         cosine_rate(peak, total, floor, step)
     }
@@ -91,15 +89,13 @@ export type SgdState = { step: int }
 export type AdamState<P> = { m: P, v: P, step: int }
 
 /// Plain stochastic gradient descent: `p - rate * g` at every leaf, the rate of the step taken.
-/// @pure
 /// @example sgd(constant(0.1))
-export func sgd(schedule: (step: int) => float) => Sgd {
+export func sgd(schedule: (step: int) => float) => Sgd pure {
     return { schedule: schedule }
 }
 
 /// Adam. The constants default to the ones the reference kernel's callers use: beta1 0.9, beta2
 /// 0.999, eps 1e-8, and a decoupled weight decay of zero.
-/// @pure
 /// @example adam(constant(0.001))
 /// @example adam(constant(0.001), beta1: 0.5, eps: 0.0001)
 export func adam(
@@ -108,14 +104,13 @@ export func adam(
     beta2: float = 0.999,
     eps: float = 0.00000001,
     decay: float = 0.0
-) => Adam {
+) => Adam pure {
     return { schedule: schedule, beta1: beta1, beta2: beta2, eps: eps, decay: decay }
 }
 
 /// `adam` with a decoupled weight decay, 0.01 by default: the parameter is first moved by
 /// `rate * decay` of itself, and the adaptive update then works on the moved parameter; the moments
 /// see the gradient alone, which is what makes the decay decoupled.
-/// @pure
 /// @example adamw(constant(0.001))
 /// @example adamw(constant(0.001), decay: 0.1)
 export func adamw(
@@ -124,28 +119,25 @@ export func adamw(
     beta2: float = 0.999,
     eps: float = 0.00000001,
     decay: float = 0.01
-) => Adam {
+) => Adam pure {
     return { schedule: schedule, beta1: beta1, beta2: beta2, eps: eps, decay: decay }
 }
 
 /// The state `sgd` starts from: no moments to carry, only the step count.
-/// @pure
 /// @example init(sgd(constant(0.1)), { w: 1.0 })    // { step: 0 }
-export func init::<P>(opt: Sgd, params: P) => SgdState {
+export func init::<P>(opt: Sgd, params: P) => SgdState pure {
     return { step: 0 }
 }
 
 /// The state `adam` starts from: the two moment trees at zero, shaped like the parameters, and the
 /// step count.
-/// @pure
 /// @example init(adam(constant(0.1)), { w: 1.0 })    // { m: { w: 0.0 }, v: { w: 0.0 }, step: 0 }
-export func init::<P>(opt: Adam, params: P) => AdamState<P> {
+export func init::<P>(opt: Adam, params: P) => AdamState<P> pure {
     return moments(params)
 }
 
 /// One `sgd` update: `(params, state)`, with the step advanced by one and the rate taken from
 /// `opt.schedule` at the step this update takes, numbered from one.
-/// @pure
 /// @example update(sgd(constant(0.1)), { w: 1.0 }, { w: 0.5 }, init(sgd(constant(0.1)), { w: 1.0 }))
 export func update::<P, G>(
     opt: Sgd,
@@ -160,7 +152,6 @@ export func update::<P, G>(
 /// One `adam` update: `(params, state)`, with the step advanced by one and the rate taken from
 /// `opt.schedule` at the step this update takes, numbered from one. A `decay` other than zero moves
 /// the parameters by the decoupled weight decay first.
-/// @pure
 /// @example update(adam(constant(0.1)), { w: 1.0 }, { w: 0.5 }, init(adam(constant(0.1)), { w: 1.0 }))
 export func update::<P, G>(
     opt: Adam,
