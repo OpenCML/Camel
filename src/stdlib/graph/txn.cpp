@@ -47,6 +47,7 @@
 #include "camel/runtime/draft_inline.h"
 #include "camel/runtime/draft_outline.h"
 #include "camel/runtime/draft_session.h"
+#include "camel/runtime/graph_hold.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"
@@ -93,13 +94,26 @@ namespace err = camel::core::error;
 
 struct TxnState {
     TxnState(const context_ptr_t &context, const Program *base)
-        : base(base), session(context, base), roots(session) {}
+        : base(base), session(context, base), roots(session) {
+        // One graph hold per session, not one per draft handle: the session's draft handles reach
+        // it through the draft value they keep, so the base Program is held for as long as the
+        // session lives and given back when the session ends.
+        if (base != nullptr && base->root() != nullptr) {
+            baseHold =
+                holdGraph(*base, base->root()->id(), camel::runtime::GraphHoldOwner::Session);
+        }
+    }
     /// A transaction over one function and what it reaches, committed to a Program of its own
     /// that is not the context's (the running program is left as it is).
     TxnState(
         const context_ptr_t &context, const Program *base, ::Function *function, Type *functionType)
         : base(base), session(context, base, function->graph()), function(function),
-          functionType(functionType), roots(session) {}
+          functionType(functionType), roots(session) {
+        if (base != nullptr && function->graph() != nullptr) {
+            baseHold =
+                holdGraph(*base, function->graph()->id(), camel::runtime::GraphHoldOwner::Session);
+        }
+    }
 
     /// The Program the transaction was opened on. The transaction keeps it alive (the foreign
     /// resource traces it) until the transaction is released.
@@ -117,6 +131,10 @@ struct TxnState {
     /// also calls traceStaticSlots; tracing a draft twice is harmless. TxnState is never moved
     /// (it is reached through the foreign resource), which RootScope requires.
     RuntimeGraphDraftSession::RootScope roots;
+    /// The session's graph hold of the base Program (`graph_hold.h`), given back when the session
+    /// ends. It is declared last: the token outlives nothing the session needs, and lets the
+    /// session's own holders go first.
+    camel::runtime::GraphHoldToken baseHold;
 };
 
 ForeignResourceDescriptor txnDescriptor() {
@@ -288,8 +306,12 @@ slot_t openKernel(ArgsView &, ArgsView &norm, Context &ctx) {
             "the function value has no graph");
     }
     auto &transaction = state->session.edit(root);
-    return toSlot(
-        Handle::createDraft(transaction, wrapper, state->base, root->id(), mm::autoSpace()));
+    Handle *draftHandle =
+        Handle::createDraft(transaction, wrapper, state->base, root->id(), mm::autoSpace());
+    // The draft value holds the session from here on through the handle: the count `open` made is
+    // given back, so the session ends with the last draft handle that keeps it.
+    wrapper->releaseCount();
+    return toSlot(draftHandle);
 }
 
 /// Replaces the uses of a node by another node of the same graph and removes the node. What
