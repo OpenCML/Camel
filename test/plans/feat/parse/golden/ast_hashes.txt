@@ -725,7 +725,7 @@ bb59fea2d00363e0 ok src/stdlib/ckpt.cml
 87db0c8c1bae7a50 ok src/stdlib/columns.cml
 b410581e9dcbce59 ok src/stdlib/debug.cml
 19f2f2efb970ee43 ok src/stdlib/env.cml
-d810b698f9d28953 ok src/stdlib/fs.cml
+f26e6b05f311f803 ok src/stdlib/fs.cml
 ba0c42deddb5864e ok src/stdlib/graph.cml
 797181c6950ffd98 ok src/stdlib/hash.cml
 6e8aeda32f00ec96 ok src/stdlib/hot.cml
@@ -3494,6 +3494,7 @@ b3332428e68234f2 ok test/cases/effects/err_closure_capture_pure.cml
 f2f85eaa37a082ad ok test/cases/effects/err_group_cycle.cml
 8e80877a55147919 ok test/cases/effects/err_inferred_invariant_position.cml
 30450e09636adcf2 ok test/cases/effects/err_inferred_not_pure.cml
+101f6574a1cb8398 ok test/cases/effects/err_loop_stream_resources.cml
 ef63f1e266746e90 ok test/cases/effects/err_many_parameters_pure.cml
 2c9651342f30e744 ok test/cases/effects/err_mutual_recursive_pure.cml
 07671444f5697128 ok test/cases/effects/err_observed_resource_read.cml
@@ -3529,6 +3530,7 @@ d771e5ae6a5cdb2e ok test/cases/effects/hof_callback_effect_footprint.cml
 521514f6a4994a3e ok test/cases/effects/hof_map_filter_effect_with.cml
 5f59cec9b5f40326 ok test/cases/effects/hof_map_pure.cml
 ea31d9b21ecc8911 ok test/cases/effects/inferred_recursive_is_empty.cml
+53a711f8d924411e ok test/cases/effects/loop_stream_resources.cml
 e885ea8c309e63ab ok test/cases/effects/native_clause_wrong.cml
 3b42b561eb869235 ok test/cases/effects/ok_capture_local_var.cml
 1f7a96a03d347ec4 ok test/cases/effects/ok_capture_local_var_as_value.cml
@@ -4853,6 +4855,7 @@ ac6f4e1d857806bc ok test/cases/modules/std/env/unicode/missing_file.cml
 a291c427f54537c7 ok test/cases/modules/std/env/unicode/package_user.cml
 0b8ca12b0b277648 ok test/cases/modules/std/fs/basic.cml
 479829007acc4375 ok test/cases/modules/std/fs/remove.cml
+8c34750b394594ac ok test/cases/modules/std/fs/write_lines.cml
 c9e5d70d332fb632 ok test/cases/modules/std/hash/basic.cml
 7188b383dff655fa ok test/cases/modules/std/io/basic.cml
 cc30e55e342f3fdc ok test/cases/modules/std/json/decode.cml

@@ -763,7 +763,7 @@ timed: (f: ((x: T) => R uses var clock), x: T) => (R, float) uses var clock
 timed: (f: (() => R uses var clock)) => (R, float) uses var clock
 ```
 
-**`fs`** — import { ... } from fs — 17 name(s)
+**`fs`** — import { ... } from fs — 18 name(s)
 
 ```text
 read_text: (path: string) => string! uses fs
@@ -774,6 +774,7 @@ write_text: <path: string, via_temp: bool = false> (content: string) => void! us
 write_bytes: <path: string, via_temp: bool = false> (content: Bytes) => void! uses var fs
 append_text: <path: string> (content: string) => void! uses var fs
 append_bytes: <path: string> (content: Bytes) => void! uses var fs
+write_lines: <path: string> (lines: string.. uses fs) => void! uses var fs
 exists: (path: string) => bool uses fs
 is_file: (path: string) => bool uses fs
 is_dir: (path: string) => bool uses fs
