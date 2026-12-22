@@ -5,6 +5,7 @@
 
 #include "camel/core/error/fault_state.h"
 #include "camel/core/error/runtime.h"
+#include "camel/core/rtdata/slot_contract.h"
 
 #include <format>
 #include <ostream>
@@ -88,6 +89,16 @@ void throwFramePoolExhausted(const camel::runtime::FrameLayout *layout, size_t p
         std::format(
             "the frames of the open calls fill the {} KiB frame pool before the limit is reached",
             poolBytes / 1024));
+}
+
+void throwMisplacedFrameValue(
+    std::string_view graphName, size_t slotIndex, slot_t value, const type::Type *type,
+    const std::source_location &site) {
+    rtdata::refuseSlot(
+        value,
+        type,
+        std::format("a dynamic slot of frame '{}' (slot {})", graphName, slotIndex),
+        site);
 }
 
 } // namespace camel::core::context

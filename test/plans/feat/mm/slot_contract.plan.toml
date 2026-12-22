@@ -1,0 +1,38 @@
+id = "mm.slot_contract"
+order = 377
+tier = "fast"
+tags = ["feat", "mm", "value-allocation", "frame"]
+
+# The contract between a slot's word and the type it is stored under, at the two stores that take a
+# slot whose static type is all they know about it: `GraphDraft::materializeStaticValue` (a value
+# given to a draft under a type) and `Frame::set` (a dynamic slot of a running frame). A word that
+# is not a value of the declared type is refused where it is stored, with the caller's own
+# file(line), instead of being read as an object later -- int 7 materialised under the graph
+# module's `Draft` type reached a count that dereferenced it.
+#
+# Both builds get an entry, each pinning its own reading of the same store: the checked build the
+# assertion's report, the shipped build the runtime fault's message. The test binary links the
+# kernel and the graph module archives (the `Draft` handle type is the module's) and carries no
+# libcamel and no compiler.
+
+[defaults]
+kind = "behavior"
+tool = "camel-slot-contract-test"
+case = "../../../tools/value-allocation/test_slot_contract.cpp"
+args = ["--gtest_color=no", "--gtest_filter=SlotContract.*"]
+expect_exit = 0
+expect_output_not_contains = ["[  FAILED  ]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+
+[[tests]]
+name = "slot_contract.debug"
+desc = "The checked build refuses a word that is not a value of the declared type at the store: int 7 under the `Draft` handle type in `materializeStaticValue`, and a scalar, a Function and a Struct in a Tuple slot of a frame, each failing the assertion with a reading that names the slot's content, the declared type and the caller's own file(line); the stores still take what their types take -- a scalar in a scalar slot, the empty slot, and a Tuple (a plain one and a compact view of one) in a Tuple slot."
+build = ["debug"]
+expect_stdout_contains = ["[  PASSED  ] 5 tests.", "VALUE_ALLOCATION_OK", "SLOT_CONTRACT materialize: Assertion failed: slotFitsType(value, type) (GraphDraft::materializeStaticValue: the slot holds a scalar (0x7), which is not what the type 'Draft' takes (a GC-managed object); the call is at ", "test/tools/value-allocation/test_slot_contract.cpp(116))", "src/kernel/core/rtdata/slot_contract.cpp:", "SLOT_CONTRACT frame.scalar: Assertion failed: slotFitsType(value, type) (a dynamic slot of frame 'slot_contract' (slot 1): the slot holds a scalar (0x7), which is not what the type '", "SLOT_CONTRACT frame.function: Assertion failed: slotFitsType(value, type) (a dynamic slot of frame 'slot_contract' (slot 1): the slot holds a Function object, which is not what the type '", "SLOT_CONTRACT frame.struct: Assertion failed: slotFitsType(value, type) (a dynamic slot of frame 'slot_contract' (slot 1): the slot holds a Struct object, which is not what the type '"]
+
+[[tests]]
+name = "slot_contract.release"
+desc = "The shipped build raises a fault at the same store instead of a later segfault: the fault's message is the same reading, so int 7 under `Draft` and the three misplaced frame values name their content, the declared type and the call's file(line); the stores still take what their types take."
+build = ["release"]
+expect_stdout_contains = ["[  PASSED  ] 5 tests.", "VALUE_ALLOCATION_OK", "SLOT_CONTRACT materialize: RuntimeError: GraphDraft::materializeStaticValue: the slot holds a scalar (0x7), which is not what the type 'Draft' takes (a GC-managed object); the call is at ", "test/tools/value-allocation/test_slot_contract.cpp(116)", "SLOT_CONTRACT frame.scalar: RuntimeError: a dynamic slot of frame 'slot_contract' (slot 1): the slot holds a scalar (0x7), which is not what the type '", "SLOT_CONTRACT frame.function: RuntimeError: a dynamic slot of frame 'slot_contract' (slot 1): the slot holds a Function object, which is not what the type '", "SLOT_CONTRACT frame.struct: RuntimeError: a dynamic slot of frame 'slot_contract' (slot 1): the slot holds a Struct object, which is not what the type '"]
