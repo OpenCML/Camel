@@ -278,7 +278,7 @@ slot_t cloneStaticSlot(
     case TypeCode::Function: {
         auto *func      = fromSlot<::Function *>(slot);
         auto *held      = func->graph();
-        auto *inProgram = held != nullptr ? program->graph(held->id()) : nullptr;
+        auto *inProgram = held != nullptr ? program->versionOf(*held) : nullptr;
 
         // A value whose graph `program` holds becomes one of the copy of that graph; a graph of
         // another program stays the graph the value holds, named by the program it names. It is a
@@ -1364,9 +1364,7 @@ void RuntimeGraphDraftSession::adoptProgram(const Program &program) const {
     // as made; what `program` inherited from an earlier program is not ours to take in.
     for (GCGraph *graph : program.graphs()) {
         if (program.owns(graph->id())) {
-            work_->bindTakenIfMissing(
-                graph,
-                program.madeGraphs().contains(static_cast<uint32_t>(graph->id())));
+            work_->bindTakenIfMissing(graph, program.madeGraphs().contains(graph));
         }
     }
     // A graph `program` declares it made, and that the work table now holds as one this session
@@ -1385,9 +1383,9 @@ void RuntimeGraphDraftSession::adoptProgram(const Program &program) const {
     // definition's function value comes in by (`definitions.cpp`'s `expandDefinition`,
     // `graph/txn.cpp`'s `graph.inline`), so registering there would delete the reason the check
     // exists.
-    for (const uint32_t id : program.madeGraphs()) {
-        if (work_->madeGraphs().contains(id) && work_->holdsId(static_cast<GraphId>(id))) {
-            madeIds_.insert(id);
+    for (const GCGraph *made : program.madeGraphs()) {
+        if (work_->madeGraphs().contains(made)) {
+            madeGraphValues_.insert(made);
         }
     }
 }
@@ -1406,10 +1404,11 @@ void RuntimeGraphDraftSession::adoptGraph(GCGraph *graph) const {
     // a group that inlines through such a session calls these graphs.
     work_->bindTakenIfMissing(graph);
     // The session encoded this graph itself, so it is a graph the pass that runs this session
-    // made: the commit records it on the program it hands back (`madeIds_`), and the pass
-    // boundary reads given ∪ made. A graph taken from another program is not a graph this line
-    // marks -- `adoptProgram` takes it in, and records only the ones that program declared it made.
-    madeIds_.insert(toValue(graph->id()));
+    // made: the commit records it on the program it hands back (`madeGraphValues_`), and the
+    // pass boundary reads given ∪ made. A graph taken from another program is not a graph this
+    // line marks -- `adoptProgram` takes it in, and records only the ones that program declared
+    // it made.
+    madeGraphValues_.insert(graph);
 }
 
 void RuntimeGraphDraftSession::noteMadeGraph(GCGraph *graph) {
@@ -1420,8 +1419,7 @@ void RuntimeGraphDraftSession::noteMadeGraph(GCGraph *graph) {
     // the function value `outline` made reads the made graph), and the collector must not free it
     // while the session is open, which is what `adoptGraph` answers.
     adoptGraph(graph);
-    const auto known = std::ranges::any_of(
-        madeGraphs_, [&](const GCGraph *made) { return made->id() == graph->id(); });
+    const auto known = std::ranges::find(madeGraphs_, graph) != madeGraphs_.end();
     if (known) {
         return;
     }
@@ -1665,14 +1663,13 @@ GCGraph *RuntimeGraphDraftSession::findSpecialization(const RuntimeSpecializatio
     if (specialized == nullptr) {
         return nullptr; // the program no longer holds that graph: make the specialization again
     }
-    auto *base = work_->graph(programKey.baseGraph);
-    if (base == nullptr || base != key.baseGraph || base->revision() != programKey.baseRevision) {
+    if (!work_->holds(*key.baseGraph) || key.baseGraph->revision() != programKey.baseRevision) {
         return nullptr; // the callee has another version now; the entry was made for that one
     }
     // The commit binds the graphs the edited graph reaches, so a specialization whose callees the
     // program does not hold could not be used (and would make the commit fail its validation).
     for (const GraphId ref : specialized->refs()) {
-        if (work_->graph(ref) == nullptr) {
+        if (!work_->holdsId(ref)) {
             return nullptr;
         }
     }
@@ -1736,10 +1733,12 @@ std::vector<GCGraph *> RuntimeGraphDraftSession::collectCommitClosure() const {
     }
 
     // Breadth first: the closure is the graphs in the order they are first reached. The queue is
-    // of ids (a table holds one version of each), marked by id.
+    // of ids (a table holds one version of each), marked by id, and keeps beside each the graph
+    // it resolved to so that the walk does not resolve it again.
     std::vector<uint8_t> visited(work_->tableSize(), 0);
     std::vector<GraphId> queue;
-    const auto reach = [&](GraphId id) {
+    std::vector<GCGraph *> queueGraphs;
+    const auto reach = [&](GraphId id, GCGraph *graph) {
         const size_t index = toValue(id);
         if (index >= visited.size()) {
             visited.resize(index + 1, 0);
@@ -1747,6 +1746,7 @@ std::vector<GCGraph *> RuntimeGraphDraftSession::collectCommitClosure() const {
         if (!visited[index]) {
             visited[index] = 1;
             queue.push_back(id);
+            queueGraphs.push_back(graph);
         }
     };
     // The graph an id names: in the work program, else (a function value of another program)
@@ -1759,25 +1759,31 @@ std::vector<GCGraph *> RuntimeGraphDraftSession::collectCommitClosure() const {
         }
         return found;
     };
-    reach(runtimeRoot_->id());
+    reach(runtimeRoot_->id(), work_->versionOf(*runtimeRoot_));
     // What this transaction made is delivered too, and no draft has to name it (design 2.5: the
     // draft is `f`, the graphs `f` reaches, and the graphs this edit made). They are seeded before
     // the walk so that what they call is reached like anything else -- a made graph stands in the
     // program it is delivered into, and its callees have to be there beside it.
     for (const auto *made : madeGraphs_) {
-        reach(made->id());
+        reach(made->id(), work_->versionOf(*made));
     }
     for (size_t head = 0; head < queue.size(); ++head) {
         const GraphId id = queue[head];
-        GCGraph *graph   = work_->graph(id);
+        GCGraph *graph   = queueGraphs[head];
         if (graph == nullptr) {
-            graph = runtimeRoot_; // the root before the table knows it
+            for (GCGraph *found : work_->resolve(std::span(&id, 1))) {
+                graph = found;
+            }
+            if (graph == nullptr) {
+                graph = runtimeRoot_; // the root before the table knows it
+            }
         }
+        queueGraphs[head]  = graph;
         const size_t index = toValue(id);
         if (index < draftedIds_.size() && draftedIds_[index]) {
             for (const auto &[next, home] : draftRefs(graph)) {
-                if (resolve(next, home) != nullptr) {
-                    reach(next);
+                if (GCGraph *target = resolve(next, home)) {
+                    reach(next, target);
                 }
             }
             // A direct call by name has no graph id in the reference table: the environment table
@@ -1792,7 +1798,7 @@ std::vector<GCGraph *> RuntimeGraphDraftSession::collectCommitClosure() const {
                     continue;
                 }
                 if (GCGraph *target = draft.calleeGraphOf(ref)) {
-                    reach(target->id());
+                    reach(target->id(), work_->versionOf(*target));
                 }
             }
             continue;
@@ -1805,10 +1811,8 @@ std::vector<GCGraph *> RuntimeGraphDraftSession::collectCommitClosure() const {
             kids.graph = graph;
             kids.ids.assign(graph->refs().begin(), graph->refs().end());
         }
-        for (const GraphId next : kids.ids) {
-            if (work_->graph(next) != nullptr) {
-                reach(next);
-            }
+        for (GCGraph *target : work_->resolve(kids.ids)) {
+            reach(target->id(), target);
         }
         // The same for a frozen caller: its by-name direct callee is resolved in the work table,
         // and the target can change between commits without the caller's graph being re-encoded.
@@ -1818,15 +1822,14 @@ std::vector<GCGraph *> RuntimeGraphDraftSession::collectCommitClosure() const {
                     continue;
                 }
                 if (GCGraph *target = work_->calleeOf(*graph, it.ref())) {
-                    reach(target->id());
+                    reach(target->id(), work_->versionOf(*target));
                 }
             }
         }
     }
     closure.reserve(queue.size());
-    for (const GraphId id : queue) {
-        auto *graph = work_->graph(id);
-        closure.push_back(graph != nullptr ? graph : runtimeRoot_);
+    for (size_t i = 0; i < queue.size(); ++i) {
+        closure.push_back(queueGraphs[i] != nullptr ? queueGraphs[i] : runtimeRoot_);
     }
 
     closureCache_ = ClosureCache{
@@ -1995,7 +1998,7 @@ const Program *RuntimeGraphDraftSession::runCommit(
         // judges it ( the pass declares the widened type at
         // the commit). A staged run delivers nothing and makes no revision: the program of this
         // session is still the one it was opened over, and only the encode's copies are new.
-        recordMadeGraphs(*committed, base);
+        recordMadeGraphs(*committed, base, encoding);
         staged_.reset();
         staged_ = ProgramHold(*context_, committed);
         return staged_.get();
@@ -2012,7 +2015,7 @@ const Program *RuntimeGraphDraftSession::runCommit(
     retainNamedGraphs(committed, closure, encoding);
 
     const std::unordered_set<uint32_t> keptAfterIds =
-        bindDeclarations(committed, base, oldRuntimeRoot->id());
+        bindDeclarations(committed, base, oldRuntimeRoot);
 
     // What the commit delivered, read back against the draft it encoded (`verifyDraftDelivery`,
     // src/kernel/runtime/graph_build.h): the graph the program is about to hold, edge by edge, both
@@ -2044,7 +2047,7 @@ const Program *RuntimeGraphDraftSession::runCommit(
             }
         }
     }
-    recordMadeGraphs(*committed, base);
+    recordMadeGraphs(*committed, base, encoding);
     resetAfterCommit(committed);
     return program_;
 }
@@ -2504,15 +2507,41 @@ void RuntimeGraphDraftSession::inheritDeliveredRevisions(const CommitEncoding &e
     }
 }
 
-void RuntimeGraphDraftSession::recordMadeGraphs(Program &program, const Program *base) const {
+void RuntimeGraphDraftSession::recordMadeGraphs(
+    Program &program, const Program *base, const CommitEncoding &encoding) const {
     // The graphs this commit made are recorded on the program it hands back, and the record of
     // the program it rewrote is carried: a pass that makes a graph in one commit and hands the
     // program on in another must not lose it. The pass boundary reads `given ∪ made`, and `made`
     // is this record and not a difference of tables -- `produced - given` would make the check
     // true by construction (Program::madeGraphs, pass.cpp#introducedGraphsViolation).
-    std::unordered_set<uint32_t> made =
-        base->hasMadeGraphs() ? base->madeGraphs() : std::unordered_set<uint32_t>{};
-    made.insert(madeIds_.begin(), madeIds_.end());
+    //
+    // A graph value names one version, and an encoded graph is a copy with the same id: the made
+    // record carried to the committed program has to name the copy (`encoding.fresh`), not the
+    // old graph, and only a graph the committed table holds is recorded -- the record is an
+    // invariant over the table, and a retracted or never-delivered graph is not one of its entries.
+    std::unordered_set<const GCGraph *> held;
+    for (const GCGraph *graph : program.graphs()) {
+        held.insert(graph);
+    }
+    std::unordered_set<const GCGraph *> made;
+    const auto add = [&](const GCGraph *graph) {
+        if (graph == nullptr) {
+            return;
+        }
+        const auto fresh         = encoding.fresh.find(const_cast<GCGraph *>(graph));
+        const GCGraph *installed = fresh != encoding.fresh.end() ? fresh->second : graph;
+        if (held.contains(installed)) {
+            made.insert(installed);
+        }
+    };
+    if (base != nullptr && base->hasMadeGraphs()) {
+        for (const GCGraph *graph : base->madeGraphs()) {
+            add(graph);
+        }
+    }
+    for (const GCGraph *graph : madeGraphValues_) {
+        add(graph);
+    }
     program.setMadeGraphs(std::move(made));
 }
 
@@ -2555,9 +2584,16 @@ void RuntimeGraphDraftSession::retainNamedGraphs(
     // one.
     std::unordered_set<uint32_t> named;
     std::vector<GCGraph *> worklist;
-    const auto name = [&](GraphId id) {
-        if (isValid(id) && named.insert(toValue(id)).second && committed->graph(id) != nullptr) {
-            worklist.push_back(committed->graph(id));
+    const auto nameIds = [&](std::span<const GraphId> ids) {
+        std::vector<GraphId> fresh;
+        fresh.reserve(ids.size());
+        for (const GraphId id : ids) {
+            if (isValid(id) && named.insert(toValue(id)).second) {
+                fresh.push_back(id);
+            }
+        }
+        for (GCGraph *graph : committed->resolve(fresh)) {
+            worklist.push_back(graph);
         }
     };
     for (GCGraph *graph : closure) {
@@ -2573,18 +2609,17 @@ void RuntimeGraphDraftSession::retainNamedGraphs(
         if (graph == nullptr || !graph->hasNodePayload()) {
             continue;
         }
-        for (const GraphId id : graph->refs()) {
-            name(id);
-        }
+        nameIds(graph->refs());
         for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
             if (const auto *node = graph->node(it.ref());
                 node != nullptr && node->kind == GCNodeKind::Func) {
                 if (const GraphId callee = graph->calleeIdOf(it.ref()); isValid(callee)) {
-                    name(callee);
+                    nameIds(std::span(&callee, 1));
                 } else if (const GCGraph *target = committed->calleeOf(*graph, it.ref())) {
                     // A direct call by name carries no graph id; the environment table of the
                     // committed program is what names the graph the delivery keeps.
-                    name(target->id());
+                    const auto targetId = target->id();
+                    nameIds(std::span(&targetId, 1));
                 }
             }
         }
@@ -2602,8 +2637,8 @@ void RuntimeGraphDraftSession::retainNamedGraphs(
 }
 
 std::unordered_set<uint32_t> RuntimeGraphDraftSession::bindDeclarations(
-    Program *committed, const Program *base, GraphId rootId) {
-    committed->setRoot(committed->graph(rootId));
+    Program *committed, const Program *base, const GCGraph *root) {
+    committed->setRoot(committed->versionOf(*root));
     // The declarations of the program this commit started from are roots of what the program keeps
     // (`Program::holders`), and a commit delivers them: a function the module declares is part of
     // the program whether or not anything calls it, so the version the program held is bound into
@@ -2642,7 +2677,7 @@ void RuntimeGraphDraftSession::verifyDeliveredGraphs(
         if (draft == drafts_.end() || draft->second->transaction == nullptr) {
             continue;
         }
-        const auto *installed = committed->graph(graph->id());
+        const auto *installed = committed->versionOf(*graph);
         if (installed == nullptr) {
             continue;
         }

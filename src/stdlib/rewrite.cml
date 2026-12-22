@@ -22,7 +22,7 @@
 // are this module's own types, exported by the C++ side; `Node` and `Op` are the graph module's.
 // No signature is computed from an argument, so the module needs no `signatures/rewrite.cml`.
 
-import { Graph, Node, Op } from graph
+import { Graph, Node, Op, graph } from graph
 import { is_function } from types
 
 /// A type whose values are a rule set: the mark a module writes on the type it declares for the
@@ -139,9 +139,8 @@ export type CheckReport = { rows: CheckRow[] }
 /// in the canonical order of the matches; a match a previous application changed is skipped. A
 /// match names the graph it was read from, so a set from another function is refused. An empty
 /// set applies nothing and returns the function it was given.
-/// @effect changes the draft
 with <rules: Rule[], strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false, score: ((m: Match<rules>) => int)? = null, charge: ((m: Match<rules>) => int)? = null, key: ((m: Match<rules>) => int)? = null, budget: int = -1, by: ((n: Node) => float)? = null, at: Match<rules>[]? = null>
-export native func rewrite::<F>(f: F) => F! panic when is_function::<F>() from 'rewrite:rewrite'
+export native func rewrite::<F>(f: F) => F! panic uses graph when is_function::<F>() from 'rewrite:rewrite'
 
 /// Every match of `rules` in the draft `d` of a `view` block, each with its root and bindings,
 /// ordered by the canonical order of the root and then by binding. The values hold handles of the
@@ -183,9 +182,8 @@ export native func apply(n: Node) => bool panic uses var n from 'rewrite:apply'
 ///     let rules = [int_add_zero]
 ///     let saturated = f->saturate<rules, rounds: 20> !! f
 ///     saturated    // every writing the rules found; extract chooses one
-/// @effect changes the draft
 with <rules: Rule[], rounds: int = 6, strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false>
-export native func saturate::<F>(f: F) => F! panic when is_function::<F>() from 'rewrite:saturate'
+export native func saturate::<F>(f: F) => F! panic uses graph when is_function::<F>() from 'rewrite:saturate'
 
 /// Chooses one writing of every value that has several, the one of least total cost. `cost(n)` is
 /// the price of one run of the node; the total is the sum of the prices of every selected node
@@ -200,7 +198,7 @@ export native func saturate::<F>(f: F) => F! panic when is_function::<F>() from 
 ///     let g = saturated->extract<size_cost> !! saturated
 ///     g(3)    // 3
 with <cost: (n: Node) => float>
-export native func extract::<F>(f: F) => F! when is_function::<F>() from 'rewrite:extract'
+export native func extract::<F>(f: F) => F! uses graph when is_function::<F>() from 'rewrite:extract'
 
 /// Applies `rules` one way, for at most `rounds` rounds, and gives the function it produced and
 /// what the application cost. This is `rewrite` with the round budget explicit and the cost kept.
@@ -217,7 +215,7 @@ export native func extract::<F>(f: F) => F! when is_function::<F>() from 'rewrit
 ///         case r => r.rewrites    // 1: int_add_zero fired once, and the second round found nothing
 ///     }
 with <rules: Rule[], rounds: int = 16, strict: bool = false, explain: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false, by: ((n: Node) => float)? = null>
-export native func run::<F>(f: F) => Run<F>! panic when is_function::<F>() from 'rewrite:run'
+export native func run::<F>(f: F) => Run<F>! panic uses graph when is_function::<F>() from 'rewrite:run'
 
 // ---- strategy combinators ----
 
@@ -287,7 +285,7 @@ export func first::<F>(f: F) => F! when is_function::<F>() {
 /// @example-fragment `rules` comes from the caller
 /// @example rules->check<samples: 1000, seed: 7>
 with <samples: int = 100, seed: int = 0>
-export native func check(rules: Rule[]) => CheckReport panic from 'rewrite:check'
+export native func check(rules: Rule[]) => CheckReport panic uses graph from 'rewrite:check'
 
 /// The same, with the law also checked at the types of the values `over` has, each once, in the
 /// order its graphs write them. `over` is an ordinary argument, not a `with` one, so that both
@@ -302,7 +300,7 @@ export native func check(rules: Rule[]) => CheckReport panic from 'rewrite:check
 /// @example-fragment `rules` comes from the caller
 /// @example rules->check(func (x: int) { x + 1 })
 with <samples: int = 100, seed: int = 0>
-export native func check::<F>(rules: Rule[], over: F) => CheckReport panic
+export native func check::<F>(rules: Rule[], over: F) => CheckReport panic uses graph
     when is_function::<F>() from 'rewrite:check_over'
 
 /// The report's fixed rendering, one line per row, for a caller that wants it as a value.
@@ -365,9 +363,8 @@ export native func explain_all::<F>(r: Run<F>) => Proof! pure from 'rewrite:expl
 ///             r->why_not<int_add_zero, nodes(d)[0]>    // whether the rule fired there, or why not
 ///         }
 ///     }
-/// @pure
 with <rule: Rule, v: Node>
-export native func why_not::<F>(r: Run<F>) => string! panic from 'rewrite:why_not'
+export native func why_not::<F>(r: Run<F>) => string! panic uses graph from 'rewrite:why_not'
 
 // ---- reading a rule ----
 

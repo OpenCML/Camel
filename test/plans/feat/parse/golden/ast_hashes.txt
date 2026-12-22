@@ -740,13 +740,13 @@ fe929ddff754a9e3 ok src/stdlib/opt.cml
 3c94f9126e4007f3 ok src/stdlib/optim.cml
 066d7c2af2869946 ok src/stdlib/para.cml
 8b2a79d7ea5441d5 ok src/stdlib/perf.cml
-1d2906461ef14168 ok src/stdlib/prelude.cml
+117eb965628e18c0 ok src/stdlib/prelude.cml
 f77d94100757ea7b ok src/stdlib/process.cml
 81d87c7e8290f661 ok src/stdlib/pyplot.cml
 017d3f1485f9eddd ok src/stdlib/python.cml
 c2ab0cb880365ab9 ok src/stdlib/random.cml
 ab2f0a91dfea138e ok src/stdlib/re.cml
-5893591a98977733 ok src/stdlib/rewrite.cml
+ab24d548347affaa ok src/stdlib/rewrite.cml
 b2e928b15bc1a229 ok src/stdlib/rules.cml
 5e963f7005b9eb2c ok src/stdlib/schedule.cml
 6d1c767615a06425 ok src/stdlib/sim.cml
