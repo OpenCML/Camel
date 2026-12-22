@@ -124,6 +124,25 @@ void checkHandleCounts(camel::core::rtdata::Object *object) {
     ASSERT_EQ(object->count(), 1);
 }
 
+/// A graph whose parameters are `normTypes`, in order: the value a test makes names this graph.
+camel::runtime::GCGraph *makeTestGraph(
+    camel::runtime::GraphId id,
+    std::initializer_list<const camel::core::type::Type *> normTypes = {}) {
+    camel::core::type::FunctionTypeFactory signature;
+    for (const auto *type : normTypes) {
+        signature.addNormArg(std::string(), const_cast<camel::core::type::Type *>(type), false);
+    }
+    signature.setExitType(camel::core::type::Type::Int64());
+    auto transaction = camel::runtime::GraphTransaction::open(id, signature.build());
+    auto &draft      = transaction->edit();
+    for (const auto *type : normTypes) {
+        auto *portType  = const_cast<camel::core::type::Type *>(type);
+        const auto port = draft.addPortNode(portType, draft.allocateRuntimeSlot(portType));
+        draft.appendNormPort(port);
+    }
+    return draft.encode("test.function.graph", "test.function.graph");
+}
+
 TEST(Handles, EmptyHandlesAreNullAndCopyable) {
     Str text;
     Bytes bytes;
@@ -453,24 +472,7 @@ std::shared_ptr<camel::core::context::Context> invokeContext() {
         config, camel::core::error::DiagsConfig{});
 }
 
-/// A graph whose parameters are `normTypes`, in order: the value a test makes names this graph.
-camel::runtime::GCGraph *makeTestGraph(
-    camel::runtime::GraphId id,
-    std::initializer_list<const camel::core::type::Type *> normTypes = {}) {
-    camel::core::type::FunctionTypeFactory signature;
-    for (const auto *type : normTypes) {
-        signature.addNormArg(std::string(), const_cast<camel::core::type::Type *>(type), false);
-    }
-    signature.setExitType(camel::core::type::Type::Int64());
-    auto transaction = camel::runtime::GraphTransaction::open(id, signature.build());
-    auto &draft      = transaction->edit();
-    for (const auto *type : normTypes) {
-        auto *portType  = const_cast<camel::core::type::Type *>(type);
-        const auto port = draft.addPortNode(portType, draft.allocateRuntimeSlot(portType));
-        draft.appendNormPort(port);
-    }
-    return draft.encode("test.function.graph", "test.function.graph");
-}
+
 
 TEST(NativeTarget, DispatchesWithoutGraphScopeAndReadsClosure) {
     using camel::core::mm::autoSpace;
