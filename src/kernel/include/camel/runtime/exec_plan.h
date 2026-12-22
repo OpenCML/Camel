@@ -325,6 +325,11 @@ struct ExecLoop {
     /// place writes the array the loop was handed and no copy is made at the entry for a name
     /// nothing reads.
     uint32_t handedStates      = 0;
+    /// Bit j set when the entry copies state j (`camel::runtime::loopStatesNeedingEntryCopy`): the
+    /// plan answers the state in place, the loop does not take its first value over, and the graph
+    /// does not already copy that value in front of the loop. A state the plan replaces each round,
+    /// or one the graph already copies, starts as a name and makes no entry copy.
+    uint32_t entryCopyStates   = 0;
     gc_data_idx_t iterableSlot = 0;
     /// An EACH whose body declares the round's index as its second port: that port's slot, 0 when
     /// the body declares no such port (and always 0 for a LOOP, whose body has no index port).
