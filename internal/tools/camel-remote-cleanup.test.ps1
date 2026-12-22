@@ -211,7 +211,7 @@ Check 'the guard is defined once in the fragment' `
 # the six hours the fragment documents, and the call must pass exactly that, because a shorter one
 # reaps a merge seat's own `seat/<...>` ref while the seat is still fetching it.
 Check 'the staging-ref sweep is called with a six-hour grace' `
-    ([regex]::IsMatch($srcText, '(?m)^cleanup_staging_refs [^\r\n]*''360''$')) `
+    ([regex]::IsMatch($srcText, '(?m)^\s*cleanup_staging_refs [^\r\n]*''360''$')) `
     'the call does not pass 360'
 Check 'the sweep keeps a ref it cannot date rather than removing it' `
     ([regex]::IsMatch($guard, '(?s)age could not be read.*?continue')) 'no such branch in the fragment'
@@ -221,7 +221,7 @@ Check 'the sweep keeps a ref it cannot date rather than removing it' `
 # checkout on a host with room, which is the one thing this pass must never do.
 Check 'the reclaim is called once' `
     (([regex]::Matches($srcText, 'reclaim_idle_checkouts "')).Count -eq 1) 'the reclaim is called more than once'
-$iFree = $srcText.IndexOf('if [ "`$freekb" -lt ''$($MinFreeGb * 1048576)'' ]; then')
+$iFree = $srcText.IndexOf('if [ "`$freekb" -lt ''$([Math]::Max($MinFreeGb, $ReclaimBelowGb) * 1048576)'' ]; then')
 $iCall = $srcText.IndexOf('reclaim_idle_checkouts "`$HOME')
 Check 'the reclaim runs only where the free space was read and found short' `
     ($iFree -ge 0 -and $iCall -gt $iFree -and ($srcText.Substring($iFree, $iCall - $iFree)).Length -lt 1200) `

@@ -5895,10 +5895,23 @@ C=`$HOME/$($cfg.hostClangEnv)
 V=`$HOME/$($cfg.hostBuildEnv)
 B=`$HOME/$($cfg.hostBenchEnv)
 $cleanupGuard
-backfill_records "`$HOME/$($cfg.hostWorkRoot)"
-cleanup_host_checkouts "`$HOME/$($cfg.hostWorkRoot)" '$($liveNames -join ' ')' '$liveTrustedFlag' '$bareLeaf'
-cleanup_staging_refs "`$HOME/$($cfg.hostBareRepo)" '$($stagingKeep -join ' ')' '$stagingKeepFlag' '360'
-cleanup_camel_scratch "`$HOME/$($cfg.hostBareRepo)" '1440' '$($run.runId)'
+stage_end checkout-lock
+# The sweep walks every checkout on the host, and what it removes is hours old: once in half an hour
+# is enough for all runs together, and a run that finds a recent sweep, or one under way, goes on. The
+# free-space guard below is not part of it and runs every time.
+sweep_stamp="`$HOME/$($cfg.hostWorkRoot)/.last-sweep"
+exec 8>>"`$sweep_stamp.lock"
+if [ -z "`$(find "`$sweep_stamp" -mmin -30 2>/dev/null)" ] && flock -n 8; then
+    backfill_records "`$HOME/$($cfg.hostWorkRoot)"
+    cleanup_host_checkouts "`$HOME/$($cfg.hostWorkRoot)" '$($liveNames -join ' ')' '$liveTrustedFlag' '$bareLeaf'
+    cleanup_staging_refs "`$HOME/$($cfg.hostBareRepo)" '$($stagingKeep -join ' ')' '$stagingKeepFlag' '360'
+    cleanup_camel_scratch "`$HOME/$($cfg.hostBareRepo)" '1440' '$($run.runId)'
+    touch "`$sweep_stamp"
+else
+    echo '[camel-remote] host sweep: one ran within the last half hour or is running; not repeated'
+fi
+exec 8>&-
+stage_end host-sweep
 phase_mark cleanup
 # Other runs' scratch directories in /tmp are not this run's to remove (rule 12): the run that left
 # one an hour ago may still be the tree a person is reading, and a directory older than a day is not
@@ -5974,6 +5987,7 @@ if [ -f "`$R/HEAD" ] && [ -d "`$R/objects" ]; then
 fi
 if [ ! -d "`$R/.git" ]; then rm -rf "`$R"; mkdir -p "`$R"; git clone -q "$bare" "`$R" || { echo '[camel-remote] clone failed'; exit 2; }; fi
 phase_mark clone
+stage_end disk-and-clone
 cd "`$R" || exit 2
 # This checkout is the tool's own tree and the run holding the lock above is its only user, so every
 # run puts it back on the commit it reads, whichever path gets it there: whatever an earlier run, a
@@ -6056,6 +6070,7 @@ else
         exit 8
     fi
     phase_mark fetch
+    stage_end fetch
     wait_notice_begin "the host checkout's git checkout" "`$R, branch '$branch' at ${scratchRef}, index lock `$R/.git/index.lock"
     checkout_failed=''
     checkout_out=`$(git checkout -q -f -B '$branch' '$scratchRef' 2>&1) || checkout_failed=1
@@ -6092,6 +6107,7 @@ tree_handover='$remoteScratch/tree-handover'
 git -C "`$R" status --porcelain --untracked-files=no > "`$tree_handover" 2>/dev/null ||
     echo '[camel-remote] the hand-over listing could not be read; the tree probe below will say so'
 phase_mark handover
+stage_end checkout
 # ``--untracked-files=no`` is the discrimination the whole probe rests on: build outputs are ignored or
 # untracked by construction, so they never appear here, while the tracked generated files
 # ('registry.tsv', 'semantic.cpp') are exactly what a generator that runs inside the build must not
@@ -6850,7 +6866,7 @@ if [ '$NoBuild' != 'True' ]; then
     # The run list names the stage: a run still waiting for its build slot shares no tree with the run
     # that holds it, and a list that called both "starting" read as two runs in one slot.
     run_note build-wait
-    stage_end checkout
+    stage_end before-build
     take_slot build 7 || exit 2
     stage_end build-slot-wait
     run_note build
