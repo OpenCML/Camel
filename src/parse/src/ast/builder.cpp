@@ -860,6 +860,8 @@ Value Builder::visitResourceDecl(cst::ResourceDecl context) {
             if (const std::optional<size_t> index = resourceModifierIndex(child.text());
                 index.has_value()) {
                 decl->setModifier(*index, true);
+                const auto token = child.token();
+                decl->setModifierRange(*index, rangeOf(token));
             }
         }
     }
@@ -903,6 +905,24 @@ Value Builder::visitResourceClause(cst::ResourceClause context) {
             value_cast<Reference>(visitIdentRef(ident)),
             entry->has(TK::KwVar),
             extractTokenRangeFromContext(ident));
+    }
+    if (context->get<cst::OnlySelector>()) {
+        clause->setOnly(true);
+    }
+    for (const auto entry : context->all<cst::OnlySelector>()) {
+        ResourceClauseLoad::OnlySelector selector;
+        selector.writable = entry->has(TK::KwVar);
+        selector.range    = extractTokenRangeFromContext(entry);
+        const auto ident  = entry->get<cst::IdentRef>();
+        if (ident) {
+            selector.kind     = ResourceClauseLoad::OnlySelector::Kind::Name;
+            selector.resource = value_cast<Reference>(visitIdentRef(ident));
+        } else {
+            selector.kind = entry->text().find('*') != std::string::npos
+                                ? ResourceClauseLoad::OnlySelector::Kind::Star
+                                : ResourceClauseLoad::OnlySelector::Kind::Handle;
+        }
+        clause->addOnly(std::move(selector));
     }
     LEAVE("ResourceClause");
     return clauseNode;

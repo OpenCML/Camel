@@ -510,10 +510,10 @@ enum class SemanticDiag : uint32_t {
     EditNeedsEditBlock              = 0x000232,
     TopLevelVarMutable              = 0x000224,
     ExpressionNestedTooDeep         = 0x000226,
-    ExclusiveUnorderedResource      = 0x000223,
-    ExclusiveReadonlyResource       = 0x000229,
+    ExclusiveResourceModifier       = 0x00024A,
+    ObservedResourceRead            = 0x000247,
+    UsesOnlyViolated                = 0x000249,
     AtomicNested                    = 0x00022A,
-    AtomicUnlistedExclusive         = 0x00022B,
     AtomicUnknownFootprint          = 0x00022C,
     AtomicEntryNotAResource         = 0x00022D,
     TopLevelValueHasEffect          = 0x00022E,
@@ -550,7 +550,7 @@ enum class SemanticDiag : uint32_t {
     /// into the program it was read for.
     CacheBodyLoadFailed = 0x000244,
     /// A `:=` write whose root is not a reference: the one-line edit has no box to write back to.
-    ReferenceWriteRootNotReference = 0x000246,
+    ReferenceWriteRootNotReference = 0x00024B,
     /// A dimension name bound by a signature is written for a runtime variable of the same function.
     DimensionNameIsVariable = 0x000248,
 

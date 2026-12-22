@@ -49,6 +49,8 @@
 #include <string_view>
 #include <vector>
 
+#include "camel/core/resource_set.h"
+
 namespace camel::core::type {
 class Type;
 }
@@ -162,7 +164,6 @@ struct ResourceModifiers {
     bool overwriting = false;
     bool readonly    = false;
     bool observed    = false;
-    bool exclusive   = false;
 
     /// Whether the field at `index` is set, and setting it: the positions are this record's own
     /// table (`resource_semantics.cpp`), and they are the positions the parse layer's word table
@@ -189,12 +190,6 @@ enum class ResourceModifierConflict : uint8_t {
     ReadonlyWritten,
     /// `observed` + `readonly`: something only read has nothing to observe.
     ObservedReadonly,
-    /// `exclusive` + `unordered`: a resource whose accesses may not interleave between rounds is
-    /// not one whose writes may be swapped freely.
-    ExclusiveUnordered,
-    /// `exclusive` + `readonly`: nothing writes a resource that is only read, so there is nothing
-    /// to keep from interleaving.
-    ExclusiveReadonly,
 };
 
 /// The conflict the words hold, or `None` when they agree. The one place the answer is computed:
@@ -418,6 +413,12 @@ struct ResourceSignature {
     /// only in `covers` (a body that may read spelling does not fit a signature that does not
     /// promise it) and in the text a type prints.
     bool spelling = false;
+    /// `uses only [...]`: selectors every access of an instantiation must match. The set itself is
+    /// still carried in the other fields, because `only` is a check and does not change what a
+    /// caller counts. `pure` is the shorthand `only [*]` with no write allowed and is represented
+    /// by the empty Concrete signature, so `pure()` stays true for it and false here.
+    bool onlySet = false;
+    std::vector<resource::Selector> onlySelectors;
 
     /// Concrete and touching nothing: the signature a `pure` declaration publishes. What such a
     /// promise allows is read by `covers` as "no write" (design principles 3.3), so a body that
@@ -425,8 +426,8 @@ struct ResourceSignature {
     /// is not a touch either, so a signature that writes `spelling` with no resource is still pure:
     /// `effects` of a graph that names a node is the empty summary.
     bool pure() const {
-        return mode == Mode::Concrete && params.empty() && captures.empty() && ambient.empty() &&
-               anyOf.empty() && !allocates && !external;
+        return mode == Mode::Concrete && !onlySet && params.empty() && captures.empty() &&
+               ambient.empty() && anyOf.empty() && !allocates && !external;
     }
     bool operator==(const ResourceSignature &) const = default;
 };
@@ -457,6 +458,12 @@ inline void ambientCarriesExternal(ResourceSignature &signature) {
 /// not cover it; a `pure` target covers a source that writes nothing (`writesSomething`), because
 /// a read is a dependency and not an effect.
 bool covers(const ResourceSignature &target, const ResourceSignature &source);
+
+/// Whether one access falls under a selector of `target`'s `uses only` list. The question the
+/// report of `UsesOnlyViolated` asks to name the first access left out; `covers` is the whole-set
+/// question.
+bool onlyAllowsAccess(
+    const ResourceSignature &target, bool write, ResourceClass cls, std::string_view name);
 
 /// The signature that allows both of two `Concrete` signatures: what a call carries once a position
 /// written `uses S` -- at least S (release principles 3.3) -- is handed a value whose own type

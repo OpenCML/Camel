@@ -1,0 +1,19 @@
+/**
+ * The five words a resource declaration may still write after its name (design principles 3.3, the
+ * resource effect system): `unordered`, `idempotent`, `overwriting`, `readonly` and `observed`.
+ * `exclusive` is read only so the compiler can refuse it at the word (`resource_modifier_words.cml`
+ * and `err_resource_exclusive.cml`); a program the compiler accepts writes the other five.
+ *
+ * `cell_v` writes two: `overwriting idempotent` is a combination that stands, because a write that
+ * replaces an earlier one satisfies idempotence by construction.
+ */
+
+export resource queue unordered
+export resource ledger idempotent
+resource cell_v overwriting idempotent
+resource geometry readonly
+resource trace observed
+
+func main() {
+    println(42)
+}

@@ -177,6 +177,16 @@ class ResourceDeclLoad : public StmtLoad {
             modifiers_[index] = written;
         }
     }
+    /// Where the modifier word at `index` stands, so a refusal can point at the word itself.
+    camel::core::error::CharRange modifierRange(size_t index) const {
+        return index < modifierRanges_.size() ? modifierRanges_[index]
+                                              : camel::core::error::CharRange{};
+    }
+    void setModifierRange(size_t index, camel::core::error::CharRange range) {
+        if (index < modifierRanges_.size()) {
+            modifierRanges_[index] = range;
+        }
+    }
 
     void addMember(Reference member) { members_.push_back(std::move(member)); }
     const std::vector<Reference> &members() const { return members_; }
@@ -190,6 +200,7 @@ class ResourceDeclLoad : public StmtLoad {
   private:
     Reference ref_;
     std::array<bool, kResourceModifierCount> modifiers_{};
+    std::array<camel::core::error::CharRange, kResourceModifierCount> modifierRanges_{};
     bool group_ = false;
     std::vector<Reference> members_;
 };

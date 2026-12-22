@@ -1,0 +1,15 @@
+/**
+ * `uses only [fs]` allows reading `fs` only; `drop` removes a file, which writes the resource. The
+ * list needs `var` on the selector to permit a write: `uses only [var fs]`. The refusal names the
+ * write and the list it missed.
+ */
+
+import fs
+
+func drop(path: string) => int uses only [fs] {
+    let _ = fs::remove(path)
+    return 0
+}
+
+func main() sync {
+}

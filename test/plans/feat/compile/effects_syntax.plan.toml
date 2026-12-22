@@ -224,14 +224,14 @@ expect_diagnostic_code = "0x0300000F"
 expect_output_contains = ["err_pure_parameter_write.cml:27:", "usePure: (f: (x: int) => int pure) => int pure"]
 
 [[tests]]
-name = "err.promise_through_parameter"
-desc = "A body that declares `pure` and calls through a parameter that writes no clause has not proved the empty set: what the call reaches is the instantiation's, which nobody wrote, so the declaration is refused at its own clause (UsesPromiseViolated), and the help says to write `pure` on the parameter."
-kind = "negative"
-case = "../../../cases/effects/err_promise_through_parameter.cml"
+name = "pure.through_parameter"
+desc = "A body that declares `pure` and calls through a parameter that writes no clause keeps its declaration: what the call reaches is the instantiation's, and the caller counts the actual argument. `twice` writes nothing, so `applyPure(twice)` runs and prints 6; a writer handed to a `pure` parameter is refused at that call (`err_pure_parameter_write.cml`)."
+kind = "behavior"
+case = "../../../cases/effects/pure_through_parameter.cml"
 args = ["${case}"]
-expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
-expect_output_contains = ["err_promise_through_parameter.cml:8:", "write 'pure' on the parameter", "an effect outside the program"]
+expect_exit = 0
+expect_stdout_contains = ["6"]
+expect_output_not_contains = ["error", "warning"]
 
 [[tests]]
 name = "err.unknown_resource"
@@ -267,15 +267,13 @@ expect_diagnostic_code = "0x030001A1"
 expect_output_contains = ["err_pure_and_uses.cml:", "'pure'", "'uses'"]
 
 [[tests]]
-name = "err.pure_var"
-desc = "`pure` with a `var` parameter: the parameter is a resource by itself, so the signature breaks its own promise and the note points at the parameter."
-kind = "negative"
-case = "../../../cases/effects/err_pure_var.cml"
-args = ["${case}"]
-expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
-expect_diagnostic_code = "0x030001F1"
-expect_output_contains = ["err_pure_var.cml:", "'var' parameter 'c'"]
+name = "pure.var_parameter"
+desc = "`pure` with a `var` parameter: the parameter is a value handed in and handed back, not a resource, so writing the caller's cell keeps the promise and the call runs."
+kind = "behavior"
+case = "../../../cases/effects/pure_takes_var.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["2"]
 
 [[tests]]
 name = "err.pure_body"
@@ -1159,3 +1157,95 @@ assert(!input.stderr.includes('[Error]'), 'the program did not run: ' + input.st
 '''
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
+[[tests]]
+name = "uses_only.fs_read_passes"
+desc = "`uses only [fs]` limits every access to the list: `exists` reads `fs` and nothing else, and the read is allowed because the selector carries no `var`. The call runs and prints true."
+kind = "behavior"
+case = "../../../cases/effects/uses_only_fs.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["true"]
+expect_output_not_contains = ["error", "warning"]
+
+[[tests]]
+name = "uses_only.selectors"
+desc = "`uses only` selectors name a resource (`fs`), a group (`io`), `*`, or `handle`, and `var` on a selector allows writes: `star` writes `console` under `[var *]`, `grouped` under `[var io]`, and `write_handle` writes the handle it is given under `[var handle]`; all three run and the handle reads 1."
+kind = "behavior"
+case = "../../../cases/effects/uses_only_selectors.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["star", "group", "1"]
+expect_output_not_contains = ["error", "warning"]
+
+[[tests]]
+name = "uses_only.console_left_out"
+desc = "`uses only [fs]` leaves `console` out: `noisy` prints, so its body touches a resource the list does not name, and the refusal names the write, the resource and the list."
+kind = "negative"
+case = "../../../cases/effects/err_uses_only_console.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::UsesOnlyViolated"
+expect_diagnostic_code = "0x03000249"
+expect_output_contains = ["'console'", "uses only [fs]", "a write to"]
+
+[[tests]]
+name = "uses_only.var_is_needed_for_a_write"
+desc = "`uses only [fs]` allows reading `fs` only; `drop` removes a file, which writes it. The list needs `var` on the selector to permit a write, so the refusal names the write and the list."
+kind = "negative"
+case = "../../../cases/effects/err_uses_only_var_required.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::UsesOnlyViolated"
+expect_diagnostic_code = "0x03000249"
+expect_output_contains = ["'fs'", "uses only [fs]", "a write to"]
+
+[[tests]]
+name = "uses_only.callback_instantiation"
+desc = "`uses only [fs]` is checked at instantiation: `guarded`'s own body only calls its callback parameter, which its declaration does not count, but the argument `noisy` writes `console`, which the list leaves out. The refusal happens at the call and names the resource and the list."
+kind = "negative"
+case = "../../../cases/effects/err_uses_only_callback_writes_console.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::UsesOnlyViolated"
+expect_diagnostic_code = "0x03000249"
+expect_output_contains = ["'console'", "uses only [fs]", "a write to"]
+
+[[tests]]
+name = "uses_only.callback_resources_still_counted"
+desc = "`uses only` checks and does not change what the caller counts: `guarded` allows a callback that writes `fs`, and `writer` does, so the call is allowed where it instantiates but brings the `fs` write to its caller; a `pure` body that makes the call is refused."
+kind = "negative"
+case = "../../../cases/effects/err_uses_only_callback_counted.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
+expect_output_contains = ["does not keep its resource promise: fs"]
+
+[[tests]]
+name = "uses.at_least_allows_callback_arg"
+desc = "`uses fs` is an at-least clause: a call through a function parameter brings the argument's resources in addition to the position's own, so passing `noisy`, which writes `console`, is allowed. The declaration only requires its direct accesses to be within `fs`; the call counts both and runs."
+kind = "behavior"
+case = "../../../cases/effects/uses_at_least_with_console_arg.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_output_not_contains = ["error", "warning"]
+
+[[tests]]
+name = "observed.read_refused"
+desc = "An `observed` resource cannot be read: `watch` declares a read of `debug::channel` and calling it is refused at the call site, naming the read and the resource. The write `debug::print` performs stays passive."
+kind = "negative"
+case = "../../../cases/effects/err_observed_resource_read.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ObservedResourceRead"
+expect_diagnostic_code = "0x03000247"
+expect_output_contains = ["'debug::channel'", "reads"]
+
+[[tests]]
+name = "resources.per_unit_settle_crosses_an_import"
+desc = "The helper unit publishes `shout` with the `console` its body writes; the importing unit calls it under a `pure` promise and is refused from that published signature. Each unit settles its own functions, so the reading does not wait for a whole-program settle after the link."
+kind = "negative"
+case = "../../../cases/effects/per_unit_settle/main.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
+expect_output_contains = ["console"]

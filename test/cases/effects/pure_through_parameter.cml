@@ -1,0 +1,18 @@
+/**
+ * A body that declares `pure` and calls through a parameter that writes no clause keeps its
+ * declaration: what the call reaches is the instantiation's, and the caller counts the actual
+ * argument. `twice` writes nothing, so `applyPure(twice)` runs and prints 6. A writer passed
+ * where a `pure` parameter is asked is refused at that call (see `err_pure_parameter_write.cml`).
+ */
+
+func applyPure(f: (x: int) => int) => int pure {
+    return f(3)
+}
+
+func twice(x: int) => int {
+    return x * 2
+}
+
+func main() sync {
+    println(applyPure(twice))
+}

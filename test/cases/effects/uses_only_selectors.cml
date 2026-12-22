@@ -1,0 +1,30 @@
+/**
+ * The selector forms of `uses only`: a name (`fs`), a group (`io`, the members of the resource
+ * declaration), `*` (any resource), `handle` (any handle) and `var` (allowing writes). `star`
+ * writes `console` under `var *`; `grouped` writes it under the group that names it; `write_handle`
+ * writes the handle it is given under `var handle`. All three run and the handle is 1.
+ */
+
+import state
+
+resource io = [console]
+
+func star() => void uses only [var *] {
+    println("star")
+}
+
+func grouped() => void uses only [var io] {
+    println("group")
+}
+
+func write_handle(r: int&) => void uses only [var handle] {
+    state::set(r, 1)
+}
+
+func main() sync {
+    let r = state::ref(0)
+    star()
+    grouped()
+    write_handle(r)
+    println(state::get(r))
+}

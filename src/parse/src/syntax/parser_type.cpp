@@ -482,7 +482,9 @@ void ParserImpl::parseFuncType() {
     close(m, NK::FuncType);
 }
 
-/// resourceClause : 'spelling'? ('pure' | 'panic')* ('uses' usesEntry (',' usesEntry)* | 'pure')*
+/// resourceClause : 'spelling'? ('pure' | 'panic')* ('uses' usesEntry (',' usesEntry)* | 'uses'
+/// 'only' '[' onlySelector (',' onlySelector)* ']' | 'pure')*
+/// onlySelector : 'var'? (identRef | '*' | 'handle')
 ///
 /// What a function type says about the resources a call touches (design effects plan 3.1):
 /// `pure` says none; `uses` names parameters (the values a call touches) and resources
@@ -516,6 +518,35 @@ void ParserImpl::parseResourceClause() {
             continue;
         }
         bump(); // `uses`
+        if (atWord(0, "only") && peek(1) == TK::LBracket && !panic_) {
+            // `uses only [selectors]`: one list, comma-separated; each entry is `[var]` followed by
+            // a resource name, `*` or `handle`. `only` is contextual: a resource named `only`
+            // still reads as `uses only` when no list follows.
+            bump(); // `only`
+            bump(); // `[`
+            while (!panic_ && cur_ != TK::RBracket) {
+                const size_t selector = mark();
+                if (cur_ == TK::KwVar) {
+                    bump();
+                }
+                if (cur_ == TK::Star) {
+                    bump();
+                } else if (atWord(0, "handle")) {
+                    bump();
+                } else {
+                    parseIdentRef(NK::IdentRef);
+                }
+                close(selector, NK::OnlySelector);
+                if (cur_ != TK::Comma) {
+                    break;
+                }
+                bump();
+            }
+            if (!panic_) {
+                expect(TK::RBracket);
+            }
+            continue;
+        }
         parseUsesEntry();
         while (cur_ == TK::Comma && (peek(1) == TK::Identifier || peek(1) == TK::KwVar) &&
                !panic_) {

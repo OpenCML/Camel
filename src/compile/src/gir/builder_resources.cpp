@@ -449,7 +449,16 @@ camel::source::origin_id_t Builder::firstUnpromisedEffectOrigin(
             continue;
         }
         const auto reach = footprintOf(graph.get(), id);
-        if (!reach.has_value() || sem::covers(promised, *reach)) {
+        if (!reach.has_value()) {
+            continue;
+        }
+        // An open call through a function parameter has no place in the declaration's own promise
+        // (the caller counts the argument); a node that reaches only such unknown classes is not
+        // the place a direct write left the clause.
+        const bool unknownOnly = reach->ambient.empty() && reach->params.empty() &&
+                                 reach->captures.empty() &&
+                                 (!reach->anyOf.empty() || reach->external);
+        if (unknownOnly || sem::covers(promised, *reach)) {
             continue; // promised, or not placeable: not what the clause left out
         }
         return nodeDraftOf(node)->nodeOrigin(nodeIdOf(node));
@@ -500,13 +509,41 @@ void Builder::checkInferredResources() {
         if (promised.mode != ResourceSignature::Mode::Concrete) {
             continue; // the declaration wrote no clause: it promised nothing to break
         }
-        if (sem::covers(promised, measured->second)) {
+        // A call through an open function parameter reaches whatever its instantiation writes, and
+        // the declaration does not count that: the caller counts the actual argument. The walk
+        // records the open call as an unknown class (and an external flag); for the declaration's
+        // own check those classes are dropped when the body has such a parameter, so a `pure` or
+        // `uses only [...]` declaration with a callback parameter is not refused for the callback's
+        // own resources. A direct use the clause leaves out is still measured and still refused.
+        ResourceSignature accessed = measured->second;
+        const auto hasOpenCallback = [&](const FunctionType *signature) {
+            for (size_t at = 0; at < signature->normTypesCount(); ++at) {
+                Type *parameter = signature->normTypeAt(at);
+                if (parameter == nullptr || parameter->code() != TypeCode::Function) {
+                    continue;
+                }
+                const auto *function = tt::as_ptr<FunctionType>(parameter);
+                if (function != nullptr &&
+                    function->resources().mode == ResourceSignature::Mode::Generic) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        if (hasOpenCallback(type)) {
+            accessed.anyOf.clear();
+            accessed.external = false;
+        }
+        if (sem::covers(promised, accessed)) {
             continue;
         }
+        // The report is about the place the body stopped matching, which is measured from the
+        // body itself; an open callback's unknown classes are not a place, so the origin search
+        // uses the same reading as the comparison.
         reportResourceViolation(
             graph,
             promised,
-            measured->second,
+            accessed,
             firstUnpromisedEffectOrigin(graph, promised));
     }
     // A place where one type variable was asked for two function types that write different

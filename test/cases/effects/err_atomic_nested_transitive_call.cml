@@ -1,0 +1,26 @@
+/**
+ * `atomic` nesting across known calls: `main`'s block calls `wrapper`, which calls `inner`, which
+ * holds a block of its own. Both calls are direct and their targets are known at compile time, so
+ * the call is refused where it stands; the outer round already holds its resources and the inner
+ * block would take more while they are held.
+ */
+
+import state
+
+func inner(a: int&) sync {
+    each for round in [0] do atomic {
+        state::set(a, state::get(a) + 1)
+    }
+}
+
+func wrapper(a: int&) sync {
+    inner(a)
+}
+
+func main() sync {
+    let a = state::ref(0)
+    each for round in [0] do atomic {
+        wrapper(a)
+    }
+    println(state::get(a))
+}

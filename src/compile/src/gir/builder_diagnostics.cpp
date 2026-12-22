@@ -450,6 +450,67 @@ void Builder::reportResourceViolation(
     // this function can see only the clause, so the report names the resources the body reaches
     // that the clause leaves out.
     //
+    // `uses only [...]` is a restriction on every access, including reads: the first access the
+    // selectors do not cover is named with its direction and the list it missed. The body's actual
+    // set is beside the selectors in `promised`, so the covering question is asked against the
+    // selectors alone (`onlyAllowsAccess`), not against the set.
+    if (promised.onlySet) {
+        std::string resource;
+        bool write = false;
+        for (const auto &use : measured.ambient) {
+            if (use.modifiers.observed) {
+                continue;
+            }
+            if (!sem::onlyAllowsAccess(
+                    promised,
+                    sem::writes(use.mode),
+                    sem::ResourceClass::Ambient,
+                    use.name)) {
+                resource = sem::resourceDisplayName(use.name);
+                write    = sem::writes(use.mode);
+                break;
+            }
+        }
+        if (resource.empty()) {
+            for (const auto &use : measured.params) {
+                if (use.cls == sem::ResourceClass::Handle && !sem::onlyAllowsAccess(
+                                                                 promised,
+                                                                 sem::writes(use.mode),
+                                                                 sem::ResourceClass::Handle,
+                                                                 use.name)) {
+                    resource = use.name;
+                    write    = sem::writes(use.mode);
+                    break;
+                }
+            }
+        }
+        if (resource.empty()) {
+            for (sem::ResourceClass cls : measured.anyOf) {
+                if (!sem::onlyAllowsAccess(promised, false, cls, {})) {
+                    resource = std::format("any {}", sem::resourceClassName(cls));
+                    break;
+                }
+            }
+        }
+        DiagnosticBuilder builder = diags_->of(SemanticDiag::UsesOnlyViolated);
+        if (const auto sourceContext = context_ ? context_->sourceContext() : nullptr) {
+            const auto origin = graphOriginOf(graph);
+            if (origin != camel::source::kInvalidOriginId) {
+                builder.atOrigin(origin);
+            }
+        }
+        if (noteOrigin != 0) {
+            builder.relatedOrigin(
+                noteOrigin,
+                "the body reaches past the `uses only` list from here on: this is the first use "
+                "the selectors do not cover");
+        }
+        builder.commit(
+            write ? "a write to" : "a read of",
+            resource.empty() ? std::string("a resource") : resource,
+            sem::toString(promised));
+        return;
+    }
     // A `pure` clause promises no write (design principles 3.3), so what broke it is a write and
     // only a write: a body that reads a handle's box or an external resource keeps the promise and
     // is not reported at all (`covers`), and where a write is reported beside those reads the

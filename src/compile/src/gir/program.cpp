@@ -45,6 +45,7 @@
 #include "camel/utils/phase_timer.h"
 
 #include "camel/compile/gir/reachable.h"
+#include "camel/compile/gir/resource_transition.h"
 #include "camel/compile/gir/rule_templates.h"
 
 #include <algorithm>
@@ -1752,7 +1753,10 @@ bool Builder::buildProgram() {
         return false;
     }
     // The entry unit's own builder builds its program, its link and its entry call; the tables
-    // the program shares are the same tables this builder reaches.
+    // the program shares are the same tables this builder reaches. The transition bridge's table
+    // belongs to this compile: each unit publishes its own measurements as it settles, so the
+    // table is cleared once here, before the first unit, and not again between units.
+    clearMeasuredReaches();
     const bool built = builderFor(*entryIt->second).buildUnits(*entryIt->second, true);
     // The reading of what the guards of a `match type` cost: how many predicates ran, how many
     // were answered from the cache by (function, type arguments), and how many pairs that is.
@@ -1949,6 +1953,9 @@ bool Builder::buildLibrary(const module_ptr_t &module) {
     if (it == program_->units_.end()) {
         return false;
     }
+    // A library build is its own compile: the transition bridge's table is cleared here for the
+    // same reason as in buildProgram, and each unit adds its measurements as it settles.
+    clearMeasuredReaches();
     const bool built = builderFor(*it->second).buildUnits(*it->second, false);
     logPredicateCounts();
     return built;
@@ -2518,9 +2525,8 @@ bool Builder::buildFrom(ModuleUnit &unit) {
         // record is taken: a function whose measurement only closes over a cycle of its own carries
         // the same signature in the record that its callers' manifest rows and their cached calls
         // name it by. The units this one imports were settled and recorded before it, so the
-        // interfaces its key reads are the settled ones. The whole program settles once more after
-        // every unit is built.
-        effects().withHost(*this).settleInferredResources();
+        // interfaces its key reads are the settled ones. Link does not re-settle the program.
+        effects().withHost(*this).settleInferredResources(unit);
         finishUnitCache(unit);
     }
     return !inError(&unit);
@@ -2663,17 +2669,17 @@ bool Builder::buildUnits(ModuleUnit &entry, bool callEntry) {
     }
     if (ok) {
         // A declaration's clause is a promise; the bodies measure what it actually touches, and
-        // the declaration is held to the promise (design effects plan, step 5). The measurement
-        // runs here, while the bodies are still in hand; the report runs per module below, with
+        // the declaration is held to the promise (design effects plan, step 5). Each unit settled
+        // and recorded its measurements as it was built, within that unit and the units it
+        // imports; link does not settle the program again. The report runs per module below, with
         // the other diagnostics of the module being reported.
         //
-        // It runs before the two walks below because
+        // The measurements exist before the two walks below because
         // a region's use of its writes is an edge laid at build time from every node
         // whose *inferred effect* writes (a call, a loop, a branch and an operator alike), and the
         // effect of a call is the measured signature of its callee, so the measurements have to
         // exist before the edges are laid. The measurement reads no edge of this kind --
         // `footprintOf` walks bodies and callee signatures -- so the two may stand in this order.
-        effects().withHost(*this).settleInferredResources();
         // The edges themselves, once: what a write owes its region is not derived by each
         // walk that asks what runs (the warning's, the liveness of a graph, the encode, the
         // execution order) -- they follow these edges.
@@ -2684,15 +2690,6 @@ bool Builder::buildUnits(ModuleUnit &entry, bool callEntry) {
         // the graphs as a schedule: an order edge is not a use, so it neither runs an effect nor
         // changes what a body reaches.
         orderEffectsOnOneResource();
-        // A unit's record names the signatures its bodies settle to. Every unit was settled and
-        // recorded as it was built; the whole program's settle can raise a unit's inferred
-        // resources when units call each other across the order they were built in, so the record
-        // is taken once more here, before the manifest and the encoding read the settled types.
-        for (ModuleUnit *unit : order) {
-            if (!inError(unit)) {
-                finishUnitCache(*unit);
-            }
-        }
         for (ModuleUnit *unit : order) {
             // A unit's diagnostics, bodies and per-build readings are its builder's: run the
             // reports where the unit was built, with the program's shared tables behind them.

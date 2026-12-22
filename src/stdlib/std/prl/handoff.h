@@ -155,6 +155,10 @@ class TaskflowBytecodeHandoff {
 
     camel::execute::WorkPool *chainPool_ = nullptr;
     bool fanOutAll_                      = false;
+    /// Whether any graph in the image holds an `atomic` region. A call into a graph without a
+    /// block can reach one through the bytecode's own CALL; its lock instructions then need the
+    /// hook just as a call into an atomic graph does.
+    bool imageHasAtomic_ = false;
 
     ctx::context_ptr_t context_;
     // Tells this run's interpreters apart from an earlier run's in the thread-local slots.
@@ -241,7 +245,21 @@ slot_t TaskflowBytecodeHandoff::call(
     const camel::core::error::DescribedFaultScope describedFaults;
     std::unique_ptr<ChainScope> chains;
     std::unique_ptr<FastVmChainScope> chainHook;
-    if (chainPool_ != nullptr && chainPool_->startedThreads() > 1) {
+    // A block's locks are taken by the chain hook's ATOMICLOCK arm. Even a run whose pool has no
+    // second thread yet runs a graph that holds an `atomic` region through this path when a call
+    // hands it to bytecode, and its guard must still be taken and its nesting refused there. A
+    // call into a graph without a block can still reach one through the bytecode's own CALL, so
+    // the image's regions, not only the entry graph's, decide whether the hook is installed.
+    bool graphHasAtomic = false;
+    for (uint32_t region = 1; region < graph->regionCount(); ++region) {
+        const camel::runtime::GCRegion *record = graph->region(region);
+        if (record != nullptr && record->kind == camel::runtime::GCRegionKind::Atomic) {
+            graphHasAtomic = true;
+            break;
+        }
+    }
+    if (chainPool_ != nullptr &&
+        (chainPool_->startedThreads() > 1 || graphHasAtomic || imageHasAtomic_)) {
         chains    = std::make_unique<ChainScope>(*this, region, false);
         chainHook = std::make_unique<FastVmChainScope>(chains->hook());
     }

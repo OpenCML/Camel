@@ -355,7 +355,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "var_handle_identity"
-desc = "One `var` handle parameter carries two resources: the cell the parameter names (a callee whose clause names the console only, so its parameter list says the `var` parameter is handed back) and the handle that cell holds (a callee whose clause names the parameter). Both calls reach the one parameter, in either order: the value a call hands back for a `var` argument is the caller's own place, so the access the second call makes through it is an access through the parameter and not through a value the body made -- `footprint` names both resources of the one parameter, and the signature prints both entries, each with the class it names."
+desc = "One `var` handle parameter hands its cell in and back: the cell is a value moving and not a resource, and the handle the place holds is the one resource both calls reach. `cell_only`'s clause names the console only and `as_handle` names the parameter; both calls reach the handle in either order, because the value a call hands back for a `var` argument is the caller's own place, so the access the second call makes through it is an access through the parameter and not through a value the body made. `footprint` names the handle and the console and no variable cell."
 kind = "behavior"
 case = "../../../cases/modules/resources/var_handle_identity.cml"
 args = ["${case}", "test::resources", "std::nop"]
@@ -371,19 +371,18 @@ verify_script = """
   }
   for (const graph of ['cell_then_handle', 'handle_then_cell']) {
     const line = footprint(graph)
-    // The cell of the parameter, which the first call writes.
-    assert(line.includes('rmw variable norm 0 whole'), `${graph} writes the cell of its parameter: ${line}`)
     // The handle the parameter names, read by the call that names it -- whether it is written before
-    // or after the cell is written.
+    // or after the cell is handed back. The cell itself is a value moving, not a resource.
     assert(line.includes('read handle state::Ref norm 0 whole'),
       `${graph} reads the handle its parameter names: ${line}`)
+    assert(!line.includes('variable'), `${graph} names no cell of its parameter: ${line}`)
   }
 }
 """
 
 [[tests]]
 name = "var_handle_identity_signature"
-desc = "The same parameter printed twice: a signature names each resource of a parameter, with the class, because two entries numbered `#0` would read as one resource promised twice. The program prints the two signatures and calls nothing, so the reads and writes it declares stay in their own graphs."
+desc = "The same parameter printed twice: the signature lists the handle parameter by name and the console its other callee names. The cell a `var` parameter hands back is a value moving and not a resource (design principles 3.3), so no cell is printed and the parameter carries one resource, not two. The program prints the two signatures and calls nothing, so the reads and writes it declares stay in their own graphs."
 kind = "behavior"
 case = "../../../cases/modules/resources/var_handle_identity.cml"
 args = ["${case}"]
@@ -395,11 +394,7 @@ verify_script = """
   const said = out.split('\n').filter((l) => l.includes('int&') && l.includes('uses'))
   assert(said.length === 2, `two signatures were printed: ${said.join(' | ')}`)
   for (const line of said) {
-    // The cell a `var` parameter hands back is a value moving, not an effect (design principles
-    // 3.3), so the signature names the handle and the console and no cell: two resources of one
-    // parameter are told apart by the class, which is printed because the parameter carries two.
-    assert(line.includes('r handle state::Ref'), `the handle the parameter names: ${line}`)
-    assert(line.includes('var console'), `and the ambient resource the first callee names: ${line}`)
+    assert(line.endsWith('uses r, var console'), `the handle the parameter names and the console: ${line}`)
     assert(!line.includes('variable'), `no cell of a parameter's own is printed: ${line}`)
   }
 }
@@ -422,7 +417,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "var_handle_declaration_names_both"
-desc = "A `var` handle parameter carries two resources -- the cell it names and the handle the cell holds -- and the declaration prints the one the clause reaches, with its class: a `var` parameter handing its value back is a value moving and not an effect (design principles 3.3), so the cell is named by `var` on the parameter and never in `uses`. `as_handle` names the parameter (`uses c handle state::Ref`) and `cell_only` names the console (`uses var console`); the class is printed because the parameter carries more than one resource, which is what keeps two entries of one parameter apart."
+desc = "A `var` handle parameter hands its cell in and back: the cell is a value moving and not a resource (design principles 3.3), so the declaration prints no cell; the handle the place holds is the resource a clause names. `as_handle` names the parameter (`uses c`) and `cell_only` names the console (`uses var console`)."
 kind = "behavior"
 case = "../../../cases/modules/resources/var_handle_declaration.cml"
 args = ["${case}"]
@@ -435,15 +430,12 @@ verify_script = """
   assert(said.length === 2, `two declarations were printed: ${said.join(' | ')}`)
   // The two declarations differ in which resource the clause reaches. The printed lines carry no
   // function name, so they are told apart by that.
-  const named = said.find((l) => l.includes('handle'))
+  const named = said.find((l) => l.endsWith('uses c'))
   assert(named !== undefined, `the declaration that names the parameter is one of them: ${said.join(' | ')}`)
-  // The clause names the handle, and the parameter carries the cell too; the class is printed
-  // because the parameter carries two resources, and the cell is not printed because a `var`
-  // parameter handing its value back is not an effect (design principles 3.3).
-  assert(named.includes('uses c handle state::Ref'),
-    `the clause that names the parameter declares the handle, with its class: ${named}`)
+  assert(named.includes('uses c'),
+    `the clause that names the parameter declares the handle: ${named}`)
   assert(!named.includes('variable'), `and no cell of a parameter's own: ${named}`)
-  const other = said.find((l) => !l.includes('handle'))
+  const other = said.find((l) => l.endsWith('uses var console'))
   assert(other !== undefined, `the declaration that names the console is one of them: ${said.join(' | ')}`)
   assert(other.includes('uses var console'),
     `the clause that names the console promises the console, and no cell: ${other}`)
@@ -454,7 +446,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "var_handle_two_writes_widen"
-desc = "One parameter written and read in one clause: `uses c, var c` is one resource said twice, and the promise is the wider access. A declaration that keeps the first writing and drops the second reads as `uses c` -- a read of a place the clause writes -- which is a weaker promise than the clause makes."
+desc = "One parameter written and read in one clause: `uses c, var c` is one resource said twice, and the promise is the wider access. A declaration that keeps the first writing and drops the second would read as `uses c` -- a read of a place the clause writes -- which is a weaker promise than the clause makes. The cell a `var` parameter hands back is not a resource, so the handle is the one entry and it carries the write."
 kind = "behavior"
 case = "../../../cases/modules/resources/var_handle_two_writes.cml"
 args = ["${case}"]
@@ -465,7 +457,7 @@ verify_script = """
   const out = input.normalized.stdout
   const said = out.split('\n').filter((l) => l.includes('int&') && l.includes('uses'))
   assert(said.length === 1, `one declaration was printed: ${said.join(' | ')}`)
-  assert(said[0].includes('uses var c handle state::Ref'),
+  assert(said[0].endsWith('uses var c'),
     `the second writing widens the promise to a write of the handle: ${said[0]}`)
   assert(!said[0].includes('variable'), `and no cell of a parameter's own is printed: ${said[0]}`)
 }

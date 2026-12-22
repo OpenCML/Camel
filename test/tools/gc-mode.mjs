@@ -10,7 +10,7 @@ export const GC_MODES = Object.freeze(['counts', 'count'])
 
 // An information subcommand answers from the compiler's own text and starts no graph, so it is not a
 // case this switch may put a collector setting in front of.
-export const INFORMATION_SUBCOMMANDS = new Set(['docs', 'about', 'zen', 'explain', 'check', 'inspect'])
+export const INFORMATION_SUBCOMMANDS = new Set(['docs', 'about', 'zen', 'explain', 'check', 'check-module', 'inspect'])
 
 export const GC_KINDS = new Set(['behavior', 'negative', 'positive', 'snapshot'])
 

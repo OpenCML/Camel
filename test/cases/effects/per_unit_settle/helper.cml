@@ -1,0 +1,8 @@
+/**
+ * A helper unit whose exported function writes through no resource clause: `shout`'s signature
+ * is inferred from its body and is published with the unit when that unit settles.
+ */
+
+export func shout() => void {
+    println("from the helper unit")
+}

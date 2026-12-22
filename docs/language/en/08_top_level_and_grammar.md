@@ -263,7 +263,8 @@ tupleType          : '(' typeList? ','? ')'
 structType         : '{' (keyTypePair (',' keyTypePair)*)? ','? '}'
 keyTypePair        : tagUse* identDef ':' typeExpr
 funcType           : angledParams? parentParams '=>' typeExpr resourceClause?
-resourceClause     : 'spelling'? ('pure' | 'panic')* ('uses' usesEntry (',' usesEntry)* | 'pure')*
+resourceClause     : 'spelling'? ('pure' | 'panic')* ('uses' usesEntry (',' usesEntry)* | 'uses'
+onlySelector       : 'var'? (identRef | '*' | 'handle')
 usesEntry          : 'var'? identRef
 typeList           : typeExpr (',' typeExpr)*
 enumType           : 'enum' '{' (enumVariant (',' enumVariant)*)? ','? '}'

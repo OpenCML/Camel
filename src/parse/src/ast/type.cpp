@@ -82,12 +82,36 @@ const std::string ResourceClauseLoad::toString() const {
     std::string result = "ResourceClause: ";
     if (spelling_) {
         result += "spelling";
-        if (pure_ || panic_ || !uses_.empty()) {
+        if (pure_ || only_ || panic_ || !uses_.empty()) {
             result += " ";
         }
     }
     if (pure_) {
         result += "pure";
+        if (panic_) {
+            result += " panic";
+        }
+        return result;
+    }
+    if (only_) {
+        result += "only [";
+        for (size_t i = 0; i < onlySelectors_.size(); ++i) {
+            const auto &selector = onlySelectors_[i];
+            result += (i > 0 ? ", " : "");
+            result += selector.writable ? "var " : "";
+            switch (selector.kind) {
+            case OnlySelector::Kind::Star:
+                result += "*";
+                break;
+            case OnlySelector::Kind::Handle:
+                result += "handle";
+                break;
+            case OnlySelector::Kind::Name:
+                result += selector.resource.toString();
+                break;
+            }
+        }
+        result += "]";
         if (panic_) {
             result += " panic";
         }
@@ -100,7 +124,7 @@ const std::string ResourceClauseLoad::toString() const {
     // `panic` is written last, after the resources it is declared beside (3.9): `uses fs panic`
     // reads as the clause it is, and a clause that writes only `panic` is that word alone.
     if (panic_) {
-        result += (spelling_ || !uses_.empty() ? " " : "") + std::string("panic");
+        result += (spelling_ || only_ || !uses_.empty() ? " " : "") + std::string("panic");
     }
     return result;
 }

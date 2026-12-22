@@ -130,6 +130,7 @@ const FOLDED = {
     parentIdents: 'parseBracketedIdents',
     bracedIdents: 'parseBracketedIdents',
     bracketIdents: 'parseBracketedIdents',
+    onlySelector: 'parseResourceClause',
     dataExpr: 'parseExpr',
     arrayDimItem: 'parseArrayDim',
     ctrlExpr: 'parseExpr',

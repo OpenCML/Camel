@@ -40,6 +40,7 @@
 
 #include <atomic>
 #include <cctype>
+#include <format>
 #include <functional>
 #include <map>
 #include <numeric>
@@ -53,6 +54,8 @@ using namespace camel::core::context;
 using namespace camel::core::module;
 using namespace camel::core::data;
 using namespace camel::core::type;
+
+namespace sem = camel::core::sem;
 
 namespace camel::compile::gir {
 
@@ -590,6 +593,64 @@ Builder::streamNodeOf(node_handle_t node, Type *target, const GCT::node_ptr_t &o
 
 node_handle_t Builder::coerceTo(node_handle_t node, Type *target, const GCT::node_ptr_t &origin) {
     Type *source = valueTypeOf(nodeTypeOf(node));
+    // A `uses only [...]` position is checked when a value is instantiated into it: the value's
+    // resources must fall under the selectors, and the first one that does not is named with its
+    // direction and the list it missed. The function-type relation (`FunctionType::assignableFrom`)
+    // answers the same question and is what makes the call fail; this report is the one the
+    // diagnostic points at.
+    if (target->code() == TypeCode::Function && source->code() == TypeCode::Function) {
+        const auto *targetFunc = tt::as_ptr<FunctionType>(target);
+        const auto *sourceFunc = tt::as_ptr<FunctionType>(source);
+        if (targetFunc != nullptr && sourceFunc != nullptr && targetFunc->resources().onlySet &&
+            !sem::covers(targetFunc->resources(), sourceFunc->resources())) {
+            const auto &only = targetFunc->resources();
+            const auto &from = sourceFunc->resources();
+            std::string resource;
+            bool write = false;
+            for (const auto &use : from.ambient) {
+                if (use.modifiers.observed) {
+                    continue;
+                }
+                if (!sem::onlyAllowsAccess(
+                        only,
+                        sem::writes(use.mode),
+                        sem::ResourceClass::Ambient,
+                        use.name)) {
+                    resource = sem::resourceDisplayName(use.name);
+                    write    = sem::writes(use.mode);
+                    break;
+                }
+            }
+            if (resource.empty()) {
+                for (const auto &use : from.params) {
+                    if (use.cls == sem::ResourceClass::Handle && !sem::onlyAllowsAccess(
+                                                                     only,
+                                                                     sem::writes(use.mode),
+                                                                     sem::ResourceClass::Handle,
+                                                                     use.name)) {
+                        resource = use.name;
+                        write    = sem::writes(use.mode);
+                        break;
+                    }
+                }
+            }
+            if (resource.empty()) {
+                for (sem::ResourceClass cls : from.anyOf) {
+                    if (!sem::onlyAllowsAccess(only, false, cls, {})) {
+                        resource = std::format("any {}", sem::resourceClassName(cls));
+                        break;
+                    }
+                }
+            }
+            diags_->of(SemanticDiag::UsesOnlyViolated)
+                .atOrigin(origin != nullptr ? origin->origin() : camel::source::kInvalidOriginId)
+                .commit(
+                    write ? "a write to" : "a read of",
+                    resource.empty() ? std::string("a resource") : resource,
+                    sem::toString(only));
+            throw BuildAbortException();
+        }
+    }
     if (target->assignableFrom(source)) {
         // An unnamed struct value whose fields are those of a named type, in the declaration's
         // order, is a value of that type from here on: the conversion moves nothing (the

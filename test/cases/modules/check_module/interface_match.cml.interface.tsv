@@ -1,0 +1,3 @@
+# camel check-module baseline v1
+interface_match	answer	() => int uses var console
+interface_match	quiet	(x: int) => int pure

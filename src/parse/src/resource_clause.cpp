@@ -80,6 +80,29 @@ ClauseReading readResourceClause(
         return reading;
     }
 
+    // `uses only [...]`: the selectors are names, `*` and `handle`; a selector without `var` reads
+    // only and one with `var` reads and writes. Properties are a named gap of this card.
+    if (written->only()) {
+        std::vector<core::sem::resource::Selector> selectors;
+        for (const ast::ResourceClauseLoad::OnlySelector &item : written->onlySelectors()) {
+            using Kind = ast::ResourceClauseLoad::OnlySelector::Kind;
+            switch (item.kind) {
+            case Kind::Star:
+                selectors.push_back(core::sem::resource::Selector::any(item.writable));
+                break;
+            case Kind::Handle:
+                selectors.push_back(core::sem::resource::Selector::handles(item.writable));
+                break;
+            case Kind::Name:
+                selectors.push_back(
+                    core::sem::resource::Selector::named(item.resource.toString(), item.writable));
+                break;
+            }
+        }
+        reading.clause = core::sem::resource::ResourceClause::only(std::move(selectors));
+        return reading;
+    }
+
     // `panic` or `spelling` alone writes a capability and no account of the resources: the same
     // reading as a clause that promises nothing, so the clause stays open and the two words are the
     // reading's own.
@@ -133,9 +156,12 @@ std::string spellResourceClause(
         return text;
     }
     case core::sem::resource::ClauseForm::Only:
-        // The representation's own spellings already read as source text: `pure`, or `only [*]`,
-        // `only [handle]`, `only [console]`, `only [{direction=readonly}]`.
-        return clause.toString();
+        // `pure` is the shorthand and spells as itself; an explicit list spells as the source form
+        // `uses only [...]`, with `var` on the selectors that allow writes.
+        if (clause.isPure()) {
+            return "pure";
+        }
+        return "uses " + clause.toString();
     }
     return {};
 }

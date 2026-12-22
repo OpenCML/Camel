@@ -1,0 +1,15 @@
+/**
+ * An `observed` resource cannot be read: `debug::channel` is written by `debug::print` and watched
+ * outside the program. `watch` declares a read of it in its clause, and calling `watch` is refused
+ * at the call site; a read is not a write the observation erases.
+ */
+
+import debug
+
+func watch() => int uses debug::channel {
+    return 0
+}
+
+func main() sync {
+    println(watch())
+}

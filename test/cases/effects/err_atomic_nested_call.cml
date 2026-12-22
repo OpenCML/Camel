@@ -1,0 +1,21 @@
+/**
+ * `atomic` nesting across a direct call: `main`'s block calls `inner`, whose body holds a block of
+ * its own. The callee is known statically, so the call is refused where it stands -- the outer
+ * round already holds its resources and the inner block would take more while they are held.
+ */
+
+import state
+
+func inner(a: int&) sync {
+    each for round in [0] do atomic {
+        state::set(a, state::get(a) + 1)
+    }
+}
+
+func main() sync {
+    let a = state::ref(0)
+    each for round in [0] do atomic {
+        inner(a)
+    }
+    println(state::get(a))
+}

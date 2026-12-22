@@ -1,9 +1,8 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-// The checks of `atomic.h`: the two use-site rules of `do atomic` at the commit -- an `exclusive`
-// resource in an each-family body has to be in a block, and a block has to be in such a body -- and
-// the lock manager.
+// The checks of `atomic.h`: the place of an Atomic region -- it stands in the body of an
+// each-family node and nowhere else -- and the lock manager.
 
 #include "camel/passes/test/atomic.h"
 
@@ -35,7 +34,7 @@ namespace {
 using namespace camel::runtime;
 namespace sem = camel::core::sem;
 
-constexpr const char *kExclusiveRead = "semtest:exclusive_read";
+constexpr const char *kSessionRead = "semtest:session_read";
 
 struct Refusal {
     bool refused = false;
@@ -48,8 +47,8 @@ struct Refusal {
     std::optional<CommitViolation> placement;
 };
 
-/// Drafts an EACH node over an array of four integers whose one round reads the `exclusive`
-/// resource `session`, inside an Atomic region of the body or directly in it, and commits it.
+/// Drafts an EACH node over an array of four integers whose one round reads the ambient resource
+/// `session`, inside an Atomic region of the body or directly in it, and commits it.
 Refusal commitRound(
     const std::shared_ptr<camel::core::context::Context> &context,
     const camel::runtime::Program *program, bool inAtomic, bool letTheRefusalEscape = false) {
@@ -84,7 +83,7 @@ Refusal commitRound(
         const AtomicLock session[] = {{.name = "session", .ambient = true}};
         setAtomicLocks(draft, atomic, session);
     }
-    const gc_node_ref_t round = draft.addOperNode(elementType, nullptr, kExclusiveRead);
+    const gc_node_ref_t round = draft.addOperNode(elementType, nullptr, kSessionRead);
     draft.setRegionResult(body, round);
     draft.setInsertRegion(0);
     const gc_node_ref_t roundPort =
@@ -131,33 +130,17 @@ Refusal commitRound(
     return result;
 }
 
-/// What the operator the drafted round reads costs: an `exclusive` ambient read, which is what the
-/// place rule is about. The declaration is the one the registry would make, and a pass that drafts the
-/// round has to state it the same way -- a draft whose operator declares nothing has no effect for a
-/// check to refuse.
-void declareExclusiveRead() {
+/// What the operator the drafted round reads costs: an ambient read of `session`, which is what
+/// the place rule is about. The declaration is the one the registry would make, and a pass that
+/// drafts the round has to state it the same way -- a draft whose operator declares nothing has no
+/// effect for a check to read.
+void declareSessionRead() {
     auto &table = camel::core::OperatorTable::instance();
-    table.set(kExclusiveRead, {.stateOnly = true});
+    table.set(kSessionRead, {.stateOnly = true});
     table.declareResources(
-        kExclusiveRead,
+        kSessionRead,
         sem::ResourceSpec{
-            .accesses = {sem::ambientAccess(
-                "session", sem::AccessMode::Read, sem::ResourceModifiers{.exclusive = true})}});
-}
-
-void exclusiveRule(
-    const std::shared_ptr<camel::core::context::Context> &context,
-    const camel::runtime::Program *program, std::ostream &os) {
-    declareExclusiveRead();
-    const Refusal outside = commitRound(context, program, false);
-    os << "ATOMIC_RULE outside refused=" << (outside.refused ? "yes" : "no")
-       << " code=" << outside.code << " text=" << outside.text << "\n";
-    const Refusal inside = commitRound(context, program, true);
-    os << "ATOMIC_RULE inside accepted=" << (inside.refused ? "no" : "yes");
-    if (inside.refused) {
-        os << " code=" << inside.code << " text=" << inside.text;
-    }
-    os << "\n";
+            .accesses = {sem::ambientAccess("session", sem::AccessMode::Read)}});
 }
 
 /// Drafts the shortest graph that is otherwise right and holds an Atomic region somewhere it may not
@@ -176,7 +159,7 @@ Refusal commitAtomicOutside(
     draft.setInsertRegion(atomic);
     const AtomicLock sessionLock[] = {{.name = "session", .ambient = true}};
     setAtomicLocks(draft, atomic, sessionLock);
-    const gc_node_ref_t round = draft.addOperNode(elementType, nullptr, kExclusiveRead);
+    const gc_node_ref_t round = draft.addOperNode(elementType, nullptr, kSessionRead);
     const gc_node_ref_t shown =
         draft.addOperNode(camel::core::type::Type::Void(), nullptr, camel::core::uri::Println);
     draft.setNormInputs(shown, std::span<const gc_node_ref_t>(&round, 1));
@@ -320,21 +303,6 @@ void lockManager(std::ostream &os) {
 } // namespace
 
 const camel::runtime::Program *
-AtomicRefusalPass::apply(const camel::runtime::Program *program, std::ostream &os) {
-    if (program == nullptr || program->root() == nullptr) {
-        os << "ATOMIC_REFUSAL skip=no-program\n";
-        return program;
-    }
-    // The operator the round reads is declared where the reading is written, and the refusal is the
-    // pass's end: it is not answered here, so the diagnostic a refused commit is gets recorded by
-    // the pass runner and rendered with the position the commit named. A pass that caught it would
-    // read the refusal as a value and nothing would be recorded.
-    declareExclusiveRead();
-    (void)commitRound(context_, program, /*inAtomic=*/false, /*letTheRefusalEscape=*/true);
-    return program;
-}
-
-const camel::runtime::Program *
 DeclaredEffectPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     if (program == nullptr || program->root() == nullptr) {
         os << "DECLARED_EFFECT skip=no-program\n";
@@ -362,7 +330,7 @@ AtomicTestPass::apply(const camel::runtime::Program *program, std::ostream &os) 
         return program;
     }
     lockManager(os);
-    exclusiveRule(context_, program, os);
+    declareSessionRead();
     placementRule(context_, program, os);
     return program;
 }
@@ -378,7 +346,5 @@ using camel::execute::PassKernel;
 
 // The kernels this file implements, registered by the table the module's load entry walks.
 CAMEL_PASS_KERNEL(atomicKernel, kAtomicTestPass, camel::execute::makePass<AtomicTestPass>());
-CAMEL_PASS_KERNEL(
-    atomicRefusalKernel, kAtomicRefusalPass, camel::execute::makePass<AtomicRefusalPass>());
 CAMEL_PASS_KERNEL(
     declaredEffectKernel, kDeclaredEffectPass, camel::execute::makePass<DeclaredEffectPass>());

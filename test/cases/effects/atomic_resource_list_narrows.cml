@@ -1,0 +1,22 @@
+/**
+ * A list after `do atomic` narrows what the round locks, and a normal resource may be left out of
+ * it: `send` writes `session`, the list names only `a`, and the round is not refused. The block's
+ * list is the round's lock set; the write to `session` still happens inside the block, and the
+ * round prints 1.
+ */
+
+import state
+
+resource session
+
+func send(x: int) => int uses var session {
+    return x
+}
+
+func main() sync {
+    let a = state::ref(0)
+    each for round in [0] do atomic (a) {
+        state::set(a, send(1))
+    }
+    println(state::get(a))
+}
