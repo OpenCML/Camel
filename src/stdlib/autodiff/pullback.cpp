@@ -678,6 +678,63 @@ std::vector<Type *> portTypesOf(const camel::graph::GraphView &view) {
     return types;
 }
 
+/// Refuse a function value a differentiated region reads as an ordinary value. A function has no
+/// tangent type, so its contribution to the derivative would otherwise be dropped silently when
+/// the region's pullback is given its ports. Passing the function to a formal parameter that
+/// expects a function (and calling it there) is not a read as data: that value is a function
+/// throughout. The branch arm and loop body collect what they read from outside themselves here.
+void refuseFunctionValuesReadAsData(
+    const rt::GraphTransaction &transaction, uint32_t region,
+    std::span<const gc_node_ref_t> externals) {
+    const auto &draft   = transaction.graph();
+    const auto external = [&](gc_node_ref_t id) {
+        return std::find(externals.begin(), externals.end(), id) != externals.end();
+    };
+    const auto readAsData = [&](gc_node_ref_t consumer, bool norm, size_t index) {
+        const camel::graph::NodeKind kind = kindOf(transaction, consumer);
+        if (kind == camel::graph::NodeKind::Oper) {
+            return norm;
+        }
+        if (kind == camel::graph::NodeKind::Pick) {
+            return !isFunctionType(typeOf(transaction, consumer));
+        }
+        if (kind == camel::graph::NodeKind::Func) {
+            GCGraph *const callee = calleeOf(transaction, consumer);
+            if (callee == nullptr) {
+                return false;
+            }
+            const std::vector<Type *> ports = portTypesOf(callee->view());
+            const size_t position = (norm ? draft.withInputsOf(consumer).size() : 0) + index;
+            // A recursive call's callee graph can be a stub whose ports are not there yet; that is
+            // not evidence that the argument is read as a number. Refuse only a formal port that is
+            // present and is not a function.
+            return position < ports.size() && !isFunctionType(ports[position]);
+        }
+        return false;
+    };
+    for (gc_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
+        if (!draft.alive(id) || !draft.regionWithin(draft.nodeRegion(id), region)) {
+            continue;
+        }
+        for (const bool norm : {true, false}) {
+            const auto inputs = norm ? draft.normInputsOf(id) : draft.withInputsOf(id);
+            for (size_t index = 0; index < inputs.size(); ++index) {
+                const gc_node_ref_t input = inputs[index];
+                if (!external(input) || !isFunctionType(typeOf(transaction, input)) ||
+                    !readAsData(id, norm, index)) {
+                    continue;
+                }
+                failAt(
+                    draft.nodeOrigin(id),
+                    "a differentiated region reads a function value as an ordinary value; a "
+                    "function has no gradient channel, so its contribution would be dropped "
+                    "silently. Read the call's result where a value is wanted, or call the "
+                    "function here");
+            }
+        }
+    }
+}
+
 std::vector<gc_node_ref_t> portsOf(const rt::GraphTransaction &transaction) {
     const auto &draft                = transaction.graph();
     std::vector<gc_node_ref_t> ports = copyOf(draft.withPorts());
@@ -1838,9 +1895,13 @@ void ForwardRewrite::expandKernelBodies() {
         }
         // A direct call of the body: the with-inputs of the OPER are the with-arguments of the
         // function and its ordinary inputs the ordinary ones, which is the order the body's
-        // ports are in (with ports, then norm ports).
-        const gc_node_ref_t direct =
-            draft().addFuncNode(semantic->id(), semantic->funcType(), 0, 0);
+        // ports are in (with ports, then norm ports). The node is a call, so its value is the
+        // body's lowered exit, not the function value. A caller that reads the call before
+        // rewriteCall (a branch arm collecting the values it reads from outside, for one) must
+        // see the value a tangent belongs to; a function type has none. The ordinary call
+        // builder types a call the same way (`DraftGraphBuilder::addFuncNode`).
+        Type *const callType       = semantic->funcType()->loweredExitType();
+        const gc_node_ref_t direct = draft().addFuncNode(semantic->id(), callType, 0, 0);
         draft().setNodeOrigin(direct, draft().nodeOrigin(id));
         draft().setWithInputs(direct, withInputs);
         draft().setNormInputs(direct, normInputs);
@@ -3247,6 +3308,7 @@ void ForwardRewrite::rewriteBranch(gc_node_ref_t join) {
             !regionMember(transaction_, draft().nodeRegion(armValue), regions[i])) {
             externals.push_back(armValue);
         }
+        refuseFunctionValuesReadAsData(transaction_, regions[i], externals);
         for (gc_node_ref_t input : externals) {
             if (std::find(shared.begin(), shared.end(), input) == shared.end()) {
                 shared.push_back(input);
@@ -5061,6 +5123,7 @@ LoopBodyPlan Engine::buildLoopBody(
     // The values the body reads from outside it: the loop's captures, which are also the site's
     // inputs before the initial states.
     const std::vector<gc_node_ref_t> external = view.externalInputs(false);
+    refuseFunctionValuesReadAsData(transaction, bodyRegion, external);
     plan.captureValues                        = external;
     for (gc_node_ref_t value : external) {
         plan.captureTypes.push_back(typeOf(transaction, value));

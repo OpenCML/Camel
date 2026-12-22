@@ -2567,6 +2567,7 @@ a52972a6e411eca9 ok test/cases/compile/tags/tag_on_unnamed_field.cml
 6ae33073bbca1d59 ok test/cases/compile/transforms/abs_gradient_both_legs.cml
 63a42f767061ae51 ok test/cases/compile/transforms/add_gradient_both_legs.cml
 525106506c160212 ok test/cases/compile/transforms/batch_axis_product_gradient.cml
+5ee0364a83c4e7ed ok test/cases/compile/transforms/branch_arm_outer_value_gradient.cml
 74a6ead853009c44 ok test/cases/compile/transforms/branch_arms_several_tangents.cml
 3fc12d94ec38dfd4 ok test/cases/compile/transforms/broadcast_add_subtract_gradient.cml
 c6c237a3f8abfc20 ok test/cases/compile/transforms/broadcast_difference_through_vjp.cml
@@ -2700,6 +2701,7 @@ dd4e4da25f0b63fb ok test/cases/compile/transforms/mean_axis_last_through_the_eng
 19446d00d4607cab ok test/cases/compile/transforms/minimum_gradient_both_legs.cml
 a7ee3278266a3297 ok test/cases/compile/transforms/mixed_loop_answer_gradient.cml
 10898e2ca86abd5f ok test/cases/compile/transforms/neg_gradient_both_legs.cml
+2fdb3f379c5dbdbd ok test/cases/compile/transforms/nested_branch_arm_outer_value_gradient.cml
 bdd287498b141a5b ok test/cases/compile/transforms/nested_branch_gradient.cml
 2ee43862b12ad118 ok test/cases/compile/transforms/open_shape_f32_gradient.cml
 d81c804c8d269a52 ok test/cases/compile/transforms/open_shape_loop_gradient.cml
