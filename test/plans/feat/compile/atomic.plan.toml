@@ -181,7 +181,7 @@ expect_diagnostic_code = "0x0400022C"
 expect_diagnostic_file = "atomic_nested_function_value.cml"
 expect_diagnostic_line = 12
 expect_diagnostic_column = 9
-expect_stderr_contains = ["an atomic block was entered while another is held"]
+expect_stderr_contains = ["An atomic block was entered while another is held"]
 
 [[tests]]
 name = "atomic.unknown_footprint_is_refused"
