@@ -58,8 +58,8 @@ std::vector<Rule> compiledRules(
         source.bidirectional = base.ends_with("_both");
         source.id      = next++;
         source.program = program;
-        source.lhs     = left->id();
-        source.rhs     = right->id();
+        source.lhs     = left;
+        source.rhs     = right;
         const auto names = left->funcType()->argNames();
         for (size_t i = 0; i < left->normPorts().size(); ++i) {
             source.constParams.push_back(i < names.size() && names[i].starts_with("c") ? 1 : 0);

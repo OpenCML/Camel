@@ -432,18 +432,12 @@ std::string Translation::column() const {
 
 Translation translate(const camel::runtime::RuleSource &source) {
     Translation out;
-    const camel::runtime::Program *program = source.program;
-    if (program == nullptr || source.lhs == camel::runtime::kInvalidGraphId ||
-        source.rhs == camel::runtime::kInvalidGraphId) {
+    if (source.program == nullptr || source.lhs == nullptr || source.rhs == nullptr) {
         out.reason = kNotBuilt;
         return out;
     }
-    const auto *lhs = program->graph(source.lhs);
-    const auto *rhs = program->graph(source.rhs);
-    if (lhs == nullptr || rhs == nullptr) {
-        out.reason = kUnreadable;
-        return out;
-    }
+    const auto *lhs = source.lhs;
+    const auto *rhs = source.rhs;
     // The class the rule's own parameters belong to is asked first: a tensor law is refused as a
     // whole-tensor property and a floating law as an element type, not by whichever operator
     // happens to stand at the top of its side.

@@ -40,8 +40,10 @@ struct RuleSource {
     // program-holder-exempt: long-lived-cache -- the rule table outlives the compile, and the
     // library's programs are the context's, pinned there (rule_templates.cpp).
     const Program *program = nullptr;
-    GraphId lhs            = kInvalidGraphId;
-    GraphId rhs            = kInvalidGraphId;
+    /// The two sides as the graphs the rule value holds; a reader uses them directly instead of
+    /// looking a number up in the program's table.
+    const GCGraph *lhs = nullptr;
+    const GCGraph *rhs = nullptr;
     /// Per parameter: `const x: T`, which only matches a constant.
     std::vector<uint8_t> constParams;
     /// One of the instances of a generic rule: its fields in `Match<rules>` are handles even where
