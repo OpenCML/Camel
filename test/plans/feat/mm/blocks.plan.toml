@@ -16,7 +16,7 @@ timeout_ms = 60000
 [[tests]]
 name = "blocks.selftest"
 desc = "The core self-test: inline int[3], promotion by a view, int[100] block backed, zero-copy DLPack round trip."
-expect_stdout_contains = ["BLOCK_SELFTEST ok", "COUNT_SELFTEST ok chain=1000000", "GRAPH_HOLD_SELFTEST ok published=7 sessions=1 tokens=8 acquired=9 released=9 targets=1 unmatched=0"]
+expect_stdout_contains = ["BLOCK_SELFTEST ok", "COUNT_SELFTEST ok chain=1000000"]
 args = ["${case}", "std::gc::blocks", "std::nvm"]
 
 [[tests]]
@@ -224,5 +224,44 @@ args = ["--gc-check", "counts", "--gc-stress", "alloc=3,safepoint=1", "${case}",
 expect_exit = 0
 expect_stdout_contains = ["5\n5\n"]
 expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+# A call in void position may hand back an array. Neither a graph declared void nor its caller
+# keeps the value: the function-value call standing at the void graph's exit is dropped at its
+# return, and the outer call's result is dropped too. The live-block count reads that the array
+# came back with one reference and was given back once, on each count-holding back end.
+[[tests]]
+name = "blocks.void_call_returns_array.count"
+desc = "A function declared void returns through its exit the array its function-value callee built, and its caller reads no result. Under `--gc kind=count` the call at the exit and the outer call both drop their results at their returns, so the live block count is the same before and after the outer call on nvm, fvm and jit."
+kind = "behavior"
+case = "../../../cases/compile/ref/ref_void_call_returns_array.cml"
+backends = ["nvm", "fvm", "jit"]
+args = ["--gc", "kind=count", "--gc-stress", "alloc=3,safepoint=1", "${case}", "${backend}"]
+expect_exit = 0
+verify_script = '''
+({ input, assert }) => {
+  const out = input.normalized.stdout.trim()
+  const said = input.normalized.output.replace(/\n/g, ' | ')
+  assert(out === 'seen 2 live 0',
+    'the array came back with one reference and was given back once: want "seen 2 live 0", got ' + JSON.stringify(out) +
+    ' exit=' + input.exit_code + ' output=' + said)
+}
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+# The same call under marking, where a returned array that nobody gives back stays counted
+# and unreachable: the collector's count check names it as a leak. The summary reads zero and zero.
+[[tests]]
+name = "blocks.void_call_returns_array.check"
+desc = "A function declared void returns through its exit an array built by its function-value callee, under `--gc-check counts`: the call at the exit and the outer call both drop their results at their returns, so the marking collector's count check finds no unreachable counted block (`premature=0 leak=0`) on nvm, fvm and jit."
+kind = "behavior"
+case = "../../../cases/compile/ref/ref_void_call_returns_array.cml"
+backends = ["nvm", "fvm", "jit"]
+args = ["--gc-check", "counts", "--gc-stress", "alloc=3,safepoint=1", "${case}", "${backend}"]
+expect_exit = 0
+expect_stdout_contains = ["seen 2 live 0"]
+expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0"]
+expect_output_not_contains = ["GC counts leak:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000

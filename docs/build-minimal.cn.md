@@ -12,7 +12,7 @@
 | CMake | ≥ 3.25 | 多配置生成器（`Ninja Multi-Config`） |
 | Ninja | 任意较新版本 | CMake 的构建后端 |
 | Clang | ≥ 19 | 源码用到 C++23；项目自己的主机用 23.1.2 |
-| Conan | 2.x | 取 fmt / GTest / nlohmann_json / Taskflow / pybind11 / cpp-httplib |
+| Conan | 2.x | 取 fmt / GTest / nlohmann_json / pybind11 / cpp-httplib |
 | Python | 3.x | Conan 是 pip 包，需要它 |
 | Node.js | ≥ 18 | `scripts/` 是构建的驱动 |
 

@@ -644,7 +644,8 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// arguments and `wargs` the sites the call names -- `wargs[0]` is the function and the rest
     /// are the call's `with` arguments, the layout `populateIndirectCallFrame` reads.
     void runFaultBoundaryCall(
-        data_idx_t self, Function *func, data_arr_t nargs, data_arr_t wargs, ctx::Frame &currFrame);
+        data_idx_t self, Function *func, data_arr_t nargs, data_arr_t wargs, ctx::Frame &currFrame,
+        bool resultIsDropped);
     /// A call whose callee graph's exit turns faults into errors, for a call site that fills the
     /// callee frame its own way: the frames of the call are the ones a fault inside it unwinds and
     /// the caller's are not (`FramePool::IsolationFloor`, taken before the frame is acquired), the
@@ -654,8 +655,8 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// would have run them. `fillFrame` fills the acquired callee frame; it runs before the call.
     void runFaultBoundaryNested(
         data_idx_t self, ctx::Frame &callerFrame, camel::runtime::GCGraph *calleeGraph,
-        const std::function<void(ctx::Frame *)> &fillFrame,
-        const camel::runtime::Program *program = nullptr);
+        const std::function<void(ctx::Frame *)> &fillFrame, const camel::runtime::Program *program,
+        bool resultIsDropped);
 
   public:
     /// `hostImage`: the bytecode of a host scheduler to interpret in place of the pass's own
@@ -861,8 +862,7 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     // reaches the slot and is answered, as it is with the rows. `parallelChains` is the interpreter
     // loop's answer to the fork-shared question (`applyRefEntriesAtPosition`), handed to the rows.
     slot_t invokeNativeOperator(
-        const Bytecode &bc, ctx::Frame &frame, size_t pc, bool runRows = true,
-        bool parallelChains = false);
+        const Bytecode &bc, ctx::Frame &frame, size_t pc, bool runRows, bool parallelChains);
     /// Forms the arrival request of an `arrivesLater` operator without running its kernel. The
     /// views are the ones invokeNativeOperator builds, so the declaration sees the same call.
     bool invokeArrivalHook(
@@ -870,8 +870,7 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// Runs the completion rows of a waiting operator once, with the arrival its slot now holds.
     /// The kernel is not run a second time; the rows see the value the arrival produced.
     slot_t completeWaitingOperator(
-        const Bytecode &bc, ctx::Frame &frame, size_t pc, double arrival,
-        bool parallelChains = false);
+        const Bytecode &bc, ctx::Frame &frame, size_t pc, double arrival, bool parallelChains);
 
     /// Wait counters of this interpreter, for the host's `wait_stats` line in a profile build.
     struct WaitStats {

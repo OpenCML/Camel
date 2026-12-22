@@ -20,7 +20,7 @@ name = "loops.native_callback.scheduler"
 tier = "slow"
 kind = "behavior"
 case = "../../../cases/linear/loops/native_callback.cml"
-args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "test::native_callback", "std::prl bytecode=false"]
+args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "test::native_callback", "std::prl"]
 expect_exit = 0
 expect_stdout_exact = "30 42 30\n24\n3744\n"
 timeout_ms = 20000
@@ -42,7 +42,7 @@ name = "loops.native_callback.fault.scheduler"
 tier = "slow"
 kind = "negative"
 case = "../../../cases/linear/loops/native_callback_fault.cml"
-args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "test::native_callback", "std::prl bytecode=false"]
+args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "test::native_callback", "std::prl"]
 expect_exit = 1
 expect_diagnostic_line = 9
 expect_output_contains = ["native before fault once", "RuntimeDiag::DivisionByZero", "native_callback_fault.cml:9:49"]
@@ -1076,7 +1076,7 @@ desc = "A state loop folds a captured `var` array through `each`; after it, a br
 kind = "behavior"
 case = "../../../cases/linear/loops/nested_branch_tail_capture.cml"
 args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm", "jit", "prl", "prl_fanout_all", "prl_no_bytecode"]
+backends = ["nvm", "fvm", "jit", "prl", "prl_fanout_all"]
 expect_exit = 0
 expect_stdout_exact = "20\n11\n10\n42\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]

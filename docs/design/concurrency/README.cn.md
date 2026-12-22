@@ -79,7 +79,7 @@ Camel 没有锁对象，也没有 `lock()`、`unlock()`：`atomic` 只是一种�
 - **自动求导**：`each` 的反向会把共享输入（如捕获的权重）的余切加起来，用由元素个数定下的确定的二叉树相加，结果确定，不需要锁。
 - **流**：按到达顺序合并是唯一不确定的流操作，单独声明；一个流只能消费一次，不会被并发地读。
 - **调试与测试**：调试器单步时按下标顺序走，这是一种合法的交错；带效应的 `each` 不进"各后端逐字节相同"的对照，要对照就比内容的集合。
-- **运行时**：`std::prl` 无锁地读图的事实，帧池每个线程一份（[`../parallel-scheduling/README.cn.md`](../parallel-scheduling/README.cn.md)）；资源的实现负责每次访问原子；`atomic` 块的锁由运行时按资源的身份管理。
+- **运行时**：`std::prl` 无锁地读图的事实，帧池每个线程一份（[`../release/execution/scheduling.cn.md`](../release/execution/scheduling.cn.md)）；资源的实现负责每次访问原子；`atomic` 块的锁由运行时按资源的身份管理。
 - **冲突判定**：两组访问冲不冲突只有一个判定，由效应层给出（[`../effects/derived-properties.cn.md`](../effects/derived-properties.cn.md)）；提交检查、推导式落 `EACH` 还是 `LOOP`、`LOOP` 改写成 `EACH`、并行调度器的分叉判断都调它。
 
 ## 实现顺序

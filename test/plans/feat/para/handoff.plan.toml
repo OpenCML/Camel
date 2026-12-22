@@ -8,8 +8,7 @@ desc = "The parallel scheduler runs serial graphs on the bytecode interpreter (d
 # calling thread (docs/technical/06_runtime_and_execution.md, 4.3.3). These tests check the
 # boundary between the two: output, the fault of the smallest index from serial code in map
 # elements, the recursion limit counted across the boundary, and the collector with several
-# threads inside interpreters. Every behaviour test also runs with the hand-off switched off
-# (std::prl bytecode=false): the two must agree.
+# threads inside interpreters.
 
 [defaults]
 kind = "behavior"
@@ -42,38 +41,13 @@ verify_script = """
 // Release and the profile build each give this entry one reading, and exactly one: the
 // hand-off's statistics line, or the line that names what a non-profile build does not keep.
 // Both are the run's own output; the two fragments are quoted from the prints that write it
-// (src/stdlib/std/prl/taskflow.cpp).
+// (src/stdlib/std/prl/prl_sched.cpp).
 const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
 const m = /bytecode: graphs=([0-9]+) bytecodes=([0-9]+) calls=([0-9]+) interpreters=([0-9]+)/.exec(input.normalized.stderr)
 assert((m !== null) !== refused, `the run gave both readings or neither: refused=${refused} statistics line=${m !== null}: ${input.normalized.stderr}`)
 if (refused) return
 assert(Number(m[1]) >= 7, `only ${m[1]} graph(s) compiled; fib, gcd, collatz, mix, churn, norm and digits are serial`)
 assert(Number(m[3]) > 0, 'no hosted call was made')
-}
-"""
-
-# Snapshot: the exact `[taskflow] bytecode: off` wording, and the alternative sentence that names
-# the profile-only counters as absent, are a diagnostic snapshot of the hand-off report, not a
-# semantic requirement. The semantic claims are that `bytecode=false` turns the hand-off off, that
-# the run reports that or the absence of the profile-only line, and that the program's output
-# starts with the same lines the other runs print.
-[[tests]]
-name = "shapes.prl_off"
-tier = "slow"
-desc = "std::prl bytecode=false switches the hand-off off: in a profile build the statistics line says so, and the output starts with the same lines the other runs print. In a release build the statistics line is not written; the entry asserts the refusal line instead and still checks that prefix."
-case = "../../../cases/para/handoff/shapes.cml"
-args = ["-t", "4", "${case}", "${run_prl_gc_stats1_no_bytecode}"]
-expect_exit = 0
-expect_stdout_starts_with = "6765\n21\n111\n5.0\n[2, 5, 1, 7, 0, 9]\n"
-verify_script = """
-({ input, assert }) => {
-// Release and the profile build each give this entry one reading, and exactly one: the
-// hand-off's off line, or the line that names what a non-profile build does not keep
-// (src/stdlib/std/prl/taskflow.cpp).
-const stderr = input.normalized.stderr
-const refused = stderr.includes('not recorded: ') && stderr.includes('kept only by a profile build')
-const off = stderr.includes('[taskflow] bytecode: off')
-assert(off !== refused, `the run gave both readings or neither: refused=${refused} off line=${off}: ${stderr}`)
 }
 """
 
@@ -164,12 +138,12 @@ expect_output_contains = ["Index 105 is out of range"]
 # fault of the smallest index. The rule is the one the concurrent element calls already follow: a
 # fault is described where the element raised it and never recorded there, and of the faults of
 # elements that ran at once the one of the smallest element index is reported (stdlib/std/prl/
-# taskflow.h, `raiseFault`; design principles 3.6), by the outer index first for nested operators --
+# prl_sched.h, `raiseFault`; design principles 3.6), by the outer index first for nested operators --
 # nothing compares a clock.
 
 [[tests]]
 name = "fault_slow_earliest"
-desc = "A later element faults first and the run still reports the fault of the smallest index, with eight workers: std::fvm and std::prl name the same fault, text and place. The rule is the one the concurrent element calls follow -- of the faults of elements that ran at once, the one of the smallest element index is reported (taskflow.h, `raiseFault`) -- so no clock decides which fault is shown."
+desc = "A later element faults first and the run still reports the fault of the smallest index, with eight workers: std::fvm and std::prl name the same fault, text and place. The rule is the one the concurrent element calls follow -- of the faults of elements that ran at once, the one of the smallest element index is reported (prl_sched.h, `raiseFault`) -- so no clock decides which fault is shown."
 kind = "negative"
 case = "../../../cases/para/handoff/fault_slow_earliest.cml"
 args = ["-t", "8", "${case}", "${backend}"]
@@ -195,20 +169,6 @@ expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
 expect_diagnostic_line = 26
 expect_diagnostic_column = 36
 expect_stdout_starts_with = "start\n"
-expect_output_contains = ["Index 105 is out of range"]
-
-[[tests]]
-name = "fault_deep.prl_off"
-tier = "slow"
-desc = "The same with the hand-off off."
-kind = "negative"
-case = "../../../cases/para/handoff/fault_deep.cml"
-args = ["${case}", "${run_prl_no_bytecode}"]
-expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
-expect_diagnostic_line = 31
-expect_diagnostic_column = 36
-expect_stdout_starts_with = "Attempted division by zero. / 305\nAttempted division by zero. / 305\nAttempted division by zero. / 305\nbefore\n"
 expect_output_contains = ["Index 105 is out of range"]
 
 # A fault that an earlier map's elements raised and the program caught must not stand in for the
@@ -293,62 +253,22 @@ expect_diagnostic_line = 21
 expect_diagnostic_column = 38
 expect_output_contains = ["Maximum recursion depth (1000) exceeded"]
 
-[[tests]]
-name = "depth_across.prl_off.fits"
-tier = "slow"
-desc = "The same boundary with the hand-off off: A = 10, B = 986 runs."
-case = "../../../cases/para/handoff/depth_across.cml"
-args = ["${case}", "${run_prl_no_bytecode}"]
-envs = ["A=10", "B=986"]
-expect_exit = 0
-expect_stdout_starts_with = "start\n996\ndone\n"
-
-[[tests]]
-name = "depth_across.prl_off.exceeds"
-tier = "slow"
-desc = "The same boundary with the hand-off off: A = 10, B = 987 stops."
-kind = "negative"
-case = "../../../cases/para/handoff/depth_across.cml"
-args = ["${case}", "${run_prl_no_bytecode}"]
-envs = ["A=10", "B=987"]
-expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::MaxRecursionDepthExceeded"
-expect_diagnostic_line = 21
-expect_diagnostic_column = 38
-expect_output_contains = ["Maximum recursion depth (1000) exceeded"]
-
 # --- the granularity rule and the repetition's own counters ------------------------------------
 #
-# The granularity rule has two halves, and both are asked of the plan rather than of the piece: is
-# this step work the caller can run beside -- the step the caller's own list puts after it is not its
-# join -- and is a worker free right now. Both are asked wherever independent work appears on the
-# node-by-node scheduler (stdlib/std/prl/taskflow.cpp, `runScope`, `PlanItem::nextWaits` and
-# `reserveFreeWorker`). Nothing else is read to answer them: not the depth of a recursion, not where
-# the work was written, not a count of what the program already started. A scope whose caller has
-# nothing else to run, or for which the pool has no worker, runs in place on the thread that reached
-# it; the others run as a task graph on a worker.
+# The scheduler runs every graph on the bytecode interpreter, so no graph reaches the old
+# node-by-node granularity rule: its four scope fields (`asked`, `taken`, `in_place`, `forced`)
+# read zero and `taken + in_place + forced == asked` still holds. The same line carries the
+# repetition counters for the ranges the interpreter hands out:
 #
-# With more than one worker the bytecode hand-off runs the independent region chains as tokens on the
-# pool instead, so no graph reaches that rule and its fields read zero. The same line therefore
-# carries the new path's own counters for the repetitions it hands out:
-#
-#   [taskflow] grain: asked=<n> taken=<n> in_place=<n> forced=<n> workers=<w> mask=<m> \
+#   [prl] grain: asked=<n> taken=<n> in_place=<n> forced=<n> workers=<w> mask=<m> \
 #                     each_asked=<n> each_taken=<n> each_split=<n>
 #
-# `asked`, `taken`, `in_place` and `forced` keep counting Taskflow scopes on the node-by-node path
-# (`bytecode=false`, or a graph the scheduler keeps); the three answers add up:
-# `taken + in_place + forced == asked`. `each_asked` counts the repetitions the new path asked about,
-# `each_taken` the ranges another worker took, and `each_split` the ranges split on the way; a take
-# follows its split. One worker takes and splits nothing.
+# `each_asked` counts the repetitions asked about, `each_taken` the ranges another worker took,
+# and `each_split` the ranges split on the way; a take follows its split. One worker takes and
+# splits nothing.
 #
-# `fork_cost.cml` calls `fib(10)` once and `mix(7, 11)` once. The pair that does not depend on each
-# other is inside `fib`: `fib(n - 1)` and `fib(n - 2)` are two items with no path between them and
-# neither is the other's join, so every activation whose argument is above one holds a scope with two
-# chains -- three items in all, against the rule's floor of 32, so that scope is answered in place.
-# `mix` is the other half of the case: one call whose body is a single chain, so it asks nothing -- a
-# call is not work the rule can take, whatever the callee costs. The one-worker entry runs that case
-# through the single image path, where the scope fields are zero; its `bytecode=false` companion asks
-# for the node-by-node evaluator and reads the scope counters there.
+# `fork_cost.cml` calls `fib(10)` once and `mix(7, 11)` once. The one-worker entry runs that case
+# through the single image path, where the scope fields are zero.
 #
 # The four- and eight-worker entries run `map_chunks.cml` instead: a loop over elements (`map`,
 # `filter` and `each` over arrays of thousands, a recursion and a fold over the results), and
@@ -357,10 +277,9 @@ expect_output_contains = ["Maximum recursion depth (1000) exceeded"]
 # is read in the repetition fields: `each_asked` above zero, `each_taken` above zero and
 # `each_split >= each_taken` on the pool; a pool of one takes and splits nothing. The scope fields'
 # ledger and the width the run was given are asserted on both halves of the pair.
-
 [[tests]]
 name = "grain.four_threads"
-desc = "The repetition counters of the new path at four workers (`std::prl stats=true`): `[taskflow] grain: asked=<n> taken=<n> in_place=<n> forced=<n> workers=<w> mask=<m> each_asked=<n> each_taken=<n> each_split=<n>`. The program is a loop over elements (`map`, `filter` and `each` over arrays of thousands, a recursion and a fold over the results), read twice: this case, and `map_chunks_double.cml`, the same program with twice the elements and twice the rounds (`verify/grain_scale.mjs`). More than one worker runs the independent region chains through the bytecode hand-off, so no graph reaches the Taskflow granularity rule and its fields read `asked=0 taken=0 in_place=0 forced=0` on both halves of the pair. The new path's fields say the repetitions were asked about and a range was split and taken: `each_asked>0`, `each_taken>0` and `each_split>=each_taken`. `taken + in_place + forced == asked` is asserted in both readings, `forced=0` because `fanout_all` was not asked for, and `workers` is the four the run was given."
+desc = "The repetition counters of the new path at four workers (`std::prl stats=true`): `[prl] grain: asked=<n> taken=<n> in_place=<n> forced=<n> workers=<w> mask=<m> each_asked=<n> each_taken=<n> each_split=<n>`. The program is a loop over elements (`map`, `filter` and `each` over arrays of thousands, a recursion and a fold over the results), read twice: this case, and `map_chunks_double.cml`, the same program with twice the elements and twice the rounds (`verify/grain_scale.mjs`). More than one worker runs the independent region chains through the bytecode hand-off, so no graph reaches the prl granularity rule and its fields read `asked=0 taken=0 in_place=0 forced=0` on both halves of the pair. The new path's fields say the repetitions were asked about and a range was split and taken: `each_asked>0`, `each_taken>0` and `each_split>=each_taken`. `taken + in_place + forced == asked` is asserted in both readings, `forced=0` because `fanout_all` was not asked for, and `workers` is the four the run was given."
 case = "../../../cases/para/core/map_chunks.cml"
 args = ["-t", "4", "${case}", "std::prl", "stats=true"]
 expect_exit = 0
@@ -369,7 +288,7 @@ verify_timeout_ms = 60000
 
 [[tests]]
 name = "grain.one_thread"
-desc = "The same reading at one worker. Since the single-threaded path runs every graph through the bytecode image, no scope reaches the Taskflow grain rule: in a profile build the line is written and reads `asked=0 taken=0 in_place=0 forced=0 workers=1`. The node-by-node fallback at one worker is read by `grain.one_thread.fallback`, which asks for `bytecode=false` and there gets the grain rule's answer; in a release build this entry asserts the refusal line instead."
+desc = "The same reading at one worker. Since the single-threaded path runs every graph through the bytecode image, no scope reaches the prl grain rule: in a profile build the line is written and reads `asked=0 taken=0 in_place=0 forced=0 workers=1`. In a release build this entry asserts the refusal line instead."
 case = "../../../cases/para/handoff/fork_cost.cml"
 args = ["-t", "1", "${case}", "std::prl", "stats=true"]
 expect_exit = 0
@@ -380,16 +299,16 @@ verify_script = """
 // Both are the run's own output; the two fragments are quoted from the prints that write it.
 const stderr = input.normalized.stderr
 const refused = stderr.includes('not recorded: ') && stderr.includes('kept only by a profile build')
-const counted = /\[taskflow\] grain: asked=/.test(stderr)
+const counted = /\[prl\] grain: asked=/.test(stderr)
 assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${stderr}`)
 if (!counted) return
-const m = /\[taskflow\] grain: asked=(\d+) taken=(\d+) in_place=(\d+) forced=(\d+) workers=(\d+)/.exec(stderr)
+const m = /\[prl\] grain: asked=(\d+) taken=(\d+) in_place=(\d+) forced=(\d+) workers=(\d+)/.exec(stderr)
 assert(m !== null, `no grain line: ${stderr}`)
 const asked = Number(m[1]), taken = Number(m[2]), inPlace = Number(m[3]), forced = Number(m[4]), workers = Number(m[5])
 assert(workers === 1, `${workers} worker(s), not the one the run was given`)
 // At one worker the run takes the single image path (P3): the grain rule is not asked, and the
 // line's zeroes are the reading that says so, not a scope that was handed round.
-assert(asked === 0, `asked=${asked}: at one worker the single image path reaches no Taskflow scope`)
+assert(asked === 0, `asked=${asked}: at one worker the single image path reaches no prl scope`)
 assert(taken === 0, `taken=${taken}: one worker has no other thread to take a scope`)
 assert(inPlace === 0, `in_place=${inPlace} but asked=${asked}: no scope reached the grain rule`)
 assert(forced === 0, `forced=${forced}: fanout_all was not asked for`)
@@ -397,36 +316,8 @@ assert(forced === 0, `forced=${forced}: fanout_all was not asked for`)
 """
 
 [[tests]]
-name = "grain.one_thread.fallback"
-desc = "The grain rule at one worker on the node-by-node evaluator, which the previous entry no longer reaches: with `bytecode=false` the pool of one has no thread that is not the caller, so the reservation can never hold. Every scope that reaches the question runs in place and nothing is taken or forced. In a profile build the line is written, not skipped -- what it says is that the rule answered; in a release build it is not written, and this entry asserts the refusal line instead."
-case = "../../../cases/para/handoff/fork_cost.cml"
-args = ["-t", "1", "${case}", "std::prl", "stats=true", "bytecode=false"]
-expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-// Release and the profile build each give this entry one reading, and exactly one: the
-// counts asserted below, or the line that names what a non-profile build does not keep.
-const stderr = input.normalized.stderr
-const refused = stderr.includes('not recorded: ') && stderr.includes('kept only by a profile build')
-const counted = /\[taskflow\] grain: asked=/.test(stderr)
-assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${stderr}`)
-if (!counted) return
-const m = /\[taskflow\] grain: asked=(\d+) taken=(\d+) in_place=(\d+) forced=(\d+) workers=(\d+)/.exec(stderr)
-assert(m !== null, `no grain line: ${stderr}`)
-const asked = Number(m[1]), taken = Number(m[2]), inPlace = Number(m[3]), forced = Number(m[4]), workers = Number(m[5])
-assert(workers === 1, `${workers} worker(s), not the one the run was given`)
-// A reservation is workers-1 or nothing (taskflow.cpp, `reserveFreeWorker`): with one worker the
-// caller is the whole pool, so no scope can be handed out and every one that asked runs in place.
-assert(asked >= 1, `asked=${asked}: no scope reached the question, so this run exercised no rule`)
-assert(taken === 0, `taken=${taken}: one worker has no other thread to take a scope`)
-assert(inPlace === asked, `in_place=${inPlace} but asked=${asked}: with one worker every scope that asked runs in place`)
-assert(forced === 0, `forced=${forced}: fanout_all was not asked for`)
-}
-"""
-
-[[tests]]
 name = "grain.eight_threads"
-desc = "The same repetition reading at eight workers, and the same pair of sizes (`verify/grain_scale.mjs`): the pool's width does not turn the bytecode hand-off back toward Taskflow scopes, so the scope fields read `asked=0 taken=0 in_place=0 forced=0` at eight workers too, on both `map_chunks.cml` and `map_chunks_double.cml`. A range is still split and taken by another worker at this width: `each_asked>0`, `each_taken>0` and `each_split>=each_taken` in both readings. The scope fields' ledger `taken + in_place + forced == asked` holds, `forced=0` because `fanout_all` was not asked for, and `workers` is the eight the run was given. The element bodies, 5.87 items on average and 13 at most, never reach the Taskflow rule here: they are repetition rounds on the new path."
+desc = "The same repetition reading at eight workers, and the same pair of sizes (`verify/grain_scale.mjs`): the pool's width does not turn the bytecode hand-off back toward prl scopes, so the scope fields read `asked=0 taken=0 in_place=0 forced=0` at eight workers too, on both `map_chunks.cml` and `map_chunks_double.cml`. A range is still split and taken by another worker at this width: `each_asked>0`, `each_taken>0` and `each_split>=each_taken` in both readings. The scope fields' ledger `taken + in_place + forced == asked` holds, `forced=0` because `fanout_all` was not asked for, and `workers` is the eight the run was given. The element bodies, 5.87 items on average and 13 at most, never reach the prl rule here: they are repetition rounds on the new path."
 case = "../../../cases/para/core/map_chunks.cml"
 args = ["-t", "8", "${case}", "std::prl", "stats=true"]
 expect_exit = 0
@@ -447,10 +338,10 @@ verify_script = """
 // run's own output; the two fragments are quoted from the prints that write it.
 const stderr = input.normalized.stderr
 const refused = stderr.includes('not recorded: ') && stderr.includes('kept only by a profile build')
-const counted = /\[taskflow\] grain: asked=/.test(stderr)
+const counted = /\[prl\] grain: asked=/.test(stderr)
 assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${stderr}`)
 if (!counted) return
-const m = /\[taskflow\] grain: asked=(\d+) taken=(\d+) in_place=(\d+) forced=(\d+) workers=(\d+) mask=(\d+)/.exec(stderr)
+const m = /\[prl\] grain: asked=(\d+) taken=(\d+) in_place=(\d+) forced=(\d+) workers=(\d+) mask=(\d+)/.exec(stderr)
 assert(m !== null, `no grain line carrying a mask: ${stderr}`)
 const workers = Number(m[5]), mask = Number(m[6])
 // The mask is what the process read about itself, and the entry declared four cores, so four is
@@ -460,31 +351,6 @@ assert(mask === 4, `mask=${mask}: the case declared four cores and was pinned to
 // so a pool wider than the cores it may use is the defect this pair of numbers rules out.
 assert(workers <= mask, `workers=${workers} on a mask of ${mask}: the pool is wider than the cores it may use`)
 assert(workers === 4, `${workers} worker(s), not the four the run was given`)
-}
-"""
-
-# Snapshot: the exact `[taskflow] bytecode: off` wording and the scheduler's grain/refusal wording
-# are a diagnostic snapshot of the profile build's reports, not a semantic requirement. The semantic
-# claims are that `bytecode=false` turns the hand-off off while the scheduler's grain reading is
-# still recorded, and that the program prints the same two values.
-[[tests]]
-name = "grain.handoff_off"
-tier = "slow"
-build = ["profile"]
-desc = "The grain line is the scheduler's, not the hand-off's: with `std::prl bytecode=false` the hand-off says it is off and the rule still answers, because the scopes of a graph the scheduler keeps are planned whether or not a bytecode image exists. The `[taskflow] bytecode: off` line this entry reads is written by the profile build alone (the hand-off's report, taskflow.cpp), so the entry runs there: on Release nothing about the hand-off's own lines is written at all, and a Release reading would be an assertion about a line no build writes."
-case = "../../../cases/para/handoff/fork_cost.cml"
-args = ["-t", "4", "${case}", "std::prl", "gc_stats=1", "stats=true", "bytecode=false"]
-expect_exit = 0
-expect_stdout = "55\n228\n"
-verify_script = """
-({ input, assert }) => {
-// The hand-off is off, and the scheduler's own reading is still there: one line per build, the
-// counts or the line that names what a non-profile build does not keep (taskflow.cpp).
-const stderr = input.normalized.stderr
-assert(stderr.includes('[taskflow] bytecode: off'), `no "bytecode: off" line: ${stderr}`)
-const refused = stderr.includes('not recorded: ') && stderr.includes('kept only by a profile build')
-const counted = /\[taskflow\] grain: asked=/.test(stderr)
-assert(counted !== refused, `the grain line is the scheduler's and is written whatever the hand-off does: refused=${refused} counted=${counted}: ${stderr}`)
 }
 """
 
@@ -685,7 +551,7 @@ expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const stderr = input.normalized.stderr
-const m = /\[taskflow\] grain: asked=[0-9]+ taken=[0-9]+ in_place=[0-9]+ forced=[0-9]+ workers=([0-9]+) mask=[0-9]+ each_asked=([0-9]+) each_taken=([0-9]+) each_split=([0-9]+)/.exec(stderr)
+const m = /\[prl\] grain: asked=[0-9]+ taken=[0-9]+ in_place=[0-9]+ forced=[0-9]+ workers=([0-9]+) mask=[0-9]+ each_asked=([0-9]+) each_taken=([0-9]+) each_split=([0-9]+)/.exec(stderr)
 assert(m !== null, `no grain line in the profile build: ${stderr}`)
 assert(Number(m[1]) === 8, `the run gave ${m[1]} worker(s), expected 8`)
 const eachAsked = Number(m[2])

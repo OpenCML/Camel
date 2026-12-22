@@ -6,7 +6,7 @@
 
 - **前端**：手写的词法分析器与递归下降解析器，产出 CST/AST（见 [34_handwritten_parser.md](34_handwritten_parser.md)）。
 - **核心**：AST → 图构造树（GCT）→ 图 IR（GIR），图是程序的原生表示。
-- **执行**：支持线性调度（FastVM 字节码、NodeVM 直接遍历）与并行调度（Taskflow DAG）。
+- **执行**：以 FastVM 字节码为唯一执行路径；并行调度（`std::prl`）由每线程解释器执行，执行计划的链作为工作池令牌在并行的分叉与汇合处运行。
 - **许可**：MIT；受国家重点研发计划支持。
 
 ## 2. 设计哲学（The Zen of Camel）
@@ -31,7 +31,7 @@
 ### 3.2 多态执行
 
 - **线性执行**：FastVM（字节码 + 可选 JIT）、NodeVM（按拓扑序遍历节点）。
-- **并行执行**：Taskflow 将图转为 DAG 任务图，按依赖调度到线程池。
+- **并行执行**：`std::prl` 为每个图建立一份 `std::fvm` 字节码镜像，每线程解释器执行图的每次激活；执行计划的链作为工作池令牌，在 Fork/Join 边界上并行。
 - 通过 `-S`/`--scheduler` 选择调度器类型。
 
 ### 3.3 类型与算子
@@ -47,7 +47,7 @@
 | AST | 自研 AST，结构由 docs/Camel.asdl 描述 |
 | 图构造 | GCT（Graph Construct Tree）→ GIR Builder |
 | 图 IR | GraphIR 命名空间：Graph、Node 及多种节点类型 |
-| 调度 | GraphSchedulePass：Linear（FastVM/NodeVM）、Parallel（Taskflow） |
+| 调度 | GraphSchedulePass：Linear（FastVM/NodeVM）、Parallel（std::prl） |
 | 字节码 | 自研密集 opcode（定长/变长），见 bytecode.h |
 | 运行时 | Frame、Context、Data、Type、operator_t、FunctionType 等 |
 

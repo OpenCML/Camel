@@ -227,7 +227,6 @@ test('guards: the tool runs every guard, prints each count, and --enforce fails 
         'check-builtin-module-registrations': 0,
         'check-pass-call-operator-registrations': 0,
         'check-fact-kind-registrations': 0,
-        'check-prl-item-disposition': 0,
         'check-ruleset-module-surface': 1000000,
         'check-child-process-imports': 1000000,
         'check-internal-files': 1000000,

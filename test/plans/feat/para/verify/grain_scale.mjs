@@ -2,9 +2,9 @@
 // entries of `handoff.plan.toml`.
 //
 // A graph with more than one worker runs on the threaded bytecode image: region chains are offered
-// to the work pool as tokens, not as Taskflow scopes, so no graph reaches the granularity rule. The
+// to the work pool as tokens, not as prl scopes, so no graph reaches the granularity rule. The
 // line is still written in a profile build and reads zero in every field that counts scopes. The
-// pair at twice the size reads the same zeros, so the absence of Taskflow scopes does not move with
+// pair at twice the size reads the same zeros, so the absence of prl scopes does not move with
 // the round count; `workers` still names the width the run was given.
 //
 // A plan entry is one run, so the second run is this script's work, taken from the executable and
@@ -23,14 +23,14 @@ const assert = (condition, message) => {
     if (!condition) fail(message)
 }
 
-const GRAIN = /\[taskflow\] grain: asked=(\d+) taken=(\d+) in_place=(\d+) forced=(\d+) workers=(\d+) mask=(\d+) each_asked=(\d+) each_taken=(\d+) each_split=(\d+)/
+const GRAIN = /\[prl\] grain: asked=(\d+) taken=(\d+) in_place=(\d+) forced=(\d+) workers=(\d+) mask=(\d+) each_asked=(\d+) each_taken=(\d+) each_split=(\d+)/
 
 // One reading, or null where the build keeps no counts: the two prints that say so are the ones the
 // entries quoted before this pair existed (`not recorded: ...`, `kept only by a profile build`), and
 // a build that keeps no counts has nothing to compare.
 const reading = (stderr, what) => {
     const refused = stderr.includes('not recorded: ') && stderr.includes('kept only by a profile build')
-    const counted = /\[taskflow\] grain: asked=/.test(stderr)
+    const counted = /\[prl\] grain: asked=/.test(stderr)
     assert(counted !== refused, `${what}: the run gave both readings or neither: refused=${refused} counted=${counted}`)
     if (!counted) return null
     const m = GRAIN.exec(stderr)
@@ -77,7 +77,7 @@ if (near !== null) {
     assert(near.workers === width, `${near.workers} worker(s), not the ${width} the run was given`)
     assert(
         near.asked === 0 && near.taken === 0 && near.inPlace === 0 && near.forced === 0,
-        `the bytecode image replaced the Taskflow scopes, so every grain field is zero: asked=${near.asked} taken=${near.taken} in_place=${near.inPlace} forced=${near.forced}`
+        `the bytecode image replaced the prl scopes, so every grain field is zero: asked=${near.asked} taken=${near.taken} in_place=${near.inPlace} forced=${near.forced}`
     )
     ledger(near, 'this entry\'s run', width)
 
@@ -107,6 +107,6 @@ if (near !== null) {
         `the doubled run also reads zeros: asked=${twice.asked} taken=${twice.taken} in_place=${twice.inPlace} forced=${twice.forced}`
     )
     console.log(
-        `asked=${near.asked} taken=${near.taken} in_place=${near.inPlace} forced=${near.forced} at ${width} workers, and the same zeros at twice the elements: no Taskflow scope reached the granularity rule`
+        `asked=${near.asked} taken=${near.taken} in_place=${near.inPlace} forced=${near.forced} at ${width} workers, and the same zeros at twice the elements: no prl scope reached the granularity rule`
     )
 }

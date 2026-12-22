@@ -79,8 +79,8 @@ one definition.
 - Elementwise binary operators follow NumPy broadcasting. A shared broadcast
   iterator computes output shape and input strides once.
 - `parallel_for(range, grain, fn)` is the only threading primitive kernels use.
-  It is backed by one process-wide Taskflow executor (Taskflow is already a
-  build dependency).
+  It is backed by one process-wide worker pool of its own
+  (the tensor module's; no external task-graph dependency).
 - The run's thread count is one budget, `-t` (or the hardware concurrency
   without it), and it is spent in one place at a time: the pool for elementwise
   ranges, reductions and the canonical GEMM's row blocks, and the library's own

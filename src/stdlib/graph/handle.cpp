@@ -27,6 +27,24 @@ namespace sem = camel::core::sem;
 using camel::runtime::GraphId;
 using camel::runtime::Program;
 
+Handle::Handle(
+    HandleKind kind, const Program *program, const camel::runtime::GraphTransaction *transaction,
+    rtdata::Object *draft, GraphId graph, uint32_t index, type::Type *typeRef)
+    : Object(camel::core::rtdata::ValueKind::GraphHandle, static_cast<uint32_t>(sizeof(Handle))),
+      kind_(kind), program_(program), transaction_(transaction), draft_(draft), graph_(graph),
+      index_(index), typeRef_(typeRef) {
+    // A handle of a published Program is a value holding a graph: it takes one graph hold of the
+    // Program it names, and gives it back in `finalize`. A handle that names a draft takes none of
+    // its own: the session holds the Program it was opened on, and the handle holds the value that
+    // carries the session (`draft`, below).
+    if (transaction == nullptr && program != nullptr) {
+        program->takeGraphHold();
+    }
+    if (draft != nullptr) {
+        draft->retainCount();
+    }
+}
+
 namespace {
 /// The intern key that tells a draft from the graph it behaves as: a draft is the `Graph` handle
 /// kind, so only the key of the table entry and the type argument tell the two apart.
@@ -551,10 +569,12 @@ void Handle::updateRefs(const rtdata::Object::RefRelocator &relocate, const Type
 }
 
 void Handle::finalize() noexcept {
-    // The hold a handle of a published Program took when it was made ends with the handle: in count
-    // mode this is what lets the Program go once no other value names it, and in tracing mode the
-    // Program was already reached through the handle, so the hold ends with the same reach.
-    hold_.reset();
+    // The graph hold a handle of a published Program took when it was made ends with the handle: in
+    // count mode this is what lets the Program go once no other value names it, and in tracing
+    // mode the Program was reached through the handle too, so the hold ends with the same reach.
+    if (transaction_ == nullptr && program_ != nullptr) {
+        program_->returnGraphHold();
+    }
 }
 
 void Handle::releaseReferences(rtdata::ReleaseQueue *queue) noexcept {

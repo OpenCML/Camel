@@ -18,7 +18,7 @@
     → 图优化 / 变换 (可选)
     → 调度 (Linear / Parallel)
     → 线性：GIR → 字节码 → FastVM 解释 或 JIT
-    → 并行：GIR → Taskflow DAG → 多线程执行
+    → 并行：GIR → std::fvm 字节码镜像 → 每线程解释器（链作为工作池令牌）
 ```
 
 - **CST**：保留语法细节，可由 `camel inspect --cst` 等查看。
@@ -86,7 +86,7 @@
 
 ### 2.7 并行调度
 
-- **TaskflowExecSchedPass**（`builtin/passes/sched/parallel/taskflow/`）：将 GIR 转为 Taskflow DAG，按节点依赖在线程池上调度执行。
+- **PrlSchedPass**（`src/stdlib/std/prl/`）：为每个图建立 `std::fvm` 字节码镜像，图的每次激活由线程的解释器执行；执行计划的链作为工作池令牌，在并行的分叉与汇合处调度。
 
 ## 3. 与 CLI 的对应
 

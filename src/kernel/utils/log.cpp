@@ -96,7 +96,6 @@ static const std::vector<std::string> &extraScopePrefixes() {
         "ExecMgr",
         "JIT",
         "FastVM",
-        "Taskflow",
         "NodeVM",
         "InlinePass",
         "Topo",

@@ -1406,9 +1406,12 @@ inline GCLoopBody loopBodyOf(const GCGraph &graph, gc_node_ref_t ref) {
 /// when no root, no function value and no Program that copies it names it.
 ///
 /// What roots a Program: being the entry program of the context, a program a caller tracks as
-/// detached (trackDetached), a pinned one (an operator definition, a draft group while the
-/// group lives), a program the pipeline has made and not yet settled (reserve ... settle), and a
-/// program a running call was entered through (rootForRun). Everything else is reached from
+/// detached (trackDetached), a program whose graph hold count is above zero (a handle of a
+/// published program, an edit session, a function value made for one of its graphs, a C++ holder
+/// through ProgramHold), a program the pipeline made and has not yet settled (reserve ... settle),
+/// and a program a running call was entered through (rootForRun). The hold count is on the program
+/// itself (Program::takeGraphHold): the collection reads `programs_` and marks the ones above zero,
+/// so no list of holders and no lock lie on the way in or out. Everything else is reached from
 /// those: a Program traces its graphs, a graph its static values, a function value its Program.
 ///
 /// Two collections free what is unreached, and both mark through the heap, so that a function
@@ -1464,32 +1467,31 @@ class GCGraphManager {
     GCGraphManager();
     ~GCGraphManager();
 
-    /// A new, empty Program of the graph space, owned by the manager and rooted until settle();
-    /// the caller binds its graphs (Program::bind) while it builds them.
+    /// A new, empty Program of the graph space, owned by the manager; the caller binds its graphs
+    /// (Program::bind) while it builds them. A program reserved between runs is held by the manager
+    /// until settle() (the manager's own graph hold, returned when the pass is over).
     Program *reserve();
     /// Installs `program` as the entry program the module's load made: it is the first and only
-    /// one, rooted for the life of the manager; a commit hands its caller a new program and does
-    /// not replace this one.
+    /// one, rooted for the life of the manager (by a graph hold of the manager's); a commit hands
+    /// its caller a new program and does not replace this one.
     void adoptEntry(const Program *program);
     /// The entry program, nullptr when there is none.
     const Program *entry() const;
-    // The collector reads this stable vector only when collections are allowed.
-    // Runtime owners hold NoCollectionScope while changing it.
-    std::vector<camel::core::rtdata::Object *> &gcRoots() { return gcRoots_; }
-    const std::vector<camel::core::rtdata::Object *> &gcRoots() const { return gcRoots_; }
 
-    /// Drops the entry program.
+    /// Drops the entry program (and the manager's hold of it).
     void clear();
 
     /// Keeps a private program alive until releaseDetached(): a function being exported, a pass's
-    /// private program, or a program a commit returned to a caller that does not install it.
+    /// private program, or a program a commit returned to a caller that does not install it. The
+    /// manager takes one graph hold of each program it tracks here.
     void trackDetached(const Program *program);
-    /// Lets go of the tracked detached programs.
+    /// Lets go of the tracked detached programs (and of the holds the manager took).
     void releaseDetached();
-    /// Ends the rooting of the programs the pipeline made since the last settle: from here they
-    /// live as long as something reaches them.
+    /// Ends the rooting the manager took of the programs reserved since the last settle: from here
+    /// they live as long as a holder holds them. `keep`, the program the pipeline hands on, stays
+    /// held by the manager until the next settle.
     void settle(const Program *keep = nullptr);
-    /// Roots `program` while a call that was entered through it runs (and unroots it).
+    /// Holds `program` while a call that was entered through it runs (and gives the hold back).
     void rootForRun(const Program *program);
     void unrootForRun(const Program *program);
     /// While programs run, the explicit collection is off: the heap may hold their function
@@ -1528,18 +1530,26 @@ class GCGraphManager {
     /// collector cannot see, so the holder says so here; unpin() is what says it is done, and the
     /// next sweep frees the program if nothing else reaches it.
     ///
-    /// A pin is counted: `pinned_` may name one program more than once, and unpin() drops one
-    /// name, so two holders of one program (a session's committed program and the context's own
-    /// root) do not take each other's root away.
+    /// A pin is one graph hold of the program (Program::takeGraphHold): counted, so two holders of
+    /// one program (a session's committed program and the context's own root) do not take each
+    /// other's root away, and taken on the program itself, so no lock and no list stand between
+    /// two holders on two threads. `unpin` gives one hold back.
     ///
     /// This is not a nicety: a program the collector does not reach is a program whose graphs it
     /// does not trace, and a collection that falls in that window moves the values their static
     /// areas hold and leaves the old addresses in the slots. Measured under --gc-check poison on
     /// the two `modules.nn` cases: a reserved-but-unrooted draft group is a report, not a pass.
     void pin(const Program *program);
-    /// The holder is done: the program stops being a root. Frees nothing itself -- the sweep that
-    /// follows does, so a pin/unpin pair inside one collection window never leaves a hole.
+    /// The holder is done: the program returns one graph hold. Frees nothing itself -- the sweep
+    /// that follows does, so a pin/unpin pair inside one collection window never leaves a hole.
     void unpin(const Program *program);
+
+    /// The graph-space roots this manager owns: every program a holder holds (graphHolds() above
+    /// zero). The context registers this as its root tracer with the allocator (context.cpp), so
+    /// the roots are read off the programs at each collection rather than kept in a list. Both
+    /// memory modes mark them: a value that is dead but not swept yet keeps its program one more
+    /// cycle, and the next sweep frees both.
+    void markHeldPrograms(const camel::core::rtdata::Object::RefRelocator &relocate) const;
 
     /// Frees the Programs and graph versions nothing reaches, marking from the roots and the
     /// heap. Does nothing while a program runs.
@@ -1578,7 +1588,6 @@ class GCGraphManager {
   private:
     friend class FreedGraphWatch;
     friend class Program;
-    void rebuildGcRoots();
     void unwatch(FreedGraphWatch *watch);
     std::vector<FreedGraphWatch *> watches_;
     void freeGraph(GCGraph *graph);
@@ -1599,13 +1608,12 @@ class GCGraphManager {
     const Program *entry_ = nullptr;
     /// The context's fact store (see setFactsStore). Not owned: the context outlives its manager.
     camel::facts::Store *factsStore_ = nullptr;
+    /// The programs the manager itself holds (one graph hold of each): trackDetached takes it and
+    /// releaseDetached gives it back.
     std::vector<const Program *> detached_;
-    /// One name per live pin (GCGraphManager::pin): a program held by two ProgramHold handles is
-    /// named twice, and unpin() drops one name.
-    std::vector<const Program *> pinned_;
+    /// The programs the manager holds as reserved until settle(): reserve() takes the hold while a
+    /// pipeline builds them, settle() gives back all but the one the pipeline hands on.
     std::vector<const Program *> provisional_;
-    std::vector<const Program *> runRoots_;
-    std::vector<camel::core::rtdata::Object *> gcRoots_;
     int running_ = 0;
     /// The graph space is collected when it holds this much more than it did after the last
     /// collection (the floor, or its size then).
@@ -1614,9 +1622,9 @@ class GCGraphManager {
     void noteGrowth();
     void collectIfGrown();
     void noteSwept();
-    /// Profile builds only: who holds the graphs a sweep leaves alive. Counted per root list the
-    /// manager keeps (the entry program, the detached, pinned, provisional and run roots) and for
-    /// what no list reaches, which only the heap holds (a function value, a fact).
+    /// Profile builds only: who holds the graphs a sweep leaves alive. Counted per root the manager
+    /// keeps (the entry program, its detached and provisional holds) and for what no such root
+    /// reaches, which only the heap or a graph hold does (a function value, a handle, a fact).
     void reportLiveVersionHolders() const;
 };
 
@@ -1624,12 +1632,13 @@ class GCGraphManager {
 ///
 /// The collector reaches a Program through the heap or through a root. A holder in C++ -- a draft
 /// group's program, a session's committed program and its working copy, a pass's state -- is
-/// neither, so it roots the program through this handle: the constructor pins (GCGraphManager::pin)
-/// and the destructor unpins. A program the collector does not reach is a program whose graphs it
-/// does not trace, and a collection that falls in that window moves the values their static areas
-/// hold and leaves the old addresses in the slots: measured under --gc-check poison on the two
-/// `modules.nn` large-bytecode cases, a program held only by a C++ member is rc=134, and a
-/// `--gc-stress safepoint=1,kind=minor` run without poison segfaults for the same reason.
+/// neither, so it roots the program through this handle: the constructor takes one graph hold of
+/// the program (GCGraphManager::pin) and the destructor gives it back. A program the collector
+/// does not reach is a program whose graphs it does not trace, and a collection that falls in that
+/// window moves the values their static areas hold and leaves the old addresses in the slots:
+/// measured under --gc-check poison on the two `modules.nn` large-bytecode cases, a program held
+/// only by a C++ member is rc=134, and a `--gc-stress safepoint=1,kind=minor` run without poison
+/// segfaults for the same reason.
 ///
 /// This is the way a class member names a Program: `scripts/check-program-holders.mjs` reports
 /// every other one (a bare `Program *`, a `shared_ptr<Program>`) unless the member declares at its

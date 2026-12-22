@@ -121,7 +121,7 @@ const SCOPE = [
 // another project in Eigen's) -- two such rows on this developer checkout. Cost: two of its
 // headers send the citation patterns into catastrophic backtracking --
 // `nlohmann/detail/meta/type_traits.hpp` costs 208.5 s in the symbol pattern and 205.7 s in the
-// line pattern, `taskflow/dsl/task_dsl.hpp` 82.7 s and 82.8 s, both for zero matches. Every one of
+// line pattern, one vendored DSL header 82.7 s and 82.8 s, both for zero matches. Every one of
 // those four measurements is on one 28.8 KB or 4.0 KB file, so it is the pattern and not the walk.
 // (No literal path of that kind is written here: this file is scanned too, and the first draft of
 // this very paragraph was reported as a citation it never made.)

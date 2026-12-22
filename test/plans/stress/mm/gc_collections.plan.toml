@@ -49,7 +49,7 @@ desc = "Maps and sets under collection stress: a table keeps its keys and values
 # stress. The answer to the question the earlier note left open is the scheduler's safepoint
 # policy: the parallel scheduler's gate paced its collections -- after a collection the next
 # started no sooner than twice the time it took
-# (src/stdlib/std/prl/taskflow.cpp#TaskflowGcGate::collect, which holds the collector at a
+# (src/stdlib/std/prl/prl_sched.cpp#GcGate::collect, which holds the collector at a
 # third of a production run) -- and skipped 3,525 of the 3,532 polls the tree cases reached and
 # 627 of the 630 the small ones reached. Those arms were left with 3 to 18 collections, at most
 # two of them while a flow was running, against the 3,538 the same tree case makes on std::fvm and

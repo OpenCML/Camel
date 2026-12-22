@@ -244,7 +244,7 @@ verify_script = """
 // Release and the profile build each give this entry one reading, and exactly one: the
 // scheduler's statistics line, or the line that names what a non-profile build does not keep.
 // Both are the run's own output; the two fragments are quoted from the prints that write it
-// (src/stdlib/std/prl/taskflow.cpp).
+// (src/stdlib/std/prl/prl_sched.cpp).
 const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
 const m = /in_flow=([0-9]+)/.exec(input.normalized.stderr)
 const workers = /workers=([0-9]+)/.exec(input.normalized.stderr)
@@ -275,7 +275,7 @@ verify_script = """
 // Release and the profile build each give this entry one reading, and exactly one: the
 // scheduler's statistics line, or the line that names what a non-profile build does not keep.
 // Both are the run's own output; the two fragments are quoted from the prints that write it
-// (src/stdlib/std/prl/taskflow.cpp).
+// (src/stdlib/std/prl/prl_sched.cpp).
 const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
 const m = /in_flow=([0-9]+)/.exec(input.normalized.stderr)
 const workers = /workers=([0-9]+)/.exec(input.normalized.stderr)
@@ -306,7 +306,7 @@ verify_script = """
 // Release and the profile build each give this entry one reading, and exactly one: the
 // scheduler's statistics line, or the line that names what a non-profile build does not keep.
 // Both are the run's own output; the two fragments are quoted from the prints that write it
-// (src/stdlib/std/prl/taskflow.cpp).
+// (src/stdlib/std/prl/prl_sched.cpp).
 const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
 const m = /in_flow=([0-9]+)/.exec(input.normalized.stderr)
 const workers = /workers=([0-9]+)/.exec(input.normalized.stderr)
@@ -337,7 +337,7 @@ verify_script = """
 // Release and the profile build each give this entry one reading, and exactly one: the
 // scheduler's statistics line, or the line that names what a non-profile build does not keep.
 // Both are the run's own output; the two fragments are quoted from the prints that write it
-// (src/stdlib/std/prl/taskflow.cpp).
+// (src/stdlib/std/prl/prl_sched.cpp).
 const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
 const m = /in_flow=([0-9]+)/.exec(input.normalized.stderr)
 const workers = /workers=([0-9]+)/.exec(input.normalized.stderr)

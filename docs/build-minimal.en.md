@@ -13,7 +13,7 @@ program with it. The full development setup is [setup.en.md](setup.en.md), the b
 | CMake | ≥ 3.25 | the multi-config generator (`Ninja Multi-Config`) |
 | Ninja | any recent | CMake's build backend |
 | Clang | ≥ 19 | the sources use C++23; the project's own host builds with 23.1.2 |
-| Conan | 2.x | fetches fmt / GTest / nlohmann_json / Taskflow / pybind11 / cpp-httplib |
+| Conan | 2.x | fetches fmt / GTest / nlohmann_json / pybind11 / cpp-httplib |
 | Python | 3.x | Conan is a pip package and needs it |
 | Node.js | ≥ 18 | `scripts/` drives the build |
 

@@ -4153,6 +4153,30 @@
           "plan": "test/plans/feat/compile/atomic.plan.toml",
           "removed": true,
           "why": "`exclusive` is cancelled (C-359): it is no longer a resource modifier, so the contradiction with `readonly` has no rule and its case is gone"
+        },
+        {
+          "old": "opt.generic/interval_bounds_constant.opt_taskflow",
+          "new": "opt.generic/interval_bounds_constant.opt_prl",
+          "plan": "test/plans/feat/opt/generic.plan.toml",
+          "split": false,
+          "derived": false,
+          "why": "the entry is the same run under the name of the back end it uses: the parallel scheduler is `std::prl`"
+        },
+        {
+          "old": "opt.generic/interval_bounds_computed.opt_taskflow",
+          "new": "opt.generic/interval_bounds_computed.opt_prl",
+          "plan": "test/plans/feat/opt/generic.plan.toml",
+          "split": false,
+          "derived": false,
+          "why": "the entry is the same run under the name of the back end it uses: the parallel scheduler is `std::prl`"
+        },
+        {
+          "old": "opt.pass_params/valid.taskflow_parameters",
+          "new": "opt.pass_params/valid.parallel_parameters",
+          "plan": "test/plans/feat/opt/pass_params.plan.toml",
+          "split": false,
+          "derived": true,
+          "why": "the parameters are now written as the current prl options (`gc_stats`, `stats`); the old node-path flags are gone"
         }
       ]
 }

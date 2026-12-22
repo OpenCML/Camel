@@ -1662,7 +1662,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "stream.type_resources_each_printed"
-desc = "The resource follows a stream through a generic instance: `mapped` is `(s: (int.. uses fs)) => (int.. uses fs) uses fs`, the instance of `prelude::collect` is `(s: (int.. uses fs)) => int[] uses fs` and its name itself carries `T.. uses fs`, and `main` names `var fs` beside `var console` because the each pulls the stream. The element type stays `int`; the resource is part of the stream type's identity, so the instance is the one for a stream that reads `fs`."
+desc = "The resource follows a stream through a generic instance: `mapped` is `(s: (int.. uses fs)) => (int.. uses fs) uses fs`, the instance of `prelude::collect` is `(s: (int.. uses fs)) => int[] uses fs` and its name itself carries `uses fs`, and `main` names `var fs` beside `var console` because the each pulls the stream. The element type stays `int`; the resource is part of the stream type's identity, so the instance is the one for a stream that reads `fs`."
 kind = "behavior"
 case = "../../../cases/compile/stream/stream_type_resources_each.cml"
 args = ["${case}", "std::jgir", "std::nop"]
@@ -1682,7 +1682,7 @@ assert(signature('touch') === '() => int uses var fs', `touch is ${signature('to
 assert(signature('main') === '() => void uses var console, var fs', `main is ${signature('main')}`)
 const collect = doc.graphs.find((g) => g.name.startsWith('prelude::collect'))
 assert(collect, `no collect instance: ${doc.graphs.map((g) => g.name).join(', ')}`)
-assert(collect.name === 'prelude::collect<int, T.. uses fs>', `collect instance is ${collect.name}`)
+assert(collect.name === 'prelude::collect<int, uses fs>', `collect instance is ${collect.name}`)
 assert(collect.signature === '(s: (int.. uses fs)) => int[] uses fs', `collect is ${collect.signature}`)
 }
 """
@@ -1717,11 +1717,11 @@ assert(
     `mapped footprint is ${lines.find((l) => l.startsWith('RESOURCES footprint mapped '))}`,
 )
 assert(
-    matches(/^RESOURCES node prelude::collect<int, T\.\. uses fs> \d+ LOOP: read ambient fs; result unknown; external$/).length === 1,
+    matches(/^RESOURCES node prelude::collect<int, uses fs> \d+ LOOP: read ambient fs; result unknown; external$/).length === 1,
     `collect's collecting loop is ${lines.filter((l) => l.startsWith('RESOURCES node prelude::collect')).join(' | ')}`,
 )
 assert(
-    lines.includes('RESOURCES footprint prelude::collect<int, T.. uses fs> read ambient fs; result fresh; external'),
+    lines.includes('RESOURCES footprint prelude::collect<int, uses fs> read ambient fs; result fresh; external'),
     `collect footprint is ${lines.find((l) => l.startsWith('RESOURCES footprint prelude::collect'))}`,
 )
 assert(

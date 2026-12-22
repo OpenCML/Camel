@@ -1,0 +1,35 @@
+// A function value an edit block answers holds the program its graph is in. The draft, and the
+// session the commit ran in, are gone when the block answers; the program the commit made is held
+// by the function value alone. `std::mem::collect()` then asks for a collection, which the next
+// call runs, and the call made after it still reaches the function and answers:
+//
+//   - under `--gc kind=count` a value is not traced, so the graph hold the value took on its
+//     program when it was made is what keeps the program and its graph alive for the call;
+//   - under mark-sweep the trace reaches the program through the value, and the same call answers.
+//
+// The body's tail is report(42): it runs and says what it was, and the block's value is the
+// function `inc` still, so the call answers 6.
+func report(v: int) => int sync {
+    println('body last expression=', v)
+    return v
+}
+
+func inc(x: int) => int {
+    return x + 1
+}
+
+func family(f: (x: int) => int) => int sync {
+    let g = edit d from f { report(42) }
+    // The call above asked for a collection; the next call is the safepoint that runs it, so the
+    // call after that one is what the collection must not have freed.
+    std::mem::collect()
+    println('collected')
+    return match g {
+        case error e => -1
+        case h => h(5)
+    }
+}
+
+func main() sync {
+    println('answer=', family(inc))
+}

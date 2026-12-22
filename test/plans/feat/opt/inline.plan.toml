@@ -456,7 +456,7 @@ timeout_ms = 10000
 [[tests]]
 name = "arm_entry_after_inline.inline.tf"
 tier = "slow"
-desc = "Branch arms whose inlined helper nodes precede the recorded arm head compute the zero-pass values under: std::cxx::inline on Taskflow (printed 0 for 0.512)."
+desc = "Branch arms whose inlined helper nodes precede the recorded arm head compute the zero-pass values under: std::cxx::inline on prl (printed 0 for 0.512)."
 kind = "behavior"
 case = "../../../cases/opt/inline/arm_entry_after_inline.cml"
 args = ["${case}", "std::cxx::inline", "std::prl"]
@@ -524,7 +524,7 @@ timeout_ms = 10000
 [[tests]]
 name = "arm_entry_after_inline.opt.tf"
 tier = "slow"
-desc = "Branch arms whose inlined helper nodes precede the recorded arm head compute the zero-pass values under: std::opt on Taskflow."
+desc = "Branch arms whose inlined helper nodes precede the recorded arm head compute the zero-pass values under: std::opt on prl."
 kind = "behavior"
 case = "../../../cases/opt/inline/arm_entry_after_inline.cml"
 args = ["${case}", "std::opt", "std::prl"]
@@ -928,7 +928,7 @@ tier = "slow"
 [[tests]]
 name = "arm_call_then_effect.opt.tf"
 tier = "slow"
-desc = "A branch nested in an arm of the same graph (std::opt inlines measure and timed into the arm of run) does not lose the end of the enclosing arm: the other arm (println 'other') must not run after the taken one. Under: std::opt on Taskflow."
+desc = "A branch nested in an arm of the same graph (std::opt inlines measure and timed into the arm of run) does not lose the end of the enclosing arm: the other arm (println 'other') must not run after the taken one. Under: std::opt on prl."
 kind = "behavior"
 case = "../../../cases/opt/inline/arm_call_then_effect.cml"
 args = ["${case}", "std::opt", "std::prl"]
@@ -945,7 +945,7 @@ timeout_ms = 10000
 [[tests]]
 name = "arm_call_then_effect.inline.tf"
 tier = "slow"
-desc = "The recursion of timed stays a tail call when std::cxx::inline has unrolled timed into itself: the call then feeds an inner JOIN of nested branches in tail position, and the parallel scheduler took it for an ordinary call (50000 levels: segmentation fault). The println after the call of timed in measure still runs. Under: std::cxx::inline on Taskflow."
+desc = "The recursion of timed stays a tail call when std::cxx::inline has unrolled timed into itself: the call then feeds an inner JOIN of nested branches in tail position, and the parallel scheduler took it for an ordinary call (50000 levels: segmentation fault). The println after the call of timed in measure still runs. Under: std::cxx::inline on prl."
 kind = "behavior"
 case = "../../../cases/opt/inline/arm_call_then_effect.cml"
 args = ["${case}", "std::cxx::inline", "std::prl"]
@@ -962,7 +962,7 @@ timeout_ms = 10000
 [[tests]]
 name = "arm_call_then_effect.inline.tf_t1"
 tier = "slow"
-desc = "The recursion of timed stays a tail call when std::cxx::inline has unrolled timed into itself: the call then feeds an inner JOIN of nested branches in tail position, and the parallel scheduler took it for an ordinary call (50000 levels: segmentation fault). The println after the call of timed in measure still runs. Under: std::cxx::inline on Taskflow with one worker."
+desc = "The recursion of timed stays a tail call when std::cxx::inline has unrolled timed into itself: the call then feeds an inner JOIN of nested branches in tail position, and the parallel scheduler took it for an ordinary call (50000 levels: segmentation fault). The println after the call of timed in measure still runs. Under: std::cxx::inline on prl with one worker."
 kind = "behavior"
 case = "../../../cases/opt/inline/arm_call_then_effect.cml"
 args = ["-t", "1", "${case}", "std::cxx::inline", "std::prl"]

@@ -14,6 +14,7 @@
 #include "camel/core/rtdata/fill.h"
 #include "camel/core/rtdata/stream.h"
 #include "camel/core/rtdata/tuple.h"
+#include "camel/execute/call_result.h"
 #include "camel/execute/executor.h"
 #include "camel/execute/fault_propagation.h"
 #include "camel/execute/graph_runtime_support.h"
@@ -574,7 +575,11 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                     bc                       = &bytecodes_[pc];
                     currFrame                = lastFrame;
                     Bytecode &lbc            = bytecodes_[pc];
-                    fastFrameSetSlot(currFrame, lbc.result, result);
+                    const slot_t settled     = camel::execute::finishCallResult(
+                        result,
+                        (lbc.flags & BytecodeHeader::kDropsResult) != 0,
+                        currFrame);
+                    fastFrameSetSlot(currFrame, lbc.result, settled);
                     // The rows the plan has at the position of the call this returns into: `pc` is
                     // still the CALL/FUNC instruction the callee was entered from, and `lbc.result`
                     // is the slot the plan keys that node by (camel/execute/operator_call.h,
@@ -584,7 +589,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                             *currFrame,
                             lbc.result,
                             camel::execute::planOf(*currFrame)),
-                        [&] { return result; },
+                        [&] { return settled; },
                         parallelChains);
                 };
 
@@ -1294,7 +1299,13 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                     calleeGraph != nullptr &&
                     calleeGraph->exitBehavior() ==
                         camel::runtime::GraphExitBehavior::FaultsBecomeErrors) {
-                    runFaultBoundaryCall(bc->result, function, nargs, wargs, *currFrame);
+                    runFaultBoundaryCall(
+                        bc->result,
+                        function,
+                        nargs,
+                        wargs,
+                        *currFrame,
+                        (bc->flags & BytecodeHeader::kDropsResult) != 0);
                     if (tailReplacesActivation) {
                         // The boundary call kept its own activation and counted itself. Its value
                         // is this tail call's value, so this activation ends with it.
@@ -1380,13 +1391,17 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 pc                       = lastPC;
                 bc                       = &bytecodes_[pc];
                 currFrame                = lastFrame;
-                fastFrameSetSlot(currFrame, bc->result, result);
+                const slot_t settled     = camel::execute::finishCallResult(
+                    result,
+                    (bc->flags & BytecodeHeader::kDropsResult) != 0,
+                    currFrame);
+                fastFrameSetSlot(currFrame, bc->result, settled);
                 (void)camel::execute::runNode(
                     camel::execute::siteOfSlot(
                         *currFrame,
                         bc->result,
                         camel::execute::planOf(*currFrame)),
-                    [&] { return result; },
+                    [&] { return settled; },
                     parallelChains);
                 NEXT();
             }
@@ -1413,7 +1428,11 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             --nestedCalls_;
             _timer.resume();
 
-            currFrame->set(bc->result, result);
+            const slot_t settled = camel::execute::finishCallResult(
+                result,
+                (bc->flags & BytecodeHeader::kDropsResult) != 0,
+                currFrame);
+            currFrame->set(bc->result, settled);
             // The rows the plan has at this call's position (camel/execute/operator_call.h,
             // `runNode`): the count a value a call made is born with is taken where the call ran,
             // and the uses the call made of a value it was given come back here.
@@ -1422,7 +1441,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                     *currFrame,
                     bc->result,
                     camel::execute::planOf(*currFrame)),
-                [&] { return result; },
+                [&] { return settled; },
                 parallelChains);
 
             NEXT();
@@ -1516,7 +1535,9 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                             srcArgs,
                             dstSlots,
                             bc->directCallArgTypes());
-                    });
+                    },
+                    nullptr,
+                    (bc->flags & BytecodeHeader::kDropsResult) != 0);
                 NEXT();
             }
             // The push comes before the frame is taken: `push` is where the recursion limit is
@@ -1563,14 +1584,20 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         // jumps into -- so the boundary comes first (fastvm.cpp, `runFaultBoundaryNested`).
         if (runtimeTarget->exitBehavior() ==
             camel::runtime::GraphExitBehavior::FaultsBecomeErrors) {
-            runFaultBoundaryNested(bc->result, *currFrame, runtimeTarget, [&](Frame *calleeFrame) {
-                populateDirectCallFrame(
-                    currFrame,
-                    calleeFrame,
-                    callSrcArgs,
-                    callDstSlots,
-                    bc->directCallArgTypes());
-            });
+            runFaultBoundaryNested(
+                bc->result,
+                *currFrame,
+                runtimeTarget,
+                [&](Frame *calleeFrame) {
+                    populateDirectCallFrame(
+                        currFrame,
+                        calleeFrame,
+                        callSrcArgs,
+                        callDstSlots,
+                        bc->directCallArgTypes());
+                },
+                nullptr,
+                (bc->flags & BytecodeHeader::kDropsResult) != 0);
             NEXT();
         }
         if (getFuncExtraFn(bc) != nullptr) {
@@ -1618,15 +1645,19 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             }
             (void)pop();
             JIT_RESTORE_PC_BC();
+            const slot_t settled = camel::execute::finishCallResult(
+                result,
+                (bc->flags & BytecodeHeader::kDropsResult) != 0,
+                currFrame);
             if (bc->result != 0) {
-                fastFrameSetSlot(currFrame, bc->result, result);
+                fastFrameSetSlot(currFrame, bc->result, settled);
             }
             (void)camel::execute::runNode(
                 camel::execute::siteOfSlot(
                     *currFrame,
                     bc->result,
                     camel::execute::planOf(*currFrame)),
-                [&] { return result; },
+                [&] { return settled; },
                 parallelChains);
             NEXT();
         }
@@ -1876,13 +1907,17 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             pc                       = lastPC;
             bc                       = &bytecodes_[pc];
             currFrame                = lastFrame;
-            fastFrameSetSlot(currFrame, bc->result, result);
+            const slot_t settled     = camel::execute::finishCallResult(
+                result,
+                (bc->flags & BytecodeHeader::kDropsResult) != 0,
+                currFrame);
+            fastFrameSetSlot(currFrame, bc->result, settled);
             (void)camel::execute::runNode(
                 camel::execute::siteOfSlot(
                     *currFrame,
                     bc->result,
                     camel::execute::planOf(*currFrame)),
-                [&] { return result; },
+                [&] { return settled; },
                 parallelChains);
             NEXT();
 #endif

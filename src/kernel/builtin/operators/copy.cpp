@@ -15,7 +15,7 @@ namespace mm = camel::core::mm;
 // The COPY node kind's execution, written as an operator (plan 2.3, step 1). The three backends
 // already agree on what a copy is -- `lib/std/nvm/nodevm.cpp` (the COPY arm),
 // `lib/std/fvm/gotovm.cpp`
-// (`label_COPY`), `lib/std/prl/taskflow.cpp` -- and all three ask the same two questions of the
+// (`label_COPY`), `lib/std/prl/prl_sched.cpp` -- and all three ask the same two questions of the
 // value: is its type one the collector traces, and if so what is its static type. An operator is
 // given both (`ArgsView::code`/`ArgsView::type`), so the answer here is theirs, not a second rule:
 // a traced value is cloned under its own type, and anything else is handed on as the slot it is.

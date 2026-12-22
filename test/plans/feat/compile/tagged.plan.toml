@@ -1650,9 +1650,7 @@ timeout_ms = 10000
 # consumer is its callee, so the gate asks the callee's parameter at that input position: the
 # callee below prints a line and answers a value of its own, and its parameter `x` is `int!`, so
 # the callee runs -- both halves show in the output: the line and the value it answers. The four
-# back ends run the same program; `std::prl linear=true` is the same gate on the linear walk, its
-# own entry because `backends` expands to the pass list of `run_<backend>` and a pass parameter has
-# no back-end name.
+# back ends run the same program and agree on exit code and normalized stdout.
 
 [[tests]]
 name = "failed_argument"
@@ -1662,22 +1660,6 @@ case = "../../../cases/compile/tagged/failed_argument.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === "the callee ran\nvalue 42", `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 20000
-
-[[tests]]
-name = "failed_argument.prl_linear"
-desc = "The same program on the linear walk of std::prl (`linear=true`): the call's input is a failure and the callee's parameter declares `int!`, so the callee is entered and prints `the callee ran`, and the call's value is the 42 it answers."
-kind = "behavior"
-case = "../../../cases/compile/tagged/failed_argument.cml"
-args = ["${case}", "std::prl linear=true"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -1707,22 +1689,6 @@ assert(out === "the callee ran\nvalue 42", `unexpected output: ${out}`)
 timeout_ms = 20000
 
 [[tests]]
-name = "failed_argument_tail.prl_linear"
-desc = "The tail-calling program on the linear walk of std::prl (`linear=true`): the tail call's input carries a failure and the callee's parameter declares `int!`, so the callee is entered -- it prints `the callee ran`, and the 42 it answers is what the function hands out."
-kind = "behavior"
-case = "../../../cases/compile/tagged/failed_argument_tail.cml"
-args = ["${case}", "std::prl linear=true"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === "the callee ran\nvalue 42", `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 20000
-
-[[tests]]
 name = "failed_argument_via_value"
 desc = "The call whose input carries a failure goes through a function value (`g(failed)`, an indirect call): the callee is the function value the call names, its parameter at the position declares `int!`, so the callee is entered -- it prints `the callee ran` and answers 42, the match below adds one and the program prints `value 43`. Four back ends, agreeing on exit code and normalized stdout."
 kind = "behavior"
@@ -1741,33 +1707,6 @@ assert(out === "the callee ran\nvalue 43", `unexpected output: ${out}`)
 timeout_ms = 20000
 
 [[tests]]
-name = "failed_argument_via_value.prl_linear"
-desc = "The function-value call on the linear walk of std::prl (`linear=true`): the call names its callee in the function value, the callee's parameter declares `int!`, so the callee is entered, prints `the callee ran` and answers 42; the match adds one."
-kind = "behavior"
-case = "../../../cases/compile/tagged/failed_argument_via_value.cml"
-args = ["${case}", "std::prl linear=true"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === "the callee ran\nvalue 43", `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 20000
-
-# ---- The gate on a call asks the callee's parameters by input position ----
-
-# The design's criterion is the input's position (docs/design/release/internals/exec-relation.cn.md,
-# section 3): a failed input keeps a node from running unless the consumer reads that position as
-# `T!`, and for a call the consumer is the callee. `faultAmongInputs` (`src/stdlib/std/exec/exec_plan.cpp`)
-# asks the callee's parameter at each input position -- for a direct call the ports the plan read
-# off the callee, for a call through a function value the graph of the function value the call
-# names. The callee's parameter declares `int!` and its result is `int`: it prints `the callee ran`
-# and the call's value is 42, on every back end. Under `std::jit` the graph is compiled: the
-# blocker holds a graph back only for a failure on an input its callee does not take.
-
-[[tests]]
 name = "failed_argument_consumed"
 desc = "The callee's parameter declares `int!` and its result is an ordinary `int`; the argument is the failure the producer hands back. The gate on the call asks the callee's parameter at that input position (`faultAmongInputs`): it declares `int!`, so the call runs and consumes the failed input -- the callee runs and prints `the callee ran`, and the call's value is the 42 it answers, on all four back ends. Under `std::jit` the graph is compiled (the blocker holds back only a call whose failure the callee does not take). Four back ends, agreeing on exit code and normalized stdout."
 kind = "behavior"
@@ -1775,22 +1714,6 @@ case = "../../../cases/compile/tagged/failed_argument_consumed.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === "the callee ran\nvalue 42", `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 20000
-
-[[tests]]
-name = "failed_argument_consumed.prl_linear"
-desc = "The consuming call on the linear walk of std::prl (`linear=true`): the call's input is the failed `int!` and the callee's parameter declares `int!`, so the gate does not skip the call -- the callee runs, prints `the callee ran` and answers 42."
-kind = "behavior"
-case = "../../../cases/compile/tagged/failed_argument_consumed.cml"
-args = ["${case}", "std::prl linear=true"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """

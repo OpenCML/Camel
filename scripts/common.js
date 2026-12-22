@@ -162,8 +162,8 @@ export function conanInstall(buildTypes = conanBuildTypes()) {
  *
  * 名字是 conan 2.33.0 在这棵树上**实际写出来的**（`build/` 里抄的，不是照包名猜的，见
  * internal/collab/references/host-build.cn.md）：`fmt` / `httplib` / `nlohmann_json` / `pybind11`
- * 是小写开头加 `-config.cmake`，而 `GTest` 与 `Taskflow` 保留大写、写成 `GTestConfig.cmake` /
- * `TaskflowConfig.cmake`，`GTest` 还另有一份模块模式的 `FindGTest.cmake`。
+ * 是小写开头加 `-config.cmake`，而 `GTest` 保留大写、写成 `GTestConfig.cmake`，`GTest` 还另有一份
+ * 模块模式的 `FindGTest.cmake`。
  *
  * 它的唯一用途是决定"要不要重跑 `conan install`"。conan 若改了命名，代价是每次构建多跑一遍
  * install（命中本地缓存，秒级），不是构建出错；判据宁可严一点。
@@ -179,8 +179,6 @@ const CONAN_OUTPUTS = [
     'FindGTest.cmake',
     'nlohmann_json-config.cmake',
     'nlohmann_jsonTargets.cmake',
-    'TaskflowConfig.cmake',
-    'TaskflowTargets.cmake',
     'pybind11-config.cmake',
     'pybind11Targets.cmake'
 ]

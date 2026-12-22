@@ -2844,6 +2844,15 @@ bool takesTheReferenceForItsValue(const GCGraph &graph, gc_node_ref_t at) {
     if (!isCountedType(type)) {
         return false;
     }
+    // A construction and a copy state that they make a value of their own from their operands
+    // (`camel/core/oper_shape.h`): the template of a fill and the input of a copy of the value's
+    // own type are read to make the new value, not handed on as the value. The same-type operand
+    // rule below is for an operator whose answer may be the operand it was given; it does not
+    // describe either of these and would hold a second reference to a value that is new.
+    const camel::ops::OperShape shape = camel::execute::shapeOfOperation(graph, at);
+    if (shape == camel::ops::OperShape::Construction || shape == camel::ops::OperShape::Clone) {
+        return false;
+    }
     const auto *body = graph.nodeBodyAs<GCOperBody>(at);
     const camel::core::OperatorTable &table = camel::core::OperatorTable::instance();
     if (body != nullptr && table.handsOnOperandValue(body->uri())) {
@@ -3966,10 +3975,10 @@ void applyRefActionsImpl(
 /// run's entry and picks the walk compiled for its answer (the linear one carries no hold branch).
 void applyRefActions(
     camel::core::context::Frame *frame, std::span<const ExecPlan::RefAction> actions,
-    slot_t produced, bool preCallOnly = false, bool postCallOnly = false, bool skipProduced = false,
-    const ExecPlan *valuePlan = nullptr, const camel::runtime::ExecLoop *valueLoop = nullptr,
-    bool insideLoop = true, gc_node_ref_t useNode = kInvalidNodeRef, bool outsideOnly = false,
-    const ExecPlan *rowPlan = nullptr, bool parallelChains = false) noexcept {
+    slot_t produced, bool preCallOnly, bool postCallOnly, bool skipProduced,
+    const ExecPlan *valuePlan, const camel::runtime::ExecLoop *valueLoop, bool insideLoop,
+    gc_node_ref_t useNode, bool outsideOnly, const ExecPlan *rowPlan,
+    bool parallelChains) noexcept {
     if (parallelChains) {
         applyRefActionsImpl<true>(
             frame,
@@ -4003,8 +4012,7 @@ void applyRefActions(
 
 void applyRefRowsAtPosition(
     const ExecPlan &plan, camel::core::context::Frame *frame, size_t position, slot_t produced,
-    bool preCallOnly = false, bool postCallOnly = false, bool skipProduced = false,
-    bool parallelChains = false) noexcept {
+    bool preCallOnly, bool postCallOnly, bool skipProduced, bool parallelChains) noexcept {
     if (frame == nullptr || plan.graph == nullptr) {
         return;
     }
@@ -4085,7 +4093,8 @@ void applyRefIncomingFormals(const ExecPlan &plan, camel::core::context::Frame *
             true,
             plan.topo[position],
             false,
-            &plan);
+            &plan,
+            false);
     }
 }
 
@@ -4377,6 +4386,10 @@ bool ExecPlan::resultIsStoredAt(size_t topoIndex) const {
     return directCallResultIsStored[topoIndex] != 0;
 }
 
+bool ExecPlan::dropsCallResultAt(size_t topoIndex) const {
+    return callResultIsDropped[topoIndex] != 0;
+}
+
 const camel::core::type::Type *ExecPlan::exitTypeAt(size_t topoIndex) const {
     return directCallExitTypes[topoIndex];
 }
@@ -4420,6 +4433,7 @@ std::unique_ptr<ExecPlan> buildPlanInOrder(
     plan->directCallTailEligible.resize(count, 0);
     plan->directCallFeedsTailBranch.resize(count, 0);
     plan->directCallArgOffsets.resize(count + 1, 0);
+    plan->callResultIsDropped.assign(count, 0);
     plan->step.assign(count, ExecStep::Node);
     plan->branchAt.assign(count, ExecPlan::kNoBranch);
     // A branch is in the order twice, with its arms between: where the arm is chosen (the head)
@@ -4623,6 +4637,15 @@ std::unique_ptr<ExecPlan> buildPlanInOrder(
              ref == plan->tailValueRef)
                 ? 1
                 : 0;
+        const GCNode *node                = graph.node(ref);
+        const camel::graph::NodeKind kind = graph.view().kindOf(ref);
+        if (node != nullptr &&
+            (kind == camel::graph::NodeKind::Func || kind == camel::graph::NodeKind::Call) &&
+            node->dataType() != nullptr &&
+            node->dataType()->code() == camel::core::type::TypeCode::Void &&
+            plan->directCallResultIsStored[idx] == 0) {
+            plan->callResultIsDropped[idx] = 1;
+        }
     }
     plan->directCallArgOffsets[count]  = static_cast<uint32_t>(plan->directCallArgSlots.size());
     buildLoopTables(graph, *plan);
