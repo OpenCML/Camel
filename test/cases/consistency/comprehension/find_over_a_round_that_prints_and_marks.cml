@@ -2,9 +2,12 @@
  * `find_over_nested_each` with the repetition inside the answering round printing each element
  * before it counts it: the print says whether that repetition's rounds ran, and the count says
  * whether what they wrote to the resource came back. The first-kept read is `->first` on an `each`
- * over the stream, so the rounds after the kept one are not started.
+ * over the stream, so the rounds after the kept one are not started. Each inner round sleeps a
+ * little, so its parallel range has time to be taken by another worker; the outer stream `each` is
+ * pulled one round at a time and is not split.
  */
 import state
+import { sleep } from time
 
 func main() sync {
     let n = state::ref(0)
@@ -12,6 +15,7 @@ func main() sync {
     let ys = [1, 2, 3]
     let hit = (each for x in xs->stream if x == 3 do {
         each for y in ys do {
+            sleep(float(y) * 0.01)
             println(y)
             state::fetch_add(n, y)
         }

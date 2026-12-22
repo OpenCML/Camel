@@ -1,10 +1,9 @@
 /**
  * An `each arrived` over an array keeps its results in the order their rounds finish, and `->first`
- * reads the first element of that array: the round that finishes first. With three threads the
- * four rounds are two blocks of two; delays 900, 100, 600, 200 finish in the arrived order
- * [600, 200, 900, 100], so the first element is 600, while a sequential back end keeps index order
- * and answers 900. The array is fully computed either way: `->first` reads one element after the
- * EACH, it does not stop the rounds.
+ * reads the first element of that array: the round that finishes first. On the sequential back end
+ * the rounds finish in index order, so delays 900, 100, 600, 200 answer 900; the parallel semantic
+ * case reads the completion order and its marker agreement. The array is fully computed either way:
+ * `->first` reads one element after the EACH, it does not stop the rounds.
  */
 
 import { sleep } from time

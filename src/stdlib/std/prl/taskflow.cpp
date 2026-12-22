@@ -223,8 +223,8 @@ struct InheritedDepth {
     camel::core::error::InheritedFaultIsolation isolation_;
 };
 
-// Whether the thread is running a repetition's round, carried the way the depth above is: the block
-// a round runs in says yes (`runEachInBlocks`), a task started from inside that round inherits the
+// Whether the thread is running a repetition's round, carried the way the depth above is: the range
+// a round runs in says yes (`runEachRangeTask`), a task started from inside that round inherits the
 // answer, and afterwards the thread has what it had. It is on the thread and not on the scope
 // because it is not a property of the scope: one graph's plan is one plan (`plans_`, keyed by the
 // graph) and the same function is called both from inside a round and from a plain scope, so the
@@ -615,21 +615,6 @@ bool TaskflowExecSchedPass::reserveFreeWorker() {
     return true;
 }
 
-size_t TaskflowExecSchedPass::freeWorkerSlots() const {
-    // The workers a repetition may cut itself into: every worker that is not the caller and not
-    // already running a task graph, plus the caller itself (it runs a block and waits for the
-    // rest). One answer, read from the pool's width and its in-flight count -- no multiple of the
-    // width and no floor.
-    const size_t workers = std::max<size_t>(1, executor_.num_workers());
-    if (workers <= 1) {
-        return 1;
-    }
-    const uint64_t busy = taskGraphsInFlight_.load(std::memory_order_relaxed);
-    const size_t own    = workers - 1;
-    const size_t free   = busy < own ? own - static_cast<size_t>(busy) : 0;
-    return free + 1;
-}
-
 uint64_t TaskflowExecSchedPass::nextPlanEpoch() {
     static std::atomic<uint64_t> next{1};
     return next.fetch_add(1, std::memory_order_relaxed);
@@ -812,67 +797,6 @@ TaskflowExecSchedPass::buildGraphPlan(GCGraph *graph) {
                     graph->name(),
                     mismatch.reason);
             }
-        }
-    }
-    // Which repetitions may run their rounds in blocks (runEachInBlocks): an EACH whose two regions
-    // hold no other repetition and no tail call. A repetition is either wholly in blocks or wholly
-    // linear, and the linear walk reads the answer without a lock.
-    plan->eachInBlocks.assign(plan->shared->loops.size(), 0);
-    {
-        const auto &loops = plan->shared->loops;
-        for (size_t l = 0; l < loops.size(); ++l) {
-            const auto &loop = loops[l];
-            if (loop.join == camel::runtime::ExecLoop::Join::Loop) {
-                continue; // a LOOP carries state: its rounds have an order
-            }
-            if (loop.delivers) {
-                // A construct that delivers its sequence as a stream is not run where it stands:
-                // the linear walk writes its recipe and skips its rounds, so its blocks never run
-                // either (design/release streams 2.4).
-                continue;
-            }
-            if (loop.cursorSlot != UINT32_MAX) {
-                // A space the rounds pull from has no round count before the first pull: a stream's
-                // elements do not exist until a round asks for one, and a space of several
-                // sequences may hold one beside a counted component (`ExecLoop::cursorSlot`,
-                // exec_plan.h). Blocks are cut from that count and each one is handed the rounds it
-                // owns, so this repetition runs the linear way instead, where the rounds are pulled
-                // one at a time by the same loop events every back end that walks the plan uses
-                // (loop_frame.h, `openStreamConsumption`). This is not a refusal and nothing is
-                // said about it: the shape has no count to split, so there is no other way it could
-                // have run.
-                continue;
-            }
-            // `Arrived` is deliberately not a reason to skip: a counted repetition whose rounds may
-            // run in blocks collects them in the order they finish (runEachInBlocks). A stream
-            // space is skipped above for its cursor, not for its join: its rounds are pulled one at
-            // a time, so the order they finish in is the order of their positions.
-            bool plain = true;
-            for (size_t other = 0; other < loops.size() && plain; ++other) {
-                if (other == l) {
-                    continue;
-                }
-                const auto &o = loops[other];
-                if (o.guard) {
-                    continue; // the test before a condition, not a repetition
-                }
-                // A repetition that starts inside this one would be entered from several blocks at
-                // once; one this repetition stands inside of would enter it again every round.
-                if (o.begin >= loop.begin && o.begin <= loop.position) {
-                    plain = false;
-                }
-                if (o.begin < loop.begin && o.position >= loop.begin) {
-                    plain = false;
-                }
-            }
-            // A tail call leaves the graph, not the round: it has no meaning inside a block.
-            for (size_t at = loop.begin; plain && at <= loop.position; ++at) {
-                const gc_node_ref_t ref = plan->topo[at];
-                if (ref < plan->graph->nodeCount() && plan->isTailCall(ref)) {
-                    plain = false;
-                }
-            }
-            plan->eachInBlocks[l] = plain ? 1 : 0;
         }
     }
     if (plan->structured && options_.diag) {
@@ -1683,17 +1607,21 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
                 taskGraphBaseline_,
                 camel::profile::counters::totals());
             std::cerr << std::format(
-                "[taskflow] grain: asked={} taken={} in_place={} forced={} workers={} mask={}\n",
+                "[taskflow] grain: asked={} taken={} in_place={} forced={} workers={} mask={} "
+                "each_asked={} each_taken={} each_split={}\n",
                 total.grainAsked,
                 total.grainTaken,
                 total.grainInPlace,
                 total.grainForced,
                 executor_.num_workers(),
-                ctx::hardwareThreadCount());
+                ctx::hardwareThreadCount(),
+                total.eachAsked,
+                total.eachTaken,
+                total.eachSplit);
         } else {
-            std::cerr << "[taskflow] grain counts not recorded: asked, taken, in_place and forced "
-                         "are kept only by a profile build (`npm run profile`), and this build is "
-                         "not one.\n";
+            std::cerr << "[taskflow] grain counts not recorded: asked, taken, in_place, forced, "
+                         "each_asked, each_taken and each_split are kept only by a profile build "
+                         "(`npm run profile`), and this build is not one.\n";
         }
     }
     if (gcStats) {
@@ -2106,9 +2034,9 @@ void TaskflowExecSchedPass::runScope(
     // the caller's own walk that holds one is eligible whatever its size. That is the answer for a
     // scope the walk reached on its own; a scope reached from inside a repetition's round is not
     // asked that question, because a round is already the answer a repetition got from the pool.
-    // The rounds of an EACH were split across the free workers (`runEachInBlocks`,
-    // `freeWorkerSlots`
-    // -- that is the one place a round runs), so the scopes inside a round are that round's work:
+    // The rounds of an EACH are split across the free workers by the bytecode hand-off
+    // (`runEachSnatch`/`runEachRange` in handoff.cpp -- that is the one place a round runs), so the
+    // scopes inside a round are that round's work:
     // handing them out asks the pool the same question a second time, for a piece of work that is
     // parallel already. They are measured by their own count, calls included as one item, and stay
     // in place below 32. The fact is on the thread (`ThreadState::inRound`) rather than on the
@@ -3056,33 +2984,6 @@ void TaskflowExecSchedPass::runLinearBody(
                 continue;
             }
         }
-        // An EACH whose rounds may run at once: the whole repetition runs here, in blocks, and the
-        // walk goes on at the node that ends it -- where the End event closes the loop on the stop
-        // the blocks left in it.
-        //
-        // A fault the repetition raises while it counts its rounds or binds an element arrives
-        // here with no node behind it: no operator node ran, so nothing described it, and at the
-        // pass boundary it was reported as the pass's own internal error -- a defect of the
-        // compiler -- where every other back end names the repetition and the access. Described at
-        // the repetition's origin, it is that same report.
-        if (!shared.loops.empty() && !plan.eachInBlocks.empty()) {
-            const size_t loopIndex = eachStartingAt(shared, i);
-            if (loopIndex != SIZE_MAX && plan.eachInBlocks[loopIndex] != 0) {
-                const camel::runtime::ExecLoop &each = shared.loops[loopIndex];
-                bool ran                             = false;
-                try {
-                    ran = runEachInBlocks(plan, each, frame, region);
-                } catch (const Diagnostic &) {
-                    throw; // located where it was raised
-                } catch (const camel::core::error::RuntimeFault &fault) {
-                    raiseFault(fault, graph, kInvalidNodeRef, each.origin);
-                }
-                if (ran) {
-                    i = static_cast<size_t>(each.position) - 1;
-                    continue;
-                }
-            }
-        }
         // A repetition that delivers its sequence as a stream is not run by the walk that meets it:
         // its elements are made when a consumer pulls, and what the walk hands on is the recipe --
         // the graph, its version, the construct and the values captured out of it -- written into
@@ -3119,8 +3020,8 @@ void TaskflowExecSchedPass::runLinearBody(
             }
         }
         // A loop of the graph starts, tests its round, or ends one here (stepLoops). The round's
-        // element is bound here too, for the repetitions that do not run in blocks, and binding it
-        // raises a fault of the same kind as the blocks path's: no node behind it, nothing having
+        // element is bound here too, for a repetition the split path did not take, and binding it
+        // raises a fault of the same kind as a split range's: no node behind it, nothing having
         // described it. It is described at the node the walk is at, which is the repetition's.
         if (!shared.loops.empty()) {
             // The round's frame slots are read and written with the region held: `stepLoops`
@@ -3129,7 +3030,7 @@ void TaskflowExecSchedPass::runLinearBody(
             // relocates the pointers in those slots -- the pool traces every active frame, and a
             // frame is active from `acquire` to `release` -- and a thread outside every region is
             // a thread the stop-the-world handshake need not wait for (`TaskflowGcGate::collect`).
-            // This is the same window the block's `loopEnd` closes (runEachInBlocks): `RegionHeld`
+            // This is the same window a split range's `loopEnd` closes (handoff.cpp): `RegionHeld`
             // leaves the region however the round ends, and the round's safepoint below still
             // leaves and re-enters it, so the collector still starts between two rounds.
             const RegionHeld loopHeld(region);
@@ -3206,635 +3107,6 @@ void TaskflowExecSchedPass::runLinearBody(
             return;
         }
     }
-}
-
-// ---------------------------------------------------------------------------------------------
-// An EACH run in blocks
-// ---------------------------------------------------------------------------------------------
-//
-// An EACH's rounds have no order against each other (exec_plan.h, ExecLoop::Join), so the rounds
-// of one repetition may run in several frames at once. The linear walk hands the whole repetition
-// here when it reaches the loop's `begin`: the rounds are cut into one block per worker that is
-// free at that moment (the caller's own share included -- `freeWorkerSlots`), a block runs in a
-// frame of its own on a task of the pool, and the join the node carries decides what the rounds'
-// results become. The number of blocks is the pool's answer, not a multiple of its width: a
-// repetition that would be given one block has nothing to run beside, and the linear way runs it
-// instead (the check is at the top, before anything of the repetition starts).
-//
-//   Position  a round writes its result at its own position of the value array the parent started,
-//             so the blocks write into that array and no merge and no order remain.
-//   Keep      a block appends what its rounds keep to an array of its own (a shared length is the
-//             one thing parallel appends cannot have), and the parent appends the blocks' arrays
-//             in the order of their rounds.
-//   Arrived   a block appends what its rounds keep to an array of its own too, but each kept round
-//             takes a completion number as it finishes; the parent merges the blocks' results in
-//             completion-number order, not in block order. On one worker the rounds finish in their
-//             order and the result is the position order a sequential back end gives.
-//
-// A round here runs the nodes of the two regions of the loop and nothing else: it does not leave
-// the frame it runs in (a tail call) and it does not start a repetition of its own. The plan says
-// which repetitions are that plain (GraphPlan::eachInBlocks), and the rest run the linear way.
-//
-// Faults follow the rule design principles 3.6 states: the smallest index is the fault reported, no
-// round above the smallest known fault starts, and a round above it that already started stops
-// before its next node -- the node it is running finishes. A round below it still starts: it may
-// fault lower and replace the reported fault. What a round's effects did is not undone: the rounds
-// of an EACH have no order, so there is nothing to undo them to.
-bool TaskflowExecSchedPass::runEachInBlocks(
-    GraphPlan &plan, const camel::runtime::ExecLoop &loop, Frame *frame, TaskflowGcRegion &region) {
-    using camel::core::rtdata::fromSlot;
-    using camel::core::rtdata::toSlot;
-    using camel::runtime::ExecLoop;
-    auto *graph = plan.graph;
-
-    // A graph with an atomic block is evaluated node by node -- `buildStructuredPlan` refuses it
-    // with "it has an atomic block", and the block's locks are taken by that walk (runLinearBody's
-    // `atomicLast` and `AtomicGuard`, around the nodes of the region). A round run in a block
-    // executes its nodes in `runNodesInRange`, which has no such step: the locks of a region the
-    // round's body stands in would not be taken at all, and a round would then run beside another
-    // with nothing keeping them apart -- the one answer the block exists to prevent. So the rounds
-    // of a repetition in such a graph run the linear way, in the frame the walk is in: that is the
-    // decision the structured plan already made for the graph, and the count of the rounds stays
-    // exact (a read-modify-write round no other round can come between).
-    // The walk comes through here once per round it runs, so a refusal is said once for the
-    // repetition -- its graph and its origin -- and not once per round: a sentence per round would
-    // be read by a count as a count of decisions. A thread's walk is the only caller of a
-    // repetition.
-    const auto alreadySaid = [&] {
-        static thread_local std::vector<std::pair<const void *, uint64_t>> said;
-        const std::pair<const void *, uint64_t> key{graph, static_cast<uint64_t>(loop.origin)};
-        if (std::find(said.begin(), said.end(), key) != said.end()) {
-            return true;
-        }
-        if (said.size() >= 256) {
-            // A run long enough to name 256 repetitions is not one this diag is read on, and a
-            // table that grows with every call is the smaller fault than a repetition named twice.
-            said.clear();
-        }
-        said.push_back(key);
-        return false;
-    };
-    if (graphHasAtomicRegion(graph)) {
-        // The refusal is a sentence, not a silence: the graph goes on to run its rounds in the
-        // walk, where the atomic block's locks are taken, and a caller reading the run's stderr has
-        // to be able to tell that from a run whose rounds ran in blocks. Every other reason a graph
-        // is walked node by node is named this way (`buildStructuredPlan`'s "it has an atomic
-        // block"), and a diagonal that stopped here without one left the count of the rounds
-        // unexplained.
-        if (options_.diag && !alreadySaid()) {
-            std::cerr << std::format(
-                "[taskflow] each '{}' runs the linear way: its graph has an atomic block\n",
-                graph->name());
-        }
-        return false;
-    }
-
-    // A terminal-record EACH's value is the `(last delivered, delivered rounds)` record the linear
-    // walk keeps in its frame, not an array the blocks collect and the merge joins: the rounds'
-    // results are not gathered. Running its rounds in the linear walk keeps that record in one
-    // place, with the same `joinEachRound`/`loopEnd` a LOOP uses.
-    if (loop.terminalRecord) {
-        return false;
-    }
-
-    // How many rounds run at once is the pool's answer, not a multiple of it: one block per worker
-    // that is free right now, the caller's own among them (it waits for the rest and helps with
-    // it). Nothing is measured and nothing is multiplied: a repetition that would get one block
-    // has no round to run beside another, and it runs in the linear way -- `eachInBlocks` said the
-    // shape allows blocks, this says the pool does not have them. The check is before anything of
-    // the repetition starts, because the linear way runs it all again.
-    const size_t slots = freeWorkerSlots();
-    if (slots <= 1) {
-        // Named, like the atomic refusal above: the repetition's line in the stderr is absent
-        // because the pool had nothing to split into, and a reading that only knows "the line is
-        // missing" cannot tell that from a scheduler that never reached the repetition.
-        if (options_.diag && !alreadySaid()) {
-            const size_t workers = std::max<size_t>(1, executor_.num_workers());
-            std::cerr << std::format(
-                "[taskflow] each '{}' runs the linear way: only {} free worker(s) of {}\n",
-                graph->name(),
-                slots,
-                workers);
-        }
-        return false;
-    }
-
-    region.enter();
-    // The value starts once, here: positions for a joining `Position`, an empty array for a
-    // collecting join or a round that spreads a run, the null slot for the two one-round joins.
-    camel::execute::detail::startEachValue(*frame, loop);
-    // The repetition is over as far as the walk is concerned: it resumes at the node that ends it,
-    // whose End event closes the loop on the stop written here (loopEnd's `round < 0` branch), so
-    // the value's leave rule -- the trim of a `Keep` or `Arrived`, the give-back of a loop's exit
-    // -- runs there as it does after a linear run.
-    frame->set(loop.roundSlot, toSlot(int64_t{-1}));
-    const size_t rounds = eachRoundCount(*frame, loop);
-    if (rounds == 0) {
-        return true;
-    }
-
-    // A `Position` whose round spreads a run is a collection too: each block appends the run's
-    // elements to its own array, and the merge appends those arrays in round order. Without it the
-    // blocks append to the parent's array at once, and appendSlot moves or drops entries.
-    const bool collects = loop.join == ExecLoop::Join::Keep ||
-                          loop.join == ExecLoop::Join::Arrived ||
-                          (loop.join == ExecLoop::Join::Position && loop.handsOutARun);
-    // A walk whose body gives no value keeps nothing: the value is `void`, so no block starts an
-    // array for it and the merge has nothing to join. The type the plan puts on the value's slot is
-    // the graph's own answer (loop_frame.h, `eachGivesNothing`), read once for the whole
-    // repetition.
-    const bool eachGivesNothing = camel::execute::detail::eachGivesNothing(*frame, loop);
-    const size_t blocks = std::min(rounds, slots);
-    const size_t grain  = (rounds + blocks - 1) / blocks;
-
-    // One block's record: the rounds it ran, the frame it ran in (which also keeps the array it
-    // produced alive until the merge) and its fault, with the round it happened in -- the round,
-    // not the block, is the index a fault is reported by.
-    struct Block {
-        size_t begin    = 0;
-        size_t end      = 0;
-        size_t round    = 0;
-        size_t ran      = 0; // rounds this block started
-        Frame *frame    = nullptr;
-        // Arrived only: for each round that put elements into this block's array, the completion
-        // number and the stretch its elements took in that array. A round that spreads a run puts
-        // as many elements in as the run holds, so the place is the array's size before the round
-        // and the count is what it added; an empty run adds nothing and is not recorded. The
-        // numbers come from one counter shared by the blocks, so sorting these records by number is
-        // the order the rounds finished in; nothing in the record is a value or a pointer the
-        // collector moves.
-        struct Arrival {
-            uint64_t order;
-            size_t at;
-            size_t count;
-        };
-        std::vector<Arrival> arrivals;
-        std::exception_ptr error;
-        size_t faultAt = 0;
-    };
-    std::vector<Block> blockRecords(blocks);
-    struct Shared {
-        // The smallest round a block has seen fault, and the stop every block reads. A round
-        // whose number is above it does not start, and one already in a round below that number
-        // stops before its next node (`runNodesInRange`): the rounds it stands for can no longer
-        // change which fault is reported. A round with a smaller number still starts: it may fault
-        // lower and replace this one.
-        std::atomic<size_t> faultRound{std::numeric_limits<size_t>::max()};
-        // `arrived`'s completion numbers: taken after a kept round's result has been appended to
-        // its block's array, in the order the rounds end. The merge sorts the recorded results by
-        // them.
-        std::atomic<uint64_t> arrivalSequence{0};
-    } shared;
-
-    const uint32_t parentDepth = region.thread().callDepth;
-    const auto parentDomain    = region.thread().faultDomain;
-    const auto parentProgram   = region.thread().program;
-
-    // What a block carries in from this frame, and the mark that makes the copy a hand-out. A carry
-    // is a slot a round reads and does not bind (the walk below says why); the set is read from the
-    // loop's slot table and the graph's edges, not from a round, so it is the same for every block.
-    // It is gathered once here, and the values in it are marked once here before a block starts: a
-    // block that marked its own copy would mark the value every other block copies too, and the
-    // count it writes is not atomic -- two blocks marking one value is a race on the word the write
-    // rules read, and the block that loses it can be told the value is alone when it is not.
-    const size_t loopEnd =
-        std::min<size_t>(static_cast<size_t>(loop.position) + 1, plan.topo.size());
-    const auto loopSlot = [&](size_t i) {
-        const auto *node = requireNode(graph, plan.topo[i]);
-        return static_cast<camel::runtime::gc_data_idx_t>(node->dataIndex);
-    };
-    // What the round writes: the condition's and the body's nodes. The loop node's own slot is not
-    // one of them -- its value is carried in from before the loop.
-    //
-    // A port node is not one of them either, and that is not a detail: a port declares what the
-    // round is given; it neither runs nor belongs to a round's work (exec_plan.cpp says this where
-    // it measures a loop's ranges). The slot standing for a port's own value is the value the round
-    // reads from outside, so it is always carried: counting it as a slot written in the round left
-    // the block's frame holding the null slot there, and the round then read no reference where the
-    // graph said a reference was.
-    const auto writtenInRound = [&](camel::runtime::gc_data_idx_t slotIdx) {
-        for (size_t i = loop.begin; i < loop.position; ++i) {
-            if (requireNode(graph, plan.topo[i])->kind == GCNodeKind::Port) {
-                continue;
-            }
-            if (loopSlot(i) == slotIdx) {
-                return true;
-            }
-        }
-        return false;
-    };
-    // The frame a block is made from is this one, so the slots this frame has are the slots the
-    // block's frame has: the layout is the graph's and the block asks the pool for that layout.
-    const auto slotCount =
-        static_cast<camel::runtime::gc_data_idx_t>(frame->runtimeDataLayout()->size());
-    std::vector<camel::runtime::gc_data_idx_t> carriedSlots;
-    // What a carry is: a slot a round of this block *reads* and this round does not *bind*. The
-    // slots a round binds are the repetition's own ports, and the plan's slot table names them by
-    // segment (`ExecLoop::loopSlots`, exec_plan.cpp): the condition's ports first -- the round's
-    // element and, when the condition declares it, the round's number, both bound by
-    // `bindEachRound` -- and then the body's ports, written by `loopTest` once the round is kept
-    // (loop_frame.h).
-    //
-    // `slots[0]` is the condition's first port, not the segment's first slot: the two readers of
-    // these ports index them the same way from 0 (`bindEachRound` is called with `first = 0` by the
-    // linear walk and by this one), so a segment that held anything before the condition's ports
-    // would make both wrong together. It holds nothing: an EACH's state count is 0 by construction
-    // (exec_plan.cpp, the `each ? 0 : ...` it sets `stateCount` with), and a repetition that
-    // carries state never reaches a block at all (a LOOP carries state, so its rounds have an order
-    // and it runs linearly). The bound below is therefore not dead: it is the range
-    // `bindEachRound` writes.
-    const auto boundByRound = [&](camel::runtime::gc_data_idx_t slotIdx) {
-        if (slotIdx <= 0) {
-            return false;
-        }
-        const auto tableSize =
-            static_cast<size_t>(plan.execPlan->loopSlots.size() - loop.slotsOffset);
-        for (uint32_t i = 0; i < loop.condPortCount; ++i) {
-            const auto at = static_cast<size_t>(i);
-            if (at < tableSize && loop.slots[at] == slotIdx) {
-                return true;
-            }
-        }
-        if (!loop.iterates) {
-            return false;
-        }
-        // The body's ports: `slots[bodyPortsOffset]` is its element, and its index port, when the
-        // body declares one, is named by the plan beside the table. A space written as several
-        // sequences one of which is a stream binds one port per stream component after the round's
-        // number and its index, and the plan says how many ports the body has
-        // (`ExecLoop::bodyPortCount`): a round binds every one of them, so none of them is carried
-        // from the frame the block was made from -- a carried stream port would hand the block the
-        // element of the round before it.
-        if (loop.bodyPortCount > 0) {
-            for (uint32_t port = 0; port < loop.bodyPortCount; ++port) {
-                const auto at = static_cast<size_t>(loop.bodyPortsOffset + port);
-                if (at < tableSize && loop.slots[at] == slotIdx) {
-                    return true;
-                }
-            }
-        } else if (
-            loop.bodyPortsOffset < tableSize && loop.slots[loop.bodyPortsOffset] == slotIdx) {
-            return true;
-        }
-        return loop.indexPortSlot == slotIdx;
-    };
-    const auto collectCarried = [&](const gc_node_ref_t inputRef) {
-        const auto slotIdx = dataIndexOf(graph, inputRef);
-        if (slotIdx <= 0 || slotIdx >= slotCount || writtenInRound(slotIdx) ||
-            boundByRound(slotIdx)) {
-            return;
-        }
-        if (std::find(carriedSlots.begin(), carriedSlots.end(), slotIdx) != carriedSlots.end()) {
-            return;
-        }
-        carriedSlots.push_back(slotIdx);
-    };
-    // Not the whole dynamic area: a slot of a node inside the loop has no value when a block starts
-    // -- nothing has run it -- and copying every slot read it as one. A Debug pool fills a frame
-    // with the marker of a slot never written, so that read was the guarantee's error
-    // (`camel/core/context/frame.h#Frame::get`, "Accessing uninitialized slot"), and a Release
-    // build read whatever the frame held before instead.
-    for (size_t i = loop.begin; i < loopEnd; ++i) {
-        const gc_node_ref_t nodeRef = plan.topo[i];
-        for (const gc_node_ref_t inputRef : graph->normInputsOf(nodeRef)) {
-            collectCarried(inputRef);
-        }
-        for (const gc_node_ref_t inputRef : graph->withInputsOf(nodeRef)) {
-            collectCarried(inputRef);
-        }
-    }
-    // The mark is the hand-out: what a block copies in was this thread's until a block was made,
-    // and the copy does not retain.
-    for (const auto slotIdx : carriedSlots) {
-        markSlotHandedOver(
-            frame->get<slot_t>(slotIdx),
-            frame->typeAt<camel::core::type::Type>(slotIdx));
-    }
-    // The repetition's own slot is a hand-out of the same kind: it is this frame's value and every
-    // block copies it in, so marking it in each block would mark one value once per block -- the
-    // same race, on the same word. A block that keeps the read values replaces its copy with an
-    // array of its own below, so the value marked here is the one they all start from.
-    if (loop.stateSlot > 0 && loop.stateSlot < slotCount) {
-        markSlotHandedOver(
-            frame->get<slot_t>(loop.stateSlot),
-            frame->typeAt<camel::core::type::Type>(loop.stateSlot));
-    }
-
-    const auto runBlock = [&](size_t b) {
-        Block &block = blockRecords[b];
-        try {
-            // The block's region exists before its frame does: the pool's tracer walks every
-            // active frame -- a frame is active from `acquire` to `release` -- and relocates the
-            // pointers in its slots, while a thread outside every region is a thread the
-            // stop-the-world handshake need not wait for (`TaskflowGcGate::collect`). Taken
-            // later, the frame would be traced while this thread is still filling it.
-            TaskflowGcRegion taskRegion;
-            InheritedDepth inherited(taskRegion.thread(), parentDepth, parentDomain);
-            const InheritedProgram programScope(taskRegion.thread(), parentProgram);
-            // This is the one place a repetition's round runs, so this is the one place the answer
-            // is set: the block, and every call the round makes from here on, is the round's work
-            // (`ThreadState::inRound`, read by the run's scope question).
-            const InheritedRound inRound(taskRegion.thread(), true);
-            Frame *child = nullptr;
-            {
-                const RegionHeld prepHeld(taskRegion);
-                child       = framePool_.acquire(graph->frameLayout());
-                block.frame = child;
-                // The values the rounds read from outside the repetition: gathered and marked
-                // once before the blocks start (the walk above). A block copies them in and
-                // marks nothing -- the mark is not the block's to make, and two blocks making
-                // it on one value is the race the walk above is written to keep out of the
-                // blocks.
-                for (const auto slotIdx : carriedSlots) {
-                    child->set(slotIdx, frame->get<slot_t>(slotIdx));
-                }
-            }
-            // The repetition's own slot: the value it carries across rounds. No node of the loop
-            // reads it as an input -- it is the plan's field (`ExecLoop::stateSlot`), not an edge
-            // of the graph -- so a set of slots gathered from the loop nodes' inputs cannot reach
-            // it, and this copy looks redundant beside them and is not. A block that starts
-            // without it starts with nothing to fill; with this line gone the run does not fail
-            // at the fan-out, it fails later in the rounds, on the value this slot should hold.
-            // The block's own value is made and stored with the region held: the stop-the-world
-            // handshake may run between the array being made and its slot being set, and the array
-            // is young, so a collection in that window reaches it through no root and leaves a
-            // moved pointer in the slot.
-            {
-                const RegionHeld setupHeld(taskRegion);
-                if (loop.stateSlot > 0 && loop.stateSlot < slotCount) {
-                    // Copied, not marked: the mark is made once above, before the blocks start.
-                    child->set(loop.stateSlot, frame->get<slot_t>(loop.stateSlot));
-                }
-                if (collects && !eachGivesNothing) {
-                    auto *arrayType = child->typeAt<camel::core::type::ArrayType>(loop.stateSlot);
-                    child->set(
-                        loop.stateSlot,
-                        ::Array::create(camel::core::mm::autoSpace(), arrayType, 0));
-                }
-                child->set(loop.roundSlot, toSlot(static_cast<int64_t>(block.begin)));
-            }
-            taskRegion.enter();
-            // The condition's ports name the first round of this block; the rounds after it are
-            // bound by the `loopEnd` that ended the round before (the same call the linear run
-            // makes).
-            //
-            // Bound with the region held: binding writes the round's ports into frame slots and
-            // reads the round's element out of the sequence's, and the pool's tracer relocates the
-            // pointers in every active frame while a thread outside every region is a thread the
-            // stop-the-world handshake need not wait for. `runNodesInRange` below is deliberately
-            // not covered: it enters and leaves the region around each node's own work, and that
-            // per-node boundary is the scheduler's contract with the collector, not something to
-            // hoist away.
-            {
-                const RegionHeld bound(taskRegion);
-                camel::execute::detail::bindEachRound(
-                    *child,
-                    loop,
-                    block.begin,
-                    0,
-                    loop.condPortCount);
-            }
-            for (size_t r = block.begin; r < block.end; ++r) {
-                if (r > shared.faultRound.load(std::memory_order_acquire)) {
-                    break;
-                }
-                block.round = r;
-                ++block.ran;
-                runNodesInRange(
-                    plan,
-                    child,
-                    taskRegion,
-                    loop.begin,
-                    loop.condEnd,
-                    &shared.faultRound,
-                    r);
-                if (r > shared.faultRound.load(std::memory_order_acquire)) {
-                    // A fault below this round is already known: the round stops at the node it
-                    // reached, with no test, body, or join after it.
-                    break;
-                }
-                // The test reads the round's sequence out of a frame slot and binds the round's
-                // element and number into three more, so it holds the region while it does: the
-                // walk above restores the region only around each node's own work, and between two
-                // of those a collection may walk this frame.
-                bool skipped = false;
-                {
-                    const RegionHeld roundTest(taskRegion);
-                    skipped = camel::execute::loopTest(*child, loop);
-                    if (fromSlot<int64_t>(child->get<slot_t>(loop.roundSlot)) < 0) {
-                        break; // the space ran out: this block had rounds the loop does not have
-                    }
-                }
-                if (!skipped) {
-                    runNodesInRange(
-                        plan,
-                        child,
-                        taskRegion,
-                        loop.condEnd,
-                        loop.position,
-                        &shared.faultRound,
-                        r);
-                    if (r > shared.faultRound.load(std::memory_order_acquire)) {
-                        // The body stopped at a node because a lower fault is known. The round's
-                        // result is abandoned with it: it is not joined, and no round above it
-                        // starts.
-                        break;
-                    }
-                }
-                // The join of the round runs with the region held: `loopEnd` writes the round's
-                // result into the node's value, and `joinEachRound` appends it to an array it reads
-                // out of the frame slot -- a collection on another worker may move that array
-                // between the two while this thread is outside every region, which a `--gc-check
-                // poison` run reports as a pointer used after the object moved. The round's own
-                // safepoint (the lambda) still leaves this region and re-enters it, so the
-                // collector still starts between two rounds.
-                bool more = false;
-                {
-                    const RegionHeld held(taskRegion);
-                    // `arrived`: a round's result is in the block's array after the join, and a
-                    // round that spreads a run puts a stretch of elements there, not one. The
-                    // stretch is read around the join with the region held; its end is the moment
-                    // the round finished, and the merge sorts by the number taken there. A round
-                    // the condition skipped, an empty run, and a repetition with no value have no
-                    // result to number.
-                    const bool recordArrival =
-                        loop.join == ExecLoop::Join::Arrived && !skipped && !eachGivesNothing;
-                    size_t keptBefore = 0;
-                    if (recordArrival) {
-                        ::Array *before = child->get<::Array *>(loop.stateSlot);
-                        keptBefore      = before == nullptr ? 0 : before->size();
-                    }
-                    more = camel::execute::loopEnd(
-                        *child,
-                        loop,
-                        camel::execute::loopRoundSafepoint([&] {
-                            // Left only when a collector wants the regions empty, as every other
-                            // safepoint does: `TaskflowGcRegion::safepoint` keeps the same guard.
-                            if (taskRegion.collectorWanted()) [[unlikely]] {
-                                taskRegion.leave();
-                                taskRegion.poll("taskflow each round");
-                                taskRegion.enter();
-                            }
-                        }),
-                        plan.shared);
-                    if (recordArrival) {
-                        ::Array *after         = child->get<::Array *>(loop.stateSlot);
-                        const size_t keptAfter = after == nullptr ? 0 : after->size();
-                        if (keptAfter > keptBefore) {
-                            const uint64_t order =
-                                shared.arrivalSequence.fetch_add(1, std::memory_order_relaxed);
-                            block.arrivals.push_back(
-                                Block::Arrival{order, keptBefore, keptAfter - keptBefore});
-                        }
-                    }
-                }
-                if (!more) {
-                    break; // the repetition ended on this round
-                }
-            }
-            if (collects && !eachGivesNothing) {
-                const RegionHeld kept(taskRegion);
-            }
-        } catch (...) {
-            block.error   = std::current_exception();
-            block.faultAt = block.round;
-            size_t before = shared.faultRound.load(std::memory_order_relaxed);
-            while (block.faultAt < before &&
-                   !shared.faultRound.compare_exchange_weak(before, block.faultAt)) {
-            }
-        }
-    };
-
-    for (size_t b = 0; b < blocks; ++b) {
-        blockRecords[b].begin = std::min(rounds, b * grain);
-        blockRecords[b].end   = std::min(rounds, blockRecords[b].begin + grain);
-    }
-    tf::Taskflow flow;
-    flow.for_each_index(size_t{0}, blocks, size_t{1}, runBlock);
-    region.leave();
-    runOnExecutor(flow);
-    region.enter();
-
-    // `diag=true`: what this repetition was given and what it started. A round's start is not
-    // otherwise visible -- `std::profile` counts the rounds of the thread that records, and these
-    // ran on the pool's -- so the count is read here, from the blocks themselves.
-    if (options_.diag) {
-        size_t started = 0;
-        for (const Block &block : blockRecords) {
-            started += block.ran;
-        }
-        std::cerr << std::format(
-            "[taskflow] each '{}' at origin {}: {} of {} round(s) started, {} block(s), {}\n",
-            graph->name(),
-            loop.origin,
-            started,
-            rounds,
-            blocks,
-            eachJoinWord(loop.join));
-    }
-
-    // The smallest fault position is the one propagated (design principles 3.6): a round that
-    // faulted at a lower position ends the repetition with its fault, whichever round reached its
-    // fault first.
-    size_t faultAt = std::numeric_limits<size_t>::max();
-    std::exception_ptr fault;
-    for (const Block &block : blockRecords) {
-        if (block.error && block.faultAt < faultAt) {
-            faultAt = block.faultAt;
-            fault   = block.error;
-        }
-    }
-
-    const auto releaseFrames = [&](Frame *normalFrame) {
-        for (Block &block : blockRecords) {
-            if (block.frame != nullptr) {
-                // The block whose state the loop keeps transfers that reference to the calling
-                // frame; every other block, and every block on a fault, gives all it holds back.
-                block.frame->releaseHeldCounts(block.frame == normalFrame);
-                framePool_.release(block.frame);
-                block.frame = nullptr;
-            }
-        }
-    };
-
-    if (fault) {
-        releaseFrames(nullptr);
-        std::rethrow_exception(fault);
-    }
-    if (collects && !eachGivesNothing) {
-        auto *arrayType = frame->typeAt<camel::core::type::ArrayType>(loop.stateSlot);
-        ::Array *value  = frame->get<::Array *>(loop.stateSlot);
-        // A value another name or another task can reach keeps its own storage: the merged blocks
-        // are appended to a copy, and the slot is given the copy, so the object the other reader
-        // holds is not rewritten under it. One copy for the whole merge -- every append below goes
-        // to it -- and a value this name alone holds is appended to in place as before.
-        if (!value->appendableInPlace()) {
-            ::Array *copy = static_cast<::Array *>(
-                value->clone(camel::core::mm::autoSpace(), arrayType, /* copyContents= */ true));
-            value = copy;
-            frame->set(loop.stateSlot, camel::core::rtdata::toSlot(copy));
-        }
-        if (loop.join == ExecLoop::Join::Arrived) {
-            // The order the rounds finished in is the one thing the blocks' arrays do not keep, so
-            // gather the completion records and sort them by the number each round took. A block's
-            // array is read from its own frame here, with the region held -- never from a pointer
-            // held across every region: a worker takes such a pointer outside every region and
-            // holds it across the whole flow, so a collection another worker starts meanwhile may
-            // move the array before this merge reads it.
-            struct Entry {
-                uint64_t order;
-                size_t block;
-                size_t index;
-                size_t count;
-            };
-            std::vector<Entry> entries;
-            for (size_t b = 0; b < blockRecords.size(); ++b) {
-                for (const Block::Arrival &arrival : blockRecords[b].arrivals) {
-                    entries.push_back(Entry{arrival.order, b, arrival.at, arrival.count});
-                }
-            }
-            std::sort(entries.begin(), entries.end(), [](const Entry &a, const Entry &b) {
-                return a.order < b.order;
-            });
-            for (const Entry &entry : entries) {
-                Frame *blockFrame = blockRecords[entry.block].frame;
-                if (blockFrame == nullptr) {
-                    continue;
-                }
-                ::Array *blockKept = blockFrame->get<::Array *>(loop.stateSlot);
-                if (blockKept == nullptr) {
-                    continue;
-                }
-                GUARD(
-                    entry.index <= blockKept->size() &&
-                        entry.count <= blockKept->size() - entry.index,
-                    "Taskflow arrived merge named elements its block's array does not hold.");
-                for (size_t i = 0; i < entry.count; ++i) {
-                    value->appendSlot(blockKept->get<slot_t>(entry.index + i), arrayType);
-                }
-            }
-        } else {
-            for (const Block &block : blockRecords) {
-                if (block.frame == nullptr) {
-                    continue;
-                }
-                // The block's array is read from the block's own frame here, with the region held
-                // -- never from a pointer held across every region: a worker takes such a pointer
-                // outside every region and holds it across the whole flow, so a collection another
-                // worker starts meanwhile may move the array before this merge reads it.
-                ::Array *blockKept = block.frame->get<::Array *>(loop.stateSlot);
-                if (blockKept == nullptr) {
-                    continue;
-                }
-                const size_t kept = blockKept->size();
-                for (size_t i = 0; i < kept; ++i) {
-                    value->appendSlot(blockKept->get<slot_t>(i), arrayType);
-                }
-            }
-        }
-    }
-    releaseFrames(nullptr);
-    return true;
 }
 
 slot_t TaskflowExecSchedPass::runLinearOperator(
@@ -3991,9 +3263,9 @@ void TaskflowExecSchedPass::raiseFault(
     }
     // The fault is described and thrown, not recorded: element functions that run
     // concurrently can fault together, and which of their faults is *the* fault is decided
-    // where their repetition has waited for them (runEachInBlocks). What arrives at a
-    // fault-isolation node becomes its error value; what arrives at the entry of the run is
-    // recorded there (apply) and ends the program.
+    // where their repetition has waited for them (the split range's join, handoff.cpp). What
+    // arrives at a fault-isolation node becomes its error value; what arrives at the entry of the
+    // run is recorded there (apply) and ends the program.
     if (auto reporter = context_->runtimeErrorReporter()) {
         throw reporter->describe(fault, site);
     }

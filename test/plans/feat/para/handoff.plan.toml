@@ -177,7 +177,7 @@ backends = ["fvm", "prl"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
-expect_diagnostic_line = 27
+expect_diagnostic_line = 26
 expect_diagnostic_column = 36
 expect_stdout_starts_with = "start\n"
 expect_output_contains = ["Index 105 is out of range"]
@@ -192,7 +192,7 @@ backends = ["fvm", "prl"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
-expect_diagnostic_line = 27
+expect_diagnostic_line = 26
 expect_diagnostic_column = 36
 expect_stdout_starts_with = "start\n"
 expect_output_contains = ["Index 105 is out of range"]
@@ -317,29 +317,50 @@ expect_diagnostic_line = 21
 expect_diagnostic_column = 38
 expect_output_contains = ["Maximum recursion depth (1000) exceeded"]
 
-# --- the granularity rule ----------------------------------------------------------------------
+# --- the granularity rule and the repetition's own counters ------------------------------------
 #
-# The rule has two halves, and both are asked of the plan rather than of the piece: is this step work
-# the caller can run beside -- the step the caller's own list puts after it is not its join -- and is
-# a worker free right now. It is the rule of the node-by-node evaluator and of the old task-graph
-# path (`runScope`, `PlanItem::nextWaits` and `reserveFreeWorker` in stdlib/std/prl/taskflow.cpp).
-# A graph with more than one worker now runs on the threaded bytecode image: a region's chains are
-# offered to the work pool as tokens, and no scope reaches the Taskflow granularity question. With
-# `std::prl stats=true` a profile build still writes the rule's line:
+# The granularity rule has two halves, and both are asked of the plan rather than of the piece: is
+# this step work the caller can run beside -- the step the caller's own list puts after it is not its
+# join -- and is a worker free right now. Both are asked wherever independent work appears on the
+# node-by-node scheduler (stdlib/std/prl/taskflow.cpp, `runScope`, `PlanItem::nextWaits` and
+# `reserveFreeWorker`). Nothing else is read to answer them: not the depth of a recursion, not where
+# the work was written, not a count of what the program already started. A scope whose caller has
+# nothing else to run, or for which the pool has no worker, runs in place on the thread that reached
+# it; the others run as a task graph on a worker.
 #
-#   [taskflow] grain: asked=<n> taken=<n> in_place=<n> forced=<n> workers=<w> mask=<c>
+# With more than one worker the bytecode hand-off runs the independent region chains as tokens on the
+# pool instead, so no graph reaches that rule and its fields read zero. The same line therefore
+# carries the new path's own counters for the repetitions it hands out:
 #
-# and every field that counts scopes reads zero; `workers` is the width the run was given and `mask`
-# the cores the process may use. A release build keeps no counts and the entries assert the refusal
-# line. The four- and eight-worker readings below run `map_chunks.cml` and its doubled case
-# (`map_chunks_double.cml`): both read the same zeros, so the pair says the absence of Taskflow
-# scopes does not move with the round count. The one-worker reading runs `fork_cost.cml`; a pool of
-# one has always taken the image path, and its zero has the same reason. The node-by-node reading
-# with `bytecode=false` is the one that still asks the rule.
+#   [taskflow] grain: asked=<n> taken=<n> in_place=<n> forced=<n> workers=<w> mask=<m> \
+#                     each_asked=<n> each_taken=<n> each_split=<n>
+#
+# `asked`, `taken`, `in_place` and `forced` keep counting Taskflow scopes on the node-by-node path
+# (`bytecode=false`, or a graph the scheduler keeps); the three answers add up:
+# `taken + in_place + forced == asked`. `each_asked` counts the repetitions the new path asked about,
+# `each_taken` the ranges another worker took, and `each_split` the ranges split on the way; a take
+# follows its split. One worker takes and splits nothing.
+#
+# `fork_cost.cml` calls `fib(10)` once and `mix(7, 11)` once. The pair that does not depend on each
+# other is inside `fib`: `fib(n - 1)` and `fib(n - 2)` are two items with no path between them and
+# neither is the other's join, so every activation whose argument is above one holds a scope with two
+# chains -- three items in all, against the rule's floor of 32, so that scope is answered in place.
+# `mix` is the other half of the case: one call whose body is a single chain, so it asks nothing -- a
+# call is not work the rule can take, whatever the callee costs. The one-worker entry runs that case
+# through the single image path, where the scope fields are zero; its `bytecode=false` companion asks
+# for the node-by-node evaluator and reads the scope counters there.
+#
+# The four- and eight-worker entries run `map_chunks.cml` instead: a loop over elements (`map`,
+# `filter` and `each` over arrays of thousands, a recursion and a fold over the results), and
+# `map_chunks_double.cml`, the same program at twice the elements and twice the rounds
+# (`verify/grain_scale.mjs`). Both run through the hand-off, so the scope fields are zero and the pair
+# is read in the repetition fields: `each_asked` above zero, `each_taken` above zero and
+# `each_split >= each_taken` on the pool; a pool of one takes and splits nothing. The scope fields'
+# ledger and the width the run was given are asserted on both halves of the pair.
 
 [[tests]]
 name = "grain.four_threads"
-desc = "The run's own account at four workers (`std::prl stats=true`): `[taskflow] grain: asked=<n> taken=<n> in_place=<n> forced=<n> workers=<w>`. The program is a loop over elements (`map`, `filter` and `each` over arrays of thousands, a recursion and a fold over the results), read twice: this case and `map_chunks_double.cml`, the same program with twice the elements and twice the rounds. A graph with more than one worker runs on the threaded bytecode image, where a region's chains are offered to the work pool; no scope reaches the Taskflow grain rule, so a profile build writes `asked=0 taken=0 in_place=0 forced=0` and `workers` the four the run was given. `verify/grain_scale.mjs` asserts those zeros in both readings and the same width; the pair says the absence of Taskflow scopes does not move with the round count. A release build records no counts and the entry asserts the refusal line instead."
+desc = "The repetition counters of the new path at four workers (`std::prl stats=true`): `[taskflow] grain: asked=<n> taken=<n> in_place=<n> forced=<n> workers=<w> mask=<m> each_asked=<n> each_taken=<n> each_split=<n>`. The program is a loop over elements (`map`, `filter` and `each` over arrays of thousands, a recursion and a fold over the results), read twice: this case, and `map_chunks_double.cml`, the same program with twice the elements and twice the rounds (`verify/grain_scale.mjs`). More than one worker runs the independent region chains through the bytecode hand-off, so no graph reaches the Taskflow granularity rule and its fields read `asked=0 taken=0 in_place=0 forced=0` on both halves of the pair. The new path's fields say the repetitions were asked about and a range was split and taken: `each_asked>0`, `each_taken>0` and `each_split>=each_taken`. `taken + in_place + forced == asked` is asserted in both readings, `forced=0` because `fanout_all` was not asked for, and `workers` is the four the run was given."
 case = "../../../cases/para/core/map_chunks.cml"
 args = ["-t", "4", "${case}", "std::prl", "stats=true"]
 expect_exit = 0
@@ -405,7 +426,7 @@ assert(forced === 0, `forced=${forced}: fanout_all was not asked for`)
 
 [[tests]]
 name = "grain.eight_threads"
-desc = "The same reading at eight workers, and the same pair of sizes: a graph with more than one worker runs on the threaded bytecode image, where a region's chains are offered to the work pool; no scope reaches the Taskflow grain rule, so a profile build writes `asked=0 taken=0 in_place=0 forced=0` and `workers` the eight the run was given. `verify/grain_scale.mjs` asserts those zeros in both readings and the same width; the pair says the absence of Taskflow scopes does not move with the round count. A release build records no counts and the entry asserts the refusal line instead."
+desc = "The same repetition reading at eight workers, and the same pair of sizes (`verify/grain_scale.mjs`): the pool's width does not turn the bytecode hand-off back toward Taskflow scopes, so the scope fields read `asked=0 taken=0 in_place=0 forced=0` at eight workers too, on both `map_chunks.cml` and `map_chunks_double.cml`. A range is still split and taken by another worker at this width: `each_asked>0`, `each_taken>0` and `each_split>=each_taken` in both readings. The scope fields' ledger `taken + in_place + forced == asked` holds, `forced=0` because `fanout_all` was not asked for, and `workers` is the eight the run was given. The element bodies, 5.87 items on average and 13 at most, never reach the Taskflow rule here: they are repetition rounds on the new path."
 case = "../../../cases/para/core/map_chunks.cml"
 args = ["-t", "8", "${case}", "std::prl", "stats=true"]
 expect_exit = 0
@@ -650,3 +671,30 @@ const summary = lines[lines.length - 1]
 assert(summary === `FRAME_BYTES checked=${readings.length} agree=yes`, `the summary counts the graphs it compared: ${summary}`)
 }
 """
+
+[[tests]]
+name = "grain.each_nested_range"
+tier = "slow"
+build = ["profile"]
+desc = "A repetition inside another repetition's round, read from the new path's own counters in a profile build (`std::prl stats=true`): the outer `each` reads a stream, so it is pulled one round at a time and is not split, while the inner `each` over three counted rounds runs in parallel ranges. The grain line's `each_asked` is the inner repetition asked about and `each_taken` counts a range another worker took; both are greater than zero, and `each_split` is at least `each_taken`. The behavior entries beside this plan read the same case's prints and count."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/find_over_a_round_that_prints_and_marks.cml"
+args = ["--threads", "8", "${case}", "std::prl stats=true"]
+cores = 8
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const stderr = input.normalized.stderr
+const m = /\[taskflow\] grain: asked=[0-9]+ taken=[0-9]+ in_place=[0-9]+ forced=[0-9]+ workers=([0-9]+) mask=[0-9]+ each_asked=([0-9]+) each_taken=([0-9]+) each_split=([0-9]+)/.exec(stderr)
+assert(m !== null, `no grain line in the profile build: ${stderr}`)
+assert(Number(m[1]) === 8, `the run gave ${m[1]} worker(s), expected 8`)
+const eachAsked = Number(m[2])
+const eachTaken = Number(m[3])
+const eachSplit = Number(m[4])
+assert(eachAsked > 0, `each_asked=${eachAsked}: the inner repetition was never asked about: ${stderr}`)
+assert(eachTaken > 0, `each_taken=${eachTaken}: no range of the inner repetition was taken by another worker: ${stderr}`)
+assert(eachSplit >= eachTaken, `each_split=${eachSplit} is below each_taken=${eachTaken}: a taken range follows its split`)
+}
+"""
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 120000

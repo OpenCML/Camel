@@ -1,7 +1,7 @@
 /**
  * Two layers of unordered repetition over eight outer rounds, the inner one counting itself into a
- * resource: the same shape as `nested_each_two_layers` at a width where a single layer is cut into
- * blocks, so what the count says is read against the shape that has no early stop.
+ * resource: at eight threads both layers run their rounds in parallel ranges, and the count is what
+ * the sum of every round's marks comes to; there is no early stop in this shape.
  */
 import state
 
