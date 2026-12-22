@@ -528,7 +528,9 @@ class GraphDraftGroup {
     /// graph function value). The answer is the Data node that reads the slot, the node
     /// materializeStaticValue would answer. encode() builds the value once its graph is bound;
     /// until then the slot is Null, which the static-reference walks skip and the draft's
-    /// relocation leaves alone, and nothing reads it through the draft.
+    /// relocation leaves alone, and nothing reads it through the draft. The group counts `graph`
+    /// as a reference of `owner` where the value will stand, so the bytes, reference table and
+    /// subgraphs encode() reserves and writes are the ones the value needs.
     gc_node_ref_t materializeFunctionValue(
         GraphId owner, GraphId graph, camel::core::type::FunctionType *type,
         const camel::core::type::TupleType *closureType);

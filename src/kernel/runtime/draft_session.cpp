@@ -442,9 +442,18 @@ std::vector<bool> liveStaticSlots(const GraphDraft &draft) {
     return live;
 }
 
+/// A graph a group member's function value names that encode() fills into static slot `slot`.
+/// The slot is Null until then, so a walk that counts what the draft refers to before encode()
+/// takes the graph from here, at the place the value would sit. Once the value is in the slot the
+/// walk reads it from the slot itself; naming the graph here as well only repeats the same id.
+struct PendingStaticGraphRef {
+    size_t slot   = 0;
+    GraphId graph = GraphId::Invalid;
+};
+
 std::vector<GraphId> collectStaticGraphRefs(
     const camel::core::context::context_ptr_t &context, std::span<const slot_t> staticSlots,
-    Type *staticType) {
+    Type *staticType, std::span<const PendingStaticGraphRef> pending = {}) {
     std::vector<GraphId> refs;
     if (!staticType || staticType->code() != TypeCode::Tuple) {
         return refs;
@@ -453,6 +462,11 @@ std::vector<GraphId> collectStaticGraphRefs(
     auto *tupleType = static_cast<TupleType *>(staticType);
     ObjectSet visited;
     for (size_t i = 1; i < staticSlots.size() && i < tupleType->size(); ++i) {
+        for (const PendingStaticGraphRef &ref : pending) {
+            if (ref.slot == i) {
+                pushUniqueGraph(refs, ref.graph);
+            }
+        }
         if (!shouldTraverseStaticSlotType(tupleType->typeAt(i))) {
             continue;
         }
@@ -550,7 +564,7 @@ TupleType *draftStaticDataType(const GraphTransaction &transaction, const GCGrap
 
 std::vector<GraphId> collectDraftStaticGraphRefs(
     const camel::core::context::context_ptr_t &context, const GraphTransaction &transaction,
-    const TupleType *staticDataType) {
+    const TupleType *staticDataType, std::span<const PendingStaticGraphRef> pending = {}) {
     const auto &draft = transaction.graph();
     std::vector<slot_t> slots(draft.staticSlots().begin(), draft.staticSlots().end());
     const std::vector<bool> live = liveStaticSlots(draft);
@@ -559,9 +573,21 @@ std::vector<GraphId> collectDraftStaticGraphRefs(
             slots[i] = NullSlot;
         }
     }
+    // A pending function value's graph is counted at its slot only while the node that reads the
+    // slot is live: a dead one is freed before encode writes it, as a dead value would be.
+    std::vector<PendingStaticGraphRef> livePending;
+    livePending.reserve(pending.size());
+    for (const PendingStaticGraphRef &ref : pending) {
+        if (ref.slot < live.size() && live[ref.slot]) {
+            livePending.push_back(ref);
+        }
+    }
     std::vector<GraphId> staticGraphRefs;
-    for (GraphId graph :
-         collectStaticGraphRefs(context, slots, const_cast<TupleType *>(staticDataType))) {
+    for (GraphId graph : collectStaticGraphRefs(
+             context,
+             slots,
+             const_cast<TupleType *>(staticDataType),
+             livePending)) {
         pushUniqueGraph(staticGraphRefs, graph);
     }
     return staticGraphRefs;
@@ -611,7 +637,7 @@ uint64_t draftGraphOrigin(
 GCGraph *encodeDraftGraph(
     const camel::core::context::context_ptr_t &context, const RuntimeDraftIdentity &identity,
     GraphTransaction &transaction, const Program *program, GCGraph *target, size_t bytes,
-    bool keepValueHeldFunctions = false) {
+    bool keepValueHeldFunctions = false, std::span<const PendingStaticGraphRef> pending = {}) {
     const auto &draft = transaction.graph();
     // A graph built from nothing is the compiler's or a pass's own product (a macro expansion
     // builds its graphs this way), so the record of each operator's call is written here from the
@@ -684,7 +710,7 @@ GCGraph *encodeDraftGraph(
 
     const std::vector<GraphId> dependencies = collectDraftDependencyGraphs(transaction);
     const std::vector<GraphId> staticGraphRefs =
-        collectDraftStaticGraphRefs(context, transaction, staticDataType);
+        collectDraftStaticGraphRefs(context, transaction, staticDataType, pending);
     const std::vector<GraphId> subGraphs =
         collectDraftSubGraphs(transaction, dependencies, staticGraphRefs);
     const std::vector<GraphId> ruleGraphs(draft.ruleGraphs().begin(), draft.ruleGraphs().end());
@@ -790,14 +816,20 @@ GCGraph *encodeDraftGraph(
 
 } // namespace
 
-size_t draftGraphBytes(
+namespace {
+
+/// The bytes of a draft whose pending function values name the graphs `pending` records: the
+/// value is not in its slot yet, so the graph it will hold is counted here, where the old real
+/// value stood. A commit has none; a group's encode passes the members its values were placed
+/// for, so what the draft reserves is what encode() writes into it.
+size_t draftGraphBytesWithPending(
     const camel::core::context::context_ptr_t &context, const GraphTransaction &transaction,
-    const GCGraph *fallback) {
+    const GCGraph *fallback, std::span<const PendingStaticGraphRef> pending) {
     const auto &draft         = transaction.graph();
     TupleType *staticDataType = draftStaticDataType(transaction, fallback);
     const std::vector<GraphId> dependencyGraphs = collectDraftDependencyGraphs(transaction);
     const std::vector<GraphId> staticRefGraphs =
-        collectDraftStaticGraphRefs(context, transaction, staticDataType);
+        collectDraftStaticGraphRefs(context, transaction, staticDataType, pending);
     const std::vector<GraphId> subGraphs =
         collectDraftSubGraphs(transaction, dependencyGraphs, staticRefGraphs);
     const std::vector<GraphId> ruleGraphs(draft.ruleGraphs().begin(), draft.ruleGraphs().end());
@@ -818,6 +850,14 @@ size_t draftGraphBytes(
         describeDraftNativePayload(draft),
         staticSlots,
         draft.frameSlotTypes());
+}
+
+} // namespace
+
+size_t draftGraphBytes(
+    const camel::core::context::context_ptr_t &context, const GraphTransaction &transaction,
+    const GCGraph *fallback) {
+    return draftGraphBytesWithPending(context, transaction, fallback, {});
 }
 
 namespace {
@@ -3088,6 +3128,27 @@ void GraphDraftGroup::adopt(const Program &program) {
 
 void GraphDraftGroup::encode() {
     ASSERT(!encoded_, "Graph draft group was already encoded.");
+    // The graphs the members' pending function values will name, by the member whose slot holds
+    // each. The value is not in its slot until the graphs exist, so the draft's bytes, its
+    // reference table and its subgraphs take these from the group: a draft sized without them
+    // would be built for fewer references than encode() writes into it.
+    std::unordered_map<GraphId, std::vector<PendingStaticGraphRef>> pendingRefs;
+    for (const PendingFunction &pending : pendingFunctions_) {
+        pendingRefs[pending.owner].push_back(PendingStaticGraphRef{pending.slot, pending.member});
+    }
+    for (auto &[owner, refs] : pendingRefs) {
+        std::sort(
+            refs.begin(),
+            refs.end(),
+            [](const PendingStaticGraphRef &a, const PendingStaticGraphRef &b) {
+                return a.slot < b.slot;
+            });
+    }
+    static const std::vector<PendingStaticGraphRef> kNoPendingRefs;
+    const auto pendingOf = [&](GraphId id) -> const std::vector<PendingStaticGraphRef> & {
+        const auto found = pendingRefs.find(id);
+        return found != pendingRefs.end() ? found->second : kNoPendingRefs;
+    };
     std::unordered_map<GraphId, GCGraph *> graphs;
     std::unordered_map<GraphId, size_t> bytes;
     for (GraphId id : order_) {
@@ -3096,7 +3157,9 @@ void GraphDraftGroup::encode() {
         if (graph.writings().empty()) {
             graph.normalizeChainPlaces();
         }
-        bytes.emplace(id, draftGraphBytes(context_, *m.transaction, nullptr));
+        bytes.emplace(
+            id,
+            draftGraphBytesWithPending(context_, *m.transaction, nullptr, pendingOf(id)));
         graphs.emplace(id, allocateGraph(context_, m.identity, *m.transaction, bytes.at(id)));
     }
     // The members form a program with the graphs of the one the group is made over.
@@ -3108,7 +3171,8 @@ void GraphDraftGroup::encode() {
     }
     // A member's function value takes the graph it holds now that the graph exists and the
     // group's program has bound it. The slot stays Null until here: the static-reference walks,
-    // the bytes of a draft and the draft's relocation all ran before this point and skipped it.
+    // the bytes of a draft and the draft's relocation all ran before this point and skipped it;
+    // the walks above counted the graph through pendingRefs, where the value now stands.
     for (const PendingFunction &pending : pendingFunctions_) {
         auto *function = ::Function::create(
             program_.get(),
@@ -3119,13 +3183,15 @@ void GraphDraftGroup::encode() {
     }
     for (GraphId id : order_) {
         const Member &m = member(id);
-        auto *graph = encodeDraftGraph(
+        auto *graph     = encodeDraftGraph(
             context_,
             m.identity,
             *m.transaction,
             program_.get(),
             graphs.at(id),
-            bytes.at(id));
+            bytes.at(id),
+            false,
+            pendingOf(id));
         camel::runtime::validateGraphForEdit(
             *program_,
             graph,
