@@ -37,16 +37,19 @@
         const sound = await score(0, LENGTH);
         let ac, node, began = 0, at = 0, playing = false;
         say.textContent = 'Play';
-        const chosen = () => { const all = speechSynthesis.getVoices().filter((v) => /^en/.test(v.lang)), like = [/Natural.*United States|(Andrew|Ava|Brian|Emma).*Natural/, /Natural/, /Google US/, /Samantha|Daniel|Alex/]; return like.map((k) => all.find((v) => k.test(v.name))).find(Boolean) || all[0]; };
-        let said = 0;
+        const chosen = () => { const all = speechSynthesis.getVoices().filter((v) => /^en/.test(v.lang)), like = [/Ava.*Natural/, /Natural.*United States|(Andrew|Ava|Brian|Emma).*Natural/, /Natural/, /Google US/, /Samantha|Daniel|Alex/]; return like.map((k) => all.find((v) => k.test(v.name))).find(Boolean) || all[0]; };
+        // a voice starts a moment after it is asked: how long that takes is learnt from each sentence
+        let said = 0, late = 0.3;
         const speak = (t) => {
-            while (said < SAY.length && SAY[said][0] <= t) {
-                const [begins, , words] = SAY[said++];
+            while (said < SAY.length && SAY[said][0] - late <= t) {
+                const begins = SAY[said][0], breath = [SAY[said++][2]];
+                while (said < SAY.length && SAY[said][4]) breath.push(SAY[said++][2]);
                 if (t - begins > 0.4 || !$('voice').firstChild.checked || !window.speechSynthesis) continue;
-                const u = new SpeechSynthesisUtterance(words);
+                const u = new SpeechSynthesisUtterance(breath.join(' ').replace(/\b[qkv]\b/g, (n) => n.toUpperCase())), asked = performance.now();
                 u.voice = chosen() || null;
                 u.lang = 'en-US';
-                u.rate = 1.08;
+                u.rate = 1.1;
+                u.onstart = () => { late = clamp(mix(late, (performance.now() - asked) / 1000, 0.5), 0.1, 0.6); };
                 speechSynthesis.speak(u);
             }
         };
@@ -69,7 +72,7 @@
             began = ac.currentTime + 0.05 - at;
             node.start(ac.currentTime + 0.05, at);
             playing = true;
-            said = SAY.findIndex(([begins]) => begins >= at);
+            said = SAY.findIndex(([begins, , , , same]) => begins >= at && !same);
             if (said < 0) said = SAY.length;
             $('voice').style.display = 'none';
             say.textContent = '';

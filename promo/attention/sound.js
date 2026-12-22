@@ -65,7 +65,7 @@ async function score(from, to, rate = 48000) {
     // ---- the page ----
     const LINE = [38, 45, 50, 57, 64, 65, 62], Q = 50, K = 57, V = 64, side = { q: -0.5, k: 0, v: 0.5 };
     pluck(38, 0.62, 0.75, { long: 5 });
-    pluck(69, 2.5, 0.25, { pan: 0.4 });
+    pluck(69, 3.0, 0.25, { pan: 0.4 });
     pluck(64, 4.12, 0.35, { pan: -0.3 });
     // the eye touches every line without sounding it; the machine sounds them, each only when the last is done
     LINE.forEach((n, l) => pluck(n, CUE.read + l * 0.11, 0.3, { damp: true, pan: -0.4 + l * 0.13 }));
@@ -93,7 +93,7 @@ async function score(from, to, rate = 48000) {
         const a = Math.round((CUE.lift - 0.02) * rate), n = Math.round(2.35 * rate), b = Math.round((CUE.home - 2.35) * rate);
         for (const d of dry) for (let i = 0; i < n; i++) d[b + i] += 0.8 * d[a + n - 1 - i] * Math.min(1, i / (0.7 * rate));
     }
-    pluck(38, 30.95, 0.5, { long: 2.2 });
+    pluck(38, CUE.lift + 2 * LIFT + 0.15, 0.5, { long: 2.2 });
 
     // ---- the run, played by its numbers ----
     const pan = (n) => clamp(NODES[n][1] / 57 - 1, -0.8, 0.8), strong = (v, n) => Math.abs(v) / PEAK[n];
@@ -109,8 +109,12 @@ async function score(from, to, rate = 48000) {
     // softmax: in each row the word attended to most is the one that rings
     RUN.soft.forEach((row, i) => { const most = row.indexOf(Math.max(...row)); pluck(ROW[most] + 12, film(start('soft') + (i / 6) * 0.42), 0.3 + 0.6 * row[most], { pan: pan('soft'), long: 1.1 }); });
     [74, 69, 65, 64, 57, 50].forEach((p, j) => pluck(p, film(start('out') + j * 0.05), 0.5, { pan: 0.7 - j * 0.12, long: 1.6 }));
-    // the hand keeps time on the wood, three and three and two
-    for (let i = 0; i < 20; i++) { const at = film(8 + i * 0.25), hit = [0, 3, 6].includes(i % 8); knock(at, hit ? 0.75 : 0.2, hit ? 0.85 : 1.9, hit ? 0 : 0.3); if (hit) pluck(i < 8 ? 38 : i < 16 ? 34 : 41, at, 0.5, { long: 0.5 }); }
+    // the hand keeps time on the wood, three and three and two, lightly, for the voice is over it
+    for (let i = 0, at = CUE.run; at < CUE.whole - 0.2; i++, at = CUE.run + i * 0.3) {
+        const hit = [0, 3, 6].includes(i % 8);
+        knock(at, hit ? 0.5 : 0.13, hit ? 0.85 : 1.9, hit ? 0 : 0.3);
+        if (hit) pluck([38, 38, 34, 34, 41, 38][Math.floor(i / 8) % 6], at, 0.38, { long: 0.5 });
+    }
     // the whole graph again, in one stroke of the hand
     knock(CUE.whole, 0.9, 0.8);
     [38, 45, 50, 57, 62, 64, 65, 69, 74, 76].forEach((p, i) => pluck(p, film(13.05 + i * 0.075), 0.5, { pan: i / 5 - 0.9, long: 1.6 }));
