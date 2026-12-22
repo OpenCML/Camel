@@ -551,4 +551,5 @@ integration    `b549f57f5c`（105b 落点 17:18；16:43 为 328 记录 `b31303ad
 - **C-442 探针**：两种写法次序不同（direct 10/5/20 vs call 10/20/5，`20261222_204034_49672_ixvk`）→ 按预裁统一；改后两写法一致 10/5/20（`20261222_204611_43644_q64p`）；`keyedIncremental` 删、nodevm keyed stream body 统一走增量、`each_by.running_total` 期望迁移待交回。
 - **树位撞车已平**：`frontend-typing` 归还 lane-frontend-typing（FE step 2 wip 8 文件 + lease），witness 独立树 `keyed-incremental`。
 - **C-433 第二刀**：Debug 168 点名 160 pass / 3 fail / 5 skip；计数口径已回（归份 → 谁取谁还按可算份数）；不赶 105f。
-- **网络**：GitHub https 握手失败一段时间（schannel），归档与推送改走 ssh 通道重试。
+- **留存清理（D-1222-88）**：29 文件抄进归档仓库 `D:\Projects\Camel-Archive` 同路径（逐个核字节数）后从 internal 删；internal **299 → 270 文件、83590 → 80170 行**（cap 300/85000）；引用改到归档路径（backlog C-1210-802、C-1216-60、test-corpus-audit history、12-21 页上一页）；`reports-index` 重生成（索引 4 页）；留下未定：12-12、12-16 两页，12-21 两页+卡表，330 记录+红表，questions 六页，graph-editing-design 旧稿，release-0-3-0 规格/计划，docs-rewrite 2 份，daily-review 合页，release-note-draft。
+- **网络**：GitHub https 握手失败一段时间（`schannel`），ssh 可达（ls-remote 慢：integration `a631491471`、develop `dc642723` 未变）；文档批 30 推前视 https 是否恢复、否则改走 ssh 推。
