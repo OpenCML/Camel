@@ -398,6 +398,7 @@ class FreeListAllocator : public IAllocator {
 #if defined(CAMEL_MM_ASAN_REGIONS) && CAMEL_MM_ASAN_REGIONS
         asan_region::unpoison(start_, total_capacity);
         quarantine_.clear();
+        quarantineByStart_.clear();
         quarantineBytes_ = 0;
 #endif
         freeList_             = reinterpret_cast<FreeBlock *>(start_);
@@ -449,6 +450,24 @@ class FreeListAllocator : public IAllocator {
         FreeBlock *fb      = freeList_;
 
         while (LIKELY(current < end_)) {
+#if defined(CAMEL_MM_ASAN_REGIONS) && CAMEL_MM_ASAN_REGIONS
+            if (const auto quarantined = quarantineByStart_.find(current);
+                UNLIKELY(quarantined != quarantineByStart_.end())) {
+                GUARD(
+                    !fb || reinterpret_cast<std::byte *>(fb) > current,
+                    "Free list ordering error");
+                const size_t step = quarantined->second;
+                GUARD(step % alignof(slot_t) == 0, "Quarantined block not aligned");
+                GUARD(current + step <= end_, "Quarantined block out of bounds");
+                if (fb) {
+                    GUARD(
+                        current + step <= reinterpret_cast<std::byte *>(fb),
+                        "Quarantined block overlaps with free block");
+                }
+                current += step;
+                continue;
+            }
+#endif
             if (UNLIKELY(fb && reinterpret_cast<std::byte *>(fb) == current)) {
                 GUARD(fb->size >= sizeof(FreeBlock), "Free block too small");
                 GUARD(fb->size % alignof(slot_t) == 0, "Free block not aligned");
@@ -571,6 +590,9 @@ class FreeListAllocator : public IAllocator {
             // The recorded lengths are the only lengths there are, so the check is that they add up
             // to the rest of the arena and that none of them overlaps a free block.
             size_t allocated_total = 0;
+#if defined(CAMEL_MM_ASAN_REGIONS) && CAMEL_MM_ASAN_REGIONS
+            size_t quarantined_total = 0;
+#endif
             if (!payloadIsValue_) {
                 for (const auto &[payload, blockBytes] : allocatedSizes_) {
                     auto *startOfBlock = static_cast<std::byte *>(payload);
@@ -597,6 +619,23 @@ class FreeListAllocator : public IAllocator {
                 std::byte *scan        = start_;
                 FreeBlock *expected_fb = freeList_;
                 while (UNLIKELY(scan < end_)) {
+#if defined(CAMEL_MM_ASAN_REGIONS) && CAMEL_MM_ASAN_REGIONS
+                    if (const auto quarantined = quarantineByStart_.find(scan);
+                        UNLIKELY(quarantined != quarantineByStart_.end())) {
+                        const size_t step = quarantined->second;
+                        if (UNLIKELY(step % alignof(slot_t) != 0 || scan + step > end_)) {
+                            return false;
+                        }
+                        if (UNLIKELY(expected_fb)) {
+                            std::byte *next_fb_start = reinterpret_cast<std::byte *>(expected_fb);
+                            if (UNLIKELY(scan + step > next_fb_start)) {
+                                return false;
+                            }
+                        }
+                        scan += step;
+                        continue;
+                    }
+#endif
                     if (UNLIKELY(
                             expected_fb && reinterpret_cast<std::byte *>(expected_fb) == scan)) {
                         scan += expected_fb->size;
@@ -628,11 +667,33 @@ class FreeListAllocator : public IAllocator {
                     return false;
                 }
             }
+#if defined(CAMEL_MM_ASAN_REGIONS) && CAMEL_MM_ASAN_REGIONS
+            for (const auto &[startOfBlock, blockBytes] : quarantineByStart_) {
+                if (UNLIKELY(
+                        startOfBlock < start_ || startOfBlock >= end_ ||
+                        blockBytes % alignof(slot_t) != 0 || startOfBlock + blockBytes > end_)) {
+                    return false;
+                }
+                for (FreeBlock *fb = freeList_; fb != nullptr; fb = fb->next) {
+                    const auto *fbStart = reinterpret_cast<const std::byte *>(fb);
+                    if (UNLIKELY(
+                            startOfBlock < fbStart + fb->size &&
+                            startOfBlock + blockBytes > fbStart)) {
+                        return false; // A quarantined block overlaps a free block.
+                    }
+                }
+                quarantined_total += blockBytes;
+            }
+#endif
 
             // Step 3: final checks.
             // Check the total sum.
             size_t total_capacity = end_ - start_;
+#if defined(CAMEL_MM_ASAN_REGIONS) && CAMEL_MM_ASAN_REGIONS
+            if (UNLIKELY(free_total + allocated_total + quarantined_total != total_capacity)) {
+#else
             if (UNLIKELY(free_total + allocated_total != total_capacity)) {
+#endif
                 return false;
             }
 
@@ -673,6 +734,7 @@ class FreeListAllocator : public IAllocator {
     };
     static constexpr size_t kQuarantineLimitBytes = 64 * 1024 * 1024;
     std::deque<QuarantineBlock> quarantine_;
+    std::unordered_map<const std::byte *, size_t> quarantineByStart_;
     size_t quarantineBytes_ = 0;
 #endif
     // Whether a payload here is an `rtdata::Object`. A value space states this: its releases derive
@@ -744,6 +806,7 @@ class FreeListAllocator : public IAllocator {
         while (!quarantine_.empty()) {
             QuarantineBlock oldest = quarantine_.front();
             quarantine_.pop_front();
+            quarantineByStart_.erase(oldest.address);
             quarantineBytes_ -= oldest.size;
             asan_region::unpoison(oldest.address, oldest.size);
             poisonFreePayload(insertAndCoalesce(oldest.address, oldest.size));
@@ -759,11 +822,13 @@ class FreeListAllocator : public IAllocator {
         while (!quarantine_.empty() && quarantineBytes_ + total_size > kQuarantineLimitBytes) {
             QuarantineBlock oldest = quarantine_.front();
             quarantine_.pop_front();
+            quarantineByStart_.erase(oldest.address);
             quarantineBytes_ -= oldest.size;
             asan_region::unpoison(oldest.address, oldest.size);
             poisonFreePayload(insertAndCoalesce(oldest.address, oldest.size));
         }
         quarantine_.push_back(QuarantineBlock{blockData, total_size});
+        quarantineByStart_[blockData] = total_size;
         quarantineBytes_ += total_size;
         asan_region::poison(blockData, total_size);
     }
