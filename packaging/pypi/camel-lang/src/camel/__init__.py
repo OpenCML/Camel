@@ -3,8 +3,8 @@
 
 """Camel from a Python project.
 
-A Python project calls the functions of a Camel module and the arrays cross through DLPack,
-without a copy:
+A Python project calls the functions of a Camel module and the arrays cross through DLPack: a
+contiguous array without a copy, a strided view copied once into the compact runtime array.
 
     import camel
     rules = camel.load("rules.cml")
@@ -22,8 +22,8 @@ What is on this page:
 Only an exported, non-generic function is reachable, which is what the runtime's own door for a
 native caller offers (include/camel/runtime/definitions.h, `libraryFunction`): a generic function
 has no single graph to run, so this binding refuses it rather than choosing a type argument for
-you. Only the numeric element types DLPack names cross -- f32, f64, i32, i64, bool, c64, c128 --
-and only host memory that is contiguous and of one lane.
+you. The element types that cross are the numeric scalars DLPack names -- i8, i16, i32, i64, u8,
+u16, u32, u64, f16, bf16, f32, f64, bool, c64 and c128 -- and only host memory, of one lane.
 """
 
 from __future__ import annotations

@@ -12,11 +12,11 @@ func describe(x: int?) => string {
     return 'maybe a number'
 }
 
-func only_plain::<T>(x: T) => T when is_plain::<T>() {
+func only_int::<T>(x: T) => T when is_int_value::<T>() {
     return x
 }
 
-func is_plain::<T>() => bool {
+func is_int_value::<T>() => bool {
     return match type T {
         case int => true
         case _ => false
@@ -32,7 +32,7 @@ func main() sync {
     let b: int? = null
     println(a->describe, b->describe, 3->describe)
     // `T = int?` fails the condition, so the pipe takes the value out: `T = int`.
-    println(a->only_plain ?? -1, b->only_plain ?? -1)
+    println(a->only_int ?? -1, b->only_int ?? -1)
     // No condition: the generic takes the `int?` whole and gives it back.
     println(a->anything ?? -1, b->anything ?? -1)
 }
