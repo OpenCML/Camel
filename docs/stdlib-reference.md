@@ -2635,7 +2635,7 @@ let forward = reinterp<jvp_rules>(func (x: float) { x * x })
 #### `split`
 
 ```camel
-split: (f: (v: float, d: float) => (float, float)) => (v: float, d: float) => (float, (float, float) => float)
+split: (f: (v: float, d: float) => (float, float)) => (v: float, d: float) => (float, (float, float) => float) pure
 ```
 
 The step of `vjp` that separates a lifted function into the part computable now and the linear
@@ -2658,57 +2658,25 @@ function type, so no signature states a count it cannot know and no guard has to
 it is given -- the condition the transpose step (M3) reads -- and both halves speak in `Tangent<T>`
 at the top of this file.
 
+- Pure.
 - Example: `let step = split`
 
 #### `split_transpose`
 
 ```camel
-split_transpose: (f: (v: float, d: float) => (float, float)) => (v: float) => (float, (float) => (float,))
+split_transpose: (f: (v: float, d: float) => (float, float)) => (v: float) => (float, (float) => (float,)) pure
 ```
 
 Cut a lifted function and transpose its linear half while its graph is available.
 The forward call returns the primal and a pullback bound to that call's residuals.
 
+- Pure.
 - Example: `let step = split_transpose`
-
-#### `transpose`
-
-```camel
-transpose: (f: F) => Transpose<F> when is_function::<F>()
-```
-
-The transpose of a linear function: `transpose(f)` takes the cotangent of `f`'s result and
-gives the cotangent of its parameter. The data flow runs backwards -- each primitive is replaced
-by the rule the `rulesets.transpose` family files under it, and a value used k times receives k
-cotangents that add. `f(x) = 2*x + 3*x` transposed at the cotangent `1.0` gives `5.0`.
-
-The transposed function takes one value, the cotangent of `f`'s result, and answers one cotangent
-per parameter. Both lists are `f`'s own: every parameter of `f` is a linear input, and the
-cotangent it is answered for is the one the caller hands in.
-
-A value the transposed body needs beside the cotangent is not passed to it: it is a residual the
-function that is transposed was closed over, and the body reads it as a closure port. That is the
-same rule for a value the body computed, a value it read from outside, and a `with` value it read
-(`lin`'s residual tuple): a parameter with no tangent space is a value, and it is the one place
-the transposed graph takes a port that is not a cotangent, because the call site still fills it.
-
-**`lib/types/types.cml#Transpose` is the contract**: the build makes the declared type, and the build
-that makes it is `lib/transforms/transpose/signature.cpp#transposeSignature`. So `transpose(f)` is
-called as `transpose(f)(1.0)` for a one-`float` function -- one argument, the cotangent.
-
-The member is built once for a graph version and kept: the walk reads
-the graph and the graphs it refers to and never the value of a call, so a second call about the
-same version names the member the first one built. `vjp`'s pullback and `grad`'s derivative are
-called once per step of a loop over one `lin` graph, and the transposition is what the transform
-costs, not what a call of it costs. What stays per call is the function value, closed over the
-residuals that call's `lin` carries.
-
-- Example: `let back = transpose(func (x: float) { 2.0 * x + 3.0 * x })`
 
 #### `first_with_as_param`
 
 ```camel
-first_with_as_param: (f: F) => FirstWithAsParam<F> when is_function::<F>()
+first_with_as_param: (f: F) => FirstWithAsParam<F> pure when is_function::<F>()
 ```
 
 The signature reinterpretation: `f` with its first `with` parameter moved onto the front of the
@@ -2730,6 +2698,7 @@ fixed ones, so it has no first member), a `var` `with` parameter (a variable is 
 by name, not handed in by a call), and a `constas` one (part of the signature's identity rather
 than a value).
 
+- Pure.
 - Example:
 
 ```camel
@@ -2764,15 +2733,36 @@ Batching: `vmap(f)` is `reinterp<vmap>(f)`, the function that applies `f` to eve
 #### `transpose`
 
 ```camel
-transpose: (f: F) => Transpose<F> when is_function::<F>()
+transpose: (f: F) => Transpose<F> pure when is_function::<F>()
 ```
 
-Reverse mode over a function of one value: `transpose(f)` is the function that takes the
-cotangent of `f`'s result and answers the cotangents of `f`'s parameters (`Transpose<F>`,
-`types.cml`). The result is the reverse transform of `f`, a graph the transform builds once and
-keeps; that a call of it may be built ahead of time is the declaration's `#macro`, which
-`src/compile/src/gir/builder_modules.cpp#declareNativeOperator` copies into the operator table.
+The transpose of a linear function: `transpose(f)` takes the cotangent of `f`'s result and
+gives the cotangent of its parameter. The data flow runs backwards -- each primitive is replaced
+by the rule the `rulesets.transpose` family files under it, and a value used k times receives k
+cotangents that add. `f(x) = 2*x + 3*x` transposed at the cotangent `1.0` gives `5.0`.
 
+The transposed function takes one value, the cotangent of `f`'s result, and answers one cotangent
+per parameter. Both lists are `f`'s own: every parameter of `f` is a linear input, and the
+cotangent it is answered for is the one the caller hands in.
+
+A value the transposed body needs beside the cotangent is not passed to it: it is a residual the
+function that is transposed was closed over, and the body reads it as a closure port. That is the
+same rule for a value the body computed, a value it read from outside, and a `with` value it read
+(`lin`'s residual tuple): a parameter with no tangent space is a value, and it is the one place
+the transposed graph takes a port that is not a cotangent, because the call site still fills it.
+
+**`lib/types/types.cml#Transpose` is the contract**: the build makes the declared type, and the build
+that makes it is `lib/transforms/transpose/signature.cpp#transposeSignature`. So `transpose(f)` is
+called as `transpose(f)(1.0)` for a one-`float` function -- one argument, the cotangent.
+
+The member is built once for a graph version and kept: the walk reads
+the graph and the graphs it refers to and never the value of a call, so a second call about the
+same version names the member the first one built. `vjp`'s pullback and `grad`'s derivative are
+called once per step of a loop over one `lin` graph, and the transposition is what the transform
+costs, not what a call of it costs. What stays per call is the function value, closed over the
+residuals that call's `lin` carries.
+
+- Pure.
 - Example: `let back = transpose(func (x: float) { 2.0 * x + 3.0 * x })`
 
 <a id="vjp"></a>
