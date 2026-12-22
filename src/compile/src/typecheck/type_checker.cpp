@@ -334,9 +334,9 @@ struct TypeChecker::Impl {
     /// Capture analysis of the function bodies the normal walk reaches, including a generic
     /// instance body the checker walks at its own request and a rest/with-rest body expanded at a
     /// call. The builder's lazy instance walk for the forms the checker does not reach (function
-    /// norm parameters, `constas`, head and open-rank bodies) and the on-demand bodies still leave
-    /// it untouched: their capture diagnostics stay with the graph builder. Removing those builder
-    /// paths removes their capture reports with them.
+    /// norm parameters, head and open-rank bodies, a `constas` value the walk cannot state) and
+    /// the on-demand bodies still leave it untouched: their capture diagnostics stay with the
+    /// graph builder. Removing those builder paths removes their capture reports with them.
     CaptureAnalysis capture_;
     bool captureNormal_ = false;
     /// A rest/with-rest body expanded at a call is walked for its captures only: the original
@@ -1179,6 +1179,43 @@ struct TypeChecker::Impl {
         }
     }
 
+    /// The compile-time values the body being checked holds for its `constas` parameters: one
+    /// frame per body the walk entered with the values of an instance or a rest call.
+    struct ConstasFrame {
+        const gct::Node *function = nullptr;
+        std::map<std::string, camel::core::data::data_ptr_t> values;
+    };
+    std::vector<ConstasFrame> constasFrames_;
+
+    /// The compile-time value a `constas` parameter of the body being checked holds, when `node`
+    /// reads that parameter by name and no binding the body wrote stands over the name.
+    std::optional<ConstValue> forwardedConstantOf(const gct::Node *node) const {
+        if (node == nullptr || node->type() != gct::NodeKind::DREF || constasFrames_.empty()) {
+            return std::nullopt;
+        }
+        const std::string name = moduleLevelName(node->name());
+        const Binding *binding = lookupValueBinding(name);
+        for (auto frame = constasFrames_.rbegin(); frame != constasFrames_.rend(); ++frame) {
+            const auto found = frame->values.find(name);
+            if (found == frame->values.end()) {
+                continue;
+            }
+            // An instance's signature has no `constas` parameter (its value is in the instance
+            // key, not in a value the body is handed), so the body has no binding for the name:
+            // a binding the body wrote over it, or a parameter of another function, is not the
+            // value. A parameter binding is the frame's own only when it names that function.
+            if (binding != nullptr && (binding->record.kind != BindingRef::Kind::Parameter ||
+                                       binding->record.declaration != frame->function)) {
+                return std::nullopt;
+            }
+            ConstValue value;
+            value.known = true;
+            value.value = found->second;
+            return value;
+        }
+        return std::nullopt;
+    }
+
     ArgView
     argumentView(const gct::node_ptr_t &child, const std::optional<std::string> &name) const {
         ArgView arg;
@@ -1206,6 +1243,15 @@ struct TypeChecker::Impl {
         if (literalConstant(child, value)) {
             arg.literalData = true;
             arg.value       = value;
+        } else if (auto forwarded = forwardedConstantOf(child); forwarded.has_value()) {
+            // A `constas` parameter the body passes on by name: the value the instance key or the
+            // call gave it, with no DATA node of its own. The name is not a value binding of the
+            // body (the instance signature drops the `constas` parameter), so the type the value
+            // carries stands for the argument's.
+            arg.value = *forwarded;
+            if (arg.type == nullptr && forwarded->value != nullptr) {
+                arg.type = forwarded->value->type();
+            }
         }
         return arg;
     }
@@ -1213,7 +1259,8 @@ struct TypeChecker::Impl {
     Resolution resolveSite(const UseSite &site) {
         TypeOracleAdapter typeOracle(*this);
         LiteralConditionOracle conditionOracle(&Impl::operatorIdentityOf, this);
-        LiteralConstOracle constOracle;
+        WalkConstOracle constOracle(
+            [this](const gct::Node *node) { return forwardedConstantOf(node); });
         ResolveEnv env;
         env.user       = &module;
         env.tree       = &tree;
@@ -1444,13 +1491,13 @@ struct TypeChecker::Impl {
                 return;
             }
             const ArgView &argument = bound.normArgs[position];
-            if (!argument.literalData || argument.value.data == nullptr ||
-                argument.value.data->type() != gct::NodeKind::DATA ||
-                argument.value.data->data() == nullptr) {
+            // A `constas` argument is a literal the call wrote or a value the walk holds for a
+            // `constas` parameter the body passes on by name.
+            if (!argument.value.known || argument.value.value == nullptr) {
                 skip("constas");
                 return;
             }
-            camel::core::data::data_ptr_t data = argument.value.data->data();
+            camel::core::data::data_ptr_t data = argument.value.value;
             if (auto integer =
                     std::dynamic_pointer_cast<camel::core::data::PrimaryData<int64_t>>(data)) {
                 extents[name] = integer->data();
@@ -1575,7 +1622,7 @@ struct TypeChecker::Impl {
         camel::utils::phase::count("typecheck.instance.started.checker", 1);
         try {
             InstanceWalkScope walkScope(guardKey, tmpl);
-            if (!source->checkRestCall(tmpl->func, synthetic, fullBindings, exitType)) {
+            if (!source->checkRestCall(tmpl->func, synthetic, fullBindings, &constas, exitType)) {
                 camel::utils::phase::count("typecheck.rest.trigger.failed", 1);
                 return;
             }
@@ -1703,13 +1750,11 @@ struct TypeChecker::Impl {
             const std::string name(signature->argNameAt(index));
             const auto found = resolution.instanceConstas.find(name);
             if (name.empty() || found == resolution.instanceConstas.end() || !found->second.known ||
-                found->second.data == nullptr ||
-                found->second.data->type() != gct::NodeKind::DATA ||
-                found->second.data->data() == nullptr) {
+                found->second.value == nullptr) {
                 skip("constas");
                 return;
             }
-            camel::core::data::data_ptr_t data = found->second.data->data();
+            camel::core::data::data_ptr_t data = found->second.value;
             if (auto integer =
                     std::dynamic_pointer_cast<camel::core::data::PrimaryData<int64_t>>(data)) {
                 extents[name] = integer->data();
@@ -1773,7 +1818,8 @@ struct TypeChecker::Impl {
             InstanceRequestScope requestScope(InstanceRequestOrigin::Checker);
             InstanceWalkScope walkScope(key.text, tmpl);
             const gct::node_ptr_t checked =
-                source->instanceFunction(tmpl->func, instanceType, fullBindings, key.text);
+                source
+                    ->instanceFunction(tmpl->func, instanceType, fullBindings, key.text, &constas);
             if (checked == nullptr) {
                 camel::utils::phase::count("typecheck.instance.trigger.failed", 1);
             }
@@ -2088,7 +2134,8 @@ struct TypeChecker::Impl {
     /// original body is walked in the private overlay and only the D5 marks reach the tree.
     bool checkRestCall(
         const gct::Node *func, camel::core::type::FunctionType *concreteType,
-        const camel::core::type::type_bindings_t &bindings, Type *exitType) {
+        const camel::core::type::type_bindings_t &bindings,
+        const std::map<std::string, camel::core::data::data_ptr_t> *constas, Type *exitType) {
         if (func == nullptr || func->type() != gct::NodeKind::FUNC || concreteType == nullptr ||
             gct::Tree::of(func) != &tree) {
             return false;
@@ -2096,20 +2143,31 @@ struct TypeChecker::Impl {
         gct::node_ptr_t function = const_cast<gct::Node *>(func);
         RestCaptureGuard guard(*this);
         const auto outerBindings = typeBindings_;
+        const bool pushedFrame   = constas != nullptr;
+        if (pushedFrame) {
+            constasFrames_.push_back(ConstasFrame{function, *constas});
+        }
         try {
             typeBindings_ = bindings;
             walkFunctionBody(function, concreteType, exitType, false, false, function, true);
         } catch (...) {
             typeBindings_ = outerBindings;
+            if (pushedFrame) {
+                constasFrames_.pop_back();
+            }
             throw;
         }
         typeBindings_ = outerBindings;
+        if (pushedFrame) {
+            constasFrames_.pop_back();
+        }
         return true;
     }
 
     gct::node_ptr_t instanceFunction(
         const gct::Node *func, Type *instanceType,
-        const camel::core::type::type_bindings_t &bindings, const std::string &key) {
+        const camel::core::type::type_bindings_t &bindings, const std::string &key,
+        const std::map<std::string, camel::core::data::data_ptr_t> *constas) {
         if (func == nullptr || func->type() != gct::NodeKind::FUNC || key.empty() ||
             gct::Tree::of(func) != &tree) {
             return nullptr;
@@ -2169,6 +2227,10 @@ struct TypeChecker::Impl {
         const bool checkerTriggered             = origin == InstanceRequestOrigin::Checker;
         InstanceGuard guard(*this, checkerTriggered);
         const auto outerBindings = typeBindings_;
+        const bool pushedFrame   = constas != nullptr;
+        if (pushedFrame) {
+            constasFrames_.push_back(ConstasFrame{copy, *constas});
+        }
         try {
             typeBindings_      = bindings;
             Type *declaredExit = funcType->hasExitType() && isConcrete(funcType->exitType())
@@ -2177,6 +2239,9 @@ struct TypeChecker::Impl {
             walkFunctionBody(copy, funcType, declaredExit, false, false, copy, checkerTriggered);
         } catch (...) {
             typeBindings_ = outerBindings;
+            if (pushedFrame) {
+                constasFrames_.pop_back();
+            }
             record->state = InstanceRecord::State::Failed;
             if (table != nullptr) {
                 table->noteFailed();
@@ -2186,6 +2251,9 @@ struct TypeChecker::Impl {
             throw;
         }
         typeBindings_ = outerBindings;
+        if (pushedFrame) {
+            constasFrames_.pop_back();
+        }
         const auto [typedAfter, overlayAfter] = recordCounts();
         if (table != nullptr) {
             table->noteChecked();
@@ -7290,15 +7358,20 @@ void TypeChecker::check() { impl_->run(); }
 
 gct::node_ptr_t TypeChecker::instanceFunction(
     const gct::Node *function, camel::core::type::Type *instanceType,
-    const camel::core::type::type_bindings_t &bindings, const std::string &key) {
-    return impl_ == nullptr ? nullptr
-                            : impl_->instanceFunction(function, instanceType, bindings, key);
+    const camel::core::type::type_bindings_t &bindings, const std::string &key,
+    const std::map<std::string, camel::core::data::data_ptr_t> *constas) {
+    return impl_ == nullptr
+               ? nullptr
+               : impl_->instanceFunction(function, instanceType, bindings, key, constas);
 }
 
 bool TypeChecker::checkRestCall(
     const gct::Node *function, camel::core::type::FunctionType *concreteType,
-    const camel::core::type::type_bindings_t &bindings, camel::core::type::Type *exitType) {
-    return impl_ != nullptr && impl_->checkRestCall(function, concreteType, bindings, exitType);
+    const camel::core::type::type_bindings_t &bindings,
+    const std::map<std::string, camel::core::data::data_ptr_t> *constas,
+    camel::core::type::Type *exitType) {
+    return impl_ != nullptr &&
+           impl_->checkRestCall(function, concreteType, bindings, constas, exitType);
 }
 
 } // namespace camel::compile::typecheck

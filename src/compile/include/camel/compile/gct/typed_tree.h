@@ -17,12 +17,14 @@
 #pragma once
 
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
 #include "camel/compile/gct/tree.h"
+#include "camel/core/data/base.h"
 #include "camel/core/oper_id.h"
 #include "camel/core/type/typevar.h"
 
@@ -255,16 +257,20 @@ class TypedBodySource {
   public:
     virtual ~TypedBodySource() = default;
     /// The copy of `function` checked for `instanceType` under `bindings`, made once per `key`.
-    /// Null when this source cannot supply one.
+    /// `constas` are the values the instance's compile-time parameters take (the same values the
+    /// instance key states), null when the caller has none. Null when this source cannot supply
+    /// one.
     virtual node_ptr_t instanceFunction(
         const Node *function, Type *instanceType,
-        const camel::core::type::type_bindings_t &bindings, const std::string &key) = 0;
+        const camel::core::type::type_bindings_t &bindings, const std::string &key,
+        const std::map<std::string, camel::core::data::data_ptr_t> *constas = nullptr) = 0;
     /// Walk the original body of a rest/with-rest declaration at a call. `concreteType` carries
-    /// the fixed parameters and the packs as call-site values; the return says whether the body
-    /// was walked.
+    /// the fixed parameters and the packs as call-site values, `constas` the values its
+    /// compile-time parameters take; the return says whether the body was walked.
     virtual bool checkRestCall(
         const Node *function, camel::core::type::FunctionType *concreteType,
-        const camel::core::type::type_bindings_t &bindings, Type *exitType) = 0;
+        const camel::core::type::type_bindings_t &bindings,
+        const std::map<std::string, camel::core::data::data_ptr_t> *constas, Type *exitType) = 0;
 };
 
 } // namespace camel::compile::gct
