@@ -310,9 +310,9 @@ inline bool positionReleasesProducedValue(
 /// `parallelChains` is the executor's answer to the fork-shared question
 /// (`applyRefEntriesAtPosition`): true only where this run's fork groups' chains are running on
 /// other threads. It is handed to the rows' walk as it is; a back end whose chains stay on one
-/// thread leaves it at its default.
+/// thread passes false.
 template <typename Run>
-slot_t runNode(const OperatorCallSite &site, Run &&run, bool parallelChains = false) {
+slot_t runNode(const OperatorCallSite &site, Run &&run, bool parallelChains) {
     if (const auto failed = faultOfInputs(site); failed.has_value()) {
         site.frame.set(failed->first, failed->second);
         camel::runtime::applyRefEntriesAtPosition(
@@ -349,7 +349,7 @@ template <typename Run> slot_t runNodeWithoutRows(const OperatorCallSite &site, 
 /// produced. The operator kind's name for `runNode`: it is the kind that reaches its position by
 /// calling an operator.
 template <typename Call>
-slot_t callOperator(const OperatorCallSite &site, Call &&call, bool parallelChains = false) {
+slot_t callOperator(const OperatorCallSite &site, Call &&call, bool parallelChains) {
     return runNode(site, std::forward<Call>(call), parallelChains);
 }
 
@@ -363,14 +363,14 @@ slot_t callOperator(const OperatorCallSite &site, Call &&call, bool parallelChai
 inline void prepareCallFrame(
     const camel::runtime::ExecPlan &callerPlan, camel::core::context::Frame *caller,
     uint32_t callPosition, const camel::runtime::ExecPlan &calleePlan,
-    camel::core::context::Frame *callee, bool parallelChains = false) noexcept {
+    camel::core::context::Frame *callee, bool parallelChains) noexcept {
     camel::runtime::applyRefEntriesBeforeCall(callerPlan, caller, callPosition, parallelChains);
     camel::runtime::applyRefIncomingFormals(calleePlan, callee);
 }
 
 inline void prepareCallFrame(
     const OperatorCallSite &site, const camel::runtime::ExecPlan &calleePlan,
-    camel::core::context::Frame *callee, bool parallelChains = false) noexcept {
+    camel::core::context::Frame *callee, bool parallelChains) noexcept {
     prepareCallFrame(site.plan, &site.frame, site.position, calleePlan, callee, parallelChains);
 }
 
@@ -379,7 +379,7 @@ inline void prepareCallFrame(
 /// produces). The target's incoming formals run after the arguments are bound.
 inline void applyTailCallRows(
     const camel::runtime::ExecPlan &plan, camel::core::context::Frame *source,
-    uint32_t callPosition, bool parallelChains = false) noexcept {
+    uint32_t callPosition, bool parallelChains) noexcept {
     camel::runtime::applyRefEntriesAtCallForTail(plan, source, callPosition, parallelChains);
 }
 
@@ -394,7 +394,7 @@ inline void applyCalleeIncoming(
 inline void prepareCallFrameForSlot(
     camel::core::context::Frame &caller, camel::runtime::gc_data_idx_t result,
     const camel::runtime::ExecPlan &calleePlan, camel::core::context::Frame *callee,
-    bool parallelChains = false) noexcept {
+    bool parallelChains) noexcept {
     if (result != 0) {
         const OperatorCallSite site = siteOfSlot(caller, result, planOf(caller));
         camel::runtime::applyRefEntriesBeforeCall(
@@ -408,7 +408,7 @@ inline void prepareCallFrameForSlot(
 
 inline void applyTailCallRowsForSlot(
     camel::core::context::Frame &caller, camel::runtime::gc_data_idx_t result,
-    bool parallelChains = false) noexcept {
+    bool parallelChains) noexcept {
     if (result == 0) {
         return;
     }

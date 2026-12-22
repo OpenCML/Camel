@@ -1472,7 +1472,7 @@ slot_t FastVMSchedPass::invokeOwnedJitFrame(JitEntryFn fn, Frame *frame, void *j
         // exit; what the loop held comes home before the slots are reset
         // (camel/execute/loop_frame.h, `releaseWithOpenLoops`).
         camel::core::mm::detail::nativeCodeDepth.fetch_sub(1, std::memory_order_relaxed);
-        camel::execute::releaseWithOpenLoops(framePool_, frame);
+        camel::execute::releaseWithOpenLoops(framePool_, frame, false);
         throw;
     }
     camel::core::mm::detail::nativeCodeDepth.fetch_sub(1, std::memory_order_relaxed);
@@ -1499,7 +1499,7 @@ void FastVMSchedPass::raiseJitFault(void *jitCtx, Frame *frame) {
         // What a helper of framed code caught: located already where it is a fault.
         std::exception_ptr pending = std::move(jc->pending);
         jc->pending                = nullptr;
-        camel::execute::releaseWithOpenLoops(framePool_, frame);
+        camel::execute::releaseWithOpenLoops(framePool_, frame, false);
         std::rethrow_exception(pending);
     }
     // The fault is in the graph the frame belongs to (compiled code calls only itself), at the
@@ -1510,7 +1510,7 @@ void FastVMSchedPass::raiseJitFault(void *jitCtx, Frame *frame) {
     // A loop this frame is still inside gives back what it held: the frame is released at once and
     // the slots that name the value go with it (camel/execute/loop_frame.h,
     // `releaseWithOpenLoops`).
-    camel::execute::releaseWithOpenLoops(framePool_, frame);
+    camel::execute::releaseWithOpenLoops(framePool_, frame, false);
     const RuntimeFault fault =
         kind == x64::JitFaultKind::DivisionByZero ? RuntimeFault::make(RuntimeDiag::DivisionByZero)
         : kind == x64::JitFaultKind::MaxRecursionDepthExceeded
@@ -1684,7 +1684,8 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                         *caller,
                         bc->result,
                         targetPlan,
-                        callee);
+                        callee,
+                        false);
                     if (auto value = startCallee(target, callee, entry, framedEntry)) {
                         result          = *value;
                         activationEnded = true;
@@ -1700,7 +1701,7 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                     const JitEntryFn entry = reinterpret_cast<JitEntryFn>(getFuncExtraFn(bc));
                     const bool framedEntry = entry != nullptr && getFuncExtraFramed(bc);
                     captureCallArgValues(cur, bc->directCallSrcArgs(), tailArgValuesScratch_);
-                    camel::execute::applyTailCallRowsForSlot(*cur, bc->result);
+                    camel::execute::applyTailCallRowsForSlot(*cur, bc->result, false);
                     if (bc->result != 0) {
                         cur->set(bc->result, NullSlot);
                     }
@@ -1748,7 +1749,8 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                                     wargs,
                                     *cur);
                                 return bc->result == 0 ? NullSlot : cur->get<slot_t>(bc->result);
-                            });
+                            },
+                            false);
                     } else {
                         GUARD(bc->opcode == OpCode::CALL, "Unexpected bytecode at a JIT exit.");
                         // A call through a function value, as the interpreters make it: nested
@@ -1793,7 +1795,7 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                                 indirectSiteFor(pc, function, cur, nargs, wargs, bc->result);
                             const IndirectCallValues values =
                                 captureIndirectCallValues(site, cur, function);
-                            camel::execute::applyTailCallRowsForSlot(*cur, bc->result);
+                            camel::execute::applyTailCallRowsForSlot(*cur, bc->result, false);
                             if (bc->result != 0) {
                                 cur->set(bc->result, NullSlot);
                             }
@@ -1823,7 +1825,8 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                             *cur,
                             bc->result,
                             targetPlan,
-                            callee);
+                            callee,
+                            false);
                         ++nestedCalls_;
                         const slot_t value =
                             invokeCallOrJit(targetEntryPc, target, callee, jitCtx, callCount);
@@ -1837,7 +1840,8 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                                 *cur,
                                 bc->result,
                                 camel::execute::planOf(*cur)),
-                            [&] { return value; });
+                            [&] { return value; },
+                            false);
                     }
                     break;
                 }
@@ -1869,7 +1873,8 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                         *caller,
                         callResult,
                         camel::execute::planOf(*caller)),
-                    [&] { return result; });
+                    [&] { return result; },
+                    false);
             }
             cur    = caller;
             curFn  = callerEntryStack_[stackDepth_];
@@ -1899,7 +1904,7 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
             return reinterpret_cast<uintptr_t>(left) > reinterpret_cast<uintptr_t>(right);
         });
         for (Frame *held : mine)
-            camel::execute::releaseWithOpenLoops(framePool_, held);
+            camel::execute::releaseWithOpenLoops(framePool_, held, false);
         stackDepth_  = depthBase;
         nestedCalls_ = nestedBase;
         try {
@@ -2060,7 +2065,7 @@ bool FastVMSchedPass::tryDirectFramelessCall(Bytecode &bc, Frame *frame, void *j
     const auto callSite  = camel::execute::siteOfSlot(*frame, bc.result, callPlan);
     // The caller's slots still hold the references the arguments came from; the handoffs move
     // them into the callee's formals (the block) now that the block has read them.
-    camel::runtime::applyRefEntriesBeforeCall(callPlan, frame, callSite.position);
+    camel::runtime::applyRefEntriesBeforeCall(callPlan, frame, callSite.position, false);
     auto *jc          = static_cast<JitContext *>(jitCtx);
     const size_t room = maxRecursionDepth_ + camel::execute::kEntryCalls;
     jc->depthBudget   = room - std::min(chainOpenCalls(), room);
@@ -2072,7 +2077,7 @@ bool FastVMSchedPass::tryDirectFramelessCall(Bytecode &bc, Frame *frame, void *j
     frame->set(bc.result, result);
     // The rows at the call's position run where the call's value is born, as they do when the
     // driver or the interpreter returns from a callee (camel/execute/operator_call.h, `runNode`).
-    (void)camel::execute::runNode(callSite, [&] { return result; });
+    (void)camel::execute::runNode(callSite, [&] { return result; }, false);
     return true;
 }
 

@@ -1827,19 +1827,6 @@ normalizers = ["normalize_newlines"]
 timeout_ms = 120000
 
 [[tests]]
-name = "selfchecks.prl_item_disposition"
-tier = "slow"
-desc = "`scripts/check-prl-item-disposition.test.mjs`: an answer to the item-disposition guard written in a comment, held in a string or put under `if (false)` is not an answer, and neither is a case label written in a comment."
-kind = "behavior"
-tool = "node"
-case = "../../../../scripts/check-prl-item-disposition.test.mjs"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_contains = [" fail 0"]
-normalizers = ["normalize_newlines"]
-timeout_ms = 60000
-
-[[tests]]
 name = "selfchecks.process_traces_commits"
 tier = "slow"
 desc = "`scripts/check-process-traces-commits.test.mjs`: the walk that reads a branch commit by commit refuses a trace one commit adds and the next rewrites -- the shape a `base..tip` net diff cannot see -- where the whole-range checker reads nothing."

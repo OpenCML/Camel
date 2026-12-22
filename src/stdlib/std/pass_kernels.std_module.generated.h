@@ -72,7 +72,6 @@ void camelRegisterPass_smallInlineKernel(); // src/stdlib/std/cxx/opt/inline/inl
 void camelRegisterPass_specializeKernel(); // src/stdlib/std/cxx/opt/specialize/specialize.cpp
 void camelRegisterPass_statsKernel(); // src/stdlib/std/stats/stats.cpp
 void camelRegisterPass_taskflowKernel(); // src/stdlib/std/prl/taskflow.cpp
-void camelRegisterPass_tfDumpKernel(); // src/stdlib/std/prl/tfdump.cpp
 void camelRegisterPass_topoNodeSeqKernel(); // src/stdlib/std/tns/topo_node_seq.cpp
 void camelRegisterPass_typeIdentityKernel(); // src/stdlib/std/selftest/selftest_passes.cpp
 

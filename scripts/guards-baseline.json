@@ -27,7 +27,6 @@
     "check-pass-kernel-registrations": 0,
     "check-pass-call-operator-registrations": 0,
     "check-fact-kind-registrations": 0,
-    "check-prl-item-disposition": 0,
     "check-ruleset-module-surface": 1,
     "check-layer-includes": 31,
     "check-internal-files": 300,

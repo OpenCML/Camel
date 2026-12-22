@@ -59,7 +59,7 @@ constexpr size_t kLocalMax    = 64;
 // native stack), so in steady state a thread only touches its own list. With one list per
 // graph behind a mutex, the workers that ran the same function (every element of a `map`)
 // queued for that mutex twice per call.
-struct TaskflowFramePool::LocalArena {
+struct EachFramePool::LocalArena {
     uint64_t poolId     = 0;
     uint64_t arenaId    = 0;
     uint64_t generation = 0;
@@ -68,7 +68,7 @@ struct TaskflowFramePool::LocalArena {
     std::vector<Frame *> free;
 };
 
-struct TaskflowFramePool::ThreadCache {
+struct EachFramePool::ThreadCache {
     std::array<LocalArena, 128> entries{};
     ~ThreadCache() {
         for (LocalArena &local : entries) {
@@ -77,12 +77,12 @@ struct TaskflowFramePool::ThreadCache {
     }
 };
 
-TaskflowFramePool::ThreadCache &TaskflowFramePool::threadCache() {
+EachFramePool::ThreadCache &EachFramePool::threadCache() {
     thread_local ThreadCache cache;
     return cache;
 }
 
-TaskflowFramePool::TaskflowFramePool(size_t chunkBytes, size_t minChunkFrames)
+EachFramePool::EachFramePool(size_t chunkBytes, size_t minChunkFrames)
     : chunkBytes_(chunkBytes), minChunkFrames_(std::max<size_t>(1, minChunkFrames)),
       poolId_(nextPoolId()) {
     {
@@ -91,13 +91,13 @@ TaskflowFramePool::TaskflowFramePool(size_t chunkBytes, size_t minChunkFrames)
     }
     camel::core::mm::autoSpace().registerExternalRootTracer(
         this,
-        "TaskflowFramePool.activeFrames",
+        "EachFramePool.activeFrames",
         [this](const camel::core::mm::GenerationalAllocatorWithGC::RefRelocator &relocate) {
             traceActiveFrames(relocate);
         });
 }
 
-TaskflowFramePool::~TaskflowFramePool() {
+EachFramePool::~EachFramePool() {
     camel::core::mm::autoSpace().unregisterExternalRootTracer(this);
     {
         // From here on no thread gives a cached frame back to this pool.
@@ -119,7 +119,7 @@ TaskflowFramePool::~TaskflowFramePool() {
     // What the check leaves behind: the number of arenas of each list it walked. Info level, so a
     // run at the default threshold prints nothing new and a run at `-vv` shows the check ran.
     CAMEL_LOG_INFO_S(
-        "TaskflowFramePool",
+        "EachFramePool",
         "pool {}: read {} live and {} dropped arena(s) for frames left active",
         poolId_,
         arenas_.size(),
@@ -132,7 +132,7 @@ TaskflowFramePool::~TaskflowFramePool() {
     }
 }
 
-void TaskflowFramePool::checkNoActiveFrames(const GraphArena &arena) {
+void EachFramePool::checkNoActiveFrames(const GraphArena &arena) {
     // The invariant the pool rests on: nothing of the arena is in use. Every mark is made without
     // the arena's lock, so this is what reads the arena once more, at the end, when no thread of
     // the pass is left to take a frame -- a frame active here was marked after the arena's drop
@@ -153,19 +153,19 @@ void TaskflowFramePool::checkNoActiveFrames(const GraphArena &arena) {
     }
 }
 
-void TaskflowFramePool::freeChunks(GraphArena &arena) {
+void EachFramePool::freeChunks(GraphArena &arena) {
     for (const GraphArena::Chunk &chunk : arena.chunks) {
         std::free(chunk.base);
     }
     arena.chunks.clear();
 }
 
-uint64_t TaskflowFramePool::nextPoolId() {
+uint64_t EachFramePool::nextPoolId() {
     static std::atomic<uint64_t> next{1};
     return next.fetch_add(1, std::memory_order_relaxed);
 }
 
-uintptr_t TaskflowFramePool::arenaKey(camel::runtime::GCGraph *graph) {
+uintptr_t EachFramePool::arenaKey(camel::runtime::GCGraph *graph) {
     return reinterpret_cast<uintptr_t>(graph);
 }
 
@@ -174,11 +174,11 @@ uintptr_t TaskflowFramePool::arenaKey(camel::runtime::GCGraph *graph) {
 // active, null when free. The collector reads it for every frame of every chunk
 // (traceActiveFrames). A set of the active frames of each graph cost a hash insert and an
 // erase per call, under the graph's mutex.
-bool TaskflowFramePool::isActive(Frame *frame) {
+bool EachFramePool::isActive(Frame *frame) {
     return std::atomic_ref<Frame *>(frame->next_).load(std::memory_order_seq_cst) != nullptr;
 }
 
-void TaskflowFramePool::setActive(Frame *frame, bool active) {
+void EachFramePool::setActive(Frame *frame, bool active) {
     // The mark and the arena's drop flag are the two locations of one handshake: a thread marks a
     // frame here and then reads the flag, and the drop raises the flag and then reads the frames.
     // Both pairs are seq_cst so that the two sides cannot each miss the other -- a mark the scan
@@ -191,7 +191,7 @@ void TaskflowFramePool::setActive(Frame *frame, bool active) {
             active ? std::memory_order_seq_cst : std::memory_order_relaxed);
 }
 
-void TaskflowFramePool::giveBack(LocalArena &local) {
+void EachFramePool::giveBack(LocalArena &local) {
     if (local.arena == nullptr || local.free.empty()) {
         return;
     }
@@ -213,7 +213,7 @@ void TaskflowFramePool::giveBack(LocalArena &local) {
     local.free.clear();
 }
 
-TaskflowFramePool::LocalArena &TaskflowFramePool::localArena(
+EachFramePool::LocalArena &EachFramePool::localArena(
     camel::runtime::GCGraph *graph, const camel::runtime::FrameLayout *layout) {
     GUARD(graph != nullptr, "Runtime graph is null.");
     // An arena lives as long as its graph; the graph is told apart from one that took its address
@@ -237,7 +237,7 @@ TaskflowFramePool::LocalArena &TaskflowFramePool::localArena(
     return local;
 }
 
-TaskflowFramePool::GraphArena &TaskflowFramePool::getOrCreateArena(
+EachFramePool::GraphArena &EachFramePool::getOrCreateArena(
     camel::runtime::GCGraph *graph, const camel::runtime::FrameLayout *layout) {
     GUARD(graph != nullptr, "Runtime graph is null.");
     const uintptr_t key = arenaKey(graph);
@@ -283,7 +283,7 @@ TaskflowFramePool::GraphArena &TaskflowFramePool::getOrCreateArena(
     return arena;
 }
 
-bool TaskflowFramePool::retireArena(camel::runtime::GCGraph *graph) {
+bool EachFramePool::retireArena(camel::runtime::GCGraph *graph) {
     if (graph == nullptr) {
         return true;
     }
@@ -343,7 +343,7 @@ bool TaskflowFramePool::retireArena(camel::runtime::GCGraph *graph) {
     return true;
 }
 
-void TaskflowFramePool::allocateChunk(GraphArena &arena, size_t minFrameCount) {
+void EachFramePool::allocateChunk(GraphArena &arena, size_t minFrameCount) {
     // The record below is filled once, and `frameSize` is what says it was: it is written with
     // the other three fields and checked positive right after them, so a zero there is "no chunk
     // of this arena has been made yet" and nothing else. `staticArea` is not part of that
@@ -398,7 +398,7 @@ void TaskflowFramePool::allocateChunk(GraphArena &arena, size_t minFrameCount) {
     arena.chunks.push_back({chunk, frameCount});
 }
 
-Frame *TaskflowFramePool::acquire(const camel::runtime::FrameLayout *layout) {
+Frame *EachFramePool::acquire(const camel::runtime::FrameLayout *layout) {
     GUARD(layout != nullptr && layout->graph != nullptr, "Taskflow runtime graph is null.");
     // The frame's graph record names the table its loop activities belong to. The pool's context
     // wrote that table here; a graph belongs to one context, so every pool of that context writes
@@ -473,7 +473,7 @@ Frame *TaskflowFramePool::acquire(const camel::runtime::FrameLayout *layout) {
     }
 }
 
-void TaskflowFramePool::release(Frame *frame) {
+void EachFramePool::release(Frame *frame) {
     GUARD(frame != nullptr, "Frame is null.");
     GUARD(
         frame->runtimeGraph() != nullptr,
@@ -502,7 +502,7 @@ void TaskflowFramePool::release(Frame *frame) {
     }
 }
 
-void TaskflowFramePool::warmup(camel::runtime::GCGraph *graph, size_t count) {
+void EachFramePool::warmup(camel::runtime::GCGraph *graph, size_t count) {
     if (count == 0)
         return;
     GraphArena &arena = getOrCreateArena(graph, graph->frameLayout());
@@ -512,7 +512,7 @@ void TaskflowFramePool::warmup(camel::runtime::GCGraph *graph, size_t count) {
     allocateChunk(arena, count - arena.freeFrames.size());
 }
 
-void TaskflowFramePool::clearGcSlots(Frame *frame) const {
+void EachFramePool::clearGcSlots(Frame *frame) const {
     GUARD(frame != nullptr, "Cannot clear a null taskflow frame.");
     const auto *layout = frame->dynamicAreaType_;
     if (!layout || layout->refCount() == 0) {
@@ -524,7 +524,7 @@ void TaskflowFramePool::clearGcSlots(Frame *frame) const {
     }
 }
 
-void TaskflowFramePool::traceActiveFrames(
+void EachFramePool::traceActiveFrames(
     const camel::core::mm::GenerationalAllocatorWithGC::RefRelocator &relocate) {
     std::scoped_lock arenasLock(arenasMutex_);
     for (auto &[_, arena] : arenas_) {

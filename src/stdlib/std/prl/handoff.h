@@ -87,7 +87,7 @@ class TaskflowBytecodeHandoff {
     /// The concurrent frame pool the scheduler lends the rounds of a split repetition: their frames
     /// must outlive the worker that filled them until the repeating thread joins the results. Null
     /// keeps every repetition on its own thread.
-    void setEachFramePool(camel::core::context::TaskflowFramePool *pool) { eachFramePool_ = pool; }
+    void setEachFramePool(camel::core::context::EachFramePool *pool) { eachFramePool_ = pool; }
 
     struct ChainTask;
     class ChainScope;
@@ -187,7 +187,7 @@ class TaskflowBytecodeHandoff {
     void runEachSnatch(EachRun &run, EachRange &range);
 
     camel::execute::WorkPool *chainPool_ = nullptr;
-    camel::core::context::TaskflowFramePool *eachFramePool_ = nullptr;
+    camel::core::context::EachFramePool *eachFramePool_ = nullptr;
     bool fanOutAll_                      = false;
     /// Whether any graph in the image holds an `atomic` region. A call into a graph without a
     /// block can reach one through the bytecode's own CALL; its lock instructions then need the

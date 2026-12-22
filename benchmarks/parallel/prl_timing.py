@@ -9,7 +9,7 @@ This is the single reading tool the construction spec asks for
 `prl_bench.py`, `run.sh`, `internal/tools/prl-timing.ps1` and `internal/tools/prl-window.ps1`
 each carried, and nothing here decides whether a number is good.
 
-The three quantities are the ones of docs/design/parallel-scheduling/README.cn.md:40-42, quoted
+The three quantities are the ones of docs/design/release/execution/scheduling.cn.md, quoted
 rather than renamed:
 
     T_S   the fastest serial implementation, `std::fvm`, one thread

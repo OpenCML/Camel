@@ -35,8 +35,9 @@ struct ThreadCounts {
     std::uint64_t execPlanCacheHits = 0;
     /// Asks that filled a record which already held another version's share.
     std::uint64_t planOwnerSwitches = 0;
-    /// Scopes that asked the granularity question (`std::prl`, taskflow.cpp `runScope`): every
-    /// scope with something to split, counted before `fanout_all` is read.
+    /// Scopes that asked the granularity question (`std::prl`; legacy, the single bytecode path
+    /// asks no scopes, so this stays 0): every scope with something to split, counted before
+    /// `fanout_all` is read.
     std::uint64_t grainAsked = 0;
     /// Of those, the ones a free worker took: the reservation held, and the scope runs as a task
     /// graph on another thread.
@@ -44,9 +45,10 @@ struct ThreadCounts {
     /// Of those, the ones no worker was free for: the scope runs in place, on the thread that
     /// reached it.
     std::uint64_t grainInPlace = 0;
-    /// Scopes `fanout_all` handed out without asking (`std::prl`, the comparison reading): counted
-    /// as asked and as forced, never as taken or in place, so `taken + in_place + forced == asked`
-    /// and a reader can subtract them to see what the pool itself answered.
+    /// Scopes `fanout_all` handed out without asking (`std::prl`, the comparison reading; legacy
+    /// and 0 on the single bytecode path): counted as asked and as forced, never as taken or in
+    /// place, so `taken + in_place + forced == asked` and a reader can subtract them to see what
+    /// the pool itself answered.
     std::uint64_t grainForced = 0;
     /// Repetitions offered to the bytecode repetition scheduler: one count for every EACH or
     /// cuttable LOOP with more than one round, before any thread is asked for a range.
@@ -56,10 +58,11 @@ struct ThreadCounts {
     /// Halves a thread cut off a range's end (a successful compare-and-exchange on `end`).
     std::uint64_t eachSplit = 0;
     /// Nanoseconds this thread spent waiting for the task graphs of a scope it started
-    /// (`std::prl`, taskflow.cpp `runScope`): the other half of the granularity reading -- busy
-    /// time, the scopes it started, and the wait that nothing else explains.
+    /// (`std::prl`; legacy, the single bytecode path starts none, so this stays 0): the other half
+    /// of the granularity reading -- busy time, the scopes it started, and the wait that nothing
+    /// else explains.
     std::uint64_t joinWaitNs = 0;
-    /// Task graphs a scheduler scope started (`std::prl`, taskflow.cpp).
+    /// Task graphs a scheduler scope started (`std::prl`; legacy, 0 on the single bytecode path).
     std::uint64_t taskGraphs = 0;
     /// Nanoseconds this thread spent running work, counted where the work runs: a chunk of an
     /// element call, or a hosted call the hand-off ran here. What is left of a thread's life is not

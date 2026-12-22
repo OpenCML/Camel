@@ -547,7 +547,7 @@ struct TaskflowBytecodeHandoff::EachRun {
     ctx::Frame &frame;
     const camel::runtime::ExecLoop &loop;
     const LoopPc &pcs;
-    camel::core::context::TaskflowFramePool &frames;
+    camel::core::context::EachFramePool &frames;
     size_t rounds                                = 0;
     bool collects                                = false;
     bool givesNothing                            = false;
@@ -566,7 +566,7 @@ struct TaskflowBytecodeHandoff::EachRun {
     EachRun(
         TaskflowBytecodeHandoff *owner, TaskflowGcRegion &region, ctx::Frame &frame,
         const camel::runtime::ExecLoop &loop, const LoopPc &pcs,
-        camel::core::context::TaskflowFramePool &frames, size_t rounds, bool collects,
+        camel::core::context::EachFramePool &frames, size_t rounds, bool collects,
         bool givesNothing, bool arrived)
         : owner(owner), region(region), frame(frame), loop(loop), pcs(pcs), frames(frames),
           rounds(rounds), collects(collects), givesNothing(givesNothing), arrived(arrived),
@@ -1188,7 +1188,8 @@ TaskflowBytecodeHandoff::Stats TaskflowBytecodeHandoff::stats() {
 
 TaskflowExecSchedPass::TaskflowExecSchedPass(
     const ctx::context_ptr_t &ctx, size_t max_concurrent_tasks)
-    : RuntimeGraphSchedulePass(ctx), executor_(workerCount(ctx, max_concurrent_tasks)) {
+    : RuntimeGraphSchedulePass(ctx) {
+    workers_ = workerCount(ctx, max_concurrent_tasks);
     if (ctx) {
         // The same count as on the other schedulers, with the same default (design
         // principles 3.9).
@@ -1198,65 +1199,25 @@ TaskflowExecSchedPass::TaskflowExecSchedPass(
 }
 
 TaskflowExecSchedPass::~TaskflowExecSchedPass() {
-    // The hand-off goes before the pool does (it is declared after it), and a thread that is still
-    // running a hosted call reads the interpreter the hand-off owns: whatever the last run left on
-    // the pool has to be finished first.
-    executor_.wait_for_all();
+    // The hand-off goes before the pool does (it is declared after it).
+    handoff_.reset();
 }
 
 void TaskflowExecSchedPass::prepareBytecodeHandoff(GCGraph *root) {
     // The interpreters of the previous hand-off go before the image they read, and nothing of them
     // may still be on the pool: a hosted call of that run would reach an image that is gone. This
     // is the one place the pool is certainly quiet again, so the old hand-off is dropped here.
-    executor_.wait_for_all();
     handoff_.reset();
-    const bool diag = options_.diag;
-    const auto off  = [&](std::string_view why) {
-        if (diag) {
-            std::cerr << std::format("[taskflow] bytecode hand-off is off: {}\n", why);
-        }
-    };
-    if (!options_.bytecode) {
-        return off("std::prl bytecode=false");
-    }
-    if (forceLinear_) {
-        return off("std::prl linear=true asks for the node-by-node evaluator");
-    }
-    // The interpreter reports to an execution observer from whichever thread runs it, and in
-    // inspection mode it keeps one "current origin" for the whole process: both are for one
-    // thread. (A debugger runs a program on std::fvm instead of this scheduler anyway.)
-    if (camel::execute::executionObserver() != nullptr ||
-        InternalGlobalConfig::IsInspectionMode()) {
-        return off("an execution observer or the inspection mode is active");
-    }
-    // The counted-block check names the plan node under which a box was made. The scheduler's
-    // evaluator brackets each operator with its node; a graph run as bytecode has no such
-    // brackets, and the hand-off image does not register the pc ranges through which the anchor
-    // maps an instruction back to its node, so a box made there would be reported without a node.
-    // With the check on, the scheduler runs its own walk and the reading names the plan's nodes.
-    if (camel::core::mm::allocatorChecks().printForeignResources) {
-        return off("the counted-block check reads the scheduler's own operator anchors");
-    }
 
     // Every graph the run can reach is compiled into the image and the entry graph runs on the
-    // calling thread's interpreter (P = 1) or on the pool's workers (P > 1): one execution path,
-    // no classification and no fallback to the walk. A compile failure is the run's failure, and a
-    // graph the run creates later is appended to the same image by its interpreter. The explicit
-    // opt-outs above still hold.
+    // calling thread's interpreter (P = 1) or on the pool's workers (P > 1): one execution path.
+    // A compile failure is the run's failure, and a graph the run creates later is appended to
+    // the same image by its interpreter.
     const std::vector<GCGraph *> reachable =
         camel::runtime::collectReachableGraphs(programs_.of(root), root);
-    for (GCGraph *graph : reachable) {
-        (void)planFor(graph);
-    }
     auto handoff = std::make_unique<TaskflowBytecodeHandoff>(context_);
     handoff->build(programs_.of(root), reachable, /*allowRuntimeGraphs=*/true, /*emitWaits=*/true);
     handoff->setEachFramePool(&framePool_);
-    // The image owns all entries; the scheduler's plan names the entry of every graph it knows,
-    // and a graph created later is resolved and appended by the interpreter (fastvm.cpp,
-    // graphEntryPc).
-    for (const auto &[graph, pc] : handoff->entries()) {
-        planFor(graph)->bytecodeEntry = pc;
-    }
     handoff_ = std::move(handoff);
 }
 

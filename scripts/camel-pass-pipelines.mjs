@@ -25,7 +25,7 @@ export const TRANSLATE = new Set([
   'std::gir', 'std::rgir', 'std::gir_regions', 'std::rgir_regions',
   'std::agir', 'std::argir', 'std::jgir',
   'std::cml', 'std::cpp', 'std::cpp::module_file', 'std::cpp::inspect',
-  'std::topo_node_seq', 'std::tfdump',
+  'std::topo_node_seq',
   'std::fvm::bytecode', 'std::fvm::linked_bytecode',
   'std::fvm::jit_asm', 'std::fvm::jit_bin',
   'std::fvm::jit_rmir', 'std::fvm::jit_mir',

@@ -181,7 +181,7 @@ const clean = [
     // it is for, which is a fact about the code today, so it is not a past state either. The sentence
     // is joined at run time: this file is the one fixing that reading, and a whole sentence written on
     // one line would be the very shape its own added lines must not carry.
-    ['scripts', 'check-prl-item-disposition.mjs', '// The second reading is only ' + 'used to say which of the missing ones are of that kind.\n'],
+    ['scripts', 'guards.mjs', '// The second reading is only ' + 'used to say which of the missing ones are of that kind.\n'],
     // And the passive with nothing between them: the `be` form in front is what decides, so an adverb
     // is not required for the sentence to say what the code does and not what it did. Joined at run
     // time for the same reason.

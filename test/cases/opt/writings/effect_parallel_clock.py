@@ -303,23 +303,13 @@ def main():
             f"after the other")
         return 1
 
-    # The scheduler's own word, once: which graphs it kept serial and what it cut into tasks. It is
-    # the reason behind the numbers above, and it is read here instead of inferred from them.
+    # The scheduler's own reading, once: the granularity counters it keeps, or the sentence
+    # naming them absent in a release build. It is the reason behind the numbers above and is
+    # read here instead of inferred from them.
     say()
-    say("the parallel back end's decision for the program (std::prl diag=true):")
+    say("the parallel back end's reading for the program (std::prl stats=true):")
     done = subprocess.run(
-        [EXE, "-t", THREADS, str(pair), "std::prl", "diag=true"],
-        cwd=str(scratch),
-        capture_output=True,
-        text=True,
-        env=CHILD_ENV,
-    )
-    text = (done.stderr or "").strip().splitlines()
-    for line in text[:40]:
-        say(f"  {line}")
-    return 0
-    done = subprocess.run(
-        [EXE, "-t", THREADS, str(pair), "std::prl", "diag=true"],
+        [EXE, "-t", THREADS, str(pair), "std::prl", "stats=true"],
         cwd=str(scratch),
         capture_output=True,
         text=True,

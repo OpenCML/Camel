@@ -408,14 +408,7 @@ function(camel_layout_block_links)
     foreach(_t IN LISTS _targets)
         target_link_libraries(${_t} PRIVATE
             camel_options camel_warnings_libcamel fmt::fmt
-            nlohmann_json::nlohmann_json Taskflow::Taskflow)
-    endforeach()
-endfunction()
-
-function(camel_layout_block_taskflow)
-    get_property(_targets GLOBAL PROPERTY CAMEL_LAYOUT_BLOCK_TARGETS)
-    foreach(_t IN LISTS _targets)
-        camel_taskflow_with_worker_stack(${_t})
+            nlohmann_json::nlohmann_json)
     endforeach()
 endfunction()
 

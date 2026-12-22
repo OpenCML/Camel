@@ -32,7 +32,7 @@ namespace type   = camel::core::type;
 namespace mm     = camel::core::mm;
 
 class FramePool;
-class TaskflowFramePool;
+class EachFramePool;
 class ActiveFrameStore;
 
 /// The position word of a loop-owned base that was registered without naming the loop (the
@@ -111,7 +111,7 @@ class Frame : public rtdata::Object {
     /// exit rows must only run for loops the frame is inside). Started loops still write 0 at
     /// `loopBegin`; stopped loops still write -1. Defined beside `releaseHeldCounts` in
     /// kernel/runtime/exec_plan_store.cpp for the same layer reason; every frame acquisition path
-    /// calls it (`FramePool`, `ActiveFrameStore`, `TaskflowFramePool`). It is not `noexcept`: the
+    /// calls it (`FramePool`, `ActiveFrameStore`, `EachFramePool`). It is not `noexcept`: the
     /// plan it attaches for a layout that can run is the store's to refuse, and a refusal leaves
     /// through the acquisition to the pass that acquired the frame for the walk, which reports it.
     void initializeLoopRounds();
@@ -668,7 +668,7 @@ class Frame : public rtdata::Object {
 
   private:
     friend class FramePool;
-    friend class TaskflowFramePool;
+    friend class EachFramePool;
     // The store of the frames of activations that can be suspended: it allocates one the way the
     // pool allocates its own (`ActiveFrameStore` below).
     friend class ActiveFrameStore;

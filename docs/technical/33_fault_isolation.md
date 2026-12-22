@@ -321,7 +321,7 @@ Windows). Only Linux x86-64 was run. No JIT code was changed.
 
 | State | How |
 |---|---|
-| Frame pool (`FramePool`, `TaskflowFramePool`) | every activation releases its own frames while the exception passes; the boundary's handler releases the callee frame if the callee did not |
+| Frame pool (`FramePool`, `EachFramePool`) | every activation releases its own frames while the exception passes; the boundary's handler releases the callee frame if the callee did not |
 | The floor of the frame pool (`FramePool::IsolationFloor`) | the call site takes it before the callee's frame is acquired and drops it when the boundary is left, so `giveBackOpenLoopsOfEveryFrame` gives back the loops of the frames inside the boundary only: a loop the block stands in goes on with its next round |
 | Call depth (`currRecursionDepth_`; `stackDepth_`/`nestedCalls_`; `ThreadState::callDepth`) | decremented by the same handlers / RAII (`OpenCall`, `InheritedDepth`) |
 | Native stack | unwound by the exception |

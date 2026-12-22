@@ -88,10 +88,10 @@ deliveringJoinAt(const camel::runtime::ExecPlan &plan, std::size_t at);
 void writeRegionRecipe(
     camel::core::context::Frame &frame, const camel::runtime::ExecPlan &plan,
     const camel::runtime::ExecLoop &construct, const camel::runtime::Program *program,
-    camel::runtime::GCGraph *graph, bool parallelChains = false);
+    camel::runtime::GCGraph *graph, bool parallelChains);
 void writeJoinRecipe(
     camel::core::context::Frame &frame, const camel::runtime::ExecPlan &plan,
     const camel::runtime::ExecJoin &construct, const camel::runtime::Program *program,
-    camel::runtime::GCGraph *graph, bool parallelChains = false);
+    camel::runtime::GCGraph *graph, bool parallelChains);
 
 } // namespace camel::execute

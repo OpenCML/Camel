@@ -696,7 +696,7 @@ slot_t NodeVMSchedPass::call(
         // happened. The loop driver and the bytecode engine carry their origin out of the same
         // failure the same way (`MemoryExhausted::during`). The frames come back as on every other
         // way out of an activation.
-        camel::execute::giveBackOpenLoopsOfEveryFrame(framePool_);
+        camel::execute::giveBackOpenLoopsOfEveryFrame(framePool_, false);
         currRecursionDepth_--;
         releaseTailFrames(walk.tailLow, walk.tailHigh);
         framePool_.releaseTo(walk.rootFrame);
@@ -711,7 +711,7 @@ slot_t NodeVMSchedPass::call(
         // The loops this activation is still inside give back what they held: the run is unwinding
         // past `loopEnd`, and the frames are released below, so the slots this can read are gone a
         // line later (camel/execute/loop_frame.h, `giveBackOpenLoopsOfEveryFrame`).
-        camel::execute::giveBackOpenLoopsOfEveryFrame(framePool_);
+        camel::execute::giveBackOpenLoopsOfEveryFrame(framePool_, false);
         // A debugger stops here, while every frame of the stack is still alive.
         if (auto *observer = camel::execute::executionObserver()) [[unlikely]] {
             observer->faultRaised(fault, faultIsCaughtByBoundary(fault));
@@ -732,7 +732,7 @@ slot_t NodeVMSchedPass::call(
         }
         throw reportRuntimeFault(*context_, fault, site);
     } catch (Diagnostic &) {
-        camel::execute::giveBackOpenLoopsOfEveryFrame(framePool_);
+        camel::execute::giveBackOpenLoopsOfEveryFrame(framePool_, false);
         currRecursionDepth_--;
         releaseTailFrames(walk.tailLow, walk.tailHigh);
         framePool_.releaseTo(walk.rootFrame);
@@ -750,7 +750,7 @@ slot_t NodeVMSchedPass::call(
         // whose top is the next frame's address, so a frame that is not released leaves the top
         // above a frame that is still in use and the next acquire hands that frame out twice; the
         // slots of the two activations then overwrite each other.
-        camel::execute::giveBackOpenLoopsOfEveryFrame(framePool_);
+        camel::execute::giveBackOpenLoopsOfEveryFrame(framePool_, false);
         currRecursionDepth_--;
         releaseTailFrames(walk.tailLow, walk.tailHigh);
         framePool_.releaseTo(walk.rootFrame);
@@ -782,7 +782,8 @@ struct NodeVMSchedPass::NodePolicy {
         // give-back at the reader released a box a second read still named.
         (void)camel::execute::callOperator(
             {*walk.plan, *walk.frame, nodeRef, static_cast<uint32_t>(i)},
-            [&] { return camel::execute::runShapedOperator(*walk.runtimeGraph, en, *walk.frame); });
+            [&] { return camel::execute::runShapedOperator(*walk.runtimeGraph, en, *walk.frame); },
+            false);
         return NodeOutcome::Continue;
     }
 
@@ -794,7 +795,8 @@ struct NodeVMSchedPass::NodePolicy {
         size_t &mergePos                         = walk.mergePos;
         auto &enclosingArms                      = walk.enclosingArms;
         const camel::runtime::ExecBranch &branch = *currPlan->branchAtStep(i);
-        const size_t jumpIdx = camel::execute::selectRuntimeBranchArm(*currPlan, en, currFrame);
+        const size_t jumpIdx =
+            camel::execute::selectRuntimeBranchArm(*currPlan, en, currFrame, false);
         currFrame->set(branch.choiceSlot, fromSlot<Int32>(static_cast<Int32>(jumpIdx)));
 
         GUARD(jumpIdx < branch.armCount, "Branch arm index out of range in NodeVM.");
@@ -901,7 +903,11 @@ struct NodeVMSchedPass::NodePolicy {
             // source slot for it is cleared without a count so releasing the frame cannot read a
             // value it never produced.
             const camel::runtime::ExecPlan *sourcePlan = currPlan;
-            camel::execute::applyTailCallRows(*sourcePlan, lastFrame, static_cast<uint32_t>(i));
+            camel::execute::applyTailCallRows(
+                *sourcePlan,
+                lastFrame,
+                static_cast<uint32_t>(i),
+                false);
             if (n->dataIndex != 0) {
                 lastFrame->set(n->dataIndex, NullSlot);
             }
@@ -969,7 +975,8 @@ struct NodeVMSchedPass::NodePolicy {
                     currFrame,
                     static_cast<uint32_t>(i),
                     *funcRuntimeGraph->execPlan(),
-                    calleeFrame);
+                    calleeFrame,
+                    false);
                 return owner.call(funcRuntimeGraph, calleeFrame, func->program());
             });
         } else {
@@ -984,7 +991,8 @@ struct NodeVMSchedPass::NodePolicy {
                 currFrame,
                 static_cast<uint32_t>(i),
                 *funcRuntimeGraph->execPlan(),
-                funcFrame);
+                funcFrame,
+                false);
             callResult = owner.call(funcRuntimeGraph, funcFrame, func->program());
         }
         if (n->dataIndex != 0) {
@@ -1055,7 +1063,11 @@ struct NodeVMSchedPass::NodePolicy {
             // run after the staged arguments are in their ports. The call's own result belongs to
             // the target, so its source slot is cleared without a count.
             const camel::runtime::ExecPlan *sourcePlan = currPlan;
-            camel::execute::applyTailCallRows(*sourcePlan, lastFrame, static_cast<uint32_t>(i));
+            camel::execute::applyTailCallRows(
+                *sourcePlan,
+                lastFrame,
+                static_cast<uint32_t>(i),
+                false);
             if (n->dataIndex != 0) {
                 lastFrame->set(n->dataIndex, NullSlot);
             }
@@ -1122,7 +1134,8 @@ struct NodeVMSchedPass::NodePolicy {
                     currFrame,
                     static_cast<uint32_t>(i),
                     *layout,
-                    calleeFrame);
+                    calleeFrame,
+                    false);
                 return owner.call(runtimeTarget, calleeFrame, currProgram);
             });
         } else {
@@ -1133,7 +1146,8 @@ struct NodeVMSchedPass::NodePolicy {
                 currFrame,
                 static_cast<uint32_t>(i),
                 *layout,
-                funcFrame);
+                funcFrame,
+                false);
             callResult = owner.call(runtimeTarget, funcFrame, currProgram);
         }
 
@@ -1190,7 +1204,8 @@ struct NodeVMSchedPass::NodePolicy {
                                 *currFrame);
                             return n->dataIndex == 0 ? slot_t{0}
                                                      : currFrame->get<slot_t>(n->dataIndex);
-                        });
+                        },
+                        false);
                     return NodeOutcome::Continue;
                 }
                 throwRuntimeFault(
@@ -1221,7 +1236,8 @@ struct NodeVMSchedPass::NodePolicy {
             [&] {
                 return owner
                     .evalNativeOperator(currRuntimeGraph, en, *currPlan, *currFrame, opFunc);
-            });
+            },
+            false);
         if (anchorWanted) {
             camel::runtime::noteCountedCreationForNode(
                 currRuntimeGraph,
@@ -2111,7 +2127,8 @@ loop_start: {
                         *currPlan,
                         *join,
                         currProgram,
-                        currRuntimeGraph);
+                        currRuntimeGraph,
+                        false);
                     tillPos = static_cast<size_t>(join->position) + 1;
                     continue;
                 }
@@ -2154,7 +2171,8 @@ loop_start: {
                     *currPlan,
                     *delivers,
                     currProgram,
-                    currRuntimeGraph);
+                    currRuntimeGraph,
+                    false);
                 tillPos = static_cast<size_t>(delivers->position) + 1;
                 continue;
             }
@@ -2168,7 +2186,8 @@ loop_start: {
                 *currFrame,
                 resumedLoop,
                 camel::execute::loopRoundSafepoint([&] { gcSafepoint("nodevm loop round"); }),
-                &pendingLoop);
+                &pendingLoop,
+                false);
             if (pendingLoop) {
                 if (walk.producing != nullptr && walk.producing->keyed) {
                     // A keyed EACH's router saw one of its groups' bodies wait for a substream:
@@ -2341,7 +2360,7 @@ loop_start: {
                 nodeRef,
                 static_cast<uint32_t>(i)};
             if (camel::execute::faultOfInputs(site).has_value()) {
-                (void)camel::execute::runNode(site, [] { return NullSlot; });
+                (void)camel::execute::runNode(site, [] { return NullSlot; }, false);
                 continue;
             }
         }
@@ -2435,7 +2454,8 @@ loop_start: {
                         return NullSlot;
                     }
                     return currFrame->get<slot_t>(n->dataIndex);
-                });
+                },
+                false);
         }
         EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
             "NodeVM",

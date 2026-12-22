@@ -112,7 +112,7 @@ function(camel_component_products)
             set_target_properties(${_static} PROPERTIES OUTPUT_NAME "camel-${_name}")
         endif()
         target_link_libraries(${_static} PRIVATE
-            camel_options fmt::fmt nlohmann_json::nlohmann_json Taskflow::Taskflow)
+            camel_options fmt::fmt nlohmann_json::nlohmann_json)
     endforeach()
     foreach(_name IN LISTS _names)
         if(NOT TARGET camel-${_name}-static)
@@ -142,7 +142,7 @@ function(camel_component_products)
                 PREFIX ""
             )
             target_link_libraries(camel-${_name} PRIVATE
-                camel_options fmt::fmt nlohmann_json::nlohmann_json Taskflow::Taskflow)
+                camel_options fmt::fmt nlohmann_json::nlohmann_json)
             if(UNIX)
                 if(APPLE)
                     set_target_properties(camel-${_name} PROPERTIES
@@ -172,7 +172,7 @@ function(camel_component_products)
         if(TARGET libcamel)
             set_target_properties(libcamel PROPERTIES PREFIX "" LINKER_LANGUAGE CXX)
             target_link_libraries(libcamel PRIVATE
-                camel_options fmt::fmt nlohmann_json::nlohmann_json Taskflow::Taskflow)
+                camel_options fmt::fmt nlohmann_json::nlohmann_json)
             if(UNIX)
                 if(APPLE)
                     set_target_properties(libcamel PROPERTIES

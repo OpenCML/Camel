@@ -186,9 +186,6 @@ export native func cpp::<F>(f: F) => F! when is_function::<F>() from 'std:cpp'
 /// Prints the graph as a topological node sequence and hands it on.
 export native func topo_node_seq::<F>(f: F) => F! when is_function::<F>() from 'std:topo_node_seq'
 
-/// Prints the task graph the parallel scheduler would build and hands the program on.
-export native func tfdump::<F>(f: F) => F! when is_function::<F>() from 'std:tfdump'
-
 /// Prints the array type implementation's self-test and hands the graph on.
 export native func arraytype::<F>(f: F) => F! when is_function::<F>() from 'std:arraytype'
 
@@ -363,22 +360,9 @@ namespace fvm {
 }
 /// Executes the program on the parallel task scheduler.
 with <
-    /// Evaluate every graph node by node (for comparison and diagnosis).
-    linear: bool = false,
-    /// Hand every independent scope to the pool and ignore the free-worker answer: the comparison
-    /// reading, for a test that must build task graphs whatever the pool happens to be doing. The
-    /// rule itself is one question, asked at every scope and every call: is a worker free now?
+    /// Hand every independent chain to the pool and ignore whether a worker is free: the comparison
+    /// reading, for a test that must hand chains out whatever the pool happens to be doing.
     fanout_all: bool = false,
-    /// Print the decision for every graph and why a graph stays node by node.
-    diag: bool = false,
-    /// Print the segments of the plan as it stands, not the segments it might have been cut
-    /// into: how many items each segment holds (a segment is the top level of a graph or one
-    /// branch arm), which chain of a segment runs after which, and where each operator lands.
-    /// Use it to tell "no segment could be cut" from "a segment was cut but not scheduled": a
-    /// graph that is one segment says so, and one evaluated node by node says why.
-    segments: bool = false,
-    /// Hand graphs that need no parallelism to the bytecode interpreter.
-    bytecode: bool = true,
     /// 1: print the task graphs and collections of the run when it ends; 2: also one per
     /// collection.
     gc_stats: int = 0,
@@ -398,10 +382,6 @@ with <
     /// the line saying they are not recorded. Off: nothing is written, so every other run's
     /// output stays as it was.
     wait_stats: bool = false,
-    /// One line per repetition of the graph's plan, when the plan is built: the chains the rounds'
-    /// body cuts into and whether the rounds may be arranged freely. Off: nothing is written, so
-    /// every other run's output stays as it was.
-    plan_print: bool = false,
     /// A blocking operator leaves its GC region for the wait, so that a worker inside a sleep or
     /// a device synchronise does not stop the world while it waits. Off: the wait holds the
     /// region, a collection that finds it gives up after 500 ms, and the gate reports the

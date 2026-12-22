@@ -1307,26 +1307,6 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 60000
 
 [[tests]]
-cores = 1
-name = "each.linear_way_on_one_worker"
-desc = "With the bytecode hand-off turned off (`bytecode=false`) and one worker, the `each` over four rounds runs on the node-by-node evaluator: no worker can take a range, so the rounds finish in program order and `->first` answers `900`. The entry reads that answer and the `[taskflow] bytecode hand-off is off: std::prl bytecode=false` line that says the hand-off is off; the parallel range path is not reached here. `--threads 1` makes the single-worker reading the same on a host of one core or sixteen."
-kind = "behavior"
-case = "../../../cases/consistency/comprehension/first_arrived_array.cml"
-args = ["--threads", "${cores}", "${case}", "std::prl bytecode=false diag=true"]
-backends = ["prl"]
-expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-const lines = input.normalized.stderr.split(String.fromCharCode(10)).map(l => l.trim())
-assert(lines.includes('[taskflow] bytecode hand-off is off: std::prl bytecode=false'), `the bytecode hand-off is not off: ${input.normalized.stderr}`)
-const answer = input.normalized.stdout.trim()
-assert(answer === '900', `the answer is '${answer}', expected 900, the first element when the rounds run in program order`)
-}
-"""
-expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 60000
-[[tests]]
 cores = 8
 name = "each.race_with_a_function_value_arm_answers_every_call"
 desc = "Five calls of a race whose arms are function values, at `-t 8`: the arm runs on a worker and the caller waits for it, so the answer crosses a wait. Every call answers the arm that answers at once (`double(493)` = 986) while the other one spins, so all five lines are `986`; the slow arm's 1124999250000 is the value this thread count cannot produce, and accepting it would pass a run whose hand-out took the wrong round. What makes it red: any line that is not `986`, which is what a handed-out value that came back damaged, or a call that took the spinning arm, would print. Five calls and not one, because the value this reads is the one that has been handed out and joined: a call that answers and the call after it take the same path, and a value damaged on the way back shows on a later call. Five is the count of the shape that first showed the defect and not a rule. The control is `each.race_with_direct_arms_answers_every_call` (same program, `spin(1500000)` written out) and the one-thread shape is `each.race_with_a_function_value_arm_answers_on_one_thread`."
@@ -1520,7 +1500,7 @@ name = "each.find_around_a_round_that_repeats"
 desc = "A first-kept `each` whose answering round runs a repetition that counts itself into a resource: the answer is the round's value (`3`) and the last line says whether that repetition left a mark at all -- `counted` when it did, which is what the boundary has to hand back."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/find_over_nested_each.cml"
-args = ["--threads", "${cores}", "${case}", "std::prl diag=true"]
+args = ["--threads", "${cores}", "${case}", "std::prl"]
 backends = ["prl"]
 expect_exit = 0
 verify_script = """
