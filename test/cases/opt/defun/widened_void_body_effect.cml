@@ -1,0 +1,27 @@
+/**
+ * A `void` call through a widened value whose body prints and gives a value.
+ *
+ * `apply` takes `(x: int) => void`, and `ten_and_print` is `(x: int) => int`: it is widened at the
+ * call, so the wrapper the defunctionalizer writes calls it and drops what it gives. The body's
+ * `println` has to run once before and after the optimizer inlines the wrapper and the body, and
+ * the value the body gives is dropped at the call rather than typed as the call's `void` result:
+ * the print is the proof that the body still ran after the value was dropped.
+ */
+
+func apply(f: (x: int) => void, v: int) {
+    f(v)
+}
+
+func void_g(x: int) => void {
+    println('void_g {}'->format<x>)
+}
+
+func ten_and_print(x: int) => int {
+    println('ten {}'->format<x>)
+    return x * 10
+}
+
+func main() sync {
+    apply(void_g, 1)
+    apply(ten_and_print, 2)
+}

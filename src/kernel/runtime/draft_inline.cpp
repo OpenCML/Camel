@@ -2835,6 +2835,29 @@ DraftInlineResult inlineCallableInDraft(
     if (result.ctrlExit == kInvalidNodeRef) {
         result.ctrlExit = result.valueExit;
     }
+    // A call declared `void` gives no value even when its body gives one (`acceptsAsResult`,
+    // type/composite/func.h): the value is dropped at the call. The body's own value node keeps
+    // its type; retyping it to `void` would say a node computes no value while it still computes
+    // one -- a multiplication typed `void` -- and a reader such as the constant folder, taking
+    // the graph as written, would meet a scalar where a `void` slot takes none. The call's value
+    // is an empty `void` constant instead, its completion is the body's `ctrlExit` (or the gate
+    // that carries the call's own wait when the body executes nothing), and a bridge gate that
+    // forwards the value forwards the empty constant with its waits unchanged.
+    const DraftNodeHeader *const bodyValueHeader = draft.header(result.valueExit);
+    const camel::core::type::Type *const bodyValueType =
+        bodyValueHeader != nullptr ? bodyValueHeader->dataType : nullptr;
+    const bool callDropsBodyValue =
+        callValueType != nullptr && callValueType->code() == camel::core::type::TypeCode::Void &&
+        (bodyValueType == nullptr || bodyValueType->code() != camel::core::type::TypeCode::Void);
+    gc_node_ref_t droppedValue  = kInvalidNodeRef;
+    const auto droppedValueNode = [&]() -> gc_node_ref_t {
+        if (droppedValue == kInvalidNodeRef) {
+            droppedValue = draft.materializeStaticValue(NullSlot, camel::core::type::Type::Void());
+            draft.setNodeRegion(droppedValue, callBlockRegion);
+        }
+        return droppedValue;
+    };
+    bool bodyValueBridged = false;
     const bool resultIsGatedArgument =
         std::find(parameterGates.begin(), parameterGates.end(), result.valueExit) !=
             parameterGates.end() &&
@@ -2851,7 +2874,9 @@ DraftInlineResult inlineCallableInDraft(
         // branch, the arm is taken to have no code, and what the call's arguments run in the
         // arm belongs to no arm. The same gate carries an argument's effect when the
         // body reads none of it: the call ran it, so the value the call became waits for it.
-        const DraftNodeHeader *valueHeader        = draft.header(result.valueExit);
+        const gc_node_ref_t forwardedValue =
+            callDropsBodyValue ? droppedValueNode() : result.valueExit;
+        const DraftNodeHeader *valueHeader        = draft.header(forwardedValue);
         std::vector<gc_node_ref_t> gateWaits      = waitPreds;
         if (result.ctrlExit != result.valueExit) {
             gateWaits = appendUniqueRefs(
@@ -2863,7 +2888,7 @@ DraftInlineResult inlineCallableInDraft(
             .dataType     = callTypeOf(valueHeader ? valueHeader->dataType : nullptr),
             .kind         = GCNodeKind::Gate,
             .runtimeFlags = 0,
-            .normInputs   = std::span<const gc_node_ref_t>(&result.valueExit, 1),
+            .normInputs   = std::span<const gc_node_ref_t>(&forwardedValue, 1),
         };
         const gc_node_ref_t bridgeGate = draft.addNode(gateInit);
         draft.setNodeRegion(bridgeGate, callBlockRegion);
@@ -2873,6 +2898,25 @@ DraftInlineResult inlineCallableInDraft(
         result.ctrlEntry               = bridgeGate;
         result.ctrlExit                = bridgeGate;
         result.valueExit               = bridgeGate;
+        bodyValueBridged               = true;
+    } else if (result.ctrlExit != result.valueExit && callDropsBodyValue) {
+        // A bridge gate over the body's value would forward the scalar into the call's `void`
+        // result. The value gate forwards the empty constant instead; it still waits for the
+        // body's completion, and the completion the call hands on remains the body's `ctrlExit`.
+        const gc_node_ref_t forwardedValue = droppedValueNode();
+        const DraftNodeHeader *valueHeader = draft.header(forwardedValue);
+        DraftNodeInit gateInit{
+            .dataIndex    = valueHeader ? valueHeader->dataIndex : static_cast<gc_slot_idx_t>(0),
+            .dataType     = callTypeOf(valueHeader ? valueHeader->dataType : nullptr),
+            .kind         = GCNodeKind::Gate,
+            .runtimeFlags = 0,
+            .normInputs   = std::span<const gc_node_ref_t>(&forwardedValue, 1),
+        };
+        const gc_node_ref_t bridgeGate = draft.addNode(gateInit);
+        draft.setNodeRegion(bridgeGate, callBlockRegion);
+        (void)appendWait(transaction, result.ctrlExit, bridgeGate);
+        result.valueExit = bridgeGate;
+        bodyValueBridged = true;
     } else if (result.ctrlExit != result.valueExit) {
         const auto *ctrlHeader = draft.header(result.ctrlExit);
         const auto ctrlValue   = draft.normInputsOf(result.ctrlExit);
@@ -2903,16 +2947,24 @@ DraftInlineResult inlineCallableInDraft(
         result.ctrlEntry = result.ctrlExit;
     }
     // A body that ends in its own value leaves that value node itself as the call's result, and no
-    // bridge gate is made to carry the declaration's type. Only a node this splice made for the
-    // body is the call's result to retype. A body that answers with one of its arguments -- or with
-    // a value a formal stands for, which `resolveInlineValueExit` remaps to the operand -- hands
-    // back a node of the caller's, and that node speaks for the caller's own type at every other
-    // reader it has: the declaration's type passes through it, it is not written onto it. Another
-    // call of the same function, typed differently, reads its own argument and keeps that
-    // argument's type. A stream's declaration narrows how the result is read; the terminal the
-    // body value carries stays on it.
-    if (callValueType != nullptr && result.valueExit >= static_cast<gc_node_ref_t>(slotsBefore) &&
+    // bridge gate is made to carry the declaration's type. A `void` call instead drops the value
+    // the body gives: its result is the empty `void` constant (the bridge gate, where there is
+    // one, already forwards it), and the body's value node is left with its own type.
+    if (callDropsBodyValue) {
+        if (!bodyValueBridged) {
+            result.valueExit = droppedValueNode();
+        }
+    } else if (
+        callValueType != nullptr && result.valueExit >= static_cast<gc_node_ref_t>(slotsBefore) &&
         draft.alive(result.valueExit)) {
+        // Only a node this splice made for the body is the call's result to retype. A body that
+        // answers with one of its arguments -- or with a value a formal stands for, which
+        // `resolveInlineValueExit` remaps to the operand -- hands back a node of the caller's, and
+        // that node speaks for the caller's own type at every other reader it has: the
+        // declaration's type passes through it, it is not written onto it. Another call of the
+        // same function, typed differently, reads its own argument and keeps that argument's
+        // type. A stream's declaration narrows how the result is read; the terminal the body
+        // value carries stays on it.
         const DraftNodeHeader *valueHeader = draft.header(result.valueExit);
         camel::core::type::Type *type = callTypeOf(valueHeader ? valueHeader->dataType : nullptr);
         if (type != nullptr) {
