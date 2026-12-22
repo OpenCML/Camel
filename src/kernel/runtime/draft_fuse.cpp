@@ -607,9 +607,16 @@ std::optional<gc_node_ref_t> fuseLoopConsumer(GraphDraft &draft, gc_node_ref_t c
         camel::core::type::Type *const stateTuple =
             camel::core::type::TupleType::create(fusedStateTypes);
         fusedStateType = stateTuple;
-        fusedType      = camel::core::type::StreamType::create(
+        // Pulling the fused loop's stream runs both rounds, so the stream it hands out reaches
+        // what pulling the producer's stream and the consumer's stream each reaches. A side
+        // whose stream is still open leaves the union open.
+        const auto *producerStream =
+            static_cast<const camel::core::type::StreamType *>(producerType);
+        const auto *consumerStream =
+            static_cast<const camel::core::type::StreamType *>(consumerHeader->dataType);
+        fusedType = camel::core::type::StreamType::create(
             stateTuple,
-            camel::core::sem::ResourceSignature{},
+            camel::core::sem::both(producerStream->resources(), consumerStream->resources()),
             stateTuple);
     } else {
         fusedType = consumerHeader->dataType;
