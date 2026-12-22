@@ -28,6 +28,7 @@ import { RowsOf, is_array, is_float, is_integer, is_numeric, is_ordered, is_plai
 
 /// The elements in reverse order.
 /// @example [1, 2, 3]->reverse    // [3, 2, 1]
+/// @pure
 export func reverse::<T>(xs: T[]) => T[] {
     // The order is built as an index array and the elements are taken by it, because a stepped
     // slice writes both of its bounds: a walk from the last position to the beginning writes an
@@ -64,12 +65,14 @@ export func chunks::<T>(xs: T[]) => T[][] {
 
 /// Each element with its index.
 /// @example ['a', 'b']->enumerate    // [(0, 'a'), (1, 'b')]
+/// @pure
 export func enumerate::<T>(xs: T[]) => (int, T)[] {
     return zip(to_array(range(0, len(xs), 1)), xs)
 }
 
 /// The elements of the inner arrays, in order.
 /// @example [[1, 2], [3]]->flatten    // [1, 2, 3]
+/// @pure
 export func flatten::<T>(xss: T[][]) => T[] {
     let none: T[] = []
     return (loop flat = none for xs in xss do concat(flat, xs))->last_or<none>
@@ -77,6 +80,7 @@ export func flatten::<T>(xss: T[][]) => T[] {
 
 /// The elements of an array of any rank, in row-major order, as an array of one dimension.
 /// @example ([[1, 2], [3, 4]] as int[2, 2])->flatten    // [1, 2, 3, 4]
+/// @pure
 export func flatten::<T>(xs: T[...]) => T[] when !is_array::<T>() {
     return elements(xs)
 }
@@ -86,6 +90,7 @@ export func flatten::<T>(xs: T[...]) => T[] when !is_array::<T>() {
 /// values; to drop repeats of numbers or strings in a long array, `sort` it and compare
 /// neighbours.
 /// @example [3, 1, 3, 2, 1]->unique    // [3, 1, 2]
+/// @pure
 export func unique::<T>(xs: T[]) => T[] {
     let none: T[] = []
     return (loop kept = none for x in xs do if kept->contains<x> then kept else kept->append<x>)->last_or<none>
@@ -341,6 +346,7 @@ export native func to_bytes::<T>(xs: T[...]) => Bytes panic when is_plain::<T>()
 /// strings are ordered by their bytes and false is below true. This is the atom the sorts are
 /// written on.
 /// @example [30, 10, 20]->argsort    // [1, 2, 0]
+/// @pure
 export native func argsort(keys: i32[]) => int[] from 'array:argsort_i'
 export native func argsort(keys: int[]) => int[] from 'array:argsort_l'
 export native func argsort(keys: f32[]) => int[] from 'array:argsort_f'
@@ -353,6 +359,7 @@ export native func argsort(keys: string[]) => int[] from 'array:argsort_s'
 /// The elements in ascending order, in the order `argsort` gives.
 /// @example [3, 1, 2]->sort    // [1, 2, 3]
 /// @example ['pear', 'fig']->sort    // ['fig', 'pear']
+/// @pure
 #impl(sort_kernel)
 export func sort::<T>(xs: T[]) => T[] when is_ordered::<T>() {
     return xs[argsort(xs)]
@@ -376,6 +383,7 @@ func precedes_row::<E>(a: E[], b: E[]) => bool when is_ordered::<E>() {
 /// a rank-n array is its rank-(n-1) rows in first-dimension order; stdlib-core 5.5).
 /// @example [[3, 1], [1, 2], [2, 0]]->sort    // [[1, 2], [2, 0], [3, 1]]
 /// @example [[1, 2], [1], [1, 2, 0]]->sort    // [[1], [1, 2], [1, 2, 0]]
+/// @pure
 export func sort::<E>(xs: E[][]) => E[][] when is_ordered::<E>() {
     // The positions of the rows in the order they take, stable: a row is inserted after every
     // row that does not come after it, so equal rows keep the order they had. `precedes` is the
@@ -400,6 +408,7 @@ export func sort::<E>(xs: E[][]) => E[][] when is_ordered::<E>() {
 /// those of `xs` first.
 /// @example merge_sorted([1, 4, 6], [2, 3, 7])    // [1, 2, 3, 4, 6, 7]
 /// @example merge_sorted([2.0, 1.0], [0.5])    // [0.5, 1.0, 2.0]
+/// @pure
 #impl(merge_kernel)
 export func merge_sorted::<T>(xs: T[], ys: T[]) => T[] when is_ordered::<T>() {
     return sort(concat(xs, ys))

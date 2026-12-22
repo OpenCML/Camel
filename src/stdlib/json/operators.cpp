@@ -585,15 +585,17 @@ slot_t __json_decode_as__(ArgsView &with, ArgsView &norm, Context &ctx) {
 namespace {
 
 /// The argument of an accessor, with the layers its static type declares taken off. An
-/// accessor takes a `Json`, a `Json?`, or a `Json!` (also the `Json!` inside a `Json!?`, so
-/// that calls chain over a document decoded before); of a `Json!` it passes the error of the
-/// document on unchanged (design principles 11.2).
+/// accessor takes a `Json`, a `Json?`, a `Json!`, or the `Json?!` of a document that failed or
+/// held a value; of a `Json!` it passes the error of the document on unchanged (design
+/// principles 11.2). The error is the outer layer, so it is checked before the null.
 struct JsonAccessorArg {
     /// The Json being looked into; nullptr when the argument is null or has failed.
     const JsonValue *value = nullptr;
-    /// The failed `Json!` itself, passed on unchanged; NullSlot when the argument did not fail.
+    /// The Error structure of the failed argument, passed on unchanged; NullSlot when the argument
+    /// did not fail. The result is `Json?!`, whose error is one Error structure, not the failed
+    /// `Json!` value itself.
     slot_t failed = NullSlot;
-    /// Whether the argument has the `Json!` layer: the result then carries the same one.
+    /// Whether the argument has the fallible layer: the result then carries the same one.
     bool fallible = false;
 };
 
@@ -607,45 +609,50 @@ JsonAccessorArg jsonAccessorArg(ArgsView &norm, size_t i) {
     }
     if (tagged->isNullable()) {
         if (isNullWord(slot)) {
-            return arg; // a null `Json?`, or the null of a `Json!?`
+            return arg; // a null `Json?`
         }
         slot = nullablePayload(slot);
-        if (asFallible(tagged->payloadType()) == nullptr) {
-            arg.value = fromSlot<JsonValue *>(slot);
-            return arg;
-        }
-    }
-    // A `Json!`, or the `Json!` of a `Json!?` whose null was handled above.
-    arg.fallible = true;
-    if (isErrorValue(slot)) {
-        arg.failed = slot;
+        arg.value = fromSlot<JsonValue *>(slot);
         return arg;
     }
-    arg.value = fromSlot<JsonValue *>(falliblePayload(slot));
+    // `Json!`, or the fallible outer layer of `Json?!`.
+    arg.fallible = true;
+    if (isErrorValue(slot)) {
+        arg.failed = fallibleError(slot);
+        return arg;
+    }
+    slot             = falliblePayload(slot);
+    TupleType *inner = asTagged(tagged->payloadType());
+    if (inner != nullptr && inner->isNullable()) {
+        if (isNullWord(slot)) {
+            return arg; // the inner `Json?` is absent
+        }
+        slot = nullablePayload(slot);
+    }
+    arg.value = fromSlot<JsonValue *>(slot);
     return arg;
 }
 
 /// The result of an accessor: `value` as the value of the result type, null when there is
 /// none, or the error of the document passed on unchanged. `result` is the type of the value
-/// a success carries (`Json`, `int`, ...); the result itself is a `R?`, or a `R!?` when the
-/// argument had the `Json!` layer.
+/// a success carries (`Json`, `int`, ...); the result itself is a `R?`, or a `R?!` when the
+/// argument had the fallible layer.
 slot_t jsonAccessorResult(const JsonAccessorArg &arg, Type *result, slot_t value) {
+    const auto site = std::source_location::current();
     if (arg.failed != NullSlot) {
-        return makeSomeAt(
-            std::source_location::current(),
-            arg.failed,
-            TupleType::nullable(TupleType::fallible(result)));
+        return makeFailedAt(site, arg.failed);
+    }
+    if (arg.fallible) {
+        const TupleType *outer = TupleType::fallible(TupleType::nullable(result));
+        if (value == NullSlot) {
+            return makeOkAt(site, NullSlot, outer);
+        }
+        return makeOkAt(site, makeSomeAt(site, value, TupleType::nullable(result)), outer);
     }
     if (value == NullSlot) {
         return NullSlot;
     }
-    if (arg.fallible) {
-        return makeSomeAt(
-            std::source_location::current(),
-            makeOkAt(std::source_location::current(), value, TupleType::fallible(result)),
-            TupleType::nullable(TupleType::fallible(result)));
-    }
-    return makeSomeAt(std::source_location::current(), value, TupleType::nullable(result));
+    return makeSomeAt(site, value, TupleType::nullable(result));
 }
 
 /// The payload of the Json argument when it is of `kind`, null otherwise.

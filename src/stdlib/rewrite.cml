@@ -139,6 +139,7 @@ export type CheckReport = { rows: CheckRow[] }
 /// in the canonical order of the matches; a match a previous application changed is skipped. A
 /// match names the graph it was read from, so a set from another function is refused. An empty
 /// set applies nothing and returns the function it was given.
+/// @effect changes the draft
 with <rules: Rule[], strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false, score: ((m: Match<rules>) => int)? = null, charge: ((m: Match<rules>) => int)? = null, key: ((m: Match<rules>) => int)? = null, budget: int = -1, by: ((n: Node) => float)? = null, at: Match<rules>[]? = null>
 export native func rewrite::<F>(f: F) => F! panic when is_function::<F>() from 'rewrite:rewrite'
 
@@ -146,6 +147,9 @@ export native func rewrite::<F>(f: F) => F! panic when is_function::<F>() from '
 /// ordered by the canonical order of the root and then by binding. The values hold handles of the
 /// block and cannot leave it; hand them to `rewrite<rules, at: …>` inside the same block.
 /// The single-rule form `matches<r>(d)` is the one-rule set.
+/// @example-fragment `rules` and `d` are a rule set and the draft of the surrounding block
+/// @example matches<rules>(d)
+/// @effect changes the draft
 with <rules: Rule[]>
 export native func matches(d: Graph) => Match<rules>[] panic from 'rewrite:matches'
 with <rules: Rule>
@@ -157,6 +161,9 @@ export native func matches(d: Graph) => Match<rules>[] panic from 'rewrite:match
 /// writings is an error. A rule that does not match, whose condition is false, or whose
 /// application is refused leaves the draft as it was and answers false.
 /// The single-rule form `apply<r>(n)` is the one-rule set.
+/// @example-fragment `rules` and `n` are a rule set and a node of the surrounding edit block
+/// @example apply<rules>(n)
+/// @effect changes the draft
 with <rules: Rule[]>
 export native func apply(n: Node) => bool panic from 'rewrite:apply'
 with <rules: Rule[], by: (n: Node) => float>
@@ -178,6 +185,7 @@ export native func apply(n: Node) => bool panic from 'rewrite:apply'
 ///     let rules = [int_add_zero]
 ///     let saturated = f->saturate<rules, rounds: 20> !! f
 ///     saturated    // every writing the rules found; extract chooses one
+/// @effect changes the draft
 with <rules: Rule[], rounds: int = 6, strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false>
 export native func saturate::<F>(f: F) => F! panic when is_function::<F>() from 'rewrite:saturate'
 
@@ -286,6 +294,7 @@ export native func explain::<F>(r: Run<F>) => Proof! from 'rewrite:explain'
 ///         case error e => { }
 ///         case r => explain_all(r)    // every rewrite the run made, in order
 ///     }
+/// @pure
 export native func explain_all::<F>(r: Run<F>) => Proof! from 'rewrite:explain_all'
 
 /// Why the rule `rule` did not fire at the value `v` of the run `r`: the first place the left side
@@ -302,6 +311,7 @@ export native func explain_all::<F>(r: Run<F>) => Proof! from 'rewrite:explain_a
 ///             r->why_not<int_add_zero, nodes(d)[0]>    // whether the rule fired there, or why not
 ///         }
 ///     }
+/// @pure
 with <rule: Rule, v: Node>
 export native func why_not::<F>(r: Run<F>) => string! panic from 'rewrite:why_not'
 
@@ -310,19 +320,23 @@ export native func why_not::<F>(r: Run<F>) => string! panic from 'rewrite:why_no
 /// The name of the rule `r`.
 /// @example-fragment `r` is a rule of the library: the example writes the question, and a doc example has no library to take one from
 /// @example rule_name(r)    // 'int_add_zero'
+/// @pure
 export native func rule_name(r: Rule) => string from 'rewrite:name'
 
 /// Whether the rule `r` may also be applied from right to left.
 /// @example-fragment `r` is a rule of the library: the example writes the question, and a doc example has no library to take one from
 /// @example rule_two_way(r)    // false
+/// @pure
 export native func rule_two_way(r: Rule) => bool from 'rewrite:two_way'
 
 /// How many rewrites the rule `r` needs before it may fire.
 /// @example-fragment `r` is a rule of the library: the example writes the question, and a doc example has no library to take one from
 /// @example rule_needs(r)    // 0
+/// @pure
 export native func rule_needs(r: Rule) => int from 'rewrite:needs'
 
 /// How many constants the rule `r` adds to the function.
 /// @example-fragment `r` is a rule of the library: the example writes the question, and a doc example has no library to take one from
 /// @example rule_consts(r)    // 0
+/// @pure
 export native func rule_consts(r: Rule) => int from 'rewrite:consts'

@@ -55,6 +55,7 @@ export type Tangent<T>
 /// no rule is refused by name at the primitive, never batched by a guess.
 /// @example-context import { rules as jvp_rules } from rulesets.jvp
 /// @example let forward = reinterp<jvp_rules>(func (x: float) { x * x })
+/// @pure
 #macro
 with <h: RuleSet>
 export func reinterp::<F>(f: F) => Lifted<F> when is_function::<F>()

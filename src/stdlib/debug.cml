@@ -32,6 +32,7 @@ export resource channel observed
 /// position is where the call was written: the compiler fills it with the place of the call, so a
 /// program writes `debug::print(x)` and never the place itself. Inside this module the name is
 /// `print`, which is the spelling an `@example` written here is compiled with.
+/// @effect writes the debug channel
 /// @example print(1)    // writes 1, and where the call was written, to the standard error
 with <fmt: string>
 export native func print::<T>(x: T, place: string = '') => T from 'debug:print'
@@ -44,6 +45,7 @@ export native func print::<T>(x: T, place: string = '') => T from 'debug:print'
 /// stream form does not use it, and the stream call is written without one. There is no formatted
 /// stream form: `<fmt>` selects the form for a value. An array argument still takes the value form
 /// above and is written once, whole.
+/// @effect writes the debug channel
 /// @example stream([1, 2])->print->collect    // writes 1 and 2 to the standard error, then [1, 2]
 export func print::<T>(s: T.., place: string = '') => T.. {
     return each for x in s do print(x)

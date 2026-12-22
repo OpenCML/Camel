@@ -48,8 +48,8 @@ inline Array<int64_t> codePoints(const Str &s) {
 /// `str:from_codepoints`: the text the code points spell, or an `EncodingError` value naming the
 /// first number that is not a Unicode code point -- a value-level error and not a fault, as the
 /// interpreter's kernel says (`modules/str/operators.cpp`). A result longer than a string can be
-/// is the one fault: `InvalidArgument` at the site, whose two words the caller writes.
-inline Fallible<Str> textOfCodePoints(const Array<int64_t> &values, const Site &site) {
+/// is the same kind of error: it is a value the caller can handle, not a fault.
+inline Fallible<Str> textOfCodePoints(const Array<int64_t> &values) {
     std::string out;
     out.reserve(values.size());
     for (std::size_t i = 0; i < values.size(); ++i) {
@@ -66,7 +66,10 @@ inline Fallible<Str> textOfCodePoints(const Array<int64_t> &values, const Site &
         camel::utf8::encodeOne(static_cast<uint32_t>(point), out);
     }
     if (out.size() > std::numeric_limits<uint32_t>::max()) [[unlikely]] {
-        fault(site);
+        return Fallible<Str>::failure(makeError(
+            Str("EncodingError"),
+            Str("the result is longer than a string can be"),
+            Str("<str::from_codepoints>")));
     }
     return Fallible<Str>(Str(out));
 }

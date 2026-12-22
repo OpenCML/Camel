@@ -48,16 +48,13 @@ expect_exit = 0
 expect_stdout_contains = ["negative=seen", "stdout=differs at line", "planted: println at line"]
 timeout_ms = 120000
 [[tests]]
-# The old claim: a comprehension is sugar for one EACH node, so `std::cml` prints
-# `[twice(x) for x in xs]` as `each for x in xs do twice(x)`. What the printer says of itself
-# today is that it prints expressions, `let` and `var`, branches, loops, closures, `with` and
-# `var` parameters, `sync` blocks and named struct types, and refuses tags, generic instances
-# and the other region kinds; a comprehension reaches it as such a construct. So the claim the
-# entry can hold is the refusal, by name, naming what was refused -- this is a target the
-# printer has not reached, not a capability it had and lost. It is a negative entry so it
-# goes red if the refusal ever stops saying what it refused.
+# A comprehension lowers to a rule loop carrying the attribute `repetition.ordered=comprehension`
+# and `std::cml` refuses nodes with attributes by name; the explicit `each` head, whose EACH join
+# declares the rounds unordered, is a different graph and does print (`test/cases/trans/cml/each.cml`
+# in the round-trip corpus). The entry holds the refusal of the attributed loop, by name, naming
+# what was refused; it goes red if the refusal ever stops saying what it refused.
 name = "comprehension_prints_as_the_each_it_is"
-desc = "A comprehension reaches `std::cml` as a construct whose region kind the printer does not write: the entry reads the refusal by name (`SemanticDiag::CmlUnsupportedConstruct`) and the sentence that says what it refused, rather than an `each` line. Old claim: `[twice(x) for x in xs]` prints as `each for x in xs do twice(x)`. New claim: the printer refuses it, and says so."
+desc = "A comprehension reaches `std::cml` as a rule loop with node attributes, which the printer does not write: the entry reads the refusal by name (`SemanticDiag::CmlUnsupportedConstruct`) and the sentence that says what it refused, rather than an `each` line. An explicit `each` is a different graph, an EACH join with unordered rounds, and prints back as `each ... do ...` in the round-trip corpus."
 kind = "negative"
 case = "../../../cases/trans/cml_comprehension.cml"
 args = ["${case}", "std::cml"]

@@ -15,12 +15,14 @@ native func sha256_bytes(data: Bytes) => string from 'hash:sha256_bytes'
 
 /// The SHA-256 digest of a `Bytes` value, as 64 lower-case hexadecimal digits.
 /// @example sha256(encode('abc'))    // 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
+/// @pure
 export func sha256(data: Bytes) => string {
     return sha256_bytes(data)
 }
 
 /// The SHA-256 digest of the UTF-8 bytes of a text, as 64 lower-case hexadecimal digits.
 /// @example sha256('abc')    // 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
+/// @pure
 export func sha256(text: string) => string {
     return sha256_bytes(encode(text))
 }

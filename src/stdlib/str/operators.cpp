@@ -155,10 +155,11 @@ slot_t __str_from_codepoints__(ArgsView &with, ArgsView &norm, Context &ctx) {
         camel::utf8::encodeOne(static_cast<uint32_t>(cp), out);
     }
     if (out.size() > kMaxStringBytes) {
-        throwRuntimeFault(
-            RuntimeDiag::InvalidArgument,
-            "str.from_codepoints",
-            "the result is longer than a string can be");
+        return makeErrorAt(
+            std::source_location::current(),
+            "EncodingError",
+            "the result is longer than a string can be",
+            "<str::from_codepoints>");
     }
     return makeOkAt(std::source_location::current(), makeString(out), resultType);
 }

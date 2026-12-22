@@ -48,6 +48,7 @@ func pack(high: int, low: int) => int {
 
 /// The key of a seed.
 /// @example key(42)    // { hi: 0, lo: 42 }
+/// @pure
 export func key(seed: int) => Key {
     return { hi: 0, lo: seed }
 }
@@ -61,6 +62,7 @@ export func fold(k: Key, i: int) => Key {
 }
 
 /// Two independent keys derived from k: the same pair every time, and k is not changed.
+/// @pure
 /// @example let (a, b) = split(key(42))
 export func split(k: Key) => (Key, Key) {
     return (derive(k, -1), derive(k, -2))
@@ -87,6 +89,7 @@ func uniform_at::<T>(k: Key, counter: int) => T when is_float::<T>() {
 
 /// A number drawn uniformly from 0 (included) to 1 (excluded).
 /// @example key(42)->uniform::<f32>
+/// @pure
 export func uniform::<T>(k: Key) => T when is_float::<T>() {
     return uniform_at::<T>(k, 0)
 }
@@ -100,6 +103,7 @@ native func normal_array_kernel::<T>(k: Key) => T[...] when is_float::<T>() from
 
 /// An array of the given shape; element i (row-major) is the scalar `uniform` of `fold(k, i)`.
 /// @example key(42)->uniform::<f32><shape: [3, 4]>
+/// @pure
 #impl(uniform_array_kernel)
 with <shape: int[]>
 export func uniform::<T>(k: Key) => T[...] when is_float::<T>() {
@@ -112,6 +116,7 @@ export func uniform::<T>(k: Key) => T[...] when is_float::<T>() {
 
 /// A number drawn from the normal distribution with mean 0 and deviation 1 (Box-Muller).
 /// @example key(42)->normal::<f32>
+/// @pure
 export func normal::<T>(k: Key) => T when is_float::<T>() {
     let u = 1.0 - uniform_at::<float>(k, 0)
     let v = uniform_at::<float>(k, 1)
@@ -139,6 +144,7 @@ func below(k: Key, span: int) => int {
 
 /// An array of the given shape; element i (row-major) is the scalar `normal` of `fold(k, i)`.
 /// @example key(42)->normal::<f32><shape: [3, 4]>
+/// @pure
 #impl(normal_array_kernel)
 with <shape: int[]>
 export func normal::<T>(k: Key) => T[...] when is_float::<T>() {
@@ -149,6 +155,7 @@ export func normal::<T>(k: Key) => T[...] when is_float::<T>() {
 /// An integer drawn uniformly from low (included) to high (excluded).
 /// @fails fault `InvalidArgument` when high is not above low, or the range is wider than 2^62
 /// @example key(42)->randint<1, 7>
+/// @pure
 with <low: int, high: int>
 export func randint(k: Key) => int {
     let span = high - low
@@ -158,6 +165,7 @@ export func randint(k: Key) => int {
 /// A uniformly random permutation of 0 up to, not including, n: the positions ordered by one
 /// uniform draw each (the key folded with the position), ties keeping position order. Empty when n is not positive.
 /// @example key(42)->permutation(4)
+/// @pure
 export func permutation(k: Key, n: int) => int[] {
     return if n <= 0 then [] else argsort(k->uniform::<float><shape: [n]> as float[])
 }
@@ -178,6 +186,7 @@ native func shuffle_kernel::<T>(xs: T[]) => T[] when is_same::<T, float>() from 
 /// permutation in O(n log n) time (the cost of ordering n draws) and 16 bytes of working memory
 /// for each element.
 /// @example [1, 2, 3]->shuffle<key(42)>
+/// @pure
 #impl(shuffle_kernel)
 with <k: Key>
 export func shuffle::<T>(xs: T[]) => T[] {
@@ -187,6 +196,7 @@ export func shuffle::<T>(xs: T[]) => T[] {
 /// One element of xs, drawn uniformly.
 /// @fails fault `InvalidArgument` when xs is empty
 /// @example ['a', 'b', 'c']->choice<key(42)>
+/// @pure
 with <k: Key>
 export func choice::<T>(xs: T[]) => T {
     return xs[k->randint<0, len(xs)>]
@@ -195,6 +205,7 @@ export func choice::<T>(xs: T[]) => T {
 /// n elements of xs drawn without replacement, as a new array.
 /// @fails fault `IndexOutOfRange` when n is negative or above the number of elements
 /// @example [1, 2, 3, 4]->sample<key(42), 2>
+/// @pure
 with <k: Key, n: int>
 export func sample::<T>(xs: T[]) => T[] {
     let mixed = xs->shuffle<k>
@@ -204,20 +215,24 @@ export func sample::<T>(xs: T[]) => T[] {
 // ---- the global stream ----
 
 /// Starts the global stream: the same seed gives the same sequence of keys.
+/// @effect writes the global random stream
 /// @example seed(42)
 export native func seed(value: int) => void uses var rng from 'rand:seed'
 
 /// The next key of the global stream, and the stream moves on: two calls give two keys.
+/// @effect writes the global random stream
 /// @example next_key()
 export native func next_key() => Key uses var rng from 'rand:next_key'
 
 /// A number drawn uniformly from 0 (included) to 1 (excluded) from the global stream.
+/// @effect writes the global random stream
 /// @example rand()
 export func rand() => float {
     return next_key()->uniform::<float>
 }
 
 /// A number drawn from the normal distribution with mean 0 and deviation 1, from the global stream.
+/// @effect writes the global random stream
 /// @example randn()
 export func randn() => float {
     return next_key()->normal::<float>
