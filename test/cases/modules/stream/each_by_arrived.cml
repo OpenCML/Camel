@@ -1,0 +1,12 @@
+/**
+ * `each arrived ... by`: arrival numbering and grouping are two modifiers and can be written
+ * together. `by` groups by key; `arrived` changes only the numbering within a group. On a
+ * sequential or reference backend the arrival order is the source order, so this pins the
+ * accepted spelling and the finite result (groups by key, elements within a group in source
+ * order, Map keys in key order); the order between groups is not pinned, and the arrival number
+ * is not a value the type checker or graph builder gives the body.
+ */
+func main() {
+    let events = [(1, 'a1'), (2, 'b1'), (1, 'a2'), (2, 'b2')]
+    println(each arrived for (key, x) in events by key do x->collect)
+}

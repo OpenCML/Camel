@@ -2495,7 +2495,8 @@ bool GraphDraft::appendWait(gc_node_ref_t user, gc_node_ref_t pred) {
         const uint32_t predRegion = nodeRegion(pred);
         if (predRegion != nodeRegion(user)) {
             const GCRegion &part = region(predRegion);
-            if ((part.kind == GCRegionKind::EachBody || part.kind == GCRegionKind::EachCond) &&
+            if ((part.kind == GCRegionKind::EachBody || part.kind == GCRegionKind::EachCond ||
+                 part.kind == GCRegionKind::EachKey) &&
                 part.owner == user) {
                 return false;
             }

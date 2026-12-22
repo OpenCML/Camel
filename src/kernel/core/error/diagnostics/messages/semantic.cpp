@@ -2158,6 +2158,38 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
+            SemanticDiag::ByOnlyWithEach,
+            {
+                "ByOnlyWithEach",
+                "'by' groups the rounds of an 'each', and this head is a 'loop'.",
+                "A 'loop' carries one state from round to round and has no groups to make; `each` is the repetition whose rounds can be grouped, and its `by` clause names the key of a round. Remove `by`, or write the repetition as `each`.",
+            },
+        },
+        {
+            SemanticDiag::ByKeyNotInPattern,
+            {
+                "ByKeyNotInPattern",
+                "The name '{0}' after 'by' is not bound by the head pattern.",
+                "A bare `by` names one of the pattern's leaves: the key of a round is that leaf's value. Write a name the head pattern binds, or write `by e = expr` to key a round by an expression of its own.",
+            },
+        },
+        {
+            SemanticDiag::ByKeyReadsOutsidePattern,
+            {
+                "ByKeyReadsOutsidePattern",
+                "The key expression reads '{0}', which is not a pattern name the key may read.",
+                "A key expression is evaluated per round before the groups are made, so it reads the head pattern's names, the module's functions and constants, and function values, operators and literals; it does not capture an outer local value or a closure made from one. Move the value into the pattern, or compute the key from the pattern's names.",
+            },
+        },
+        {
+            SemanticDiag::CoGroupKeyNotShared,
+            {
+                "CoGroupKeyNotShared",
+                "The grouped 'each' cannot use '{0}' as its key: a paired space groups every source by the same key, and this name is not bound by every head pattern.",
+                "When an `each` walks several sequences at once, its groups hold the rounds of every sequence under one key, so `by` must name a leaf every pattern binds, or write `by e = expr` to compute the key from each source's pattern. Write a name shared by all patterns.",
+            },
+        },
+        {
             SemanticDiag::ExitInUnusedBranch,
             {
                 "ExitInUnusedBranch",

@@ -26,6 +26,94 @@ inline std::string quoteForDiagnostic(std::string text) {
 
 inline syn::TokenRef tokenOf(syn::Child child) { return child.token(); }
 
+// The full head pattern of an `each`: a name, a tuple of patterns, or a struct whose fields may
+// hold patterns of their own. This is the AST form; the flat names are its leaves.
+EachPattern eachPatternOfStructOrTupleOrName(cst::Pattern context);
+void collectEachLeaves(const EachPattern &pattern, std::vector<Reference> &names);
+
+EachPattern eachPatternOfStruct(cst::EnumStructPattern structPattern) {
+    EachPattern pattern;
+    pattern.kind = EachPattern::Kind::Struct;
+    for (size_t i = 0; i < structPattern->childCount(); ++i) {
+        const auto child = structPattern->child(i);
+        if (!child.isToken() || child.token()->kind() != TK::Identifier) {
+            continue;
+        }
+        const std::string field = child.text();
+        const auto next         = structPattern->child(i + 1);
+        pattern.fieldNames.push_back(field);
+        if (next.isToken() && next.token()->kind() == TK::Colon) {
+            const auto value = structPattern->child(i + 2);
+            if (value.isNode()) {
+                pattern.children.push_back(
+                    eachPatternOfStructOrTupleOrName(cst::Pattern(value.node())));
+            } else {
+                pattern.children.push_back(EachPattern{});
+                pattern.children.back().kind = EachPattern::Kind::Name;
+                pattern.children.back().name = field;
+            }
+        } else {
+            EachPattern shorthand;
+            shorthand.kind = EachPattern::Kind::Name;
+            shorthand.name = field;
+            pattern.children.push_back(std::move(shorthand));
+        }
+    }
+    return pattern;
+}
+
+EachPattern eachPatternOfTuple(cst::EnumTuplePattern tuplePattern) {
+    EachPattern pattern;
+    pattern.kind = EachPattern::Kind::Tuple;
+    for (const auto field : tuplePattern->all<cst::Pattern>()) {
+        pattern.children.push_back(eachPatternOfStructOrTupleOrName(field));
+    }
+    return pattern;
+}
+
+EachPattern eachPatternOfStructOrTupleOrName(cst::Pattern context) {
+    if (const auto structPattern = context->get<cst::EnumStructPattern>()) {
+        return eachPatternOfStruct(structPattern);
+    }
+    if (const auto tuplePattern = context->get<cst::EnumTuplePattern>()) {
+        return eachPatternOfTuple(tuplePattern);
+    }
+    EachPattern pattern;
+    pattern.kind = EachPattern::Kind::Name;
+    if (const auto name = context->get<cst::IdentRef>()) {
+        pattern.name = name->text();
+    } else {
+        pattern.name = "_";
+    }
+    return pattern;
+}
+
+EachPattern eachPatternOfHead(cst::EachFor clause, syn::Node &nameNode) {
+    if (const auto tuple = clause->get<cst::EnumTuplePattern>()) {
+        nameNode = tuple;
+        return eachPatternOfTuple(tuple);
+    }
+    if (const auto structPattern = clause->get<cst::EnumStructPattern>()) {
+        nameNode = structPattern;
+        return eachPatternOfStruct(structPattern);
+    }
+    EachPattern pattern;
+    pattern.kind = EachPattern::Kind::Name;
+    pattern.name = clause->get<cst::IdentDef>()->text();
+    nameNode     = clause->get<cst::IdentDef>();
+    return pattern;
+}
+
+void collectEachLeaves(const EachPattern &pattern, std::vector<Reference> &names) {
+    if (pattern.kind == EachPattern::Kind::Name) {
+        names.emplace_back(pattern.name);
+        return;
+    }
+    for (const EachPattern &child : pattern.children) {
+        collectEachLeaves(child, names);
+    }
+}
+
 // The end of an interval the program left out (`..b`, `a..`, `..`): the `null` literal, written
 // at the token that leaves it out. An interval's two ends are the `int?` fields of its value, so
 // an end that is not written is a field with no value (design principles 4.2), and the tree holds
@@ -1772,6 +1860,14 @@ Value Builder::visitLoopExpr(cst::LoopExpr context) {
     const auto forClause   = context->get<cst::LoopFor>();
     const auto whileClause = context->get<cst::LoopWhile>();
     const auto ifClause    = context->get<cst::LoopIf>();
+    if (const auto byClause = context->get<cst::EachBy>()) {
+        // `by` groups the rounds of an `each`; a loop has no group to make, and its value is one
+        // state per round. The word is read here so the report names it instead of leaving a stray
+        // expression after `do`.
+        diags_->of(SemanticDiag::ByOnlyWithEach)
+            .at(rangeOf(byClause->firstToken(), byClause->lastToken()))
+            .commit();
+    }
     std::vector<Reference> binders;
     if (forClause) {
         if (const auto tuple = forClause->get<cst::EnumTuplePattern>()) {
@@ -1838,27 +1934,21 @@ Value Builder::visitEachExpr(cst::EachExpr context) {
     node_ptr_t spaces = createNodeAs<RepeatedLoad>("Data");
     setNodeTokenRangeByContext(spaces, context);
     syn::Node lastName;
+    EachPattern headPattern;
     for (const auto clause : context->all<cst::EachFor>()) {
-        if (const auto tuple = clause->get<cst::EnumTuplePattern>()) {
-            lastName = tuple;
-            for (const auto field : tuple->all<cst::Pattern>()) {
-                // A leaf that binds nothing is a leaf of the pattern like the names beside it: it
-                // takes its own position, and the names after it still name the fields they were
-                // written against. Dropping it here would shorten the head and move every name
-                // after it onto the field before its own.
-                if (const auto name = field->get<cst::IdentRef>()) {
-                    names.emplace_back(name->text());
-                } else {
-                    names.emplace_back("_");
-                }
-            }
-        } else {
-            lastName = clause->get<cst::IdentDef>();
-            names.emplace_back(lastName->text());
-        }
+        headPattern = eachPatternOfHead(clause, lastName);
+        collectEachLeaves(headPattern, names);
         *spaces << any2node(visitExpr(clause->expr()));
     }
-    node_ptr_t eachNode = createNodeAs<EachExprLoad>(names, arrived);
+    const auto byClause = context->get<cst::EachBy>();
+    std::string byName;
+    bool byDefined = false;
+    if (byClause) {
+        byName    = byClause->get<cst::IdentDef>()->text();
+        byDefined = static_cast<bool>(byClause->tok(TK::Assign));
+    }
+    node_ptr_t eachNode =
+        createNodeAs<EachExprLoad>(names, arrived, headPattern, byName, byDefined);
     setNodeTokenRangeByContext(eachNode, context);
     *eachNode << spaces;
     node_ptr_t condition = createNodeAs<OptionalLoad>("Data");
@@ -1883,6 +1973,16 @@ Value Builder::visitEachExpr(cst::EachExpr context) {
         *stmts << stmt;
         *block << stmts;
         *eachNode << block;
+    }
+    if (byClause) {
+        node_ptr_t key;
+        if (byDefined) {
+            key = any2node(visitExpr(byClause->lastChild().node()));
+        } else {
+            key = createNodeAs<RefDataLoad>(byName);
+            setNodeTokenRangeByContext(key, byClause);
+        }
+        *eachNode << key;
     }
     LEAVE("EachExpr");
     return eachNode;

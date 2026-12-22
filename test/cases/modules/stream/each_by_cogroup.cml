@@ -1,0 +1,13 @@
+/**
+ * Co-group by a key name shared by the two patterns: the tuple space names one source per
+ * pattern, the key is one value in the body, and every other name is that source's element
+ * stream. A key present on only one side has an empty stream on the other side.
+ */
+func main() {
+    let payments = [(1, 100), (2, 200), (3, 300)]
+    let orders = [(2, 50), (3, 70), (3, 20), (4, 90)]
+    let paymentStream = stream(payments)
+    let orderStream = stream(orders)
+    println(each for ((id, amount), (id, other)) in (payments, orders) by id do (amount->collect, other->collect))
+    println(each for ((id, amount), (id, other)) in (paymentStream, orderStream) by id do (amount->collect, other->collect))
+}

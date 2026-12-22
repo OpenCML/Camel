@@ -48,6 +48,34 @@ using namespace camel::core::type;
 
 namespace camel::compile::gct {
 
+namespace {
+
+EachPattern eachPatternFromAst(const AST::EachPattern &from) {
+    EachPattern pattern;
+    switch (from.kind) {
+    case AST::EachPattern::Kind::Name:
+        pattern.kind = EachPattern::Kind::Name;
+        pattern.name = from.name;
+        break;
+    case AST::EachPattern::Kind::Tuple:
+        pattern.kind = EachPattern::Kind::Tuple;
+        for (const auto &child : from.children) {
+            pattern.children.push_back(eachPatternFromAst(child));
+        }
+        break;
+    case AST::EachPattern::Kind::Struct:
+        pattern.kind       = EachPattern::Kind::Struct;
+        pattern.fieldNames = from.fieldNames;
+        for (const auto &child : from.children) {
+            pattern.children.push_back(eachPatternFromAst(child));
+        }
+        break;
+    }
+    return pattern;
+}
+
+} // namespace
+
 /*
 ExprStmt() : Data data ;
 */
@@ -2043,8 +2071,17 @@ node_ptr_t Builder::visitEachExpr(const AST::node_ptr_t &ast) {
     };
     const bool keep     = condAst != nullptr;
     node_ptr_t eachNode = place(
-        tree_->makeComprehension(names, keep, camel::core::RepetitionForm::Each, load->arrived()),
+        tree_->makeComprehension(
+            names,
+            keep,
+            camel::core::RepetitionForm::Each,
+            load->arrived(),
+            load->hasBy()),
         "gct.each");
+    EachPattern keyedPattern = eachPatternFromAst(load->pattern());
+    keyedPattern.keyName     = load->byName();
+    keyedPattern.keyDefined  = load->byDefined();
+    tree_->setEachPattern(eachNode, std::move(keyedPattern));
     const ValueUseScope valueUseScope(*this);
     valueUse_ = {};
     *eachNode << visitData(spaces->at(0));
@@ -2055,6 +2092,12 @@ node_ptr_t Builder::visitEachExpr(const AST::node_ptr_t &ast) {
     // value is the round's.
     enterArmOf(ast, false);
     *eachNode << visitStmtBlock(ast->atAs<AST::StmtBlockLoad>(2));
+    if (load->hasBy()) {
+        // The key is the child the AST documents for `by`; the projections and the key region are
+        // made by the typechecker and the graph builder, which know the pattern's leaves and the
+        // source element types.
+        *eachNode << visitData(ast->atAs<AST::DataLoad>(3));
+    }
     registerGctSemantic(context_, eachNode, ast);
     LEAVE("EachExpr");
     return eachNode;

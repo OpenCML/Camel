@@ -146,6 +146,7 @@ const FOLDED = {
     loopIf: 'parseLoop',
     eachFor: 'parseEachExpr',
     eachIf: 'parseEachExpr',
+    eachBy: 'parseEachExpr',
     assignStmt: 'parseAssign',
     logicalOrExpr: 'parseLogicalOr',
     logicalAndExpr: 'parseLogicalAnd',

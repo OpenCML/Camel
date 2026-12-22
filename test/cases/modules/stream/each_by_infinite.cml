@@ -1,0 +1,13 @@
+/**
+ * `each ... by` over an infinite source with a stream body written directly as a `loop`: the
+ * groups' running totals are produced as the source elements arrive, and taking the first ten
+ * stops the infinite source. The two keys alternate; within each group the amounts are 1, 3, 5,
+ * ... for key 1 and 2, 4, 6, ... for key 0, so the running totals are 1, 4, 9, 16, 25 and 2, 6,
+ * 12, 20, 30. On a sequential backend the ready groups' elements arrive in source order.
+ */
+func main() {
+    let events: (int, int).. = loop s = (0, 0) while true do (s.0 + 1, s.1 + 1)
+    let totals: int[] = (each for (user, amount) in events by g = user % 2 do
+        loop acc = 0 for a in amount do acc + a)->take<10>->collect
+    println(totals)
+}

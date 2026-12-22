@@ -62,6 +62,20 @@ namespace camel::compile::gct {
 /// The table's operator index (see the DREF the compiler makes for an operator by id).
 using OperId = camel::core::OperId;
 
+/// The head pattern of an `each`, as the typechecker reads it: a name, a tuple of patterns, or a
+/// struct pattern whose fields name the element's fields. One source's whole element is matched by
+/// this tree; a co-group tuple's fields are one tree per source, in the tuple's field order.
+struct EachPattern {
+    enum class Kind { Name, Tuple, Struct };
+    Kind kind = Kind::Name;
+    std::string name;
+    std::vector<std::string> fieldNames;
+    std::vector<EachPattern> children;
+    /// The name written after `by`; does not name a leaf when `keyDefined` is true.
+    std::string keyName;
+    bool keyDefined = false;
+};
+
 /// One `#` tag use (design principles 6.2) as written, before it is resolved: the name as
 /// written (qualified by the namespaces of its module), its arguments lowered to data nodes
 /// (a tag takes compile-time values), and where it is written. A use is kept beside the node it
@@ -288,10 +302,11 @@ class Tree {
     /// the order Node::eachSpace reads them.
     /// `names` are the loop variables of a repetition that pairs several spaces; `form` is the one
     /// the program wrote (a bracket comprehension is `RepetitionForm::Comprehension`); `arrived`
-    /// says the `each` head wrote `arrived` and numbers the rounds by the order they finish.
+    /// says the `each` head wrote `arrived` and numbers the rounds by the order they finish;
+    /// `keyed` says the head wrote `by`.
     node_ptr_t makeComprehension(
         const std::vector<std::string> &names, bool keep, camel::core::RepetitionForm form,
-        bool arrived = false);
+        bool arrived = false, bool keyed = false);
 
     /// A copy, made by this tree, of `node` and of everything below it, with the origins of
     /// the original and without a parent: for a subtree that is needed in two places. The
@@ -307,6 +322,9 @@ class Tree {
     /// where a name is used. Null when there are none.
     void addUsings(const Node *node, const std::vector<Reference> &usings);
     const std::vector<Reference> *usingsOf(const Node *node) const;
+    /// The head pattern of an EACH, kept beside the node (the leaves are in its name list).
+    void setEachPattern(const Node *node, EachPattern pattern);
+    const EachPattern *eachPatternOf(const Node *node) const;
 
     /// The namespaces of the block a top-level declaration is written in, when its name does
     /// not say them: an operator overload, whose name is the operator's (design principles
@@ -564,6 +582,7 @@ class Tree {
     // A deque: an element keeps its address while others are added.
     std::deque<data_ptr_t> constants_;
     std::unordered_map<const Node *, std::vector<Reference>> usings_;
+    std::unordered_map<const Node *, EachPattern> eachPatterns_;
     std::unordered_map<const Node *, std::vector<std::string>> namespaces_;
     std::unordered_map<const Node *, std::vector<TagUse>> tagUses_;
     std::map<uint32_t, NamespaceTagScope> namespaceTagScopes_;

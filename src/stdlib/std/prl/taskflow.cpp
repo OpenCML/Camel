@@ -1494,15 +1494,23 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
     // it. The fallback is decided before any plan or thread state is built.
     {
         bool hasJoin = false;
+        bool hasKeyedEach = false;
         for (camel::runtime::GCGraph *reachable :
              camel::runtime::collectReachableGraphs(*program, graph)) {
             const auto reachablePlan = reachable->execPlan();
             if (!reachablePlan->joins.empty()) {
                 hasJoin = true;
+            }
+            for (const camel::runtime::ExecLoop &loop : reachablePlan->loops) {
+                if (loop.keyed) {
+                    hasKeyedEach = true;
+                }
+            }
+            if (hasJoin && hasKeyedEach) {
                 break;
             }
         }
-        if (hasJoin) {
+        if (hasJoin || hasKeyedEach) {
             NodeVMSchedPass fallback(context_);
             return fallback.apply(program, os);
         }

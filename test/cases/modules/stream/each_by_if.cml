@@ -1,0 +1,8 @@
+/**
+ * `each ... if ... by`: the filter runs first, then grouping. A group whose elements are all
+ * filtered out has no key in the Map, and a group's substreams hold only the kept elements.
+ */
+func main() {
+    let events = [(1, 10), (2, 5), (1, 20), (2, 25), (3, 5)]
+    println(each for (user, amount) in events if amount > 10 by user do amount->collect)
+}

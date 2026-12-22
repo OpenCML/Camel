@@ -1,0 +1,24 @@
+/**
+ * `each ... by` with a stream body: the outer value is a stream whose elements are the groups'
+ * body elements. A body that writes a `loop` over the group's amount substream yields that
+ * group's running totals as the source elements arrive: the group with amount 20 gets its second
+ * element last, so its total 30 arrives after the other group's 5. Reading the same substream
+ * through `scan` or through an ordinary function call consumes it through a callee, which runs
+ * after the finite sources end and in group order; the infinite form of that shape is separate
+ * work.
+ */
+func running(xs: int..) => int.. {
+    loop acc = 0 for x in xs do acc + x
+}
+
+func main() {
+    let events = [(1, 10), (2, 5), (1, 20)]
+    let direct: int[] = (each for (user, amount) in events by user do loop acc = 0 for a in amount do acc + a)->collect
+    let scanned: int[] = (each for (user, amount) in events by user do amount->scan<func (acc: int, x: int) => int {
+        acc + x
+    }, 0>)->collect
+    let called: int[] = (each for (user, amount) in events by user do running(amount))->collect
+    println(direct)
+    println(scanned)
+    println(called)
+}

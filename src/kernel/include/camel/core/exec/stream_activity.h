@@ -16,8 +16,10 @@ namespace camel::core::exec {
 /// What one pull of a stream consumption answered. `Element` is a stretch that advanced and has a
 /// value for its reader; `End` is the normal end; `Fault` is a fault of the producer, which the
 /// consumer that asked for the element owns: outside a fault boundary it is thrown, inside one it
-/// becomes the error value at that place.
-enum class StreamAnswer : uint8_t { Element = 0, End = 1, Fault = 2 };
+/// becomes the error value at that place. `Pending` is a consumption that is still open and has
+/// nothing to hand over yet: the reader keeps its place and asks again after more input arrives.
+/// Only a keyed EACH's group substream answers it directly; the loops that read one forward it.
+enum class StreamAnswer : uint8_t { Element = 0, End = 1, Fault = 2, Pending = 3 };
 
 /// One consumption of a stream, and the state it keeps while it runs. A value is a recipe and
 /// nothing else: consuming it twice runs it twice, and a copy of the value starts nothing (design

@@ -2665,6 +2665,7 @@ uint32_t judgedRegionOf(const GCGraph &graph, uint32_t region) {
         case GCRegionKind::LoopFilter:
         case GCRegionKind::EachBody:
         case GCRegionKind::EachCond:
+        case GCRegionKind::EachKey:
             return at;
         default:
             break;
@@ -3101,7 +3102,8 @@ RoundsReading readRounds(const Program &program, const GCGraph &graph, gc_node_r
         if (one == nullptr || one->owner != owner) {
             continue;
         }
-        if (one->kind != GCRegionKind::EachBody && one->kind != GCRegionKind::EachCond) {
+        if (one->kind != GCRegionKind::EachBody && one->kind != GCRegionKind::EachCond &&
+            one->kind != GCRegionKind::EachKey) {
             continue;
         }
         for (const NodeAccess &access : table.of(ref).accesses) {
@@ -3154,7 +3156,7 @@ EachFamilyPlacement eachFamilyPlacement(const GCGraph &graph, uint32_t region) {
         if (one->kind == GCRegionKind::EachBody) {
             return EachFamilyPlacement{.region = region, .part = EachFamilyPart::Body};
         }
-        if (one->kind == GCRegionKind::EachCond) {
+        if (one->kind == GCRegionKind::EachCond || one->kind == GCRegionKind::EachKey) {
             return EachFamilyPlacement{.region = region, .part = EachFamilyPart::Condition};
         }
         if (isControlRegionKind(one->kind)) {

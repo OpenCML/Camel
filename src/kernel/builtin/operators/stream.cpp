@@ -162,6 +162,10 @@ void drainRecipe(const ::Stream &recipe, EndingDrain &drained) {
         drainActivity(activity.get(), drained);
         return;
     }
+    case ::Stream::Form::Queue:
+        // A group substream is read by its body, not drained by `ending`; it has no value-level
+        // drain to report.
+        return;
     }
 }
 

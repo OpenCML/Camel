@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-377 diagnostics: 352 errors, 25 warnings. 15 carry a machine-applicable edit, 362 say why they carry none.
+381 diagnostics: 356 errors, 25 warnings. 15 carry a machine-applicable edit, 366 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -319,6 +319,10 @@ prints one entry.
 | `0x03000249` | [SemanticDiag::UsesOnlyViolated](#usesonlyviolated) | Error | no |
 | `0x0300024A` | [SemanticDiag::ExclusiveResourceModifier](#exclusiveresourcemodifier) | Error | no |
 | `0x0300024B` | [SemanticDiag::ReferenceWriteRootNotReference](#referencewriterootnotreference) | Error | no |
+| `0x0300024C` | [SemanticDiag::ByOnlyWithEach](#byonlywitheach) | Error | no |
+| `0x0300024D` | [SemanticDiag::ByKeyNotInPattern](#bykeynotinpattern) | Error | no |
+| `0x0300024E` | [SemanticDiag::ByKeyReadsOutsidePattern](#bykeyreadsoutsidepattern) | Error | no |
+| `0x0300024F` | [SemanticDiag::CoGroupKeyNotShared](#cogroupkeynotshared) | Error | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
 | `0x03100110` | [SemanticDiag::NullTestNeverNull](#nulltestnevernull) | Warn | no |
@@ -10434,6 +10438,119 @@ func main() {
     var x = 1
     x := 2
     println(x)
+}
+```
+
+### ByOnlyWithEach
+
+`0x0300024C` · Error · `SemanticDiag::ByOnlyWithEach`
+
+**Fix**
+
+None: choice: whether the grouping stays, and which repetition it is written on, is the writer's
+
+**Message**
+
+```text
+'by' groups the rounds of an 'each', and this head is a 'loop'.
+```
+
+**Help**
+
+```text
+A 'loop' carries one state from round to round and has no groups to make; `each` is the repetition whose rounds can be grouped, and its `by` clause names the key of a round. Remove `by`, or write the repetition as `each`.
+```
+
+**Example** (`test/cases/modules/stream/each_by_errors/by_on_loop.cml`, run as `camel test/cases/modules/stream/each_by_errors/by_on_loop.cml`)
+
+```camel
+func main() {
+    loop for x in [1, 2] by k do x
+}
+```
+
+### ByKeyNotInPattern
+
+`0x0300024D` · Error · `SemanticDiag::ByKeyNotInPattern`
+
+**Fix**
+
+None: choice: which pattern name is the key is the writer's
+
+**Message**
+
+```text
+The name '{0}' after 'by' is not bound by the head pattern.
+```
+
+**Help**
+
+```text
+A bare `by` names one of the pattern's leaves: the key of a round is that leaf's value. Write a name the head pattern binds, or write `by e = expr` to key a round by an expression of its own.
+```
+
+**Example** (`test/cases/modules/stream/each_by_errors/by_key_not_in_pattern.cml`, run as `camel test/cases/modules/stream/each_by_errors/by_key_not_in_pattern.cml`)
+
+```camel
+func main() {
+    println(each for (k, v) in [(1, 2)] by n do k)
+}
+```
+
+### ByKeyReadsOutsidePattern
+
+`0x0300024E` · Error · `SemanticDiag::ByKeyReadsOutsidePattern`
+
+**Fix**
+
+None: choice: what the key is computed from is the writer's
+
+**Message**
+
+```text
+The key expression reads '{0}', which is not a pattern name the key may read.
+```
+
+**Help**
+
+```text
+A key expression is evaluated per round before the groups are made, so it reads the head pattern's names, the module's functions and constants, and function values, operators and literals; it does not capture an outer local value or a closure made from one. Move the value into the pattern, or compute the key from the pattern's names.
+```
+
+**Example** (`test/cases/modules/stream/each_by_errors/by_key_reads_outside_pattern.cml`, run as `camel test/cases/modules/stream/each_by_errors/by_key_reads_outside_pattern.cml`)
+
+```camel
+func main() {
+    let n = 2
+    println(each for (k, v) in [(1, 2)] by e = n do k)
+}
+```
+
+### CoGroupKeyNotShared
+
+`0x0300024F` · Error · `SemanticDiag::CoGroupKeyNotShared`
+
+**Fix**
+
+None: choice: which shared name the key is is the writer's
+
+**Message**
+
+```text
+The grouped 'each' cannot use '{0}' as its key: a paired space groups every source by the same key, and this name is not bound by every head pattern.
+```
+
+**Help**
+
+```text
+When an `each` walks several sequences at once, its groups hold the rounds of every sequence under one key, so `by` must name a leaf every pattern binds, or write `by e = expr` to compute the key from each source's pattern. Write a name shared by all patterns.
+```
+
+**Example** (`test/cases/modules/stream/each_by_errors/cogroup_key_not_shared.cml`, run as `camel test/cases/modules/stream/each_by_errors/cogroup_key_not_shared.cml`)
+
+```camel
+func main() {
+    println(each for ((k, a), (j, b)) in ([(1, 10)], [(2, 20)]) by k do a->collect)
 }
 ```
 

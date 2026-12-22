@@ -77,6 +77,13 @@ export const CONTEXT_KEYWORDS = [
         ],
     },
     {
+        word: 'by',
+        group: 'expr',
+        zh: '`each` 的分组子句：写在迭代空间之后、`do` 之前（`each for x in xs by k do e`，按 `k` 把各轮分组；`by e = expr` 以表达式为本轮按键），其他位置是普通名字',
+        en: 'the grouping clause of `each`: written after its iteration space and before `do` (`each for x in xs by k do e`, grouping the rounds by `k`; `by e = expr` keys a round by an expression), with its ordinary reading everywhere else',
+        evidence: ['if (atWord(0, "by") && !panic_) {'],
+    },
+    {
         word: 'tag',
         group: 'declaration',
         zh: '标签声明：`tag` 后面跟名字，再跟 `::`、`(`、`=` 或 `on`（`tag leaf on type`、`tag finite = [...]`）',

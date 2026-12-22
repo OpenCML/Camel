@@ -4097,6 +4097,11 @@ class Builder {
     /// An EACH node: one region for the rounds' body and, when the rounds are told apart, one for
     /// the condition that keeps a round.
     node_handle_t visitEachNode(const GCT::node_ptr_t &gct);
+    /// A keyed EACH (`each … by`): one region for the key of each source, one for the condition of
+    /// each source when the rounds are filtered, and one body region whose ports are the key and
+    /// one whole-element substream per source. The pattern names are stateless projection loops
+    /// over those substreams.
+    node_handle_t visitKeyedEachNode(const GCT::node_ptr_t &gct);
     /// The EACH a value written as a conversion asks for (`x as T[]` over a stream of `T`): the
     /// space is the stream, the body is the round's element itself, and the value is the array the
     /// positions make once they are taken -- the one shape a space that is a stream hands to a

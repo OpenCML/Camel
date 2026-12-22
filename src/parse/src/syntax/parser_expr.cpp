@@ -1682,9 +1682,94 @@ void ParserImpl::parseEnumStructPattern() {
     close(m, NK::EnumStructPattern);
 }
 
-/// loopExpr : 'loop' loopState (',' loopState)* loopFor loopWhile? loopIf? 'do' loopBody
-///          | 'loop' loopState (',' loopState)* loopWhile loopIf? 'do' loopBody
-///          | 'loop' loopFor loopWhile? loopIf? 'do' loopBody
+/// The head of an `each`: a whole pattern tree, so a tuple can hold structs and a struct can hold
+/// tuples (`{ id: k, amount: a }`, `((k, a), (k, p))`). The tuple/struct productions here are the
+/// full-pattern forms; `match`'s `enumTuplePattern` keeps its field patterns (`identRef | '_'`).
+void ParserImpl::parseEachHeadPattern() {
+    if (cur_ == TK::LParen) {
+        parseEachHeadTuple();
+    } else if (cur_ == TK::LBrace) {
+        parseEachHeadStruct();
+    } else {
+        parsePattern(/*fieldPosition=*/false);
+    }
+}
+
+/// A full tuple pattern in an `each` head, with a whole pattern per field.
+void ParserImpl::parseEachHeadTuple() {
+    const size_t m = mark();
+    bump();
+    {
+        Scope scope(*this, false);
+        if (cur_ != TK::RParen && cur_ != TK::Comma) {
+            const size_t fm = mark();
+            if (cur_ == TK::LParen) {
+                parseEachHeadTuple();
+                close(fm, NK::Pattern);
+            } else if (cur_ == TK::LBrace) {
+                parseEachHeadStruct();
+                close(fm, NK::Pattern);
+            } else {
+                parsePattern(/*fieldPosition=*/false);
+            }
+            while (cur_ == TK::Comma && peek(1) != TK::RParen && !panic_) {
+                bump();
+                const size_t fm2 = mark();
+                if (cur_ == TK::LParen) {
+                    parseEachHeadTuple();
+                    close(fm2, NK::Pattern);
+                } else if (cur_ == TK::LBrace) {
+                    parseEachHeadStruct();
+                    close(fm2, NK::Pattern);
+                } else {
+                    parsePattern(/*fieldPosition=*/false);
+                }
+            }
+        }
+        eat(TK::Comma);
+    }
+    if (!panic_) {
+        expectListEnd(TK::RParen);
+    }
+    close(m, NK::EnumTuplePattern);
+}
+
+/// A full struct pattern in an `each` head: `field` is shorthand for `field: field`, and a field
+/// after a colon is a whole pattern.
+void ParserImpl::parseEachHeadStruct() {
+    const size_t m = mark();
+    bump();
+    {
+        Scope scope(*this, false);
+        while (cur_ == TK::Identifier && !panic_) {
+            bump();
+            if (eat(TK::Colon)) {
+                const size_t fm = mark();
+                if (cur_ == TK::LParen) {
+                    parseEachHeadTuple();
+                    close(fm, NK::Pattern);
+                } else if (cur_ == TK::LBrace) {
+                    parseEachHeadStruct();
+                    close(fm, NK::Pattern);
+                } else {
+                    parsePattern(/*fieldPosition=*/false);
+                }
+            }
+            if (cur_ != TK::Comma) {
+                break;
+            }
+            bump();
+        }
+    }
+    if (!panic_) {
+        expectListEnd(TK::RBrace);
+    }
+    close(m, NK::EnumStructPattern);
+}
+
+/// loopExpr : 'loop' loopState (',' loopState)* loopFor loopWhile? loopIf? eachBy? 'do' loopBody
+///          | 'loop' loopState (',' loopState)* loopWhile loopIf? eachBy? 'do' loopBody
+///          | 'loop' loopFor loopWhile? loopIf? eachBy? 'do' loopBody
 /// loopState : identDef (':' typeExpr)? '=' logicalOrExpr
 /// loopFor : 'for' (identDef | enumTuplePattern) 'in' logicalOrExpr
 /// loopWhile : 'while' logicalOrExpr
@@ -1783,6 +1868,17 @@ void ParserImpl::parseLoop() {
         parseLogicalOr();
         close(im, NK::LoopIf);
     }
+    // `by` belongs to `each` (repetition 5.4): read it here so the builder names it
+    // `ByOnlyWithEach` instead of stopping at the word as an ordinary name.
+    if (atWord(0, "by") && !panic_) {
+        const size_t bm = mark();
+        bump();
+        parseIdentDef();
+        if (eat(TK::Assign)) {
+            parseLogicalOr();
+        }
+        close(bm, NK::EachBy);
+    }
     if (!panic_ && expect(TK::KwDo)) {
         parseLoopBody();
     }
@@ -1803,10 +1899,11 @@ void ParserImpl::parseLoopBody() {
     parseBlockExpr();
 }
 
-/// eachExpr : 'each' 'arrived'? eachFor eachIf?
+/// eachExpr : 'each' 'arrived'? eachFor eachIf? eachBy?
 ///            ('do' ('atomic' ('(' dataList ')')? blockBody | loopBody))?
-/// eachFor : 'for'? (identDef | enumTuplePattern) 'in' logicalOrExpr
+/// eachFor : 'for'? (identDef | enumTuplePattern | enumStructPattern) 'in' logicalOrExpr
 /// eachIf : 'if' logicalOrExpr
+/// eachBy : 'by' identDef ('=' logicalOrExpr)?
 /// A repetition whose rounds have no order against each other (design repetition, `each`). The
 /// head reads as `loop`'s does: `for x in xs`, then `if c`, then `do e`, over one iteration space.
 /// `arrived` after `each` says the rounds are numbered by the order they finish, not by their
@@ -1837,7 +1934,10 @@ void ParserImpl::parseEachExpr() {
         }
         if (cur_ == TK::LParen) {
             tupleHead = true;
-            parseEnumTuplePattern();
+            parseEachHeadPattern();
+        } else if (cur_ == TK::LBrace) {
+            tupleHead = true;
+            parseEachHeadPattern();
         } else {
             parseIdentDef();
         }
@@ -1854,6 +1954,15 @@ void ParserImpl::parseEachExpr() {
         bump();
         parseLogicalOr();
         close(im, NK::EachIf);
+    }
+    if (atWord(0, "by") && !panic_) {
+        const size_t bm = mark();
+        bump();
+        parseIdentDef();
+        if (eat(TK::Assign)) {
+            parseLogicalOr();
+        }
+        close(bm, NK::EachBy);
     }
     if (cur_ == TK::KwDo && !panic_) {
         bump();

@@ -79,11 +79,15 @@ SemanticDiag::BlockBodyExitSkipsTheCommit	test/cases/compile/edit_view/body_retu
 SemanticDiag::BodyGivesNoValue	test/cases/compile/semantic/body_gives_no_value.cml
 SemanticDiag::BranchElementTypeMismatch	test/cases/compile/semantic/branch_element_type_mismatch.cml
 SemanticDiag::BranchReturnTypeMismatch	test/cases/compile/semantic/branch_return_mismatch.cml
+SemanticDiag::ByKeyNotInPattern	test/cases/modules/stream/each_by_errors/by_key_not_in_pattern.cml
+SemanticDiag::ByKeyReadsOutsidePattern	test/cases/modules/stream/each_by_errors/by_key_reads_outside_pattern.cml
+SemanticDiag::ByOnlyWithEach	test/cases/modules/stream/each_by_errors/by_on_loop.cml
 SemanticDiag::CalledFallibleValue	test/cases/compile/unused_values/called_fallible.cml
 SemanticDiag::CallingIncompleteFunction	test/cases/compile/module_load/order_values.cml
 SemanticDiag::CaptureAfterRecursiveCall	test/cases/compile/module_load/recursive_late_local_var.cml
 SemanticDiag::ClosureAssignsCapturedName	test/cases/compile/var_closure/err_closure_assigns_captured.cml
 SemanticDiag::CmlUnsupportedConstruct	test/cases/trans/cml/nullable_null.cml
+SemanticDiag::CoGroupKeyNotShared	test/cases/modules/stream/each_by_errors/cogroup_key_not_shared.cml
 SemanticDiag::CollectionKeyNotAllowed	test/cases/compile/collections/err_key_float.cml
 SemanticDiag::CompOperandGenericWithoutType	test/cases/compile/stream/comp_operand_generic.cml
 SemanticDiag::CompOperandMismatch	test/cases/compile/stream/comp_operand_mismatch.cml
