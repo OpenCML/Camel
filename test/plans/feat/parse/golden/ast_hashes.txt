@@ -4060,6 +4060,7 @@ c91b9cf37b507192 ok test/cases/modules/autodiff/library_reshape_both_legs.cml
 bc2b306bd92ea982 ok test/cases/modules/autodiff/library_reverse_softmax_layer_norm_pow.cml
 2d5b56fe5e32d899 ok test/cases/modules/autodiff/library_reverse_sum_to.cml
 5222d7f18541479c ok test/cases/modules/autodiff/library_row_take_cast_index.cml
+65ebd5b28ce3a55d ok test/cases/modules/autodiff/library_scalar_abs_vjp.cml
 120b9ee817635bfa ok test/cases/modules/autodiff/library_scalar_weight_f16_in_tensor_loop.cml
 d9c3f4bdd34ebe7d ok test/cases/modules/autodiff/library_scalar_weight_in_tensor_loop.cml
 4ad0892b1f3cb49d ok test/cases/modules/autodiff/library_scalar_width.cml

@@ -155,6 +155,7 @@ ArgView defaultArgument(
     arg.literalData = value.expr != nullptr && value.expr->type() == gct::NodeKind::DATA;
     arg.value.known = arg.literalData;
     arg.value.data  = arg.literalData ? value.expr : nullptr;
+    arg.value.value = arg.literalData ? value.expr->data() : nullptr;
     arg.missing     = false;
     arg.left        = false;
     arg.fromDefault = true;

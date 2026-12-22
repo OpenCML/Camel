@@ -908,6 +908,19 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
+name = "autodiff.scalar_abs_vjp_branch_and_straight"
+desc = "A scalar `abs` under `grad` from `vjp` in the two shapes the lifted graph can take, each checked against a central difference at w = 0.5, x = 3.0, y = 6.0 (e = -4.5, so d abs(e) / dw = -x = -3.0). A branch whose condition and else arm read `abs` puts the pair-answering call outside the arms; the tangent read inside an arm needs its linear half carried as a residual, the value that arm subtracts from needs a residual of its own, and the call itself needs its cut before the branch cut is built. A straight body `abs(e) - 0.5` reads x's value only through the tangent argument of `abs`, behind the cut, so the parameter's value must cross as a residual. `max(e, -e)` written out in the branch has a tangent that is itself a branch over the tangents, and the else arm squared (`2 * e * x = -27.0`) pins that the number is not a coincidence of one arm."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_scalar_abs_vjp.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["branch abs=-3.0 fd_agrees=true", "straight abs=-3.0 fd_agrees=true", "branch max=-3.0 fd_agrees=true", "branch square=-27.0 fd_agrees=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
 name = "autodiff.loop_output_times_weight"
 desc = "The output of a `loop` over a tensor state -- its last state, the sequence it leaves read by `->last` -- multiplied by a weight the loop never reads (`sum(h->last * m.wo)`) under the library against the engine and a central difference on one entry of the weight. The tangent of that product reads the loop's value and the tangent of a parameter, so the backward half computes it after the loop and only the loop's value crosses the cut. The value half does not read the tangent of a parameter; a program that does is refused with `the value half reads the tangent of parameter 0`."
 kind = "behavior"
