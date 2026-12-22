@@ -411,7 +411,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `RangeWithoutEnd` | {0} |
 | `SeveralWritings` | '{0}' reads only a function in which every value has one writing; number of values with several writings: {1} (first: {2}). |
 
-**Run time and passes — warnings** (`RuntimeDiag`) — 8
+**Run time and passes — warnings** (`RuntimeDiag`) — 7
 
 | `PassesNeverRun` | Pass '{0}' answered with an empty graph, so {1} written after it will not run. |
 | `ConstantExpressionFaults` | This constant expression faults whenever it is evaluated ({0}); it is not folded. |
