@@ -4087,8 +4087,8 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // A loop whose space is a stream reads its space through the loop's own framework (the plan
     // gives it a cursor slot), so the rounds are pulls of the space and nothing collects them
     // where they are made. Which form the loop hands on -- a stream of the rounds or an array of
-    // its states -- is the type stage's record (`LoopFacts.stream`, read below); a spread round's
-    // stream run is kept as a stream by its own rule (design/release pick-join `join` 2).
+    // its states -- is the type stage's record (`LoopFacts.stream`, read below), an array of the
+    // round's run or a stream of its elements for a spread round as for every other.
     ENTER("LOOP");
     // The type stage's record of this loop: its states (the declared ones, then the `var`s it
     // carries), the round's element types, and whether the value it hands out is a stream. The
@@ -5524,9 +5524,6 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             throw BuildAbortException();
         }
     }
-    const bool spreadDeliversStream =
-        spreadBody && spreadRunType != nullptr &&
-        (spreadRunType->code() == TypeCode::Stream || (loopFacts != nullptr && loopFacts->stream));
     // The value a loop hands the program is the sequence of the states after its rounds, wherever
     // the loop is written (design/release reference `repetition` 2.1): several declared states hand
     // out one sequence per state, and a struct state hands out a sequence of the struct. A head of
@@ -5534,9 +5531,11 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // gives no position and the loop hands nothing out. The shape the sequence takes
     // (design/release reference `repetition` 3.3) -- an array of the states (or of the positions),
     // or a stream of the rounds -- is the type stage's answer (`LoopFacts.stream`): a stream where
-    // the space is a stream, a tuple space has a stream component, or the head is `while` alone
-    // and the body has a value.
-    const bool deliversStream = spreadDeliversStream || (loopFacts != nullptr && loopFacts->stream);
+    // the space is a stream, a tuple space has a stream component, the round's spread run is
+    // itself a stream, or the head is `while` alone and the body has a value. The run the round
+    // spreads is read above for the collection's layout and its element; whether the loop hands
+    // out a stream is the same answer as for every other loop, not a second reading of the run.
+    const bool deliversStream = loopFacts != nullptr && loopFacts->stream;
     // A `while` form has no finite space: its rounds are the repetition's own count, and it
     // delivers a stream wherever the loop stands; the type the position asks for is not consulted.
     // A space that is a stream hands its positions on as its rounds make them, so nothing is
@@ -5602,7 +5601,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     }
     Type *loopValueType = splitApplied ? splitValueType : stateType;
     if (spreadBody) {
-        if (spreadDeliversStream) {
+        if (deliversStream) {
             // The run is a stream: the loop's value is that stream, as a stream space's value is.
             loopValueType = camel::core::type::StreamType::create(
                 spreadRunElementType,
@@ -5710,9 +5709,8 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     if (spreadBody) {
         // The array run's sequence is the collection slot; a stream run's value is the recipe
         // itself, as a delivering loop's value is (`design/release streams 2.4`).
-        loopValue = spreadDeliversStream
-                        ? loopNode
-                        : attachSpreadLoopSequence(loopNode, spreadRunType, 0, gct);
+        loopValue =
+            deliversStream ? loopNode : attachSpreadLoopSequence(loopNode, spreadRunType, 0, gct);
     } else if (deliversStream) {
         // The value is the stream itself: the recipe the plan makes for this construct and the
         // outer walk hands on (design/release streams 2.4). The states -- or, for a head of no
