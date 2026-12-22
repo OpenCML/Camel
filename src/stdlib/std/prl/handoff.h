@@ -7,11 +7,11 @@
 // wired to the work pool, so a forked chain runs on whichever worker takes its token.
 //
 // Which graphs the run compiles, and where the scheduler hands them over, is described at
-// "Bytecode hand-off" in taskflow.h and decided in handoff.cpp. This class holds what the hand-off
+// "Bytecode hand-off" in prl_sched.h and decided in handoff.cpp. This class holds what the hand-off
 // runs on (the image, the interpreters and the chain pool) and makes one call.
 //
 // Ownership and lifetime
-//   - One object per run, owned by the pass (TaskflowExecSchedPass::handoff_), created before
+//   - One object per run, owned by the pass (PrlSchedPass::handoff_), created before
 //     the run starts and replaced at the start of the next run.
 //   - image_ is built once by the thread that starts the run. It admits graphs created at run
 //     time, which are appended under the image's own lock; all other reads are of an image that
@@ -29,8 +29,8 @@
 
 #include "camel/execute/atomic_locks.h"
 #include "camel/execute/work_pool.h"
+#include "prl_sched.h"
 #include "src/stdlib/std/fvm/hosted.h"
-#include "taskflow.h"
 
 #include <deque>
 #include <exception>
@@ -40,12 +40,12 @@
 #include <span>
 #include <vector>
 
-class TaskflowBytecodeHandoff {
+class BytecodeHandoff {
   public:
-    explicit TaskflowBytecodeHandoff(ctx::context_ptr_t context);
-    ~TaskflowBytecodeHandoff();
-    TaskflowBytecodeHandoff(const TaskflowBytecodeHandoff &)            = delete;
-    TaskflowBytecodeHandoff &operator=(const TaskflowBytecodeHandoff &) = delete;
+    explicit BytecodeHandoff(ctx::context_ptr_t context);
+    ~BytecodeHandoff();
+    BytecodeHandoff(const BytecodeHandoff &)            = delete;
+    BytecodeHandoff &operator=(const BytecodeHandoff &) = delete;
 
     /// Compiles `graphs` (closed under direct calls) into the image. Once, before the run. With
     /// `allowRuntimeGraphs`, the image may also append a graph created at run time.
@@ -121,7 +121,7 @@ class TaskflowBytecodeHandoff {
     ///               a thread.
     template <typename Fill>
     slot_t call(
-        size_t pc, camel::runtime::GCGraph *graph, TaskflowGcRegion &region, Fill &&fill,
+        size_t pc, camel::runtime::GCGraph *graph, GcRegion &region, Fill &&fill,
         bool allowWait = false, bool virtualClock = false);
 
     /// Hosted calls made and interpreters created so far. Exact only once the run has ended
@@ -177,7 +177,7 @@ class TaskflowBytecodeHandoff {
     struct EachRange;
     /// Runs a cuttable repetition's rounds in ranges on the pool and joins them into `frame`.
     bool runEach(
-        TaskflowGcRegion &region, ctx::Frame &frame, const camel::runtime::ExecLoop &loop,
+        GcRegion &region, ctx::Frame &frame, const camel::runtime::ExecLoop &loop,
         const LoopPc &pcs, FastVmEachHook eachHook);
     /// Runs one range, from its owner's current `next` until its `end` or a lower fault.
     void runEachRange(EachRun &run, EachRange &range, FastVmEachHook eachHook);
@@ -203,8 +203,8 @@ class TaskflowBytecodeHandoff {
 };
 
 /// One forked chain: its token's payload, and where the taker enters.
-struct TaskflowBytecodeHandoff::ChainTask {
-    TaskflowBytecodeHandoff *owner = nullptr;
+struct BytecodeHandoff::ChainTask {
+    BytecodeHandoff *owner         = nullptr;
     ctx::Frame *frame              = nullptr;
     /// The plan's chain index this task was offered for, so a join can find its own fork.
     uint32_t chain = UINT32_MAX;
@@ -224,10 +224,10 @@ struct TaskflowBytecodeHandoff::ChainTask {
 /// The chain state of one activation: its offered tasks, the chain segments it is itself running,
 /// and the locks of an atomic block. One scope per hosted call or taken-chain entry; nested graph
 /// calls get their own.
-class TaskflowBytecodeHandoff::ChainScope {
+class BytecodeHandoff::ChainScope {
   public:
     ChainScope(
-        TaskflowBytecodeHandoff &owner, TaskflowGcRegion &region, bool workerEntry,
+        BytecodeHandoff &owner, GcRegion &region, bool workerEntry,
         ctx::Frame *entryFrame = nullptr, uint32_t entryChain = UINT32_MAX);
     ~ChainScope();
     ChainScope(const ChainScope &)            = delete;
@@ -252,8 +252,8 @@ class TaskflowBytecodeHandoff::ChainScope {
     /// have finished, so no worker writes a frame the activation is unwinding.
     void drain();
 
-    TaskflowBytecodeHandoff &owner_;
-    TaskflowGcRegion &region_;
+    BytecodeHandoff &owner_;
+    GcRegion &region_;
     std::deque<std::unique_ptr<ChainTask>> tasks_;
     std::vector<ChainTask *> forks_;
     /// One marker per chain segment this thread runs itself: `entry` for the entry of a taken chain
@@ -272,25 +272,24 @@ class TaskflowBytecodeHandoff::ChainScope {
 
 /// The repetition hook of one activation: a cuttable EACH or LOOP the plan allows to split is run
 /// by `runEach` on the pool, with the calling thread's region and depth as its parent.
-class TaskflowBytecodeHandoff::EachScope {
+class BytecodeHandoff::EachScope {
   public:
-    EachScope(
-        TaskflowBytecodeHandoff &owner, TaskflowGcRegion &region, ChainScope *chains = nullptr)
+    EachScope(BytecodeHandoff &owner, GcRegion &region, ChainScope *chains = nullptr)
         : owner_(owner), region_(region), chains_(chains) {}
     FastVmEachHook hook();
     static bool
     onBegin(void *host, ctx::Frame &frame, const camel::runtime::ExecLoop &loop, const LoopPc &pcs);
 
   private:
-    TaskflowBytecodeHandoff &owner_;
-    TaskflowGcRegion &region_;
+    BytecodeHandoff &owner_;
+    GcRegion &region_;
     ChainScope *chains_ = nullptr;
 };
 
 template <typename Fill>
-slot_t TaskflowBytecodeHandoff::call(
-    size_t pc, camel::runtime::GCGraph *graph, TaskflowGcRegion &region, Fill &&fill,
-    bool allowWait, bool virtualClock) {
+slot_t BytecodeHandoff::call(
+    size_t pc, camel::runtime::GCGraph *graph, GcRegion &region, Fill &&fill, bool allowWait,
+    bool virtualClock) {
     Interpreter &interpreter = interpreterOfThisThread();
     region.enter();
     ctx::Frame *frame = interpreter.vm.acquireHostedFrame(graph);

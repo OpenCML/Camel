@@ -97,7 +97,7 @@ using RegionOpener = std::unique_ptr<StreamActivity> (*)(const Stream &recipe);
 
 /// Installs the opener. It is one value for the thread -- the loop that opens a consumption asks
 /// for it without being handed a run -- and it is installed by the back end running at that moment:
-/// the reference executor, the bytecode VM, the JIT and the taskflow scheduler each install their
+/// the reference executor, the bytecode VM, the JIT and the prl scheduler each install their
 /// own at the event that opens a consumption. A run whose back end opened none cannot read a region
 /// space, and says so where the loop is written rather than pulling nothing. The parallel scheduler
 /// hands work to a hosted bytecode interpreter running beside it, so the slot belongs to the thread

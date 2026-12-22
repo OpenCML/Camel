@@ -1427,7 +1427,7 @@ void releaseUnselectedArmRefs(
 /// (exec_plan.cpp, `loopRepeatingOver`) -- and this is called when the loop leaves, so the row runs
 /// exactly once, after the last round that could read the value. Its caller is `loopEnd`
 /// (camel/execute/loop_frame.h), which every back end reaches: the node-by-node interpreters and
-/// the taskflow scheduler through `stepLoops`, FastVM's bytecode through `LEND` in gotovm.cpp, and
+/// the prl scheduler through `stepLoops`, FastVM's bytecode through `LEND` in gotovm.cpp, and
 /// the JIT through `jitHelperLoopEnd`. The rows are applied by the same function an operator's rows
 /// go through, so the two cannot disagree about what a row means.
 void applyRefEntriesForLoopExit(

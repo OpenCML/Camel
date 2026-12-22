@@ -26,7 +26,7 @@ The arm that ends the recursion, the sibling arms of the run-time branches and t
 itself print and / or write the variable, varied by the seed, as is the arm taken. The execution
 order once laid out part of one arm, then the sibling arm, then the rest (the JOIN waited on nodes
 inside an arm after an inner branch was removed): under std::opt an arm ran into its
-sibling (a line printed twice on NodeVM and Taskflow; a wrong number on FastVM and the JIT), exit 0.
+sibling (a line printed twice on NodeVM and prl; a wrong number on FastVM and the JIT), exit 0.
 These functions are in programs of their own (a<k>.cml beside p<k>.cml) and draw from their own
 random stream, so the programs of the first two shapes are the same as before they were added.
 

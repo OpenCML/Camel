@@ -63,7 +63,7 @@ Camel 的运行时围绕 **Frame**（栈帧）、**Context**（全局/模块上�
 可切的重复（`each`、`map`、`filter`）在字节码里按范围执行：一轮或若干轮是一个范围，范围在运行时二分，可由别的线程取走；每个范围有自己的轮帧，结果按计划规定的汇合方式写回。`fanout_all` 不改变重复的拆分规则。
 
 `stats=true` 让一次运行在 stderr 写调度器的读数：
-`[taskflow] run: task_graphs=<n> workers=<w>`、`[taskflow] grain: asked=<n> taken=<n> in_place=<n> forced=<n> workers=<w> mask=<m> each_asked=<n> each_taken=<n> each_split=<n>`、`[taskflow] bytecode: graphs=<n> bytecodes=<n> calls=<n> interpreters=<n> appended=<n>`。`task_graphs` 是旧逐节点路径留下的计数，今天恒为 0；旧的粒度字段 `asked`、`taken`、`in_place`、`forced` 也恒为 0，`taken + in_place + forced == asked` 仍成立。`each_asked` 是问过的重复数（一个 `EACH` 或可切的 `LOOP` 在轮数大于 1 时计一次，不是范围数），`each_taken` 是被另一个线程取走并执行了某一轮的范围数，`each_split` 是切下半段的次数；一个重复可以取出很多范围，所以 `each_taken` 可以大于 `each_asked`。这些计数只在 profile 构建里写；Release 构建写 `counts not recorded...` 的说明。`gc_stats` 另打分配器的统计；`wait_stats` 打线程与等待的读数。
+`[prl] run: task_graphs=<n> workers=<w>`、`[prl] grain: asked=<n> taken=<n> in_place=<n> forced=<n> workers=<w> mask=<m> each_asked=<n> each_taken=<n> each_split=<n>`、`[prl] bytecode: graphs=<n> bytecodes=<n> calls=<n> interpreters=<n> appended=<n>`。`task_graphs` 是旧逐节点路径留下的计数，今天恒为 0；旧的粒度字段 `asked`、`taken`、`in_place`、`forced` 也恒为 0，`taken + in_place + forced == asked` 仍成立。`each_asked` 是问过的重复数（一个 `EACH` 或可切的 `LOOP` 在轮数大于 1 时计一次，不是范围数），`each_taken` 是被另一个线程取走并执行了某一轮的范围数，`each_split` 是切下半段的次数；一个重复可以取出很多范围，所以 `each_taken` 可以大于 `each_asked`。这些计数只在 profile 构建里写；Release 构建写 `counts not recorded...` 的说明。`gc_stats` 另打分配器的统计；`wait_stats` 打线程与等待的读数。
 
 #### 4.3.1 开销模型
 
@@ -80,9 +80,9 @@ Camel 的运行时围绕 **Frame**（栈帧）、**Context**（全局/模块上�
 
 #### 4.3.2 字节码移交
 
-设计原则 9.10 的字节码移交现在是唯一路径：`prepareBytecodeHandoff` 为每个图建立字节码镜像，图的每次激活都由线程的解释器执行。没有"串行图"分类，也没有图会回落到逐节点评价器。每个线程的解释器与链池在 `handoff.{h,cpp}`，GC 区域与停止世界门在 `taskflow.{h,cpp}`，执行计划的链与分叉点在 `std::exec`。
+设计原则 9.10 的字节码移交现在是唯一路径：`prepareBytecodeHandoff` 为每个图建立字节码镜像，图的每次激活都由线程的解释器执行。没有"串行图"分类，也没有图会回落到逐节点评价器。每个线程的解释器与链池在 `handoff.{h,cpp}`，GC 区域与停止世界门在 `prl_sched.{h,cpp}`，执行计划的链与分叉点在 `std::exec`。
 
-`[taskflow] bytecode: graphs=<n> bytecodes=<n> calls=<n> interpreters=<n> appended=<n>` 数的是编进镜像的图、字节码数、跨线程调用数、解释器数与运行中追加的图数；没有字节码移交时打印 `bytecode: off`。这个计数与 `[taskflow] run` 的 `workers` 一起，说明一次运行在几个线程上执行了多少字节码。
+`[prl] bytecode: graphs=<n> bytecodes=<n> calls=<n> interpreters=<n> appended=<n>` 数的是编进镜像的图、字节码数、跨线程调用数、解释器数与运行中追加的图数；没有字节码移交时打印 `bytecode: off`。这个计数与 `[prl] run` 的 `workers` 一起，说明一次运行在几个线程上执行了多少字节码。
 ### 4.4 How each back end runs a call, a fault and the end of a program
 
 Facts established while the four back ends were made to agree (`test/plans/feat/consistency`).

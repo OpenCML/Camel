@@ -4,11 +4,11 @@
 /*
  * The one place a node's rows are run, and the one place an operator is called.
  *
- * Four back ends call operators -- std::nvm, std::fvm, std::jit, and the taskflow scheduler -- and
+ * Four back ends call operators -- std::nvm, std::fvm, std::jit, and the prl scheduler -- and
  * the count's rows are applied here, once, rather than at each place a call can happen. A list that
  * has to be remembered at each call site is how a row goes missing: the SCHD instruction in
  * gotovm.cpp, fastvm.cpp's interpreter exit and the Oper branch of
- * TaskflowExecSchedPass::executePreparedNode each had their own, and a call that forgets it applies
+ * PrlSchedPass::executePreparedNode each had their own, and a call that forgets it applies
  * no rows. Here the list is one call, so no back end has a place left to forget it and no back end
  * has a place left to add a second one.
  *

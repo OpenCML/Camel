@@ -164,16 +164,16 @@ namespace ctx = camel::core::context;
 // the domain of the thread that started them (ThreadState::faultDomain). A fault is carried
 // to the end of its domain as an exception; which of several concurrent faults that is, is
 // decided where their repetition waited for them (the split range's join in handoff.cpp).
-struct TaskflowFaultDomain {
+struct FaultDomain {
     // Fault-isolation boundaries open around the domain (0: the root domain).
     uint32_t isolationDepth = 0;
 };
 
-class TaskflowGcGate {
+class GcGate {
   public:
     struct alignas(64) ThreadState {
         // The fault domain of what this thread is running (nullptr: the root domain).
-        TaskflowFaultDomain *faultDomain = nullptr;
+        FaultDomain *faultDomain = nullptr;
         std::atomic<bool> active{false};
         uint32_t depth = 0;
         // Calls of graphs now open on this thread's native stack (for the diagnostic of a
@@ -197,7 +197,7 @@ class TaskflowGcGate {
         uintptr_t stackHigh = 0;
     };
 
-    static TaskflowGcGate &instance();
+    static GcGate &instance();
     // The calling thread's state, registered on first use and kept for the process lifetime.
     ThreadState &self();
 
@@ -249,7 +249,7 @@ class TaskflowGcGate {
         std::atomic<int64_t> collectNs{0}; // time spent inside the allocator's safepoint
     };
     void resetStats();
-    // One line: "[taskflow] gc: pending_polls=.. collections=.. in_flow=.. ...".
+    // One line: "[prl] gc: pending_polls=.. collections=.. in_flow=.. ...".
     void reportStats(std::ostream &os) const;
     // Whether this run's collections may be paced (the gate's default; the `gc_stress`
     // parameter of the pass turns the pacing off). Set where a run starts; read by every poll.
@@ -287,12 +287,12 @@ class TaskflowGcGate {
 
 // A region of the constructing thread, entered and left any number of times; left on
 // destruction.
-class TaskflowGcRegion {
+class GcRegion {
   public:
-    TaskflowGcRegion() : gate_(TaskflowGcGate::instance()), ts_(gate_.self()) {}
-    ~TaskflowGcRegion() { leave(); }
-    TaskflowGcRegion(const TaskflowGcRegion &)            = delete;
-    TaskflowGcRegion &operator=(const TaskflowGcRegion &) = delete;
+    GcRegion() : gate_(GcGate::instance()), ts_(gate_.self()) {}
+    ~GcRegion() { leave(); }
+    GcRegion(const GcRegion &)            = delete;
+    GcRegion &operator=(const GcRegion &) = delete;
 
     void enter() {
         if (!held_) {
@@ -327,18 +327,18 @@ class TaskflowGcRegion {
             poll(reason);
         }
     }
-    TaskflowGcGate::ThreadState &thread() { return ts_; }
+    GcGate::ThreadState &thread() { return ts_; }
 
   private:
-    TaskflowGcGate &gate_;
-    TaskflowGcGate::ThreadState &ts_;
+    GcGate &gate_;
+    GcGate::ThreadState &ts_;
     bool held_ = false;
 };
 
-class TaskflowBytecodeHandoff;
+class BytecodeHandoff;
 
 /// Settings of a run of std::prl, the parameters of the pass (`std::prl fanout_all=true`).
-struct TaskflowOptions {
+struct PrlOptions {
     /// Hand every independent chain to the pool and ignore whether a worker is free: the comparison
     /// reading, for a test that must hand chains out whatever the pool happens to be doing.
     bool fanOutAll = false;
@@ -364,17 +364,17 @@ struct TaskflowOptions {
     bool blockingLeaves = true;
 };
 
-class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
+class PrlSchedPass : public RuntimeGraphSchedulePass {
   public:
-    void setOptions(const TaskflowOptions &options) { options_ = options; }
-    const TaskflowOptions &options() const { return options_; }
+    void setOptions(const PrlOptions &options) { options_ = options; }
+    const PrlOptions &options() const { return options_; }
 
     /// `max_concurrent_tasks` = 0: the thread limit of the context (`-t`), else the number of
     /// hardware threads.
     // Constructor and destructor are out of line (handoff.cpp): the pass owns a
-    // TaskflowBytecodeHandoff, which is an incomplete type here.
-    TaskflowExecSchedPass(const ctx::context_ptr_t &ctx, size_t max_concurrent_tasks = 0);
-    ~TaskflowExecSchedPass() override;
+    // BytecodeHandoff, which is an incomplete type here.
+    PrlSchedPass(const ctx::context_ptr_t &ctx, size_t max_concurrent_tasks = 0);
+    ~PrlSchedPass() override;
 
     const camel::runtime::Program *
     apply(const camel::runtime::Program *program, std::ostream &os) override;
@@ -415,12 +415,12 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     /// The program an activation runs in: the one its function value named, when that program
     /// holds the graph, else the run's answer for a graph no value names. Every by-name callee in
     /// the activation is read in this table.
-    const camel::runtime::Program &activeProgram(
-        const TaskflowGcGate::ThreadState &thread, const camel::runtime::GCGraph *graph) const;
+    const camel::runtime::Program &
+    activeProgram(const GcGate::ThreadState &thread, const camel::runtime::GCGraph *graph) const;
     // The fault domain of everything outside a fault-isolation boundary. A failure in it ends
     // the run.
-    TaskflowFaultDomain rootDomain_;
-    TaskflowFaultDomain &domainOf(const TaskflowGcGate::ThreadState &thread) {
+    FaultDomain rootDomain_;
+    FaultDomain &domainOf(const GcGate::ThreadState &thread) {
         return thread.faultDomain ? *thread.faultDomain : rootDomain_;
     }
     // What a failure stops, for a fault that is isolated and for one that ends the run alike
@@ -446,7 +446,7 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // element index is reported (design principles 3.6; the split range's join), by the outer index
     // first for nested operators. The fault that arrives at the entry of the run is recorded
     // there; the one that arrives at a fault-isolation node becomes its error value.
-    TaskflowOptions options_;
+    PrlOptions options_;
 
     // ---- Granularity ----------------------------------------------------------------------
     //
@@ -464,7 +464,7 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // the join of their step is the step after it. The reservation (`reserveFreeWorker`) is the
     // other half: one question about the pool, asked once, and the counters it reports are the same
     // question's answers
-    // (`[taskflow] grain`, taskflow.cpp). There is no other place a piece of work is asked about.
+    // (`[prl] grain`, prl_sched.cpp). There is no other place a piece of work is asked about.
     //
     // `fanout_all` is the comparison reading, not a second rule: it hands every independent scope
     // out and ignores the free-worker answer, so a test can make the scheduler build task graphs
@@ -502,7 +502,7 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // the plan's order. A graph created during the run is appended to the image by the interpreter
     // that meets it, under the image's own lock, and its entry is looked up in the image rather
     // than in process-shared version state (fvm/hosted.cpp, fvm/fastvm.cpp#FastVMSchedPass::
-    // graphEntryPc). A graph with a JOIN is still run by the node VM (TaskflowExecSchedPass::apply
+    // graphEntryPc). A graph with a JOIN is still run by the node VM (PrlSchedPass::apply
     // refuses the hand-off for it): FastVM does not run joins yet.
     //
     // The pass parameters switch it: `std::prl bytecode=false` turns the hand-off off (every
@@ -511,7 +511,7 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // while an execution observer or the inspection mode is active. (The environment variables
     // these three names once were -- CAMEL_TF_BYTECODE, CAMEL_TF_LINEAR, CAMEL_TF_DIAG -- are
     // gone: pass settings are pass parameters since the standard library declares them, std.cml.)
-    std::unique_ptr<TaskflowBytecodeHandoff> handoff_;
+    std::unique_ptr<BytecodeHandoff> handoff_;
     /// Compiles every graph reachable from `root` into one image that admits graphs created at run
     /// time, and records the entry of every compiled graph in its plan. On the thread that starts
     /// the run, before any graph is evaluated.
@@ -520,8 +520,8 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     /// interpreter. `fill(frame)` writes the arguments into the callee's frame (inside the region).
     template <typename Fill>
     slot_t callGraph(
-        camel::runtime::GCGraph *target, TaskflowGcRegion &region, Fill &&fill,
-        bool allowWait = false, const camel::runtime::Program *calleeProgram = nullptr);
+        camel::runtime::GCGraph *target, GcRegion &region, Fill &&fill, bool allowWait = false,
+        const camel::runtime::Program *calleeProgram = nullptr);
 
     // A fault boundary is a property of a graph, not of a node: a call that enters a graph whose
     // exit turns a fault into the error of the value it hands on (`GraphExitBehavior::

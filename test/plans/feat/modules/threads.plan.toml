@@ -96,7 +96,7 @@ expect_stdout_exact = "threads=4 expected=4\n"
 # a width nobody asked for. The two cases below pin the flag on that path, and each one's assertion
 # prints the number the timed run actually saw, so a red names it. What they read is not a time:
 # `num_threads()` is the tensor pool's size, which the module installs from `Context::threadLimit()`
-# -- the same field the timed pass's own executor is built from (taskflow.h: `workerCount` ->
+# -- the same field the timed pass's own executor is built from (prl_sched.h: `workerCount` ->
 # `ctx->threadLimit()`) -- and `thread_count()` is the operating system's count of the process's
 # threads. A pool that kept the hardware width fails on the printed number, on any machine whose
 # core count is not the one `-t` wrote.

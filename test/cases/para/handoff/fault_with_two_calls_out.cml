@@ -7,7 +7,7 @@ import state
  * call's next step waits for it, so both are handed to workers; only the sum that reads them waits,
  * so the walk joins `left` there, and that join is where the fault arrives -- raised on the caller's
  * thread out of the call's future, while `right` is still out. The walk has to wait for `right` and
- * give its frame back before it unwinds (stdlib/std/prl/taskflow.h, the second slot and
+ * give its frame back before it unwinds (stdlib/std/prl/prl_sched.h, the second slot and
  * `abandonPendingCall`): a frame given back while a worker still writes it is handed to the next
  * activation.
  *

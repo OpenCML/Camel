@@ -1665,7 +1665,8 @@ inline bool loopFilter(camel::core::context::Frame &frame, const camel::runtime:
 ///
 /// This lives here, beside `loopEnd`, because the ordering "give back before the frame goes back to
 /// the pool" is the loop's own knowledge and not a backend's: the twelve fault paths in nodevm,
-/// fastvm, gotovm, the JIT trampoline and taskflow each carries a copy of that two-line sentence.
+/// fastvm, gotovm, the JIT trampoline and the prl scheduler each carry a copy of that two-line
+/// sentence.
 void giveBackOpenLoopsOfEveryFrame(camel::core::context::FramePool &pool, bool parallelChains);
 
 /// The frame a fault abandons: give back what it held, then hand it back to the pool. One call,

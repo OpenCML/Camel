@@ -1,7 +1,7 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-#include "taskflow.h"
+#include "prl_sched.h"
 
 #include "camel/core/context/frame_activities.h"
 #include "camel/core/rtdata/base.h"
@@ -355,7 +355,7 @@ void EachFramePool::allocateChunk(GraphArena &arena, size_t minFrameCount) {
     // reads `runtimeDataType` on the frame it just took while another chunk of the same arena
     // rewrites it.
     if (arena.frameSize == 0) {
-        GUARD(arena.runtimeGraph != nullptr, "Taskflow runtime arena has null graph.");
+        GUARD(arena.runtimeGraph != nullptr, "EachFramePool runtime arena has null graph.");
         GUARD(
             arena.runtimeGraph->hasFrameLayout(),
             std::format(
@@ -399,7 +399,7 @@ void EachFramePool::allocateChunk(GraphArena &arena, size_t minFrameCount) {
 }
 
 Frame *EachFramePool::acquire(const camel::runtime::FrameLayout *layout) {
-    GUARD(layout != nullptr && layout->graph != nullptr, "Taskflow runtime graph is null.");
+    GUARD(layout != nullptr && layout->graph != nullptr, "EachFramePool runtime graph is null.");
     // The frame's graph record names the table its loop activities belong to. The pool's context
     // wrote that table here; a graph belongs to one context, so every pool of that context writes
     // the same pointer. The store is atomic because the scheduler's workers acquire frames of one
@@ -436,7 +436,8 @@ Frame *EachFramePool::acquire(const camel::runtime::FrameLayout *layout) {
         GUARD(
             frame->frameLayout() == layout,
             std::format(
-                "Taskflow frame taken for graph '{}' carries another layout (frame {}, carried {}, "
+                "EachFramePool frame taken for graph '{}' carries another layout (frame {}, "
+                "carried {}, "
                 "asked {}): a frame of this chunk was written past its last slot",
                 layout->graph->name(),
                 static_cast<const void *>(frame),
@@ -477,7 +478,7 @@ void EachFramePool::release(Frame *frame) {
     GUARD(frame != nullptr, "Frame is null.");
     GUARD(
         frame->runtimeGraph() != nullptr,
-        "Taskflow runtime frame pool can only release frames bound to a runtime graph.");
+        "EachFramePool can only release frames bound to a runtime graph.");
     // A loop's activity belongs to the frame, not to the pool that took it back: it goes before
     // the frame can be handed to another activation. A worker releasing a frame it did not take
     // reaches the frame's activities from here too.
@@ -513,7 +514,7 @@ void EachFramePool::warmup(camel::runtime::GCGraph *graph, size_t count) {
 }
 
 void EachFramePool::clearGcSlots(Frame *frame) const {
-    GUARD(frame != nullptr, "Cannot clear a null taskflow frame.");
+    GUARD(frame != nullptr, "Cannot clear a null EachFramePool frame.");
     const auto *layout = frame->dynamicAreaType_;
     if (!layout || layout->refCount() == 0) {
         return;

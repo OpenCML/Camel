@@ -9,7 +9,7 @@ desc = "The nodes one node waits for have one implementation, and the differenti
 # "Which nodes must run before this one" used to be worked out in four places that each read the
 # graph's edges themselves: the execution order (src/stdlib/std/exec/graph_runtime_support.cpp,
 # computeExecutionOrder), the parallel scheduler's node-by-node task graph
-# (src/stdlib/std/prl/taskflow.cpp, connectRuntimeDependencies), its structured plan
+# (src/stdlib/std/prl/prl_sched.cpp, connectRuntimeDependencies), its structured plan
 # (the same file, the `collectWaits` of buildStructuredPlan) and the storage-reuse proof of the
 # plan (src/stdlib/std/exec/exec_plan.cpp, planStorageReuse). They are now one function,
 # `camel::execute::executionPredecessorsOf` (include/camel/execute/graph_runtime_support.h), and

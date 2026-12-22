@@ -63,6 +63,7 @@ void camelRegisterPass_nopKernel(); // src/stdlib/std/nop/nop.cpp
 void camelRegisterPass_optimizeKernel(); // src/stdlib/std/cxx/opt/opt/opt.cpp
 void camelRegisterPass_orderReductionKernel(); // src/stdlib/std/cxx/opt/generic/generic.cpp
 void camelRegisterPass_paramsTestKernel(); // src/stdlib/std/selftest/params_test_passes.cpp
+void camelRegisterPass_prlKernel(); // src/stdlib/std/prl/prl_sched.cpp
 void camelRegisterPass_profileKernel(); // src/stdlib/std/profile/profile.cpp
 void camelRegisterPass_rgirKernel(); // src/stdlib/std/gir/dot/graphviz.cpp
 void camelRegisterPass_rgirRegionsKernel(); // src/stdlib/std/gir/dot/graphviz.cpp
@@ -71,14 +72,13 @@ void camelRegisterPass_saturateKernel(); // src/stdlib/std/cxx/opt/opt/opt.cpp
 void camelRegisterPass_smallInlineKernel(); // src/stdlib/std/cxx/opt/inline/inline.cpp
 void camelRegisterPass_specializeKernel(); // src/stdlib/std/cxx/opt/specialize/specialize.cpp
 void camelRegisterPass_statsKernel(); // src/stdlib/std/stats/stats.cpp
-void camelRegisterPass_taskflowKernel(); // src/stdlib/std/prl/taskflow.cpp
 void camelRegisterPass_topoNodeSeqKernel(); // src/stdlib/std/tns/topo_node_seq.cpp
 void camelRegisterPass_typeIdentityKernel(); // src/stdlib/std/selftest/selftest_passes.cpp
 
 namespace std_module {
 
 /// The number of kernels this table carries.
-constexpr std::size_t kernelCount() { return 59; }
+constexpr std::size_t kernelCount() { return 58; }
 
 /// Registers, in one call, every pass kernel this table carries, and returns how many that was.
 /// Called from camel_install_std(); the kernels register nothing while the library loads.

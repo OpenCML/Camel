@@ -1,7 +1,7 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-#include "taskflow.h"
+#include "prl_sched.h"
 #include "camel/execute/fork_points.h"
 #include "camel/execute/function_call.h"
 #include "camel/execute/loop_frame.h"
@@ -66,16 +66,15 @@ namespace {
 // The domain a boundary activation runs in: a fault raised while this thread is inside it is the
 // fault of the activation -- it becomes the error of the value the callee's exit hands on -- and
 // what the thread does after the activation is the enclosing domain's again.
-struct TaskflowDomainScope {
-    TaskflowDomainScope(TaskflowGcGate::ThreadState &t, TaskflowFaultDomain *d)
-        : thread(t), saved(t.faultDomain) {
+struct DomainScope {
+    DomainScope(GcGate::ThreadState &t, FaultDomain *d) : thread(t), saved(t.faultDomain) {
         thread.faultDomain = d;
     }
-    ~TaskflowDomainScope() { thread.faultDomain = saved; }
-    TaskflowDomainScope(const TaskflowDomainScope &)            = delete;
-    TaskflowDomainScope &operator=(const TaskflowDomainScope &) = delete;
-    TaskflowGcGate::ThreadState &thread;
-    TaskflowFaultDomain *saved;
+    ~DomainScope() { thread.faultDomain = saved; }
+    DomainScope(const DomainScope &)            = delete;
+    DomainScope &operator=(const DomainScope &) = delete;
+    GcGate::ThreadState &thread;
+    FaultDomain *saved;
 };
 using camel::runtime::GCGraph;
 
@@ -96,12 +95,12 @@ void nativeStackBounds(uintptr_t &low, uintptr_t &high) {
 // that takes the call starts from that program, and when the activation returns the thread has
 // what it had. A by-name callee inside an activation is read in this program's table.
 struct InheritedProgram {
-    InheritedProgram(TaskflowGcGate::ThreadState &thread, const camel::runtime::Program *program)
+    InheritedProgram(GcGate::ThreadState &thread, const camel::runtime::Program *program)
         : thread_(thread), saved_(thread.program) {
         thread.program = program;
     }
     ~InheritedProgram() { thread_.program = saved_; }
-    TaskflowGcGate::ThreadState &thread_;
+    GcGate::ThreadState &thread_;
     const camel::runtime::Program *saved_;
 };
 
@@ -113,8 +112,8 @@ int64_t steadyNowNs() {
 
 } // namespace
 
-const camel::runtime::Program &TaskflowExecSchedPass::activeProgram(
-    const TaskflowGcGate::ThreadState &thread, const camel::runtime::GCGraph *graph) const {
+const camel::runtime::Program &PrlSchedPass::activeProgram(
+    const GcGate::ThreadState &thread, const camel::runtime::GCGraph *graph) const {
     if (thread.program != nullptr && thread.program->contains(graph)) {
         return *thread.program;
     }
@@ -148,7 +147,7 @@ long residentMegabytes() {
 
 } // namespace
 
-void TaskflowGcGate::resetStats() {
+void GcGate::resetStats() {
     for (auto *counter :
          {&stats_.pendingPolls,
           &stats_.collections,
@@ -164,10 +163,10 @@ void TaskflowGcGate::resetStats() {
     }
 }
 
-void TaskflowGcGate::reportStats(std::ostream &os) const {
+void GcGate::reportStats(std::ostream &os) const {
     const auto heap = camel::core::mm::autoSpace().stats();
     os << std::format(
-        "[taskflow] gc: pending_polls={} collections={} in_flow={} empty={} capped={} "
+        "[prl] gc: pending_polls={} collections={} in_flow={} empty={} capped={} "
         "gave_up={} backoff={} wait_ms={:.1f} max_wait_ms={:.1f} collect_ms={:.1f} "
         "heap_major={} heap_requested={} heap_deferred={} rss_mb={}\n",
         stats_.pendingPolls.load(),
@@ -200,24 +199,24 @@ namespace {
 thread_local uint32_t regionEscapeNesting    = 0;
 thread_local uint32_t regionEscapeSavedDepth = 0;
 
-void taskflowRegionEscapeEnter() {
+void gcRegionEscapeEnter() {
     if (regionEscapeNesting++ != 0) {
         return;
     }
-    TaskflowGcGate &gate            = TaskflowGcGate::instance();
-    TaskflowGcGate::ThreadState &ts = gate.self();
-    regionEscapeSavedDepth          = ts.depth;
+    GcGate &gate            = GcGate::instance();
+    GcGate::ThreadState &ts = gate.self();
+    regionEscapeSavedDepth  = ts.depth;
     while (ts.depth > 0) {
         gate.leave(ts);
     }
 }
 
-void taskflowRegionEscapeLeave() {
+void gcRegionEscapeLeave() {
     if (regionEscapeNesting == 0 || --regionEscapeNesting != 0) {
         return;
     }
-    TaskflowGcGate &gate            = TaskflowGcGate::instance();
-    TaskflowGcGate::ThreadState &ts = gate.self();
+    GcGate &gate            = GcGate::instance();
+    GcGate::ThreadState &ts = gate.self();
     for (uint32_t i = 0; i < regionEscapeSavedDepth; ++i) {
         // Re-entering waits for a collector already in, as every region entry does: the thread
         // joins the world at a safepoint, not in the middle of a collection.
@@ -228,13 +227,13 @@ void taskflowRegionEscapeLeave() {
 
 } // namespace
 
-TaskflowGcGate &TaskflowGcGate::instance() {
+GcGate &GcGate::instance() {
     // Never destroyed: worker threads may still hold their state while statics are torn down.
-    static TaskflowGcGate *gate = new TaskflowGcGate();
+    static GcGate *gate = new GcGate();
     return *gate;
 }
 
-TaskflowGcGate::ThreadState &TaskflowGcGate::self() {
+GcGate::ThreadState &GcGate::self() {
     thread_local ThreadState *state = nullptr;
     if (state == nullptr) {
         auto owned = std::make_unique<ThreadState>();
@@ -246,7 +245,7 @@ TaskflowGcGate::ThreadState &TaskflowGcGate::self() {
     return *state;
 }
 
-void TaskflowGcGate::waitForCollector() {
+void GcGate::waitForCollector() {
     // The collector holds this mutex for as long as it keeps the world stopped.
     if constexpr (camel::profile::kProfile) {
         ++camel::profile::counters::thread().gcGateWaits;
@@ -254,7 +253,7 @@ void TaskflowGcGate::waitForCollector() {
     std::lock_guard lock(collectorMutex_);
 }
 
-void TaskflowGcGate::collect(ThreadState &ts, std::string_view reason) {
+void GcGate::collect(ThreadState &ts, std::string_view reason) {
     using namespace std::chrono_literals;
     // How long the collector waits for the other threads to leave their regions, and how long
     // polls are ignored after it gave up (doubling up to the maximum while it keeps failing).
@@ -345,7 +344,7 @@ void TaskflowGcGate::collect(ThreadState &ts, std::string_view reason) {
                 }
                 if (gcTraceEnabled()) {
                     std::cerr << std::format(
-                        "[taskflow] gc collection: flows={} waited_ms={:.2f} took_ms={:.2f} "
+                        "[prl] gc collection: flows={} waited_ms={:.2f} took_ms={:.2f} "
                         "rss_mb={}\n",
                         flowsRunning_.load(std::memory_order_relaxed),
                         static_cast<double>(begin - waitBegin) / 1e6,
@@ -372,7 +371,7 @@ void TaskflowGcGate::collect(ThreadState &ts, std::string_view reason) {
             stats_.gaveUp.fetch_add(1, std::memory_order_relaxed);
             if (gcTraceEnabled()) {
                 std::cerr << std::format(
-                    "[taskflow] gc gave up: flows={} rss_mb={}\n",
+                    "[prl] gc gave up: flows={} rss_mb={}\n",
                     flowsRunning_.load(std::memory_order_relaxed),
                     residentMegabytes());
             }
@@ -390,7 +389,7 @@ void TaskflowGcGate::collect(ThreadState &ts, std::string_view reason) {
             if (inARow >= kEscalateAfterGiveUps &&
                 (inARow == kEscalateAfterGiveUps || (inARow & (inARow - 1)) == 0)) {
                 std::cerr << std::format(
-                    "[taskflow] gc: no collection for {} polls in a row: a thread has been inside "
+                    "[prl] gc: no collection for {} polls in a row: a thread has been inside "
                     "a GC region for at least {:.0f} ms (flows={} rss_mb={} reason={}); the heap "
                     "is not being collected, so its limit does not hold while this lasts. The "
                     "region a wait is taken in is what the cooperative stop cannot end: a "
@@ -413,7 +412,7 @@ void TaskflowGcGate::collect(ThreadState &ts, std::string_view reason) {
 // Graph plans
 // ---------------------------------------------------------------------------------------------
 
-void TaskflowExecSchedPass::dropFreedGraphs() {
+void PrlSchedPass::dropFreedGraphs() {
     // Under the freed-graph lock, so two threads that meet the notice do not both take the list
     // and retire the same arenas.
     std::unique_lock lock(freedMutex_);
@@ -436,9 +435,9 @@ void TaskflowExecSchedPass::dropFreedGraphs() {
 }
 
 const camel::runtime::Program *
-TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+PrlSchedPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     auto *graph = program->root();
-    GUARD(graph != nullptr, "Taskflow requires a non-null runtime root graph.");
+    GUARD(graph != nullptr, "The prl scheduler requires a non-null runtime root graph.");
     // The run's clock: this pass's virtual mode is the run's until the run ends. The fallback to
     // the node VM below runs inside this scope, so it inherits the mode instead of inventing one.
     camel::execute::ClockRunScope clockScope(context_->arrivalTable(), virtualClock());
@@ -448,7 +447,7 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
     // values, the same order of segments -- the join is simply pulled on the one thread that runs
     // it. The fallback is decided before any plan or thread state is built.
     {
-        bool hasJoin = false;
+        bool hasJoin      = false;
         bool hasKeyedEach = false;
         for (camel::runtime::GCGraph *reachable :
              camel::runtime::collectReachableGraphs(*program, graph)) {
@@ -476,28 +475,28 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
     camel::execute::RunScope runScope(programs_, *context_, program);
     // The root activation reads the tables of the program the run was given; a call through a
     // function value changes this for the activation it enters and restores it on return.
-    const InheritedProgram runProgram(TaskflowGcGate::instance().self(), program);
+    const InheritedProgram runProgram(GcGate::instance().self(), program);
 
     fanOutAll_ = options_.fanOutAll;
     gcTraceFlag().store(options_.gcStats >= 2, std::memory_order_relaxed);
     // A run whose work is the collection stress asks for its collections one for one
     // (`gc_stress=true`); every other run keeps the gate's pacing.
-    TaskflowGcGate::instance().setCollectionsPaced(!options_.gcStress);
+    GcGate::instance().setCollectionsPaced(!options_.gcStress);
     if constexpr (camel::profile::kProfile) {
-        taskGraphBaseline_ = camel::profile::counters::totals();
+        taskGraphBaseline_   = camel::profile::counters::totals();
         threadBaseline_      = camel::profile::counters::rows();
         threadReportStartNs_ = steadyNowNs();
     }
-    freedGraphs_ = context_->watchFreedGraphs();
+    freedGraphs_       = context_->watchFreedGraphs();
     const bool gcStats = options_.gcStats > 0;
-    TaskflowGcGate::instance().resetStats();
+    GcGate::instance().resetStats();
     // The one scheduler of the process says how a wait announces itself, so that a blocking
     // operator can take its thread out of its region for the wait. A run that
     // asks for the old behaviour (`blocking_leaves=false`) clears the pair instead: the wait then
     // holds the region and a collector that finds it gives up, which is the path the escalation
     // diagnostic reports on.
     if (options_.blockingLeaves) {
-        camel::core::mm::setBlockingWaitHooks(taskflowRegionEscapeEnter, taskflowRegionEscapeLeave);
+        camel::core::mm::setBlockingWaitHooks(gcRegionEscapeEnter, gcRegionEscapeLeave);
     } else {
         camel::core::mm::setBlockingWaitHooks(nullptr, nullptr);
     }
@@ -505,7 +504,7 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
     // its kernel may run outside the region can take its thread out for it (mm/native_kernel.h).
     // The permission is per call and comes from that declaration, so a kernel of an operator that
     // declared nothing stays inside whatever this pair says: the pair only opens the door.
-    camel::core::mm::setNativeKernelHooks(taskflowRegionEscapeEnter, taskflowRegionEscapeLeave);
+    camel::core::mm::setNativeKernelHooks(gcRegionEscapeEnter, gcRegionEscapeLeave);
     prepareBytecodeHandoff(graph);
     // The work pool the chain instructions of the image run on. The calling thread participates as
     // a worker of its own, so a chain it offers goes to its own queue and it can take it back at
@@ -531,7 +530,7 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
         if (handoff_) {
             const auto stats = handoff_->stats();
             std::cerr << std::format(
-                "[taskflow] bytecode: graphs={} bytecodes={} calls={} interpreters={} "
+                "[prl] bytecode: graphs={} bytecodes={} calls={} interpreters={} "
                 "appended={}\n",
                 stats.graphs,
                 stats.bytecodes,
@@ -539,7 +538,7 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
                 stats.interpreters,
                 stats.appended);
         } else {
-            std::cerr << "[taskflow] bytecode: off\n";
+            std::cerr << "[prl] bytecode: off\n";
         }
     };
     // The wait path has its own line, asked for by `wait_stats=true`: it is a diagnostic of
@@ -551,7 +550,7 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
             return;
         }
         if constexpr (camel::profile::kProfile) {
-            TaskflowBytecodeHandoff::Stats stats;
+            BytecodeHandoff::Stats stats;
             if (handoff_) {
                 stats = handoff_->stats();
             }
@@ -577,7 +576,7 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
             // The entry graph is called like any other graph: a program with nothing to
             // parallelise runs as bytecode from here.
             const camel::profile::counters::BusyScope busy;
-            TaskflowGcRegion region;
+            GcRegion region;
             result = callGraph(
                 graph,
                 region,
@@ -587,7 +586,7 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
         context_->captureProcessExitCode(graph, result);
     } catch (Diagnostic &fault) {
         if (gcStats) {
-            TaskflowGcGate::instance().reportStats(std::cerr);
+            GcGate::instance().reportStats(std::cerr);
             reportHandoff();
         }
         reportWaitStats();
@@ -601,7 +600,7 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
         throw;
     } catch (...) {
         if (gcStats) {
-            TaskflowGcGate::instance().reportStats(std::cerr);
+            GcGate::instance().reportStats(std::cerr);
             reportHandoff();
         }
         reportWaitStats();
@@ -627,7 +626,7 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
                 taskGraphBaseline_,
                 camel::profile::counters::totals());
             std::cerr << std::format(
-                "[taskflow] grain: asked={} taken={} in_place={} forced={} workers={} mask={} "
+                "[prl] grain: asked={} taken={} in_place={} forced={} workers={} mask={} "
                 "each_asked={} each_taken={} each_split={}\n",
                 total.grainAsked,
                 total.grainTaken,
@@ -639,13 +638,13 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
                 total.eachTaken,
                 total.eachSplit);
         } else {
-            std::cerr << "[taskflow] grain counts not recorded: asked, taken, in_place, forced, "
+            std::cerr << "[prl] grain counts not recorded: asked, taken, in_place, forced, "
                          "each_asked, each_taken and each_split are kept only by a profile build "
                          "(`npm run profile`), and this build is not one.\n";
         }
     }
     if (gcStats) {
-        TaskflowGcGate::instance().reportStats(std::cerr);
+        GcGate::instance().reportStats(std::cerr);
         if constexpr (camel::profile::kProfile) {
             const camel::profile::counters::ThreadCounts total = camel::profile::counters::since(
                 taskGraphBaseline_,
@@ -655,7 +654,7 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
             // taken, which is a number about the run's shape and the pool, not a limit the run was
             // held to. `workers` is printed beside it for the same reason the grain line prints it.
             std::cerr << std::format(
-                "[taskflow] run: task_graphs={} workers={}\n",
+                "[prl] run: task_graphs={} workers={}\n",
                 total.taskGraphs,
                 workers_);
             // What each thread did with its time and where it could have waited. Busy is what the
@@ -666,10 +665,10 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
             // A Release build has the numbers nowhere: saying which diagnosis is missing is what
             // keeps the line from reading as "the run started no task graphs".
             std::cerr
-                << "[taskflow] counts not recorded: task_graphs is kept only "
+                << "[prl] counts not recorded: task_graphs is kept only "
                    "by a profile build (`npm run profile`), and this build is not one; `gc_stats` "
                    "printed the allocator's statistics above and nothing else.\n";
-            std::cerr << "[taskflow] counts not recorded: the per-thread busy time, the frame "
+            std::cerr << "[prl] counts not recorded: the per-thread busy time, the frame "
                          "pool's takes and gives and the GC gate's wait count are kept only by a "
                          "profile build (`npm run profile`), and this build is not one.\n";
         }
@@ -683,7 +682,7 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
     return nullptr;
 }
 
-void TaskflowExecSchedPass::reportThreads() {
+void PrlSchedPass::reportThreads() {
     if constexpr (!camel::profile::kProfile) {
         return;
     }
@@ -708,21 +707,21 @@ void TaskflowExecSchedPass::reportThreads() {
         idle += std::format("{:.1f}", std::max(0.0, wallMs - busyMs));
     }
     std::cerr << std::format(
-        "[taskflow] threads: count={} wall_ms={:.1f} busy_ms=[{}] idle_ms=[{}]\n",
+        "[prl] threads: count={} wall_ms={:.1f} busy_ms=[{}] idle_ms=[{}]\n",
         now.size(),
         wallMs,
         busy,
         idle);
     std::cerr << std::format(
-        "[taskflow] pool: take={} give={} empty={} over={}\n",
+        "[prl] pool: take={} give={} empty={} over={}\n",
         total.frameTake,
         total.frameGive,
         total.frameListEmpty,
         total.frameListOver);
-    std::cerr << std::format("[taskflow] waits: gc_gate={}\n", total.gcGateWaits);
+    std::cerr << std::format("[prl] waits: gc_gate={}\n", total.gcGateWaits);
 }
 
-void TaskflowExecSchedPass::reportJoinWait() {
+void PrlSchedPass::reportJoinWait() {
     if constexpr (!camel::profile::kProfile) {
         return;
     }
@@ -747,14 +746,14 @@ void TaskflowExecSchedPass::reportJoinWait() {
         wallNs);
 }
 
-bool TaskflowExecSchedPass::opensFaultBoundary(const GCGraph *callee) {
+bool PrlSchedPass::opensFaultBoundary(const GCGraph *callee) {
     return callee != nullptr &&
            callee->exitBehavior() == camel::runtime::GraphExitBehavior::FaultsBecomeErrors;
 }
 
 template <typename Fill>
-slot_t TaskflowExecSchedPass::callGraph(
-    GCGraph *target, TaskflowGcRegion &region, Fill &&fill, bool allowWait,
+slot_t PrlSchedPass::callGraph(
+    GCGraph *target, GcRegion &region, Fill &&fill, bool allowWait,
     const camel::runtime::Program *calleeProgram) {
     // The activation runs in the program its caller named -- a function value's own program, for
     // a call through it -- and every by-name callee inside it is read in that table. Direct calls
@@ -796,9 +795,9 @@ slot_t TaskflowExecSchedPass::callGraph(
         camel::execute::exitValueType(*target),
         true,
         [&] {
-            TaskflowFaultDomain domain;
+            FaultDomain domain;
             domain.isolationDepth = faultIsolationDepth();
-            const TaskflowDomainScope domainScope(region.thread(), &domain);
+            const DomainScope domainScope(region.thread(), &domain);
             return handoff_->call(*entry, target, region, fill, allowWait, virtualClock());
         },
         // The error value is built in the region as well.
@@ -808,16 +807,15 @@ slot_t TaskflowExecSchedPass::callGraph(
 /// `std::prl`: the execution of `std::nvm` on a task graph, with the parameters the scheduler
 /// declares in stdlib/std.cml.
 CAMEL_PASS_KERNEL(
-    taskflowKernel, "std:prl",
-    [](const camel::core::context::context_ptr_t &ctx, const PassArgs &args) {
-        TaskflowOptions options;
+    prlKernel, "std:prl", [](const camel::core::context::context_ptr_t &ctx, const PassArgs &args) {
+        PrlOptions options;
         options.fanOutAll      = args.getBool("fanout_all");
         options.gcStats        = static_cast<int>(args.getInt("gc_stats"));
         options.gcStress       = args.getBool("gc_stress");
         options.blockingLeaves = args.getBool("blocking_leaves");
         options.stats          = args.getBool("stats");
         options.waitStats      = args.getBool("wait_stats");
-        auto pass              = std::make_unique<TaskflowExecSchedPass>(ctx);
+        auto pass              = std::make_unique<PrlSchedPass>(ctx);
         pass->setOptions(options);
         pass->setVirtualClock(args.getString("clock") == "virtual");
         return pass;

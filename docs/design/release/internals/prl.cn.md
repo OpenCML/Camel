@@ -8,7 +8,7 @@
 
 ## 2. 边界与接口
 
-- 入口：`src/stdlib/std/prl/taskflow.h`；镜像与每线程解释器：`src/stdlib/std/fvm/hosted.h#FastVMHostImage`、`src/stdlib/std/prl/handoff.h`；编译请求置 `CompileStrategy::emitForkPoints`。
+- 入口：`src/stdlib/std/prl/prl_sched.h`；镜像与每线程解释器：`src/stdlib/std/fvm/hosted.h#FastVMHostImage`、`src/stdlib/std/prl/handoff.h`；编译请求置 `CompileStrategy::emitForkPoints`。
 - 分叉点：`ExecPlan::forkPoints`（`src/kernel/include/camel/runtime/exec_plan.h`），由 `src/stdlib/std/exec/fork_points.cpp` 算出。
 - 池：`src/stdlib/std/exec/include/camel/execute/work_pool.h`（`WorkToken`）。
 - 指令：`src/stdlib/std/fvm/bytecode.h` 的 `FORK`、`JOINCHAIN`、`ENDCHAIN`、`ATOMICLOCK`、`ATOMICUNLOCK`。

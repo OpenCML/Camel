@@ -41,7 +41,7 @@ verify_script = """
 // Release and the profile build each give this entry one reading, and exactly one: the
 // hand-off's statistics line, or the line that names what a non-profile build does not keep.
 // Both are the run's own output; the two fragments are quoted from the prints that write it
-// (src/stdlib/std/prl/taskflow.cpp).
+// (src/stdlib/std/prl/prl_sched.cpp).
 const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
 const m = /bytecode: graphs=([0-9]+) bytecodes=([0-9]+) calls=([0-9]+) interpreters=([0-9]+)/.exec(input.normalized.stderr)
 assert((m !== null) !== refused, `the run gave both readings or neither: refused=${refused} statistics line=${m !== null}: ${input.normalized.stderr}`)
@@ -138,12 +138,12 @@ expect_output_contains = ["Index 105 is out of range"]
 # fault of the smallest index. The rule is the one the concurrent element calls already follow: a
 # fault is described where the element raised it and never recorded there, and of the faults of
 # elements that ran at once the one of the smallest element index is reported (stdlib/std/prl/
-# taskflow.h, `raiseFault`; design principles 3.6), by the outer index first for nested operators --
+# prl_sched.h, `raiseFault`; design principles 3.6), by the outer index first for nested operators --
 # nothing compares a clock.
 
 [[tests]]
 name = "fault_slow_earliest"
-desc = "A later element faults first and the run still reports the fault of the smallest index, with eight workers: std::fvm and std::prl name the same fault, text and place. The rule is the one the concurrent element calls follow -- of the faults of elements that ran at once, the one of the smallest element index is reported (taskflow.h, `raiseFault`) -- so no clock decides which fault is shown."
+desc = "A later element faults first and the run still reports the fault of the smallest index, with eight workers: std::fvm and std::prl name the same fault, text and place. The rule is the one the concurrent element calls follow -- of the faults of elements that ran at once, the one of the smallest element index is reported (prl_sched.h, `raiseFault`) -- so no clock decides which fault is shown."
 kind = "negative"
 case = "../../../cases/para/handoff/fault_slow_earliest.cml"
 args = ["-t", "8", "${case}", "${backend}"]
@@ -260,7 +260,7 @@ expect_output_contains = ["Maximum recursion depth (1000) exceeded"]
 # read zero and `taken + in_place + forced == asked` still holds. The same line carries the
 # repetition counters for the ranges the interpreter hands out:
 #
-#   [taskflow] grain: asked=<n> taken=<n> in_place=<n> forced=<n> workers=<w> mask=<m> \
+#   [prl] grain: asked=<n> taken=<n> in_place=<n> forced=<n> workers=<w> mask=<m> \
 #                     each_asked=<n> each_taken=<n> each_split=<n>
 #
 # `each_asked` counts the repetitions asked about, `each_taken` the ranges another worker took,
@@ -279,7 +279,7 @@ expect_output_contains = ["Maximum recursion depth (1000) exceeded"]
 # ledger and the width the run was given are asserted on both halves of the pair.
 [[tests]]
 name = "grain.four_threads"
-desc = "The repetition counters of the new path at four workers (`std::prl stats=true`): `[taskflow] grain: asked=<n> taken=<n> in_place=<n> forced=<n> workers=<w> mask=<m> each_asked=<n> each_taken=<n> each_split=<n>`. The program is a loop over elements (`map`, `filter` and `each` over arrays of thousands, a recursion and a fold over the results), read twice: this case, and `map_chunks_double.cml`, the same program with twice the elements and twice the rounds (`verify/grain_scale.mjs`). More than one worker runs the independent region chains through the bytecode hand-off, so no graph reaches the Taskflow granularity rule and its fields read `asked=0 taken=0 in_place=0 forced=0` on both halves of the pair. The new path's fields say the repetitions were asked about and a range was split and taken: `each_asked>0`, `each_taken>0` and `each_split>=each_taken`. `taken + in_place + forced == asked` is asserted in both readings, `forced=0` because `fanout_all` was not asked for, and `workers` is the four the run was given."
+desc = "The repetition counters of the new path at four workers (`std::prl stats=true`): `[prl] grain: asked=<n> taken=<n> in_place=<n> forced=<n> workers=<w> mask=<m> each_asked=<n> each_taken=<n> each_split=<n>`. The program is a loop over elements (`map`, `filter` and `each` over arrays of thousands, a recursion and a fold over the results), read twice: this case, and `map_chunks_double.cml`, the same program with twice the elements and twice the rounds (`verify/grain_scale.mjs`). More than one worker runs the independent region chains through the bytecode hand-off, so no graph reaches the prl granularity rule and its fields read `asked=0 taken=0 in_place=0 forced=0` on both halves of the pair. The new path's fields say the repetitions were asked about and a range was split and taken: `each_asked>0`, `each_taken>0` and `each_split>=each_taken`. `taken + in_place + forced == asked` is asserted in both readings, `forced=0` because `fanout_all` was not asked for, and `workers` is the four the run was given."
 case = "../../../cases/para/core/map_chunks.cml"
 args = ["-t", "4", "${case}", "std::prl", "stats=true"]
 expect_exit = 0
@@ -288,7 +288,7 @@ verify_timeout_ms = 60000
 
 [[tests]]
 name = "grain.one_thread"
-desc = "The same reading at one worker. Since the single-threaded path runs every graph through the bytecode image, no scope reaches the Taskflow grain rule: in a profile build the line is written and reads `asked=0 taken=0 in_place=0 forced=0 workers=1`. In a release build this entry asserts the refusal line instead."
+desc = "The same reading at one worker. Since the single-threaded path runs every graph through the bytecode image, no scope reaches the prl grain rule: in a profile build the line is written and reads `asked=0 taken=0 in_place=0 forced=0 workers=1`. In a release build this entry asserts the refusal line instead."
 case = "../../../cases/para/handoff/fork_cost.cml"
 args = ["-t", "1", "${case}", "std::prl", "stats=true"]
 expect_exit = 0
@@ -299,16 +299,16 @@ verify_script = """
 // Both are the run's own output; the two fragments are quoted from the prints that write it.
 const stderr = input.normalized.stderr
 const refused = stderr.includes('not recorded: ') && stderr.includes('kept only by a profile build')
-const counted = /\[taskflow\] grain: asked=/.test(stderr)
+const counted = /\[prl\] grain: asked=/.test(stderr)
 assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${stderr}`)
 if (!counted) return
-const m = /\[taskflow\] grain: asked=(\d+) taken=(\d+) in_place=(\d+) forced=(\d+) workers=(\d+)/.exec(stderr)
+const m = /\[prl\] grain: asked=(\d+) taken=(\d+) in_place=(\d+) forced=(\d+) workers=(\d+)/.exec(stderr)
 assert(m !== null, `no grain line: ${stderr}`)
 const asked = Number(m[1]), taken = Number(m[2]), inPlace = Number(m[3]), forced = Number(m[4]), workers = Number(m[5])
 assert(workers === 1, `${workers} worker(s), not the one the run was given`)
 // At one worker the run takes the single image path (P3): the grain rule is not asked, and the
 // line's zeroes are the reading that says so, not a scope that was handed round.
-assert(asked === 0, `asked=${asked}: at one worker the single image path reaches no Taskflow scope`)
+assert(asked === 0, `asked=${asked}: at one worker the single image path reaches no prl scope`)
 assert(taken === 0, `taken=${taken}: one worker has no other thread to take a scope`)
 assert(inPlace === 0, `in_place=${inPlace} but asked=${asked}: no scope reached the grain rule`)
 assert(forced === 0, `forced=${forced}: fanout_all was not asked for`)
@@ -317,7 +317,7 @@ assert(forced === 0, `forced=${forced}: fanout_all was not asked for`)
 
 [[tests]]
 name = "grain.eight_threads"
-desc = "The same repetition reading at eight workers, and the same pair of sizes (`verify/grain_scale.mjs`): the pool's width does not turn the bytecode hand-off back toward Taskflow scopes, so the scope fields read `asked=0 taken=0 in_place=0 forced=0` at eight workers too, on both `map_chunks.cml` and `map_chunks_double.cml`. A range is still split and taken by another worker at this width: `each_asked>0`, `each_taken>0` and `each_split>=each_taken` in both readings. The scope fields' ledger `taken + in_place + forced == asked` holds, `forced=0` because `fanout_all` was not asked for, and `workers` is the eight the run was given. The element bodies, 5.87 items on average and 13 at most, never reach the Taskflow rule here: they are repetition rounds on the new path."
+desc = "The same repetition reading at eight workers, and the same pair of sizes (`verify/grain_scale.mjs`): the pool's width does not turn the bytecode hand-off back toward prl scopes, so the scope fields read `asked=0 taken=0 in_place=0 forced=0` at eight workers too, on both `map_chunks.cml` and `map_chunks_double.cml`. A range is still split and taken by another worker at this width: `each_asked>0`, `each_taken>0` and `each_split>=each_taken` in both readings. The scope fields' ledger `taken + in_place + forced == asked` holds, `forced=0` because `fanout_all` was not asked for, and `workers` is the eight the run was given. The element bodies, 5.87 items on average and 13 at most, never reach the prl rule here: they are repetition rounds on the new path."
 case = "../../../cases/para/core/map_chunks.cml"
 args = ["-t", "8", "${case}", "std::prl", "stats=true"]
 expect_exit = 0
@@ -338,10 +338,10 @@ verify_script = """
 // run's own output; the two fragments are quoted from the prints that write it.
 const stderr = input.normalized.stderr
 const refused = stderr.includes('not recorded: ') && stderr.includes('kept only by a profile build')
-const counted = /\[taskflow\] grain: asked=/.test(stderr)
+const counted = /\[prl\] grain: asked=/.test(stderr)
 assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${stderr}`)
 if (!counted) return
-const m = /\[taskflow\] grain: asked=(\d+) taken=(\d+) in_place=(\d+) forced=(\d+) workers=(\d+) mask=(\d+)/.exec(stderr)
+const m = /\[prl\] grain: asked=(\d+) taken=(\d+) in_place=(\d+) forced=(\d+) workers=(\d+) mask=(\d+)/.exec(stderr)
 assert(m !== null, `no grain line carrying a mask: ${stderr}`)
 const workers = Number(m[5]), mask = Number(m[6])
 // The mask is what the process read about itself, and the entry declared four cores, so four is
@@ -551,7 +551,7 @@ expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const stderr = input.normalized.stderr
-const m = /\[taskflow\] grain: asked=[0-9]+ taken=[0-9]+ in_place=[0-9]+ forced=[0-9]+ workers=([0-9]+) mask=[0-9]+ each_asked=([0-9]+) each_taken=([0-9]+) each_split=([0-9]+)/.exec(stderr)
+const m = /\[prl\] grain: asked=[0-9]+ taken=[0-9]+ in_place=[0-9]+ forced=[0-9]+ workers=([0-9]+) mask=[0-9]+ each_asked=([0-9]+) each_taken=([0-9]+) each_split=([0-9]+)/.exec(stderr)
 assert(m !== null, `no grain line in the profile build: ${stderr}`)
 assert(Number(m[1]) === 8, `the run gave ${m[1]} worker(s), expected 8`)
 const eachAsked = Number(m[2])

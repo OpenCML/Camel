@@ -22,7 +22,7 @@ The call a boundary is entered by reaches the operator registered as `std:mark/i
 whose internal name is `__isolate__`. No program writes that operator and no pass builds a node of
 it: schedulers recognise a boundary by the callee graph's exit behaviour, and the shape the
 operator declares is one no graph holds (`ElementShape::Isolate`; `std::prl` refuses a node of it
-outright, `src/stdlib/std/prl/taskflow.cpp`). The name `attempt` no longer names anything a program
+outright, `src/stdlib/std/prl/prl_sched.cpp`). The name `attempt` no longer names anything a program
 writes: the transform that carried it is gone, so a fault boundary is written as a `try` block and
 the block's own body graph is the boundary. The name is the label of the questions in section 9 and
 the name of the plan and the case directory that pin this behaviour
@@ -325,7 +325,7 @@ Windows). Only Linux x86-64 was run. No JIT code was changed.
 | The floor of the frame pool (`FramePool::IsolationFloor`) | the call site takes it before the callee's frame is acquired and drops it when the boundary is left, so `giveBackOpenLoopsOfEveryFrame` gives back the loops of the frames inside the boundary only: a loop the block stands in goes on with its next round |
 | Call depth (`currRecursionDepth_`; `stackDepth_`/`nestedCalls_`; `ThreadState::callDepth`) | decremented by the same handlers / RAII (`OpenCall`, `InheritedDepth`) |
 | Native stack | unwound by the exception |
-| Collector roots | frames are roots only while active in a pool; `RootHandle`s and `TaskflowGcRegion`s are RAII. Temporaries of the boundary are unreachable once it is left. No new root interface was added |
+| Collector roots | frames are roots only while active in a pool; `RootHandle`s and `GcRegion`s are RAII. Temporaries of the boundary are unreachable once it is left. No new root interface was added |
 | JIT context | `faultKind`/`faultPc` cleared when the fault is raised; `depthBudget` set on entry |
 | Scheduling state of `sync` | none exists at run time: control edges are part of the graph, and the linear order is computed per graph, not kept in the scheduler |
 | Diagnostics sink | nothing was added (3.1) |
@@ -342,7 +342,7 @@ finished. So when the exception arrives at the activation that called the bounda
 thread that runs it, no task started inside the boundary is still running.
 
 What has to be scoped is "which fault is *the* fault". The run has a root **fault domain**
-(`TaskflowFaultDomain`) and every activation whose callee graph is a boundary opens one for it
+(`FaultDomain`) and every activation whose callee graph is a boundary opens one for it
 (`opensFaultBoundary`); the domain a thread works in is part of its `ThreadState`, inherited by
 every task exactly where the call depth already is (`InheritedDepth`), together with the
 thread-local count of open boundaries of 3.1. A boundary graph is never handed to an interpreter,
@@ -367,7 +367,7 @@ fault and for one that ends the run alike:
 - tasks that have not started do not start: a scope skips its remaining chains
   (`FlowInstance::failed`), and an unordered operator skips the elements after the smallest
   faulting index it knows
-  (`src/stdlib/std/prl/handoff.cpp#TaskflowBytecodeHandoff::runEachRange`);
+  (`src/stdlib/std/prl/handoff.cpp#BytecodeHandoff::runEachRange`);
 - whoever started the flow waits for all that started, so nothing of a boundary runs after
   the boundary is left.
 

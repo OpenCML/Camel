@@ -211,7 +211,7 @@ struct ExecutionPredecessor {
 /// that both run and never makes either of them run.
 ///
 /// This is the single implementation. The execution order below, the parallel scheduler's task
-/// graph (`src/passes/sched/taskflow`), and the storage-reuse proof of the plan
+/// graph (`src/stdlib/std/prl`), and the storage-reuse proof of the plan
 /// (`src/stdlib/std/exec/exec_plan.cpp`) all read it, so no pass keeps a list of its own. It reads
 /// the graph and runs nothing, so a test may call it on its own.
 std::vector<ExecutionPredecessor> executionPredecessorsOf(

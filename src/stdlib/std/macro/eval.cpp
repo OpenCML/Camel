@@ -1364,7 +1364,7 @@ struct MacroEvaluator::NodePolicy {
         FrameArgsView withView(frame, wargs);
         FrameArgsView normView(frame, nargs);
         // The same reading the static path above takes, and the same one nodevm.cpp and
-        // taskflow.cpp take: the node's own type is the type of the value the call produces.
+        // prl_sched.cpp take: the node's own type is the type of the value the call produces.
         withView.setResultType(node->dataType());
         normView.setResultType(withView.resultType());
         if (camel::core::effect_trace::enabled()) [[unlikely]] {
