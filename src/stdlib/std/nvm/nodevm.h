@@ -251,7 +251,8 @@ class NodeVMSchedPass : public RuntimeGraphSchedulePass {
     // not a stream; the delivering producer uses the groups and opens one body stream per group.
     void keyedGroupSources(
         NodeWalk &walk, const camel::runtime::ExecLoop &loop, KeyedEachRunState &state);
-    // Opens the source cursors of a keyed EACH whose body reads its group substreams directly.
+    // Opens the source cursors of a keyed EACH whose body stream can suspend on its group
+    // substreams: a repetition in the body or a callee's repetition over them.
     void keyedInitIncremental(
         NodeWalk &walk, const camel::runtime::ExecLoop &loop, KeyedEachRunState &state);
     // Runs the body for one incremental group with fresh queue-backed substreams and opens the

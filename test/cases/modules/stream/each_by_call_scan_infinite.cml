@@ -1,0 +1,12 @@
+/**
+ * `each ... by` with a stream body consumed through `scan`: the group's `amount` substream is
+ * passed to the ordinary `scan` function, which returns the stream of running totals. The input is
+ * infinite, so the body must be read one group element at a time; the first ten totals are produced
+ * before the source ends, in source arrival order.
+ */
+func main() {
+    let events: (int, int).. = loop s = (0, 0) while true do (s.0 + 1, s.1 + 1)
+    let totals: int[] = (each for (user, amount) in events by g = user % 2 do
+        amount->scan<func (acc: int, x: int) => int { acc + x }, 0>)->take<10>->collect
+    println(totals)
+}

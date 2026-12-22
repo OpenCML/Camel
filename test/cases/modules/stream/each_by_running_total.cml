@@ -3,9 +3,9 @@
  * body elements. A body that writes a `loop` over the group's amount substream yields that
  * group's running totals as the source elements arrive: the group with amount 20 gets its second
  * element last, so its total 30 arrives after the other group's 5. Reading the same substream
- * through `scan` or through an ordinary function call consumes it through a callee, which runs
- * after the finite sources end and in group order; the infinite form of that shape is separate
- * work.
+ * through `scan` or through an ordinary function call consumes it through a callee, which over
+ * this finite array source runs after the sources end and in group order. With an infinite
+ * source the callee shape reads each group's substream as its elements arrive.
  */
 func running(xs: int..) => int.. {
     loop acc = 0 for x in xs do acc + x
