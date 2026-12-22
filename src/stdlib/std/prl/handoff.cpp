@@ -700,6 +700,10 @@ void TaskflowBytecodeHandoff::runEachRange(EachRun &run, EachRange &range) {
         // The range's own frame: the values its rounds read from outside are copied in once the
         // parent has marked them, and a collecting join starts a value of its own.
         ctx::Frame *child = run.frames.acquire(graph->frameLayout());
+        // A frame the pool hands back may carry the fault an earlier repetition recorded on it:
+        // that fault was caught by its caller and is not this range's. Read only what this range
+        // records from here on, or an old fault would decide the winner of a new repetition.
+        child->clearFaultState();
         for (const auto slot : run.carriedSlots) {
             child->set(slot, run.frame.get<slot_t>(slot));
         }
