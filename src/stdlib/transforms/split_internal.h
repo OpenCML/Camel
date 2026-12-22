@@ -325,6 +325,9 @@ struct BranchPlan {
     /// (`lin`, the second component of what its forward half answered): the field is the call, and
     /// the value that crosses is its `lin`, of the type the callee's cut gives it.
     std::unordered_map<gc_node_ref_t, Type *> linearFields;
+    /// Pair-answering calls outside the arms whose tangent an arm reads: their linear half crosses
+    /// as a residual (the call itself is a pair and does not cross), as in a straight body.
+    std::unordered_set<gc_node_ref_t> linearOutside;
     /// `Mixed`: for each member whether it is a pair, the type of each member in the forward half
     /// (the value's type for a pair), and the tangent types of the pair members in order.
     std::vector<char> pairMember;
