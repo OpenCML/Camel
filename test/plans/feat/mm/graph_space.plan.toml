@@ -114,7 +114,7 @@ timeout_ms = 30000
 [[tests]]
 name = "graph_space.two_commits_keep_made_graph"
 tier = "slow"
-desc = "test::graph_release, two commits of one session with a collection between: the first commit delivers a copy of the graph the session made, so the session's book must name that copy for the second commit; the old graph has no owner left, the collection frees it, and the second commit still delivers the made graph."
+desc = "test::graph_release, two commits of one session with a collection between: the first commit delivers a copy of the graph the session made, so the session's book must name that copy for the second commit; after the pass settles the program the first commit handed on, the collection frees the old graph (which has no owner left), and the second commit still delivers the made graph."
 kind = "behavior"
 case = "../../../cases/tools/facts/two_functions.cml"
 args = ["${case}", "test::graph_release", "std::nvm"]
