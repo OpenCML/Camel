@@ -221,7 +221,7 @@ Check 'the sweep keeps a ref it cannot date rather than removing it' `
 # checkout on a host with room, which is the one thing this pass must never do.
 Check 'the reclaim is called once' `
     (([regex]::Matches($srcText, 'reclaim_idle_checkouts "')).Count -eq 1) 'the reclaim is called more than once'
-$iFree = $srcText.IndexOf('if [ "`$freekb" -lt ''$([Math]::Max($MinFreeGb, $ReclaimBelowGb) * 1048576)'' ]; then')
+$iFree = $srcText.IndexOf('[ "`$freekb" -lt ''$([Math]::Max($MinFreeGb, $ReclaimBelowGb) * 1048576)'' ]; then')
 $iCall = $srcText.IndexOf('reclaim_idle_checkouts "`$HOME')
 Check 'the reclaim runs only where the free space was read and found short' `
     ($iFree -ge 0 -and $iCall -gt $iFree -and ($srcText.Substring($iFree, $iCall - $iFree)).Length -lt 1200) `

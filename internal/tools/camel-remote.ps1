@@ -5943,12 +5943,23 @@ case "`$freekb" in
         # enough, and a guard whose only advice is "go and run -Clean" turns one lane's disk problem into
         # every lane's afternoon. The reading is taken again afterwards, because what decides whether the
         # build may start is the free space now, not the number that asked for the reclaim.
-        if [ "`$freekb" -lt '$([Math]::Max($MinFreeGb, $ReclaimBelowGb) * 1048576)' ]; then
+        # The reclaim walks the checkouts and the readings, minutes at a time, and what it may take is
+        # hours old. A host that stays under the threshold would pay that in every run, so above the
+        # bound that refuses a build it runs once in half an hour for all runs together; under that
+        # bound it always runs.
+        reclaim_stamp="`$HOME/$($cfg.hostWorkRoot)/.last-reclaim"
+        reclaim_due=yes
+        exec 8>>"`$reclaim_stamp.lock"
+        if [ "`$freekb" -ge '$($MinFreeGb * 1048576)' ] && [ '$($DryRun.ToString())' != True ]; then
+            if [ -n "`$(find "`$reclaim_stamp" -mmin -30 2>/dev/null)" ] || ! flock -n 8; then reclaim_due=''; fi
+        fi
+        if [ -n "`$reclaim_due" ] && [ "`$freekb" -lt '$([Math]::Max($MinFreeGb, $ReclaimBelowGb) * 1048576)' ]; then
 # The retention is ``internal/tools/reclaim-runs.sh``'s (``retention_days=2``, its line 24) and it is the
 # same literal at both places; the two comments name each other instead of a shared file, because the
 # host has no checkout of this tree to read one from.
 reclaim_readings "`$HOME/$($cfg.hostWorkRoot)/.readings" '$($readingsRefNames -join ' ')' '$($readingsRefTrustedFlag)' '2' '$($DryRun.ToString())' "`$HOME/$($cfg.hostWorkRoot)/.records"
             reclaim_idle_checkouts "`$HOME/$($cfg.hostWorkRoot)" '360' '$name' '$($DryRun.ToString())'
+            [ '$($DryRun.ToString())' = True ] || touch "`$reclaim_stamp"
             freekb=`$(df -P -k "`$HOME" 2>/dev/null | awk 'NR==2{print `$4}')
             echo "[camel-remote] host: `$((freekb/1048576)) GB free after the reclaim (a run needs '$($MinFreeGb)' GB)"
             if [ '$($DryRun.ToString())' = True ]; then echo '[camel-remote] -DryRun: the reclaim above was a reading, not a removal; stopping before the build'; exit 3; fi
@@ -5961,6 +5972,7 @@ reclaim_readings "`$HOME/$($cfg.hostWorkRoot)/.readings" '$($readingsRefNames -j
                 exit 3
             fi
         fi
+        exec 8>&-
         ;;
 esac
 # -DryRun never builds, whatever the disk reading was: over the threshold there was nothing to reclaim
@@ -5968,6 +5980,7 @@ esac
 # to the build it was asked only to describe.
 if [ '$($DryRun.ToString())' = True ]; then echo '[camel-remote] -DryRun: nothing to reclaim; stopping before the build'; exit 3; fi
 phase_mark size
+stage_end disk-guard
 mkdir -p "`$R"
 # The creation record this sweep and every later sweep judge by (rule 12), written before the
 # clone because this is the line that creates the checkout. A run that takes over a checkout
@@ -5987,7 +6000,7 @@ if [ -f "`$R/HEAD" ] && [ -d "`$R/objects" ]; then
 fi
 if [ ! -d "`$R/.git" ]; then rm -rf "`$R"; mkdir -p "`$R"; git clone -q "$bare" "`$R" || { echo '[camel-remote] clone failed'; exit 2; }; fi
 phase_mark clone
-stage_end disk-and-clone
+stage_end clone
 cd "`$R" || exit 2
 # This checkout is the tool's own tree and the run holding the lock above is its only user, so every
 # run puts it back on the commit it reads, whichever path gets it there: whatever an earlier run, a
