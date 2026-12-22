@@ -139,10 +139,11 @@ node_handle_t Builder::secondNameOf(node_handle_t value) {
         return value;
     }
     if (type->code() == TypeCode::Array) {
-        // An array carries storage a write further down the round reaches in place, and there is no
-        // count on this path to stop it: the name leaves with its own storage instead
-        // (`:struct/copy_arr`, the operator the loop rewrite gives a carried array, and the same
-        // answer `shareForSecondName` gives for an array the reads do not share).
+        // An array carries storage a write further down the round reaches in place, and the name
+        // leaves with its own storage instead (`:struct/copy_arr`, the operator the loop rewrite
+        // gives a carried array): the same copy a write takes once a second name holds the array
+        // and `Array::writableInPlace` answers no, made here so the name is a storage of its own
+        // from the start.
         return variableOperator(camel::core::oper::CopyArray, value);
     }
     // Every other value has no storage a write could reach, so the value itself is what the name

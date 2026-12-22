@@ -1766,12 +1766,7 @@ slot_t __fill_value__(ArgsView &with, ArgsView &norm, Context &ctx) {
     // The generic clone has no site-aware entry; the template copy stays on the value heap.
     Object *made = templateValue->clone(camel::rt::detail::valueAllocator(), type, false);
     GUARD(made != nullptr, "a construction's target value is null.");
-    camel::core::rtdata::writeRuntimeFillSlots(
-        made,
-        type,
-        slots,
-        values,
-        std::source_location::current());
+    camel::core::rtdata::writeRuntimeFillSlots(made, type, slots, values);
     return rtdata::toSlot(made);
 }
 

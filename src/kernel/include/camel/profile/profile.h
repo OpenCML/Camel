@@ -128,8 +128,8 @@ void arrayCountAnswer(bool inPlace) noexcept;
 /// the array primitives of `camel/core/rtdata/array.cpp`, and `Block::grow` in
 /// `camel/core/mm/block.cpp`, which moves the bytes when the block under a growing array is
 /// reallocated -- so a reading says where the copy came from and not only that one happened. The
-/// primitive names the storage it moved as well: `GrowSlots` and `SecondName`'s slot branch copy a
-/// slot array's own storage, the others copy a compact array's data block.
+/// primitive names the storage it moved as well: `GrowSlots` copies a slot array's own storage, the
+/// others copy a compact array's data block.
 enum class ArrayCopySite : std::uint8_t {
     GrowSlots,   ///< `Array::reallocateSlots`: a slot array grew into its own storage
     GrowBlock,   ///< `Array::growCompact`: inline data, or a shared block, moved into a fresh block
@@ -139,7 +139,6 @@ enum class ArrayCopySite : std::uint8_t {
                  ///< write
     EnsureBlock, ///< `Array::ensureBlock`: inline data moved into a block so another name can share
                  ///< it
-    SecondName,  ///< `Array::shareForSecondName`: the second name got a copy of the inline payload
     Clone,       ///< `Array::clone`: a whole array copied (the copying form of an operator runs it)
     Count
 };

@@ -385,19 +385,20 @@ class Array : public rtdata::Object {
     /// else is in the graph, and no operator asks anything else -- a second opinion at a call
     /// site is how the two answers drifted apart.
     ///
-    /// The answer is the actual reference count of the storage, and every path that hands the
-    /// value to a second name runs `shareForSecondName`, so the count is the number of names
-    /// that can see a write:
+    /// The answer is the value's own count and the storage's: every name that holds the value adds
+    /// one holder to this same array (a container field, the loop's bare state slot, the plan's
+    /// call rows), so the count is the number of names that can see a write:
     ///
+    ///   * the array object must have one holder, and that count must be one thread's: a count in
+    ///     its shared state is never one holder, because a task hand-out copies the slot without
+    ///     adding a count of its own;
     ///   * a compact array with a block: the only reference to a Camel-owned block at offset 0,
     ///     and not a view. An imported (external) block is never writable (design principles
-    ///     11.3: another framework must not see the change).
-    ///   * a compact array whose data is inline: the array object is the storage and the second
-    ///     name gets a copy of the data, so the count is one by construction.
-    ///   * a slot array (elements that are references): the same, its `FixedArray` is its own
-    ///     and the second name gets its own copy (design principles 10.5: with a count of one
-    ///     the "returns a new value" operation happens in place, and that is a guarantee, not
-    ///     an optimisation).
+    ///     11.3: another framework must not see the change);
+    ///   * a compact array whose data is inline: this object is the storage (design principles
+    ///     10.5: with a count of one the "returns a new value" operation happens in place, and
+    ///     that is a guarantee, not an optimisation);
+    ///   * a slot array (elements that are references): this object's `FixedArray` is its own.
     ///
     /// The answers are also what `std::profile` reports as "the array's own count answered".
     bool writableInPlace() const;
@@ -409,26 +410,6 @@ class Array : public rtdata::Object {
     /// append question alone: a write into the middle of a value -- an element update, a sort, a
     /// fill -- still asks `writableInPlace`, because a view does read those bytes.
     bool appendableInPlace() const;
-
-    /// A second name for this array's storage, so that the references to it count the names that
-    /// can still observe it and "the only reference" (writableInPlace) means "no other name".
-    /// Handed out where a value gains such a name: a read that lets the value out of a variable,
-    /// a store into a variable's cell (the operators of the variable family call this).
-    ///
-    /// A compact array with a block of its own hands out a value over the same block, which
-    /// takes one more reference to it and copies nothing. One whose data is inline hands out a
-    /// copy of that data: two names for one inline storage would be two names for one array, and
-    /// the data fits the inline limit. A slot array hands out a copy of its own for the same
-    /// reason: it has no block to count, so two names for one `FixedArray` would be two names
-    /// for one storage that no count keeps apart. An array no write could be seen through -- a
-    /// view, an imported block, a shifted one -- is handed out as it is, and so is a block
-    /// several values already hold: nothing has to be counted to keep a write out of the other
-    /// names' sight.
-    Array *shareForSecondName(camel::core::mm::IAllocator &allocator);
-
-    /// The second-name handoff with the caller's site for the copy it may make.
-    Array *
-    shareForSecondNameAt(const std::source_location &site, camel::core::mm::IAllocator &allocator);
 
     size_t size() const { return static_cast<size_t>(size_); }
     uint64_t numel() const { return numel_; }

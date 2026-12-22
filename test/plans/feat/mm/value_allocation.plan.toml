@@ -11,13 +11,13 @@ tags = ["feat", "mm", "value-allocation"]
 
 [[tests]]
 name = "allocation.count"
-desc = "Every value class records the caller's site in Debug and none in Release; allocation size and alignment are honoured, too-small sizes and non-null targets are rejected before allocation, throwing or null construction frees the raw memory, and Count-mode release returns every value and block to zero; the tagged, view-materialisation and second-name seams forward the caller's site while the old entries record none."
+desc = "Every value class records the caller's site in Debug and none in Release; allocation size and alignment are honoured, too-small sizes and non-null targets are rejected before allocation, throwing or null construction frees the raw memory, and Count-mode release returns every value and block to zero; the tagged and view-materialisation seams forward the caller's site while the old entries record none, and an array second name is one more holder of the same value, never a copy."
 kind = "behavior"
 tool = "camel-value-allocation-test"
 case = "../../../tools/value-allocation/test_allocation.cpp"
 args = ["--gtest_color=no"]
 expect_exit = 0
-expect_stdout_contains = ["VALUE_ALLOCATION_OK", "[  PASSED  ] 14 tests.", "SITE tagged makeSome tuple:", "SITE tagged error info string:", "SITE view materialized struct:", "SITE view materialized tuple:", "SITE fill inline second name:"]
+expect_stdout_contains = ["VALUE_ALLOCATION_OK", "[  PASSED  ] 14 tests.", "SITE tagged makeSome tuple:", "SITE tagged error info string:", "SITE view materialized struct:", "SITE view materialized tuple:"]
 expect_output_not_contains = ["[  FAILED  ]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000

@@ -1290,13 +1290,23 @@ bool Array::writeAnswer(bool appending) const {
         if (view_ || offset_ != 0) {
             return false; // reads someone else's block, or starts inside one
         }
+        // One holder is the only name: `count() != 1` says a second name can still see a write
+        // through this value, and the write copies instead. A second name adds one holder to this
+        // same array (a container field's `set`, a loop state's field, the plan's call rows), so
+        // the count shows it in either collector; the plan's own holds are holders too, given back
+        // at the last use before a write in place (`takeLoopRound` hands the round's produced
+        // fields over). A count in its shared state is never one holder: a task hand-out copies
+        // the slot without adding a count, so the count cannot show the other task; the storage
+        // below answers that case (a block this value alone holds; a slot array's own store), and
+        // the plan has already answered which writes run in place.
+        if (count() != 1) {
+            return false;
+        }
         if (isSlots()) {
-            // A slot array's `FixedArray` is its own: the second name gets a copy, so no count
-            // has to be kept apart.
-            return true;
+            return true; // a slot array's `FixedArray` is the one this object holds
         }
         if (block_ == nullptr) {
-            return true; // inline: this array object is the storage, and the second name copied it
+            return true; // inline: this array object is the storage
         }
         if (!block_->camelOwned()) {
             return false; // an imported block: another framework must not see the change
@@ -1330,57 +1340,6 @@ void Array::ensureBlock() {
     capacity_ = numel_;
     noteFinalizable();
     noteBlockHeld(block);
-}
-
-Array *Array::shareForSecondName(camel::core::mm::IAllocator &allocator) {
-    return shareForSecondNameAt(std::source_location{}, allocator);
-}
-
-Array *Array::shareForSecondNameAt(
-    const std::source_location &site, camel::core::mm::IAllocator &allocator) {
-    // A write through one name is visible through another only when the two names are the same
-    // storage. An array no write can reach -- a view, one shifted from its block's start, an
-    // imported block -- hands itself out.
-    if (view_ || offset_ != 0) {
-        return this;
-    }
-    if (isSlots()) {
-        // A slot array has no block whose references could count the names, so the second name
-        // gets a storage of its own: each name is then the only holder of what it writes, and
-        // `writableInPlace` answers true for both (design principles 10.5).
-        const type::Type *elemType = elemType_;
-        if (elemType == nullptr) {
-            return this; // not a value a program names: nothing to copy the slots with
-        }
-        const type::ArrayType *arrayType = type::ArrayType::create(
-            const_cast<type::Type *>(elemType), std::span<const int64_t>(extents_, rank_));
-        return cloneAt(site, allocator, arrayType, false);
-    }
-    const std::span<const int64_t> extents(extents_, rank_);
-    if (block_ == nullptr) {
-        // Inline data: two names for one inline storage would be two names for one array, so the
-        // second name gets its own copy of the data. It stays inline (the bytes fit the limit),
-        // so no block is made and each name is the storage of its own value again.
-        Array *second =
-            createCompact(site, allocator, elemType_, extents, nullptr, 0, false, false);
-        if (numel_ > 0) {
-            std::memcpy(second->dataAt(), dataAt(), byteSize());
-            camel::profile::arrayCopy(
-                camel::profile::ArrayCopySite::SecondName,
-                numel_,
-                byteSize());
-        }
-        return second;
-    }
-    if (!block_->camelOwned()) {
-        return this; // an imported block is never written in place (design principles 11.3)
-    }
-    if (!block_->unique()) {
-        return this; // several values already hold the block: it is not alone, and stays so
-    }
-    // The block is this value's alone: the second name is a value over the same block, so the
-    // block's references count the names and the next write that needs the only one copies.
-    return createCompact(site, allocator, elemType_, extents, block_, offset_, false, false);
 }
 
 void Array::releaseBlock() noexcept {

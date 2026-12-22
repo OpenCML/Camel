@@ -6,7 +6,6 @@
 #include "camel/core/mm.h"
 #include "camel/core/rt/make.h"
 #include "camel/core/rtdata/array.h"
-#include "camel/core/rtdata/array_handoff.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/struct.h"
 #include "camel/core/rtdata/tuple.h"
@@ -23,7 +22,7 @@ namespace camel::core::rtdata {
 
 void writeRuntimeFillSlots(
     Object *target, type::Type *targetType, std::span<const int32_t> slots,
-    std::span<const slot_t> values, const std::source_location &site) {
+    std::span<const slot_t> values) {
     GUARD(target != nullptr, "Runtime construction target object is null.");
     GUARD(targetType != nullptr, "Runtime construction target type is null.");
 
@@ -68,19 +67,13 @@ void writeRuntimeFillSlots(
         GUARD(closureData != nullptr, "Runtime construction function closure storage is null.");
         const auto *tupleType = func->tupleType();
         for (size_t i = 0; i < values.size(); ++i) {
-            // A closure capture is a stored value: a view must have been
-            // materialised before it is captured.
+            // A closure capture is a stored value: a view must have been materialised before it
+            // is captured. The capture is a second name of the value the outer one keeps, and
+            // the field is what holds it: the field's `set` adds the one count for that name
+            // (a container holds its fields), so nothing more is counted here.
             const type::Type *captureType = tupleType->typeAt(slots[i]);
             CAMEL_ASSERT_NOT_VIEW(values[i], captureType, "a closure capture");
-            slot_t capture = values[i];
-            if (captureType->code() == type::TypeCode::Array) {
-                capture = shareArrayForSecondNameAt(
-                    site,
-                    captureType->code(),
-                    capture,
-                    camel::rt::detail::valueAllocator());
-            }
-            closureData->set<slot_t>(slots[i], capture, tupleType);
+            closureData->set<slot_t>(slots[i], values[i], tupleType);
         }
     } break;
     default:

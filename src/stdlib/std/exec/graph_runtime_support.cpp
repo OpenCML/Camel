@@ -20,7 +20,6 @@
 #include "camel/runtime/region_roots.h"
 
 #include "camel/core/rtdata/array.h"
-#include "camel/core/rtdata/array_handoff.h"
 #include "camel/core/rtdata/foreign.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/struct.h"
@@ -1741,22 +1740,6 @@ Function *makeBoundFunction(
             CAMEL_ASSERT_NOT_VIEW(values[k], tupleType->typeAt(k), "a closure capture");
             closure->set<slot_t>(k, values[k], tupleType);
         }
-        if (rootFrame != nullptr && rootSlot != 0) {
-            for (size_t k = 0; k < values.size(); ++k) {
-                const auto declared = tupleType->typeAt(k)->code();
-                if (declared != camel::core::type::TypeCode::Array) {
-                    continue;
-                }
-                const slot_t value  = closure->get<slot_t>(k);
-                const slot_t shared = camel::core::rtdata::shareArrayForSecondName(
-                    declared,
-                    value,
-                    camel::core::mm::autoSpace());
-                if (shared != value) {
-                    closure->set<slot_t>(k, shared, tupleType);
-                }
-            }
-        }
     }
     return function;
 }
@@ -1827,7 +1810,6 @@ void fillFrameForDirectInvoke(
         for (size_t i = 0; i < bind.slots.size(); ++i) {
             dest->set(bind.slots[i].second, bound[i]);
         }
-        camel::runtime::shareCallArgumentsForSecondName(*targetGraph, dest);
         return;
     }
 
@@ -1919,7 +1901,6 @@ void fillFrameForDirectInvoke(
     for (size_t i = 0; i < stagedCount; ++i) {
         dest->set(staged[i].first, staged[i].second);
     }
-    camel::runtime::shareCallArgumentsForSecondName(*targetGraph, dest);
     // The edge is known: it can answer the next call. One entry gives way; the others hold the
     // call nodes a body runs.
     bind.caller = callerGraph;
@@ -2075,7 +2056,6 @@ void fillFrameFromStagedIndirectCall(Frame *dest, const StagedIndirectCall &stag
         dest->set(slot, value);
     }
     if (const auto *targetGraph = dest->graph()) {
-        camel::runtime::shareCallArgumentsForSecondName(*targetGraph, dest);
     }
 }
 

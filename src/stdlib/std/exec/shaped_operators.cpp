@@ -16,7 +16,6 @@
 #include "camel/runtime/node_operator.h"
 
 #include "camel/core/mm.h"
-#include "camel/core/rtdata/array_handoff.h"
 #include "camel/core/rtdata/base.h"
 #include "camel/core/rtdata/fill.h"
 #include "camel/core/rtdata/func.h"
@@ -137,12 +136,7 @@ slot_t runConstruction(
         }
         slots = placed;
     }
-    camel::core::rtdata::writeRuntimeFillSlots(
-        made,
-        type,
-        slots,
-        values,
-        std::source_location::current());
+    camel::core::rtdata::writeRuntimeFillSlots(made, type, slots, values);
     frame.set(node.node->dataIndex, made);
     return camel::core::rtdata::toSlot(made);
 }
@@ -206,22 +200,6 @@ slot_t runBind(
         }
     }
     frame.set(node.node->dataIndex, function);
-    if (!captures.empty()) {
-        for (size_t k = 0; k < captures.size(); ++k) {
-            const auto declared = tupleType->typeAt(k)->code();
-            if (declared != camel::core::type::TypeCode::Array) {
-                continue;
-            }
-            const slot_t value  = closure->get<slot_t>(k);
-            const slot_t shared = camel::core::rtdata::shareArrayForSecondName(
-                declared,
-                value,
-                camel::core::mm::autoSpace());
-            if (shared != value) {
-                closure->set<slot_t>(k, shared, tupleType);
-            }
-        }
-    }
     return camel::core::rtdata::toSlot(function);
 }
 

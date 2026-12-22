@@ -323,9 +323,6 @@ void FastVMSchedPass::populateDirectCallFrame(
             camel::runtime::formalSlotValue(
                 static_cast<camel::core::type::TypeCode>(argTypes[0]),
                 readCallSlot(callerFrame, srcArgs[0])));
-        if (const auto *target = calleeFrame->graph()) {
-            camel::runtime::shareCallArgumentsForSecondName(*target, calleeFrame);
-        }
         return;
     }
     for (size_t argIndex = 0; argIndex < srcArgs.size(); ++argIndex) {
@@ -335,9 +332,6 @@ void FastVMSchedPass::populateDirectCallFrame(
             camel::runtime::formalSlotValue(
                 static_cast<camel::core::type::TypeCode>(argTypes[argIndex]),
                 readCallSlot(callerFrame, srcArgs[argIndex])));
-    }
-    if (const auto *target = calleeFrame->graph()) {
-        camel::runtime::shareCallArgumentsForSecondName(*target, calleeFrame);
     }
 }
 
@@ -371,9 +365,6 @@ void FastVMSchedPass::populateDirectCallFrameFromValues(
             camel::runtime::formalSlotValue(
                 static_cast<camel::core::type::TypeCode>(argTypes[0]),
                 argValues[0]));
-        if (const auto *target = calleeFrame->graph()) {
-            camel::runtime::shareCallArgumentsForSecondName(*target, calleeFrame);
-        }
         return;
     }
     for (size_t argIndex = 0; argIndex < argValues.size(); ++argIndex) {
@@ -383,9 +374,6 @@ void FastVMSchedPass::populateDirectCallFrameFromValues(
             camel::runtime::formalSlotValue(
                 static_cast<camel::core::type::TypeCode>(argTypes[argIndex]),
                 argValues[argIndex]));
-    }
-    if (const auto *target = calleeFrame->graph()) {
-        camel::runtime::shareCallArgumentsForSecondName(*target, calleeFrame);
     }
 }
 
@@ -506,7 +494,6 @@ void FastVMSchedPass::populateIndirectCallFrame(
     }
 
     populateFunctionClosureFrame(calleeFrame, func);
-    camel::runtime::shareCallArgumentsForSecondName(*targetGraph, calleeFrame);
 }
 
 FastVMSchedPass::IndirectSite &FastVMSchedPass::indirectSiteFor(
@@ -562,7 +549,6 @@ void FastVMSchedPass::fillIndirectFrame(
             camel::runtime::formalSlotValue(port.code, callerFrame->get<slot_t>(port.src)));
     }
     if (site.closure.empty()) {
-        camel::runtime::shareCallArgumentsForSecondName(*site.target, calleeFrame);
         return;
     }
     Tuple *closure = function->tuple();
@@ -579,7 +565,6 @@ void FastVMSchedPass::fillIndirectFrame(
             site.closure[i].first,
             camel::runtime::formalSlotValue(site.closure[i].second, closure->get<slot_t>(i)));
     }
-    camel::runtime::shareCallArgumentsForSecondName(*site.target, calleeFrame);
 }
 
 FastVMSchedPass::IndirectCallValues FastVMSchedPass::captureIndirectCallValues(
@@ -669,7 +654,6 @@ void FastVMSchedPass::populateMarkedCallFrame(
     }
 
     populateFunctionClosureFrame(calleeFrame, func);
-    camel::runtime::shareCallArgumentsForSecondName(*targetGraph, calleeFrame);
 }
 
 namespace {
@@ -1317,7 +1301,6 @@ slot_t FastVMSchedPass::invoke(
         GUARD(node != nullptr, "FastVM invoke closure node is null.");
         frame->set(node->dataIndex, closure[i]);
     }
-    camel::runtime::shareCallArgumentsForSecondName(*graph, frame);
 
     // One call on top of the calls already open in the program that asked for it, counted the way
     // a call through a function value is: it runs on the native stack and the recursion limit is

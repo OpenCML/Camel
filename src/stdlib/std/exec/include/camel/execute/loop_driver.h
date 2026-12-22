@@ -27,6 +27,7 @@
 #include "camel/core/error/runtime.h"
 #include "camel/core/mm.h"
 #include "camel/core/rtdata/array.h"
+#include "camel/core/rtdata/array_handoff.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/loop.h"
@@ -226,28 +227,24 @@ inline slot_t tapeEntryOf(slot_t value, const camel::core::type::Type *valueType
     return camel::core::rtdata::toSlot(::Array::view(array, extents));
 }
 
-/// The first value of a state, handed over as the loop's own name for it: a value another name
-/// already holds is a share of its storage (`Array::shareForSecondName`), the same hand-off a `var`
-/// store makes (`src/kernel/builtin/operators/ops.cpp`). A value in the static area always has
-/// another reader -- the program reads it again the next time it evaluates the loop's site -- so
-/// the first in-place writer over it copies it first, and after that every round asks the array
-/// itself whether it can write in place (`Array::writableInPlace`, design:
-/// docs/design/arrays-memory/README.cn.md 4.3).
+/// The first value of a bare state slot (k = 1, no collection), handed over as the loop's own
+/// name for it: the slot holds the value itself, so a value another name already holds gets one
+/// more holder (`retainArrayForSecondName`). A state that goes into a tuple does not take a name
+/// here: the tuple's field holds it, and the field's `set` adds the one count for that name. A
+/// value in the static area always has another reader -- the program reads it again the next time
+/// it evaluates the loop's site -- so the first in-place writer over it copies it first, and after
+/// that every round asks the array itself whether it can write in place
+/// (`Array::writableInPlace`, design: docs/design/arrays-memory/README.cn.md 4.3).
 inline slot_t sharedStateValue(slot_t value, const camel::core::type::Type *valueType) {
     if (valueType == nullptr || valueType->code() != camel::core::type::TypeCode::Array) {
         return value;
     }
-    ::Array *array = camel::core::rtdata::fromSlot<::Array *>(value);
-    if (array == nullptr) {
-        return value;
-    }
-    ::Array *second = array->shareForSecondName(camel::core::mm::autoSpace());
-    return second == array ? value : camel::core::rtdata::toSlot(second);
+    return camel::core::rtdata::retainArrayForSecondName(valueType->code(), value);
 }
 
-/// The value a state starts from, as the loop's own: an array the loop takes over is handed on as
-/// it is (no second name, so the first round that writes it in place writes the array it was
-/// given), and any other value is a share of the storage its other name holds.
+/// The value a bare state slot starts from, as the loop's own: an array the loop takes over is
+/// handed on as it is (no second name, so the first round that writes it in place writes the
+/// array it was given), and any other value is a name of the value its other name holds.
 inline slot_t startStateValue(
     const LoopShape &shape, size_t j, slot_t value, const camel::core::type::Type *valueType) {
     if (j < 32 && (shape.handedStates & (static_cast<uint32_t>(1u) << j)) != 0) {
@@ -263,26 +260,16 @@ inline slot_t startStateValue(
 /// and one empty array per collection slot.
 template <typename Host> inline void startLoopState(const LoopShape &shape, Host &host) {
     const size_t k = shape.layout.stateCount;
-    // The declared type of the j-th state value: the loop's value is the state itself when it hands
-    // out one value and collects nothing, and a tuple of the states (then the collection slots)
-    // when it does either. `sharedStateValue` needs it to ask an array for the hand-off.
-    const auto stateTypeAt = [&](size_t j) -> const camel::core::type::Type * {
-        if (k == 1 && !shape.collecting()) {
-            return shape.valueType;
-        }
-        return shape.valueType == nullptr ? nullptr : shape.valueType->typeAt(j);
-    };
     if (!shape.collecting()) {
         if (k == 1) {
             host.setStateValue(
-                detail::startStateValue(shape, 0, host.initialState(0), stateTypeAt(0)));
+                detail::startStateValue(shape, 0, host.initialState(0), shape.valueType));
         } else {
             ::Tuple *state = ::Tuple::create(k, camel::core::mm::autoSpace());
             for (size_t j = 0; j < k; ++j) {
-                state->set(
-                    j,
-                    detail::startStateValue(shape, j, host.initialState(j), stateTypeAt(j)),
-                    shape.valueType);
+                // The tuple's field is the state's name for the value: `set` adds that one count,
+                // so the value is not counted again here.
+                state->set(j, host.initialState(j), shape.valueType);
             }
             host.setStateValue(camel::core::rtdata::toSlot(state));
         }
@@ -296,10 +283,32 @@ template <typename Host> inline void startLoopState(const LoopShape &shape, Host
     ::Tuple *work =
         ::Tuple::create(shape.layout.valueComponentCount(), camel::core::mm::autoSpace());
     for (size_t j = 0; j < k; ++j) {
-        work->set(
-            j,
-            detail::startStateValue(shape, j, host.initialState(j), stateTypeAt(j)),
-            shape.valueType);
+        const camel::core::type::Type *stateType =
+            shape.valueType == nullptr ? nullptr : shape.valueType->typeAt(j);
+        const bool takesItOver =
+            j < 32 && (shape.handedStates & (static_cast<uint32_t>(1u) << j)) != 0;
+        if (stateType != nullptr && stateType->code() == camel::core::type::TypeCode::Array &&
+            !takesItOver) {
+            // The loop's state is its own storage from the first round. An initial array the loop
+            // does not take over -- a static literal, a name of another value -- is copied once at
+            // the entry (doc 18: the loop copies its state once at the entry), so a round the plan
+            // runs in place writes the loop's array and not the literal or the other name's array.
+            // The copy is the loop's own, and its creator's count is handed to the field: the
+            // tuple's `set` adds the field's one count, and the creator gives its own back.
+            auto *array = camel::core::rtdata::fromSlot<::Array *>(host.initialState(j));
+            if (array != nullptr) {
+                ::Array *own = static_cast<::Array *>(array->clone(
+                    camel::core::mm::autoSpace(),
+                    static_cast<const camel::core::type::ArrayType *>(stateType),
+                    /* copyContents= */ true));
+                work->set(j, camel::core::rtdata::toSlot(own), shape.valueType);
+                own->releaseCount();
+                continue;
+            }
+        }
+        // The tuple's field is the state's name for the value: `set` adds that one count, so the
+        // value is not counted again here.
+        work->set(j, host.initialState(j), shape.valueType);
     }
     for (size_t c = 0; c < shape.layout.collectionCount; ++c) {
         const size_t index                 = shape.layout.collectionValueIndex(c);
@@ -371,15 +380,19 @@ inline void takeLoopRound(const LoopShape &shape, Host &host, slot_t result) {
                 ((shape.layout.lastOnlyCollections >> c) & 1u) != 0) {
                 // Every reader of this slot can be answered by one cell -- it asks whether the slot
                 // is empty, or reads its last element -- so one cell answers for the rounds: the
-                // slot holds the value the last round produced and keeps nothing before it. The
-                // first round appends, and every round after it writes that one place
-                // (`LoopLayout::lastOnlyCollections`, `ExecPlan`). A round that hands out a run is
-                // not marked: one cell would have to be the run's last element, which this path
-                // does not compute.
+                // slot holds the last round's entry and keeps nothing before it. The first round
+                // appends, and every round after it writes that one place
+                // (`LoopLayout::lastOnlyCollections`, `ExecPlan`). The entry is the one the rounds'
+                // tape holds for that round (`tapeEntryOf`): a compact array's entry is a view of
+                // the array, so the round's value does not get a second name here and the next
+                // round's append still finds the state's value alone (`Array::appendableInPlace`).
+                // A round that hands out a run is not marked: one cell would have to be the run's
+                // last element, which this path does not compute.
+                const slot_t entry = detail::tapeEntryOf(roundValue, arrayType->elemType());
                 if (array->size() == 0) {
-                    array->append(roundValue, arrayType);
+                    array->append(entry, arrayType);
                 } else {
-                    array->set(0, roundValue, arrayType);
+                    array->set(0, entry, arrayType);
                 }
                 continue;
             }
@@ -406,6 +419,18 @@ inline void takeLoopRound(const LoopShape &shape, Host &host, slot_t result) {
         // round by round). A terminal record keeps its result as its storage and does not come
         // through here.
         if (produced != nullptr) {
+            // Give the fields back where their values are stored now, before releasing the tuple:
+            // the state holds the state components and the collection tapes hold the collected
+            // ones, so a field that still counts its value is a holder this round no longer has.
+            // A collector that releases at zero drops those references with the tuple below;
+            // mark-sweep keeps a dead tuple's fields counted until the sweep, and a round's result
+            // left behind would keep the state it handed over counted -- the next round's write
+            // would find the state with a second holder and copy instead of writing in place.
+            // Emptying the fields first means the release (or the sweep) has nothing left to drop,
+            // and both collectors leave the state alone after the round.
+            for (size_t f = 0; f < produced->size(); ++f) {
+                produced->set<slot_t>(f, NullSlot);
+            }
             produced->releaseCount();
         }
     } catch (const camel::core::mm::MemoryExhausted &e) {
