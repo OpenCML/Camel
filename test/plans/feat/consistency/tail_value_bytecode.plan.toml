@@ -1,0 +1,36 @@
+id = "consistency.tail_value_bytecode"
+order = 367
+tier = "fast"
+tags = ["feat", "consistency", "call", "function_value", "bytecode"]
+desc = "The bytecode dump of the function-value tail recursion names the call through the value TAIL, not a plain CALL: the target is dynamic and the call is in tail position, so the indirect call header carries the tail flag."
+
+[defaults]
+kind = "behavior"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+expect_output_not_contains = ["[Error]", "Floating point exception", "Segmentation fault", "dumped core"]
+timeout_ms = 30000
+
+[[tests]]
+name = "value.tail_value_bytecode"
+desc = "The bytecode dump of the same function-value tail recursion names the call through the value TAIL, not a plain CALL: the target is dynamic and the call is in tail position, so the indirect call header carries the tail flag."
+case = "../../../cases/consistency/values/tail_value.cml"
+args = ["${case}", "std::fvm::bytecode", "std::nop"]
+backends = false
+expect_exit = 0
+timeout_ms = 10000
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stdout.split('\n')
+const head = lines.findIndex((l) => l.trim() === 'tail_let:')
+assert(head >= 0, 'the bytecode dump has the tail_let graph: ' + JSON.stringify(lines.slice(0, 5)))
+let end = lines.length
+for (let i = head + 1; i < lines.length; i++) {
+  if (lines[i].length > 0 && !/^\s/.test(lines[i])) { end = i; break }
+}
+const body = lines.slice(head + 1, end)
+const plain = body.filter((l) => /^\s*\[\s*\d+\]\s+CALL\b/.test(l))
+const tail = body.filter((l) => /^\s*\[\s*\d+\]\s+TAIL\b/.test(l))
+assert(plain.length === 0, 'the call through the function value is not a plain CALL: ' + plain.join(' | '))
+assert(tail.length >= 1, 'the call through the function value is TAIL in the bytecode: ' + body.join(' | '))
+}
+"""

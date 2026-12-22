@@ -96,6 +96,14 @@ inline slot_t readPureScalar(
 bool isViewSlot(slot_t slot, const camel::core::type::Type *type);
 
 /**
+ * Whether `pointer` is the address of a view's object: one cell of this thread's ring for its
+ * kind, or the cell a slot-shaped element reuses. A view is not in a managed space, so a store
+ * that has only a slot word asks this question before it reads the word as an object:
+ * `camel/core/rtdata/slot_contract.h#contentOfSlot`.
+ */
+bool isViewPointer(const void *pointer);
+
+/**
  * The guard at a store boundary: a view must have been materialised before a value is stored
  * (design principles 10.5). It is live in every build, because the failure it catches is a
  * wrong value rather than a crash: a view names one cell of the thread-local view ring, so once

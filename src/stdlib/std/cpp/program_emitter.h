@@ -5,10 +5,10 @@
  * A whole program as one C++ translation unit (docs/design/cpp-standalone/README.cn.md,
  * section 3): which graphs become functions, the entry, and the layout of the file.
  *
- * The file includes camel/rt.h, camel/standalone/heap.h and (when bridged)
- * camel/standalone/bridge.h, and nothing of the compiler: it builds with any C++20 compiler and
- * the headers of a Camel installation, and links the kernel archive (and, when bridged, the std
- * and module archives its manifest names) statically.
+ * The file includes camel/rt.h, the heap-value headers under camel/standalone/ and (when
+ * bridged) camel/standalone/bridge.h, and nothing of the compiler: it builds with any C++20
+ * compiler and the headers of a Camel installation, and links the kernel archive (and, when
+ * bridged, the std and module archives its manifest names) statically.
  */
 
 #pragma once

@@ -25,4 +25,16 @@ if(TARGET camel-module-graph-static AND TARGET camel-module-json-static)
         camel-kernel-static
         GTest::gtest
     )
+
+    # The slot contract: a slot's word against the type it is stored under, at
+    # `GraphDraft::materializeStaticValue` (the `Draft` handle type is the graph module's) and at
+    # `Frame::set`. Its own binary so the module-value allocation cases keep their count.
+    add_executable(camel-slot-contract-test main.cpp test_slot_contract.cpp)
+    target_libcamel_tool_options(camel-slot-contract-test)
+    target_camel_stack_size(camel-slot-contract-test)
+    target_link_libraries(camel-slot-contract-test PRIVATE
+        camel-module-graph-static
+        camel-kernel-static
+        GTest::gtest
+    )
 endif()

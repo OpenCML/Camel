@@ -5,13 +5,14 @@
 
 #include "camel/execute/atomic_locks.h"
 
+#include "camel/core/error/diagnostics/messages/runtime.h"
+#include "camel/core/error/runtime.h"
 #include "camel/utils/assert.h"
 
 #include <algorithm>
 #include <map>
 #include <memory>
 #include <mutex>
-#include <stdexcept>
 
 namespace camel::execute {
 
@@ -106,11 +107,17 @@ std::vector<LockTarget> atomicLockTargets(
     return targets;
 }
 
-AtomicGuard::AtomicGuard(const std::vector<LockTarget> &targets) {
+AtomicGuard::AtomicGuard(
+    const std::vector<LockTarget> &targets, camel::source::origin_id_t origin) {
     if (holdsAtomic) {
-        throw std::logic_error(
-            "an atomic block was entered while another is held: a block takes all its resources at "
-            "its entry, and a second block under it would take them in a second step");
+        // Entering a block through a function value is not known where the outer block is
+        // compiled; the inner block's own place is what the report names.
+        throw camel::core::error::RuntimeFault(
+            camel::core::error::RuntimeDiag::AtomicNested,
+            {},
+            "",
+            nullptr,
+            camel::core::error::ExecutionSiteHint{.cachedOrigin = origin});
     }
     GUARD(
         std::is_sorted(targets.begin(), targets.end(), lockTargetBefore),

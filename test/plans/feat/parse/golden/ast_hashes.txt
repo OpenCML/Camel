@@ -5734,6 +5734,7 @@ b114d0fc607401e3 ok test/cases/para/exec_pred/sync_block.cml
 1b56252b782d3784 ok test/cases/para/handoff/depth_across.cml
 6f507c4ed4001cc1 ok test/cases/para/handoff/fault_after_caught.cml
 68b3e75cfc444896 ok test/cases/para/handoff/fault_deep.cml
+e836cdb0b71b8213 ok test/cases/para/handoff/fault_independent_effects.cml
 f07d0750952458fb ok test/cases/para/handoff/fault_slow_earliest.cml
 0edffbc0e8b2206a ok test/cases/para/handoff/fault_with_two_calls_out.cml
 97c375927d754d7c ok test/cases/para/handoff/fork_cost.cml
@@ -5995,6 +5996,7 @@ eea7bd8257615bef ok test/cases/trans/macro/deep_chain.cml
 b30e7180f1b3a25d ok test/cases/trans/macro/failed_evaluation.cml
 f0230e1e5a212ca7 ok test/cases/trans/macro/failed_no_rule.cml
 ed05b8326e702c2c ok test/cases/trans/macro/failed_unreached.cml
+5829dccd4059e1ee ok test/cases/trans/macro/fault_independent_effects.cml
 6e6da989e25f7caa ok test/cases/trans/macro/function_arg.cml
 f9161c398618a4cd ok test/cases/trans/macro/function_constant.cml
 12f1188414caadc6 ok test/cases/trans/macro/functor.cml

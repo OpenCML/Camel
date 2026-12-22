@@ -8,6 +8,7 @@
 #include "camel/core/operator.h"
 #include "camel/core/rtdata.h"
 #include "camel/core/rtdata/aggregate.h"
+#include "camel/core/rtdata/slot_contract.h"
 #include "camel/utils/log.h"
 #include "camel/utils/type.h"
 
@@ -17,6 +18,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <new>
+#include <source_location>
+#include <string_view>
 
 namespace camel::core::error {
 class FaultState;
@@ -49,6 +52,15 @@ inline constexpr size_t kFrameLogArrayLimit = 64;
 /// through the frame's record, which is where the graph keeps its name for the frame's readers.
 [[noreturn]] void
 throwFramePoolExhausted(const camel::runtime::FrameLayout *layout, size_t poolBytes);
+
+/// The refusal of a store into dynamic slot `slotIndex` of the graph `graphName` that would put
+/// into the slot a value its declared `type` does not take: the reading names the slot's content,
+/// the type, the slot and the graph, and the store's own position `site`. Debug fails the
+/// assertion at the store; Release raises a located runtime fault there, which the run reports at
+/// the node that stored (`camel/core/rtdata/slot_contract.h#requireSlotFitsType`).
+[[noreturn]] void throwMisplacedFrameValue(
+    std::string_view graphName, size_t slotIndex, slot_t value, const camel::core::type::Type *type,
+    const std::source_location &site);
 
 class Frame : public rtdata::Object {
   public:
@@ -239,7 +251,10 @@ class Frame : public rtdata::Object {
         return res;
     }
 
-    template <typename T> void set(data_idx_t index, T value) {
+    template <typename T>
+    void
+    set(data_idx_t index, T value,
+        const std::source_location &site = std::source_location::current()) {
         if (index == 0) {
             // Slot 0 is the canonical "no runtime storage" sentinel. Void-return
             // calls and control-only nodes may still flow through generic write
@@ -282,9 +297,20 @@ class Frame : public rtdata::Object {
             // which the next element read of the same loop overwrites, and it is not an
             // allocated object (the verifier reports it as "outside managed object regions").
             // The store is the boundary, as it is in Tuple::set and Struct::set; a higher-order
-            // operator hands an element of a compact array to its callback through this path
-            // A scalar slot pays one code comparison, a real aggregate two loads.
-            const type::TypeCode code = dynamicAreaType_->codes()[idx];
+            // operator hands an element of a compact array to its callback through this path.
+            // The view test below pays one code comparison for a scalar slot and two loads for a
+            // real aggregate.
+            const type::Type *declared = dynamicAreaType_->typeAt(idx);
+            const type::TypeCode code  = dynamicAreaType_->codes()[idx];
+            // A slot holds one word and the frame has no tag for it: what the word is can be read
+            // from the value (a scalar, or an object whose kind its header states) but not from
+            // the slot. A word of another kind must not reach the view test below or the store:
+            // that test reads a Struct/Tuple header, and any other object's header read that way
+            // is a kind's bytes misread as a size -- and a scalar read as an object is a
+            // dereference of an address that was never a pointer.
+            if (CAMEL_UNLIKELY(!rtdata::slotFitsType(slot, declared))) {
+                throwMisplacedFrameValue(graphName(), idx, slot, declared, site);
+            }
             if ((code == type::TypeCode::Struct || code == type::TypeCode::Tuple) &&
                 rtdata::isViewValue(slot, code)) {
                 slot = rtdata::materializeIfViewAt(
@@ -966,6 +992,34 @@ class FramePool {
         frame->initializeLoopRounds();
         _resetTop();
         return frame;
+    }
+
+    /// Releases every frame from the pool's top down to `frame`, inclusive. A frame the pool does
+    /// not hold is left alone. This is the way out for an activation unwound by a C++ exception,
+    /// where no return gave its frames back: `release` only takes the top frame, and releasing the
+    /// root alone would pass over the frames above it. When `releaseFrame` is false the frames
+    /// above `frame` go and `frame` stays (a borrowed root).
+    inline void releaseTo(Frame *frame, bool releaseFrame = true) {
+        if (frame == nullptr || !isActive(frame)) {
+            return;
+        }
+        std::vector<Frame *> active;
+        forEachActiveFrame([&](Frame *one) { active.push_back(one); });
+        for (auto it = active.rbegin(); it != active.rend(); ++it) {
+            Frame *one = *it;
+            if (one == frame) {
+                if (releaseFrame) {
+                    one->releaseHeldCounts();
+                    release(one);
+                }
+                break;
+            }
+            if (!isActive(one)) {
+                continue;
+            }
+            one->releaseHeldCounts();
+            release(one);
+        }
     }
 
     inline void release(Frame *frame) {

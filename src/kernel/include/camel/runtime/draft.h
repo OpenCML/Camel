@@ -40,6 +40,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <source_location>
 #include <span>
 #include <string>
 #include <string_view>
@@ -1558,8 +1559,13 @@ class GraphDraft : public camel::graph::Graph {
     }
     gc_slot_idx_t allocateRuntimeSlot(camel::core::type::Type *type);
     size_t appendStaticSlot(slot_t value, camel::core::type::Type *type);
-    gc_node_ref_t
-    materializeStaticValue(slot_t value, camel::core::type::Type *type, uint8_t runtimeFlags = 0);
+    /// Makes the constant node that holds `value` under `type`. The value must be what `type`
+    /// takes: a word of another kind is refused here, at the caller (the reading names the
+    /// caller's `site`), rather than stored under a type it would later be read through
+    /// (`camel/core/rtdata/slot_contract.h`).
+    gc_node_ref_t materializeStaticValue(
+        slot_t value, camel::core::type::Type *type, uint8_t runtimeFlags = 0,
+        const std::source_location &site = std::source_location::current());
     void setStaticSlot(size_t index, slot_t value);
     void addDependency(GraphId graph);
     void addSubGraph(GraphId graph);

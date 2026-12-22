@@ -30,6 +30,7 @@
 #include "camel/core/type/composite/func.h"
 #include "camel/execute/executor.h"
 #include "camel/execute/fault_isolation.h"
+#include "camel/execute/fault_propagation.h"
 #include "camel/execute/function_call.h"
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/execute/limits.h"
@@ -501,6 +502,36 @@ std::optional<MacroEvalResult>
 MacroEvaluator::tryEvaluate(const MacroCandidate &candidate, std::ostream &os) {
     // Effects executed while a call is evaluated ahead of time are traced with stage "macro".
     camel::core::effect_trace::MacroStageScope macroStage;
+    // A fault an operator raised and a fault a callee handed on carry the same value: what was
+    // raised, where, and the several places a refusal names. Both are collected the same way.
+    const auto recordFault = [&](const RuntimeFault &fault) {
+        const DiagInfo info = getDiagInfo(fault.diag());
+        const auto rendered = [&](const std::vector<std::string> &args) {
+            std::string message = info.message;
+            for (size_t i = 0; i < args.size(); ++i) {
+                const std::string slot = std::format("{{{}}}", i);
+                for (size_t at = message.find(slot); at != std::string::npos;
+                     at        = message.find(slot, at + args[i].size())) {
+                    message.replace(at, slot.size(), args[i]);
+                }
+            }
+            return message;
+        };
+        if (fault.carried().empty()) {
+            noteFailure(
+                candidate,
+                std::format("{}: {}", info.name, rendered(fault.formatArgs())),
+                fault.hint().cachedOrigin);
+        } else {
+            for (const camel::core::error::CarriedReport &report : fault.carried()) {
+                noteFailure(
+                    candidate,
+                    std::format("{}: {}", info.name, rendered(report.formatArgs)),
+                    report.origin,
+                    report.related);
+            }
+        }
+    };
     try {
         auto *runtimeGraph = candidate.runtimeGraph;
         const auto *node   = runtimeGraph ? runtimeGraph->node(candidate.nodeRef) : nullptr;
@@ -554,41 +585,13 @@ MacroEvaluator::tryEvaluate(const MacroCandidate &candidate, std::ostream &os) {
         }
         noteFailure(candidate, std::format("{}{}: {}", d.name, where, d.message));
         return std::nullopt;
+    } catch (const camel::execute::PropagatedFault &passed) {
+        (void)os;
+        recordFault(passed.fault);
+        return std::nullopt;
     } catch (const RuntimeFault &fault) {
         (void)os;
-        // A fault of an operator the evaluation ran: its diagnostic name and message, as the
-        // run would report it, at the place the fault names when it names one. A fault that
-        // refused several places carries one report per place (see CarriedReport), and each of
-        // them is collected as a refusal of its own: an expansion happens at compile time, where
-        // every refusal is collected in one round instead of stopping at the first (design
-        // principles 8). What a run shows of the collected ones is one fault, the first in source
-        // order, with the rest as its related positions (`reportFailures`).
-        const DiagInfo info = getDiagInfo(fault.diag());
-        const auto rendered = [&](const std::vector<std::string> &args) {
-            std::string message = info.message;
-            for (size_t i = 0; i < args.size(); ++i) {
-                const std::string slot = std::format("{{{}}}", i);
-                for (size_t at = message.find(slot); at != std::string::npos;
-                     at        = message.find(slot, at + args[i].size())) {
-                    message.replace(at, slot.size(), args[i]);
-                }
-            }
-            return message;
-        };
-        if (fault.carried().empty()) {
-            noteFailure(
-                candidate,
-                std::format("{}: {}", info.name, rendered(fault.formatArgs())),
-                fault.hint().cachedOrigin);
-        } else {
-            for (const camel::core::error::CarriedReport &report : fault.carried()) {
-                noteFailure(
-                    candidate,
-                    std::format("{}: {}", info.name, rendered(report.formatArgs)),
-                    report.origin,
-                    report.related);
-            }
-        }
+        recordFault(fault);
         return std::nullopt;
     } catch (const std::exception &e) {
         (void)os;
@@ -1142,14 +1145,18 @@ slot_t MacroEvaluator::executeFunction(
     ::Tuple *staticAreaSnapshot = staticAreas_->cloneStaticArea(runtimeGraph);
     Frame *frame          = framePool_.acquire(runtimeGraph->frameLayout(), staticAreaSnapshot);
     bool enteredExecution = false;
-    // A callee whose exit is a fault boundary turns the faults that arose in it into the value it
-    // declares (design principles 2.2, 3.9). The boundary is opened where this activation starts --
-    // before its body runs, whatever call carried us here -- and the value this function answers is
-    // the one that exit produces, failed form included. Opening it is the kernel's
-    // (camel/execute/fault_isolation.h, `runAcrossBoundary`): the frame stays this evaluator's, and
-    // it is given back before the fault is turned into the value, which is where it was given back
-    // before.
-    auto abandon = [&](bool unwinding) {
+    // A fault is a value of this activation's frame (camel/core/error/fault_state.h): an operator
+    // or callee that raises one records it at its node, the nodes that read it are skipped, and
+    // the independent nodes of the same activation still run. The activation's exit is where an
+    // open boundary turns the canonical fault into the failed value; every other activation hands
+    // it to its caller, which records it at the call node. The boundary scope remains for the
+    // operators that ask whether a boundary is open, but this evaluator no longer unwinds to it.
+    bool frameGivenBack = false;
+    auto abandon        = [&](bool unwinding) {
+        if (frameGivenBack) {
+            return;
+        }
+        frameGivenBack = true;
         if (enteredExecution) {
             recursionDepth_--;
             enteredExecution = false;
@@ -1162,56 +1169,62 @@ slot_t MacroEvaluator::executeFunction(
         }
         framePool_.release(frame);
     };
-    // The activation's body: the value `executeGraph` gave, with the frame already given back, on
-    // the way out and on a fault alike.
-    const auto body = [&]() -> slot_t {
-        try {
-            fillArgs(frame, runtimeGraph);
-            if (!runtimeGraph->closureNodes().empty()) {
-                auto *closure           = funcRoot.getAs<::Function>()->tuple();
-                const auto closureNodes = runtimeGraph->closureNodes();
-                GUARD(
-                    closure != nullptr && closureNodes.size() == closure->size(),
-                    "Runtime closure tuple mismatch in macro execution.");
-                for (size_t i = 0; i < closureNodes.size(); ++i) {
-                    const auto *closureRecord = runtimeGraph->node(closureNodes[i]);
-                    GUARD(closureRecord != nullptr, "Macro runtime closure record is missing.");
-                    frame->set(closureRecord->dataIndex, closure->get<slot_t>(i));
-                }
-            }
-            recursionDepth_++;
-            enteredExecution = true;
-            mm::safepoint("macro function entry");
-            const slot_t result = executeGraph(frame, runtimeGraph);
-            abandon(false);
-            return result;
-        } catch (...) {
-            abandon(true);
-            throw;
-        }
-    };
-    if (runtimeGraph->exitBehavior() != camel::runtime::GraphExitBehavior::FaultsBecomeErrors) {
-        return body();
+    const bool boundary =
+        runtimeGraph->exitBehavior() == camel::runtime::GraphExitBehavior::FaultsBecomeErrors;
+    std::optional<FaultIsolationScope> boundaryScope;
+    if (boundary) {
+        boundaryScope.emplace();
     }
-    // The type the exit boxes into is the kernel's reading of the exit node, not this back end's
-    // (kernel/execute/fault_isolation.cpp): for a `try` body the callee's own result type is `T!`,
-    // which the box would read as "already fallible" and hand on unboxed.
-    return camel::execute::runAcrossBoundary(
-        camel::execute::exitValueType(*runtimeGraph),
-        true,
-        [&]() -> slot_t {
-            // A fault is described rather than recorded exactly while a boundary is open
-            // (core/error/runtime.cpp, `reportRuntimeFault`), and the boundary the layer opened is
-            // open here: this runs inside its scope. So the raw fault becomes the diagnostic it
-            // stands for here, before it leaves the activation.
-            try {
-                return body();
-            } catch (const RuntimeFault &raised) {
-                ExecutionSite site;
-                site.cachedOrigin = callOrigin;
-                throw reportRuntimeFault(*context_, raised, site);
+    try {
+        fillArgs(frame, runtimeGraph);
+        if (!runtimeGraph->closureNodes().empty()) {
+            auto *closure           = funcRoot.getAs<::Function>()->tuple();
+            const auto closureNodes = runtimeGraph->closureNodes();
+            GUARD(
+                closure != nullptr && closureNodes.size() == closure->size(),
+                "Runtime closure tuple mismatch in macro execution.");
+            for (size_t i = 0; i < closureNodes.size(); ++i) {
+                const auto *closureRecord = runtimeGraph->node(closureNodes[i]);
+                GUARD(closureRecord != nullptr, "Macro runtime closure record is missing.");
+                frame->set(closureRecord->dataIndex, closure->get<slot_t>(i));
             }
-        });
+        }
+        recursionDepth_++;
+        enteredExecution = true;
+        mm::safepoint("macro function entry");
+        const slot_t result = executeGraph(frame, runtimeGraph);
+        const auto *selected =
+            camel::execute::frameHasFaults(*frame)
+                ? camel::execute::selectCanonicalFrameFault(*frame, *program_, *runtimeGraph)
+                : nullptr;
+        if (selected == nullptr) {
+            abandon(false);
+            if (boundary) {
+                return camel::execute::wrapExitResult(
+                    result,
+                    camel::execute::exitValueType(*runtimeGraph));
+            }
+            return result;
+        }
+        const camel::core::error::ActivatedFault selectedFault = *selected;
+        if (!boundary) {
+            abandon(true);
+            throw camel::execute::PropagatedFault(selectedFault.fault, selectedFault.site);
+        }
+        // The failed value is located at the call that crossed the boundary, as it was when a
+        // boundary converted the thrown fault; the fault itself stays the one recorded.
+        camel::core::error::ActivatedFault placed = selectedFault;
+        placed.site.cachedOrigin                  = callOrigin;
+        const camel::core::error::Diagnostic diagnostic =
+            camel::execute::describeFrameFault(*context_, placed);
+        abandon(true);
+        return camel::execute::faultToExitResult(
+            diagnostic,
+            camel::execute::exitValueType(*runtimeGraph));
+    } catch (...) {
+        abandon(true);
+        throw;
+    }
 }
 
 struct MacroEvaluator::NodePolicy {
@@ -1428,39 +1441,63 @@ slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
             camel::runtime::PositionValue::NoSlot) {
             return;
         }
-        const auto &en = runtimeRecords[at];
-        const NodeAction action =
-            camel::execute::nodeActionOf(*runtimeGraph, en, execPlan.step[at]);
-        NodePolicy policy{*this, *runtimeGraph, *frame, node, runtimeNodeIndex, at};
-        const NodeOutcome outcome = camel::execute::dispatchNode(action, policy);
-        GUARD(
-            outcome == NodeOutcome::Continue,
-            "Macro evaluation cannot tail-call or yield through the node dispatch.");
-        // The rows the plan has at this node's position, as every other back end runs them: an
-        // operator's inside `callOperator` (its `onOper` above); a LOOP's and an EACH's at the exit
-        // the loop driver reaches; every other node's after the node stored its value. A branch
-        // head (`camel::runtime::positionValueAt` answers `AtAnotherStep`) is this loop's node too:
-        // the plan leaves its position without rows (the unselected arm is released by the branch
-        // selector), and the rows a PICK carries belong to its merge, the same node at its second
-        // position. The failure question in `runNode` is still asked here, so an input failure the
-        // branch does not see stops it at the head as it does at every other node; a branch head's
-        // own slot is the branch result, which the merge writes, so there is no produced value to
-        // hand to that question. Every other position reads its own slot as before: a gate's slot
-        // is the value it forwards (the node a rewrite leaves in place of a value keeps that
-        // value's slot, camel/runtime/draft.cpp), which is what the gate's value is.
-        if (node->kind != camel::runtime::GCNodeKind::Oper &&
-            !camel::runtime::rowsRunAtRegionExit(node->kind)) {
-            const bool atAnotherPosition =
-                camel::runtime::positionValueAt(node->kind, execPlan.step[at]) ==
-                camel::runtime::PositionValue::AtAnotherStep;
-            (void)camel::execute::runNode(
-                {execPlan, *frame, runtimeNodeIndex, static_cast<uint32_t>(at)},
-                [&] {
-                    if (atAnotherPosition || node->dataIndex == 0) {
-                        return NullSlot;
-                    }
-                    return frame->get<slot_t>(node->dataIndex);
-                });
+        // A node whose value a fault took is skipped, and so are the nodes that read it; a node
+        // with no data or synchronization path from the fault still runs. A branch whose selector
+        // faulted has its arms prepared by the gate and runs on a selector that selects no arm.
+        if (camel::execute::faultGateSkipsNode(*frame, *runtimeGraph, execPlan, runtimeNodeIndex)) {
+            return;
+        }
+        try {
+            const auto &en = runtimeRecords[at];
+            const NodeAction action =
+                camel::execute::nodeActionOf(*runtimeGraph, en, execPlan.step[at]);
+            NodePolicy policy{*this, *runtimeGraph, *frame, node, runtimeNodeIndex, at};
+            const NodeOutcome outcome = camel::execute::dispatchNode(action, policy);
+            GUARD(
+                outcome == NodeOutcome::Continue,
+                "Macro evaluation cannot tail-call or yield through the node dispatch.");
+            // The rows the plan has at this node's position, as every other back end runs them: an
+            // operator's inside `callOperator` (its `onOper` above); a LOOP's and an EACH's at the
+            // exit the loop driver reaches; every other node's after the node stored its value. A
+            // branch head (`camel::runtime::positionValueAt` answers `AtAnotherStep`) is this
+            // loop's node too: the plan leaves its position without rows (the unselected arm is
+            // released by the branch selector), and the rows a PICK carries belong to its merge,
+            // the same node at its second position. The failure question in `runNode` is still
+            // asked here, so an input failure the branch does not see stops it at the head as it
+            // does at every other node; a branch head's own slot is the branch result, which the
+            // merge writes, so there is no produced value to hand to that question. Every other
+            // position reads its own slot as before: a gate's slot is the value it forwards (the
+            // node a rewrite leaves in place of a value keeps that value's slot,
+            // camel/runtime/draft.cpp), which is what the gate's value is.
+            if (node->kind != camel::runtime::GCNodeKind::Oper &&
+                !camel::runtime::rowsRunAtRegionExit(node->kind)) {
+                const bool atAnotherPosition =
+                    camel::runtime::positionValueAt(node->kind, execPlan.step[at]) ==
+                    camel::runtime::PositionValue::AtAnotherStep;
+                (void)camel::execute::runNode(
+                    {execPlan, *frame, runtimeNodeIndex, static_cast<uint32_t>(at)},
+                    [&] {
+                        if (atAnotherPosition || node->dataIndex == 0) {
+                            return NullSlot;
+                        }
+                        return frame->get<slot_t>(node->dataIndex);
+                    });
+            }
+        } catch (const camel::execute::PropagatedFault &passed) {
+            camel::execute::recordFrameFault(*frame, passed.fault, passed.site, runtimeNodeIndex);
+        } catch (const RuntimeFault &fault) {
+            if (!camel::core::error::isIsolatableFault(fault.diag())) {
+                throw;
+            }
+            camel::execute::recordFrameFault(
+                *frame,
+                fault,
+                camel::execute::makeNodeFaultSite(
+                    context_.get(),
+                    runtimeGraph,
+                    runtimeNodeIndex,
+                    recursionDepth_),
+                runtimeNodeIndex);
         }
     };
 

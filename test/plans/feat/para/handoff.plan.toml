@@ -491,6 +491,50 @@ assert(said[1] === '16', `the same shape ran again after the catch and was right
 }
 """
 
+[[tests]]
+name = "fault_independent_effects"
+desc = "A call that faults inside a `try` body does not stop the independent call beside it: both of `right`'s writes are seen, the caught division by zero comes after them, and the two calls run as separate chains with four workers. The same shape runs on `std::nvm`, `std::fvm` and `std::prl`."
+case = "../../../cases/para/handoff/fault_independent_effects.cml"
+args = ["-t", "4", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "prl"]
+backends_agree = ["exit_code"]
+expect_exit = 0
+timeout_ms = 20000
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stdout.trimEnd().split('\n').map((l) => l.trim()).filter(Boolean)
+const caught = lines.findIndex((l) => l.startsWith('caught: '))
+assert(caught >= 0, 'the fault was not caught: ' + JSON.stringify(lines))
+assert(lines[caught] === 'caught: Attempted division by zero.', 'the caught fault is not the division by zero: ' + JSON.stringify(lines))
+assert(lines.includes('left'), 'the faulting call did not run: ' + JSON.stringify(lines))
+assert(lines.includes('right start'), 'the independent call did not start: ' + JSON.stringify(lines))
+const ended = lines.indexOf('right end')
+assert(ended >= 0, 'the independent call did not end: ' + JSON.stringify(lines))
+assert(ended < caught, 'the independent call ended after the catch: ' + JSON.stringify(lines))
+}
+"""
+
+[[tests]]
+name = "fault_independent_effects.one_thread"
+desc = "The same fault and independent call with one worker, where the thread runs both calls in place."
+case = "../../../cases/para/handoff/fault_independent_effects.cml"
+args = ["-t", "1", "${case}", "std::prl"]
+expect_exit = 0
+timeout_ms = 20000
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stdout.trimEnd().split('\n').map((l) => l.trim()).filter(Boolean)
+const caught = lines.findIndex((l) => l.startsWith('caught: '))
+assert(caught >= 0, 'the fault was not caught: ' + JSON.stringify(lines))
+assert(lines[caught] === 'caught: Attempted division by zero.', 'the caught fault is not the division by zero: ' + JSON.stringify(lines))
+assert(lines.includes('left'), 'the faulting call did not run: ' + JSON.stringify(lines))
+assert(lines.includes('right start'), 'the independent call did not start: ' + JSON.stringify(lines))
+const ended = lines.indexOf('right end')
+assert(ended >= 0, 'the independent call did not end: ' + JSON.stringify(lines))
+assert(ended < caught, 'the independent call ended after the catch: ' + JSON.stringify(lines))
+}
+"""
+
 # --- the frame's bytes: three readings, one number ----------------------------------------------
 
 # --- a graph created while the program runs, on the single-threaded path ----------------------

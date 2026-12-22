@@ -73,8 +73,18 @@ Tuple *newTupleView(const Tuple::ViewData &data) {
 
 // A slot-shaped element is read one field at a time and never nests a view inside itself, so a
 // single reusable view per kind is enough for the whole loop: only the bytes pointer changes.
-Struct *reusedStructView(const Struct::ViewData &data) {
+ViewCell<Struct, Struct::ViewData> &reusedStructCell() {
     static thread_local ViewCell<Struct, Struct::ViewData> cell{};
+    return cell;
+}
+
+ViewCell<Tuple, Tuple::ViewData> &reusedTupleCell() {
+    static thread_local ViewCell<Tuple, Tuple::ViewData> cell{};
+    return cell;
+}
+
+Struct *reusedStructView(const Struct::ViewData &data) {
+    ViewCell<Struct, Struct::ViewData> &cell = reusedStructCell();
     new (cell.storage + ViewCell<Struct, Struct::ViewData>::kObjectOffset -
          sizeof(Struct::ViewData)) Struct::ViewData(data);
     return new (cell.storage + ViewCell<Struct, Struct::ViewData>::kObjectOffset)
@@ -82,12 +92,45 @@ Struct *reusedStructView(const Struct::ViewData &data) {
 }
 
 Tuple *reusedTupleView(const Tuple::ViewData &data) {
-    static thread_local ViewCell<Tuple, Tuple::ViewData> cell{};
+    ViewCell<Tuple, Tuple::ViewData> &cell = reusedTupleCell();
     new (cell.storage + ViewCell<Tuple, Tuple::ViewData>::kObjectOffset -
          sizeof(Tuple::ViewData)) Tuple::ViewData(data);
     return new (cell.storage + ViewCell<Tuple, Tuple::ViewData>::kObjectOffset)
         Tuple(data.layout->fieldCount, Tuple::kViewFlag);
 }
+
+bool isViewPointer(const void *pointer) {
+    if (pointer == nullptr) {
+        return false;
+    }
+    const auto address = reinterpret_cast<uintptr_t>(pointer);
+    // The address of a view object is one cell's object offset in this thread's ring of its kind,
+    // or the object offset of the cell a slot-shaped element reuses. The rings are arrays this
+    // file owns, so no other allocation can name one of those addresses.
+    const auto inCell = [address](const auto &cells, size_t cellBytes, size_t objectOffset) {
+        const uintptr_t base = reinterpret_cast<uintptr_t>(cells.data());
+        const uintptr_t span = cellBytes * cells.size();
+        return address >= base && address < base + span &&
+               (address - base) % cellBytes == objectOffset;
+    };
+    if (inCell(
+            structViews().cells,
+            sizeof(ViewCell<Struct, Struct::ViewData>),
+            ViewCell<Struct, Struct::ViewData>::kObjectOffset)) {
+        return true;
+    }
+    if (inCell(
+            tupleViews().cells,
+            sizeof(ViewCell<Tuple, Tuple::ViewData>),
+            ViewCell<Tuple, Tuple::ViewData>::kObjectOffset)) {
+        return true;
+    }
+    return address == reinterpret_cast<uintptr_t>(reusedStructCell().storage) +
+                          ViewCell<Struct, Struct::ViewData>::kObjectOffset ||
+           address == reinterpret_cast<uintptr_t>(reusedTupleCell().storage) +
+                          ViewCell<Tuple, Tuple::ViewData>::kObjectOffset;
+}
+
 slot_t pureViewOf(
     const std::byte *bytes, const type::Type *type, const type::DataLayout *layout,
     size_t stride) {

@@ -22,6 +22,7 @@
 
 #include "camel/core/context/frame.h"
 #include "camel/core/mm.h"
+#include "camel/core/rtdata/slot_contract.h"
 #include "camel/core/tags.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/utils/log.h"
@@ -2958,7 +2959,13 @@ size_t GraphDraft::appendStaticSlot(slot_t value, camel::core::type::Type *type)
 }
 
 gc_node_ref_t GraphDraft::materializeStaticValue(
-    slot_t value, camel::core::type::Type *type, uint8_t runtimeFlags) {
+    slot_t value, camel::core::type::Type *type, uint8_t runtimeFlags,
+    const std::source_location &site) {
+    camel::core::rtdata::requireSlotFitsType(
+        value,
+        type,
+        "GraphDraft::materializeStaticValue",
+        site);
     ++mutations_;
     const size_t slotIndex = appendStaticSlot(value, type);
     ASSERT(

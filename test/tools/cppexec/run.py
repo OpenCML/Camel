@@ -112,7 +112,7 @@ def cpp_include_dirs():
     roots above that are there. One written-down path is what went stale here -- the tests went on
     feeding the compiler a directory the move had emptied. All of them are passed, because the
     headers reach across the split: a program's camel/rt.h includes kernel headers, and its
-    camel/standalone/heap.h includes the heap headers beside it."""
+    camel/standalone/ headers include one another."""
     roots = [os.path.join(ROOT, *rel.split("/")) for rel in CPP_INCLUDE_ROOTS]
     found = [root for root in roots if os.path.isdir(root)]
     # None of them is there: name the newest anyway, so the compiler's own "file not found" carries

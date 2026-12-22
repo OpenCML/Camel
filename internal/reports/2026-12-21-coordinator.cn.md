@@ -444,3 +444,45 @@ C-326 单批      `f39552416a`（13:17；test-only，builds 0、total 112.1 s；
 **追记（13:40–13:50）**：**D-1222-56**（回执 taken）：① promo 已在前做完并回（`dm/promo-graph-readings` `6e4669259d` 留远端）；② 读数两级目录口径；③ C-425→lane-kernel-tidy、C-423→lane-exec-unify、C-424→前端常驻、C-417 在 lane-fmt；104 预核对 `ab51cbb6ca`：393/367/372 干净，**413 冲突**（math.cml `/// @pure` vs `panic`、ast_hashes）、**408 冲突**（docs reference 生成物、ast_hashes）→ 退回换底。**D-1222-57**（回执 taken）：立 **C-1216-426**（反向求导静默算错：分支臂只读外层中间值时余切不传回；`grad(loss)<0.5>(3.0,6.0)` 应 −3.0 打 0.0；五步归因、修分支规则一处、算不出必报诊断、两层测试+中心差分、loop/each/match 同类结论、examples/GPU 文件名）→ 派空闲 lane-graph-fuse 现在做。**102b 废**（13:39:54）：C-346 被工具跳过（15 文件文本冲突，merged 0/builds 0/pushed false/EXIT=0，integration 仍 `ab51cbb6ca`）→ C-346 令 lane-fact-layer 换底新尖重交 → 105。**C-370 交回**（13:47，pin `e20db7e35e`，3 笔；四目录全后端 fast 288/280/4/4、红 4 全在 326 表、新 0；AST 6126/0、guards 0、trace 0）→ 预核干净。**104 发令**（13:47，seat-2）：C-393+C-367+C-372+C-370 + fsh-dev 尖 `81abaaffb7`（5 合并；fsh-dev 含 camel-remote.ps1 改动 → 推前最小运行）；C-413/C-408 换底（到 `ab51cbb6ca`）→ 105。**主检出** ff `0c9d7979bd`。
 
 **追记（13:50–13:55）**：**D-1222-58**：立 C-1216-427（loop 值=各轮状态序列：教程 05_arrays_and_loops 中英各 3 行、两 tutorial 例、wordcount/step5 46、naive-in-expert-out/train_step 113；`->last`/`->last_or<初值>`/repetition.cn.md §2；每例实跑；README 不动）→ lane-loop-delivery（`lane/C-1216-427-loop-last-docs`，基 `ab51cbb6ca`）。**D-1222-59**：105 次序——C-346 先（基 104 落点换底、读数齐单独落 105a；期间别的枝不往 stdlib 声明进批），C-413/C-408 停手等 105a 落点再换底重读 → 105b 一起；C-426 归因先单报。两级目录点名：lane-fact-layer 用 (A)（14 目录 + feat/runtime + gpu + 5 docs 计划文件位名）。
+
+## 十八、12-22 14:00–18:00：105a 落定、328 发布、105b 落定、105c 在布
+
+**位置**
+
+```
+develop        `2f2c9501efb8`（328 发布；327 时 `0c9d7979bd`）
+integration    `b549f57f5c`（105b 落点 17:18；16:43 为 328 记录 `b31303adb44a`；16:10 为 105a `2f2c9501efb8`）
+105a           `2f2c9501efb8`（16:10；p1 `ee905e7474`/p2 `1624a6bfb2`；207 文件 +3235/−2203）
+328 晋级        16:13:43 起、29m59s、`verdict: no new red`；develop `0c9d7979bd`→`2f2c9501efb8`；tag `promotion/328`；记录 `63f0bbbd6831` → `b31303adb44a`
+105b           17:18 落 `b549f57f5c`（C-367→`5b54d14d28`、C-421→`4b1ce5a7e8`、C-407→`940a2c10e2`、C-425→`b0dac64acc`、fsh-dev `28ebba445c`→`d21873d24d`；regen `e0e5664382`）
+```
+
+**105a（16:10）**：`2f2c9501efb8`；builds 1/411.0 s、coverage regen 44.8 s、host 生成 268.4 s exit 0、total 969.7 s；guards `299/300, 83392/85000, 31/31, 143/143, 1/1` 0 新；trace 34/22/12 merges/0；moved +1 `compile.native_declarations/native.bodyless_without_from`、−1 `compile.effects_syntax/err.handle_nominal`（8985→8985）。r1（15:41 起）build `exit 1 in 502.2 s`：本地 ssh 父进程 15:50:17 断 → host 看门狗收 run（`.err`: `the process that started this run (2010161) is gone: ending the run 2010162`），归因构建撞锁 exit 4、nothing pushed、尖未动；r2（15:54 起）同参数成功。
+
+**328 晋级（16:13:43–16:43）**：`9556 cases, 188 red, 0 new, 0 new crash, 1/1 re-run timeouts green`；known 5（`compositions.grad_of_grad_quartic.fvm/.nvm`、`compositions.grad_vmap_f.fvm/.nvm`、`modules.graph.view_node_count_builds`）；`missing_cases` 1=`compile.effects_syntax/err.handle_not_nominal`（105a 改名用例，不挡发布）；comparison `new_reds 0 / new_crashes 0 / unread 0 / vanished 0 / unjudgeable 0`；check `1 run, 0 failed (193 s)`。GPU 观测与 327 逐字同（load 63.07/32；unread 6 `GpuScopeUnsupported`；`15 red, 3 recorded, 12 new NOT RECORDED` 名单同）→ 非 105a 新增、不进红表比较。记录 `63f0bbbd6831` 以 records-only 合并 `b31303adb44a`（p1 `2f2c9501efb8`/p2 `63f0bbbd6831`，只动 `internal/reports/` +36/−58）。
+
+**105b（17:18）**：`--no-fetch --base b31303adb44a --lanes lanes-105b.json --push`（seat-2，16:56 起）；merge 链 `b313→5b54→4b1c→940a→b0da→d218→e0e5(regen)` 逐笔对，tip p1 `d21873d24d`/p2 `e0e5664382`；5 pin `is-ancestor` 全 0；builds 1/916.9 s、total 1371.0 s；moved-entries 8985→8991（**+6、0 删、0 移动**：`consistency.tail_value_bytecode`、`mm.slot_contract/{debug,release}`、`para.handoff/fault_independent_effects{,.one_thread}`、`trans.macro/fault_independent_effects`）；guards 0/0（`check-internal-files 299/300`、`check-ruleset-module-surface 1/1`）；trace `20 commits, 12 read, 8 merges not read, 0 with traces, 0 trace(s)`；规则 10 复核 none、免最小运行。
+
+**D-1222-63..68**：**63**（C-421/C-407 直接进 105b）；**64**（A 类 120 条无函数体原生声明的签名补 `pure`/`uses`、单立 **C-1216-430**；GraphId 口径 `git grep -F -n GraphId -- src` 926 行/140 文件）；**65**（105b 不等 328、齐了起批、没齐归 105c）；**66**（铁律 10 改「晋级钉在它读的提交上，跑时 integration 照常合批；记录枝由晋级自己落、落不上的由合并位补」；`rules.md` 第 10 条与 `merge-seat.md` 第 76 行已改，随本批进）；**67**（C-364 刀 a 进 105c 前提=列 `--no-verify` sha 与没跑的检查+现尖原样补跑通过；writeAnswer 裁 A 无异议、交回附改到的行）；**68**（① C-364 刀 a 改裁 X 同意、不退 Y、MarkSweep 到不了 1 停下报持有者行；② 前提补跑收到；③ C-408 `write_lines` 现写法不收、摘出其余进 105c、另立卡前先最小例；④ `pass_not_found` 适配无异议）。
+
+**车道（14:00–17:20）**：
+- **C-346 落地 105a**（`3d46884b1d`，D-1222-60/61/62 后续）；A 类标签/GraphId 单立 **C-1216-430** 候 C-198 后。
+- **C-367** 交回 `d87b9bb015`（`--changed` 6272/114/30、114 红全在 327 → 0 新红 0 新崩；AST 6135+2；coverage check 过）→ 105b。
+- **C-425** 交回 `4a4ece4f67`（16 具名 208/200/8/0/0/0、8 红全在 327、target `atomic.nested_through_a_function_value_faults` PASS；新尖 debug `AtomicNested 12:9` 与旧读数逐字节同；`docs/diagnostics.md` 冲突取新尖+`diagnostics-catalog --write`=381）→ 105b。
+- **C-421 `67e843893b`、C-407 `af90e44295`**（读数 base 105a）→ 105b。
+- **C-413** 交回 `672b3fa6e7`（fresh `-Build release` named 7 102/101/1，唯一红 `registry.verify_ops` 在表 → 0 新红/off-table 0/崩 0；floor 四后端 12/12、故障原文 8/8；`--changed` 62=58 表内+4 假红；slow 7 红：6 条归 **C-1210-819**、`docs.ai_reference.errors_verified` 新开 **C-1216-431**）→ **105c 已定**。
+- **C-408** 交回 `8d997b996f`（点名 14/14、`--changed` 2163/2099/58 全中 328 表、off-table 0）；D-1222-68③ 后摘 `write_lines`（中间 `d055e09069`，重录 AST+重读中）→ 105c。
+- **C-424** 交回 `4be86c5db1`（`--changed` base 9a9c：3909 条 3851/52/6、52 红全在 327 表、offTable 0、vanished 11、classChanged 8；探针改 `(loop ...)->collect` + `iter_stream` 加 tuple-space each 钉 E6；E1–E15/L1–L9 一致）→ 105c 换底重读中。
+- **C-366** 去 stale 后 20 targets `20261222_165305_54600_rrzf` 7828/7659/135/33、135 全在 327、0 新红；profile 两条 `20261222_170421_50032_gv8x` 2/0/48（`concurrent_alloc.prl_rounds` 287.62 ms、`grain.each_nested_range` 200.98 ms）；`para/core` debug 在跑；对 105b 尖撞 `gotovm.cpp`/`ast_hashes.txt`/`coverage-table.json` → 换底重读 → 105c。
+- **C-417 `407d49226b`、C-426 `2b07618017`**：换底 `b549f57f5c` 重读中 → 105c。
+- **C-364 刀 a**（lane-nvm-residual，`33e7c49cdb` 在改）：裁 A 实测不成立（4 目录 2018 条 1957/54/7，54=327 表 43+**11 新红**）→ 撤回；改裁 **X**（不豁免「计划 hold 不算名字」：写前交还/最后一次使用移交、`takeLoopRound` 显式交还 `produced` 字段引用；count 规则两模式都开）→ 105c。
+- **C-198**（lane-fact-layer，`fn-values-r2`）在编；**C-430** 立卡候 C-198 后。
+- **C-407** 的 `af90e44295` 与 C-421 同批；**C-417/C-426/C-424** 换底重读中。
+
+**环境坑**（host）：105a `806892ca84` 把 `test/passes/impl_body*.cml` 改 `from` 语法；host 各 checkout 里 untracked 旧 `build/test-modules`（12-21 旧语法）在 `-NoBuild` 下被工具保留 → 多出 4 条 `feat.modules.impl_body_effect_beyond_type` 红（`NativeNeedsFrom`）；删掉该 untracked 目录即恢复（单跑 4/4 pass；328 里 PASS）——C-367/C-413/C-366/C-408 均命中并已处置；已广播各车道。
+
+**卡（新）**：**C-1216-430**（D-1222-64 A 类 120 条签名补 `pure`/`uses`、删标签）、**C-1216-431**（`docs.ai_reference.errors_verified` slow 点名红无卡，先核 105a 无 C-413 是否同红）、**C-1216-432**（loop-over-stream 再消费足迹=any ambient/foreign/handle/object；最小例 `func drain() => int uses var fs { return (loop acc = 0 for x in stream([1, 2]) do acc + x)->last_or<0> }` rc=1；D-1222-68① 假设否掉；目标待决策者裁）。
+
+**清理**：删 23 条已合进 origin/develop 的本地 `lane/*` 枝（先摘 4 棵占枝树 `docsgen-axis`、`docsgen-cost-shared`〔含 untracked `generate-docsgen.log`〕、`rules-residuals`、`outline-id-free`；`outline-id-free` 空目录被空闲会话 shell 占着删不掉、worktree/枝已摘）；`item.toml` branches 去掉 14 个已合名。
+
+**未了**：105c 起批（base `b549f57f5c`；C-413 `672b3fa6e7` 已定；C-408 摘 `write_lines` 后重读；C-364 刀 a X；C-366 换底重读；C-417/C-426/C-424 换底重读；fsh-dev 取届时最新尖 `18e66931c7`）；C-1216-432 目标待裁；C-198/C-430；18:00 后 EOD。

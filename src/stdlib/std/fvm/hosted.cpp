@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <format>
 #include <stdexcept>
+#include <vector>
 
 using namespace camel::core::context;
 using namespace camel::core::error;
@@ -99,6 +100,51 @@ std::optional<size_t> FastVMHostImage::entryOf(
     }
     const auto it = programIt->second.find(const_cast<camel::runtime::GCGraph *>(graph));
     return it == programIt->second.end() ? std::nullopt : std::optional<size_t>{it->second};
+}
+
+const camel::runtime::FastVmCodeEntry *
+FastVMHostImage::compileEntryAtPc(const camel::runtime::GCGraph *graph, size_t pc) const {
+    if (graph == nullptr) {
+        return nullptr;
+    }
+    std::shared_lock lock(tableMutex_);
+    size_t start = static_cast<size_t>(-1);
+    for (const BytecodeIndex &range : graphs_) {
+        if (range.runtimeGraph != graph) {
+            continue;
+        }
+        if (pc >= range.offset && pc < range.offset + range.length) {
+            start = range.offset;
+            break;
+        }
+    }
+    if (start == static_cast<size_t>(-1)) {
+        return nullptr;
+    }
+    const camel::runtime::Program *program = nullptr;
+    for (const auto &[candidate, entries] : programEntries_) {
+        const auto it = entries.find(const_cast<camel::runtime::GCGraph *>(graph));
+        if (it != entries.end() && it->second == start) {
+            program = candidate;
+            break;
+        }
+    }
+    if (program == nullptr) {
+        return nullptr;
+    }
+    const auto &state = camel::runtime::fastVmStateOf(*graph);
+    for (const auto &entry : state.entries) {
+        if (entry.program == program && entry.countedEntryPc == start &&
+            entry.tables == program->envTables()) {
+            return &entry;
+        }
+    }
+    for (const auto &entry : state.entries) {
+        if (entry.program == program && entry.countedEntryPc == start) {
+            return &entry;
+        }
+    }
+    return nullptr;
 }
 
 const std::vector<LoopPc> *FastVMHostImage::loopPcsOf(const camel::runtime::GCGraph *graph) const {
@@ -314,8 +360,10 @@ FastVMSchedPass::callHosted(size_t pc, Frame *frame, size_t hostOpenCalls, bool 
     } catch (...) {
         // Anything else an operator throws (ProcessExit of `exit`, a C++ exception) passes the
         // loop untouched. The thread runs further hosted calls afterwards (the other elements
-        // of a `map` run to their end), so the interpreter is put back as it was: the pool is a
-        // stack, releasing the root frame releases everything above it.
+        // of a `map` run to their end), so the interpreter is put back as it was: every frame
+        // the call opened above its root goes back first, in reverse order, and the root last.
+        // The pool is a stack, and a C++ exception can leave frames above the root that no return
+        // gave back; releasing the root alone would pass over them.
         stackDepth_  = savedDepth;
         nestedCalls_ = savedNested;
         activeWait_.reset();
@@ -328,8 +376,7 @@ FastVMSchedPass::callHosted(size_t pc, Frame *frame, size_t hostOpenCalls, bool 
             hostedCall_.waitAllowed    = false;
         }
         if (framePool_.isActive(frame)) {
-            frame->releaseHeldCounts();
-            framePool_.release(frame);
+            framePool_.releaseTo(frame);
         }
         throw;
     }

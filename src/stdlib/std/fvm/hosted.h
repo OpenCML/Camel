@@ -89,6 +89,11 @@ class FastVMHostImage {
     loopPcsOf(const camel::runtime::GCGraph *graph, const camel::runtime::Program *program) const;
     /// Graphs appended after build(), as a reading counts them.
     size_t appendedGraphs() const { return appendedGraphs_.load(std::memory_order_relaxed); }
+    /// The compiler's node table of the graph whose bytecode holds `pc` in this image, for the
+    /// program that entry belongs to; null when `pc` is not in a graph of this image. The
+    /// interpreter records faults and skips the rest of a faulted node through these tables.
+    const camel::runtime::FastVmCodeEntry *
+    compileEntryAtPc(const camel::runtime::GCGraph *graph, size_t pc) const;
 
   private:
     const camel::runtime::Program *program_ = nullptr;

@@ -3039,7 +3039,8 @@ void TaskflowExecSchedPass::runLinearBody(
                 held.emplace(
                     camel::execute::atomicLockTargets(
                         camel::runtime::atomicLocksOf(*graph, block),
-                        identityOf));
+                        identityOf),
+                    graph->region(block) != nullptr ? graph->region(block)->origin : 0);
                 heldRegion = block;
             }
             if (held.has_value() && atomicLast[heldRegion] < i) {
@@ -4421,11 +4422,12 @@ slot_t TaskflowExecSchedPass::callGraph(
     // layer around it (`runAcrossBoundary`), exactly as it is for the walk.
     const bool boundary = opensFaultBoundary(target);
     // The image entry is this activation's program's. A plan built while the run's main program
-    // was prepared names that program's entry; a call through a function value whose program has
-    // no entry for the graph yet walks the graph instead of running another program's bytecode.
+    // was prepared names that program's entry; a call through a function value names a program
+    // of its own, and its graph is compiled for that program the first time the call reaches
+    // it. The image stays the only execution path once the hand-off is open.
     size_t bytecodeEntry = plan->bytecodeEntry;
     if (handoff_ != nullptr) {
-        if (const auto entry = handoff_->entryOf(target, activation)) {
+        if (const auto entry = handoff_->entryFor(target, activation)) {
             bytecodeEntry = *entry;
         } else if (bytecodeEntry != kNoBytecode) {
             bytecodeEntry = kNoBytecode;
