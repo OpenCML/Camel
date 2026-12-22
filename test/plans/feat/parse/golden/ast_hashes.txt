@@ -776,7 +776,7 @@ db883d48d694105a ok src/stdlib/tiles/signatures/tiles.cml
 804bcb67ddb5e542 no src/stdlib/transforms/signatures/transforms.cml
 58f2a1144eea4ff4 ok test/cases/bindings/python_boundary.cml
 a35781b26d5c9bd1 ok test/cases/bindings/python_broken.cml
-0f44ac425b64b908 ok test/cases/bindings/python_rules.cml
+6ef514816ffb92f2 ok test/cases/bindings/python_rules.cml
 b22b814cdc623b15 ok test/cases/compile/broadcast_like_spreads_rank_zero.cml
 add7e5ac6dc4caaa ok test/cases/compile/closed_rank_rejects_rank_zero.cml
 2bd91a37d6cc93f0 ok test/cases/compile/each_callee_write.cml
@@ -1982,7 +1982,7 @@ b7af4e91204c5d5f ok test/cases/compile/pipe_propagation/err_not_tagged.cml
 502ce9e45a7093bd ok test/cases/compile/pipe_propagation/operator_array_payload.cml
 cf4b6820fcd8d0e1 ok test/cases/compile/pipe_propagation/operator_payload.cml
 ebf3b4e7140fe1eb ok test/cases/compile/pipe_propagation/propagate.cml
-dd174906dfb267dc ok test/cases/compile/pipe_propagation/wrapped_first.cml
+f6fa24957437dade ok test/cases/compile/pipe_propagation/wrapped_first.cml
 6cad866bf3a46c44 no test/cases/compile/precedence/lambda_sync_prefix.cml
 c19e6778fb54afc2 no test/cases/compile/precedence/leading_zero_integer.cml
 4fb5d632b5ade5ca no test/cases/compile/precedence/leading_zero_real.cml

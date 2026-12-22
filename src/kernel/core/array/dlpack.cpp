@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * DLPack import and export without a copy. See the header for the ownership rules.
+ * DLPack import and export. See the header for the ownership rules and the copy on import of a
+ * strided view.
  */
 
 #include "camel/core/array/dlpack.h"
@@ -10,6 +11,7 @@
 #include "camel/core/mm.h"
 #include "camel/core/mm/block.h"
 #include "camel/core/type/composite/array.h"
+#include "camel/core/type/pure.h"
 #include "camel/utils/assert.h"
 
 #include <cstddef>
@@ -29,14 +31,30 @@ namespace {
 
 DLDataType toDLPackType(TypeCode code) {
     switch (code) {
-    case TypeCode::Float32:
-        return DLDataType{2, 32, 1};
-    case TypeCode::Float64:
-        return DLDataType{2, 64, 1};
+    case TypeCode::Int8:
+        return DLDataType{0, 8, 1};
+    case TypeCode::Int16:
+        return DLDataType{0, 16, 1};
     case TypeCode::Int32:
         return DLDataType{0, 32, 1};
     case TypeCode::Int64:
         return DLDataType{0, 64, 1};
+    case TypeCode::UInt8:
+        return DLDataType{1, 8, 1};
+    case TypeCode::UInt16:
+        return DLDataType{1, 16, 1};
+    case TypeCode::UInt32:
+        return DLDataType{1, 32, 1};
+    case TypeCode::UInt64:
+        return DLDataType{1, 64, 1};
+    case TypeCode::Float16:
+        return DLDataType{2, 16, 1};
+    case TypeCode::Float32:
+        return DLDataType{2, 32, 1};
+    case TypeCode::Float64:
+        return DLDataType{2, 64, 1};
+    case TypeCode::BFloat16:
+        return DLDataType{4, 16, 1};
     case TypeCode::Bool:
         return DLDataType{6, 8, 1};
     case TypeCode::Complex64:
@@ -52,26 +70,59 @@ TypeCode fromDLPackType(const DLDataType &dtype) {
     if (dtype.lanes != 1) {
         throw std::invalid_argument("Only lanes=1 DLPack tensors are supported");
     }
-    if (dtype.code == 2 && dtype.bits == 32) {
-        return TypeCode::Float32;
-    }
-    if (dtype.code == 2 && dtype.bits == 64) {
-        return TypeCode::Float64;
-    }
-    if (dtype.code == 0 && dtype.bits == 32) {
-        return TypeCode::Int32;
-    }
-    if (dtype.code == 0 && dtype.bits == 64) {
-        return TypeCode::Int64;
-    }
-    if (dtype.code == 6 && dtype.bits == 8) {
-        return TypeCode::Bool;
-    }
-    if (dtype.code == 5 && dtype.bits == 64) {
-        return TypeCode::Complex64;
-    }
-    if (dtype.code == 5 && dtype.bits == 128) {
-        return TypeCode::Complex128;
+    switch (dtype.code) {
+    case 0: // int
+        switch (dtype.bits) {
+        case 8:
+            return TypeCode::Int8;
+        case 16:
+            return TypeCode::Int16;
+        case 32:
+            return TypeCode::Int32;
+        case 64:
+            return TypeCode::Int64;
+        }
+        break;
+    case 1: // uint
+        switch (dtype.bits) {
+        case 8:
+            return TypeCode::UInt8;
+        case 16:
+            return TypeCode::UInt16;
+        case 32:
+            return TypeCode::UInt32;
+        case 64:
+            return TypeCode::UInt64;
+        }
+        break;
+    case 2: // float
+        switch (dtype.bits) {
+        case 16:
+            return TypeCode::Float16;
+        case 32:
+            return TypeCode::Float32;
+        case 64:
+            return TypeCode::Float64;
+        }
+        break;
+    case 4: // bfloat
+        if (dtype.bits == 16) {
+            return TypeCode::BFloat16;
+        }
+        break;
+    case 5: // complex
+        switch (dtype.bits) {
+        case 64:
+            return TypeCode::Complex64;
+        case 128:
+            return TypeCode::Complex128;
+        }
+        break;
+    case 6: // bool
+        if (dtype.bits == 8) {
+            return TypeCode::Bool;
+        }
+        break;
     }
     throw std::invalid_argument("Unsupported DLPack dtype");
 }
@@ -93,11 +144,10 @@ uint64_t numelOf(std::span<const int64_t> extents) {
 // null, which is the producer vouching for a compact row-major tensor, and one step per dimension.
 // Every producer in use writes the explicit form even for a compact tensor -- NumPy 2 reports a
 // step of 1 for a one-dimensional array, PyTorch does the same -- so testing the pointer for null
-// refused exactly the arrays this function exists for, and only the hand-built capsules in the
-// tests were ever null. What can be adopted here is the layout the steps describe: a compact block
-// (one element, then one row, one plane, ...) is taken as it is, and a view with a hole, a
-// transpose or a reversed axis is still refused, because adopting that as a compact array would
-// read the wrong elements without saying so.
+// would refuse exactly the arrays this function exists for, and only the hand-built capsules in the
+// tests were ever null. A compact block (one element, then one row, one plane, ...) is adopted as
+// it is. A view with a hole, a transpose or a reversed axis shares no compact layout, so it is
+// copied into a compact array by `copyStrided` instead of being refused.
 bool isCompactLayout(const DLTensor &tensor, std::span<const int64_t> shape) {
     if (tensor.strides == nullptr) {
         return true;
@@ -114,6 +164,75 @@ bool isCompactLayout(const DLTensor &tensor, std::span<const int64_t> shape) {
         }
     }
     return true;
+}
+
+bool multiplyFits(int64_t a, int64_t b, int64_t &out) {
+    constexpr int64_t max = std::numeric_limits<int64_t>::max();
+    constexpr int64_t min = std::numeric_limits<int64_t>::min();
+    if (a == 0 || b == 0) {
+        out = 0;
+        return true;
+    }
+    if (a > 0 && b > 0) {
+        if (a > max / b)
+            return false;
+    } else if (a > 0 && b < 0) {
+        if (b < min / a)
+            return false;
+    } else if (a < 0 && b > 0) {
+        if (a < min / b)
+            return false;
+    } else {
+        if (a < max / b)
+            return false;
+    }
+    out = a * b;
+    return true;
+}
+
+bool addFits(int64_t a, int64_t b, int64_t &out) {
+    constexpr int64_t max = std::numeric_limits<int64_t>::max();
+    constexpr int64_t min = std::numeric_limits<int64_t>::min();
+    if ((b > 0 && a > max - b) || (b < 0 && a < min - b))
+        return false;
+    out = a + b;
+    return true;
+}
+
+/// Copies a strided view into a compact row-major array. `source` already points at the tensor's
+/// byte offset; one step is one element, so a step in bytes is `strides[dim] * elementSize`.
+/// The index walk writes the destination row-major, which is what the runtime array holds.
+void copyStrided(
+    uint8_t *destination, const uint8_t *source, std::span<const int64_t> shape,
+    const int64_t *strides, size_t elementSize, uint64_t elements) {
+    const size_t rank = shape.size();
+    std::vector<int64_t> index(rank, 0);
+    for (uint64_t n = 0; n < elements; ++n) {
+        int64_t offset = 0;
+        for (size_t dim = 0; dim < rank; ++dim) {
+            int64_t term = 0;
+            if (!multiplyFits(index[dim], strides[dim], term) || !addFits(offset, term, offset)) {
+                throw std::invalid_argument("DLPack strides overflow");
+            }
+        }
+        int64_t byteOffset = 0;
+        if (!multiplyFits(offset, static_cast<int64_t>(elementSize), byteOffset)) {
+            throw std::invalid_argument("DLPack strides overflow");
+        }
+        std::memcpy(destination + n * elementSize, source + byteOffset, elementSize);
+        for (size_t dim = rank; dim-- > 0;) {
+            if (++index[dim] < shape[dim]) {
+                break;
+            }
+            index[dim] = 0;
+        }
+    }
+}
+
+void releaseManaged(const DLManagedTensor *managed) noexcept {
+    if (managed != nullptr && managed->deleter != nullptr) {
+        managed->deleter(const_cast<DLManagedTensor *>(managed));
+    }
 }
 
 struct ExportContext {
@@ -159,7 +278,7 @@ ExportContext *exportContext(Array *tensor) {
     ASSERT(tensor != nullptr, "Cannot export a null array");
     ASSERT(tensor->isCompact(), "Only a compact pure-data array can be exported through DLPack");
     ASSERT(
-        camel::core::type::isCompactElementType(tensor->dtype()),
+        camel::core::type::scalarDataLayout(tensor->dtype()) != nullptr,
         "Only an array of numeric scalars can be exported through DLPack");
     tensor->ensureBlock();
     Block *block = tensor->block();
@@ -276,9 +395,7 @@ Array *fromDLPack(
         shape.assign(managed->dl_tensor.shape, managed->dl_tensor.shape + managed->dl_tensor.ndim);
     }
     const uint64_t elements = numelOf(shape);
-    if (!isCompactLayout(managed->dl_tensor, shape)) {
-        throw std::invalid_argument("Only contiguous DLPack tensors are supported");
-    }
+    const bool compact       = isCompactLayout(managed->dl_tensor, shape);
     const size_t elementSize = type::arrayElementSize(dtype);
     if (elementSize && elements > std::numeric_limits<size_t>::max() / elementSize)
         throw std::invalid_argument("DLPack byte size overflows");
@@ -300,13 +417,26 @@ Array *fromDLPack(
     if (offset)
         data += static_cast<std::ptrdiff_t>(offset);
 
-    if (&allocator != &camel::core::mm::autoSpace()) {
-        // This heap cannot run the array's finalizer, so sharing the producer's memory would
-        // leak its reference. Copy instead, as the tensor module's import always did.
+    // A strided view has no compact representation in the runtime array, and a heap other than
+    // autoSpace cannot run the array's finalizer to release the producer's memory later. Both
+    // cases copy once and hand the producer's memory back now. Copying consumes the managed
+    // tensor, just as adopting it does; the caller must not release it a second time.
+    if (!compact || &allocator != &camel::core::mm::autoSpace()) {
         Array *copy = Array::create(allocator, arrayType, shape, false);
         if (bytes > 0) {
-            std::memcpy(copy->rawData(), data, bytes);
+            if (compact) {
+                std::memcpy(copy->rawData(), data, bytes);
+            } else {
+                copyStrided(
+                    reinterpret_cast<uint8_t *>(copy->rawData()),
+                    data,
+                    shape,
+                    managed->dl_tensor.strides,
+                    elementSize,
+                    elements);
+            }
         }
+        releaseManaged(managed);
         return copy;
     }
 

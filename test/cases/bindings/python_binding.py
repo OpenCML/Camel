@@ -130,22 +130,38 @@ _PyCapsule_GetPointer.argtypes = [ctypes.py_object, ctypes.c_char_p]
 _alive = []
 
 
-def float32_capsule(flat):
-    """A DLPack capsule over a ctypes buffer of f32, shaped [len], with no producer deleter."""
-    shape = (ctypes.c_int64 * 1)(len(flat))
+def managed_capsule(flat, dtype, shape, strides=None, byte_offset=0):
+    """A DLPack capsule over a ctypes buffer, with no producer deleter.
+
+    `strides`, when given, is one step per dimension in elements; `byte_offset` is in bytes. The
+    buffer, the shape and the strides stay alive in `_alive` for as long as the capsule can be
+    read: the runtime adopts host memory, so none of them may be collected under it.
+    """
+    shape_array = (ctypes.c_int64 * len(shape))(*shape)
+    stride_array = (
+        (ctypes.c_int64 * len(strides))(*strides) if strides is not None else None
+    )
     managed = DLManagedTensor()
     managed.dl_tensor.data = ctypes.cast(flat, ctypes.c_void_p)
     managed.dl_tensor.device = DLDevice(1, 0)  # kDLCPU
-    managed.dl_tensor.ndim = 1
-    managed.dl_tensor.dtype = DLDataType(2, 32, 1)  # kDLFloat, 32 bits, 1 lane
-    managed.dl_tensor.shape = ctypes.cast(shape, ctypes.POINTER(ctypes.c_int64))
-    managed.dl_tensor.strides = None
-    managed.dl_tensor.byte_offset = 0
+    managed.dl_tensor.ndim = len(shape)
+    managed.dl_tensor.dtype = dtype
+    managed.dl_tensor.shape = ctypes.cast(shape_array, ctypes.POINTER(ctypes.c_int64))
+    if stride_array is not None:
+        managed.dl_tensor.strides = ctypes.cast(stride_array, ctypes.POINTER(ctypes.c_int64))
+    else:
+        managed.dl_tensor.strides = None
+    managed.dl_tensor.byte_offset = byte_offset
     managed.manager_ctx = None
     managed.deleter = ctypes.cast(None, ctypes.CFUNCTYPE(None, ctypes.POINTER(DLManagedTensor)))
-    _alive.append((shape, managed))
+    _alive.append((shape_array, stride_array, managed))
     capsule = _PyCapsule_New(ctypes.cast(ctypes.byref(managed), ctypes.c_void_p), b"dltensor", None)
     return capsule, ctypes.cast(flat, ctypes.c_void_p).value
+
+
+def float32_capsule(flat):
+    """A DLPack capsule over a ctypes buffer of f32, shaped [len], with no producer deleter."""
+    return managed_capsule(flat, DLDataType(2, 32, 1), (len(flat),))
 
 
 def is_capsule(value):
@@ -175,6 +191,15 @@ def values_of(value, elements):
         return [float(value[i]) for i in range(elements)]
     tensor = versioned_of(value)
     data = ctypes.cast(tensor.dl_tensor.data, ctypes.POINTER(ctypes.c_float))
+    return [data[i] for i in range(elements)]
+
+
+def int16_values_of(value, elements):
+    """The first `elements` signed 16-bit values of whatever a call returned."""
+    if not is_capsule(value):
+        return [int(value[i]) for i in range(elements)]
+    tensor = versioned_of(value)
+    data = ctypes.cast(tensor.dl_tensor.data, ctypes.POINTER(ctypes.c_int16))
     return [data[i] for i in range(elements)]
 
 
@@ -320,6 +345,41 @@ def main():
     check(total == 30.0, f"energy is 1+4+9+16 = 30, not {total}")
     print(f"scalars:       energy = {total}")
 
+    # An element type outside the seven the first DLPack contract named: int16 travels in both
+    # directions, and the returned block is still the caller's memory.
+    flat16 = (ctypes.c_int16 * 4)(1, -2, 3, -4)
+    capsule16, address16 = managed_capsule(flat16, DLDataType(0, 16, 1), (4,))
+    total16 = raw("energy_i16", capsule16)
+    check(total16 == 30.0, f"energy_i16 is 1+4+9+16 = 30, not {total16}")
+    capsule16out, _ = managed_capsule(flat16, DLDataType(0, 16, 1), (4,))
+    returned16 = raw("identity_i16", capsule16out)
+    out16_address, out16_elements, out16_size = bytes_of(returned16)
+    out16_dtype = versioned_of(returned16).dl_tensor.dtype
+    check(out16_elements == 4 and out16_size == 2, "identity_i16 returns four 16-bit elements")
+    check(
+        out16_dtype.code == 0 and out16_dtype.bits == 16,
+        f"the returned dtype is int16, not code={out16_dtype.code} bits={out16_dtype.bits}",
+    )
+    check(
+        out16_address == address16,
+        f"int16 must return the caller's own memory: in 0x{address16:x}, out 0x{out16_address:x}",
+    )
+    check(int16_values_of(returned16, 4) == [1, -2, 3, -4], "int16 values are unchanged")
+    print(
+        f"int16:         in 0x{address16:x} == out 0x{out16_address:x}, "
+        "4 i16, energy = 30, no copy"
+    )
+
+    # A slice with a hole is not one compact run. `data + byte_offset` is the first element and the
+    # stride says how far the next one is: [1, 2, 3] lives at elements 1, 3 and 5 of the buffer.
+    strided_flat = (ctypes.c_float * 7)(99.0, 1.0, 99.0, 2.0, 99.0, 3.0, 99.0)
+    capsule_strided, _ = managed_capsule(
+        strided_flat, DLDataType(2, 32, 1), (3,), strides=(2,), byte_offset=4
+    )
+    total_strided = raw("energy", capsule_strided)
+    check(total_strided == 14.0, f"the strided slice energy is 1+4+9 = 14, not {total_strided}")
+    print("strided:       [1, 2, 3] at stride 2 and byte offset 4: energy = 14, copied once")
+
     if numpy is not None:
         capsule_np, address_np = float32_capsule((ctypes.c_float * 4)(1.0, 2.0, 3.0, 4.0))
         array = rules.identity(capsule_np)
@@ -345,19 +405,24 @@ def main():
         )
         check(list(passed) == list(source), "and it reads the values NumPy wrote there")
         print(f"numpy:         an array handed in by __dlpack__ keeps 0x{source.ctypes.data:x}")
-        # The other half of the same rule: a layout that is not compact is still refused, so the
-        # check above cannot be satisfied by accepting everything.
+        # And the layout with a hole: its values cross, but they cannot be adopted as one compact
+        # run, so the import copies them once. A NumPy old enough to refuse a strided __dlpack__
+        # says so through the binding; the ctypes capsule above already exercised the same layout.
         strided = numpy.arange(8, dtype=numpy.float32)[::2]
         try:
-            rules.identity(strided)
-        except camel.DiagnosticError as refused:
+            total_strided = rules.energy(strided)
+        except camel.CamelError as refused:
             check(
-                "Only contiguous DLPack tensors are supported" in str(refused),
-                f"a strided array is refused for the layout, and the message says which: {refused}",
+                "__dlpack__" in str(refused),
+                f"a strided array failed for its producer, not for its layout: {refused}",
             )
+            print("numpy:         this NumPy refuses a strided __dlpack__; the ctypes slice covers it")
         else:
-            check(False, "a strided array must not be adopted as a compact one")
-        print("numpy:         a strided array is still refused, by name")
+            check(
+                total_strided == 56.0,
+                f"the strided slice energy is 0+4+16+36 = 56, not {total_strided}",
+            )
+            print("numpy:         a strided slice crosses as a copied compact array, energy = 56")
     else:
         print("numpy:         not importable here; the wrapper hands back the capsule itself")
 

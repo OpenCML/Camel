@@ -60,21 +60,38 @@ _Deleter = ctypes.CFUNCTYPE(None, ctypes.POINTER(pb.DLManagedTensor))
 _keep = []
 
 
-def producer_capsule(dtype, count=4):
+def producer_capsule(dtype, count=4, values=None, shape=None, strides=None, byte_offset=0):
     """A DLPack capsule the way a producer makes one: with a deleter, and a destructor that calls
     it when the capsule is dropped while still named "dltensor". Returns the capsule and the list
-    that records every call of the deleter."""
+    that records every call of the deleter.
+
+    `strides` is one step per dimension in elements and `byte_offset` is in bytes; a producer that
+    hands over a view sets both. The buffer is always one run of c_float, so a test that uses a
+    dtype with other widths only checks the layout and ownership, not the numbers.
+    """
     calls = []
-    buffer = (ctypes.c_float * count)(*range(count))
-    shape = (ctypes.c_int64 * 1)(count)
+    if values is None:
+        buffer = (ctypes.c_float * count)(*range(count))
+    else:
+        buffer = (ctypes.c_float * len(values))(*values)
+        count = len(values)
+    if shape is None:
+        shape = (count,)
+    shape_array = (ctypes.c_int64 * len(shape))(*shape)
+    stride_array = (
+        (ctypes.c_int64 * len(strides))(*strides) if strides is not None else None
+    )
     managed = pb.DLManagedTensor()
     managed.dl_tensor.data = ctypes.cast(buffer, ctypes.c_void_p)
     managed.dl_tensor.device = pb.DLDevice(1, 0)
-    managed.dl_tensor.ndim = 1
+    managed.dl_tensor.ndim = len(shape)
     managed.dl_tensor.dtype = dtype
-    managed.dl_tensor.shape = ctypes.cast(shape, ctypes.POINTER(ctypes.c_int64))
-    managed.dl_tensor.strides = None
-    managed.dl_tensor.byte_offset = 0
+    managed.dl_tensor.shape = ctypes.cast(shape_array, ctypes.POINTER(ctypes.c_int64))
+    if stride_array is not None:
+        managed.dl_tensor.strides = ctypes.cast(stride_array, ctypes.POINTER(ctypes.c_int64))
+    else:
+        managed.dl_tensor.strides = None
+    managed.dl_tensor.byte_offset = byte_offset
     deleter = _Deleter(lambda _self: calls.append("deleter"))
     managed.deleter = deleter
     address = ctypes.cast(ctypes.byref(managed), ctypes.c_void_p).value
@@ -84,7 +101,7 @@ def producer_capsule(dtype, count=4):
             managed.deleter(ctypes.byref(managed))
 
     callback = _Destructor(destructor)
-    _keep.append((buffer, shape, managed, deleter, callback))
+    _keep.append((buffer, shape_array, stride_array, managed, deleter, callback))
     capsule = pb._PyCapsule_New(address, b"dltensor", ctypes.cast(callback, ctypes.c_void_p))
     return capsule, calls
 
@@ -143,7 +160,7 @@ def main():
 
     # ---- a failed import says why and does not consume the capsule ----
 
-    refused, calls = producer_capsule(pb.DLDataType(2, 16, 1))  # float16: Camel has no such array
+    refused, calls = producer_capsule(pb.DLDataType(2, 8, 1))  # float8: Camel has no such array
     error = failure_of(lambda: rules.energy(refused))
     check("dtype" in str(error), f"the reason is the dtype, not a missing __dlpack__: {error}")
     check(
@@ -154,7 +171,7 @@ def main():
     del refused, error
     gc.collect()
     check(calls == ["deleter"], f"dropping the capsule runs the producer's deleter once: {calls}")
-    print("import:        a refused float16 capsule keeps its name; its deleter ran once")
+    print("import:        a refused float8 capsule keeps its name; its deleter ran once")
 
     accepted, calls = producer_capsule(pb.DLDataType(2, 32, 1))
     check(rules.energy(accepted) == 14.0, "a float32 capsule imports (0+1+4+9)")
@@ -164,18 +181,36 @@ def main():
     )
     print("import:        an accepted capsule is renamed used_dltensor")
 
+    # A strided capsule is copied, so the producer's memory is released as soon as the copy is
+    # made rather than when the last Camel array that read it goes: there is no such sharing.
+    strided, calls = producer_capsule(
+        pb.DLDataType(2, 32, 1),
+        values=[99.0, 1.0, 99.0, 2.0, 99.0, 3.0, 99.0],
+        shape=(3,),
+        strides=(2,),
+        byte_offset=4,
+    )
+    check(rules.energy(strided) == 14.0, "a strided capsule imports 1, 2, 3 (energy 14)")
+    check(
+        _IsValid(strided, b"used_dltensor") and not _IsValid(strided, b"dltensor"),
+        "a copied capsule is still consumed and renamed used_dltensor",
+    )
+    check(calls == ["deleter"], f"the copy released the producer's memory once: {calls}")
+    print("import:        a strided capsule is copied and its producer memory released once")
+
     if numpy is not None:
         readonly = numpy.frombuffer(bytes(16), dtype=numpy.float32)
         message = str(failure_of(lambda: rules.energy(readonly)))
         check("must offer __dlpack__" not in message, f"a read-only array does offer it: {message}")
         check("BufferError" in message, f"the producer's own refusal is named: {message}")
         half = numpy.zeros(4, dtype=numpy.float16)
-        message = str(failure_of(lambda: rules.energy(half)))
-        check("dtype" in message, f"a float16 array is refused for its dtype: {message}")
-        transposed = numpy.zeros((3, 4), dtype=numpy.float32).T
-        message = str(failure_of(lambda: rules.energy(transposed)))
-        check("contiguous" in message, f"a transposed view is refused for its layout: {message}")
-        print("import:        NumPy refusals are reported with their reasons")
+        check(rules.energy_f16(half) == 0.0, "a float16 array imports now (energy 0)")
+        strided = numpy.arange(8, dtype=numpy.float32)[::2]
+        check(
+            rules.energy(strided) == 56.0,
+            "a strided slice imports as a copied compact array (sum of squares 0, 2, 4, 6 = 56)",
+        )
+        print("import:        NumPy accepts float16 and a strided slice; refusals keep their reasons")
 
     # ---- nothing the host throws ends the interpreter ----
 
