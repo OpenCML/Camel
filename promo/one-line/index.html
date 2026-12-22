@@ -1,16 +1,32 @@
 <!doctype html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
-<title>The Program Is the Graph: sample</title>
+<title>The Program Is the Graph</title>
+<meta name="claude:search" content="A 40-second animated film sample about a programming language, with sound and English and Chinese captions. Press play, tap to pause, drag the bar to seek. Black, white and orange.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cascadia+Mono:wght@400;600;700&display=swap">
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
-  canvas { position: absolute; inset: 0; margin: auto; max-width: 100vw; max-height: 100vh; }
-  #start { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; background: #000c;
-           font: 600 28px "Segoe UI", sans-serif; cursor: pointer; border: 0; width: 100%; }
+  #stage { height: 100%; display: flex; flex-direction: column; justify-content: center; background: #000; }
+  canvas { display: block; margin: 0 auto; max-width: 100%; max-height: calc(100% - 52px); min-height: 0; cursor: pointer; }
+  #bar { display: flex; gap: 12px; align-items: center; height: 44px; padding: 4px 16px; flex: none; }
+  #bar button { height: 44px; min-width: 64px; border: 0; background: none; color: #fff; font: 600 16px "Segoe UI", system-ui, sans-serif; cursor: pointer; }
+  #bar button:focus-visible, #seek:focus-visible { outline: 2px solid #ff4b14; }
+  #seek { flex: 1; min-width: 0; height: 44px; accent-color: #ff4b14; }
 </style>
+</head>
+<body>
+<div id="stage">
 <canvas id="c" width="1920" height="1080"></canvas>
-<button id="start">Play &nbsp;·&nbsp; space: pause &nbsp;·&nbsp; ← →: 2 s &nbsp;·&nbsp; F: full screen</button>
+<div id="bar">
+<button id="start">Play</button>
+<input id="seek" type="range" min="0" max="40" step="0.1" value="0" aria-label="Position">
+<button id="full">Full screen</button>
+</div>
+</div>
 <script src="film.js"></script>
 <script src="sound.js"></script>
 <script src="player.js"></script>
+</body>
 </html>
