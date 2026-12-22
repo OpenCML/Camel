@@ -1128,6 +1128,7 @@ void Builder::loadCachedUnitBodies(camel::runtime::Program &program) {
         throw CacheBodyLoadFailure(unitName, why);
     };
     program_->runtimeProgram_ = &program;
+    bool linkedAny            = false;
     try {
         for (ModuleUnit *unit : program_->unitOrder_) {
             if (unit == nullptr || unit->module == nullptr) {
@@ -1249,6 +1250,14 @@ void Builder::loadCachedUnitBodies(camel::runtime::Program &program) {
             }
             info.loaded = true;
             fillUnitManifest(*unit);
+            linkedAny = true;
+        }
+        if (linkedAny) {
+            // The encode made placeholder graphs at the cached unit's graph numbers and the
+            // function values of the units built from source name them. The bodies replaced those
+            // graphs: the values name the graphs the program holds now, not the placeholders no
+            // longer in it.
+            camel::runtime::rebindProgramFunctionValues(program);
         }
     } catch (...) {
         program_->runtimeProgram_ = nullptr;

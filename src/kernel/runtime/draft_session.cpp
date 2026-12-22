@@ -2427,6 +2427,23 @@ void RuntimeGraphDraftSession::encodeChangedGraphs(
             encode(holder);
         }
     }
+    if (!encoding.fresh.empty()) {
+        // The new versions were made while the commit bound them one after another, and a graph
+        // holding a function value of a graph that got its version later was cloned while the
+        // table still held the old one. Every version is bound now: the values a new version
+        // carries are made to name the version the program holds.
+        std::vector<GCGraph *> fresh;
+        fresh.reserve(encoding.fresh.size());
+        for (const auto &[source, copy] : encoding.fresh) {
+            (void)source;
+            if (copy != nullptr) {
+                fresh.push_back(copy);
+            }
+        }
+        rebindProgramFunctionValues(
+            *committed,
+            std::span<GCGraph *const>(fresh.data(), fresh.size()));
+    }
 }
 
 void RuntimeGraphDraftSession::rebindCommittedEnvTables(

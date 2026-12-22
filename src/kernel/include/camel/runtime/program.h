@@ -573,4 +573,19 @@ class Program final : public camel::core::rtdata::Object {
 const Program *makeProgram(
     camel::core::context::Context &context, const Program *base, std::span<GCGraph *const> graphs);
 
+/// Makes the function values the static slots of `graphs` hold name the graph `program` holds.
+///
+/// A function value names the graph of the program it was made in (`Function::graph`, func.h), and
+/// what it names has to be the version that program holds: the back end places a graph by asking
+/// the program for its id. A value can name a version the program no longer holds when it was
+/// cloned while the commit was still making the versions (a graph of the closure allocated after
+/// the holder), or when it was made by an encode whose graph bodies were installed afterwards (a
+/// unit read from the module cache, whose graph numbers held placeholders at the encode). This
+/// rebinds each value made in `program` whose graph id `program` holds another version at -- in
+/// the slots of `graphs` and of the closures the values capture -- to the version `program` holds.
+/// A value made in another program, or naming a graph `program` holds nothing at, is left as it is.
+void rebindProgramFunctionValues(Program &program, std::span<GCGraph *const> graphs);
+/// The same over every graph `program` holds.
+void rebindProgramFunctionValues(Program &program);
+
 } // namespace camel::runtime
