@@ -439,33 +439,61 @@ class LoopExprLoad : public DataLoad {
     std::vector<node_ptr_t> stateTypes_;
 };
 
-/// each for X in SPACE (if CONDITION)? (do BODY)?, or each arrived for X in SPACE ...
+/// The head pattern of an `each`: a name (`_` binds nothing), a tuple of patterns, or a struct
+/// pattern whose fields name the element's fields (`{ id: k, amount: a }`). The tree is kept whole
+/// because `by` reads a name from its own source and the body sees every other name as a
+/// projection; the flat `names()` of EachExprLoad is the leaves in written order.
+struct EachPattern {
+    enum class Kind { Name, Tuple, Struct };
+    Kind kind = Kind::Name;
+    std::string name;
+    /// Struct only: the field names, parallel to `children`. A shorthand `{ k }` has Name("k").
+    std::vector<std::string> fieldNames;
+    std::vector<EachPattern> children;
+};
+
+/// each for X in SPACE (if CONDITION)? (by KEY)? (do BODY)?, or each arrived for X in SPACE ...
 ///
 /// A repetition whose rounds have no order against each other (design repetition). The load holds
 /// what the program wrote that is not an expression:
 ///   arrived()  whether `each` wrote `arrived` and numbers the rounds by the order they finish;
-///   names()    the loop variables, the head pattern's leaves in the order written (n >= 1).
-/// The node has three children, always in this order:
+///   names()    the loop variables, the head pattern's leaves in the order written (n >= 1);
+///   pattern()  the head pattern tree the names are the leaves of;
+///   byName()   the name after `by` (a pattern leaf, or the name `by e = expr` declares);
+///   byDefined() whether `by` wrote `= expr` (the key is the expression, not a pattern leaf).
+/// The node has children in this order:
 ///   [0] Repeated Data SPACE: the iteration space, one value evaluated once, outside the scope of
 ///                     the names; a space that pairs several sequences by position is one tuple
 ///                     value, and the rounds take its elements' tuple;
 ///   [1] Optional Data CONDITION of `if`: evaluated each round with the names in scope, before the
 ///                     body; empty without `if`;
 ///   [2] StmtBlock     BODY: evaluated each round with the names in scope. Without `do` it is the
-///                     one name itself (the parser refuses that for a tuple head).
+///                     one name itself (the parser refuses that for a tuple head);
+///   [3] Data KEY: only with `by`; the key expression of a round (`RefDataLoad` of the name when
+///                     the clause is a bare name).
 class EachExprLoad : public DataLoad {
   public:
-    EachExprLoad(std::vector<Reference> names, bool arrived = false)
-        : DataLoad(DataType::EachExpr), names_(std::move(names)), arrived_(arrived) {}
+    EachExprLoad(
+        std::vector<Reference> names, bool arrived = false, EachPattern pattern = {},
+        std::string byName = {}, bool byDefined = false)
+        : DataLoad(DataType::EachExpr), names_(std::move(names)), arrived_(arrived),
+          pattern_(std::move(pattern)), byName_(std::move(byName)), byDefined_(byDefined) {}
 
     bool arrived() const { return arrived_; }
     const std::vector<Reference> &names() const { return names_; }
+    const EachPattern &pattern() const { return pattern_; }
+    const std::string &byName() const { return byName_; }
+    bool byDefined() const { return byDefined_; }
+    bool hasBy() const { return !byName_.empty(); }
 
     const std::string toString() const override;
 
   private:
     std::vector<Reference> names_;
     bool arrived_ = false;
+    EachPattern pattern_;
+    std::string byName_;
+    bool byDefined_ = false;
 };
 
 /// `edit d from s { 语句 }`, `view d = f { 表达式 }`, and the typed heads `edit d from s => T { …

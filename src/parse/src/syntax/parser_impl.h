@@ -404,6 +404,11 @@ class ParserImpl {
     void parseEnumStructPattern();
     /// `fieldPosition` reads a `fieldPattern` (`identRef | '_'`) instead of a whole `pattern`.
     void parsePattern(bool fieldPosition = false);
+    /// An `each` head pattern: a name, or a tuple/struct pattern whose fields are whole patterns
+    /// (nested tuples and structs included). `parseEachHeadPattern` closes the pattern node.
+    void parseEachHeadPattern();
+    void parseEachHeadTuple();
+    void parseEachHeadStruct();
     void parseLoop();
     void parseEachExpr();
     void parseEditExpr();

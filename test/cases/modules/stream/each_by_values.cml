@@ -1,0 +1,28 @@
+/**
+ * `each ... by` with a value body: each group's body runs once, with the key as a value and every
+ * other pattern name as that group's element stream. A body that reduces the stream to a value
+ * makes a Map from key to that value; the body sees the group's elements in source order.
+ */
+func parity(k: int) => int {
+    k % 2
+}
+
+func total(xs: int..) => int {
+    xs->fold<func (acc: int, x: int) => int {
+        acc + x
+    }, 0>
+}
+
+func main() {
+    let events = [(1, 10), (2, 5), (1, 20)]
+    println(each for (user, amount) in events by user do amount->fold<func (acc: int, x: int) => int {
+        acc + x
+    }, 0>)
+    println(each for (user, amount) in stream(events) by user do amount->fold<func (acc: int, x: int) => int {
+        acc + x
+    }, 0>)
+    println(each for (user, amount) in events by user do total(amount))
+    println(each for (_, amount) in events by user = 7 do amount->collect)
+    println(each for (k, v) in [(1, 10), (2, 20), (3, 30)] by e = parity(k) do v->collect)
+    println(each for (key, x) in ([] as (int, int)[]) by key do x->collect)
+}

@@ -86,6 +86,8 @@ std::string describeControl(const GCGraph *graph, uint32_t control) {
         return std::format("the body of EACH {} (region {})", region.owner, control);
     case GCRegionKind::EachCond:
         return std::format("the condition of EACH {} (region {})", region.owner, control);
+    case GCRegionKind::EachKey:
+        return std::format("the key of EACH {} (region {})", region.owner, control);
     default:
         return std::format("region {}", control);
     }
@@ -325,8 +327,8 @@ void validateRuntimeBranchArms(const Program &program, const GCGraph *graph) {
             if (graph->node(ref)->kind == GCNodeKind::Each) {
                 const GCRegion *part = graph->region(there);
                 if (part != nullptr &&
-                    (part->kind == GCRegionKind::EachBody ||
-                     part->kind == GCRegionKind::EachCond) &&
+                    (part->kind == GCRegionKind::EachBody || part->kind == GCRegionKind::EachCond ||
+                     part->kind == GCRegionKind::EachKey) &&
                     part->owner == ref) {
                     continue;
                 }

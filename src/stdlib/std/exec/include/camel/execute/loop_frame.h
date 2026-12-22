@@ -549,7 +549,7 @@ CAMEL_ALWAYS_INLINE void openOneStreamConsumption(
         camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(spaceValue));
     const auto origin = static_cast<camel::source::origin_id_t>(loop.origin);
     if (stream == nullptr || (!stream->isSequence() && !stream->isRegion() && !stream->isJoin() &&
-                              !stream->isTry() && !stream->isFailed())) {
+                              !stream->isTry() && !stream->isFailed() && !stream->isQueue())) {
         // No stream value at all. A construction whose own value is a stream was planned to
         // hand one over, so this value is one the plan did not make for this space -- and either
         // way the loop has nothing to read, which is said here rather than run as a loop of no
@@ -640,7 +640,7 @@ openStreamConsumption(camel::core::context::Frame &frame, const camel::runtime::
 /// for it.
 CAMEL_ALWAYS_INLINE bool pullOneStreamElement(
     camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, uint32_t activation,
-    const camel::core::type::Type *target, slot_t &out) {
+    const camel::core::type::Type *target, slot_t &out, bool *pending = nullptr) {
     auto *activity = camel::core::context::FrameActivities::at(&frame, activation);
     auto *sequence = dynamic_cast<camel::core::exec::SequenceActivity *>(activity);
     if (sequence != nullptr) {
@@ -690,6 +690,12 @@ CAMEL_ALWAYS_INLINE bool pullOneStreamElement(
                 hasFault,
                 "A stream consumption answered Fault without the diagnostic it was carrying.");
             throw fault;
+        }
+        if (answer == camel::core::exec::StreamAnswer::Pending) {
+            if (pending != nullptr) {
+                *pending = true;
+            }
+            return false;
         }
         if (std::unique_ptr<camel::core::exec::StreamActivity> child = activity->handover()) {
             // The consumption reached the stream it ends with and gave its remaining work to the
@@ -862,8 +868,9 @@ struct EachRunWindow {
 /// the round's body reads it from (`ExecLoop::bodyPortsOffset`), so a round pulls once and the
 /// condition and the body see one element. False when the consumption has no element left: that is
 /// the repetition's end, and a round is not run for it.
-CAMEL_ALWAYS_INLINE bool
-pullEachElement(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
+CAMEL_ALWAYS_INLINE bool pullEachElement(
+    camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop,
+    bool *pending = nullptr) {
     const camel::runtime::gc_data_idx_t port = loop.slots[loop.bodyPortsOffset];
     slot_t picked                            = NullSlot;
     if (!pullOneStreamElement(
@@ -871,7 +878,8 @@ pullEachElement(camel::core::context::Frame &frame, const camel::runtime::ExecLo
             loop,
             loop.cursorSlot,
             frame.typeAt<camel::core::type::Type>(port),
-            picked)) {
+            picked,
+            pending)) {
         return false;
     }
     frame.set(port, picked);
@@ -895,7 +903,7 @@ pullEachElement(camel::core::context::Frame &frame, const camel::runtime::ExecLo
 /// streams only has none, and its rounds end when one of them does ("任一边结束就结束").
 CAMEL_ALWAYS_INLINE bool pullTupleRound(
     camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, size_t round,
-    uint32_t streamPortBase) {
+    uint32_t streamPortBase, bool *pending = nullptr) {
     const auto origin = static_cast<camel::source::origin_id_t>(loop.origin);
     // The bound first: no stream is pulled for a round a counted component has already ended.
     if (loop.hasSpaceCap) {
@@ -932,7 +940,8 @@ CAMEL_ALWAYS_INLINE bool pullTupleRound(
                 loop,
                 loop.cursorSlot + component,
                 frame.typeAt<camel::core::type::Type>(port),
-                value)) {
+                value,
+                pending)) {
             return false;
         }
         frame.set(port, value);
@@ -944,8 +953,9 @@ CAMEL_ALWAYS_INLINE bool pullTupleRound(
 /// and then one per stream component, so its streams begin at the second port after the number
 /// (`pullTupleRound`).
 CAMEL_ALWAYS_INLINE bool pullEveryComponent(
-    camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, size_t round) {
-    return pullTupleRound(frame, loop, round, 2);
+    camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, size_t round,
+    bool *pending = nullptr) {
+    return pullTupleRound(frame, loop, round, 2, pending);
 }
 
 /// One element of the space, however the space is written: the pull of the one stream it is, or the
@@ -953,16 +963,17 @@ CAMEL_ALWAYS_INLINE bool pullEveryComponent(
 /// is not the answer: it is how many consumptions there are, and a tuple with one stream field
 /// answers 1 exactly as a space of one stream does.
 CAMEL_ALWAYS_INLINE bool pullEachRound(
-    camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, size_t round) {
+    camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, size_t round,
+    bool *pending = nullptr) {
     const camel::core::type::Type *spaceType =
         frame.typeAt<camel::core::type::Type>(loop.iterableSlot);
     const auto *spaceTuple = spaceType != nullptr
                                  ? dynamic_cast<const camel::core::type::TupleType *>(spaceType)
                                  : nullptr;
     if (spaceTuple == nullptr) {
-        return pullEachElement(frame, loop);
+        return pullEachElement(frame, loop, pending);
     }
-    return pullEveryComponent(frame, loop, round);
+    return pullEveryComponent(frame, loop, round, pending);
 }
 
 /// Gives the ports at loop.slots[first ..< first + k] the values of the state.
@@ -1348,7 +1359,9 @@ inline bool loopConditionFaulted(
 /// left as it is for `loopEnd` to move on by one -- and the body does not run, so an element
 /// expression that would fault is not evaluated for an element the value drops
 /// ([e for x in xs if c] evaluates `e` only where `c` holds).
-inline bool loopTest(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
+inline bool loopTest(
+    camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop,
+    bool *pending = nullptr) {
     using camel::core::rtdata::fromSlot;
     using camel::core::rtdata::toSlot;
     const int64_t round = fromSlot<int64_t>(frame.get<slot_t>(loop.roundSlot));
@@ -1403,7 +1416,20 @@ inline bool loopTest(camel::core::context::Frame &frame, const camel::runtime::E
                 // nothing, so a round is one element and the condition and the body are about the
                 // same one.
                 if (!loop.hasCond) {
-                    if (!detail::pullEachRound(frame, loop, static_cast<size_t>(round))) {
+                    bool eachPending = false;
+                    if (!detail::pullEachRound(
+                            frame,
+                            loop,
+                            static_cast<size_t>(round),
+                            &eachPending)) {
+                        if (eachPending) {
+                            // The space is still open but has no element yet: the round keeps its
+                            // number and this test is asked again after more elements arrive.
+                            if (pending != nullptr) {
+                                *pending = true;
+                            }
+                            return true;
+                        }
                         // The space is over: the same stop an array's test writes when it runs out,
                         // and the round the pull found nothing for is not run.
                         stop = true;
@@ -1420,7 +1446,19 @@ inline bool loopTest(camel::core::context::Frame &frame, const camel::runtime::E
                 // its own, so the region reads the counted components at the number and the body
                 // reads the pulled ones where this wrote them. The round ends when the bound is
                 // reached or when a stream has nothing left.
-                if (!detail::pullTupleRound(frame, loop, static_cast<size_t>(round), 1)) {
+                bool tuplePending = false;
+                if (!detail::pullTupleRound(
+                        frame,
+                        loop,
+                        static_cast<size_t>(round),
+                        1,
+                        &tuplePending)) {
+                    if (tuplePending) {
+                        if (pending != nullptr) {
+                            *pending = true;
+                        }
+                        return true;
+                    }
                     stop = true;
                 }
             } else {
@@ -1463,6 +1501,12 @@ inline bool loopTest(camel::core::context::Frame &frame, const camel::runtime::E
                                 "A stream consumption answered Fault without the diagnostic it "
                                 "was carrying.");
                             throw fault;
+                        }
+                        if (answer == camel::core::exec::StreamAnswer::Pending) {
+                            if (pending != nullptr) {
+                                *pending = true;
+                            }
+                            return true;
                         }
                         if (std::unique_ptr<camel::core::exec::StreamActivity> child =
                                 activity->handover()) {
@@ -1933,7 +1977,7 @@ inline constexpr uint32_t kNoLoop = UINT32_MAX;
 template <typename RoundDone>
 inline size_t stepLoops(
     const camel::runtime::ExecPlan &plan, size_t at, camel::core::context::Frame &frame,
-    uint32_t &resumed, RoundDone &&roundDone) {
+    uint32_t &resumed, RoundDone &&roundDone, bool *pending = nullptr) {
     using camel::runtime::ExecLoopEvent;
     const uint32_t resumedHere = resumed;
     resumed                    = kNoLoop;
@@ -1960,6 +2004,11 @@ inline size_t stepLoops(
         switch (event) {
         case ExecLoopEvent::Begin:
             if (index != resumedHere) {
+                // A guard test that answered Pending is asked again at the same node with the
+                // guard as the resumed record: the repetition itself was already started before
+                // the guard's first pull, so its Begin is not run a second time.
+                const bool guardRetry = resumedHere != kNoLoop && plan.loops[resumedHere].guard &&
+                                        plan.loops[index].guardIndex == resumedHere;
                 // The loop's own inputs (the iterable and the state) have no value: no round of
                 // this loop can run. Mark the whole construct and go on after it; its value is a
                 // fault, and its readers are gated. Skipping the End as well leaves nothing open
@@ -1973,14 +2022,27 @@ inline size_t stepLoops(
                         return static_cast<size_t>(loop.position) + 1;
                     }
                 }
-                loopBegin(frame, loop);
+                if (!guardRetry) {
+                    loopBegin(frame, loop);
+                }
             }
             break;
-        case ExecLoopEvent::Test:
-            if (loopTest(frame, loop) && loop.position != at) {
+        case ExecLoopEvent::Test: {
+            bool testPending = false;
+            if (loopTest(frame, loop, &testPending) && loop.position != at) {
+                if (testPending) {
+                    // The test is still at the same node and the loop is already started: the
+                    // interpreter answers Blocked and asks this same test again.
+                    if (pending != nullptr) {
+                        *pending = true;
+                    }
+                    resumed = index;
+                    return kNoLoopJump;
+                }
                 return loop.position;
             }
             break;
+        }
         case ExecLoopEvent::Filter:
             if (loopFilter(frame, loop) && loop.position != at) {
                 return loop.position;

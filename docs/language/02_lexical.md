@@ -108,6 +108,7 @@ let c = a + b
 | 表达式位置 | `view` | 读图块的头：`view` 后面跟名字、`=`，再跟被读的函数与块（`view d = f { … }`，块的值是体的值） |
 | 表达式位置 | `each` | 不定先后的重复的头：`each` 后面紧跟 `for`，或跟 `arrived for` 按完成先后编号（`each arrived for x in xs do e`，值是各轮的值按到达排成的数组） |
 | 表达式位置 | `arrived` | 按完成编号的修饰：写在 `each` 与 `for` 之间（`each arrived for x in xs do e`），值按各轮完成的先后排；其他位置是普通名字 |
+| 表达式位置 | `by` | `each` 的分组子句：写在迭代空间之后、`do` 之前（`each for x in xs by k do e`，按 `k` 把各轮分组；`by e = expr` 以表达式为本轮按键），其他位置是普通名字 |
 
 <!-- context-keywords:end -->
 

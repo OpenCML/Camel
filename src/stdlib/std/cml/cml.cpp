@@ -150,6 +150,8 @@ std::string_view regionKindText(camel::runtime::GCRegionKind kind) {
         return "each body";
     case camel::runtime::GCRegionKind::EachCond:
         return "each condition";
+    case camel::runtime::GCRegionKind::EachKey:
+        return "each key";
     case camel::runtime::GCRegionKind::JoinSegment:
         return "join segment";
     case camel::runtime::GCRegionKind::Inline:
@@ -864,6 +866,7 @@ class CmlPrinter {
             // branch or loop one.
             case camel::runtime::GCRegionKind::EachBody:
             case camel::runtime::GCRegionKind::EachCond:
+            case camel::runtime::GCRegionKind::EachKey:
             case camel::runtime::GCRegionKind::Atomic:
             // A Dead region is a tombstone, not a construct: the region was dissolved, its nodes
             // were moved to the region around it, and its owner was cleared (draft_regions.cpp), so
@@ -2805,7 +2808,8 @@ class CmlPrinter {
                graph_->region(around)->kind != camel::runtime::GCRegionKind::LoopBody &&
                graph_->region(around)->kind != camel::runtime::GCRegionKind::LoopFilter &&
                graph_->region(around)->kind != camel::runtime::GCRegionKind::EachBody &&
-               graph_->region(around)->kind != camel::runtime::GCRegionKind::EachCond) {
+               graph_->region(around)->kind != camel::runtime::GCRegionKind::EachCond &&
+               graph_->region(around)->kind != camel::runtime::GCRegionKind::EachKey) {
             around = graph_->region(around)->parent;
         }
         return around == region ? block : 0;

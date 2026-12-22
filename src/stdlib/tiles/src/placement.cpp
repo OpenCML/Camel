@@ -142,6 +142,8 @@ const char *regionKindName(runtime::GCRegionKind kind) {
         return "each_body";
     case GCRegionKind::EachCond:
         return "each_cond";
+    case GCRegionKind::EachKey:
+        return "each_key";
     case GCRegionKind::JoinSegment:
         return "join_segment";
     case GCRegionKind::Dead:

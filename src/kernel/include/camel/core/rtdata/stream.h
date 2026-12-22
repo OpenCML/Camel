@@ -26,6 +26,24 @@ enum class GraphId : uint32_t;
 namespace rtdata = camel::core::rtdata;
 namespace type   = camel::core::type;
 
+/// What one pull from a queue-backed stream answers: an element, the end once the producer has
+/// closed the queue, or Pending while the queue is open and empty. A queue form exists for the
+/// substreams a keyed EACH hands to one group's body: the group's router fills them as source
+/// elements arrive, and the body's own pull waits for more instead of reading them as ended.
+enum class StreamQueueAnswer : uint8_t { Element = 0, End = 1, Pending = 2 };
+
+/// The producer side of a queue-backed stream recipe. The stream value holds only this interface,
+/// so it stays a recipe: what has been read belongs to the consumption, and the elements belong to
+/// whoever fills the queue.
+class StreamQueue {
+  public:
+    virtual ~StreamQueue() = default;
+    /// Each consumption has its own cursor: a stream fans out, so several consumers of the same
+    /// substream (the pattern's names are projections of one whole-element substream) each see
+    /// every element from the start.
+    virtual StreamQueueAnswer pull(std::size_t &cursor, slot_t &element) = 0;
+};
+
 /**
  * The value is the recipe and nothing else (internal/work/release-0-3-0/streams-core-spec.cn.md,
  * line 7): one consumption of it is an *activation*, a run of that recipe, and an activation
@@ -85,6 +103,10 @@ class Stream : public rtdata::Object {
         /// The recipe a fault boundary hands on when its body faulted before it handed a stream
         /// over: one failed element, then the end.
         Failed = 4,
+        /// A queue a keyed EACH's router fills for one group: one element per pull while one is
+        /// queued, Pending while the queue is still open and empty, End after it is closed and
+        /// drained. The recipe holds the queue; the elements are the router's, not the value's.
+        Queue = 5,
     };
 
     /// A stream over the sequence `source`, which is an array or a range of `count` elements laid
@@ -142,12 +164,21 @@ class Stream : public rtdata::Object {
     static Stream *createFailed(
         slot_t errorElement, const type::Type *elemType, camel::core::mm::IAllocator &allocator);
 
+    /// A recipe over a queue the router of a keyed EACH fills for one group. The queue outlives
+    /// every consumption of this recipe; the recipe holds no elements and executes nothing.
+    static Stream *createQueueAt(
+        const std::source_location &site, StreamQueue *queue, const type::Type *elemType,
+        camel::core::mm::IAllocator &allocator);
+    static Stream *createQueue(
+        StreamQueue *queue, const type::Type *elemType, camel::core::mm::IAllocator &allocator);
+
     Form form() const { return form_; }
     bool isSequence() const { return form_ == Form::Sequence; }
     bool isRegion() const { return form_ == Form::Region; }
     bool isJoin() const { return form_ == Form::Join; }
     bool isTry() const { return form_ == Form::Try; }
     bool isFailed() const { return form_ == Form::Failed; }
+    bool isQueue() const { return form_ == Form::Queue; }
 
     /// The body of a `Try` recipe. Null on every other form.
     Stream *child() const { return child_; }
@@ -155,6 +186,8 @@ class Stream : public rtdata::Object {
     bool boxesNormals() const { return boxesNormals_; }
     /// The one failed element a `Failed` recipe hands out. The null slot on every other form.
     slot_t failedElement() const { return error_; }
+    /// The queue a `Queue` recipe reads from. Null on every other form.
+    StreamQueue *queue() const { return queue_; }
 
     /// The sequence a `Sequence` recipe holds, and its layout. Null on a `Region` recipe, which
     /// holds a graph instead of data.
@@ -217,4 +250,7 @@ class Stream : public rtdata::Object {
     Stream *child_     = nullptr;
     bool boxesNormals_ = false;
     slot_t error_      = NullSlot;
+    // `Queue`: the router's queue for one group's substream. The queue is not a GC object; the
+    // router that owns it traces its elements while the keyed EACH runs.
+    StreamQueue *queue_ = nullptr;
 };

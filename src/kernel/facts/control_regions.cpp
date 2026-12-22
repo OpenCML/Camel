@@ -38,6 +38,7 @@ bool isControl(camel::graph::RegionKind kind) {
            kind == camel::graph::RegionKind::LoopFilter ||
            kind == camel::graph::RegionKind::EachBody ||
            kind == camel::graph::RegionKind::EachCond ||
+           kind == camel::graph::RegionKind::EachKey ||
            kind == camel::graph::RegionKind::JoinSegment;
 }
 
@@ -116,6 +117,9 @@ ControlRegionTree buildControlRegionTree(ReadLog &log, const graph::GraphView &v
         } else if (region.kind == camel::graph::RegionKind::EachCond) {
             // An EachCond: the region whose nodes decide which rounds the value keeps.
             tree.eachConds[region.owner] = r;
+        } else if (region.kind == camel::graph::RegionKind::EachKey) {
+            // The key of one source of a keyed EACH: a control region like the condition, with no
+            // part table of its own; the plan lists the key regions from the owner's regions.
         } else if (region.kind == camel::graph::RegionKind::JoinSegment) {
             // One segment of a join: the segments are the join's pieces, in the order they are
             // indexed, and none of them is the body of a repetition.

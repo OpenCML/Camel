@@ -232,18 +232,19 @@ pattern            : 'error' identDef?
 fieldPattern       : identRef | '_'
 enumTuplePattern   : '(' (fieldPattern (',' fieldPattern)*)? ','? ')'
 enumStructPattern  : '{' (IDENTIFIER (':' fieldPattern)? ','?)* '}'
-loopExpr           : 'loop' loopState (',' loopState)* loopFor loopWhile? loopIf? 'do' loopBody
-                     | 'loop' loopState (',' loopState)* loopWhile loopIf? 'do' loopBody
-                     | 'loop' loopFor loopWhile? loopIf? 'do' loopBody
+loopExpr           : 'loop' loopState (',' loopState)* loopFor loopWhile? loopIf? eachBy? 'do' loopBody
+                     | 'loop' loopState (',' loopState)* loopWhile loopIf? eachBy? 'do' loopBody
+                     | 'loop' loopFor loopWhile? loopIf? eachBy? 'do' loopBody
 loopState          : identDef (':' typeExpr)? '=' logicalOrExpr
 loopFor            : 'for' (identDef | enumTuplePattern) 'in' logicalOrExpr
 loopWhile          : 'while' logicalOrExpr
 loopIf             : 'if' logicalOrExpr
 loopBody           : spreadValue | blockExpr
-eachExpr           : 'each' 'arrived'? eachFor eachIf?
+eachExpr           : 'each' 'arrived'? eachFor eachIf? eachBy?
                      ('do' ('atomic' ('(' dataList ')')? blockBody | loopBody))?
-eachFor            : 'for'? (identDef | enumTuplePattern) 'in' logicalOrExpr
+eachFor            : 'for'? (identDef | enumTuplePattern | enumStructPattern) 'in' logicalOrExpr
 eachIf             : 'if' logicalOrExpr
+eachBy             : 'by' identDef ('=' logicalOrExpr)?
 editExpr           : 'edit' identDef 'from' logicalOrExpr ('=>' typeExpr)? stmtBlock
 viewExpr           : 'view' identDef '=' logicalOrExpr ('=>' typeExpr)? stmtBlock
 tryExpr            : 'try' stmtBlock

@@ -1,0 +1,10 @@
+/**
+ * `each ... by` with a void body: the body runs once per group for its effect, the repetition
+ * has no Map value, and groups are visited in the order their keys first appear.
+ */
+func main() {
+    let events = [(1, 10), (2, 5), (1, 20)]
+    each for (user, amount) in events by user do {
+        println(user)
+    }
+}

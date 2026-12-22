@@ -4935,6 +4935,13 @@ cd437fe01088fc9e ok test/cases/modules/stdlib/split_empty_string.cml
 14660c56ebd80b13 ok test/cases/modules/stdlib/str_chars.cml
 67eab9b3fc094241 ok test/cases/modules/stdlib/str_unicode.cml
 8a117d3455303ee7 ok test/cases/modules/stdlib/utf8_string.cml
+2018e8456d37e01a ok test/cases/modules/stream/each_by_arrived.cml
+b8b1d184d344dc9f ok test/cases/modules/stream/each_by_cogroup.cml
+79df3d2023f29e40 ok test/cases/modules/stream/each_by_if.cml
+ff3642e41abb6473 ok test/cases/modules/stream/each_by_infinite.cml
+2ccc32c569aba8dd ok test/cases/modules/stream/each_by_running_total.cml
+030d5a7d27c55513 ok test/cases/modules/stream/each_by_values.cml
+0d9e6a7cf1a6859d ok test/cases/modules/stream/each_by_void.cml
 68824b3983644401 ok test/cases/modules/stream/fold_and_foreach.cml
 a6ace02ce1e6ea6d ok test/cases/modules/stream/library.cml
 806e284f2db45d0f ok test/cases/modules/stream/merge_controlled_arrival.cml
@@ -4943,6 +4950,12 @@ c9e15d75294c9d08 ok test/cases/modules/stream/merge_values.cml
 06fccf7a93a57aa9 ok test/cases/modules/stream/segments.cml
 87d251ec3943db04 ok test/cases/modules/stream/zip_arrays_prelude.cml
 010995159d95f632 ok test/cases/modules/stream/zip_streams_unqualified.cml
+5965c4912bf87d09 ok test/cases/modules/stream/each_by_errors/by_key_not_in_pattern.cml
+1f8a408b40cc7afe ok test/cases/modules/stream/each_by_errors/by_key_reads_local_closure.cml
+11f440e3f2ed3446 ok test/cases/modules/stream/each_by_errors/by_key_reads_outside_pattern.cml
+293ce7c09efdf912 no test/cases/modules/stream/each_by_errors/by_on_loop.cml
+44a928adb7448c05 ok test/cases/modules/stream/each_by_errors/cogroup_key_defined.cml
+d1554e770f1df4dc ok test/cases/modules/stream/each_by_errors/cogroup_key_not_shared.cml
 11de3de28f4eba5d ok test/cases/modules/tensor/argmax_ieee.cml
 fa22e31b2bb8ac21 ok test/cases/modules/tensor/array_conversion.cml
 51cbdab04d960f54 ok test/cases/modules/tensor/binary_aggregate_bytes.cml

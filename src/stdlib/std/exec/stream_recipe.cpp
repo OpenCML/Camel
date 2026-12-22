@@ -30,6 +30,14 @@ constructInputSlots(const camel::runtime::ExecLoop &construct) {
             slots.push_back(construct.spaceCap.slot);
         }
     };
+    if (construct.keyed) {
+        for (const camel::runtime::ExecEachKeyedSource &source : construct.keyedSources) {
+            if (std::find(slots.begin(), slots.end(), source.slot) == slots.end()) {
+                slots.push_back(source.slot);
+            }
+        }
+        return slots;
+    }
     if (construct.join == camel::runtime::ExecLoop::Join::Loop) {
         for (size_t j = 0; j < construct.stateCount; ++j) {
             slots.push_back(construct.slots[j]);

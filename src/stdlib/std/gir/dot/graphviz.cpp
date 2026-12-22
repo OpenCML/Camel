@@ -354,6 +354,9 @@ std::string GraphVizDumpPass::dumpGraph(camel::runtime::GCGraph *graph) {
             case camel::runtime::GCRegionKind::EachCond:
                 kind = "each_cond";
                 break;
+            case camel::runtime::GCRegionKind::EachKey:
+                kind = "each_key";
+                break;
             case camel::runtime::GCRegionKind::EachBody:
                 kind = "each_body";
                 break;
@@ -481,6 +484,9 @@ std::string GraphVizDumpPass::dumpGraph(camel::runtime::GCGraph *graph) {
                 break;
             case camel::runtime::GCRegionKind::EachCond:
                 title = "each condition";
+                break;
+            case camel::runtime::GCRegionKind::EachKey:
+                title = "each key";
                 break;
             case camel::runtime::GCRegionKind::EachBody:
                 title = "each body";

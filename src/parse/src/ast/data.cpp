@@ -320,6 +320,9 @@ const std::string EachExprLoad::toString() const {
     for (size_t i = 0; i < names_.size(); ++i) {
         result += (i ? ", " : "") + names_[i].toString();
     }
+    if (hasBy()) {
+        result += std::string(" by ") + byName_ + (byDefined_ ? " = ..." : "");
+    }
     return result;
 }
 

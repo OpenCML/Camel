@@ -120,11 +120,57 @@ class TypedTree {
         bool stream = false;
     };
 
+    /// One step of the path from a source's whole element to a pattern leaf: a tuple position or a
+    /// struct field name.
+    struct EachPathPart {
+        bool field   = false;
+        size_t index = 0;
+        std::string name;
+    };
+
+    /// One name a head pattern binds, with the type it has inside the element and the path that
+    /// reaches it from the source's element.
+    struct EachLeafFact {
+        std::string name;
+        Type *type    = nullptr;
+        size_t source = 0;
+        std::vector<EachPathPart> path;
+    };
+
+    /// One sequence a keyed `each` walks. `type` is the space written for it, `element` the type
+    /// of one round's element and `stream` whether it is read by pulling.
+    struct EachSourceFact {
+        Type *type    = nullptr;
+        Type *element = nullptr;
+        bool stream   = false;
+    };
+
     /// What an EACH or COMPREHENSION binds per round and whether its rounds are delivered as a
-    /// stream. Its result type and expected type stay in the node's record.
+    /// stream. Its result type and expected type stay in the node's record. A keyed EACH also says
+    /// what its sources, leaves, key and projections are; the graph builder reads these to build
+    /// the key and condition regions and the projection loops.
     struct EachFacts {
+        /// A key problem the stage records but does not report: the graph builder reports it.
+        enum class KeyProblem : uint8_t {
+            None = 0,
+            NotInPattern,
+            ReadsOutsidePattern,
+            CoGroupNotShared,
+        };
         std::vector<Type *> elements;
         bool stream = false;
+        bool keyed      = false;
+        bool keyDefined = false;
+        /// A paired space (several sources) rather than one source.
+        bool pairSpace = false;
+        std::string keyName;
+        Type *keyType         = nullptr;
+        Type *bodyType        = nullptr;
+        KeyProblem keyProblem = KeyProblem::None;
+        std::string keyProblemName;
+        std::vector<EachSourceFact> sources;
+        std::vector<EachLeafFact> leaves;
+        std::vector<EachLeafFact> projections;
     };
 
     /// A destructuring: the written slot count (`unpackCount`), the target type and the type each

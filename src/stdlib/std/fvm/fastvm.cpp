@@ -1044,6 +1044,7 @@ FastVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os)
         const camel::runtime::GCGraph *reachableRoot =
             entryGraph_ != nullptr ? entryGraph_ : program->root();
         bool hasJoin = false;
+        bool hasKeyedEach = false;
         if (reachableRoot != nullptr) {
             for (camel::runtime::GCGraph *graph : camel::runtime::collectReachableGraphs(
                      *program,
@@ -1051,11 +1052,18 @@ FastVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os)
                 const auto plan = graph->execPlan();
                 if (!plan->joins.empty()) {
                     hasJoin = true;
+                }
+                for (const camel::runtime::ExecLoop &loop : plan->loops) {
+                    if (loop.keyed) {
+                        hasKeyedEach = true;
+                    }
+                }
+                if (hasJoin && hasKeyedEach) {
                     break;
                 }
             }
         }
-        if (hasJoin) {
+        if (hasJoin || hasKeyedEach) {
             if constexpr (camel::profile::kProfile) {
                 ++nodeVmFallbacks_;
             }
