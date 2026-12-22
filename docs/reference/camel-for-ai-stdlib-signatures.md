@@ -932,7 +932,7 @@ overload_set: (s: string) => string
 zen: () => string
 ```
 
-**`graph`** — import { ... } from graph — 72 name(s)
+**`graph`** — import { ... } from graph — 73 name(s)
 
 ```text
 nodes: (d: Graph) => Node[]
@@ -972,6 +972,7 @@ type_name: (t: TypeRef) => string
 callee: (n: Node) => Graph?
 tags: (n: Node) => string
 declaration_tags: (g: Graph) => Tag[]
+declaration_tag_names: (g: Graph) => string[]
 declaration_tags: (n: Node) => Tag[]
 tag_name: (t: Tag) => string
 tag_graphs: (t: Tag) => Graph[]
@@ -1013,6 +1014,12 @@ fuse: (consumer: Node) => Node?
 add_param: (like: Node) => Node
 add_constant: (g: Graph, value: T) => Node when is_ordered::<T>()
 check_pass_boundary: (before: F, after: F) => F! when is_function::<F>()
+```
+
+**`columns`** — import { ... } from columns — 1 name(s)
+
+```text
+is_columns: () => bool
 ```
 
 **`rewrite`** — import { ... } from rewrite — 17 name(s)
