@@ -760,7 +760,7 @@ e065061c9e91b782 ok src/stdlib/statistics.cml
 ca541240c06e52b2 ok src/stdlib/this.cml
 443beaaaed941d20 ok src/stdlib/tiles.cml
 78edc942a435b01a ok src/stdlib/time.cml
-4bc7fb5a7923fc65 ok src/stdlib/transforms.cml
+153083a889fb31ee ok src/stdlib/transforms.cml
 ab4d52a751c95e25 ok src/stdlib/tree.cml
 fe024716c7c8454c ok src/stdlib/types.cml
 2275ad8f67a258c5 ok src/stdlib/vjp.cml
@@ -775,7 +775,7 @@ e09e3ce27ad5316e ok src/stdlib/rulesets/probe_missing.cml
 77945a0800941304 ok src/stdlib/rulesets/vmap.cml
 957eee9814bdc397 no src/stdlib/tensor/signatures/tensor.cml
 bb0b57f6c6b71aa7 ok src/stdlib/tiles/signatures/tiles.cml
-a6809cdb4339ae1b no src/stdlib/transforms/signatures/transforms.cml
+ec0eba8f4a42700f no src/stdlib/transforms/signatures/transforms.cml
 58f2a1144eea4ff4 ok test/cases/bindings/python_boundary.cml
 a35781b26d5c9bd1 ok test/cases/bindings/python_broken.cml
 6ef514816ffb92f2 ok test/cases/bindings/python_rules.cml
