@@ -3172,7 +3172,8 @@ b1f7a470ee1fac5a ok test/cases/consistency/comprehension/race_over_string.cml
 1d84ea5e9fc3d492 ok test/cases/consistency/comprehension/race_settlement.cml
 5fd19783e74dc952 ok test/cases/consistency/comprehension/race_the_lowest_fault_wins.cml
 22516c5e559f7b90 ok test/cases/consistency/comprehension/race_with_a_function_value_arm_stays_an_each.cml
-b150a1db3258a079 ok test/cases/consistency/comprehension/race_with_a_recursive_arm_is_an_each.cml
+6975fef7d234bd22 ok test/cases/consistency/comprehension/race_with_a_recursive_arm_a_fast_arm_releases_the_slow_one.cml
+b459482367f13ce6 ok test/cases/consistency/comprehension/race_with_a_recursive_arm_is_an_each.cml
 b4cdbbafe41c9fd1 ok test/cases/consistency/comprehension/race_with_direct_arms_answers_every_call.cml
 7d11785391059f2a ok test/cases/consistency/comprehension/range_rounds.cml
 b1aa8b3516151f19 ok test/cases/consistency/comprehension/shadowed.cml
