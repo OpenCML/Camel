@@ -1128,7 +1128,6 @@ export native func error(kind: string, message: string = '') => Error from 'std:
 /// each have a type of their own. With a format, print<fmt>(...), writes the format with the
 /// arguments put in, also without a line end. To watch a value on its way through a pipeline,
 /// write `debug::print(x)`, which gives `x` back.
-/// @effect writes the console
 /// @fails fault `FormatFailed` when `fmt` is a runtime value and its placeholders do not match the arguments
 /// @example print('a', 1)    // a 1
 with <fmt: string>
@@ -1141,7 +1140,6 @@ export native func print() => void panic uses var console from 'std:io/print'
 /// have a type of their own. With a format, println<fmt>(...), writes the format with the
 /// arguments put in and one line end. To watch a value on its way through a pipeline, write
 /// `debug::print(x)`, which gives `x` back.
-/// @effect writes the console
 /// @fails fault `FormatFailed` when `fmt` is a runtime value and its placeholders do not match the arguments
 /// @example println('a', 1)    // a 1
 with <fmt: string>
@@ -1153,7 +1151,6 @@ export native func println() => void panic uses var console from 'std:io/println
 /// nothing: the write is the program's output, not a value (design principles 3.1). The other
 /// arguments may each have a type of their own. With a format, eprintln<fmt>(...), writes the
 /// format with the arguments put in and one line end.
-/// @effect writes the console
 /// @fails fault `FormatFailed` when `fmt` is a runtime value and its placeholders do not match the arguments
 /// @example eprintln('a', 1)    // a 1
 with <fmt: string>
@@ -1446,7 +1443,6 @@ export func range_nth(r: Range, k: int) => int {
 /// @fails fault `RangeWithoutEnd` when stop is null
 /// @fails fault `InvalidArgument` when the step is 0
 /// @example to_range(3, 3, 1)->is_empty()    // true
-/// @pure
 export func is_empty(r: Range) => bool {
     return range_count(r) == 0
 }
@@ -1648,7 +1644,6 @@ export native func last::<T>(xs: T[]) => T panic from 'std:struct/last_arr'
 /// this is written where the array may be empty, so a reader does not test `len` itself.
 /// @example [1, 2]->last_or<0>    // 2
 /// @example ([] as int[])->last_or<0>    // 0
-/// @pure
 with <dflt: T>
 export func last_or::<T>(xs: T[]) => T {
     return if xs->is_empty() then dflt else xs->last
@@ -1659,7 +1654,6 @@ export func last_or::<T>(xs: T[]) => T {
 /// empty. The stream must end: a stream without end never returns.
 /// @fails fault `IndexOutOfRange` when the stream hands out no element
 /// @example stream([1, 2, 3])->last    // 3
-/// @effect performs the effects of the stream it reads
 export func last::<T>(s: T..) => T {
     return (collect(s))->last
 }
@@ -1670,7 +1664,6 @@ export func last::<T>(s: T..) => T {
 /// stream must end: a stream without end never returns.
 /// @example stream([1, 2])->last_or<0>    // 2
 /// @example stream([] as int[])->last_or<0>    // 0
-/// @effect performs the effects of the stream it reads
 with <dflt: T>
 export func last_or::<T>(s: T..) => T {
     return (collect(s))->last_or<dflt>
@@ -1680,7 +1673,6 @@ export func last_or::<T>(s: T..) => T {
 /// this reads the first position the array already holds and computes no round of it.
 /// @example [1, 2, 3]->first    // 1
 /// @example ([] as int[])->first    // null
-/// @pure
 export func first::<T>(xs: T[]) => T? when is_array::<T[]>() {
     return if xs->is_empty() then null else xs[0]
 }
@@ -1690,7 +1682,6 @@ export func first::<T>(xs: T[]) => T? when is_array::<T[]>() {
 /// it, so the rounds a producer would start for the later positions do not start.
 /// @example stream([1, 2, 3])->first    // 1
 /// @example stream([] as int[])->first    // null
-/// @effect performs the effects of the stream it reads
 export func first::<T>(s: T..) => T? {
     // The one position this asks for is cut out by the same tuple space `take` uses: the range
     // ends the repetition after one round, so the source is pulled once. The position's expected
@@ -1703,7 +1694,6 @@ export func first::<T>(s: T..) => T? {
 /// returns.
 /// @example stream([1, 2, 3])->collect    // [1, 2, 3]
 /// @example stream([] as int[])->collect    // []
-/// @effect performs the effects of the stream it reads
 export func collect::<T>(s: T..) => T[] {
     // The elements as they arrive, taken into an array: the comprehension's value is the array of
     // its rounds, including when its source is a stream. No round of a stream leaves a state
@@ -1863,7 +1853,6 @@ export func segments::<K, T>(s: T..) => (K, T[]).. {
 
 /// The elements of two streams in pairs, until the shorter ends.
 /// @example zip(stream([1, 2]), stream(['a', 'b', 'c']))->collect    // [(1, 'a'), (2, 'b')]
-/// @effect performs the effects of the streams it reads
 export func zip::<T, U>(a: T.., b: U..) => (T, U).. {
     return each for (x, y) in (a, b) do (x, y)
 }
@@ -1874,7 +1863,6 @@ export func zip::<T, U>(a: T.., b: U..) => (T, U).. {
 /// to follow. The two sources are independent producers, so which one hands out an element first
 /// is the scheduler's answer.
 /// @example merge(stream([1, 2]), empty::<int>())->collect    // [1, 2]
-/// @effect performs the effects of the streams it reads
 export func merge::<T>(a: T.., b: T..) => T.. {
     return each arrived for i in 0..2 do ...(if i == 0 then a else b)
 }
@@ -2066,7 +2054,6 @@ export func find::<T>(s: T..) => T? {
 /// at the first element pred holds for, so later elements are not asked.
 /// @example [3, 9, 2]->any<func (x: int) => bool { x > 4 }>    // true
 /// @example [3, 9, 2]->any<func (x: int) => bool { x > 9 }>    // false
-/// @pure
 with <pred: (x: T) => bool>
 export func any::<T>(xs: T[]) => bool when is_array::<T[]>() {
     return xs->find<pred> != null
@@ -2076,7 +2063,6 @@ export func any::<T>(xs: T[]) => bool when is_array::<T[]>() {
 /// The stream is pulled only to the first element pred holds for.
 /// @example stream([3, 9, 2])->any<func (x: int) => bool { x > 4 }>    // true
 /// @example stream([3, 9, 2])->any<func (x: int) => bool { x > 9 }>    // false
-/// @effect performs the effects of the stream it reads
 with <pred: (x: T) => bool>
 export func any::<T>(s: T..) => bool {
     return s->find<pred> != null
@@ -2086,7 +2072,6 @@ export func any::<T>(s: T..) => bool {
 /// first element pred refuses, so later elements are not asked.
 /// @example [3, 9, 2]->all<func (x: int) => bool { x > 1 }>    // true
 /// @example [3, 9, 2]->all<func (x: int) => bool { x > 2 }>    // false
-/// @pure
 with <pred: (x: T) => bool>
 export func all::<T>(xs: T[]) => bool when is_array::<T[]>() {
     return xs->find<func (x) { !pred(x) }> == null
@@ -2096,7 +2081,6 @@ export func all::<T>(xs: T[]) => bool when is_array::<T[]>() {
 /// The stream is pulled only to the first element pred refuses.
 /// @example stream([3, 9, 2])->all<func (x: int) => bool { x > 1 }>    // true
 /// @example stream([3, 9, 2])->all<func (x: int) => bool { x > 2 }>    // false
-/// @effect performs the effects of the stream it reads
 with <pred: (x: T) => bool>
 export func all::<T>(s: T..) => bool {
     return s->find<func (x) { !pred(x) }> == null

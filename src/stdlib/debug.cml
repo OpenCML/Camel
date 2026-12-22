@@ -45,7 +45,6 @@ export native func print::<T>(x: T, place: string = '') => T from 'debug:print'
 /// stream form does not use it, and the stream call is written without one. There is no formatted
 /// stream form: `<fmt>` selects the form for a value. An array argument still takes the value form
 /// above and is written once, whole.
-/// @effect writes the debug channel
 /// @example stream([1, 2])->print->collect    // writes 1 and 2 to the standard error, then [1, 2]
 export func print::<T>(s: T.., place: string = '') => T.. {
     return each for x in s do print(x)

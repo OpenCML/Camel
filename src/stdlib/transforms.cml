@@ -20,7 +20,6 @@ import { is_function, Jvp, Transpose, Vmap } from types
 /// followed by their tangents and answers the pair `(value, tangent)`. `jvp(f)(2.0, 1.0)` is the value
 /// `f(2.0)` together with the derivative of `f` at 2 in the direction 1.
 /// @example let forward = jvp(func (x: float) { x * x })
-/// @pure
 #macro
 export func jvp::<F>(f: F) => Jvp<F> when is_function::<F>() {
     return reinterp<jvp_rules>(f)
