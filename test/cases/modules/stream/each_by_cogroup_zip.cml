@@ -1,0 +1,40 @@
+/**
+ * A co-group body that zips its two group substreams: the tuple space `(x, y)` pairs one element
+ * of each substream per round, each substream keeping its own order, while both have an element.
+ * A round is produced as soon as both of its elements have arrived, so the pairs of all groups
+ * come out in arrival order; a side that runs out ends its group's pairing, the other side's
+ * leftover elements are not paired, and a key present on one side only pairs nothing. A body that
+ * reads one substream only is not a zip and keeps its own arrivals.
+ */
+func running(xs: int.., ys: int..) => int.. {
+    loop acc = 0 for (u, v) in (xs, ys) do acc + u + v
+}
+
+func main() {
+    let a = [(1, 10), (2, 5), (1, 20)]
+    let b = [(1, 7), (2, 3), (1, 4)]
+    let zipped: int[] = (each for ((k, x), (k, y)) in (a, b) by k do
+        loop acc = 0 for (u, v) in (x, y) do acc + u + v)->collect
+    println(zipped)
+    let sa = stream(a)
+    let sb = stream(b)
+    let streamed: int[] = (each for ((k, x), (k, y)) in (sa, sb) by k do
+        loop acc = 0 for (u, v) in (x, y) do acc + u + v)->collect
+    println(streamed)
+    let sc = stream(a)
+    let sd = stream(b)
+    let called: int[] = (each for ((k, x), (k, y)) in (sc, sd) by k do running(x, y))->collect
+    println(called)
+    let one = [(7, 10), (7, 20), (7, 30)]
+    let two = [(7, 7), (7, 4)]
+    let oneKey: int[] = (each for ((k, x), (k, y)) in (one, two) by k do running(x, y))->collect
+    println(oneKey)
+    let xs = [(1, 1), (1, 2), (2, 3), (3, 4)]
+    let ys = [(1, 10), (1, 20), (1, 30), (2, 40)]
+    let uneven: int[] = (each for ((k, x), (k, y)) in (xs, ys) by k do
+        loop acc = 0 for (u, v) in (x, y) do acc + u * 100 + v)->collect
+    println(uneven)
+    let onlyX: int[] = (each for ((k, x), (k, y)) in (a, b) by k do
+        loop acc = 0 for u in x do acc + u)->collect
+    println(onlyX)
+}

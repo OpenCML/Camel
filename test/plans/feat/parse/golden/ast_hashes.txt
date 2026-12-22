@@ -4965,6 +4965,7 @@ cdaded8acff4f119 ok test/cases/modules/stream/each_by_branch_loop_infinite.cml
 a86448acbec9a99e ok test/cases/modules/stream/each_by_call_infinite.cml
 d1f43a37679c8714 ok test/cases/modules/stream/each_by_call_scan_infinite.cml
 b8b1d184d344dc9f ok test/cases/modules/stream/each_by_cogroup.cml
+805f9ef60a1246c0 ok test/cases/modules/stream/each_by_cogroup_zip.cml
 79df3d2023f29e40 ok test/cases/modules/stream/each_by_if.cml
 ff3642e41abb6473 ok test/cases/modules/stream/each_by_infinite.cml
 ed30dc3340ae5f30 ok test/cases/modules/stream/each_by_running_total.cml
