@@ -307,11 +307,11 @@ export func argmin::<T>(xs: T[...]) => int[...]
 
 /// The extents of an array, in order.
 /// @example shape([[1.0, 2.0], [3.0, 4.0]] as f32[2, 2])    // [2, 2]
-export native func shape::<T>(xs: T[...]) => int[] from 'array:shape'
+export native func shape::<T>(xs: T[...]) => int[] pure from 'array:shape'
 
 /// The number of elements of an array: the product of its extents.
 /// @example numel([[1.0, 2.0], [3.0, 4.0]] as f32[2, 2])    // 4
-export native func numel::<T>(xs: T[...]) => int from 'array:numel'
+export native func numel::<T>(xs: T[...]) => int pure from 'array:numel'
 
 /// The extent of one axis: the axis is a position counted from 0, and the operator is the one
 /// `tensor` declares, so that a name has one implementation.
@@ -332,7 +332,7 @@ export func dim::<T>(xs: T[...]) => int when is_numeric::<T>() {
 /// payload for the same elements, so one's bytes compare equal to the other's.
 /// @example ([1.0, 2.0] as f32[])->to_bytes    // [0, 0, 128, 63, 0, 0, 0, 64]
 /// @example ([1] as i32[])->to_bytes == ([1] as i32[])->to_bytes    // true
-export native func to_bytes::<T>(xs: T[...]) => Bytes panic when is_plain::<T>() from 'array:to_bytes'
+export native func to_bytes::<T>(xs: T[...]) => Bytes pure panic when is_plain::<T>() from 'array:to_bytes'
 
 // ---- sorting ----
 
@@ -466,7 +466,7 @@ export func vmap::<T, U>(f: (row: T) => U) => (xs: RowsOf<T>) => U[] {
 
 // The flat view: the elements of an array of any rank in row-major order, as an array of one
 // dimension (a layout kernel; for a contiguous array it shares the data block).
-native func elements::<T>(xs: T[...]) => T[] from 'array:elements'
+native func elements::<T>(xs: T[...]) => T[] pure from 'array:elements'
 
 // The reductions along an axis are the tensor module's operators (`tensor:sum_axis` and its five); this module imports them rather than declaring a second spelling of each.
 
@@ -482,34 +482,34 @@ native func elements::<T>(xs: T[...]) => T[] from 'array:elements'
 // and the tensor kernels both call.
 
 // sum: an f64 accumulator rounded once for f32 and float, the element type itself for i32 and int.
-native func sum_kernel::<T>(xs: T[...]) => T when is_same::<T, i32>() from 'array:sum_i'
-native func sum_kernel::<T>(xs: T[...]) => T when is_same::<T, int>() from 'array:sum_l'
-native func sum_kernel::<T>(xs: T[...]) => T when is_same::<T, f32>() from 'array:sum_f'
-native func sum_kernel::<T>(xs: T[...]) => T when is_same::<T, float>() from 'array:sum_d'
+native func sum_kernel::<T>(xs: T[...]) => T pure when is_same::<T, i32>() from 'array:sum_i'
+native func sum_kernel::<T>(xs: T[...]) => T pure when is_same::<T, int>() from 'array:sum_l'
+native func sum_kernel::<T>(xs: T[...]) => T pure when is_same::<T, f32>() from 'array:sum_f'
+native func sum_kernel::<T>(xs: T[...]) => T pure when is_same::<T, float>() from 'array:sum_d'
 
-native func min_kernel::<T>(xs: T[...]) => T panic when is_same::<T, i32>() from 'array:min_i'
-native func min_kernel::<T>(xs: T[...]) => T panic when is_same::<T, int>() from 'array:min_l'
-native func min_kernel::<T>(xs: T[...]) => T panic when is_same::<T, f32>() from 'array:min_f'
-native func min_kernel::<T>(xs: T[...]) => T panic when is_same::<T, float>() from 'array:min_d'
+native func min_kernel::<T>(xs: T[...]) => T pure panic when is_same::<T, i32>() from 'array:min_i'
+native func min_kernel::<T>(xs: T[...]) => T pure panic when is_same::<T, int>() from 'array:min_l'
+native func min_kernel::<T>(xs: T[...]) => T pure panic when is_same::<T, f32>() from 'array:min_f'
+native func min_kernel::<T>(xs: T[...]) => T pure panic when is_same::<T, float>() from 'array:min_d'
 
-native func max_kernel::<T>(xs: T[...]) => T panic when is_same::<T, i32>() from 'array:max_i'
-native func max_kernel::<T>(xs: T[...]) => T panic when is_same::<T, int>() from 'array:max_l'
-native func max_kernel::<T>(xs: T[...]) => T panic when is_same::<T, f32>() from 'array:max_f'
-native func max_kernel::<T>(xs: T[...]) => T panic when is_same::<T, float>() from 'array:max_d'
+native func max_kernel::<T>(xs: T[...]) => T pure panic when is_same::<T, i32>() from 'array:max_i'
+native func max_kernel::<T>(xs: T[...]) => T pure panic when is_same::<T, int>() from 'array:max_l'
+native func max_kernel::<T>(xs: T[...]) => T pure panic when is_same::<T, f32>() from 'array:max_f'
+native func max_kernel::<T>(xs: T[...]) => T pure panic when is_same::<T, float>() from 'array:max_d'
 
 // merge_sorted: one pass over two inputs in order; an input out of order is sorted with the rest.
 // The kernel is one long computation over the elements' bytes alone, so it may run outside the GC
 // region of the thread that calls it; declarations carry that fact, not this line (see the
 // kernel's own comment in std/builtin/operators/array.cpp).
-native func merge_kernel::<T>(xs: T[], ys: T[]) => T[] when is_same::<T, i32>() from 'array:merge_sorted_i'
-native func merge_kernel::<T>(xs: T[], ys: T[]) => T[] when is_same::<T, int>() from 'array:merge_sorted_l'
-native func merge_kernel::<T>(xs: T[], ys: T[]) => T[] when is_same::<T, f32>() from 'array:merge_sorted_f'
-native func merge_kernel::<T>(xs: T[], ys: T[]) => T[] when is_same::<T, float>() from 'array:merge_sorted_d'
+native func merge_kernel::<T>(xs: T[], ys: T[]) => T[] pure when is_same::<T, i32>() from 'array:merge_sorted_i'
+native func merge_kernel::<T>(xs: T[], ys: T[]) => T[] pure when is_same::<T, int>() from 'array:merge_sorted_l'
+native func merge_kernel::<T>(xs: T[], ys: T[]) => T[] pure when is_same::<T, f32>() from 'array:merge_sorted_f'
+native func merge_kernel::<T>(xs: T[], ys: T[]) => T[] pure when is_same::<T, float>() from 'array:merge_sorted_d'
 
 // sort: `xs = xs->sort` runs the in-place form of the kernel when nothing else refers to xs.
 // The kernel is one long computation over the elements' bytes alone, so it may run outside the GC
 // region of the thread that calls it, on the same terms as `merge_sorted` above.
-native func sort_kernel::<T>(xs: T[]) => T[] when is_same::<T, i32>() from 'array:sort_i'
-native func sort_kernel::<T>(xs: T[]) => T[] when is_same::<T, int>() from 'array:sort_l'
-native func sort_kernel::<T>(xs: T[]) => T[] when is_same::<T, f32>() from 'array:sort_f'
-native func sort_kernel::<T>(xs: T[]) => T[] when is_same::<T, float>() from 'array:sort_d'
+native func sort_kernel::<T>(xs: T[]) => T[] pure when is_same::<T, i32>() from 'array:sort_i'
+native func sort_kernel::<T>(xs: T[]) => T[] pure when is_same::<T, int>() from 'array:sort_l'
+native func sort_kernel::<T>(xs: T[]) => T[] pure when is_same::<T, f32>() from 'array:sort_f'
+native func sort_kernel::<T>(xs: T[]) => T[] pure when is_same::<T, float>() from 'array:sort_d'
