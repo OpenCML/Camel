@@ -159,13 +159,13 @@ timeout_ms = 20000
 [[tests]]
 name = "rules.pair_law_no_instance_says_the_body_reason"
 tier = "slow"
-desc = "`why_not` asked about a value of a type no instance of a two-parameter law can hold answers with the reason the *body* gave -- here the string value of `pair_target.cml`'s `greet`, whose `-` takes no string -- and not with how many type parameters the rule takes. The question gives one value, so the type tuples that could hold it are the pairs of the registered types with a `string` at either position, and the answer names the first of them that did not come about. Before this, the maker answered `it takes 2 type parameter(s), and it was asked for 1`, which says nothing about the law."
+desc = "`why_not` asked about a value of a type no instance of a two-parameter law can hold reports that no instance could be made for the value's type, not a body reason from a tuple the engine never tries. At `pair_target.cml`'s string value the engine solves the type tuple from the node's own types (both parameters `string`), its type-level condition `is_integer::<T>() && is_integer::<U>()` fails, and the solver offers no tuple for that node, so no instance is materialized. The answer neither falls back to a pair of registered types with a `string` at one position nor repeats the maker's old `it takes 2 type parameter(s)` complaint."
 kind = "behavior"
 case = "../../../cases/modules/rules/pair_target.cml"
 args = ["${case}", "generic_pair_law::why_no_instance", "std::nvm"]
 expect_exit = 0
-expect_stdout_contains = ["pair_sum_self<string, i32>` is the first", "operator '+' is not defined for these operand types"]
-expect_output_not_contains = ["it takes 2 type parameter(s)"]
+expect_stdout_contains = ["`pair_sum_self` is a generic rule, and no instance of it could be made for 'string'"]
+expect_output_not_contains = ["it takes 2 type parameter(s)", "pair_sum_self<string, i32>", "operator '+' is not defined for these operand types"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -1550,12 +1550,13 @@ timeout_ms = 10000
 [[tests]]
 name = "rules.generic_law_no_instance_is_said_by_why_not"
 tier = "slow"
-desc = "A type the law cannot be written for costs nothing but a remembered attempt: the string value of `generic_target.cml`'s `greet` is not an operator the integer pattern has, the failed instantiation reports nothing where it happens (the run ends at exit 0 with its program intact), and `why_not` repeats the verdict the body gave -- not a phrase the maker guessed about it ."
+desc = "A type the law cannot be written for costs nothing but a remembered attempt: at the string value of `generic_target.cml`'s `greet` the engine's type solver sees `is_float::<T>()` fail for `string` at the type level, so it offers no tuple or instance for that node, and the run ends at exit 0 with its program intact. `why_not` reports that no instance could be made for the value's type; it does not repeat a body reason for a tuple the engine never materializes."
 kind = "behavior"
 case = "../../../cases/modules/rules/generic_target.cml"
 args = ["${case}", "generic_law::why_no_instance", "std::nvm"]
 expect_exit = 0
-expect_stdout_contains = ["`add_minus_zero` is a generic rule, and no instance of it could be made for 'string': No matching function found for argument types: <> (string, float)", "generic law", "7 8 9 1.5"]
+expect_stdout_contains = ["`add_minus_zero` is a generic rule, and no instance of it could be made for 'string'", "generic law", "7 8 9 1.5"]
+expect_output_not_contains = ["No matching function found for argument types: <> (string, float)"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 

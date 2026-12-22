@@ -703,6 +703,10 @@ class DraftWritings : private WritingObserver {
     /// first term that does not match with the value the program has there, the permission the
     /// value lacks, or the condition's verdict on the values it matched.
     RuleMiss whyNot(const Rule &rule, gc_node_ref_t node);
+    /// The types a generic rule's materializer is handed at `node`: the value's own type, its
+    /// operands' types, and the callee's for a call or function node, as the engine reads them
+    /// when it decides which instances of the rule the node makes. Read-only.
+    RuleNodeTypes nodeTypes(gc_node_ref_t node);
     /// The constant node `value` of `type` in this region with these permissions: the one there
     /// is, or a new one.
     gc_node_ref_t constantNode(
