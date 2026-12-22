@@ -491,21 +491,18 @@ export func is_finite::<T>(x: T) => bool when is_float::<T>() {
 
 /// The real part of a complex number.
 /// @example re(3.0+4.0i)    // 3.0
-/// @pure
-export native func re(z: c64) => f32 from 'math:re_c'
-export native func re(z: c128) => float from 'math:re_z'
+export native func re(z: c64) => f32 pure from 'math:re_c'
+export native func re(z: c128) => float pure from 'math:re_z'
 
 /// The imaginary part of a complex number.
 /// @example im(3.0+4.0i)    // 4.0
-/// @pure
-export native func im(z: c64) => f32 from 'math:im_c'
-export native func im(z: c128) => float from 'math:im_z'
+export native func im(z: c64) => f32 pure from 'math:im_c'
+export native func im(z: c128) => float pure from 'math:im_z'
 
 /// The conjugate of a complex number: the imaginary part is negated, a zero's sign included.
 /// @example conj(3.0+4.0i)    // 3-4i
-/// @pure
-export native func conj::<T>(z: T) => T when is_same::<T, c64>() from 'math:conj_c'
-export native func conj::<T>(z: T) => T when is_same::<T, c128>() from 'math:conj_z'
+export native func conj::<T>(z: T) => T pure when is_same::<T, c64>() from 'math:conj_c'
+export native func conj::<T>(z: T) => T pure when is_same::<T, c128>() from 'math:conj_z'
 
 // ---- integers ----
 
@@ -540,108 +537,101 @@ export func lcm::<T>(a: T, b: T) => T when is_integer::<T>() {
 
 /// The bits set in both a and b.
 /// @example bit_and(12, 10)    // 8
-/// @pure
-export native func bit_and::<T>(a: T, b: T) => T when is_same::<T, i32>() from 'math:bit_and_i'
-export native func bit_and::<T>(a: T, b: T) => T when is_same::<T, int>() from 'math:bit_and_l'
-export native func bit_and::<T>(a: T, b: T) => T when is_same::<T, i8>() from 'math:bit_and_i8'
-export native func bit_and::<T>(a: T, b: T) => T when is_same::<T, i16>() from 'math:bit_and_i16'
-export native func bit_and::<T>(a: T, b: T) => T when is_same::<T, u8>() from 'math:bit_and_u8'
-export native func bit_and::<T>(a: T, b: T) => T when is_same::<T, u16>() from 'math:bit_and_u16'
-export native func bit_and::<T>(a: T, b: T) => T when is_same::<T, u32>() from 'math:bit_and_u32'
-export native func bit_and::<T>(a: T, b: T) => T when is_same::<T, u64>() from 'math:bit_and_u64'
+export native func bit_and::<T>(a: T, b: T) => T pure when is_same::<T, i32>() from 'math:bit_and_i'
+export native func bit_and::<T>(a: T, b: T) => T pure when is_same::<T, int>() from 'math:bit_and_l'
+export native func bit_and::<T>(a: T, b: T) => T pure when is_same::<T, i8>() from 'math:bit_and_i8'
+export native func bit_and::<T>(a: T, b: T) => T pure when is_same::<T, i16>() from 'math:bit_and_i16'
+export native func bit_and::<T>(a: T, b: T) => T pure when is_same::<T, u8>() from 'math:bit_and_u8'
+export native func bit_and::<T>(a: T, b: T) => T pure when is_same::<T, u16>() from 'math:bit_and_u16'
+export native func bit_and::<T>(a: T, b: T) => T pure when is_same::<T, u32>() from 'math:bit_and_u32'
+export native func bit_and::<T>(a: T, b: T) => T pure when is_same::<T, u64>() from 'math:bit_and_u64'
 
 /// The bits set in a or in b.
 /// @example bit_or(12, 10)    // 14
-/// @pure
-export native func bit_or::<T>(a: T, b: T) => T when is_same::<T, i32>() from 'math:bit_or_i'
-export native func bit_or::<T>(a: T, b: T) => T when is_same::<T, int>() from 'math:bit_or_l'
-export native func bit_or::<T>(a: T, b: T) => T when is_same::<T, i8>() from 'math:bit_or_i8'
-export native func bit_or::<T>(a: T, b: T) => T when is_same::<T, i16>() from 'math:bit_or_i16'
-export native func bit_or::<T>(a: T, b: T) => T when is_same::<T, u8>() from 'math:bit_or_u8'
-export native func bit_or::<T>(a: T, b: T) => T when is_same::<T, u16>() from 'math:bit_or_u16'
-export native func bit_or::<T>(a: T, b: T) => T when is_same::<T, u32>() from 'math:bit_or_u32'
-export native func bit_or::<T>(a: T, b: T) => T when is_same::<T, u64>() from 'math:bit_or_u64'
+export native func bit_or::<T>(a: T, b: T) => T pure when is_same::<T, i32>() from 'math:bit_or_i'
+export native func bit_or::<T>(a: T, b: T) => T pure when is_same::<T, int>() from 'math:bit_or_l'
+export native func bit_or::<T>(a: T, b: T) => T pure when is_same::<T, i8>() from 'math:bit_or_i8'
+export native func bit_or::<T>(a: T, b: T) => T pure when is_same::<T, i16>() from 'math:bit_or_i16'
+export native func bit_or::<T>(a: T, b: T) => T pure when is_same::<T, u8>() from 'math:bit_or_u8'
+export native func bit_or::<T>(a: T, b: T) => T pure when is_same::<T, u16>() from 'math:bit_or_u16'
+export native func bit_or::<T>(a: T, b: T) => T pure when is_same::<T, u32>() from 'math:bit_or_u32'
+export native func bit_or::<T>(a: T, b: T) => T pure when is_same::<T, u64>() from 'math:bit_or_u64'
 
 /// The bits set in exactly one of a and b.
 /// @example bit_xor(12, 10)    // 6
-/// @pure
-export native func bit_xor::<T>(a: T, b: T) => T when is_same::<T, i32>() from 'math:bit_xor_i'
-export native func bit_xor::<T>(a: T, b: T) => T when is_same::<T, int>() from 'math:bit_xor_l'
-export native func bit_xor::<T>(a: T, b: T) => T when is_same::<T, i8>() from 'math:bit_xor_i8'
-export native func bit_xor::<T>(a: T, b: T) => T when is_same::<T, i16>() from 'math:bit_xor_i16'
-export native func bit_xor::<T>(a: T, b: T) => T when is_same::<T, u8>() from 'math:bit_xor_u8'
-export native func bit_xor::<T>(a: T, b: T) => T when is_same::<T, u16>() from 'math:bit_xor_u16'
-export native func bit_xor::<T>(a: T, b: T) => T when is_same::<T, u32>() from 'math:bit_xor_u32'
-export native func bit_xor::<T>(a: T, b: T) => T when is_same::<T, u64>() from 'math:bit_xor_u64'
+export native func bit_xor::<T>(a: T, b: T) => T pure when is_same::<T, i32>() from 'math:bit_xor_i'
+export native func bit_xor::<T>(a: T, b: T) => T pure when is_same::<T, int>() from 'math:bit_xor_l'
+export native func bit_xor::<T>(a: T, b: T) => T pure when is_same::<T, i8>() from 'math:bit_xor_i8'
+export native func bit_xor::<T>(a: T, b: T) => T pure when is_same::<T, i16>() from 'math:bit_xor_i16'
+export native func bit_xor::<T>(a: T, b: T) => T pure when is_same::<T, u8>() from 'math:bit_xor_u8'
+export native func bit_xor::<T>(a: T, b: T) => T pure when is_same::<T, u16>() from 'math:bit_xor_u16'
+export native func bit_xor::<T>(a: T, b: T) => T pure when is_same::<T, u32>() from 'math:bit_xor_u32'
+export native func bit_xor::<T>(a: T, b: T) => T pure when is_same::<T, u64>() from 'math:bit_xor_u64'
 
 /// x shifted left by count bits: bits shifted out are lost and zeros come in, so the sign may
 /// change.
 /// @fails fault `InvalidArgument` when count is negative or not below the width of x
 /// @example 1->shl<4>    // 16
-/// @pure
 with <count: int>
-export native func shl::<T>(x: T) => T panic when is_same::<T, i32>() from 'math:shl_i'
+export native func shl::<T>(x: T) => T pure panic when is_same::<T, i32>() from 'math:shl_i'
 with <count: int>
-export native func shl::<T>(x: T) => T panic when is_same::<T, int>() from 'math:shl_l'
+export native func shl::<T>(x: T) => T pure panic when is_same::<T, int>() from 'math:shl_l'
 with <count: int>
-export native func shl::<T>(x: T) => T panic when is_same::<T, i8>() from 'math:shl_i8'
+export native func shl::<T>(x: T) => T pure panic when is_same::<T, i8>() from 'math:shl_i8'
 with <count: int>
-export native func shl::<T>(x: T) => T panic when is_same::<T, i16>() from 'math:shl_i16'
+export native func shl::<T>(x: T) => T pure panic when is_same::<T, i16>() from 'math:shl_i16'
 with <count: int>
-export native func shl::<T>(x: T) => T panic when is_same::<T, u8>() from 'math:shl_u8'
+export native func shl::<T>(x: T) => T pure panic when is_same::<T, u8>() from 'math:shl_u8'
 with <count: int>
-export native func shl::<T>(x: T) => T panic when is_same::<T, u16>() from 'math:shl_u16'
+export native func shl::<T>(x: T) => T pure panic when is_same::<T, u16>() from 'math:shl_u16'
 with <count: int>
-export native func shl::<T>(x: T) => T panic when is_same::<T, u32>() from 'math:shl_u32'
+export native func shl::<T>(x: T) => T pure panic when is_same::<T, u32>() from 'math:shl_u32'
 with <count: int>
-export native func shl::<T>(x: T) => T panic when is_same::<T, u64>() from 'math:shl_u64'
+export native func shl::<T>(x: T) => T pure panic when is_same::<T, u64>() from 'math:shl_u64'
 
 /// x shifted right by count bits: a signed x keeps its sign (an arithmetic shift, so
 /// `-8->shr<1>` is -4), an unsigned x shifts in zeros (a logical shift).
 /// @fails fault `InvalidArgument` when count is negative or not below the width of x
 /// @example 256->shr<4>    // 16
-/// @pure
 with <count: int>
-export native func shr::<T>(x: T) => T panic when is_same::<T, i32>() from 'math:shr_i'
+export native func shr::<T>(x: T) => T pure panic when is_same::<T, i32>() from 'math:shr_i'
 with <count: int>
-export native func shr::<T>(x: T) => T panic when is_same::<T, int>() from 'math:shr_l'
+export native func shr::<T>(x: T) => T pure panic when is_same::<T, int>() from 'math:shr_l'
 with <count: int>
-export native func shr::<T>(x: T) => T panic when is_same::<T, i8>() from 'math:shr_i8'
+export native func shr::<T>(x: T) => T pure panic when is_same::<T, i8>() from 'math:shr_i8'
 with <count: int>
-export native func shr::<T>(x: T) => T panic when is_same::<T, i16>() from 'math:shr_i16'
+export native func shr::<T>(x: T) => T pure panic when is_same::<T, i16>() from 'math:shr_i16'
 with <count: int>
-export native func shr::<T>(x: T) => T panic when is_same::<T, u8>() from 'math:shr_u8'
+export native func shr::<T>(x: T) => T pure panic when is_same::<T, u8>() from 'math:shr_u8'
 with <count: int>
-export native func shr::<T>(x: T) => T panic when is_same::<T, u16>() from 'math:shr_u16'
+export native func shr::<T>(x: T) => T pure panic when is_same::<T, u16>() from 'math:shr_u16'
 with <count: int>
-export native func shr::<T>(x: T) => T panic when is_same::<T, u32>() from 'math:shr_u32'
+export native func shr::<T>(x: T) => T pure panic when is_same::<T, u32>() from 'math:shr_u32'
 with <count: int>
-export native func shr::<T>(x: T) => T panic when is_same::<T, u64>() from 'math:shr_u64'
+export native func shr::<T>(x: T) => T pure panic when is_same::<T, u64>() from 'math:shr_u64'
 
 /// a divided by b, rounded towards negative infinity: the quotient whose remainder carries b's
 /// sign, so -7 floor_div 2 is -4, while `/` rounds towards zero.
 /// @fails fault `DivisionByZero` when b is zero
 /// @example floor_div(-7, 2)    // -4
-/// @pure
-export native func floor_div::<T>(a: T, b: T) => T panic when is_same::<T, i32>() from 'math:floor_div_i'
-export native func floor_div::<T>(a: T, b: T) => T panic when is_same::<T, int>() from 'math:floor_div_l'
-export native func floor_div::<T>(a: T, b: T) => T panic when is_same::<T, i8>() from 'math:floor_div_i8'
-export native func floor_div::<T>(a: T, b: T) => T panic when is_same::<T, i16>() from 'math:floor_div_i16'
-export native func floor_div::<T>(a: T, b: T) => T panic when is_same::<T, u8>() from 'math:floor_div_u8'
-export native func floor_div::<T>(a: T, b: T) => T panic when is_same::<T, u16>() from 'math:floor_div_u16'
-export native func floor_div::<T>(a: T, b: T) => T panic when is_same::<T, u32>() from 'math:floor_div_u32'
-export native func floor_div::<T>(a: T, b: T) => T panic when is_same::<T, u64>() from 'math:floor_div_u64'
+export native func floor_div::<T>(a: T, b: T) => T pure panic when is_same::<T, i32>() from 'math:floor_div_i'
+export native func floor_div::<T>(a: T, b: T) => T pure panic when is_same::<T, int>() from 'math:floor_div_l'
+export native func floor_div::<T>(a: T, b: T) => T pure panic when is_same::<T, i8>() from 'math:floor_div_i8'
+export native func floor_div::<T>(a: T, b: T) => T pure panic when is_same::<T, i16>() from 'math:floor_div_i16'
+export native func floor_div::<T>(a: T, b: T) => T pure panic when is_same::<T, u8>() from 'math:floor_div_u8'
+export native func floor_div::<T>(a: T, b: T) => T pure panic when is_same::<T, u16>() from 'math:floor_div_u16'
+export native func floor_div::<T>(a: T, b: T) => T pure panic when is_same::<T, u32>() from 'math:floor_div_u32'
+export native func floor_div::<T>(a: T, b: T) => T pure panic when is_same::<T, u64>() from 'math:floor_div_u64'
 
 /// The remainder that goes with `floor_div`: a - floor_div(a, b) * b, which carries b's sign, so
 /// -7 floor_mod 2 is 1, while `%` carries the dividend's sign.
 /// @fails fault `DivisionByZero` when b is zero
 /// @example floor_mod(-7, 2)    // 1
-/// @pure
-export native func floor_mod::<T>(a: T, b: T) => T panic when is_same::<T, i32>() from 'math:floor_mod_i'
-export native func floor_mod::<T>(a: T, b: T) => T panic when is_same::<T, int>() from 'math:floor_mod_l'
-export native func floor_mod::<T>(a: T, b: T) => T panic when is_same::<T, i8>() from 'math:floor_mod_i8'
-export native func floor_mod::<T>(a: T, b: T) => T panic when is_same::<T, i16>() from 'math:floor_mod_i16'
-export native func floor_mod::<T>(a: T, b: T) => T panic when is_same::<T, u8>() from 'math:floor_mod_u8'
-export native func floor_mod::<T>(a: T, b: T) => T panic when is_same::<T, u16>() from 'math:floor_mod_u16'
-export native func floor_mod::<T>(a: T, b: T) => T panic when is_same::<T, u32>() from 'math:floor_mod_u32'
-export native func floor_mod::<T>(a: T, b: T) => T panic when is_same::<T, u64>() from 'math:floor_mod_u64'
+export native func floor_mod::<T>(a: T, b: T) => T pure panic when is_same::<T, i32>() from 'math:floor_mod_i'
+export native func floor_mod::<T>(a: T, b: T) => T pure panic when is_same::<T, int>() from 'math:floor_mod_l'
+export native func floor_mod::<T>(a: T, b: T) => T pure panic when is_same::<T, i8>() from 'math:floor_mod_i8'
+export native func floor_mod::<T>(a: T, b: T) => T pure panic when is_same::<T, i16>() from 'math:floor_mod_i16'
+export native func floor_mod::<T>(a: T, b: T) => T pure panic when is_same::<T, u8>() from 'math:floor_mod_u8'
+export native func floor_mod::<T>(a: T, b: T) => T pure panic when is_same::<T, u16>() from 'math:floor_mod_u16'
+export native func floor_mod::<T>(a: T, b: T) => T pure panic when is_same::<T, u32>() from 'math:floor_mod_u32'
+export native func floor_mod::<T>(a: T, b: T) => T pure panic when is_same::<T, u64>() from 'math:floor_mod_u64'
