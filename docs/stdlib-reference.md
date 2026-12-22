@@ -8801,7 +8801,7 @@ no callable Camel name, so they are not declared here.
 #### `rewrite`
 
 ```camel
-rewrite: <rules: Rule[], strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false, score: ((m: Match<rules>) => int)? = null, charge: ((m: Match<rules>) => int)? = null, key: ((m: Match<rules>) => int)? = null, budget: int = -1, by: ((n: Node) => float)? = null, at: Match<rules>[]? = null> (f: F) => F! panic when is_function::<F>()
+rewrite: <rules: Rule[], strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false, score: ((m: Match<rules>) => int)? = null, charge: ((m: Match<rules>) => int)? = null, key: ((m: Match<rules>) => int)? = null, budget: int = -1, by: ((n: Node) => float)? = null, at: Match<rules>[]? = null> (f: F) => F! panic uses graph when is_function::<F>()
 ```
 
 Applies `rules` until no rule changes the function, and gives the rewritten function.
@@ -8832,8 +8832,8 @@ still orders the chosen matches. Without `by` such a collision is an error.
 in the canonical order of the matches; a match a previous application changed is skipped. A
 match names the graph it was read from, so a set from another function is refused. An empty
 set applies nothing and returns the function it was given.
-@effect changes the draft
 
+- With effects: uses graph.
 - Failure: error value `RuleInvalid` when a rule does not compile; error value `RuleTwoWay` when a rule is applied in a direction it does not allow.
 - Example:
 
@@ -8884,7 +8884,7 @@ The single-rule form `apply<r>(n)` is the one-rule set.
 #### `saturate`
 
 ```camel
-saturate: <rules: Rule[], rounds: int = 6, strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false> (f: F) => F! panic when is_function::<F>()
+saturate: <rules: Rule[], rounds: int = 6, strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false> (f: F) => F! panic uses graph when is_function::<F>()
 ```
 
 Applies the rearranging rules too, for at most `rounds` rounds, and leaves the function with
@@ -8895,8 +8895,8 @@ principles 9.7). Extraction cannot restore protection disabled during saturation
 The resulting alternatives are derivations under the rules, not full observational equalities.
 `ordered` selects positional pattern binding as in `rewrite`; existing class alternatives
 remain searchable, and an explicit commutativity rule may still add exchanged writings.
-@effect changes the draft
 
+- With effects: uses graph.
 - Failure: error value `RuleInvalid` when a rule does not compile.
 - Example:
 
@@ -8912,7 +8912,7 @@ let f = func (x: int) => int { x + 0 }
 #### `extract`
 
 ```camel
-extract: <cost: (n: Node) => float> (f: F) => F! when is_function::<F>()
+extract: <cost: (n: Node) => float> (f: F) => F! uses graph when is_function::<F>()
 ```
 
 Chooses one writing of every value that has several, the one of least total cost. `cost(n)` is
@@ -8921,6 +8921,7 @@ reachable from the graph's roots, each counted once (a value read twice counts o
 arrives as a `Node` of the graph being read, so a cost function reads its operator, the shapes
 of its operands and what the operator's own record says, and judges by those and not by a name.
 
+- With effects: uses graph.
 - Example:
 
 ```camel
@@ -8937,7 +8938,7 @@ let f = func (x: int) => int { x + 0 }
 #### `run`
 
 ```camel
-run: <rules: Rule[], rounds: int = 16, strict: bool = false, explain: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false, by: ((n: Node) => float)? = null> (f: F) => Run<F>! panic when is_function::<F>()
+run: <rules: Rule[], rounds: int = 16, strict: bool = false, explain: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false, by: ((n: Node) => float)? = null> (f: F) => Run<F>! panic uses graph when is_function::<F>()
 ```
 
 Applies `rules` one way, for at most `rounds` rounds, and gives the function it produced and
@@ -8948,6 +8949,7 @@ Recording is off unless it is asked for, so a plain application pays nothing for
 `ordered` selects positional pattern binding as in `rewrite` and is retained by the proof.
 `by` is the local cost for a collision of additive writings, exactly as in `rewrite`.
 
+- With effects: uses graph.
 - Failure: error value `RuleInvalid` when a rule does not compile; error value `RuleTwoWay` when a rule is applied in a direction it does not allow.
 - Example:
 
@@ -9022,7 +9024,7 @@ let f = func (x: int) => int { x + 0 }
 #### `check`
 
 ```camel
-check: <samples: int = 100, seed: int = 0> (rules: Rule[]) => CheckReport panic
+check: <samples: int = 100, seed: int = 0> (rules: Rule[]) => CheckReport panic uses graph
 ```
 
 Checks `rules` on random instances drawn with `seed`: each row of the report carries the
@@ -9032,13 +9034,14 @@ instance's type tuple), not its place in `rules`, so a rule draws the same sampl
 A build without a solver answers `Sampled` and `Refuted` and never `Proved`. A generic law is
 checked at the types every operator group registered.
 
+- With effects: uses graph.
 - Example (a fragment, not compiled): `rules->check<samples: 1000, seed: 7>`
 - Why it is not compiled: `rules` comes from the caller
 
 #### `check`
 
 ```camel
-check: <samples: int = 100, seed: int = 0> (rules: Rule[], over: F) => CheckReport panic when is_function::<F>()
+check: <samples: int = 100, seed: int = 0> (rules: Rule[], over: F) => CheckReport panic uses graph when is_function::<F>()
 ```
 
 The same, with the law also checked at the types of the values `over` has, each once, in the
@@ -9052,6 +9055,7 @@ either, because a `with` parameter without a default may not follow one that has
 `void`, and `F?` leaves `F` unbound). Written first, it is the argument the arrow carries:
 `rules->check<8, 1>(f)`.
 
+- With effects: uses graph.
 - Example (a fragment, not compiled): `rules->check(func (x: int) { x + 1 })`
 - Why it is not compiled: `rules` comes from the caller
 
@@ -9139,15 +9143,15 @@ let f = func (x: int) => int { x + 0 }
 #### `why_not`
 
 ```camel
-why_not: <rule: Rule, v: Node> (r: Run<F>) => string! panic
+why_not: <rule: Rule, v: Node> (r: Run<F>) => string! panic uses graph
 ```
 
 Why the rule `rule` did not fire at the value `v` of the run `r`: the first place the left side
 fails to match, the value the pattern wanted there and the value the program has, a missing
 permission, or the rule's condition being false with the values it read. A rule that did fire
 at `v` is reported as such.
-@pure
 
+- With effects: uses graph.
 - Failure: error value `NoAttribution` when the run was made without `explain: true`; error value `InvalidArgument` for a value of another function.
 - Example:
 
