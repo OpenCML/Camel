@@ -1236,7 +1236,8 @@ if (-not $planRunNamed) {
 # is compared with (the promotion's red table) is a `release` one: entries that only run on release
 # are skipped on profile, so an unnamed build reads cleaner than it is and cannot be compared. `-NoBuild`
 # is no exception, since there `-Build` names which install tag is read.
-if ($planRunNamed -and -not $script:namedBuild) {
+# A second action beside -Clean or -Cancel is refused further down for being one, build or no build.
+if ($planRunNamed -and -not $script:namedBuild -and -not $Clean -and -not $Cancel) {
     $buildChoices = @($MyInvocation.MyCommand.Parameters['Build'].Attributes |
         Where-Object { $_ -is [System.Management.Automation.ValidateSetAttribute] } |
         ForEach-Object { $_.ValidValues }) -join ', '
@@ -5737,6 +5738,18 @@ phase_mark() {
     echo "PHASE_MARK `$1 `$(( (`$(date +%s%N) - phase_start_ns) / 1000000 ))"
 }
 phase_mark script-start
+# >>> stage_clock
+# Where this run's seconds went, on one line, in every run: the build's own clock says what the build
+# cost, and a run can spend several times that around it. ``stage_end`` names the stage that has just
+# finished; its length is the time since the previous one.
+stage_prev=`$(date +%s)
+stage_line=''
+stage_end() {
+    stage_now=`$(date +%s)
+    stage_line="`${stage_line:+`$stage_line, }`$1 `$(( stage_now - stage_prev )) s"
+    stage_prev=`$stage_now
+}
+# <<< stage_clock
 R=`$HOME/camel-work/$name
 # One lock per checkout, taken before anything touches the tree and released only at the end: two
 # runs against the same checkout must not overlap at all, because the second one's build replaces
@@ -6819,8 +6832,6 @@ if [ '$NoBuild' != 'True' ]; then
     # by the next lane in that slot, so a log left there would be read by nobody.
     export CCACHE_STATSLOG="`$R/.camel-build-ccache.log"
     rm -f "`$CCACHE_STATSLOG"
-    ninja_log="`$R/build/.ninja_log"
-    ninja_before=`$( [ -f "`$ninja_log" ] && wc -l < "`$ninja_log" || echo 0 )
     # The width is fixed at ten, and the machine's load does not change it. A build that runs beside
     # other work takes longer; it does not shrink, and it never runs at one. A host whose other users
     # fill the cores answers a build of ten by running each compile slower, which is the slower answer
@@ -6839,7 +6850,9 @@ if [ '$NoBuild' != 'True' ]; then
     # The run list names the stage: a run still waiting for its build slot shares no tree with the run
     # that holds it, and a list that called both "starting" read as two runs in one slot.
     run_note build-wait
+    stage_end checkout
     take_slot build 7 || exit 2
+    stage_end build-slot-wait
     run_note build
     echo "HOST_SLOTS_HELD=`${CAMEL_SLOT_BUILD_INDEX:-none}/`${CAMEL_SLOT_TEST_INDEX:-none}"
     # The guard, called from inside the slot it was just given: this is the reading that says a stage
@@ -6937,6 +6950,7 @@ if [ '$NoBuild' != 'True' ]; then
     if [ -n "`$slot_note" ]; then export CAMEL_TREE_RESTORED="`${CAMEL_TREE_RESTORED:+`$CAMEL_TREE_RESTORED; }`$slot_note"; fi
     find "`$slot_tree" -mindepth 1 -maxdepth 1 ! -name build ! -name out -exec rm -rf {} + ||
         { echo "[camel-remote] the slot tree `$slot_tree could not be emptied; nothing was built or planned" >&2; exit 2; }
+    stage_end slot-tree-clear
     # Which tar it is, and whether it takes --exclude, is said here rather than discovered halfway
     # through a slot tree on a host that has another one.
     echo "[camel-remote] copying the checkout into the slot tree with: `$(tar --version 2>/dev/null | head -n 1)"
@@ -6966,6 +6980,7 @@ if [ '$NoBuild' != 'True' ]; then
     slot_stamp="`$slot_tree.tree"
     slot_tar="$remoteScratch/slot-tree.tar"
     if tree_fp=`$(bash "`$R/internal/tools/host-slots.sh" tree-fingerprint "`$R" "`$slot_tar" ./build ./out ./.git); then
+        stage_end fingerprint
         last_fp=`$(cat "`$slot_stamp" 2>/dev/null || echo none)
         if [ "`$tree_fp" != "`$last_fp" ]; then
             # Said before the clear, so a build's log names the reason its first compile is a cold one.
@@ -6993,6 +7008,7 @@ if [ '$NoBuild' != 'True' ]; then
         # next sync, so a slot that was configured for another tree drops the cache and the generator
         # and lets the build configure again for the sources that are there.
         slot_tree_id=`$(git -C "`$R" rev-parse HEAD 2>/dev/null):`$(git -C "`$R" diff HEAD 2>/dev/null | sha256sum | cut -d' ' -f1)
+        stage_end old-build-removal
         slot_tree_sync "`$R" "`$slot_tree" "`$slot_tree_id" ||
             { echo '[camel-remote] the slot tree could not be given the checkout; nothing was built or planned'; exit 2; }
         rm -f "`$slot_tar"
@@ -7020,6 +7036,7 @@ if [ '$NoBuild' != 'True' ]; then
     fi
     [ -n "`${CCACHE_BASEDIR:-}" ] && export CCACHE_BASEDIR="`$R"
     phase_mark slot-tree
+    stage_end slot-tree-copy
     # A cache remembers absolute paths, and this checkout can be one build older than the file such a
     # path names: a launcher the tree no longer carries stays in build/CMakeCache.txt, configure reads
     # the cached value instead of asking again, and nothing consults the wrapper until a unit is linked
@@ -7047,6 +7064,10 @@ if [ '$NoBuild' != 'True' ]; then
             fi
         fi
     fi
+    # The generator's log is in the tree the build runs in, which is the slot's from here on.
+    ninja_log="`$R/build/.ninja_log"
+    ninja_before=`$( [ -f "`$ninja_log" ] && wc -l < "`$ninja_log" || echo 0 )
+stage_end build-setup
 build_started_s=`$(date +%s)
     # The build's clock, in nanoseconds, so the total this run reports carries the build's own span
     # and not the wrapper's. Set here, before the build starts: the total is read after it ends.
@@ -7161,6 +7182,7 @@ build_started_s=`$(date +%s)
     # script's (which also carries the npm wrapper).
     export CAMEL_GATE_BUILD_SECONDS=`$(awk "BEGIN{printf \"%.1f\", `$build_ms/1000}")
     echo "BUILD_SECONDS=`$CAMEL_GATE_BUILD_SECONDS"
+    stage_end build
     echo "BUILD_EXIT=`$code"
 # The build slot is not given back with the build. Every stage after this line -- the tree-state
     # check, the plan, the gpu observation, the checkers and the readings' packing -- reads the tree
@@ -7297,6 +7319,7 @@ if [ ! -x "`$CAMEL_RUN" ]; then
 fi
 echo "CAMEL_RUN_AT=`$CAMEL_RUN"
 run_note plan
+stage_end after-build
 # The plan's request: 16, narrowed by -Jobs. ``camel-run plan`` hands the width straight to the runner
 # and takes nothing of its own; the test slot this run holds is what admits it. -UpdateGolden rewrites
 # files and the runner drops to one test at a time whatever --jobs says (run-tests.mjs), so that run
@@ -7381,6 +7404,7 @@ if [ -f "`$R/test/results/log/$runName/summary.json" ]; then
 else
     echo "[camel-remote] readings: the plan wrote no summary.json, so nothing is fixed yet -- a run without one is not a reading, and nothing in this tool reads its absence as a pass"
 fi
+stage_end plan-with-test-slot-wait
 # --- the checkers -----------------------------------------------------------
 # One stage, one report: each checker prints its own block -- a header naming it and its command, the
 # command's own output, a line with the tail it read back, and a footer naming its exit code. The
@@ -7483,6 +7507,8 @@ if [ -n "`${CAMEL_SLOT_BUILD_INDEX:-}" ]; then
     release_slot 7
     echo "[camel-remote] build slot returned"
 fi
+stage_end after-plan
+echo "[camel-remote] stages: `$stage_line"
 echo "__CAMEL_REMOTE_EXIT__=`$code"
 # The exit builtin ends the shell, not the two descriptors the tees are reading: bash keeps its own end
 # open while it waits for them, they never see EOF, and the session the caller holds stays open with

@@ -108,6 +108,9 @@ $scratchRef = 'refs/camel-scratch/run-1'
 $TracePhases = $false
 $pushAttempts = @()
 $pushExit = 0
+# The loop records the push's moments, so it runs with the functions the tool loads for that.
+. '__PHASES_FILE__'
+$pushPhases = New-StagingPushPhases -Path ($record + '.phases') -Run 'run-1'
 
 function global:Start-Sleep {
     param([int]$Seconds)
@@ -143,7 +146,7 @@ Write-Output ("FINAL=" + $pushExit)
 $driverPath = Join-Path $scratch 'driver.ps1'
 $recordPath = Join-Path $scratch 'record.txt'
 [System.IO.File]::WriteAllText($driverPath,
-    $driver.Replace('__RETRY_LOOP__', $retryLoop).Replace('__FAILURE_BLOCK__', $failureBlock),
+    $driver.Replace('__PHASES_FILE__', (Join-Path $PSScriptRoot 'camel-staging-push-phases.ps1').Replace("'", "''")).Replace('__RETRY_LOOP__', $retryLoop).Replace('__FAILURE_BLOCK__', $failureBlock),
     (New-Object System.Text.UTF8Encoding($false)))
 
 function Invoke-Scenario {
