@@ -79,7 +79,7 @@ func loss(x: float, y: float) => float {
 }
 
 func main() sync {
-    let fitted = loop w = 0.0 for i in 0..100 do w - 0.01 * grad(loss)<w>(3.0, 6.0)
+    let fitted = (loop w = 0.0 for i in 0..100 do w - 0.01 * grad(loss)<w>(3.0, 6.0))->last
     println(fitted)                  // close to 2.0
 }
 ```
@@ -109,7 +109,7 @@ rule add_zero::<T>(x: T) when is_integer::<T>() { x + 0 => x }
 | A function | A subgraph; a call is a node | A function's behaviour is decided by the function itself |
 | A `sync` block | Order between the effects it contains | Effects run in the order written |
 | `if`, `match`, `a ?? b`, `a !! b` | A branch | Errors and nulls are values, handled by branches |
-| `loop … do …` | A loop node with its state | Iteration is an expression whose value is the last state |
+| `loop … do …` | A loop node with its state | Iteration is an expression whose value is the sequence of states; `->last` takes the final one |
 | A generic function | A subgraph template, instantiated per set of concrete types | Only concrete types are on the graph |
 | A pass | A function from a graph to a graph | An open pipeline |
 

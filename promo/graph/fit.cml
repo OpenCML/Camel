@@ -1,0 +1,21 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+// The one program of the film "The program is the graph": a Huber loss, whose branch depends on
+// data, and gradient descent on it. The descent starts in the linear arm and ends in the quadratic
+// one, so a run takes both.
+
+import { grad } from autodiff
+import { abs } from math
+
+with <w: float>
+func loss(x: float, y: float) => float {
+    let e = w * x - y
+    let a = abs(e)
+    return if a < 1.0 then 0.5 * e * e else a - 0.5
+}
+
+func main() sync {
+    let fitted = (loop w = 0.0 for i in 0..200 do w - 0.01 * grad(loss)<w>(3.0, 6.0))->last
+    println(fitted)
+}

@@ -79,7 +79,7 @@ func loss(x: float, y: float) => float {
 }
 
 func main() sync {
-    let fitted = loop w = 0.0 for i in 0..100 do w - 0.01 * grad(loss)<w>(3.0, 6.0)
+    let fitted = (loop w = 0.0 for i in 0..100 do w - 0.01 * grad(loss)<w>(3.0, 6.0))->last
     println(fitted)                  // 接近 2.0
 }
 ```
@@ -109,7 +109,7 @@ rule add_zero::<T>(x: T) when is_integer::<T>() { x + 0 => x }
 | 函数 | 子图；调用是一个节点 | 函数的行为由它自己决定 |
 | `sync` 块 | 块内效应之间的先后 | 效应按书写顺序执行 |
 | `if`、`match`、`a ?? b`、`a !! b` | 分支 | 错误与空值都是值，由分支处理 |
-| `loop … do …` | 带状态的循环节点 | 迭代是一个表达式，值是最后的状态 |
+| `loop … do …` | 带状态的循环节点 | 迭代是一个表达式，值是各轮之后的状态排成的序列，`->last` 取最后一个 |
 | 泛型函数 | 子图模板，按具体类型实例化 | 图上只有具体类型 |
 | 遍 | 从图到图的函数 | 开放的流水线 |
 

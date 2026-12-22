@@ -74,6 +74,7 @@ Reason: designing or understanding any construct starts from "what it is on the 
 ### 2.4 Capacity and budgets
 
 - **A single graph has no capacity limit**; running out of memory is a resource limit and is reported with a location (3.6).
+- **The number of inputs of a single node has a format limit of 65535**; exceeding it is a resource limit and is reported with a location.
 - An expansion that cannot stop is stopped by an adjustable budget of the pass doing the expansion (the number of rounds of `std::macro`, the number of rounds and nodes of saturation).
 
 ### 2.5 Exporting a graph as source
