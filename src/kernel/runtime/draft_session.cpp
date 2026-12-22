@@ -257,11 +257,14 @@ std::unordered_set<size_t> staticSlotsReadAsValues(const GraphDraft &draft) {
     return valueHeld;
 }
 
-// The copy of the static value `slot` for the graphs of `program`: a function value names its
-// graph by id there; one whose graph `program` does not hold stays in the program it is in.
+// The copy of the static value `slot` for the graphs of `program`: a function value whose graph
+// this commit encoded becomes one of the copy; one whose graph `program` already holds stays in
+// the program it is in.
 slot_t cloneStaticSlot(
     const camel::core::context::context_ptr_t &context, slot_t slot, Type *type,
-    const Program *program, ObjectCache &objectCache) {
+    const Program *program, ObjectCache &objectCache,
+    const std::unordered_map<GCGraph *, GCGraph *> *fresh       = nullptr,
+    const std::unordered_map<GraphId, GCGraph *> *heldByProgram = nullptr) {
     if (!shouldTraverseStaticSlotType(type) || slot == NullSlot) {
         return slot;
     }
@@ -276,9 +279,22 @@ slot_t cloneStaticSlot(
 
     switch (type->code()) {
     case TypeCode::Function: {
-        auto *func      = fromSlot<::Function *>(slot);
-        auto *held      = func->graph();
-        auto *inProgram = held != nullptr ? program->versionOf(*held) : nullptr;
+        auto *func         = fromSlot<::Function *>(slot);
+        auto *held         = func->graph();
+        GCGraph *inProgram = nullptr;
+        if (held != nullptr) {
+            if (fresh != nullptr) {
+                if (const auto encoded = fresh->find(held); encoded != fresh->end()) {
+                    inProgram = encoded->second;
+                }
+            }
+            if (inProgram == nullptr && heldByProgram != nullptr) {
+                if (const auto heldNow = heldByProgram->find(held->id());
+                    heldNow != heldByProgram->end()) {
+                    inProgram = heldNow->second;
+                }
+            }
+        }
 
         // A value whose graph `program` holds becomes one of the copy of that graph; a graph of
         // another program stays the graph the value holds, named by the program it names. It is a
@@ -302,7 +318,9 @@ slot_t cloneStaticSlot(
                               closure->get<slot_t>(i),
                               closureType->typeAt(i),
                               program,
-                              objectCache)
+                              objectCache,
+                              fresh,
+                              heldByProgram)
                         : closure->get<slot_t>(i),
                     closureType);
             }
@@ -322,7 +340,9 @@ slot_t cloneStaticSlot(
                                                                          tuple->get<slot_t>(i),
                                                                          tupleType->typeAt(i),
                                                                          program,
-                                                                         objectCache)
+                                                                         objectCache,
+                                                                         fresh,
+                                                                         heldByProgram)
                                                                    : tuple->get<slot_t>(i),
                 tupleType);
         }
@@ -366,7 +386,9 @@ slot_t cloneStaticSlot(
                                                                           array->get<slot_t>(i),
                                                                           arrayType->elemType(),
                                                                           program,
-                                                                          objectCache)
+                                                                          objectCache,
+                                                                          fresh,
+                                                                          heldByProgram)
                                                                     : array->get<slot_t>(i),
                 arrayType);
         }
@@ -385,7 +407,9 @@ slot_t cloneStaticSlot(
                                                                           st->get<slot_t>(i),
                                                                           structType->typeAt(i),
                                                                           program,
-                                                                          objectCache)
+                                                                          objectCache,
+                                                                          fresh,
+                                                                          heldByProgram)
                                                                     : st->get<slot_t>(i),
                 structType);
         }
@@ -401,9 +425,15 @@ slot_t cloneStaticSlot(
                 coll,
                 mm::autoSpace(),
                 [&](slot_t inner, Type *innerType) {
-                    return shouldTraverseStaticSlotType(innerType)
-                               ? cloneStaticSlot(context, inner, innerType, program, objectCache)
-                               : inner;
+                    return shouldTraverseStaticSlotType(innerType) ? cloneStaticSlot(
+                                                                         context,
+                                                                         inner,
+                                                                         innerType,
+                                                                         program,
+                                                                         objectCache,
+                                                                         fresh,
+                                                                         heldByProgram)
+                                                                   : inner;
                 });
             objectCache.emplace(object, cloned);
             return toSlot<Object *>(cloned);
@@ -638,7 +668,8 @@ uint64_t draftGraphOrigin(
 GCGraph *encodeDraftGraph(
     const camel::core::context::context_ptr_t &context, const RuntimeDraftIdentity &identity,
     GraphTransaction &transaction, const Program *program, GCGraph *target, size_t bytes,
-    bool keepValueHeldFunctions = false, std::span<const PendingStaticGraphRef> pending = {}) {
+    bool keepValueHeldFunctions = false, std::span<const PendingStaticGraphRef> pending = {},
+    const std::unordered_map<GCGraph *, GCGraph *> *fresh = nullptr) {
     const auto &draft = transaction.graph();
     // A graph built from nothing is the compiler's or a pass's own product (a macro expansion
     // builds its graphs this way), so the record of each operator's call is written here from the
@@ -742,6 +773,13 @@ GCGraph *encodeDraftGraph(
         // its scope over calls; every other commit clones the value with the graphs it names.
         const std::unordered_set<size_t> valueHeldSlots =
             keepValueHeldFunctions ? staticSlotsReadAsValues(draft) : std::unordered_set<size_t>{};
+        std::unordered_map<GraphId, GCGraph *> heldByProgram;
+        for (GCGraph *held : program->graphs()) {
+            if (!isValid(held->id())) {
+                continue; // an allocated graph has no id until its own encoding sets it
+            }
+            heldByProgram.insert_or_assign(held->id(), held);
+        }
         ObjectCache objectCache;
         for (size_t i = 1; i < tupleType->size(); ++i) {
             if (!shouldTraverseStaticSlotType(tupleType->typeAt(i)) || valueHeldSlots.contains(i)) {
@@ -752,7 +790,9 @@ GCGraph *encodeDraftGraph(
                 staticSlots[i],
                 tupleType->typeAt(i),
                 program,
-                objectCache);
+                objectCache,
+                fresh,
+                &heldByProgram);
         }
     }
 
@@ -826,8 +866,8 @@ namespace {
 size_t draftGraphBytesWithPending(
     const camel::core::context::context_ptr_t &context, const GraphTransaction &transaction,
     const GCGraph *fallback, std::span<const PendingStaticGraphRef> pending) {
-    const auto &draft         = transaction.graph();
-    TupleType *staticDataType = draftStaticDataType(transaction, fallback);
+    const auto &draft                           = transaction.graph();
+    TupleType *staticDataType                   = draftStaticDataType(transaction, fallback);
     const std::vector<GraphId> dependencyGraphs = collectDraftDependencyGraphs(transaction);
     const std::vector<GraphId> staticRefGraphs =
         collectDraftStaticGraphRefs(context, transaction, staticDataType, pending);
@@ -1326,8 +1366,8 @@ RuntimeGraphDraftSession::RuntimeGraphDraftSession(
     ASSERT(context_ != nullptr, "Runtime graph draft session requires a valid context.");
     ASSERT(program_ != nullptr, "Runtime graph draft session requires a program.");
     ASSERT(runtimeRoot_ != nullptr, "Runtime graph draft session requires a runtime root graph.");
-    work_       = ProgramHold(*context_, context_->reserveProgram());
-    *work_      = *program_;
+    work_  = ProgramHold(*context_, context_->reserveProgram());
+    *work_ = *program_;
     work_->adoptEnvironmentTables(*program_);
 #ifndef NDEBUG
     // The safepoint check finds this session through DraftRootsDebug and reports the call site
@@ -1719,6 +1759,21 @@ void RuntimeGraphDraftSession::noteTypeSpecialization(GraphId root) {
     ++typeSpecializationCounts_[root];
 }
 
+namespace {
+
+// The graphs a program holds, indexed once for a walk that has to follow a reference beside the
+// graph it resolved to. This is the graph values the table holds, not a lookup by id in it.
+void indexCurrentGraphs(const Program &program, std::unordered_map<GraphId, GCGraph *> &current) {
+    for (GCGraph *graph : program.graphs()) {
+        if (!isValid(graph->id())) {
+            continue; // a graph still being allocated has its id set only when it is encoded
+        }
+        current.insert_or_assign(graph->id(), graph);
+    }
+}
+
+} // namespace
+
 std::vector<GCGraph *> RuntimeGraphDraftSession::collectCommitClosure() const {
     std::vector<GCGraph *> closure;
     if (!runtimeRoot_) {
@@ -1738,6 +1793,12 @@ std::vector<GCGraph *> RuntimeGraphDraftSession::collectCommitClosure() const {
     std::vector<uint8_t> visited(work_->tableSize(), 0);
     std::vector<GraphId> queue;
     std::vector<GCGraph *> queueGraphs;
+    std::unordered_map<GraphId, GCGraph *> current;
+    indexCurrentGraphs(*work_, current);
+    const auto currentGraph = [&](GraphId id) -> GCGraph * {
+        const auto found = current.find(id);
+        return found != current.end() ? found->second : nullptr;
+    };
     const auto reach = [&](GraphId id, GCGraph *graph) {
         const size_t index = toValue(id);
         if (index >= visited.size()) {
@@ -1749,31 +1810,20 @@ std::vector<GCGraph *> RuntimeGraphDraftSession::collectCommitClosure() const {
             queueGraphs.push_back(graph);
         }
     };
-    // The graph an id names: in the work program, else (a function value of another program)
-    // in the program the function was made in, which the session then adopts.
-    const auto resolve = [&](GraphId id, const Program *home) -> GCGraph * {
-        auto *found = work_->graph(id);
-        if (found == nullptr && home != nullptr) {
-            adoptProgram(*home);
-            found = work_->graph(id);
-        }
-        return found;
-    };
-    reach(runtimeRoot_->id(), work_->versionOf(*runtimeRoot_));
+    GCGraph *root = currentGraph(runtimeRoot_->id());
+    reach(runtimeRoot_->id(), root);
     // What this transaction made is delivered too, and no draft has to name it (design 2.5: the
     // draft is `f`, the graphs `f` reaches, and the graphs this edit made). They are seeded before
     // the walk so that what they call is reached like anything else -- a made graph stands in the
     // program it is delivered into, and its callees have to be there beside it.
-    for (const auto *made : madeGraphs_) {
-        reach(made->id(), work_->versionOf(*made));
+    for (auto *made : madeGraphs_) {
+        reach(made->id(), currentGraph(made->id()));
     }
     for (size_t head = 0; head < queue.size(); ++head) {
         const GraphId id = queue[head];
         GCGraph *graph   = queueGraphs[head];
         if (graph == nullptr) {
-            for (GCGraph *found : work_->resolve(std::span(&id, 1))) {
-                graph = found;
-            }
+            graph = currentGraph(id);
             if (graph == nullptr) {
                 graph = runtimeRoot_; // the root before the table knows it
             }
@@ -1781,10 +1831,13 @@ std::vector<GCGraph *> RuntimeGraphDraftSession::collectCommitClosure() const {
         queueGraphs[head]  = graph;
         const size_t index = toValue(id);
         if (index < draftedIds_.size() && draftedIds_[index]) {
-            for (const auto &[next, home] : draftRefs(graph)) {
-                if (GCGraph *target = resolve(next, home)) {
-                    reach(next, target);
-                }
+            const uint64_t table = work_->version();
+            const auto &refs     = draftRefs(graph);
+            if (work_->version() != table) {
+                indexCurrentGraphs(*work_, current);
+            }
+            for (const auto &[next, resolved] : refs) {
+                reach(next, resolved != nullptr ? resolved : currentGraph(next));
             }
             // A direct call by name has no graph id in the reference table: the environment table
             // is what turns its name into a graph, so the closure has to ask it too, or a callee
@@ -1798,7 +1851,7 @@ std::vector<GCGraph *> RuntimeGraphDraftSession::collectCommitClosure() const {
                     continue;
                 }
                 if (GCGraph *target = draft.calleeGraphOf(ref)) {
-                    reach(target->id(), work_->versionOf(*target));
+                    reach(target->id(), currentGraph(target->id()));
                 }
             }
             continue;
@@ -1811,18 +1864,20 @@ std::vector<GCGraph *> RuntimeGraphDraftSession::collectCommitClosure() const {
             kids.graph = graph;
             kids.ids.assign(graph->refs().begin(), graph->refs().end());
         }
-        for (GCGraph *target : work_->resolve(kids.ids)) {
-            reach(target->id(), target);
+        for (GraphId target : kids.ids) {
+            if (GCGraph *found = currentGraph(target)) {
+                reach(found->id(), found);
+            }
         }
-        // The same for a frozen caller: its by-name direct callee is resolved in the work table,
-        // and the target can change between commits without the caller's graph being re-encoded.
+        // The same for a frozen caller: its by-name direct callee is in the work table, and the
+        // target can change between commits without the caller's graph being re-encoded.
         if (graph->hasNodePayload()) {
             for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
                 if (graph->calleeNameOf(it.ref()) == camel::core::kEmptySym) {
                     continue;
                 }
                 if (GCGraph *target = work_->calleeOf(*graph, it.ref())) {
-                    reach(target->id(), work_->versionOf(*target));
+                    reach(target->id(), currentGraph(target->id()));
                 }
             }
         }
@@ -1844,17 +1899,28 @@ std::vector<GCGraph *> RuntimeGraphDraftSession::collectCommitClosure() const {
     return closure;
 }
 
-const std::vector<std::pair<GraphId, const Program *>> &
+const std::vector<std::pair<GraphId, GCGraph *>> &
 RuntimeGraphDraftSession::draftRefs(GCGraph *graph) const {
     const auto &draft = drafts_.at(graph)->transaction->graph();
     DraftRefs &refs   = draftRefs_[graph];
-    if (!refs.valid || refs.revision != draft.revision()) {
+    if (!refs.valid || refs.revision != draft.revision() || refs.table != work_->version()) {
         refs.graphs.clear();
+        std::unordered_map<GraphId, GCGraph *> current;
+        indexCurrentGraphs(*work_, current);
         visitDraftGraphs(
             context_,
             *drafts_.at(graph)->transaction,
-            [&](GraphId ref, const Program *home) { refs.graphs.emplace_back(ref, home); });
+            [&](GraphId ref, const Program *home) {
+                auto found = current.find(ref);
+                if (found == current.end() && home != nullptr) {
+                    adoptProgram(*home);
+                    indexCurrentGraphs(*work_, current);
+                    found = current.find(ref);
+                }
+                refs.graphs.emplace_back(ref, found != current.end() ? found->second : nullptr);
+            });
         refs.revision = draft.revision();
+        refs.table    = work_->version();
         refs.valid    = true;
     }
     return refs.graphs;
@@ -2218,7 +2284,9 @@ void RuntimeGraphDraftSession::encodeChangedGraphs(
             committed,
             encoding.fresh.at(graph),
             encoding.bytes.at(graph),
-            keepValueHeldFunctions_);
+            keepValueHeldFunctions_,
+            {},
+            &encoding.fresh);
     };
 
     for (auto *graph : closure) {
@@ -2854,9 +2922,9 @@ void RuntimeGraphDraftSession::askCommitChecks(
         // edit record both entries write (src/kernel/runtime/draft_edit.cpp). A draft whose record
         // names only edits that keep both promises passes neither flag and is not asked either
         // question, which is the table of docs/design/graph-editing/README.cn.md 8.1 read as the
-        // rule it is -- the tier is a fact about *which edit was used*, not about whether a node was
-        // made. A draft this commit cannot read the record of owes both, as every commit did before
-        // the record existed: no record is no promise.
+        // rule it is -- the tier is a fact about *which edit was used*, not about whether a node
+        // was made. A draft this commit cannot read the record of owes both, as every commit did
+        // before the record existed: no record is no promise.
         EditTier tier{.effects = true, .order = true};
         // The edit record, for the one thing a refusal needs from it that no other reading answers:
         // the position of the edit that made the node the check names (design 8.3, `EditNote`).
@@ -3019,10 +3087,10 @@ void RuntimeGraphDraftSession::resetAfterCommit(const Program *committed) {
     // The commit hands the program to its caller and remembers what it was made from; it does
     // not install it, and the session holds it through `program_` until the caller's function
     // value or the next commit stands in its place.
-    program_            = ProgramHold(*context_, committed);
-    runtimeRoot_        = program_->root();
-    work_               = ProgramHold(*context_, context_->reserveProgram());
-    *work_              = *program_;
+    program_     = ProgramHold(*context_, committed);
+    runtimeRoot_ = program_->root();
+    work_        = ProgramHold(*context_, context_->reserveProgram());
+    *work_       = *program_;
     work_->adoptEnvironmentTables(*program_);
     closureCache_.valid = false;
 #ifndef NDEBUG
