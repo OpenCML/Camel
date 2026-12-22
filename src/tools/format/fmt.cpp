@@ -2534,7 +2534,8 @@ any Formatter::dispatch(syn::Node context) {
         CAMEL_FORMAT(AdditiveExpr)
         CAMEL_FORMAT(MultiplicativeExpr)
     case NK::EachExpr: {
-        // (each ('arrived')? | find | race) for (x, y) in (xs, ys) (if c)? (do body)?
+        // (each ('arrived')? | find | race) for (x, y) in (xs, ys) (if c)?
+        // (by name ('=' e)?)? (do body)?
         const string head = context.firstToken().text();
         string text       = head;
         if (head == "each") {
@@ -2558,6 +2559,12 @@ any Formatter::dispatch(syn::Node context) {
         }
         if (const auto clause = context.get<cst::EachIf>()) {
             text += " if " + any_cast<string>(visit(clause.expr()));
+        }
+        if (const auto clause = context.get<cst::EachBy>()) {
+            text += " by " + any_cast<string>(visitIdentDef(clause.get<cst::IdentDef>()));
+            if (clause.tok(TK::Assign)) {
+                text += " = " + any_cast<string>(visit(clause.expr()));
+            }
         }
         if (context.tok(TK::KwDo)) {
             text += " do " + any_cast<string>(visitBlockExpr(context.lastChild().node()));
