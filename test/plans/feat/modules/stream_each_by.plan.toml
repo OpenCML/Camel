@@ -135,6 +135,19 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
+name = "each_by.cogroup_zip"
+desc = "A co-group body that zips its two group substreams as a tuple space: a round pairs one element of each substream, each substream keeping its own order, once both elements have arrived, and a side that runs out ends its group's pairing. Pinned for array sources and stream sources, a `loop` written directly in the body, the zip inside an ordinary function call, sides of different lengths with a key present on one side only, and a body that reads one substream only."
+kind = "behavior"
+case = "../../../cases/modules/stream/each_by_cogroup_zip.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[17, 8, 41]\n[17, 8, 41]\n[17, 8, 41]\n[17, 41]\n[110, 330, 340]\n[10, 5, 30]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
 name = "each_by.arrived"
 desc = "`each arrived ... by` is accepted. On a sequential or reference backend arrival order is source order, so the case pins the accepted spelling and the finite result (groups by key, elements within a group in source order, Map keys in key order), not the order between groups: the arrival number is not a value the type checker or graph builder gives the body, so the observable order of out-of-order arrivals is left to the native parallel EACH work; both modifiers are accepted without creating a separate mechanism."
 kind = "behavior"
