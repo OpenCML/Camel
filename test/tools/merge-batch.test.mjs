@@ -846,8 +846,9 @@ check(
     `${genStuck.out}\nmerges on the remote: ${stuckMerges}`,
 );
 
-// A lane's own commit that changes only generated files, or only records in the reports or
-// work-item directories, stops the lane before the build, with the commit's hash and title.
+// A lane's own commit that changes only generated files is carried: the batch regenerates those files
+// on the merged tree anyway. One that changes only records in the reports or work-item directories
+// stops the lane before the build, with the commit's hash and title.
 const noiseGenerated = generatedScenario('noise-gen', (work) => {
     git(work, ['checkout', '--quiet', '-b', 'lane/noisy', 'integration']);
     write(work, 'src/real.cpp', 'int real() {}\n');
@@ -859,9 +860,8 @@ const noiseGenerated = generatedScenario('noise-gen', (work) => {
 });
 const noiseGenSha = git(noiseGenerated.seatDir, ['log', '-1', '--format=%h', 'lane/noisy']);
 check(
-    'a lane with a commit that changes only a generated file is skipped before the build, naming the commit and its title',
-    noiseGenerated.status === 0 && noiseGenerated.out.includes('merged    0') && !noiseGenerated.built &&
-        noiseGenerated.out.includes('regenerate the table on the lane') && noiseGenerated.out.includes(noiseGenSha),
+    'a lane with a commit that changes only a generated file is merged, not skipped',
+    noiseGenerated.status === 0 && noiseGenerated.out.includes('merged    1') && !noiseGenerated.out.includes(noiseGenSha),
     noiseGenerated.out,
 );
 const noiseRecords = addedScenario('noise-records', (work) => {
