@@ -1362,9 +1362,10 @@ void RuntimeGraphDraftSession::adoptProgram(const Program &program) const {
     // A graph the table already holds keeps its version, and a graph `program` made is handed on
     // as made; what `program` inherited from an earlier program is not ours to take in.
     for (GCGraph *graph : program.graphs()) {
-        const GraphId id = graph->id();
-        if (program.owns(id) && work_->graph(id) == nullptr) {
-            work_->bindTaken(id, graph, program.madeGraphs().contains(static_cast<uint32_t>(id)));
+        if (program.owns(graph->id())) {
+            work_->bindTakenIfMissing(
+                graph,
+                program.madeGraphs().contains(static_cast<uint32_t>(graph->id())));
         }
     }
     // A graph `program` declares it made, and that the work table now holds as one this session
@@ -1384,7 +1385,7 @@ void RuntimeGraphDraftSession::adoptProgram(const Program &program) const {
     // `graph/txn.cpp`'s `graph.inline`), so registering there would delete the reason the check
     // exists.
     for (const uint32_t id : program.madeGraphs()) {
-        if (work_->madeGraphs().contains(id) && work_->graph(static_cast<GraphId>(id)) != nullptr) {
+        if (work_->madeGraphs().contains(id) && work_->holdsId(static_cast<GraphId>(id))) {
             madeIds_.insert(id);
         }
     }
@@ -1399,12 +1400,10 @@ void RuntimeGraphDraftSession::adoptGraph(GCGraph *graph) const {
     // trace. Telling the manager about it lets the collector free it once the pass is over when
     // the commit did not bind it (a commit that replaced it with a copy of its own).
     context_->noteUnboundRuntimeGraph(graph);
-    if (work_->graph(graph->id()) == nullptr) {
-        // Taken in, not inherited: the session made it for this program after the commit that
-        // made the base, so a program that adopts this one's work table has to receive it too --
-        // a group that inlines through such a session calls these graphs.
-        work_->bindTaken(graph->id(), graph);
-    }
+    // Taken in, not inherited: the session made it for this program after the commit that
+    // made the base, so a program that adopts this one's work table has to receive it too --
+    // a group that inlines through such a session calls these graphs.
+    work_->bindTakenIfMissing(graph);
     // The session encoded this graph itself, so it is a graph the pass that runs this session
     // made: the commit records it on the program it hands back (`madeIds_`), and the pass
     // boundary reads given ∪ made. A graph taken from another program is not a graph this line
@@ -3144,9 +3143,8 @@ void GraphDraftGroup::adopt(const Program &program) {
     // instance, a nested cut): the group made them, and its program records them as made, so the
     // pass boundary does not read them as graphs the pass was handed.
     for (GCGraph *graph : program.graphs()) {
-        const GraphId id = graph->id();
-        if (program.owns(id) && program_->graph(id) == nullptr) {
-            program_->bindTaken(id, graph, true);
+        if (program.owns(graph->id())) {
+            program_->bindTakenIfMissing(graph, true);
         }
     }
 }
