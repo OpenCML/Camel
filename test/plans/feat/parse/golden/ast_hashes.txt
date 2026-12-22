@@ -740,7 +740,7 @@ fe929ddff754a9e3 ok src/stdlib/opt.cml
 3c94f9126e4007f3 ok src/stdlib/optim.cml
 066d7c2af2869946 ok src/stdlib/para.cml
 8b2a79d7ea5441d5 ok src/stdlib/perf.cml
-1d2906461ef14168 ok src/stdlib/prelude.cml
+117eb965628e18c0 ok src/stdlib/prelude.cml
 f77d94100757ea7b ok src/stdlib/process.cml
 81d87c7e8290f661 ok src/stdlib/pyplot.cml
 017d3f1485f9eddd ok src/stdlib/python.cml
