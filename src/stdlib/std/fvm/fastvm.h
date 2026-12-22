@@ -115,19 +115,6 @@ struct FastVmEachHook {
         const LoopPc &pcs) = nullptr;
     void *host             = nullptr;
 };
-FastVmEachHook &fastVmEachHook() noexcept;
-class FastVmEachScope {
-  public:
-    explicit FastVmEachScope(FastVmEachHook hook) : saved_(fastVmEachHook()) {
-        fastVmEachHook() = hook;
-    }
-    ~FastVmEachScope() { fastVmEachHook() = saved_; }
-    FastVmEachScope(const FastVmEachScope &)            = delete;
-    FastVmEachScope &operator=(const FastVmEachScope &) = delete;
-
-  private:
-    FastVmEachHook saved_;
-};
 class FastVmChainScope {
   public:
     explicit FastVmChainScope(FastVmChainHook hook) : saved_(fastVmChainHook()) {
@@ -460,11 +447,13 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     bool producerDelivered_  = false;
     slot_t producerElement_  = NullSlot;
     size_t producerResumePc_ = 0;
-    /// The construct whose range a call runs (`callEachRange`), and the round it must not start:
-    /// the loop's End event leaves after the last round of the range, as a producer's leaves after
-    /// one round. Null for every other run.
+    /// The construct whose range a call runs (`callEachRange`); null for every other run. The
+    /// loop's End event leaves at every round of a range, as a producer's leaves after one round.
     const camel::runtime::ExecLoop *eachRangeLoop_ = nullptr;
-    const std::atomic<uint64_t> *eachRangeEnd_     = nullptr;
+    /// The repetition hook of the call that is running this interpreter: the host hands it in with
+    /// that call (`callHosted`, `callChainEntry`, `callEachRange`) and it lasts only for the run.
+    /// Empty: the interpreter keeps the loops linear.
+    FastVmEachHook eachHook_;
     /// A stream consumption the fast interpreter opened and the pulls it made of that producer,
     /// for the run's account of which back end ran the stream. A profile build resets them at the
     /// start of each run and reports them in `statsAtExit` under `gc_stats`; a Release build
@@ -474,15 +463,16 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// Runs whose reachable graphs held a JOIN, and which the node VM ran instead (see apply).
     /// Counted and reported only by a profile build; a Release build leaves it at zero.
     size_t nodeVmFallbacks_ = 0;
-    /// A run entered at a chain's head on a borrowed frame (callChainEntry): ENDCHAIN ends it at
-    /// that frame without releasing it. Cleared on return and on any exception.
-    bool chainEntryStop_         = false;
-    ctx::Frame *chainEntryFrame_ = nullptr;
-    /// A run of one range of a repetition (`callEachRange`): the range frame belongs to the
-    /// scheduler's frame pool, so a tail call leaves it in place and an exception must not release
-    /// it to this interpreter's pool. Restored on return and on any exception.
-    bool eachRangeBorrowedRoot_     = false;
-    ctx::Frame *eachRangeRootFrame_ = nullptr;
+    /// This call was entered at a chain's head (`callChainEntry`): its ENDCHAIN ends the call at
+    /// the borrowed frame without releasing it. Cleared on return and on any exception.
+    bool chainEntryStop_ = false;
+    /// The root frame this run borrowed from its host, whether at a chain's head or for one range
+    /// of a repetition: a tail call leaves it in place and a fault does not release it. Null when
+    /// the root frame is this run's own. Restored on return and on any exception.
+    ctx::Frame *borrowedRootFrame_ = nullptr;
+    bool isBorrowedRoot(const ctx::Frame *frame) const {
+        return borrowedRootFrame_ != nullptr && frame == borrowedRootFrame_;
+    }
     // The programs whose graphs the run executes (a frozen graph names its callees by id).
     camel::execute::RunPrograms programs_;
     // The image this pass interprets, when a host owns it (hosted.cpp). Null for the pass's own
@@ -927,17 +917,20 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// `allowWait`: the host is the root call of a single-threaded parallel run, so an
     /// `arrivesLater` operator may stop the activation instead of blocking the thread. With
     /// `waiting` in the answer, the frame and call stack are kept for resumeHostedWait(); every
-    /// other outcome has already released the frame and restored the caller's depth.
-    CallResult
-    callHosted(size_t pc, ctx::Frame *frame, size_t hostOpenCalls, bool allowWait = false);
+    /// other outcome has already released the frame and restored the caller's depth. `eachHook`
+    /// is the host's repetition hook for this call, or empty to keep the loops linear.
+    CallResult callHosted(
+        size_t pc, ctx::Frame *frame, size_t hostOpenCalls, bool allowWait = false,
+        FastVmEachHook eachHook = {});
     /// Runs one round of `loop` in a range the host owns: enters at the loop's round start, and
-    /// the loop's End event leaves after the round that fills the range (`round >= end`) instead
-    /// of going on. The frame is the host's: a kept round leaves it for the host to enter again,
-    /// and neither a range end nor the loop's own end releases it. `openCalls` is the number of
-    /// graph calls open on the host thread below the range, as for callHosted.
+    /// the loop's End event leaves after every round, kept or not; the host owns the range's
+    /// progress and enters the next round. The frame is the host's: a round returns with it and
+    /// neither the loop's own end nor a fault releases it. `openCalls` is the number of graph
+    /// calls open on the host thread below the range, as for callHosted; `eachHook` is the
+    /// host's repetition hook for this call.
     CallResult callEachRange(
         ctx::Frame *frame, const camel::runtime::ExecLoop &loop, size_t roundStartPc,
-        size_t openCalls, const std::atomic<uint64_t> *end);
+        size_t openCalls, FastVmEachHook eachHook);
     /// Waits for the pending activation of a waiting hosted call. A real-clock run sleeps on the
     /// activation's condition until the table takes the arrival; a virtual-clock run has no other
     /// runnable work, so it moves the clock with advanceVirtualClock() and expects that arrival.
@@ -947,7 +940,7 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// Resumes the activation waitForHostedWait() released, on the host thread that owns the
     /// interpreter. Returns the call's answer when the activation finished, or another wait when
     /// the resumed code reaches a second `arrivesLater` operator.
-    CallResult resumeHostedWait();
+    CallResult resumeHostedWait(FastVmEachHook eachHook = {});
 
     /// Runs a chain segment entered at `pc` on `frame` (which belongs to another activation of
     /// this interpreter's pool or to the scheduler) until the segment's ENDCHAIN, and returns
@@ -956,8 +949,10 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// it are. A normal ENDCHAIN answers {NullSlot, nullptr}; a RETN before it answers the frame it
     /// would release, which the caller then owns. The thread that takes a chain in the parallel
     /// scheduler enters through this; `openCalls` is the number of graph calls the offering thread
-    /// had open (the recursion limit's floor).
-    CallResult callChainEntry(size_t pc, ctx::Frame *frame, size_t openCalls = 0);
+    /// had open (the recursion limit's floor); `eachHook` is the host's repetition hook for this
+    /// call.
+    CallResult callChainEntry(
+        size_t pc, ctx::Frame *frame, size_t openCalls = 0, FastVmEachHook eachHook = {});
 
     /// Entry pc of `graph`, compiling it (and what it reaches) first when it was created after
     /// startup, e.g. a gradient built at run time.

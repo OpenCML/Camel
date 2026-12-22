@@ -181,14 +181,13 @@ void TaskflowBytecodeHandoff::runChain(ChainTask &task) {
     ChainScope scope(*this, region, /*workerEntry=*/true, task.frame, task.chain);
     FastVmChainScope chains(scope.hook());
     EachScope eachScope(*this, region, &scope);
-    FastVmEachScope eachHook(eachScope.hook());
     FastVmSafepointScope safepoints({&pollSafepoint, &region});
     const camel::core::error::DescribedFaultScope describedFaults;
     // A fault boundary open on the thread that offered the chain is open here too (1.8): the
     // chain runs in the offering activation's fault domain.
     const camel::core::error::InheritedFaultIsolation isolation(task.faultDepth);
     try {
-        interpreter.vm.callChainEntry(task.entryPc, task.frame, task.openCalls);
+        interpreter.vm.callChainEntry(task.entryPc, task.frame, task.openCalls, eachScope.hook());
     } catch (...) {
         task.error = std::current_exception();
     }
@@ -604,7 +603,7 @@ bool TaskflowBytecodeHandoff::EachScope::onBegin(
     if (scope.chains_ != nullptr && scope.chains_->atomicHeld()) {
         return false;
     }
-    return scope.owner_.runEach(scope.region_, frame, loop, pcs);
+    return scope.owner_.runEach(scope.region_, frame, loop, pcs, scope.hook());
 }
 
 void TaskflowBytecodeHandoff::runEachSnatch(EachRun &run, EachRange &range) {
@@ -678,10 +677,9 @@ void TaskflowBytecodeHandoff::runEachRangeTask(EachRun &run, EachRange &range) {
         ChainScope chains(*this, region, /*workerEntry=*/false);
         FastVmChainScope chainHook(chains.hook());
         EachScope eachScope(*this, region, &chains);
-        FastVmEachScope eachHook(eachScope.hook());
         FastVmSafepointScope safepoints({&pollSafepoint, &region});
         const camel::core::error::DescribedFaultScope describedFaults;
-        runEachRange(run, range);
+        runEachRange(run, range, eachScope.hook());
     } catch (...) {
         range.error   = std::current_exception();
         range.faultAt = static_cast<size_t>(range.begin);
@@ -692,7 +690,8 @@ void TaskflowBytecodeHandoff::runEachRangeTask(EachRun &run, EachRange &range) {
     }
 }
 
-void TaskflowBytecodeHandoff::runEachRange(EachRun &run, EachRange &range) {
+void TaskflowBytecodeHandoff::runEachRange(
+    EachRun &run, EachRange &range, FastVmEachHook eachHook) {
     Interpreter &interpreter = interpreterOfThisThread();
     auto *graph              = run.frame.runtimeGraph();
     auto &loop               = run.loop;
@@ -773,7 +772,7 @@ void TaskflowBytecodeHandoff::runEachRange(EachRun &run, EachRange &range) {
         }
         try {
             interpreter.vm
-                .callEachRange(child, loop, run.pcs.roundStartPc, run.parentDepth, &range.end);
+                .callEachRange(child, loop, run.pcs.roundStartPc, run.parentDepth, eachHook);
         } catch (...) {
             range.error   = std::current_exception();
             range.faultAt = round;
@@ -811,7 +810,7 @@ void TaskflowBytecodeHandoff::runEachRange(EachRun &run, EachRange &range) {
 
 bool TaskflowBytecodeHandoff::runEach(
     TaskflowGcRegion &region, ctx::Frame &frame, const camel::runtime::ExecLoop &loop,
-    const LoopPc &pcs) {
+    const LoopPc &pcs, FastVmEachHook eachHook) {
     if (eachFramePool_ == nullptr || chainPool_ == nullptr) {
         return false;
     }
@@ -1002,7 +1001,7 @@ bool TaskflowBytecodeHandoff::runEach(
     EachRange *first = run.add(0, rounds);
     chainPool_->fork(run.group, [this, &run, first] { runEachSnatch(run, *first); });
     try {
-        runEachRange(run, *first);
+        runEachRange(run, *first, eachHook);
     } catch (...) {
         first->error   = std::current_exception();
         first->faultAt = static_cast<size_t>(first->begin);

@@ -178,9 +178,9 @@ class TaskflowBytecodeHandoff {
     /// Runs a cuttable repetition's rounds in ranges on the pool and joins them into `frame`.
     bool runEach(
         TaskflowGcRegion &region, ctx::Frame &frame, const camel::runtime::ExecLoop &loop,
-        const LoopPc &pcs);
+        const LoopPc &pcs, FastVmEachHook eachHook);
     /// Runs one range, from its owner's current `next` until its `end` or a lower fault.
-    void runEachRange(EachRun &run, EachRange &range);
+    void runEachRange(EachRun &run, EachRange &range, FastVmEachHook eachHook);
     /// A range that runs on a pool worker: its own region, chain activation and fault scope.
     void runEachRangeTask(EachRun &run, EachRange &range);
     /// One offer of a range: takes its upper half when another round is left to take.
@@ -301,7 +301,6 @@ slot_t TaskflowBytecodeHandoff::call(
     std::unique_ptr<ChainScope> chains;
     std::unique_ptr<FastVmChainScope> chainHook;
     std::unique_ptr<EachScope> eachScope;
-    std::unique_ptr<FastVmEachScope> eachHook;
     // A block's locks are taken by the chain hook's ATOMICLOCK arm. Even a run whose pool has no
     // second thread yet runs a graph that holds an `atomic` region through this path when a call
     // hands it to bytecode, and its guard must still be taken and its nesting refused there. A
@@ -320,10 +319,10 @@ slot_t TaskflowBytecodeHandoff::call(
         chains    = std::make_unique<ChainScope>(*this, region, false);
         chainHook = std::make_unique<FastVmChainScope>(chains->hook());
         eachScope = std::make_unique<EachScope>(*this, region, chains.get());
-        eachHook  = std::make_unique<FastVmEachScope>(eachScope->hook());
     }
+    const FastVmEachHook eachHook = eachScope ? eachScope->hook() : FastVmEachHook{};
     FastVMSchedPass::CallResult result =
-        interpreter.vm.callHosted(pc, frame, region.thread().callDepth, allowWait);
+        interpreter.vm.callHosted(pc, frame, region.thread().callDepth, allowWait, eachHook);
     while (result.waiting) {
         // The activation's frames are GC roots and stay on this thread; leaving the region lets
         // the collector run while the host thread waits, and entering it again makes the resumed
@@ -331,7 +330,7 @@ slot_t TaskflowBytecodeHandoff::call(
         region.leave();
         interpreter.vm.waitForHostedWait(virtualClock);
         region.enter();
-        result = interpreter.vm.resumeHostedWait();
+        result = interpreter.vm.resumeHostedWait(eachHook);
     }
     return result.result;
 }
