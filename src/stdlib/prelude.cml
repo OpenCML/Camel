@@ -1023,74 +1023,60 @@ export native func u64(x: string) => u64 panic from 'std:op/stringtou64'
 export native func u64(x: bool) => u64 from 'std:op/booltou64'
 
 /// The conversion `i32` applied to every element of a numeric array: the result has the input's extents and element type `i32`. A scalar converts by the declaration above.
-/// @pure
 /// @example i32([1.0, 2.0])
-export native func i32::<A>(x: A) => WithElement<A, i32> when is_compact_array::<A>() from 'std:op/atoi'
+export native func i32::<A>(x: A) => WithElement<A, i32> pure when is_compact_array::<A>() from 'std:op/atoi'
 
 /// The conversion `i64` applied to every element of a numeric array: the result has the input's extents and element type `int64`. A scalar converts by the declaration above.
-/// @pure
 /// @example i64([1.0, 2.0])
-export native func i64::<A>(x: A) => WithElement<A, int> when is_compact_array::<A>() from 'std:op/atol'
+export native func i64::<A>(x: A) => WithElement<A, int> pure when is_compact_array::<A>() from 'std:op/atol'
 
 /// The conversion `int` applied to every element of a numeric array: the result has the input's extents and element type `int64`. A scalar converts by the declaration above.
-/// @pure
 /// @example int([1.0, 2.0])
-export native func int::<A>(x: A) => WithElement<A, int> when is_compact_array::<A>() from 'std:op/atol'
+export native func int::<A>(x: A) => WithElement<A, int> pure when is_compact_array::<A>() from 'std:op/atol'
 
 /// The conversion `f32` applied to every element of a numeric array: the result has the input's extents and element type `f32`. A scalar converts by the declaration above.
-/// @pure
 /// @example f32([1.0, 2.0])
-export native func f32::<A>(x: A) => WithElement<A, f32> when is_compact_array::<A>() from 'std:op/atof'
+export native func f32::<A>(x: A) => WithElement<A, f32> pure when is_compact_array::<A>() from 'std:op/atof'
 
 /// The conversion `f64` applied to every element of a numeric array: the result has the input's extents and element type `f64`. A scalar converts by the declaration above.
-/// @pure
 /// @example f64([1.0, 2.0])
-export native func f64::<A>(x: A) => WithElement<A, float> when is_compact_array::<A>() from 'std:op/atod'
+export native func f64::<A>(x: A) => WithElement<A, float> pure when is_compact_array::<A>() from 'std:op/atod'
 
 /// The conversion `float` applied to every element of a numeric array: the result has the input's extents and element type `f64`. A scalar converts by the declaration above.
-/// @pure
 /// @example float([1.0, 2.0])
-export native func float::<A>(x: A) => WithElement<A, float> when is_compact_array::<A>() from 'std:op/atod'
+export native func float::<A>(x: A) => WithElement<A, float> pure when is_compact_array::<A>() from 'std:op/atod'
 
 /// The conversion `bf16` applied to every element of a numeric array: the result has the input's extents and element type `bf16`. A scalar converts by the declaration above. A conversion into `bf16` or `f16` rounds (to nearest, ties to even); writing it asks for that precision, so it needs no numeric permission (`change_precision` governs a computation the compiler moves to lower precision, design principles 7.2-7.3).
-/// @pure
 /// @example bf16([1.0, 2.0])
-export native func bf16::<A>(x: A) => WithElement<A, bf16> when is_compact_array::<A>() from 'std:op/atobf'
+export native func bf16::<A>(x: A) => WithElement<A, bf16> pure when is_compact_array::<A>() from 'std:op/atobf'
 
 /// The conversion `f16` applied to every element of a numeric array: the result has the input's extents and element type `f16`. A scalar converts by the declaration above. A conversion into `bf16` or `f16` rounds (to nearest, ties to even); writing it asks for that precision, so it needs no numeric permission (`change_precision` governs a computation the compiler moves to lower precision, design principles 7.2-7.3).
-/// @pure
 /// @example f16([1.0, 2.0])
-export native func f16::<A>(x: A) => WithElement<A, f16> when is_compact_array::<A>() from 'std:op/atof6'
+export native func f16::<A>(x: A) => WithElement<A, f16> pure when is_compact_array::<A>() from 'std:op/atof6'
 
 /// The conversion `i8` applied to every element of a numeric array: the result has the input's extents and element type `i8`. A scalar converts by the declaration above.
-/// @pure
 /// @example i8([1.0, 2.0])
-export native func i8::<A>(x: A) => WithElement<A, i8> when is_compact_array::<A>() from 'std:op/arraytoi8'
+export native func i8::<A>(x: A) => WithElement<A, i8> pure when is_compact_array::<A>() from 'std:op/arraytoi8'
 
 /// The conversion `i16` applied to every element of a numeric array: the result has the input's extents and element type `i16`. A scalar converts by the declaration above.
-/// @pure
 /// @example i16([1.0, 2.0])
-export native func i16::<A>(x: A) => WithElement<A, i16> when is_compact_array::<A>() from 'std:op/arraytoi16'
+export native func i16::<A>(x: A) => WithElement<A, i16> pure when is_compact_array::<A>() from 'std:op/arraytoi16'
 
 /// The conversion `u8` applied to every element of a numeric array: the result has the input's extents and element type `u8`. A scalar converts by the declaration above.
-/// @pure
 /// @example u8([1.0, 2.0])
-export native func u8::<A>(x: A) => WithElement<A, u8> when is_compact_array::<A>() from 'std:op/arraytou8'
+export native func u8::<A>(x: A) => WithElement<A, u8> pure when is_compact_array::<A>() from 'std:op/arraytou8'
 
 /// The conversion `u16` applied to every element of a numeric array: the result has the input's extents and element type `u16`. A scalar converts by the declaration above.
-/// @pure
 /// @example u16([1.0, 2.0])
-export native func u16::<A>(x: A) => WithElement<A, u16> when is_compact_array::<A>() from 'std:op/arraytou16'
+export native func u16::<A>(x: A) => WithElement<A, u16> pure when is_compact_array::<A>() from 'std:op/arraytou16'
 
 /// The conversion `u32` applied to every element of a numeric array: the result has the input's extents and element type `u32`. A scalar converts by the declaration above.
-/// @pure
 /// @example u32([1.0, 2.0])
-export native func u32::<A>(x: A) => WithElement<A, u32> when is_compact_array::<A>() from 'std:op/arraytou32'
+export native func u32::<A>(x: A) => WithElement<A, u32> pure when is_compact_array::<A>() from 'std:op/arraytou32'
 
 /// The conversion `u64` applied to every element of a numeric array: the result has the input's extents and element type `u64`. A scalar converts by the declaration above.
-/// @pure
 /// @example u64([1.0, 2.0])
-export native func u64::<A>(x: A) => WithElement<A, u64> when is_compact_array::<A>() from 'std:op/arraytou64'
+export native func u64::<A>(x: A) => WithElement<A, u64> pure when is_compact_array::<A>() from 'std:op/arraytou64'
 
 /// x as a 64-bit complex number: the real part is x and the imaginary part is zero. A c128
 /// keeps both parts as they are.
@@ -1201,29 +1187,25 @@ with <sep: string>
 export native func join(xs: string[]) => string from 'std:str/join'
 
 /// The number of code points of a string.
-/// @pure
 /// @example len('h€')    // 2
-export native func len(x: string) => int from 'std:struct/len_str'
+export native func len(x: string) => int pure from 'std:struct/len_str'
 
 /// The length of the first dimension of an array of any rank.
-/// @pure
 /// @example len([1, 2, 3])    // 3
-export native func len::<A>(x: A) => int when is_array::<A>() from 'std:struct/len_arr'
+export native func len::<A>(x: A) => int pure when is_array::<A>() from 'std:struct/len_arr'
 
 /// The shorter of two counts. A repetition whose iteration space is a tuple of sequences (`each for
 /// (x, y) in (xs, ys)`) runs as many rounds as its shortest component has elements, and the builder
 /// reads that count from here: the rule is the language's, so it is written in the language.
-/// @pure
 /// @example shortest(3, 5)    // 3
-export func shortest(a: int, b: int) => int {
+export func shortest(a: int, b: int) => int pure {
     return if a < b then a else b
 }
 
 /// The number of bytes of a `Bytes`.
-/// @pure
 /// @example len(encode('h€'))    // 4
 /// @example-fragment the example builds its `Bytes` with `encode` from the `bytes` module, which this page does not import
-export native func len(x: Bytes) => int from 'std:struct/len_bytes'
+export native func len(x: Bytes) => int pure from 'std:struct/len_bytes'
 
 /// The extents an array type writes down, in order: `extent_of::<float[2, 3]>()` is `[2, 3]`.
 ///
@@ -1248,9 +1230,8 @@ export native func len(x: Bytes) => int from 'std:struct/len_bytes'
 /// `valueFromTypeArgs`). The refusal names the **position** that has no number in it
 /// (`SemanticDiag::ExtentOfNeedsStatedShape`).
 ///
-/// @pure
 /// @example extent_of::<float[2, 3]>()    // [2, 3]
-export native func extent_of::<A>() => int[] when is_array::<A>() from 'std:op/extent_of'
+export native func extent_of::<A>() => int[] pure when is_array::<A>() from 'std:op/extent_of'
 
 /// A second name of a mutable value: a write the program makes through the copy is not seen
 /// through the original, and vice versa. A value the collector traces is cloned under its own
@@ -1262,16 +1243,14 @@ export native func extent_of::<A>() => int[] when is_array::<A>() from 'std:op/e
 /// collector traces, and what its static type is -- so the operator answers with their rule and
 /// not a second one (`lib/std/builtin/operators/copy.cpp`).
 ///
-/// @pure
 /// @example copy([1, 2])    // [1, 2]
-export native func copy::<T>(x: T) => T from 'std:op/copy'
+export native func copy::<T>(x: T) => T pure from 'std:op/copy'
 
 /// The elements of `xs` as a stream: the elements already exist, so nothing is computed when a
 /// round asks for one -- the value is the recipe that holds the array and the type of its
 /// elements, and one pull moves the position past one (`lib/std/builtin/operators/stream.cpp`).
 /// An array in a stream position is that same value (design principles 5.4).
 ///
-/// @pure
 /// @example loop acc = 0 for x in stream([1, 2, 3]) do acc + x    // 6
 export native func stream::<T>(xs: T[]) => T.. pure from 'std:op/stream'
 
@@ -1283,7 +1262,6 @@ export native func stream::<T>(xs: T[]) => T.. pure from 'std:op/stream'
 /// terminal here. The call is lowered to a JOIN whose second segment reads the terminal through a
 /// gate the first segment's ending fills.
 ///
-/// @pure
 with <f: (st: T) => U>
 export native func followed_by::<T, U, E>(s: E..) => U.. pure from 'std:op/followed_by'
 
@@ -1299,9 +1277,8 @@ export native func followed_by::<T, U, E>(s: E..) => U.. pure from 'std:op/follo
 /// A program writes a conversion as `T(x)` or `x as T`, and those reach this operator by the
 /// language's own conversion rules; the call form is the name a graph holds the conversion under.
 /// The two type parameters are the pair a conversion is about, so a call names them.
-/// @pure
 /// @example cast::<int, int>(1)    // the pair that is already one type: no table is asked
-export native func cast::<T, U>(x: T) => U panic from 'std:op/cast'
+export native func cast::<T, U>(x: T) => U pure panic from 'std:op/cast'
 
 /// Entering is a call of `:op/enter`, the operator the **compiler** writes and a program does not
 /// (design principles 5.1, "entering is not a conversion"): the step that puts a value into a form
@@ -1314,9 +1291,8 @@ export native func cast::<T, U>(x: T) => U panic from 'std:op/cast'
 /// program that needs a conversion writes `T(x)` or `x as T`, which is `:op/cast`; where making
 /// two types meet would need a conversion that can fail, the program is a type error and no call
 /// is built at all, so what the compiler inserted never fails at run time.
-/// @pure
 /// @example let x: int? = 1    // the literal enters the optional that position asks for
-export native func enter::<T, U>(x: T) => U from 'std:op/enter'
+export native func enter::<T, U>(x: T) => U pure from 'std:op/enter'
 
 /// A construction as an ordinary operator: the graph's one way to make a tuple, an array or a
 /// struct from its members. `template` is the aggregate the value is made from
@@ -1340,10 +1316,9 @@ export native func enter::<T, U>(x: T) => U from 'std:op/enter'
 /// that same type, so a run clones a value that already fits and has nothing left to check. A
 /// construction the compiler builds for an aggregate literal is that same step, and it is the one
 /// that answered "cannot fault" while it was a node kind.
-/// @pure
 /// @example fill((0, 0), 1, 2)    // (1, 2)
 with <...slots: int>
-export native func fill::<T, ...F>(template: T, ...fields: ...F) => T from 'std:op/fill'
+export native func fill::<T, ...F>(template: T, ...fields: ...F) => T pure from 'std:op/fill'
 
 /// A member read as an ordinary operator: the graph's one way to read one member of an aggregate.
 /// The position is a compile-time parameter of the
@@ -1358,20 +1333,18 @@ export native func fill::<T, ...F>(template: T, ...fields: ...F) => T from 'std:
 /// It states no `panic`: the position is a compile-time parameter of the call, so the type being
 /// read and the member being named are both settled before a run starts, and a run has nothing to
 /// check.
-/// @pure
 /// @example access::<(int, int), int><0>((1, 2))    // 1
 with <constas at: int>
-export native func access::<T, U>(x: T) => U from 'std:op/access'
+export native func access::<T, U>(x: T) => U pure from 'std:op/access'
 
 /// The same member read by name: the field of a struct, which the compiler spells `s.x`. It is a
 /// second URI rather than a second rule of `:op/access`, because the two read different things of
 /// the value (an element by position, a field by name) and a graph says which it means by the URI
 /// it holds -- the operand's type would answer the same question, but a rule that has to be asked
 /// the type to know what it does is what the node kinds were.
-/// @pure
 /// @example access_key::<{ x: int, y: int }, int><'y'>({ x: 1, y: 2 })    // 2
 with <constas key: string>
-export native func access_key::<T, U>(x: T) => U from 'std:op/access_key'
+export native func access_key::<T, U>(x: T) => U pure from 'std:op/access_key'
 
 // ---- ranges ----
 //

@@ -7,13 +7,11 @@
  * declares no operator here at all.
  */
 
-#op('std:op/idx_arr')
-export func pick::<T>(xs: T[], i: int) => T
+export func pick::<T>(xs: T[], i: int) => T from 'std:op/idx_arr'
 
 // The same call: an array of some element type and an index. `T` and `U` are no help — every
 // call of one is a call of the other.
-#op('std:op/idx_arr')
-export func pick::<U>(xs: U[], i: int) => U
+export func pick::<U>(xs: U[], i: int) => U from 'std:op/idx_arr'
 
 func main() sync {
     println(pick([10, 20, 30], 1))

@@ -1,5 +1,5 @@
-#op('std:op/add_l')
-func add_kernel(a: int, b: int) => int
+#macro
+func add_kernel(a: int, b: int) => int from 'std:op/add_l'
 
 #impl(add_kernel)
 /// The sum, written as a subtraction so that a body and its kernel can be told apart.
@@ -13,8 +13,8 @@ export func add(a: int, b: int) => int {
     return a - (0 - b)
 }
 
-#op('std:op/sub_l')
-func sub_kernel(a: int, b: int) => int
+#macro
+func sub_kernel(a: int, b: int) => int from 'std:op/sub_l'
 
 #impl(sub_kernel)
 

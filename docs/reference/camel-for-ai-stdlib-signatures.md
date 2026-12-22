@@ -221,20 +221,20 @@ u64: (x: bf16) => u64 panic
 u64: (x: f16) => u64 panic
 u64: (x: string) => u64 panic
 u64: (x: bool) => u64
-i32: (x: A) => WithElement<A, i32> when is_compact_array::<A>()
-i64: (x: A) => WithElement<A, int> when is_compact_array::<A>()
-int: (x: A) => WithElement<A, int> when is_compact_array::<A>()
-f32: (x: A) => WithElement<A, f32> when is_compact_array::<A>()
-f64: (x: A) => WithElement<A, float> when is_compact_array::<A>()
-float: (x: A) => WithElement<A, float> when is_compact_array::<A>()
-bf16: (x: A) => WithElement<A, bf16> when is_compact_array::<A>()
-f16: (x: A) => WithElement<A, f16> when is_compact_array::<A>()
-i8: (x: A) => WithElement<A, i8> when is_compact_array::<A>()
-i16: (x: A) => WithElement<A, i16> when is_compact_array::<A>()
-u8: (x: A) => WithElement<A, u8> when is_compact_array::<A>()
-u16: (x: A) => WithElement<A, u16> when is_compact_array::<A>()
-u32: (x: A) => WithElement<A, u32> when is_compact_array::<A>()
-u64: (x: A) => WithElement<A, u64> when is_compact_array::<A>()
+i32: (x: A) => WithElement<A, i32> pure when is_compact_array::<A>()
+i64: (x: A) => WithElement<A, int> pure when is_compact_array::<A>()
+int: (x: A) => WithElement<A, int> pure when is_compact_array::<A>()
+f32: (x: A) => WithElement<A, f32> pure when is_compact_array::<A>()
+f64: (x: A) => WithElement<A, float> pure when is_compact_array::<A>()
+float: (x: A) => WithElement<A, float> pure when is_compact_array::<A>()
+bf16: (x: A) => WithElement<A, bf16> pure when is_compact_array::<A>()
+f16: (x: A) => WithElement<A, f16> pure when is_compact_array::<A>()
+i8: (x: A) => WithElement<A, i8> pure when is_compact_array::<A>()
+i16: (x: A) => WithElement<A, i16> pure when is_compact_array::<A>()
+u8: (x: A) => WithElement<A, u8> pure when is_compact_array::<A>()
+u16: (x: A) => WithElement<A, u16> pure when is_compact_array::<A>()
+u32: (x: A) => WithElement<A, u32> pure when is_compact_array::<A>()
+u64: (x: A) => WithElement<A, u64> pure when is_compact_array::<A>()
 c64: (x: i32) => c64
 c64: (x: int) => c64
 c64: (x: f32) => c64
@@ -262,19 +262,19 @@ eprintln: (x: T, ...rest) => void panic uses var console
 eprintln: () => void panic uses var console
 format: <...args> (fmt: string) => string panic
 join: <sep: string> (xs: string[]) => string
-len: (x: string) => int
-len: (x: A) => int when is_array::<A>()
-shortest: (a: int, b: int) => int
-len: (x: Bytes) => int
-extent_of: () => int[] when is_array::<A>()
-copy: (x: T) => T
+len: (x: string) => int pure
+len: (x: A) => int pure when is_array::<A>()
+shortest: (a: int, b: int) => int pure
+len: (x: Bytes) => int pure
+extent_of: () => int[] pure when is_array::<A>()
+copy: (x: T) => T pure
 stream: (xs: T[]) => T.. pure
 followed_by: <f: (st: T) => U> (s: E..) => U.. pure
-cast: (x: T) => U panic
-enter: (x: T) => U
-fill: <...slots: int> (template: T, ...fields: ...F) => T
-access: <constas at: int> (x: T) => U
-access_key: <constas key: string> (x: T) => U
+cast: (x: T) => U pure panic
+enter: (x: T) => U pure
+fill: <...slots: int> (template: T, ...fields: ...F) => T pure
+access: <constas at: int> (x: T) => U pure
+access_key: <constas key: string> (x: T) => U pure
 to_range: (start: int, stop: int, step: int) => Range panic
 range: (start: int, end: int, step: int) => Range panic
 to_array: (r: Range) => int[]
@@ -358,10 +358,10 @@ is_subset: (s: Set<T>, other: Set<T>) => bool
 **`str`** — import { ... } from str — 16 name(s)
 
 ```text
-codepoints: (s: string) => int[]
-from_codepoints: (xs: int[]) => string!
-to_upper: (s: string) => string
-to_lower: (s: string) => string
+codepoints: (s: string) => int[] pure
+from_codepoints: (xs: int[]) => string! pure
+to_upper: (s: string) => string pure
+to_lower: (s: string) => string pure
 index_of: <sub: string> (s: string) => int?
 starts_with: <prefix: string> (s: string) => bool
 ends_with: <suffix: string> (s: string) => bool
@@ -379,16 +379,16 @@ trim: (s: string) => string
 **`bytes`** — import { ... } from bytes — 4 name(s)
 
 ```text
-encode: (text: string) => Bytes
-decode: (content: Bytes) => string!
-from_array: (values: int[]) => Bytes
-to_array: (content: Bytes) => int[]
+encode: (text: string) => Bytes pure
+decode: (content: Bytes) => string! pure
+from_array: (values: int[]) => Bytes pure
+to_array: (content: Bytes) => int[] pure
 ```
 
 **`ckpt`** — import { ... } from ckpt — 3 name(s)
 
 ```text
-tree_leaves: (tree: T) => L
+tree_leaves: (tree: T) => L pure
 save_tree: <dir: string, dataset_manifest_sha256: string? = null> (tree: T) => void! panic uses var fs when has_ckpt_form::<T>()
 load_tree: <dataset_manifest_sha256: string? = null> (dir: string) => T! panic uses fs, var console when has_ckpt_form::<T>()
 ```
@@ -435,108 +435,108 @@ has_aux: (f: F) => ValueAndGradientAndAux<F> when is_function::<F>()
 **`tensor`** — import { ... } from tensor — 100 name(s)
 
 ```text
-zeros: (shape: int[]) => T[...] when is_numeric::<T>()
-ones: (shape: int[]) => T[...] when is_numeric::<T>()
-full: (shape: int[], value: number) => float[...]
-eye: (n: int) => T[...] when is_numeric::<T>()
-maximum: (lhs: float[...] | number, rhs: float[...] | number) => float[...]
-minimum: (lhs: float[...] | number, rhs: float[...] | number) => float[...]
-where: (cond: bool[...], lhs: float[...] | number, rhs: float[...] | number) => float[...]
-abs: (t: T[...]) => T[...] when is_numeric::<T>()
-exp: (t: float[...]) => float[...]
-log: (t: float[...]) => float[...]
-sqrt: (t: float[...]) => float[...]
-rsqrt: (t: float[...]) => float[...]
-sigmoid: (t: float[...]) => float[...]
-tanh: (t: float[...]) => float[...]
-relu: (t: T[...]) => T[...] when is_numeric::<T>()
-gelu: (t: float[...]) => float[...]
-erf: (t: float[...]) => float[...]
-erfc: (t: float[...]) => float[...]
-add: (lhs: float[...] | number, rhs: float[...] | number) => float[...]
-subtract: (lhs: float[...] | number, rhs: float[...] | number) => float[...]
-multiply: (lhs: float[...] | number, rhs: float[...] | number) => float[...]
-divide: (lhs: float[...] | number, rhs: float[...] | number) => float[...]
-mod: (lhs: float[...] | number, rhs: float[...] | number) => float[...]
-pow: (lhs: float[...] | number, rhs: float[...] | number) => float[...]
-neg: (t: T[...]) => T[...] when is_numeric::<T>()
-not: (t: bool[]) => bool[...]
-lt: (lhs: float[...] | number, rhs: float[...] | number) => bool[...]
-gt: (lhs: float[...] | number, rhs: float[...] | number) => bool[...]
-le: (lhs: float[...] | number, rhs: float[...] | number) => bool[...]
-ge: (lhs: float[...] | number, rhs: float[...] | number) => bool[...]
-strict_eq: (lhs: float[...] | number, rhs: float[...] | number) => bool[...]
-strict_neq: (lhs: float[...] | number, rhs: float[...] | number) => bool[...]
-reshape: (t: float[...] | number[], shape: int[]) => float[...]
-unsqueeze: (t: float[...], axis: int) => float[...]
-transpose: (t: float[...]) => float[...]
-permute: (t: float[...], perm: int[]) => float[...]
-concat: (a: float[...] | number[], b: float[...] | number[], axis: int) => float[...]
-take: (t: float[...], indices: int64[...] | number[]) => float[...]
-one_hot: (labels: int64[...] | number[], classes: int) => f32[...]
-shape: (t: T) => ShapeOf<T>
-numel: (t: T[...]) => int when is_numeric::<T>()
-dim: <axis: int> (t: T[...]) => int when is_numeric::<T>()
+zeros: (shape: int[]) => T[...] pure when is_numeric::<T>()
+ones: (shape: int[]) => T[...] pure when is_numeric::<T>()
+full: (shape: int[], value: number) => float[...] pure
+eye: (n: int) => T[...] pure when is_numeric::<T>()
+maximum: (lhs: float[...] | number, rhs: float[...] | number) => float[...] pure
+minimum: (lhs: float[...] | number, rhs: float[...] | number) => float[...] pure
+where: (cond: bool[...], lhs: float[...] | number, rhs: float[...] | number) => float[...] pure
+abs: (t: T[...]) => T[...] pure when is_numeric::<T>()
+exp: (t: float[...]) => float[...] pure
+log: (t: float[...]) => float[...] pure
+sqrt: (t: float[...]) => float[...] pure
+rsqrt: (t: float[...]) => float[...] pure
+sigmoid: (t: float[...]) => float[...] pure
+tanh: (t: float[...]) => float[...] pure
+relu: (t: T[...]) => T[...] pure when is_numeric::<T>()
+gelu: (t: float[...]) => float[...] pure
+erf: (t: float[...]) => float[...] pure
+erfc: (t: float[...]) => float[...] pure
+add: (lhs: float[...] | number, rhs: float[...] | number) => float[...] pure
+subtract: (lhs: float[...] | number, rhs: float[...] | number) => float[...] pure
+multiply: (lhs: float[...] | number, rhs: float[...] | number) => float[...] pure
+divide: (lhs: float[...] | number, rhs: float[...] | number) => float[...] pure
+mod: (lhs: float[...] | number, rhs: float[...] | number) => float[...] pure
+pow: (lhs: float[...] | number, rhs: float[...] | number) => float[...] pure
+neg: (t: T[...]) => T[...] pure when is_numeric::<T>()
+not: (t: bool[]) => bool[...] pure
+lt: (lhs: float[...] | number, rhs: float[...] | number) => bool[...] pure
+gt: (lhs: float[...] | number, rhs: float[...] | number) => bool[...] pure
+le: (lhs: float[...] | number, rhs: float[...] | number) => bool[...] pure
+ge: (lhs: float[...] | number, rhs: float[...] | number) => bool[...] pure
+strict_eq: (lhs: float[...] | number, rhs: float[...] | number) => bool[...] pure
+strict_neq: (lhs: float[...] | number, rhs: float[...] | number) => bool[...] pure
+reshape: (t: float[...] | number[], shape: int[]) => float[...] pure
+unsqueeze: (t: float[...], axis: int) => float[...] pure
+transpose: (t: float[...]) => float[...] pure
+permute: (t: float[...], perm: int[]) => float[...] pure
+concat: (a: float[...] | number[], b: float[...] | number[], axis: int) => float[...] pure
+take: (t: float[...], indices: int64[...] | number[]) => float[...] pure
+one_hot: (labels: int64[...] | number[], classes: int) => f32[...] pure
+shape: (t: T) => ShapeOf<T> pure
+numel: (t: T[...]) => int pure when is_numeric::<T>()
+dim: <axis: int> (t: T[...]) => int pure when is_numeric::<T>()
 dim: <axis: i32> (t: T[...]) => int when is_numeric::<T>()
-pick_at: (t: T[...], position: int, length: int) => T
-sum: (t: T[...]) => T
-sum: <axis: int, keepdims: bool = false> (t: T[...]) => T[...]
-mean: (t: T[...]) => T
-mean: <axis: int, keepdims: bool = false> (t: T[...]) => T[...]
-max: (t: T[...]) => T
-min: (t: T[...]) => T
-argmax: (t: T[...]) => int
-argmin: (t: T[...]) => int
-max: <axis: int, keepdims: bool = false> (t: T[...]) => T[...]
-min: <axis: int, keepdims: bool = false> (t: T[...]) => T[...]
-argmax: <axis: int, keepdims: bool = false> (t: float[...]) => int64[...]
-argmin: <axis: int, keepdims: bool = false> (t: float[...]) => int64[...]
-mean_axis_stated: (t: T[...], axis: int, keepdims: bool, extents: int[]) => T[...]
-softmax: (t: f32[...], axis?: int) => f32[...]
-softmax: (t: float[...], axis?: int) => float[...]
-log_softmax: (t: f32[...], axis?: int) => f32[...]
-log_softmax: (t: float[...], axis?: int) => float[...]
-softmax_grad: (y: f32[...], dy: f32[...], axis?: int) => f32[...]
-softmax_grad: (y: float[...], dy: float[...], axis?: int) => float[...]
-layer_norm: (x: f32[...], gamma: f32[...], beta: f32[...], eps?: number) => f32[...]
-layer_norm: (x: float[...], gamma: float[...], beta: float[...], eps?: number) => float[...]
-layer_norm_grad: (x: f32[...], gamma: f32[...], dy: f32[...], which: int, eps?: number) => f32[...]
-layer_norm_grad: (x: float[...], gamma: float[...], dy: float[...], which: int, eps?: number) => float[...]
-matmul: (lhs: float[...], rhs: float[...]) => float[...]
-linear: (x: f32[...], weight: f32[...], bias?: f32[...]) => f32[...]
-linear: (x: float[...], weight: float[...], bias?: float[...]) => float[...]
-zeros_like: (t: float[...]) => float[...]
-ones_like: (t: float[...]) => float[...]
-load_npy: (path: string) => T[...]
-show: (t: A[...]) => void when is_numeric::<A>() || is_same::<A, bool>()
-from_bytes: (bytes: Bytes, shape: int[]) => T[...] when is_plain::<T>()
-to_bytes: (t: T[...]) => Bytes when is_plain::<T>()
-save_npy: (t: T[...], path: string) => void when is_numeric::<T>()
-sum_stated: (t: T[...], extents: int[]) => T when is_numeric::<T>()
-concat_stated: (a: T[...], b: T[...], axis: int, extents_a: int[], extents_b: int[]) => T[...] when is_numeric::<T>()
-reshape_stated: (t: T[...], shape: int[], extents: int[]) => T[...] when is_numeric::<T>()
-take_stated: (t: T[...], indices: int[...], extents: int[]) => T[...] when is_numeric::<T>()
-mul_stated: (x: T[...], w: T[...], ax: int[], aw: int[]) => T[...] when is_numeric::<T>()
-add_stated: (x: T[...], w: T[...], ax: int[], aw: int[]) => T[...] when is_numeric::<T>()
-subtract_stated: (x: T[...], w: T[...], ax: int[], aw: int[]) => T[...] when is_numeric::<T>()
-div_stated: (x: T[...], w: T[...], ax: int[], aw: int[]) => T[...] when is_numeric::<T>()
-matmul_stated: (a: T[...], b: T[...], sa: int[], sb: int[]) => T[...] when is_numeric::<T>()
-sum_axis_stated: (t: T[...], axis: int, keepdims: bool, extents: int[]) => T[...] when is_numeric::<T>()
-mean_stated: (t: T[...], extents: int[]) => T when is_numeric::<T>()
-max_axis_stated: (t: T[...], mask: bool[...], axis: int, keepdims: bool, extents: int[]) => T[...] when is_numeric::<T>()
-min_axis_stated: (t: T[...], mask: bool[...], axis: int, keepdims: bool, extents: int[]) => T[...] when is_numeric::<T>()
-num_threads: () => int
-set_num_threads: (n: int) => void
-set_num_threads: (n: i32) => void
-gemm_backend: () => string
-gemm_threads: () => int
-gemm_library_threads: () => int
-gemm_library: () => string
-gemm_library_status: () => string
+pick_at: (t: T[...], position: int, length: int) => T pure
+sum: (t: T[...]) => T pure
+sum: <axis: int, keepdims: bool = false> (t: T[...]) => T[...] pure
+mean: (t: T[...]) => T pure
+mean: <axis: int, keepdims: bool = false> (t: T[...]) => T[...] pure
+max: (t: T[...]) => T pure
+min: (t: T[...]) => T pure
+argmax: (t: T[...]) => int pure
+argmin: (t: T[...]) => int pure
+max: <axis: int, keepdims: bool = false> (t: T[...]) => T[...] pure
+min: <axis: int, keepdims: bool = false> (t: T[...]) => T[...] pure
+argmax: <axis: int, keepdims: bool = false> (t: float[...]) => int64[...] pure
+argmin: <axis: int, keepdims: bool = false> (t: float[...]) => int64[...] pure
+mean_axis_stated: (t: T[...], axis: int, keepdims: bool, extents: int[]) => T[...] pure
+softmax: (t: f32[...], axis?: int) => f32[...] pure
+softmax: (t: float[...], axis?: int) => float[...] pure
+log_softmax: (t: f32[...], axis?: int) => f32[...] pure
+log_softmax: (t: float[...], axis?: int) => float[...] pure
+softmax_grad: (y: f32[...], dy: f32[...], axis?: int) => f32[...] pure
+softmax_grad: (y: float[...], dy: float[...], axis?: int) => float[...] pure
+layer_norm: (x: f32[...], gamma: f32[...], beta: f32[...], eps?: number) => f32[...] pure
+layer_norm: (x: float[...], gamma: float[...], beta: float[...], eps?: number) => float[...] pure
+layer_norm_grad: (x: f32[...], gamma: f32[...], dy: f32[...], which: int, eps?: number) => f32[...] pure
+layer_norm_grad: (x: float[...], gamma: float[...], dy: float[...], which: int, eps?: number) => float[...] pure
+matmul: (lhs: float[...], rhs: float[...]) => float[...] pure
+linear: (x: f32[...], weight: f32[...], bias?: f32[...]) => f32[...] pure
+linear: (x: float[...], weight: float[...], bias?: float[...]) => float[...] pure
+zeros_like: (t: float[...]) => float[...] pure
+ones_like: (t: float[...]) => float[...] pure
+load_npy: (path: string) => T[...] uses fs
+show: (t: A[...]) => void uses var console when is_numeric::<A>() || is_same::<A, bool>()
+from_bytes: (bytes: Bytes, shape: int[]) => T[...] pure when is_plain::<T>()
+to_bytes: (t: T[...]) => Bytes pure when is_plain::<T>()
+save_npy: (t: T[...], path: string) => void uses var fs when is_numeric::<T>()
+sum_stated: (t: T[...], extents: int[]) => T pure when is_numeric::<T>()
+concat_stated: (a: T[...], b: T[...], axis: int, extents_a: int[], extents_b: int[]) => T[...] pure when is_numeric::<T>()
+reshape_stated: (t: T[...], shape: int[], extents: int[]) => T[...] pure when is_numeric::<T>()
+take_stated: (t: T[...], indices: int[...], extents: int[]) => T[...] pure when is_numeric::<T>()
+mul_stated: (x: T[...], w: T[...], ax: int[], aw: int[]) => T[...] pure when is_numeric::<T>()
+add_stated: (x: T[...], w: T[...], ax: int[], aw: int[]) => T[...] pure when is_numeric::<T>()
+subtract_stated: (x: T[...], w: T[...], ax: int[], aw: int[]) => T[...] pure when is_numeric::<T>()
+div_stated: (x: T[...], w: T[...], ax: int[], aw: int[]) => T[...] pure when is_numeric::<T>()
+matmul_stated: (a: T[...], b: T[...], sa: int[], sb: int[]) => T[...] pure when is_numeric::<T>()
+sum_axis_stated: (t: T[...], axis: int, keepdims: bool, extents: int[]) => T[...] pure when is_numeric::<T>()
+mean_stated: (t: T[...], extents: int[]) => T pure when is_numeric::<T>()
+max_axis_stated: (t: T[...], mask: bool[...], axis: int, keepdims: bool, extents: int[]) => T[...] pure when is_numeric::<T>()
+min_axis_stated: (t: T[...], mask: bool[...], axis: int, keepdims: bool, extents: int[]) => T[...] pure when is_numeric::<T>()
+num_threads: () => int uses threads
+set_num_threads: (n: int) => void uses var threads
+set_num_threads: (n: i32) => void uses var threads
+gemm_backend: () => string pure
+gemm_threads: () => int uses threads
+gemm_library_threads: () => int uses threads
+gemm_library: () => string pure
+gemm_library_status: () => string pure
 fuse: <safe_fp: bool = false> (f: F) => F! when is_function::<F>()
-sum_to: (t: T[...], at: int[]) => T[...] when is_float::<T>()
-sum_to_stated: (t: T[...], at: int[], extents: int[]) => T[...] when is_float::<T>()
-broadcast_like: (t: T, like: S) => S
+sum_to: (t: T[...], at: int[]) => T[...] pure when is_float::<T>()
+sum_to_stated: (t: T[...], at: int[], extents: int[]) => T[...] pure when is_float::<T>()
+broadcast_like: (t: T, like: S) => S pure
 ```
 
 **`types`** — import { ... } from types — 17 name(s)
@@ -813,43 +813,43 @@ get_cwd: () => string! uses env
 **`json`** — import { ... } from json — 13 name(s)
 
 ```text
-decode: (text: string) => Json!
-kind: (j: Json) => string panic
+decode: (text: string) => Json! pure
+kind: (j: Json) => string pure panic
 is_null: (j: Json) => bool
-get: <key: string> (j: Json) => Json?
+get: <key: string> (j: Json) => Json? pure
 get: <key: string> (j: Json?) => Json?
 get: <key: string> (j: Json!) => Json?!
 get: <key: string> (j: Json?!) => Json?!
-get: <key: int> (j: Json) => Json?
+get: <key: int> (j: Json) => Json? pure
 get: <key: int> (j: Json?) => Json?
 get: <key: int> (j: Json!) => Json?!
 get: <key: int> (j: Json?!) => Json?!
-as_bool: (j: Json) => bool?
+as_bool: (j: Json) => bool? pure
 as_bool: (j: Json?) => bool?
 as_bool: (j: Json!) => bool?!
 as_bool: (j: Json?!) => bool?!
-as_int: (j: Json) => int?
+as_int: (j: Json) => int? pure
 as_int: (j: Json?) => int?
 as_int: (j: Json!) => int?!
 as_int: (j: Json?!) => int?!
-as_float: (j: Json) => float?
+as_float: (j: Json) => float? pure
 as_float: (j: Json?) => float?
 as_float: (j: Json!) => float?!
 as_float: (j: Json?!) => float?!
-as_string: (j: Json) => string?
+as_string: (j: Json) => string? pure
 as_string: (j: Json?) => string?
 as_string: (j: Json!) => string?!
 as_string: (j: Json?!) => string?!
-as_array: (j: Json) => Json[]?
+as_array: (j: Json) => Json[]? pure
 as_array: (j: Json?) => Json[]?
 as_array: (j: Json!) => Json[]?!
 as_array: (j: Json?!) => Json[]?!
-as_object: (j: Json) => Map<string, Json>?
+as_object: (j: Json) => Map<string, Json>? pure
 as_object: (j: Json?) => Map<string, Json>?
 as_object: (j: Json!) => Map<string, Json>?!
 as_object: (j: Json?!) => Map<string, Json>?!
-encode: <indent: int? = null> (value: T) => string panic when has_json_form::<T>()
-decode_as: (source: string) => T! panic when has_json_form::<T>()
+encode: <indent: int? = null> (value: T) => string pure panic when has_json_form::<T>()
+decode_as: (source: string) => T! pure panic when has_json_form::<T>()
 decode_as: (source: Json) => T! panic when has_json_form::<T>()
 ```
 
@@ -875,8 +875,8 @@ update: (r: T&, f: (x: T) => T pure) => T
 **`re`** — import { ... } from re — 7 name(s)
 
 ```text
-validate: (pattern: string) => string!
-find: <pattern: string, start: int = 0> (text: string) => Match? panic
+validate: (pattern: string) => string! pure
+find: <pattern: string, start: int = 0> (text: string) => Match? pure panic
 has_match: <pattern: string> (text: string) => bool
 find_all: <pattern: string> (text: string) => Match[]
 replace_with: <pattern: string, by: (m: Match) => string> (text: string) => string
@@ -1076,7 +1076,7 @@ compile: (f: F) => F! when is_function::<F>()
 **`pyplot`** — import { ... } from pyplot — 1 name(s)
 
 ```text
-plot: (data: i32[]) => void panic
+plot: (data: i32[]) => void panic uses var fs
 plot: (data: int[]) => void panic
 plot: (data: f32[]) => void panic
 plot: (data: float[]) => void panic
@@ -1103,31 +1103,31 @@ from_py: (obj: PyObject) => T! panic when has_python_form::<T>()
 **`nn`** — import { ... } from nn — 23 name(s)
 
 ```text
-conv2d: <stride: int, padding: int> (input: f32[...], kernel: f32[...], bias: f32[...]) => f32[...]
-conv2d_input_grad: <stride: int, padding: int> (input: f32[...], kernel: f32[...], dy: f32[...]) => f32[...]
-conv2d_kernel_grad: <stride: int, padding: int> (input: f32[...], kernel: f32[...], dy: f32[...]) => f32[...]
-conv2d_bias_grad: (bias: f32[...], dy: f32[...]) => f32[...]
-conv2d_input_grad_shaped: (kernel: f32[...], dy: f32[...], stride?: int, padding?: int) => f32[...]
-conv2d_kernel_grad_shaped: (input: f32[...], dy: f32[...], stride?: int, padding?: int) => f32[...]
-conv2d_bias_grad_shaped: (dy: f32[...]) => f32[...]
-max_pool2d: <kernel: int, stride: int, padding: int> (input: f32[...]) => f32[...]
-avg_pool2d: <kernel: int, stride: int, padding: int> (input: f32[...]) => f32[...]
-avg_pool2d_stated: <kernel: int, stride: int, padding: int> (input: f32[...], extents: int[]) => f32[...]
-max_pool2d_grad: <kernel: int, stride: int, padding: int> (input: f32[...], dy: f32[...]) => f32[...]
-avg_pool2d_grad: <kernel: int, stride: int, padding: int> (input: f32[...], dy: f32[...]) => f32[...]
-batch_norm: (input: f32[...], mean: f32[...], var: f32[...], gamma: f32[...], beta: f32[...], eps?: number) => f32[...]
-batch_norm_train: (input: f32[...], gamma: f32[...], beta: f32[...], running_mean: f32[...], running_var: f32[...], momentum?: number, eps?: number) => (f32[...], f32[...], f32[...])
-batch_norm_train_grad: (input: f32[...], gamma: f32[...], dy: f32[...], eps?: number) => (f32[...], f32[...], f32[...])
-embedding: (table: f32[...], indices: f32[...]) => f32[...]
-embedding_table_grad: (table: f32[...], indices: f32[...], dy: f32[...]) => f32[...]
-softmax_cross_entropy: (logits: f32[...], target: f32[...]) => float
+conv2d: <stride: int, padding: int> (input: f32[...], kernel: f32[...], bias: f32[...]) => f32[...] pure
+conv2d_input_grad: <stride: int, padding: int> (input: f32[...], kernel: f32[...], dy: f32[...]) => f32[...] pure
+conv2d_kernel_grad: <stride: int, padding: int> (input: f32[...], kernel: f32[...], dy: f32[...]) => f32[...] pure
+conv2d_bias_grad: (bias: f32[...], dy: f32[...]) => f32[...] pure
+conv2d_input_grad_shaped: (kernel: f32[...], dy: f32[...], stride?: int, padding?: int) => f32[...] pure
+conv2d_kernel_grad_shaped: (input: f32[...], dy: f32[...], stride?: int, padding?: int) => f32[...] pure
+conv2d_bias_grad_shaped: (dy: f32[...]) => f32[...] pure
+max_pool2d: <kernel: int, stride: int, padding: int> (input: f32[...]) => f32[...] pure
+avg_pool2d: <kernel: int, stride: int, padding: int> (input: f32[...]) => f32[...] pure
+avg_pool2d_stated: <kernel: int, stride: int, padding: int> (input: f32[...], extents: int[]) => f32[...] pure
+max_pool2d_grad: <kernel: int, stride: int, padding: int> (input: f32[...], dy: f32[...]) => f32[...] pure
+avg_pool2d_grad: <kernel: int, stride: int, padding: int> (input: f32[...], dy: f32[...]) => f32[...] pure
+batch_norm: (input: f32[...], mean: f32[...], var: f32[...], gamma: f32[...], beta: f32[...], eps?: number) => f32[...] pure
+batch_norm_train: (input: f32[...], gamma: f32[...], beta: f32[...], running_mean: f32[...], running_var: f32[...], momentum?: number, eps?: number) => (f32[...], f32[...], f32[...]) pure
+batch_norm_train_grad: (input: f32[...], gamma: f32[...], dy: f32[...], eps?: number) => (f32[...], f32[...], f32[...]) pure
+embedding: (table: f32[...], indices: f32[...]) => f32[...] pure
+embedding_table_grad: (table: f32[...], indices: f32[...], dy: f32[...]) => f32[...] pure
+softmax_cross_entropy: (logits: f32[...], target: f32[...]) => float pure
 softmax_cross_entropy: (logits: f32[...], target: f32[...] | number[]) => float
-softmax_cross_entropy_grad: (logits: f32[...], target: f32[...], dy: number) => f32[...]
+softmax_cross_entropy_grad: (logits: f32[...], target: f32[...], dy: number) => f32[...] pure
 softmax_cross_entropy_grad: (logits: f32[...], target: f32[...] | number[], dy: number) => f32[...]
-sgd: (params: P, grads: P, lr: float) => P
-adam_state: (params: P) => OptimizerState
-adam: (params: P, grads: P, state: OptimizerState, lr: float, beta1?: number, beta2?: number, eps?: number) => (P, OptimizerState)
-save_params: (params: P, dir: string) => void
+sgd: (params: P, grads: P, lr: float) => P pure
+adam_state: (params: P) => OptimizerState pure
+adam: (params: P, grads: P, state: OptimizerState, lr: float, beta1?: number, beta2?: number, eps?: number) => (P, OptimizerState) pure
+save_params: (params: P, dir: string) => void uses var fs
 ```
 
 **`analysis`** — import { ... } from analysis — 1 name(s)
@@ -1148,14 +1148,14 @@ optimize_hot: <profile: Profile, threshold: int> (f: F) => F! spelling when is_f
 **`optim`** — import { ... } from optim — 10 name(s)
 
 ```text
-constant: (rate: float) => (step: int) => float
-linear_decay: (peak: float, total: int, floor: float) => (step: int) => float
-cosine_decay: (peak: float, total: int, floor: float) => (step: int) => float
-sgd: (schedule: (step: int) => float) => Sgd
-adam: (schedule: (step: int) => float, beta1: float = 0.9, beta2: float = 0.999, eps: float = 0.00000001, decay: float = 0.0) => Adam
-adamw: (schedule: (step: int) => float, beta1: float = 0.9, beta2: float = 0.999, eps: float = 0.00000001, decay: float = 0.01) => Adam
-init: (opt: Sgd, params: P) => SgdState
-init: (opt: Adam, params: P) => AdamState<P>
+constant: (rate: float) => (step: int) => float pure
+linear_decay: (peak: float, total: int, floor: float) => (step: int) => float pure
+cosine_decay: (peak: float, total: int, floor: float) => (step: int) => float pure
+sgd: (schedule: (step: int) => float) => Sgd pure
+adam: (schedule: (step: int) => float, beta1: float = 0.9, beta2: float = 0.999, eps: float = 0.00000001, decay: float = 0.0) => Adam pure
+adamw: (schedule: (step: int) => float, beta1: float = 0.9, beta2: float = 0.999, eps: float = 0.00000001, decay: float = 0.01) => Adam pure
+init: (opt: Sgd, params: P) => SgdState pure
+init: (opt: Adam, params: P) => AdamState<P> pure
 update: (opt: Sgd, params: P, grads: G, state: SgdState) => (P, SgdState)
 update: (opt: Adam, params: P, grads: G, state: AdamState<P>) => (P, AdamState<P>)
 ```
@@ -1209,17 +1209,17 @@ select_choice: (c: bool[], a: T[], b: T[]) => T[]
 **`sim`** — import { ... } from sim — 2 name(s)
 
 ```text
-pi_hits: (samples: int, seed: int) => int panic
-asian_call_price: (paths: int, steps: int, seed: int) => float panic
+pi_hits: (samples: int, seed: int) => int pure panic
+asian_call_price: (paths: int, steps: int, seed: int) => float pure panic
 ```
 
 **`onnx`** — import { ... } from onnx — 5 name(s)
 
 ```text
-supported_operators: () => string[]
+supported_operators: () => string[] pure
 export_model: <out: string = '', target: string = '', trace: bool = false, dump: bool = false, prep_stats: bool = false> (f: F) => F! when is_function::<F>()
-save: <out: string> (m: Model<F>) => void!
+save: <out: string> (m: Model<F>) => void! uses var fs
 model: <dynamic_axes: int[] = [], target: string = 'onnxruntime-cpu'> (fn: F, example: E) => Model<F>! when is_function::<F>()
-run: <model: Model<F>> (args: A) => ResultOf<F>! when is_function::<F>()
+run: <model: Model<F>> (args: A) => ResultOf<F>! uses var fs when is_function::<F>()
 ```
 <!-- camel-for-ai end: stdlib-signatures -->

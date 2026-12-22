@@ -4,7 +4,7 @@
  *
  * Design principles 3.3, handle types: a handle is a run-time value and two
  * names may be one handle -- two same-typed handle names in one function (`Ref<T>` with the same
- * `T`, or one `#resource` type) are one resource, and accesses through them keep the order they
+ * `T`, or one named reference type) are one resource, and accesses through them keep the order they
  * are written in, unless the values are provably different.
  *
  *   read_then_write  reads first and writes second: the read takes the old content, `12`

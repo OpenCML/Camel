@@ -37,7 +37,6 @@ for (const line of [
   'standard tags:',
   '  nondeterministic on nodes',
   '  strict on func, nodes',
-  '  op on func<uri: string>',
   'decl::kernel on nodes',
   'decl::fast on func, nodes',
   'decl::readable on func',

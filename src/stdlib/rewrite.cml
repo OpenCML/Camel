@@ -253,7 +253,7 @@ export native func check::<F>(rules: Rule[], over: F) => CheckReport panic
 /// The report's fixed rendering, one line per row, for a caller that wants it as a value.
 /// @example-fragment `report` is the report a check gives back: the example writes what reads it, and a doc example has no check to run
 /// @example check_text(report)    // 'sampled add_zero: proposition equality, evidence samples 100, ...'
-export func check_text(r: CheckReport) => string
+export native func check_text(r: CheckReport) => string from 'rewrite:check_text'
 
 /// The declared coverage of the translation layer: the widths it translates (`int`, `i32`), the
 /// widths the design lists beside them and it does not translate yet (`float`, `f32`, `bf16`,

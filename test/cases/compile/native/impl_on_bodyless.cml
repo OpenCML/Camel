@@ -3,9 +3,8 @@
  * semantics of, so the tag is refused at the tag (ImplOnBodylessDeclaration).
  */
 
-#op('std:op/add_l')
 #impl(add_kernel)
-func add_kernel(a: int, b: int) => int
+func add_kernel(a: int, b: int) => int from 'std:op/add_l'
 
 func main() sync {
 }

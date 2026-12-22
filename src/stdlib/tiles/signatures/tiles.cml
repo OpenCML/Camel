@@ -30,7 +30,7 @@
 /// structure, and where a data block lives is not observable (docs/design/release/targets/gpu/values.cn.md 3).
 /// @example-fragment `host` is a host tensor the caller has: the example writes the move, and a doc example has no device to move a value to
 /// @example host->upload    // the same host array, its data block on the device
-export func upload(value: f32[...]) => f32[...]
+export native func upload(value: f32[...]) => f32[...] from 'tiles:upload'
 
 /// Brings the device data blocks of the value back to the host and gives the same tree back: the
 /// type is unchanged, and a leaf that is already an ordinary value is passed through. Without a
@@ -38,7 +38,7 @@ export func upload(value: f32[...]) => f32[...]
 /// type and structure, and where a data block lives is not observable.
 /// @example-fragment `resident` is a host value the example writes: the example writes the download, and a doc example has no device to take one from
 /// @example resident->download    // the same array, its data block on the host
-export func download(value: f32[...]) => f32[...]
+export native func download(value: f32[...]) => f32[...] from 'tiles:download'
 
 /// Runs the function through the device path the pipeline prepared for it -- the device when a
 /// program can be made for it, the host otherwise -- and gives its result as ordinary values (an
@@ -47,24 +47,24 @@ export func download(value: f32[...]) => f32[...]
 /// the device with `#on(tiles::gpu(0))`, not with this.
 /// @example (f32(2.0), f32(3.0))->run_preferred_resident<func (a: f32, b: f32) => f32 { a + b }>    // an ordinary f32
 with <fn: (a: f32, b: f32) => f32>
-export func run_preferred_resident(inputs: (f32, f32)) => f32 uses var driver
+export native func run_preferred_resident(inputs: (f32, f32)) => f32 uses var driver from 'tiles:run_preferred_resident'
 
 /// The CUDA source the function compiles to, without running it.
 /// @example (f32(2.0), f32(3.0))->source<func (a: f32, b: f32) => f32 { a + b }>
 with <fn: (a: f32, b: f32) => f32>
-export func source(inputs: (f32, f32)) => string uses driver
+export native func source(inputs: (f32, f32)) => string uses driver from 'tiles:source'
 
 /// A report on the function's device plan, without running it: the kernel, its launch shape and
 /// the values it would keep on the device.
 /// @example (f32(2.0), f32(3.0))->inspect<func (a: f32, b: f32) => f32 { a + b }>
 with <fn: (a: f32, b: f32) => f32>
-export func inspect(inputs: (f32, f32)) => string uses driver
+export native func inspect(inputs: (f32, f32)) => string uses driver from 'tiles:inspect'
 
 /// Times the function on the device, and on the host for comparison, and gives the report as JSON
 /// text.
 /// @example (f32(2.0), f32(3.0))->benchmark<func (a: f32, b: f32) => f32 { a + b }>
 with <fn: (a: f32, b: f32) => f32>
-export func benchmark(inputs: (f32, f32)) => string uses var driver
+export native func benchmark(inputs: (f32, f32)) => string uses var driver from 'tiles:benchmark'
 
 /// The regions the compiler would take for the whole program, as text: which nodes would run on
 /// the device and why the others would not. It reads the graph of the function and touches no
@@ -73,4 +73,4 @@ export func benchmark(inputs: (f32, f32)) => string uses var driver
 /// through.
 /// @example regions<func (a: f32, b: f32) => f32 { a + b }>()
 with <fn: (a: f32, b: f32) => f32>
-export func regions() => string
+export native func regions() => string from 'tiles:regions'

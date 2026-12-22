@@ -4,5 +4,4 @@
  * is loaded, not when a call reaches it.
  */
 
-#op('nowhere:absent')
-export func absent(x: int) => int
+export func absent(x: int) => int from 'nowhere:absent'

@@ -1126,8 +1126,8 @@ function docAngleEnd(text, start) {
     return -1
 }
 
-// The declaration a `///` block belongs to. The block may be followed by blank lines, a `#op(...)`
-// tag and a `with <...>` list -- all of them the declaration's front matter -- and the parameter
+// The declaration a `///` block belongs to. The block may be followed by blank lines, a tag line
+// and a `with <...>` list -- all of them the declaration's front matter -- and the parameter
 // list itself may run over several lines, which is how the formatter writes a long one.
 function docDeclarationBelow(lines, start) {
     let k = start
@@ -1420,7 +1420,7 @@ async function checkSourceExamples() {
         const text = fs.readFileSync(path.resolve(ROOT, rel), 'utf8')
         const info = docFileOf(rel)
         const types = [...text.matchAll(/^\s*export\s+type\s+([A-Za-z_]\w*)/gm)].map((one) => one[1])
-        const values = [...text.matchAll(/^\s*export\s+(?:func\s+(?!operator\b)|let\s+)([A-Za-z_]\w*)/gm)].map((one) => one[1])
+        const values = [...text.matchAll(/^\s*export\s+(?:(?:native\s+)?func\s+(?!operator\b)|let\s+)([A-Za-z_]\w*)/gm)].map((one) => one[1])
         fileContexts.set(rel, { ...info, text, types, values })
         if (info.module && !info.ruleset && !info.signature) {
             for (const name of types) if (!typeOwners.has(name)) typeOwners.set(name, info.module)

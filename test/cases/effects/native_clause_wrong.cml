@@ -6,8 +6,7 @@
 
 import { read_text } from fs
 
-#op('fs:exists')
-export func exists(path: string) => bool pure
+export func exists(path: string) => bool pure from 'fs:exists'
 
 func main() sync {
     println(exists('no/such/file'))

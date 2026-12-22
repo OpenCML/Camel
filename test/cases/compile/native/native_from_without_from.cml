@@ -1,7 +1,7 @@
 /**
- * A declaration that writes `native` says it has no Camel body, so the implementation the clause
- * names is the whole of its meaning: a declaration that names none is refused where the clause
- * belongs, rather than read as a body-less declaration of the module's own operator.
+ * A declaration that writes `native` has no Camel body, so the clause naming the implementation is
+ * the whole of its meaning: a declaration that names none is refused where the clause belongs, by
+ * name (`SyntaxDiag::NativeNeedsFrom`).
  */
 
 export native func absent(x: int) => int

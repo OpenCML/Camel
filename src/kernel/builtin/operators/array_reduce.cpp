@@ -3,7 +3,7 @@
 
 /*
  * The native kernels of the `array` module's reductions: `sum`, `min` and `max` over an array of
- * any rank (stdlib/array.cml declares them with `#op`, and each is the executor of the Camel
+ * any rank (stdlib/array.cml declares them with `from`, and each is the executor of the Camel
  * function beside it, which stays the semantics). A reduction sweeps every element in row-major
  * order and accumulates; a scalar binary combines two values -- they are different operations,
  * and the executor of a reduction belongs to the module that declares it (design principles
@@ -11,8 +11,8 @@
  * tensor kernels read too.
  *
  * One executor per element type, and one body-less declaration per element type in
- * stdlib/array.cml: `#op('array:sum_i')` on the declaration whose `when` admits `i32` alone,
- * `#op('array:sum_d')` on the one whose `when` admits `float` alone, and so on for the four
+ * stdlib/array.cml: `from 'array:sum_i'` on the declaration whose `when` admits `i32` alone,
+ * `from 'array:sum_d'` on the one whose `when` admits `float` alone, and so on for the four
  * element types the reductions are adopted for (`i32`, `int`, `f32`, `float`). The element type is
  * therefore known where the executor is chosen, so this file never asks what an array's element
  * type is. An element type no declaration admits has no executor and keeps the Camel body, which
@@ -92,8 +92,8 @@ template <typename T> slot_t minOrMaxOf(Array *xs, bool minimum) {
 } // namespace
 
 // The executors, one per element type. Each is the body of one body-less declaration of
-// stdlib/array.cml, named by that declaration's `#op` tag, and each takes exactly one element type
-// — the one whose condition admits it — so nothing here reads the array's element type.
+// stdlib/array.cml, named by that declaration's `from` clause, and each takes exactly one element
+// type — the one whose condition admits it — so nothing here reads the array's element type.
 //
 // `sum`:
 

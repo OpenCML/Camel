@@ -944,7 +944,7 @@ std::string Context::checkPreludeDeclarations() {
         preludeModule_ = prelude;
         // A module read with every program is registered under its path before this function
         // returns: `Context::importModule` finds it there instead of reading the file again, and a
-        // second read reports the file's `#op` declarations as naming an operator no loaded module
+        // second read reports the file's `from` declarations as naming an operator no loaded module
         // implements (`SemanticDiag::NativeDeclarationNotLoaded`), because only this pass holds the
         // built-in claims those declarations name.
         modulesByPath_[canonicalPathKey(path)] = prelude;

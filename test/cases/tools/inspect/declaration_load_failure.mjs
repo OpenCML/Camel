@@ -44,7 +44,7 @@ const realDeclaration = fs.readFileSync(path.join(HOME, 'stdlib', 'math.cml'), '
 const brokenDeclaration = `${realDeclaration.trimEnd()}
 
 // Added by the case: this names an operator the module does not register.
-export func no_such_operator(x: i32) => i32
+export native func no_such_operator(x: i32) => i32 from 'math:no_such_operator'
 `
 fs.writeFileSync(path.join(STDLIB, 'math.cml'), brokenDeclaration)
 

@@ -58,7 +58,7 @@ export type Tangent<T>
 /// @pure
 #macro
 with <h: RuleSet>
-export func reinterp::<F>(f: F) => Lifted<F> when is_function::<F>()
+export native func reinterp::<F>(f: F) => Lifted<F> when is_function::<F>() from 'transforms:reinterp'
 /// The step of `vjp` that separates a lifted function into the part computable now and the linear
 /// residue (design 4.2, 4.4). Implemented for the straight-line tier (`lib/transforms/split.cpp`):
 /// the halves are built from the graph, and what crosses the cut -- the residuals -- is read off the
@@ -80,13 +80,13 @@ export func reinterp::<F>(f: F) => Lifted<F> when is_function::<F>()
 /// at the top of this file.
 /// @example let step = split
 #macro
-export func split(f: (v: float, d: float) => (float, float)) => (v: float, d: float) => (float, (float, float) => float)
+export native func split(f: (v: float, d: float) => (float, float)) => (v: float, d: float) => (float, (float, float) => float) from 'transforms:split'
 
 /// Cut a lifted function and transpose its linear half while its graph is available.
 /// The forward call returns the primal and a pullback bound to that call's residuals.
 /// @example let step = split_transpose
 #macro
-export func split_transpose(f: (v: float, d: float) => (float, float)) => (v: float) => (float, (float) => (float,))
+export native func split_transpose(f: (v: float, d: float) => (float, float)) => (v: float) => (float, (float) => (float,)) from 'transforms:split_transpose'
 
 /// The transpose of a linear function: `transpose(f)` takes the cotangent of `f`'s result and
 /// gives the cotangent of its parameter. The data flow runs backwards -- each primitive is replaced
@@ -115,7 +115,7 @@ export func split_transpose(f: (v: float, d: float) => (float, float)) => (v: fl
 /// residuals that call's `lin` carries.
 /// @example let back = transpose(func (x: float) { 2.0 * x + 3.0 * x })
 #macro
-export func transpose::<F>(f: F) => Transpose<F> when is_function::<F>()
+export native func transpose::<F>(f: F) => Transpose<F> when is_function::<F>() from 'transforms:transpose'
 
 
 
@@ -153,4 +153,4 @@ export type FirstWithAsParam<F> = match type WithOf<F> { case (W, ...Rest) => <.
 /// @example let reinterpreted = first_with_as_param(func <w: float>(y: float) { w * y + w })
 ///     reinterpreted(3.0, 2.0)    // 9.0: w is the first parameter now, and 3 * 2 + 3 is 9
 #macro
-export func first_with_as_param::<F>(f: F) => FirstWithAsParam<F> when is_function::<F>()
+export native func first_with_as_param::<F>(f: F) => FirstWithAsParam<F> when is_function::<F>() from 'transforms:first_with_as_param'

@@ -540,9 +540,6 @@ bool isBoxPure(const Type *t, std::set<const Type *> &active) {
             return false;
         }
         const auto *record = static_cast<const StructType *>(t);
-        if (record->named() && record->decl() != nullptr && record->decl()->handle()) {
-            return false;
-        }
         if (!active.insert(t).second) {
             return false;
         }
@@ -622,9 +619,6 @@ bool isSlotPure(const Type *t, std::set<const Type *> &active) {
             return false;
         }
         const auto *record = static_cast<const StructType *>(t);
-        if (record->named() && record->decl() != nullptr && record->decl()->handle()) {
-            return false;
-        }
         if (!active.insert(t).second) {
             return false;
         }

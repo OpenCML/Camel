@@ -116,16 +116,18 @@ void declareStandardTags() {
         strict.ident = "strict";
         strict.on    = static_cast<Positions>(Func | Nodes);
         standard.push_back(declare(std::move(strict)));
-        // `op`, written before a body-less declaration: the URI of the operator the declaration
-        // is, when the operator's name is not the declaration's. A name that follows the
-        // convention (`bytes:size` for `size` of `bytes`) needs no tag (design principles 6.4;
-        // step 1).
-        Decl op;
-        op.name   = "op";
-        op.ident  = "op";
-        op.on     = Func;
-        op.params = {{"uri", "string"}};
-        standard.push_back(declare(std::move(op)));
+        // `from`: the carrier of the `from 'module:name'` clause a declaration without a body
+        // writes (design principles 6.4). The clause is one fact of the declaration; the graph
+        // builder lowers it to a use of this name, and the declaration's readers read that one
+        // use (`Builder::nativeOperatorUri`, the name table, the pass declarations). The name is
+        // a keyword, so `#from` cannot be written; it is not listed among the standard tags a
+        // program reads.
+        Decl from;
+        from.name   = "from";
+        from.ident  = "from";
+        from.on     = Func;
+        from.params = {{"uri", "string"}};
+        (void)declare(std::move(from));
 
         // `impl<f>` (design principles 10.4): the Camel body of the function is its semantics,
         // and the body-less declaration `f` of the same module is the operator that runs it.
@@ -184,26 +186,6 @@ void declareStandardTags() {
         recompute.ident = "recompute";
         recompute.on    = Func;
         standard.push_back(declare(std::move(recompute)));
-
-        // `#resource` on a type declaration (design effects plan 3.1): a value of the type is a
-        // handle, one resource per value, named by the declaration. It is a standard tag, so a
-        // program writes it without an import, and it is declaration-only: it says nothing about
-        // the nodes of a body, so the placement facts of `#on` are untouched. The fact is a mark;
-        // the declaration's own flag (StructDecl::handle) is what the type predicate reads, so
-        // the label cannot be combined into a second meaning.
-        const attr::AttrKey resourceKey = attr::registerKey(
-            "resource",
-            attr::KeySpec{
-                attr::ValueKind::Unit,
-                attr::rules::inner(),
-                attr::rules::equalOnly(),
-            });
-        Decl resource;
-        resource.name  = "resource";
-        resource.ident = "resource";
-        resource.on    = Type;
-        resource.key   = resourceKey;
-        standard.push_back(declare(std::move(resource)));
 
         // The place a function, block or namespace block runs on (design principles 13.4,
         // docs/design/release/targets/gpu/placement.cn.md): a standard tag over a compile-time `Place`

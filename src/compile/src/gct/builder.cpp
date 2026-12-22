@@ -351,7 +351,7 @@ node_ptr_t Builder::visitModule(const AST::node_ptr_t &ast) {
     // one: a `var` says a name may be rebound, and at a module's top level nothing rebinds it
     // (design principles 205, 3.5 -- "a `var` is not a resource"), so the declaration is refused
     // where it is lowered (`visitTopLevel`). A value the module keeps and its functions change is
-    // a `#resource` the module declares itself.
+    // a named reference type the module declares itself.
     try {
         checkResourceGroups();
     } catch (const BuildAbortException &) {
@@ -419,7 +419,7 @@ node_ptr_t Builder::visitModule(const AST::node_ptr_t &ast) {
                 if (node->nativeDeclaration()) {
                     // The declaration keeps what makes it one: no body, so the graph builder
                     // makes an operator rule of it instead of a graph (design principles 10.4),
-                    // and its tag uses go with it (`#op('module:function')`; design principles
+                    // and its tag uses go with it (`from 'module:function'`; design principles
                     // 6.2).
                     declNode->setNativeDeclaration();
                     if (const auto *uses = tree_->tagUsesOf(node); uses != nullptr) {
@@ -1597,14 +1597,15 @@ std::vector<GCT::TagUse> Builder::tagUsesOf(const AST::node_ptr_t &ast) {
     }
     for (size_t i = 0; i < ast->size(); ++i) {
         const auto &child = ast->at(i);
-        // Where the implementation of a `native` declaration lives is the same fact a tag use of
-        // `op` writes (design principles 6.4): the two spellings differ on the page and not in
-        // the tree, so the declaration's readers keep reading one form.
+        // Where the implementation of a declaration without a body lives (design principles 6.4):
+        // the `from` clause is one fact of the declaration, carried as a use of the `from` clause
+        // (it cannot be written as `#from`: `from` is a keyword). The declaration's readers read
+        // that one use.
         if (child->type() == AST::LoadType::Repeated &&
             child->loadAs<AST::RepeatedLoad>()->nodeName() == "NativeFrom") {
             for (const auto &uri : *child) {
                 GCT::TagUse use;
-                use.name   = "op";
+                use.name   = "from";
                 use.origin = uri->load()->origin();
                 use.args.push_back(visitData(uri));
                 uses.push_back(std::move(use));
@@ -2180,50 +2181,9 @@ node_ptr_t Builder::visitTypeDecl(const AST::node_ptr_t &ast) {
         builtin.has_value() && isCollectionPrototype(builtin.value())) {
         typeScope_->erase(typeLoad->ref(), false);
     }
-    // `#resource` (design effects plan 3.1, 3.2): a value of the type is a handle, one resource
-    // per value, named by the declaration. The tag is the only spelling. The type's own flag is
-    // what a signature reads (isHandleType), and the tag still reaches the declaration facts in
-    // GIR, where the standard tag machinery attaches it (attachTagUses, below).
-    //
-    // The uses are read here, not through tagUsesOf: that lowers their arguments and this pass
-    // must not lower them twice (the facts are attached at the end of the declaration).
-    for (size_t i = 0; i < ast->size(); ++i) {
-        const AST::node_ptr_t &child = ast->at(i);
-        if (child == nullptr || child->type() != AST::LoadType::Repeated ||
-            child->loadAs<AST::RepeatedLoad>()->nodeName() != "TagUse") {
-            continue;
-        }
-        for (const AST::node_ptr_t &useAst : *child) {
-            const auto use = useAst->loadAs<AST::TagUseLoad>();
-            if (use->name().toString() != "resource") {
-                continue;
-            }
-            bool nominal = false;
-            if (type->code() == TypeCode::Struct) {
-                const auto *structType = static_cast<camel::core::type::StructType *>(type);
-                camel::core::type::StructDecl *decl = structType->decl();
-                nominal = decl != nullptr && decl->module() == module_.get() &&
-                          decl->name() == typeLoad->ref().toString();
-                if (nominal) {
-                    decl->setHandle();
-                }
-            } else if (type->code() == camel::core::type::EnumType::typeCode()) {
-                const auto *enumType = static_cast<camel::core::type::EnumType *>(type);
-                camel::core::type::EnumDecl *decl = enumType->decl();
-                nominal = decl != nullptr && decl->module() == module_.get() &&
-                          decl->name() == typeLoad->ref().toString();
-                if (nominal) {
-                    decl->setHandle();
-                }
-            }
-            if (!nominal) {
-                diags_->of(SemanticDiag::HandleTypeNotNominal)
-                    .atOrigin(useAst->load()->origin())
-                    .commit(typeLoad->ref().toString());
-                throw BuildAbortException();
-            }
-        }
-    }
+    // A handle type is a reference type: `type X& = T` (state in the program) or `type X&`
+    // (state outside it). Its values are references and `isHandleType` reads the reference type
+    // (design principles 3.3, 3.5); a declaration no longer marks its struct or enum as a handle.
     typeScope_->insert(typeLoad->ref(), type);
     // The context carries the recorder as the opaque handle the runtime side keeps, so the type
     // comes back here, where the recorder's interface is known.

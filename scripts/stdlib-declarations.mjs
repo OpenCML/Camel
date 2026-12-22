@@ -61,7 +61,7 @@
 //
 //   6. A computed name has exactly one place: `stdlib/signatures/<module>.cml`, named by the
 //       MODULES entry's `computed:` field. The inline `// dynamic func` form is retired:
-//      it cannot carry an `#op` URI, so a computed name whose operator URI differs from
+//      it cannot carry a `from` URI, so a computed name whose operator URI differs from
 //      `<module>:<name>` has no inline spelling. An inline record is a problem even when the
 //      name is also in the file (the pointer and the file are then two places); a module whose
 //      `computed:` field names a file that records no name is a pointer that does not agree
@@ -671,33 +671,25 @@ function declarationModules(loadedBy = LOADED_BY) {
     return modules
 }
 
-// The declarations of a file: each `#op('uri')` binds the next `func`, and a default URI is
-// `<module>:<name>`. A declaration that names its implementation in a clause instead --
-// `native func f(x: T) => T when c from 'uri'` -- carries the same fact, so the clause is read where
-// the tag is read, and a file may hold both spellings at once. `// dynamic func` records a signature
+// The declarations of a file: a declaration writes its URI in the `from` clause of its signature
+// (`native func f(x: T) => T when c from 'uri'`), and a default URI is `<module>:<name>`.
+// `// dynamic func` records a signature
 // C++ computes (math); a body-less `func` is the same declaration without an export.
 function readDeclarations(file, moduleName, allowPass = true) {
     const lines = read(file).split('\n')
     const declarations = []
     const dynamic = []
-    let pendingUri = null
     for (let i = 0; i < lines.length; i++) {
         const trimmed = lines[i].trim()
-        const tag = trimmed.match(/^#\[?op\(['"]([^'"]+)['"]\)/)
-        if (tag) {
-            pendingUri = tag[1]
-            continue
-        }
         const dyn = trimmed.match(/^\/\/\s*dynamic func\s+([A-Za-z_]\w*)\s*\(/)
         if (dyn) {
             dynamic.push({ name: dyn[1], line: i + 1 })
-            pendingUri = null
             continue
         }
         const declaration = trimmed.match(/^(?:export\s+)?(?:native\s+)?func\s+([A-Za-z_]\w*)\s*(?:::<[^>]*>)?\s*\(/)
         if (declaration) {
-            // `from 'uri'` at the end of the line is the declaration naming its implementation: the
-            // same URI the tag in front of the declaration writes.
+            // `from 'uri'` at the end of the line is the declaration naming its implementation; a
+            // declaration that writes none names `<module>:<name>`.
             const clause = /\sfrom\s+'([^']*)'\s*$/.exec(trimmed)
             const signature = clause ? trimmed.slice(0, clause.index) : trimmed
             // A pass declaration (design principles 9.3): a body-less function whose condition is
@@ -706,20 +698,18 @@ function readDeclarations(file, moduleName, allowPass = true) {
             // compiled declaration can declare a pass; a file under stdlib/signatures/ is
             // reference text, and there the same condition is the type's
             // (`grad::<F>(f: F): Gradient<F> when is_function::<F>()`). A declaration that names an
-            // operator -- with the tag or with the clause -- is that operator and not a pass, which
-            // is how `std.cml`'s `std::cxx::*` passes are registered operators.
-            if (allowPass && pendingUri === null && clause === null &&
+            // operator with a `from` clause is that operator and not a pass, which is how
+            // `std.cml`'s `std::cxx::*` passes are registered operators.
+            if (allowPass && clause === null &&
                 /\bwhen\s+is_function::<\w+>\(\)\s*$/.test(signature) &&
                 ordinaryParameterCount(signature) === 1) {
-                pendingUri = null
                 continue
             }
             declarations.push({
                 name: declaration[1],
-                uri: (clause && clause[1]) || pendingUri || `${moduleName}:${declaration[1]}`,
+                uri: (clause && clause[1]) || `${moduleName}:${declaration[1]}`,
                 line: i + 1,
             })
-            pendingUri = null
         }
     }
     return { declarations, dynamic }
@@ -731,7 +721,7 @@ function readDeclarations(file, moduleName, allowPass = true) {
 //   - `stdlib/signatures/<module>.cml`, named by the module's `computed:` field. This is the
 //     invariant; it is the only place a computed name is recorded.
 //   - an inline `// dynamic func` in the declaration file. This is the retired convention: it
-//     cannot carry an `#op` URI (a computed name whose operator URI differs from `<module>:<name>`
+//     cannot carry a `from` URI (a computed name whose operator URI differs from `<module>:<name>`
 //     has no inline spelling), so the check reports every inline record instead of accepting it.
 //
 // `inline` and `file` are maps from name to the first record, for the problem messages; `all` is
@@ -998,7 +988,7 @@ function staticChecks() {
 
         // (5) The computed half has one convention and one place. It is the
         // module's signature file, named by `computed:`. An inline `// dynamic func` cannot carry
-        // an `#op` URI, so it cannot record every computed name; it is not an alternative.
+        // a `from` URI, so it cannot record every computed name; it is not an alternative.
         for (const [name, where] of places.inline) {
             const also = places.file.get(name)
             problems.push(

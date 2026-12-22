@@ -15,30 +15,30 @@
 
 | 事实 | 写在哪里 |
 |---|---|
-| 固定签名（参数、`var`、返回类型、`with` 参数） | 模块的 `.cml` 里**没有函数体的声明**（`export func f(x: T): R`） |
+| 固定签名（参数、`var`、返回类型、`with` 参数） | 模块的 `.cml` 里**没有函数体的声明**（`export native func f(x: T) => R from '模块:算子'`） |
 | 计算出来的签名（返回类型取自实参、按形状展开） | 类型规则在 C++ 的 `DynamicFuncTypeResolver` / `OpDef`，注册时声明；参考条目与文档在 `stdlib/signatures/<模块>.cml`，由模块条目的 `computed` 指名 |
 | 纯度与资源（`pure` 当且仅当不读环境、不写环境、同输入同输出；资源 `stdout`、`stderr`、`stdin`、`fs`、`clock`、`env`、`net`、`rng`、`process`） | 无函数体的原生声明的签名：`pure` 或 `uses 资源`（用 3.3 的标准名字）。Camel 函数体不写，由编译器推出。键式随机是纯的，全局生成器用 `rng` |
 | 数值语义、原地形式 | C++ 的 `declareSemantics` / `setInPlaceForm`（性能与数值事实，不是签名） |
 | 文档（描述、`@example`、`@fails`） | 声明上方的 `///` 注释 |
 
-C++ 模块不再重复写签名与纯度、资源：没有函数体的声明就是它们本身，调用方按它检查，运行时由 `module:function`（例如 `bytes:len`）找到算子的执行器。声明名与算子名不同、或同一模块的算子用别的前缀（`random` 的 `rand:`）时用 `#op('...')` 标出；另一个模块的算子不能在这里声明。`docs/stdlib-reference.md` 由声明与计算签名文件生成，不手改。
+C++ 模块不再重复写签名与纯度、资源：没有函数体的声明就是它们本身，调用方按它检查，声明在签名末尾用 `from '模块:算子'` 写出实现它的算子（例如 `bytes:len`），运行时由这个 URI 找到算子的执行器。另一个模块的算子不能在这里声明。`docs/stdlib-reference.md` 由声明与计算签名文件生成，不手改。
 
-- 一个名字按类型有各自的执行器 URI 时（`math` 的 `abs_i`、`abs_l`、…），写成一个泛型签名、按类型分臂：每个臂是一条 `when` 互斥的 `func f::<T>` 声明（`when is_same::<T, i32>()`），各带确切的 `#op('模块:算子')`；互斥检查不接受时，退回逐类型的固定声明。一个无分臂的泛型声明只绑定一个 URI。签名文件里的 `*` 通配只作参考，不是声明可用的写法：`ExecutorManager` 与 `OperatorTable` 都按确切的 URI 查找。
-- **一个计算签名只在 `stdlib/signatures/<模块>.cml` 一处记录，由模块条目的 `computed` 字段指名；声明文件里不写 `// dynamic func`，同一个名字不能两处都有、也不能两处都没有。** 计算签名的算子（C++ 的 `DynamicFuncTypeResolver`，结果类型取自实参）的类型规则留在 C++；参考条目、`///` 文档与 `@example` 写进签名文件，写成无函数体的 `export func`，只作参考、不参与编译。内联写法是一条注释，URI 只能读成 `<模块>:<名字>`，没有 `#op` 的位置——`tensor:sum_axis` 的 Camel 名字是 `sum`，`nn:softmax_cross_entropy_labels` 的是 `softmax_cross_entropy`——所以文件是唯一能覆盖全部计算名字的记法。`math` 的 `sqrt`（`i32`→`f32`、`int`→`float`）与 `shl`/`shr`（结果取第一个参数的类型）现在记在 `lib/math/math.cml` 的声明里（`stdlib/signatures/` 下的 `math.cml` 已删）；`graph`、`json`、`random` 的签名文件也已删，规则不变；参考页与 `--verify-ops` 把声明文件与它合起来对账。哪些签名算不出来、为什么，见第 8 节；本页只定记录位置。
+- 一个名字按类型有各自的执行器 URI 时（`math` 的 `abs_i`、`abs_l`、…），写成一个泛型签名、按类型分臂：每个臂是一条 `when` 互斥的 `func f::<T>` 声明（`when is_same::<T, i32>()`），各在签名末尾用 `from '模块:算子'` 写出确切的 URI；互斥检查不接受时，退回逐类型的固定声明。一个无分臂的泛型声明只绑定一个 URI。签名文件里的 `*` 通配只作参考，不是声明可用的写法：`ExecutorManager` 与 `OperatorTable` 都按确切的 URI 查找。
+- **一个计算签名只在 `stdlib/signatures/<模块>.cml` 一处记录，由模块条目的 `computed` 字段指名；声明文件里不写 `// dynamic func`，同一个名字不能两处都有、也不能两处都没有。** 计算签名的算子（C++ 的 `DynamicFuncTypeResolver`，结果类型取自实参）的类型规则留在 C++；参考条目、`///` 文档与 `@example` 写进签名文件，写成无函数体的 `export func`，只作参考、不参与编译。内联写法是一条注释，URI 只能读成 `<模块>:<名字>`，没有 `from` 的位置——`tensor:sum_axis` 的 Camel 名字是 `sum`，`nn:softmax_cross_entropy_labels` 的是 `softmax_cross_entropy`——所以文件是唯一能覆盖全部计算名字的记法。`math` 的 `sqrt`（`i32`→`f32`、`int`→`float`）与 `shl`/`shr`（结果取第一个参数的类型）现在记在 `lib/math/math.cml` 的声明里（`stdlib/signatures/` 下的 `math.cml` 已删）；`graph`、`json`、`random` 的签名文件也已删，规则不变；参考页与 `--verify-ops` 把声明文件与它合起来对账。哪些签名算不出来、为什么，见第 8 节；本页只定记录位置。
 - 这条规则由 [`scripts/stdlib-declarations.mjs`](../scripts/stdlib-declarations.mjs) 的 `--check` 守住，检查器把它读成一句话：“a computed name has exactly one place: `stdlib/signatures/<module>.cml`, named by the MODULES entry's `computed:` field ”——内联记录、两处都有、`computed` 指名却一个名字都不记录，都报问题；两处都没有由它的导出组检查报 “no computed signature records it”。跑它的是 [`stdlib_registry.plan.toml`](../test/plans/feat/modules/stdlib_registry.plan.toml) 里的 `registry.migrations_stay_migrated`，同计划的 `registry.signatures_match` 跑 `--verify-ops`；两条都在 `feat/modules`。
 - C++ 导出的值（`math::pi`）没有可写的声明：`export let` 必须有初始值，写了就是第二份值。声明模块里用 `// value 名字: 类型` 的注释记录参考页条目，`///` 说明与 `@example` 照常写在它上方；值本身仍由 C++ 导出。
 
 ## 2. 声明
 
-- 原生实现的函数写成**没有函数体的 `export func`**：没有 `native`、`inner` 之类的新关键字。写了函数体就是普通函数，可以与无体声明写在同一个模块里；签名文件里写函数体由 `--verify-ops` 拒绝。
+- 原生实现的函数写成**没有函数体的声明**：签名前可写 `native`（`export native func f(x: T) => R from '模块:算子'`），签名末尾必须写 `from`，写明实现它的算子；没有函数体又没有 `from` 的声明是语法错误。写了函数体就是普通函数，可以与无体声明写在同一个模块里；签名文件里写函数体由 `--verify-ops` 拒绝。
 - 带尖括号参数的声明把 `with <...>` 写在声明上方，与有函数体的函数相同；尖括号参数属于签名，调用点按它绑定，诊断里列出的签名也带着这些参数名。
 - 参数名是签名的一部分，必须能当标识符；与关键字撞名时换一个意思相近的词（`replace` 的 `old`、`new`，不写 `from_` 这样的凑合拼写），类型不变，文档与诊断用新名字。
 - 声明只能出现在模块顶层。同一模块里一个名字要么是普通函数，要么是声明，不混用。
-- 声明与 C++ 算子的对应关系默认是 `<模块>:<函数>`，前缀是模块**声明**的名字：写在入口文件里也一样（`bytes.cml` 里，`export func to_array(content: Bytes): int[]` 是 `bytes:to_array`，不是 `main:to_array`；文件就是模块，名字取文件名，没有 `module` 行）。
-- 声明只能命名**本模块自己的算子**：`#op` 用于算子名不是 Camel 标识符、或本模块算子的 URI 前缀不叫模块名（`random` 的 `rand:`）的情况。写另一个模块的算子（在 `bytes_tag` 里写 `#op('bytes:size')`）在声明处报错，不静默替换那个模块的签名。
+- 声明在 `from` 里写出它绑定的 C++ 算子，写 `模块:函数`；前缀是模块**声明**的名字：写在入口文件里也一样（`bytes.cml` 里，`export func to_array(content: Bytes): int[]` 是 `bytes:to_array`，不是 `main:to_array`；文件就是模块，名字取文件名，没有 `module` 行）。
+- 声明只能命名**本模块自己的算子**：`from` 用于算子名不是 Camel 标识符、或本模块算子的 URI 前缀不叫模块名（`random` 的 `rand:`）的情况。写另一个模块的算子（在 `bytes_tag` 里写 `from 'bytes:size'`）在声明处报错，不静默替换那个模块的签名。
 - 没有 `export` 的声明是本模块**私有**的算子：模块自己的函数可以调用它（通常就是包裹原生算子的那层），导入方看不到这个名字，`module::name` 也到不了。带 `export` 的才是模块的实体。
 - 有类型参数（`::<T>`）的声明是一个函数族：调用时按实参实例化，URI 仍是一个，图上是一个 OPER 而不是 CALL。
-- 声明的 URI 必须对应一个已注册的执行器与一条已登记的算子性质；`#op` 的 `*` 通配因此只出现在不编译的签名文件里，声明模块里写确切 URI。
+- 声明的 URI 必须对应一个已注册的执行器与一条已登记的算子性质；`from` 的 `*` 通配因此只出现在不编译的签名文件里，声明模块里写确切 URI。
 - 签名文本保留参数名：`export func to_array(content: Bytes): int[]` 的签名读作 `(content: Bytes) => int[]`，诊断与 `docs/stdlib-reference.md` 都照这样打印。参数名是给读者的，选择只看类型。
 - 与 `.cmo` 同名的 `.cml` 不是 C++ 模块的影子，就是**那个模块**：C++ 导出的类型与常量在同一份 `.cml` 里不导入就能写；`.cml` 的 `export type`、`export let`、`export func` 写进同一个模块实体，导入这个名字的程序读到的是同一套名字。C++ 模块导出同名算子组而 `.cml` 又声明了它时，以声明为准（声明是签名的唯一来源），不并存两份。
 - **一个模块 = `.cml`（声明与 Camel 定义）+ `.cmo`（原生内核）**：与 `.cmo` 同名的 `.cml` 就是那个模块，顶层可以混写有函数体的普通函数与无体声明（声明绑定到已有的算子）；同一个名字要么全是声明、要么全是带体的函数。常用而热的 Camel 函数用 `#impl(f)` 指名它的内核，内核是本模块私有的无体声明，泛型函数也一样（内核同样带类型参数，按 `when` 分臂，某个类型没有内核就执行函数体）；一个模块不写别的模块的签名。
@@ -148,7 +148,7 @@ C++ 模块不再重复写签名与纯度、资源：没有函数体的声明就�
 - **作用于数组时，用标量的定义。** 数学函数（`exp(xs)`）和转换（`f32(xs)`）对数组逐元素作用，定义就是标量那一条映射到元素上（`xs->map<exp>`），不为数组另写一套语义；快的实现是挂在这个定义上的内核，不是第二个定义。
 - **归约在 f64 中累加、舍入一次，空归约是故障**（设计原则 7.7），`sum` 也是；`min`/`max` 取 IEEE 的 `minimum`/`maximum`，NaN 传播，-0 小于 +0。超越函数在 f64 里算、舍入一次，目标是 `exp`、`log` 不超过 2 ulp，特殊值精确。
 - **用语言自己的构造，不拼装。** 提前结束用 `loop … for … while`，不先 `map` 出一个中间数组再 `fold`；取一组位置用 `xs[idx]`，切片用 `xs[a..b]`；列表推导 `[e for x in xs if c]`；字符串用插值；按类型选择用 `match type`；按字段展开用 `static for`；类型的性质用 `is_x::<T>()` 一族谓词，不在运行时检查类型。
-- **不写推得出的东西。** lambda 的参数类型、和默认 URI 相同的 `#op` 都不写。
+- **不写推得出的东西。** lambda 的参数类型不写；纯度与资源写在签名里，不另写注释。
 - **同名同义，一个意思一种写法**（第 3 节）。
 - **不存在用 `T?`，会失败用 `T!`**，不用 `-1`、空串之类的哨兵值；示例里也不用（`'hello'->index_of<'l'>`，不写 `?? -1`）。
 - **配置放尖括号，数据放圆括号**（第 4 节、设计原则 4.4）：`xs->take<3>`、`x->linear<w, b>`。

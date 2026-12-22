@@ -122,7 +122,7 @@ for (const root of ROOTS) {
 
 // (3) Every declaration has exactly one kernel and every kernel a declaration.
 const declarations = []
-/// The URI a declaration writes in `#op('module:name')`, by the declaration's name: a pass has a
+/// The URI a declaration writes in `from 'module:name'`, by the declaration's name: a pass has a
 /// source name (`cxx::cse`, what a pipeline writes as `std::cxx::cse`) and an operator URI
 /// (`std:cxx::cse`), and the declaration is where the two meet. A kernel may be registered under
 /// either, and this check follows the connection the declaration makes instead of spelling one
@@ -131,7 +131,6 @@ const operatorUriOwners = new Map()
 {
     const file = path.join(REPO_ROOT, 'src', 'stdlib', 'std.cml')
     let namespace = []
-    let declaredUri
     for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
         const opened = line.trim().match(/^namespace\s+([A-Za-z_][A-Za-z0-9_]*)\s*\{$/)
         if (opened) {
@@ -142,11 +141,6 @@ const operatorUriOwners = new Map()
             namespace.pop()
             continue
         }
-        const op = line.trim().match(/^#op\('([^']*)'\)$/)
-        if (op) {
-            declaredUri = op[1]
-            continue
-        }
         const func = line.trim().match(/^export\s+(?:native\s+)?func\s+([A-Za-z_][A-Za-z0-9_]*)::<F>/)
         if (func) {
             const name = [...namespace, func[1]].join('::')
@@ -154,10 +148,8 @@ const operatorUriOwners = new Map()
             // A declaration that names its operator in the clause at the end of its signature
             // writes the same URI the tag writes: the two spellings are one fact.
             const clause = line.trim().match(/\bfrom\s+'([^']*)'\s*$/)
-            const uri = clause ? clause[1] : declaredUri
-            if (uri !== undefined) {
-                operatorUriOwners.set(uri, name)
-                declaredUri = undefined
+            if (clause) {
+                operatorUriOwners.set(clause[1], name)
             }
         }
     }
@@ -278,7 +270,7 @@ const implementations = []
                 // (`pass.cpp`'s `operatorUriOf`); this check reads both relations, so it folds the
                 // registration into the declaration's spelling once, here, and compares like with
                 // like. Nothing is relaxed: a URI whose declaration does not name it is still a
-                // kernel with no declaration, and the `#op`'s own URI is still read below.
+                // kernel with no declaration, and the `from` clause's own URI is still read below.
                 const folded = value.replace(/^([^:]*):(?!:)/, '$1::')
                 // `test::...` registrations are the test family's, not the core's: they were
                 // never in this population, and counting them now would report a kernel with
@@ -289,7 +281,7 @@ const implementations = []
                     continue
                 }
                 // A kernel may be registered under the operator URI its declaration writes in
-                // `#op` (`std:cxx::cse`), which is not the source name the declaration has
+                // `from` (`std:cxx::cse`), which is not the source name the declaration has
                 // (`cxx::cse`). The declaration connects the two, so this check reads that
                 // connection; a URI no declaration writes is still a kernel with no declaration.
                 const owner = operatorUriOwners.get(value)
@@ -300,7 +292,7 @@ const implementations = []
                 if (value.startsWith('std:')) {
                     problems.push(
                         `${relative}:${index + 1}: a kernel is registered under the URI '${value}' ` +
-                            `and no declaration writes that URI in an #op: ${trimmed}`
+                            `and no declaration writes that URI in a from clause: ${trimmed}`
                     )
                 }
             }
@@ -404,7 +396,7 @@ for (const entry of fs.readdirSync(LIBRARY)) {
     const file = declarationFile(name)
     const text = fs.readFileSync(file, 'utf8')
     for (const match of text.matchAll(
-        /^\s*export\s+func\s+([A-Za-z_][A-Za-z0-9_]*)\s*::\s*<[^>]+>\s*\(/gm
+        /^\s*export\s+(?:native\s+)?func\s+([A-Za-z_][A-Za-z0-9_]*)\s*::\s*<[^>]+>\s*\(/gm
     )) {
         const lineEnd = text.indexOf('\n', match.index)
         const line = text.slice(match.index, lineEnd < 0 ? undefined : lineEnd)

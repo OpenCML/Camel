@@ -5,16 +5,16 @@
  * `count-library-lines.mjs`, judged on a tree made to have every awkward case at once.
  *
  * A table of lines per library looks right long before it is right: a counter that skips
- * `signatures/*.cml`, misses the C++ that lives under `std/cxx/<lib>`, counts `#op(...)` as a comment,
+ * `signatures/*.cml`, misses the C++ that lives under `std/cxx/<lib>`, counts `#macro` as a comment,
  * or silently drops a library it never matched, all print plausible numbers. So the tree here has one
- * of each: a Lang library with no directory, one with a nested `signatures/` tree, `#op` directives, a
+ * of each: a Lang library with no directory, one with a nested `signatures/` tree, `#macro` directives, a
  * C++ side beside the library and one under `std/cxx/`, a build file to exclude by name, and a
  * library that is all comment and must be named as counting 0 lines rather than dropped.
  *
  * Six readings:
  *   1. the columns are the five the spec names, and nothing else;
  *   2. the one counter holds on a file whose answer is known by hand (blank, `//`, block comment);
- *   3. a `#op(...)` line is code, not a comment;
+ *   3. a `#macro` line is code, not a comment;
  *   4. a C++ side beside the library and one under `std/cxx/<lib>` are both counted;
  *   5. counted + excluded equals the tree's file count, and the meta names every counted file;
  *   6. a library that counts 0 is named in `zero_line_libraries`, not dropped.
@@ -49,7 +49,7 @@ try {
     // A Lang library with no directory of its own: two lines, one of code, one comment, one blank.
     write('src/stdlib/solo.cml', 'func a() { return 1 }\n\n// a comment\n');
     // A library with Lang, a nested signature tree of its own, directives, and a C++ side beside it.
-    write('src/stdlib/full/full.cml', '#op(full)\nfunc b() { return 2 }\n');
+    write('src/stdlib/full/full.cml', '#macro\nfunc b() { return 2 }\n');
     write('src/stdlib/full/signatures/full.cml', '// signature only\nfunc c() { return 3 }\n');
     write('src/stdlib/full/native.cpp', '#include <cstdio>\n// counted\nint main() { return 0; }\n');
     write('src/stdlib/full/native.h', '#pragma once\n\n/* nothing */\n');
@@ -108,7 +108,7 @@ try {
         `solo: ${(rows.get('solo') ?? []).join(',')}`,
     );
     check(
-        'a #op(...) line is code, and a nested signatures/ tree counts to its library',
+        'a #macro line is code, and a nested signatures/ tree counts to its library',
         rows.get('full')?.[1] === '2' && rows.get('full')?.[2] === '3',
         `full: ${(rows.get('full') ?? []).join(',')}`,
     );

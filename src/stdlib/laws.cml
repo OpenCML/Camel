@@ -251,4 +251,4 @@ export func bn_scale::<T>(x: T[...], gamma: T[...], eps: float) => T[...] when i
 /// `stop_gradient` is a constant to `grad`. Any value is accepted, and the result has the
 /// argument's own type.
 /// @example stop_gradient(3.0)    // 3.0
-export func stop_gradient::<T>(x: T) => T pure
+export native func stop_gradient::<T>(x: T) => T pure from 'laws:stop_gradient'

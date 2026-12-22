@@ -241,15 +241,13 @@ enum class SemanticDiag : uint32_t {
     DimensionAfterAnyRank = 0x00019E,
 
     // The resource surface of a program (the effects design's step 3): the `resource`
-    // declaration, `uses`/`pure` and the `#resource` tag. 0x1A0 and up.
+    // declaration, `uses`/`pure` and the named reference type. 0x1A0 and up.
     /// A name in a `uses` clause is neither a parameter nor a declared resource.
     UnknownResource = 0x0001A0,
     /// A signature says both `pure` and `uses`.
     PureAndUses = 0x0001A1,
     /// A resource group names itself, directly or through other groups.
     ResourceGroupCycle = 0x0001A2,
-    /// The `#resource` tag is what makes a handle type, so a nominal declaration cannot carry one.
-    HandleTypeNotNominal = 0x0001A3,
     /// A body-less declaration's clause differs from the operator's declared resources.
     NativeResourceMismatch = 0x0001A4,
     /// A clause writes a resource its declaration says nothing ever writes.

@@ -70,8 +70,7 @@ fs.copyFileSync(CMO, path.join(DIR, 'test_support.cmo'))
 // The module's own file: its operator's kernel, declared body-less over the two ints the module
 // implements, and the definition written over the stream type. The two signatures are one type
 // apart, and the stream is the type that differs.
-const moduleFile = `#op('test_support:op/impl_ordinary_add_l')
-func kernel(a: int, b: int) => int panic
+const moduleFile = `func kernel(a: int, b: int) => int panic from 'test_support:op/impl_ordinary_add_l'
 
 #impl(kernel)
 export func stream_add(a: int, b: int..) => int {

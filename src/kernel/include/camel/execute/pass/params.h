@@ -183,7 +183,7 @@ PassDescriptor passWithoutParameters(PassFactory factory);
 /// Registers the implementation of a pass under the **operator's URI** (`std:opt`, `std:cxx::cse`,
 /// `tensor:fuse`), not the source name a pipeline writes: the name, documentation and parameters
 /// are the module's declaration, and the declaration is the one place a name and a URI meet
-/// (`#op('module:name')`). A pass no declaration covers -- a test-only pass, a pass written in
+/// (`from 'module:name'`). A pass no declaration covers -- a test-only pass, a pass written in
 /// Camel -- names its operator by its own `module:name`.
 ///
 /// The kernel is filed with the executor layer (`installPassKernelRegistry` in `executor.cpp`),

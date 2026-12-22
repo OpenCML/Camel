@@ -6,11 +6,15 @@
 // is measured from the body -- so `bump` gets its footprint from the write in its body while the
 // other two bodies touch nothing and the clause is the whole truth a call site reads.
 
+import state
+
 resource db
 resource io = [db, console]
 
-#resource
-type Stream = { id: int }
+/// The content of the handle, and the handle type naming it: `type Stream& = Slot` declares a
+/// named reference type whose values are handles (design principles 3.3, 3.5).
+type Slot = { id: int }
+type Stream& = Slot
 
 /// The body touches nothing; the clause says a call writes the handle it is given.
 func consume(s: Stream) => int uses var s {
@@ -28,7 +32,8 @@ func bump(var t: int) => int sync {
 }
 
 func main() sync {
-    let s: Stream = { id: 7 }
+    let initial: Slot = { id: 7 }
+    let s: Stream = state::ref(initial)
     consume(s)
     consume(s)
     tick()
@@ -36,6 +41,6 @@ func main() sync {
     var cell = 0
     bump(cell)
     bump(cell)
-    println(s.id)
+    println(state::get(s).id)
     println(cell)
 }

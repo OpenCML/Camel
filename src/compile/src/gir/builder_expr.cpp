@@ -954,7 +954,7 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
         LEAVE("DREF");
         return node;
     }
-    // A name a body-less `#op` declaration and a declaration with a body both write is one
+    // A name a body-less `from` declaration and a declaration with a body both write is one
     // overload set (design principles 6.4): the rules of its operator group and the functions
     // its body declarations make are the candidates of one call. They were two pools, and the
     // lookup kept the one it found first -- a declaration with a body hid the operator group of
@@ -1101,7 +1101,7 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
             throw BuildAbortException();
         }
         const auto &e = opt.value();
-        // The layer's own name as one call's set: a module exports a body-less `#op` declaration
+        // The layer's own name as one call's set: a module exports a body-less `from` declaration
         // of a name and a declaration of the same name with a body as ONE entity (design
         // principles 6.4), and this call site used to take one half of it. The layers are not
         // merged: what a layer below declares under the same spelling is not a candidate beside
@@ -1111,7 +1111,7 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
         // The one exception 10.2 states one sentence later is an operator's overloads, which are
         // one set across the layers (`name_layers.h` writes that step down as `EveryImport`), and
         // it applies here too: a name a module exports with a body while the built-in layer holds
-        // the `#op` group of the same spelling is one name, not two. Taking this layer alone let a
+        // the `from` group of the same spelling is one name, not two. Taking this layer alone let a
         // module's own `map` answer `xs->map<f>` with its `(s: T..) => U..` form and refuse an
         // `int[]`, although the array's `map` is the group's rule and the prelude declares a body
         // over a `Range` beside it (`builtinLayerNamed` gathers exactly those three: this layer's
@@ -1132,7 +1132,7 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
         // the kernel the program named with the body it wrote beside it. The shape is
         // `impl_cross_module_disagreement_lib`: it exports `#impl(sub_kernel) func add(a, b)`, and
         // the built-in layer holds a group of the same spelling -- the prelude's
-        // `#op('std:coll/set_add') export func add::<T>(s: Set<T>)`, whose one rule the built-in
+        // `from 'std:coll/set_add' export func add::<T>(s: Set<T>)`, whose one rule the built-in
         // group named `add` holds. Joined, the direct call `add(19, 23)` answered with the body's
         // `a + b` (42) instead of the tagged kernel's `a - b` (-4), on all four back ends.
         const bool implBody =

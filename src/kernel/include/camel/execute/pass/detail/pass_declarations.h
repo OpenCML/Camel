@@ -36,10 +36,10 @@ struct PassDeclaration {
     std::vector<PassParam> params;
     /// The condition after `when`, as written; empty when the declaration has none.
     std::string when;
-    /// The operator this declaration stands for, when it writes `#op('module:name')` (design
+    /// The operator this declaration stands for, when it writes `from 'module:name'` (design
     /// principles 6.2): the name the pipeline and a program write is not always the URI the
     /// operator table holds, and only the declaration says which URI that name stands for. Absent
-    /// for a declaration with no `#op`, which names its operator -- if it has one -- by its own
+    /// for a declaration with no `from`, which names its operator -- if it has one -- by its own
     /// `module:name`.
     std::optional<std::string> operatorUri;
 };

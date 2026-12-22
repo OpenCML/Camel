@@ -140,8 +140,8 @@ oper_group_ptr_t Builder::importedOperatorGroupNamed(const std::string &name) {
 }
 
 oper_group_ptr_t Builder::builtinOperatorGroupNamed(const std::string &name) {
-    // The builtins module is the one place the prelude's `#op` rules joined
-    // (builder_modules.cpp: the rules of a prelude `#op` are added to the built-in group of
+    // The builtins module is the one place the prelude's `from` rules joined
+    // (builder_modules.cpp: the rules of a prelude `from` are added to the built-in group of
     // their name), and it is reachable without any scope of the program: the same door
     // `kBuiltinPrefix` opens for the operators the compiler writes by name (visitDRefNode).
     const auto builtins = context_->importModule("");

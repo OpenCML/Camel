@@ -26,7 +26,6 @@
 // built-in ones), one body-less `export func` each, with a doc comment:
 //
 //   /// What it does, in one or more lines.
-//   /// @pure                      or  @effect <what the effect is>
 //   /// @fails <fault or error and when>          (required when the result is `T!`)
 //   /// @example <code>    // <result>
 //   /// @example-context <a line of the program, above the wrapper>   (optional; repeatable: the
@@ -35,15 +34,22 @@
 //   //      reading needs a capability -- `spelling` -- and a body has nowhere to write one)
 //   /// @example-fragment <why it is not a program of its own>   (optional; the example is then
 //   ///                                                          shown but not compiled)
-//   #op('protocol:operator')                       (only when the URI is not `<module>:<name>`;
-//   with <a: A>                                     `*` stands for any text, for a group of
-//   export func name(x: X) => R                       overloads that differ by type)
+//   with <a: A>                                     (the with-parameters; a `*` in the result
+//   export func name(x: X) => R [pure] [panic]         stands for any text, for a group of
+//       [uses ...] [when c] from 'protocol:operator'     overloads that differ by type; `from`
+//                                                         is written only when the URI is not
+//                                                         `<module>:<name>`)
+//
+// The declaration's `pure` and `uses` clauses inside `[pure] [panic] [uses ...]` are the signature
+// statements of purity and effects the compiler reads, and the page and --verify-ops read them
+// there: a `pure` operator touches no resource, a `uses` list names what it touches, and a
+// declaration that writes neither states nothing about purity.
 //
 // A declaration never carries a body. The old form wrote the URI in one — `func name(...) => R {
 // return '<uri>' }` — and it is gone: a `func` with a body is an ordinary function,
 // and --verify-ops refuses a signature file whose entry still has one.
 //
-// A value a module exports (`math::pi`; design principles 10.1) needs neither @pure nor a URI
+// A value a module exports (`math::pi`; design principles 10.1) needs neither purity nor a URI
 // (it is not an operator). A declaration module writes it with no right side, and the C++ module
 // is the one source of the value itself:
 //
@@ -62,8 +68,8 @@
 //
 // --verify-ops runs `camel inspect --ops` on a program that imports every module and compares,
 // per module: every registered operator (name, parameter counts) has a declaration whose URI
-// pattern matches it, every declaration matches a registered operator, and @pure / @effect is
-// what the module declared in the operator traits registry. So a signature file cannot list an
+// pattern matches it, every declaration matches a registered operator, and the `pure` / `uses`
+// clauses are what the module declared in the operator traits registry. So a signature file cannot list an
 // operator that does not exist, miss one that does, or disagree on the number of parameters
 // or on purity.
 
@@ -675,39 +681,49 @@ function braceDepth(text) {
     return depth
 }
 
-// The `panic` a declaration writes beside its result type, taken out of the type: the type, and
-// whether the clause was stated. `panic` says a call of the operator can fail (design principles
-// 3.9); it is a statement about the operator's faults, written where the `uses` and `when` clauses
-// are (`export func save_tree::<T>(tree: T) => void! panic uses var fs when has_ckpt_form::<T>()`),
-// and it is not part of the type. Read as part of the type it poisoned both halves of the
+// The `pure` and `panic` words a declaration writes beside its result type, taken out of the type:
+// the type, and whether each was stated. `panic` says a call of the operator can fail (design
+// principles 3.9); `pure` says it touches no resource (design principles 3.3). Both are statements
+// about the operator's faults and effects, written before the `uses` and `when` clauses
+// (`export func save_tree::<T>(tree: T) => void! pure panic uses var fs when has_ckpt_form::<T>()`),
+// and neither is part of the type. Read as part of the type, `panic` poisoned both halves of the
 // comparison: `T panic when ...` left the conditions cut off one word late, so every declaration
 // that states it disagreed with a registered signature that has no place for the clause, and a
 // `T panic` with no clause behind it did not read as a type at all -- `fail`'s `never panic` and
-// seven more entered the exception list as `an exception with no label`. The clause is read out
+// seven more entered the exception list as `an exception with no label`. The words are read out
 // here, where the declaration's result is parsed, and printed back by `signatureText`, so the page
-// still states it where the declaration wrote it.
-function takePanicClause(text) {
-    const at = topLevelIndex(text, 'panic')
-    if (at < 0) return { text, panic: false }
-    const rest = text.slice(at + 'panic'.length)
-    return { text: `${text.slice(0, at).trimEnd()} ${rest.trimStart()}`.trim(), panic: true }
+// still states them where the declaration wrote them.
+function takePurityClauses(text) {
+    let rest = text
+    let pure = false
+    let panic = false
+    for (;;) {
+        const at = [topLevelIndex(rest, 'pure'), topLevelIndex(rest, 'panic')].filter((one) => one >= 0).sort((a, b) => a - b)[0]
+        if (at === undefined) break
+        const word = /^pure\b/.test(rest.slice(at)) ? 'pure' : 'panic'
+        if (word === 'pure') pure = true
+        else panic = true
+        rest = `${rest.slice(0, at).trimEnd()} ${rest.slice(at + word.length).trimStart()}`.trim()
+    }
+    return { text: rest, panic, pure }
 }
 
 // The result type a declaration states, read from the line the declaration is on. A `match type`
 // result is written over several lines -- its case list is the part that looks like a body -- so
 // the brace group is followed to its close and the whole text is the result. Any other result is
 // the text after the arrow, with a body opening (when the declaration has a body) cut off. The
-// `panic` clause is not part of the type and is returned beside it (see `takePanicClause`).
+// `pure` and `panic` clauses are not part of the type and are returned beside it (see
+// `takePurityClauses`).
 function readResultType(after, lines, lineIndex) {
     const text = after.replace(/^\s*=>\s*/, '').trim()
-    if (!/^match\s+type\b/.test(text)) return takePanicClause(text.replace(/\s*(sync\s*)?\{\s*$/, '').trim())
+    if (!/^match\s+type\b/.test(text)) return takePurityClauses(text.replace(/\s*(sync\s*)?\{\s*$/, '').trim())
     let joined = text
     let depth = braceDepth(joined)
     for (let j = lineIndex + 1; depth > 0 && j < lines.length; j++) {
         joined += ` ${lines[j].trim()}`
         depth = braceDepth(joined)
     }
-    return takePanicClause(joined.trim())
+    return takePurityClauses(joined.trim().replace(/\s+from\s+'[^']*'\s*$/, ''))
 }
 
 // The index of the bracket that closes the one at `open`, or -1 when the line ends first.
@@ -839,7 +855,7 @@ function signatureBodyProblems() {
         const lines = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n').split('\n')
         for (let i = 0; i < lines.length; i++) {
             const trimmed = lines[i].trim()
-            const decl = trimmed.match(/^(?:export\s+)?func\s+([A-Za-z_][\w:]*)\s*(?:::<[^>]*>)?\s*\(/)
+            const decl = trimmed.match(/^(?:export\s+)?(?:native\s+)?func\s+([A-Za-z_][\w:]*)\s*(?:::<[^>]*>)?\s*\(/)
             if (!decl) continue
             const one = declarationText(lines, i, trimmed)
             const close = closingBracket(one.text, decl[0].length - 1)
@@ -873,7 +889,6 @@ function readDeclarations(file, module, options = {}) {
     let section = ''
     let doc = []
     let withText = ''
-    let pendingUri = null
     for (let i = 0; i < lines.length; i++) {
         const line = lines[i]
         const trimmed = line.trim()
@@ -927,11 +942,7 @@ function readDeclarations(file, module, options = {}) {
             for (const text of tagBlocks(doc)) {
                 if (text.startsWith('@example-context')) (entry.contexts ||= []).push(text.slice('@example-context'.length).trim())
                 else if (text.startsWith('@example-clause')) (entry.clauses ||= []).push(text.slice('@example-clause'.length).trim())
-                else if (text.startsWith('@pure')) entry.purity = 'pure'
-                else if (text.startsWith('@effect')) {
-                    entry.purity = 'effect'
-                    entry.effect = text.slice('@effect'.length).trim()
-                } else if (text.startsWith('@fails')) entry.fails.push(text.slice('@fails'.length).trim())
+                else if (text.startsWith('@fails')) entry.fails.push(text.slice('@fails'.length).trim())
                 else if (text.startsWith('@example-fragment')) entry.fragments.push(text.slice('@example-fragment'.length).trim())
                 else if (text.startsWith('@example')) entry.examples.push(text.slice('@example'.length).trim())
                 else entry.doc.push(text)
@@ -939,7 +950,6 @@ function readDeclarations(file, module, options = {}) {
             entries.push(entry)
             doc = []
             withText = ''
-            pendingUri = null
             continue
         }
         // A C++ module's value is declared with no right side (`export let inf: float`), as a function
@@ -981,26 +991,23 @@ function readDeclarations(file, module, options = {}) {
         // above the declaration - above the tag, or between the tag and the declaration - is its
         // description. The line therefore does not end the pending comment, which is what the AST
         // builder does too (it reads the comment above the declaration's first token, and the tag
-        // is that token: src/parse/src/ast/builder.cpp, docOf). A `#op('module:function')` names the
-        // operator a C++ declaration implements when it does not follow the convention (design
-        // principles 6.4, step 1). This used to end the comment for a module written
-        // in Camel, which lost the description of every such declaration from the page.
+        // is that token: src/parse/src/ast/builder.cpp, docOf). A declaration names the operator a
+        // C++ module implements with `from 'module:function'` after its signature (design
+        // principles 6.4, step 1). The line does not end the comment for a module written in Camel
+        // either: the description above the declaration stays on the page.
         if (trimmed.startsWith('#')) {
-            const tagged = trimmed.match(/^#\[?op\(['"]([^'"]+)['"]\)/)
-            if (tagged) {
-                pendingUri = tagged[1]
-            } else if (/^#impl\(/.test(trimmed)) {
+            if (/^#impl\(/.test(trimmed)) {
                 // `#impl(kernel)`: a Camel definition that carries a native kernel for speed. The
                 // definition is what the page documents; the kernel is private to the module.
             } else if (/^#macro\b/.test(trimmed)) {
                 // `#macro` is a tag the language defines on a function declaration, not a marker
-                // this page owns, so a signature file may carry it beside `#op(...)`: the standard
-                // library's transforms are macro functions, which is what lets `std::macro`
-                // evaluate a transform ahead of the run (the rule night,
+                // this page owns, so a signature file may carry it beside a `from` clause: the
+                // standard library's transforms are macro functions, which is what lets
+                // `std::macro` evaluate a transform ahead of the run (the rule night,
                 // 4ae2c0179). A C++ module's transforms -- `jvp`, `split`, `transpose`, `vmap`,
                 // `first_with_as_param` -- have no other declaration to carry it, because the
                 // file's declarations are the only place a program reads them (`stdlib/
-                // signatures/<module>.cml`, beside `#op('module:function')`). The page does not
+                // signatures/<module>.cml`, beside `from 'module:function'`). The page does not
                 // render the tag; what it records is the declaration and its doc comment.
             } else if (module.kind === 'cpp') {
                 // Any other tag a signature file carries is one the compiler registers for a
@@ -1021,7 +1028,6 @@ function readDeclarations(file, module, options = {}) {
     if (/^export\s+(?:native\s+)?func\s+operator\b/.test(trimmed)) {
         doc = []
         withText = ''
-        pendingUri = null
         continue
     }
     if (trimmed.startsWith(keyword + ' ') ||
@@ -1037,9 +1043,9 @@ function readDeclarations(file, module, options = {}) {
             const rest = one.text.slice(head[0].length)
             const name = rest.slice(0, rest.indexOf('(')).replace(/::<.*>$/, '')
             const args = bracketed(rest, rest.indexOf('('))
-            // The clause that names the implementation: `from 'uri'` after the whole signature is the
-            // same fact the `#op` tag in front of the declaration writes (design principles 6.4). It
-            // is not part of the signature, so every reading below is made without it.
+            // The clause that names the implementation: `from 'uri'` after the whole signature
+            // (design principles 6.4). It is not part of the signature, so every reading below is
+            // made without it.
             const clause = /\sfrom\s+'([^']*)'\s*$/.exec(one.text.slice(head[0].length + args.end + 1))
             const after = clause
                 ? one.text.slice(head[0].length + args.end + 1, head[0].length + args.end + 1 + clause.index)
@@ -1050,7 +1056,6 @@ function readDeclarations(file, module, options = {}) {
             if (isKernel && declarationBody(after, lines, one.end)) {
                 doc = []
                 withText = ''
-                pendingUri = null
                 continue
             }
             // A pass declaration (design principles 9.3): a body-less function whose condition
@@ -1062,10 +1067,10 @@ function readDeclarations(file, module, options = {}) {
             // same condition is the type's (`grad::<F>(f: F): Gradient<F> when is_function::<F>()`).
             // A pass has the shape of a function transform, `(f: F) => F!`; a declaration of
             // another shape that is conditioned the same way is an operator of a function value
-            // (`graph_of::<F>(f: F) => Graph`), and one that names its operator with `#op` is an
-            // engine the module implements (`rewrite`, called as `f->rewrite<rules>`). A declaration that
-            // names an operator -- with the tag above it or with the clause at its end -- is that
-            // operator and not a pass: `std.cml` registers its `std::cxx::*` passes as operators.
+            // (`graph_of::<F>(f: F) => Graph`), and one that names its operator with a `from` clause is
+            // an engine the module implements (`rewrite`, called as `f->rewrite<rules>`). A
+            // declaration that names an operator -- with the clause at its end -- is that operator
+            // and not a pass: `std.cml` registers its `std::cxx::*` passes as operators.
             const passShaped = (() => {
                 const one = /^\s*\w+\s*:\s*(\w+)\s*$/.exec(args.inner)
                 // A pass may name the resources it uses (`uses driver`) before its condition.
@@ -1078,12 +1083,11 @@ function readDeclarations(file, module, options = {}) {
                 return one !== null && answer !== null && one[1] === answer[1]
             })()
             if (!relative.startsWith('stdlib/signatures/') && !declarationBody(after, lines, i) &&
-                passShaped && pendingUri === null && declaredUri === null &&
+                passShaped && declaredUri === null &&
                 !(options.registered?.get(module.name)?.has(name) ?? false) &&
                 /\bwhen\s+is_function::<\w+>\(\)\s*$/.test(after)) {
                 doc = []
                 withText = ''
-                pendingUri = null
                 continue
             }
             // A declaration may write the capability clauses it takes after its result type
@@ -1106,6 +1110,10 @@ function readDeclarations(file, module, options = {}) {
                 // can fail. It is not part of `result` -- no comparison reads it -- and the page
                 // prints it back where the declaration wrote it (`signatureText`).
                 panics: stated.panic,
+                // The `pure` clause the declaration writes there: state that it touches no
+                // resource. It is the declaration's own statement of purity, read by the page and
+                // by `--verify-ops` alike.
+                pure: stated.pure,
                 spelling,
                 inferred: result === '' && module.kind === 'camel',
                 // A body-less `export func` in a library module written in Camel declares one of
@@ -1124,20 +1132,28 @@ native: !declarationBody(after, lines, i),
             for (const text of tagBlocks(doc)) {
                 if (text.startsWith('@example-context')) (entry.contexts ||= []).push(text.slice('@example-context'.length).trim())
                 else if (text.startsWith('@example-clause')) (entry.clauses ||= []).push(text.slice('@example-clause'.length).trim())
-                else if (text.startsWith('@pure')) entry.purity = 'pure'
-                else if (text.startsWith('@effect')) {
-                    entry.purity = 'effect'
-                    entry.effect = text.slice('@effect'.length).trim()
-                } else if (text.startsWith('@fails')) entry.fails.push(text.slice('@fails'.length).trim())
+                else if (text.startsWith('@fails')) entry.fails.push(text.slice('@fails'.length).trim())
                 else if (text.startsWith('@example-fragment')) entry.fragments.push(text.slice('@example-fragment'.length).trim())
                 else if (text.startsWith('@example')) entry.examples.push(text.slice('@example'.length).trim())
                 else entry.doc.push(text)
             }
+            // Purity is stated in the signature, not in the doc comment: `pure` says the operator
+            // touches no resource, and a `uses` list says which it touches, read and written. A
+            // declaration that writes neither states nothing about purity (an operator's purity is
+            // registered in C++, and the page does not guess it).
+            if (entry.pure) {
+                entry.purity = 'pure'
+            } else {
+                const accesses = declaredAccesses(entry.result)
+                if (accesses !== null) {
+                    entry.purity = 'effect'
+                    entry.effect = `uses ${accesses.map((one) => `${one.write ? 'var ' : ''}${one.name}`).join(', ')}`
+                }
+            }
             // A native entry names its operator like a C++ module's declaration does.
             if (entry.native) {
-                // What the declaration's own `from` clause names, else `module:function`, else what
-                // the `#op` tag above says.
-                entry.uri = declaredUri || pendingUri || `${module.name}:${name}`
+                // What the declaration's own `from` clause names, else `module:function`.
+                entry.uri = declaredUri || `${module.name}:${name}`
             }
             if (isKernel) {
                 kernels.push(entry)
@@ -1146,14 +1162,12 @@ native: !declarationBody(after, lines, i),
             }
             doc = []
             withText = ''
-            pendingUri = null
             continue
         }
         if (trimmed !== '' && !trimmed.startsWith('//')) {
             // Anything else ends a pending comment (a private function of a Camel library).
             doc = []
             withText = ''
-            pendingUri = null
         }
     }
     return entries
@@ -1195,8 +1209,8 @@ function parseDeclarations(module, options = {}) {
 // registers, marked private in the listing.
 //
 // The module's own file is read whichever language implements the module: `str`, `re` and `hash`
-// are compiled by C++ and still declare their kernels in Camel, with the `#op` tag that names the
-// operator they answer. A signature file declares no private kernel at all (it writes `#op(...)`
+// are compiled by C++ and still declare their kernels in Camel, with the `from` clause that names
+// the operator they answer. A signature file declares no private kernel at all (it writes `from`
 // and exported prototypes only), so reading every module's source collects exactly the kernels
 // that exist. The kind of the module says what compiles it, not what its declaration file is.
 function parseKernels(module) {
@@ -1226,13 +1240,14 @@ function parseHeader(module) {
 
 function signatureText(entry) {
     // The clauses a declaration writes after its result type are not part of it, and the page prints
-    // them where the declaration writes them: `panic` first (it is written beside the type,
-    // `: T panic when ...`), then the conditions, then the capability the body takes
-    // (`... => string spelling`). Every comparison reads `entry.result`, which holds the type and
-    // the conditions alone.
+    // them where the declaration writes them: `pure` and `panic` first (they are written beside the
+    // type, `: T pure panic uses ... when ...`), then the conditions, then the capability the body
+    // takes (`... => string spelling`). Every comparison reads `entry.result`, which holds the type
+    // and the conditions alone.
     const { text: type, conditions } = splitConditions(entry.result)
+    const pure = entry.pure ? ' pure' : ''
     const panic = entry.panics ? ' panic' : ''
-    const stated = `${type}${panic}${conditions === '' ? '' : ` ${conditions}`}`
+    const stated = `${type}${pure}${panic}${conditions === '' ? '' : ` ${conditions}`}`
     const clause = entry.spelling ? ' spelling' : ''
     if (entry.value) return `${entry.name}: ${stated}${clause}`
     const withPart = entry.with.length ? `<${entry.with.join(', ')}> ` : ''
@@ -1385,7 +1400,7 @@ out.push('Not in this reference: the profiler (`perf`).')
                 } else if (entry.purity === 'effect') {
                     out.push(`- With effects: ${entry.effect || 'not pure'}.`)
                 }
-                // A declaration that writes neither `@pure` nor `@effect` states nothing about
+                // A declaration that writes neither `pure` nor a `uses` clause states nothing about
                 // purity, and an operator's purity is registered in C++
                 // (`OperatorTable::declare`), which this page is not generated from: the page
                 // says nothing rather than guessing "not pure".
@@ -1700,7 +1715,7 @@ function moduleExportedValues(module) {
     if (!exportedValues.has(module.name)) {
         exportedValues.set(
             module.name,
-            [...moduleSource(module).matchAll(/^\s*export\s+(?:func\s+(?!operator\b)|let\s+)([A-Za-z_]\w*)/gm)].map((one) => one[1]),
+            [...moduleSource(module).matchAll(/^\s*export\s+(?:(?:native\s+)?func\s+(?!operator\b)|let\s+)([A-Za-z_]\w*)/gm)].map((one) => one[1]),
         )
     }
     return exportedValues.get(module.name)
@@ -2026,7 +2041,7 @@ async function compileExamples(module, entries) {
 // The doc-comment rule, as a shape the checker can decide:
 //
 //   * A name the reference prints has a description: at least one prose line in its `///`
-//     block. A block of tags only (`@pure` alone) is not a description. The description is
+//     block. A block of tags only (`@example` alone) is not a description. The description is
 //     required, not optional: every name is a call a reader will make.
 //   * A name the reference prints has an `@example`. It is required, not optional, for the
 //     same reason. Compiling it is required too: the checker binds the example's arguments to the
@@ -2392,7 +2407,7 @@ function describeAccesses(accesses) {
 // as "with 0" or "norm 1" -- or a resource outside the program, which the operator names with its
 // module (`uses driver` in module `tiles` is `tiles:driver`). Both directions are compared: an item
 // the operator does not touch, and a resource it touches that the clause does not name. Purity is
-// the empty list, so `@pure` is compared the same way.
+// the empty list, so `pure` is compared the same way.
 function compareAccesses(entry, op, declared, declaredPure) {
     const problems = []
     const where = `${entry.file}:${entry.line}: '${entry.name}' (${op.uri})`
@@ -2405,7 +2420,7 @@ function compareAccesses(entry, op, declared, declaredPure) {
         return spelling === undefined ? null : parameterName(spelling)
     }
     if (declaredPure && accesses.length !== 0) {
-        problems.push(`${where} is @pure but touches ${describeAccesses(accesses)}`)
+        problems.push(`${where} declares \`pure\` but touches ${describeAccesses(accesses)}`)
     }
     if (declaredPure || declared === null) return problems
     const byName = new Map()
@@ -2435,6 +2450,16 @@ function compareAccesses(entry, op, declared, declaredPure) {
             }
         }
     }
+    // One ambient resource may be registered more than once: `io:input` writes its prompt and reads
+    // a line, both on `console`, and registers the read-modify-write and the write as two accesses.
+    // A declaration names the resource once (`uses var console`), so the clause is compared with
+    // the resource's accesses as a group: one item covers every access on that name, and a write
+    // item is met when any access of the resource writes.
+    const ambientByName = new Map()
+    for (const access of ambient) {
+        if (!ambientByName.has(access.name)) ambientByName.set(access.name, [])
+        ambientByName.get(access.name).push(access)
+    }
     const covered = new Set()
     for (const item of declared) {
         const access = byName.get(item.name)
@@ -2444,19 +2469,21 @@ function compareAccesses(entry, op, declared, declaredPure) {
             )
             continue
         }
-        covered.add(access)
+        const resource = access.binding === 'ambient' ? access.name : null
+        if (resource !== null) covered.add(resource)
         // An entry that carries `var` says the call writes its resource, so the operator it declares
         // has to write it too -- an ambient resource included: what the program does not own is read
         // or written as the operator that touches it says, and an entry that always had to say `var`
         // said nothing about which (design principles 3.3). The other direction is left alone: a read
         // entry on a resource the operator writes is an upper bound, and a body that reaches past it
         // is what the promise check refuses.
-        if (item.write && access.mode === 'read') {
+        const modes = (resource === null ? [access] : ambientByName.get(resource) || [access]).map((one) => one.mode)
+        if (item.write && modes.every((mode) => mode === 'read')) {
             problems.push(`${where} declares a write of \`${item.name}\` and the operator only reads it`)
         }
     }
     for (const access of ambient) {
-        if (!covered.has(access)) {
+        if (!covered.has(access.name)) {
             problems.push(`${where} touches \`${access.name}\` (${access.mode}) and its declaration does not name it`)
         }
     }
@@ -2698,8 +2725,12 @@ const FLOAT_ELEMENTS = new Set(['float', 'f32', 'bf16', 'f16'])
 // How many names an exception list shows in one line before it counts the rest.
 const EXCEPTIONS_SHOWN = 12
 
-// The type a signature states, and the conditions written after it: a `when ...` or `uses ...`
-// clause is about the operator, not about its result.
+// The type a signature states, and the clauses written after it: a `when ...`, `uses ...`,
+// `pure`, `panic` or `spelling` clause is about the operator, not about its result. A
+// declaration's clauses are taken off before its result is read (`takePurityClauses`), and the
+// signature the registry prints spells the same clauses after the result -- `(x: T) => U pure` --
+// so the operator's side is cut at the same words. A word inside a parameter's function type is
+// at depth > 0 and is left in the type: `((step: int) => float pure)` is a pure function type.
 function splitConditions(text) {
     const source = (text || '').trim()
     let depth = 0
@@ -2711,7 +2742,7 @@ function splitConditions(text) {
         }
         if ('([{<'.includes(c)) depth++
         else if (')]}>'.includes(c)) depth--
-        else if (depth === 0 && /\s/.test(c) && /^(?:when|uses)\b/.test(source.slice(i + 1))) {
+        else if (depth === 0 && /\s/.test(c) && /^(?:when|uses|pure|panic|spelling)\b/.test(source.slice(i + 1))) {
             return { text: source.slice(0, i).trimEnd(), conditions: source.slice(i + 1).trim() }
         }
     }
@@ -3295,8 +3326,6 @@ const EXCEPTIONS = {
                 'the rule answers `Tensor`, a named aggregate of the module; the declaration writes the `f32[...]` it produces',
             'max_pool2d_grad (nn:max_pool2d_grad)#result':
                 'the rule answers `Tensor`, a named aggregate of the module; the declaration writes the `f32[...]` it produces',
-            'print (debug:print)#result':
-                'the declaration and the rule both answer `T`, the type of the value the observation was given -- a bare type variable, which this comparison reads on neither side; the operator is `debug::print`, a pass-through by design (design principles 3.1)',
             'run_preferred_resident (tiles:run_preferred_resident)#result':
                 'the rule answers `NumericAggregate`, a named aggregate; the declaration writes `f32`',
             'softmax_cross_entropy_grad (nn:softmax_cross_entropy_grad)#result':
@@ -4128,20 +4157,21 @@ function verifyOps() {
                     continue
                 }
                 const declaredPure = entry.purity === 'pure'
-                // A declaration that writes neither tag states nothing about purity: an
-                // operator's purity is registered in C++ and a declaration need not repeat it
-                // (design principles 6.4, 10.4), so there is nothing to compare. A tag that *is*
-                // written is a claim about the operator, and it has to agree with it.
+                // A declaration that writes neither `pure` nor a `uses` clause states nothing about
+                // purity: an operator's purity is registered in C++ and a declaration need not
+                // repeat it (design principles 6.4, 10.4), so there is nothing to compare. A
+                // clause that *is* written is a claim about the operator, and it has to agree
+                // with it.
                 if (entry.purity !== null && declaredPure !== (op.purity === 'pure')) {
                     problems.push(
-                        `${entry.file}:${entry.line}: '${entry.name}' is ${declaredPure ? '@pure' : '@effect'} but ${op.uri} is registered ${op.purity}`,
+                        `${entry.file}:${entry.line}: '${entry.name}' declares ${declaredPure ? '`pure`' : 'an effect'} but ${op.uri} is registered ${op.purity}`,
                     )
                 }
                 // The access list, item by item: the `uses` clause a declaration writes against
                 // the accesses the operator registers. An operator that itemizes none is read as
                 // writing the global resource (design principles 3.3), and that reading says
                 // nothing a declaration could agree or disagree with, so only a declaration of an
-                // operator that itemizes its accesses is compared. `@pure` is the empty list.
+                // operator that itemizes its accesses is compared. `pure` is the empty list.
                 if (op.accesses_declared === true) {
                     problems.push(...compareAccesses(entry, op, declaredAccesses(entry.result), declaredPure))
                 }

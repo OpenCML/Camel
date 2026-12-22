@@ -34,7 +34,7 @@ hello from greet
 1
 ```
 
-两行都打印了。`greet` 的返回值 `1` 仍然没人依赖那个 `println` 的结果，但 `println` 是**写**：对外部资源的写由它所在的区域用到，`greet` 的函数体就是一个区域，所以它执行，也不需要 `sync`。那什么才"没人要就不执行"？**读**——一个外部读的结果没人要，它就不执行，编译器也不为它报任何东西（[语言参考 4.2](../language/04_execution_model.md#42-按依赖求值)）。句柄（`Ref` 与其他 `#resource` 类型）的写自 2026-11-16 裁定起也走这同一条规则（[设计原则 3.1](../design-principles.cn.md#31-按依赖求值)、[3.3](../design-principles.cn.md#33-资源uses-与-pure)），理由与外部写相同：它的读者可能在调用方、在之后被调用的闭包里、在同一个盒子的另一个名字后面，本图看不全。
+两行都打印了。`greet` 的返回值 `1` 仍然没人依赖那个 `println` 的结果，但 `println` 是**写**：对外部资源的写由它所在的区域用到，`greet` 的函数体就是一个区域，所以它执行，也不需要 `sync`。那什么才"没人要就不执行"？**读**——一个外部读的结果没人要，它就不执行，编译器也不为它报任何东西（[语言参考 4.2](../language/04_execution_model.md#42-按依赖求值)）。句柄（`Ref` 与命名引用类型的值）的写也走这同一条规则（[设计原则 3.1](../design-principles.cn.md#31-按依赖求值)、[3.3](../design-principles.cn.md#33-资源uses-与-pure)），理由与外部写相同：它的读者可能在调用方、在之后被调用的闭包里、在同一个盒子的另一个名字后面，本图看不全。
 
 规则与理由：程序能观察到的先后只有两种——**值的传递**与**写出来的顺序**。除此之外一切都可以并行、可以重排、可以删掉，所以编译器不必假设任何顺序。要顺序，就写 `sync`。而"是否执行"由另一条规则决定：读看有没有人要结果，写看它所在的区域运行不运行。
 
@@ -295,13 +295,20 @@ camel docs/tutorial/examples/10_same_resource.cml
 // it is handed and every clause here names exactly what its body reaches.
 // Run: camel docs/tutorial/examples/10_resources.cml
 
+import state
+
 resource db
 resource io = [db, console]
 
-#resource type Stream = { id: int }
+/// A named handle type: `type Stream& = Slot` declares a named reference type whose values are
+/// handles (design principles 3.3, 3.5); `Slot` is the content. The function that promises
+/// `uses s` for the handle takes the anonymous reference type `Slot&`: the clause names the one
+/// handle it is handed, not every handle of the type.
+type Slot = { id: int }
+type Stream& = Slot
 
-func read_id(s: Stream) => int uses s {
-    return s.id
+func read_id(s: Slot&) => int uses s {
+    return state::get(s).id
 }
 
 func tick() => void uses var io {
@@ -313,7 +320,8 @@ func bump(var cell: int) => int sync {
 }
 
 func main() sync {
-    let s: Stream = { id: 7 }
+    let initial: Slot = { id: 7 }
+    let s: Stream = state::ref(initial)
     println(read_id(s))
     tick()
     var cell = 0
@@ -346,13 +354,15 @@ camel docs/tutorial/examples/10_resources.cml
   （`SemanticDiag::VariableInUses`）。变量的声明只有一处——形参表里的 `var`、模块里的 `var`、绑住它的
   `var` 或 `let`；哪些调用碰它、读还是写，由函数体量出来，打印在推出来的签名上。上面 `bump` 就是这样：
   子句空着，它的类型仍然写着 `uses var cell`。
-- **`#resource type` 声明的句柄类型**：`#resource type Stream = { id: int }`，它的**每个值**都是一个独立的
-  资源，所以 `read_id` 声明的是"我会碰你给我的那个 `Stream`"，而不是"我会碰所有 Stream"。
+- **命名引用类型是句柄类型**：`type Stream& = Slot` 声明一个命名引用类型（`Slot` 是它装着的内容），它的
+  **每个值**都是一个独立的资源（设计原则 3.3、3.5）。句柄的值由 `state::ref` 造出（`state` 模块，见
+  [标准库参考](../stdlib-reference.md)），`state::get` 读它的内容；`read_id` 把句柄当匿名引用类型
+  `Slot&` 收下，`uses s` 声明的是"我会碰你给我的那个句柄"，而不是"我会碰所有这样的引用"。
 
 把这张图打出来，函数节点上的 `tooltip` 就是编译器推出的资源。上面这个程序里：
 
 ```text
-            tooltip="(s: Stream) => int uses s";
+            tooltip="(s: Slot&) => int uses s";
             tooltip="() => void uses var db, var console";
             tooltip="(var cell: int) => int uses var cell";
 ```

@@ -2,12 +2,12 @@ id = "compile.effects_syntax"
 order = 342
 tier = "fast"
 tags = ["feat", "compile", "effects", "resources", "syntax"]
-desc = "The surface of the resource model (design effects plan 3.1): `resource` and `unordered`, `#resource` on a nominal type, and `uses`/`pure` on a function declaration or a function type; the signature a declaration publishes is the one a call touches, and a body-less declaration must carry the signature its operator declares"
+desc = "The surface of the resource model (design effects plan 3.1): `resource` and `unordered`, a named reference type as a handle (`type X& = T`), and `uses`/`pure` on a function declaration or a function type; the signature a declaration publishes is the one a call touches, and a body-less declaration must carry the signature its operator declares"
 
 # Design effects plan step 3: the syntax the resource model reads. A clause is lowered to the
 # function type's ResourceSignature, so a call's footprint comes from the declaration and not from
-# the body it happens to have; `#resource` marks the type whose values are handles; a body-less
-# declaration is checked against the C++ operator's own declaration.
+# the body it happens to have; a named reference type's values are handles, one resource per
+# value; a body-less declaration is checked against the C++ operator's own declaration.
 
 [defaults]
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error", "Internal", "bad any_cast"]
@@ -113,7 +113,7 @@ expect_stdout_exact = "0\n"
 # coming from the file name, only the module's own file may declare its operators, and the
 # standard library's declaration of `fs:exists` is that declaration (the acceptance side is
 # covered by test/cases/compile/native/fs_declaration_import.cml, which reaches the operator).
-# What a case file can still write is a declaration that names an operator through `#op` and
+# What a case file can still write is a declaration that names an operator through its `from` clause and
 # disagrees with it: the clause is compared with the operator's own resources.
 
 [[tests]]
@@ -318,17 +318,6 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ResourceGroupCycle"
 expect_diagnostic_code = "0x030001A2"
 expect_output_contains = ["err_group_cycle.cml:", "contains itself", "a", "b"]
-
-[[tests]]
-name = "err.handle_not_nominal"
-desc = "`#resource` before an alias: an alias has no identity of its own to name, so `#resource` says nothing about it."
-kind = "negative"
-case = "../../../cases/effects/err_handle_not_nominal.cml"
-args = ["${case}"]
-expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::HandleTypeNotNominal"
-expect_diagnostic_code = "0x030001A3"
-expect_output_contains = ["err_handle_not_nominal.cml:", "'Id'"]
 
 [[tests]]
 name = "err.callee_clause_reaches"

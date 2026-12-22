@@ -1,0 +1,7 @@
+/**
+ * A declaration with no Camel body and no `from` names nothing that computes it. The shape alone
+ * -- no block, `native` or not -- is what makes the clause required: it is refused where the
+ * clause belongs, by name (`SyntaxDiag::NativeNeedsFrom`).
+ */
+
+func absent(x: int) => int

@@ -5,11 +5,11 @@
  * implements belong to the module that owns the operator). The standard library's kernels go beside
  * the functions they implement, which is what this case pins down:
  *
- *   A. `#op('tensor:log_softmax')` in a module that is not `tensor` is refused with
+ *   A. `from 'tensor:log_softmax'` in a module that is not `tensor` is refused with
  *      NativeDeclarationForeignOperator, and not with NativeDeclarationNotLoaded: the operator is
  *      registered and the module imports it, so what refuses the declaration is ownership. A module
  *      writes its own signature, and no other module's.
- *   B. The same for `#op('nn:adam')` (Adam's kernel is `nn`'s). The ownership rule is the only
+ *   B. The same for `from 'nn:adam'` (Adam's kernel is `nn`'s). The ownership rule is the only
  *      refusal: the shape of an Adam over a parameter tree is legal, and the kernel's presence on a
  *      generic function is not what refuses the declaration.
  *   C. The module that does own `tensor:log_softmax` is a declaration module (a `.cml` beside a
@@ -83,8 +83,7 @@ const a = run(
     {
         'site_a.cml': `import tensor
 
-#op('tensor:log_softmax')
-func log_softmax_kernel(x: f32[...], axis: int) => f32[...]
+func log_softmax_kernel(x: f32[...], axis: int) => f32[...] from 'tensor:log_softmax'
 
 #impl(log_softmax_kernel)
 func log_softmax_here(x: f32[...], axis: int) => f32[...] {
@@ -114,9 +113,9 @@ if (aFound) {
     check('A. code is the catalog code', aFound.code === '0x03000181', String(aFound.code))
     check('A. the message names the operator', aFound.message.includes('tensor:log_softmax'), aFound.message)
     check('A. located in the file that declared it', path.basename(aFound.data.modulePath || '') === 'site_a.cml', String(aFound.data.modulePath))
-    // The origin of a declaration is the `#op` tag that names the operator, 0-based as the runner
-    // reports it (the tag is line 3 of the file, the declaration's `func` line is 4).
-    check('A. located at the tag', Boolean(aFound.range) && aFound.range.start.line === 2, JSON.stringify(aFound.range))
+    // The origin of a declaration is its `func` line, 0-based as the runner reports it (the
+    // declaration is line 3 of the file).
+    check('A. located at the declaration', Boolean(aFound.range) && aFound.range.start.line === 2, JSON.stringify(aFound.range))
 }
 
 // ---- B: Adam's kernel is `nn`'s; the generic function it is written on is legal now ----
@@ -125,8 +124,7 @@ const b = run(
     {
         'site_b.cml': `import nn
 
-#op('nn:adam')
-func adam_kernel::<P>(params: P, grads: P) => P
+func adam_kernel::<P>(params: P, grads: P) => P from 'nn:adam'
 
 #impl(adam_kernel)
 func adam_here::<P>(params: P, grads: P) => P {
@@ -156,8 +154,7 @@ if (bFound) check('B. the refusal is the catalog code', bFound.code === '0x03000
 
 // ---- C: the tensor module's own file declares the kernel and holds the body ----
 const cFiles = {
-    'tensor.cml': `#op('tensor:log_softmax')
-func log_softmax_kernel(x: f32[...], axis: int) => f32[...]
+    'tensor.cml': `func log_softmax_kernel(x: f32[...], axis: int) => f32[...] from 'tensor:log_softmax'
 
 #impl(log_softmax_kernel)
 export func log_softmax(x: f32[...], axis: int) => f32[...] {

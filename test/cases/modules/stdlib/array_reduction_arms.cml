@@ -6,7 +6,7 @@
  * with them.
  *
  *   - `sum` over an `i32[]` is answered by the declaration whose `when` is `is_elem_i32::<T>()`
- *     and whose `#op` is `array:sum_i`: 1 + 2 + 3 = 6.
+ *     and whose `from` is `array:sum_i`: 1 + 2 + 3 = 6.
  *   - `sum` over a `float[]` is answered by the declaration for `is_elem_f64` and
  *     `array:sum_d`: 1.5 + 2.5 = 4.0.
  *   - `sum` over a `c64[]` satisfies no declaration's condition, so that instance has no executor

@@ -6,7 +6,7 @@ measurement on **two resources the language declares apart**, and on what parts 
 
 The resources, as `stdlib` declares them:
 
-  clock              `sleep` waits on it (`stdlib/time.cml:44`, `@effect waits`); the six standard
+  clock              `sleep` waits on it (`stdlib/time.cml:44`, whose body writes `sync`); the six standard
                      resources are named in `src/core/resource_semantics.cpp:504`:
                      `stdout stderr stdin clock env fs`
   rendezvous_point   `stdlib/test_support.cml:17`, `export resource rendezvous_point unordered`, the

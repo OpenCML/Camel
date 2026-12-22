@@ -18,7 +18,7 @@ namespace {
 /// The operators whose key a ruleset writes down with a function instead of the operator's own
 /// name.
 ///
-/// A declaration of an operator names it (`#op('std:op/idx_arr')`), and a law's head that reads as
+/// A declaration of an operator names it (`from 'std:op/idx_arr'`), and a law's head that reads as
 /// a call of that declaration is filed under the operator itself. Two operators have no such call a
 /// law's left side could be written with, so their law is written with a function of the ruleset
 /// instead, and this table is where a reader of the key finds which function.
