@@ -4951,6 +4951,8 @@ cd437fe01088fc9e ok test/cases/modules/stdlib/split_empty_string.cml
 67eab9b3fc094241 ok test/cases/modules/stdlib/str_unicode.cml
 8a117d3455303ee7 ok test/cases/modules/stdlib/utf8_string.cml
 2018e8456d37e01a ok test/cases/modules/stream/each_by_arrived.cml
+abdce4f477ceb025 ok test/cases/modules/stream/each_by_branch_call_infinite.cml
+cdaded8acff4f119 ok test/cases/modules/stream/each_by_branch_loop_infinite.cml
 a86448acbec9a99e ok test/cases/modules/stream/each_by_call_infinite.cml
 d1f43a37679c8714 ok test/cases/modules/stream/each_by_call_scan_infinite.cml
 b8b1d184d344dc9f ok test/cases/modules/stream/each_by_cogroup.cml

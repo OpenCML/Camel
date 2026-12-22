@@ -1,0 +1,15 @@
+/**
+ * `each ... by` over an infinite source whose stream body branches on the group key between two
+ * repetitions written directly in the body: both arms read the group's amount substream. The
+ * body's value is a branch of streams, so a group's elements are read as they arrive; the first
+ * ten totals are produced before the source ends, in source arrival order. The even-key group
+ * sums the amounts and the odd-key group sums twice each amount, so the totals alternate
+ * 2, 2, 8, 6, 18, 12, 32, 20, 50, 30.
+ */
+func main() {
+    let events: (int, int).. = loop s = (0, 0) while true do (s.0 + 1, s.1 + 1)
+    let totals: int[] = (each for (user, amount) in events by grp = user % 2 do
+        if grp == 0 then (loop acc = 0 for a in amount do acc + a)
+        else (loop acc = 0 for a in amount do acc + 2 * a))->take<10>->collect
+    println(totals)
+}

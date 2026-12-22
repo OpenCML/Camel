@@ -1,0 +1,22 @@
+/**
+ * `each ... by` over an infinite source whose stream body branches on the group key between two
+ * ordinary function calls: `running(amount)` and `doubled(amount)` each return a stream over the
+ * group's substream. The body's value is a stream, so with a stream source a group's elements are
+ * read as they arrive; the first ten totals are produced before the source ends, in source
+ * arrival order. The keys alternate: the even-key group sums the amounts and the odd-key group
+ * sums twice each amount, so the totals alternate 2, 2, 8, 6, 18, 12, 32, 20, 50, 30.
+ */
+func running(xs: int..) => int.. {
+    loop acc = 0 for x in xs do acc + x
+}
+
+func doubled(xs: int..) => int.. {
+    loop acc = 0 for x in xs do acc + 2 * x
+}
+
+func main() {
+    let events: (int, int).. = loop s = (0, 0) while true do (s.0 + 1, s.1 + 1)
+    let totals: int[] = (each for (user, amount) in events by grp = user % 2 do
+        if grp == 0 then running(amount) else doubled(amount))->take<10>->collect
+    println(totals)
+}

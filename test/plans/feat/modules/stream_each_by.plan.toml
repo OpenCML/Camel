@@ -83,6 +83,32 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
+name = "each_by.branch_call_infinite"
+desc = "An infinite source over two keys whose stream body branches on the key between two ordinary function calls, `running(amount)` and `doubled(amount)`. The branch's value is a stream, so each group's substream is read as its elements arrive and the first ten totals are produced before the source ends, in source arrival order."
+kind = "behavior"
+case = "../../../cases/modules/stream/each_by_branch_call_infinite.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[2, 2, 8, 6, 18, 12, 32, 20, 50, 30]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "each_by.branch_loop_infinite"
+desc = "An infinite source over two keys whose stream body branches on the key between two repetitions written directly in the body. The branch's value is a stream, so each group's substream is read as its elements arrive and the first ten totals are produced before the source ends, in source arrival order."
+kind = "behavior"
+case = "../../../cases/modules/stream/each_by_branch_loop_infinite.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[2, 2, 8, 6, 18, 12, 32, 20, 50, 30]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
 name = "each_by.void_body"
 desc = "A void body runs once per group for its effect and the repetition has no Map value; the body sees the key as a value."
 kind = "behavior"
