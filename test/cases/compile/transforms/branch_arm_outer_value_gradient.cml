@@ -1,0 +1,80 @@
+/**
+ * A branch whose arms read values the function computed before it. The residuals a pullback gets
+ * are the values the chosen arm reads, so a value made by a library call whose body a pass expands
+ * must arrive as the call's result, not as the call's function. Each gradient is checked against a
+ * central difference: a dropped contribution reads as a wrong engine value (often zero) while the
+ * finite difference stays right.
+ *
+ * The cases cover the real `abs` branch that starts the check, a branch over an array a library
+ * function returns, and functions whose result is a scalar value in the same shape. The last three
+ * are controls: their result already arrived as a value before the branch is rewritten.
+ */
+import { grad } from autodiff
+import { abs, exp, sqrt } from math
+import { sort } from array
+
+func sq(z: float) => float {
+    return z * z
+}
+
+with <w: float>
+func loss_abs(x: float, y: float) => float {
+    let e = w * x - y
+    let a = abs(e)
+    return if a < 1.0 then 0.5 * e * e else a - 0.5
+}
+
+with <w: float>
+func loss_sort(x: float, y: float) => float {
+    let e = w * x - y
+    let a = sort([e, 2.0])
+    return if a[0] < 1.0 then 0.5 * e * e else a[1] - 0.5
+}
+
+with <w: float>
+func loss_sqrt(x: float, y: float) => float {
+    let e = w * x - y
+    let a = sqrt(e)
+    return if a < 1.0 then 0.5 * e * e else a - 0.5
+}
+
+with <w: float>
+func loss_exp(x: float, y: float) => float {
+    let e = w * x - y
+    let a = exp(e)
+    return if a < 1.0 then 0.5 * e * e else a - 0.5
+}
+
+with <w: float>
+func loss_sq(x: float, y: float) => float {
+    let e = w * x - y
+    let a = sq(e)
+    return if a < 1.0 then 0.5 * e * e else a - 0.5
+}
+
+func agrees(a: float, b: float) => string {
+    return if (a - b) * (a - b) < 1e-8 then 'ok' else 'differs'
+}
+
+func main() sync {
+    let h = 1e-6
+    let g_abs = grad(loss_abs)<0.5>(3.0, 6.0)
+    let fd_abs = (loss_abs<0.5 + h>(3.0, 6.0) - loss_abs<0.5 - h>(3.0, 6.0)) / (2.0 * h)
+    println('abs engine={} fd={} {}'->format<g_abs, fd_abs, agrees(g_abs, fd_abs)>)
+
+    let g_sort = grad(loss_sort)<0.5>(10.0, 1.0)
+    let fd_sort = (loss_sort<0.5 + h>(10.0, 1.0) - loss_sort<0.5 - h>(10.0, 1.0)) / (2.0 * h)
+    println('sort engine={} fd={} {}'->format<g_sort, fd_sort, agrees(g_sort, fd_sort)>)
+
+    let g_sqrt = grad(loss_sqrt)<0.5>(10.0, 1.0)
+    let fd_sqrt = (loss_sqrt<0.5 + h>(10.0, 1.0) - loss_sqrt<0.5 - h>(10.0, 1.0)) / (2.0 * h)
+    println('sqrt engine={} fd={} {}'->format<g_sqrt, fd_sqrt, agrees(g_sqrt, fd_sqrt)>)
+
+    let g_exp = grad(loss_exp)<0.5>(4.0, 1.0)
+    let fd_exp = (loss_exp<0.5 + h>(4.0, 1.0) - loss_exp<0.5 - h>(4.0, 1.0)) / (2.0 * h)
+    println('exp engine={} fd={} {}'->format<g_exp, fd_exp, agrees(g_exp, fd_exp)>)
+
+    let g_sq = grad(loss_sq)<0.5>(6.0, 1.0)
+    let fd_sq = (loss_sq<0.5 + h>(6.0, 1.0) - loss_sq<0.5 - h>(6.0, 1.0)) / (2.0 * h)
+    println('sq engine={} fd={} {}'->format<g_sq, fd_sq, agrees(g_sq, fd_sq)>)
+}
