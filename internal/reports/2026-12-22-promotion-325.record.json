@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 323,
-  "tip": "a69d070e32d8f047cc4263bedf6ab3d1f7cc28c6",
+  "promotion": 325,
+  "tip": "400cb41aa98ee48a7a7a14bf44fac18bbdd5fb72",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/fvm/jit/backend/x64/x64_backend.cpp (fvm), src/stdlib/std/fvm/jit/runtime/trampoline.cpp (fvm), src/stdlib/std/fvm/jit/runtime/trampoline.h (fvm), src/stdlib/std/prl/handoff.cpp (prl), src/stdlib/std/prl/taskflow.cpp (prl), src/stdlib/std/prl/taskflow_frame_pool.cpp (prl) and 14 more changed)",
-    "note": "1277 entries of the fast layer declare more than one back end (4352 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1277,
-    "copies": 4352,
+    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/nvm/nodevm.h (nvm), src/stdlib/std/fvm/bytecode.h (fvm), src/stdlib/std/fvm/compile.cpp (fvm), src/stdlib/std/fvm/fastvm.cpp (fvm), src/stdlib/std/fvm/fastvm.h (fvm) and 81 more changed)",
+    "note": "1310 entries of the fast layer declare more than one back end (4476 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1310,
+    "copies": 4476,
     "names": [
       "fvm",
       "inline_fvm",
@@ -58,6 +58,7 @@
       "test/plans/feat/compile/diag_options.plan.toml",
       "test/plans/feat/compile/diag_render.plan.toml",
       "test/plans/feat/compile/diag_streams.plan.toml",
+      "test/plans/feat/compile/edit_ref_write.plan.toml",
       "test/plans/feat/compile/edit_view.plan.toml",
       "test/plans/feat/compile/edit_view_ast.plan.toml",
       "test/plans/feat/compile/edit_view_draft.plan.toml",
@@ -104,6 +105,7 @@
       "test/plans/feat/compile/match_guard.plan.toml",
       "test/plans/feat/compile/match_type_array.plan.toml",
       "test/plans/feat/compile/match_type_guard.plan.toml",
+      "test/plans/feat/compile/module_cache_invalidation.plan.toml",
       "test/plans/feat/compile/module_cache_readback.plan.toml",
       "test/plans/feat/compile/module_imports.plan.toml",
       "test/plans/feat/compile/module_load.plan.toml",
@@ -183,6 +185,7 @@
       "test/plans/feat/consistency/comprehension.plan.toml",
       "test/plans/feat/consistency/comprehension_ordered.plan.toml",
       "test/plans/feat/consistency/declared_type.plan.toml",
+      "test/plans/feat/consistency/decorated_overloads_export.plan.toml",
       "test/plans/feat/consistency/entering.plan.toml",
       "test/plans/feat/consistency/entry.plan.toml",
       "test/plans/feat/consistency/fail_never.plan.toml",
@@ -263,6 +266,7 @@
       "test/plans/feat/modules/autodiff_library_reverse.plan.toml",
       "test/plans/feat/modules/autodiff_value_with.plan.toml",
       "test/plans/feat/modules/bytes.plan.toml",
+      "test/plans/feat/modules/check_module.plan.toml",
       "test/plans/feat/modules/checkpoints.plan.toml",
       "test/plans/feat/modules/ckpt.plan.toml",
       "test/plans/feat/modules/conv2d_shaped_extent.plan.toml",
@@ -281,6 +285,7 @@
       "test/plans/feat/modules/graph_inline.plan.toml",
       "test/plans/feat/modules/graph_outline.plan.toml",
       "test/plans/feat/modules/graph_pass_function.plan.toml",
+      "test/plans/feat/modules/graph_read_facts.plan.toml",
       "test/plans/feat/modules/graph_scope.plan.toml",
       "test/plans/feat/modules/graph_values.plan.toml",
       "test/plans/feat/modules/impl_body_effect_beyond_type.plan.toml",
@@ -344,7 +349,9 @@
       "test/plans/feat/modules/stdlib_reduced.plan.toml",
       "test/plans/feat/modules/stdlib_registry.plan.toml",
       "test/plans/feat/modules/stdlib_values.plan.toml",
+      "test/plans/feat/modules/stream_each_by.plan.toml",
       "test/plans/feat/modules/stream_library.plan.toml",
+      "test/plans/feat/modules/tag_reads.plan.toml",
       "test/plans/feat/modules/tensor.plan.toml",
       "test/plans/feat/modules/tensor/axis_negative.plan.toml",
       "test/plans/feat/modules/tensor/bounds.plan.toml",
@@ -513,6 +520,7 @@
       "test/plans/feat/transforms/loop_terminal_lift.plan.toml",
       "test/plans/feat/transforms/loop_terminal_readers.plan.toml",
       "test/plans/feat/transforms/nested.plan.toml",
+      "test/plans/feat/transforms/refusal_names.plan.toml",
       "test/plans/feat/transforms/split.plan.toml",
       "test/plans/feat/transforms/stream_entry.plan.toml",
       "test/plans/feat/transforms/vmap_rows.plan.toml",
@@ -525,18 +533,18 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 496,
-    "hash": "9908c2c0edf5e2a1cfb9441bcbdd5a10a79a1b0752a8c593d19764393f3caae1"
+    "count": 504,
+    "hash": "bdf809b4d55eca245224eca5512c675a2616502fc39cc8d076b2dcbe50413a19"
   },
   "jobs": 8,
-  "measured_at": "2026-12-21T09:56:40.718Z",
+  "measured_at": "2026-12-22T03:23:37.879Z",
   "readings": {
-    "total": 9289,
-    "pass": 9023,
-    "fail": 168,
-    "red": 168,
+    "total": 9541,
+    "pass": 9265,
+    "fail": 187,
+    "red": 187,
     "not_run": 0,
-    "skip": 93,
+    "skip": 84,
     "known": 5,
     "host": "tangshan88",
     "known_names": [
@@ -548,7 +556,7 @@
     ]
   },
   "comparison": {
-    "against": "2026-12-21-promotion-322-reds.tsv",
+    "against": "2026-12-22-promotion-324-reds.tsv",
     "baseline_note": null,
     "new_reds": 0,
     "new_crashes": 0,
@@ -556,17 +564,169 @@
     "not_judged_twice": 0,
     "attributed_reds": 0,
     "unattributed_reds": [],
-    "vanished_reds": 0,
-    "unread_reds": 1,
-    "unread_red_names": [
-      "gpu.block_residency adam_three_rounds_cuda"
-    ],
-    "unread_note": "baseline read all, this reading read all; 1 red copies of the baseline were not read here and are not in the comparison",
+    "vanished_reds": 36,
+    "unread_reds": 0,
+    "unread_red_names": [],
+    "unread_note": null,
     "unjudgeable_reds": 0,
     "unjudgeable_red_names": [],
-    "known_by_card": [],
-    "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-21-promotion-323-reds.tsv"
+    "known_by_card": [
+      {
+        "case": "consistency.comprehension each.arrived_completion_order.prl",
+        "card": "C-1216-366"
+      },
+      {
+        "case": "consistency.comprehension each.fault_stops_rounds_above.parallel.prl",
+        "card": "C-1216-366"
+      },
+      {
+        "case": "consistency.comprehension each.find_around_a_round_that_prints_and_marks.prl",
+        "card": "C-1216-366"
+      },
+      {
+        "case": "consistency.comprehension each.nested_each_marks_from_every_round.prl",
+        "card": "C-1216-366"
+      },
+      {
+        "case": "consistency.comprehension each.race_an_error_value_is_a_value.parallel.prl",
+        "card": "C-1216-366"
+      },
+      {
+        "case": "consistency.comprehension each.race_fastest_takes_the_fast_arm.prl",
+        "card": "C-1216-366"
+      },
+      {
+        "case": "consistency.comprehension each.race_the_lowest_fault_wins.parallel.prl",
+        "card": "C-1216-366"
+      },
+      {
+        "case": "consistency.comprehension each.race_with_a_function_value_arm_answers_every_call.prl",
+        "card": "C-1216-366"
+      },
+      {
+        "case": "consistency.comprehension each.race_with_a_recursive_arm_takes_the_fast_arm_at_eight_threads.prl",
+        "card": "C-1216-366"
+      },
+      {
+        "case": "consistency.comprehension each.race_with_direct_arms_answers_every_call.prl",
+        "card": "C-1216-366"
+      },
+      {
+        "case": "consistency.comprehension first.arrived_array.parallel.prl",
+        "card": "C-1216-366"
+      },
+      {
+        "case": "modules.graph draft_id_is_refused_and_the_published_id_is_a_position",
+        "card": "C-1216-390"
+      },
+      {
+        "case": "modules.graph_function graph_function.fuse_primitive.fvm",
+        "card": "C-1216-390"
+      },
+      {
+        "case": "modules.graph_function graph_function.fuse_primitive.jit",
+        "card": "C-1216-390"
+      },
+      {
+        "case": "modules.graph_function graph_function.fuse_primitive.nvm",
+        "card": "C-1216-390"
+      },
+      {
+        "case": "modules.graph_function graph_function.fuse_primitive.prl",
+        "card": "C-1216-390"
+      },
+      {
+        "case": "modules.graph_inline a_function_nodes_refusal_reads_the_clause_of_the_body_it_names",
+        "card": "C-1216-390"
+      },
+      {
+        "case": "para.core concurrent_alloc.prl_rounds",
+        "card": "C-1216-345"
+      },
+      {
+        "case": "para.core merge_sort_small.prl",
+        "card": "C-1216-345"
+      }
+    ],
+    "turned_red_with_card": [
+      {
+        "case": "consistency.comprehension each.arrived_completion_order.prl",
+        "card": "C-1216-366"
+      },
+      {
+        "case": "consistency.comprehension each.fault_stops_rounds_above.parallel.prl",
+        "card": "C-1216-366"
+      },
+      {
+        "case": "consistency.comprehension each.find_around_a_round_that_prints_and_marks.prl",
+        "card": "C-1216-366"
+      },
+      {
+        "case": "consistency.comprehension each.nested_each_marks_from_every_round.prl",
+        "card": "C-1216-366"
+      },
+      {
+        "case": "consistency.comprehension each.race_an_error_value_is_a_value.parallel.prl",
+        "card": "C-1216-366"
+      },
+      {
+        "case": "consistency.comprehension each.race_fastest_takes_the_fast_arm.prl",
+        "card": "C-1216-366"
+      },
+      {
+        "case": "consistency.comprehension each.race_the_lowest_fault_wins.parallel.prl",
+        "card": "C-1216-366"
+      },
+      {
+        "case": "consistency.comprehension each.race_with_a_function_value_arm_answers_every_call.prl",
+        "card": "C-1216-366"
+      },
+      {
+        "case": "consistency.comprehension each.race_with_a_recursive_arm_takes_the_fast_arm_at_eight_threads.prl",
+        "card": "C-1216-366"
+      },
+      {
+        "case": "consistency.comprehension each.race_with_direct_arms_answers_every_call.prl",
+        "card": "C-1216-366"
+      },
+      {
+        "case": "consistency.comprehension first.arrived_array.parallel.prl",
+        "card": "C-1216-366"
+      },
+      {
+        "case": "modules.graph draft_id_is_refused_and_the_published_id_is_a_position",
+        "card": "C-1216-390"
+      },
+      {
+        "case": "modules.graph_function graph_function.fuse_primitive.fvm",
+        "card": "C-1216-390"
+      },
+      {
+        "case": "modules.graph_function graph_function.fuse_primitive.jit",
+        "card": "C-1216-390"
+      },
+      {
+        "case": "modules.graph_function graph_function.fuse_primitive.nvm",
+        "card": "C-1216-390"
+      },
+      {
+        "case": "modules.graph_function graph_function.fuse_primitive.prl",
+        "card": "C-1216-390"
+      },
+      {
+        "case": "modules.graph_inline a_function_nodes_refusal_reads_the_clause_of_the_body_it_names",
+        "card": "C-1216-390"
+      },
+      {
+        "case": "para.core concurrent_alloc.prl_rounds",
+        "card": "C-1216-345"
+      },
+      {
+        "case": "para.core merge_sort_small.prl",
+        "card": "C-1216-345"
+      }
+    ],
+    "red_names_file": "internal/reports/2026-12-22-promotion-325-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -577,19 +737,125 @@
     "green": [],
     "still_red_not_timeout": []
   },
-  "red_table": "internal/reports/2026-12-21-promotion-323-reds.tsv",
-  "red_table_rows": 168,
-  "durations_file": "internal/reports/2026-12-21-promotion-323-durations.tsv",
-  "durations_on": "record/promotion-323-a69d070e32d8",
-  "next_promotion_compares_against": "internal/reports/2026-12-21-promotion-323-reds.tsv",
-  "cards_read_at": "a69d070e32d8f047cc4263bedf6ab3d1f7cc28c6",
+  "missing_cases": [
+    "compile.atomic/atomic.exclusive_in_each_body_outside_atomic_is_refused",
+    "compile.atomic/atomic.refused_commit_is_a_diagnostic",
+    "consistency.faults/fault.array_index_constant.jit",
+    "consistency.faults/fault.array_index_constant.nvm",
+    "consistency.faults/fault.array_index_constant.prl",
+    "consistency.faults_optimized/fault.array_index_constant.jit",
+    "consistency.faults_optimized/fault.array_index_constant.nvm",
+    "consistency.faults_optimized/fault.array_index_constant.prl"
+  ],
+  "renamed_cases": [
+    "compile.atomic/atomic.exclusive_listed_or_unlisted_runs -> compile.atomic/atomic.normal_resource_listed_or_unlisted_runs",
+    "compile.effects_syntax/err.promise_through_parameter -> compile.effects_syntax/pure.through_parameter",
+    "compile.effects_syntax/err.pure_var -> compile.effects_syntax/pure.var_parameter"
+  ],
+  "declared_removed_cases": [
+    {
+      "case": "compile.atomic/atomic.exclusive_unlisted_is_refused",
+      "why": "`exclusive` is cancelled (C-359): the declaration is refused at the word with `ExclusiveResourceModifier`, and writes that must not interleave are written with `do atomic`; the `AtomicUnlistedExclusive` rule and its case are gone"
+    },
+    {
+      "case": "compile.atomic/exclusive.with_readonly_is_refused",
+      "why": "`exclusive` is cancelled (C-359): it is no longer a resource modifier, so the contradiction with `readonly` has no rule and its case is gone"
+    },
+    {
+      "case": "compile.atomic/exclusive.with_unordered_is_refused",
+      "why": "`exclusive` is cancelled (C-359): it is no longer a resource modifier, so the contradiction with `unordered` has no rule and its case is gone"
+    }
+  ],
+  "red_table": "internal/reports/2026-12-22-promotion-325-reds.tsv",
+  "red_table_rows": 187,
+  "durations_file": "internal/reports/2026-12-22-promotion-325-durations.tsv",
+  "durations_on": "record/promotion-325-400cb41aa98e",
+  "next_promotion_compares_against": "internal/reports/2026-12-22-promotion-325-reds.tsv",
+  "cards_read_at": "400cb41aa98ee48a7a7a14bf44fac18bbdd5fb72",
   "cards_at_publish": {
-    "read_at": "a69d070e32d8f047cc4263bedf6ab3d1f7cc28c6",
-    "known_by_card": [],
+    "read_at": "400cb41aa98ee48a7a7a14bf44fac18bbdd5fb72",
+    "known_by_card": [
+      {
+        "case": "consistency.comprehension each.arrived_completion_order.prl",
+        "card": "C-1216-366"
+      },
+      {
+        "case": "consistency.comprehension each.fault_stops_rounds_above.parallel.prl",
+        "card": "C-1216-366"
+      },
+      {
+        "case": "consistency.comprehension each.find_around_a_round_that_prints_and_marks.prl",
+        "card": "C-1216-366"
+      },
+      {
+        "case": "consistency.comprehension each.nested_each_marks_from_every_round.prl",
+        "card": "C-1216-366"
+      },
+      {
+        "case": "consistency.comprehension each.race_an_error_value_is_a_value.parallel.prl",
+        "card": "C-1216-366"
+      },
+      {
+        "case": "consistency.comprehension each.race_fastest_takes_the_fast_arm.prl",
+        "card": "C-1216-366"
+      },
+      {
+        "case": "consistency.comprehension each.race_the_lowest_fault_wins.parallel.prl",
+        "card": "C-1216-366"
+      },
+      {
+        "case": "consistency.comprehension each.race_with_a_function_value_arm_answers_every_call.prl",
+        "card": "C-1216-366"
+      },
+      {
+        "case": "consistency.comprehension each.race_with_a_recursive_arm_takes_the_fast_arm_at_eight_threads.prl",
+        "card": "C-1216-366"
+      },
+      {
+        "case": "consistency.comprehension each.race_with_direct_arms_answers_every_call.prl",
+        "card": "C-1216-366"
+      },
+      {
+        "case": "consistency.comprehension first.arrived_array.parallel.prl",
+        "card": "C-1216-366"
+      },
+      {
+        "case": "modules.graph draft_id_is_refused_and_the_published_id_is_a_position",
+        "card": "C-1216-390"
+      },
+      {
+        "case": "modules.graph_function graph_function.fuse_primitive.fvm",
+        "card": "C-1216-390"
+      },
+      {
+        "case": "modules.graph_function graph_function.fuse_primitive.jit",
+        "card": "C-1216-390"
+      },
+      {
+        "case": "modules.graph_function graph_function.fuse_primitive.nvm",
+        "card": "C-1216-390"
+      },
+      {
+        "case": "modules.graph_function graph_function.fuse_primitive.prl",
+        "card": "C-1216-390"
+      },
+      {
+        "case": "modules.graph_inline a_function_nodes_refusal_reads_the_clause_of_the_body_it_names",
+        "card": "C-1216-390"
+      },
+      {
+        "case": "para.core concurrent_alloc.prl_rounds",
+        "card": "C-1216-345"
+      },
+      {
+        "case": "para.core merge_sort_small.prl",
+        "card": "C-1216-345"
+      }
+    ],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "c772a031eb9dd5abd10e19ecad34337249cf88f8",
-  "pushed_develop_sha": "a69d070e32d8f047cc4263bedf6ab3d1f7cc28c6",
+  "develop_before": "05250cdfad69d7d60591054f0814b7371f1c45ce",
+  "pushed_develop_sha": "400cb41aa98ee48a7a7a14bf44fac18bbdd5fb72",
   "published_by": "promote.mjs start --publish, after the measurement"
 }
