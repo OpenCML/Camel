@@ -587,8 +587,9 @@ $detached = [bool] $Detach
 $checkoutName = if ($detached) { "detached $Detach" } else { $Branch }
 
 $pathFull = [System.IO.Path]::GetFullPath($Path)
-if (Test-Path -LiteralPath $pathFull) {
-    Write-Stop "$pathFull already exists" @(
+if ((Test-Path -LiteralPath $pathFull) -and
+    (-not (Test-Path -LiteralPath $pathFull -PathType Container) -or (Get-ChildItem -LiteralPath $pathFull -Force | Select-Object -First 1))) {
+    Write-Stop "$pathFull already exists and is not an empty directory" @(
         'A worktree is added to a path that does not exist yet, or to an empty one. Nothing was made.')
 }
 if (-not $detached -and "$(& git -C $repoRoot rev-parse --verify --quiet "refs/heads/$Branch" 2>$null)".Trim()) {
