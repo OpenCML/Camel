@@ -448,11 +448,86 @@ RuleMiss DraftWritings::whyNot(const Rule &rule, gc_node_ref_t node) {
         }
     }
     miss.kind = RuleMiss::Kind::Blocked;
-    if (dropsProtected(*effective, binds.node, MatchRemainder{})) {
+    // The delete law is the question here (design principles 11.2, 11.1): a rule may drop a matched
+    // computation only when it writes no resource, and the caller's selected guards keep an
+    // effect-free computation whose place in the order is not the program's to drop or which may
+    // fault. The answer names the law, the access the scan stopped at, and the condition that
+    // refused it -- the same thing the definition-site effect error names (11.2, the right side's
+    // effects within the left side's); the laws are checked per match because that is where the
+    // code the body variables stand for is known.
+    if (auto refusal = protectedDrop(*effective, binds.node, MatchRemainder{})) {
+        const std::string access = nodeText(transaction(), refusal->at);
+        using Kind               = DeletionRefusal::Kind;
+        using Fact               = DeletionRefusal::Fact;
+        if (refusal->kind == Kind::Effect) {
+            std::string_view fact;
+            switch (refusal->fact) {
+            case Fact::WritesResource:
+                fact = "it is an external access or a write of state the program owns, which the "
+                       "graph holds (principle 11.1)";
+                break;
+            case Fact::WriteOutlivesCall:
+                fact = "it is a write that outlives the call, which the graph holds (principle "
+                       "11.1)";
+                break;
+            case Fact::NoSummary:
+                fact = "no local summary proves it writes no resource (it is a call, loop, branch "
+                       "or each, or an operator with no body)";
+                break;
+            case Fact::CarriesOrdering:
+            case Fact::WaitedOn:
+            case Fact::WrittenInPlace:
+            case Fact::MayFault:
+                fact = "the effect scan refused it";
+                break;
+            }
+            miss.detail = std::format(
+                "the delete law does not allow dropping {}: only a computation that writes no "
+                "resource can be deleted (principle 11.2); {}, so no selected guard deletes it "
+                "(protect_order={}, protect_faults={})",
+                access,
+                fact,
+                protection_.order,
+                protection_.faults);
+            return miss;
+        }
+        std::string_view what;
+        switch (refusal->fact) {
+        case Fact::CarriesOrdering:
+            what = "it carries an ordering edge";
+            break;
+        case Fact::WaitedOn:
+            what = "something waits on it";
+            break;
+        case Fact::WrittenInPlace:
+            what = "its value is written in place";
+            break;
+        case Fact::MayFault:
+            what = "it may fault";
+            break;
+        case Fact::WritesResource:
+        case Fact::WriteOutlivesCall:
+        case Fact::NoSummary:
+            what = "the deletion guard refused it";
+            break;
+        }
+        if (refusal->kind == Kind::Order) {
+            miss.detail = std::format(
+                "the delete law allows deleting only a computation that writes no resource "
+                "(principle 11.2), and the selected guard protect_order keeps the place of {} in "
+                "the order: {} (protect_order={}, protect_faults={})",
+                access,
+                what,
+                protection_.order,
+                protection_.faults);
+            return miss;
+        }
         miss.detail = std::format(
-            "the discarded computation is an external access or a write that outlives the call, "
-            "which no selected guard deletes, or the selected guards reject it "
+            "the delete law allows deleting only a computation that writes no resource "
+            "(principle 11.2), and the selected guard protect_faults keeps {}: {} "
             "(protect_order={}, protect_faults={})",
+            access,
+            what,
             protection_.order,
             protection_.faults);
         return miss;

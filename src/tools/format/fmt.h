@@ -781,8 +781,8 @@ class Formatter {
     std::any visitCtrlExpr(syn::Node context);
 
     /// `edit d from f { … }` and `view d = f { … }`: one block over a function, two words for what
-    /// it does with it. They print as they were written, because the word is the only difference
-    /// the front end keeps.
+    /// it does with it. They print as they were written, including the type a head writes after
+    /// `=>` when it writes one.
     std::any visitEditExpr(cst::EditExpr context);
     std::any visitViewExpr(cst::ViewExpr context);
     /// `edit { … }`: the right side of an action rule -- the word and the block, no head.

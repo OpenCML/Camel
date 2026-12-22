@@ -32,9 +32,10 @@
 
 namespace camel::runtime {
 
-/// Whether deletion is admitted by the caller's selected local guards. Unknown calls and
-/// control-region summaries are conservative. This is not an exact execution-set analysis:
-/// outside users may keep a discarded binding running.
+/// Why the selected local guards do not admit discarding `node`, and the node of its computation
+/// the scan stopped at; nullopt when deleting it is admitted. Unknown calls and control-region
+/// summaries are conservative. This is not an exact execution-set analysis: outside users may keep
+/// a discarded binding running.
 ///
 /// One question here is not the caller's to answer: whether the computation is an external access
 /// or a write of a variable that outlives the running function (design principles 9.7). Those are
@@ -43,7 +44,11 @@ namespace camel::runtime {
 /// guard decide it: `protect_order` reaches the order a computation carries and not them, and
 /// `protect_faults` is what the caller still chooses. A computation whose value nobody reads and
 /// which does neither is the one the guards are about.
-bool DraftWritings::deletionAllowed(gc_node_ref_t node) {
+///
+/// The refusal names its law or guard for `why_not` (design principles 11.2, 11.1): the delete law
+/// allows only a computation that writes no resource to be deleted, and the two guards are the
+/// caller's selection. The fact is the condition that refused, not a guess at the caller's intent.
+std::optional<DraftWritings::DeletionRefusal> DraftWritings::deletionRefusal(gc_node_ref_t node) {
     std::vector<gc_node_ref_t> work{node};
     std::vector<gc_node_ref_t> seen;
     while (!work.empty()) {
@@ -64,10 +69,23 @@ bool DraftWritings::deletionAllowed(gc_node_ref_t node) {
         if (protection_.order && protection_.faults &&
             (carriesOrdering(draft_, at) || !draft_.waitInputsOf(at).empty() ||
              writtenInPlace(at))) {
-            return false;
+            DeletionRefusal refusal;
+            refusal.kind = DeletionRefusal::Kind::Order;
+            refusal.at   = at;
+            if (carriesOrdering(draft_, at)) {
+                refusal.fact = DeletionRefusal::Fact::CarriesOrdering;
+            } else if (!draft_.waitInputsOf(at).empty()) {
+                refusal.fact = DeletionRefusal::Fact::WaitedOn;
+            } else {
+                refusal.fact = DeletionRefusal::Fact::WrittenInPlace;
+            }
+            return refusal;
         }
         if (protection_.faults && nodeMayFault(draft_, at, true)) {
-            return false;
+            return DeletionRefusal{
+                DeletionRefusal::Kind::Fault,
+                DeletionRefusal::Fact::MayFault,
+                at};
         }
         // The effect itself, which no selected guard may take away (9.7): an external access, a
         // write of state the program owns, or a write of a value the program keeps in a variable.
@@ -82,23 +100,42 @@ bool DraftWritings::deletionAllowed(gc_node_ref_t node) {
         // the reads this deletion takes away are what the rule is doing. It is asked on the draft,
         // from the same implementation the pass boundary's check and the generic rewrite's keeper
         // answer from, so the three cannot disagree (design principles 9.7).
-        bool effect = writtenInPlace(at);
+        bool effect = false;
+        std::optional<DeletionRefusal::Fact> fact;
+        const auto first = [&](DeletionRefusal::Fact f) {
+            if (!fact) {
+                fact = f;
+            }
+        };
+        if (writtenInPlace(at)) {
+            first(DeletionRefusal::Fact::WriteOutlivesCall);
+            effect = true;
+        }
         if (h->kind == GCNodeKind::Oper) {
             const auto bytes = draft_.payloadOf(at);
-            effect |= bytes.size() < sizeof(GCOperBody);
-            if (bytes.size() >= sizeof(GCOperBody) &&
+            if (bytes.size() < sizeof(GCOperBody)) {
+                first(DeletionRefusal::Fact::NoSummary);
+                effect = true;
+            } else if (
                 !camel::core::OperatorTable::instance().mayBeRecomputed(
-                    reinterpret_cast<const GCOperBody *>(bytes.data())->oper)) {
-                effect |= !camel::runtime::deadWriteOnceUnread(draft_, at);
+                    reinterpret_cast<const GCOperBody *>(bytes.data())->oper) &&
+                !camel::runtime::deadWriteOnceUnread(draft_, at)) {
+                first(DeletionRefusal::Fact::WritesResource);
+                effect = true;
             }
         } else if (
             h->kind == GCNodeKind::Call || h->kind == GCNodeKind::Func ||
             h->kind == GCNodeKind::Loop || h->kind == GCNodeKind::Pick ||
             h->kind == GCNodeKind::Each) {
+            first(DeletionRefusal::Fact::NoSummary);
             effect = true; // No local summary proves these computations effect-free.
         }
         if (effect) {
-            return false;
+            DeletionRefusal refusal;
+            refusal.kind = DeletionRefusal::Kind::Effect;
+            refusal.fact = fact.value_or(DeletionRefusal::Fact::WritesResource);
+            refusal.at   = at;
+            return refusal;
         }
         for (auto part : {draft_.normInputsOf(at), draft_.withInputsOf(at)}) {
             for (gc_node_ref_t in : part) {
@@ -109,10 +146,10 @@ bool DraftWritings::deletionAllowed(gc_node_ref_t node) {
             work.push_back(in);
         }
     }
-    return true;
+    return std::nullopt;
 }
 
-bool DraftWritings::dropsProtected(
+std::optional<DraftWritings::DeletionRefusal> DraftWritings::protectedDrop(
     const Rule &rule, std::span<const gc_node_ref_t> bind, const MatchRemainder &remainder) {
     std::vector<uint8_t> read(bind.size(), 0);
     const std::function<void(const Pattern &)> mark = [&](const Pattern &p) {
@@ -138,17 +175,26 @@ bool DraftWritings::dropsProtected(
             // The terms the left side did not name: the right side builds them into one value, so
             // they are dropped only if it does not read that variable at all.
             for (gc_node_ref_t term : remainder.terms) {
-                if (!deletionAllowed(term)) {
-                    return true;
+                if (auto refusal = deletionRefusal(term)) {
+                    return refusal;
                 }
             }
             continue;
         }
-        if (!deletionAllowed(bind[var])) {
-            return true;
+        if (auto refusal = deletionRefusal(bind[var])) {
+            return refusal;
         }
     }
-    return false;
+    return std::nullopt;
+}
+
+bool DraftWritings::deletionAllowed(gc_node_ref_t node) {
+    return !deletionRefusal(node).has_value();
+}
+
+bool DraftWritings::dropsProtected(
+    const Rule &rule, std::span<const gc_node_ref_t> bind, const MatchRemainder &remainder) {
+    return protectedDrop(rule, bind, remainder).has_value();
 }
 
 } // namespace camel::runtime

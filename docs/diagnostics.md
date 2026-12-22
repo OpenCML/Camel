@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-379 diagnostics: 353 errors, 26 warnings. 15 carry a machine-applicable edit, 364 say why they carry none.
+378 diagnostics: 353 errors, 25 warnings. 15 carry a machine-applicable edit, 363 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -399,7 +399,6 @@ prints one entry.
 | `0x04100018` | [RuntimeDiag::JitWithoutCodeGenerator](#jitwithoutcodegenerator) | Warn | no |
 | `0x04100019` | [RuntimeDiag::OptimizationStoppedShort](#optimizationstoppedshort) | Warn | no |
 | `0x0410001A` | [RuntimeDiag::RuleActionVoided](#ruleactionvoided) | Warn | no |
-| `0x0410001B` | [RuntimeDiag::RuleTuplesCapped](#ruletuplescapped) | Warn | no |
 
 ## Internal (`InternalDiag`)
 
@@ -13495,45 +13494,6 @@ func main() sync {
             0
         }
     }
-}
-```
-
-### RuleTuplesCapped
-
-`0x0410001B` · Warn · `RuntimeDiag::RuleTuplesCapped`
-
-**Fix**
-
-None: runtime: the cap is the engine's own bound on the tuple product, and the report says which rule's product reached it and what the calls added
-
-**Message**
-
-```text
-{0}
-```
-
-**Help**
-
-```text
-A generic rule is instantiated at the type tuples its type parameters take over the types of the program being rewritten. That product is capped at 64 tuples (kCheckTupleCap), so a rule of two or more type parameters -- the result type stands last -- can have the types its program's calls realize cut off. The warning says which rule, how many tuples its calls realize that the product did not keep (they are added from the calls: a pattern position solves its type variables with the type of the node it matches, design principles 9.11) and the rule's id; it is raised once per rule and place. Silence it with `-Wno-rule-tuples-capped`, or make it an error with `-Werror`.
-```
-
-**Example** (`test/cases/modules/std/json/json_kind_no_document.cml`, run as `camel test/cases/modules/std/json/json_kind_no_document.cml opt::fold std::fvm`)
-
-```camel
-import { Json, decode, kind } from json
-
-func report() => int sync {
-    let bad = decode('{"a": ')
-    println(match bad {
-        case error e => 'error'
-        case v => kind(v)
-    })
-    return 0
-}
-
-func main() sync {
-    report()
 }
 ```
 

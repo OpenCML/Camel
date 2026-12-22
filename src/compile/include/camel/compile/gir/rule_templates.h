@@ -207,10 +207,28 @@ camel::core::data::data_ptr_t dataOfConstantSlot(slot_t slot, camel::core::type:
 camel::core::data::data_ptr_t
 dataOfMatchedConstant(const std::pair<slot_t, camel::core::type::Type *> &constant);
 
+/// The head a rule declaration wrote, as the program that files the rule resolved it: the spelling,
+/// the operand count it was written at, and whether that spelling is an operator token. For a token
+/// `operatorUris` names the operators the spelling can mean; for a call it is the name and the
+/// operator groups the name resolved to, the word a call root is filed under. A law over a
+/// parameter that is a function writes that parameter's name here, so the match site can read a
+/// node's operands through the parameter's signature.
+struct GenericRuleHead {
+    std::string head;
+    uint32_t arity    = 0;
+    bool operatorHead = false;
+    std::vector<std::string> operatorUris;
+};
+
 /// The templates of one generic rule, and one entry per type tuple tried on it.
 struct GenericRuleEntry {
     /// The rule's name, as the declaration writes it.
     std::string name;
+    /// The head the declaration wrote and the program resolved, or the empty head when the program
+    /// that builds the module did not record one. A generic rule's engine instance is filed at the
+    /// match site by this head, so a reader that needs a root bucket or a call root needs it known.
+    GenericRuleHead head;
+    bool headKnown = false;
     /// The type parameters of the rule's head, in the order the head writes them (`<T>`,
     /// `<T, U>`): the arity of a tuple an instance is made at, and the names a condition's type
     /// arguments are bound to. Empty when the entry is not a generic rule's.
@@ -336,6 +354,55 @@ bool ruleParameterTypes(
     camel::core::context::Context &context, uint64_t ruleId,
     std::vector<const camel::core::type::Type *> &parameterTypes,
     const camel::core::type::FunctionType *&condition);
+
+/// The left side's compiled signature and the condition's, for the rule registered under `ruleId`.
+/// The left side is the function the declaration's parameters and the pattern's result build; its
+/// parameter types are the rule's parameter types and its exit type is the type the matched node
+/// has. Answers false when the context holds no such rule or the left side has no signature;
+/// neither out parameter is written then.
+bool ruleLhsSignature(
+    camel::core::context::Context &context, uint64_t ruleId,
+    const camel::core::type::FunctionType *&lhs, const camel::core::type::FunctionType *&condition);
+
+/// Attaches the declaration's head to the last rule registered under `name`: the program that files
+/// a module calls this for every rule it resolved, after the head's operator groups are known. A
+/// name no rule took is ignored; the rule value itself is unchanged.
+void attachRuleHead(
+    camel::core::context::Context &context, std::string_view name, std::string head, uint32_t arity,
+    bool operatorHead, const std::vector<std::string> &operatorUris);
+
+/// The head attached to the rule registered under `ruleId`, whether the declaration wrote an
+/// operator token or a call, and the operator URIs its root is filed under. Answers false when the
+/// context holds no such rule or the program that built it recorded no head.
+bool ruleHead(camel::core::context::Context &context, uint64_t ruleId, GenericRuleHead &head);
+
+/// The types of the node a generic rule is matched at: what it evaluates to, the operands the
+/// operator or call takes (its callee excluded), and its callee's value type for a call or function
+/// node. A node's operands and result are the types its matched subexpressions have; a call to a
+/// rule parameter has the parameter's function type at the operand positions, so the parameter's
+/// signature is how a law over `fold` or `unfold` reads a node.
+struct RuleNodeTypes {
+    camel::core::type::Type *result = nullptr;
+    std::vector<camel::core::type::Type *> operands;
+    camel::core::type::Type *callee = nullptr;
+};
+
+/// The type tuples at which the generic rule `ruleId` can be instantiated at a node with `node`'s
+/// types, in the order the rule's type parameters are declared. The solver reads the left side's
+/// signature: it unifies the pattern's result type with the node's result and, when the head names
+/// a function-typed parameter, the parameter's operand and result types with the node's own. The
+/// parameters still unbound are drawn from the node's types and their components (array elements,
+/// tuple fields, function parts), then the declaration's type-level condition is asked; a tuple
+/// whose condition fails is not an instance. The concrete matcher still decides whether an instance
+/// matches the node -- this solver never reads a value.
+///
+/// Answers false, with `unsupported` naming the rule and its shape, when the rule's head or left
+/// signature is not known or a type parameter cannot be solved from the node's signature. An empty
+/// tuple list with true is a sound answer: no type tuple this node supplies is an instance, not a
+/// shape the solver cannot read.
+bool ruleNodeTypeTuples(
+    camel::core::context::Context &context, uint64_t ruleId, const RuleNodeTypes &node,
+    std::vector<std::vector<camel::core::type::Type *>> &tuples, std::string &unsupported);
 
 /// Registers the templates of one generic rule and answers the id its value keeps: ids start at 1,
 /// and 0 means "not a generic rule" everywhere. `owner` is the builder the templates belong to,

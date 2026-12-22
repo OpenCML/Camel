@@ -5570,6 +5570,12 @@ class Builder {
         // file their nodes are written in is the template's: a reader that compares the two has to
         // know them apart from a graph a unit wrote.
         std::unordered_set<DraftGraphBuilder *> genericInstanceGraphs_;
+        // Every graph built as an instance of a generic template, including the ones an ordinary
+        // body asked for and that are nested in it. `genericInstanceGraphs_` holds only the
+        // top-level ones whose ownership the root's manifest names; this set is the general
+        // question "is this graph an instance's body?" for the checks that must treat one as the
+        // template's body and not as a body its caller wrote.
+        std::unordered_set<DraftGraphBuilder *> genericInstanceBodies_;
         // ---- How a unit's graphs become the program's ----
         // The units in the order a graph id was first handed out for them (`noteUnitBuilt`), which
         // is the order the numbering of the whole program takes: a unit's ids are `base + local`,

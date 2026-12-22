@@ -1,0 +1,60 @@
+/**
+ * `why_not` for an application the delete law abandons at the application site: `discard` would
+ * drop `debug::print(a)`, an external access the graph holds. The answer names the delete law, the
+ * access the scan stopped at, and the condition the law requires (a computation that writes no
+ * resource); the definition-site effect error names the same condition on the other side of the
+ * rule (the right side's effects within the left side's, principle 11.2).
+ */
+
+import debug
+import { Graph, Node, NodeKind, kind, name, nodes, graphs } from graph
+import { Run, run, why_not } from rewrite
+
+rule discard(x: int) { x * 0 => 0 }
+
+func target(a: int) => int {
+    return debug::print(a) * 0
+}
+
+func nodesIn(d: Graph, function: string) => Node[] spelling {
+    let found = graphs(d)->filter<func (g: Graph) => bool {
+        name(g) == function
+    }>
+    return nodes(found[0])
+}
+
+func opsIn(d: Graph) => Node[] spelling {
+    return nodesIn(d, 'target')->filter<func (n: Node) => bool {
+        kind(n) == NodeKind::Oper
+    }>
+}
+
+func mulIn(d: Graph) => Node spelling {
+    let ops = opsIn(d)
+    return ops[len(ops) - 1]
+}
+
+func main() sync {
+    println(target(41))
+}
+
+export func why_not_delete::<F>(p: F) => F! spelling sync {
+    return match p->run<[discard], explain: true> {
+        case error e => {
+            return e
+        }
+        case r => sync {
+            let answer = view d = r.result { r->why_not<discard, mulIn(d)> }
+            return match answer {
+                case error e => sync {
+                    println(e)
+                    return r.result
+                }
+                case reason => sync {
+                    println(reason)
+                    return r.result
+                }
+            }
+        }
+    }
+}

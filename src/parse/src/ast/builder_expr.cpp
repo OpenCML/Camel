@@ -1889,11 +1889,12 @@ Value Builder::visitEachExpr(cst::EachExpr context) {
 }
 
 /*
-editExpr : 'edit' identDef 'from' logicalOrExpr stmtBlock ;
-viewExpr : 'view' identDef '=' logicalOrExpr stmtBlock ;
+editExpr : 'edit' identDef 'from' logicalOrExpr ('=>' typeExpr)? stmtBlock ;
+viewExpr : 'view' identDef '=' logicalOrExpr ('=>' typeExpr)? stmtBlock ;
 The children of the node are described at BlockHeadLoad. The third child is the block the head
 stands for: for an edit block, the body as a block of its own followed by the hand-over of the
 draft name (the commit reads it); for a view block, the body's statements as they were written.
+The fourth child, when the head writes one, is the type after `=>`.
 Every later stage therefore reads one shape (a block) and writes one lowering, for both kinds of
 block; the kind stays in the node so that what was written is still what the tree says.
 */
@@ -1992,8 +1993,8 @@ Value Builder::visitBlockHeaded(syn::Node context, DataType type) {
         *node << overNode;
     }
     node_ptr_t bodyNode = nullptr;
-    if (const syn::Child body = context.lastChild(); body.isNode()) {
-        bodyNode = any2node(visitBlockExpr(body.node()));
+    if (const syn::Node body = context.node(NK::StmtBlock); body) {
+        bodyNode = any2node(visitBlockExpr(body));
         *node << bodyNode;
     }
     // [2] the block the head stands for: the body, followed by the hand-over an edit block commits.
@@ -2049,6 +2050,14 @@ Value Builder::visitBlockHeaded(syn::Node context, DataType type) {
         setNodeTokenRangeByContext(block, context);
         *block << stmts;
         *node << block;
+    }
+    // [3] the type the head writes after `=>`, when it writes one. Appended after the block so the
+    // children before it keep the shape every later stage reads; a head that writes no type has
+    // three children.
+    if (bodyNode) {
+        if (const syn::Node writtenType = context.type(); writtenType) {
+            *node << any2node(visitType(writtenType));
+        }
     }
     LEAVE(kindName);
     return node;

@@ -12,6 +12,7 @@
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/base.h"
 #include "camel/core/tags.h"
+#include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/intern.h"
 #include "camel/core/type/text.h"
 #include "camel/graph/graph_view.h"
@@ -56,19 +57,99 @@ class JournalSegment {
     GraphDraft &draft_;
 };
 
+/// The number of variables one rule's two sides use: the binding a match writes has this many
+/// entries. A concrete rule knows its own count; a generic rule's instances can differ.
+size_t ruleVarCount(const Rule &rule) {
+    size_t count    = 0;
+    const auto walk = [&](auto &self, const Pattern &pattern) -> void {
+        if (pattern.kind == Pattern::Kind::Var) {
+            count = std::max<size_t>(count, pattern.var + 1);
+        }
+        for (const Pattern &arg : pattern.args) {
+            self(self, arg);
+        }
+        for (const Pattern &statement : pattern.statements) {
+            self(self, statement);
+        }
+    };
+    walk(walk, rule.lhs);
+    walk(walk, rule.rhs);
+    return count;
+}
+
+/// The types a node gives a generic rule materializer: its own result and its operands, with the
+/// callee of a call or function node read separately. A statement-block value's operands are the
+/// node's own inputs; the block's statements are not part of the value's type.
+RuleNodeTypes nodeTypesAt(GraphDraft &draft, gc_node_ref_t node) {
+    RuleNodeTypes types;
+    const auto *header = draft.header(node);
+    if (header == nullptr) {
+        return types;
+    }
+    // A node's data type is the type of what it holds: for a value kept in a cell that is the
+    // cell, and a rule's type variables are solved at the value the node gives. The callee is
+    // the first `with` input of a call; a call's remaining `with` inputs are not the callee.
+    types.result = camel::core::type::valueTypeOf(header->dataType);
+    for (gc_node_ref_t input : draft.normInputsOf(node)) {
+        const auto *inputHeader = draft.header(input);
+        types.operands.push_back(
+            inputHeader != nullptr ? camel::core::type::valueTypeOf(inputHeader->dataType)
+                                   : nullptr);
+    }
+    if (header->kind == GCNodeKind::Call) {
+        const auto with = draft.withInputsOf(node);
+        if (!with.empty()) {
+            if (const auto *calleeHeader = draft.header(with[0]); calleeHeader != nullptr) {
+                types.callee = camel::core::type::valueTypeOf(calleeHeader->dataType);
+            }
+        }
+    } else if (header->kind == GCNodeKind::Func) {
+        types.callee = camel::core::type::valueTypeOf(header->dataType);
+    }
+    return types;
+}
+
+/// The operator roots a descriptor can be reached from: the URIs its token head resolved to at
+/// declaration time, and every overload the group has now that the program's modules are loaded.
+/// A module can add an overload after the rule was declared (`tensor:add` joins `__add__`), so the
+/// group is read here, where the engine has the program in hand.
+std::vector<camel::core::OperId> operatorRootsOf(const Rule &rule) {
+    std::vector<camel::core::OperId> roots = rule.rootOpers;
+    if (!rule.headGroup.empty()) {
+        for (const std::string &uri :
+             camel::core::OperatorTable::instance().groupOperators(rule.headGroup)) {
+            const std::optional<camel::core::OperId> oper =
+                camel::core::OperatorTable::instance().lookup(uri);
+            if (oper && std::find(roots.begin(), roots.end(), *oper) == roots.end()) {
+                roots.push_back(*oper);
+            }
+        }
+    }
+    return roots;
+}
+
 /// Keeps what the engine holds outside the graph relocatable across the safepoints of a rule
 /// condition: the draft's static values and the constant slots the compiled patterns copied out
 /// of it. The rules' Program keeps the objects alive; this only updates the copies.
 class EngineRootScope {
   public:
-    EngineRootScope(GraphTransaction &transaction, std::span<const Rule> rules)
-        : transaction_(transaction), rules_(rules) {
+    EngineRootScope(
+        GraphTransaction &transaction, std::span<const Rule> rules,
+        const std::vector<std::shared_ptr<const RuleBatch>> *batches = nullptr)
+        : transaction_(transaction), rules_(rules), batches_(batches) {
         camel::core::mm::autoSpace().registerExternalRootTracer(
             this,
             "rewrite.engineRoots",
             [this](const camel::core::mm::GenerationalAllocatorWithGC::RefRelocator &relocate) {
                 transaction_.edit().relocateStaticValues(relocate);
                 traceRuleConstants(rules_, relocate);
+                if (batches_ != nullptr) {
+                    for (const auto &batch : *batches_) {
+                        if (batch != nullptr) {
+                            traceRuleConstants(batch->rules, relocate);
+                        }
+                    }
+                }
             });
 #ifndef NDEBUG
         // The Debug-only safepoint draft-root check counts this scope for this draft only: a
@@ -88,6 +169,7 @@ class EngineRootScope {
   private:
     GraphTransaction &transaction_;
     std::span<const Rule> rules_;
+    const std::vector<std::shared_ptr<const RuleBatch>> *batches_;
 };
 } // namespace
 
@@ -244,7 +326,8 @@ RewriteStats DraftWritings::rewrite(
         throw std::logic_error("A rewrite needs a draft with one writing per value.");
     }
     GraphDraft::WritingScope scope(draft_);
-    EngineRootScope roots(transaction(), rules);
+    std::vector<std::shared_ptr<const RuleBatch>> materializedRules;
+    EngineRootScope roots(transaction(), rules, &materializedRules);
     // A rewrite is one edit ("一次 rewrite 全成或全不成"): a failure partway takes the draft back to
     // what the call found, so a caller that runs the rewrite again over the same draft gets the
     // result the first run that finished gave. The journal is open for the whole call, and every
@@ -292,23 +375,6 @@ RewriteStats DraftWritings::rewrite(
                 }
                 ix.keyOf[node] = key;
             }
-        }
-
-        size_t varCount                                = 0;
-        std::function<void(const Pattern &)> countVars = [&](const Pattern &p) {
-            if (p.kind == Pattern::Kind::Var) {
-                varCount = std::max<size_t>(varCount, p.var + 1);
-            }
-            for (const Pattern &arg : p.args) {
-                countVars(arg);
-            }
-            for (const Pattern &statement : p.statements) {
-                countVars(statement);
-            }
-        };
-        for (const Rule &rule : rules) {
-            countVars(rule.lhs);
-            countVars(rule.rhs);
         }
 
         // Nodes the graph keeps by name; they are never erased. The list is the draft's own answer
@@ -370,7 +436,17 @@ RewriteStats DraftWritings::rewrite(
         ix.byRoot.clear();
         ix.callRules.clear();
         for (size_t at = 0; at < rules.size(); ++at) {
-            const Pattern &lhs = rules[at].lhs;
+            const Rule &rule = rules[at];
+            if (rule.materialize) {
+                for (const camel::core::OperId oper : operatorRootsOf(rule)) {
+                    ix.byRoot[oper].push_back(static_cast<uint32_t>(at));
+                }
+                if (rule.callRoot) {
+                    ix.callRules.push_back(static_cast<uint32_t>(at));
+                }
+                continue;
+            }
+            const Pattern &lhs  = rule.lhs;
             const Pattern &root = lhs.kind == Pattern::Kind::Segment ? lhs.args[0] : lhs;
             if (root.kind == Pattern::Kind::Op) {
                 ix.byRoot[root.oper].push_back(static_cast<uint32_t>(at));
@@ -433,6 +509,9 @@ RewriteStats DraftWritings::rewrite(
             /// The rule made for this match when its side was a template over the values the left
             /// side matched; keeps the `rule` pointer alive for as long as the match is held.
             std::shared_ptr<const Rule> ownedRule;
+            /// The batch a concrete instance came from when it was made for this node; keeps the
+            /// `rule` pointer and its constant slots alive for as long as the match is held.
+            std::shared_ptr<const RuleBatch> materialized;
             std::vector<gc_node_ref_t> bind;
             std::vector<gc_node_ref_t> waits;
             std::vector<gc_node_ref_t> terms;
@@ -716,8 +795,9 @@ RewriteStats DraftWritings::rewrite(
             // The first match of the rule whose condition holds.
             const Pattern &rootPattern = sideValuePattern(rule.lhs);
             std::vector<Item> work{{&rootPattern, node}};
-            std::vector<gc_node_ref_t> bind(varCount, kInvalidNodeRef);
-            std::vector<uint8_t> bound(varCount, 0);
+            const size_t neededVars = ruleVarCount(rule);
+            std::vector<gc_node_ref_t> bind(neededVars, kInvalidNodeRef);
+            std::vector<uint8_t> bound(neededVars, 0);
             std::vector<gc_node_ref_t> matchedWaits;
             // The operator terms the left side read below its root. The replacement takes
             // the left side's place, and the terms it no longer reads have to leave the
@@ -915,8 +995,9 @@ RewriteStats DraftWritings::rewrite(
                     !takesPart(node)) {
                     bool statementRoot = false;
                     for (uint32_t ruleAt : *bucket) {
-                        statementRoot =
-                            statementRoot || rules[ruleAt].lhs.kind == Pattern::Kind::Segment;
+                        statementRoot = statementRoot ||
+                                        rules[ruleAt].lhs.kind == Pattern::Kind::Segment ||
+                                        rules[ruleAt].statementRoot;
                     }
                     if (!statementRoot) {
                         continue;
@@ -927,9 +1008,38 @@ RewriteStats DraftWritings::rewrite(
                 matchPerms_                                    = head->permissions;
                 RootPlan entry;
                 entry.node = node;
+                std::optional<RuleNodeTypes> nodeTypes;
+                const auto typesAt = [&]() -> const RuleNodeTypes & {
+                    if (!nodeTypes) {
+                        nodeTypes = nodeTypesAt(draft_, node);
+                    }
+                    return *nodeTypes;
+                };
                 for (uint32_t ruleAt : *bucket) {
                     const Rule &rule = rules[ruleAt];
                     if ((rule.needs & ~context) != 0) {
+                        continue;
+                    }
+                    if (rule.materialize) {
+                        std::shared_ptr<const RuleBatch> batch = rule.materialize(typesAt());
+                        if (!batch) {
+                            continue;
+                        }
+                        materializedRules.push_back(batch);
+                        for (const Rule &concrete : batch->rules) {
+                            if ((concrete.needs & ~context) != 0) {
+                                continue;
+                            }
+                            std::optional<RootMatch> found = matchRuleAt(node, context, concrete);
+                            if (!found) {
+                                continue;
+                            }
+                            if (selection.pickRoot && !selection.pickRoot(concrete, node)) {
+                                continue;
+                            }
+                            found->materialized = batch;
+                            entry.matches.push_back(std::move(*found));
+                        }
                         continue;
                     }
                     std::optional<RootMatch> found = matchRuleAt(node, context, rule);
@@ -2235,7 +2345,8 @@ RewriteStats DraftWritings::rewrite(
 SaturateStats DraftWritings::saturate(std::span<const Rule> rules, const Budget &budget) {
     SaturateStats stats;
     for (const Rule &rule : rules) {
-        if (rule.lhs.kind == Pattern::Kind::Segment || rule.rhs.kind == Pattern::Kind::Segment) {
+        if (rule.lhs.kind == Pattern::Kind::Segment || rule.rhs.kind == Pattern::Kind::Segment ||
+            rule.statementRoot) {
             throw RuleCompileError(
                 std::format(
                     "Rule '{}' is a statement-block rule: a saturation rewrites values and has no "
@@ -2245,30 +2356,16 @@ SaturateStats DraftWritings::saturate(std::span<const Rule> rules, const Budget 
         }
     }
     GraphDraft::WritingScope scope(draft_);
-    EngineRootScope roots(transaction(), rules);
+    std::vector<std::shared_ptr<const RuleBatch>> materializedRules;
+    EngineRootScope roots(transaction(), rules, &materializedRules);
     rebuild();
     struct Found {
-        size_t rule;
+        const Rule *rule;
         gc_node_ref_t root;
         std::vector<gc_node_ref_t> vars;
         MatchRemainder remainder;
+        std::shared_ptr<const RuleBatch> materialized;
     };
-    size_t varCount                                = 0;
-    std::function<void(const Pattern &)> countVars = [&](const Pattern &p) {
-        if (p.kind == Pattern::Kind::Var) {
-            varCount = std::max<size_t>(varCount, p.var + 1);
-        }
-        for (const Pattern &arg : p.args) {
-            countVars(arg);
-        }
-        for (const Pattern &statement : p.statements) {
-            countVars(statement);
-        }
-    };
-    for (const Rule &rule : rules) {
-        countVars(rule.lhs);
-        countVars(rule.rhs);
-    }
     // The nodes a rule may be rooted at, by operator, ascending: the draft's one candidate table,
     // shared with the greedy driver (`rebuildRootCandidates`, writings_internal.h
     // `Index::RootCandidates`). This driver looks its rules up in the buckets instead of walking
@@ -2282,8 +2379,92 @@ SaturateStats DraftWritings::saturate(std::span<const Rule> rules, const Budget 
         // The slots this round starts with. Read-only for the rest of the round: the draft only
         // appends, so `[slots, nodeSlotCount())` is exactly the ids this round made.
         const size_t slots   = draft_.nodeSlotCount();
+        const auto consider  = [&](gc_node_ref_t node,
+                                   camel::core::sem::PermissionMask context,
+                                   const Rule &rule,
+                                   std::shared_ptr<const RuleBatch>
+                                       materialized) {
+            matchPerms_ = draft_.header(node)->permissions;
+            std::vector<Item> work{{&rule.lhs, node}};
+            const size_t neededVars = ruleVarCount(rule);
+            std::vector<gc_node_ref_t> bind(neededVars, kInvalidNodeRef);
+            std::vector<uint8_t> bound(neededVars, 0);
+            MatchRemainder remainder;
+            matchFrom(
+                context,
+                work,
+                0,
+                bind,
+                bound,
+                nullptr,
+                nullptr, // saturation leaves the alternatives standing: nothing is erased
+                !ordered_ && !rule.twoWay,
+                [&] {
+                    if (!rule.when || rule.when(Match{*this, node, bind, remainder})) {
+                        // Saturation uses the same selected admission guards as greedy rewriting.
+                        // Extraction chooses from admitted alternatives; it cannot restore a guard.
+                        if (dropsProtected(rule, bind, remainder)) {
+                            return false;
+                        }
+                        found.push_back(Found{&rule, node, bind, remainder, materialized});
+                        return true;
+                    }
+                    return false;
+                },
+                &remainder);
+        };
         for (size_t r = 0; r < rules.size(); ++r) {
             const Rule &rule = rules[r];
+            if (rule.materialize) {
+                // Saturation leaves call roots out: a call writes an effect and a saturation keeps
+                // alternatives standing. A one-way generic rule is asked at the roots of its head.
+                // A two-way rule also has its right side as a left side when the other direction is
+                // taken, and that side's root operator is not named by the declaration's head, so
+                // such a rule is asked at every operator root; its concrete rules still decide the
+                // match.
+                const auto atNode = [&](gc_node_ref_t node) {
+                    // A round that was taken back erased the nodes it made, and their ids were
+                    // appended to these buckets as it went: a bucket may name a node the draft no
+                    // longer has, which rebuilding from every slot would never have listed.
+                    if (!draft_.alive(node) || !takesPart(node)) {
+                        return;
+                    }
+                    const camel::core::sem::PermissionMask context = contextOf(node);
+                    if ((rule.needs & ~context) != 0) {
+                        return;
+                    }
+                    std::shared_ptr<const RuleBatch> batch =
+                        rule.materialize(nodeTypesAt(draft_, node));
+                    if (!batch) {
+                        return;
+                    }
+                    materializedRules.push_back(batch);
+                    for (const Rule &concrete : batch->rules) {
+                        if ((concrete.needs & ~context) != 0) {
+                            continue;
+                        }
+                        consider(node, context, concrete, batch);
+                    }
+                };
+                if (rule.twoWay) {
+                    for (gc_node_ref_t node : index_->roots.order) {
+                        if (draft_.header(node)->kind == GCNodeKind::Oper) {
+                            atNode(node);
+                        }
+                    }
+                } else {
+                    for (const camel::core::OperId oper : operatorRootsOf(rule)) {
+                        const auto bucket = index_->roots.byOper.find(oper);
+                        if (bucket == index_->roots.byOper.end()) {
+                            continue;
+                        }
+                        for (gc_node_ref_t node : bucket->second) {
+                            atNode(node);
+                        }
+                    }
+                }
+                continue;
+            }
             if (rule.lhs.kind != Pattern::Kind::Op) {
                 continue;
             }
@@ -2292,14 +2473,9 @@ SaturateStats DraftWritings::saturate(std::span<const Rule> rules, const Budget 
                 continue;
             }
             for (gc_node_ref_t node : bucket->second) {
-                // A round that was taken back erased the nodes it made, and their ids were
-                // appended to these buckets as it went: a bucket may name a node the draft no
-                // longer has, which rebuilding from every slot would never have listed.
                 if (!draft_.alive(node)) {
                     continue;
                 }
-                // `takesPart` is asked again, for the other direction: a node the round made took
-                // no part when it was appended and may take part now.
                 if (!takesPart(node)) {
                     continue;
                 }
@@ -2307,34 +2483,7 @@ SaturateStats DraftWritings::saturate(std::span<const Rule> rules, const Budget 
                 if ((rule.needs & ~context) != 0) {
                     continue;
                 }
-                matchPerms_ = draft_.header(node)->permissions;
-                std::vector<Item> work{{&rule.lhs, node}};
-                std::vector<gc_node_ref_t> bind(varCount, kInvalidNodeRef);
-                std::vector<uint8_t> bound(varCount, 0);
-                MatchRemainder remainder;
-                matchFrom(
-                    context,
-                    work,
-                    0,
-                    bind,
-                    bound,
-                    nullptr,
-                    nullptr, // saturation leaves the alternatives standing: nothing is erased
-                    !ordered_ && !rule.twoWay,
-                    [&] {
-                        if (!rule.when || rule.when(Match{*this, node, bind, remainder})) {
-                            // Saturation uses the same selected admission guards as greedy
-                            // rewriting. Extraction chooses from admitted alternatives; it cannot
-                            // restore a guard.
-                            if (dropsProtected(rule, bind, remainder)) {
-                                return false;
-                            }
-                            found.push_back(Found{r, node, bind, remainder});
-                            return true;
-                        }
-                        return false;
-                    },
-                    &remainder);
+                consider(node, context, rule, {});
             }
         }
         stats.matches += found.size();
@@ -2352,7 +2501,7 @@ SaturateStats DraftWritings::saturate(std::span<const Rule> rules, const Budget 
         bool progress            = false;
         bool stopped             = false;
         for (const Found &match : found) {
-            const Rule &rule = rules[match.rule];
+            const Rule &rule = *match.rule;
             // The budget is read against what the round has added on top of what the earlier rounds
             // added: a cut is a stop, not an error, and it belongs to the whole run.
             if (stats.newWritings + roundWritings >= budget.newWritings ||

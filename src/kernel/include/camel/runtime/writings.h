@@ -309,6 +309,20 @@ struct RuleActionOutcome {
     std::string reason;
 };
 
+/// The types a node has at the place a generic rule is matched: what it evaluates to, the operands
+/// its operator or call takes (the callee is not one of them), and the callee's value type. The
+/// engine hands these to the materializer of a generic rule descriptor; the materializer derives
+/// the concrete instances that can match a node of these types, and the concrete matcher still
+/// decides whether one does. A node whose operand or result type the materializer cannot read is
+/// not matched by an instance of that shape.
+struct RuleNodeTypes {
+    camel::core::type::Type *result = nullptr;
+    std::vector<camel::core::type::Type *> operands;
+    camel::core::type::Type *callee = nullptr;
+};
+
+struct RuleBatch;
+
 /// `lhs => rhs`: whenever the left side matches, the right side is another writing of the value
 /// of the node it matched. `needs` is the numeric permissions the value must have (the
 /// policy's and the node's). A rule that holds both ways is two rules.
@@ -340,6 +354,30 @@ struct Rule {
     /// right side cannot be built at these values: the application is abandoned and `why_not`
     /// reports that reason. Absent on rules whose right side is already built.
     std::function<std::shared_ptr<const Rule>(const Match &, std::string &why)> specialize;
+    /// A generic rule's descriptor: makes the concrete rules that can match a node of the given
+    /// types, in the order the instances are tried. The engine calls it at the node, keeps every
+    /// batch it receives for the lifetime of the run, and matches each concrete rule with the same
+    /// matcher the rule set's own rules use. Empty on every concrete rule.
+    std::function<std::shared_ptr<const RuleBatch>(const RuleNodeTypes &)> materialize;
+    /// The operators a descriptor's operator head names, in the order the declaration resolved
+    /// them; a descriptor with a call head has `callRoot` and no operator bucket. A concrete rule
+    /// leaves these empty.
+    std::vector<camel::core::OperId> rootOpers;
+    /// The operator group a token head names (`__add__` for `+`). The roots of such a head are
+    /// the group's overloads as the running program has them: a module loaded after the rules can
+    /// add an overload (`tensor:add` to `__add__`), so the operator table answers this again when
+    /// the engine builds its buckets. Empty on a call head and on a concrete rule.
+    std::string headGroup;
+    bool callRoot = false;
+    /// Whether the left side is a statement block: such a rule reaches a root that does not take
+    /// part in a value law (principle 9.11). Concrete rules keep the left side's shape themselves.
+    bool statementRoot = false;
+};
+
+/// The concrete rules a generic descriptor made at one node, owned by the run that asked for
+/// them. The engine traces the constants of every batch while the run is alive.
+struct RuleBatch {
+    std::vector<Rule> rules;
 };
 
 /// One candidate of a selected rewrite, measured after its right side is instantiated: the rule,
@@ -774,6 +812,35 @@ class DraftWritings : private WritingObserver {
     uint8_t shapeOf(gc_node_ref_t node);
     bool writtenInPlace(gc_node_ref_t node);
     bool takesPart(gc_node_ref_t node);
+    /// Why the selected local deletion guards do not admit discarding a computation: the node the
+    /// scan stopped at, and the law or guard that refused it. `why_not` names both (design
+    /// principles 11.2, 11.1, 9.7): `Effect` is the delete law itself (only a computation that
+    /// writes no resource can be deleted), `Order` and `Fault` are the caller's selected guards.
+    struct DeletionRefusal {
+        enum class Kind : uint8_t {
+            Effect,
+            Order,
+            Fault,
+        };
+        enum class Fact : uint8_t {
+            WritesResource,    // an external access or a write of state the program owns
+            WriteOutlivesCall, // its value is written in place: a write that outlives the call
+            NoSummary,         // a call, loop, branch or each, or an operator with no body
+            CarriesOrdering,   // an ordering edge
+            WaitedOn,          // something waits on it
+            WrittenInPlace,    // its value is written in place
+            MayFault,          // it may fault
+        };
+        Kind kind        = Kind::Effect;
+        Fact fact        = Fact::WritesResource;
+        gc_node_ref_t at = kInvalidNodeRef;
+    };
+    std::optional<DeletionRefusal> deletionRefusal(gc_node_ref_t node);
+    /// The dropped binding the selected guards veto (the first one in binding order, and the node
+    /// of its computation that refused), or nullopt when the guards admit the discard.
+    /// `remainder` is the value of the associative pattern's unmatched terms.
+    std::optional<DeletionRefusal> protectedDrop(
+        const Rule &rule, std::span<const gc_node_ref_t> bind, const MatchRemainder &remainder);
     /// Whether the selected local deletion guards admit discarding this computation.
     bool deletionAllowed(gc_node_ref_t node);
     /// Whether a discarded binding is vetoed by the caller's selected deletion guards.
