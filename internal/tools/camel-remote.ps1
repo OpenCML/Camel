@@ -5938,6 +5938,20 @@ case "`$freekb" in
         ;;
     *)
         echo "[camel-remote] host: `$((freekb/1048576)) GB free (a run needs '$($MinFreeGb)' GB)"
+        # The installs kept for earlier builds go first, oldest first, not one a reading holds and not a
+        # promotion's: a build can make them again, and a refusal here must not stand beside a hundred
+        # gigabytes of them. The tool is the one in this checkout, or in another when this one is new.
+        build_room_gib=`${CAMEL_BUILD_FREE_GIB:-30}
+        if [ "`$freekb" -lt "`$((build_room_gib * 1048576))" ] && [ '$($DryRun.ToString())' != True ]; then
+            for room_tool in "`$R/internal/tools/host-slots.sh" "`$HOME/$($cfg.hostWorkRoot)"/*/internal/tools/host-slots.sh; do
+                [ -f "`$room_tool" ] || continue
+                bash "`$room_tool" make-room "`$HOME" "`$((build_room_gib * 1048576))" ||
+                    echo "[camel-remote] WARNING: under `$build_room_gib GB free even after letting go of the installs kept for earlier builds"
+                break
+            done
+            freekb=`$(df -P -k "`$HOME" 2>/dev/null | awk 'NR==2{print `$4}')
+            echo "[camel-remote] host: `$((freekb/1048576)) GB free after letting go of kept installs"
+        fi
         # Under the reclaim threshold (`-ReclaimBelowGb`, never lower than `-MinFreeGb`) the reclaim runs
         # before the verdict: what is idle on this host is often
         # enough, and a guard whose only advice is "go and run -Clean" turns one lane's disk problem into
@@ -7131,7 +7145,7 @@ build_started_s=`$(date +%s)
     # The disk is shared by every slot, every retained install and the cache, and a build writes
     # several gigabytes: room is made before it starts, by letting go of the retained installs kept
     # longest ago (not one a reading holds, not a promotion's), rather than found missing minutes in.
-    build_room_gib=`${CAMEL_BUILD_FREE_GIB:-10}
+    build_room_gib=`${CAMEL_BUILD_FREE_GIB:-30}
     if ! bash "`$install_lock_tool" make-room "`$R" "`$(( build_room_gib * 1024 * 1024 ))"; then
         echo "[camel-remote] WARNING: the disk holding `$R has less than `$build_room_gib GiB free even after letting go of every retained install no reading holds; this build may fail for room"
         df -h -- "`$R" 2>/dev/null | tail -n 1
