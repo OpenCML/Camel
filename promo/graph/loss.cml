@@ -1,0 +1,18 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+// The loss alone and its derivative once, for the graphs the film shows: small enough to draw whole.
+
+import { grad } from autodiff
+import { abs } from math
+
+with <w: float>
+func loss(x: float, y: float) => float {
+    let e = w * x - y
+    let a = abs(e)
+    return if a < 1.0 then 0.5 * e * e else a - 0.5
+}
+
+func main() sync {
+    println(grad(loss)<0.5>(3.0, 6.0))
+}
