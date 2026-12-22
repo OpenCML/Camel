@@ -1,0 +1,2 @@
+error[SemanticDiag::CmlUnsupportedConstruct]: std::cml cannot print __root__: a 'inline' region, which is not a branch or loop region.
+help: This version prints expressions, `let` and `var`, branches, loops, closures, `with` and `var` parameters, `sync` blocks, and one `type` statement for each named struct type the program names. Tags, generic instances and the other region kinds are refused.

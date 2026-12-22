@@ -1,0 +1,48 @@
+digraph GraphIR {
+    subgraph cluster_F01 {
+        label="loss";
+        F01 [label="ARGS", type="ARGS"];
+        O01 [label="EXIT", type="EXIT"];
+        N00 [label="w", type="PORT", param_name="w", param_kind="with", param_index="0", value_type="float", origin=5, span="8:6-8:14", srcfile="/home/zjwei/camel-work/promo-src/promo/graph/loss.cml"];
+        N01 [label="x", type="PORT", param_name="x", param_kind="normal", param_index="0", value_type="float", origin=9, span="9:10-9:18", srcfile="/home/zjwei/camel-work/promo-src/promo/graph/loss.cml"];
+        N02 [label="y", type="PORT", param_name="y", param_kind="normal", param_index="1", value_type="float", origin=11, span="9:20-9:28", srcfile="/home/zjwei/camel-work/promo-src/promo/graph/loss.cml"];
+        N03 [label="std:op/mul_d", type="OPER", origin=25499, span="10:14-10:15", srcfile="/home/zjwei/camel-work/promo-src/promo/graph/loss.cml", value_type="float"];
+        N04 [label="std:op/sub_d", type="OPER", origin=25500, span="10:18-10:19", srcfile="/home/zjwei/camel-work/promo-src/promo/graph/loss.cml", value_type="float"];
+        N05 [label="math:abs_d", type="OPER", origin=25548, span="11:12-11:15", srcfile="/home/zjwei/camel-work/promo-src/promo/graph/loss.cml", value_type="float"];
+        N06 [label="1.0", type="DATA", origin=25550, span="12:18-12:21", srcfile="/home/zjwei/camel-work/promo-src/promo/graph/loss.cml", value_type="float"];
+        N07 [label="std:op/lt_d", type="OPER", origin=25551, span="12:16-12:17", srcfile="/home/zjwei/camel-work/promo-src/promo/graph/loss.cml", value_type="bool"];
+        N08 [label="PICK", type="PICK", origin=25552, span="12:11-12:51", srcfile="/home/zjwei/camel-work/promo-src/promo/graph/loss.cml", value_type="float"];
+        N09 [label="0.5", type="DATA", origin=25556, span="12:27-12:30", srcfile="/home/zjwei/camel-work/promo-src/promo/graph/loss.cml", value_type="float"];
+        N0A [label="std:op/mul_d", type="OPER", origin=25557, span="12:31-12:32", srcfile="/home/zjwei/camel-work/promo-src/promo/graph/loss.cml", value_type="float"];
+        N0B [label="std:op/mul_d", type="OPER", origin=25558, span="12:35-12:36", srcfile="/home/zjwei/camel-work/promo-src/promo/graph/loss.cml", value_type="float"];
+        N0C [label="std:op/sub_d", type="OPER", origin=25562, span="12:46-12:47", srcfile="/home/zjwei/camel-work/promo-src/promo/graph/loss.cml", value_type="float"];
+        F01 -> N00 [label="0", type="WITH_PORT"];
+        F01 -> N01 [label="0", type="NORM_PORT"];
+        F01 -> N02 [label="1", type="NORM_PORT"];
+        N08 -> O01 [label="0", type="EXIT"];
+        N00 -> N03 [label="0|0", type="NORM"];
+        N01 -> N03 [label="0|1", type="NORM"];
+        N03 -> N04 [label="0|0", type="NORM"];
+        N02 -> N04 [label="0|1", type="NORM"];
+        N04 -> N05 [label="0|0", type="NORM"];
+        N05 -> N07 [label="0|0", type="NORM"];
+        N06 -> N07 [label="0|1", type="NORM"];
+        N07 -> N08 [label="0|0", type="NORM"];
+        N0B -> N08 [label="0|1", type="NORM"];
+        N0C -> N08 [label="0|2", type="NORM"];
+        N09 -> N0A [label="0|0", type="NORM"];
+        N04 -> N0A [label="1|1", type="NORM"];
+        N0A -> N0B [label="0|0", type="NORM"];
+        N04 -> N0B [label="2|1", type="NORM"];
+        N05 -> N0C [label="1|0", type="NORM"];
+        N09 -> N0C [label="1|1", type="NORM"];
+    }
+    O00 [label="EXIT", type="EXIT"];
+    N0D [label="std:io/println", type="OPER", origin=25572, span="16:4-16:11", srcfile="/home/zjwei/camel-work/promo-src/promo/graph/loss.cml", value_type="void"];
+    N0E [label="GATE", type="GATE", value_type="void"];
+    N0F [label="0.0", type="DATA", value_type="float"];
+    N0E -> O00 [label="0", type="EXIT"];
+    N0F -> N0D [label="0|0", type="NORM"];
+    N0D -> N0E [label="0|0", type="NORM"];
+    N0D -> N0E [label="SYNC", type="SYNC"];
+}

@@ -1,0 +1,15 @@
+graph-source rc=0 :: /home/zjwei/camel-work/.slots/build-0/out/latest/bin/camel /home/zjwei/camel-work/promo-src/promo/graph/loss.cml std::gir std::nop
+graph-grad rc=0 :: /home/zjwei/camel-work/.slots/build-0/out/latest/bin/camel /home/zjwei/camel-work/promo-src/promo/graph/loss.cml std::macro std::gir std::nop
+graph-opt rc=0 :: /home/zjwei/camel-work/.slots/build-0/out/latest/bin/camel /home/zjwei/camel-work/promo-src/promo/graph/loss.cml std::macro std::opt std::gir std::nop
+json-source rc=0 :: /home/zjwei/camel-work/.slots/build-0/out/latest/bin/camel /home/zjwei/camel-work/promo-src/promo/graph/loss.cml std::jgir canonical=true std::nop
+json-grad rc=0 :: /home/zjwei/camel-work/.slots/build-0/out/latest/bin/camel /home/zjwei/camel-work/promo-src/promo/graph/loss.cml std::macro std::jgir canonical=true std::nop
+json-opt rc=0 :: /home/zjwei/camel-work/.slots/build-0/out/latest/bin/camel /home/zjwei/camel-work/promo-src/promo/graph/loss.cml std::macro std::opt std::jgir canonical=true std::nop
+source-grad rc=1 :: /home/zjwei/camel-work/.slots/build-0/out/latest/bin/camel /home/zjwei/camel-work/promo-src/promo/graph/loss.cml std::macro std::cml std::nop
+source-opt rc=1 :: /home/zjwei/camel-work/.slots/build-0/out/latest/bin/camel /home/zjwei/camel-work/promo-src/promo/graph/loss.cml std::macro std::opt std::cml std::nop
+value-nvm rc=0 :: /home/zjwei/camel-work/.slots/build-0/out/latest/bin/camel /home/zjwei/camel-work/promo-src/promo/graph/loss.cml std::macro std::opt std::nvm
+fit-nvm rc=0 :: /home/zjwei/camel-work/.slots/build-0/out/latest/bin/camel /home/zjwei/camel-work/promo-src/promo/graph/fit.cml std::macro std::opt std::nvm
+value-fvm rc=0 :: /home/zjwei/camel-work/.slots/build-0/out/latest/bin/camel /home/zjwei/camel-work/promo-src/promo/graph/loss.cml std::macro std::opt std::fvm
+fit-fvm rc=0 :: /home/zjwei/camel-work/.slots/build-0/out/latest/bin/camel /home/zjwei/camel-work/promo-src/promo/graph/fit.cml std::macro std::opt std::fvm
+value-jit rc=0 :: /home/zjwei/camel-work/.slots/build-0/out/latest/bin/camel /home/zjwei/camel-work/promo-src/promo/graph/loss.cml std::macro std::opt std::jit
+fit-jit rc=0 :: /home/zjwei/camel-work/.slots/build-0/out/latest/bin/camel /home/zjwei/camel-work/promo-src/promo/graph/fit.cml std::macro std::opt std::jit
+torch not installed here

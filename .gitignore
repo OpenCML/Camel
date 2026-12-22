@@ -85,3 +85,6 @@ tmp_artifacts/
 scripts/hooks/relaxed-traces.list
 # The timestamp the remote wrapper writes before a run: it is the tool's, not a change to the tree.
 .readings-newer-than
+
+# The graph film's readings are kept on the dm/promo-graph-readings branch.
+!promo/graph/out/
