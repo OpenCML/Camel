@@ -14,7 +14,7 @@
     #voice { position: absolute; left: 0; right: 0; top: 62%; text-align: center; color: #f2eee4; font: 16px system-ui, sans-serif; text-shadow: 0 0 8px #0b0b0c, 0 0 8px #0b0b0c; }
     #play span:empty { display: none; }
 </style>
-<div id="stage"><canvas id="ink" width="1920" height="1080"></canvas><canvas id="light" width="480" height="270"></canvas><button id="play"><span>Preparing the sound, some ten seconds</span></button><label id="voice"><input type="checkbox" checked> Draft voice: this browser reads the narration</label></div>
+<div id="stage"><canvas id="ink" width="1920" height="1080"></canvas><canvas id="light" width="480" height="270"></canvas><button id="play"><span>Preparing the sound</span></button><label id="voice"><input type="checkbox" checked> Draft voice: this browser reads the narration</label></div>
 <script src="film.js"></script>
 <script src="sound.js"></script>
 <script>
@@ -34,7 +34,7 @@
         await load(WORDMARK);
         mathematics(CUE.math);
         paint(7);
-        const sound = await score(0, LENGTH, 24000);
+        const sound = await score(0, LENGTH);
         let ac, node, began = 0, at = 0, playing = false;
         say.textContent = 'Play';
         const chosen = () => { const all = speechSynthesis.getVoices().filter((v) => /^en/.test(v.lang)), like = [/Natural.*United States|(Andrew|Ava|Brian|Emma).*Natural/, /Natural/, /Google US/, /Samantha|Daniel|Alex/]; return like.map((k) => all.find((v) => k.test(v.name))).find(Boolean) || all[0]; };
@@ -46,7 +46,7 @@
                 const u = new SpeechSynthesisUtterance(words);
                 u.voice = chosen() || null;
                 u.lang = 'en-US';
-                u.rate = 0.95;
+                u.rate = 1.08;
                 speechSynthesis.speak(u);
             }
         };

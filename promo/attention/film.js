@@ -5,28 +5,29 @@
 //
 // One program, scaled dot-product attention, is read line by line, taken apart into what waits for what, run, and
 // put back as it was. Every cell drawn is a number computed here from the same few lines.
-const LENGTH = 64, BEAT = 0.5;
+const LENGTH = 51.5, BEAT = 0.5;
 // the narration: when each sentence starts, and how long a calm reader takes over it
 const SAY = [
-    [1.2, 1.9, 'This is attention.', '这是注意力机制。'],
-    [3.5, 4.9, 'A few lines of code, at the heart of today’s language models.', '短短几行代码，今天的语言模型都以它为核心。'],
-    [9.0, 2.5, 'We read it from top to bottom.', '我们从上往下读。'],
-    [11.9, 1.7, 'So does the machine.', '机器也是。'],
-    [14.0, 3.3, 'One line. Then the next.', '一行，然后下一行。'],
-    [19.2, 2.0, 'But look at these three.', '但是看这三行。'],
-    [21.7, 2.4, 'None of them needs the others.', '谁都不需要另外两行的结果。'],
-    [24.5, 2.8, 'They could all happen at the same time.', '它们完全可以同时进行。'],
-    [28.3, 2.2, 'The math always knew that.', '数学一直知道这一点。'],
-    [30.9, 3.0, 'The code just had no way to say it.', '只是代码没有办法说出来。'],
-    [34.6, 3.2, 'So keep only what truly has to wait.', '那就只留下真正需要等待的。'],
-    [39.3, 2.1, 'And this is what’s left.', '剩下的，就是它。'],
-    [52.0, 2.5, 'Not a picture of the program.', '它不是程序的示意图。'],
-    [56.2, 1.6, 'The program.', '它就是程序。'],
+    [0.6, 1.6, 'This is attention.', '这是注意力机制。'],
+    [2.5, 4.2, 'A few lines of code, at the heart of today’s language models.', '短短几行代码，今天的语言模型都以它为核心。'],
+    [7.1, 2.1, 'We read it from top to bottom.', '我们从上往下读。'],
+    [9.4, 1.4, 'So does the machine.', '机器也是。'],
+    [11.1, 2.7, 'One line. Then the next.', '一行，然后下一行。'],
+    [15.2, 1.7, 'But look at these three.', '但是看这三行。'],
+    [17.1, 2, 'None of them needs the others.', '谁都不需要另外两行的结果。'],
+    [19.3, 2.4, 'They could all happen at the same time.', '它们完全可以同时进行。'],
+    [22.5, 1.9, 'The math always knew that.', '数学一直知道这一点。'],
+    [24.6, 2.6, 'The code just had no way to say it.', '只是代码没有办法说出来。'],
+    [27.7, 2.8, 'So keep only what truly has to wait.', '那就只留下真正需要等待的。'],
+    [30.9, 1.8, 'And this is what’s left.', '剩下的，就是它。'],
+    [41.2, 2.2, 'Not a picture of the program.', '它不是程序的示意图。'],
+    [44.5, 1.3, 'The program.', '它就是程序。'],
 ];
-const CUE = { read: 10.1, machine: 12.9, steps: [12.9, 13.5, 14.5, 16.8, 17.4, 17.9, 18.4], three: 20.35, apart: 22.4, same: 26.3, math: 28.0, knew: 29.6, page: 34.2, lift: 35.4, run: 42, whole: 50, back: 53.2, home: 56.4, title: 59.2, name: 61.4 };
+const CUE = { read: 8.1, machine: 10.2, steps: [10.2, 10.7, 11.45, 13.3, 13.7, 14.05, 14.4], stop: 14.8, three: 16.1, apart: 17.6, same: 20.8, math: 22.2, knew: 23.5, named: 24.7, struck: 26.1, page: 27.5, lift: 28.3, run: 33.2, whole: 39.6, back: 42.2, home: 44.6, title: 47, name: 49 };
+const LIFT = 1.25, RATE = 5 / (CUE.whole - CUE.run), SWEEP = 1.4, RETURN = 1.1; // seconds of film for one of the graph's
 // the graph keeps its own clock: 6 to 8 it is taken out of the page, 8 to 13 it runs, 13 to 14 it runs again in one sweep
-const clock = (t) => (t < CUE.run ? Math.min(8, 6 + (t - CUE.lift) / 1.75) : t < CUE.whole ? 8 + (t - CUE.run) * 0.625 : t < CUE.back ? 13 + (t - CUE.whole) / 1.6 : Math.max(6, 8 - (t - CUE.back) / 1.45));
-const film = (g) => (g < 8 ? CUE.lift + (g - 6) * 1.75 : g < 13 ? CUE.run + (g - 8) / 0.625 : CUE.whole + (g - 13) * 1.6);
+const clock = (t) => (t < CUE.run ? Math.min(8, 6 + (t - CUE.lift) / LIFT) : t < CUE.whole ? 8 + (t - CUE.run) * RATE : t < CUE.back ? 13 + (t - CUE.whole) / SWEEP : Math.max(6, 8 - (t - CUE.back) / RETURN));
+const film = (g) => (g < 8 ? CUE.lift + (g - 6) * LIFT : g < 13 ? CUE.run + (g - 8) / RATE : CUE.whole + (g - 13) * SWEEP);
 const INK = '#0b0b0c', BONE = '#f2eee4', AMBER = '#ffb300', DIM = '#8d887e', FAINT = '#2b2a29';
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const mix = (a, b, x) => a + (b - a) * x;
@@ -154,14 +155,14 @@ const spot = (l, col, len = 1) => { const [x, y] = cell(l, col); return [x + (le
 function page(t) {
     ground(INK);
     // from one word out to the whole program; later a step closer to the three lines
-    const away = inout(ramp(t, 1.9, 6.4)), near = t < CUE.math ? inout(ramp(t, CUE.three - 0.5, CUE.three + 1.6)) : 0;
+    const away = inout(ramp(t, 0.9, 4.1)), near = t < CUE.math ? inout(ramp(t, CUE.three - 0.5, CUE.three + 1.6)) : 0;
     const word = spot(1, 5, 9), z = Math.exp(mix(Math.log(4.4), 0, away)) * mix(1, 1.08, near), fx = mix(word[0], 960, away), fy = mix(mix(word[1], 540, away), 500, near);
     c.save();
     glow.save();
     for (const g of [c, glow]) { g.translate(960, 540); g.scale(z, z); g.translate(-fx, -fy); }
 
     const step = t < CUE.machine || t >= CUE.math ? -1 : CUE.steps.filter((s) => t >= s).length - 1, all = t >= CUE.same && t < CUE.math;
-    const three = t >= CUE.math ? 0 : inout(ramp(t, CUE.three - 0.25, CUE.three + 0.25)), stopped = ramp(t, 19.0, 19.4);
+    const three = t >= CUE.math ? 0 : inout(ramp(t, CUE.three - 0.25, CUE.three + 0.25)), stopped = ramp(t, CUE.stop, CUE.stop + 0.35);
     if (step >= 0 && !all && stopped < 1) {
         const from = Math.max(0, step - 1), y = mix(cell(from, 0)[1], cell(step, 0)[1], out(ramp(t, CUE.steps[step], CUE.steps[step] + 0.3)));
         c.fillStyle = rgba(AMBER, (1 - stopped) * out(ramp(t, CUE.machine, CUE.machine + 0.3)));
@@ -189,9 +190,9 @@ function page(t) {
     SOURCE.forEach((s, l) => {
         const own = l >= 2 && l <= 4, [x, y] = cell(l, 0), lit = (step === l && !all && stopped < 0.5) || (all && own && t > CUE.same + 0.08);
         // the eye goes down the page, then the machine does
-        const eye = Math.exp(-(((t - (CUE.read + l * 0.13)) / 0.22) ** 2));
+        const eye = Math.exp(-(((t - (CUE.read + l * 0.11)) / 0.18) ** 2));
         let color = BONE;
-        if (t > CUE.read - 0.6 && t < CUE.machine) color = blend('#a8a399', BONE, Math.max(eye, 1 - ramp(t, CUE.read - 0.6, CUE.read - 0.2), ramp(t, 11.6, 12)));
+        if (t > CUE.read - 0.6 && t < CUE.machine) color = blend('#a8a399', BONE, Math.max(eye, 1 - ramp(t, CUE.read - 0.6, CUE.read - 0.2), ramp(t, CUE.machine - 0.7, CUE.machine - 0.4)));
         if (step >= 0) color = l < step ? '#7d786f' : BONE;
         if (step >= 0 && (stopped > 0 || three > 0)) color = own ? blend('#7d786f', BONE, stopped) : blend('#7d786f', '#4a4743', three);
         if (lit) color = INK;
@@ -224,7 +225,7 @@ function ink(n, l, at, t) {
 }
 
 // the page once more: its words light in the order the run went, the ones that wait for nothing between them together
-const PULSE = 0.2;
+const PULSE = 0.17;
 function home(t) {
     ground(INK);
     const gone = 1 - inout(ramp(t, CUE.title - 0.8, CUE.title - 0.1));
@@ -281,8 +282,8 @@ function mathematics(t) {
     boxes.slice(0, 3).forEach(([x0, x1], i) => { const g = inout(ramp(t, CUE.knew + i * 0.08, CUE.knew + 0.4 + i * 0.08)); c.fillRect(x0 - 6, y - 124 + 168 * (1 - g), x1 - x0 + 12, 168 * g); });
     c.globalCompositeOperation = 'source-over';
     // the order the page gives them is nowhere in it
-    if (t > 31) ['line 3', 'line 4', 'line 5'].forEach((v, i) => {
-        const [x0, x1] = boxes[i], mid = (x0 + x1) / 2, a = out(ramp(t, 31 + i * 0.12, 31.4 + i * 0.12)), struck = inout(ramp(t, 32.7 + i * 0.1, 33 + i * 0.1));
+    if (t > CUE.named) ['line 3', 'line 4', 'line 5'].forEach((v, i) => {
+        const [x0, x1] = boxes[i], mid = (x0 + x1) / 2, a = out(ramp(t, CUE.named + i * 0.12, CUE.named + 0.4 + i * 0.12)), struck = inout(ramp(t, CUE.struck + i * 0.12, CUE.struck + 0.22 + i * 0.12));
         c.globalAlpha = a;
         line(mid, y + 62, mid, y + 62 + 60 * a, INK, 3);
         text(v, mid, y + 172, 42, INK, 'mono', 'center');
@@ -448,10 +449,10 @@ function name(t) {
     c.globalAlpha = 1;
 }
 function subtitles(t) {
-    const now = SAY.find(([at, d]) => t >= at - 0.1 && t < at + d + 0.45);
+    const now = SAY.find(([at, d]) => t >= at - 0.1 && t < at + d + 0.3);
     if (!now) return;
     const [at, d, en, zh] = now, paper = t >= CUE.math && t < CUE.page;
-    c.globalAlpha = Math.min(ramp(t, at - 0.1, at + 0.1), 1 - ramp(t, at + d + 0.25, at + d + 0.45));
+    c.globalAlpha = Math.min(ramp(t, at - 0.1, at + 0.1), 1 - ramp(t, at + d + 0.15, at + d + 0.3));
     text(en, 960, 988, 36, paper ? INK : BONE, 'label', 'center');
     text(zh, 960, 1036, 29, paper ? '#5b5751' : '#a8a399', '"Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif', 'center');
     c.globalAlpha = 1;
@@ -483,7 +484,7 @@ async function load(wordmark = 'word.svg') {
 // how many exposures the frame at t is worth: all of them while a statement opens or the camera flies, few at rest
 function exposures(t, most) {
     const g = t >= CUE.lift && t < CUE.home ? clock(t) : 0;
-    const fast = g ? g < 7.8 || KEYS.some(([k, d]) => g >= k - 0.02 && g < k + d + 0.02) : (t > 1.9 && t < 6.4) || CUE.steps.some((k) => t >= k && t < k + 0.3);
+    const fast = g ? g < 7.8 || KEYS.some(([k, d]) => g >= k - 0.02 && g < k + d + 0.02) : (t > 0.9 && t < 4.1) || CUE.steps.some((k) => t >= k && t < k + 0.3);
     return fast ? most : Math.min(most, g ? 6 : 4);
 }
 
