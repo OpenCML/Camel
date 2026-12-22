@@ -3872,21 +3872,18 @@ compile_graph_ptr_t Builder::instantiateGeneric(
         // name. Two overloads can also be given the same instance name -- `init::<P>(opt: Sgd,
         // params: P)` and `init::<P>(opt: Adam, params: P)` are both `init<Model>` for a
         // `Model` -- and they must not share a scope either: one instance's parameters would
-        // answer for the other's names.
-        const bool severalUnderOneName = [&] {
-            if (tmpl->name.empty() || tmpl->templateScope == nullptr) {
-                return false;
-            }
-            const auto declared = tmpl->templateScope->get(tmpl->name);
-            return declared.has_value() && declared->group() != nullptr &&
-                   declared->group()->size() > 1;
-        }();
-        const bool sharedName = tmpl->name.empty() || severalUnderOneName ||
-                                camel::core::isOverloadableOperatorGroup(tmpl->func->name());
+        // answer for the other's names. Two instances of one template can share their printed
+        // name too while their resource signatures differ in hidden components (a stream's
+        // access mode or result alias); their scopes must still be distinct, or a `with`
+        // parameter of the first answers for the second's name. The graph is the one thing no
+        // two instances share.
         enterGraphScope(
             graph,
-            sharedName ? std::format("{}@{:p}", instanceName, static_cast<void *>(tmpl.get()))
-                       : instanceName);
+            std::format(
+                "{}@{:p}#{:p}",
+                instanceName,
+                static_cast<void *>(tmpl.get()),
+                static_cast<void *>(graph.get())));
         if (funcType->hasExitType() && GCT::hasTypeOfPlaceholder(funcType->exitType())) {
             // A result type may be computed from the parameters (`AdamState<typeof(params)>`).
             // Their ports exist now, so `typeof` inference reads their instance types and the
