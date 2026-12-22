@@ -2255,7 +2255,7 @@ std::string introducedGraphsViolation(
         }
         // `made` is consulted only when the program says a commit recorded it; a program with no
         // record is not read as one that made nothing -- that is the blindness reported below.
-        if (produced.hasMadeGraphs() && produced.madeGraphs().contains(id)) {
+        if (produced.hasMadeGraphs() && produced.madeGraphs().contains(graph)) {
             continue;
         }
         introduced.push_back(graph);

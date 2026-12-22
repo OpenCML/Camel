@@ -368,8 +368,11 @@ class RuntimeGraphDraftSession {
     /// content changed.
     void inheritDeliveredRevisions(const CommitEncoding &encoding) const;
     /// The record of the graphs this session made, carried onto the program a commit hands back
-    /// (`Program::madeGraphs`).
-    void recordMadeGraphs(Program &program, const Program *base) const;
+    /// (`Program::madeGraphs`). The base's made graphs and this session's are named by graph value;
+    /// a graph the commit encoded becomes its copy (`encoding.fresh`), and only graphs the
+    /// committed table holds are recorded.
+    void
+    recordMadeGraphs(Program &program, const Program *base, const CommitEncoding &encoding) const;
     /// The three questions every encoded graph answers: its payload, its calls, and the port types
     /// its own signature declares.
     void validateEncodedGraphs(Program *committed, const CommitEncoding &encoding);
@@ -445,10 +448,10 @@ class RuntimeGraphDraftSession {
         std::vector<gc_node_ref_t> nodeSources;
     };
     std::unordered_map<uint32_t, Derivation> derivations_;
-    /// The ids of the graphs this session encoded for itself (`adoptGraph`): the record a commit
-    /// carries to the program it hands back. Mutable because `adoptGraph` is a const operation on
-    /// the work table and this is the book it keeps of it.
-    mutable std::unordered_set<uint32_t> madeIds_;
+    /// The graphs this session encoded for itself (`adoptGraph`), by graph value: the record a
+    /// commit carries to the program it hands back. Mutable because `adoptGraph` is a const
+    /// operation on the work table and this is the book it keeps of it.
+    mutable std::unordered_set<const GCGraph *> madeGraphValues_;
     struct DraftRefs {
         uint64_t revision = 0;
         bool valid        = false;

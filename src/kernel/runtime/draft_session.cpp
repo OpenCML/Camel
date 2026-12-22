@@ -1364,9 +1364,7 @@ void RuntimeGraphDraftSession::adoptProgram(const Program &program) const {
     // as made; what `program` inherited from an earlier program is not ours to take in.
     for (GCGraph *graph : program.graphs()) {
         if (program.owns(graph->id())) {
-            work_->bindTakenIfMissing(
-                graph,
-                program.madeGraphs().contains(static_cast<uint32_t>(graph->id())));
+            work_->bindTakenIfMissing(graph, program.madeGraphs().contains(graph));
         }
     }
     // A graph `program` declares it made, and that the work table now holds as one this session
@@ -1385,9 +1383,9 @@ void RuntimeGraphDraftSession::adoptProgram(const Program &program) const {
     // definition's function value comes in by (`definitions.cpp`'s `expandDefinition`,
     // `graph/txn.cpp`'s `graph.inline`), so registering there would delete the reason the check
     // exists.
-    for (const uint32_t id : program.madeGraphs()) {
-        if (work_->madeGraphs().contains(id) && work_->holdsId(static_cast<GraphId>(id))) {
-            madeIds_.insert(id);
+    for (const GCGraph *made : program.madeGraphs()) {
+        if (work_->madeGraphs().contains(made)) {
+            madeGraphValues_.insert(made);
         }
     }
 }
@@ -1406,10 +1404,11 @@ void RuntimeGraphDraftSession::adoptGraph(GCGraph *graph) const {
     // a group that inlines through such a session calls these graphs.
     work_->bindTakenIfMissing(graph);
     // The session encoded this graph itself, so it is a graph the pass that runs this session
-    // made: the commit records it on the program it hands back (`madeIds_`), and the pass
-    // boundary reads given ∪ made. A graph taken from another program is not a graph this line
-    // marks -- `adoptProgram` takes it in, and records only the ones that program declared it made.
-    madeIds_.insert(toValue(graph->id()));
+    // made: the commit records it on the program it hands back (`madeGraphValues_`), and the
+    // pass boundary reads given ∪ made. A graph taken from another program is not a graph this
+    // line marks -- `adoptProgram` takes it in, and records only the ones that program declared
+    // it made.
+    madeGraphValues_.insert(graph);
 }
 
 void RuntimeGraphDraftSession::noteMadeGraph(GCGraph *graph) {
@@ -1420,8 +1419,7 @@ void RuntimeGraphDraftSession::noteMadeGraph(GCGraph *graph) {
     // the function value `outline` made reads the made graph), and the collector must not free it
     // while the session is open, which is what `adoptGraph` answers.
     adoptGraph(graph);
-    const auto known = std::ranges::any_of(
-        madeGraphs_, [&](const GCGraph *made) { return made->id() == graph->id(); });
+    const auto known = std::ranges::find(madeGraphs_, graph) != madeGraphs_.end();
     if (known) {
         return;
     }
@@ -2000,7 +1998,7 @@ const Program *RuntimeGraphDraftSession::runCommit(
         // judges it ( the pass declares the widened type at
         // the commit). A staged run delivers nothing and makes no revision: the program of this
         // session is still the one it was opened over, and only the encode's copies are new.
-        recordMadeGraphs(*committed, base);
+        recordMadeGraphs(*committed, base, encoding);
         staged_.reset();
         staged_ = ProgramHold(*context_, committed);
         return staged_.get();
@@ -2049,7 +2047,7 @@ const Program *RuntimeGraphDraftSession::runCommit(
             }
         }
     }
-    recordMadeGraphs(*committed, base);
+    recordMadeGraphs(*committed, base, encoding);
     resetAfterCommit(committed);
     return program_;
 }
@@ -2509,15 +2507,41 @@ void RuntimeGraphDraftSession::inheritDeliveredRevisions(const CommitEncoding &e
     }
 }
 
-void RuntimeGraphDraftSession::recordMadeGraphs(Program &program, const Program *base) const {
+void RuntimeGraphDraftSession::recordMadeGraphs(
+    Program &program, const Program *base, const CommitEncoding &encoding) const {
     // The graphs this commit made are recorded on the program it hands back, and the record of
     // the program it rewrote is carried: a pass that makes a graph in one commit and hands the
     // program on in another must not lose it. The pass boundary reads `given ∪ made`, and `made`
     // is this record and not a difference of tables -- `produced - given` would make the check
     // true by construction (Program::madeGraphs, pass.cpp#introducedGraphsViolation).
-    std::unordered_set<uint32_t> made =
-        base->hasMadeGraphs() ? base->madeGraphs() : std::unordered_set<uint32_t>{};
-    made.insert(madeIds_.begin(), madeIds_.end());
+    //
+    // A graph value names one version, and an encoded graph is a copy with the same id: the made
+    // record carried to the committed program has to name the copy (`encoding.fresh`), not the
+    // old graph, and only a graph the committed table holds is recorded -- the record is an
+    // invariant over the table, and a retracted or never-delivered graph is not one of its entries.
+    std::unordered_set<const GCGraph *> held;
+    for (const GCGraph *graph : program.graphs()) {
+        held.insert(graph);
+    }
+    std::unordered_set<const GCGraph *> made;
+    const auto add = [&](const GCGraph *graph) {
+        if (graph == nullptr) {
+            return;
+        }
+        const auto fresh         = encoding.fresh.find(const_cast<GCGraph *>(graph));
+        const GCGraph *installed = fresh != encoding.fresh.end() ? fresh->second : graph;
+        if (held.contains(installed)) {
+            made.insert(installed);
+        }
+    };
+    if (base != nullptr && base->hasMadeGraphs()) {
+        for (const GCGraph *graph : base->madeGraphs()) {
+            add(graph);
+        }
+    }
+    for (const GCGraph *graph : madeGraphValues_) {
+        add(graph);
+    }
     program.setMadeGraphs(std::move(made));
 }
 

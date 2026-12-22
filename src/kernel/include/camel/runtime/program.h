@@ -414,7 +414,9 @@ class Program final : public camel::core::rtdata::Object {
         satellite_ = true;
         bind(id, graph);
         markOwn(id, kOwnAddedHere);
-        made_.insert(toValue(id));
+        if (graph != nullptr) {
+            made_.insert(graph);
+        }
     }
     /// Binds `graph` as one the satellite takes in rather than inherits: a graph it adopted from
     /// another program, or one a session encoded for it. It is not a version the base had, so
@@ -429,8 +431,8 @@ class Program final : public camel::core::rtdata::Object {
         if (satellite_) {
             markOwn(id, kOwnTakenIn);
         }
-        if (made) {
-            made_.insert(toValue(id));
+        if (made && graph != nullptr) {
+            made_.insert(graph);
         }
     }
     /// Takes `graph` in unless the table already holds a version under its id: a version already
@@ -473,12 +475,31 @@ class Program final : public camel::core::rtdata::Object {
         if (index >= byId_.size()) {
             byId_.resize(index + 1, nullptr);
         }
-        if (byId_[index] == nullptr && graph != nullptr) {
+        GCGraph *old = byId_[index];
+        if (old == nullptr && graph != nullptr) {
             ++count_;
-        } else if (byId_[index] != nullptr && graph == nullptr) {
+        } else if (old != nullptr && graph == nullptr) {
             --count_;
         }
         byId_[index] = graph;
+        // The record names the graphs the table holds, by the graph itself. A cell this bind
+        // replaced or emptied gives up its old graph only when no other id still holds that same
+        // graph: one graph may be bound under two ids, and replacing one of them is not a reason
+        // to forget that the program made it.
+        if (old != nullptr && old != graph && made_.contains(old)) {
+            const bool stillHeld = [&] {
+                for (const GCGraph *held : byId_) {
+                    if (held == old) {
+                        return true;
+                    }
+                }
+                return false;
+            }();
+            if (!stillHeld) {
+                made_.erase(old);
+            }
+        }
+        assertMadeGraphsHeld();
     }
     void setRoot(GCGraph *root) { root_ = root; }
     /// Gives up a construction that failed half way (the encoder ran out of memory): the program
@@ -487,14 +508,19 @@ class Program final : public camel::core::rtdata::Object {
     void abandonConstruction(std::span<GCGraph *const> unconstructed);
 
     /// The graphs the commit that made this program made itself (a specialization, an outlined
-    /// region, a graph a transaction built): the ids a pass may find in the table it hands back
-    /// beside the ones the program it was given held. `hasMadeGraphs` says whether a commit
-    /// recorded them at all: a program that no such commit produced has no record, and a reader
-    /// that needs `made` must say it cannot see rather than take `produced - given` for it --
-    /// that difference would make "nothing was introduced" true by construction
+    /// region, a graph a transaction built): the graph values a pass may find in the table it
+    /// hands back beside the ones the program it was given held. `hasMadeGraphs` says whether a
+    /// commit recorded them at all: a program that no such commit produced has no record, and a
+    /// reader that needs `made` must say it cannot see rather than take `produced - given` for it
+    /// -- that difference would make "nothing was introduced" true by construction
     /// (src/kernel/execute/pass.cpp, `introducedGraphsViolation`). Carried forward by a commit
     /// from the program it rewrites, so a pass that makes a graph in one commit and hands the
     /// program on in another does not lose it.
+    ///
+    /// A made graph is named by its graph value, not by its id: a copy this commit encoded is
+    /// another graph with the same id, and it is the copy the record has to name. The record holds
+    /// only graphs the table currently holds (the invariant `assertMadeGraphsHeld` checks in a
+    /// Debug build), so it never keeps an address the collector may hand to a later graph.
     ///
     /// Written by three places only, and each says who made the graph: `setMadeGraphs` (the commit
     /// that produced this program), `bindOwn` (a satellite program adds it) and
@@ -503,10 +529,11 @@ class Program final : public camel::core::rtdata::Object {
     /// `bind`, so it declares no made graph and adopting its graphs is still the violation the
     /// boundary names.
     bool hasMadeGraphs() const { return madeRecorded_; }
-    const std::unordered_set<uint32_t> &madeGraphs() const { return made_; }
-    void setMadeGraphs(std::unordered_set<uint32_t> ids) {
-        made_         = std::move(ids);
+    const std::unordered_set<const GCGraph *> &madeGraphs() const { return made_; }
+    void setMadeGraphs(std::unordered_set<const GCGraph *> graphs) {
+        made_         = std::move(graphs);
         madeRecorded_ = true;
+        assertMadeGraphsHeld();
     }
 
     /// The specializations made over the graphs of this program (specializations.h): copied
@@ -582,6 +609,23 @@ class Program final : public camel::core::rtdata::Object {
         const size_t index = toValue(graph.id());
         return index < byId_.size() && byId_[index] == &graph ? &graph : nullptr;
     }
+    /// The record of made graphs names only graphs this program's table holds: the table is what a
+    /// made graph is delivered through, and a record of a graph the table has given up could name a
+    /// freed address a later graph takes. A Debug-only check; Release does not read the record.
+    void assertMadeGraphsHeld() const {
+#ifndef NDEBUG
+        for (const GCGraph *graph : made_) {
+            bool held = false;
+            for (const GCGraph *candidate : byId_) {
+                if (candidate == graph) {
+                    held = true;
+                    break;
+                }
+            }
+            ASSERT(held, "A graph recorded as made is not held by this program.");
+        }
+#endif
+    }
     void note(GCGraph *graph, GraphId id);
     void noteAll();
     /// What own_ records of a graph a satellite owns: it adds it, or it took it in.
@@ -616,9 +660,10 @@ class Program final : public camel::core::rtdata::Object {
     /// and they do not trace or root the graphs they name.
     std::shared_ptr<const EnvTableSet> envTables_;
     std::unordered_map<GraphId, const EnvTable *> graphTables_;
-    /// The ids of the graphs the commit that made this program made (see hasMadeGraphs): not a
-    /// copy of the table it came from, and not a difference of tables.
-    std::unordered_set<uint32_t> made_;
+    /// The graphs the commit that made this program made (see hasMadeGraphs), by graph value: not
+    /// a copy of the table it came from, and not a difference of tables. The invariant above keeps
+    /// every entry among the graphs the table holds.
+    std::unordered_set<const GCGraph *> made_;
     bool madeRecorded_ = false;
 };
 
