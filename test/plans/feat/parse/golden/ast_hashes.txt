@@ -3093,7 +3093,7 @@ b1db9e7d5282a206 ok test/cases/consistency/comprehension/atomic_update_overlap.c
 5889ec394ef59ab9 ok test/cases/consistency/comprehension/conflicting_rounds.cml
 5ee1e2948fc686ce ok test/cases/consistency/comprehension/each_accumulates_through_a_resource.cml
 14760c3b3190da90 ok test/cases/consistency/comprehension/each_arrived.cml
-4fb0d66eed76d31d ok test/cases/consistency/comprehension/each_arrived_completion_order.cml
+afc8bb72aa46c226 ok test/cases/consistency/comprehension/each_arrived_completion_order.cml
 aa27b0016c19668b ok test/cases/consistency/comprehension/each_body_gives_no_value.cml
 9499bf24d65eb606 ok test/cases/consistency/comprehension/each_body_gives_no_value_with_condition.cml
 593866478081bd24 ok test/cases/consistency/comprehension/each_body_shadowing_is_legal.cml
@@ -3128,19 +3128,20 @@ c5ca7850e5e7a584 ok test/cases/consistency/comprehension/err_each_writes_outside
 31df614adbdf4810 ok test/cases/consistency/comprehension/err_not_an_array.cml
 08da2458c069daa4 no test/cases/consistency/comprehension/err_race_for.cml
 fd59ef47f4160339 ok test/cases/consistency/comprehension/fallback_reason_unnamed.cml
-5c6bf94cd9f08192 ok test/cases/consistency/comprehension/fault_stops_rounds_above.cml
+1e1c83cb53c054be ok test/cases/consistency/comprehension/fault_stops_rounds_above.cml
 c2973df1bb7daf25 ok test/cases/consistency/comprehension/find_counts_the_rounds_it_starts.cml
 c96f3ddd06e11f59 ok test/cases/consistency/comprehension/find_early_stop_and_full_walk.cml
 6c9ff3afc2263581 ok test/cases/consistency/comprehension/find_fault_propagates.cml
 17e29cb761f4d628 ok test/cases/consistency/comprehension/find_for_one_or_none.cml
-e369257bba0536b4 ok test/cases/consistency/comprehension/find_over_a_round_that_prints_and_marks.cml
+78f4cc1857c93956 ok test/cases/consistency/comprehension/find_over_a_round_that_prints_and_marks.cml
 3a9b7be9ef68155d ok test/cases/consistency/comprehension/find_over_map.cml
 10fc37bd8666b3c8 ok test/cases/consistency/comprehension/find_over_nested_each.cml
 6d01f7353f1aeb1b ok test/cases/consistency/comprehension/find_over_string.cml
 e791060a56c6821b ok test/cases/consistency/comprehension/find_round_runs_its_nested_each.cml
 7a21ba9638861d38 ok test/cases/consistency/comprehension/find_runs_every_round.cml
 ac9f2d1799332f6b ok test/cases/consistency/comprehension/find_zero_is_a_value.cml
-e89823b254c4a4b8 ok test/cases/consistency/comprehension/first_arrived_array.cml
+f39fa9a045b5013c ok test/cases/consistency/comprehension/first_arrived_array.cml
+0ca0d62cd22c68d6 ok test/cases/consistency/comprehension/first_arrived_array_semantic.cml
 b51b45094a54b864 ok test/cases/consistency/comprehension/first_fault_before_hit.cml
 b5a6f583401498bf ok test/cases/consistency/comprehension/first_library.cml
 db15d9298d0f83a0 ok test/cases/consistency/comprehension/first_over_sequence.cml
@@ -3149,7 +3150,7 @@ db15d9298d0f83a0 ok test/cases/consistency/comprehension/first_over_sequence.cml
 f6fcf21f7aecb45e ok test/cases/consistency/comprehension/graph_written_out.cml
 f92266650fd5233b ok test/cases/consistency/comprehension/interval_values.cml
 419bdc1a560e3a2e ok test/cases/consistency/comprehension/loop_round_runs_its_nested_each.cml
-dafb232f7385c472 ok test/cases/consistency/comprehension/nested_each_marks_from_every_round.cml
+d0ceabd505556d43 ok test/cases/consistency/comprehension/nested_each_marks_from_every_round.cml
 5424eb487c10df67 ok test/cases/consistency/comprehension/race_counts_the_rounds_it_starts.cml
 e8112f396a03ac2f ok test/cases/consistency/comprehension/race_early_stop_and_full_walk.cml
 ad54469c4bceda43 ok test/cases/consistency/comprehension/race_error_value_is_a_value.cml
@@ -3160,7 +3161,7 @@ ccf45c1f9e913ffc ok test/cases/consistency/comprehension/race_for_fastest_node.c
 b1f7a470ee1fac5a ok test/cases/consistency/comprehension/race_over_string.cml
 9c6d6702dccd2949 ok test/cases/consistency/comprehension/race_reports_a_fault_before_the_winner.cml
 1d84ea5e9fc3d492 ok test/cases/consistency/comprehension/race_settlement.cml
-eec1cbe3da6564c0 ok test/cases/consistency/comprehension/race_the_lowest_fault_wins.cml
+5fd19783e74dc952 ok test/cases/consistency/comprehension/race_the_lowest_fault_wins.cml
 22516c5e559f7b90 ok test/cases/consistency/comprehension/race_with_a_function_value_arm_stays_an_each.cml
 b150a1db3258a079 ok test/cases/consistency/comprehension/race_with_a_recursive_arm_is_an_each.cml
 b4cdbbafe41c9fd1 ok test/cases/consistency/comprehension/race_with_direct_arms_answers_every_call.cml
@@ -5692,6 +5693,7 @@ c703c678728fd66c ok test/cases/para/core/concurrent_readers_of_a_call_box.cml
 d7f22273465854a0 ok test/cases/para/core/concurrent_recursion.cml
 62821e4f68166bc9 ok test/cases/para/core/console_file_whole_writes.cml
 3a8bd99e0c6fbdde ok test/cases/para/core/each_block_frame_carries_reads.cml
+d1e6a714dc80ce9a ok test/cases/para/core/each_body_one_chain.cml
 3758ef1c329d2413 ok test/cases/para/core/each_body_two_chains.cml
 a5bbe683e314bd6d ok test/cases/para/core/each_shared_array.cml
 ee055a4a5962d39a ok test/cases/para/core/each_smoke.cml
@@ -5735,7 +5737,7 @@ b114d0fc607401e3 ok test/cases/para/exec_pred/sync_block.cml
 6f507c4ed4001cc1 ok test/cases/para/handoff/fault_after_caught.cml
 68b3e75cfc444896 ok test/cases/para/handoff/fault_deep.cml
 e836cdb0b71b8213 ok test/cases/para/handoff/fault_independent_effects.cml
-f07d0750952458fb ok test/cases/para/handoff/fault_slow_earliest.cml
+9a1240dfd8205154 ok test/cases/para/handoff/fault_slow_earliest.cml
 0edffbc0e8b2206a ok test/cases/para/handoff/fault_with_two_calls_out.cml
 97c375927d754d7c ok test/cases/para/handoff/fork_cost.cml
 e2cbb9a190f7b828 ok test/cases/para/handoff/handoff_prl_poison.cml
