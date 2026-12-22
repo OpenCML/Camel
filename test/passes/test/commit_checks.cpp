@@ -2000,6 +2000,14 @@ AddParamTestPass::apply(const camel::runtime::Program *program, std::ostream &ou
             if (candidate->normPorts().size() != 2 || candidate->funcType()->normTypesCount() != 2) {
                 continue;
             }
+            // The added parameter takes the second parameter's type, and the value this half passes
+            // for it is the integer 7. A graph whose second parameter is not an `int` would take a
+            // static 7 typed as that parameter: `graph::operator commit` takes its draft there, and
+            // a caller retaining that value would retain 7 itself as an object.
+            const camel::core::type::Type *second = candidate->funcType()->normTypeAt(1);
+            if (second == nullptr || second->code() != camel::core::type::TypeCode::Int64) {
+                continue;
+            }
             callee = candidate;
             break;
         }
