@@ -4621,11 +4621,13 @@ echo '[camel-remote] --- generated REL: CHECKFILE ---'
 # no arguments, reads /dev/null, and exits 0 whatever the tree holds -- a generated file that was
 # never read reads as current. The file came with this run's scratch, so the bytes that run here are
 # the bytes written on the workstation.
-if timeout 2400 bash "CHECKFILE" < /dev/null; then
+# Standard error joins this stream: a command that dies says why there, and the record of the run
+# keeps this stream only.
+if timeout 2400 bash "CHECKFILE" < /dev/null 2>&1; then
     echo '[camel-remote] generated REL is current'
 else
     echo '[camel-remote] generated REL is stale: REGEN'
-    if timeout 2400 bash "REGENFILE" < /dev/null && timeout 2400 bash "CHECKFILE" < /dev/null; then
+    if timeout 2400 bash "REGENFILE" < /dev/null 2>&1 && timeout 2400 bash "CHECKFILE" < /dev/null 2>&1; then
         echo '[camel-remote] generated REL regenerated and current'
     else
         echo '__CAMEL_REMOTE_GENERATED_FAILED__ REL'
