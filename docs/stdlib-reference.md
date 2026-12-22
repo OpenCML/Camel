@@ -5807,14 +5807,14 @@ The bits set in exactly one of a and b.
 #### `shl`
 
 ```camel
-shl: <count: int> (x: T) => T when is_same::<T, i32>()
-shl: <count: int> (x: T) => T when is_same::<T, int>()
-shl: <count: int> (x: T) => T when is_same::<T, i8>()
-shl: <count: int> (x: T) => T when is_same::<T, i16>()
-shl: <count: int> (x: T) => T when is_same::<T, u8>()
-shl: <count: int> (x: T) => T when is_same::<T, u16>()
-shl: <count: int> (x: T) => T when is_same::<T, u32>()
-shl: <count: int> (x: T) => T when is_same::<T, u64>()
+shl: <count: int> (x: T) => T panic when is_same::<T, i32>()
+shl: <count: int> (x: T) => T panic when is_same::<T, int>()
+shl: <count: int> (x: T) => T panic when is_same::<T, i8>()
+shl: <count: int> (x: T) => T panic when is_same::<T, i16>()
+shl: <count: int> (x: T) => T panic when is_same::<T, u8>()
+shl: <count: int> (x: T) => T panic when is_same::<T, u16>()
+shl: <count: int> (x: T) => T panic when is_same::<T, u32>()
+shl: <count: int> (x: T) => T panic when is_same::<T, u64>()
 ```
 
 x shifted left by count bits: bits shifted out are lost and zeros come in, so the sign may
@@ -5826,14 +5826,14 @@ change.
 #### `shr`
 
 ```camel
-shr: <count: int> (x: T) => T when is_same::<T, i32>()
-shr: <count: int> (x: T) => T when is_same::<T, int>()
-shr: <count: int> (x: T) => T when is_same::<T, i8>()
-shr: <count: int> (x: T) => T when is_same::<T, i16>()
-shr: <count: int> (x: T) => T when is_same::<T, u8>()
-shr: <count: int> (x: T) => T when is_same::<T, u16>()
-shr: <count: int> (x: T) => T when is_same::<T, u32>()
-shr: <count: int> (x: T) => T when is_same::<T, u64>()
+shr: <count: int> (x: T) => T panic when is_same::<T, i32>()
+shr: <count: int> (x: T) => T panic when is_same::<T, int>()
+shr: <count: int> (x: T) => T panic when is_same::<T, i8>()
+shr: <count: int> (x: T) => T panic when is_same::<T, i16>()
+shr: <count: int> (x: T) => T panic when is_same::<T, u8>()
+shr: <count: int> (x: T) => T panic when is_same::<T, u16>()
+shr: <count: int> (x: T) => T panic when is_same::<T, u32>()
+shr: <count: int> (x: T) => T panic when is_same::<T, u64>()
 ```
 
 x shifted right by count bits: a signed x keeps its sign (an arithmetic shift, so

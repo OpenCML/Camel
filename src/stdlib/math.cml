@@ -573,42 +573,42 @@ export native func bit_xor::<T>(a: T, b: T) => T when is_same::<T, u64>() from '
 /// @fails fault `InvalidArgument` when count is negative or not below the width of x
 /// @example 1->shl<4>    // 16
 with <count: int>
-export native func shl::<T>(x: T) => T when is_same::<T, i32>() from 'math:shl_i'
+export native func shl::<T>(x: T) => T panic when is_same::<T, i32>() from 'math:shl_i'
 with <count: int>
-export native func shl::<T>(x: T) => T when is_same::<T, int>() from 'math:shl_l'
+export native func shl::<T>(x: T) => T panic when is_same::<T, int>() from 'math:shl_l'
 with <count: int>
-export native func shl::<T>(x: T) => T when is_same::<T, i8>() from 'math:shl_i8'
+export native func shl::<T>(x: T) => T panic when is_same::<T, i8>() from 'math:shl_i8'
 with <count: int>
-export native func shl::<T>(x: T) => T when is_same::<T, i16>() from 'math:shl_i16'
+export native func shl::<T>(x: T) => T panic when is_same::<T, i16>() from 'math:shl_i16'
 with <count: int>
-export native func shl::<T>(x: T) => T when is_same::<T, u8>() from 'math:shl_u8'
+export native func shl::<T>(x: T) => T panic when is_same::<T, u8>() from 'math:shl_u8'
 with <count: int>
-export native func shl::<T>(x: T) => T when is_same::<T, u16>() from 'math:shl_u16'
+export native func shl::<T>(x: T) => T panic when is_same::<T, u16>() from 'math:shl_u16'
 with <count: int>
-export native func shl::<T>(x: T) => T when is_same::<T, u32>() from 'math:shl_u32'
+export native func shl::<T>(x: T) => T panic when is_same::<T, u32>() from 'math:shl_u32'
 with <count: int>
-export native func shl::<T>(x: T) => T when is_same::<T, u64>() from 'math:shl_u64'
+export native func shl::<T>(x: T) => T panic when is_same::<T, u64>() from 'math:shl_u64'
 
 /// x shifted right by count bits: a signed x keeps its sign (an arithmetic shift, so
 /// `-8->shr<1>` is -4), an unsigned x shifts in zeros (a logical shift).
 /// @fails fault `InvalidArgument` when count is negative or not below the width of x
 /// @example 256->shr<4>    // 16
 with <count: int>
-export native func shr::<T>(x: T) => T when is_same::<T, i32>() from 'math:shr_i'
+export native func shr::<T>(x: T) => T panic when is_same::<T, i32>() from 'math:shr_i'
 with <count: int>
-export native func shr::<T>(x: T) => T when is_same::<T, int>() from 'math:shr_l'
+export native func shr::<T>(x: T) => T panic when is_same::<T, int>() from 'math:shr_l'
 with <count: int>
-export native func shr::<T>(x: T) => T when is_same::<T, i8>() from 'math:shr_i8'
+export native func shr::<T>(x: T) => T panic when is_same::<T, i8>() from 'math:shr_i8'
 with <count: int>
-export native func shr::<T>(x: T) => T when is_same::<T, i16>() from 'math:shr_i16'
+export native func shr::<T>(x: T) => T panic when is_same::<T, i16>() from 'math:shr_i16'
 with <count: int>
-export native func shr::<T>(x: T) => T when is_same::<T, u8>() from 'math:shr_u8'
+export native func shr::<T>(x: T) => T panic when is_same::<T, u8>() from 'math:shr_u8'
 with <count: int>
-export native func shr::<T>(x: T) => T when is_same::<T, u16>() from 'math:shr_u16'
+export native func shr::<T>(x: T) => T panic when is_same::<T, u16>() from 'math:shr_u16'
 with <count: int>
-export native func shr::<T>(x: T) => T when is_same::<T, u32>() from 'math:shr_u32'
+export native func shr::<T>(x: T) => T panic when is_same::<T, u32>() from 'math:shr_u32'
 with <count: int>
-export native func shr::<T>(x: T) => T when is_same::<T, u64>() from 'math:shr_u64'
+export native func shr::<T>(x: T) => T panic when is_same::<T, u64>() from 'math:shr_u64'
 
 /// a divided by b, rounded towards negative infinity: the quotient whose remainder carries b's
 /// sign, so -7 floor_div 2 is -4, while `/` rounds towards zero.

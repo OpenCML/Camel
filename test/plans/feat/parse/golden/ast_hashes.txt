@@ -730,7 +730,7 @@ fadf31a71f3640e0 ok src/stdlib/io.cml
 a0e40bb64d3855fc ok src/stdlib/jit.cml
 943bfa886360e824 ok src/stdlib/json.cml
 fd26eff5587b41b9 ok src/stdlib/laws.cml
-0e7803bfa7509374 ok src/stdlib/math.cml
+d070165db98d3271 ok src/stdlib/math.cml
 4bd3189fe34a101a ok src/stdlib/nn.cml
 0ca57c9aa4cf6277 ok src/stdlib/onnx.cml
 fe929ddff754a9e3 ok src/stdlib/opt.cml
