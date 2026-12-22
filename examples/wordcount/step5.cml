@@ -43,7 +43,7 @@ func main() sync {
     println('lines:', len(lines), 'words:', len(words))
     
     // A `loop` carries the counts from one round to the next.
-    let counts = loop acc = [] as (string, int)[] for w in words do bump(acc, w)
+    let counts = (loop acc = [] as (string, int)[] for w in words do bump(acc, w))->last
     println('distinct:', len(counts))
     
     // sort_by is stable: ordering by word first and by count second leaves the words of one count

@@ -582,8 +582,8 @@ aa0450f7276c0ab4 ok docs/tutorial/examples/04_block_return.cml
 25549745fcf12eeb ok docs/tutorial/examples/04_exercise.cml
 b300a97cf026c5f8 ok docs/tutorial/examples/04_guards.cml
 4714cc25dbda65d1 ok docs/tutorial/examples/05_arrays.cml
-3e54411bbf6fa28f ok docs/tutorial/examples/05_exercise.cml
-f336db6f936bfd0f ok docs/tutorial/examples/05_loops.cml
+3844ea35168a8814 ok docs/tutorial/examples/05_exercise.cml
+9bd39e782045fb6b ok docs/tutorial/examples/05_loops.cml
 e7188a75f2ba5259 ok docs/tutorial/examples/05_map_order.cml
 92cecc8843a5f5ff ok docs/tutorial/examples/06_callee_decides.cml
 51cf9d67d0758a80 ok docs/tutorial/examples/06_collections.cml
@@ -655,7 +655,7 @@ c963ddfa59371a4b ok examples/functions/generic_helpers.cml
 7f21c515a676061f ok examples/ml/export_onnx.cml
 c70250f791f133fb ok examples/ml/train_linear.cml
 6f6890f80681d99d ok examples/models/naive-in-expert-out/accuracy.cml
-fe8612a2177ef9d2 ok examples/models/naive-in-expert-out/train_step.cml
+165545f54e879a3e ok examples/models/naive-in-expert-out/train_step.cml
 7de9dcc2522b6cf4 ok examples/numeric/monte_carlo_pi.cml
 ec11fa4a1843f060 ok examples/numeric/ode_euler.cml
 d9337208485d584a ok examples/numeric/random_walk.cml
@@ -667,7 +667,7 @@ c7fb7f85517cd1e8 ok examples/text/csv_parse.cml
 313de4863df407d3 ok examples/text/table_report.cml
 54a2296361fc7f0e ok examples/text/word_frequency.cml
 6da1587380648832 ok examples/tty/snake.cml
-2dc20727d46b324f ok examples/wordcount/step5.cml
+7655db9d4cd21893 ok examples/wordcount/step5.cml
 f2c58744215199eb ok showcase/c1-linear-logistic/train.cml
 5c6be27a132eeb65 ok showcase/c2-mlp-mnist/train.cml
 9fc702591097e37f ok showcase/c3-char-transformer/block_engine_grad.cml
