@@ -6076,7 +6076,7 @@ Random numbers by key. A `Key` is a value; a function that draws takes a key and
 number, and the same key gives the same bits on every device and every scheduler. Nothing is
 read or changed, so these functions are pure and an optimizer may share, move or batch them.
 To get several independent streams from one key, derive keys: `split(k)` gives two,
-`fold(k, i)` gives the i-th. A key is used for one draw, or to derive other keys, not both.
+`fold_in(k, i)` gives the i-th. A key is used for one draw, or to derive other keys, not both.
 
 The generator is Philox4x32-10 (design principles 13.5). The integer functions are
 identical on every device. The normal distribution uses `log`, `sqrt`, `cos` and so holds
@@ -6103,17 +6103,17 @@ The key of a seed.
 
 - Example: `key(42)` gives `{ hi: 0, lo: 42 }`
 
-#### `fold`
+#### `fold_in`
 
 ```camel
-fold: (k: Key, i: int) => Key
+fold_in: (k: Key, i: int) => Key
 ```
 
 The i-th key derived from k, i from 0. The same k and i always give the same key, and k is
 not changed.
 
 - Failure: fault `InvalidArgument` when i is negative.
-- Example: `key(42)->fold(3)`
+- Example: `key(42)->fold_in(3)`
 
 #### `split`
 
@@ -6145,7 +6145,7 @@ A number drawn uniformly from 0 (included) to 1 (excluded).
 uniform: <shape: int[]> (k: Key) => T[...] when is_float::<T>()
 ```
 
-An array of the given shape; element i (row-major) is the scalar `uniform` of `fold(k, i)`.
+An array of the given shape; element i (row-major) is the scalar `uniform` of `fold_in(k, i)`.
 @pure
 
 - Example: `key(42)->uniform::<f32><shape: [3, 4]>`
@@ -6167,7 +6167,7 @@ A number drawn from the normal distribution with mean 0 and deviation 1 (Box-Mul
 normal: <shape: int[]> (k: Key) => T[...] when is_float::<T>()
 ```
 
-An array of the given shape; element i (row-major) is the scalar `normal` of `fold(k, i)`.
+An array of the given shape; element i (row-major) is the scalar `normal` of `fold_in(k, i)`.
 @pure
 
 - Example: `key(42)->normal::<f32><shape: [3, 4]>`
@@ -6191,7 +6191,7 @@ permutation: (k: Key, n: int) => int[]
 ```
 
 A uniformly random permutation of 0 up to, not including, n: the positions ordered by one
-uniform draw each (the key folded with the position), ties keeping position order. Empty when n is not positive.
+uniform draw each (the key derived with the position), ties keeping position order. Empty when n is not positive.
 @pure
 
 - Example: `key(42)->permutation(4)`
@@ -6485,6 +6485,21 @@ it. Reading a large file piece by piece is `read_chunk` with a growing offset.
 - With effects: uses fs.
 - Failure: fault `InvalidArgument` when offset or size is negative; error value `NotFound`, `PermissionDenied` or `IOError` as for `read_bytes`.
 - Example: `'notes.txt'->read_chunk<0, 16> !! encode('')` gives `the first 16 bytes`
+
+#### `read_lines`
+
+```camel
+read_lines: (path: string) => string!.. uses fs
+```
+
+The lines of a file, as a stream of fallible strings. The file is read as text and cut into
+lines the way `str::lines` cuts it; when the text cannot be read, the stream has one error
+value, of the kind `read_text` gives, and ends. The file is closed when `read_text` has read
+it, before the lines are handed out.
+
+- With effects: uses fs.
+- Failure: each stream position is `T!`: the one error value when the file cannot be read has the kind `read_text` gives; the other positions are lines.
+- Example: `'notes.txt'->read_lines->collect`
 
 ### Writing
 
@@ -9036,6 +9051,62 @@ let f = func (x: int) => int { x + 0 }
     }
 ```
 - Gives: `1: int_add_zero fired once, and the second round found nothing`
+
+### Strategy combinators
+
+#### `fixpoint`
+
+```camel
+fixpoint: <t: (f: F) => F!, n: int> (f: F) => F! when is_function::<F>()
+```
+
+Runs `t` on `f` again and again until a run hands back the same function, at most `n` times.
+A run that fails ends the repetition and hands its error value back.
+
+- Failure: error value the pass `t` returns.
+- Example:
+
+```camel
+import { simplify } from rules
+let f = func (x: int) => int { x + 0 }
+    f->fixpoint<simplify, 8>
+```
+
+#### `optional`
+
+```camel
+optional: <t: (f: F) => F!> (f: F) => F! when is_function::<F>()
+```
+
+Tries `t` on `f`. When the pass hands back a function, that function is the result; when it
+hands back an error value, `f` is the result unchanged. A fault in `t` is not an error value
+and is not caught.
+
+- Example:
+
+```camel
+import { simplify } from rules
+let f = func (x: int) => int { x + 0 }
+    f->optional<simplify>
+```
+
+#### `first`
+
+```camel
+first: <t1: (f: F) => F!, t2: (f: F) => F!> (f: F) => F! when is_function::<F>()
+```
+
+Tries `t1` on `f`; when `t1` hands back an error value, tries `t2` on `f` and hands back its
+result. A successful `t1` ends the choice; `t2`'s error value is the result when both fail.
+
+- Failure: error value `t2` returns when `t1` also fails.
+- Example:
+
+```camel
+import { simplify } from rules
+let f = func (x: int) => int { x + 0 }
+    f->first<simplify, simplify>
+```
 
 ### Checking rules
 

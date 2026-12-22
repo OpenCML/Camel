@@ -14,7 +14,7 @@ import {
     randn,
     key,
     split,
-    fold,
+    fold_in,
     randint,
     choice,
     sample,
@@ -35,7 +35,7 @@ func main() sync {
     println(len([1, 2, 3]->sample<k, 2>))
     println([7]->shuffle<k>)
     let (a, b) = split(key(42))
-    'key={} a={} b={} folded={}'->format<key(42), a, b, fold(key(42), 1)>->println
+    'key={} a={} b={} derived={}'->format<key(42), a, b, fold_in(key(42), 1)>->println
     let p: int[] = permutation(key(42), 4)
     println(p)
     println(uniform::<f32>(key(42)) < f32(1.0))

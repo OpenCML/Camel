@@ -102,6 +102,7 @@ let (z, s2)      = timed(func () => int { return 6 * 7 })            // (42, ...
 ```camel
 let text = 'notes.txt'->read_text !! ''          // 读不到按空文字
 let head = 'notes.txt'->read_chunk<0, 16> !! encode('')
+let lines = 'notes.txt'->read_lines->collect
 ```
 
 ### 2.2 写
@@ -116,8 +117,7 @@ let head = 'notes.txt'->read_chunk<0, 16> !! encode('')
 
 - `write_*` 整个替换文件内容，文件及其上级目录不存在时创建。`via_temp: true` 时先写同目录下的临时文件再改名覆盖，读者看到的是旧内容或新内容，不会看到写到一半的。
 - `append_*` 加到文件末尾，文件及其上级目录不存在时创建。
-- `read_lines` 交出按行切开的流：文件随流走，在流被读到尽头或不再被用到时关闭；`write_lines` 消费一条流、每行加 `
-`，流写完且数据落盘之后才交出值。
+- `read_lines` 交出按行切开的流：用 `read_text` 读入整个文件后按 `str::lines` 切成行，文件在交出第一行前已经关闭；每个位置可以是错误值，种类同 `read_text`。`write_lines` 消费一条流、每行加 `\n`，流写完且数据落盘之后才交出值。
 - 文本写出的字节在各平台相同（UTF-8，不转换换行）。
 
 ```camel
@@ -461,7 +461,7 @@ export type Interval<T> = { lo: T, hi: T }
 
 ## 13. `rewrite`：重写引擎与它的记录
 
-`import { rewrite, saturate, extract } from rewrite`。**遍是函数 `(f: F) => F!`**，规则集与选项是 `with` 参数；规则集是普通的 `Rule[]`，一律显式交出（`f->rewrite<rules>`），写下一条规则、导入一个模块都不改变任何遍做什么。`rewrite`、`run`、`saturate`、`extract` 与 C++ 写的优化遍共用一个重写核心。失败的规则（左边匹配不上、`when` 为假、右边实例化不出来）是这一处不适用，不是遍失败；`why_not` 说出原因。
+`import { rewrite, saturate, extract, fixpoint, optional, first } from rewrite`。**遍是函数 `(f: F) => F!`**，规则集与选项是 `with` 参数；规则集是普通的 `Rule[]`，一律显式交出（`f->rewrite<rules>`），写下一条规则、导入一个模块都不改变任何遍做什么。`rewrite`、`run`、`saturate`、`extract` 与 C++ 写的优化遍共用一个重写核心。失败的规则（左边匹配不上、`when` 为假、右边实例化不出来）是这一处不适用，不是遍失败；`why_not` 说出原因。`seq` 不在 `rewrite` 模块里：它只在 `rules` 模块里，按规则集阶段调度（见 13.3.1）。
 
 ```camel
 export func simplify::<F>(p: F) => F! when is_function::<F>() { return p->rewrite<[sub_self, fold_scales]> }
@@ -523,15 +523,23 @@ let h = s->extract<size_cost> !! s
 
 ### 13.3.1 策略组合子
 
-策略就是遍，组合子是普通的高阶函数：参数是遍，交回遍；写法见 `graph-editing/application.cn.md` 第 8 节。
+策略就是遍，组合子是普通的高阶函数：参数是遍，交回遍；写法见 `graph-editing/application.cn.md` 第 8 节。`seq` 不是这样的组合子：它是 `rules` 模块里按规则集阶段调度的函数，保留它自己的 `Rule[][]` 签名；`rules::first` 与这里的策略 `first` 同名，但一个是规则集调度，一个是遍的组合子。
 
 | 函数 | 含义 |
 |---|---|
-| `seq<t1, t2, ...>(f: F) => F!` | 依次执行，任一失败则整体失败 |
+| `seq<stages: Rule[][], rounds: int = 16, strict: bool = false>(f: F) => Run<F>!`（`rules` 模块） | 规则集的阶段依次各做至多 `rounds` 轮、每阶段到不动点；一个阶段失败则整个序列失败；交回 `Run` |
 | `fixpoint<t, n: int>(f: F) => F!` | 反复执行 `t` 直到图不再变化，至多 `n` 轮 |
-| `try<t>(f: F) => F!` | `t` 失败就当作没做，交回 `f` |
-| `first<t1, t2>(f: F) => F!` | 先试 `t1`，失败再试 `t2` |
+| `optional<t>(f: F) => F!` | 匹配就用、不匹配原样交回：`t` 成功就交回它的结果，失败（错误值）就交回 `f` |
+| `first<t1, t2>(f: F) => F!` | 先试 `t1`，失败再试 `t2`；这里的 `first` 是遍的组合子，`rules::first` 是规则集调度 |
 | `within<pred: (n: Node) => bool, t>(f: F) => F!` | `t` 只作用于满足 `pred` 的节点所在的区域 |
+
+```camel
+import { simplify } from rules
+let f = func (x: int) => int { x + 0 }
+let atomic = f->fixpoint<simplify, 8>
+let kept = f->optional<simplify>
+let retried = f->first<simplify, simplify>
+```
 
 ### 13.4 检验
 

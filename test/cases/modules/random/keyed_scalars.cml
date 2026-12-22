@@ -1,6 +1,6 @@
 /**
  * The scalar keyed draws and the global stream, which std::cpp translates over camel/utils/philox.h:
- * a compiled program prints what the interpreter prints. `fold` and `randint` can fail, and
+ * a compiled program prints what the interpreter prints. `fold_in` and `randint` can fail, and
  * `fail` is not translated yet.
  */
 import { key, split, uniform, seed, next_key, rand } from random

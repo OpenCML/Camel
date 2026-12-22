@@ -466,7 +466,7 @@ bfd3197365339a35 ok benchmarks/rq1/matrix/a3_queens.cml
 6c9cbe3dc155226a ok benchmarks/rq1/matrix/a4_permute.cml
 3b789f3547626f78 ok benchmarks/rq1/matrix/b1_mandelbrot.cml
 eb8ef4f784970139 ok benchmarks/rq1/matrix/b4_sieve.cml
-e844cc4096c41864 ok benchmarks/rq1/matrix/c1_monte_carlo.cml
+c2cfbaf5213022e5 ok benchmarks/rq1/matrix/c1_monte_carlo.cml
 5fa8b1b9f43e98ec ok benchmarks/rq1/matrix/c2_mandelbrot_rows.cml
 be9ca9123b05c203 ok benchmarks/rq1/matrix/c4_pfib.cml
 08dfe3736d929e4c ok benchmarks/rq1/matrix/hot_only.cml
@@ -676,8 +676,8 @@ f2c58744215199eb ok showcase/c1-linear-logistic/train.cml
 5fd0a674032c4621 ok showcase/c3-char-transformer/block_forward.cml
 50fb97f27be7ef97 ok showcase/c3-char-transformer/block_library_grad.cml
 d9c9f4485358688b ok showcase/c3-char-transformer/block_train.cml
-52a0686c6c68e7fc ok showcase/c3-char-transformer/forward.cml
-24f7e38c6b2682ad ok showcase/c3-char-transformer/train.cml
+a821434e43a80e2f ok showcase/c3-char-transformer/forward.cml
+a1d6330b7ea67fc9 ok showcase/c3-char-transformer/train.cml
 246ba31706c6611c ok showcase/c3-char-transformer/grow/grad_first_step.cml
 1cae85acfa6432f2 ok showcase/c3-char-transformer/grow/grad_first_step_stage4.cml
 cdb0b9bfca93665c ok showcase/c3-char-transformer/grow/params_after_20_steps.cml
@@ -708,13 +708,13 @@ fe81f7defcd41b37 ok showcase/c3-char-transformer/probes/13_jvp_scalar.cml
 e3947d63ab0f6c2a ok showcase/c3-char-transformer/probes/14_jvp_call.cml
 4b6ab0717a7e4001 ok showcase/c3-char-transformer/probes/15_mask_in_f32.cml
 29959e24c7bef209 ok showcase/c3-char-transformer/probes/16_layer_norm_dtype.cml
-d4ec5d442d87347f ok showcase/c3-char-transformer/probes/17_draw_dtype.cml
+af701a9fa0eeca52 ok showcase/c3-char-transformer/probes/17_draw_dtype.cml
 c66977b797b7e879 ok showcase/c3-char-transformer/probes/18_take_dtype.cml
 9b869091744e9f6e ok showcase/c6-vae/train.cml
 83cffbd2bb5cbb94 ok showcase/d4-mcts/search.cml
-42fa517f5e34d31d ok showcase/d4-mcts/selfplay.cml
+dcc26fbf03742eb8 ok showcase/d4-mcts/selfplay.cml
 c3d2562a748da29c ok showcase/d5-tree-lstm/train.cml
-85128266c13d4718 ok showcase/i2-diffusion-step/step.cml
+f51f8fe939910f2a ok showcase/i2-diffusion-step/step.cml
 fbe3cc322f6d79e8 ok showcase/i2-diffusion-step/step_gpu.cml
 a9c4474259ec4682 ok showcase/s1-stream-fib/fib.cml
 7225d50c12c4200f ok src/stdlib/analysis.cml
@@ -725,7 +725,7 @@ bb59fea2d00363e0 ok src/stdlib/ckpt.cml
 87db0c8c1bae7a50 ok src/stdlib/columns.cml
 dc3a8ab6814055a1 ok src/stdlib/debug.cml
 19f2f2efb970ee43 ok src/stdlib/env.cml
-7520b6f2b161a848 ok src/stdlib/fs.cml
+99a687205584ff50 ok src/stdlib/fs.cml
 956ec04e72d0ad4e ok src/stdlib/graph.cml
 572ef5f278290553 ok src/stdlib/hash.cml
 6e8aeda32f00ec96 ok src/stdlib/hot.cml
@@ -744,9 +744,9 @@ fe929ddff754a9e3 ok src/stdlib/opt.cml
 ac60f78d6170effa ok src/stdlib/process.cml
 81d87c7e8290f661 ok src/stdlib/pyplot.cml
 017d3f1485f9eddd ok src/stdlib/python.cml
-402d66c5347a8680 ok src/stdlib/random.cml
+28696413b46d98ef ok src/stdlib/random.cml
 d1dcc918d0025f7c ok src/stdlib/re.cml
-2ac426da786029dd ok src/stdlib/rewrite.cml
+bb4881b86408b823 ok src/stdlib/rewrite.cml
 b2e928b15bc1a229 ok src/stdlib/rules.cml
 5e963f7005b9eb2c ok src/stdlib/schedule.cml
 6d1c767615a06425 ok src/stdlib/sim.cml
@@ -1844,7 +1844,7 @@ dfb96a5913eeb8da ok test/cases/compile/native/pyplot_declaration_import.cml
 7ddb0a4ee3f1b199 ok test/cases/compile/native/python_declaration_import.cml
 006c0650ecfee1d2 ok test/cases/compile/native/python_type.cml
 512d6cfbac946e41 ok test/cases/compile/native/random_arity.cml
-00a80bd44bbe692f ok test/cases/compile/native/random_declaration_import.cml
+a5994661a84960c3 ok test/cases/compile/native/random_declaration_import.cml
 9c0863db3b9dfa1d ok test/cases/compile/native/random_type.cml
 e9e6365ef418c58a ok test/cases/compile/native/re_arity.cml
 3490b4bd40235ed0 ok test/cases/compile/native/re_declaration_import.cml
@@ -4608,9 +4608,9 @@ aba52c4013b5b7a6 ok test/cases/modules/pass_not_found/shadowed_rules/rules.cml
 03332efe92f73e46 ok test/cases/modules/pass_params_defaults/entry_pass.cml
 fb208806b2e2254b ok test/cases/modules/random/kernel_call.cml
 0e592ee1ddebfa1d ok test/cases/modules/random/keyed_random.cml
-f81d62fcedb25af9 ok test/cases/modules/random/keyed_scalars.cml
+7a377ade0d3aa40e ok test/cases/modules/random/keyed_scalars.cml
 840e0e04bedd8914 ok test/cases/modules/random/permutation_non_positive.cml
-5aa7fa62bfb20ed0 ok test/cases/modules/random/philox_reference.cml
+e9b1b318fe21f448 ok test/cases/modules/random/philox_reference.cml
 0340135f33ae8232 ok test/cases/modules/random/random_independence.cml
 4d5a23804845d042 ok test/cases/modules/random/shuffle_kernels.cml
 5a481f90aa7a0496 ok test/cases/modules/rename/env_identity.cml
@@ -4629,7 +4629,7 @@ c45ab6f734e65bc5 ok test/cases/modules/resources/names.cml
 203f9acc19998129 ok test/cases/modules/resources/var_handle_identity_clause.cml
 b896a6990d9d16dd ok test/cases/modules/resources/var_handle_object_cell_promise.cml
 61e433563c5f0b4d ok test/cases/modules/resources/var_handle_two_writes.cml
-fb1bdf5b401aa67e ok test/cases/modules/rewrite_function/apply.cml
+7a65008141930652 ok test/cases/modules/rewrite_function/apply.cml
 8ca3c342160f4a00 ok test/cases/modules/rewrite_function/ordered.cml
 1317fc7f679c61bf ok test/cases/modules/rewrite_function/ordered_explain.cml
 51514d3d1a663755 ok test/cases/modules/rewrite_function/ordered_type_error.cml
@@ -4841,7 +4841,7 @@ d2f928ea922893df ok test/cases/modules/std/env/string_equality.cml
 632a7bc8bb4700b8 ok test/cases/modules/std/env/unicode/helper.cml
 ac6f4e1d857806bc ok test/cases/modules/std/env/unicode/missing_file.cml
 a291c427f54537c7 ok test/cases/modules/std/env/unicode/package_user.cml
-57b56da5e6582f4c ok test/cases/modules/std/fs/basic.cml
+0b8ca12b0b277648 ok test/cases/modules/std/fs/basic.cml
 479829007acc4375 ok test/cases/modules/std/fs/remove.cml
 c9e5d70d332fb632 ok test/cases/modules/std/hash/basic.cml
 7188b383dff655fa ok test/cases/modules/std/io/basic.cml

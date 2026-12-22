@@ -153,7 +153,7 @@ let h = f->std::opt<rules: [negate]>
 | `f->run<rules>` | 把轮数与代价显式带出来，`explain`、`explain_all`、`why_not` 读它 |
 | `rules->check<samples, seed>` | 抽样检验规则（第 4.2 节） |
 | `matches<r>(d)` | 在 `edit` 块的草稿 `d` 上取出规则 `r` 的全部匹配（原生匹配器；匹配是图内部的身份，只活在块里），用 Camel 代码挑选，再在同一个块里 `rewrite<规则, at: 挑出的匹配>` 施加 |
-| `seq`、`fixpoint`、`try`、`first`、`within` | 策略组合子，标准库函数：参数是遍，交回遍（`stdlib-system.cn.md` 第 13 节） |
+| `fixpoint`、`optional`、`first`、`within` | 策略组合子，标准库函数：参数是遍，交回遍；`seq` 是 `rules` 的规则集阶段调度，不是遍的组合子（`stdlib-system.cn.md` 第 13 节） |
 
 `rewrite`、`run`、`saturate` 接受 `ordered: bool = false`：开启时嵌套模式节点都保持位置，条件失败也不触发操作数交换。`rewrite`/`run`、`saturate`/`extract` 与 C++ 写的优化遍共用一个重写核心。
 

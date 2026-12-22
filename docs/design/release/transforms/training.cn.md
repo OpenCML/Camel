@@ -96,7 +96,7 @@ let (m1, s1) = update(opt, m0, g, s0)
 
 ```camel
 let k          = key(42)               // 由种子得到的键
-let (ka, kb)   = split_key(k)                  // 拆成两个互不相关的键
+let (ka, kb)   = split(k)                  // 拆成两个互不相关的键
 let ks         = fold_in(k, step)             // 把一个整数折进键里，得到新键
 let noise      = ks->normal::<f32><shape: [batch, 784]>
 let t          = fold_in(ks, 1)->randint<0, 1000>     // 左闭右开

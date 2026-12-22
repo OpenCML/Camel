@@ -253,12 +253,12 @@ expect_output_contains = ["SemanticDiag::WhenConditionUnmet", "math_sqrt_type.cm
 
 [[tests]]
 name = "native.random_declaration_import"
-desc = "`random`'s declarations are the module's signature: an importer calls the operators of the global stream with their declared types, passes `key(42)`'s `Key` to `split`, `fold` and `permutation`, and calls `randint`, `choice`, `sample` and `shuffle` with the key as a configuration; every call reaches its operator or its Camel definition."
+desc = "`random`'s declarations are the module's signature: an importer calls the operators of the global stream with their declared types, passes `key(42)`'s `Key` to `split`, `fold_in` and `permutation`, and calls `randint`, `choice`, `sample` and `shuffle` with the key as a configuration; every call reaches its operator or its Camel definition."
 kind = "behavior"
 case = "../../../cases/compile/native/random_declaration_import.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_exact = "true\ntrue\n3\nsolo\n2\n[7]\nkey={ hi: 0, lo: 42 } a={ hi: -6481381978313301641, lo: -125808508541856219 } b={ hi: 8292705212686920034, lo: 249182360730218723 } folded={ hi: 2800939214687323035, lo: -4480670692642944328 }\n[2, 1, 0, 3]\ntrue\n"
+expect_stdout_exact = "true\ntrue\n3\nsolo\n2\n[7]\nkey={ hi: 0, lo: 42 } a={ hi: -6481381978313301641, lo: -125808508541856219 } b={ hi: 8292705212686920034, lo: 249182360730218723 } derived={ hi: 2800939214687323035, lo: -4480670692642944328 }\n[2, 1, 0, 3]\ntrue\n"
 
 [[tests]]
 name = "native.random_wrong_arity"

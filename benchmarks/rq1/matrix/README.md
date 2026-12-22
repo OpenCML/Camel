@@ -26,8 +26,8 @@ Existing programs of `benchmarks/rq1/` and `benchmarks/parallel/cases/` are reus
   so that size and repetition are separate.
 * C4 is A1 with a grain size: above `cutoff` the recursion forks, at or below it a plain
   recursion computes the sum.
-* C1 draws its numbers from `random::fold` of one root key: stream `s` has the key `fold(root, s)`
-  and draw `i` uses the keys `fold(k, 2i)` and `fold(k, 2i + 1)`; the same key gives the same
+* C1 draws its numbers from `random::fold_in` of one root key: stream `s` has the key `fold_in(root, s)`
+  and draw `i` uses the keys `fold_in(k, 2i)` and `fold_in(k, 2i + 1)`; the same key gives the same
   number on every back end.
 * No program uses `each`, `find` or `race`; independent work is a comprehension or two independent
   calls.

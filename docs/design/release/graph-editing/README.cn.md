@@ -77,7 +77,7 @@ Camel 的程序就是图，遍是函数变换（原则 10.1）。优化、改接
 | 相同的只造一个 | 右边的函数字面量按结构去重 |
 | 内联预算、特化配额 | `rewrite` 的挑选参数 |
 | 要看全体候选才能定的取舍 | 块里的 `matches` 加 `rewrite<…, at: …>` |
-| 把几个遍组合成一个遍 | 策略组合子 `seq`、`fixpoint`、`try`、`first`、`within`（`application.cn.md` 第 8 节） |
+| 把几个遍组合成一个遍 | 策略组合子 `fixpoint`、`optional`、`first`、`within`（`application.cn.md` 第 8 节）；`seq` 是 `rules` 的规则集阶段调度，不是遍的组合子 |
 | 一处有几种改法时挑哪个 | `rewrite`、`apply` 写明代价 `by:`，局部提取 |
 | 全局最优 | 饱和加按代价提取 |
 | 插调试输出 | 规则写 `observed` 资源 |

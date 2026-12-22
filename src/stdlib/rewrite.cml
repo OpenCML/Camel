@@ -221,6 +221,63 @@ export native func extract::<F>(f: F) => F! when is_function::<F>() from 'rewrit
 with <rules: Rule[], rounds: int = 16, strict: bool = false, explain: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false, by: ((n: Node) => float)? = null>
 export native func run::<F>(f: F) => Run<F>! panic when is_function::<F>() from 'rewrite:run'
 
+// ---- strategy combinators ----
+
+// Whether the two function values are one function: the graph of the one is the graph of the other.
+// A pass that has nothing to change hands back the function it was given, so a round that leaves
+// the function as it was is a round whose result is the same graph.
+func same_function::<F>(a: F, b: F) => bool {
+    return view da = a {
+        view db = b {
+            da == db
+        }
+    }
+}
+
+/// Runs `t` on `f` again and again until a run hands back the same function, at most `n` times.
+/// A run that fails ends the repetition and hands its error value back.
+/// @fails error value the pass `t` returns
+/// @example-context import { simplify } from rules
+/// @example let f = func (x: int) => int { x + 0 }
+///     f->fixpoint<simplify, 8>
+with <t: (f: F) => F!, n: int>
+export func fixpoint::<F>(f: F) => F! when is_function::<F>() {
+    return if n <= 0 then f else {
+        match t(f) {
+            case error e => e
+            case g => if same_function(g, f) then g else g->fixpoint<t, n - 1>
+        }
+    }
+}
+
+/// Tries `t` on `f`. When the pass hands back a function, that function is the result; when it
+/// hands back an error value, `f` is the result unchanged. A fault in `t` is not an error value
+/// and is not caught.
+/// @example-context import { simplify } from rules
+/// @example let f = func (x: int) => int { x + 0 }
+///     f->optional<simplify>
+with <t: (f: F) => F!>
+export func optional::<F>(f: F) => F! when is_function::<F>() {
+    return match t(f) {
+        case error e => f
+        case g => g
+    }
+}
+
+/// Tries `t1` on `f`; when `t1` hands back an error value, tries `t2` on `f` and hands back its
+/// result. A successful `t1` ends the choice; `t2`'s error value is the result when both fail.
+/// @fails error value `t2` returns when `t1` also fails
+/// @example-context import { simplify } from rules
+/// @example let f = func (x: int) => int { x + 0 }
+///     f->first<simplify, simplify>
+with <t1: (f: F) => F!, t2: (f: F) => F!>
+export func first::<F>(f: F) => F! when is_function::<F>() {
+    return match t1(f) {
+        case error e => t2(f)
+        case g => g
+    }
+}
+
 // ---- checking rules ----
 
 /// Checks `rules` on random instances drawn with `seed`: each row of the report carries the
