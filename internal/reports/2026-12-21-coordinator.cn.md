@@ -499,3 +499,23 @@ integration    `b549f57f5c`（105b 落点 17:18；16:43 为 328 记录 `b31303ad
 **105d 预核齐**（7 pin 在枝尖）：C-413 `672b3fa6e7`、C-408 `0277646eca`、C-417 `46f4dd10d5`、C-424 `6c0818dbd9`、C-426 `25d4a8bc53`、C-367-2 `594e9c3c63`、C-366 `4049a07aef`（+fsh-dev 起批时尖，现 `52a25686` 已是 ancestor）；rule-10 none。
 **夜间排活**：C-432（lane-stream-s3-fuse，`lane/C-1216-432-stream-effects` 从 9d78 切；暂带 C-408 的 `read_lines` 一笔；`builder_generics.cpp` 每实例唯一 scope 名单列一笔）；C-428（lane-graph-fuse，`lane/C-1216-428-vjp-abs`，两处 split 缺陷定位完、在改）；C-429（lane-moved-witness，`lane/C-1216-429-branch-body-stream`）；C-364（lane-nvm-residual，合单笔 `04387e5c65`，base 9d78；旧读数 4 目录 48 红=43 表内+4 C-433 类+1 timeout）；C-198（lane-fact-layer，`709b0bbabe`，12-plan 1392 条 1286/103/3、offTable 0、0 新红；全量 45 目标在读）；C-431 收尾（unbind）。
 **卡/记录**：backlog 多行状态更新 + C-1216-432/433 行（含 D-1222-71/74 裁、最小例、速度归因）；`item.toml` branches 加 `lane/C-1216-367-2`、`lane/C-1216-428-vjp-abs`、`lane/C-1216-429-branch-body-stream`、`lane/C-1216-431-ai-reference`、`lane/C-1216-433-2`、`lane/C-1216-433-frame-slot-check`（35 名）。
+
+## 二十、12-22 19:00–20:00：329 发布、105d 落定、330 起测、C-364 交回、C-434 开
+
+**329 发布**（18:48:19）：verdict `no new red`；readings `total 9564 / pass 9285 / fail 189 / skip 85 / known 5`；`new_reds 0 / new_crashes 0 / vanished 0 / unread 0 / unjudgeable 0 / timeouts_rerun 0`；`turned_red_with_card` 仅 `defun.widened_parameter.wrapped` → C-1216-384；`develop` 快进 `9d78a43134`；记录合并 `d0be111aae`（p1 `ce1c0f19533c`、p2 `f663500a7d`；`327-*.tsv→329-*.tsv`、`327.record.json→329.record.json`，现留 328+329）；`promotion/329`；记录枝 `record/promotion-329-9d78a43134f7` 尖 `b3fbb58b27`（含 durations 表，只在记录枝）；`recordOnIntegration: true`。
+
+**D-1222-75**：`constant_folding_makes_a_value`（modules.graph）在 `9d78a43134` 单跑 PASS（run `20261222_183701_49800_5yqa`，389.35 ms）→ 不开卡。
+
+**D-1222-76（`turnedRedWithCard` 归因；lane-prl-each 单跑）**：`defun.widened_parameter.wrapped` 328 绿（2 跑：`20261222_185628_49860_bzo9`、`20261222_190212_35848_ehnf`）→ 105b 红（2 跑：`20261222_185926_46412_ur2s`、`20261222_190301_52068_nwbk`）→ 329 红（`20261222_185225_55004_y4vd`）；非时红时绿。**归因**：C-407（merge `940a2c10e2`、`af90e44295`）给 `GraphDraft::materializeStaticValue` 加 store 类型检查；`generic.cpp` 328→105b 无 diff，1898 行把 `result`（scalar 0x14）按 `resultType = void` 物化被拒；C-433 第一刀保留该检查 → 329 仍红；不是 C-367/C-421/C-425。**开卡 C-1216-434**（C-384 续记），派 lane-prl-each 从 `dc642723` 切 `lane/C-1216-434-void-result-materialize`：根因处修（不放松检查、不按名豁免、不为绿改语义）。
+
+**C-364 交回** pin `363b9618bb`（单笔，base `2e49f44cfe`；27 文件 +201/−371）：12 条 plan_refs 15/15（run `20261222_185408_5996_yrsr`）；4 目录 run `20261222_184436_23620_wmfd`（基 `232511e5fc`＝ce1c0f 内容；与 pin 差 6 个 internal 文件）2021 条 1970/43/8（re-run 2 passed 2）→ **43 红 = 329 表 43/43、0 新红 0 转绿**（4 条 `each.over_a_stream_one_round_a_pull` 已绿、`value.tail_value.prl` 重跑过）；11 条旧新红全绿；X 落地：`array.cpp:1302` `count()!=1` 两模式同一规则、`loop_driver.h:431-434` `takeLoopRound` 显式交还 `produced` 字段、entry copy `loop_driver.h:288-307`；coverage `plans` 散列由排批重生成；`plan_refs` 3/3、ast 0、doc-links 0、pre-push 模拟 0；`--no-verify` 补跑段（D-1222-67）原文记下 → 105e。
+
+**C-433 第二刀**：`void→0` 连带 reader 修（`native_call.cpp` 三处改 `resultTypeOf(..., result)`，`result==0` 取 `Type::Void()`）；继而收窄为只 `GCNodeKind::Call` 写者（`gotovm.cpp:1356`/`nodevm.cpp:998`）静态结果 `void` 时给 0 号槽，Func/Oper/Gate/Pick/Loop 保槽、`never` 原映射，并留 `native_call.cpp` 0→Void 与 PRL forwarded 0→NullSlot 两处 reader 兜底；pin `beddcf9df7`（5 文件 +42/−9，base `01d4045c0e`）；已令换底到 `dc642723` 重读（105d 落定后）。
+
+**文档批两笔**：`2e49f44cfe`（backlog、report §十九、history、item.toml；4 文件 +42/−17）；随后发现 `item.toml` 分支清单多一个引号（`""`）→ 修 `01d4045c0e`（p1 `2e49f44cfe`、p2 `b1f64b6991`，只 item.toml 1 行；`work.mjs --check --ref origin/integration` rc=0：43 item、38 branches）；另修 backlog 8 行被我的补丁撑出的多余列（364/366/367/428/429/431/432/433）并恢复行结构。
+
+**105d 落定（19:15）**：tip `dc642723dae949d428b9734c02899969df5d419a` = merge(p1 `01d4045c0e59`［到达尖：`2e49f44cfe` + item.toml 修］、p2 `976ae977c87d`［批建树：C-413 `7ae1a96cdc`→C-408 `467ef69ae9`→C-417 `bf707e7cac`→C-424 `ab90fd4d5c`→C-426 `0da864df7b`→C-367-2 `09b1c43d55`→C-366 `fec668f167`，p2 各 = pin］)；7 pin is-ancestor → tip 全 rc=0；推时被拒（尖被我的 `01d4045c0e` 推进）后工具自合到达尖、未重编；builds 1 / 206.7 s / total 936.0 s；guards 过（`check-internal-lines 83471/85000`、`check-internal-files 299/300` 等）、plan-field 0、trace 0、moved +10（8991→9001）、无 pre-push 告警；`01d4045c0e..tip` 90 文件 +3387/−2152。已报各车道；C-366 车道转 C-434，C-367-2/C-424 车道 unbind 待命；C-413/C-408/C-417/C-426 车道不在活跃清单（早前已收）。
+
+**330 起测**（seat-1，19:13:15）：job `20261222-111315-dc642723`，钉 `dc642723`，`--publish`，`-Build release -Config Release -Tier fast -Backends all -Jobs -Plan test/plans -Kind promote`（622 plan files；phase=measure）。
+
+**105e**（base `dc642723`，待齐）：C-364（换底 `dc642723` 重读中）、C-433 第二刀（`beddcf9df7`，换底重读中）、C-432（去 carry `read_lines`、换底中）、C-429、C-428、C-198、C-434（lane-prl-each 新切）。
