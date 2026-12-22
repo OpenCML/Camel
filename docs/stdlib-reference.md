@@ -5100,7 +5100,7 @@ array orders.
 #### `shape`
 
 ```camel
-shape: (xs: T[...]) => int[]
+shape: (xs: T[...]) => int[] pure
 ```
 
 The extents of an array, in order.
@@ -5111,7 +5111,7 @@ The extents of an array, in order.
 #### `numel`
 
 ```camel
-numel: (xs: T[...]) => int
+numel: (xs: T[...]) => int pure
 ```
 
 The number of elements of an array: the product of its extents.
@@ -5138,7 +5138,7 @@ The extent of one axis: the axis is a position counted from 0, and the operator 
 #### `to_bytes`
 
 ```camel
-to_bytes: (xs: T[...]) => Bytes panic when is_plain::<T>()
+to_bytes: (xs: T[...]) => Bytes pure panic when is_plain::<T>()
 ```
 
 The elements of an array as little-endian bytes, in row-major order: the payload `from_bytes`

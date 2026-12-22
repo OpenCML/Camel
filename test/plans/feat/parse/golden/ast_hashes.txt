@@ -951,7 +951,7 @@ d3f4f6b6bc8ef89c ok test/cases/compile/chain/effect_call_first.cml
 4d872270944fe463 ok test/cases/compile/chain/effect_call_second.cml
 4e805da3e89505b3 ok test/cases/compile/chain/fault_call_first.cml
 84d8b3df0943b77e ok test/cases/compile/chain/fault_call_second.cml
-8c011cf8ef9238cc ok test/cases/compile/chain/inline_sync_first.cml
+951e93c58c213402 ok test/cases/compile/chain/inline_sync_first.cml
 61391080520e8c12 ok test/cases/compile/chain/inline_sync_second.cml
 d4289659aa6cd1b1 ok test/cases/compile/chain/pure_call_first.cml
 c2453bcd7060d6ba ok test/cases/compile/chain/pure_call_second.cml
