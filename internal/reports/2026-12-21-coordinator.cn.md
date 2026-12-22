@@ -525,3 +525,5 @@ integration    `b549f57f5c`（105b 落点 17:18；16:43 为 328 记录 `b31303ad
 **C-364 交回（19:31）**：pin `5612325ecd`（base `dc642723`）：12 条 12/12、4 目录 2021→1981/32（32 全在 329 表、11 条 prl comprehension 转绿、0 新红）、plan_refs 3/3、ast 0、doc-links 0、merge-tree `363b9618bb`×`dc642723` rc=0、`-AllowStaleTool` 披露认；进 105e。
 
 **C-198**：换底 pin `5b0aca21ac`（基 `dc642723`，9 笔）；自报并修两条本切新红（`attempt.compiled.inline_jit`、`reader.container_readback`；commit `16d99764ea`：`rebindProgramFunctionValues`），点名复验 43/43；45 目标全量读数在跑。
+
+**D-1222-82（19:43）**：330 实情收到、不回退；331 拿 330 红表对照时 `stream_library.segments.{fvm,jit,nvm,prl}` 与 `debugger.explain_returned` 会被算「已知」不再挡发布 → 331 起跑前这 5 条在待测尖点名跑绿、331 读数逐名确认绿、缺一不发布、报 DM 单列；已写进 331 起批令。
