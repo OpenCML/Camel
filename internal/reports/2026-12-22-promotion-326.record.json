@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 324,
-  "tip": "05250cdfad69d7d60591054f0814b7371f1c45ce",
+  "promotion": 326,
+  "tip": "aa8fd8ab35e5e9345455c5bf5e4c41e7ec0d6725",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/fvm/fastvm.cpp (fvm), src/stdlib/std/fvm/gotovm.cpp (fvm), src/stdlib/std/prl/handoff.cpp (prl), src/stdlib/std/prl/taskflow.cpp (prl), src/stdlib/std/prl/taskflow.h (prl), src/stdlib/std/exec/exec_plan.cpp (exec) and 41 more changed)",
-    "note": "1302 entries of the fast layer declare more than one back end (4444 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1302,
-    "copies": 4444,
+    "why": "all (because src/stdlib/std/cxx/opt/generic/generic.cpp (cxx), src/stdlib/std/cxx/opt/inline/engine.cpp (cxx), src/kernel/execute/entry_args.cpp (exec), src/kernel/execute/pass.cpp (exec), src/stdlib/std/exec/exec_plan.cpp (exec), src/compile/src/gir/builder_call.cpp (shared) and 20 more changed)",
+    "note": "1310 entries of the fast layer declare more than one back end (4476 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1310,
+    "copies": 4476,
     "names": [
       "fvm",
       "inline_fvm",
@@ -58,6 +58,7 @@
       "test/plans/feat/compile/diag_options.plan.toml",
       "test/plans/feat/compile/diag_render.plan.toml",
       "test/plans/feat/compile/diag_streams.plan.toml",
+      "test/plans/feat/compile/edit_ref_write.plan.toml",
       "test/plans/feat/compile/edit_view.plan.toml",
       "test/plans/feat/compile/edit_view_ast.plan.toml",
       "test/plans/feat/compile/edit_view_draft.plan.toml",
@@ -265,6 +266,7 @@
       "test/plans/feat/modules/autodiff_library_reverse.plan.toml",
       "test/plans/feat/modules/autodiff_value_with.plan.toml",
       "test/plans/feat/modules/bytes.plan.toml",
+      "test/plans/feat/modules/check_module.plan.toml",
       "test/plans/feat/modules/checkpoints.plan.toml",
       "test/plans/feat/modules/ckpt.plan.toml",
       "test/plans/feat/modules/conv2d_shaped_extent.plan.toml",
@@ -283,6 +285,7 @@
       "test/plans/feat/modules/graph_inline.plan.toml",
       "test/plans/feat/modules/graph_outline.plan.toml",
       "test/plans/feat/modules/graph_pass_function.plan.toml",
+      "test/plans/feat/modules/graph_read_facts.plan.toml",
       "test/plans/feat/modules/graph_scope.plan.toml",
       "test/plans/feat/modules/graph_values.plan.toml",
       "test/plans/feat/modules/impl_body_effect_beyond_type.plan.toml",
@@ -346,7 +349,9 @@
       "test/plans/feat/modules/stdlib_reduced.plan.toml",
       "test/plans/feat/modules/stdlib_registry.plan.toml",
       "test/plans/feat/modules/stdlib_values.plan.toml",
+      "test/plans/feat/modules/stream_each_by.plan.toml",
       "test/plans/feat/modules/stream_library.plan.toml",
+      "test/plans/feat/modules/tag_reads.plan.toml",
       "test/plans/feat/modules/tensor.plan.toml",
       "test/plans/feat/modules/tensor/axis_negative.plan.toml",
       "test/plans/feat/modules/tensor/bounds.plan.toml",
@@ -475,6 +480,7 @@
       "test/plans/feat/runtime/range_function_value.plan.toml",
       "test/plans/feat/runtime/range_rounds.plan.toml",
       "test/plans/feat/runtime/timed.plan.toml",
+      "test/plans/feat/runtime/write_fault_read.plan.toml",
       "test/plans/feat/tools/argv.plan.toml",
       "test/plans/feat/tools/arrangeable.plan.toml",
       "test/plans/feat/tools/arrangeable_families.plan.toml",
@@ -528,16 +534,16 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 499,
-    "hash": "4b874f50cf3646fea359c188ab203ee06480523f493d9a650a6dbf2ac8830502"
+    "count": 505,
+    "hash": "ecbb09386e3c561a30281ee6bb51f4f8369637728498a9bb2b120fd3b138f077"
   },
   "jobs": 8,
-  "measured_at": "2026-12-21T18:00:20.991Z",
+  "measured_at": "2026-12-22T04:38:49.474Z",
   "readings": {
-    "total": 9445,
-    "pass": 9152,
-    "fail": 204,
-    "red": 204,
+    "total": 9542,
+    "pass": 9265,
+    "fail": 188,
+    "red": 188,
     "not_run": 0,
     "skip": 84,
     "known": 5,
@@ -551,7 +557,7 @@
     ]
   },
   "comparison": {
-    "against": "2026-12-21-promotion-323-reds.tsv",
+    "against": "2026-12-22-promotion-325-reds.tsv",
     "baseline_note": null,
     "new_reds": 0,
     "new_crashes": 0,
@@ -567,297 +573,25 @@
     "unjudgeable_red_names": [],
     "known_by_card": [
       {
-        "case": "benchmarks.smoke benchmarks.rq3.tuple_state_while_loop",
-        "card": "C-1216-385"
+        "case": "compile.ref ref.one_box_two_names_order",
+        "card": "C-1216-390"
       },
       {
-        "case": "defun defun.captured.lowered",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "defun defun.closure_dispatch.lowered",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "defun defun.effects.kept",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "defun defun.family_shape.by_structure",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "defun defun.fold_and_dispatch.folded",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "defun defun.native_map.kept",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "defun defun.nested_signature.lowered",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "defun defun.stream.pull_lowered",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "defun defun.value_tag.tag",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "defun defun.widened_parameter.merged",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "defun defun.widened_parameter.wrapped",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "lit2.graph_identity graph_identity.program",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "lit2.graph_identity graph_identity.types",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "loop_terminal_lift loop_terminal_lift.stream_tuple_last_or.nvm",
-        "card": "C-1216-383"
-      },
-      {
-        "case": "modules.autodiff_library_reverse autodiff.int_array_state_last.fvm",
-        "card": "C-1216-385"
-      },
-      {
-        "case": "modules.autodiff_library_reverse autodiff.int_array_state_last.nvm",
-        "card": "C-1216-385"
-      },
-      {
-        "case": "modules.autodiff_library_reverse autodiff.tuple_state_while_write.fvm",
-        "card": "C-1216-385"
-      },
-      {
-        "case": "modules.autodiff_library_reverse autodiff.tuple_state_while_write.nvm",
-        "card": "C-1216-385"
-      },
-      {
-        "case": "modules.checkpoints committed_checkpoint_fixture_loads",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "modules.graph_facts rewrite_inline",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "modules.json_value json.decode_as.no_document.fvm",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "modules.json_value json.decode_as.no_document.jit",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "modules.json_value json.decode_as.no_document.nvm",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "modules.json_value json.decode_as.no_document.prl",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "modules.json_value json.kind.no_document.fvm",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "modules.json_value json.kind.no_document.jit",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "modules.json_value json.kind.no_document.nvm",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "modules.json_value json.kind.no_document.prl",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "tools.envtable 1a.import_reads_target_table",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "tools.envtable 1a.table_build_adds_no_graph",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "tools.envtable 1a.table_membership",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "tools.envtable 1b.callee_ref_name",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "tools.envtable 1b.function_table_pointer",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "tools.envtable 1b.rebind_direct_call",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "tools.envtable 1b.table_call_resolves",
-        "card": "C-1216-384"
+        "case": "compile.ref ref.unrelated_order",
+        "card": "C-1216-390"
       }
     ],
     "turned_red_with_card": [
       {
-        "case": "benchmarks.smoke benchmarks.rq3.tuple_state_while_loop",
-        "card": "C-1216-385"
+        "case": "compile.ref ref.one_box_two_names_order",
+        "card": "C-1216-390"
       },
       {
-        "case": "defun defun.captured.lowered",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "defun defun.closure_dispatch.lowered",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "defun defun.effects.kept",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "defun defun.family_shape.by_structure",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "defun defun.fold_and_dispatch.folded",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "defun defun.native_map.kept",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "defun defun.nested_signature.lowered",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "defun defun.stream.pull_lowered",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "defun defun.value_tag.tag",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "defun defun.widened_parameter.merged",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "defun defun.widened_parameter.wrapped",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "lit2.graph_identity graph_identity.program",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "lit2.graph_identity graph_identity.types",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "loop_terminal_lift loop_terminal_lift.stream_tuple_last_or.nvm",
-        "card": "C-1216-383"
-      },
-      {
-        "case": "modules.autodiff_library_reverse autodiff.int_array_state_last.fvm",
-        "card": "C-1216-385"
-      },
-      {
-        "case": "modules.autodiff_library_reverse autodiff.int_array_state_last.nvm",
-        "card": "C-1216-385"
-      },
-      {
-        "case": "modules.autodiff_library_reverse autodiff.tuple_state_while_write.fvm",
-        "card": "C-1216-385"
-      },
-      {
-        "case": "modules.autodiff_library_reverse autodiff.tuple_state_while_write.nvm",
-        "card": "C-1216-385"
-      },
-      {
-        "case": "modules.checkpoints committed_checkpoint_fixture_loads",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "modules.graph_facts rewrite_inline",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "modules.json_value json.decode_as.no_document.fvm",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "modules.json_value json.decode_as.no_document.jit",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "modules.json_value json.decode_as.no_document.nvm",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "modules.json_value json.decode_as.no_document.prl",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "modules.json_value json.kind.no_document.fvm",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "modules.json_value json.kind.no_document.jit",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "modules.json_value json.kind.no_document.nvm",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "modules.json_value json.kind.no_document.prl",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "tools.envtable 1a.import_reads_target_table",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "tools.envtable 1a.table_build_adds_no_graph",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "tools.envtable 1a.table_membership",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "tools.envtable 1b.callee_ref_name",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "tools.envtable 1b.function_table_pointer",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "tools.envtable 1b.rebind_direct_call",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "tools.envtable 1b.table_call_resolves",
-        "card": "C-1216-384"
+        "case": "compile.ref ref.unrelated_order",
+        "card": "C-1216-390"
       }
     ],
-    "red_names_file": "internal/reports/2026-12-22-promotion-324-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-22-promotion-326-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -868,167 +602,28 @@
     "green": [],
     "still_red_not_timeout": []
   },
-  "renamed_cases": [
-    "transforms/with_value_call_is_not_lifted -> transforms/with_value_call_is_lifted"
-  ],
-  "red_table": "internal/reports/2026-12-22-promotion-324-reds.tsv",
-  "red_table_rows": 204,
-  "durations_file": "internal/reports/2026-12-22-promotion-324-durations.tsv",
-  "durations_on": "record/promotion-324-05250cdfad69",
-  "next_promotion_compares_against": "internal/reports/2026-12-22-promotion-324-reds.tsv",
-  "cards_read_at": "05250cdfad69d7d60591054f0814b7371f1c45ce",
+  "red_table": "internal/reports/2026-12-22-promotion-326-reds.tsv",
+  "red_table_rows": 188,
+  "durations_file": "internal/reports/2026-12-22-promotion-326-durations.tsv",
+  "durations_on": "record/promotion-326-aa8fd8ab35e5",
+  "next_promotion_compares_against": "internal/reports/2026-12-22-promotion-326-reds.tsv",
+  "cards_read_at": "aa8fd8ab35e5e9345455c5bf5e4c41e7ec0d6725",
   "cards_at_publish": {
-    "read_at": "05250cdfad69d7d60591054f0814b7371f1c45ce",
+    "read_at": "aa8fd8ab35e5e9345455c5bf5e4c41e7ec0d6725",
     "known_by_card": [
       {
-        "case": "benchmarks.smoke benchmarks.rq3.tuple_state_while_loop",
-        "card": "C-1216-385"
+        "case": "compile.ref ref.one_box_two_names_order",
+        "card": "C-1216-390"
       },
       {
-        "case": "defun defun.captured.lowered",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "defun defun.closure_dispatch.lowered",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "defun defun.effects.kept",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "defun defun.family_shape.by_structure",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "defun defun.fold_and_dispatch.folded",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "defun defun.native_map.kept",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "defun defun.nested_signature.lowered",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "defun defun.stream.pull_lowered",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "defun defun.value_tag.tag",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "defun defun.widened_parameter.merged",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "defun defun.widened_parameter.wrapped",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "lit2.graph_identity graph_identity.program",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "lit2.graph_identity graph_identity.types",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "loop_terminal_lift loop_terminal_lift.stream_tuple_last_or.nvm",
-        "card": "C-1216-383"
-      },
-      {
-        "case": "modules.autodiff_library_reverse autodiff.int_array_state_last.fvm",
-        "card": "C-1216-385"
-      },
-      {
-        "case": "modules.autodiff_library_reverse autodiff.int_array_state_last.nvm",
-        "card": "C-1216-385"
-      },
-      {
-        "case": "modules.autodiff_library_reverse autodiff.tuple_state_while_write.fvm",
-        "card": "C-1216-385"
-      },
-      {
-        "case": "modules.autodiff_library_reverse autodiff.tuple_state_while_write.nvm",
-        "card": "C-1216-385"
-      },
-      {
-        "case": "modules.checkpoints committed_checkpoint_fixture_loads",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "modules.graph_facts rewrite_inline",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "modules.json_value json.decode_as.no_document.fvm",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "modules.json_value json.decode_as.no_document.jit",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "modules.json_value json.decode_as.no_document.nvm",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "modules.json_value json.decode_as.no_document.prl",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "modules.json_value json.kind.no_document.fvm",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "modules.json_value json.kind.no_document.jit",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "modules.json_value json.kind.no_document.nvm",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "modules.json_value json.kind.no_document.prl",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "tools.envtable 1a.import_reads_target_table",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "tools.envtable 1a.table_build_adds_no_graph",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "tools.envtable 1a.table_membership",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "tools.envtable 1b.callee_ref_name",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "tools.envtable 1b.function_table_pointer",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "tools.envtable 1b.rebind_direct_call",
-        "card": "C-1216-384"
-      },
-      {
-        "case": "tools.envtable 1b.table_call_resolves",
-        "card": "C-1216-384"
+        "case": "compile.ref ref.unrelated_order",
+        "card": "C-1216-390"
       }
     ],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "a69d070e32d8f047cc4263bedf6ab3d1f7cc28c6",
-  "pushed_develop_sha": "05250cdfad69d7d60591054f0814b7371f1c45ce",
+  "develop_before": "400cb41aa98ee48a7a7a14bf44fac18bbdd5fb72",
+  "pushed_develop_sha": "aa8fd8ab35e5e9345455c5bf5e4c41e7ec0d6725",
   "published_by": "promote.mjs start --publish, after the measurement"
 }
