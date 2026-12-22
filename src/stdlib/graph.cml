@@ -431,7 +431,7 @@ export native func declaration_tags(g: Graph) => Tag[] from 'graph:declaration_t
 /// (`#inline`, `#noinline`). A tag's name is the one the declaration writes; a tag no module
 /// declares is its qualified spelling.
 /// @example view d = (func (x: int) => int { x + 1 }) { len(declaration_tag_names(d)) }
-export func declaration_tag_names(g: Graph) => string[]
+export native func declaration_tag_names(g: Graph) => string[] from 'graph:declaration_tag_names'
 
 /// The same for a call or function node: the tags of the graph of its callee, or none when the
 /// callee names no graph.
