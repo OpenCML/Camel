@@ -90,7 +90,7 @@ assert(!facts.some(f => f.kind === 'core.resources' && f.anchors[0].graph === 'l
 
 [[tests]]
 name = "rewrite_inline"
-desc = "Facts computed before std::cxx::inline, which adds no operator declaration (the epoch is the same before and after): the seed leaves 359 facts on 9 graphs, and 21 more anchored on a graph the walk from the root does not reach (a declaration the program holds and the walk leaves out; principles 2.3 and 3.1); the graphs the inliner leaves -- countdown, layer, total and twice -- keep every seeded fact valid; it rewrites main (revision 9 -> 21), count (5 -> 20) and the root graph (a new object whose revision reads 1 as the seed's did) and drops prelude::last<int> and prelude::collect<int>. Of the seeded facts about the rewritten graphs, the few the inliner stored again on the new objects read valid (3 on count, 15 on main, 1 on the root: core.controlRegions and core.nodeEffects on count and main, core.controlRegions on the root), none reads stale (the store carried no seeded fact to the new objects with a moved stamp), and the rest are gone (42 on count, 84 on main, 11 on the root), as are the 67 facts of the two dropped graphs and the 21 the walk from the root cannot reach. The recompute computes every seeded fact the program can still answer: 230 valid, none readable stale, 150 gone -- 67 of the dropped graphs, 21 whose anchor is a graph the walk from the root does not reach, 19 whose anchor node the rewritten graphs do not have, and 43 whose anchor node is there but the kind holds no fact for it after the inlining (the FACTS after gone lines name them: core.shape on main, core.constant on the root, count and main, core.targets on the root, core.calls and core.sequenceUse on the root, count and main, and core.range on the root, count and main). Every fact that verifies equals a fresh computation."
+desc = "Facts computed before std::cxx::inline, which adds no operator declaration (the epoch is the same before and after): the seed leaves 355 facts on 9 graphs, and 21 more anchored on a graph the walk from the root does not reach (a declaration the program holds and the walk leaves out; principles 2.3 and 3.1); the graphs the inliner leaves -- countdown, layer, total and twice -- keep every seeded fact valid; it rewrites main (revision 9 -> 21), count (5 -> 20) and the root graph (a new object whose revision reads 1 as the seed's did) and drops prelude::last<int, T.. pure> and prelude::collect<int, T.. pure>. Of the seeded facts about the rewritten graphs, the few the inliner stored again on the new objects read valid (3 on count, 14 on main, 1 on the root: core.controlRegions and core.nodeEffects on count, core.arrangeable, core.controlRegions and core.nodeEffects on main, core.controlRegions on the root), none reads stale (the store carried no seeded fact to the new objects with a moved stamp), and the rest are gone (41 on count, 84 on main, 11 on the root), as are the 65 facts of the two dropped graphs and the 21 the walk from the root cannot reach. The recompute computes every seeded fact the program can still answer: 230 valid, none readable stale, 146 gone -- 65 of the dropped graphs, 21 whose anchor is a graph the walk from the root does not reach, 17 whose anchor node the rewritten graphs do not have, and 43 whose anchor node is there but the kind holds no fact for it after the inlining (the FACTS after gone lines name them: core.shape on main, core.constant on the root, count and main, core.targets on the root, core.calls and core.sequenceUse on the root, count and main, and core.range on the root, count and main). Every fact that verifies equals a fresh computation."
 kind = "behavior"
 case = "../../../cases/tools/facts/tensors_and_loops.cml"
 args = ["${case}", "test::facts_seed", "std::cxx::inline", "test::facts_check"]
@@ -108,20 +108,20 @@ const readsDeclarations = new Set([
   'core.instance', 'core.reorder', 'core.effects', 'core.nodeEffects', 'core.regionEffects',
   'core.operatorEffects', 'core.resources', 'core.portNeedsWholeSequence'])
 for (const l of [
-  // The seed leaves 359 facts on 9 graphs: the 11 kinds it names (facts.cpp#seededKinds) and the
+  // The seed leaves 355 facts on 9 graphs: the 11 kinds it names (facts.cpp#seededKinds) and the
   // six kinds computing them keeps (core.arrangeable, core.calls, core.constant,
   // core.controlRegions, core.sequenceUse, core.targets). The stream `last` reaches the collecting
-  // LOOP through `collect`, so the seed now reaches `prelude::collect<int>` as well as
-  // `prelude::last<int>`. `countdown` is recursive and prints, so inlining leaves it a graph of
+  // LOOP through `collect`, so the seed now reaches `prelude::collect<int, T.. pure>` as well as
+  // `prelude::last<int, T.. pure>`. `countdown` is recursive and prints, so inlining leaves it a graph of
   // the program; layer, total and twice keep their revisions and every seeded fact; count keeps a
   // graph, rewritten.
   'FACTS seeded core.range 55', 'FACTS seeded core.shape 22', 'FACTS seeded core.instance 5',
   'FACTS seeded core.reorder 2', 'FACTS seeded core.effects 9', 'FACTS seeded core.loopDomain 3',
-  'FACTS seeded core.resources 12', 'FACTS seeded core.nodeEffects 78',
-  'FACTS seeded graph __root__ 12', 'FACTS seeded graph count 45',
+  'FACTS seeded core.resources 8', 'FACTS seeded core.nodeEffects 78',
+  'FACTS seeded graph __root__ 12', 'FACTS seeded graph count 44',
   'FACTS seeded graph countdown 42', 'FACTS seeded graph layer 21',
-  'FACTS seeded graph main 99', 'FACTS seeded graph prelude::collect<int> 50',
-  'FACTS seeded graph prelude::last<int> 17',
+  'FACTS seeded graph main 98', 'FACTS seeded graph prelude::collect<int, T.. pure> 49',
+  'FACTS seeded graph prelude::last<int, T.. pure> 16',
   'FACTS seeded graph total 19', 'FACTS seeded graph twice 54',
   // The graphs the inliner leaves -- countdown, layer, total and twice -- keep their revisions and
   // every seeded fact, of every kind: valid, none stale, none gone.
@@ -130,25 +130,26 @@ for (const l of [
   'FACTS graph total valid=19 revalidated=0 stale=0 gone=0',
   'FACTS graph twice valid=54 revalidated=0 stale=0 gone=0',
   // The inliner rewrites main (revision 9 -> 21), count (5 -> 20) and the root graph (a new object
-  // whose revision reads 1 again, as the seed's did), and drops prelude::last<int> and
-  // prelude::collect<int>. A rewritten graph is a new object: a seeded fact of its reads valid only
-  // where the inliner stored the same fact on the new object again (3 on count, 15 on main, 1 on
-  // the root: core.controlRegions and core.nodeEffects on count and main, core.controlRegions on
-  // the root), stale where the store carried it to the new object with a moved stamp (none), and
+  // whose revision reads 1 again, as the seed's did), and drops prelude::last<int, T.. pure> and
+  // prelude::collect<int, T.. pure>. A rewritten graph is a new object: a seeded fact of its reads valid only
+  // where the inliner stored the same fact on the new object again (3 on count, 14 on main, 1 on
+  // the root: core.controlRegions and core.nodeEffects on count, core.arrangeable,
+  // core.controlRegions and core.nodeEffects on main, core.controlRegions on the root), stale
+  // where the store carried it to the new object with a moved stamp (none), and
   // gone where the store holds no fact for the anchor the program has.
   'FACTS graph __root__ valid=1 revalidated=0 stale=0 gone=11',
-  'FACTS graph count valid=3 revalidated=0 stale=0 gone=42',
-  'FACTS graph main valid=15 revalidated=0 stale=0 gone=84',
-  // 225 gone: the 137 seeded facts of the three rewritten graphs (11 + 42 + 84), the 67 facts of
-  // the dropped prelude::last<int> and prelude::collect<int>, and the 21 whose anchor is a graph
+  'FACTS graph count valid=3 revalidated=0 stale=0 gone=41',
+  'FACTS graph main valid=14 revalidated=0 stale=0 gone=84',
+  // 222 gone: the 136 seeded facts of the three rewritten graphs (11 + 41 + 84), the 65 facts of
+  // the dropped prelude::last<int, T.. pure> and prelude::collect<int, T.. pure>, and the 21 whose anchor is a graph
   // the walk from the root does not reach.
-  'FACTS gone 225', '60.0',
+  'FACTS gone 222', '60.0',
   // The steady state after the recompute: every seeded fact the program can still answer is valid,
-  // no readable fact is stale, and 150 are gone -- 67 of the dropped graphs, 21 whose anchor is a
-  // graph the walk from the root does not reach, 19 whose anchor node the rewritten graphs do not
+  // no readable fact is stale, and 146 are gone -- 65 of the dropped graphs, 21 whose anchor is a
+  // graph the walk from the root does not reach, 17 whose anchor node the rewritten graphs do not
   // have at its index, and 43 whose anchor node is there but the kind holds no fact for it after
   // the inlining (the FACTS after gone lines name them).
-  'FACTS after recompute valid=230 stale=0 gone=150', 'FACTS verify equal=222 differ=0',
+  'FACTS after recompute valid=230 stale=0 gone=146', 'FACTS verify equal=222 differ=0',
 ]) line(l)
 
 // Why: std::cxx::inline adds no operator declaration. The epoch is part of a fact's stamp
@@ -160,9 +161,9 @@ assert(seedEpoch === checkEpoch, `std::cxx::inline added a declaration (epoch ${
 // The seed's per-graph lines and the check's tallies name the same facts, graph by graph.
 const seededGraph = {}, tallyGraph = {}
 for (const l of out.split('\n')) {
-  let m = l.match(/^FACTS seeded graph (\S+) (\d+)$/)
+  let m = l.match(/^FACTS seeded graph (.+?) (\d+)$/)
   if (m) seededGraph[m[1]] = Number(m[2])
-  m = l.match(/^FACTS graph (\S+) valid=(\d+) revalidated=(\d+) stale=(\d+) gone=(\d+)$/)
+  m = l.match(/^FACTS graph (.+?) valid=(\d+) revalidated=(\d+) stale=(\d+) gone=(\d+)$/)
   if (m) tallyGraph[m[1]] = [Number(m[2]), Number(m[3]), Number(m[4]), Number(m[5])]
 }
 let seeded = 0, goneOnGraphs = 0
@@ -173,13 +174,13 @@ for (const g of ['__root__', 'count', 'countdown', 'layer', 'main', 'total', 'tw
   seeded += seededGraph[g]
   goneOnGraphs += go
 }
-assert(seeded + seededGraph['prelude::last<int>'] + seededGraph['prelude::collect<int>'] === 359, `the seed left ${seeded + seededGraph['prelude::last<int>'] + seededGraph['prelude::collect<int>']} facts, not 359`)
-assert(!tallyGraph['prelude::last<int>'] && !tallyGraph['prelude::collect<int>'], 'prelude::last<int> or prelude::collect<int> has a tally although std::cxx::inline dropped it')
-assert(goneOnGraphs + seededGraph['prelude::last<int>'] + seededGraph['prelude::collect<int>'] === 204, `the per-graph tallies count ${goneOnGraphs + seededGraph['prelude::last<int>'] + seededGraph['prelude::collect<int>']} gone, not 204`)
+assert(seeded + seededGraph['prelude::last<int, T.. pure>'] + seededGraph['prelude::collect<int, T.. pure>'] === 355, `the seed left ${seeded + seededGraph['prelude::last<int, T.. pure>'] + seededGraph['prelude::collect<int, T.. pure>']} facts, not 355`)
+assert(!tallyGraph['prelude::last<int, T.. pure>'] && !tallyGraph['prelude::collect<int, T.. pure>'], 'prelude::last<int, T.. pure> or prelude::collect<int, T.. pure> has a tally although std::cxx::inline dropped it')
+assert(goneOnGraphs + seededGraph['prelude::last<int, T.. pure>'] + seededGraph['prelude::collect<int, T.. pure>'] === 201, `the per-graph tallies count ${goneOnGraphs + seededGraph['prelude::last<int, T.. pure>'] + seededGraph['prelude::collect<int, T.. pure>']} gone, not 201`)
 // The 21 seeded facts anchored on a graph the walk from the root does not reach have no per-graph
-// tally, so the total is 204 + 21.
+// tally, so the total is 201 + 21.
 const goneTotal = out.match(/^FACTS gone (\d+)$/m)
-assert(goneTotal && Number(goneTotal[1]) === 204 + 21, `FACTS gone reads ${goneTotal && goneTotal[1]}, not 225`)
+assert(goneTotal && Number(goneTotal[1]) === 201 + 21, `FACTS gone reads ${goneTotal && goneTotal[1]}, not 222`)
 
 // The graphs the pass did not change: every seeded fact is valid, none stale, none gone, and the
 // revision held.
@@ -229,7 +230,7 @@ assert(/FACTS recomputed [1-9]\d*/.test(out), 'nothing was recomputed')
 const after = out.match(/^FACTS after recompute valid=(\d+) stale=(\d+) gone=(\d+)$/m)
 assert(after, 'missing the after-recompute line')
 assert(after[2] === '0', `${after[2]} readable facts stayed stale after the recompute`)
-assert(Number(after[1]) + Number(after[2]) + Number(after[3]) === 380, `the after-recompute tally counts ${Number(after[1]) + Number(after[2]) + Number(after[3])} facts, not the 380 the seed left`)
+assert(Number(after[1]) + Number(after[2]) + Number(after[3]) === 376, `the after-recompute tally counts ${Number(after[1]) + Number(after[2]) + Number(after[3])} facts, not the 376 the seed left`)
 assert(/FACTS verify equal=\d+ differ=0\n/.test(out), 'every fact that verifies equals a fresh computation')
 assert(!out.includes('shared id'), 'one graph per GraphId')
 }
@@ -238,7 +239,7 @@ assert(!out.includes('shared id'), 'one graph per GraphId')
 [[tests]]
 name = "rewrite_opt"
 tier = "slow"
-desc = "The same across std::opt, which does not change layer, total or twice (their revisions are the same before and after) but loads the rules library, and that library's import declares operators: the declaration epoch moves. On the graphs it did not change, the kinds that read declarations (core.instance, core.reorder and the core's effect, resource and whole-sequence kinds) and core.arrangeable, whose computation reads operator records, go stale, except for the facts std::opt computes again on an unchanged graph at the new epoch (one core.nodeEffects on layer); their shape, range, calls, controlRegions, sequenceUse, loopDomain and constant facts stay valid. std::opt rewrites count, main, countdown and __root__ into new graph objects and drops prelude::last<int> and prelude::collect<int>: the seed's facts are about the graphs the seed read, and the store carries a seeded fact to the new object only along the graph's version line and only while the anchor node exists. Of the seeded facts about the rewritten graphs, 4 on countdown read valid (std::opt computed the same fact on the new object again), 3 on count, 13 on main and 1 on the root read stale (the store holds them for the new object and the stamp moved), and the rest are gone; the dropped graphs take their 67 facts, and 21 more seeded facts are anchored on a graph the walk from the root does not reach (a declaration the program holds and the walk leaves out; principles 2.3 and 3.1). The recompute computes every seeded fact the program can still answer (the kinds the seed names and the facts of the kinds computing them keep), after which no fact a consumer can read is stale: 230 valid and 150 gone (the two dropped graphs' 67 facts and the 21 the walk from the root cannot reach among them). Every fact that verifies equals a fresh computation."
+desc = "The same across std::opt, which does not change layer, total or twice (their revisions are the same before and after) but loads the rules library, and that library's import declares operators: the declaration epoch moves. On the graphs it did not change, the kinds that read declarations (core.instance, core.reorder and the core's effect, resource and whole-sequence kinds) and core.arrangeable, whose computation reads operator records, go stale, except for the facts std::opt computes again on an unchanged graph at the new epoch (one core.nodeEffects on layer); their shape, range, calls, controlRegions, sequenceUse, loopDomain and constant facts stay valid. std::opt rewrites count, countdown and __root__ into new graph objects and drops main, prelude::last<int, T.. pure> and prelude::collect<int, T.. pure>: the seed's facts are about the graphs the seed read, and the store carries a seeded fact to the new object only along the graph's version line and only while the anchor node exists. Of the seeded facts about the rewritten graphs, 4 on countdown read valid (std::opt computed the same fact on the new object again), 3 on count and 1 on the root read stale (the store holds them for the new object and the stamp moved), and the rest are gone; the dropped graphs take their 163 facts (main 98, last 16 and collect 49), and 21 more seeded facts are anchored on a graph the walk from the root does not reach (a declaration the program holds and the walk leaves out; principles 2.3 and 3.1). The recompute computes every seeded fact the program can still answer (the kinds the seed names and the facts of the kinds computing them keep), after which no fact a consumer can read is stale: 165 valid and 211 gone (the dropped graphs' 163 facts and the 21 the walk from the root cannot reach among them). Every fact that verifies equals a fresh computation."
 kind = "behavior"
 case = "../../../cases/tools/facts/tensors_and_loops.cml"
 args = ["${case}", "test::facts_seed", "std::opt", "test::facts_check"]
@@ -256,15 +257,15 @@ const readsDeclarations = new Set([
   'core.instance', 'core.reorder', 'core.effects', 'core.nodeEffects', 'core.regionEffects',
   'core.operatorEffects', 'core.resources', 'core.portNeedsWholeSequence'])
 for (const l of [
-  // The seed leaves 359 facts on 9 graphs: the 11 kinds it names (facts.cpp#seededKinds) and the
+  // The seed leaves 355 facts on 9 graphs: the 11 kinds it names (facts.cpp#seededKinds) and the
   // six kinds computing them keeps (core.arrangeable, core.calls, core.constant,
   // core.controlRegions, core.sequenceUse, core.targets). The stream `last` reaches the collecting
-  // LOOP through `collect`, so the seed reaches `prelude::collect<int>` as well as
-  // `prelude::last<int>`. `countdown` is recursive and prints, so no pass folds it away; std::opt
+  // LOOP through `collect`, so the seed reaches `prelude::collect<int, T.. pure>` as well as
+  // `prelude::last<int, T.. pure>`. `countdown` is recursive and prints, so no pass folds it away; std::opt
   // unrolls into it (its revision moves) and inlines everything else into the root. layer, total
   // and twice keep their revisions.
-  'FACTS seeded graph countdown 42', 'FACTS seeded graph main 99',
-  'FACTS seeded graph prelude::collect<int> 50', 'FACTS seeded graph prelude::last<int> 17',
+  'FACTS seeded graph countdown 42', 'FACTS seeded graph main 98',
+  'FACTS seeded graph prelude::collect<int, T.. pure> 49', 'FACTS seeded graph prelude::last<int, T.. pure> 16',
   'FACTS seeded core.range 55',
   // On the graphs std::opt did not change the kinds that read declarations go stale (the epoch
   // moved, the graphs did not) and the facts that read none stay valid; the loop below reads
@@ -275,17 +276,16 @@ for (const l of [
   // A rewritten graph is a new object, and the store carries a seeded fact to the new object only
   // along the graph's version line and only while the anchor node still exists: 4 seeded facts of
   // countdown read valid (std::opt computed the same fact on the new object again); the 3 on count
-  // read stale along with 13 on main and 1 on the root (the store holds them for the new object,
-  // the stamp moved), the rest are gone rather than stale.
-  'FACTS graph count valid=0 revalidated=0 stale=3 gone=42',
+  // and 1 on the root read stale (the store holds them for the new object, the stamp moved), the
+  // rest are gone rather than stale. The main graph is dropped by std::opt, so it has no tally.
+  'FACTS graph count valid=0 revalidated=0 stale=3 gone=41',
   'FACTS graph countdown valid=4 revalidated=0 stale=0 gone=38',
-  'FACTS graph main valid=0 revalidated=0 stale=13 gone=86',
   'FACTS graph __root__ valid=0 revalidated=0 stale=1 gone=11',
-  // 265 gone: the 177 seeded facts on the four rewritten graphs, the 67 facts of
-  // prelude::last<int> and prelude::collect<int>, which std::opt drops, and the 21 whose anchor is a
+  // 274 gone: the 90 seeded facts on the three rewritten graphs, the 163 facts of main and of
+  // prelude::last<int, T.. pure> and prelude::collect<int, T.. pure>, which std::opt drops, and the 21 whose anchor is a
   // graph the walk from the root does not reach.
-  'FACTS gone 265', '60.0', 'FACTS verify equal=216 differ=0',
-  'FACTS after recompute valid=230 stale=0 gone=150',
+  'FACTS gone 274', '60.0', 'FACTS verify equal=155 differ=0',
+  'FACTS after recompute valid=165 stale=0 gone=211',
 ]) line(l)
 
 // Why: the graphs the case asserts about did not change, but std::opt's algebra phase loads the
@@ -299,26 +299,27 @@ assert(checkEpoch > seedEpoch, `std::opt added no declaration (epoch ${seedEpoch
 // The seed's per-graph lines and the check's tallies name the same facts, graph by graph.
 const seededGraph = {}, tallyGraph = {}
 for (const l of out.split('\n')) {
-  let m = l.match(/^FACTS seeded graph (\S+) (\d+)$/)
+  let m = l.match(/^FACTS seeded graph (.+?) (\d+)$/)
   if (m) seededGraph[m[1]] = Number(m[2])
-  m = l.match(/^FACTS graph (\S+) valid=(\d+) revalidated=(\d+) stale=(\d+) gone=(\d+)$/)
+  m = l.match(/^FACTS graph (.+?) valid=(\d+) revalidated=(\d+) stale=(\d+) gone=(\d+)$/)
   if (m) tallyGraph[m[1]] = [Number(m[2]), Number(m[3]), Number(m[4]), Number(m[5])]
 }
 let seeded = 0, goneOnGraphs = 0
-for (const g of ['__root__', 'count', 'countdown', 'layer', 'main', 'total', 'twice']) {
+for (const g of ['__root__', 'count', 'countdown', 'layer', 'total', 'twice']) {
   assert(tallyGraph[g], `${g} has no per-graph tally`)
   const [v, r, s, go] = tallyGraph[g]
   assert(v + r + s + go === seededGraph[g], `${g}: the tally (valid=${v} revalidated=${r} stale=${s} gone=${go}) does not add up to the ${seededGraph[g]} seeded facts`)
   seeded += seededGraph[g]
   goneOnGraphs += go
 }
-assert(seeded + seededGraph['prelude::last<int>'] + seededGraph['prelude::collect<int>'] === 359, `the seed left ${seeded + seededGraph['prelude::last<int>'] + seededGraph['prelude::collect<int>']} facts, not 359`)
-assert(!tallyGraph['prelude::last<int>'] && !tallyGraph['prelude::collect<int>'], 'prelude::last<int> or prelude::collect<int> has a tally although std::opt dropped it')
-assert(goneOnGraphs + seededGraph['prelude::last<int>'] + seededGraph['prelude::collect<int>'] === 244, `the per-graph tallies count ${goneOnGraphs + seededGraph['prelude::last<int>'] + seededGraph['prelude::collect<int>']} gone, not 244`)
+assert(!tallyGraph['main'], 'main has a tally although std::opt dropped it')
+assert(seeded + seededGraph['main'] + seededGraph['prelude::last<int, T.. pure>'] + seededGraph['prelude::collect<int, T.. pure>'] === 355, `the seed left ${seeded + seededGraph['main'] + seededGraph['prelude::last<int, T.. pure>'] + seededGraph['prelude::collect<int, T.. pure>']} facts, not 355`)
+assert(!tallyGraph['prelude::last<int, T.. pure>'] && !tallyGraph['prelude::collect<int, T.. pure>'], 'prelude::last<int, T.. pure> or prelude::collect<int, T.. pure> has a tally although std::opt dropped it')
+assert(goneOnGraphs + seededGraph['main'] + seededGraph['prelude::last<int, T.. pure>'] + seededGraph['prelude::collect<int, T.. pure>'] === 253, `the per-graph tallies count ${goneOnGraphs + seededGraph['main'] + seededGraph['prelude::last<int, T.. pure>'] + seededGraph['prelude::collect<int, T.. pure>']} gone, not 253`)
 // The 21 seeded facts anchored on a graph the walk from the root does not reach have no per-graph
-// tally, so the total is 244 + 21.
+// tally, so the total is 253 + 21.
 const goneTotal = out.match(/^FACTS gone (\d+)$/m)
-assert(goneTotal && Number(goneTotal[1]) === 244 + 21, `FACTS gone reads ${goneTotal && goneTotal[1]}, not 265`)
+assert(goneTotal && Number(goneTotal[1]) === 253 + 21, `FACTS gone reads ${goneTotal && goneTotal[1]}, not 274`)
 
 // The graphs std::opt did not change: a fact that reads declarations or operator records is
 // stale (a pass that reads the same node again after the epoch moved can store it again, as
@@ -347,7 +348,7 @@ for (const g of ['layer', 'total', 'twice']) {
 // The graphs std::opt rewrote: each graph's per-kind lines add up to its tally, and no
 // declaration-reading kind reads all valid (a new graph object carries no fact from the old
 // epoch: what reads valid was computed again on it).
-for (const g of ['count', 'main', 'countdown', '__root__']) {
+for (const g of ['count', 'countdown', '__root__']) {
   assert(revision('seed', g) !== revision('check', g), `std::opt did not change ${g}`)
   const kinds = out.split('\n').filter(l => l.startsWith(`FACTS graph kind ${g} `))
   assert(kinds.length > 0, `${g} has no per-kind line`)
@@ -373,7 +374,7 @@ const after = out.match(/^FACTS after recompute valid=(\d+) stale=(\d+) gone=(\d
 assert(after, 'missing the after-recompute line')
 assert(after[2] === '0', `${after[2]} readable facts stayed stale after the recompute`)
 assert(Number(after[1]) > 0, 'no fact was readable after the recompute')
-assert(Number(after[1]) + Number(after[2]) + Number(after[3]) === 380, `the after-recompute tally counts ${Number(after[1]) + Number(after[2]) + Number(after[3])} facts, not the 380 the seed left`)
+assert(Number(after[1]) + Number(after[2]) + Number(after[3]) === 376, `the after-recompute tally counts ${Number(after[1]) + Number(after[2]) + Number(after[3])} facts, not the 376 the seed left`)
 assert(/FACTS verify equal=\d+ differ=0\n/.test(out), 'every fact that verifies equals a fresh computation')
 }
 """
@@ -381,7 +382,7 @@ assert(/FACTS verify equal=\d+ differ=0\n/.test(out), 'every fact that verifies 
 [[tests]]
 name = "rewrite_macro_simplify"
 tier = "slow"
-desc = "The same across std::macro and std::opt: std::macro adds no declaration and changes none of these graphs; std::opt's algebra phase loads the rules library, which declares operators, so the epoch moves. On the graphs std::opt did not change the declaration-reading kinds and core.arrangeable go stale, except for the facts std::opt computes again there at the new epoch (one core.nodeEffects on layer), and the facts that read none stay valid; on the graphs it rewrote (count, main, countdown, __root__) only the 4 seeded facts on countdown it computed again on the new object read valid, 3 on count, 13 on main and 1 on the root read stale, and the rest are gone, prelude::last<int> and prelude::collect<int> taking their 67 seeded facts with them, and 21 more seeded facts anchored on a graph the walk from the root does not reach (a declaration the program holds and the walk leaves out; principles 2.3 and 3.1) counted with the gone. As in rewrite_opt the recompute makes every seeded fact the program can still answer valid (230), none that is gone readable (150), and every fact that verifies equals a fresh computation."
+desc = "The same across std::macro and std::opt: std::macro adds no declaration and changes none of these graphs; std::opt's algebra phase loads the rules library, which declares operators, so the epoch moves. On the graphs std::opt did not change the declaration-reading kinds and core.arrangeable go stale, except for the facts std::opt computes again there at the new epoch (one core.nodeEffects on layer), and the facts that read none stay valid; on the graphs it rewrote (count, countdown, __root__) only the 4 seeded facts on countdown it computed again on the new object read valid, 3 on count and 1 on the root read stale, and the rest are gone; std::opt drops main, and prelude::last<int, T.. pure> and prelude::collect<int, T.. pure> take their 163 seeded facts with them, and 21 more seeded facts anchored on a graph the walk from the root does not reach (a declaration the program holds and the walk leaves out; principles 2.3 and 3.1) counted with the gone. As in rewrite_opt the recompute makes every seeded fact the program can still answer valid (165), none that is gone readable (211), and every fact that verifies equals a fresh computation."
 kind = "behavior"
 case = "../../../cases/tools/facts/tensors_and_loops.cml"
 args = ["${case}", "test::facts_seed", "std::macro", "std::opt", "test::facts_check"]
@@ -399,15 +400,15 @@ const readsDeclarations = new Set([
   'core.instance', 'core.reorder', 'core.effects', 'core.nodeEffects', 'core.regionEffects',
   'core.operatorEffects', 'core.resources', 'core.portNeedsWholeSequence'])
 for (const l of [
-  // The seed leaves 359 facts on 9 graphs: the 11 kinds it names (facts.cpp#seededKinds) and the
+  // The seed leaves 355 facts on 9 graphs: the 11 kinds it names (facts.cpp#seededKinds) and the
   // six kinds computing them keeps (core.arrangeable, core.calls, core.constant,
   // core.controlRegions, core.sequenceUse, core.targets). The stream `last` reaches the collecting
-  // LOOP through `collect`, so the seed reaches `prelude::collect<int>` as well as
-  // `prelude::last<int>`. `countdown` is recursive and prints, so no pass folds it away; std::opt
+  // LOOP through `collect`, so the seed reaches `prelude::collect<int, T.. pure>` as well as
+  // `prelude::last<int, T.. pure>`. `countdown` is recursive and prints, so no pass folds it away; std::opt
   // unrolls into it (its revision moves) and inlines everything else into the root. layer, total
   // and twice keep their revisions.
-  'FACTS seeded graph countdown 42', 'FACTS seeded graph main 99',
-  'FACTS seeded graph prelude::collect<int> 50', 'FACTS seeded graph prelude::last<int> 17',
+  'FACTS seeded graph countdown 42', 'FACTS seeded graph main 98',
+  'FACTS seeded graph prelude::collect<int, T.. pure> 49', 'FACTS seeded graph prelude::last<int, T.. pure> 16',
   'FACTS seeded core.range 55',
   // On the graphs std::opt did not change the kinds that read declarations go stale (the epoch
   // moved, the graphs did not) and the facts that read none stay valid; the loop below reads
@@ -418,17 +419,16 @@ for (const l of [
   // A rewritten graph is a new object, and the store carries a seeded fact to the new object only
   // along the graph's version line and only while the anchor node still exists: 4 seeded facts of
   // countdown read valid (std::opt computed the same fact on the new object again); the 3 on count
-  // read stale along with 13 on main and 1 on the root (the store holds them for the new object,
-  // the stamp moved), the rest are gone rather than stale.
-  'FACTS graph count valid=0 revalidated=0 stale=3 gone=42',
+  // and 1 on the root read stale (the store holds them for the new object, the stamp moved), the
+  // rest are gone rather than stale. The main graph is dropped by std::opt, so it has no tally.
+  'FACTS graph count valid=0 revalidated=0 stale=3 gone=41',
   'FACTS graph countdown valid=4 revalidated=0 stale=0 gone=38',
-  'FACTS graph main valid=0 revalidated=0 stale=13 gone=86',
   'FACTS graph __root__ valid=0 revalidated=0 stale=1 gone=11',
-  // 265 gone: the 177 seeded facts on the four rewritten graphs, the 67 facts of
-  // prelude::last<int> and prelude::collect<int>, which std::opt drops, and the 21 whose anchor is a
+  // 274 gone: the 90 seeded facts on the three rewritten graphs, the 163 facts of main and of
+  // prelude::last<int, T.. pure> and prelude::collect<int, T.. pure>, which std::opt drops, and the 21 whose anchor is a
   // graph the walk from the root does not reach.
-  'FACTS gone 265', '60.0', 'FACTS verify equal=216 differ=0',
-  'FACTS after recompute valid=230 stale=0 gone=150',
+  'FACTS gone 274', '60.0', 'FACTS verify equal=155 differ=0',
+  'FACTS after recompute valid=165 stale=0 gone=211',
 ]) line(l)
 
 // Why: the graphs the case asserts about did not change, but std::opt's algebra phase loads the
@@ -442,26 +442,27 @@ assert(checkEpoch > seedEpoch, `std::macro and std::opt added no declaration (ep
 // The seed's per-graph lines and the check's tallies name the same facts, graph by graph.
 const seededGraph = {}, tallyGraph = {}
 for (const l of out.split('\n')) {
-  let m = l.match(/^FACTS seeded graph (\S+) (\d+)$/)
+  let m = l.match(/^FACTS seeded graph (.+?) (\d+)$/)
   if (m) seededGraph[m[1]] = Number(m[2])
-  m = l.match(/^FACTS graph (\S+) valid=(\d+) revalidated=(\d+) stale=(\d+) gone=(\d+)$/)
+  m = l.match(/^FACTS graph (.+?) valid=(\d+) revalidated=(\d+) stale=(\d+) gone=(\d+)$/)
   if (m) tallyGraph[m[1]] = [Number(m[2]), Number(m[3]), Number(m[4]), Number(m[5])]
 }
 let seeded = 0, goneOnGraphs = 0
-for (const g of ['__root__', 'count', 'countdown', 'layer', 'main', 'total', 'twice']) {
+for (const g of ['__root__', 'count', 'countdown', 'layer', 'total', 'twice']) {
   assert(tallyGraph[g], `${g} has no per-graph tally`)
   const [v, r, s, go] = tallyGraph[g]
   assert(v + r + s + go === seededGraph[g], `${g}: the tally (valid=${v} revalidated=${r} stale=${s} gone=${go}) does not add up to the ${seededGraph[g]} seeded facts`)
   seeded += seededGraph[g]
   goneOnGraphs += go
 }
-assert(seeded + seededGraph['prelude::last<int>'] + seededGraph['prelude::collect<int>'] === 359, `the seed left ${seeded + seededGraph['prelude::last<int>'] + seededGraph['prelude::collect<int>']} facts, not 359`)
-assert(!tallyGraph['prelude::last<int>'] && !tallyGraph['prelude::collect<int>'], 'prelude::last<int> or prelude::collect<int> has a tally although std::opt dropped it')
-assert(goneOnGraphs + seededGraph['prelude::last<int>'] + seededGraph['prelude::collect<int>'] === 244, `the per-graph tallies count ${goneOnGraphs + seededGraph['prelude::last<int>'] + seededGraph['prelude::collect<int>']} gone, not 244`)
+assert(!tallyGraph['main'], 'main has a tally although std::opt dropped it')
+assert(seeded + seededGraph['main'] + seededGraph['prelude::last<int, T.. pure>'] + seededGraph['prelude::collect<int, T.. pure>'] === 355, `the seed left ${seeded + seededGraph['main'] + seededGraph['prelude::last<int, T.. pure>'] + seededGraph['prelude::collect<int, T.. pure>']} facts, not 355`)
+assert(!tallyGraph['prelude::last<int, T.. pure>'] && !tallyGraph['prelude::collect<int, T.. pure>'], 'prelude::last<int, T.. pure> or prelude::collect<int, T.. pure> has a tally although std::opt dropped it')
+assert(goneOnGraphs + seededGraph['main'] + seededGraph['prelude::last<int, T.. pure>'] + seededGraph['prelude::collect<int, T.. pure>'] === 253, `the per-graph tallies count ${goneOnGraphs + seededGraph['main'] + seededGraph['prelude::last<int, T.. pure>'] + seededGraph['prelude::collect<int, T.. pure>']} gone, not 253`)
 // The 21 seeded facts anchored on a graph the walk from the root does not reach have no per-graph
-// tally, so the total is 244 + 21.
+// tally, so the total is 253 + 21.
 const goneTotal = out.match(/^FACTS gone (\d+)$/m)
-assert(goneTotal && Number(goneTotal[1]) === 244 + 21, `FACTS gone reads ${goneTotal && goneTotal[1]}, not 265`)
+assert(goneTotal && Number(goneTotal[1]) === 253 + 21, `FACTS gone reads ${goneTotal && goneTotal[1]}, not 274`)
 
 // The graphs std::opt did not change: a fact that reads declarations or operator records is
 // stale (a pass that reads the same node again after the epoch moved can store it again, as
@@ -490,7 +491,7 @@ for (const g of ['layer', 'total', 'twice']) {
 // The graphs std::opt rewrote: each graph's per-kind lines add up to its tally, and no
 // declaration-reading kind reads all valid (a new graph object carries no fact from the old
 // epoch: what reads valid was computed again on it).
-for (const g of ['count', 'main', 'countdown', '__root__']) {
+for (const g of ['count', 'countdown', '__root__']) {
   assert(revision('seed', g) !== revision('check', g), `std::opt did not change ${g}`)
   const kinds = out.split('\n').filter(l => l.startsWith(`FACTS graph kind ${g} `))
   assert(kinds.length > 0, `${g} has no per-kind line`)
@@ -516,7 +517,7 @@ const after = out.match(/^FACTS after recompute valid=(\d+) stale=(\d+) gone=(\d
 assert(after, 'missing the after-recompute line')
 assert(after[2] === '0', `${after[2]} readable facts stayed stale after the recompute`)
 assert(Number(after[1]) > 0, 'no fact was readable after the recompute')
-assert(Number(after[1]) + Number(after[2]) + Number(after[3]) === 380, `the after-recompute tally counts ${Number(after[1]) + Number(after[2]) + Number(after[3])} facts, not the 380 the seed left`)
+assert(Number(after[1]) + Number(after[2]) + Number(after[3]) === 376, `the after-recompute tally counts ${Number(after[1]) + Number(after[2]) + Number(after[3])} facts, not the 376 the seed left`)
 assert(/FACTS verify equal=\d+ differ=0\n/.test(out), 'every fact that verifies equals a fresh computation')
 }
 """
@@ -778,4 +779,4 @@ kind = "behavior"
 case = "../../../cases/compile/transforms/jvp_loop_terminal_stream.cml"
 args = ["${case}", "test::sequence_use"]
 expect_exit = 0
-expect_stdout_contains = ["SEQUENCE_USE prelude::last_or<(float[], int)> (float[], int)[] last_or", "SEQUENCE_USE prelude::last_or<(float[], int)> (float[], int).. last_or"]
+expect_stdout_contains = ["SEQUENCE_USE prelude::last_or<(float[], int)> (float[], int)[] last_or", "SEQUENCE_USE prelude::last_or<(float[], int), T.. pure> (float[], int).. pure last_or"]

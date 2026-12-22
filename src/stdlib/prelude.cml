@@ -1099,27 +1099,23 @@ export native func c128(x: c128) => c128 from 'std:op/ztoz'
 
 /// x as text, as println writes it. A float is written as the shortest text that reads back as
 /// the same number: string(2.5) is '2.5', string(2.0) is '2.0'.
-/// @pure
 /// @example string(42)    // '42'
-export native func string::<T>(x: T) => string from 'std:op/atos'
+export native func string::<T>(x: T) => string pure from 'std:op/atos'
 
 /// The integer a text spells, or an error value.
 /// @fails error `ParseError` when the text is not, as a whole, one integer (blanks are not skipped)
-/// @pure
 /// @example parse_int('42') !! 0    // 42
-export native func parse_int(text: string) => int! from 'std:op/parse_int'
+export native func parse_int(text: string) => int! pure from 'std:op/parse_int'
 
 /// The number a text spells, or an error value.
 /// @fails error `ParseError` when the text is not a number
-/// @pure
 /// @example parse_float('2.5') !! 0.0    // 2.5
-export native func parse_float(text: string) => float! from 'std:op/parse_float'
+export native func parse_float(text: string) => float! pure from 'std:op/parse_float'
 
 /// An Error value of the given kind with the given message; the compiler adds the source
 /// position of the call. `return error(...)` hands it out of a function declared `T!`.
-/// @pure
 /// @example return error('RangeError', 'too large')
-export native func error(kind: string, message: string = '') => Error from 'std:op/error_new'
+export native func error(kind: string, message: string = '') => Error pure from 'std:op/error_new'
 
 // ---- input and output ----
 
@@ -1173,15 +1169,13 @@ export native func eprintln() => void panic uses var console from 'std:io/eprint
 /// number, which is `'{}'->format<xs>` giving `[0.7692267, 0.780836, 0.77707076]`.
 /// @fails fault `FormatFailed` when the placeholders and the arguments do not fit
 /// @example '{} is {:.2f}'->format<'x', 2.5>    // 'x is 2.50'
-/// @pure
 with <...args>
-export native func format(fmt: string) => string panic from 'std:str/format'
+export native func format(fmt: string) => string pure panic from 'std:str/format'
 
 /// The strings of xs joined with sep between them.
-/// @pure
 /// @example ['a', 'b']->join<', '>    // 'a, b'
 with <sep: string>
-export native func join(xs: string[]) => string from 'std:str/join'
+export native func join(xs: string[]) => string pure from 'std:str/join'
 
 /// The number of code points of a string.
 /// @example len('h€')    // 2
@@ -1628,16 +1622,14 @@ export func print(r: Range) => void {
 /// array (operator shape `Emptiness`), so a reader that asks it does not need the sequence whole.
 /// @example [1, 2]->is_empty()    // false
 /// @example ([] as int[])->is_empty()    // true
-/// @pure
-export native func is_empty::<A>(x: A) => bool when is_array::<A>() from 'std:struct/is_empty_arr'
+export native func is_empty::<A>(x: A) => bool pure when is_array::<A>() from 'std:struct/is_empty_arr'
 
 /// The last element. An empty array has none: check len first. Negative indices are not
 /// counted from the end (a negative index is a fault), so this is how the last element is
 /// written.
 /// @fails fault `IndexOutOfRange` when the array is empty
 /// @example last([1, 2, 3])    // 3
-/// @pure
-export native func last::<T>(xs: T[]) => T panic from 'std:struct/last_arr'
+export native func last::<T>(xs: T[]) => T pure panic from 'std:struct/last_arr'
 
 /// The last element, or `dflt` when the array is empty: the state a sequence of a loop's rounds
 /// answers when it made no round, `dflt` being the state the loop started from. Unlike `last`,
@@ -1877,24 +1869,21 @@ export func merge::<T>(a: T.., b: T..) => T.. {
 /// `last(x)` and the length of an axis `dim(x, axis)`.
 /// @fails fault `IndexOutOfRange` when a bound lies outside the axis; fault `InvalidArgument` when the step is 0
 /// @example [1, 2, 3, 4]->slice<0, 1, 3>    // [2, 3]
-/// @pure
 with <axis: int, start: int? = null, end: int? = null, step: int = 1>
-export native func slice::<T>(x: T[]) => T[] panic from 'std:op/slice_sub'
+export native func slice::<T>(x: T[]) => T[] pure panic from 'std:op/slice_sub'
 
 /// The same slice of a string, by code point: a string has the one axis 0, and the result is a
 /// string. `'中文字'[1..3]` and `'中文字'->slice<0, 1, 3>` are both `'文字'`.
 /// @example 'hello'->slice<0, 1, 4>    // 'ell'
-/// @pure
 with <axis: int, start: int? = null, end: int? = null, step: int = 1>
-export native func slice(x: string) => string panic from 'std:op/slice_str'
+export native func slice(x: string) => string pure panic from 'std:op/slice_str'
 
 /// The same slice of a `Bytes`, by byte: it has the one axis 0, and the result is a `Bytes`.
 /// `b[1..3]` and `b->slice<0, 1, 3>` are the same bytes.
 /// @example encode('hello')->slice<0, 1, 4>    // the bytes of 'ell'
 /// @example-fragment the example names `encode`, which is `bytes`'s, and a doc example is compiled with this module's names only
-/// @pure
 with <axis: int, start: int? = null, end: int? = null, step: int = 1>
-export native func slice(x: Bytes) => Bytes panic from 'std:op/slice_bytes'
+export native func slice(x: Bytes) => Bytes pure panic from 'std:op/slice_bytes'
 
 // A subscript takes what the value written in that dimension is, not how it is written
 // (design principles 5.4): a Range -- whether written `a..b`, `range(a, b, s)`, or reached
@@ -1956,33 +1945,29 @@ export native func concat::<T>(xs: T[], ys: T[]) => T[] from 'std:struct/concat_
 
 /// Whether an element of xs equals value, by the `==` of the element type (by content for
 /// arrays, tuples and structs).
-/// @pure
 /// @example [1, 2, 3]->contains<2>    // true
 with <value: T>
-export native func contains::<T>(xs: T[]) => bool from 'std:struct/contains_arr'
+export native func contains::<T>(xs: T[]) => bool pure from 'std:struct/contains_arr'
 
 /// Whether sub occurs in the string s (bytes are compared). The empty string occurs in every
 /// string.
-/// @pure
 /// @example 'hello'->contains<'ell'>    // true
 with <sub: string>
-export native func contains(s: string) => bool from 'std:struct/contains_str'
+export native func contains(s: string) => bool pure from 'std:struct/contains_str'
 
 /// Two arrays combined element by element into pairs, one pair per position they all have. The
 /// pairing ends with the shortest array, and the elements a longer array has past it are left out.
 /// Three or more arrays (`zip(xs, ys, zs)`) give tuples of that many elements.
 /// @example zip([1, 2], ['a', 'b', 'c'])    // [(1, 'a'), (2, 'b')]
-/// @pure
-export native func zip::<...A>(...xs: ...A) => (...ElementOf<A>)[] panic
+export native func zip::<...A>(...xs: ...A) => (...ElementOf<A>)[] pure panic
     when ...is_array::<A>() from 'std:struct/zip'
 
 /// A new array: the elements of xs, then value. xs is unchanged; to add to a variable, bind it
 /// to the result: `acc = acc->append<4>` (as a statement, that form grows the array in place
 /// when nothing else refers to it, which cannot be observed).
-/// @pure
 /// @example [1, 2, 3]->append<4>    // [1, 2, 3, 4]
 with <value: T>
-export native func append::<T>(xs: T[]) => T[] from 'std:struct/append_arr'
+export native func append::<T>(xs: T[]) => T[] pure from 'std:struct/append_arr'
 
 // ---- higher-order functions ----
 //
@@ -2164,8 +2149,7 @@ export func foreach::<T>(s: T..) => void {
 /// and then it is the empty string: the kind alone says what went wrong.
 /// @fails fault `Kind` with the message, which a `try` block isolates
 /// @example fail('BadLimit', 'the limit must be positive')
-/// @pure
-export native func fail(kind: string, message: string = '') => never panic from 'std:op/fail'
+export native func fail(kind: string, message: string = '') => never pure panic from 'std:op/fail'
 
 // ---- Map<K, V> and Set<T> ---------------------------------------------------------------------
 // Built-in collection types (docs/technical/31_map_and_set.md). Every operator returns a new
@@ -2185,15 +2169,13 @@ export native func get::<K, V>(m: Map<K, V>) => V? from 'std:coll/map_get'
 
 /// The value stored under key, or fallback when the map has no such key.
 /// @example ([('a', 1)] as Map<string, int>)->get_or<'z', -1>    // -1 when the map has no 'z'
-/// @pure
 with <key: K, fallback: V>
-export native func get_or::<K, V>(m: Map<K, V>) => V from 'std:coll/map_get_or'
+export native func get_or::<K, V>(m: Map<K, V>) => V pure from 'std:coll/map_get_or'
 
 /// A map with value stored under key; an existing entry of that key is replaced. m is unchanged.
 /// @example ([('a', 1), ('b', 2)] as Map<string, int>)->put<'c', 3>    // {a: 1, b: 2, c: 3}
-/// @pure
 with <key: K, value: V>
-export native func put::<K, V>(m: Map<K, V>) => Map<K, V> from 'std:coll/map_put'
+export native func put::<K, V>(m: Map<K, V>) => Map<K, V> pure from 'std:coll/map_put'
 
 /// A map without the entry of key, or a set without the element; a key or element that is not there changes nothing. The argument is unchanged.
 /// @example ([('a', 1), ('b', 2)] as Map<string, int>)->remove<'a'>    // {b: 2}
@@ -2204,42 +2186,35 @@ export native func remove::<K>(c: Set<K>) => Set<K> from 'std:coll/remove'
 
 /// Whether a map has an entry of key. (A set is asked with `contains`.)
 /// @example ([('a', 1)] as Map<string, int>)->has<'a'>    // true
-/// @pure
 with <key: K>
-export native func has::<K, V>(c: Map<K, V>) => bool from 'std:coll/has'
+export native func has::<K, V>(c: Map<K, V>) => bool pure from 'std:coll/has'
 
 /// The keys of a map, in ascending order.
 /// @example keys([('b', 2), ('a', 1)] as Map<string, int>)    // [a, b]
-/// @pure
-export native func keys::<K, V>(m: Map<K, V>) => K[] from 'std:coll/keys'
+export native func keys::<K, V>(m: Map<K, V>) => K[] pure from 'std:coll/keys'
 
 /// The values of a map, in the ascending order of their keys.
 /// @example values([('b', 2), ('a', 1)] as Map<string, int>)    // [1, 2]
-/// @pure
-export native func values::<K, V>(m: Map<K, V>) => V[] from 'std:coll/map_values'
+export native func values::<K, V>(m: Map<K, V>) => V[] pure from 'std:coll/map_values'
 
 /// The entries of a map as (key, value) tuples, in ascending order of the keys.
 /// @example items([('b', 2), ('a', 1)] as Map<string, int>)    // [(a, 1), (b, 2)]
-/// @pure
-export native func items::<K, V>(m: Map<K, V>) => (K, V)[] from 'std:coll/map_items'
+export native func items::<K, V>(m: Map<K, V>) => (K, V)[] pure from 'std:coll/map_items'
 
 /// The elements of a set as an array, in ascending order. The collection is `m`, the name the
 /// map declaration above gives its one parameter: the position means the collection whose items
 /// are listed.
 /// @example items([3, 1, 2] as Set<int>)    // [1, 2, 3]
-/// @pure
-export native func items::<T>(m: Set<T>) => T[] from 'std:coll/set_items'
+export native func items::<T>(m: Set<T>) => T[] pure from 'std:coll/set_items'
 
 /// A map with the entries of both maps; for a key in both, the entry of other is taken. Neither argument is changed.
 /// @example merge([('a', 1), ('b', 2)] as Map<string, int>, [('b', 20), ('c', 30)] as Map<string, int>)    // {a: 1, b: 20, c: 30}
-/// @pure
-export native func merge::<K, V>(m: Map<K, V>, other: Map<K, V>) => Map<K, V> from 'std:coll/merge'
+export native func merge::<K, V>(m: Map<K, V>, other: Map<K, V>) => Map<K, V> pure from 'std:coll/merge'
 
 /// Whether value is an element of the set.
-/// @pure
 /// @example ([1, 2, 3] as Set<int>)->contains<9>    // false
 with <value: T>
-export native func contains::<T>(s: Set<T>) => bool from 'std:coll/set_contains'
+export native func contains::<T>(s: Set<T>) => bool pure from 'std:coll/set_contains'
 
 /// A set with value added; s is unchanged.
 /// @example ([1, 2, 3] as Set<int>)->add<9>    // {1, 2, 3, 9}
@@ -2248,20 +2223,16 @@ export native func add::<T>(s: Set<T>) => Set<T> from 'std:coll/set_add'
 
 /// The set of the elements that are in either set.
 /// @example union([1, 2, 3] as Set<int>, [3, 4] as Set<int>)    // {1, 2, 3, 4}
-/// @pure
-export native func union::<T>(s: Set<T>, other: Set<T>) => Set<T> from 'std:coll/set_union'
+export native func union::<T>(s: Set<T>, other: Set<T>) => Set<T> pure from 'std:coll/set_union'
 
 /// The set of the elements that are in both sets.
 /// @example intersect([1, 2, 3] as Set<int>, [3, 4] as Set<int>)    // {3}
-/// @pure
-export native func intersect::<T>(s: Set<T>, other: Set<T>) => Set<T> from 'std:coll/set_intersect'
+export native func intersect::<T>(s: Set<T>, other: Set<T>) => Set<T> pure from 'std:coll/set_intersect'
 
 /// The set of the elements of s that are not in other.
 /// @example difference([1, 2, 3] as Set<int>, [3, 4] as Set<int>)    // {1, 2}
-/// @pure
-export native func difference::<T>(s: Set<T>, other: Set<T>) => Set<T> from 'std:coll/set_difference'
+export native func difference::<T>(s: Set<T>, other: Set<T>) => Set<T> pure from 'std:coll/set_difference'
 
 /// Whether every element of s is an element of other.
 /// @example is_subset([1, 2] as Set<int>, [1, 2, 3] as Set<int>)    // true
-/// @pure
-export native func is_subset::<T>(s: Set<T>, other: Set<T>) => bool from 'std:coll/set_is_subset'
+export native func is_subset::<T>(s: Set<T>, other: Set<T>) => bool pure from 'std:coll/set_is_subset'

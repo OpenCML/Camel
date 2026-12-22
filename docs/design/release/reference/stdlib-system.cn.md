@@ -113,17 +113,19 @@ let lines = 'notes.txt'->read_lines->collect
 | `write_bytes<path: string, via_temp: bool = false>(content: Bytes) => void!` | `uses var fs` | 同上 |
 | `append_text<path: string>(content: string) => void!` | `uses var fs` | 同上 |
 | `append_bytes<path: string>(content: Bytes) => void!` | `uses var fs` | 同上 |
-| `write_lines<path: string>(lines: string..) => void!` | `uses var fs` | 同上 |
+| `write_lines<path: string>(lines: string.. uses fs) => void!` | `uses var fs` | 同上 |
 
 - `write_*` 整个替换文件内容，文件及其上级目录不存在时创建。`via_temp: true` 时先写同目录下的临时文件再改名覆盖，读者看到的是旧内容或新内容，不会看到写到一半的。
 - `append_*` 加到文件末尾，文件及其上级目录不存在时创建。
-- `read_lines` 交出按行切开的流：用 `read_text` 读入整个文件后按 `str::lines` 切成行，文件在交出第一行前已经关闭；每个位置可以是错误值，种类同 `read_text`。`write_lines` 消费一条流、每行加 `\n`，流写完且数据落盘之后才交出值。
+- `read_lines` 交出按行切开的流：用 `read_text` 读入整个文件后按 `str::lines` 切成行，文件在交出第一行前已经关闭；每个位置可以是错误值，种类同 `read_text`。
+- `write_lines` 消费一条流：先建空文件，每读到一行就追加该行和 `\n`（最后一行也有），流写完且数据落盘之后才交出值。
 - 文本写出的字节在各平台相同（UTF-8，不转换换行）。
 
 ```camel
 'done'->write_text<'out/log.txt'>
 'one more line\n'->append_text<'out/log.txt'>
 encode('abc')->write_bytes<'payload.bin', via_temp: true>
+stream(['a', 'b'])->write_lines<'out/lines.txt'>
 ```
 
 ### 2.3 查询

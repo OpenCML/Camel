@@ -3423,7 +3423,7 @@ std::string Builder::instanceKeyOf(
 
 GCT::node_ptr_t Builder::typedInstanceFunction(
     const generic_template_ptr_t &tmpl, FunctionType *instanceType, const type_bindings_t &bindings,
-    const std::string &key) const {
+    const std::string &key, const ConstasValues *constas) const {
     if (tmpl == nullptr || tmpl->func == nullptr) {
         return tmpl == nullptr ? nullptr : tmpl->func;
     }
@@ -3435,7 +3435,13 @@ GCT::node_ptr_t Builder::typedInstanceFunction(
     if (source == nullptr) {
         return tmpl->func;
     }
-    gct::node_ptr_t checked = source->instanceFunction(tmpl->func, instanceType, bindings, key);
+    const std::map<std::string, camel::core::data::data_ptr_t> values = constasDataOf(constas);
+    gct::node_ptr_t checked                                           = source->instanceFunction(
+        tmpl->func,
+        instanceType,
+        bindings,
+        key,
+        constas != nullptr ? &values : nullptr);
     return checked != nullptr ? checked : tmpl->func;
 }
 
@@ -3872,21 +3878,18 @@ compile_graph_ptr_t Builder::instantiateGeneric(
         // name. Two overloads can also be given the same instance name -- `init::<P>(opt: Sgd,
         // params: P)` and `init::<P>(opt: Adam, params: P)` are both `init<Model>` for a
         // `Model` -- and they must not share a scope either: one instance's parameters would
-        // answer for the other's names.
-        const bool severalUnderOneName = [&] {
-            if (tmpl->name.empty() || tmpl->templateScope == nullptr) {
-                return false;
-            }
-            const auto declared = tmpl->templateScope->get(tmpl->name);
-            return declared.has_value() && declared->group() != nullptr &&
-                   declared->group()->size() > 1;
-        }();
-        const bool sharedName = tmpl->name.empty() || severalUnderOneName ||
-                                camel::core::isOverloadableOperatorGroup(tmpl->func->name());
+        // answer for the other's names. Two instances of one template can share their printed
+        // name too while their resource signatures differ in hidden components (a stream's
+        // access mode or result alias); their scopes must still be distinct, or a `with`
+        // parameter of the first answers for the second's name. The graph is the one thing no
+        // two instances share.
         enterGraphScope(
             graph,
-            sharedName ? std::format("{}@{:p}", instanceName, static_cast<void *>(tmpl.get()))
-                       : instanceName);
+            std::format(
+                "{}@{:p}#{:p}",
+                instanceName,
+                static_cast<void *>(tmpl.get()),
+                static_cast<void *>(graph.get())));
         if (funcType->hasExitType() && GCT::hasTypeOfPlaceholder(funcType->exitType())) {
             // A result type may be computed from the parameters (`AdamState<typeof(params)>`).
             // Their ports exist now, so `typeof` inference reads their instance types and the
@@ -3916,7 +3919,7 @@ compile_graph_ptr_t Builder::instantiateGeneric(
         GuardValueScope bodyGuardScope(*this, std::move(bodyGuardValues));
         const std::string bodyKey = instanceKeyOf(tmpl, bindings, &constas);
         const GCT::node_ptr_t bodyFunction =
-            typedInstanceFunction(tmpl, funcType, typeBindings_, bodyKey);
+            typedInstanceFunction(tmpl, funcType, typeBindings_, bodyKey, &constas);
         // The instance whose checked body this build consumes: the body's node reads go through
         // the instance table's record for it.
         InstanceReadScope instanceRead(*this, bodyKey);

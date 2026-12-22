@@ -355,7 +355,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `StreamConsumedTwice` | The stream written here has more than one consumer, including {0} and {1}: its writes happen once per consumption. |
 | `StreamWritesUnread` | The stream written here is never read, so the writes its elements would do never happen. |
 
-**Run time and passes — errors** (`RuntimeDiag`) — 56
+**Run time and passes — errors** (`RuntimeDiag`) — 57
 
 | `RuntimeError` | An error has occurred: {0}. |
 | `DivisionByZero` | Attempted division by zero. |
@@ -381,6 +381,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `EntryArgumentInvalid` | Cannot bind the argument '{0}' of 'main': {1}. |
 | `EntryResultNotWritten` | Cannot write the result of 'main' to '{0}': {1}. |
 | `MemoryExhausted` | Out of memory{0}: {1}. |
+| `NodeInputLimitExceeded` | Node {0} of this graph has {1} inputs, past the 65535 a node record can address. |
 | `InvalidNumberText` | Cannot convert the string '{0}' to {1}. |
 | `FormatFailed` | Cannot format with the format string '{0}': {1}. |
 | `OperandTypeUnsupported` | '{0}' does not support a value of type '{1}'; it takes {2}. |

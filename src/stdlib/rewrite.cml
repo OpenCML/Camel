@@ -149,11 +149,10 @@ export native func rewrite::<F>(f: F) => F! panic when is_function::<F>() from '
 /// The single-rule form `matches<r>(d)` is the one-rule set.
 /// @example-fragment `rules` and `d` are a rule set and the draft of the surrounding block
 /// @example matches<rules>(d)
-/// @effect changes the draft
 with <rules: Rule[]>
-export native func matches(d: Graph) => Match<rules>[] panic from 'rewrite:matches'
+export native func matches(d: Graph) => Match<rules>[] panic uses d from 'rewrite:matches'
 with <rules: Rule>
-export native func matches(d: Graph) => Match<rules>[] panic from 'rewrite:matches'
+export native func matches(d: Graph) => Match<rules>[] panic uses d from 'rewrite:matches'
 
 /// Applies `rules` once at `n`, the current writing of a node of an `edit` block, and answers
 /// whether an application landed. The first binding of the first valid canonical candidate is
@@ -163,13 +162,12 @@ export native func matches(d: Graph) => Match<rules>[] panic from 'rewrite:match
 /// The single-rule form `apply<r>(n)` is the one-rule set.
 /// @example-fragment `rules` and `n` are a rule set and a node of the surrounding edit block
 /// @example apply<rules>(n)
-/// @effect changes the draft
 with <rules: Rule[]>
-export native func apply(n: Node) => bool panic from 'rewrite:apply'
+export native func apply(n: Node) => bool panic uses var n from 'rewrite:apply'
 with <rules: Rule[], by: (n: Node) => float>
-export native func apply(n: Node) => bool panic from 'rewrite:apply'
+export native func apply(n: Node) => bool panic uses var n from 'rewrite:apply'
 with <rules: Rule>
-export native func apply(n: Node) => bool panic from 'rewrite:apply'
+export native func apply(n: Node) => bool panic uses var n from 'rewrite:apply'
 
 /// Applies the rearranging rules too, for at most `rounds` rounds, and leaves the function with
 /// every writing the saturation found; `extract` chooses among them. `protect_faults` selects
@@ -351,8 +349,7 @@ export native func explain::<F>(r: Run<F>) => Proof! from 'rewrite:explain'
 ///         case error e => { }
 ///         case r => explain_all(r)    // every rewrite the run made, in order
 ///     }
-/// @pure
-export native func explain_all::<F>(r: Run<F>) => Proof! from 'rewrite:explain_all'
+export native func explain_all::<F>(r: Run<F>) => Proof! pure from 'rewrite:explain_all'
 
 /// Why the rule `rule` did not fire at the value `v` of the run `r`: the first place the left side
 /// fails to match, the value the pattern wanted there and the value the program has, a missing
@@ -377,23 +374,19 @@ export native func why_not::<F>(r: Run<F>) => string! panic from 'rewrite:why_no
 /// The name of the rule `r`.
 /// @example-fragment `r` is a rule of the library: the example writes the question, and a doc example has no library to take one from
 /// @example rule_name(r)    // 'int_add_zero'
-/// @pure
-export native func rule_name(r: Rule) => string from 'rewrite:name'
+export native func rule_name(r: Rule) => string pure from 'rewrite:name'
 
 /// Whether the rule `r` may also be applied from right to left.
 /// @example-fragment `r` is a rule of the library: the example writes the question, and a doc example has no library to take one from
 /// @example rule_two_way(r)    // false
-/// @pure
-export native func rule_two_way(r: Rule) => bool from 'rewrite:two_way'
+export native func rule_two_way(r: Rule) => bool pure from 'rewrite:two_way'
 
 /// How many rewrites the rule `r` needs before it may fire.
 /// @example-fragment `r` is a rule of the library: the example writes the question, and a doc example has no library to take one from
 /// @example rule_needs(r)    // 0
-/// @pure
-export native func rule_needs(r: Rule) => int from 'rewrite:needs'
+export native func rule_needs(r: Rule) => int pure from 'rewrite:needs'
 
 /// How many constants the rule `r` adds to the function.
 /// @example-fragment `r` is a rule of the library: the example writes the question, and a doc example has no library to take one from
 /// @example rule_consts(r)    // 0
-/// @pure
-export native func rule_consts(r: Rule) => int from 'rewrite:consts'
+export native func rule_consts(r: Rule) => int pure from 'rewrite:consts'

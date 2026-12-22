@@ -241,4 +241,12 @@ void planLoopStateReuse(const GCGraph &graph, ExecPlan &plan);
 /// nobody reads. A state past the bits a word has stays shared.
 uint32_t loopStatesHandingOverTheirFirstValue(const GCGraph &graph, gc_node_ref_t loopRef);
 
+/// Which states of a loop the entry copies: bit j is set when the plan's read of state j answers
+/// `InPlace` (`--loop-state` `plan=in-place`), the loop does not take its first value over
+/// (`initial=<reused>`), and the graph does not already copy that value in front of the loop
+/// (`initial=copied`). The rounds write the state's storage, so the loop needs an array of its own
+/// from the entry; a state the plan answers `Copy` or leaves to the array's own count, or one
+/// already copied there, is held as a name and makes no entry copy.
+uint32_t loopStatesNeedingEntryCopy(const GCGraph &graph, gc_node_ref_t loopRef);
+
 } // namespace camel::runtime

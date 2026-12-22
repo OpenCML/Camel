@@ -1913,9 +1913,12 @@ void planStorageReuse(
     // walk's, because the walk cannot see a state's chain as one value: its updates are in-place
     // forms, which this walk leaves undecided (`planLoopStateReuse`).
     planLoopStateReuse(graph, plan);
-    // Which loop states take their first value over instead of making a second name of it: the
-    // entry of the loop then makes no copy for a name nothing reads again, and the first round that
-    // writes the state in place writes the array the loop was handed.
+    // Which loop states take their first value over instead of making a second name of it, and
+    // which states the entry copies. The entry copies an array only for a state the plan answers in
+    // place and does not take over: the rounds write that array, so the loop needs its own storage
+    // from the first write, while a state the plan replaces each round starts as a name and makes
+    // no entry copy (the array's own count decides at the write). A state the graph already copies
+    // in front of the loop has that copy and makes no other at the entry.
     for (ExecLoop &loop : plan.loops) {
         if (loop.position >= plan.topo.size()) {
             continue;
@@ -1926,6 +1929,8 @@ void planStorageReuse(
         }
         loop.handedStates =
             camel::runtime::loopStatesHandingOverTheirFirstValue(graph, plan.topo[loop.position]);
+        loop.entryCopyStates =
+            camel::runtime::loopStatesNeedingEntryCopy(graph, plan.topo[loop.position]);
     }
     // A fork group is a region's chains or a repetition body's chains. Where a value is read by
     // two of the group's chains, the plan proves Copy for every update of it inside the group and

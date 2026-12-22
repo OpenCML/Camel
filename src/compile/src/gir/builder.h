@@ -2554,10 +2554,12 @@ class Builder {
         const generic_template_ptr_t &tmpl, const camel::core::type::type_bindings_t &bindings,
         const ConstasValues *constas) const;
     /// The checked copy of a generic function's body for one instance, when the declaring tree's
-    /// type checker supplies one; otherwise the template's own function node.
+    /// type checker supplies one; otherwise the template's own function node. `constas` are the
+    /// values the instance's compile-time parameters take, null when the caller has none.
     GCT::node_ptr_t typedInstanceFunction(
         const generic_template_ptr_t &tmpl, camel::core::type::FunctionType *instanceType,
-        const camel::core::type::type_bindings_t &bindings, const std::string &key) const;
+        const camel::core::type::type_bindings_t &bindings, const std::string &key,
+        const ConstasValues *constas) const;
     /// While the graph builder consumes an instance's checked body (builds it as a graph, runs it
     /// as a predicate or folds it), the reads of the body copy go through the instance table's
     /// record for `key`: the entry sets the record it holds. One scope per instance entry point.
@@ -3637,6 +3639,7 @@ class Builder {
         std::vector<camel::core::sem::AccessMode> *valueModes = nullptr,
         std::optional<draft_node_ref_t> regionOwner           = std::nullopt) const;
     void resolveOpenReturnStream(const compile_graph_ptr_t &graph);
+    void resolveRepetitionStreamResources(const compile_graph_ptr_t &graph, bool early = false);
     // An `atomic` block built in some body (design concurrency, layer 4): the region it is, the
     // list it wrote and the value built for each entry of it. What the block locks is settled once
     // the bodies it calls are measured (`checkAtomicBlocks`), because a call reaches what its
@@ -3673,6 +3676,17 @@ class Builder {
     // check reads there already names it; a `pure` clause names nothing and takes nothing beside
     // it. Reported with the other per-module diagnostics, while the bodies are still in hand.
     void checkInferredResources();
+    // A written `pure` or `uses` annotation whose value's resources were still open when the
+    // annotation was built (a later-built callee, a recursive body). Its comparison is completed
+    // once every body has settled, never from the open reading at the annotation.
+    struct PendingAnnotationResource {
+        camel::source::origin_id_t origin = camel::source::kInvalidOriginId;
+        node_handle_t value               = nullptr;
+        camel::core::type::Type *declared = nullptr;
+        bool function                     = false;
+    };
+    std::vector<PendingAnnotationResource> pendingAnnotationResources_;
+    void checkPendingAnnotationResources();
     // Records one place where two occurrences of a type variable asked for one type and the two
     // types differed in their resources alone (resource_conflict.h): the type layer asks, while the
     // bodies are being built, and the pair is judged once every body is measured, so that the
@@ -5454,11 +5468,16 @@ class Builder {
         // narrow what the chosen arm may reach. A value whose own type is still open keeps the open
         // signature.
         void resolveOpenReturnStream(const compile_graph_ptr_t &graph);
-        // A repetition whose space is a stream and whose body and condition reach nothing has pulls
-        // that reach what the space's pulls reach. Its delivered stream is no longer open about its
-        // resources: the type names the space's resources. A JOIN after such producers can then be
-        // measured when it is the value a function returns.
-        void resolvePureStreamProducers(const compile_graph_ptr_t &graph);
+        // A repetition's delivered stream has the resources its space, body and condition reach:
+        // pulling it runs all three. Its type is filled from that union once the body is built,
+        // whether or not the function returns it. Only resources a stream type cannot name (a
+        // parameter or a captured value) leave the stream open; named ambient resources and
+        // classes are carried. A JOIN runs its segments, so it is measured by the same walk.
+        // The early walk runs as soon as the repetition is built, so a consumer written after it
+        // is instantiated with those resources; it leaves a measurement still open to a class
+        // for the walk at the end of the body, which runs for every function before its clause
+        // is checked.
+        void resolveRepetitionStreamResources(const compile_graph_ptr_t &graph, bool early = false);
 
         // The builder's effect queries forward here; these are the rules themselves, with the
         // current graph passed in where a chain question needs it.

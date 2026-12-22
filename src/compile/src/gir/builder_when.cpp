@@ -951,7 +951,7 @@ WhenResult Builder::whenOfPredicateInstance(
     const std::string bodyKey   = instanceKeyOf(tmpl, callBindings, nullptr);
     FunctionType *predicateType = instantiateFunctionType(tmpl->funcType, callBindings);
     const GCT::node_ptr_t predicateBody =
-        typedInstanceFunction(tmpl, predicateType, callBindings, bodyKey);
+        typedInstanceFunction(tmpl, predicateType, callBindings, bodyKey, nullptr);
     // The predicate's checked body is consumed here: its node reads go through the instance
     // table's record for it.
     InstanceReadScope instanceRead(*this, bodyKey);
@@ -1928,7 +1928,7 @@ std::optional<Builder::FoldTarget> Builder::bindFoldTemplate(
     }
     const std::string bodyKey = instanceKeyOf(tmpl, target.bindings, nullptr);
     if (const GCT::node_ptr_t checked =
-            typedInstanceFunction(tmpl, target.signature, target.bindings, bodyKey);
+            typedInstanceFunction(tmpl, target.signature, target.bindings, bodyKey, nullptr);
         checked != nullptr) {
         target.func = checked;
     }

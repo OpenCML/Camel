@@ -1,0 +1,101 @@
+// A scalar `abs` under the library's reverse mode, `grad` = `transpose(split(jvp(f)))`, in two
+// shapes of the lifted graph and two ways the same arithmetic is written.
+//
+// At `w = 0.5`, `x = 3.0`, `y = 6.0` the difference is `e = -4.5`, so `abs(e) = 4.5` and
+// `d abs(e) / d w = -x = -3.0`:
+//   * `branch_loss`: the lifted exit is the branch's Join; the condition and the else arm read
+//     `abs`, whose tangent the arm reads too. The branch cut must carry `abs`'s linear half as a
+//     residual, the call whose linear half it is must have its own cut already made, and the
+//     value `a` the else arm subtracts from must cross as a residual of its own.
+//   * `straight_loss`: `abs(e) - 0.5` has no branch; x's value is read only by the tangent
+//     argument of `abs`, behind the cut, so the parameter's value must cross as a residual.
+//   * `max_branch_loss`: the same branch with `max(e, -e)` written out instead of `abs`. Its
+//     tangent is itself a branch over the tangents (`if e >= -e then de else d(-e)`), so the
+//     else arm's tangent side reads a branch value that is a tangent whole; the cut must not
+//     take every branch value for a value.
+//   * `square_branch_loss`: the else arm squares `e` instead of subtracting; its slope is
+//     `2 * e * x = -27.0`, so a gradient that only happened to answer -3.0 would not pass.
+//
+// The plain functions are the same arithmetic for the central difference, which checks each
+// analytic gradient against the function itself.
+import { grad } from vjp
+import { abs, max } from math
+
+with <w: float>
+func branch_loss(x: float, y: float) => float {
+    let e = w * x - y
+    let a = abs(e)
+    return if a < 1.0 then 0.5 * e * e else a - 0.5
+}
+
+func branch_value(w: float, x: float, y: float) => float {
+    let e = w * x - y
+    let a = abs(e)
+    return if a < 1.0 then 0.5 * e * e else a - 0.5
+}
+
+with <w: float>
+func straight_loss(x: float, y: float) => float {
+    let e = w * x - y
+    let a = abs(e)
+    return a - 0.5
+}
+
+func straight_value(w: float, x: float, y: float) => float {
+    let e = w * x - y
+    let a = abs(e)
+    return a - 0.5
+}
+
+with <w: float>
+func max_branch_loss(x: float, y: float) => float {
+    let e = w * x - y
+    let a = max(e, -e)
+    return if a < 1.0 then 0.5 * e * e else a - 0.5
+}
+
+func max_branch_value(w: float, x: float, y: float) => float {
+    let e = w * x - y
+    let a = max(e, -e)
+    return if a < 1.0 then 0.5 * e * e else a - 0.5
+}
+
+with <w: float>
+func square_branch_loss(x: float, y: float) => float {
+    let e = w * x - y
+    let a = abs(e)
+    return if a < 1.0 then 0.5 * e * e else e * e
+}
+
+func square_branch_value(w: float, x: float, y: float) => float {
+    let e = w * x - y
+    let a = abs(e)
+    return if a < 1.0 then 0.5 * e * e else e * e
+}
+
+func close(a: float, b: float) => bool {
+    let d = if a > b then a - b else b - a
+    let m = if b > 1.0 then b else if b < -1.0 then 0.0 - b else 1.0
+    return d <= 0.000001 * m
+}
+
+func main() sync {
+    let h = 0.000001
+    let w0 = 0.5
+    let branch = grad(branch_loss)<0.5>(3.0, 6.0)
+    let branch_fd = (branch_value(w0 + h, 3.0, 6.0) - branch_value(w0 - h, 3.0, 6.0)) / (2.0 * h)
+    'branch abs={} fd_agrees={}'->format<branch, close(branch_fd, branch)>->println
+    let straight = grad(straight_loss)<0.5>(3.0, 6.0)
+    let straight_fd =
+        (straight_value(w0 + h, 3.0, 6.0) - straight_value(w0 - h, 3.0, 6.0)) / (2.0 * h)
+    'straight abs={} fd_agrees={}'->format<straight, close(straight_fd, straight)>->println
+    let max_branch = grad(max_branch_loss)<0.5>(3.0, 6.0)
+    let max_branch_fd =
+        (max_branch_value(w0 + h, 3.0, 6.0) - max_branch_value(w0 - h, 3.0, 6.0)) / (2.0 * h)
+    'branch max={} fd_agrees={}'->format<max_branch, close(max_branch_fd, max_branch)>->println
+    let square_branch = grad(square_branch_loss)<0.5>(3.0, 6.0)
+    let square_branch_fd =
+        (square_branch_value(w0 + h, 3.0, 6.0) - square_branch_value(w0 - h, 3.0, 6.0)) /
+        (2.0 * h)
+    'branch square={} fd_agrees={}'->format<square_branch, close(square_branch_fd, square_branch)>->println
+}

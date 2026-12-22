@@ -59,11 +59,13 @@ enum class UseSiteKind : std::uint8_t {
     Predicate,               // a predicate call inside a `when` condition or a `match type` guard
 };
 
-/// A constant the stage knows: in S2 only a DATA literal node. Later stages extend this with
-/// folded values; the shape stays a node so no value is copied into the checker.
+/// A constant the stage knows: its value, and the DATA node the program wrote it at when it has
+/// one (a literal, an argument). A `constas` parameter the body passes on to another declaration
+/// carries the value the instance key or the call gave it and no node of its own.
 struct ConstValue {
     bool known            = false;
     const gct::Node *data = nullptr;
+    camel::core::data::data_ptr_t value;
 };
 
 /// One argument as written at the use site. S2 reads only its type and whether the argument is a

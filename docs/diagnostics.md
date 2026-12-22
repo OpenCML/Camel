@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-381 diagnostics: 356 errors, 25 warnings. 15 carry a machine-applicable edit, 366 say why they carry none.
+382 diagnostics: 357 errors, 25 warnings. 15 carry a machine-applicable edit, 367 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -355,6 +355,7 @@ prints one entry.
 | `0x04000012` | [RuntimeDiag::EntryResultNotWritten](#entryresultnotwritten) | Error | no |
 | `0x04000013` | [RuntimeDiag::PassBoundaryPorts](#passboundaryports) | Error | no |
 | `0x04000014` | [RuntimeDiag::MemoryExhausted](#memoryexhausted) | Error | no |
+| `0x04000015` | [RuntimeDiag::NodeInputLimitExceeded](#nodeinputlimitexceeded) | Error | no |
 | `0x04000030` | [RuntimeDiag::InvalidNumberText](#invalidnumbertext) | Error | no |
 | `0x04000031` | [RuntimeDiag::FormatFailed](#formatfailed) | Error | no |
 | `0x04000032` | [RuntimeDiag::OperandTypeUnsupported](#operandtypeunsupported) | Error | no |
@@ -11774,6 +11775,37 @@ func rounds(s: int..) => int {
 func main() sync {
     let n = 2000000
     println(rounds(nats(n)))
+}
+```
+
+### NodeInputLimitExceeded
+
+`0x04000015` · Error · `RuntimeDiag::NodeInputLimitExceeded`
+
+**Fix**
+
+None: runtime: the node is past what a record can address; the graph was built by a pass or by the program's own shape, and the repair is in that pass or in the program's structure
+
+**Message**
+
+```text
+Node {0} of this graph has {1} inputs, past the 65535 a node record can address.
+```
+
+**Help**
+
+```text
+A node record addresses its four input groups with 16-bit offsets from its first input, so one node holds at most 65535 inputs. This is a format limit, not a budget that a setting can raise: split the work over more than one node, or reduce the number of inputs the pass gives this one. The report takes the source position of the node that was over the limit.
+```
+
+**Example** (`test/cases/runtime/node_input_limit/over_limit.cml`, run as `camel test/cases/runtime/node_input_limit/over_limit.cml test::node_input_limit std::fvm`)
+
+```camel
+// The case of `test::node_input_limit`: the pass gives the `println` node below 65536 inputs.
+// Nothing in the program itself is over the limit; the pass is.
+
+func main() sync {
+    println(1)
 }
 ```
 

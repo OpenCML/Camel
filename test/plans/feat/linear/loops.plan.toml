@@ -741,7 +741,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "loops.state_nested_in_place"
-desc = "A loop that writes an element of a row of an array state updates the row and the array in place (one copy of the array at entry, one of each row at its first write) and keeps every other holder's value: the array the loop started from, a row bound by name before the write, a closure capture, two slots sharing one row, a three-level array and a row held in a struct field."
+desc = "A loop that writes an element of a row of an array state (`b[i][k] = v`): the plan answers the state with the copying form, so the loop makes no copy at the entry and keeps every other holder's value: the array the loop started from, a row bound by name before the write, a closure capture, two slots sharing one row, a three-level array and a row held in a struct field."
 kind = "behavior"
 case = "../../../cases/linear/loops/state_nested_in_place.cml"
 args = ["${case}", "${backend}"]

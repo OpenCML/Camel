@@ -1,0 +1,48 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+/**
+ * A failed connection is tried again and a remote's refusal is not (`scripts/lib/git-network.mjs`).
+ *
+ * Usage: node test/tools/git-network.test.mjs
+ */
+
+import assert from 'node:assert/strict'
+import { gitOverNetwork, isTransportFailure, retryWaits } from '../../scripts/lib/git-network.mjs'
+
+const HANDSHAKE = "fatal: unable to access 'https://example.test/r.git/': schannel: failed to receive handshake, SSL/TLS connection failed"
+const REFUSED = ' ! [rejected]  HEAD -> integration (fetch first)\nerror: failed to push some refs to \'https://example.test/r.git\''
+
+assert.ok(isTransportFailure(HANDSHAKE))
+assert.ok(isTransportFailure('ssh: connect to host example.test port 22: Connection timed out'))
+assert.ok(!isTransportFailure(REFUSED))
+assert.ok(!isTransportFailure(`${REFUSED}\nfatal: the remote end hung up unexpectedly`))
+assert.ok(!isTransportFailure("fatal: couldn't find remote ref integration"))
+assert.deepEqual(retryWaits({ CAMEL_GIT_RETRY_WAITS: '0,5' }), [0, 5])
+assert.deepEqual(retryWaits({ CAMEL_GIT_RETRY_WAITS: '' }), [])
+
+/** Runs over the given answers in turn; gives the result, the number of attempts and the lines said. */
+function over(answers, waits = [0, 0]) {
+    let attempts = 0
+    const said = []
+    const start = () => answers[Math.min(attempts++, answers.length - 1)]
+    const run = gitOverNetwork(['fetch'], {}, { waits, say: (line) => said.push(line), start })
+    return { run, attempts, said }
+}
+const bad = { status: 128, stderr: HANDSHAKE, stdout: '' }
+const good = { status: 0, stderr: '', stdout: 'ok' }
+
+const recovered = over([bad, good])
+assert.equal(recovered.run.status, 0)
+assert.equal(recovered.attempts, 2)
+assert.equal(recovered.said.length, 1)
+
+const gone = over([bad])
+assert.equal(gone.run.status, 128)
+assert.equal(gone.attempts, 3)
+
+const refused = over([{ status: 1, stderr: REFUSED, stdout: '' }, good])
+assert.equal(refused.run.status, 1)
+assert.equal(refused.attempts, 1)
+
+console.log('git-network: checks passed')

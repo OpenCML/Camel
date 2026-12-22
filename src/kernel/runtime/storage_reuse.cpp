@@ -962,6 +962,24 @@ uint32_t loopStatesHandingOverTheirFirstValue(const GCGraph &graph, gc_node_ref_
     return handed;
 }
 
+uint32_t loopStatesNeedingEntryCopy(const GCGraph &graph, gc_node_ref_t loopRef) {
+    // The plan's row itself, for the run time: the entry copies an array only for a state the plan
+    // answers `InPlace`, whose first value the loop does not take over, and which the graph does
+    // not already copy in front of the loop. A state the plan replaces each round, or one the plan
+    // already has a copy of, starts as a name and is never copied at the entry just because it is
+    // an array.
+    const auto &table = camel::core::OperatorTable::instance();
+    const LoopView loop(graph, loopRef);
+    uint32_t copies = 0;
+    for (size_t j = 0; j < loop.stateCount() && j < 32; ++j) {
+        const StateRead read = readLoopState(graph, loopRef, j, table, nullptr);
+        if (read.plan == StateAnswer::InPlace && read.initialNeeded && !read.initialCopied) {
+            copies |= static_cast<uint32_t>(1u) << j;
+        }
+    }
+    return copies;
+}
+
 void dumpLoopStateReuse(
     const Program &program, std::ostream &os, const camel::source::SourceContext *sources,
     bool withWhy) {

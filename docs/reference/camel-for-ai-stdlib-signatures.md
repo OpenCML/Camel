@@ -247,10 +247,10 @@ c128: (x: f32) => c128
 c128: (x: float) => c128
 c128: (x: c64) => c128
 c128: (x: c128) => c128
-string: (x: T) => string
-parse_int: (text: string) => int!
-parse_float: (text: string) => float!
-error: (kind: string, message: string = '') => Error
+string: (x: T) => string pure
+parse_int: (text: string) => int! pure
+parse_float: (text: string) => float! pure
+error: (kind: string, message: string = '') => Error pure
 print: <fmt: string> (x: T, ...rest) => void panic uses var console
 print: (x: T, ...rest) => void panic uses var console
 print: () => void panic uses var console
@@ -260,8 +260,8 @@ println: () => void panic uses var console
 eprintln: <fmt: string> (x: T, ...rest) => void panic uses var console
 eprintln: (x: T, ...rest) => void panic uses var console
 eprintln: () => void panic uses var console
-format: <...args> (fmt: string) => string panic
-join: <sep: string> (xs: string[]) => string
+format: <...args> (fmt: string) => string pure panic
+join: <sep: string> (xs: string[]) => string pure
 len: (x: string) => int pure
 len: (x: A) => int pure when is_array::<A>()
 shortest: (a: int, b: int) => int pure
@@ -295,8 +295,8 @@ pairwise_fold: <op: (a: T, b: T) => T> (xs: T[]) => T when is_array::<T[]>()
 pairwise_scan: <op: (a: T, b: T) => T> (xs: T[]) => T[] when is_array::<T[]>()
 len: (r: Range) => int
 print: (r: Range) => void
-is_empty: (x: A) => bool when is_array::<A>()
-last: (xs: T[]) => T panic
+is_empty: (x: A) => bool pure when is_array::<A>()
+last: (xs: T[]) => T pure panic
 last_or: <dflt: T> (xs: T[]) => T
 last: (s: T..) => T
 last_or: <dflt: T> (s: T..) => T
@@ -311,14 +311,14 @@ chunks: <k: int> (s: T..) => T[]..
 segments: <key: (x: T) => K> (s: T..) => (K, T[])..
 zip: (a: T.., b: U..) => (T, U)..
 merge: (a: T.., b: T..) => T..
-slice: <axis: int, start: int? = null, end: int? = null, step: int = 1> (x: T[]) => T[] panic
-slice: <axis: int, start: int? = null, end: int? = null, step: int = 1> (x: string) => string panic
-slice: <axis: int, start: int? = null, end: int? = null, step: int = 1> (x: Bytes) => Bytes panic
+slice: <axis: int, start: int? = null, end: int? = null, step: int = 1> (x: T[]) => T[] pure panic
+slice: <axis: int, start: int? = null, end: int? = null, step: int = 1> (x: string) => string pure panic
+slice: <axis: int, start: int? = null, end: int? = null, step: int = 1> (x: Bytes) => Bytes pure panic
 concat: (xs: T[], ys: T[]) => T[]
-contains: <value: T> (xs: T[]) => bool
-contains: <sub: string> (s: string) => bool
-zip: (...xs: ...A) => (...ElementOf<A>)[] panic when ...is_array::<A>()
-append: <value: T> (xs: T[]) => T[]
+contains: <value: T> (xs: T[]) => bool pure
+contains: <sub: string> (s: string) => bool pure
+zip: (...xs: ...A) => (...ElementOf<A>)[] pure panic when ...is_array::<A>()
+append: <value: T> (xs: T[]) => T[] pure
 map: <f: (item: T) => U> (xs: T[]) => U[] when is_array::<T[]>()
 filter: <f: (item: T) => bool> (xs: T[]) => T[] when is_array::<T[]>()
 map: <f: (x: T) => U> (s: T..) => U..
@@ -334,25 +334,25 @@ first_of: <f: (x: T) => U> (s: T..) => U?
 select: (c: bool[], a: T[], b: T[]) => T[]
 foreach: <f: (item: T) => void> (xs: T[]) => void when is_array::<T[]>()
 foreach: <f: (item: T) => void> (s: T..) => void
-fail: (kind: string, message: string = '') => never panic
+fail: (kind: string, message: string = '') => never pure panic
 len: (x: C) => int when is_map::<C>() || is_set::<C>()
 get: <key: K> (m: Map<K, V>) => V?
-get_or: <key: K, fallback: V> (m: Map<K, V>) => V
-put: <key: K, value: V> (m: Map<K, V>) => Map<K, V>
+get_or: <key: K, fallback: V> (m: Map<K, V>) => V pure
+put: <key: K, value: V> (m: Map<K, V>) => Map<K, V> pure
 remove: <key: K> (c: Map<K, V>) => Map<K, V>
 remove: <key: K> (c: Set<K>) => Set<K>
-has: <key: K> (c: Map<K, V>) => bool
-keys: (m: Map<K, V>) => K[]
-values: (m: Map<K, V>) => V[]
-items: (m: Map<K, V>) => (K, V)[]
-items: (m: Set<T>) => T[]
-merge: (m: Map<K, V>, other: Map<K, V>) => Map<K, V>
-contains: <value: T> (s: Set<T>) => bool
+has: <key: K> (c: Map<K, V>) => bool pure
+keys: (m: Map<K, V>) => K[] pure
+values: (m: Map<K, V>) => V[] pure
+items: (m: Map<K, V>) => (K, V)[] pure
+items: (m: Set<T>) => T[] pure
+merge: (m: Map<K, V>, other: Map<K, V>) => Map<K, V> pure
+contains: <value: T> (s: Set<T>) => bool pure
 add: <value: T> (s: Set<T>) => Set<T>
-union: (s: Set<T>, other: Set<T>) => Set<T>
-intersect: (s: Set<T>, other: Set<T>) => Set<T>
-difference: (s: Set<T>, other: Set<T>) => Set<T>
-is_subset: (s: Set<T>, other: Set<T>) => bool
+union: (s: Set<T>, other: Set<T>) => Set<T> pure
+intersect: (s: Set<T>, other: Set<T>) => Set<T> pure
+difference: (s: Set<T>, other: Set<T>) => Set<T> pure
+is_subset: (s: Set<T>, other: Set<T>) => bool pure
 ```
 
 **`str`** — import { ... } from str — 16 name(s)
@@ -413,7 +413,7 @@ tree_unzip: (r: R, s: S) => ?
 **`transforms`** — import { ... } from transforms — 8 name(s)
 
 ```text
-reinterp: <h: RuleSet> (f: F) => Lifted<F> when is_function::<F>()
+reinterp: <h: RuleSet> (f: F) => Lifted<F> pure when is_function::<F>()
 split: (f: (v: float, d: float) => (float, float)) => (v: float, d: float) => (float, (float, float) => float)
 split_transpose: (f: (v: float, d: float) => (float, float)) => (v: float) => (float, (float) => (float,))
 transpose: (f: F) => Transpose<F> when is_function::<F>()
@@ -594,14 +594,14 @@ shape: (xs: T[...]) => int[]
 numel: (xs: T[...]) => int
 dim: <axis: int> (xs: T[...]) => int when is_numeric::<T>()
 to_bytes: (xs: T[...]) => Bytes panic when is_plain::<T>()
-argsort: (keys: i32[]) => int[]
-argsort: (keys: int[]) => int[]
-argsort: (keys: f32[]) => int[]
-argsort: (keys: float[]) => int[]
-argsort: (keys: bf16[]) => int[]
-argsort: (keys: f16[]) => int[]
-argsort: (keys: bool[]) => int[]
-argsort: (keys: string[]) => int[]
+argsort: (keys: i32[]) => int[] pure
+argsort: (keys: int[]) => int[] pure
+argsort: (keys: f32[]) => int[] pure
+argsort: (keys: float[]) => int[] pure
+argsort: (keys: bf16[]) => int[] pure
+argsort: (keys: f16[]) => int[] pure
+argsort: (keys: bool[]) => int[] pure
+argsort: (keys: string[]) => int[] pure
 sort: (xs: T[]) => T[] when is_ordered::<T>()
 sort: (xs: E[][]) => E[][] when is_ordered::<E>()
 merge_sorted: (xs: T[], ys: T[]) => T[] when is_ordered::<T>()
@@ -654,70 +654,70 @@ sign: (x: T) => T when is_real::<T>()
 is_nan: (x: T) => bool when is_float::<T>()
 is_inf: (x: T) => bool when is_float::<T>()
 is_finite: (x: T) => bool when is_float::<T>()
-re: (z: c64) => f32
-re: (z: c128) => float
-im: (z: c64) => f32
-im: (z: c128) => float
-conj: (z: T) => T when is_same::<T, c64>()
-conj: (z: T) => T when is_same::<T, c128>()
+re: (z: c64) => f32 pure
+re: (z: c128) => float pure
+im: (z: c64) => f32 pure
+im: (z: c128) => float pure
+conj: (z: T) => T pure when is_same::<T, c64>()
+conj: (z: T) => T pure when is_same::<T, c128>()
 gcd: (a: T, b: T) => T when is_integer::<T>()
 lcm: (a: T, b: T) => T when is_integer::<T>()
-bit_and: (a: T, b: T) => T when is_same::<T, i32>()
-bit_and: (a: T, b: T) => T when is_same::<T, int>()
-bit_and: (a: T, b: T) => T when is_same::<T, i8>()
-bit_and: (a: T, b: T) => T when is_same::<T, i16>()
-bit_and: (a: T, b: T) => T when is_same::<T, u8>()
-bit_and: (a: T, b: T) => T when is_same::<T, u16>()
-bit_and: (a: T, b: T) => T when is_same::<T, u32>()
-bit_and: (a: T, b: T) => T when is_same::<T, u64>()
-bit_or: (a: T, b: T) => T when is_same::<T, i32>()
-bit_or: (a: T, b: T) => T when is_same::<T, int>()
-bit_or: (a: T, b: T) => T when is_same::<T, i8>()
-bit_or: (a: T, b: T) => T when is_same::<T, i16>()
-bit_or: (a: T, b: T) => T when is_same::<T, u8>()
-bit_or: (a: T, b: T) => T when is_same::<T, u16>()
-bit_or: (a: T, b: T) => T when is_same::<T, u32>()
-bit_or: (a: T, b: T) => T when is_same::<T, u64>()
-bit_xor: (a: T, b: T) => T when is_same::<T, i32>()
-bit_xor: (a: T, b: T) => T when is_same::<T, int>()
-bit_xor: (a: T, b: T) => T when is_same::<T, i8>()
-bit_xor: (a: T, b: T) => T when is_same::<T, i16>()
-bit_xor: (a: T, b: T) => T when is_same::<T, u8>()
-bit_xor: (a: T, b: T) => T when is_same::<T, u16>()
-bit_xor: (a: T, b: T) => T when is_same::<T, u32>()
-bit_xor: (a: T, b: T) => T when is_same::<T, u64>()
-shl: <count: int> (x: T) => T panic when is_same::<T, i32>()
-shl: <count: int> (x: T) => T panic when is_same::<T, int>()
-shl: <count: int> (x: T) => T panic when is_same::<T, i8>()
-shl: <count: int> (x: T) => T panic when is_same::<T, i16>()
-shl: <count: int> (x: T) => T panic when is_same::<T, u8>()
-shl: <count: int> (x: T) => T panic when is_same::<T, u16>()
-shl: <count: int> (x: T) => T panic when is_same::<T, u32>()
-shl: <count: int> (x: T) => T panic when is_same::<T, u64>()
-shr: <count: int> (x: T) => T panic when is_same::<T, i32>()
-shr: <count: int> (x: T) => T panic when is_same::<T, int>()
-shr: <count: int> (x: T) => T panic when is_same::<T, i8>()
-shr: <count: int> (x: T) => T panic when is_same::<T, i16>()
-shr: <count: int> (x: T) => T panic when is_same::<T, u8>()
-shr: <count: int> (x: T) => T panic when is_same::<T, u16>()
-shr: <count: int> (x: T) => T panic when is_same::<T, u32>()
-shr: <count: int> (x: T) => T panic when is_same::<T, u64>()
-floor_div: (a: T, b: T) => T panic when is_same::<T, i32>()
-floor_div: (a: T, b: T) => T panic when is_same::<T, int>()
-floor_div: (a: T, b: T) => T panic when is_same::<T, i8>()
-floor_div: (a: T, b: T) => T panic when is_same::<T, i16>()
-floor_div: (a: T, b: T) => T panic when is_same::<T, u8>()
-floor_div: (a: T, b: T) => T panic when is_same::<T, u16>()
-floor_div: (a: T, b: T) => T panic when is_same::<T, u32>()
-floor_div: (a: T, b: T) => T panic when is_same::<T, u64>()
-floor_mod: (a: T, b: T) => T panic when is_same::<T, i32>()
-floor_mod: (a: T, b: T) => T panic when is_same::<T, int>()
-floor_mod: (a: T, b: T) => T panic when is_same::<T, i8>()
-floor_mod: (a: T, b: T) => T panic when is_same::<T, i16>()
-floor_mod: (a: T, b: T) => T panic when is_same::<T, u8>()
-floor_mod: (a: T, b: T) => T panic when is_same::<T, u16>()
-floor_mod: (a: T, b: T) => T panic when is_same::<T, u32>()
-floor_mod: (a: T, b: T) => T panic when is_same::<T, u64>()
+bit_and: (a: T, b: T) => T pure when is_same::<T, i32>()
+bit_and: (a: T, b: T) => T pure when is_same::<T, int>()
+bit_and: (a: T, b: T) => T pure when is_same::<T, i8>()
+bit_and: (a: T, b: T) => T pure when is_same::<T, i16>()
+bit_and: (a: T, b: T) => T pure when is_same::<T, u8>()
+bit_and: (a: T, b: T) => T pure when is_same::<T, u16>()
+bit_and: (a: T, b: T) => T pure when is_same::<T, u32>()
+bit_and: (a: T, b: T) => T pure when is_same::<T, u64>()
+bit_or: (a: T, b: T) => T pure when is_same::<T, i32>()
+bit_or: (a: T, b: T) => T pure when is_same::<T, int>()
+bit_or: (a: T, b: T) => T pure when is_same::<T, i8>()
+bit_or: (a: T, b: T) => T pure when is_same::<T, i16>()
+bit_or: (a: T, b: T) => T pure when is_same::<T, u8>()
+bit_or: (a: T, b: T) => T pure when is_same::<T, u16>()
+bit_or: (a: T, b: T) => T pure when is_same::<T, u32>()
+bit_or: (a: T, b: T) => T pure when is_same::<T, u64>()
+bit_xor: (a: T, b: T) => T pure when is_same::<T, i32>()
+bit_xor: (a: T, b: T) => T pure when is_same::<T, int>()
+bit_xor: (a: T, b: T) => T pure when is_same::<T, i8>()
+bit_xor: (a: T, b: T) => T pure when is_same::<T, i16>()
+bit_xor: (a: T, b: T) => T pure when is_same::<T, u8>()
+bit_xor: (a: T, b: T) => T pure when is_same::<T, u16>()
+bit_xor: (a: T, b: T) => T pure when is_same::<T, u32>()
+bit_xor: (a: T, b: T) => T pure when is_same::<T, u64>()
+shl: <count: int> (x: T) => T pure panic when is_same::<T, i32>()
+shl: <count: int> (x: T) => T pure panic when is_same::<T, int>()
+shl: <count: int> (x: T) => T pure panic when is_same::<T, i8>()
+shl: <count: int> (x: T) => T pure panic when is_same::<T, i16>()
+shl: <count: int> (x: T) => T pure panic when is_same::<T, u8>()
+shl: <count: int> (x: T) => T pure panic when is_same::<T, u16>()
+shl: <count: int> (x: T) => T pure panic when is_same::<T, u32>()
+shl: <count: int> (x: T) => T pure panic when is_same::<T, u64>()
+shr: <count: int> (x: T) => T pure panic when is_same::<T, i32>()
+shr: <count: int> (x: T) => T pure panic when is_same::<T, int>()
+shr: <count: int> (x: T) => T pure panic when is_same::<T, i8>()
+shr: <count: int> (x: T) => T pure panic when is_same::<T, i16>()
+shr: <count: int> (x: T) => T pure panic when is_same::<T, u8>()
+shr: <count: int> (x: T) => T pure panic when is_same::<T, u16>()
+shr: <count: int> (x: T) => T pure panic when is_same::<T, u32>()
+shr: <count: int> (x: T) => T pure panic when is_same::<T, u64>()
+floor_div: (a: T, b: T) => T pure panic when is_same::<T, i32>()
+floor_div: (a: T, b: T) => T pure panic when is_same::<T, int>()
+floor_div: (a: T, b: T) => T pure panic when is_same::<T, i8>()
+floor_div: (a: T, b: T) => T pure panic when is_same::<T, i16>()
+floor_div: (a: T, b: T) => T pure panic when is_same::<T, u8>()
+floor_div: (a: T, b: T) => T pure panic when is_same::<T, u16>()
+floor_div: (a: T, b: T) => T pure panic when is_same::<T, u32>()
+floor_div: (a: T, b: T) => T pure panic when is_same::<T, u64>()
+floor_mod: (a: T, b: T) => T pure panic when is_same::<T, i32>()
+floor_mod: (a: T, b: T) => T pure panic when is_same::<T, int>()
+floor_mod: (a: T, b: T) => T pure panic when is_same::<T, i8>()
+floor_mod: (a: T, b: T) => T pure panic when is_same::<T, i16>()
+floor_mod: (a: T, b: T) => T pure panic when is_same::<T, u8>()
+floor_mod: (a: T, b: T) => T pure panic when is_same::<T, u16>()
+floor_mod: (a: T, b: T) => T pure panic when is_same::<T, u32>()
+floor_mod: (a: T, b: T) => T pure panic when is_same::<T, u64>()
 ```
 
 **`statistics`** — import { ... } from statistics — 4 name(s)
@@ -763,7 +763,7 @@ timed: (f: ((x: T) => R uses var clock), x: T) => (R, float) uses var clock
 timed: (f: (() => R uses var clock)) => (R, float) uses var clock
 ```
 
-**`fs`** — import { ... } from fs — 17 name(s)
+**`fs`** — import { ... } from fs — 18 name(s)
 
 ```text
 read_text: (path: string) => string! uses fs
@@ -774,6 +774,7 @@ write_text: <path: string, via_temp: bool = false> (content: string) => void! us
 write_bytes: <path: string, via_temp: bool = false> (content: Bytes) => void! uses var fs
 append_text: <path: string> (content: string) => void! uses var fs
 append_bytes: <path: string> (content: Bytes) => void! uses var fs
+write_lines: <path: string> (lines: string.. uses fs) => void! uses var fs
 exists: (path: string) => bool uses fs
 is_file: (path: string) => bool uses fs
 is_dir: (path: string) => bool uses fs
@@ -930,63 +931,63 @@ overload_set: (s: string) => string
 **`this`** — import { ... } from this — 1 name(s)
 
 ```text
-zen: () => string
+zen: () => string pure
 ```
 
 **`graph`** — import { ... } from graph — 73 name(s)
 
 ```text
-nodes: (d: Graph) => Node[]
-nodes_before_edits: (d: Graph) => Node[]
-graphs: (d: Graph) => Graph[]
-params: (d: Graph) => Node[]
-exit: (d: Graph) => Node
-inputs: (n: Node) => Node[]
-with_inputs: (n: Node) => Node[]
-sync_inputs: (n: Node) => Node[]
-order_inputs: (n: Node) => Node[]
-users: (n: Node) => Node[]
-alive: (n: Node) => bool
-value_users: (n: Node) => Node[]
-kind: (n: Node) => NodeKind
-op: (n: Node) => Op?
-op_name: (o: Op) => string
-is_pure: (n: Node) => bool
-may_be_recomputed: (n: Node) => bool
-fresh_result: (n: Node) => bool
-may_fault: (n: Node) => bool
-may_be_rearranged: (n: Node) => bool
-is_anchor: (n: Node) => bool
-is_written_slot: (n: Node) => bool
-reads_written_slot: (n: Node) => bool
-ungated: (n: Node) => Node
-reaches: (a: Node, b: Node) => bool
-control_regions: (n: Node) => int[]
-attributes_merge: (a: Node, b: Node) => bool
-is_constant: (n: Node) => bool
-constant_bytes: (n: Node) => int
-bit_pattern: (n: Node) => int?
+nodes: (d: Graph) => Node[] uses d, graph
+nodes_before_edits: (d: Graph) => Node[] uses d, graph
+graphs: (d: Graph) => Graph[] uses d, graph
+params: (d: Graph) => Node[] uses d, graph
+exit: (d: Graph) => Node uses d, graph
+inputs: (n: Node) => Node[] uses n, graph
+with_inputs: (n: Node) => Node[] uses n, graph
+sync_inputs: (n: Node) => Node[] uses n, graph
+order_inputs: (n: Node) => Node[] uses n, graph
+users: (n: Node) => Node[] uses n, graph
+alive: (n: Node) => bool uses n, graph
+value_users: (n: Node) => Node[] uses n, graph
+kind: (n: Node) => NodeKind uses n, graph
+op: (n: Node) => Op? uses n, graph
+op_name: (o: Op) => string uses o, graph
+is_pure: (n: Node) => bool uses n, graph
+may_be_recomputed: (n: Node) => bool uses n, graph
+fresh_result: (n: Node) => bool uses n, graph
+may_fault: (n: Node) => bool uses n, graph
+may_be_rearranged: (n: Node) => bool uses n, graph
+is_anchor: (n: Node) => bool uses n, graph
+is_written_slot: (n: Node) => bool uses n, graph
+reads_written_slot: (n: Node) => bool uses graph
+ungated: (n: Node) => Node uses graph
+reaches: (a: Node, b: Node) => bool uses graph
+control_regions: (n: Node) => int[] uses graph
+attributes_merge: (a: Node, b: Node) => bool uses graph
+is_constant: (n: Node) => bool uses n, graph
+constant_bytes: (n: Node) => int uses n, graph
+bit_pattern: (n: Node) => int? uses n, graph
 foldable: (n: Node) => bool
 recursive: (n: Node) => bool
-type_of: (n: Node) => TypeRef?
-type_name: (t: TypeRef) => string
-callee: (n: Node) => Graph?
-tags: (n: Node) => string[]
-declaration_tags: (g: Graph) => Tag[]
+type_of: (n: Node) => TypeRef? uses n, graph
+type_name: (t: TypeRef) => string uses t, graph
+callee: (n: Node) => Graph? uses n, graph
+tags: (n: Node) => string[] uses n, graph
+declaration_tags: (g: Graph) => Tag[] uses g, graph
 declaration_tag_names: (g: Graph) => string[]
 declaration_tags: (n: Node) => Tag[]
-tag_name: (t: Tag) => string
-tag_graphs: (t: Tag) => Graph[]
-rule_of: (g: Graph, name: string) => Graph?
+tag_name: (t: Tag) => string uses t, graph
+tag_graphs: (t: Tag) => Graph[] uses t, graph
+rule_of: (g: Graph, name: string) => Graph? uses g, graph
 name: (g: Graph) => string spelling
 name: (f: F) => string spelling uses graph when is_function::<F>()
 origin: (n: Node) => int spelling
-constant: (n: Node) => T? when is_ordered::<T>()
-region_of: (n: Node) => Region
-region_kind: (r: Region) => RegionKind
-region_parent: (r: Region) => Region?
+constant: (n: Node) => T? uses n, graph when is_ordered::<T>()
+region_of: (n: Node) => Region uses n, graph
+region_kind: (r: Region) => RegionKind uses r, graph
+region_parent: (r: Region) => Region? uses r, graph
 show: (n: Node) => string spelling
-id: (h: Node) => int
+id: (h: Node) => int uses h, graph
 creation_id: (h: Graph) => int spelling
 creation_id: (h: Node) => int spelling
 creation_id: (h: Op) => int spelling
@@ -994,26 +995,26 @@ size: (g: Graph) => int
 size: (f: F) => int uses graph when is_function::<F>()
 recursive: (g: Graph) => bool
 recursive: (f: F) => bool uses graph when is_function::<F>()
-effects: (g: Graph) => Effects
+effects: (g: Graph) => Effects uses g, graph
 effects: (f: F) => Effects uses graph when is_function::<F>()
-shape_text: (n: Node) => string?
-shape_dims: (n: Node) => (int?)[]?
-permissions: (n: Node) => int
-range: (n: Node<T>) => Interval<T> when is_same::<T, i32>() || is_same::<T, int>() || is_same::<T, f32>() || is_same::<T, float>()
-range: (n: Node<Range>) => Interval<int>
-relative_cost: (n: Node) => float
+shape_text: (n: Node) => string? uses n, graph
+shape_dims: (n: Node) => (int?)[]? uses n, graph
+permissions: (n: Node) => int uses n, graph
+range: (n: Node<T>) => Interval<T> uses n, graph when is_same::<T, i32>() || is_same::<T, int>() || is_same::<T, f32>() || is_same::<T, float>()
+range: (n: Node<Range>) => Interval<int> uses n, graph
+relative_cost: (n: Node) => float uses n, graph
 replace: (old: Node, new: Node) => void
-erase: (n: Node) => void
-merge_attributes: (kept: Node, other: Node) => bool
-eval: (n: Node) => Node?
-order: (before: Node, after: Node) => void
-inline: (at: Node, fn: G, ...args) => Node when is_function::<G>()
-inline_call: (at: Node) => Node
-callee_is_self: (at: Node) => bool
-outline: (ns: Node[]) => Node
-fuse: (consumer: Node) => Node?
-add_param: (like: Node) => Node
-add_constant: (g: Graph, value: T) => Node when is_ordered::<T>()
+erase: (n: Node) => void uses var n
+merge_attributes: (kept: Node, other: Node) => bool uses var kept, var other
+eval: (n: Node) => Node? uses var n
+order: (before: Node, after: Node) => void uses var before, var after
+inline: (at: Node, fn: G, ...args) => Node uses var at when is_function::<G>()
+inline_call: (at: Node) => Node uses var at
+callee_is_self: (at: Node) => bool uses at, graph
+outline: (ns: Node[]) => Node uses var ns
+fuse: (consumer: Node) => Node? uses var consumer
+add_param: (like: Node) => Node uses var like
+add_constant: (g: Graph, value: T) => Node uses var g when is_ordered::<T>()
 check_pass_boundary: (before: F, after: F) => F! when is_function::<F>()
 ```
 
@@ -1027,11 +1028,11 @@ is_columns: () => bool
 
 ```text
 rewrite: <rules: Rule[], strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false, score: ((m: Match<rules>) => int)? = null, charge: ((m: Match<rules>) => int)? = null, key: ((m: Match<rules>) => int)? = null, budget: int = -1, by: ((n: Node) => float)? = null, at: Match<rules>[]? = null> (f: F) => F! panic when is_function::<F>()
-matches: <rules: Rule[]> (d: Graph) => Match<rules>[] panic
-matches: <rules: Rule> (d: Graph) => Match<rules>[] panic
-apply: <rules: Rule[]> (n: Node) => bool panic
-apply: <rules: Rule[], by: (n: Node) => float> (n: Node) => bool panic
-apply: <rules: Rule> (n: Node) => bool panic
+matches: <rules: Rule[]> (d: Graph) => Match<rules>[] panic uses d
+matches: <rules: Rule> (d: Graph) => Match<rules>[] panic uses d
+apply: <rules: Rule[]> (n: Node) => bool panic uses var n
+apply: <rules: Rule[], by: (n: Node) => float> (n: Node) => bool panic uses var n
+apply: <rules: Rule> (n: Node) => bool panic uses var n
 saturate: <rules: Rule[], rounds: int = 6, strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false> (f: F) => F! panic when is_function::<F>()
 extract: <cost: (n: Node) => float> (f: F) => F! when is_function::<F>()
 run: <rules: Rule[], rounds: int = 16, strict: bool = false, explain: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false, by: ((n: Node) => float)? = null> (f: F) => Run<F>! panic when is_function::<F>()
@@ -1043,12 +1044,12 @@ check: <samples: int = 100, seed: int = 0> (rules: Rule[], over: F) => CheckRepo
 check_text: (r: CheckReport) => string
 coverage_table: string
 explain: <a: Node, b: Node> (r: Run<F>) => Proof!
-explain_all: (r: Run<F>) => Proof!
+explain_all: (r: Run<F>) => Proof! pure
 why_not: <rule: Rule, v: Node> (r: Run<F>) => string! panic
-rule_name: (r: Rule) => string
-rule_two_way: (r: Rule) => bool
-rule_needs: (r: Rule) => int
-rule_consts: (r: Rule) => int
+rule_name: (r: Rule) => string pure
+rule_two_way: (r: Rule) => bool pure
+rule_needs: (r: Rule) => int pure
+rule_consts: (r: Rule) => int pure
 ```
 
 **`tiles`** — import { ... } from tiles — 14 name(s)

@@ -49,11 +49,10 @@ struct Literal {
     std::string text;
 };
 
-std::optional<Literal> literalOfData(const gct::Node *node) {
-    if (node == nullptr || node->data() == nullptr) {
+std::optional<Literal> literalOfData(const data_ptr_t &data) {
+    if (data == nullptr) {
         return std::nullopt;
     }
-    const data_ptr_t &data = node->data();
     if (const auto boolean = std::dynamic_pointer_cast<PrimaryData<bool>>(data);
         boolean != nullptr) {
         Literal value;
@@ -84,6 +83,10 @@ std::optional<Literal> literalOfData(const gct::Node *node) {
     return std::nullopt;
 }
 
+std::optional<Literal> literalOfData(const gct::Node *node) {
+    return node == nullptr ? std::nullopt : literalOfData(node->data());
+}
+
 const ConstValue *knownValue(const ConstantBindings &known, const std::string &written) {
     const std::string plain = plainName(written);
     for (const auto &entry : known.values) {
@@ -112,6 +115,9 @@ std::optional<Literal> literalValue(const gct::Node *node, const ConstantBinding
         if (known != nullptr && !node->name().empty()) {
             if (const ConstValue *value = knownValue(*known, node->name());
                 value != nullptr && value->known) {
+                if (value->value != nullptr) {
+                    return literalOfData(value->value);
+                }
                 return literalValue(value->data, nullptr);
             }
         }
@@ -282,6 +288,7 @@ bool literalConstant(const gct::Node *node, ConstValue &value) {
     }
     value.known = true;
     value.data  = node;
+    value.value = node->data();
     return true;
 }
 

@@ -284,6 +284,8 @@ bool ruleAdditive(const Rule &rule) {
 
 } // namespace
 
+RuleNodeTypes DraftWritings::nodeTypes(gc_node_ref_t node) { return nodeTypesAt(draft_, node); }
+
 void DraftWritings::rebuildRootCandidates() {
     index_->roots.order.clear();
     index_->roots.byOper.clear();

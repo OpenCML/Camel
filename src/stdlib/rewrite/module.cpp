@@ -625,10 +625,8 @@ sourceOf(const RuleObject &rule, uint16_t id, const std::shared_ptr<WhenCall> &c
     source.needs         = rule.needs();
     source.bidirectional = rule.twoWay();
     source.program       = rule.lhs()->program();
-    source.lhs           = rule.lhs()->graph() != nullptr ? rule.lhs()->graph()->id()
-                                                          : camel::runtime::kInvalidGraphId;
-    source.rhs           = rule.rhs()->graph() != nullptr ? rule.rhs()->graph()->id()
-                                                          : camel::runtime::kInvalidGraphId;
+    source.lhs           = rule.lhs()->graph();
+    source.rhs           = rule.rhs()->graph();
     for (int bit = 0; bit < 64; ++bit) {
         source.constParams.push_back((rule.constParams() >> bit) & 1);
     }
@@ -686,8 +684,8 @@ camel::runtime::RuleSource instanceOf(
     source.needs         = rule.needs();
     source.bidirectional = rule.twoWay();
     source.program       = instance.program;
-    source.lhs           = instance.lhs->id();
-    source.rhs           = instance.rhs->id();
+    source.lhs           = instance.lhs;
+    source.rhs           = instance.rhs;
     source.action        = rule.action();
     for (int bit = 0; bit < 64; ++bit) {
         source.constParams.push_back((rule.constParams() >> bit) & 1);
@@ -734,52 +732,6 @@ std::vector<Type *> programValueTypes(const camel::runtime::Program &program) {
         }
     }
     return types;
-}
-
-/// The type tuples of the registered types a value of `type` could stand at, for a rule of `arity`
-/// type parameters: every tuple with `type` at one of its positions, in the order the types were
-/// registered. A rule of one parameter is named by the value's type alone; a rule of two is not,
-/// and this is what a question about one value can still ask (`why_not`). The tuples are all of
-/// them: the question is answered from the first instance that was made, and no candidate is
-/// dropped before looking at it.
-std::vector<std::vector<Type *>> tuplesHolding(Context &ctx, const Type *type, size_t arity) {
-    std::vector<std::vector<Type *>> tuples;
-    if (arity == 0) {
-        // A rule of no type parameters: the empty tuple is its one instance per value bound.
-        tuples.push_back({});
-        return tuples;
-    }
-    if (arity == 1) {
-        tuples.push_back({const_cast<Type *>(type)});
-        return tuples;
-    }
-    const std::vector<Type *> universe = camel::compile::gir::ruleInstanceTypes(ctx);
-    if (universe.empty()) {
-        return tuples;
-    }
-    std::vector<size_t> at(arity, 0);
-    for (;;) {
-        std::vector<Type *> tuple(arity);
-        bool holds = false;
-        for (size_t i = 0; i < arity; ++i) {
-            tuple[i] = universe[at[i]];
-            holds    = holds || tuple[i] == type || tuple[i]->equals(const_cast<Type *>(type));
-        }
-        if (holds) {
-            tuples.push_back(std::move(tuple));
-        }
-        size_t i = 0;
-        for (; i < arity; ++i) {
-            if (++at[i] < universe.size()) {
-                break;
-            }
-            at[i] = 0;
-        }
-        if (i == arity) {
-            break;
-        }
-    }
-    return tuples;
 }
 
 /// The compiled rules of one instance of a generic rule, made now if this is the first read and
@@ -3214,20 +3166,62 @@ slot_t whyNotKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             // making it runs the compiler, which can collect, and `type` is an address on the GC
             // heap.
             const std::string typeText = type->toString();
-            // A rule of one type parameter is named by this value's type; a rule of more is not,
-            // and the tuple that could hold this value is looked for among the registered types
-            // (one candidate per position the value's type can stand at). The reason a candidate
-            // could not be made is then the body's own reason -- `genericRuleInstance` asked for
-            // one type where the rule writes two says only that the numbers differ, which is not
-            // what a reader of a failed law needs to hear.
             GenericRuleEntry *entry = camel::compile::gir::genericRuleEntry(ctx, ruleId);
             // The rule's own number of type parameters: a rule that declares none is asked at the
             // empty tuple, and the values it was bound to are the rest of its key.
             const size_t arity = entry != nullptr ? entry->typeParams.size() : 0;
+            // The engine solves a generic rule's type tuples from the node it is matching: the
+            // value's own type, its operands, and the callee of a call. The same solver is asked
+            // here, on the draft node, so the tuples and the order they are tried in are the
+            // engine's; a tuple the solver does not offer is not materialized by the run either.
+            // `check` keeps its own full product of the registered types: there the question is
+            // what the law says over every type, not what one node's types make.
+            camel::runtime::RuntimeGraphDraftSession session(ctx.shared_from_this(), programNow());
+            session.setKeepValueHeldFunctions(true);
+            // A condition is Camel code, and so is a safepoint (see saturate): the draft this
+            // session opens must keep its static values relocatable until the commit reads it, and
+            // ruleNodeTypeTuples asks the condition while it is open.
+            camel::runtime::RuntimeGraphDraftSession::RootScope draftRoots(session);
+            auto &transaction =
+                session.edit(const_cast<camel::runtime::GCGraph *>(programNow()->graph(graphId)));
+            camel::runtime::DraftWritings writings(
+                transaction,
+                record.strict ? camel::core::sem::NumericPolicy::strict()
+                              : camel::core::sem::NumericPolicy::relaxed(),
+                record.protection,
+                record.ordered);
+            writings.setStaticCallExpander(
+                makeStaticCallExpander(ctx, session, transaction, writings));
+            const camel::runtime::RuleNodeTypes nodeTypes = writings.nodeTypes(*draftNode);
+            camel::compile::gir::RuleNodeTypes solved;
+            solved.result   = nodeTypes.result;
+            solved.operands = nodeTypes.operands;
+            solved.callee   = nodeTypes.callee;
+            std::vector<std::vector<Type *>> candidates;
+            std::string unsupported;
+            if (!camel::compile::gir::ruleNodeTypeTuples(
+                    ctx,
+                    ruleId,
+                    solved,
+                    candidates,
+                    unsupported)) {
+                camel::compile::gir::GenericRuleHead head;
+                const bool known = camel::compile::gir::ruleHead(ctx, ruleId, head);
+                throw camel::runtime::RuleCompileError(
+                    known ? std::format(
+                                "Rule '{}' (head `{}`) cannot be instantiated at the matched "
+                                "node: {}",
+                                ruleNow()->name(),
+                                head.head,
+                                unsupported)
+                          : std::format(
+                                "Rule '{}' cannot be instantiated at the matched node: {}",
+                                ruleNow()->name(),
+                                unsupported));
+            }
             std::string firstTuple;
             std::string firstWhy;
-            size_t tried                                      = 0;
-            const std::vector<std::vector<Type *>> candidates = tuplesHolding(ctx, type, arity);
+            size_t tried = 0;
             for (const std::vector<Type *> &tuple : candidates) {
                 ++tried;
                 const size_t index = camel::compile::gir::genericRuleInstance(
@@ -3261,24 +3255,6 @@ slot_t whyNotKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
                 }
                 camel::runtime::Rule probe = compiled.front();
                 installBoundSpecialization(ctx, *ruleNow(), *entry, tuple, probe);
-                camel::runtime::RuntimeGraphDraftSession session(
-                    ctx.shared_from_this(),
-                    programNow());
-                session.setKeepValueHeldFunctions(true);
-                // A condition is Camel code, and so is a safepoint (see saturate): the draft
-                // this session opens must keep its static values relocatable until the commit reads
-                // it, and whyNot asks the condition while it is open.
-                camel::runtime::RuntimeGraphDraftSession::RootScope draftRoots(session);
-                auto &transaction = session.edit(
-                    const_cast<camel::runtime::GCGraph *>(programNow()->graph(graphId)));
-                camel::runtime::DraftWritings writings(
-                    transaction,
-                    record.strict ? camel::core::sem::NumericPolicy::strict()
-                                  : camel::core::sem::NumericPolicy::relaxed(),
-                    record.protection,
-                    record.ordered);
-                writings.setStaticCallExpander(
-                    makeStaticCallExpander(ctx, session, transaction, writings));
                 const camel::runtime::RuleMiss miss = writings.whyNot(probe, *draftNode);
                 return answer(
                     std::format(
@@ -3304,14 +3280,13 @@ slot_t whyNotKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
                         typeText,
                         firstWhy));
             }
-            // Two or more: the question gave one value, and which tuple of the registered types
-            // that value stood at is what the reader has to be told to judge the reason.
+            // Two or more: the tuples come from this node's own types, so which one was tried
+            // first is what the reader has to be told to judge the reason.
             return answer(
                 std::format(
                     "`{}` is a generic rule, and no instance of it could be made for '{}': "
-                    "`{}<{}>` is the first of the {} type tuple(s) that could hold it, and it did "
-                    "not "
-                    "come about: {}",
+                    "`{}<{}>` is the first of the {} type tuple(s) the node's types supply, and it "
+                    "did not come about: {}",
                     ruleNow()->name(),
                     typeText,
                     ruleNow()->name(),
@@ -5743,14 +5718,13 @@ void checkOneRule(
     };
     const uint64_t constParams             = constMaskOf(source);
     const camel::runtime::Program *program = source.program;
-    const camel::runtime::GraphId lhsId    = source.lhs;
-    const camel::runtime::GraphId rhsId    = source.rhs;
-    const auto *lhsGraph                   = program->graph(lhsId);
+    const auto *lhsGraph                   = source.lhs;
+    const auto *rhsGraph                   = source.rhs;
     const auto *lhsType                    = lhsGraph->funcType();
     const size_t params                    = lhsType->normTypesCount();
     const Type *resultType                 = lhsType->exitType();
-    const size_t steps                     = stepsOf(*lhsGraph) + stepsOf(*program->graph(rhsId));
-    const double declaredUlps = declaredUlpsOf(*lhsGraph) + declaredUlpsOf(*program->graph(rhsId));
+    const size_t steps                     = stepsOf(*lhsGraph) + stepsOf(*rhsGraph);
+    const double declaredUlps              = declaredUlpsOf(*lhsGraph) + declaredUlpsOf(*rhsGraph);
     // The bound is the numeric contract of the permissions the rule needs, read together
     // with the operators' declarations (not one uniform rounding bound).
     const camel::core::sem::RewriteErrorBound bound =
@@ -5760,7 +5734,7 @@ void checkOneRule(
     // otherwise unshaped tensor follows the axis it is reduced over, and rotates through 1,
     // 2 and 3 so that a vector, a matrix and a rank-3 tensor are all sampled.
     std::vector<uint8_t> axisPorts          = axisPortsOf(*lhsGraph);
-    const std::vector<uint8_t> rhsAxisPorts = axisPortsOf(*program->graph(rhsId));
+    const std::vector<uint8_t> rhsAxisPorts = axisPortsOf(*rhsGraph);
     for (size_t i = 0; i < axisPorts.size() && i < rhsAxisPorts.size(); ++i) {
         axisPorts[i] = static_cast<uint8_t>(axisPorts[i] | rhsAxisPorts[i]);
     }
@@ -5855,15 +5829,17 @@ void checkOneRule(
             }
         };
         fillArgs();
-        const Sample left =
-            resultOf(vm.callGraph(program, program->graph(lhsId), args), resultType);
+        const Sample left = resultOf(
+            vm.callGraph(program, const_cast<camel::runtime::GCGraph *>(lhsGraph), args),
+            resultType);
         fillArgs();
-        const Sample right =
-            resultOf(vm.callGraph(program, program->graph(rhsId), args), resultType);
+        const Sample right = resultOf(
+            vm.callGraph(program, const_cast<camel::runtime::GCGraph *>(rhsGraph), args),
+            resultType);
         if (accuracy) {
             const AccuracyResult checked = compareAgainstReference(
                 *lhsGraph,
-                *program->graph(rhsId),
+                *rhsGraph,
                 values,
                 left,
                 right,
@@ -5903,7 +5879,7 @@ void checkOneRule(
             const RealComparison real = propositionComparison(
                 proposition,
                 *lhsGraph,
-                *program->graph(rhsId),
+                *rhsGraph,
                 values,
                 left,
                 right,
@@ -6034,15 +6010,17 @@ void checkOneRule(
                 }
             };
             fillArgs();
-            const Sample before =
-                resultOf(vm.callGraph(program, program->graph(lhsId), args), resultType);
+            const Sample before = resultOf(
+                vm.callGraph(program, const_cast<camel::runtime::GCGraph *>(lhsGraph), args),
+                resultType);
             fillArgs();
-            const Sample after =
-                resultOf(vm.callGraph(rewritten, rewritten->graph(lhsId), args), resultType);
+            const Sample after = resultOf(
+                vm.callGraph(rewritten, rewritten->graph(lhsGraph->id()), args),
+                resultType);
             if (accuracy) {
                 const AccuracyResult checked = compareBeforeAfter(
                     *lhsGraph,
-                    *rewritten->graph(lhsId),
+                    *rewritten->graph(lhsGraph->id()),
                     values,
                     before,
                     after,
@@ -6079,7 +6057,7 @@ void checkOneRule(
                 const RealComparison real = propositionComparison(
                     proposition,
                     *lhsGraph,
-                    *rewritten->graph(lhsId),
+                    *rewritten->graph(lhsGraph->id()),
                     values,
                     before,
                     after,

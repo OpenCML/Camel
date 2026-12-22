@@ -1,0 +1,33 @@
+/**
+ * A repetition's delivered stream carries the resources its space, body and condition reach, and
+ * that is decided for every function, whatever its exit type: the loops below are consumed inside
+ * functions whose exit is `int`, not stream. The body of `announce` and the condition of
+ * `countdown` use the console, and their clauses name it; `drain` consumes a pure loop over a
+ * literal stream under an upper bound of `fs`.
+ */
+
+func drain() => int uses var fs {
+    return (loop acc = 0 for x in stream([1, 2]) do acc + x)->last_or<0>
+}
+
+func announce() => int uses var console {
+    return (loop acc = 0 for x in stream([1, 2]) do {
+        println('item', x)
+        acc + x
+    })->last_or<0>
+}
+
+func keep_counting(n: int) => bool uses var console {
+    println('check', n)
+    return n < 2
+}
+
+func countdown() => int uses var console {
+    return (loop acc = 0 while keep_counting(acc) do acc + 1)->last_or<0>
+}
+
+func main() sync {
+    println(drain())
+    println(announce())
+    println(countdown())
+}
