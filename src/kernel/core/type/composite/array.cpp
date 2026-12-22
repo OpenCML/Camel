@@ -41,16 +41,7 @@ ArrayStorage arrayStorageFor(const Type *elementType) {
     return isPureDataType(elementType) ? ArrayStorage::Compact : ArrayStorage::Slots;
 }
 
-bool isCompactElementType(TypeCode code) {
-    // The scalar half of the pure-data predicate: the one table `isPureDataType` reads first
-    // (pure.h), so a scalar with a layout is exactly a scalar an array stores as a run of bytes and
-    // an interchange can name -- integers, floats of every width, bool and the two complex types.
-    // A struct or tuple of pure data is stored the same way and has a layout too (arrayStorageFor
-    // takes it), but an interchange has no dtype for an aggregate, so it is not a compact element.
-    return scalarDataLayout(code) != nullptr;
-}
-
-bool isNumericScalarTypeCode(TypeCode code) { return isCompactElementType(code); }
+bool isNumericScalarTypeCode(TypeCode code) { return scalarDataLayout(code) != nullptr; }
 
 std::vector<ExtentForm> canonicalShape(std::span<const ExtentForm> forms) {
     // The names in the order they first appear; a form lists its terms by name, which is not an
@@ -150,26 +141,12 @@ bool sameExtentConstraint(const ExtentForm &a, const ExtentForm &b) {
 }
 
 size_t arrayElementSize(TypeCode code) {
-    switch (code) {
-    case TypeCode::Int32:
-    case TypeCode::Float32:
-        return 4;
-    case TypeCode::Int64:
-    case TypeCode::Float64:
-        return 8;
-    case TypeCode::Complex64:
-        return 8;
-    case TypeCode::Complex128:
-        return 16;
-    case TypeCode::Bool:
-        return 1;
-    case TypeCode::BFloat16:
-    case TypeCode::Float16:
-        return 2;
-    default:
-        throw std::runtime_error("Not a compact element type");
-        return 0;
+    // Widths live in the one scalar table (type/pure.cpp); a second switch here drifted when a
+    // narrow or unsigned integer was added and made its compact array unallocatable.
+    if (const DataLayout *layout = scalarDataLayout(code)) {
+        return layout->size;
     }
+    throw std::runtime_error("Not a compact element type");
 }
 
 } // namespace camel::core::type

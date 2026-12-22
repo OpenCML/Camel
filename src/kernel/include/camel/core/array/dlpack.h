@@ -7,8 +7,9 @@
  * A Camel array is compact pure data behind a reference-counted data block, so a numeric array
  * can be handed to another DLPack consumer without a copy: the exported managed tensor holds a
  * reference to the block, and the block's data address does not move while the array is alive.
- * Importing goes the other way: the data is adopted as an external block and released through
- * the producer's deleter when the last camel array that reads it goes away.
+ * Importing goes the other way: a contiguous tensor is adopted as an external block and released
+ * through the producer's deleter when the last camel array that reads it goes away; a strided
+ * view is copied once into a compact array and the producer's memory is released then.
  *
  * The leaf rule is what makes this safe: DLPack carries numeric dtypes only, so a compact
  * numeric block holds numbers and another framework cannot introduce a reference or a cycle
@@ -89,13 +90,18 @@ DLManagedTensorVersioned *toDLPackVersioned(Array *tensor);
 DLManagedTensor *toLegacyDLPack(DLManagedTensorVersioned *versioned);
 
 /**
- * Imports a DLPack tensor without copying: the array reads the producer's memory through an
- * external Block, and the producer's deleter runs when the last camel array that shares it is
- * gone. Only CPU, contiguous, 1-lane tensors are accepted; the data must be row-major.
+ * Imports a CPU, 1-lane DLPack tensor. A contiguous row-major tensor is adopted without copying:
+ * the array reads the producer's memory through an external Block, and the producer's deleter
+ * runs when the last camel array that shares it is gone. A strided view (a hole, a transpose, a
+ * reversed axis) has no compact array representation, so it is copied once into a compact array
+ * and the producer's memory is released before the call returns. The dtype may be any scalar the
+ * runtime names: the signed and unsigned integers of 8, 16, 32 and 64 bits, f16, bf16, f32, f64,
+ * bool, c64 and c128.
  *
  * `allocator` is the heap the array object itself is allocated on. For a heap other than
  * mm::autoSpace (which cannot run the array's finalizer) the elements are copied instead,
- * matching the old behaviour of the tensor module's import.
+ * matching the old behaviour of the tensor module's import. Copying consumes the managed tensor
+ * and runs its deleter before returning; the caller must not release it again on success.
  */
 Array *fromDLPack(const DLManagedTensor *managed, camel::core::mm::IAllocator &allocator);
 

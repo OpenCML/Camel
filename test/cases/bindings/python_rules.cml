@@ -30,6 +30,22 @@ export func energy(xs: f32[]) => float {
     return xs->fold<func (total, v) { total + float(v) * float(v) }, 0.0>
 }
 
+/// The int16 array it was given: the element type is outside the seven the first DLPack contract
+/// named, and the block is still the caller's.
+export func identity_i16(xs: i16[]) => i16[] {
+    return xs
+}
+
+/// The sum of the squares of an int16 array, accumulated in f64.
+export func energy_i16(xs: i16[]) => float {
+    return xs->fold<func (total, v) { total + float(v) * float(v) }, 0.0>
+}
+
+/// The sum of the squares of an f16 array, accumulated in f64.
+export func energy_f16(xs: f16[]) => float {
+    return xs->fold<func (total, v) { total + float(v) * float(v) }, 0.0>
+}
+
 /// An error value: a negative factor gives a Python exception whose file, line and column are
 /// the position the error value records (design principles 3.9).
 export func checked_scale(xs: f32[], k: f32) => f32[]! {

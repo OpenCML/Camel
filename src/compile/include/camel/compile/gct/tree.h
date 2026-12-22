@@ -437,7 +437,7 @@ class Tree {
 
     /// The type parameters a declaration put at its head (`func f::<T, U>`), in order. They
     /// make the declaration generic even when its signature writes none of them: a predicate
-    /// such as `func is_plain::<T>(): bool { match type T { ... } }` is instantiated by its
+    /// such as `is_plain::<T>(): bool { match type T { ... } }` is instantiated by its
     /// explicit type arguments, and its body is where the names occur (design principles 5.5).
     void setHeadTypeParams(const Node *func, std::vector<std::string> names);
     const std::vector<std::string> *headTypeParamsOf(const Node *func) const;

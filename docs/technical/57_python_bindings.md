@@ -1,4 +1,4 @@
-# 57. Python 绑定：数组经 DLPack 零拷贝进出、诊断变成带位置的异常、`pip install` 能装
+# 57. Python 绑定：数组经 DLPack 进出（连续零拷贝）、诊断变成带位置的异常、`pip install` 能装
 
 这里要的是"从 Python 里调用 Camel 模块的函数"这条采用路径：**在 Python 项目里用一部分 Camel**，
 不是整体迁移。这一页记的是盘点、选定的最小端到端路径、实现、以及每一处结论的证据。
@@ -100,8 +100,9 @@ memory:        8 results of a 4 MiB pass-through hold 4.0 MiB, 8 results of a 4 
 
 （4.0 MiB 是输入那块自己；34.0 MiB = 4.0 + 8×4.0 取整后的读数。）
 
-数组进来的这条路只在分配器是 `mm::autoSpace()` 时零拷贝（`kernel/core/array/dlpack.cpp` 的
-`fromDLPack`），扩展模块用的就是它；其余分配器会 memcpy，这一点没有改变。
+数组进来的这条路只在分配器是 `mm::autoSpace()` 且张量紧凑连续时零拷贝（`kernel/core/array/dlpack.cpp` 的
+`fromDLPack`）；非连续视图（带步长的切片、转置、反向轴）没有紧凑数组表示，复制一次进紧凑数组并把生产者
+的内存立即交还，其余分配器同样 memcpy。扩展模块用的就是 `autoSpace()`。
 
 ## 57.5 诊断与故障 → Python 异常（逐字映射）
 
@@ -186,9 +187,11 @@ Successfully installed camel-lang-0.2.30
 - **只有非泛型的 `export func`**：`libraryFunction` 不接受泛型函数（它自己就拒绝），所以
   `python_rules.cml` 里的函数都写成具体类型。泛型函数如何从 Python 传类型实参，是**未定的语义**，
 
-- **只有 CPU、连续、单 lane 的数值数组**：`fromDLPack` 对非 `kDLCPU`、`strides != nullptr`、
-  `byte_offset != 0`、非 1 lane、未知 dtype 直接抛 `std::invalid_argument`，绑定把这些原样报给
-  Python。这不是限制参数，是运行时的既有契约。
+- **只有 CPU、单 lane 的数值数组**：`fromDLPack` 对非 `kDLCPU`、非 1 lane、未知 dtype 直接抛
+  `std::invalid_argument`，绑定把这些原样报给 Python。元素类型是运行时命名的数值标量：`i8`、`i16`、
+  `i32`、`i64`、`u8`、`u16`、`u32`、`u64`、`f16`、`bf16`、`f32`、`f64`、`bool`、`c64`、`c128`。
+  连续张量零拷贝导入；非连续视图（`strides` 带空洞、转置、反向轴，或 `byte_offset` 指向首个元素）复制
+  一次进紧凑数组，并且生产者的 deleter 在调用返回前恰好运行一次。导出方向仍要求运行时数组紧凑。
 - **模块跑在 node VM 上**：扩展模块用的是运行时自己的门 `NodeVMSchedPass`，所以逐元素的工作是
   解释器速度（一个元素一次闭包调用）。Python 侧要挑遍、或者要 fvm/jit，今天没有门；这是取舍，
   不是语言语义。`examples/python/rules/README.md` 把这件事和实测数字一起写清楚了。
@@ -203,6 +206,7 @@ Successfully installed camel-lang-0.2.30
 node scripts/test.js test/plans/feat/bindings/python_binding.plan.toml --jobs 8
 ```
 
-一个测试，7.24 s，`pass: 1, fail: 0`。没有 NumPy 的解释器也能跑：测试自己用 `ctypes` 拼 DLPack
-capsule，NumPy 只在可导入时额外验一遍 `__dlpack__` 那条路。没有 Python 开发文件、扩展模块没被
-构建出来时，`skip_unless` 直接跳过这个测试（不是失败）。
+两个条目：`python_binding.boundary`（fast）用 `ctypes` 拼 DLPack capsule，验生产者的 deleter、名称、
+拒绝与复制；`python_binding.session`（slow）经绑定的 `Session` 调一个导出模块，验数组进出与
+`__dlpack__`。没有 NumPy 的解释器也能跑：`ctypes` 那条路不依赖 NumPy，NumPy 只在可导入时额外验一遍
+`__dlpack__`。没有 Python 开发文件、扩展模块没被构建出来时，`skip_unless` 直接跳过这两个测试（不是失败）。

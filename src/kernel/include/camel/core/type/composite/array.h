@@ -36,12 +36,8 @@ enum class ArrayStorage : uint8_t { Slots, Compact };
 ArrayStorage arrayStorageFor(const Type *elementType);
 
 /// Bytes per element of a compact numeric scalar element type. Precondition:
-/// isCompactElementType. An aggregate element uses pureDataLayout()->size instead.
+/// scalarDataLayout(code) is not null. An aggregate element uses pureDataLayout()->size instead.
 size_t arrayElementSize(TypeCode code);
-
-/// True for the numeric scalar type codes that compact arrays and DLPack call a number
-/// (ints, floats, bool).
-bool isCompactElementType(TypeCode code);
 
 /// True for the element type codes a numeric array accepts: the compact numeric scalars and the
 /// complex numbers (design principles 5.4).

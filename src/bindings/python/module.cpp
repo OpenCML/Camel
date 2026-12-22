@@ -3,7 +3,8 @@
 
 /*
  * The CApi extension behind `import camel`: a Python project calls the functions of a
- * Camel module and the arrays cross in both directions through DLPack, without a copy.
+ * Camel module and the arrays cross in both directions through DLPack; a contiguous array
+ * crosses without a copy, and a strided view is copied once into the compact runtime array.
  *
  * What it is. A host of libcamel, like `camel` itself: one `Context`, module search paths from
  * CAMEL_HOME / CAMEL_PACKAGES / the directories the caller names, and one call is
@@ -19,8 +20,10 @@
  * Arrays. A Python argument that has `__dlpack__` (NumPy, PyTorch, CuPy, JAX) is handed over as
  * a DLPack capsule, and `core::array::fromDLPack` adopts the producer's memory as an external
  * data block: no copy, and the producer's deleter runs when the last Camel array that read it is
- * gone. A returned array goes back through `core::array::toDLPack`, which retains the block and
- * hands out its address. Both directions are the contract of docs/design/arrays-memory 3.2.
+ * gone. A strided view (a slice with a step, a transpose, a reversed axis) has no compact runtime
+ * representation and is copied once; the producer's memory is released before the call returns.
+ * A returned array goes back through `core::array::toDLPack`, which retains the block and hands
+ * out its address. Both directions are the contract of docs/design/arrays-memory 3.2.
  *
  * Faults. A module that does not compile raises a DiagnosticError carrying the first error of
  * its own diagnostics container: name, catalogue code, message, suggestion, file, line, column,
@@ -41,8 +44,9 @@
  * What it does not do. Only a non-generic exported function is callable (`libraryFunction`
  * refuses a generic one, which has no single graph); passing a type argument for one is a
  * question for the language author, not a choice for this file.
- * Only the numeric element types DLPack names cross, and only host memory, contiguous, one lane
- * (the limits of fromDLPack/toDLPack in src/kernel/core/array/dlpack.cpp).
+ * Element types cross when they name a numeric scalar (i8, i16, i32, i64, u8, u16, u32, u64, f16,
+ * bf16, f32, f64, bool, c64, c128), and only host memory, one lane (the limits of
+ * fromDLPack/toDLPack in src/kernel/core/array/dlpack.cpp).
  */
 
 #define PY_SSIZE_T_CLEAN
@@ -65,6 +69,7 @@
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/core/type/pure.h"
 #include "camel/runtime/definitions.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/install.h"
@@ -560,7 +565,7 @@ PyObject *toPython(slot_t value, Type *type) {
         if (array == nullptr) {
             Py_RETURN_NONE;
         }
-        if (!array->isCompact() || !camel::core::type::isCompactElementType(array->dtype())) {
+        if (!array->isCompact() || camel::core::type::scalarDataLayout(array->dtype()) == nullptr) {
             PyErr_SetString(
                 PyExc_TypeError,
                 "only an array of numeric scalars can be handed to Python through DLPack");
