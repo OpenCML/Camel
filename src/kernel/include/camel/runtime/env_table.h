@@ -53,18 +53,26 @@ struct EnvEntryKey {
     std::vector<std::string> typeArguments;
     std::vector<std::string> constArguments;
     EnvEntryKind kind = EnvEntryKind::Plain;
+    /// For an instance of a template written inside a body: the identity of its declaration node
+    /// and the key of the instance whose body it is written in (empty when that body is not an
+    /// instance). A module's top-level template has neither, and its entry is the same bytes it
+    /// always was.
+    std::string declarationIdentity;
+    std::string enclosingInstance;
 
     bool operator==(const EnvEntryKey &other) const = default;
 };
 
 /// The stable string a by-name reference names an entry by. It is the fields module, qualified
-/// name, signature, overload ordinal, the type argument list, the constant argument list and the
-/// kind (`plain` or `instance`), in that order. A field is its decimal byte length, `:`, and its
-/// bytes; a list is its decimal count written as such a field, then that many argument fields. A
-/// plain function has two empty lists and ends `1:01:05:plain`; an instance ends `8:instance`.
-/// Lengths make the string unambiguous without separators. These are the manifest instance key's
-/// bytes: the type and constant argument strings are the compiler's stable identities for those
-/// arguments, in declaration order, and this function does not re-encode a type.
+/// name, signature, overload ordinal, the type argument list, the constant argument list, the
+/// declaration and enclosing-instance fields of an instance of a template written in a body (both
+/// present only then) and the kind (`plain` or `instance`), in that order. A field is its decimal
+/// byte length, `:`, and its bytes; a list is its decimal count written as such a field, then that
+/// many argument fields. A plain function has two empty lists and ends `1:01:05:plain`; an
+/// instance of a top-level template ends `8:instance`. Lengths make the string unambiguous without
+/// separators. These are the manifest instance key's bytes: the type and constant argument strings
+/// are the compiler's stable identities for those arguments, in declaration order, and this
+/// function does not re-encode a type.
 std::string envEntryKey(const EnvEntryKey &key);
 
 /// One entry: its key and the graph it names. The graph is not owned by the table; a program

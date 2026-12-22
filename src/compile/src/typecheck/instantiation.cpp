@@ -88,7 +88,8 @@ void instanceArgumentsOf(
 InstanceKey instanceKeyOf(
     std::string_view moduleIdentity, std::string_view qualifiedName, const FunctionType *funcType,
     std::string_view overload, const type_bindings_t &outerBindings,
-    const type_bindings_t &bindings, const std::map<std::string, data_ptr_t> *constas) {
+    const type_bindings_t &bindings, const std::map<std::string, data_ptr_t> *constas,
+    std::string_view declarationIdentity, std::string_view enclosingInstance) {
     if (funcType == nullptr) {
         return {};
     }
@@ -100,7 +101,9 @@ InstanceKey instanceKeyOf(
         funcType->toString(),
         overload,
         key.typeArgs,
-        key.constArgs);
+        key.constArgs,
+        declarationIdentity,
+        enclosingInstance);
     return key;
 }
 

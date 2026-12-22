@@ -258,12 +258,15 @@ class TypedBodySource {
     virtual ~TypedBodySource() = default;
     /// The copy of `function` checked for `instanceType` under `bindings`, made once per `key`.
     /// `constas` are the values the instance's compile-time parameters take (the same values the
-    /// instance key states), null when the caller has none. Null when this source cannot supply
-    /// one.
+    /// instance key states), null when the caller has none. `enclosingConstas` are, for a template
+    /// written inside a body, the compile-time values that body holds: a body checked on demand
+    /// reads them as the names of its declaration (empty for a template at a module's top level,
+    /// null when the caller names none). Null when this source cannot supply one.
     virtual node_ptr_t instanceFunction(
         const Node *function, Type *instanceType,
         const camel::core::type::type_bindings_t &bindings, const std::string &key,
-        const std::map<std::string, camel::core::data::data_ptr_t> *constas = nullptr) = 0;
+        const std::map<std::string, camel::core::data::data_ptr_t> *constas          = nullptr,
+        const std::map<std::string, camel::core::data::data_ptr_t> *enclosingConstas = nullptr) = 0;
     /// Walk the original body of a rest/with-rest declaration at a call. `concreteType` carries
     /// the fixed parameters and the packs as call-site values, `constas` the values its
     /// compile-time parameters take; the return says whether the body was walked.

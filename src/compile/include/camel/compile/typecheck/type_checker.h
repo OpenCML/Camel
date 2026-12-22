@@ -50,11 +50,14 @@ class TypeChecker : public gct::TypedBodySource {
 
     /// The checked copy of one generic function body in an instance context (see
     /// gct::TypedBodySource). The copy is made once per canonical `key` and kept in the program's
-    /// instance table; `constas` are the values its compile-time parameters take.
+    /// instance table; `constas` are the values its compile-time parameters take, and
+    /// `enclosingConstas` the values the body the declaration is written in holds.
     gct::node_ptr_t instanceFunction(
         const gct::Node *function, camel::core::type::Type *instanceType,
         const camel::core::type::type_bindings_t &bindings, const std::string &key,
-        const std::map<std::string, camel::core::data::data_ptr_t> *constas = nullptr) override;
+        const std::map<std::string, camel::core::data::data_ptr_t> *constas = nullptr,
+        const std::map<std::string, camel::core::data::data_ptr_t> *enclosingConstas =
+            nullptr) override;
 
     /// Walks the original body of a rest/with-rest declaration expanded at a call for its
     /// captures (see gct::TypedBodySource::checkRestCall).

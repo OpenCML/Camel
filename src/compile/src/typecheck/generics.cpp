@@ -27,7 +27,8 @@ std::vector<InstanceEntry> &instanceEntries() {
 std::string encodeInstanceKey(
     std::string_view moduleIdentity, std::string_view qualifiedName,
     std::string_view declaredSignature, std::string_view overload,
-    const std::vector<std::string> &typeArgs, const std::vector<std::string> &constArgs) {
+    const std::vector<std::string> &typeArgs, const std::vector<std::string> &constArgs,
+    std::string_view declarationIdentity, std::string_view enclosingInstance) {
     std::string key;
     appendKeyField(key, moduleIdentity);
     appendKeyField(key, qualifiedName);
@@ -40,6 +41,10 @@ std::string encodeInstanceKey(
     appendKeyField(key, std::to_string(constArgs.size()));
     for (const std::string &argument : constArgs) {
         appendKeyField(key, argument);
+    }
+    if (!declarationIdentity.empty()) {
+        appendKeyField(key, declarationIdentity);
+        appendKeyField(key, enclosingInstance);
     }
     appendKeyField(key, "instance");
     return key;
