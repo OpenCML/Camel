@@ -1,0 +1,16 @@
+/**
+ * `each ... by` with a stream body that hands each group's substream to an ordinary function call:
+ * `running(amount)` returns a stream over the group's substream. The input is infinite, so the
+ * group's body must be read as elements arrive: the first ten running totals are produced before
+ * the source ends, in source arrival order.
+ */
+func running(xs: int..) => int.. {
+    loop acc = 0 for x in xs do acc + x
+}
+
+func main() {
+    let events: (int, int).. = loop s = (0, 0) while true do (s.0 + 1, s.1 + 1)
+    let totals: int[] = (each for (user, amount) in events by g = user % 2 do
+        running(amount))->take<10>->collect
+    println(totals)
+}
