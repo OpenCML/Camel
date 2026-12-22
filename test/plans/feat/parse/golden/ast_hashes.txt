@@ -668,6 +668,8 @@ c7fb7f85517cd1e8 ok examples/text/csv_parse.cml
 54a2296361fc7f0e ok examples/text/word_frequency.cml
 6da1587380648832 ok examples/tty/snake.cml
 7655db9d4cd21893 ok examples/wordcount/step5.cml
+68a1363883ec01a0 ok promo/graph/fit.cml
+9bbd1d50073d8579 ok promo/graph/loss.cml
 f2c58744215199eb ok showcase/c1-linear-logistic/train.cml
 5c6be27a132eeb65 ok showcase/c2-mlp-mnist/train.cml
 9fc702591097e37f ok showcase/c3-char-transformer/block_engine_grad.cml
