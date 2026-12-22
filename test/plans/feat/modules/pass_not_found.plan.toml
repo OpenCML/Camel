@@ -259,19 +259,19 @@ expect_output_not_contains = ["std::null ->", "42"]
 normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths", "trim_trailing_space"]
 timeout_ms = 20000
 
-# `rewrite` gained a declaration module in (`stdlib/rewrite.cml`), so it is now a Camel
-# module of the kind answers with the short diagnostic. It registers no pass, and the
-# `provided` list names only the module's Camel pass functions, so it says "no passes". This is the
-# same intended change recorded for `onnx`; no diagnostic code was added.
+# `rewrite` is a Camel module whose pass-shaped functions are the passes it provides;
+# the `provided` list names all of them, so a pass-shaped library function added to the
+# module appears there. This is the same intended shape recorded for `onnx`; no diagnostic
+# code was added.
 
 [[tests]]
 name = "pass_absent_from_rewrite_declaration_module"
-desc = "rewrite::nosuchpass: `rewrite` is a declaration module whose engines (`rewrite`, `saturate`, `extract`) have the type of a pass, so the diagnostic is the module-specific one and lists them; the program does not run and the global pass list is not printed."
+desc = "rewrite::nosuchpass: `rewrite` is a declaration module whose engines (`rewrite`, `saturate`, `extract`) and strategy combinators (`first`, `fixpoint`, `optional`) have the type of a pass, so the diagnostic is the module-specific one and lists them; the program does not run and the global pass list is not printed."
 kind = "negative"
 case = "../../../cases/linear/byref/order_direct_user.cml"
 args = ["${case}", "rewrite::nosuchpass", "std::nvm"]
 expect_exit = 1
-expect_output_contains = ["PassNotProvidedByModule", "Module 'rewrite' provides no pass 'nosuchpass'", "it provides the passes 'extract', 'rewrite', 'saturate'"]
+expect_output_contains = ["PassNotProvidedByModule", "Module 'rewrite' provides no pass 'nosuchpass'", "it provides the passes 'extract', 'first', 'fixpoint', 'optional', 'rewrite', 'saturate'"]
 expect_output_not_contains = ["not found, available passes are", "2011"]
 normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths", "trim_trailing_space"]
 timeout_ms = 20000

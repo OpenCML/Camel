@@ -105,11 +105,13 @@ rule add_zero::<T>(x: T) when is_numeric::<T>() { x + zero::<T>() => x }
 策略就是变换，变换就是函数 `(f: F) => F!`（图存储第二版 5.1）。所以策略组合子是标准库里的普通高阶函数，语言不增加任何东西：
 
 ```camel
-import { rewrite, saturate, extract, seq, fixpoint, try, within } from graph
+import { rewrite, saturate, extract, fixpoint, optional, first, within } from rewrite
 
-let simplify = fixpoint<rewrite<[mul_one, sub_self, fold_mul]>, 20>   // 反复直到不变，至多 20 轮
-let optimize = seq<simplify, saturate<algebra_rules, budget>, extract<gpu_cost>>
-let only_hot = within<func (n) { has_tag(n, hot) }, optimize>               // 只作用于带 #hot 的节点
+func simplify::<F>(f: F) => F! when is_function::<F>() {
+    return f->rewrite<[mul_one, sub_self, fold_mul]>
+}
+let optimize = f->fixpoint<simplify, 20>->saturate<algebra_rules, budget>->extract<gpu_cost>   // 反复直到不变，至多 20 轮
+let only_hot = within<func (n: Node) => bool { has_tag(n, hot) }, optimize>               // 只作用于带 #hot 的节点
 ```
 
 | 组合子 | 含义 |
@@ -117,9 +119,9 @@ let only_hot = within<func (n) { has_tag(n, hot) }, optimize>               // �
 | `rewrite<rules>` | 贪心：按规范顺序、规则在列表中的顺序，各用一遍 |
 | `saturate<rules, budget>` | 等价饱和，预算为轮数与节点数（不计时间，设计原则 9.11） |
 | `extract<cost>` | 按代价提取 |
-| `seq<t1, t2, ...>` | 依次执行，任一失败则整体失败 |
+| `rules::seq<stages: Rule[][], rounds, strict>` | 规则集的阶段依次执行，后一阶段接着前一阶段的函数（在 `rules` 模块，是规则集调度，不是遍的组合子；任一阶段失败则整体失败） |
 | `fixpoint<t, n>` | 反复执行直到图不再变化，至多 n 轮 |
-| `try<t>` | 失败就当作没做 |
+| `optional<t>` | 失败就当作没做，交回原函数 |
 | `first<t1, t2>` | 先试 t1，失败再试 t2 |
 | `within<pred, t>` | 只作用于满足条件的节点所在的区域 |
 
@@ -180,7 +182,7 @@ fact range: Interval {
 逐级降低之后要求图满足某种条件，例如"不再有高层算子"：
 
 ```camel
-let lowered = seq<lower_to_tiles, legal<func (n) { is_tiles_op(n) }>>(f)
+let lowered = f->lower_to_tiles->legal<func (n: Node) => bool { is_tiles_op(n) }>
 ```
 
 `legal<pred>` 是标准库函数：检查每个节点满足条件，否则返回列出违规节点（带源码位置）的错误值。不增加语法。

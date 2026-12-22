@@ -75,15 +75,15 @@ philox::Key deriveKey(const philox::Key &key, philox::u64 counter) {
         (static_cast<philox::u64>(w.word[2]) << 32) | w.word[3]};
 }
 
-/// The i-th key derived from `key` (the Camel `fold`): the derived keys use the counters from -3
+/// The i-th key derived from `key` (the Camel `fold_in`): the derived keys use the counters from -3
 /// downwards, so they never share a word with a key's own draws, which count up from 0.
 philox::Key foldKey(const philox::Key &key, philox::u64 index) {
     return deriveKey(key, static_cast<philox::u64>(-3) - index);
 }
 
 /// The global stream: the key `seed` set (the default is the key of seed 0) and the number of
-/// keys taken from it. `next_key` is `fold(key, taken)`, so the stream is the sequence of the
-/// keys the keyed `fold` gives.
+/// keys taken from it. `next_key` is `fold_in(key, taken)`, so the stream is the sequence of the
+/// keys the keyed `fold_in` gives.
 struct Stream {
     std::mutex lock;
     philox::Key key{0, 0};

@@ -45,7 +45,7 @@ step that mixed up the forward process, the objective or the update goes red ins
 different curve.
 
 Every number is a function of `--arg seed`: the starting weights and the noise both come from the
-counter-based generator in `random` (`key`, `fold`, `normal`), never from a clock, so two runs with
+counter-based generator in `random` (`key`, `fold_in`, `normal`), never from a clock, so two runs with
 the same arguments are byte-identical and the loss is an assertion rather than a look.
 
 **Every step of a run trains on the same timestep and the same noise** — `--arg t=0..3` walks the

@@ -141,8 +141,14 @@ rule log_saves(m: Model, p: string) {
 <!-- camel-snippet: fragment: combinators over passes; algebra_rules and gpu_cost are the surrounding program's -->
 
 ```camel
-let simplify = fixpoint<rewrite<[mul_one, sub_self, fold_mul]>, 20>   // 反复直到不变，至多 20 轮
-let optimize = seq<simplify, saturate<algebra_rules>, extract<gpu_cost>>
+func simplify::<F>(f: F) => F! when is_function::<F>() {
+    return f->rewrite<[mul_one, sub_self, fold_mul]>
+}
+
+func optimize::<F>(f: F) => F! when is_function::<F>() {
+    // 反复化简直到不变，至多 20 轮，再饱和规则并挑代价最小的一种写法
+    return f->fixpoint<simplify, 20>->saturate<algebra_rules>->extract<gpu_cost>
+}
 ```
 
-各组合子（`seq`、`fixpoint`、`try`、`first`、`within`）的含义见 [参考：标准库（二）](../reference/stdlib-system.cn.md) 第 13.3.1 节。组合出来的仍是一个遍，结果确定，规则与预算的含义同前，可以写进流水线（原则 10.2）。
+各组合子（`fixpoint`、`optional`、`first`、`within`）的含义见 [参考：标准库（二）](../reference/stdlib-system.cn.md) 第 13.3.1 节；`seq` 不是遍的组合子，它是 `rules` 里按 `Rule[][]` 阶段调度的函数。组合出来的仍是一个遍，结果确定，规则与预算的含义同前，可以写进流水线（原则 10.2）。

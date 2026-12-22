@@ -1,5 +1,6 @@
 import { Node } from graph
-import { Rule, rewrite, run, saturate, extract, check, check_text } from rewrite
+import { Rule, rewrite, run, saturate, extract, check, check_text, fixpoint, optional, first } from rewrite
+import { is_function } from types
 
 rule bump_one(x: int) { x + 0 => x + 1 }
 
@@ -9,6 +10,14 @@ func target(x: int) => int {
 
 func unit_cost(n: Node) => float {
     return 1.0
+}
+
+func refuse::<F>(f: F) => F! when is_function::<F>() {
+    return error('NotSupported', 'the pass refuses every function')
+}
+
+func bump::<F>(f: F) => F! when is_function::<F>() {
+    return f->rewrite<[bump_one]>
 }
 
 func main() sync {
@@ -24,4 +33,16 @@ func main() sync {
     println(e(5))
     println(len(check_text(rules->check<8, 1>)) > 0)
     println(len((rules->check<8, 1>(target)).rows))
+    let fixed = target->fixpoint<bump, 8> !! target
+    let fixed_zero = target->fixpoint<bump, 0> !! target
+    let optional_ok = target->optional<bump> !! target
+    let optional_no = target->optional<refuse> !! target
+    let first_ok = target->first<refuse, bump> !! target
+    let first_no = target->first<refuse, refuse>
+    println('fixpoint', fixed(5), fixed_zero(5))
+    println('optional', optional_ok(5), optional_no(5))
+    println('first', first_ok(5), match first_no {
+        case error e => e.kind
+        case _ => 'ok'
+    })
 }

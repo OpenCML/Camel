@@ -2,11 +2,11 @@ id = "modules.random_reference"
 order = 366
 tier = "fast"
 tags = ["feat", "modules", "random", "philox", "kernels"]
-desc = "The keyed draws against a Philox4x32-10 written outside the compiler: the Random123 known answers pin the reference, then key, fold, uniform at four widths, randint, the global stream and the whole-array draw must print its values"
+desc = "The keyed draws against a Philox4x32-10 written outside the compiler: the Random123 known answers pin the reference, then key, fold_in, uniform at four widths, randint, the global stream and the whole-array draw must print its values"
 
 [[tests]]
 name = "reference.philox_values"
-desc = "fold, uniform (f64, f32, f16, bf16), randint (narrow and wide range), the keys of seed(7)'s stream and a rand(), and the 2x3 whole-array draw equal the reference; the array's elements are the scalar draws of the folded keys. Four schedulers."
+desc = "fold_in, uniform (f64, f32, f16, bf16), randint (narrow and wide range), the keys of seed(7)'s stream and a rand(), and the 2x3 whole-array draw equal the reference; the array's elements are the scalar draws of the derived keys. Four schedulers."
 kind = "behavior"
 case = "../../../cases/modules/random/philox_reference.cml"
 args = ["${case}", "${backend}"]
@@ -38,7 +38,7 @@ assert(hex(block(u64(-1), u64(-1), u64(-1))) === '408f276d 41c83b0e a20bc7c6 6d5
 const philox = (k, counter) => block(u64(k.lo), u64(k.hi), u64(counter))
 const pack = (h, l) => i64(BigInt(h) * 4294967296n + BigInt(l))
 const derive = (k, counter) => { const w = philox(k, counter); return { hi: pack(w[0], w[1]), lo: pack(w[2], w[3]) } }
-const fold = (k, i) => derive(k, -3n - BigInt(i))
+const fold_in = (k, i) => derive(k, -3n - BigInt(i))
 const keyText = (k) => '{ hi: ' + k.hi + ', lo: ' + k.lo + ' }'
 const uniformAt = (k, counter, bits) => {
   const w = philox(k, counter)
@@ -54,7 +54,7 @@ const below = (k, span) => {
 const lines = input.normalized.stdout.trim().split('\n')
 const at = (name) => lines.find((l) => l.startsWith(name + ' ')).slice(name.length + 1)
 const k = { hi: 0n, lo: 42n }
-assert(at('fold') === keyText(fold(k, 3)), 'fold: ' + at('fold') + ' vs ' + keyText(fold(k, 3)))
+assert(at('fold_in') === keyText(fold_in(k, 3)), 'fold_in: ' + at('fold_in') + ' vs ' + keyText(fold_in(k, 3)))
 const u = at('uniform').split(' ')
 assert(Number(u[0]) === uniformAt(k, 0, 53), 'uniform float ' + u[0])
 assert(Math.fround(Number(u[1])) === uniformAt(k, 0, 24), 'uniform f32 ' + u[1])
@@ -63,26 +63,26 @@ assert(Math.abs(Number(u[3]) - uniformAt(k, 0, 8)) < 0.005, 'uniform bf16 ' + u[
 const r = at('randint').split(' ')
 assert(BigInt(r[0]) === 1n + below(k, 6n), 'randint ' + r[0])
 assert(BigInt(r[1]) === below(k, 1000000007n), 'randint wide ' + r[1])
-// The stream: seed(7) makes the key {0, 7}; the i-th key taken is fold(key, i), and rand() is the third.
+// The stream: seed(7) makes the key {0, 7}; the i-th key taken is fold_in(key, i), and rand() is the third.
 const s = { hi: 0n, lo: 7n }
 const text = at('stream')
-const expectKeys = keyText(fold(s, 0)) + ' ' + keyText(fold(s, 1)) + ' '
+const expectKeys = keyText(fold_in(s, 0)) + ' ' + keyText(fold_in(s, 1)) + ' '
 assert(text.startsWith(expectKeys), 'stream keys: ' + text + ' vs ' + expectKeys)
-assert(Number(text.slice(expectKeys.length)) === uniformAt(fold(s, 2), 0, 53), 'stream rand ' + text.slice(expectKeys.length))
+assert(Number(text.slice(expectKeys.length)) === uniformAt(fold_in(s, 2), 0, 53), 'stream rand ' + text.slice(expectKeys.length))
 const normalOf = (key) => { const u = 1 - uniformAt(key, 0, 53), v = uniformAt(key, 1, 53); return Math.sqrt(-2 * Math.log(u)) * Math.cos(6.283185307179586 * v) }
 const nrm = at('normal').split(' ')
 assert(Math.abs(Number(nrm[0]) - normalOf(k)) < 1e-12, 'normal float ' + nrm[0])
 assert(Math.abs(Number(nrm[1]) - normalOf(k)) < 1e-6, 'normal f32 ' + nrm[1])
 const normals = JSON.parse(at('normal').slice(nrm[0].length + nrm[1].length + 2))
-for (let i = 0; i < 3; i++) assert(Math.abs(normals[i] - normalOf(fold(k, i))) < 1e-12, 'normal array element ' + i + ': ' + normals[i])
-// permutation: the positions ordered by one uniform each (the key folded with the position), ties in position order.
-const perm = (n) => Array.from({ length: n }, (_, i) => [uniformAt(fold(k, i), 0, 53), i]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[1])
+for (let i = 0; i < 3; i++) assert(Math.abs(normals[i] - normalOf(fold_in(k, i))) < 1e-12, 'normal array element ' + i + ': ' + normals[i])
+// permutation: the positions ordered by one uniform each (the key derived with the position), ties in position order.
+const perm = (n) => Array.from({ length: n }, (_, i) => [uniformAt(fold_in(k, i), 0, 53), i]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[1])
 const pl = at('permutation')
 assert(pl === JSON.stringify(perm(8)).split(',').join(', ') + ' [] []', 'permutation: ' + pl)
-// The whole-array draw: element i is the scalar draw of fold(k, i), in row-major order.
+// The whole-array draw: element i is the scalar draw of fold_in(k, i), in row-major order.
 const arr = JSON.parse(at('array')).flat()
 assert(arr.length === 6, 'array length ' + arr.length)
-for (let i = 0; i < 6; i++) assert(Math.fround(arr[i]) === uniformAt(fold(k, i), 0, 24), 'array element ' + i + ': ' + arr[i])
+for (let i = 0; i < 6; i++) assert(Math.fround(arr[i]) === uniformAt(fold_in(k, i), 0, 24), 'array element ' + i + ': ' + arr[i])
 const sc = at('scalars').split(' ').map(Number)
 assert(sc[0] === arr[0] && sc[1] === arr[1] && sc[2] === arr[5], 'the scalar draws are the elements')
 }
