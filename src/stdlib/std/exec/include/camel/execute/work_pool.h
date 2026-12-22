@@ -23,7 +23,6 @@
 #pragma once
 
 #include <atomic>
-#include <condition_variable>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -49,7 +48,7 @@ struct WorkToken {
     void *group = nullptr;
 };
 
-/// What the pool counted. Read it after `waitForIdle()` or before the destructor.
+/// What the pool counted. Read it before the destructor.
 struct WorkPoolStats {
     std::uint64_t forks         = 0;   ///< tokens pushed
     std::uint64_t selfPops      = 0;   ///< tokens popped at the bottom by their own worker
@@ -108,9 +107,10 @@ class WorkDeque {
     std::atomic<std::size_t> top_{0};
 
     // What the ring cannot hold. `overflowMutex_` is the only lock on a queue, and no fast path
-    // takes it.
+    // takes it. `overflowCount_` lets an empty queue say "nothing" without taking that lock.
     mutable std::mutex overflowMutex_;
     std::vector<WorkToken> overflow_;
+    std::atomic<std::size_t> overflowCount_{0};
 
     void pushOverflow(const WorkToken &token);
     bool popOverflow(WorkToken &out);
@@ -134,20 +134,23 @@ class WorkPool {
     WorkPool(const WorkPool &)            = delete;
     WorkPool &operator=(const WorkPool &) = delete;
 
-    /// The threads the pool started. Zero when `threads() == 1`: there is nothing to start.
+    /// The threads the pool started: `threads() - 1`, because the caller is the last participant.
+    /// Zero when `threads() == 1`: there is nothing to start.
     unsigned startedThreads() const noexcept { return started_; }
-    /// The number of threads asked for (1 means "run the work here").
+    /// The number of participants asked for (1 means "run the work here"): the starting thread
+    /// counts as one, and `threads() - 1` more are started.
     unsigned threads() const noexcept { return threads_; }
 
-    /// The worker this thread is. `kNotAWorker` for a thread outside the pool.
+    /// The participant this thread is. `kNotAWorker` for a thread outside the pool.
     static constexpr unsigned kNotAWorker = ~0u;
     unsigned currentWorker() const noexcept;
 
-    /// Let the calling thread take part as a worker without a thread of its own: it gets its own
-    /// queue (the bottom of that queue is what a caller that hands segments over pops at its
-    /// joins) and is counted with the pool's workers. False for a pool of one thread, which has
-    /// no second thread to take anything, and for a thread already in a pool. The caller detaches
-    /// before the pool is destroyed.
+    /// Let the calling thread take the last participant slot without a thread of its own: it gets
+    /// its own queue (the bottom of that queue is what a caller that hands segments over pops at
+    /// its joins) and is counted with the pool's participants. The slot exists down to a pool of
+    /// one. False for a thread already in a pool or one that is stopping. `join` takes the slot
+    /// itself when the caller has not attached. The caller detaches before the pool is destroyed
+    /// (the destructor does it for a thread it finds still attached).
     bool attachCurrentThread();
     void detachCurrentThread();
 
@@ -171,39 +174,47 @@ class WorkPool {
     bool tryPop(void *payload, WorkToken &out);
 
     /// Finish a token the caller popped and ran itself instead of leaving it to `run`: lower the
-    /// pool's outstanding count and the token's join group, exactly as `runOne` would have after
-    /// the run. The caller ran the work between the pop and this call; the token is not queued
-    /// anywhere any more.
+    /// token's join group exactly as `runOne` would have after the run. The caller ran the work
+    /// between the pop and this call; the token is not queued anywhere any more.
     void completeOwned(const WorkToken &token);
 
     /// Take the oldest token of a queue that is not the caller's, or nothing. A worker looks first
     /// at the queue of whoever last took one of its own tokens (1.6).
     bool trySteal(WorkToken &out);
 
+    /// Take one token without running it; `taken` says whether it came from another queue.
+    bool tryTake(WorkToken &out, bool &taken);
+
     /// Run one token if there is one: the caller's own first, then the oldest anywhere. Answers
     /// whether it ran anything.
     bool runOne();
 
-    /// Block until every queue is empty and no worker is running a token. For a thread outside the
-    /// pool that pushed tokens and has no group to join.
-    void waitForIdle();
-
-    /// Wake every worker and ask it to stop. The destructor calls this and joins the threads.
+    /// Wake every participant and ask it to stop. The destructor calls this and joins the threads.
     void stop();
 
     // -- the high level: fork and join -----------------------------------------------------------
 
-    /// The tokens a join waits on: how many of a group have been pushed and not finished.
+    /// The tokens a join waits on: how many of a group have been pushed and not finished, and
+    /// the participant to wake when the last one finishes. Both live in one atomic word, so the
+    /// finisher learns them in the one decrement that completes the group and does not touch the
+    /// group again: the group may be on the waiting caller's stack and gone by the time it looks.
     class JoinGroup {
       public:
         JoinGroup()                             = default;
         JoinGroup(const JoinGroup &)            = delete;
         JoinGroup &operator=(const JoinGroup &) = delete;
 
+        /// Return a completed group to zero for reuse by the activation's task arena. The caller
+        /// has joined the group and no finisher can still name it.
+        void reset() noexcept { state_.store(0, std::memory_order_release); }
+
       private:
         friend class WorkPool;
-        std::atomic<int> pending_{0}; ///< pushed through the group and not finished
-        std::uint64_t waitNs_ = 0;    ///< the join's own wait, added to the pool's total
+        static constexpr std::uint64_t kPendingMask = 0xffffffffull;
+        static constexpr unsigned kWaiterShift      = 32;
+        /// Low 32 bits: pushed through the group and not finished. High 32 bits: waiting
+        /// participant id + 1, or zero when nobody is waiting.
+        std::atomic<std::uint64_t> state_{0};
     };
 
     /// Fork `body`: one token in `group`, and the task it points at belongs to this pool. A pool
@@ -226,50 +237,59 @@ class WorkPool {
     struct Task;
     struct Worker;
 
+    struct Counters {
+        std::atomic<std::uint64_t> forks{0};
+        std::atomic<std::uint64_t> selfPops{0};
+        std::atomic<std::uint64_t> stolen{0};
+        std::atomic<std::uint64_t> takeToStartNs{0};
+        std::atomic<std::uint64_t> joinWaitNs{0};
+    };
+
     unsigned threads_ = 1;
     unsigned started_ = 0;
 
     std::vector<std::unique_ptr<WorkDeque>> queues_;
     std::vector<std::unique_ptr<Worker>> workers_;
-    /// The queue a caller that is not a worker pushes to, and that anyone may steal from.
+    /// The queue a caller that is not a participant pushes to, and that anyone may steal from.
     std::unique_ptr<WorkDeque> outsideQueue_;
 
-    // The waking. `epoch_` counts pushes and finishes; a sleeper waits for it to change, so a push
-    // anywhere wakes one worker and a finished task wakes the joiners.
-    std::mutex wakeMutex_;
-    std::condition_variable wakeCv_;
-    std::uint64_t epoch_ = 0;
+    // The parking. A thread that stops looking sets its own bit in `parked_` and waits on its own
+    // word in its Worker (one atomic word and the system wait); a pusher that sees nobody
+    // searching claims one bit and wakes that participant. The bitmap is the only shared state of
+    // the hand-off other than `searching_` and the stop flag.
+    std::unique_ptr<std::atomic<std::uint64_t>[]> parked_;
+    unsigned parkedWords_ = 1;
+    /// Threads currently looking for work. A push that finds this nonzero leaves its token to one
+    /// of them; the last one to stop looking and find work wakes one parked participant.
+    std::atomic<unsigned> searching_{0};
     std::atomic<bool> stopping_{false};
-    /// Tasks forked and not finished: what `waitForIdle` and the joins watch.
-    std::atomic<std::int64_t> outstanding_{0};
-    /// Workers running a token right now, so `waitForIdle` knows the queues are not the whole
-    /// story.
-    std::atomic<int> running_{0};
 
-    std::atomic<std::uint64_t> forks_{0};
-    std::atomic<std::uint64_t> selfPops_{0};
-    std::atomic<std::uint64_t> stolen_{0};
-    std::atomic<std::uint64_t> takeToStartNs_{0};
-    std::atomic<std::uint64_t> joinWaitNs_{0};
+    /// Counters of a push or a join made by a thread that is not a participant. Participants keep
+    /// their own in their Worker, on their own cache line.
+    alignas(64) Counters outsideCounters_;
 
     /// The tasks `fork` made. A token that is never taken still has its task released here.
     mutable std::mutex taskMutex_;
     std::vector<std::unique_ptr<Task>> tasks_;
+    std::atomic<unsigned> taskCount_{0};
 
-    /// The threads, one per worker. Defined in the source: it owns a big-stack thread, which the
-    /// header does not need to name.
+    /// The threads, one per participant except the caller. Defined in the source: it owns a
+    /// big-stack thread, which the header does not need to name.
     struct Thread;
     std::vector<std::unique_ptr<Thread>> thread_handles_;
 
-    void notify();
     void pushToken(const WorkToken &token, JoinGroup *group);
     void finishGroup(void *group);
     void runWorker(Worker &worker);
     void runToken(const WorkToken &token, bool taken);
     static void runTask(void *task);
-    /// Wait for the epoch to change, with the brief spin in front of it. Answers false when the
-    /// pool is stopping.
-    bool waitForWork();
+
+    Counters &countersFor(unsigned id) noexcept;
+    void parkSelf(unsigned id);
+    void unparkSelf(unsigned id);
+    void wakeSlot(unsigned id);
+    void wakeOne();
+    bool ensureJoinWaiter(JoinGroup &group, unsigned id);
 
     friend struct Worker;
 };

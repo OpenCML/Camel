@@ -107,7 +107,8 @@ void stress() {
     constexpr int kWorkers = 4;
     constexpr int kOuter   = 4000;
     constexpr int kTokens  = 3 * kOuter;
-    WorkPool pool(kWorkers);
+    // The pool asks for participants: the four started worker threads below plus the joiner.
+    WorkPool pool(kWorkers + 1);
     std::vector<std::atomic<int>> ran(static_cast<std::size_t>(kTokens));
     for (auto &count : ran) {
         count.store(0, std::memory_order_relaxed);
@@ -131,7 +132,6 @@ void stress() {
         });
     }
     pool.join(group);
-    pool.waitForIdle();
     int once = 0;
     int wrong = 0;
     for (const auto &count : ran) {

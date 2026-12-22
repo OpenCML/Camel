@@ -311,6 +311,58 @@ BytecodeHandoff::ChainScope::~ChainScope() {
     atomic_.reset();
 }
 
+BytecodeHandoff::ChainTask *BytecodeHandoff::ChainScope::acquireTask() {
+    if (freeHead_ != nullptr) {
+        ChainTask *task = freeHead_;
+        freeHead_       = task->nextFree;
+        task->nextFree  = nullptr;
+        return task;
+    }
+    if (inlineTaskNext_ < kInlineTasks) {
+        return &inlineTasks_[inlineTaskNext_++];
+    }
+    if (taskBlocks_.empty() || taskNext_ == kTaskBlock) {
+        taskBlocks_.push_back(std::make_unique<ChainTask[]>(kTaskBlock));
+        taskNext_ = 0;
+    }
+    return &taskBlocks_.back()[taskNext_++];
+}
+
+void BytecodeHandoff::ChainScope::releaseTask(ChainTask *task) {
+    task->owner      = nullptr;
+    task->frame      = nullptr;
+    task->chain      = UINT32_MAX;
+    task->entryPc    = 0;
+    task->openCalls  = 0;
+    task->faultDepth = 0;
+    task->offered    = true;
+    task->error      = nullptr;
+    task->group.reset();
+    task->nextFree = freeHead_;
+    freeHead_      = task;
+}
+
+void BytecodeHandoff::ChainScope::eraseFork(ChainTask *task) {
+    for (std::size_t index = 0; index < forkInlineCount_; ++index) {
+        if (forkInline_[index] != task) {
+            continue;
+        }
+        for (std::size_t next = index + 1; next < forkInlineCount_; ++next) {
+            forkInline_[next - 1] = forkInline_[next];
+        }
+        --forkInlineCount_;
+        if (!forkOverflow_.empty()) {
+            forkInline_[forkInlineCount_++] = forkOverflow_.front();
+            forkOverflow_.erase(forkOverflow_.begin());
+        }
+        return;
+    }
+    const auto it = std::find(forkOverflow_.begin(), forkOverflow_.end(), task);
+    if (it != forkOverflow_.end()) {
+        forkOverflow_.erase(it);
+    }
+}
+
 FastVmChainHook BytecodeHandoff::ChainScope::hook() {
     FastVmChainHook result;
     result.fork         = &onFork;
@@ -333,27 +385,25 @@ void BytecodeHandoff::ChainScope::onFork(
     if (offeredChain.has_value()) {
         scope.owner_.markSharedValues(*frame, *offeredChain);
     }
-    auto owned      = std::make_unique<ChainTask>();
-    ChainTask &task = *owned;
-    task.owner      = &scope.owner_;
-    task.frame      = frame;
-    task.chain      = offeredChain.value_or(UINT32_MAX);
-    task.entryPc    = entryPc;
-    task.openCalls  = openCalls;
-    task.faultDepth = faultDepth;
+    ChainTask *task  = scope.acquireTask();
+    task->owner      = &scope.owner_;
+    task->frame      = frame;
+    task->chain      = offeredChain.value_or(UINT32_MAX);
+    task->entryPc    = entryPc;
+    task->openCalls  = openCalls;
+    task->faultDepth = faultDepth;
     // A tight native stack must not offer another activation to the pool: the thread would keep
     // running its own chain and then have no room for the chain at its join, or for the helper's
     // stack if it had to take one. Keep this chain for the owner, which runs it inline at its
     // join exactly as the single-threaded image does.
-    task.offered = !nativeStackIsTight(scope.region_.thread());
+    task->offered = !nativeStackIsTight(scope.region_.thread());
     camel::execute::WorkToken token;
-    token.payload = &task;
+    token.payload = task;
     token.run     = &BytecodeHandoff::runChainToken;
-    scope.tasks_.push_back(std::move(owned));
-    if (task.offered) {
-        scope.owner_.chainPool_->push(token, task.group);
+    if (task->offered) {
+        scope.owner_.chainPool_->push(token, task->group);
     }
-    scope.forks_.push_back(&task);
+    scope.pushFork(task);
     // Hand the segment over: a collector that wants the world to stop may run here, and the
     // thread enters its region again before it goes on. No waiting on a collector.
     scope.region_.safepoint("prl chain handoff");
@@ -362,33 +412,30 @@ void BytecodeHandoff::ChainScope::onFork(
 
 bool BytecodeHandoff::ChainScope::onJoin(void *host, ctx::Frame *frame, uint32_t chain) {
     auto &scope = *static_cast<ChainScope *>(host);
-    if (scope.forks_.empty()) {
+    if (scope.forkCount() == 0) {
         return true;
     }
     // A join waits for the chain its own JOINCHAIN names, on the activation that reached it: a
     // branch can reach the joins in another order than the forks were pushed, and taking the top
     // of the stack would wait for another chain and let this chain's frame go while it still runs.
     ChainTask *task = nullptr;
-    for (auto it = scope.forks_.rbegin(); it != scope.forks_.rend(); ++it) {
-        if ((*it)->frame == frame && (chain == UINT32_MAX || (*it)->chain == chain)) {
-            task = *it;
+    for (std::size_t index = scope.forkCount(); index-- > 0;) {
+        ChainTask *candidate = scope.forkAt(index);
+        if (candidate->frame == frame && (chain == UINT32_MAX || candidate->chain == chain)) {
+            task = candidate;
             break;
         }
     }
     if (task == nullptr) {
-        task = scope.forks_.back();
+        task = scope.forkAt(scope.forkCount() - 1);
     }
-    const auto forget = [&]() {
-        const auto it = std::find(scope.forks_.begin(), scope.forks_.end(), task);
-        if (it != scope.forks_.end()) {
-            scope.forks_.erase(it);
-        }
-    };
+    const auto forget = [&]() { scope.eraseFork(task); };
     if (!task->offered) {
         // Kept at the fork because the stack was tight: this thread runs the chain inline without
         // ever putting its token in the pool.
         forget();
         scope.segments_.push_back(Segment{frame, chain, false});
+        scope.releaseTask(task);
         return true;
     }
     camel::execute::WorkToken token;
@@ -398,6 +445,7 @@ bool BytecodeHandoff::ChainScope::onJoin(void *host, ctx::Frame *frame, uint32_t
         scope.owner_.chainPool_->completeOwned(token);
         forget();
         scope.segments_.push_back(Segment{frame, chain, false});
+        scope.releaseTask(task);
         return true;
     }
     // Taken: wait outside the region, so a collector is not held behind this thread; the taker
@@ -405,11 +453,12 @@ bool BytecodeHandoff::ChainScope::onJoin(void *host, ctx::Frame *frame, uint32_t
     scope.region_.leave();
     scope.owner_.chainPool_->join(task->group, !scope.owner_.fanOutAll_);
     scope.region_.enter();
+    std::exception_ptr error = task->error;
     forget();
-    if (task->error) {
+    scope.releaseTask(task);
+    if (error) {
         // A taker's fault ends the activation. Let every other chain this scope still has running
         // finish before the frame is unwound and released.
-        std::exception_ptr error = task->error;
         scope.drain();
         std::rethrow_exception(error);
     }
@@ -474,16 +523,17 @@ void BytecodeHandoff::ChainScope::onAtomicUnlock(void *host) {
 }
 
 void BytecodeHandoff::ChainScope::drain() {
-    if (forks_.empty()) {
+    if (forkCount() == 0) {
         return;
     }
     region_.leave();
-    while (!forks_.empty()) {
-        ChainTask *task = forks_.back();
-        forks_.pop_back();
+    while (forkCount() != 0) {
+        ChainTask *task = forkAt(forkCount() - 1);
+        popFork();
         // Do not take the token back here: this runs on an unwinding path, where the activation
         // must not start more work on its own thread.
         owner_.chainPool_->join(task->group, /*helpOwn=*/false);
+        releaseTask(task);
     }
     region_.enter();
 }
@@ -809,7 +859,7 @@ bool BytecodeHandoff::runEach(
     if (eachFramePool_ == nullptr || chainPool_ == nullptr) {
         return false;
     }
-    if (chainPool_->startedThreads() < 2 || loop.terminalRecord || loop.delivers ||
+    if (chainPool_->threads() < 2 || loop.terminalRecord || loop.delivers ||
         loop.cursorSlot != UINT32_MAX) {
         return false;
     }
