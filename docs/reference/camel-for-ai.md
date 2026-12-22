@@ -342,22 +342,21 @@ decoded: `"C:\\dir\\file"` or `r"C:\dir\file"`. A raw string is `r"..."` or `r#"
 
 Sources: `diagnostics/registry.tsv`, and the language reference, whose lexical chapter has the table.
 
-### `as` is not a conversion
+### A scalar conversion has two spellings: `T(x)` and `x as T`
 
-`as` restricts a value to a type it already has; it never converts, so `s as int` on a string is
-`SemanticDiag::DynamicCastForbidden`. **Wrong:**
+`as` and the type name are one conversion with one check: `n as float` is `float(n)`, for a
+literal as for a variable. A single number is usually written with the type name; a number does
+not become a `bool` by `as`, so `n as bool` is `SemanticDiag::DynamicCastForbidden`. **Wrong:**
 
-<!-- camel-snippet: counter-example: as does no numeric conversion -->
+<!-- camel-snippet: counter-example: as does not convert a number to bool -->
 
 ```camel
-func n(s: string) => int {
-    return s as int
+func b(n: int) => bool {
+    return n as bool
 }
 ```
 
-Conversion is an operation with its own nodes and rules, and a cast is not one; if `as`
-converted, a value could change its meaning without a pass seeing it. **Write instead** —
-`int(s)`, or `parse_int(s)` when the text may be junk and a `T!` is wanted.
+**Write instead** — `n != 0`.
 
 Sources: `diagnostics/registry.tsv`, and the language reference for each rule broken here.
 

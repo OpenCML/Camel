@@ -292,8 +292,9 @@ false
 - checked conversion of module types: the type's own condition is checked at the conversion.
 - checked conversion of arrays: `a as f32[4]`, where the shape is checked at the conversion; `f32[3]` is another spelling of a numeric array (kept during the transition), and `t as f32[3]` is the same conversion.
 - converting a value to its own type, which does nothing (`n as int`).
+- converting between numbers: `n as float` is the same conversion, with the same check, as `float(n)`.
 
-`as` does not convert between numbers, for a literal as for a variable: `5 as float` and `n as float` are both `SemanticDiag::DynamicCastForbidden`, and so are `true as int` and `n as bool`. A number of another type is made by the conversion function of the target (`float(n)`, `int(x)`, `i32(n)`, `f32(x)`), whose loss rule (a value that does not fit is a fault) is in design principles 5.1.
+`as` and the type function are one conversion with one check, for a literal as for a variable: `5 as float` is `float(5)`, `n as float` is `float(n)`, and `true as int` is `int(true)`. There is no conversion to `bool`: `n as bool` is `SemanticDiag::DynamicCastForbidden`, and the comparison `n != 0` is written instead. For a single number the type name is the usual spelling (`float(n)`, `int(x)`, `i32(n)`, `f32(x)`); the conversion rules (an out-of-range value or text that is not a number is a fault) are in design principles 5.1.
 
 `as` never changes the type of a value unchecked. The result of `json::decode` is a `Json`, which does not convert to another type with `as`; JSON of a known shape is decoded with `json::decode_as::<int[]>(s)`, which checks the shape while decoding and gives a `T!`.
 
