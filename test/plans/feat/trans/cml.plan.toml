@@ -50,9 +50,10 @@ timeout_ms = 120000
 [[tests]]
 # A comprehension lowers to a rule loop carrying the attribute `repetition.ordered=comprehension`
 # and `std::cml` refuses nodes with attributes by name; the explicit `each` head, whose EACH join
-# declares the rounds unordered, is a different graph and does print (`test/cases/trans/cml/each.cml`
-# in the round-trip corpus). The entry holds the refusal of the attributed loop, by name, naming
-# what was refused; it goes red if the refusal ever stops saying what it refused.
+# declares the rounds unordered, is a different graph and does print (`each_prints_as_an_each`
+# below prints it directly; the round-trip corpus also carries it). The entry holds the refusal of
+# the attributed loop, by name, naming what was refused; it goes red if the refusal ever stops
+# saying what it refused.
 name = "comprehension_prints_as_the_each_it_is"
 desc = "A comprehension reaches `std::cml` as a rule loop with node attributes, which the printer does not write: the entry reads the refusal by name (`SemanticDiag::CmlUnsupportedConstruct`) and the sentence that says what it refused, rather than an `each` line. An explicit `each` is a different graph, an EACH join with unordered rounds, and prints back as `each ... do ...` in the round-trip corpus."
 kind = "negative"
@@ -62,6 +63,19 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::CmlUnsupportedConstruct"
 expect_diagnostic_code = "0x030001A5"
 expect_stderr_contains = ["cannot print main: it has node attributes or tags"]
+timeout_ms = 20000
+
+[[tests]]
+# An explicit `each` head is the EACH join whose rounds are declared unordered, which the printer
+# writes back as `each ... do ...`; the comprehension in `comprehension_prints_as_the_each_it_is`
+# above lowers to an attributed loop and is refused instead.
+name = "each_prints_as_an_each"
+desc = "An explicit `each for x in xs do twice(x)` is accepted by `std::cml` and printed back as an `each` head: the reading is the printed `each for x in xs` and its `do twice(x)` body, with the program exiting 0. The comprehension entry above grows the attributed loop that is refused; this entry pins the different graph that is not."
+kind = "behavior"
+case = "../../../cases/trans/cml/each.cml"
+args = ["${case}", "std::cml"]
+expect_exit = 0
+expect_stdout_contains = ["each for x in xs", "do twice(x)"]
 timeout_ms = 20000
 
 [[tests]]
