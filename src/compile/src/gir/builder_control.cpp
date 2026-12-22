@@ -1524,7 +1524,14 @@ node_handle_t Builder::reopenKnownNotNull(
     diags_->of(SemanticDiag::KnownNotNull)
         .atOrigin(at->origin())
         .commit(who, type->toString(), construct);
-    node_handle_t reopened = coerceTo(subject, TupleType::nullable(type), at);
+    // The type stage records the reopened form of the subject: `T?` for a value it knows cannot
+    // be null, for `??` and for a `match` on a name an enclosing null test narrowed.
+    Type *reopenedType = TupleType::nullable(type);
+    if (const gct::TypedTree::TypedNode *typed = typedRecordOf(at);
+        typed != nullptr && typed->narrowing.has_value() && typed->narrowing->reopened != nullptr) {
+        reopenedType = typed->narrowing->reopened;
+    }
+    node_handle_t reopened = coerceTo(subject, reopenedType, at);
     GUARD(reopened != nullptr, "A value always enters the nullable form of its own type.");
     return reopened;
 }
@@ -4084,6 +4091,12 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // (`deliversStream` below).
     bool streamRecipeSpace = false;
     ENTER("LOOP");
+    // The type stage's record of this loop: its states (the declared ones, then the `var`s it
+    // carries) and the round's element types. The parts the stage leaves empty keep the answer
+    // the graph is built from.
+    const gct::TypedTree::TypedNode *typed = typedRecordOf(gct);
+    const gct::TypedTree::LoopFacts *loopFacts =
+        typed != nullptr && typed->loop.has_value() ? &*typed->loop : nullptr;
     using camel::core::LoopKind;
     const LoopKind kind    = gct->loopKind();
     const size_t k         = gct->loopStateCount();
@@ -4266,7 +4279,14 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         }
         emptyInitial[j] = isEmptyArrayLiteral(node);
         initial.push_back(node);
-        stateTypes.push_back(statedTypes[j] != nullptr ? statedTypes[j] : type);
+        Type *stateType = statedTypes[j] != nullptr ? statedTypes[j] : type;
+        // The type stage records the state's type: the written head type, else the type of a
+        // first value that has one, else the type the loop's position gives it.
+        if (loopFacts != nullptr && j < loopFacts->states.size() && !loopFacts->states[j].carried &&
+            loopFacts->states[j].type != nullptr) {
+            stateType = loopFacts->states[j].type;
+        }
+        stateTypes.push_back(stateType);
     }
     // The `var`s the body writes are states of the loop (design principles 3.5: "a write to an
     // outer `var` in a loop body becomes the loop's carried state"). They are found here, before
@@ -4675,6 +4695,16 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         // rounds' upper bound (a space of streams only has none).
         tupleSpace = !intervalIterable && !streamRecipeSpace && sequenceType != nullptr &&
                      sequenceType->code() == TypeCode::Tuple;
+        // The type stage's round element: the sequence's element, or -- for a head that writes
+        // one name over a space of several sequences -- the tuple of the components' elements.
+        // A head that names the components one by one reads each at the round's position
+        // (`declarePorts` below), and a one-component tuple space stays the tuple it is written
+        // as, so both keep the reads they are built from.
+        if (loopFacts != nullptr && gct->loopElementCount() == 1 &&
+            loopFacts->elements.size() == 1 && loopFacts->elements[0] != nullptr &&
+            (!tupleSpace || static_cast<const TupleType *>(sequenceType)->size() > 1)) {
+            elementType = loopFacts->elements[0];
+        }
         if (tupleSpace) {
             const auto *spaceTuple = static_cast<const TupleType *>(sequenceType);
             bool hasStream         = false;
