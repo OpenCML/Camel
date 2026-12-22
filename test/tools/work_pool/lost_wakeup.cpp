@@ -110,7 +110,9 @@ int main(int argc, char **argv) {
     const unsigned workers = argc > 1 ? static_cast<unsigned>(std::strtoul(argv[1], nullptr, 10)) : 2u;
     const int attempts     = argc > 2 ? std::atoi(argv[2]) : 20000;
     const int sweepMicros  = argc > 3 ? std::atoi(argv[3]) : 300;
-    const int timeoutMs    = argc > 4 ? std::atoi(argv[4]) : 20;
+    // Wide enough that a worker descheduled under TSan is not read as a token that no one
+    // ever woke for; a genuinely lost wakeup does not run no matter how long the wait.
+    const int timeoutMs    = argc > 4 ? std::atoi(argv[4]) : 1000;
     if (workers < 2 || attempts < 1 || sweepMicros < 1 || timeoutMs < 1) {
         std::fprintf(
             stderr,

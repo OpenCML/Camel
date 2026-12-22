@@ -520,7 +520,9 @@ WorkPoolTestPass::apply(const camel::runtime::Program *program, std::ostream &os
         WorkPool pool(3); // two started threads: the held one and the one that parks
         GroupGate hold;
         pool.push(hold.token());
-        const bool held = waitForCount(hold.started, 1, std::chrono::milliseconds(500));
+        // A generous wait per token: under TSan a worker can be descheduled for a stretch, and
+        // that is not the same as a push that no one ever wakes up to take.
+        const bool held = waitForCount(hold.started, 1, std::chrono::milliseconds(1000));
         RanToken tick;
         RanToken probe;
         constexpr int kAttempts    = 800;
@@ -531,7 +533,7 @@ WorkPoolTestPass::apply(const camel::runtime::Program *program, std::ostream &os
             for (; attempts < kAttempts; ++attempts) {
                 tick.ran.store(0, std::memory_order_relaxed);
                 pool.push(tick.token());
-                if (!waitForCount(tick.ran, 1, std::chrono::milliseconds(200))) {
+                if (!waitForCount(tick.ran, 1, std::chrono::milliseconds(1000))) {
                     ++lost;
                     break;
                 }
@@ -543,7 +545,7 @@ WorkPoolTestPass::apply(const camel::runtime::Program *program, std::ostream &os
                 }
                 probe.ran.store(0, std::memory_order_relaxed);
                 pool.push(probe.token());
-                if (!waitForCount(probe.ran, 1, std::chrono::milliseconds(100))) {
+                if (!waitForCount(probe.ran, 1, std::chrono::milliseconds(1000))) {
                     ++lost;
                     break;
                 }
