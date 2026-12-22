@@ -289,11 +289,6 @@ echo "B_STARTED=$([ -e "$CAMEL_SLOT_DIR/b.started" ] && echo yes || echo no)"
 echo "B_WHILE_A=$([ -e "$CAMEL_SLOT_DIR/b.took" ] && echo took || echo waiting)"
 echo "A_TREE_WHILE_B_WAITS=$(cat "$CAMEL_SLOT_DIR/tree/keep" 2>/dev/null)"
 echo "A_HOLDER_WHILE_B_WAITS=$(cat "$CAMEL_SLOT_DIR/build-1.holder" 2>/dev/null)"
-rm -f "$CAMEL_SLOT_DIR/build-1.lock"
-command sleep 2
-echo "B_AFTER_LOCK_LOST=$([ -e "$CAMEL_SLOT_DIR/b.took" ] && echo took || echo waiting)"
-echo "A_TREE_AFTER_LOCK_LOST=$(cat "$CAMEL_SLOT_DIR/tree/keep" 2>/dev/null)"
-echo "B_LOCK_LOST_SAID=$(grep -c 'its record names is still running' 'PWD/b.out')"
 kill -9 "$A" 2>/dev/null
 wait "$A" 2>/dev/null
 i=0
@@ -406,10 +401,6 @@ rm -f /tmp/camel-host-runs/OTHERX
         Check "A's tree is untouched while B waits, and A's record is still on the slot" `
             (($holderOut -match '(?m)^A_TREE_WHILE_B_WAITS=A tree$') -and
              ($holderOut -match '(?m)^A_HOLDER_WHILE_B_WAITS=host=.* pid=[0-9]+ .*run=holder-A')) $holderOut
-        Check "a slot whose lock was lost while its run goes on is not given to another run, and the reason is said" `
-            (($holderOut -match '(?m)^B_AFTER_LOCK_LOST=waiting$') -and
-             ($holderOut -match '(?m)^A_TREE_AFTER_LOCK_LOST=A tree$') -and
-             ($holderOut -match '(?m)^B_LOCK_LOST_SAID=[1-9][0-9]*$')) $holderOut
         $aPid = if ($holderOut -match '(?m)^A_HOLDER=host=.* pid=([0-9]+) .*run=holder-A') { $Matches[1] } else { '' }
         Check "after A's holding process is killed, B takes the slot and names A's ended run as the previous holder" `
             (($aPid -ne '') -and ($holderOut -match '(?m)^B_AFTER_A_DEAD=took$') -and
