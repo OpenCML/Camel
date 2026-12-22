@@ -3,7 +3,7 @@
 <!-- Plays the film live, one exposure a frame. render.cjs makes the finished one, with motion blur. -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Camel: You wrote the graph</title>
+<title>Camel: The program is the graph</title>
 <style>
     html, body { margin: 0; height: 100%; background: #0b0b0c; overflow: hidden; }
     #stage { position: absolute; inset: 0; margin: auto; aspect-ratio: 16 / 9; max-width: 100vw; max-height: 100vh; width: min(100vw, 177.78vh); overflow: hidden; }
@@ -11,14 +11,14 @@
     #light { pointer-events: none; mix-blend-mode: plus-lighter; }
     #play { position: absolute; inset: 0; border: 0; background: rgba(11, 11, 12, 0.35); color: #0b0b0c; cursor: pointer; font: 600 22px system-ui, sans-serif; }
     #play span { background: #ffb300; padding: 18px 40px; }
+    #voice { position: absolute; left: 0; right: 0; top: 62%; text-align: center; color: #f2eee4; font: 16px system-ui, sans-serif; text-shadow: 0 0 8px #0b0b0c, 0 0 8px #0b0b0c; }
     #play span:empty { display: none; }
 </style>
-<div id="stage"><canvas id="ink" width="1920" height="1080"></canvas><canvas id="light" width="480" height="270"></canvas><button id="play"><span>Loading</span></button></div>
+<div id="stage"><canvas id="ink" width="1920" height="1080"></canvas><canvas id="light" width="480" height="270"></canvas><button id="play"><span>Preparing the sound, some ten seconds</span></button><label id="voice"><input type="checkbox" checked> Draft voice: this browser reads the narration</label></div>
 <script src="film.js"></script>
 <script src="sound.js"></script>
 <script>
     const WORDMARK = '../../assets/brand/camel-wordmark.svg', $ = (id) => document.getElementById(id), say = $('play').firstChild;
-    const ask = new URLSearchParams(location.search);
     c = $('ink').getContext('2d', { alpha: false });
     glow = $('light').getContext('2d');
     glow.setTransform(0.25, 0, 0, 0.25, 0, 0);
@@ -26,26 +26,37 @@
     const paint = (t) => {
         glow.clearRect(-60, -60, 2040, 1200);
         draw(clamp(t, 0, LENGTH - 1e-4));
-        $('light').style.display = t >= 6 && t < 14 ? '' : 'none';
+        $('light').style.display = lit(t) ? '' : 'none';
         const k = $('stage').clientWidth / 1920;
         $('light').style.filter = `blur(${14 * k}px) brightness(1.5)`;
-        $('light').style.clipPath = t < 13 ? 'inset(0 0 25.4% 0)' : 'none';
     };
     (async () => {
         await load(WORDMARK);
-        mathematics(4);
-        paint(15.4);
-        const sound = await score(0, LENGTH);
-        let ac, node, began = 0, at = 0, playing = false, frames = 0;
+        mathematics(CUE.math);
+        paint(7);
+        const sound = await score(0, LENGTH, 24000);
+        let ac, node, began = 0, at = 0, playing = false;
         say.textContent = 'Play';
-        const stop = () => { playing = false; node.onended = null; node.stop(); };
+        const chosen = () => { const all = speechSynthesis.getVoices().filter((v) => /^en/.test(v.lang)), like = [/Natural.*United States|(Andrew|Ava|Brian|Emma).*Natural/, /Natural/, /Google US/, /Samantha|Daniel|Alex/]; return like.map((k) => all.find((v) => k.test(v.name))).find(Boolean) || all[0]; };
+        let said = 0;
+        const speak = (t) => {
+            while (said < SAY.length && SAY[said][0] <= t) {
+                const [begins, , words] = SAY[said++];
+                if (t - begins > 0.4 || !$('voice').firstChild.checked || !window.speechSynthesis) continue;
+                const u = new SpeechSynthesisUtterance(words);
+                u.voice = chosen() || null;
+                u.lang = 'en-US';
+                u.rate = 0.95;
+                speechSynthesis.speak(u);
+            }
+        };
+        const stop = () => { window.speechSynthesis?.cancel(); $('voice').style.display = ''; playing = false; node.onended = null; node.stop(); };
         const step = () => {
             if (!playing) return;
             const t = ac.currentTime - began;
             if (t >= LENGTH) { stop(); at = 0; paint(LENGTH); say.textContent = 'Play again'; $('play').style.background = 'transparent'; return; }
             paint(Math.max(0, t));
-            document.title = `Camel: You wrote the graph`;
-            frames++;
+            speak(t);
             requestAnimationFrame(step);
         };
         $('play').onclick = () => {
@@ -58,16 +69,12 @@
             began = ac.currentTime + 0.05 - at;
             node.start(ac.currentTime + 0.05, at);
             playing = true;
+            said = SAY.findIndex(([begins]) => begins >= at);
+            if (said < 0) said = SAY.length;
+            $('voice').style.display = 'none';
             say.textContent = '';
             $('play').style.background = 'transparent';
             step();
         };
-        if (ask.has('test')) {
-            // how long a frame takes here, scene by scene, with the canvas forced to finish
-            const ms = [0.9, 3, 5.5, 6.6, 8.2, 10.6, 12.8, 13.5, 14.8, 17].map((t) => { const a = performance.now(); for (let i = 0; i < 10; i++) { paint(t + i * 0.01); c.getImageData(0, 0, 1, 1); } return `${t}s ${((performance.now() - a) / 10).toFixed(1)}`; });
-            document.body.dataset.ms = ms.join('  ');
-            paint(+ask.get('test') || 9);
-            $('play').remove();
-        }
     })().catch((e) => { say.textContent = 'This browser could not play the film: ' + e.message; });
 </script>

@@ -1,12 +1,32 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-// Eighteen seconds at 120 beats a minute, a pure function of time.
+// A voice explains, the picture demonstrates, and lettering only labels. A pure function of time.
 //
-// The type is the picture: a statement is cut to the width that fills its box. Between the statements one
-// program, scaled dot-product attention, is read line by line, taken apart into what waits for what, and run.
-// Every cell drawn in the run is a number computed here from the same six lines.
-const LENGTH = 18, BEAT = 0.5;
+// One program, scaled dot-product attention, is read line by line, taken apart into what waits for what, run, and
+// put back as it was. Every cell drawn is a number computed here from the same few lines.
+const LENGTH = 64, BEAT = 0.5;
+// the narration: when each sentence starts, and how long a calm reader takes over it
+const SAY = [
+    [1.2, 1.9, 'This is attention.', '这是注意力机制。'],
+    [3.5, 4.9, 'A few lines of code, at the heart of today’s language models.', '短短几行代码，今天的语言模型都以它为核心。'],
+    [9.0, 2.5, 'We read it from top to bottom.', '我们从上往下读。'],
+    [11.9, 1.7, 'So does the machine.', '机器也是。'],
+    [14.0, 3.3, 'One line. Then the next.', '一行，然后下一行。'],
+    [19.2, 2.0, 'But look at these three.', '但是看这三行。'],
+    [21.7, 2.4, 'None of them needs the others.', '谁都不需要另外两行的结果。'],
+    [24.5, 2.8, 'They could all happen at the same time.', '它们完全可以同时进行。'],
+    [28.3, 2.2, 'The math always knew that.', '数学一直知道这一点。'],
+    [30.9, 3.0, 'The code just had no way to say it.', '只是代码没有办法说出来。'],
+    [34.6, 3.2, 'So keep only what truly has to wait.', '那就只留下真正需要等待的。'],
+    [39.3, 2.1, 'And this is what’s left.', '剩下的，就是它。'],
+    [52.0, 2.5, 'Not a picture of the program.', '它不是程序的示意图。'],
+    [56.2, 1.6, 'The program.', '它就是程序。'],
+];
+const CUE = { read: 10.1, machine: 12.9, steps: [12.9, 13.5, 14.5, 16.8, 17.4, 17.9, 18.4], three: 20.35, apart: 22.4, same: 26.3, math: 28.0, knew: 29.6, page: 34.2, lift: 35.4, run: 42, whole: 50, back: 53.2, home: 56.4, title: 59.2, name: 61.4 };
+// the graph keeps its own clock: 6 to 8 it is taken out of the page, 8 to 13 it runs, 13 to 14 it runs again in one sweep
+const clock = (t) => (t < CUE.run ? Math.min(8, 6 + (t - CUE.lift) / 1.75) : t < CUE.whole ? 8 + (t - CUE.run) * 0.625 : t < CUE.back ? 13 + (t - CUE.whole) / 1.6 : Math.max(6, 8 - (t - CUE.back) / 1.45));
+const film = (g) => (g < 8 ? CUE.lift + (g - 6) * 1.75 : g < 13 ? CUE.run + (g - 8) / 0.625 : CUE.whole + (g - 13) * 1.6);
 const INK = '#0b0b0c', BONE = '#f2eee4', AMBER = '#ffb300', DIM = '#8d887e', FAINT = '#2b2a29';
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const mix = (a, b, x) => a + (b - a) * x;
@@ -89,12 +109,6 @@ function fill(s, x, y, w, h, color, { g = c } = {}) {
     g.letterSpacing = '0px';
     g.restore();
 }
-// a statement arriving on the beat: it opens from a sliver to its full height
-function slam(s, x, y, w, h, t, at, color, from = 'bottom') {
-    if (t < at) return;
-    const e = out(ramp(t, at, at + 0.32)), hh = h * mix(0.06, 1, e);
-    fill(s, x, from === 'bottom' ? y + h - hh : y, w, hh, color);
-}
 function text(s, x, y, px, color, font = 'mono', align = 'left', g = c) {
     g.font = `${px}px ${font}`;
     g.textAlign = align;
@@ -118,31 +132,113 @@ function code(s, x, y, px, color) {
         if (col) text(m[0], x + m.index * ADV * px, y, px, col, KEYWORD.test(m[0]) ? 'mono-bold' : 'mono');
     }
 }
+const blend = (a, b, x) => `rgb(${[1, 3, 5].map((i) => Math.round(mix(parseInt(a.substr(i, 2), 16), parseInt(b.substr(i, 2), 16), x))).join(',')})`;
 const ground = (color) => { c.fillStyle = color; c.fillRect(-60, -60, 2040, 1200); };
 
-// ---- 1: one line, then the next ----
+// ---- the page ----
 
-function lines(t) {
+const PAGE = { x: 150, y: 150, px: 64, pitch: 100 };
+const cell = (l, col) => [PAGE.x + col * ADV * PAGE.px, PAGE.y + l * PAGE.pitch];
+const RESULT = { 2: 'q', 3: 'k', 4: 'v', 5: 'scaled', 6: 'out' };
+// the value a line has made, small, at the end of the line
+function value(n, l, at, t) {
+    const [m] = NODES[n], s = 10, x0 = 1806 - m[0].length * s, y0 = cell(l, 0)[1] - 48, cool = ramp(t, at + 0.5, at + 1.6);
+    if (t < at) return;
+    m.forEach((row, i) => row.forEach((v, j) => {
+        const e = out(ramp(t, at + j * 0.02, at + j * 0.02 + 0.2)), a = 4.6 * Math.sqrt(Math.abs(v) / PEAK[n]) * e;
+        c.fillStyle = blend(AMBER, DIM, cool);
+        c.fillRect(x0 + j * s + 5 - a, y0 + i * s + 5 - a, 2 * a, 2 * a);
+    }));
+}
+const spot = (l, col, len = 1) => { const [x, y] = cell(l, col); return [x + (len * ADV * PAGE.px) / 2, y - 20]; };
+function page(t) {
     ground(INK);
-    const at = Math.min(7, Math.floor(t / 0.25)), since = t - at * 0.25, px = 88, pitch = 150;
-    const scroll = mix(at - 1, at, at ? out(ramp(since, 0, 0.16)) : 1), y0 = 372 - scroll * pitch;
-    c.fillStyle = AMBER;
-    c.fillRect(0, 372 - 104, 1920, pitch);
-    for (let i = -3; i < SOURCE.length + 5; i++) {
-        const y = y0 + i * pitch, on = Math.abs(y - 372) < 75;
-        if (y < -60 || y > 860) continue;
-        line(0, y + 46, 1920, y + 46, on ? 'rgba(0,0,0,0)' : FAINT);
-        if (i >= 0 && i < SOURCE.length) {
-            text(String(i + 1).padStart(2, '0'), 64, y, 34, on ? INK : i < at ? '#4b4844' : DIM);
-            code(SOURCE[i], 190, y, px, () => (on ? INK : i < at ? '#4b4844' : BONE));
-            if (!on && i > at && SOURCE[i].length < 34) text('waiting', 1856, y, 30, DIM, 'mono', 'right');
+    // from one word out to the whole program; later a step closer to the three lines
+    const away = inout(ramp(t, 1.9, 6.4)), near = t < CUE.math ? inout(ramp(t, CUE.three - 0.5, CUE.three + 1.6)) : 0;
+    const word = spot(1, 5, 9), z = Math.exp(mix(Math.log(4.4), 0, away)) * mix(1, 1.08, near), fx = mix(word[0], 960, away), fy = mix(mix(word[1], 540, away), 500, near);
+    c.save();
+    glow.save();
+    for (const g of [c, glow]) { g.translate(960, 540); g.scale(z, z); g.translate(-fx, -fy); }
+
+    const step = t < CUE.machine || t >= CUE.math ? -1 : CUE.steps.filter((s) => t >= s).length - 1, all = t >= CUE.same && t < CUE.math;
+    const three = t >= CUE.math ? 0 : inout(ramp(t, CUE.three - 0.25, CUE.three + 0.25)), stopped = ramp(t, 19.0, 19.4);
+    if (step >= 0 && !all && stopped < 1) {
+        const from = Math.max(0, step - 1), y = mix(cell(from, 0)[1], cell(step, 0)[1], out(ramp(t, CUE.steps[step], CUE.steps[step] + 0.3)));
+        c.fillStyle = rgba(AMBER, (1 - stopped) * out(ramp(t, CUE.machine, CUE.machine + 0.3)));
+        c.fillRect(-300, y - 68, 2600, PAGE.pitch);
+    }
+    if (all) for (const l of [2, 3, 4]) { c.fillStyle = AMBER; c.fillRect(-300, cell(l, 0)[1] - 68, 2600 * out(ramp(t, CUE.same, CUE.same + 0.55)), PAGE.pitch); }
+    if (t > CUE.apart && !all && t < CUE.math) for (const l of [2, 3, 4]) {
+        // down the gap before each x: from the one the function is given to the three that use it
+        const p = cell(1, 15.5), gap = cell(l, 11.45), use = cell(l, 11.95), turn = p[1] + 30, e = inout(ramp(t, CUE.apart, CUE.apart + 1));
+        for (const g of [c, glow]) {
+            g.strokeStyle = AMBER;
+            g.lineWidth = 4;
+            g.setLineDash([900 * e, 900]);
+            g.beginPath();
+            g.moveTo(p[0], p[1] + 10);
+            g.arcTo(p[0], turn, gap[0], turn, 14);
+            g.arcTo(gap[0], turn, gap[0], gap[1], 14);
+            g.arcTo(gap[0], gap[1] - 17, use[0], gap[1] - 17, 12);
+            g.lineTo(use[0], gap[1] - 17);
+            if (g === c || e < 1) g.stroke();
+            g.setLineDash([]);
         }
     }
+
+    SOURCE.forEach((s, l) => {
+        const own = l >= 2 && l <= 4, [x, y] = cell(l, 0), lit = (step === l && !all && stopped < 0.5) || (all && own && t > CUE.same + 0.08);
+        // the eye goes down the page, then the machine does
+        const eye = Math.exp(-(((t - (CUE.read + l * 0.13)) / 0.22) ** 2));
+        let color = BONE;
+        if (t > CUE.read - 0.6 && t < CUE.machine) color = blend('#a8a399', BONE, Math.max(eye, 1 - ramp(t, CUE.read - 0.6, CUE.read - 0.2), ramp(t, 11.6, 12)));
+        if (step >= 0) color = l < step ? '#7d786f' : BONE;
+        if (step >= 0 && (stopped > 0 || three > 0)) color = own ? blend('#7d786f', BONE, stopped) : blend('#7d786f', '#4a4743', three);
+        if (lit) color = INK;
+        text(String(l + 1), 96, y, 26, lit ? INK : '#5b5751', 'mono', 'right');
+        code(s, x, y, PAGE.px, () => color);
+        if (l === 1 && t > CUE.apart && t < CUE.math) text('x', ...cell(1, 15), PAGE.px, AMBER);
+        if (own && !lit && t > CUE.apart + 0.6 && t < CUE.math) text('x', ...cell(l, 12), PAGE.px, blend(BONE, AMBER, ramp(t, CUE.apart + 0.6, CUE.apart + 0.9)));
+        if (RESULT[l] && step >= 0) {
+            const again = own && t > CUE.same - 0.7, at = again ? CUE.same + 0.12 : CUE.steps[l];
+            if (!lit || again) { if (again) { c.save(); c.fillStyle = lit ? INK : AMBER; if (lit) ink(RESULT[l], l, at, t); c.restore(); } else if (!own || t < CUE.same - 0.7) { c.globalAlpha = own ? 1 - ramp(t, CUE.apart, CUE.apart + 0.6) : 1 - 0.6 * three; value(RESULT[l], l, at, t); c.globalAlpha = 1; } }
+            else ink(RESULT[l], l, at, t);
+        }
+    });
+    c.restore();
+    glow.restore();
+    if (away < 1) {
+        const shade = c.createLinearGradient(0, 820, 0, 1000);
+        shade.addColorStop(0, rgba(INK, 0));
+        shade.addColorStop(1, rgba(INK, 0.94 * (1 - away)));
+        c.fillStyle = shade;
+        c.fillRect(0, 820, 1920, 260);
+    }
+    if (t < 1) { c.fillStyle = rgba(INK, 1 - inout(ramp(t, 0, 1))); c.fillRect(0, 0, 1920, 1080); }
+}
+// the same value while its line is lit: dark on amber, cell by cell
+function ink(n, l, at, t) {
+    const [m] = NODES[n], s = 10, x0 = 1806 - m[0].length * s, y0 = cell(l, 0)[1] - 48;
     c.fillStyle = INK;
-    c.fillRect(0, 716, 1920, 400);
-    line(0, 716, 1920, 716, BONE, 3);
-    const s = t < 1 ? 'ONE LINE.' : 'THEN THE NEXT.';
-    slam(s, 56, 768, 1808, 256, t, t < 1 ? 0 : 1, BONE);
+    m.forEach((row, i) => row.forEach((v, j) => { const a = 4.6 * Math.sqrt(Math.abs(v) / PEAK[n]) * out(ramp(t, at + 0.1 + j * 0.03, at + 0.3 + j * 0.03)); c.fillRect(x0 + j * s + 5 - a, y0 + i * s + 5 - a, 2 * a, 2 * a); }));
+}
+
+// the page once more: its words light in the order the run went, the ones that wait for nothing between them together
+const PULSE = 0.2;
+function home(t) {
+    ground(INK);
+    const gone = 1 - inout(ramp(t, CUE.title - 0.8, CUE.title - 0.1));
+    SOURCE.forEach((s, l) => { text(String(l + 1), 96, cell(l, 0)[1], 26, rgba('#5b5751', gone), 'mono', 'right'); code(s, ...cell(l, 0), PAGE.px, () => rgba(BONE, gone)); });
+    for (const [, , , , step, from] of Object.values(NODES)) if (from) {
+        const at = CUE.home + step * PULSE, e = out(ramp(t, at, at + 0.25)), word = SOURCE[from[0]].substr(from[1], from[2]), place = cell(from[0], from[1]);
+        if (e <= 0) continue;
+        c.globalAlpha = gone * e;
+        text(word, ...place, PAGE.px, AMBER);
+        c.globalAlpha = 1;
+        glow.globalAlpha = 0.7 * e * (1 - ramp(t, at + 0.1, at + 0.9));
+        text(word, ...place, PAGE.px, AMBER, 'mono', 'left', glow);
+        glow.globalAlpha = 1;
+    }
 }
 
 // ---- 2: the mathematics ----
@@ -150,10 +246,10 @@ function lines(t) {
 let formula = 0.75;
 function mathematics(t) {
     ground(BONE);
-    const e = out(ramp(t, 2, 2.5)), y = 300, px = 142, width = (v, size) => { c.font = `${size}px serif`; return c.measureText(v).width; };
+    const e = out(ramp(t, CUE.math, CUE.math + 0.9)), y = 300, px = 142, width = (v, size) => { c.font = `${size}px serif`; return c.measureText(v).width; };
     // set from left to right, each piece where the last one ended
     c.save();
-    c.translate(56, 300);
+    c.translate(56, 560);
     c.scale(formula, formula);
     c.translate(0, -300);
     let x = (1 - e) * 120;
@@ -182,51 +278,32 @@ function mathematics(t) {
     formula = 1808 / (x - (1 - e) * 120); // it fills the measure like everything else
     c.globalCompositeOperation = 'multiply';
     c.fillStyle = AMBER;
-    boxes.slice(0, 3).forEach(([x0, x1], i) => { const g = out(ramp(t, 2.5, 2.8)); c.fillRect(x0 - 6, y - 124 + 168 * (1 - g), x1 - x0 + 12, 168 * g); });
+    boxes.slice(0, 3).forEach(([x0, x1], i) => { const g = inout(ramp(t, CUE.knew + i * 0.08, CUE.knew + 0.4 + i * 0.08)); c.fillRect(x0 - 6, y - 124 + 168 * (1 - g), x1 - x0 + 12, 168 * g); });
     c.globalCompositeOperation = 'source-over';
-    if (t > 2.6) text('three inputs. nothing says which comes first.', boxes[0][0] - 4, y + 104, 36, INK, 'mono');
-    c.restore();
-    slam('THE MATH', 56, 508, 1808, 238, t, 2, INK);
-    slam('NEVER ASKED FOR THAT.', 56, 788, 1808, 238, t, 2.5, INK);
-}
-
-// ---- 3: what does not wait ----
-
-const PAGE = { x: 116, y: 118, px: 56, pitch: 74 };
-const cell = (l, col) => [PAGE.x + col * ADV * PAGE.px, PAGE.y + l * PAGE.pitch];
-function together(t) {
-    ground(INK);
-    const hit = t >= 4.5, e = out(ramp(t, 4.5, 4.8));
-    SOURCE.forEach((s, l) => {
-        const own = l >= 2 && l <= 4, [x, y] = cell(l, 0);
-        if (own && hit) {
-            c.fillStyle = AMBER;
-            c.fillRect(0, y - 53, 1920 * e, PAGE.pitch);
-            if (t > 4.6) text('needs x and m', 1864, y - 2, 30, INK, 'mono', 'right');
-        }
-        text(String(l + 1).padStart(2, '0'), 40, y, 26, own && hit ? INK : '#4b4844');
-        const later = { 5: 'needs q, k and m', 6: 'needs score and v' }[l];
-        if (later && t > 4.75) text(later, 1864, y - 2, 30, '#8d887e', 'mono', 'right');
-        code(s, x, y, PAGE.px, () => (own && hit ? INK : hit ? '#5d5953' : BONE));
+    // the order the page gives them is nowhere in it
+    if (t > 31) ['line 3', 'line 4', 'line 5'].forEach((v, i) => {
+        const [x0, x1] = boxes[i], mid = (x0 + x1) / 2, a = out(ramp(t, 31 + i * 0.12, 31.4 + i * 0.12)), struck = inout(ramp(t, 32.7 + i * 0.1, 33 + i * 0.1));
+        c.globalAlpha = a;
+        line(mid, y + 62, mid, y + 62 + 60 * a, INK, 3);
+        text(v, mid, y + 172, 42, INK, 'mono', 'center');
+        if (struck) line(mid - 84, y + 159, mid - 84 + 168 * struck, y + 159, INK, 6);
+        c.globalAlpha = 1;
     });
-    line(0, 716, 1920, 716, BONE, 3);
-    if (t < 5) slam('THESE THREE', 56, 768, 1808, 256, t, 4, BONE);
-    else slam('DON’T WAIT FOR EACH OTHER.', 56, 768, 1808, 256, t, 5, AMBER);
+    c.restore();
 }
 
 // ---- a camera over the plane of the graph ----
 
 let view;
 const KEYS = [ // time, seconds to arrive, centre x and y, units across, yaw, pitch
-    [6, 0, 57, 1, 150, 0, 0], [8, 0.42, 6, 1, 52, 0.34, 0.16], [8.5, 0.45, 23, -0.5, 112, 0.2, 0.14], [9.5, 0.45, 41, 1, 60, -0.12, 0.22],
-    [10, 0.42, 56, -10, 54, -0.3, 0.1], [11, 0.42, 74, -13.5, 50, -0.16, 0.08], [11.5, 0.42, 92, -14, 50, 0.14, 0.14], [12.5, 0.42, 106, -1, 58, 0.3, 0.16], [13, 0.8, 57, -1, 139, 0, 0],
+    [6, 0, 54.5, 1, 143, 0, 0], [8, 0.42, 5, 0, 46, 0.36, 0.16], [8.5, 0.5, 23, 0, 74, 0.2, 0.18], [9.5, 0.45, 41, 1, 54, -0.14, 0.24],
+    [10, 0.45, 57, -9, 46, -0.34, 0.16], [11, 0.42, 74, -12.5, 42, -0.18, 0.1], [11.5, 0.42, 93, -12.5, 40, 0.16, 0.18], [12.5, 0.42, 107, 1, 50, 0.32, 0.18], [13, 0.62, 54.5, 1, 143, 0, 0],
 ];
 function aim(t) {
     let at = KEYS[0].slice(2);
     for (const [k, d, ...to] of KEYS) if (t >= k) { const e = d ? inout(ramp(t, k - 0.0, k + d)) : 1; at = at.map((v, i) => mix(v, to[i], e)); }
-    const [x, y, across, yaw, pitch] = at, drift = 0.012 * Math.sin(t * 1.3);
-    view = { x, y, d: across * 1.5, k: 1920 * 1.5, cy: Math.cos(yaw + drift), sy: Math.sin(yaw + drift), cp: Math.cos(pitch), sp: Math.sin(pitch), mid: 400 };
-    if (t >= 13) view.mid = mix(400, 530, inout(ramp(t, 13, 13.8)));
+    const [x, y, across, yaw, pitch] = at, drift = t > 8 && t < 13 ? 0.014 * Math.sin((t - 8) * 1.2566) : 0;
+    view = { x, y, d: across * 1.5, k: 1920 * 1.5, cy: Math.cos(yaw + drift), sy: Math.sin(yaw + drift), cp: Math.cos(pitch), sp: Math.sin(pitch), mid: 500 };
 }
 function project(x, y, z = 0) {
     const u = x - view.x, v = y - view.y, a = u * view.cy + z * view.sy, w = -u * view.sy + z * view.cy;
@@ -273,12 +350,16 @@ function stroke(path, from, to, color, width, g = c) {
 // ---- 4 and 5: the graph, and its run ----
 
 // how far the cell (i, j) of n has come at time t, 0 to 1, in the order the operation makes them
+let back = false;
 function made(n, i, j, t) {
+    if (back) return 1;
     const at = start(n), [m] = NODES[n], r = m.length, w = m[0].length;
     const late = { q: j / w, k: j / w, v: j / w, kt: (i + j) / (r + w), dot: (i * w + j) / (r * w), scaled: 0.4 * ((i + j) / (r + w)), soft: i / r, out: j / w }[n] ?? 0;
     return ramp(t, at + late * (n === 'dot' ? 0.75 : 0.36), at + late * (n === 'dot' ? 0.75 : 0.36) + 0.12);
 }
-function graph(t) {
+function graph(now) {
+    const t = clock(now);
+    back = now >= CUE.back;
     ground(INK);
     aim(t);
     const drawn = (n) => (t >= 8 ? 1 : out(ramp(t, 6.5 + NODES[n][4] * 0.1, 7 + NODES[n][4] * 0.1)));
@@ -292,8 +373,8 @@ function graph(t) {
         const weight = NODES[b][5] === null || NODES[a][5] === null;
         // a value leaves when it is ready and gets there on the beat it is used
         const ready = weight ? T0 + (b[0] === 'w' ? 0.05 : 0.28) : start(a) + (a === 'dot' ? 0.86 : 0.42), use = weight ? ready + 0.24 : start(b);
-        const head = inout(ramp(t, Math.min(ready, use - 0.16), use)), done = t > use;
-        stroke(path, 0, grown, done ? '#a9895a' : '#5b5751', 2.5);
+        const head = back ? 1 : inout(ramp(t, Math.min(ready, use - 0.16), use)), done = back || t > use;
+        stroke(path, 0, grown, done ? '#b8955f' : '#8d887e', 3);
         const again = t > 13.05 ? ramp(t, 13.05 + NODES[a][4] * 0.075, 13.05 + Math.max(NODES[b][4], NODES[a][4] + 0.5) * 0.075) : 0;
         for (const h of [head, again]) if (h > 0 && h < 1) {
             stroke(path, Math.max(0, h - 0.3), h, AMBER, 7);
@@ -306,12 +387,12 @@ function graph(t) {
     for (const [n, [m, cx, cy, s, , , label]] of Object.entries(NODES)) {
         const [w, h] = size(n), x0 = cx - w / 2, y0 = cy - h / 2, d = drawn(n), weight = NODES[n][5] === null;
         if (d <= 0) continue;
-        const own = n === 'x' || weight ? (t >= T0 ? 1 : 0) : 0;
+        const own = back || (n === 'x' || weight ? (t >= T0 ? 1 : 0) : 0);
         const active = !weight && t >= start(n) && t < start(n) + (n === 'dot' ? 0.95 : 0.5);
         for (let i = 0; i < m.length; i++) for (let j = 0; j < m[0].length; j++) {
             const p = own || made(n, i, j, t), v = m[i][j] / PEAK[n], x = x0 + j * s, y = y0 + i * s, wide = s === 2, open = 0.5 * s * (0.86 * d);
             const mx = x + s / 2, cy0 = y + s / 2, my = cy0 - (wide ? 0.18 : 0);
-            quad(mx - open, cy0 - open, mx + open, cy0 + open, '#1f1e1e');
+            quad(mx - open, cy0 - open, mx + open, cy0 + open, '#262524');
             if (p <= 0) continue;
             // the area of the mark is the size of the number; a hollow one is negative
             const r = open * (wide ? 0.72 : 1) * Math.sqrt(Math.abs(v)) * out(p), fresh = own ? 0 : 1 - ramp(t, start(n) + 0.3, start(n) + 1.4);
@@ -337,50 +418,56 @@ function graph(t) {
     const lift = (n) => 6 + NODES[n][4] * 0.09;
     if (t < 7.6) {
         const names = Object.values(NODES).map((n) => n[5]).filter(Boolean), fade = 1 - ramp(t, 6.35, 6.9);
-        if (fade > 0) SOURCE.forEach((s, l) => code(s, ...cell(l, 0), PAGE.px, (word, col) => (names.some((p) => p[0] === l && p[1] === col) ? null : rgba('#8d887e', 0.75 * fade))));
+        if (fade > 0) SOURCE.forEach((s, l) => code(s, ...cell(l, 0), PAGE.px, (word, col) => (names.some((p) => p[0] === l && p[1] === col) ? null : rgba(BONE, fade))));
     }
     for (const [n, [, cx, cy, , , from, label]] of Object.entries(NODES)) {
         if (!from) continue;
         const [w, h] = size(n), e = inout(ramp(t, lift(n), lift(n) + 0.62)), em = n === 'x' ? 2 : 2.6, tx = cx - w / 2, ty = cy - h / 2 - 1.2;
-        if (e >= 1) { lay(label, tx, ty, em, t >= start(n) && t < start(n) + 0.5 ? AMBER : BONE, 'mono-bold'); continue; }
+        if (e >= 1) { lay(label, tx, ty, em, t >= start(n) && t < start(n) + 0.5 ? AMBER : BONE, 'mono'); continue; }
         const [x0, y0] = cell(from[0], from[1]), [x1, y1, k] = project(tx, ty), arc = Math.sin(Math.PI * e) * -70;
-        text(SOURCE[from[0]].substr(from[1], from[2]), mix(x0, x1, e), mix(y0, y1, e) + arc, mix(PAGE.px, em * k, e), AMBER, 'mono-bold');
+        text(SOURCE[from[0]].substr(from[1], from[2]), mix(x0, x1, e), mix(y0, y1, e) + arc, mix(PAGE.px, em * k, e), blend(BONE, AMBER, Math.sin(Math.PI * e)), 'mono');
     }
 
-    if (t < 13) {
-        c.fillStyle = INK;
-        c.fillRect(0, 806, 1920, 300);
-        glow.clearRect(0, 806, 1920, 300);
-        line(0, 806, 1920, 806, BONE, 3);
-        const [s, at, color] = t < 7 ? ['KEEP ONLY', 6, BONE] : t < 8 ? ['WHAT HAS TO WAIT.', 7, BONE] : t < 8.5 ? ['NOW RUN IT.', 8, BONE] : t < 9.5 ? ['THREE AT ONCE.', 8.5, AMBER]
-            : t < 11 ? ['EACH STEP WAITS', 9.5, BONE] : ['ONLY FOR WHAT IT NEEDS.', 11, BONE];
-        slam(s, 56, 850, 1808, 180, t, at, color);
-    }
+    if (now < CUE.lift + 1 || back) SOURCE.forEach((_, l) => text(String(l + 1), 96, cell(l, 0)[1], 26, rgba('#5b5751', 1 - ramp(t, 6.2, 6.6)), 'mono', 'right'));
 }
 
-// ---- 6 and 7 ----
+// ---- the end ----
 
-function verdict(t) {
-    ground(AMBER);
-    slam('YOU WROTE', 56, 56, 1808, 464, t, 14, INK, 'top');
-    slam('THE GRAPH.', 56, 560, 1808, 464, t, 14.5, INK);
+function title(t) {
+    ground(INK);
+    c.globalAlpha = inout(ramp(t, CUE.title, CUE.title + 0.7)) * (1 - ramp(t, CUE.name - 0.35, CUE.name));
+    text('The program is the graph.', 960, 580, 118, BONE, 'label', 'center');
+    c.globalAlpha = 1;
 }
 let logo;
 function name(t) {
     ground(INK);
-    const e = out(ramp(t, 16, 16.7)), k = mix(1.1, 1, e), w = 1180 * k, h = (w * logo.height) / logo.width;
-    c.drawImage(logo, 960 - w / 2, 440 - h / 2, w, h);
-    if (t >= 16.5) { c.globalAlpha = out(ramp(t, 16.5, 17)); text('The program is the graph.', 960, 850, 60, BONE, 'label', 'center'); c.globalAlpha = 1; }
+    const e = out(ramp(t, CUE.name, CUE.name + 1.2)), k = mix(1.05, 1, e), w = 1080 * k, h = (w * logo.height) / logo.width;
+    c.globalAlpha = Math.min(e, 1 - ramp(t, LENGTH - 0.5, LENGTH - 0.05));
+    c.drawImage(logo, 960 - w / 2, 540 - h / 2, w, h);
+    c.globalAlpha = 1;
+}
+function subtitles(t) {
+    const now = SAY.find(([at, d]) => t >= at - 0.1 && t < at + d + 0.45);
+    if (!now) return;
+    const [at, d, en, zh] = now, paper = t >= CUE.math && t < CUE.page;
+    c.globalAlpha = Math.min(ramp(t, at - 0.1, at + 0.1), 1 - ramp(t, at + d + 0.25, at + d + 0.45));
+    text(en, 960, 988, 36, paper ? INK : BONE, 'label', 'center');
+    text(zh, 960, 1036, 29, paper ? '#5b5751' : '#a8a399', '"Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif', 'center');
+    c.globalAlpha = 1;
 }
 
 function draw(t) {
-    if (t < 2) lines(t);
-    else if (t < 4) mathematics(t);
-    else if (t < 6) together(t);
-    else if (t < 14) graph(t);
-    else if (t < 16) verdict(t);
+    if (t < CUE.math) page(t);
+    else if (t < CUE.page) mathematics(t);
+    else if (t < CUE.lift) page(t);
+    else if (t < CUE.home - 0.2) graph(t);
+    else if (t < CUE.title) home(t);
+    else if (t < CUE.name) title(t);
     else name(t);
+    subtitles(t);
 }
+const lit = (t) => (t >= CUE.three && t < CUE.math) || (t >= CUE.lift && t < CUE.title);
 
 // ---- exposures ----
 
@@ -395,8 +482,9 @@ async function load(wordmark = 'word.svg') {
 
 // how many exposures the frame at t is worth: all of them while a statement opens or the camera flies, few at rest
 function exposures(t, most) {
-    const fast = t < 2 ? t % 0.25 < 0.17 : t >= 6 && t < 14 ? t < 7.6 || KEYS.some(([k, d]) => t >= k - 0.02 && t < k + d + 0.02) : t % BEAT < 0.3;
-    return fast ? most : Math.min(most, t >= 6 && t < 14 ? 6 : 3);
+    const g = t >= CUE.lift && t < CUE.home ? clock(t) : 0;
+    const fast = g ? g < 7.8 || KEYS.some(([k, d]) => g >= k - 0.02 && g < k + d + 0.02) : (t > 1.9 && t < 6.4) || CUE.steps.some((k) => t >= k && t < k + 0.3);
+    return fast ? most : Math.min(most, g ? 6 : 4);
 }
 
 class Film {
@@ -425,27 +513,27 @@ class Film {
             s.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m));
             return { s, u: uniforms };
         };
-        mathematics(4); // sets the measure of the formula
+        mathematics(CUE.math); // sets the measure of the formula
         this.eye = new THREE.Camera();
         this.add = pass({ a: { value: null }, k: { value: 1 } }, 'uniform sampler2D a; uniform float k; void main() { vec4 v = texture2D(a, at); gl_FragColor = vec4(pow(v.rgb, vec3(2.2)) * v.a * k, 1.0); }', true);
         this.blur = pass({ a: { value: null }, d: { value: new THREE.Vector2() } }, 'uniform sampler2D a; uniform vec2 d; void main() { vec3 s = vec3(0.0); float n = 0.0; for (int i = -8; i <= 8; i++) { float g = exp(-float(i * i) / 22.0); s += g * texture2D(a, at + d * float(i)).rgb; n += g; } gl_FragColor = vec4(s / n, 1.0); }');
-        this.print = pass({ a: { value: null }, g0: { value: null }, g1: { value: null }, g2: { value: null }, strip: { value: 0 } }, `uniform sampler2D a, g0, g1, g2; uniform float strip;
+        this.print = pass({ a: { value: null }, g0: { value: null }, g1: { value: null }, g2: { value: null } }, `uniform sampler2D a, g0, g1, g2;
             void main() {
-                vec3 s = texture2D(a, at).rgb + step(strip, at.y) * (0.55 * texture2D(g0, at).rgb + 0.6 * texture2D(g1, at).rgb + 0.7 * texture2D(g2, at).rgb);
+                vec3 s = texture2D(a, at).rgb + (0.55 * texture2D(g0, at).rgb + 0.6 * texture2D(g1, at).rgb + 0.7 * texture2D(g2, at).rgb);
                 gl_FragColor = vec4(pow(min(s, 1.0), vec3(1.0 / 2.2)) + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0, 1.0);
             }`);
     }
     run(p, into) { this.renderer.setRenderTarget(into); this.renderer.render(p.s, this.eye); }
     // the frame at second t: the mean of exposures spread over the shutter, never across a cut
     shoot(t, shutter) {
-        const r = this.renderer, cut = Math.floor((t + 1e-6) / BEAT) * BEAT;
+        const r = this.renderer, cut = Math.max(0, ...[CUE.math, CUE.page, CUE.title, CUE.name].filter((k) => k <= t + 1e-6));
         for (const g of [this.sum, this.halo]) { r.setRenderTarget(g); r.setClearColor(0, 1); r.clear(); }
-        const count = exposures(t, this.count), lit = t >= 6 && t < 14;
+        const count = exposures(t, this.count), shines = lit(t);
         for (let i = 0; i < count; i++) {
-            if (lit) glow.clearRect(-60, -60, 2040, 1200);
+            if (shines) glow.clearRect(-60, -60, 2040, 1200);
             draw(clamp(Math.max(cut, t + shutter * ((i + 0.5) / count - 0.5)), 0, LENGTH - 1e-4));
             this.add.u.k.value = 1 / count;
-            [[this.tex[0], this.sum], [this.tex[1], this.halo]].slice(0, lit ? 2 : 1).forEach(([tex, into]) => { tex.needsUpdate = true; this.add.u.a.value = tex; this.run(this.add, into); });
+            [[this.tex[0], this.sum], [this.tex[1], this.halo]].slice(0, shines ? 2 : 1).forEach(([tex, into]) => { tex.needsUpdate = true; this.add.u.a.value = tex; this.run(this.add, into); });
         }
         let from = this.halo;
         for (let i = 0; i < 3; i++) for (const k of [0, 1]) {
@@ -457,7 +545,6 @@ class Film {
         }
         this.print.u.a.value = this.sum.texture;
         [1, 3, 5].forEach((g, i) => (this.print.u[`g${i}`].value = this.blurred[g].texture));
-        this.print.u.strip.value = t < 13 ? 1 - 806 / 1080 : 0;
         this.run(this.print, null);
         return r.domElement;
     }
