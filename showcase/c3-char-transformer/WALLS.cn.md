@@ -35,28 +35,32 @@
 `probe.py` 把「该有答案」写进自己（`EXPECTED`），探针翻面就非零退出：该拒的答了是墙倒了，该答的
 拒了是回归，两种都得重写这份报告。
 
-| 探针 | 构造 | 今天的结果 |
+| 探针 | 构造 | 当前结果 |
 |---|---|---|
 | 13 `13_jvp_scalar` | `jvp` 对单个 float | **有答案**（`9` 与 `6`） |
 | 14 `14_jvp_call` | 被求导函数里有一次调用 | **有答案**（`18` 与 `12`） |
 | 16 `16_layer_norm_dtype` | `layer_norm` 在 float 上的元素类型 | **有答案**（float 进、float 出） |
 | 17 `17_draw_dtype` | `normal::<float>` 与 `zeros::<float>` 相加 | **有答案**（同一元素类型） |
 | 18 `18_take_dtype` | `take(table, [0])` 这一行的元素类型 | **有答案**（float 进、float 出） |
-| 01 `01_grad_scalar` | 库 `grad` 对单个 float（控制组） | 拒：**墙 1** |
-| 02 `02_grad_table` | 数组参数按位置读 | 拒：**墙 1** |
-| 07 `07_two_parameters` | 两个参数、一个 cotangent | 拒：**墙 1** |
-| 10 `10_with_parameter` | `with` 参数上的模型树 | 拒：**墙 1** |
-| 11 `11_grad_of_a_model` | `grad` 指向一个模型 | 拒：**墙 1** |
-| 12 `12_attention_block` | 一个 head 的完整块 | 拒：**墙 1** |
-| 03 `03_matmul` | 矩阵乘 | 拒：**墙 2**：`jvp` 对 `tensor:matmul` 没有前向规则 |
-| 04 `04_softmax` | 沿 key 轴的 softmax | 拒：**墙 3**：`tensor:softmax` |
-| 05 `05_reduction` | 沿轴归约（layer norm 的均值与方差） | 拒：**墙 4**：`tensor:mean_axis` |
-| 06 `06_layout` | reshape/transpose（切分与合回头） | 拒：**墙 5**：`tensor:reshape` |
-| 08 `08_embedding` | 从表里读一行 | 拒：**墙 6**：`tensor:take` |
-| 09 `09_causal_mask` | 因果 mask 的加法 | 拒：**墙 7**：`tensor:subtract` |
-| 15 `15_mask_in_f32` | 用 `where` 造一个 f32 的常量 mask | 拒：**墙 8** |
+| 01 `01_grad_scalar` | 库 `grad` 对单个 `with` 标量（控制组） | **有答案**（`6.0` 与 `-4.0`） |
+| 02 `02_grad_table` | 数组参数按位置读 | **有答案**（`11.0`，余切 `[2, 3, 1]`） |
+| 07 `07_two_parameters` | 两个参数、一个 cotangent | **有答案**（`26.0`，两个余切） |
+| 03 `03_matmul` | 矩阵乘 | **有答案** |
+| 04 `04_softmax` | 沿 key 轴的 softmax | **有答案** |
+| 05 `05_reduction` | 沿轴归约（layer norm 的均值与方差） | **有答案** |
+| 06 `06_layout` | reshape/transpose（切分与合回头） | **有答案**（`91.0` 与 `42.0`） |
+| 08 `08_embedding` | 从表里读一行 | **有答案** |
+| 09 `09_causal_mask` | 因果 mask 的加法 | **有答案** |
+| 10 `10_with_parameter` | `with` 参数上的模型树 | 拒：`jvp` 对 `m.w[0]` 的 `std::op/idx_arr` 无规则 |
+| 11 `11_grad_of_a_model` | `grad` 指向一个模型 | 拒：`format` 的 `{:.4f}` 格式串无效（模型梯度的打印） |
+| 12 `12_attention_block` | 一个 head 的完整块 | 拒：`f32[...] / float` 类型不匹配 |
+| 15 `15_mask_in_f32` | 用 `where` 造一个 f32 的常量 mask | 拒：`full::<f32>` 无匹配函数 |
 
-`probes total=18 ok=5 refused=13`，拒的落进 8 个互不相同的诊断。
+`probes total=18 ok=14 refused=4`，拒的落进 4 个互不相同的诊断。
+
+> 下面从「墙 1」起的细目保留首次读数，作为早先的记录；墙 1–7 描述的墙后来
+> 陆续消失（库的 `vjp` 组合修好，缺的前向规则也补上），墙 5 的 `tensor:reshape` 也已倒。
+> 当前结果以本表为准：10、11、12、15 仍拒（原因见上表），其余十四个探针有答案。
 
 ## 墙 1：库级 `vjp` 整块不能用（挡路的一面）
 
@@ -651,3 +655,17 @@ stage8 起点按行反而更好（2.4068 / 0.1934 对 4.6344 / 0.3179），但 2
 
 **落成规矩**：探针的说明里要写清它 import 了什么；模块坏掉时，先修模块或先记"模块不编译"，
 **不要把模块的失败算成形状的失败**。
+
+## 当前复读：probes 与 train 的钉子
+
+以现在的语义重跑后，两条旧钉子的现状是：
+
+- **`probes`：`01_grad_scalar` 与 `06_layout` 都改了。** `grad` 只对第一个 `with` 参数求导，所以
+  01 改用 `with <x: float> func square()` 的现形状，答 `6.0` 与 `-4.0`；它不再是"普通函数参数"
+  被拒的形状。06 的 `tensor:reshape` 墙已倒，`reshape<[3, 2]>`、`transpose` 与 `sum(t * t)`
+  现在答 `value = 91.000000`、`tangent = 42.000000`。整份探针现在是 14 个有答案、4 个被拒。
+- **`train.stops_at_the_wall`：改了用例的循环形状。** 循环的值是每轮状态的序列，所以
+  `train.cml` 用 `(loop ...)->last` 取最后一轮；之后库的 `vjp` 走到 `jvp` 的
+  `take(m.emb, window)` 才被拒：``transforms: jvp has no rule for `tensor:take` ``（规则取
+  `(float[...], int[])`，程序给的是 `int[...]`）。旧钉里的
+  `transforms: jvp has no forward transform for this function` 说的是更早的拒点，已经过期。

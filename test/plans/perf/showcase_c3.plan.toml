@@ -19,12 +19,12 @@ tags = ["showcase", "slow", "c3", "transformer", "vjp", "grad"]
 # rule / missing batch rule / transform refusal / performance).
 #
 # This is a milestone-tier plan: it runs with `--tier milestone` or by naming the file, not under
-# the default `npm run test` fast layer.  It starts the tree's own binary seventeen times, which is a
+# the default `npm run test` fast layer.  It starts the tree's own binary eighteen times, which is a
 # few seconds, and it reports walls rather than holding the example to a curve.
 
 [[tests]]
 name = "probes"
-desc = "The eighteen construct probes of the C3 Transformer run through the library's own `vjp`: thirteen answer (the two controls, the table read and a row of it, the matrix product, softmax, a reduction along an axis, the second parameter, the causal mask, the forward transform at a scalar and at a call, and the three element-type probes) and five are refused (reshape/transpose, a `with` parameter tree, `grad` at a model, one whole attention head, and the f32 causal mask).  The entry fails when the count of answered and refused probes moves, because that is a wall falling or a regression, and both need the report rewritten.  The two that moved on 2026-11-04 are `04_softmax` and `09_causal_mask`: both are answered now, the rules that fell are `jvp_softmax` and `jvp_where`, and the numbers each prints are checked by hand beside the pin in `showcase/c3-char-transformer/probe.py`.  This line read 'seventeen' and listed softmax and the causal mask among the refused; it was the reading of 2026-11-02, before those forward rules landed, and a probe list that is not rewritten when a wall falls is as wrong as one that hides a regression."
+desc = "The eighteen construct probes of the C3 Transformer run through the library's own `vjp`: fourteen answer (the scalar `grad` control, the table read and a row of it, the matrix product, softmax, a reduction along an axis, reshape/transpose, the second parameter, the causal mask, the forward transform at a scalar and at a call, and the three element-type probes) and four are refused (a `with` parameter tree, `grad` at a model, one whole attention head, and the f32 causal mask).  The entry fails when the count of answered and refused probes moves, because that is a wall falling or a regression, and both need the report rewritten.  `01_grad_scalar` is written in the current shape of `grad` -- its scalar is the first `with` parameter -- and answers 6 and -4; `06_layout` answers 91 and 42 because the forward and transpose rules for `reshape` and `transpose` are present.  The numbers each prints are checked by hand beside the pin in `showcase/c3-char-transformer/probe.py`."
 kind = "behavior"
 tool = "python"
 case = "../../../showcase/c3-char-transformer/probe.py"
@@ -53,7 +53,7 @@ timeout_ms = 120000
 # the walls fall this entry is the one that has to become a training run and a falling loss.
 [[tests]]
 name = "train.stops_at_the_wall"
-desc = "train.cml --arg mode=train: the training loop loads the corpus, prints the cross-entropy of the first window and then reaches the library's `vjp` at the model's parameter tree, where it stops.  The expectation is the refusal's own words, so the entry reports the wall instead of hiding it behind `known_fail`.  The words moved twice: the pin was `Cannot import module 'vjp'` until 2026-11-03 (the whole module failing to compile), then `cannot be called with argument types` (the library's `(...xs)` spread reporting an empty argument list at vjp.cml:73), and on 2026-11-04 the walk refuses one step earlier and more generally: `transforms: jvp has no forward transform for this function`, located at `stdlib/vjp.cml:87` in the `split(jvp(f))` the library composes.  The wall is the same wall; the sentence lost the operand types it used to name, which is recorded here rather than smoothed over.  The model's own two lines are pinned as well, so a run that stopped before the model ran cannot satisfy this entry."
+desc = "train.cml --arg mode=train: the training loop loads the corpus, prints the cross-entropy of the first window and then reaches the library's `vjp` at the model's parameter tree, where it stops.  The loop's value is the sequence of its rounds, so the program reads the last round with `->last`; after that the walk reaches `jvp` at `take(m.emb, window)` and refuses with `transforms: jvp has no rule for `tensor:take``: the forward rule takes `(float[...], int[])`, while the program passes an `int[...]` window.  The expectation is the refusal's own words, so the entry reports the wall instead of hiding it behind `known_fail`.  The model's own two lines are pinned as well, so a run that stopped before the model ran cannot satisfy this entry."
 kind = "behavior"
 case = "../../../showcase/c3-char-transformer/train.cml"
 # `main` declares five parameters and the entry graph binds only what `--arg` names: a declared
@@ -63,7 +63,8 @@ case = "../../../showcase/c3-char-transformer/train.cml"
 # what this entry's old three-argument form measured.
 args = ["${case}", "--arg", "corpus=showcase/c3-char-transformer/corpus.txt", "--arg", "mode=train", "--arg", "steps=2", "--arg", "lr=0.002", "--arg", "seed=7"]
 expect_exit = 1
-expect_stdout_contains = ["c3 config steps=2 mode=train lr=0.0020 seed=7", "c3 init loss=3.303745", "transforms: jvp has no forward transform for this function"]
+expect_stdout_contains = ["c3 config steps=2 mode=train lr=0.0020 seed=7", "c3 init loss=3.303745"]
+expect_stderr_contains = ["transforms: jvp has no rule for `tensor:take`"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 120000
 # The parity table: the same block on both sides, five readings compared, RESULTS.md written.

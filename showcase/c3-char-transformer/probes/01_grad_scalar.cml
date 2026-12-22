@@ -1,16 +1,20 @@
-// WALL PROBE 01 -- the control: the library `grad` at one float, a function of one scalar
-// parameter and nothing but `*`. This is the shape `stdlib/vjp.cml` declares `grad` for:
+// WALL PROBE 01 -- the control: the library `grad` at one scalar weight, a function of one
+// `with` parameter and nothing but `*`. This is the shape the library's `grad` differentiates
+// (design principles 9.9): the first `with` parameter is the weight, and `grad(square)<3.0>()`
+// is called the way `square` is, with the weight in the angle brackets.
 //
-//     export func grad(f: (x: float) => float): (x: float) => float
+//     with <x: float> func square() => float { return x * x }
+//     grad(square)<3.0>()
 //
 // It has to answer 6 and -4 before any other probe's refusal can be read as the library's.
 import { grad } from vjp
 
-func square(x: float) => float {
+with <x: float>
+func square() => float {
     return x * x
 }
 
 func main() sync {
-    println(`grad square at 3 = ${grad(square)(3.0):.1f}`)
-    println(`grad square at -2 = ${grad(square)(-2.0):.1f}`)
+    println(`grad square at 3 = ${grad(square)<3.0>():.1f}`)
+    println(`grad square at -2 = ${grad(square)<-2.0>():.1f}`)
 }
