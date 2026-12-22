@@ -117,7 +117,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { fetchedSince, hostNameOfLog, runNameOfLog, summaryOfRun } from './lib/fetched.mjs'
 import { movedTarget } from './lib/case-name-parts.mjs'
-import { cardsByCase, cardTableOn, knownByCardOf, redClass } from './lib/promotion-cards.mjs'
+import { cardsByCase, cardTableOn, knownByCardOf, redClass, standingCards } from './lib/promotion-cards.mjs'
 import { listBackends } from './lib/list-backends.mjs'
 import { judgeReading, layerChange, splitBaselineReds } from './lib/promotion-compare.mjs'
 import { releaseRefusal } from './lib/promotion-build.mjs'
@@ -2099,7 +2099,10 @@ async function runWorker(flags) {
         // one the layer ran with.
         const caseRunner = await import('../test/tools/run-tests.mjs')
         const cardRows = promotionCardRows(repo, tip, dir, config.reports)
-        const cardOfCase = cardsByCase(cardRows, caseRunner.isBackEndName)
+        const cardOfCase = cardsByCase(
+            cardsStanding(repo, cardRows, previous, config.reports, dir, caseRunner.isBackEndName),
+            caseRunner.isBackEndName,
+        )
         // The reading's reds are the ones the code answers for. A case a signal ended and that
         // passed once it was alone is not a red of this reading at all (the window was the answer):
         // it goes neither to the card table nor to the red table the next promotion compares
@@ -2920,7 +2923,21 @@ async function publishLater(flags) {
             else {
                 cardsReadAt = read.sha
                 const caseRunner = await import('../test/tools/run-tests.mjs')
-                const cardOfCase = cardsByCase(read.rows, caseRunner.isBackEndName)
+                // The baseline this publish is judged against, for the rows it leaves standing. One that
+                // cannot be read leaves no row standing on it: the reds then need a card written since.
+                let baseline
+                try {
+                    baseline = previousPromotion(repo, config.reportsRef || tip, config.reports, {
+                        remote: config.remote,
+                        reading: record ? backendsOfRecord(record) : undefined,
+                    })
+                } catch {
+                    baseline = null
+                }
+                const cardOfCase = cardsByCase(
+                    baseline ? cardsStanding(repo, read.rows, baseline, config.reports, dir, caseRunner.isBackEndName) : [],
+                    caseRunner.isBackEndName,
+                )
                 // The job names a red the way a record reads it (`plan test`), and the card functions
                 // take the key a table is written with (`plan<TAB>test`): one conversion, once, here.
                 const measured = measuredNew.map((one) => String(one).replace(' ', '\t'))
@@ -3050,6 +3067,28 @@ function promotionCardRows(repo, tip, dir, reports) {
     for (const why of read.refused) appendLog(dir, `[card] ${read.file} refused: ${why}`)
     appendLog(dir, `[card] the card table read at ${String(tip).slice(0, 12)}: ${reports}/${read.file}, ${read.rows.length} statement(s)`)
     return read.rows
+}
+
+/**
+ * The rows that still answer for a red against the baseline promotion `previous` (`standingCards`):
+ * the card table at the baseline's own tip says which statements were already written then.
+ */
+function cardsStanding(repo, rows, previous, reports, dir, isBackEnd) {
+    const before = previous?.tip
+        ? cardTableOn((args) => git(repo, args, { allowFailure: true }), previous.tip, reports)
+        : null
+    const { standing, spent } = standingCards(rows, {
+        baselineReds: previous?.names,
+        rowsAtBaseline: before?.status === 'ok' ? before.rows : null,
+        isBackEnd,
+    })
+    if (spent.length > 0) {
+        appendLog(
+            dir,
+            `[card] ${spent.length} statement(s) are spent: promotion ${previous.n} read their case green, so a red there is new`,
+        )
+    }
+    return standing
 }
 
 /**

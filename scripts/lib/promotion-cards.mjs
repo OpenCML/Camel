@@ -121,6 +121,36 @@ export function knownByCardOf(keys, cardOfCase, isBackEnd) {
     return { newReds, knownByCard }
 }
 /**
+ * `rows` split into the statements that still answer for a red (`standing`) and the ones that are
+ * used up (`spent`).
+ *
+ * A statement answers for the red it was written about. Once a published promotion read every copy of
+ * that case and found none red, the defect it named is gone from the baseline, and a case that turns
+ * red again is a new red with a new cause: letting the old row answer for it would hide every later
+ * regression of the case. A row is therefore spent when the baseline's red table (`baselineReds`,
+ * `<plan>\t<test>` keys) holds no copy of its case and the same statement was already in the card
+ * table at the baseline's tip (`rowsAtBaseline`). A row written since then speaks of a later red and
+ * stands. With no table at the baseline to read, every row stands.
+ */
+export function standingCards(rows, { baselineReds, rowsAtBaseline, isBackEnd }) {
+    if (!rowsAtBaseline) return { standing: [...rows], spent: [] }
+    const redCases = new Set()
+    for (const key of baselineReds ?? []) {
+        const cut = key.indexOf('\t')
+        if (cut > 0) redCases.add(caseOf(key.slice(0, cut), key.slice(cut + 1), isBackEnd))
+    }
+    const statement = (row) => `${caseOf(row.plan, row.entry, isBackEnd)}\t${row.item}`
+    const written = new Set(rowsAtBaseline.map(statement))
+    const standing = []
+    const spent = []
+    for (const row of rows) {
+        const used = !redCases.has(caseOf(row.plan, row.entry, isBackEnd)) && written.has(statement(row))
+        ;(used ? spent : standing).push(row)
+    }
+    return { standing, spent }
+}
+
+/**
  * The newest card table among the files of `reports` at `rev`, read and parsed. `runGit(args)` runs
  * git in the repository and returns its stdout, or null when the command failed. The answer says how
  * far the read got, so each caller can word its own refusal: `no-reports` (the directory is not in

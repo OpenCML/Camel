@@ -462,9 +462,9 @@
             "plans": ["smoke", "feat/trans", "feat/opt", "feat/linear"]
         },
         {
-            "comment": "GCT/GIR construction, encoding and the graph printer. `src/compile/gir/builder_support.h` is where a node handle is turned back into the draft it names and where that identity is checked, so the witness of the identity (`feat/runtime/draft_node_owner.plan.toml`) runs with it.",
+            "comment": "GCT/GIR construction, encoding and the graph printer. `src/compile/gir/builder_support.h` is where a node handle is turned back into the draft it names and where that identity is checked, so the witness of the identity (`feat/runtime/draft_node_owner.plan.toml`) runs with it. The builder also names every generic instance and settles the resources of a stream, which `feat/runtime/program_graphs.plan.toml` reads as names and `feat/opt/stream_fuse.plan.toml` as the effect a commit may reach.",
             "paths": ["src/compile/src/", "src/compile/semantic/"],
-            "plans": ["smoke", "feat/compile", "feat/consistency", "feat/trans", "feat/runtime/draft_node_owner.plan.toml"]
+            "plans": ["smoke", "feat/compile", "feat/consistency", "feat/trans", "feat/runtime/draft_node_owner.plan.toml", "feat/runtime/program_graphs.plan.toml", "feat/opt/stream_fuse.plan.toml"]
         },
         {
             "comment": "The diagnostic sink itself. `diagnostics.cpp` decides when a diagnostic is written and how many times -- the de-duplication that keeps one report from one place -- so it is the file class that a reading of the form `exactly one report` depends on, on either stream. Every plan whose tests count reports or read a located diagnostic belongs here, and the rule has to come before the wide `src/kernel/core/` and `src/kernel/` rules, which name only feat/compile, feat/trans, feat/linear and feat/modules; feat/modules, feat/opt and feat/tools read the same sink and would otherwise be left out. `feat/compile/diag_streams.plan.toml` is the entry that says so from both sides: two unresolved names must be two reports and a fault one, so a sink that drops a report or repeats it is red.",
@@ -586,7 +586,7 @@
         {
             "comment": "The declaration bodies that no module rule above names (a declaration is `lib/<module>/<module>.cml` now, beside the module's C++; `stdlib/<module>.cml` in the flat library before the move): a declaration is compiled (feat/compile) and loaded at startup (smoke), it is imported by every module plan that uses its operators (feat/modules, a directory so --tier fast keeps the ProGen/GC/PyTorch entries out), and --verify-ops/--verify-doc check it against the registry. lib/rules/rules.cml and lib/rewrite/ are matched by the optimizer rule above, which is narrower. The list is every declaration that has no module rule of its own: it is a list and not a prefix because the move put each declaration inside its module's directory, and a module added later without a rule of its own is a tracked file no rule names -- which the runner self-test reports by name.",
             "paths": ["src/stdlib/array.cml", "src/stdlib/opt.cml", "src/stdlib/optim.cml", "src/stdlib/perf.cml", "src/stdlib/rulesets/", "src/stdlib/state.cml", "src/stdlib/statistics.cml", "src/stdlib/prelude.cml", "src/stdlib/std.cml", "src/stdlib/tensor_definitions.cml", "src/stdlib/test_support.cml", "src/stdlib/transforms.cml", "src/stdlib/tree.cml", "src/stdlib/types.cml", "src/stdlib/vjp.cml"],
-            "plans": ["smoke", "feat/modules", "feat/compile", "feat/modules/stdlib_registry.plan.toml"]
+            "plans": ["smoke", "feat/modules", "feat/compile", "feat/modules/stdlib_registry.plan.toml", "feat/runtime/program_graphs.plan.toml", "feat/opt/stream_fuse.plan.toml"]
         },
         {
             "comment": "The std facade over the modules: the module plan that exercises it, the compile checks of its imports, and the registry that lists its operators.",
