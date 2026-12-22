@@ -404,10 +404,12 @@ class RuntimeGraphDraftSession {
     /// dropped, while the function values of the graphs it left as they were keep the program
     /// they were made in.
     void resetAfterCommit(const Program *committed);
-    /// The graphs the draft of `graph` refers to (visitDraftGraphs), in visiting order. Kept while
-    /// the draft's revision is the same, so that asking for the closure of the program again
-    /// does not walk the nodes of every draft again.
-    const std::vector<std::pair<GraphId, const Program *>> &draftRefs(GCGraph *graph) const;
+    /// The graphs the draft of `graph` refers to (visitDraftGraphs) in the work table, in visiting
+    /// order. Each entry keeps the reference's id beside the graph it resolved to there; a
+    /// reference that resolves to none yet is kept with a null graph so that the closure can follow
+    /// it once another draft has adopted the program that holds it. Kept while the draft's revision
+    /// and the table are the same, so that asking again does not walk every draft again.
+    const std::vector<std::pair<GraphId, GCGraph *>> &draftRefs(GCGraph *graph) const;
     /// Whether a specialization with these bindings may outlive the session: it binds only
     /// values (no GC-managed object), so the same key means the same specialization in a later
     /// session over the program (specializations.h).
@@ -430,8 +432,8 @@ class RuntimeGraphDraftSession {
     ProgramHold staged_;
     /// The graph objects the last successful commit delivered for the versions it replaced.
     CommittedGraphs committedGraphs_;
-    GCGraph *runtimeRoot_ = nullptr;
-    GraphState graphState_ = GraphState::Executable;
+    GCGraph *runtimeRoot_        = nullptr;
+    GraphState graphState_       = GraphState::Executable;
     bool keepValueHeldFunctions_ = false;
     std::unordered_map<GCGraph *, std::unique_ptr<DraftEntry>> drafts_;
     /// The graphs handed out for editing (edit, rootDraft) or changed by the commit itself.
@@ -454,11 +456,11 @@ class RuntimeGraphDraftSession {
     mutable std::unordered_set<const GCGraph *> madeGraphValues_;
     struct DraftRefs {
         uint64_t revision = 0;
+        uint64_t table    = 0;
         bool valid        = false;
-        // program-holder-exempt: long-lived-cache -- a memo of (graph, program) pairs the
-        // session re-derives; a pin per entry would keep every program a draft ever named.
-        std::vector<std::pair<GraphId, const Program *>>
-            graphs; // with the program of a function value
+        /// The graphs the references resolved to in the table they were read in, by reference id; a
+        /// reference not resolved yet stays with a null graph.
+        std::vector<std::pair<GraphId, GCGraph *>> graphs;
     };
     mutable std::unordered_map<GCGraph *, DraftRefs> draftRefs_;
     /// Advanced by every draft of the session when what it refers to may have changed; a cell of
@@ -473,8 +475,8 @@ class RuntimeGraphDraftSession {
         /// The graphs this transaction made when the closure was collected. They are part of what
         /// the commit delivers and no draft has to name them, so a closure collected before one
         /// was made is not the closure of this session any more.
-        size_t made    = 0;
-        GCGraph *root  = nullptr;
+        size_t made   = 0;
+        GCGraph *root = nullptr;
         std::vector<GCGraph *> graphs;
     };
     mutable ClosureCache closureCache_;
