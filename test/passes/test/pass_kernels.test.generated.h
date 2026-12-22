@@ -111,6 +111,7 @@ void camelRegisterPass_nestedBreakKernel(); // test/passes/test/broken_boundary.
 void camelRegisterPass_noValueReturnKernel(); // test/passes/test/no_value_return.cpp
 void camelRegisterPass_noValueReturnRunKernel(); // test/passes/test/no_value_return.cpp
 void camelRegisterPass_nodeBodyWithoutPayloadKernel(); // test/passes/test/node_body_without_payload.cpp
+void camelRegisterPass_nodeInputLimitKernel(); // test/passes/test/node_input_limit.cpp
 void camelRegisterPass_nodePortsKernel(); // test/passes/test/node_ports.cpp
 void camelRegisterPass_operSelectionKernel(); // test/passes/test/commit_checks.cpp
 void camelRegisterPass_operShapeKernel(); // test/passes/test/oper_shape.cpp
@@ -162,7 +163,7 @@ namespace test {
 /// The number of kernels this table carries.
 /// A kernel the source writes under `#ifndef NDEBUG` is in a debug build only, so a release
 /// build registers one fewer than this counts.
-constexpr std::size_t kernelCount() { return 138; }
+constexpr std::size_t kernelCount() { return 139; }
 
 /// Registers, in one call, every pass kernel this table carries, and returns how many that was.
 /// Called from the test module's load entry (camel_module_create_test()); the kernels register nothing while the library loads.

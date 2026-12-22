@@ -45,6 +45,7 @@ enum class RuntimeDiag : uint32_t {
     EntryArgumentInvalid      = 0x000011,
     EntryResultNotWritten     = 0x000012,
     MemoryExhausted           = 0x000014,
+    NodeInputLimitExceeded    = 0x000015,
     // Faults of the built-in operators and of the general-purpose modules, each with the
     // values that caused it. They took the place of RuntimeError at those sites; the numbers
     // start at 0x30 to stay clear of the codes other work adds after MemoryExhausted.

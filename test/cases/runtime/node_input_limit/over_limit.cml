@@ -1,0 +1,6 @@
+// The case of `test::node_input_limit`: the pass gives the `println` node below 65536 inputs.
+// Nothing in the program itself is over the limit; the pass is.
+
+func main() sync {
+    println(1)
+}
