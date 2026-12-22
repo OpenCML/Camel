@@ -34,3 +34,22 @@ args = ["${case}", "std::nvm"]
 expect_exit = 0
 expect_stdout_exact = "true\n2\n"
 timeout_ms = 20000
+
+[[tests]]
+name = "graph_read_facts.pure_function_reads_graph"
+desc = "`size(f)` reads the `graph` resource of the function value. A function with no resource clause carries the read in its inferred resources, so the footprint of `count` records `read ambient graph`; `pure` promises only that a function writes nothing, so `count_pure` may call `size(f)` and the body's read is still the read of `graph`."
+kind = "behavior"
+case = "../../../cases/modules/graph_read_facts/pure_function_reads_graph.cml"
+args = ["${case}", "test::resources"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+verify_script = """
+({ input, assert }) => {
+    const lines = input.normalized.stdout.split('\n')
+    const count = lines.find((l) => l.startsWith('RESOURCES footprint count '))
+    assert(count, `the footprint of count is missing: ${lines.filter((l) => l.startsWith('RESOURCES footprint ')).join(' | ')}`)
+    assert(count.includes('read ambient graph'),
+        `count's inferred resources do not read graph: ${count}`)
+}
+"""
+timeout_ms = 20000
