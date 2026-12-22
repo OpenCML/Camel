@@ -4016,6 +4016,77 @@ struct TypeChecker::Impl {
         return range.has_value() ? *range : nullptr;
     }
 
+    /// The value a round's body hands out when that value is a spread (`...e`): the block's last
+    /// statement, or the body itself when the body is the spread (`Builder::visitLoopNode` /
+    /// `Builder::visitEachNode` ask the body's value the same way). A spread in any other position
+    /// is a call's rest argument or an array literal's item, which have their own positions.
+    gct::node_ptr_t spreadValueOf(const gct::node_ptr_t &body) const {
+        if (body == nullptr) {
+            return nullptr;
+        }
+        const gct::node_ptr_t value = body->type() == gct::NodeKind::EXEC && body->size() > 0
+                                          ? body->at(body->size() - 1)
+                                          : body;
+        return value != nullptr && value->type() == gct::NodeKind::SPRD ? value : nullptr;
+    }
+
+    /// The run a round's spread hands out, read at the type stage: the element one round's run
+    /// hands out, and whether the run is delivered as a stream (`Builder::spreadPieceOf`'s two
+    /// facts). A stream value is one; an array value's elements join and a string's code points
+    /// are its elements; a range's integer positions are a stream when its stop is left out
+    /// (`a..`), the same missing-end word `Builder::isOpenIntervalExpr` reads from the tree. A
+    /// run of anything else is the one the builder refuses (`SpreadRoundNotSequence`); no reading
+    /// is kept for it, so the repetition keeps the reading it has without a run.
+    struct RoundRun {
+        Type *element = nullptr;
+        bool streams  = false;
+    };
+    RoundRun roundRunOf(const gct::node_ptr_t &spread) {
+        RoundRun run;
+        if (spread == nullptr || spread->size() == 0) {
+            return run;
+        }
+        const gct::node_ptr_t &operand = spread->at(0);
+        if (operand == nullptr) {
+            return run;
+        }
+        // The operand stands where the round's names are bound, and is read here because a
+        // spread's own node is not typed by the ordinary walk (`case SPRD` keeps its children to
+        // the places that read the run). It stands in no position: the run is not the
+        // repetition's value, so no expected type reaches it (`ExpectedValueScope(..., nullptr)`
+        // around the body). A round that was already read -- an overlay walk of the same tree --
+        // keeps that reading.
+        Type *runType = recordedTypeOf(operand);
+        if (runType == nullptr) {
+            walk(operand, Place{});
+            runType = nodeValueType(operand);
+        }
+        if (runType == nullptr) {
+            return run;
+        }
+        const std::optional<Type *> element = loops::sequenceElement(runType);
+        if (!element.has_value() || *element == nullptr) {
+            return run;
+        }
+        run.element = *element;
+        if (runType->code() == TypeCode::Stream) {
+            run.streams = true;
+        } else if (
+            loops::isRangeType(runType) && operand->type() == gct::NodeKind::LINK &&
+            operand->size() == 3 && operand->at(0) != nullptr &&
+            operand->at(0)->type() == gct::NodeKind::DREF &&
+            operand->at(0)->name() == camel::core::kCompositionCall) {
+            // A range whose stop is left out has no end to count to: its elements are the stream
+            // the range counts on with, one pull a round. The missing end is the word the AST
+            // put in the tree as a `void` data node, the same fact the builder reads.
+            const gct::node_ptr_t &stop = operand->at(2);
+            run.streams = stop != nullptr && stop->type() == gct::NodeKind::DATA &&
+                          stop->data() != nullptr && stop->data()->type() != nullptr &&
+                          stop->data()->type()->code() == TypeCode::Void;
+        }
+        return run;
+    }
+
     /// A name read (`Builder::visitDRefNode`): the type the name stands for where it is written.
     /// The compiler's own reads -- an operator by id, a built-in operator's name, an operator
     /// group's name, a DREF that states type arguments -- and the names this coverage cannot type
@@ -4970,6 +5041,10 @@ struct TypeChecker::Impl {
                 walk(part, Place{expected, false, place.declaredExit, false});
             }
         };
+        // The run a round's body spreads (`...e`), when its value is one: read where the round's
+        // names are bound, below, and before those scopes end. A body that spreads nothing has
+        // none, and keeps the reading its recorded type gives.
+        RoundRun roundRun;
         const auto walkParts = [&]() {
             if (const gct::node_ptr_t condition = node->loopCondition(); condition != nullptr) {
                 ScopeGuard scope(*this);
@@ -4985,6 +5060,9 @@ struct TypeChecker::Impl {
                 ScopeGuard scope(*this);
                 bindHeads(true);
                 walkPositioned(body, bodyExpected());
+                if (const gct::node_ptr_t spread = spreadValueOf(body); spread != nullptr) {
+                    roundRun = roundRunOf(spread);
+                }
             }
         };
 
@@ -5007,8 +5085,10 @@ struct TypeChecker::Impl {
 
         // The result: an array or stream of the declared states (one state, or the tuple of them),
         // and with no state an array or stream of the body's value. A stream is delivered when the
-        // space is a stream or there is no finite space (`while`); the head's carried states are
-        // not positions the value hands out.
+        // space is a stream, there is no finite space (`while`), or a round's spread run is itself
+        // a stream (design/release reference `repetition` 5: what the rounds put in stands one
+        // after another; a run that is a stream is handed out as one); the head's carried states
+        // are not positions the value hands out.
         const bool streamSpace =
             sequenceType != nullptr &&
             (sequenceType->code() == TypeCode::Stream || (tupleSpace && [&]() {
@@ -5021,10 +5101,15 @@ struct TypeChecker::Impl {
                  }
                  return false;
              }()));
-        Type *bodyType = node->loopBody() != nullptr ? typeOfExpression(node->loopBody()) : nullptr;
+        // A round whose body is a spread hands out the run's elements: its element is the body's
+        // value. Without a spread the body keeps the type its recorded reading gives.
+        Type *bodyType = roundRun.element;
+        if (bodyType == nullptr && node->loopBody() != nullptr) {
+            bodyType = typeOfExpression(node->loopBody());
+        }
         const bool hasBodyValue =
             stateCount > 0 || (bodyType != nullptr && bodyType->code() != TypeCode::Void);
-        const bool stream  = hasBodyValue && (streamSpace || !iterable);
+        const bool stream  = hasBodyValue && (streamSpace || !iterable || roundRun.streams);
         Type *positionType = nullptr;
         if (stateCount == 1) {
             positionType = stateTypes[0];
@@ -5622,6 +5707,10 @@ struct TypeChecker::Impl {
                 walk(part, Place{expected, false, place.declaredExit, false});
             }
         };
+        // The run a round's body spreads (`...e`), when its value is one: read where the round's
+        // names are bound, below, and before those scopes end. A body that spreads nothing has
+        // none, and keeps the reading its recorded type gives.
+        RoundRun roundRun;
         if (const gct::node_ptr_t condition = node->eachCondition(); condition != nullptr) {
             ScopeGuard scope(*this);
             bindElements();
@@ -5631,6 +5720,14 @@ struct TypeChecker::Impl {
             ScopeGuard scope(*this);
             bindElements();
             walkPart(body, bodyExpected);
+            // Only an each hands out a round's run; a comprehension's element keeps the reading
+            // its recorded type gives (a spread belongs in a loop, an each and an array literal
+            // item, not an element).
+            if (!node->isComprehension()) {
+                if (const gct::node_ptr_t spread = spreadValueOf(body); spread != nullptr) {
+                    roundRun = roundRunOf(spread);
+                }
+            }
         }
 
         const bool streamSpace =
@@ -5645,12 +5742,20 @@ struct TypeChecker::Impl {
                  }
                  return false;
              }()));
-        Type *bodyType = node->eachBody() != nullptr ? typeOfExpression(node->eachBody()) : nullptr;
+        Type *bodyType = nullptr;
+        // A round whose body is a spread hands out the run's elements: its element is the body's
+        // value. Without a spread the body keeps the type its recorded reading gives.
+        if (roundRun.element != nullptr) {
+            bodyType = roundRun.element;
+        } else if (node->eachBody() != nullptr) {
+            bodyType = typeOfExpression(node->eachBody());
+        }
         Type *resultType = nullptr;
         // A comprehension's value is the array of its rounds: the node it is built as always
         // collects, whatever its source, so a stream space does not make the comprehension a
         // stream. An `each` answers the shape its position asks for -- an array or a stream -- and
-        // without one follows the space it walks.
+        // without one follows the space it walks, or the run its round spreads: a run that is a
+        // stream is handed out as one (design/release reference `repetition` 5).
         const bool expectedArray =
             place.expected != nullptr && place.expected->code() == TypeCode::Array;
         const bool expectedStream =
@@ -5661,7 +5766,7 @@ struct TypeChecker::Impl {
             resultType = Type::Void();
         } else if (node->isComprehension() || expectedArray) {
             resultType = loops::arrayOf(bodyType);
-        } else if (expectedStream || streamSpace) {
+        } else if (expectedStream || streamSpace || roundRun.streams) {
             resultType = loops::streamOf(bodyType);
         } else {
             resultType = loops::arrayOf(bodyType);
@@ -5671,8 +5776,7 @@ struct TypeChecker::Impl {
         }
         gct::TypedTree::EachFacts facts;
         facts.elements = elements;
-        facts.stream =
-            streamSpace && resultType != nullptr && resultType->code() == TypeCode::Stream;
+        facts.stream   = resultType != nullptr && resultType->code() == TypeCode::Stream;
         recordEachFacts(node, std::move(facts));
     }
 

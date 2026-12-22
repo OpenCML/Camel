@@ -1,0 +1,7 @@
+// A LOOP over a finite array space whose round spreads a stream delivers a stream even where no
+// position asks for one: the round's value is the run, and a run that is a stream makes the loop's
+// value one stream of the rounds' elements, in round order. The result feeds a stream consumer
+// directly, with no expected type standing over the loop.
+func main() sync {
+    println((loop for x in [1, 2] do ...([x, x * 10]->stream))->collect)
+}
