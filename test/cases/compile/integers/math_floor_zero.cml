@@ -1,0 +1,54 @@
+// A zero divisor in the floor pair is a fault at every integer width; caught by a try boundary
+// it becomes the error value, so each call answers its fallback instead of a quotient or remainder.
+
+import { floor_div, floor_mod } from math
+
+func main() sync {
+    let a = try { floor_div(i8(1), i8(0)) }
+    let q_i8 = a !! i8(-1)
+    let b = try { floor_mod(i8(1), i8(0)) }
+    let r_i8 = b !! i8(-1)
+    println(q_i8, r_i8)
+
+    let c = try { floor_div(i16(1), i16(0)) }
+    let q_i16 = c !! i16(-1)
+    let d = try { floor_mod(i16(1), i16(0)) }
+    let r_i16 = d !! i16(-1)
+    println(q_i16, r_i16)
+
+    let e = try { floor_div(i32(1), i32(0)) }
+    let q_i32 = e !! i32(-1)
+    let f = try { floor_mod(i32(1), i32(0)) }
+    let r_i32 = f !! i32(-1)
+    println(q_i32, r_i32)
+
+    let g = try { floor_div(1, 0) }
+    let q_int = g !! -1
+    let h = try { floor_mod(1, 0) }
+    let r_int = h !! -1
+    println(q_int, r_int)
+
+    let i = try { floor_div(u8(1), u8(0)) }
+    let q_u8 = i !! u8(7)
+    let j = try { floor_mod(u8(1), u8(0)) }
+    let r_u8 = j !! u8(7)
+    println(q_u8, r_u8)
+
+    let k = try { floor_div(u16(1), u16(0)) }
+    let q_u16 = k !! u16(7)
+    let l = try { floor_mod(u16(1), u16(0)) }
+    let r_u16 = l !! u16(7)
+    println(q_u16, r_u16)
+
+    let m = try { floor_div(u32(1), u32(0)) }
+    let q_u32 = m !! u32(7)
+    let n = try { floor_mod(u32(1), u32(0)) }
+    let r_u32 = n !! u32(7)
+    println(q_u32, r_u32)
+
+    let o = try { floor_div(u64(1), u64(0)) }
+    let q_u64 = o !! u64(7)
+    let p = try { floor_mod(u64(1), u64(0)) }
+    let r_u64 = p !! u64(7)
+    println(q_u64, r_u64)
+}

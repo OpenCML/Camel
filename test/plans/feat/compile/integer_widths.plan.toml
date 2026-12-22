@@ -163,6 +163,19 @@ expect_exit = 0
 expect_output_not_contains = ["Error", "Warn"]
 expect_stdout_exact = "8 14 6\n127 -256 3\n-1 255 -1 65535 4294967295 18446744073709551615\n-128 -32768 2147483648 9223372036854775808\n-1 -1 1 1\n-4 1\n3 -1\n3 1 9223372036854775807\n-128 -32768 5 7 4294967295 9\n-1 0 0 1 1 0\n-5 65535 -3 5\n6 6 7\n"
 
+[[tests]]
+name = "integers.floor_pair_zero"
+desc = "A zero divisor in `floor_div` or `floor_mod` is a DivisionByZero at every integer width; caught by a try boundary it becomes the error value, so all sixteen calls answer their fallbacks (design `operators/integers` 2)."
+kind = "behavior"
+case = "../../../cases/compile/integers/math_floor_zero.cml"
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 0
+expect_output_not_contains = ["Error", "Warn"]
+expect_stdout_exact = "-1 -1\n-1 -1\n-1 -1\n-1 -1\n7 7\n7 7\n7 7\n7 7\n"
+
 # A zero base with a negative exponent is a DivisionByZero at the operator (design
 # `operators/integers` 2); it is not folded.
 
@@ -212,6 +225,38 @@ expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
 expect_diagnostic_line = 8
 expect_diagnostic_column = 15
+expect_stdout_starts_with = "before\n"
+expect_output_contains = ["Attempted division by zero"]
+
+[[tests]]
+name = "integers.floor_div_zero"
+desc = "`floor_div` by zero is a run-time DivisionByZero at the call, for the original width as for the others (design `operators/integers` 2)."
+kind = "negative"
+case = "../../../cases/compile/integers/fault_floor_div_zero.cml"
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+args = ["--diag-format", "short", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
+expect_diagnostic_line = 10
+expect_diagnostic_column = 13
+expect_stdout_starts_with = "before\n"
+expect_output_contains = ["Attempted division by zero"]
+
+[[tests]]
+name = "integers.floor_mod_zero"
+desc = "`floor_mod` by zero is a run-time DivisionByZero at the call, for the original width as for the others (design `operators/integers` 2)."
+kind = "negative"
+case = "../../../cases/compile/integers/fault_floor_mod_zero.cml"
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+args = ["--diag-format", "short", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
+expect_diagnostic_line = 10
+expect_diagnostic_column = 13
 expect_stdout_starts_with = "before\n"
 expect_output_contains = ["Attempted division by zero"]
 

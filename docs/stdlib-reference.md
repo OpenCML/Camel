@@ -5967,14 +5967,14 @@ x shifted right by count bits: a signed x keeps its sign (an arithmetic shift, s
 #### `floor_div`
 
 ```camel
-floor_div: (a: T, b: T) => T when is_same::<T, i32>()
-floor_div: (a: T, b: T) => T when is_same::<T, int>()
-floor_div: (a: T, b: T) => T when is_same::<T, i8>()
-floor_div: (a: T, b: T) => T when is_same::<T, i16>()
-floor_div: (a: T, b: T) => T when is_same::<T, u8>()
-floor_div: (a: T, b: T) => T when is_same::<T, u16>()
-floor_div: (a: T, b: T) => T when is_same::<T, u32>()
-floor_div: (a: T, b: T) => T when is_same::<T, u64>()
+floor_div: (a: T, b: T) => T panic when is_same::<T, i32>()
+floor_div: (a: T, b: T) => T panic when is_same::<T, int>()
+floor_div: (a: T, b: T) => T panic when is_same::<T, i8>()
+floor_div: (a: T, b: T) => T panic when is_same::<T, i16>()
+floor_div: (a: T, b: T) => T panic when is_same::<T, u8>()
+floor_div: (a: T, b: T) => T panic when is_same::<T, u16>()
+floor_div: (a: T, b: T) => T panic when is_same::<T, u32>()
+floor_div: (a: T, b: T) => T panic when is_same::<T, u64>()
 ```
 
 a divided by b, rounded towards negative infinity: the quotient whose remainder carries b's
@@ -5987,14 +5987,14 @@ sign, so -7 floor_div 2 is -4, while `/` rounds towards zero.
 #### `floor_mod`
 
 ```camel
-floor_mod: (a: T, b: T) => T when is_same::<T, i32>()
-floor_mod: (a: T, b: T) => T when is_same::<T, int>()
-floor_mod: (a: T, b: T) => T when is_same::<T, i8>()
-floor_mod: (a: T, b: T) => T when is_same::<T, i16>()
-floor_mod: (a: T, b: T) => T when is_same::<T, u8>()
-floor_mod: (a: T, b: T) => T when is_same::<T, u16>()
-floor_mod: (a: T, b: T) => T when is_same::<T, u32>()
-floor_mod: (a: T, b: T) => T when is_same::<T, u64>()
+floor_mod: (a: T, b: T) => T panic when is_same::<T, i32>()
+floor_mod: (a: T, b: T) => T panic when is_same::<T, int>()
+floor_mod: (a: T, b: T) => T panic when is_same::<T, i8>()
+floor_mod: (a: T, b: T) => T panic when is_same::<T, i16>()
+floor_mod: (a: T, b: T) => T panic when is_same::<T, u8>()
+floor_mod: (a: T, b: T) => T panic when is_same::<T, u16>()
+floor_mod: (a: T, b: T) => T panic when is_same::<T, u32>()
+floor_mod: (a: T, b: T) => T panic when is_same::<T, u64>()
 ```
 
 The remainder that goes with `floor_div`: a - floor_div(a, b) * b, which carries b's sign, so

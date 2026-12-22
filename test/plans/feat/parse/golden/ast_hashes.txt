@@ -733,7 +733,7 @@ eb2b11cbe45dfab9 ok src/stdlib/io.cml
 a7c5d1350ca32ee4 ok src/stdlib/jit.cml
 7a0d27ac01cb90c7 ok src/stdlib/json.cml
 bfee6b5e91c4421a ok src/stdlib/laws.cml
-3ebf1a721f8089ce ok src/stdlib/math.cml
+61de1225bb9982cc ok src/stdlib/math.cml
 97cb1cd8a8a11ad5 ok src/stdlib/nn.cml
 157ebce07c2fe8a9 ok src/stdlib/onnx.cml
 fe929ddff754a9e3 ok src/stdlib/opt.cml
@@ -1353,12 +1353,15 @@ c143a2d925eac389 ok test/cases/compile/integers/arithmetic_wrap.cml
 f9134afaa7b6a6da ok test/cases/compile/integers/constant_pow_zero_negative.cml
 fe8444607fffb281 ok test/cases/compile/integers/conversion_u8_out_of_range.cml
 9ddaf1c74359c80e ok test/cases/compile/integers/fault_div_zero.cml
+e22a35b5c0fea533 ok test/cases/compile/integers/fault_floor_div_zero.cml
+8a2ee4378f2e7192 ok test/cases/compile/integers/fault_floor_mod_zero.cml
 9cfaff6d0d95ef38 ok test/cases/compile/integers/fault_mod_zero.cml
 7fd0bf04592be244 ok test/cases/compile/integers/fault_pow_zero_negative.cml
 cbd7eb44aa2bf5fd ok test/cases/compile/integers/fault_shift_count.cml
 da813717797c9093 ok test/cases/compile/integers/invalid_text_i8.cml
 4c2fbbaf9bd9b9ab ok test/cases/compile/integers/literal_i8_out_of_range.cml
 25c43e727d180f0e ok test/cases/compile/integers/literal_u64_out_of_range.cml
+dd528a74b3b9a2a0 ok test/cases/compile/integers/math_floor_zero.cml
 bcc4ea57e8261ca8 ok test/cases/compile/integers/math_widths.cml
 8bd1af06019d28a5 ok test/cases/compile/integers/widths.cml
 f0896e8bb00296f3 ok test/cases/compile/join/dfs.cml
