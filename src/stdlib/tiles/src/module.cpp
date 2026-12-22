@@ -331,7 +331,11 @@ slot_t runPrepared(ArgsView &with, std::shared_ptr<const Program> program) {
     // Prevent collection of partially assembled aggregates while allocating leaves.
     core::mm::NoCollectionScope noCollection;
     size_t leaf = 0, offset = 0;
-    auto rebuild = [&](auto &&self, Type *type) -> slot_t {
+    struct Rebuilt {
+        slot_t value;
+        bool owned;
+    };
+    auto rebuild = [&](auto &&self, Type *type) -> Rebuilt {
         if (deviceScalarDType(type) || deviceArrayType(type)) {
             const auto &output = program->nodes.at(program->outputs.at(leaf++));
             const size_t width = bytes(output);
@@ -343,24 +347,39 @@ slot_t runPrepared(ArgsView &with, std::shared_ptr<const Program> program) {
                 output.dtype,
                 std::span(data).subspan(offset, width));
             offset += width;
-            return value;
+            return {value, deviceArrayType(type)};
         }
         if (type->code() == TypeCode::Tuple) {
             auto *types = static_cast<TupleType *>(type);
             auto *tuple = ::Tuple::createAt(
                 std::source_location::current(), types->size(), core::mm::autoSpace());
-            for (size_t i = 0; i < types->size(); ++i)
-                tuple->set(i, self(self, types->typeAt(i)), types);
-            return td::toSlot(tuple);
+            for (size_t i = 0; i < types->size(); ++i) {
+                const auto child = self(self, types->typeAt(i));
+                tuple->set(i, child.value, types);
+                if (child.owned) {
+                    if (auto *object = td::fromSlot<td::Object *>(child.value);
+                        object != nullptr && object->isCountedAllocation())
+                        object->releaseCount();
+                }
+            }
+            return {td::toSlot(tuple), true};
         }
         auto *types  = static_cast<StructType *>(type);
         auto *object = ::Struct::createAt(
             std::source_location::current(), types->size(), core::mm::autoSpace());
-        for (size_t i = 0; i < types->size(); ++i)
-            object->set(i, self(self, types->typeAt(i)), types);
-        return td::toSlot(object);
+        for (size_t i = 0; i < types->size(); ++i) {
+            const auto child = self(self, types->typeAt(i));
+            object->set(i, child.value, types);
+            if (child.owned) {
+                if (auto *object = td::fromSlot<td::Object *>(child.value);
+                    object != nullptr && object->isCountedAllocation())
+                    object->releaseCount();
+            }
+        }
+        return {td::toSlot(object), true};
     };
-    const auto result = rebuild(rebuild, static_cast<FunctionType *>(with.type(0))->exitType());
+    const auto result =
+        rebuild(rebuild, static_cast<FunctionType *>(with.type(0))->exitType()).value;
     if (leaf != program->outputs.size() || offset != data.size())
         throw std::runtime_error("device result payload disagrees with the result type");
     return result;
@@ -396,13 +415,23 @@ slot_t wrapInputExports(
     auto *type = static_cast<TupleType *>(with.resultType());
     auto *out  = ::Tuple::createAt(std::source_location::current(), type->size(), core::mm::autoSpace());
     out->set(0, original, type);
+    if (type->typeAt(0)->isGCTraced()) {
+        if (auto *object = td::fromSlot<td::Object *>(original);
+            object != nullptr && object->isCountedAllocation())
+            object->releaseCount();
+    }
     for (size_t i = 0; i < ordinals.size(); ++i) {
-        const auto slot = !placed.empty() && placed[i]
-                              ? residentArrayValue(type->typeAt(i + 1), placed[i])
-                              : (with.get<::Function *>(0)->graph()->normPorts().size() == 1
-                                     ? norm.slot(0)
-                                     : norm.get<::Tuple *>(0)->get<slot_t>(ordinals[i]));
+        const bool ownedSlot = !placed.empty() && placed[i] != nullptr;
+        const auto slot = ownedSlot ? residentArrayValue(type->typeAt(i + 1), placed[i])
+                                    : (with.get<::Function *>(0)->graph()->normPorts().size() == 1
+                                           ? norm.slot(0)
+                                           : norm.get<::Tuple *>(0)->get<slot_t>(ordinals[i]));
         out->set(i + 1, slot, type);
+        if (ownedSlot && type->typeAt(i + 1)->isGCTraced()) {
+            if (auto *object = td::fromSlot<td::Object *>(slot);
+                object != nullptr && object->isCountedAllocation())
+                object->releaseCount();
+        }
     }
     return td::toSlot(out);
 }
@@ -431,38 +460,56 @@ slot_t runResidentPrepared(
             hostResult ? exitType : (blocks ? blockResidentType(exitType) : residentType(exitType));
         size_t leaf      = 0;
         std::unordered_map<const DeviceValue *, slot_t> arrays;
-        auto rebuild     = [&](auto &&self, Type *type) -> slot_t {
+        struct Rebuilt {
+            slot_t value;
+            bool owned;
+        };
+        auto rebuild = [&](auto &&self, Type *type) -> Rebuilt {
             if (asDeviceType(type))
-                return wrapDevice(values.at(leaf++));
+                return {wrapDevice(values.at(leaf++)), true};
             if ((blocks || hostResult) && deviceArrayType(type)) {
                 const auto &value = values.at(leaf++);
                 if (const auto found = arrays.find(value.get()); found != arrays.end())
-                    return found->second;
+                    return {found->second, false};
                 const auto array = residentArrayValue(type, value);
                 arrays.emplace(value.get(), array);
-                return array;
+                return {array, true};
             }
             if (hostResult && deviceScalarDType(type)) {
                 const auto &value = values.at(leaf++);
                 const auto data   = downloadValue(*value);
-                return hostLeafValue(type, value->shape, value->dtype, data);
+                return {hostLeafValue(type, value->shape, value->dtype, data), false};
             }
             if (type->code() == TypeCode::Tuple) {
                 auto *types = static_cast<TupleType *>(type);
                 auto *out   = ::Tuple::createAt(
                     std::source_location::current(), types->size(), core::mm::autoSpace());
-                for (size_t i = 0; i < types->size(); ++i)
-                    out->set(i, self(self, types->typeAt(i)), types);
-                return td::toSlot(out);
+                for (size_t i = 0; i < types->size(); ++i) {
+                    const auto child = self(self, types->typeAt(i));
+                    out->set(i, child.value, types);
+                    if (child.owned) {
+                        if (auto *object = td::fromSlot<td::Object *>(child.value);
+                            object != nullptr && object->isCountedAllocation())
+                            object->releaseCount();
+                    }
+                }
+                return {td::toSlot(out), true};
             }
             auto *types = static_cast<StructType *>(type);
             auto *out   = ::Struct::createAt(
                 std::source_location::current(), types->size(), core::mm::autoSpace());
-            for (size_t i = 0; i < types->size(); ++i)
-                out->set(i, self(self, types->typeAt(i)), types);
-            return td::toSlot(out);
+            for (size_t i = 0; i < types->size(); ++i) {
+                const auto child = self(self, types->typeAt(i));
+                out->set(i, child.value, types);
+                if (child.owned) {
+                    if (auto *object = td::fromSlot<td::Object *>(child.value);
+                        object != nullptr && object->isCountedAllocation())
+                        object->releaseCount();
+                }
+            }
+            return {td::toSlot(out), true};
         };
-        const auto original = rebuild(rebuild, resultType);
+        const auto original = rebuild(rebuild, resultType).value;
         return exports.empty()
                    ? original
                    : wrapInputExports(
@@ -482,27 +529,49 @@ slot_t runCompiledDeviceKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     });
     return runResidentPrepared(with, std::move(program));
 }
+/// A transfer operator reads its input as a borrowed argument and answers an owned value. A
+/// transfer that hands the input's object through unchanged (a host leaf with nothing to move, or
+/// a host-only run) has taken no reference for that answer, so the operator takes one here.
+slot_t retainEchoedValue(Type *type, slot_t input, slot_t output) {
+    if (output == input && type != nullptr && type->isGCTraced()) {
+        if (auto *object = td::fromSlot<td::Object *>(output))
+            object->retainCount();
+    }
+    return output;
+}
 slot_t uploadKernel(ArgsView &, ArgsView &norm, Context &) {
-    return checked([&] { return transferTree(norm, true); });
+    return checked(
+        [&] { return retainEchoedValue(norm.type(0), norm.slot(0), transferTree(norm, true)); });
 }
 slot_t downloadKernel(ArgsView &, ArgsView &norm, Context &) {
-    return checked([&] { return transferTree(norm, false); });
+    return checked(
+        [&] { return retainEchoedValue(norm.type(0), norm.slot(0), transferTree(norm, false)); });
 }
 // The public `upload` and `download` are value-identical (`T => T`): a data block moves between
 // the host and the device, or stays where it is. Without a device there is nothing to move, so
 // they hand the value back unchanged; the internal block/retain operators keep the resident form.
 slot_t uploadHostKernel(ArgsView &, ArgsView &norm, Context &) {
+    const auto input = norm.slot(0);
     if (selectedHostOnly() || !available())
-        return norm.slot(0);
-    return checked([&] { return transferHostTree(norm, true); });
+        return retainEchoedValue(norm.type(0), input, input);
+    return checked(
+        [&] { return retainEchoedValue(norm.type(0), input, transferHostTree(norm, true)); });
 }
 slot_t downloadHostKernel(ArgsView &, ArgsView &norm, Context &) {
+    const auto input = norm.slot(0);
     if (selectedHostOnly() || !available())
-        return norm.slot(0);
-    return checked([&] { return transferHostTree(norm, false); });
+        return retainEchoedValue(norm.type(0), input, input);
+    return checked(
+        [&] { return retainEchoedValue(norm.type(0), input, transferHostTree(norm, false)); });
 }
 slot_t downloadBlockKernel(ArgsView &, ArgsView &norm, Context &) {
-    return checked([&] { return transferBlockTree(norm.type(0), norm.slot(0), false, false); });
+    const auto input = norm.slot(0);
+    return checked([&] {
+        return retainEchoedValue(
+            norm.type(0),
+            input,
+            transferBlockTree(norm.type(0), input, false, false));
+    });
 }
 // Called only while collection is inhibited; aggregates are rebuilt with exact types.
 slot_t hostResidentValue(Type *hostType, slot_t value, bool retain) {
@@ -515,27 +584,33 @@ slot_t hostResidentValue(Type *hostType, slot_t value, bool retain) {
             auto *input  = td::fromSlot<::Tuple *>(value);
             auto *output = ::Tuple::createAt(
                 std::source_location::current(), count, core::mm::autoSpace());
-            for (size_t i = 0; i < count; ++i)
-                output->set(
-                    i,
-                    hostResidentValue(
-                        static_cast<TupleType *>(hostType)->typeAt(i),
-                        input->get<slot_t>(i),
-                        retain),
-                    static_cast<TupleType *>(outType));
+            auto *fields = static_cast<TupleType *>(hostType);
+            for (size_t i = 0; i < count; ++i) {
+                const slot_t child =
+                    hostResidentValue(fields->typeAt(i), input->get<slot_t>(i), retain);
+                output->set(i, child, static_cast<TupleType *>(outType));
+                if (fields->typeAt(i)->isGCTraced()) {
+                    if (auto *object = td::fromSlot<td::Object *>(child);
+                        object != nullptr && object->isCountedAllocation())
+                        object->releaseCount();
+                }
+            }
             return td::toSlot(output);
         }
         auto *input  = td::fromSlot<::Struct *>(value);
         auto *output = ::Struct::createAt(
             std::source_location::current(), count, core::mm::autoSpace());
-        for (size_t i = 0; i < count; ++i)
-            output->set(
-                i,
-                hostResidentValue(
-                    static_cast<StructType *>(hostType)->typeAt(i),
-                    input->get<slot_t>(i),
-                    retain),
-                static_cast<StructType *>(outType));
+        auto *fields = static_cast<StructType *>(hostType);
+        for (size_t i = 0; i < count; ++i) {
+            const slot_t child =
+                hostResidentValue(fields->typeAt(i), input->get<slot_t>(i), retain);
+            output->set(i, child, static_cast<StructType *>(outType));
+            if (fields->typeAt(i)->isGCTraced()) {
+                if (auto *object = td::fromSlot<td::Object *>(child);
+                    object != nullptr && object->isCountedAllocation())
+                    object->releaseCount();
+            }
+        }
         return td::toSlot(output);
     }
     if (retain) {
@@ -619,8 +694,11 @@ HostArgument hostArgument(Type *hostType, Type *givenType, slot_t value, bool pa
             const auto child =
                 hostArgument(host->typeAt(i), given->typeAt(i), input->get<slot_t>(i), passBlocks);
             out->set(i, child.value, host);
-            if (child.owned)
-                td::fromSlot<td::Object *>(child.value)->releaseCount();
+            if (child.owned) {
+                if (auto *object = td::fromSlot<td::Object *>(child.value);
+                    object != nullptr && object->isCountedAllocation())
+                    object->releaseCount();
+            }
         }
         return {td::toSlot(out), true};
     }
@@ -634,8 +712,11 @@ HostArgument hostArgument(Type *hostType, Type *givenType, slot_t value, bool pa
             const auto child =
                 hostArgument(host->typeAt(i), given->typeAt(i), input->get<slot_t>(i), passBlocks);
             out->set(i, child.value, host);
-            if (child.owned)
-                td::fromSlot<td::Object *>(child.value)->releaseCount();
+            if (child.owned) {
+                if (auto *object = td::fromSlot<td::Object *>(child.value);
+                    object != nullptr && object->isCountedAllocation())
+                    object->releaseCount();
+            }
         }
         return {td::toSlot(out), true};
     }
@@ -656,53 +737,59 @@ slot_t invokeResidentWrapper(
     bool hostResult = false) {
     auto *type = static_cast<FunctionType *>(with.type(0));
     std::vector<slot_t> arguments;
-    std::vector<slot_t> ownedArguments;
     checked([&] {
         core::mm::NoCollectionScope noCollection;
         type_vec_t fields;
         for (size_t i = 0; i < type->normTypesCount(); ++i)
             fields.push_back(type->normTypeAt(i));
+        const auto addArgument = [&](Type *hostType, const HostArgument &host) {
+            arguments.push_back(host.value);
+            // The callee's formal owns the reference it starts with; a borrowed argument is the
+            // caller's, so take the reference the callee receives. A converted argument is fresh
+            // here and its reference is the one handed over.
+            if (!host.owned && hostType->isGCTraced()) {
+                if (auto *object = td::fromSlot<td::Object *>(host.value))
+                    object->retainCount();
+            }
+        };
         if (fields.size() == 1) {
             const auto host = hostArgument(fields[0], norm.type(0), norm.slot(0), device);
-            arguments.push_back(host.value);
-            if (host.owned)
-                ownedArguments.push_back(host.value);
+            addArgument(fields[0], host);
         } else {
             auto *packed = norm.get<::Tuple *>(0);
             auto *given  = static_cast<TupleType *>(norm.type(0));
             for (size_t i = 0; i < fields.size(); ++i) {
                 const auto host =
                     hostArgument(fields[i], given->typeAt(i), packed->get<slot_t>(i), device);
-                arguments.push_back(host.value);
-                if (host.owned)
-                    ownedArguments.push_back(host.value);
+                addArgument(fields[i], host);
             }
         }
         return slot_t{};
     });
-    // The arguments the caller already owns are borrowed from its frame; the callee's binding
-    // retains them. A converted argument is fresh here and keeps its count through the call, so
-    // the callee's first safepoint cannot free it before its frame holds it. They stay counted
-    // until the result has been transferred: a result that is one of them must outlive the read.
-    struct ReleaseArguments {
-        const std::vector<slot_t> &slots;
-        ~ReleaseArguments() {
-            for (const slot_t slot : slots) {
-                if (auto *object = td::fromSlot<td::Object *>(slot))
-                    object->releaseCount();
-            }
-        }
-    } releaseArguments{ownedArguments};
+    // The callee adopts the arguments (`bindMarkedFunctionFrame` sets the formal slots) and its
+    // plan gives their references back, so no reference taken for the call is released here. The
+    // callee's answer carries a reference of its own: a transfer that answers a different object
+    // has given that reference back, while one that hands the answer through unchanged passes the
+    // same reference to this call's answer.
     const auto result = execute::invokeFunction(ctx, with.get<::Function *>(0), {}, arguments);
     return checked([&] {
+        slot_t answer = NullSlot;
         if (blocks)
-            return transferBlockTree(type->exitType(), result, true, device);
-        if (hostResult)
-            return device ? transferHostResultTree(type->exitType(), result, true) : result;
-        if (device)
-            return transferTree(type->exitType(), result, true);
-        core::mm::NoCollectionScope noCollection;
-        return hostResidentValue(type->exitType(), result, true);
+            answer = transferBlockTree(type->exitType(), result, true, device);
+        else if (hostResult)
+            answer = device ? transferHostResultTree(type->exitType(), result, true) : result;
+        else if (device)
+            answer = transferTree(type->exitType(), result, true);
+        else {
+            core::mm::NoCollectionScope noCollection;
+            answer = hostResidentValue(type->exitType(), result, true);
+        }
+        auto *exitType = type->exitType();
+        if (answer != result && exitType != nullptr && exitType->isGCTraced()) {
+            if (auto *object = td::fromSlot<td::Object *>(result))
+                object->releaseCount();
+        }
+        return answer;
     });
 }
 slot_t runHostResidentKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
@@ -722,8 +809,15 @@ slot_t retainPreferred(ArgsView &with, ArgsView &norm, Context &ctx, bool blocks
             return false;
         }
     });
-    if (blocks)
-        return checked([&] { return transferBlockTree(norm.type(0), norm.slot(0), true, gpu); });
+    if (blocks) {
+        const auto input = norm.slot(0);
+        return checked([&] {
+            return retainEchoedValue(
+                norm.type(0),
+                input,
+                transferBlockTree(norm.type(0), input, true, gpu));
+        });
+    }
     return gpu ? uploadKernel(with, norm, ctx) : retainHostKernel(with, norm, ctx);
 }
 slot_t retainPreferredKernel(ArgsView &with, ArgsView &norm, Context &ctx) {

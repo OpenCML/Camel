@@ -125,10 +125,13 @@ slot_t modelKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             std::source_location::current(),
             std::span<const std::byte>(bytes.data(), bytes.size()),
             camel::core::mm::autoSpace());
-        return makeOkAt(
+        const slot_t result = makeOkAt(
             std::source_location::current(),
             camel::core::rtdata::toSlot(value),
             resultType);
+        // The ok tuple keeps a count of the value; the creator's count is the one it gave.
+        value->releaseCount();
+        return result;
     } catch (const camel::onnx::ExportError &e) {
         return makeErrorAt(
             std::source_location::current(),
@@ -646,6 +649,8 @@ slot_t runKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         const std::size_t bytes =
             result->elementSize() < sizeof(slot_t) ? result->elementSize() : sizeof(slot_t);
         std::memcpy(&value, result->rawData(), bytes);
+        if (result->isCountedAllocation())
+            result->releaseCount();
     } else {
         value = camel::tensor::ops::wrap(nullptr, result);
     }

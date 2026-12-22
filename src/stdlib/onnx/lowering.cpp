@@ -893,6 +893,7 @@ Value lowerShape(const LowerContext &ctx) {
         array->set(i, static_cast<rtdata::Int64>(*(*facts.shape)[i]));
     }
     ctx.emitter().retain(array, intArray);
+    array->releaseCount();
     return Value::constant(rtdata::toSlot(array), intArray);
 }
 

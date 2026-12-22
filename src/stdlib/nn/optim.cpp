@@ -454,6 +454,13 @@ slot_t sgdKernel(ArgsView &, ArgsView &norm, Context &) {
         const std::array<slot_t, 2> in{norm.get<slot_t>(0), norm.get<slot_t>(1)};
         std::array<slot_t, 1> out{};
         walk(norm.type(0), in, out, norm.oper(), sgdLeaf(numberArg(norm, 2)));
+        Type *type = norm.type(0);
+        // A leaf the optimizer does not change is handed back as the input value itself; the
+        // caller owns what it answers, so that borrowed value needs a count of its own.
+        if (type != nullptr && type->isGCTraced() && isBorrowedResult(out[0], in)) {
+            if (auto *object = fromSlot<camel::core::rtdata::Object *>(out[0]))
+                object->retainCount();
+        }
         return out[0];
     });
 }
@@ -639,14 +646,18 @@ slot_t adamUpdateTreesKernel(ArgsView &, ArgsView &norm, Context &) {
             .correct2 = rate(5)};
         auto *p        = norm.type(0);
         auto *g        = gradientTypeOf(p);
-        const auto out = updateTrees(
-            norm.oper(),
-            p,
+        auto *moments  = norm.get<::Tuple *>(2);
+        const auto out =
+            updateTrees(norm.oper(), p, norm.get<slot_t>(0), norm.get<slot_t>(1), moments, rates);
+        const std::array<slot_t, 4> in{
             norm.get<slot_t>(0),
             norm.get<slot_t>(1),
-            norm.get<::Tuple *>(2),
-            rates);
-        return toSlot(makeTuple(TupleType::create({p, g, g}), {out[0], out[1], out[2]}));
+            moments->get<slot_t>(0),
+            moments->get<slot_t>(1)};
+        const slot_t result =
+            toSlot(makeTuple(TupleType::create({p, g, g}), {out[0], out[1], out[2]}));
+        releaseOwnedWalkResults(p, g, out, in);
+        return result;
     });
 }
 
@@ -657,11 +668,14 @@ slot_t adamPackKernel(ArgsView &, ArgsView &norm, Context &) {
             norm.size() == 3 &&
             core::attr::valueOf(norm.attrs(), core::attr::key(kAdamStateClockAttr)) ==
                 core::attr::unit();
-        return packState(
-            norm.get<::Tuple *>(0),
-            tt::as_ptr<TupleType>(norm.type(0)),
-            norm.get<int64_t>(1),
-            carriesClock ? norm.arrayValue(2) : nullptr);
+        auto *trees = norm.get<::Tuple *>(0);
+        auto *clock = carriesClock ? norm.arrayValue(2) : nullptr;
+        // The state keeps one count of the trees and of the clock; both are inputs here.
+        if (trees != nullptr)
+            trees->retainCount();
+        if (clock != nullptr)
+            clock->retainCount();
+        return packState(trees, tt::as_ptr<TupleType>(norm.type(0)), norm.get<int64_t>(1), clock);
     });
 }
 
