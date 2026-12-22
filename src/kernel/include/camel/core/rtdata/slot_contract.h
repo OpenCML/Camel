@@ -35,10 +35,11 @@ struct SlotContent {
 /// an object only once a managed space or a view cell is known to hold it.
 SlotContent contentOfSlot(slot_t slot);
 
-/// Whether `slot` holds what `type` states: a scalar where the type is a scalar, an object of the
-/// kind the type's code gives it (any object for a type whose values may be of several kinds),
-/// nothing for a type that still binds and no value for a type with no runtime value. The empty
-/// slot and an unknown type fit.
+/// Whether `slot` holds what `type` states: an object of the kind the type's code gives it (any
+/// object for a type whose values may be of several kinds), nothing for a type that still binds
+/// and no value for a type with no runtime value. A scalar type takes any word and the spaces are
+/// not asked: a word carries no tag, so a scalar that is equal to a live object's address cannot
+/// be told from the object. The empty slot and an unknown type fit.
 bool slotFitsType(slot_t slot, const camel::core::type::Type *type);
 
 /// The reading for a slot that does not fit: what the slot holds, what the type states, and the
