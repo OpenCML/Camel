@@ -2174,30 +2174,10 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
 #if (defined(__x86_64__) || defined(_M_X64)) && defined(__clang__) && defined(_WIN32)
         s_jit_save_depth = jitSaveBase;
 #endif
-        std::unordered_set<Frame *> released;
-        auto releaseFrame = [&](Frame *frame) {
-            if (!frame || released.count(frame) != 0) {
-                return;
-            }
-            if (!framePool_.isActive(frame)) {
-                return;
-            }
-            frame->releaseHeldCounts();
-            framePool_.release(frame);
-            released.insert(frame);
-        };
         const bool borrowedRoot = chainEntryStop_ && rootActiveFrame == chainEntryFrame_;
-        if (!(borrowedRoot && currFrame == rootActiveFrame)) {
-            releaseFrame(currFrame);
-        }
         nestedCalls_ = nestedCallsBase;
-        while (stackDepth_ > stackDepthBase) {
-            releaseFrame(frameStack_[stackDepth_ - 1]);
-            --stackDepth_;
-        }
-        if (!borrowedRoot && currFrame != rootActiveFrame) {
-            releaseFrame(rootActiveFrame);
-        }
+        stackDepth_             = stackDepthBase;
+        framePool_.releaseTo(rootActiveFrame, !borrowedRoot);
         throw;
     } catch (const RuntimeFault &fault) {
         fastVmUnwindChains();
@@ -2207,38 +2187,18 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
 #if (defined(__x86_64__) || defined(_M_X64)) && defined(__clang__) && defined(_WIN32)
         s_jit_save_depth = jitSaveBase;
 #endif
-        std::unordered_set<Frame *> released;
-        auto releaseFrame = [&](Frame *frame) {
-            if (!frame || released.count(frame) != 0) {
-                return;
-            }
-            if (!framePool_.isActive(frame)) {
-                return;
-            }
-            frame->releaseHeldCounts();
-            framePool_.release(frame);
-            released.insert(frame);
-        };
-
         Frame *siteFrame = currFrame ? currFrame : rootActiveFrame;
         // Frames go back in the order they were taken: the one that was executing, then the
         // frames this activation still has pushed above its root, and the root last. A lowered
         // loop's `next` frame is one of those pushed frames — no return has released it, and
         // the frame of the faulting call sits above it — so releasing the root first rewound
         // past it: silently in a Release build, as the pool's assertion in a Debug one
-        // (4.1).
+        // (4.1). `releaseTo` takes every frame from the top down to the root, or leaves a
+        // borrowed root and takes only what is above it.
         const bool borrowedRoot = chainEntryStop_ && rootActiveFrame == chainEntryFrame_;
-        if (!(borrowedRoot && currFrame == rootActiveFrame)) {
-            releaseFrame(currFrame);
-        }
         nestedCalls_ = nestedCallsBase;
-        while (stackDepth_ > stackDepthBase) {
-            releaseFrame(frameStack_[stackDepth_ - 1]);
-            --stackDepth_;
-        }
-        if (!borrowedRoot && currFrame != rootActiveFrame) {
-            releaseFrame(rootActiveFrame);
-        }
+        stackDepth_             = stackDepthBase;
+        framePool_.releaseTo(rootActiveFrame, !borrowedRoot);
 
         throw reportRuntimeFault(
             *context_,
@@ -2251,31 +2211,10 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
 #if (defined(__x86_64__) || defined(_M_X64)) && defined(__clang__) && defined(_WIN32)
         s_jit_save_depth = jitSaveBase;
 #endif
-        std::unordered_set<Frame *> released;
-        auto releaseFrame = [&](Frame *frame) {
-            if (!frame || released.count(frame) != 0) {
-                return;
-            }
-            if (!framePool_.isActive(frame)) {
-                return;
-            }
-            frame->releaseHeldCounts();
-            framePool_.release(frame);
-            released.insert(frame);
-        };
-
         const bool borrowedRoot = chainEntryStop_ && rootActiveFrame == chainEntryFrame_;
-        if (!(borrowedRoot && currFrame == rootActiveFrame)) {
-            releaseFrame(currFrame);
-        }
         nestedCalls_ = nestedCallsBase;
-        while (stackDepth_ > stackDepthBase) {
-            releaseFrame(frameStack_[stackDepth_ - 1]);
-            --stackDepth_;
-        }
-        if (!borrowedRoot && currFrame != rootActiveFrame) {
-            releaseFrame(rootActiveFrame);
-        }
+        stackDepth_             = stackDepthBase;
+        framePool_.releaseTo(rootActiveFrame, !borrowedRoot);
         throw;
     }
 }

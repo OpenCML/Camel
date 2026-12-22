@@ -968,6 +968,34 @@ class FramePool {
         return frame;
     }
 
+    /// Releases every frame from the pool's top down to `frame`, inclusive. A frame the pool does
+    /// not hold is left alone. This is the way out for an activation unwound by a C++ exception,
+    /// where no return gave its frames back: `release` only takes the top frame, and releasing the
+    /// root alone would pass over the frames above it. When `releaseFrame` is false the frames
+    /// above `frame` go and `frame` stays (a borrowed root).
+    inline void releaseTo(Frame *frame, bool releaseFrame = true) {
+        if (frame == nullptr || !isActive(frame)) {
+            return;
+        }
+        std::vector<Frame *> active;
+        forEachActiveFrame([&](Frame *one) { active.push_back(one); });
+        for (auto it = active.rbegin(); it != active.rend(); ++it) {
+            Frame *one = *it;
+            if (one == frame) {
+                if (releaseFrame) {
+                    one->releaseHeldCounts();
+                    release(one);
+                }
+                break;
+            }
+            if (!isActive(one)) {
+                continue;
+            }
+            one->releaseHeldCounts();
+            release(one);
+        }
+    }
+
     inline void release(Frame *frame) {
         EXEC_WHEN_DEBUG({
             CAMEL_LOG_INFO_S(
