@@ -5974,6 +5974,9 @@ note_tree_leftovers() {
     note_dir=`$1
     note_sha=`$2
     note_owner=`${3:-}
+    # A run gives its slot back before it ends: for the seconds its shell takes to finish, its pid is
+    # alive and the tree is no longer its own. 'released' says the record is of such a run.
+    note_released=`${4:-}
     note_pending=`$(git -C "`$note_dir" status --porcelain -unormal 2>/dev/null | grep -vE '^.. "?(build|out)/?"?`$' || true)
     restored_note=''
     if [ -n "`$note_pending" ]; then
@@ -5985,7 +5988,9 @@ note_tree_leftovers() {
             note_owner_run=`$(printf '%s' "`$note_owner" | sed -n 's/^host=[^ ]* pid=[0-9][0-9]* since=[^ ]* run=\([^ ]*\).*/\1/p')
             note_owner_pid=`$(printf '%s' "`$note_owner" | sed -n 's/^host=[^ ]* pid=\([0-9][0-9]*\) .*/\1/p')
             if [ -n "`$note_owner_run" ] && [ -n "`$note_owner_pid" ]; then
-                if kill -0 "`$note_owner_pid" 2>/dev/null; then
+                if [ "`$note_released" = released ]; then
+                    restored_note="`$restored_note (left by run `$note_owner_run, pid `$note_owner_pid, which had given the slot back)"
+                elif kill -0 "`$note_owner_pid" 2>/dev/null; then
                     restored_note="`$restored_note (left by run `$note_owner_run, pid `$note_owner_pid, which is still running)"
                 else
                     restored_note="`$restored_note (left by run `$note_owner_run, pid `$note_owner_pid, which has ended)"
@@ -6297,11 +6302,13 @@ slot_holder_write() {   # slot_holder_write <kind> <index>: record this run as t
     slot_last_file=`$(slot_holder_path "`$1" "`$2" last-holder)
     slot_lock_file="`$slot_dir/`$1-`$2.lock"
     slot_previous_holder=''
+    slot_previous_released=''
     if [ -r "`$slot_holder_file" ]; then
         slot_previous_holder=`$(head -n 1 "`$slot_holder_file" 2>/dev/null)
     fi
     if [ -z "`$slot_previous_holder" ] && [ -r "`$slot_last_file" ]; then
         slot_previous_holder=`$(head -n 1 "`$slot_last_file" 2>/dev/null)
+        slot_previous_released=released
     fi
     printf 'host=%s pid=%s since=%s run=%s\n' "`$(uname -n)" "`$`$" "`$(date -u +%Y-%m-%dT%H:%M:%SZ)" '$($run.runId)' > "`$slot_holder_file"
 }
@@ -6945,7 +6952,7 @@ if [ '$NoBuild' != 'True' ]; then
     # build/ and out/ stay -- they are what the slot is.
     slot_note=''
     if [ -d "`$slot_tree/.git" ]; then
-        note_tree_leftovers "`$slot_tree" '$headSha' "`${slot_previous_holder:-}"
+        note_tree_leftovers "`$slot_tree" '$headSha' "`${slot_previous_holder:-}" "`${slot_previous_released:-}"
         slot_note="`$restored_note"
     fi
     if [ -n "`$slot_note" ]; then export CAMEL_TREE_RESTORED="`${CAMEL_TREE_RESTORED:+`$CAMEL_TREE_RESTORED; }`$slot_note"; fi
