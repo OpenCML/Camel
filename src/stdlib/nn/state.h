@@ -16,6 +16,8 @@
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/other.h"
 
+#include <source_location>
+
 class Array;
 
 namespace camel::nn {
@@ -49,10 +51,12 @@ class OptimizerStateObject : public rtdata::Object {
     OptimizerStateObject(const OptimizerStateObject &)            = delete;
     OptimizerStateObject &operator=(const OptimizerStateObject &) = delete;
 
-    /// A state holding `trees` (of type `treesType`) after `step` updates.
-    static OptimizerStateObject *create(
-        ::Tuple *trees, type::TupleType *treesType, int64_t step, mm::IAllocator &allocator,
-        Array *clock = nullptr);
+    /// A state holding `trees` (of type `treesType`) after `step` updates. The state takes one
+    /// count of `trees` and of `clock`; a caller that hands a value it does not own retains it,
+    /// and one that hands a fresh value gives its count to the state.
+    static OptimizerStateObject *createAt(
+        const std::source_location &site, ::Tuple *trees, type::TupleType *treesType, int64_t step,
+        mm::IAllocator &allocator, Array *clock = nullptr);
     static type::ArrayType *clockType();
 
     ::Tuple *trees() const { return trees_; }
@@ -67,12 +71,16 @@ class OptimizerStateObject : public rtdata::Object {
     void print(std::ostream &os, const type::Type *type) const override;
 
     void updateRefs(const rtdata::Object::RefRelocator &relocate, const type::Type *type) override;
+    void releaseReferences(rtdata::ReleaseQueue *queue) noexcept override;
 
   private:
-    OptimizerStateObject(::Tuple *trees, type::TupleType *treesType, int64_t step, Array *clock)
+    OptimizerStateObject(
+        rtdata::MemorySource source, ::Tuple *trees, type::TupleType *treesType, int64_t step,
+        Array *clock)
         : Object(
               camel::core::rtdata::ValueKind::OptimizerState,
-              static_cast<uint32_t>(sizeof(OptimizerStateObject))),
+              static_cast<uint32_t>(sizeof(OptimizerStateObject)),
+              source),
           trees_(trees), treesType_(treesType), step_(step), clock_(clock) {}
 
     ::Tuple *trees_;

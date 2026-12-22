@@ -22,6 +22,7 @@
 #include <algorithm>
 #include <cstring>
 #include <optional>
+#include <source_location>
 #include <unordered_map>
 #include <utility>
 
@@ -99,7 +100,8 @@ slot_t wrapDevice(std::shared_ptr<DeviceValue> value) {
     td::ForeignResourceDescriptor descriptor;
     descriptor.kind    = "tiles.Device";
     descriptor.deleter = [](void *p) { delete static_cast<std::shared_ptr<DeviceValue> *>(p); };
-    auto *wrapper      = td::ForeignResourceObject::create(
+    auto *wrapper      = td::ForeignResourceObject::createAt(
+        std::source_location::current(),
         core::mm::autoSpace(),
         std::move(descriptor),
         owner.get());
@@ -197,14 +199,16 @@ template <class F> slot_t walk(Type *type, slot_t value, F &leaf) {
 template <class F> slot_t rebuild(Type *type, F &leaf) {
     if (type->code() == TypeCode::Tuple) {
         auto *tuple = static_cast<TupleType *>(type);
-        auto *out   = ::Tuple::create(tuple->size(), core::mm::autoSpace());
+        auto *out   = ::Tuple::createAt(
+            std::source_location::current(), tuple->size(), core::mm::autoSpace());
         for (size_t i = 0; i < tuple->size(); ++i)
             out->set(i, rebuild(tuple->typeAt(i), leaf), tuple);
         return td::toSlot(out);
     }
     if (type->code() == TypeCode::Struct) {
         auto *record = static_cast<StructType *>(type);
-        auto *out    = ::Struct::create(record->size(), core::mm::autoSpace());
+        auto *out    = ::Struct::createAt(
+            std::source_location::current(), record->size(), core::mm::autoSpace());
         for (size_t i = 0; i < record->size(); ++i)
             out->set(i, rebuild(record->typeAt(i), leaf), record);
         return td::toSlot(out);
@@ -382,7 +386,12 @@ slot_t transfer(
             auto *clock = state->clock()
                               ? td::fromSlot<Array *>(read(nn::OptimizerStateObject::clockType()))
                               : nullptr;
-            auto *host  = nn::OptimizerStateObject::create(
+            // The clock may be the input state's own host array, which this state borrows: take
+            // the count the new state keeps. A downloaded clock is fresh and gives its count.
+            if (clock != nullptr && clock == state->clock())
+                clock->retainCount();
+            auto *host = nn::OptimizerStateObject::createAt(
+                std::source_location::current(),
                 trees,
                 state->treesType(),
                 state->step(),

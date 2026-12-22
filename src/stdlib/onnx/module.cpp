@@ -121,7 +121,8 @@ slot_t modelKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         camel::core::mm::NoCollectionScope noCollection;
         const camel::onnx::Model model = camel::onnx::exportFunction(ctx, fn, examples, options);
         const std::vector<std::byte> bytes = camel::onnx::serialize(model);
-        auto *value                        = camel::onnx::ModelValue::create(
+        auto *value                        = camel::onnx::ModelValue::createAt(
+            std::source_location::current(),
             std::span<const std::byte>(bytes.data(), bytes.size()),
             camel::core::mm::autoSpace());
         return makeOkAt(
@@ -612,7 +613,11 @@ slot_t runKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     }
     const camel::core::type::ArrayType *arrayType =
         camel::core::type::ArrayType::create(element, outputShape);
-    result = ::Array::create(camel::tensor::ops::resultAllocator(), arrayType, outputShape);
+    result = ::Array::createAt(
+        std::source_location::current(),
+        camel::tensor::ops::resultAllocator(),
+        arrayType,
+        outputShape);
     std::memcpy(result->rawData(), outputData, result->byteSize());
 
     // What the operator owes its caller is the value the function type says: an array when the
@@ -648,7 +653,8 @@ slot_t runKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     // its error, so the one value travels in a two-element tuple; a call that declares only the
     // value reads it directly.
     if (wanted != nullptr && wanted->code() == camel::core::type::TypeCode::Tuple) {
-        auto *tuple = ::Tuple::create(2, camel::tensor::ops::resultAllocator());
+        auto *tuple = ::Tuple::createAt(
+            std::source_location::current(), 2, camel::tensor::ops::resultAllocator());
         tuple->set(0, value);
         tuple->set(1, 0);
         releaseAll();
@@ -659,11 +665,16 @@ slot_t runKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
 }
 
 slot_t supportedOperatorsKernel(ArgsView &, ArgsView &, Context &) {
-    const auto uris =
-        camel::onnx::LoweringRegistry::instance().supported(camel::onnx::kDefaultOpset);
-    ::Array *result = ::Array::create(camel::core::mm::autoSpace(), uris.size());
+    const auto uris = camel::onnx::LoweringRegistry::instance().supported(camel::onnx::kDefaultOpset);
+    static const auto *resultType =
+        camel::core::type::ArrayType::create(camel::core::type::Type::String());
+    ::Array *result = ::Array::createAt(
+        std::source_location::current(), camel::core::mm::autoSpace(), resultType, uris.size());
     for (size_t i = 0; i < uris.size(); ++i) {
-        result->set(i, ::String::from(uris[i], camel::core::mm::autoSpace()));
+        ::String *uri =
+            ::String::fromAt(std::source_location::current(), uris[i], camel::core::mm::autoSpace());
+        result->set<::String *>(i, uri, resultType);
+        uri->releaseCount();
     }
     return camel::core::rtdata::toSlot(result);
 }

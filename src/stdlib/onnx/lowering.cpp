@@ -31,6 +31,7 @@
 #include <format>
 #include <limits>
 #include <numeric>
+#include <source_location>
 
 namespace camel::onnx {
 
@@ -886,7 +887,8 @@ Value lowerShape(const LowerContext &ctx) {
         return Value::symbolicIntArray(ctx.emitter().node("Shape", {ctx.input(0)}), *facts.shape);
     }
     static type::ArrayType *intArray = type::ArrayType::create(type::Type::Int64());
-    auto *array = ::Array::create(core::mm::autoSpace(), intArray, facts.shape->size());
+    auto *array = ::Array::createAt(
+        std::source_location::current(), core::mm::autoSpace(), intArray, facts.shape->size());
     for (size_t i = 0; i < facts.shape->size(); ++i) {
         array->set(i, static_cast<rtdata::Int64>(*(*facts.shape)[i]));
     }

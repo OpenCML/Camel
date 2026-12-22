@@ -6,7 +6,6 @@
 #include "camel/core/derivative.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/mm/gen.h"
-#include "camel/core/mm/root_handle.h"
 #include "camel/core/module/builtin.h"
 #include "camel/core/rtdata/foreign.h"
 #include "camel/core/rtdata/func.h"
@@ -278,7 +277,8 @@ slot_t regionsKernel(ArgsView &with, ArgsView &, Context &ctx) {
             *fn->graph(),
             ctx.factsStore(),
             regionSegments(*fn->graph()));
-        return td::toSlot(::String::from(text, core::mm::autoSpace()));
+        return td::toSlot(
+            ::String::fromAt(std::source_location::current(), text, core::mm::autoSpace()));
     });
 }
 
@@ -288,10 +288,12 @@ slot_t sourceKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         core::mm::NoCollectionScope noCollection;
         const auto segments = regionSegments(*fn->graph());
         if (!segments.empty())
-            return td::toSlot(
-                ::String::from(segmentSourceReport(segments, ctx), core::mm::autoSpace()));
+            return td::toSlot(::String::fromAt(
+                std::source_location::current(), segmentSourceReport(segments, ctx),
+                core::mm::autoSpace()));
         auto program = prepare(with, norm, ctx);
-        return td::toSlot(::String::from(program.source(), core::mm::autoSpace()));
+        return td::toSlot(
+            ::String::fromAt(std::source_location::current(), program.source(), core::mm::autoSpace()));
     });
 }
 slot_t inspectKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
@@ -300,9 +302,12 @@ slot_t inspectKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         core::mm::NoCollectionScope noCollection;
         const auto segments = regionSegments(*fn->graph());
         if (!segments.empty())
-            return td::toSlot(
-                ::String::from(segmentPlanReport(segments, ctx), core::mm::autoSpace()));
-        return td::toSlot(::String::from(inspect(prepare(with, norm, ctx)), core::mm::autoSpace()));
+            return td::toSlot(::String::fromAt(
+                std::source_location::current(), segmentPlanReport(segments, ctx),
+                core::mm::autoSpace()));
+        return td::toSlot(::String::fromAt(
+            std::source_location::current(), inspect(prepare(with, norm, ctx)),
+            core::mm::autoSpace()));
     });
 }
 slot_t benchmarkKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
@@ -311,10 +316,12 @@ slot_t benchmarkKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         core::mm::NoCollectionScope noCollection;
         const auto segments = regionSegments(*fn->graph());
         if (!segments.empty())
-            return td::toSlot(
-                ::String::from(segmentBenchmarkReport(segments, ctx), core::mm::autoSpace()));
+            return td::toSlot(::String::fromAt(
+                std::source_location::current(), segmentBenchmarkReport(segments, ctx),
+                core::mm::autoSpace()));
         return td::toSlot(
-            ::String::from(
+            ::String::fromAt(
+                std::source_location::current(),
                 benchmark(std::make_shared<const Program>(prepare(with, norm, ctx))),
                 core::mm::autoSpace()));
     });
@@ -340,13 +347,15 @@ slot_t runPrepared(ArgsView &with, std::shared_ptr<const Program> program) {
         }
         if (type->code() == TypeCode::Tuple) {
             auto *types = static_cast<TupleType *>(type);
-            auto *tuple = ::Tuple::create(types->size(), core::mm::autoSpace());
+            auto *tuple = ::Tuple::createAt(
+                std::source_location::current(), types->size(), core::mm::autoSpace());
             for (size_t i = 0; i < types->size(); ++i)
                 tuple->set(i, self(self, types->typeAt(i)), types);
             return td::toSlot(tuple);
         }
         auto *types  = static_cast<StructType *>(type);
-        auto *object = ::Struct::create(types->size(), core::mm::autoSpace());
+        auto *object = ::Struct::createAt(
+            std::source_location::current(), types->size(), core::mm::autoSpace());
         for (size_t i = 0; i < types->size(); ++i)
             object->set(i, self(self, types->typeAt(i)), types);
         return td::toSlot(object);
@@ -385,7 +394,7 @@ slot_t wrapInputExports(
         return original;
     core::mm::NoCollectionScope noCollection;
     auto *type = static_cast<TupleType *>(with.resultType());
-    auto *out  = ::Tuple::create(type->size(), core::mm::autoSpace());
+    auto *out  = ::Tuple::createAt(std::source_location::current(), type->size(), core::mm::autoSpace());
     out->set(0, original, type);
     for (size_t i = 0; i < ordinals.size(); ++i) {
         const auto slot = !placed.empty() && placed[i]
@@ -440,13 +449,15 @@ slot_t runResidentPrepared(
             }
             if (type->code() == TypeCode::Tuple) {
                 auto *types = static_cast<TupleType *>(type);
-                auto *out   = ::Tuple::create(types->size(), core::mm::autoSpace());
+                auto *out   = ::Tuple::createAt(
+                    std::source_location::current(), types->size(), core::mm::autoSpace());
                 for (size_t i = 0; i < types->size(); ++i)
                     out->set(i, self(self, types->typeAt(i)), types);
                 return td::toSlot(out);
             }
             auto *types = static_cast<StructType *>(type);
-            auto *out   = ::Struct::create(types->size(), core::mm::autoSpace());
+            auto *out   = ::Struct::createAt(
+                std::source_location::current(), types->size(), core::mm::autoSpace());
             for (size_t i = 0; i < types->size(); ++i)
                 out->set(i, self(self, types->typeAt(i)), types);
             return td::toSlot(out);
@@ -502,7 +513,8 @@ slot_t hostResidentValue(Type *hostType, slot_t value, bool retain) {
         auto *outType      = retain ? residentType(hostType) : hostType;
         if (tuple) {
             auto *input  = td::fromSlot<::Tuple *>(value);
-            auto *output = ::Tuple::create(count, core::mm::autoSpace());
+            auto *output = ::Tuple::createAt(
+                std::source_location::current(), count, core::mm::autoSpace());
             for (size_t i = 0; i < count; ++i)
                 output->set(
                     i,
@@ -514,7 +526,8 @@ slot_t hostResidentValue(Type *hostType, slot_t value, bool retain) {
             return td::toSlot(output);
         }
         auto *input  = td::fromSlot<::Struct *>(value);
-        auto *output = ::Struct::create(count, core::mm::autoSpace());
+        auto *output = ::Struct::createAt(
+            std::source_location::current(), count, core::mm::autoSpace());
         for (size_t i = 0; i < count; ++i)
             output->set(
                 i,
@@ -541,37 +554,90 @@ slot_t retainHostKernel(ArgsView &, ArgsView &norm, Context &) {
         return hostResidentValue(norm.type(0), norm.slot(0), true);
     });
 }
+struct HostArgument {
+    slot_t value;
+    bool owned;
+};
+
+/// Whether any leaf of `value` has to be turned into a host value. An ordinary host argument (the
+/// common case) is passed through as the caller's own slot; only a resident or device-block leaf is
+/// downloaded, and only the aggregates on a path to one are rebuilt.
+bool needsHostConversion(Type *hostType, Type *givenType, slot_t value, bool passBlocks) {
+    if (asDeviceType(givenType))
+        return true;
+    if (hostType->code() == TypeCode::Tuple && givenType->code() == TypeCode::Tuple) {
+        auto *host  = static_cast<TupleType *>(hostType);
+        auto *given = static_cast<TupleType *>(givenType);
+        auto *input = td::fromSlot<::Tuple *>(value);
+        if (input == nullptr || host->size() != given->size())
+            return true;
+        for (size_t i = 0; i < host->size(); ++i) {
+            if (needsHostConversion(
+                    host->typeAt(i), given->typeAt(i), input->get<slot_t>(i), passBlocks))
+                return true;
+        }
+        return false;
+    }
+    if (hostType->code() == TypeCode::Struct && givenType->code() == TypeCode::Struct) {
+        auto *host  = static_cast<StructType *>(hostType);
+        auto *given = static_cast<StructType *>(givenType);
+        auto *input = td::fromSlot<::Struct *>(value);
+        if (input == nullptr || host->size() != given->size())
+            return true;
+        for (size_t i = 0; i < host->size(); ++i) {
+            if (needsHostConversion(
+                    host->typeAt(i), given->typeAt(i), input->get<slot_t>(i), passBlocks))
+                return true;
+        }
+        return false;
+    }
+    if (!passBlocks && deviceArrayType(givenType)) {
+        auto *array = td::fromSlot<Array *>(value);
+        return array && array->block() &&
+               array->block()->device().device_type != core::array::kDLCPU;
+    }
+    return false;
+}
+
 // One argument of a resident execution call, as the host value the callee takes: a leaf that
 // arrived resident is downloaded, an ordinary host leaf is passed through. `run_host_resident`
 // and `run_preferred_resident` take either form — the region pass hands them resident inputs,
 // while a direct call usually has host arguments — and both declare the host aggregate as their
 // ordinary parameter.
-slot_t hostArgument(Type *hostType, Type *givenType, slot_t value, bool passBlocks) {
+HostArgument hostArgument(Type *hostType, Type *givenType, slot_t value, bool passBlocks) {
+    if (!needsHostConversion(hostType, givenType, value, passBlocks))
+        return {value, false};
     if (asDeviceType(givenType))
-        return hostResidentValue(hostType, value, false);
+        return {hostResidentValue(hostType, value, false), hostType->isGCTraced()};
     if (hostType->code() == TypeCode::Tuple) {
         auto *host  = static_cast<TupleType *>(hostType);
         auto *given = static_cast<TupleType *>(givenType);
         auto *input = td::fromSlot<::Tuple *>(value);
-        auto *out   = ::Tuple::create(host->size(), core::mm::autoSpace());
-        for (size_t i = 0; i < host->size(); ++i)
-            out->set(
-                i,
-                hostArgument(host->typeAt(i), given->typeAt(i), input->get<slot_t>(i), passBlocks),
-                host);
-        return td::toSlot(out);
+        auto *out   = ::Tuple::createAt(
+            std::source_location::current(), host->size(), core::mm::autoSpace());
+        for (size_t i = 0; i < host->size(); ++i) {
+            const auto child =
+                hostArgument(host->typeAt(i), given->typeAt(i), input->get<slot_t>(i), passBlocks);
+            out->set(i, child.value, host);
+            if (child.owned)
+                td::fromSlot<td::Object *>(child.value)->releaseCount();
+        }
+        return {td::toSlot(out), true};
     }
     if (hostType->code() == TypeCode::Struct) {
         auto *host  = static_cast<StructType *>(hostType);
         auto *given = static_cast<StructType *>(givenType);
         auto *input = td::fromSlot<::Struct *>(value);
-        auto *out   = ::Struct::create(host->size(), core::mm::autoSpace());
-        for (size_t i = 0; i < host->size(); ++i)
-            out->set(
-                i,
-                hostArgument(host->typeAt(i), given->typeAt(i), input->get<slot_t>(i), passBlocks),
-                host);
-        return td::toSlot(out);
+        auto *out   = ::Struct::createAt(
+            std::source_location::current(), host->size(), core::mm::autoSpace());
+        for (size_t i = 0; i < host->size(); ++i) {
+            const auto child =
+                hostArgument(host->typeAt(i), given->typeAt(i), input->get<slot_t>(i), passBlocks);
+            out->set(i, child.value, host);
+            if (child.owned)
+                td::fromSlot<td::Object *>(child.value)->releaseCount();
+        }
+        return {td::toSlot(out), true};
     }
     if (!passBlocks && deviceArrayType(givenType)) {
         auto *array = td::fromSlot<Array *>(value);
@@ -579,45 +645,49 @@ slot_t hostArgument(Type *hostType, Type *givenType, slot_t value, bool passBloc
             // The public transfer surface is ordinary values whose array leaves may carry a
             // device block. A host fallback reads the elements on the host, so the block is
             // downloaded here rather than refused.
-            return transferBlockTree(hostType, value, false, true);
+            return {transferBlockTree(hostType, value, false, true), hostType->isGCTraced()};
         if (array)
             array->requireHostElements("tiles CPU fallback");
     }
-    return value;
+    return {value, false};
 }
 slot_t invokeResidentWrapper(
     ArgsView &with, ArgsView &norm, Context &ctx, bool device, bool blocks = false,
     bool hostResult = false) {
     auto *type = static_cast<FunctionType *>(with.type(0));
-    core::mm::RootHandle root(core::mm::autoSpace(), "tiles.host.arguments");
     std::vector<slot_t> arguments;
+    std::vector<slot_t> ownedArguments;
     checked([&] {
         core::mm::NoCollectionScope noCollection;
         type_vec_t fields;
         for (size_t i = 0; i < type->normTypesCount(); ++i)
             fields.push_back(type->normTypeAt(i));
-        auto *tupleType = TupleType::create(fields);
-        auto *tuple     = ::Tuple::create(fields.size(), core::mm::autoSpace());
-        root.reset(tuple, tupleType);
         if (fields.size() == 1) {
             const auto host = hostArgument(fields[0], norm.type(0), norm.slot(0), device);
-            tuple->set(0, host, tupleType);
-            arguments.push_back(host);
+            arguments.push_back(host.value);
+            if (host.owned)
+                ownedArguments.push_back(host.value);
         } else {
             auto *packed = norm.get<::Tuple *>(0);
             auto *given  = static_cast<TupleType *>(norm.type(0));
             for (size_t i = 0; i < fields.size(); ++i) {
                 const auto host =
                     hostArgument(fields[i], given->typeAt(i), packed->get<slot_t>(i), device);
-                tuple->set(i, host, tupleType);
-                arguments.push_back(host);
+                arguments.push_back(host.value);
+                if (host.owned)
+                    ownedArguments.push_back(host.value);
             }
         }
         return slot_t{};
     });
-    // Binding precedes the callee's first safepoint. Do not suppress GC through
-    // graph execution, and do not translate/replay faults from the original graph.
+    // The arguments the caller already owns are borrowed from its frame; the callee's binding
+    // retains them. A converted argument is fresh here and keeps its count through the call, so
+    // the callee's first safepoint cannot free it before its frame holds it.
     const auto result = execute::invokeFunction(ctx, with.get<::Function *>(0), {}, arguments);
+    for (const slot_t slot : ownedArguments) {
+        if (auto *object = td::fromSlot<td::Object *>(slot))
+            object->releaseCount();
+    }
     return checked([&] {
         if (blocks)
             return transferBlockTree(type->exitType(), result, true, device);
@@ -827,7 +897,8 @@ slot_t driverInfo(std::string (*read)(), const char *uri) {
     try {
         return td::makeOkAt(
             std::source_location::current(),
-            td::toSlot(::String::from(read(), core::mm::autoSpace())),
+            td::toSlot(::String::fromAt(
+                std::source_location::current(), read(), core::mm::autoSpace())),
             resultType);
     } catch (const BackendUnavailable &e) {
         // This build or this machine having no device is not a broken run: the call answers an

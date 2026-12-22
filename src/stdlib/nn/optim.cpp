@@ -34,6 +34,7 @@
 #include <format>
 #include <functional>
 #include <optional>
+#include <source_location>
 #include <span>
 #include <string_view>
 
@@ -61,7 +62,7 @@ using camel::core::type::Type;
 using camel::core::type::type_vec_t;
 using camel::core::type::TypeCode;
 using camel::tensor::Array;
-using camel::tensor::createTensor;
+using camel::tensor::createTensorAt;
 using camel::tensor::viewTensor;
 
 using camel::core::OperId;
@@ -76,9 +77,9 @@ using LeafUpdate = std::function<void(
 camel::core::rtdata::Object *newAggregate(Type *type) {
     const size_t size = aggregateSize(type);
     if (type->code() == TypeCode::Struct) {
-        return ::Struct::create(size, mm::autoSpace());
+        return ::Struct::createAt(std::source_location::current(), size, mm::autoSpace());
     }
-    return ::Tuple::create(size, mm::autoSpace());
+    return ::Tuple::createAt(std::source_location::current(), size, mm::autoSpace());
 }
 
 slot_t elementOf(Type *type, slot_t value, size_t index) {
@@ -118,6 +119,31 @@ void walk(
     Type *type, std::span<const slot_t> in, std::span<slot_t> out, OperId op,
     const LeafUpdate &leaf);
 
+/// A rebuilt child that equals one of its inputs is borrowed by the caller (a comment on a
+/// non-trainable field, or the shared moments of a step); anything else is a fresh value whose
+/// count the parent now holds after its set.
+bool isBorrowedResult(slot_t value, std::span<const slot_t> inputs) {
+    for (const slot_t input : inputs) {
+        if (input == value)
+            return true;
+    }
+    return false;
+}
+
+void releaseOwnedWalkResults(
+    Type *primalType, Type *tangentType, std::span<const slot_t> outputs,
+    std::span<const slot_t> inputs) {
+    for (size_t t = 0; t < outputs.size(); ++t) {
+        Type *outType = t == 0 ? primalType : tangentType;
+        if (outType == nullptr || !outType->isGCTraced())
+            continue;
+        if (isBorrowedResult(outputs[t], inputs))
+            continue;
+        if (auto *object = fromSlot<camel::core::rtdata::Object *>(outputs[t]))
+            object->releaseCount();
+    }
+}
+
 void walkArray(
     Type *type, std::span<const slot_t> in, std::span<slot_t> out, OperId op,
     const LeafUpdate &leaf) {
@@ -131,9 +157,11 @@ void walkArray(
     auto *const primal     = fromSlot<::Array *>(in[0]);
     const size_t length    = primal->size();
     auto *tangentArrayType = tt::as_ptr<camel::core::type::ArrayType>(tangent);
-    out[0]                 = toSlot<::Array *>(::Array::create(mm::autoSpace(), length));
+    out[0] = toSlot<::Array *>(
+        ::Array::createAt(std::source_location::current(), mm::autoSpace(), length));
     for (size_t t = 1; t < out.size(); ++t) {
-        out[t] = toSlot<::Array *>(::Array::create(mm::autoSpace(), length));
+        out[t] = toSlot<::Array *>(
+            ::Array::createAt(std::source_location::current(), mm::autoSpace(), length));
     }
     std::vector<slot_t> childIn(in.size()), childOut(out.size());
     for (size_t i = 0; i < length; ++i) {
@@ -146,6 +174,8 @@ void walkArray(
         for (size_t t = 1; t < out.size(); ++t) {
             fromSlot<::Array *>(out[t])->set<slot_t>(i, childOut[t], tangentArrayType);
         }
+        releaseOwnedWalkResults(
+            arrayType->elemType(), tangentArrayType->elemType(), childOut, childIn);
     }
 }
 
@@ -196,6 +226,8 @@ void walk(
         for (size_t t = 1; t < out.size(); ++t) {
             setElement(tangent, out[t], *position, childOut[t]);
         }
+        releaseOwnedWalkResults(
+            elemType, gradientTypeOf(elemType), childOut, childIn);
     }
 }
 
@@ -229,8 +261,9 @@ const Array *leafTensor(slot_t slot) { return fromSlot<Array *>(slot); }
 /// A fresh tensor with `t`'s shape and `t`'s element type: `t` is the leaf's own value
 /// (`leafTensor`), and an output of another type would change the leaf's element type on the way
 /// out.
-Array *newLike(const Array *t) {
-    return createTensor(t->dtype(), t->shapeSpan(), mm::autoSpace());
+Array *newLike(
+    const Array *t, const std::source_location &site = std::source_location::current()) {
+    return createTensorAt(site, t->dtype(), t->shapeSpan(), mm::autoSpace());
 }
 
 void requireSameShape(const Array *param, const Array *grad, const char *op) {
@@ -395,7 +428,8 @@ void zerosLeaf(OperId, Type *type, std::span<const slot_t> in, std::span<slot_t>
     const TypeCode dtype =
         camel::core::machineryTangentTypeOf(type) == nullptr ? p->dtype() : leafElementType(p);
     for (size_t t = 1; t <= 2; ++t) {
-        out[t] = toSlot<Array *>(createTensor(dtype, p->shapeSpan(), mm::autoSpace(), true));
+        out[t] = toSlot<Array *>(
+            createTensorAt(std::source_location::current(), dtype, p->shapeSpan(), mm::autoSpace(), true));
     }
 }
 
@@ -431,7 +465,7 @@ TupleType *momentsType(Type *params) {
 }
 
 ::Tuple *makeTuple(TupleType *type, std::initializer_list<slot_t> fields) {
-    auto *tuple = ::Tuple::create(fields.size(), mm::autoSpace());
+    auto *tuple = ::Tuple::createAt(std::source_location::current(), fields.size(), mm::autoSpace());
     size_t i    = 0;
     for (const auto field : fields)
         tuple->set<slot_t>(i++, field, type);
@@ -442,7 +476,9 @@ TupleType *momentsType(Type *params) {
     const std::array<slot_t, 1> in{params};
     std::array<slot_t, 3> out{};
     walk(type, in, out, op, zerosLeaf);
-    return makeTuple(momentsType(type), {out[1], out[2]});
+    ::Tuple *moments = makeTuple(momentsType(type), {out[1], out[2]});
+    releaseOwnedWalkResults(type, gradientTypeOf(type), out, in);
+    return moments;
 }
 
 void checkStateType(OptimizerStateObject *state, TupleType *expected) {
@@ -465,9 +501,11 @@ std::array<slot_t, 3> updateTrees(
     return out;
 }
 
-slot_t packState(::Tuple *moments, TupleType *type, int64_t step, Array *clock = nullptr) {
+slot_t packState(
+    ::Tuple *moments, TupleType *type, int64_t step, Array *clock = nullptr,
+    const std::source_location &site = std::source_location::current()) {
     return toSlot<OptimizerStateObject *>(
-        OptimizerStateObject::create(moments, type, step, mm::autoSpace(), clock));
+        OptimizerStateObject::createAt(site, moments, type, step, mm::autoSpace(), clock));
 }
 
 slot_t adamStateKernel(ArgsView &, ArgsView &norm, Context &) {
@@ -484,16 +522,24 @@ slot_t adamKernel(ArgsView &, ArgsView &norm, Context &) {
         auto *moments = momentsType(type);
         checkStateType(state, moments);
         const auto step = state->step() + 1;
-        const auto out  = updateTrees(
+        const std::array<slot_t, 4> in{
+            norm.get<slot_t>(0),
+            norm.get<slot_t>(1),
+            state->trees()->get<slot_t>(0),
+            state->trees()->get<slot_t>(1)};
+        const auto out = updateTrees(
             norm.oper(),
             type,
             norm.get<slot_t>(0),
             norm.get<slot_t>(1),
             state->trees(),
             adamRates(norm, 3, step));
-        auto next = packState(makeTuple(moments, {out[1], out[2]}), moments, step);
-        return toSlot(
+        const auto next = packState(makeTuple(moments, {out[1], out[2]}), moments, step);
+        const auto result = toSlot(
             makeTuple(TupleType::create({type, OptimizerStateType::Default()}), {out[0], next}));
+        releaseOwnedWalkResults(type, gradientTypeOf(type), out, in);
+        fromSlot<camel::core::rtdata::Object *>(next)->releaseCount();
+        return result;
     });
 }
 
@@ -523,26 +569,36 @@ slot_t adamUnpackKernel(ArgsView &, ArgsView &norm, Context &) {
              toSlot(r.correct1),
              toSlot(r.correct2)});
         if (core::attr::valueOf(norm.attrs(), core::attr::key(kAdamStateClockAttr)) !=
-            core::attr::unit())
-            return toSlot(makeTuple(
+            core::attr::unit()) {
+            const auto result = toSlot(makeTuple(
                 TupleType::create({moments, ratesType, Type::Int64()}),
                 {toSlot(state->trees()), toSlot(rates), toSlot(step)}));
+            rates->releaseCount();
+            return result;
+        }
 
         auto *clock     = state->clock();
         auto *clockType = OptimizerStateObject::clockType();
+        bool freshClock = false;
         if (!clock) {
-            clock = Array::create(mm::autoSpace(), clockType, kAdamClockShape);
+            clock = Array::createAt(
+                std::source_location::current(), mm::autoSpace(), clockType, kAdamClockShape);
             clock->set<Int64>(0, state->step());
+            freshClock = true;
         }
         const auto guarded =
             correction::matchesPair(r.beta1, r.beta2, step, r.correct1, r.correct2);
-        return toSlot(makeTuple(
+        const auto result = toSlot(makeTuple(
             TupleType::create({moments, ratesType, Type::Int64(), clockType, Type::Int64()}),
             {toSlot(state->trees()),
              toSlot(rates),
              toSlot(step),
              toSlot(clock),
              toSlot(int64_t(guarded))}));
+        rates->releaseCount();
+        if (freshClock)
+            clock->releaseCount();
+        return result;
     });
 }
 
@@ -555,11 +611,14 @@ slot_t adamRatesStepKernel(ArgsView &, ArgsView &norm, Context &) {
         const auto step =
             std::bit_cast<int64_t>(std::bit_cast<uint64_t>(clock->get<Int64>(0)) + uint64_t{1});
         auto *type = OptimizerStateObject::clockType();
-        auto *next = Array::create(mm::autoSpace(), type, kAdamClockShape);
+        auto *next = Array::createAt(
+            std::source_location::current(), mm::autoSpace(), type, kAdamClockShape);
         next->set<Int64>(0, step);
-        return toSlot(makeTuple(
+        slot_t result = toSlot(makeTuple(
             TupleType::create({Type::Float64(), Type::Float64(), type}),
             {norm.slot(3), norm.slot(4), toSlot(next)}));
+        next->releaseCount();
+        return result;
     });
 }
 

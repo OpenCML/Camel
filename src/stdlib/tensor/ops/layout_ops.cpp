@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <array>
 #include <format>
+#include <source_location>
 #include <span>
 #include <vector>
 
@@ -74,7 +75,8 @@ std::optional<slot_t> shapeFold(const InferContext &ctx, mm::IAllocator &allocat
     if (!shape || std::ranges::any_of(*shape, [](const std::optional<int64_t> &d) { return !d; })) {
         return std::nullopt;
     }
-    ::Array *array = ::Array::create(allocator, ArrayType::create(Type::Int64()), shape->size());
+    ::Array *array = ::Array::createAt(
+        std::source_location::current(), allocator, ArrayType::create(Type::Int64()), shape->size());
     for (size_t i = 0; i < shape->size(); ++i) {
         array->set(i, static_cast<camel::core::rtdata::Int64>(*(*shape)[i]));
     }

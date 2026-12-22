@@ -13,6 +13,7 @@
 #include <bit>
 #include <cstring>
 #include <limits>
+#include <source_location>
 
 namespace camel::tensor {
 namespace {
@@ -195,7 +196,7 @@ Array *plainSequenceFromLittleEndian(
             "binary tensor payload has " + std::to_string(input.size()) +
             " bytes; shape and dtype require " + std::to_string(count * layout->size));
     }
-    Array *result = Array::create(allocator, arrayType, extents, true);
+    Array *result = Array::createAt(std::source_location::current(), allocator, arrayType, extents, true);
     for (uint64_t element = 0; element < count; ++element) {
         elementFromLittleEndian(
             result->elementPtr(element),
