@@ -199,6 +199,7 @@
 
 import { spawnSync } from './lib/child-process.mjs'
 import { fileURLToPath } from 'node:url'
+import { gitOverNetwork } from './lib/git-network.mjs'
 import { ALLOW_STALE_TOOL_FLAG, guardToolVersion } from './lib/tool-self-version.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -498,6 +499,12 @@ function git(args, { allowFailure = false } = {}) {
     return { code: run.status ?? -1, out: (run.stdout || '').replace(/\n+$/, ''), err: (run.stderr || '').trim() }
 }
 
+// A command that talks to the remote, tried again when the connection failed (./lib/git-network.mjs).
+const overNetwork = (args) =>
+    gitOverNetwork(['-C', seat, ...args], { maxBuffer: 256 * 1024 * 1024 }, {
+        say: (line) => process.stdout.write(`merge-batch: git ${args[0]}: ${line}\n`),
+    })
+
 function head() {
     return git(['rev-parse', 'HEAD']).out
 }
@@ -508,7 +515,8 @@ function head() {
 const FETCHED_TIP = 'refs/merge-batch/integration-tip'
 
 function fetchIntegration(args) {
-    return git(['fetch', '--quiet', '--no-write-fetch-head', args.remote, `+refs/heads/${args.integration}:${FETCHED_TIP}`], { allowFailure: true })
+    const run = overNetwork(['fetch', '--quiet', '--no-write-fetch-head', args.remote, `+refs/heads/${args.integration}:${FETCHED_TIP}`])
+    return { code: run.status ?? -1, out: (run.stdout || '').trim(), err: (run.stderr || '').trim() }
 }
 
 /**
@@ -1881,7 +1889,8 @@ function main() {
     runStart = head()
     if (args.push) refuseUnhookedSeat()
     if (args.fetch) {
-        git(['fetch', '--quiet', '--no-write-fetch-head', args.remote])
+        const fetched = overNetwork(['fetch', '--quiet', '--no-write-fetch-head', args.remote])
+        if (fetched.status !== 0) fail(2, `git fetch ${args.remote} failed in ${seat}: ${(fetched.stderr || fetched.stdout || '').trim()}`)
     }
     // A stacked batch starts from the tip of a batch that has not landed yet, so it is built and read
     // while that one pushes: the commit is fetched from the seat that holds it when it is not here.
@@ -2286,7 +2295,7 @@ nothing was pushed`)
         let remerges = 0
         let pushedOnto = ''
         for (;;) {
-            const run = spawnSync('git', ['-C', seat, 'push', args.remote, `HEAD:refs/heads/${args.integration}`], { encoding: 'utf8' })
+            const run = overNetwork(['push', args.remote, `HEAD:refs/heads/${args.integration}`])
             process.stdout.write(`${run.stdout || ''}${run.stderr || ''}`)
             pushCode = run.status ?? -1
             pushed = pushCode === 0
@@ -2295,7 +2304,7 @@ nothing was pushed`)
                 // was checked is the one that must be on integration afterwards: when the branch is
                 // elsewhere, the batch is not on it and this is a moved tip, handled as a refusal.
                 const checked = head()
-                const listed = spawnSync('git', ['-C', seat, 'ls-remote', args.remote, `refs/heads/${args.integration}`], { encoding: 'utf8' })
+                const listed = overNetwork(['ls-remote', args.remote, `refs/heads/${args.integration}`])
                 const remoteHead = listed.status === 0 ? ((listed.stdout || '').split(/\s+/)[0] || '') : ''
                 if (remoteHead && remoteHead !== checked) {
                     const fetched = fetchIntegration(args)

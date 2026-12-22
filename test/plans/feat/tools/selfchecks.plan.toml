@@ -1348,6 +1348,21 @@ expect_stdout_contains = ["merge-batch-split: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 300000
 
+# The git commands a merge batch sends over the network. The answers are given to the function, so
+# nothing is contacted and no waiting is done.
+[[tests]]
+name = "selfchecks.git_network"
+tier = "slow"
+desc = "`test/tools/git-network.test.mjs`: `scripts/lib/git-network.mjs` tries a git command again when the connection failed, up to the set number of attempts, and returns a refusal by the remote at once."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/git-network.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["git-network: checks passed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 60000
+
 # The stop file `.merge-batch-stop`: found at a stage boundary it stops the run before the push with
 # nothing pushed, the seat back on the commit the run started from, and the file deleted (exit 9).
 # Stands up its own remote and stub build; no `pwsh` needed.
