@@ -122,7 +122,9 @@ take() {
     local k="$1" i f first tries q ticket
     q=$(queue_dir "$k")
     mkdir -p "$q" || die "cannot make $q"
-    ticket=$(printf '%020d-%s' "$(date +%s%N)" "$BASHPID")
+    # The pid is read here, in this shell: inside `$(...)` it would be the substitution's own short-lived
+    # subshell, which is gone by the time the next waiter reads the queue and so looks like a dead ticket.
+    printf -v ticket '%020d-%s' "$(date +%s%N)" "$BASHPID"
     : > "$q/$ticket" || die "cannot write a ticket in $q"
     # A take that is interrupted lets go of what it holds and exits. The descriptor is closed here
     # rather than left to whichever shell forked this one: a slot held by a process the run no longer
@@ -463,26 +465,33 @@ st_lane_waits_for_zero() {
     [ "$rc" = 124 ] && [ "$zero" = 0 ]
 }
 
-# Two lane callers wait behind both lane slots; the one that began to wait first is given the first
-# slot let go, whichever of the two polls first afterwards. The later one is still waiting then, and is
-# given the next slot let go.
+# Two lane callers wait behind both lane slots: the early one polls once a second, the late one twenty
+# times a second, so a take that only polled would hand the freed slot to the late one. Served in the
+# order they began to wait, the early one is given it first; the late one is given it once the early
+# take has ended and let it go. Each holder execs its sleep, so killing it lets the slot go at once,
+# and every take is bounded so a broken queue fails the check instead of hanging it.
 st_first_come_first_served() {
-    local one two early late got_early got_late
-    one=$(st_hold 20 build-1)
-    two=$(st_hold 20 build-2)
-    ( export CAMEL_SLOT_POLL=0.2; st_index build > "$st_dir/early.index" ) &
+    local one two early late t_early t_late
+    ( exec 9>"$st_dir/build-1.lock"; flock -n 9; exec sleep 20 ) >/dev/null 2>&1 &
+    one=$!
+    ( exec 9>"$st_dir/build-2.lock"; flock -n 9; exec sleep 20 ) >/dev/null 2>&1 &
+    two=$!
+    sleep 0.2
+    ( CAMEL_SLOT_DIR="$st_dir" CAMEL_SLOT_POLL=1 timeout 15 bash "$0" take build >/dev/null 2>&1 &&
+        date +%s%N > "$st_dir/early.at" ) &
     early=$!
     sleep 0.5
-    ( export CAMEL_SLOT_POLL=0.2; st_index build > "$st_dir/late.index" ) &
+    ( CAMEL_SLOT_DIR="$st_dir" CAMEL_SLOT_POLL=0.05 timeout 15 bash "$0" take build >/dev/null 2>&1 &&
+        date +%s%N > "$st_dir/late.at" ) &
     late=$!
     sleep 0.5
     kill "$one" 2>/dev/null
-    wait "$early" 2>/dev/null
-    got_early=$(cat "$st_dir/early.index" 2>/dev/null)
-    got_late=$(cat "$st_dir/late.index" 2>/dev/null)
+    wait "$early" "$late" 2>/dev/null
     kill "$two" 2>/dev/null
-    wait "$late" 2>/dev/null
-    [ "$got_early" = 1 ] && [ -z "$got_late" ] && [ "$(cat "$st_dir/late.index" 2>/dev/null)" = 2 ]
+    wait 2>/dev/null
+    t_early=$(cat "$st_dir/early.at" 2>/dev/null)
+    t_late=$(cat "$st_dir/late.at" 2>/dev/null)
+    [ -n "$t_early" ] && [ -n "$t_late" ] && [ "$t_early" -lt "$t_late" ]
 }
 
 # One tree packed twice fingerprints the same, and a tree with one changed file does not -- the file
