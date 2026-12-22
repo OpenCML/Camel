@@ -1,6 +1,6 @@
-// A local array and tuple are released under the stress collector; the collection
-// that follows walks the whole heap while those blocks are still held aside. The
-// run must reach its end without an address report.
+// A local array and tuple are released by a collection; the next collection
+// walks the whole heap while those blocks are still held aside. The run must
+// reach its end without an address report.
 func make(n: int) => int {
     let xs = [1, 2, 3]
     let pair = (1, 2)
@@ -11,6 +11,9 @@ func main() => int sync {
     println(make(1))
     println(make(2))
     println(make(3))
+    std::mem::collect()
+    println("GC_QUARANTINE_COLLECTED")
+    std::mem::collect()
     println("GC_QUARANTINE_OK")
     return 0
 }
