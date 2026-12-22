@@ -48,10 +48,15 @@ if (query.has('t') || query.has('sheet')) {
             ctx.drawImage(cell, ((i % n) * W) / n + 2, (Math.floor(i / n) * H) / n + 2, W / n - 4, H / n - 4);
         });
     };
-    mark.complete ? paint() : (mark.onload = paint);
+    onerror = (m, f, l) => document.body.append(`${m} ${f}:${l}`);
+    paint();
+    document.fonts.load('500 50px "Inter Tight"').finally(paint);
 } else {
     // the opening frame is nearly empty, so the still before the first play is the one that names the film
-    document.fonts.load('600 40px "Cascadia Mono"').finally(() => { if (!playing) draw(ctx, 36.6); });
+    const still = () => { if (!playing) draw(ctx, now || 39); };
+    still();
+    renderer.domElement.addEventListener('webglcontextrestored', () => requestAnimationFrame(() => { if (!playing) draw(ctx, now || 39); }));
+    document.fonts.load('500 50px "Inter Tight"').finally(still);
     const toggle = () => (playing ? pause() : play(now));
     button.onclick = canvas.onclick = toggle;
     seek.oninput = () => { pause(); now = Number(seek.value); draw(ctx, now); };

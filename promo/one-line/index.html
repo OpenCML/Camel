@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <title>The Program Is the Graph</title>
-<meta name="claude:search" content="A 40-second animated film sample about a programming language, with sound and English and Chinese captions. Press play, tap to pause, drag the bar to seek. Black, white and orange.">
+<meta name="claude:search" content="A 44-second animated film sample about a programming language, with sound and English and Chinese captions. Press play, tap to pause, drag the bar to seek. Black, white and orange.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cascadia+Mono:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500&family=Noto+Sans+SC:wght@400&display=swap">
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
   #stage { height: 100%; display: flex; flex-direction: column; justify-content: center; background: #000; }
@@ -14,6 +14,8 @@
   #bar button { height: 44px; min-width: 64px; border: 0; background: none; color: #fff; font: 600 16px "Segoe UI", system-ui, sans-serif; cursor: pointer; }
   #bar button:focus-visible, #seek:focus-visible { outline: 2px solid #ff4b14; }
   #seek { flex: 1; min-width: 0; height: 44px; accent-color: #ff4b14; }
+  #sorry { position: fixed; inset: 40% 24px auto; margin: 0; text-align: center; color: #fff; font: 18px/1.5 system-ui, sans-serif; }
+  #sorry a { color: #ff4b14; }
 </style>
 </head>
 <body>
@@ -21,10 +23,14 @@
 <canvas id="c" width="1920" height="1080"></canvas>
 <div id="bar">
 <button id="start">Play</button>
-<input id="seek" type="range" min="0" max="40" step="0.1" value="0" aria-label="Position">
+<input id="seek" type="range" min="0" max="44" step="0.1" value="0" aria-label="Position">
 <button id="full">Full screen</button>
 </div>
 </div>
+<p id="sorry" hidden>The browser could not start its 3D graphics. <a href="">Load the page again</a>.</p>
+<script>addEventListener('error', () => { document.getElementById('sorry').hidden = false; });</script>
+<script src="three.min.js"></script>
+<script src="shapes.js"></script>
 <script src="film.js"></script>
 <script src="sound.js"></script>
 <script src="player.js"></script>

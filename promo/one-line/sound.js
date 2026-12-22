@@ -53,7 +53,7 @@ function score(ac, from) {
     tone(26.5, 2.2, 90, 28, 1);
     for (const [f, pan] of [[130.8, -0.8], [196, 0.8], [261.6, -0.4], [329.6, 0.4], [493.9, 0]]) tone(26.5, 7, f, f, 0.13, 'triangle', pan);
     for (const [at] of FORMS) { tone(at, 0.35, 120, 42, 0.8); hiss(at, 0.06, 4200, 1); }
-    for (const [f, pan] of [[110, 0], [164.8, -0.8], [220, 0.8], [329.6, -0.3], [440, 0.3]]) tone(34.5, 5.4, f, f, 0.13, 'triangle', pan, 0.3);
-    Object.keys(TOKENS).forEach((_, i) => tone(34.75 + i * 0.09, 0.5, [440, 494, 554, 659, 740][i % 5] * (i < 5 ? 1 : 2), [440, 494, 554, 659, 740][i % 5] * (i < 5 ? 1 : 2), 0.07, 'sine', (i % 3) - 1));
+    for (const [f, pan] of [[110, 0], [164.8, -0.8], [220, 0.8], [329.6, -0.3], [440, 0.3]]) tone(34.5, 9.2, f, f, 0.13, 'triangle', pan, 0.3);
+    Object.keys(TOKENS).forEach((_, i) => tone(37.55 + TOKENS[Object.keys(TOKENS)[i]][3] * 0.3 + (i % 3) * 0.04, 0.5, [440, 494, 554, 659, 740][i % 5] * (i < 5 ? 1 : 2), [440, 494, 554, 659, 740][i % 5] * (i < 5 ? 1 : 2), 0.07, 'sine', (i % 3) - 1));
     return bus;
 }
