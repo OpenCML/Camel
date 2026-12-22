@@ -6755,7 +6755,10 @@ class RewriteModule final : public BuiltinModule {
         camel::core::OperatorTable::instance().declareUnfoldable(
             "rewrite",
             {"rule", "rule_when", "rule_generic", "fact"});
-        // What the operators that read a graph touch: the graph, read and never written.
+        // What the operators that read a graph touch: the graph module's readonly `graph` resource,
+        // read and never written. It is the resource `graph.cml` declares and the graph module's
+        // own queries name as `graph::graph`, so the read of a rewrite operator and the read of a
+        // query are one resource, ordered together.
         // `saturate` reads the graphs of the rules'
         // two sides and of the function it is applied to, and hands back a new function value --
         // the graph it read is an immutable value, so no clause writes it. `check` reads the same
@@ -6776,7 +6779,10 @@ class RewriteModule final : public BuiltinModule {
             using camel::core::sem::operandAccess;
             using camel::core::sem::ResourceClass;
             camel::core::sem::ResourceSpec readsGraph;
-            readsGraph.accesses = {ambientAccess("graph", AccessMode::Read)};
+            readsGraph.accesses = {ambientAccess(
+                "graph::graph",
+                AccessMode::Read,
+                camel::core::sem::ResourceModifiers{.readonly = true})};
             // `matches` reads the draft of its graph; `apply` writes the draft the node belongs to.
             // Both bind the draft their handle names, the way the graph's query and edit operators
             // do.

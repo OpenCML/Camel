@@ -746,7 +746,7 @@ f77d94100757ea7b ok src/stdlib/process.cml
 017d3f1485f9eddd ok src/stdlib/python.cml
 c2ab0cb880365ab9 ok src/stdlib/random.cml
 ab2f0a91dfea138e ok src/stdlib/re.cml
-5893591a98977733 ok src/stdlib/rewrite.cml
+ab24d548347affaa ok src/stdlib/rewrite.cml
 b2e928b15bc1a229 ok src/stdlib/rules.cml
 5e963f7005b9eb2c ok src/stdlib/schedule.cml
 6d1c767615a06425 ok src/stdlib/sim.cml

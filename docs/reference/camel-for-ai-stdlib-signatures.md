@@ -1027,25 +1027,25 @@ is_columns: () => bool
 **`rewrite`** — import { ... } from rewrite — 20 name(s)
 
 ```text
-rewrite: <rules: Rule[], strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false, score: ((m: Match<rules>) => int)? = null, charge: ((m: Match<rules>) => int)? = null, key: ((m: Match<rules>) => int)? = null, budget: int = -1, by: ((n: Node) => float)? = null, at: Match<rules>[]? = null> (f: F) => F! panic when is_function::<F>()
+rewrite: <rules: Rule[], strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false, score: ((m: Match<rules>) => int)? = null, charge: ((m: Match<rules>) => int)? = null, key: ((m: Match<rules>) => int)? = null, budget: int = -1, by: ((n: Node) => float)? = null, at: Match<rules>[]? = null> (f: F) => F! panic uses graph when is_function::<F>()
 matches: <rules: Rule[]> (d: Graph) => Match<rules>[] panic uses d
 matches: <rules: Rule> (d: Graph) => Match<rules>[] panic uses d
 apply: <rules: Rule[]> (n: Node) => bool panic uses var n
 apply: <rules: Rule[], by: (n: Node) => float> (n: Node) => bool panic uses var n
 apply: <rules: Rule> (n: Node) => bool panic uses var n
-saturate: <rules: Rule[], rounds: int = 6, strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false> (f: F) => F! panic when is_function::<F>()
-extract: <cost: (n: Node) => float> (f: F) => F! when is_function::<F>()
-run: <rules: Rule[], rounds: int = 16, strict: bool = false, explain: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false, by: ((n: Node) => float)? = null> (f: F) => Run<F>! panic when is_function::<F>()
+saturate: <rules: Rule[], rounds: int = 6, strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false> (f: F) => F! panic uses graph when is_function::<F>()
+extract: <cost: (n: Node) => float> (f: F) => F! uses graph when is_function::<F>()
+run: <rules: Rule[], rounds: int = 16, strict: bool = false, explain: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false, by: ((n: Node) => float)? = null> (f: F) => Run<F>! panic uses graph when is_function::<F>()
 fixpoint: <t: (f: F) => F!, n: int> (f: F) => F! when is_function::<F>()
 optional: <t: (f: F) => F!> (f: F) => F! when is_function::<F>()
 first: <t1: (f: F) => F!, t2: (f: F) => F!> (f: F) => F! when is_function::<F>()
-check: <samples: int = 100, seed: int = 0> (rules: Rule[]) => CheckReport panic
-check: <samples: int = 100, seed: int = 0> (rules: Rule[], over: F) => CheckReport panic when is_function::<F>()
+check: <samples: int = 100, seed: int = 0> (rules: Rule[]) => CheckReport panic uses graph
+check: <samples: int = 100, seed: int = 0> (rules: Rule[], over: F) => CheckReport panic uses graph when is_function::<F>()
 check_text: (r: CheckReport) => string
 coverage_table: string
 explain: <a: Node, b: Node> (r: Run<F>) => Proof!
 explain_all: (r: Run<F>) => Proof! pure
-why_not: <rule: Rule, v: Node> (r: Run<F>) => string! panic
+why_not: <rule: Rule, v: Node> (r: Run<F>) => string! panic uses graph
 rule_name: (r: Rule) => string pure
 rule_two_way: (r: Rule) => bool pure
 rule_needs: (r: Rule) => int pure
