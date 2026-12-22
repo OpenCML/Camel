@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Camel: The program is the graph</title>
 <style>
-    html, body { margin: 0; height: 100%; background: #0b0b0c; overflow: hidden; }
+    html, body { margin: 0; height: 100%; background: #faf6ee; overflow: hidden; }
     #stage { position: absolute; inset: 0; margin: auto; aspect-ratio: 16 / 9; max-width: 100vw; max-height: 100vh; width: min(100vw, 177.78vh); overflow: hidden; }
     canvas { position: absolute; width: 100%; height: 100%; }
-    #light { pointer-events: none; mix-blend-mode: plus-lighter; }
-    #play { position: absolute; inset: 0; border: 0; background: rgba(11, 11, 12, 0.35); color: #0b0b0c; cursor: pointer; font: 600 22px system-ui, sans-serif; }
-    #play span { background: #ffb300; padding: 18px 40px; }
-    #voice { position: absolute; left: 0; right: 0; top: 62%; text-align: center; color: #f2eee4; font: 16px system-ui, sans-serif; text-shadow: 0 0 8px #0b0b0c, 0 0 8px #0b0b0c; }
+    #light { pointer-events: none; opacity: 0.5; }
+    #play { position: absolute; inset: 0; border: 0; background: rgba(250, 246, 238, 0.35); color: #faf6ee; cursor: pointer; font: 600 22px system-ui, sans-serif; }
+    #play span { background: #ee6428; padding: 18px 40px; }
+    #voice { position: absolute; left: 0; right: 0; top: 62%; text-align: center; color: #242c49; font: 16px system-ui, sans-serif; text-shadow: 0 0 8px #faf6ee, 0 0 8px #faf6ee; }
     #play span:empty { display: none; }
 </style>
 <div id="stage"><canvas id="ink" width="1920" height="1080"></canvas><canvas id="light" width="480" height="270"></canvas><button id="play"><span>Preparing the sound</span></button><label id="voice"><input type="checkbox" checked> Draft voice: this browser reads the narration</label></div>
@@ -32,7 +32,7 @@
         $('light').style.display = lit(t) ? '' : 'none';
         if (!lit(t)) return;
         spread.globalCompositeOperation = 'copy';
-        spread.filter = 'blur(3.5px) brightness(1.5)';
+        spread.filter = 'blur(3.5px)';
         spread.drawImage(light, 0, 0);
     };
     (async () => {
@@ -40,7 +40,7 @@
         mathematics(CUE.math);
         paint(parseFloat(location.hash.slice(3)) || 7);
         const sound = await score(0, LENGTH);
-        let ac, node, began = 0, at = clamp(parseFloat(location.hash.slice(3)) || 0, 0, LENGTH - 1), playing = false; // #t=85 starts there
+        let ac, node, began = 0, at = clamp(parseFloat(location.hash.slice(3)) || 0, 0, LENGTH - 1), running = false; // #t=85 starts there
         say.textContent = 'Play';
         const chosen = () => { const all = speechSynthesis.getVoices().filter((v) => /^en/.test(v.lang)), like = [/Ava.*Natural/, /Natural.*United States|(Andrew|Ava|Brian|Emma).*Natural/, /Natural/, /Google US/, /Samantha|Daniel|Alex/]; return like.map((k) => all.find((v) => k.test(v.name))).find(Boolean) || all[0]; };
         // a voice starts a moment after it is asked: how long that takes is learnt from each sentence
@@ -58,9 +58,9 @@
                 speechSynthesis.speak(u);
             }
         };
-        const stop = () => { window.speechSynthesis?.cancel(); $('voice').style.display = ''; playing = false; node.onended = null; node.stop(); };
+        const stop = () => { window.speechSynthesis?.cancel(); $('voice').style.display = ''; running = false; node.onended = null; node.stop(); };
         const step = () => {
-            if (!playing) return;
+            if (!running) return;
             const t = ac.currentTime - began;
             if (t >= LENGTH) { stop(); at = 0; paint(LENGTH); say.textContent = 'Play again'; $('play').style.background = 'transparent'; return; }
             paint(Math.max(0, t));
@@ -70,13 +70,13 @@
         $('play').onclick = () => {
             ac ||= new AudioContext();
             ac.resume();
-            if (playing) { at = ac.currentTime - began; stop(); say.textContent = 'Play'; return; }
+            if (running) { at = ac.currentTime - began; stop(); say.textContent = 'Play'; return; }
             node = ac.createBufferSource();
             node.buffer = sound;
             node.connect(ac.destination);
             began = ac.currentTime + 0.05 - at;
             node.start(ac.currentTime + 0.05, at);
-            playing = true;
+            running = true;
             said = SAY.findIndex(([begins, , , , same]) => begins >= at && !same);
             if (said < 0) said = SAY.length;
             $('voice').style.display = 'none';
@@ -88,7 +88,7 @@
         addEventListener('keydown', (e) => {
             const by = { ArrowLeft: -5, ArrowRight: 5 }[e.key];
             if (!by) return;
-            const was = playing;
+            const was = running;
             if (was) $('play').onclick();
             at = clamp(at + by, 0, LENGTH - 1);
             paint(at);
