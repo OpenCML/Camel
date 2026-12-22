@@ -44,9 +44,25 @@ import {
 import { CXX_RUNTIME_LIBRARY, cxxRuntimeVerdict } from './cxx-runtime-guard.mjs'
 import { findFetchedLibrary } from './ort-release.mjs'
 
+// Every file this script puts into the install replaces the old one by a rename: the new contents are
+// written beside the target and moved over it. A run may be executing `bin/camel` or holding a
+// library from the previous install while this one is written, and writing into a file that is being
+// executed fails (ETXTBSY) where a rename does not -- the running process keeps the old file.
+function replaceFile(source, destination) {
+    const staged = `${destination}.staged-${process.pid}`
+    fs.copyFileSync(source, staged)
+    try {
+        fs.renameSync(staged, destination)
+    } catch (error) {
+        try { fs.rmSync(staged, { force: true }) } catch {}
+        throw error
+    }
+}
+
 // The Debug build has its own artifact directory: the Release tree stays at out/latest, so the
 // test runner can address a Debug binary by path (--build debug) instead of guessing which
 // configuration last overwrote out/latest.
+
 const CONFIG_MAP = {
     build: { config: 'Release', tag: 'latest' },
     debug: { config: 'Debug', tag: 'debug' },
@@ -310,7 +326,7 @@ function collectCxxRuntimeLibrary(libsDir) {
         return
     }
     const destination = path.join(libsDir, CXX_RUNTIME_LIBRARY)
-    fs.copyFileSync(source, destination)
+    replaceFile(source, destination)
     fs.chmodSync(destination, 0o755)
     logStep(`Bundled ${CXX_RUNTIME_LIBRARY} from ${source}: the binaries load it from libs/`)
 }
@@ -401,7 +417,7 @@ function collectOnnxRuntimeLibrary(outRoot) {
     const libDir = path.join(outRoot, 'lib')
     ensureDir(libDir)
     const destination = path.join(libDir, ONNXRUNTIME_LIBRARY)
-    fs.copyFileSync(source, destination)
+    replaceFile(source, destination)
     fs.chmodSync(destination, 0o755)
     logStep(`Bundled ${ONNXRUNTIME_LIBRARY} from ${source}: \`run\` loads it from out/<tag>/lib`)
 }
@@ -553,7 +569,7 @@ function collect(config, tag) {
                 const copyExe = isWindows ? f.endsWith('.exe') : !/\.(o|a|obj|d|pdb)$/i.test(f)
                 const copyPdb = isWindows && config === 'Debug' && f.endsWith('.pdb')
                 if (copyExe || copyPdb) {
-                    fs.copyFileSync(srcPath, path.join(binDir, f))
+                    replaceFile(srcPath, path.join(binDir, f))
                 }
             }
         }
@@ -582,7 +598,7 @@ function collect(config, tag) {
                 logWarn(`${manifest} names ${listed}, and this build wrote no such file`)
                 continue
             }
-            fs.copyFileSync(listed, path.join(binDir, path.basename(listed)))
+            replaceFile(listed, path.join(binDir, path.basename(listed)))
         }
     }
 
@@ -596,20 +612,20 @@ function collect(config, tag) {
         if (!builtPath) {
             continue
         }
-        fs.copyFileSync(builtPath, path.join(libsDir, coreLib))
+        replaceFile(builtPath, path.join(libsDir, coreLib))
         copiedCore += 1
         // Windows consumers of the runtime bridge link its import library, not the DLL.
         if (isWindows) {
             const importLib = builtPath.replace(/\.dll$/i, '.lib')
             if (fs.existsSync(importLib)) {
-                fs.copyFileSync(importLib, path.join(libsDir, path.basename(importLib)))
+                replaceFile(importLib, path.join(libsDir, path.basename(importLib)))
             } else {
                 logWarn(`Import library not found: ${importLib}`)
             }
             if (config === 'Debug') {
                 const pdbPath = builtPath.replace(/\.dll$/i, '.pdb')
                 if (fs.existsSync(pdbPath)) {
-                    fs.copyFileSync(pdbPath, path.join(libsDir, path.basename(pdbPath)))
+                    replaceFile(pdbPath, path.join(libsDir, path.basename(pdbPath)))
                 }
             }
         }
@@ -624,7 +640,7 @@ function collect(config, tag) {
             logWarn(`No static component library found under build/ for ${config}: ${staticLib}`)
             continue
         }
-        fs.copyFileSync(builtPath, path.join(libsDir, staticLib))
+        replaceFile(builtPath, path.join(libsDir, staticLib))
         copiedStatic += 1
     }
     if (copiedStatic !== componentStaticLibNames.length) {
@@ -635,7 +651,7 @@ function collect(config, tag) {
     // the `.cmo` files are: a retired module's archive left in the build tree must not be installed.
     const moduleStaticLibs = moduleStaticFiles(config)
     for (const staticLib of moduleStaticLibs) {
-        fs.copyFileSync(staticLib, path.join(libsDir, path.basename(staticLib)))
+        replaceFile(staticLib, path.join(libsDir, path.basename(staticLib)))
     }
     if (moduleStaticLibs.length === 0) {
         logWarn(`No static module libraries found under build/ for ${config}`)
@@ -648,7 +664,7 @@ function collect(config, tag) {
     // succeeded.
     const moduleLinkTable = path.join(BASEDIR, 'build', `camel-module-links-${config}.txt`)
     if (fs.existsSync(moduleLinkTable)) {
-        fs.copyFileSync(moduleLinkTable, path.join(libsDir, 'camel-module-links.txt'))
+        replaceFile(moduleLinkTable, path.join(libsDir, 'camel-module-links.txt'))
     } else {
         logWarn(`No module link table found at ${moduleLinkTable}`)
     }
@@ -656,7 +672,7 @@ function collect(config, tag) {
     if (fs.existsSync(linkSupport)) {
         const supportLib = fs.readFileSync(linkSupport, 'utf-8').trim()
         if (supportLib && fs.existsSync(supportLib)) {
-            fs.copyFileSync(supportLib, path.join(libsDir, isWindows ? 'fmt.lib' : 'libfmt.a'))
+            replaceFile(supportLib, path.join(libsDir, isWindows ? 'fmt.lib' : 'libfmt.a'))
         } else {
             logWarn(`The link support manifest names no existing fmt archive: ${supportLib}`)
         }
@@ -686,7 +702,7 @@ function collect(config, tag) {
         }
         for (const dllPath of dlls) {
             const dllName = path.basename(dllPath)
-            fs.copyFileSync(dllPath, path.join(libsDir, dllName))
+            replaceFile(dllPath, path.join(libsDir, dllName))
         }
     }
 
@@ -717,7 +733,7 @@ function collect(config, tag) {
                 logWarn(`${path.basename(extensionManifest)} names ${listed}, and this build wrote no such file`)
                 continue
             }
-            fs.copyFileSync(listed, path.join(pythonDir, path.basename(listed)))
+            replaceFile(listed, path.join(pythonDir, path.basename(listed)))
         }
     } else {
         const pythonBuildDir = [
@@ -732,7 +748,7 @@ function collect(config, tag) {
                 const srcPath = path.join(pythonBuildDir, f)
                 if (!fs.statSync(srcPath).isFile()) continue
                 if (!isPythonExtensionName(f)) continue
-                fs.copyFileSync(srcPath, path.join(pythonDir, f))
+                replaceFile(srcPath, path.join(pythonDir, f))
             }
         }
     }
@@ -780,7 +796,7 @@ function collect(config, tag) {
                       ? path.join(stdlibDir, entry.name)
                       : path.join(stdlibDir, ...parts)
                 fs.mkdirSync(path.dirname(target), { recursive: true })
-                fs.copyFileSync(abs, target)
+                replaceFile(abs, target)
             }
         }
         walk(stdlibSource, '')
@@ -795,11 +811,11 @@ function collect(config, tag) {
     const installedCmo = new Set()
     for (const src of moduleFiles) {
         const name = path.basename(src)
-        fs.copyFileSync(src, path.join(stdlibDir, name))
+        replaceFile(src, path.join(stdlibDir, name))
         installedCmo.add(name)
         const pdb = src.replace(/\.cmo$/, '.pdb')
         if (fs.existsSync(pdb)) {
-            fs.copyFileSync(pdb, path.join(stdlibDir, path.basename(pdb)))
+            replaceFile(pdb, path.join(stdlibDir, path.basename(pdb)))
         }
     }
     // stdlib/ is copied verbatim above, so a stale `.cmo` still in the source tree would land in
@@ -838,7 +854,7 @@ function collect(config, tag) {
                 lower.endsWith('.so') ||
                 lower.endsWith('.dylib')
             if (isBridge && isLibrary) {
-                fs.copyFileSync(path.join(bridgeDir, f), path.join(libsDir, f))
+                replaceFile(path.join(bridgeDir, f), path.join(libsDir, f))
             }
         }
     }
