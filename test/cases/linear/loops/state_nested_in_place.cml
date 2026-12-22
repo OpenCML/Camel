@@ -1,9 +1,8 @@
 /**
- * A loop that writes an element of a row of an array state (`b[i][k] = v`) updates the row and the
- * array in place: the array is copied once when the loop takes it over, and each row once, the
- * first time it is written. What may not change stays as it was: an array the loop started from
- * and another name holds, a row a name was bound to before the write, a value a closure captured,
- * and a row two slots share.
+ * A loop that writes an element of a row of an array state (`b[i][k] = v`). The plan answers the
+ * state with the copying form, so no copy is made at the loop's entry; what may not change stays
+ * as it was: an array the loop started from and another name holds, a row a name was bound to
+ * before the write, a value a closure captured, and a row two slots share.
  */
 func fresh() => int[][] {
     return [[1, 2], [3, 4]]

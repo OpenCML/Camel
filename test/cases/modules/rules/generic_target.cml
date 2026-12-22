@@ -29,8 +29,8 @@ func i64_wide(x: int) => int {
     return x + 3000000000 - 3000000000
 }
 
-/// A value no law touches: the string laws are not the ones under test, and a value of a type
-/// `add_minus_zero` cannot be written for is what `why_not` reports the failed attempt of.
+/// A value no law touches: the string laws are not the ones under test, and a value whose type
+/// gives `add_minus_zero` no instance is what `why_not` reports as such.
 func greet() => string {
     return 'generic law'
 }

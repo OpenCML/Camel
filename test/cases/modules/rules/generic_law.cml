@@ -93,9 +93,9 @@ export func why_i32::<F>(p: F) => F! spelling sync {
 }
 
 /// The other half of the read-out: at a value of a type the float law cannot be written for, the
-/// answer is what was tried. A failed instantiation is silent where it happens -- nothing of it
-/// reaches the program, and the tuple is remembered as one that did not come about -- so this is
-/// the one place its reason is read (the rule on
+/// node's type makes `T = string`, the type-level condition `is_float::<T>()` rejects it, and the
+/// engine's solver offers no tuple, so no instance is materialized and nothing of it reaches the
+/// program. `why_not` reports that no instance could be made for the value's type (the rule on
 /// `generic-rule-instantiation-set-and-predicate`, §3).
 export func why_no_instance::<F>(p: F) => F! spelling sync {
     return match p->run<[add_zero, add_minus_zero], explain: true> {
