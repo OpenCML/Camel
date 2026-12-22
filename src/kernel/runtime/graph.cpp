@@ -22,6 +22,7 @@
 #include "camel/runtime/effect_liveness.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/fact_slots.h"
+#include "camel/runtime/graph_limits.h"
 #include "camel/runtime/graph_txn.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/node_operator.h"
@@ -1554,23 +1555,21 @@ void emitDraftPayload(
         const gc_off_t orderAt = planned.dropsOrder
                                      ? static_cast<gc_off_t>(inputCursor)
                                      : appendSorted(draft.orderInputsOf(planned.draftId), true);
+        // Origin ids index the origin table of the source manager, a vector of records: they
+        // fit 32 bits long before memory runs out (design 3.8: a 32-bit OriginId per node).
+        const uint64_t origin = draft.nodeOrigin(planned.draftId);
         // The groups are told apart by offsets from the first input: a node holds at most 65535
-        // inputs (graph-model R4), and a node past it is a graph the encoding cannot write.
-        if (CAMEL_UNLIKELY(inputCursor - record.inBegin > std::numeric_limits<uint16_t>::max())) {
-            throw std::runtime_error(
-                std::format(
-                    "Node {} of this graph has {} inputs, past the 65535 a node record can "
-                    "address.",
-                    planned.ref,
-                    inputCursor - record.inBegin));
+        // inputs (graph-model R4), and a node past it is a graph the encoding cannot write. It is
+        // a resource limit, reported at this node's origin as RuntimeDiag::NodeInputLimitExceeded,
+        // not a runtime fault the program could catch: a try block does not turn it into an error
+        // value (docs/design/release/reference/program.cn.md 3).
+        if (CAMEL_UNLIKELY(inputCursor - record.inBegin > kMaxNodeInputs)) {
+            throw NodeInputLimitExceeded(planned.ref, inputCursor - record.inBegin, origin);
         }
         record.withOff  = static_cast<uint16_t>(withAt - record.inBegin);
         record.syncOff  = static_cast<uint16_t>(syncAt - record.inBegin);
         record.orderOff = static_cast<uint16_t>(orderAt - record.inBegin);
         record.payload = planned.payload;
-        // Origin ids index the origin table of the source manager, a vector of records: they
-        // fit 32 bits long before memory runs out (design 3.8: a 32-bit OriginId per node).
-        const uint64_t origin = draft.nodeOrigin(planned.draftId);
         ASSERT(origin <= std::numeric_limits<uint32_t>::max(), "Origin id beyond 32 bits.");
         payload.origins[planned.ref] = static_cast<uint32_t>(origin);
         if (payload.permissions) {

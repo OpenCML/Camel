@@ -31,6 +31,7 @@
 #include "camel/parse/parse.h"
 #include "camel/profile/profile.h"
 #include "camel/runtime/canonical.h"
+#include "camel/runtime/graph_limits.h"
 #include "camel/runtime/install.h"
 #include "camel/runtime/operator_instance.h"
 #include "camel/runtime/operator_reuse.h"
@@ -1343,6 +1344,28 @@ int runCommand(int argc, char *argv[]) {
                 diag.atOrigin(e.origin());
             }
             diag.commit(std::string(), std::string(e.what()));
+        } catch (const DiagnosticsLimitExceededBaseException &) {
+            // The sink stops at its first error; the diagnostic is recorded and dumped below.
+        }
+        setPipelineStage("");
+        ctx->runtimeDiagSink()->dump(diagOut, useJsonFormat);
+        return 1;
+    } catch (const camel::runtime::NodeInputLimitExceeded &e) {
+        // A graph node past the 65535 inputs a node record addresses, outside any pass: the program
+        // was encoded into graphs. It is the same resource limit the pass driver reports, at the
+        // node's own source origin; the compile-time path has no pass to name, so the stage is
+        // "compile" and the report carries the node's position.
+        if (!ctx) {
+            reportInternalError(e.what());
+            return 1;
+        }
+        setPipelineStage("compile");
+        try {
+            auto diag = ctx->runtimeDiagSink()->of(RuntimeDiag::NodeInputLimitExceeded);
+            if (e.origin() != camel::source::kInvalidOriginId) {
+                diag.atOrigin(e.origin());
+            }
+            diag.commit(e.node(), e.inputs());
         } catch (const DiagnosticsLimitExceededBaseException &) {
             // The sink stops at its first error; the diagnostic is recorded and dumped below.
         }

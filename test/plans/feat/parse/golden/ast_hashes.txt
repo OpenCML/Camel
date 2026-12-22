@@ -5793,6 +5793,7 @@ ee53e4420f5766ca ok test/cases/runtime/held_graphs/held_graphs_survive_the_commi
 d03197fa5c1a7ddd ok test/cases/runtime/jit_refusal/compiled_program.cml
 e95413bc60ebc358 ok test/cases/runtime/load/empty.cml
 74dc90f6560c8c44 ok test/cases/runtime/no_value_return/program.cml
+e4c0ebfdc12ae76e ok test/cases/runtime/node_input_limit/over_limit.cml
 a4616e94f870144c ok test/cases/runtime/oper_selection/plain.cml
 1620df04b3a2a0ee ok test/cases/runtime/oper_shape/cast_pair_conversion.cml
 4a7c569f464b09ab ok test/cases/runtime/oper_shape/two_forms_one_shape.cml
