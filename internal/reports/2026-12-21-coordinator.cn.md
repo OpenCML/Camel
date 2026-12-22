@@ -527,3 +527,5 @@ integration    `b549f57f5c`（105b 落点 17:18；16:43 为 328 记录 `b31303ad
 **C-198**：换底 pin `5b0aca21ac`（基 `dc642723`，9 笔）；自报并修两条本切新红（`attempt.compiled.inline_jit`、`reader.container_readback`；commit `16d99764ea`：`rebindProgramFunctionValues`），点名复验 43/43；45 目标全量读数在跑。
 
 **D-1222-82（19:43）**：330 实情收到、不回退；331 拿 330 红表对照时 `stream_library.segments.{fvm,jit,nvm,prl}` 与 `debugger.explain_returned` 会被算「已知」不再挡发布 → 331 起跑前这 5 条在待测尖点名跑绿、331 读数逐名确认绿、缺一不发布、报 DM 单列；已写进 331 起批令。
+
+**D-1222-83（19:52）**：C-432 六条表外红裁定——1/3/5 与 2 的流类型拼写同意迁；4 `rewrite_inline` 及慢层两条同意迁（交回写清 `core.resources 12→8` 少的 4 项）；2/6 多出的 `std:op/cast` 是缺陷、期望不改、修类型检查器处理标注处（没写资源的位置按值资源填上再判转换，相同不建节点）；判据 `casts.length===0` 不改期望即绿 + 写成 `int.. pure` 对每轮打印 loop 应报类型不符。105e 先走 C-364+C-429，C-432 修好再上车；C-440 与 C-432 都动类型检查器流/each，后落者复跑 `segments` 与六条。
