@@ -719,20 +719,34 @@ void BytecodeHandoff::runEachRangeTask(EachRun &run, EachRange &range) {
     EachInheritedProgram program(region.thread(), run.parentProgram);
     EachInheritedRound inRound(region.thread(), true);
     region.enter();
+    const auto publishFault = [&] {
+        range.faultAt = static_cast<size_t>(range.begin);
+        size_t before = run.faultRound.load(std::memory_order_relaxed);
+        while (range.faultAt < before &&
+               !run.faultRound.compare_exchange_weak(before, range.faultAt)) {
+        }
+    };
     try {
         ChainScope chains(*this, region, /*workerEntry=*/false);
         FastVmChainScope chainHook(chains.hook());
         EachScope eachScope(*this, region, &chains);
         FastVmSafepointScope safepoints({&pollSafepoint, &region});
         const camel::core::error::DescribedFaultScope describedFaults;
-        runEachRange(run, range, eachScope.hook());
-    } catch (...) {
-        range.error   = std::current_exception();
-        range.faultAt = static_cast<size_t>(range.begin);
-        size_t before = run.faultRound.load(std::memory_order_relaxed);
-        while (range.faultAt < before &&
-               !run.faultRound.compare_exchange_weak(before, range.faultAt)) {
+        try {
+            runEachRange(run, range, eachScope.hook());
+        } catch (...) {
+            // Publish the fault before the chain scope goes: a round that was already running
+            // may take the locks this range releases, and it must see the lower round's fault
+            // by its next node, not in the window the unwind itself takes.
+            range.error = std::current_exception();
+            publishFault();
+            throw;
         }
+    } catch (...) {
+        if (range.error == nullptr) {
+            range.error = std::current_exception();
+        }
+        publishFault();
     }
 }
 
@@ -815,9 +829,19 @@ void BytecodeHandoff::runEachRange(EachRun &run, EachRange &range, FastVmEachHoo
             ::Array *before = child->get<::Array *>(loop.stateSlot);
             keptBefore      = before == nullptr ? 0 : before->size();
         }
+        FastVmEachHook roundHook = eachHook;
+        roundHook.faultRound     = &run.faultRound;
+        roundHook.round          = round;
         try {
-            interpreter.vm
-                .callEachRange(child, loop, run.pcs.roundStartPc, run.parentDepth, eachHook);
+            const auto roundResult =
+                interpreter.vm
+                    .callEachRange(child, loop, run.pcs.roundStartPc, run.parentDepth, roundHook);
+            if (roundResult.stopped) {
+                // A lower round's fault is known: this round stopped at its next root-frame
+                // node. It neither adds to the answer nor records a fault; its values and frame
+                // go with the range.
+                break;
+            }
         } catch (...) {
             range.error   = std::current_exception();
             range.faultAt = round;

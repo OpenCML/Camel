@@ -114,6 +114,67 @@ static thread_local size_t s_jit_save_depth = 0;
 #define OBSERVE_RUNTIME_FAULT(fault) ((void)0)
 #endif
 
+// Only the range-loop interpreter checks the round's stop at a node boundary. Ordinary and
+// unsplit loops dispatch directly, with no extra instruction on any transition.
+#ifdef CAMEL_FVM_EACH_RANGE_LOOP
+#define FVM_EACH_RANGE_STOP_CHECK()                                                                \
+    do {                                                                                           \
+        if (currFrame == rootActiveFrame && eachHook_.faultRound != nullptr) {                     \
+            bool atNodeStart = false;                                                              \
+            if (pc >= eachNodeEnd) {                                                               \
+                size_t nodeEnd  = 0;                                                               \
+                const auto node = faultNodeAtPc(currFrame, pc, nodeEnd, hostImage_);               \
+                if (node != camel::runtime::kInvalidNodeRef) {                                     \
+                    size_t prevEnd  = 0;                                                           \
+                    const auto prev = pc == 0                                                      \
+                                          ? camel::runtime::kInvalidNodeRef                        \
+                                          : faultNodeAtPc(currFrame, pc - 1, prevEnd, hostImage_); \
+                    atNodeStart     = prev != node;                                                \
+                    eachNodeStart   = pc;                                                          \
+                    eachNodeEnd     = nodeEnd;                                                     \
+                } else {                                                                           \
+                    eachNodeStart = pc + 1;                                                        \
+                    eachNodeEnd   = pc + 1;                                                        \
+                }                                                                                  \
+            } else if (pc < eachNodeStart) {                                                       \
+                /* A backward jump may land on the first instruction of an earlier node; when it   \
+                 * lands inside a node it is not a boundary. The forward path above never          \
+                 * inspects an instruction inside a node. */                                       \
+                size_t nodeEnd  = 0;                                                               \
+                const auto node = faultNodeAtPc(currFrame, pc, nodeEnd, hostImage_);               \
+                if (node != camel::runtime::kInvalidNodeRef) {                                     \
+                    size_t prevEnd  = 0;                                                           \
+                    const auto prev = pc == 0                                                      \
+                                          ? camel::runtime::kInvalidNodeRef                        \
+                                          : faultNodeAtPc(currFrame, pc - 1, prevEnd, hostImage_); \
+                    atNodeStart     = prev != node;                                                \
+                    eachNodeStart   = pc;                                                          \
+                    eachNodeEnd     = nodeEnd;                                                     \
+                }                                                                                  \
+            }                                                                                      \
+            if (atNodeStart &&                                                                     \
+                eachHook_.round > eachHook_.faultRound->load(std::memory_order_acquire)) {         \
+                /* Leave as a round that ended: release what this range holds, wait for the        \
+                 * chains it offered, and do not run the loop's End or join the round. */          \
+                if (eachAtomicHeld) {                                                              \
+                    const FastVmChainHook &hook = fastVmChainHook();                               \
+                    if (hook.atomicUnlock != nullptr) {                                            \
+                        hook.atomicUnlock(hook.host);                                              \
+                    }                                                                              \
+                    eachAtomicHeld = false;                                                        \
+                }                                                                                  \
+                fastVmUnwindChains();                                                              \
+                return CallResult{NullSlot, currFrame, nullptr, false, true};                      \
+            }                                                                                      \
+        }                                                                                          \
+    } while (0)
+#else
+#define FVM_EACH_RANGE_STOP_CHECK()                                                                \
+    do {                                                                                           \
+    } while (0)
+#endif
+#define FVM_DISPATCH() goto *dispatchTable[static_cast<size_t>(bc->opcode)]
+
 #define NEXT()                                                                                     \
     do {                                                                                           \
         pc += bc->opsize;                                                                          \
@@ -125,7 +186,8 @@ static thread_local size_t s_jit_save_depth = 0;
         while (faultSkipAtPc(pc, currFrame, hostImage_)) {                                         \
         }                                                                                          \
         bc = &base[pc];                                                                            \
-        goto *dispatchTable[static_cast<size_t>(bc->opcode)];                                      \
+        FVM_EACH_RANGE_STOP_CHECK();                                                               \
+        FVM_DISPATCH();                                                                            \
     } while (0)
 
 #define JUMP()                                                                                     \
@@ -136,7 +198,8 @@ static thread_local size_t s_jit_save_depth = 0;
         while (faultSkipAtPc(pc, currFrame, hostImage_)) {                                         \
         }                                                                                          \
         bc = &base[pc];                                                                            \
-        goto *dispatchTable[static_cast<size_t>(bc->opcode)];                                      \
+        FVM_EACH_RANGE_STOP_CHECK();                                                               \
+        FVM_DISPATCH();                                                                            \
     } while (0)
 
 #define DEF_BIN_OP_LABEL(LABEL, TYPE, OP)                                                          \
@@ -271,8 +334,9 @@ struct RegionOpenerScope {
 } // namespace
 
 // inspectvm.cpp compiles this file a second time for the observed loop; the entry method belongs
-// to the pass, not to that loop, so it is defined only by the ordinary compilation.
-#if ENABLE_FASTVM_JIT && !defined(CAMEL_FVM_INSPECTED_LOOP)
+// to the pass, not to that loop, so it is defined only by the ordinary compilation. eachrangevm.cpp
+// compiles the range loop a third time; the entry method is shared by all three loops.
+#if ENABLE_FASTVM_JIT && !defined(CAMEL_FVM_INSPECTED_LOOP) && !defined(CAMEL_FVM_EACH_RANGE_LOOP)
 slot_t FastVMSchedPass::invokeJitEntry(jit::JitEntryFn fn, Frame *frame, void *jitCtx) {
     CurrentPassScope currentPassScope(this);
     RegionOpenerScope regionOpenerScope(&openRegionOnFastVm);
@@ -388,6 +452,14 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
     const size_t nestedCallsBase = resume != nullptr ? resume->nestedCallsBase : nestedCalls_;
     CurrentPassScope currentPassScope(this);
     RegionOpenerScope regionOpenerScope(&openRegionOnFastVm);
+#ifdef CAMEL_FVM_EACH_RANGE_LOOP
+    // The range loop's own view of the round: the root-frame node whose bytecodes are being run,
+    // and whether this range, at its root frame, holds an atomic region. Both are compiled out of
+    // the ordinary and inspected loops.
+    size_t eachNodeStart = pc;
+    size_t eachNodeEnd   = pc;
+    bool eachAtomicHeld  = false;
+#endif
     // The host's chain hook is installed exactly when the host runs this image's chains through the
     // chain scheduler (std::prl); an image whose chains stay in plan order (std::fvm, std::jit) has
     // none. That is the executor's answer to the fork-shared question
@@ -448,6 +520,12 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             while (faultSkipAtPc(pc, currFrame, hostImage_)) {
             }
             bc = &base[pc];
+            // A round the range host has abandoned stops at the first root-frame node boundary
+            // after the host's `faultRound` names a lower round. A call node is one node: its
+            // callee frame runs to its caller's return, where the root is the root again. The
+            // check is in the range loop's transitions only; ordinary and unsplit loops carry no
+            // such instruction.
+            FVM_EACH_RANGE_STOP_CHECK();
             try {
                 static void *dispatchTable[256] = {
                     &&label_RETN,      // 0
@@ -855,6 +933,11 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 if (hook.atomicLock != nullptr) {
                     hook.atomicLock(hook.host, static_cast<uint32_t>(bc->fastop[0]), currFrame);
                 }
+#ifdef CAMEL_FVM_EACH_RANGE_LOOP
+                if (currFrame == rootActiveFrame) {
+                    eachAtomicHeld = true;
+                }
+#endif
                 NEXT();
             }
 
@@ -869,6 +952,11 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 if (hook.atomicUnlock != nullptr) {
                     hook.atomicUnlock(hook.host);
                 }
+#ifdef CAMEL_FVM_EACH_RANGE_LOOP
+                if (currFrame == rootActiveFrame) {
+                    eachAtomicHeld = false;
+                }
+#endif
                 NEXT();
             }
 
@@ -2354,10 +2442,10 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
     return callBorrowed(pc, rootFrame, producing, resume, mayWait, false);
 }
 
-// The observer's build of this file (inspectvm.cpp) compiles the same loop under another name; a
-// producer's activity is one object whether the observer is installed or not, so it is defined
-// once, here, and the hooks live on `callBorrowed` only.
-#ifndef CAMEL_FVM_INSPECTED_LOOP
+// The observer's and the range's builds of this file (inspectvm.cpp, eachrangevm.cpp) compile the
+// same loop under another name; a producer's activity and a region's consumption are one object
+// whether either is installed or not, so they are defined once, here.
+#if !defined(CAMEL_FVM_INSPECTED_LOOP) && !defined(CAMEL_FVM_EACH_RANGE_LOOP)
 FastVMSchedPass::ProducerPull
 FastVMSchedPass::pullProducer(Frame &frame, size_t pc, const camel::runtime::ExecLoop &producing) {
     producerDelivered_ = false;
