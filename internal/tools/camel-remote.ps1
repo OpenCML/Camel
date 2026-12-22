@@ -1236,7 +1236,8 @@ if (-not $planRunNamed) {
 # is compared with (the promotion's red table) is a `release` one: entries that only run on release
 # are skipped on profile, so an unnamed build reads cleaner than it is and cannot be compared. `-NoBuild`
 # is no exception, since there `-Build` names which install tag is read.
-if ($planRunNamed -and -not $script:namedBuild) {
+# A second action beside -Clean or -Cancel is refused further down for being one, build or no build.
+if ($planRunNamed -and -not $script:namedBuild -and -not $Clean -and -not $Cancel) {
     $buildChoices = @($MyInvocation.MyCommand.Parameters['Build'].Attributes |
         Where-Object { $_ -is [System.Management.Automation.ValidateSetAttribute] } |
         ForEach-Object { $_.ValidValues }) -join ', '
