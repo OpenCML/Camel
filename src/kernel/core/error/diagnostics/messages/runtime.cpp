@@ -454,6 +454,14 @@ const std::unordered_map<RuntimeDiag, DiagInfo> &getRuntimeDiagInfoMap() {
             },
         },
         {
+            RuntimeDiag::AtomicNested,
+            {
+                "AtomicNested",
+                "An atomic block was entered while another is held: a block takes all its resources at its entry, and a second block under it would take them in a second step.",
+                "A block takes every resource it locks at its entry, in one order, and that is what makes it free of deadlock; a second block inside it would take resources while holding some. A nested `do atomic` written in the same function is refused where it is written (SemanticDiag::AtomicNested). A function value called from a block hides its callee from the compiler, so the second block is met while the first is held: the run stops at the inner block. Write one block that covers both, or move the inner one out.",
+            },
+        },
+        {
             RuntimeDiag::PassesNeverRun,
             {
                 "PassesNeverRun",

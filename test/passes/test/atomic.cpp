@@ -8,6 +8,8 @@
 
 #include "camel/core/mm.h"
 #include "camel/core/error/diagnostics/base.h"
+#include "camel/core/error/diagnostics/messages/runtime.h"
+#include "camel/core/error/runtime.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/base.h"
@@ -293,8 +295,8 @@ void lockManager(std::ostream &os) {
         AtomicGuard outer(one);
         try {
             AtomicGuard inner(one);
-        } catch (const std::logic_error &) {
-            refused = true;
+        } catch (const camel::core::error::RuntimeFault &fault) {
+            refused = fault.diag() == camel::core::error::RuntimeDiag::AtomicNested;
         }
     }
     os << " nested=" << (refused ? "refused" : "taken") << "\n";

@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-380 diagnostics: 355 errors, 25 warnings. 15 carry a machine-applicable edit, 365 say why they carry none.
+381 diagnostics: 356 errors, 25 warnings. 15 carry a machine-applicable edit, 366 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -394,6 +394,7 @@ prints one entry.
 | `0x04000229` | [RuntimeDiag::PassAtomicOutsideEachBody](#passatomicoutsideeachbody) | Error | no |
 | `0x0400022A` | [RuntimeDiag::RangeWithoutEnd](#rangewithoutend) | Error | no |
 | `0x0400022B` | [RuntimeDiag::SeveralWritings](#severalwritings) | Error | no |
+| `0x0400022C` | [RuntimeDiag::AtomicNested](#atomicnested) | Error | no |
 | `0x0410000F` | [RuntimeDiag::PassesNeverRun](#passesneverrun) | Warn | no |
 | `0x04100015` | [RuntimeDiag::ConstantExpressionFaults](#constantexpressionfaults) | Warn | no |
 | `0x04100016` | [RuntimeDiag::TranslationLinksRuntime](#translationlinksruntime) | Warn | no |
@@ -13267,6 +13268,49 @@ A value with several writings is a class that saturation left; a program transfo
 ```
 
 *No example: no test small enough to show raises it.*
+
+### AtomicNested
+
+`0x0400022C` · Error · `RuntimeDiag::AtomicNested`
+
+**Fix**
+
+None: choice: how to merge or separate the two blocks is the writer's decision
+
+**Message**
+
+```text
+An atomic block was entered while another is held: a block takes all its resources at its entry, and a second block under it would take them in a second step.
+```
+
+**Help**
+
+```text
+A block takes every resource it locks at its entry, in one order, and that is what makes it free of deadlock; a second block inside it would take resources while holding some. A nested `do atomic` written in the same function is refused where it is written (SemanticDiag::AtomicNested). A function value called from a block hides its callee from the compiler, so the second block is met while the first is held: the run stops at the inner block. Write one block that covers both, or move the inner one out.
+```
+
+**Example** (`test/cases/effects/atomic_nested_function_value.cml`, run as `camel test/cases/effects/atomic_nested_function_value.cml std::prl`)
+
+```camel
+import state
+
+func inner(a: int&) sync {
+    each for round in [0] do atomic {
+        state::set(a, state::get(a) + 1)
+    }
+}
+
+func main() sync {
+    let a = state::ref(0)
+    let f = func (x: int&) sync {
+        inner(x)
+    }
+    each for round in [0] do atomic {
+        f(a)
+    }
+    println(state::get(a))
+}
+```
 
 ### PassesNeverRun
 

@@ -24,6 +24,7 @@
 
 #pragma once
 
+#include "camel/core/source/ids.h"
 #include "camel/runtime/atomic_region.h"
 
 #include <cstddef>
@@ -57,8 +58,11 @@ std::vector<LockTarget> atomicLockTargets(
 class AtomicGuard {
   public:
     /// Takes every target, in the order given -- which must be the canonical one
-    /// (`atomicLockTargets`) -- waiting for each in turn.
-    explicit AtomicGuard(const std::vector<LockTarget> &targets);
+    /// (`atomicLockTargets`) -- waiting for each in turn. `origin` is the place the block is
+    /// written in; it is the position the refusal of a nested block is reported at.
+    explicit AtomicGuard(
+        const std::vector<LockTarget> &targets,
+        camel::source::origin_id_t origin = camel::source::kInvalidOriginId);
     ~AtomicGuard();
     AtomicGuard(const AtomicGuard &)            = delete;
     AtomicGuard &operator=(const AtomicGuard &) = delete;

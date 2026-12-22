@@ -3039,7 +3039,8 @@ void TaskflowExecSchedPass::runLinearBody(
                 held.emplace(
                     camel::execute::atomicLockTargets(
                         camel::runtime::atomicLocksOf(*graph, block),
-                        identityOf));
+                        identityOf),
+                    graph->region(block) != nullptr ? graph->region(block)->origin : 0);
                 heldRegion = block;
             }
             if (held.has_value() && atomicLast[heldRegion] < i) {
