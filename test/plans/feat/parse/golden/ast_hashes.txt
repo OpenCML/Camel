@@ -675,7 +675,7 @@ f2c58744215199eb ok showcase/c1-linear-logistic/train.cml
 50fb97f27be7ef97 ok showcase/c3-char-transformer/block_library_grad.cml
 d9c9f4485358688b ok showcase/c3-char-transformer/block_train.cml
 52a0686c6c68e7fc ok showcase/c3-char-transformer/forward.cml
-3804444a58538617 ok showcase/c3-char-transformer/train.cml
+24f7e38c6b2682ad ok showcase/c3-char-transformer/train.cml
 246ba31706c6611c ok showcase/c3-char-transformer/grow/grad_first_step.cml
 1cae85acfa6432f2 ok showcase/c3-char-transformer/grow/grad_first_step_stage4.cml
 cdb0b9bfca93665c ok showcase/c3-char-transformer/grow/params_after_20_steps.cml
@@ -690,7 +690,7 @@ caf0e6bf690eb11c ok showcase/c3-char-transformer/grow/stage4_full_model.cml
 fba119020fed1555 ok showcase/c3-char-transformer/grow/stage6_pos_emb.cml
 68115116f043a748 ok showcase/c3-char-transformer/grow/stage7_pos_attn.cml
 367ecb213a93b7b0 ok showcase/c3-char-transformer/grow/stage8_causal_attn.cml
-3d003e03e5bc639a ok showcase/c3-char-transformer/probes/01_grad_scalar.cml
+a8cd37c169c74964 ok showcase/c3-char-transformer/probes/01_grad_scalar.cml
 43864a0b0a6901cd ok showcase/c3-char-transformer/probes/02_grad_table.cml
 25b530358a258f9b ok showcase/c3-char-transformer/probes/03_matmul.cml
 895b31d51eec21f8 ok showcase/c3-char-transformer/probes/04_softmax.cml
