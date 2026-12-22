@@ -2,7 +2,7 @@ id = "runtime.held_function_values"
 order = 392
 tier = "fast"
 tags = ["feat", "runtime", "graph", "commit", "function"]
-desc = "A function value a runtime commit answers holds the program its graph is in: the session and the draft it held are gone before the value is called, and a collection forced between the commit and the call does not take the program away. Under `--gc kind=count` a value is not traced, so the hold the value took on its program when it was made is the only thing that keeps the program and its graph; under mark-sweep the trace reaches the program through the value. The block's tail is report(42), which runs and says what it was, and the block's value is the edited function, so the call the collection must not have freed is the one that answers 6."
+desc = "A function value a runtime commit answers holds the program its graph is in: the session and the draft it held are gone before the value is called, and a collection forced between the commit and the call does not take the program away. Under `--gc kind=count` a value is not traced, so the hold the value took on its program when it was made is the only thing that keeps the program and its graph; under mark-sweep the trace reaches the program through the value. The block's tail is report(42), which runs and says what it was, and the block's value is the edited function, so the call the collection must not have freed is the one that answers 6. The tail-call entries hold the captures of the function value a tail call releases: the target frame the call enters reads them after the source frame is gone, and under `--gc kind=count` that frame's hold is the only one that keeps them alive."
 # The case is `compile.edit_view.body_last_expression_42.cml` with two additions between the commit
 # and the call: `std::mem::collect()` and a printed line. The printed line is the call whose
 # safepoint runs the collection the call before it asked for, so the call after it is made with
@@ -34,5 +34,29 @@ args = ["${case}", "std::nvm"]
 backends = ["nvm"]
 expect_exit = 0
 expect_stdout_contains = ["body last expression= 42", "collected", "answer= 6"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "runtime.held_function_values.tail_call_capture.count_mode"
+desc = "A tail call into a view body reads a closure capture of the target function after the source frame has released the function value: under `--gc kind=count` the target frame's hold is the only one that keeps the capture, and the body still counts the one addition of the graph."
+kind = "behavior"
+case = "../../../cases/runtime/held_function_values/tail_call_capture.cml"
+args = ["--gc", "kind=count", "${case}", "${backend}"]
+backends = ["fvm", "nvm", "jit", "prl"]
+expect_exit = 0
+expect_stdout_contains = ["r 1"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "runtime.held_function_values.tail_call_capture.mark_sweep"
+desc = "The same tail call under mark-sweep, where the target frame is traced while it runs and the released function value's captures stay reachable: the body counts the same one addition."
+kind = "behavior"
+case = "../../../cases/runtime/held_function_values/tail_call_capture.cml"
+args = ["${case}", "${backend}"]
+backends = ["fvm", "nvm", "jit", "prl"]
+expect_exit = 0
+expect_stdout_contains = ["r 1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000

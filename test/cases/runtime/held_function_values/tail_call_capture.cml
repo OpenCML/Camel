@@ -1,0 +1,36 @@
+/**
+ * A function value passed through a tail call into a view body keeps the closure capture its target
+ * reads: the body filters the nodes of the graph named by the view with a closure that reads the
+ * operator name of each node, and the count is read while that body is the running frame.
+ */
+import { Node, Graph, nodes, op, op_name, name, graphs } from graph
+
+func opText(n: Node) => string {
+    return match op(n) {
+        case null => ''
+        case o => op_name(o)
+    }
+}
+
+func countIn::<F>(p: F, function: string, keep: (n: Node) => bool) => int spelling {
+    return view d = p {
+        let found = graphs(d)->filter<func (g: Graph) => bool {
+            name(g) == function
+        }>
+        len(nodes(found[0])->filter<keep>)
+    }
+}
+
+func countOf::<F>(p: F, function: string, operator: string) => int spelling {
+    return countIn(p, function, func (n: Node) => bool {
+        opText(n) == operator
+    })
+}
+
+func demo(x: int) => int {
+    return x + 1
+}
+
+func main() spelling sync {
+    println('r', countOf(demo, 'demo', 'std:op/add_l'))
+}

@@ -345,6 +345,41 @@ void Frame::releaseHeldCounts(bool normalEnd) noexcept {
         }
         *count = 0;
     }
+    // An indirect tail call releases the caller's function value before the target frame runs.
+    // The target frame took one reference for each counted capture in its closure ports before
+    // that release; these are not the plan's held slots, so they come back here. A capture the
+    // graph returns has already taken its own reference at the return.
+    if (ownsClosureCaptures()) {
+        clearClosureCapturesOwnedInFrame();
+        camel::runtime::GCGraph *closureGraph = graph();
+        if (closureGraph != nullptr && !plan.refBorrowedAt.empty()) {
+            for (const camel::runtime::gc_node_ref_t nodeRef : closureGraph->closureNodes()) {
+                if (nodeRef >= plan.refBorrowedAt.size() || plan.refBorrowedAt[nodeRef] == 0) {
+                    continue;
+                }
+                const camel::runtime::GCNode *record = closureGraph->node(nodeRef);
+                if (record == nullptr) {
+                    continue;
+                }
+                const camel::runtime::gc_data_idx_t slot = record->dataIndex;
+                if (slot <= 0 || static_cast<size_t>(slot) >= slots) {
+                    continue;
+                }
+                const size_t slotIndex = static_cast<size_t>(slot);
+                const slot_t value     = dynamicArea_[slotIndex];
+                if (value == ::NullSlot || value == ::DeadSlot ||
+                    value == camel::core::mm::kDebugUninitializedSlot) {
+                    dynamicArea_[slotIndex] = ::NullSlot;
+                    continue;
+                }
+                dynamicArea_[slotIndex] = ::NullSlot;
+                auto *object = camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(value);
+                if (object != nullptr) {
+                    camel::core::rtdata::giveBackTracedCount(object);
+                }
+            }
+        }
+    }
 }
 
 /// A loop the frame has not entered has no `loopBegin` to write its round slot and no `loopEnd` to
@@ -360,6 +395,7 @@ void Frame::releaseHeldCounts(bool normalEnd) noexcept {
 /// acquired the frame for the walk is the one that reports it. Defined here rather than in
 /// frame.cpp because the plan's types live in the runtime layer.
 void Frame::initializeLoopRounds() {
+    clearClosureCapturesOwnedInFrame();
     if (layout_ == nullptr) {
         return;
     }

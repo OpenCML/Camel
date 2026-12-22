@@ -882,12 +882,14 @@ struct NodeVMSchedPass::NodePolicy {
                 camel::runtime::GraphExitBehavior::FaultsBecomeErrors) {
             Frame *lastFrame = currFrame;
             // Read the arguments and closure before choosing a frame: choosing may release this
-            // one, and a source-to-target fill in place would alias its own values.
+            // one, and a source-to-target fill in place would alias its own values. The target
+            // frame owns the counted closure captures, which the released function value held.
             camel::execute::StagedIndirectCall staged = camel::execute::stageIndirectCall(
                 lastFrame,
                 currRuntimeGraph,
                 nodeRef,
-                funcRuntimeGraph);
+                funcRuntimeGraph,
+                true);
             if (auto *observer = camel::execute::executionObserver()) [[unlikely]] {
                 observer->tailCall();
             }

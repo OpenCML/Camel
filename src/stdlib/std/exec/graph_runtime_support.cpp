@@ -1912,9 +1912,26 @@ void fillFrameForDirectInvoke(
     bind.epoch  = directInvokeBindEpoch.load(std::memory_order_relaxed);
 }
 
+bool holdClosureCapture(
+    const camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t port, slot_t value) {
+    if (graph == nullptr || value == ::NullSlot || value == ::DeadSlot ||
+        value == camel::core::mm::kDebugUninitializedSlot) {
+        return false;
+    }
+    const auto heldPlan = graph->execPlan();
+    if (!heldPlan || port >= heldPlan->refBorrowedAt.size() || heldPlan->refBorrowedAt[port] == 0) {
+        return false;
+    }
+    auto *object = camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(value);
+    if (object == nullptr) {
+        return false;
+    }
+    return camel::core::rtdata::retainTracedCount(object);
+}
+
 StagedIndirectCall stageIndirectCall(
     Frame *from, camel::runtime::GCGraph *callerGraph, gc_node_ref_t callNodeIndex,
-    camel::runtime::GCGraph *targetGraph) {
+    camel::runtime::GCGraph *targetGraph, bool holdClosureCaptures) {
     if (from == nullptr) {
         throw std::runtime_error("Frame pointer is null in runtime indirect call binding.");
     }
@@ -2046,7 +2063,12 @@ StagedIndirectCall stageIndirectCall(
         if (closureRecord == nullptr) {
             throw std::runtime_error("Runtime indirect call closure node record is null.");
         }
-        staged.writes.emplace_back(closureRecord->dataIndex, closure->get<slot_t>(i));
+        const slot_t value = closure->get<slot_t>(i);
+        staged.writes.emplace_back(closureRecord->dataIndex, value);
+        if (holdClosureCaptures && from->holdsCounts() &&
+            holdClosureCapture(targetGraph, targetClosureNodes[i], value)) {
+            staged.ownsClosureCaptures = true;
+        }
     }
     return staged;
 }
@@ -2058,7 +2080,8 @@ void fillFrameFromStagedIndirectCall(Frame *dest, const StagedIndirectCall &stag
     for (const auto &[slot, value] : staged.writes) {
         dest->set(slot, value);
     }
-    if (const auto *targetGraph = dest->graph()) {
+    if (staged.ownsClosureCaptures) {
+        dest->markClosureCapturesOwned();
     }
 }
 

@@ -334,17 +334,30 @@ void fillFrameForDirectInvoke(
 /// would alias its own arguments when both are the same frame.
 struct StagedIndirectCall {
     std::vector<std::pair<camel::runtime::gc_data_idx_t, slot_t>> writes;
+    /// The captures in `writes` were counted for the target frame before the source frame was
+    /// released; the frame this fills owns them until it ends.
+    bool ownsClosureCaptures = false;
 };
+
+/// Takes one reference for a closure capture the graph's plan marks borrowed (`refBorrowedAt`) and
+/// that carries a count. Returns whether it took one. A tail call uses this for the captures its
+/// target frame receives from the released caller's function value; the target frame gives them
+/// back through `Frame::releaseHeldCounts`.
+bool holdClosureCapture(
+    const camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t port, slot_t value);
 
 /// Reads the norm arguments, with arguments and closure tuple an indirect call hands its callee
 /// from `from`, laid out for `targetGraph`, without writing any frame. `callerGraph` is the graph
-/// that holds the CALL node `callNodeRef`.
+/// that holds the CALL node `callNodeRef`. With `holdClosureCaptures`, the counted captures of the
+/// closure tuple are also taken for the target frame before the caller can be released.
 StagedIndirectCall stageIndirectCall(
     camel::core::context::Frame *from, camel::runtime::GCGraph *callerGraph,
-    camel::runtime::gc_node_ref_t callNodeRef, camel::runtime::GCGraph *targetGraph);
+    camel::runtime::gc_node_ref_t callNodeRef, camel::runtime::GCGraph *targetGraph,
+    bool holdClosureCaptures = false);
 
 /// Writes the pairs `stageIndirectCall` read into `dest`, which must be a frame of the staged
-/// target graph. Safe when `dest` is the source frame the pairs were read from.
+/// target graph. Safe when `dest` is the source frame the pairs were read from. When the staged
+/// call holds its closure captures, `dest` becomes their owner.
 void fillFrameFromStagedIndirectCall(
     camel::core::context::Frame *dest, const StagedIndirectCall &staged);
 
