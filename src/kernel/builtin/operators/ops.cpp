@@ -62,23 +62,6 @@ String *concatStringValues(const String *a, const String *b, const std::source_l
     return String::fromAt(site, joined, camel::rt::detail::valueAllocator());
 }
 
-// The value a name hands out when another name for it exists. An array the two names could see a
-// write through hands out a share of its storage (Array::shareForSecondName), so the references
-// to that storage count the names and a write in place needs the only one. Everything else -- a
-// scalar, an array no write could be seen through -- is handed out as it is.
-slot_t shareForSecondName(slot_t value, const Type *valueType) {
-    if (valueType == nullptr || valueType->code() != TypeCode::Array) {
-        return value;
-    }
-    Array *array = rtdata::fromSlot<Array *>(value);
-    if (array == nullptr) {
-        return value;
-    }
-    Array *second = array->shareForSecondNameAt(
-        std::source_location::current(),
-        camel::rt::detail::valueAllocator());
-    return second == array ? value : rtdata::toSlot(second);
-}
 
 // ---- The eight integer widths -------------------------------------------------------------
 //
@@ -339,10 +322,10 @@ template <typename T> slot_t complexAssign(ArgsView &norm, TypeCode code, Comple
 slot_t __builtin__assn__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Tuple *cell = variableOf(norm);
     // The value stored is a name of its own from here on, and whatever named it before still
-    // does: the storage is counted for the new name (shareForSecondName), so a later write
-    // through it cannot be seen through the other one.
-    slot_t rhs = shareForSecondName(norm.slot(1), norm.type(1));
-    cell->set<slot_t>(0, rhs, static_cast<TupleType *>(norm.type(0)));
+    // does. A counted value takes the new name's holder from the cell itself (a container holds
+    // its fields), so this adds nothing: the value stays the one the other name holds, and a
+    // write through either name asks the value's own count (Array::writableInPlace).
+    cell->set<slot_t>(0, norm.slot(1), static_cast<TupleType *>(norm.type(0)));
     // What a write gives is the version of the variable: the cell itself,
     // holding what was written. The value written is the write's second
     // operand, and the builder takes it from there where an assignment

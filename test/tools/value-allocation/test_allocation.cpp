@@ -551,20 +551,24 @@ TEST(ValueAllocation, MaterializeIfViewAtKeepsSiteOnStructAndTuple) {
     releaseValue(materializedTuple);
 }
 
-TEST(ValueAllocation, ShareArrayForSecondNameAtCarriesSite) {
+TEST(ValueAllocation, RetainArrayForSecondNameKeepsTheValue) {
     const auto site = std::source_location::current();
     type::ArrayType *intArrayType = type::ArrayType::create(type::Type::Int64());
     Array *inlineArray =
         Array::createAt(site, mm::autoSpace(), intArrayType, std::size_t{2});
     ASSERT_NE(inlineArray, nullptr);
     expectSite("Array inline source", inlineArray, site);
-    const auto shareSite = std::source_location::current();
-    Array *inlineSecond = rtdata::fromSlot<Array *>(rtdata::shareArrayForSecondNameAt(
-        shareSite, type::TypeCode::Array, rtdata::toSlot(inlineArray), mm::autoSpace()));
-    ASSERT_NE(inlineSecond, nullptr);
-    EXPECT_NE(inlineSecond, inlineArray);
-    expectSite("fill inline second name", inlineSecond, shareSite);
-    releaseValue(inlineSecond);
+    ASSERT_EQ(inlineArray->count(), 1);
+    EXPECT_TRUE(inlineArray->writableInPlace());
+    const slot_t inlineRetained =
+        rtdata::retainArrayForSecondName(type::TypeCode::Array, rtdata::toSlot(inlineArray));
+    // The second name is another holder of the same value, never a copy.
+    EXPECT_EQ(inlineRetained, rtdata::toSlot(inlineArray));
+    EXPECT_EQ(inlineArray->count(), 2);
+    EXPECT_FALSE(inlineArray->writableInPlace());
+    releaseValue(inlineArray);
+    EXPECT_EQ(inlineArray->count(), 1);
+    EXPECT_TRUE(inlineArray->writableInPlace());
     releaseValue(inlineArray);
 
     type::ArrayType *stringArrayType = type::ArrayType::create(type::Type::String());
@@ -572,14 +576,27 @@ TEST(ValueAllocation, ShareArrayForSecondNameAtCarriesSite) {
         Array::createAt(site, mm::autoSpace(), stringArrayType, std::size_t{2});
     ASSERT_NE(slotsArray, nullptr);
     expectSite("Array slots source", slotsArray, site);
-    const auto cloneSite = std::source_location::current();
-    Array *slotsSecond = rtdata::fromSlot<Array *>(rtdata::shareArrayForSecondNameAt(
-        cloneSite, type::TypeCode::Array, rtdata::toSlot(slotsArray), mm::autoSpace()));
-    ASSERT_NE(slotsSecond, nullptr);
-    EXPECT_NE(slotsSecond, slotsArray);
-    expectSite("fill slots second name", slotsSecond, cloneSite);
-    releaseValue(slotsSecond);
+    ASSERT_EQ(slotsArray->count(), 1);
+    EXPECT_TRUE(slotsArray->writableInPlace());
+    const slot_t slotsRetained =
+        rtdata::retainArrayForSecondName(type::TypeCode::Array, rtdata::toSlot(slotsArray));
+    EXPECT_EQ(slotsRetained, rtdata::toSlot(slotsArray));
+    EXPECT_EQ(slotsArray->count(), 2);
+    EXPECT_FALSE(slotsArray->writableInPlace());
     releaseValue(slotsArray);
+    EXPECT_EQ(slotsArray->count(), 1);
+    EXPECT_TRUE(slotsArray->writableInPlace());
+    releaseValue(slotsArray);
+
+    // A declaration that is not an array keeps its word, and an empty value takes no holder.
+    Array *other = Array::createAt(site, mm::autoSpace(), intArrayType, std::size_t{2});
+    ASSERT_NE(other, nullptr);
+    EXPECT_EQ(
+        rtdata::retainArrayForSecondName(type::TypeCode::Int64, rtdata::toSlot(other)),
+        rtdata::toSlot(other));
+    EXPECT_EQ(other->count(), 1);
+    EXPECT_EQ(rtdata::retainArrayForSecondName(type::TypeCode::Array, NullSlot), NullSlot);
+    releaseValue(other);
 }
 
 } // namespace

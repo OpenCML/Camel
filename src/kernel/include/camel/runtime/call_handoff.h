@@ -35,8 +35,10 @@ inline IndirectCallWithArguments indirectCallWithArguments(
 
 /// Whether `graph` has any port at which a value from outside is handed in: a `var` parameter whose
 /// type is an array, or an array capture. A direct call that has none keeps its single-argument
-/// fast path; one that has any goes through the frame filler that calls
-/// `shareCallArgumentsForSecondName`.
+/// fast path; one that has any goes through the frame filler (`fillFrameForDirectInvoke`).
+/// The filler adds no count of its own: a `var` argument or a capture is a second name the
+/// plan already counts for the callee's formal (a call retains a copy or hands the caller's base
+/// on).
 inline bool hasArrayHandoff(const GCGraph &graph) {
     const auto *signature = graph.funcType();
     if (signature != nullptr && signature->varParamCount() > 0) {
@@ -72,66 +74,6 @@ inline bool hasArrayHandoff(const GCGraph &graph) {
         }
     }
     return false;
-}
-
-inline void shareArrayPortForSecondName(
-    const GCGraph &graph, camel::core::context::Frame *frame, gc_node_ref_t ref) {
-    if (frame == nullptr) {
-        return;
-    }
-    const auto *port = graph.node(ref);
-    if (port == nullptr || port->dataType() == nullptr) {
-        return;
-    }
-    const auto code = port->dataType()->code();
-    if (code != camel::core::type::TypeCode::Array) {
-        return;
-    }
-    const slot_t value = frame->get<slot_t>(port->dataIndex);
-    const slot_t shared =
-        camel::core::rtdata::shareArrayForSecondName(code, value, camel::core::mm::autoSpace());
-    if (shared != value) {
-        frame->set(port->dataIndex, shared);
-    }
-}
-
-/// Give a value the call hands in a counted name in the callee frame: every `var` argument and
-/// every capture. The caller still holds the value (and a closure its tuple), so an update of one
-/// of these slots must find at least two counted names and copy. Values that are not arrays, and
-/// arrays `shareForSecondName` leaves as they are (views, imported blocks, already shared blocks),
-/// keep their word: `writableInPlace` already answers those correctly.
-inline void
-shareCallArgumentsForSecondName(const GCGraph &graph, camel::core::context::Frame *frame) {
-    if (frame == nullptr) {
-        return;
-    }
-    const auto *signature  = graph.funcType();
-    const auto withPorts   = graph.withPorts();
-    const size_t declared  = declaredWithPorts(graph);
-    const bool hasCaptures = !graph.closureNodes().empty() || withPorts.size() > declared;
-    if ((signature == nullptr || signature->varParamCount() == 0) && !hasCaptures) {
-        return;
-    }
-
-    const auto normPorts = graph.normPorts();
-    if (signature != nullptr) {
-        for (size_t i = 0; i < normPorts.size() && i < signature->normTypesCount(); ++i) {
-            if (signature->normIsVarAt(i)) {
-                shareArrayPortForSecondName(graph, frame, normPorts[i]);
-            }
-        }
-    }
-    for (size_t i = 0; i < withPorts.size(); ++i) {
-        const bool handedOn =
-            (i >= declared) ||
-            (signature != nullptr && i < signature->withTypesCount() && signature->withIsVarAt(i));
-        if (handedOn) {
-            shareArrayPortForSecondName(graph, frame, withPorts[i]);
-        }
-    }
-    for (const gc_node_ref_t ref : graph.closureNodes()) {
-        shareArrayPortForSecondName(graph, frame, ref);
-    }
 }
 
 } // namespace camel::runtime

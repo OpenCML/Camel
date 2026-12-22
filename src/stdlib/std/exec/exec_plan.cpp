@@ -2825,6 +2825,18 @@ std::optional<uint32_t> loopRepeatingOver(const ExecPlan &plan, size_t produced,
 ///     the node's value still named it (`ref.fold_takes_its_initial` answered "the value is not a
 ///     reference"). No operator can declare this one statically: whether the fold answers its
 ///     accumulator is its element function's answer, and the plan does not read that.
+///
+/// Two operators of the same-type shape are not further holders, and the two declarations already
+/// say so: an operator whose result is a value it makes (`freshResult`, `:struct/copy_arr`) holds
+/// its own reference to a value of its own; and an *update* the plan copies (`set_index`,
+/// `append_arr`, `sort_l` -- the copying form) makes a new value with its own reference, while the
+/// two forms that reuse storage switch to the in-place form, which answers the value it was given
+/// and takes no reference for it. The copying form is the plan's answer (`storageReuseAt`), so
+/// that half is applied where the answer is known (`planRefRows`): read here as a further holder,
+/// the result of a copy counted twice, `Array::writableInPlace` asked the array for a count that
+/// was never one (`count() != 1`) and every write after a write copied again
+/// (`path_assigned.allocs` read `1 2 1` for the three windows, and a second name of an array
+/// leaked the old copy).
 bool takesTheReferenceForItsValue(const GCGraph &graph, gc_node_ref_t at) {
     const GCNode *node = graph.node(at);
     if (node == nullptr || graph.view().kindOf(at) != camel::graph::NodeKind::Oper) {
@@ -2835,9 +2847,16 @@ bool takesTheReferenceForItsValue(const GCGraph &graph, gc_node_ref_t at) {
         return false;
     }
     const auto *body = graph.nodeBodyAs<GCOperBody>(at);
-    if (body != nullptr &&
-        camel::core::OperatorTable::instance().handsOnOperandValue(body->uri())) {
+    const camel::core::OperatorTable &table = camel::core::OperatorTable::instance();
+    if (body != nullptr && table.handsOnOperandValue(body->uri())) {
         return true;
+    }
+    // An operator whose result is a value it makes for its holder -- `freshResult` says so
+    // (`:struct/copy_arr`, the private copy a name leaves with) -- holds a reference of its own to
+    // that value: the reference is the operator's, not one an operand's value already had. A copy
+    // is not a further holder of what it was made from.
+    if (body != nullptr && table.freshResult(body->uri())) {
+        return false;
     }
     for (const camel::execute::ExecutionPredecessor &predecessor :
          camel::execute::executionPredecessorsOf(graph, at)) {
@@ -2941,7 +2960,12 @@ void planRefRows(
         // not made here: it arrives with the call, and the plan's incoming base is the reference
         // the caller transferred.
         const bool made    = !carried[value].empty() && carried[value].front() == value;
-        const bool takesIt = takesTheReferenceForItsValue(graph, value);
+        // An update the plan copies makes a value of its own: its copy is born with a reference of
+        // its own, so the node is not a further holder of the value it was given. An update the
+        // plan runs in place answers that value and takes no reference for it, so there the hold
+        // is the plan's, as `takesTheReferenceForItsValue` says.
+        const bool takesIt = takesTheReferenceForItsValue(graph, value) &&
+                             plan.storageReuseAt[idx] != StorageReuse::Copy;
         if (!made && !takesIt && !incomingFormal) {
             continue; // a forwarder, a port, a constant, or a value nothing counts
         }

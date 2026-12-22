@@ -691,8 +691,6 @@ std::string_view arrayCopySiteName(ArrayCopySite site) noexcept {
         return "reuse-block";
     case ArrayCopySite::EnsureBlock:
         return "ensure-block";
-    case ArrayCopySite::SecondName:
-        return "second-name";
     case ArrayCopySite::Clone:
         return "clone";
     case ArrayCopySite::Count:

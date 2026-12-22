@@ -1267,8 +1267,8 @@ timeout_ms = 10000
 # parameter, a captured cell) and every use the graph can see leaves the value alone; and to copy
 # otherwise -- after a read that may keep the value, on a value another party made, and for a
 # captured cell this graph reads, whose count the runtime decides. The count counts the names of
-# the value: the operators that hand out a name make the storage counted
-# (Array::shareForSecondName, docs/technical/18_sync_control_semantics.md), so what the runtime
+# the value: the operators that hand out a name give the value one more holder
+# (retainArrayForSecondName, docs/technical/18_sync_control_semantics.md), so what the runtime
 # answers is what the plan would have answered had it seen the name.
 # `element_assigned_copy` and `path_assigned.allocs` show the copy that follows a read, counted
 # with `std::mem::blocks()`.

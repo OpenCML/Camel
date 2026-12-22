@@ -150,12 +150,7 @@ inline slot_t constructOf(camel::core::context::Frame &frame, const Bytecode &bc
     for (const data_idx_t arg : bc.wargs()) {
         fillValues.push_back(frame.get<slot_t>(arg));
     }
-    camel::core::rtdata::writeRuntimeFillSlots(
-        target,
-        type,
-        *fillSlots,
-        fillValues,
-        std::source_location::current());
+    camel::core::rtdata::writeRuntimeFillSlots(target, type, *fillSlots, fillValues);
     return reinterpret_cast<slot_t>(target);
 }
 

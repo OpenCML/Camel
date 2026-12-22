@@ -3,10 +3,10 @@
  * the struct holds. This is the invariant the memory accounting has to keep, and it is pinned here
  * because it is the one a change to the plan can break:
  *
- *   `shareForSecondName` (src/kernel/builtin/operators/ops.cpp) hands out a *second name* of a value: an
- *   array's storage is counted for the new name, so a write in place needs the only one. It only
- *   knows arrays today, so a struct hands out the same struct object; the leaves inside it are not
- *   counted for the second name at all.
+ *   A second name is a counted holder of the same value. A cell or a container field takes that
+ *   holder in its own `set`, and a bare slot takes it on the value (`retainArrayForSecondName`,
+ *   src/kernel/include/camel/core/rtdata/array_handoff.h); a struct is handed out as the same
+ *   struct object, and what an array inside it holds is counted on the array itself.
  *
  * What keeps these three writes apart today is the *plan*, not that count: every one of them is
  * `copied` (`camel inspect --copies` prints `set_index copied` three times for this program), so

@@ -3864,7 +3864,7 @@ class Builder {
      * (secondNameOfCarriedName). The value's storage is the resource (design principles 10.5), so
      * the value that has storage a write could reach leaves with its own (`:struct/copy_arr`, the
      * operator the loop rewrite already uses for a carried array); every other value, a scalar
-     * above all, is handed out as it is (`shareForSecondName` says the same thing).
+     * above all, is handed out as it is.
      */
     node_handle_t secondNameOf(node_handle_t value);
     /**

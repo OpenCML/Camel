@@ -31,6 +31,6 @@ namespace camel::core::rtdata {
  */
 void writeRuntimeFillSlots(
     Object *target, type::Type *targetType, std::span<const int32_t> slots,
-    std::span<const slot_t> values, const std::source_location &site);
+    std::span<const slot_t> values);
 
 } // namespace camel::core::rtdata

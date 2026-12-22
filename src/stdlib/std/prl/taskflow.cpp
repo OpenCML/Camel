@@ -1905,7 +1905,6 @@ slot_t TaskflowExecSchedPass::evalGraph(
                 for (size_t i = 0; i < directDstSlots.size(); ++i) {
                     dest->set(directDstSlots[i], directValues[i]);
                 }
-                camel::runtime::shareCallArgumentsForSecondName(*target, dest);
             }
         };
         // The source's pre/post rows run before the target is filled, and the call's own result
@@ -3987,7 +3986,6 @@ Frame *TaskflowExecSchedPass::acquirePreparedClosureCallFrame(
     targetGraph = planFor(targetGraph)->graph;
     Frame *dest = framePool_.acquire(targetGraph->frameLayout());
     fillClosureCallFrame(dest, targetGraph, closure, args);
-    camel::runtime::shareCallArgumentsForSecondName(*dest->graph(), dest);
     return dest;
 }
 
@@ -4055,7 +4053,6 @@ slot_t TaskflowExecSchedPass::executePreparedOperator(
                             for (size_t i = 0; i < ports.size(); ++i) {
                                 dest->set(dataIndexOf(executionTarget, ports[i]), with[i]);
                             }
-                            camel::runtime::shareCallArgumentsForSecondName(*executionTarget, dest);
                         },
                         /*callerWaitsOnCall=*/false,
                         /*allowWait=*/false,

@@ -3356,7 +3356,7 @@ ca545f1410ceb4a3 ok test/cases/consistency/new_values/peek_loop.cml
 80f95c6ee2e59b4c ok test/cases/consistency/new_values/rebinding_loop.cml
 f8eef0f933fb7dc7 ok test/cases/consistency/new_values/snapshot_state.cml
 b3f2068cf5b6c052 ok test/cases/consistency/new_values/sort_rebinding.cml
-ebdba00a09209fe4 ok test/cases/consistency/new_values/two_names_for_a_struct.cml
+3bf3a8747b7ea67e ok test/cases/consistency/new_values/two_names_for_a_struct.cml
 1fa1587c1391b20c ok test/cases/consistency/new_values/unused_in_lambda.cml
 129e71fa371a37f6 ok test/cases/consistency/new_values/unused_operator.cml
 3e5f647f4959ed0c ok test/cases/consistency/new_values/unused_var.cml
