@@ -21,7 +21,6 @@
 
 #include "camel/compile/cache/unit_cache.h"
 #include "camel/core/context/context.h"
-#include "camel/core/data/composite/func.h"
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/mm.h"
 #include "camel/core/module/module.h"
@@ -1172,14 +1171,6 @@ void checkFunctionTables(const Program &program, const TableFacts &facts) {
     check(
         explicitTable->graph() == hidden->graph,
         "a function value with its own table still names the entry's graph");
-    const camel::core::data::func_ptr_t boxed =
-        camel::core::data::FunctionData::create(&program, hidden->graph->id());
-    check(
-        boxed->graph() == hidden->graph,
-        "a boxed function value names the entry's graph");
-    check(
-        boxed->envTable() == facts.purelib,
-        "a boxed function value finds its module's table through its program");
 }
 
 void checkRebind(
@@ -1221,14 +1212,9 @@ void checkRebind(
         camel::core::type::TupleType::create(std::vector<camel::core::type::Type *>{});
     ::Function *oldFunction =
         ::Function::create(&program, oldHidden, emptyClosure, heap);
-    const camel::core::data::func_ptr_t oldBoxed =
-        camel::core::data::FunctionData::create(&program, oldHidden->id());
     check(
         oldFunction->graph() == oldHidden && oldFunction->envTable() == oldTable,
         "an old function value names the old graph and the old table");
-    check(
-        oldBoxed->graph() == oldHidden && oldBoxed->envTable() == oldTable,
-        "an old boxed function value names the old graph and the old table");
 
     camel::runtime::RuntimeGraphDraftSession session(context, &program);
     camel::runtime::GraphDraft &draft = session.edit(oldHidden).edit();
@@ -1303,17 +1289,6 @@ void checkRebind(
     check(
         oldFunction->graph() == oldHidden && oldFunction->envTable() == oldTable,
         "the old function value still names the old graph and the old table");
-    const camel::core::data::func_ptr_t newBoxed =
-        newHidden != nullptr
-            ? camel::core::data::FunctionData::create(next, newHidden->id())
-            : nullptr;
-    check(
-        newBoxed != nullptr && newBoxed->graph() == newHidden &&
-            newBoxed->envTable() == newTable,
-        "a new boxed function value names the new graph and the new table");
-    check(
-        oldBoxed->graph() == oldHidden && oldBoxed->envTable() == oldTable,
-        "the old boxed function value still names the old graph and the old table");
 }
 
 void printSummary(

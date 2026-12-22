@@ -4,16 +4,17 @@
 #include "camel/core/rtdata/conv.h"
 #include "camel/core/data.h"
 #include "camel/core/data/composite/array.h"
-#include "camel/core/data/composite/func.h"
 #include "camel/core/data/composite/struct.h"
 #include "camel/core/data/composite/tuple.h"
+#include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/complex.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/half.h"
+#include "camel/core/rtdata/string.h"
+#include "camel/core/rtdata/struct.h"
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
-#include "camel/runtime/graph.h"
 
 #include <stdexcept>
 #include <string>
@@ -279,58 +280,11 @@ Object *makeGCRefFromGCTracedData(const data_ptr_t &data, camel::core::mm::IAllo
         return gcStruct;
     }
 
-    case TypeCode::Function: {
-        auto funcData = tt::as_shared<camel::core::data::FunctionData>(data);
-        auto *graph   = funcData->graph();
-        GUARD(graph != nullptr, "FunctionData must carry a runtime graph, and this one carries none: the closure it names has no graph to enter");
-        auto *gcFunc =
-            ::Function::create(funcData->program(), graph, graph->closureType(), allocator);
-        Tuple *gcTuple          = gcFunc->tuple();
-        const auto *closureType = graph->closureType();
-
-        if (gcTuple->size() == 0) {
-            return gcFunc;
-        }
-
-        // The function carries closure data.
-        // Fill in the captured closure values below.
-        const auto &closureData = funcData->closure();
-
-        if (closureData.size() > 0) {
-            GUARD(
-                closureData.size() == gcTuple->size(),
-                std::format(
-                    "Closure data size mismatch in FunctionData. Expected: {}, Actual: {}: the "
-                    "fill below walks the captured values one slot at a time, so a slot would be "
-                    "left empty or written past the tuple",
-                    gcTuple->size(),
-                    closureData.size()));
-            for (size_t i = 0; i < closureData.size(); ++i) {
-                const auto &elem = closureData[i];
-                if (elem->type()->isGCTraced()) {
-                    Object *elemRef = makeGCRefFromGCTracedData(elem, allocator);
-                    gcTuple->set<Object *>(i, elemRef, closureType);
-                } else if (elem->type()->isPrimitive()) {
-                    slot_t slot = makeSlotFromPrimitiveData(elem);
-                    gcTuple->set<slot_t>(i, slot, closureType);
-                } else {
-                    gcTuple->set<slot_t>(i, NullSlot, closureType);
-                }
-            }
-        } else {
-            // No closure values were captured, so fill with nulls.
-            for (size_t i = 0; i < gcTuple->size(); ++i) {
-                gcTuple->set<slot_t>(i, NullSlot, closureType);
-            }
-        }
-
-        return gcFunc;
-    }
-
     default:
         // Unreachable: the guard above admits only GC-traced codes, and the cases above are
-        // every one of them. Reaching it means the type system and this conversion disagree,
-        // which is a defect of the compiler, so say that rather than abort.
+        // every one of them that has a boxed compile-time form. A Function code has no such form.
+        // Reaching it means the type system and this conversion disagree, which is a defect of the
+        // compiler, so say that rather than abort.
         throw std::runtime_error(
             "Unsupported GC traced type conversion: type code " +
             std::to_string(static_cast<int>(typeCode)) +
