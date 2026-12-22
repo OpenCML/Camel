@@ -79,6 +79,17 @@ class RunPrograms {
         main_ = main;
     }
 
+    /// Borrows a run another pass opened for the same program: the calling pass is part of that
+    /// run (its workers run inside it), so it must not open a second one, count itself in or out,
+    /// or advance the epoch. It owns no context or graph hold; the opener keeps both rooted and
+    /// leaves the run. `hasRunFor` answers true for this program, so nested calls inside the
+    /// worker keep using the run it belongs to.
+    void borrowRun(const camel::runtime::Program *main) {
+        std::lock_guard lock(mutex_);
+        main_   = main;
+        active_ = true;
+    }
+
     /// Whether `main` is already the program of the run that is open. A back end that runs one of
     /// the program's graphs from inside the run (an operator that asks the scheduler for a callee,
     /// as `#jit` does) nests its run in the one that is already open, and opening a second one

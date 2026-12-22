@@ -749,6 +749,9 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// Opens the program's run for a hosted interpreter that resolves graphs through bytecode
     /// (the single-threaded parallel path). Does nothing when this pass already runs it.
     void beginHostedRun(const camel::runtime::Program &program);
+    /// Joins the run the initiating thread opened for this program instead of opening a second
+    /// one: the worker is part of that run, so it neither counts in or out nor advances the epoch.
+    void borrowHostedRun(const camel::runtime::Program &program);
 
 #if ENABLE_FASTVM_JIT
     /// The refusal recorded for `graph`'s version, when the back end would not compile it: the
