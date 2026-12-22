@@ -54,6 +54,17 @@ try {
     $d = Read-ToolVersion -ScriptDir (Join-Path $docs.Dir 'internal/tools')
     Check 'only a non-tool file differs: proceeds, no warning' ($d.Ok -and $d.Lines.Count -eq 1)
 
+    # the checkout's own commit adds a tool file: not counted, whether or not origin/integration
+    # changed another one
+    foreach ($case in @(@('docs/page.md', $true), @('internal/tools/other.ps1', $false))) {
+        $own = New-Scratch $case[0]; $made += $own.Dir
+        Set-Content -Path (Join-Path $own.Dir 'internal/tools/own.ps1') -Value 'own'
+        & git -C $own.Dir add -A
+        & git -C $own.Dir -c user.name=t -c user.email=t@t commit -q -m own
+        $o = Read-ToolVersion -ScriptDir (Join-Path $own.Dir 'internal/tools')
+        Check "own tool file, origin changed $($case[0])" ($o.Ok -eq $case[1] -and ($o.Ok -or $o.Refusal -like '*1 tool file differ*')) "$($o.Refusal)"
+    }
+
     $none = New-Scratch ''; $made += $none.Dir
     $n = Read-ToolVersion -ScriptDir (Join-Path $none.Dir 'internal/tools')
     Check 'no origin/integration: proceeds with a warning' ($n.Ok -and ($n.Lines -join "`n") -like '*warning: this checkout has no origin/integration*')
