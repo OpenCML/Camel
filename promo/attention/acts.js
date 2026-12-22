@@ -60,18 +60,35 @@ function header(s, t, at, px = 54, y = 130) {
 const noise = (i, j) => { const v = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return v - Math.floor(v); };
 // a sheet of cores, cells of s pixels about the middle of the screen; paint(i, j) gives a colour, or nothing
 function sheet(s, paint, off = 0) {
-    const w = Math.ceil(960 / s) + 1, h = Math.ceil(540 / s) + 1, m = s * 0.8;
+    const w = Math.ceil(960 / s) + 1, h = Math.ceil(540 / s) + 1, m = s * 0.8, by = new Map();
     for (let j = -h; j < h; j++) for (let i = -w; i < w; i++) {
         const color = paint(i, j);
         if (!color) continue;
-        c.fillStyle = color;
-        c.fillRect(960 + (i - off) * s + (s - m) / 2, 540 + (j - off) * s + (s - m) / 2, m, m);
+        if (!by.has(color)) by.set(color, new Path2D());
+        by.get(color).roundRect(960 + (i - off) * s + (s - m) / 2, 540 + (j - off) * s + (s - m) / 2, m, m, Math.min(22, m * 0.2));
     }
+    for (const [color, path] of by) { c.fillStyle = color; c.fill(path); }
+}
+// the chips under the cores, drawn once: sixteen by twelve cells each, less the gap
+let chipsets;
+function chipset(alpha) {
+    if (!chipsets) {
+        const k = c.getTransform().a, own = c;
+        chipsets = Object.assign(document.createElement('canvas'), { width: 1920 * k, height: 1080 * k });
+        c = chipsets.getContext('2d');
+        c.scale(k, k);
+        for (let J = -4; J < 4; J++) for (let I = -5; I < 5; I++) cast(() => { c.beginPath(); c.roundRect(960 + (I * 16 - 0.5) * 16 - 5, 540 + (J * 12 - 0.5) * 16 - 5, 15 * 16 + 7, 11 * 16 + 7, 9); }, 7);
+        c = own;
+    }
+    c.globalAlpha = alpha;
+    c.drawImage(chipsets, 0, 0, 1920, 1080);
+    c.globalAlpha = 1;
 }
 const GREYS = ['#efe9dd', '#bcd3d0', '#5da3a2', TEAL];
 function hardware(t) {
     ground();
     const s = Math.exp(mix(Math.log(330), Math.log(16), inout(ramp(t, 1.35, 4.1)))), chips = ramp(t, 4.5, 5.0), work = ramp(t, 6.9, 8.3) * 75, dark = ramp(t, 9.9, 11.3) * 80, on = out(ramp(t, 0.35, 0.9));
+    if (chips > 0) chipset(chips);
     sheet(s, (i, j) => {
         const first = i === 0 && j === 0, far = Math.hypot(i, j * 1.4), n = noise(i, j);
         if (t < 1.35) return first ? rgba(TEAL, on) : null;
@@ -95,10 +112,8 @@ function slit(t) {
     // thousands of cores, and one of them at work
     const now = LINES.findLastIndex(([at]) => t >= at), at = now < 0 ? 0 : LINES[now][0], s = 16;
     sheet(s, (i, j) => (j === 0 && i === Math.max(0, now) ? null : '#efe9dd'));
-    const close = out(ramp(t, 0, 0.35)), half = mix(540, 104, close);
-    c.fillStyle = '#fffcf5';
-    c.fillRect(0, 540 - 104 * close, 1920, 208 * close);
-    both((g) => { for (const y of [540 - half, 540 + half]) line(0, y, 1920, y, TYPE, 3, g === c ? c : g); });
+    const close = out(ramp(t, 0, 0.35));
+    cast(() => { c.beginPath(); c.rect(-40, 540 - 104 * close, 2000, 208 * close); }, 26);
     const core = [960 + Math.max(0, now) * s * 6 - 480, 540 + 104 + 3 * s];
     both((g) => { g.fillStyle = LIT; g.fillRect(core[0], core[1], s * 0.8, s * 0.8); });
     if (now < 0) return;
@@ -210,12 +225,13 @@ function turn(t) {
         return;
     }
     const seen = out(ramp(t, 57.75, 58.05));
+    leaf(seen);
     SHARED.forEach(({ pairs, gone, born }, l) => {
         const e = inout(ramp(t, 58.35 + l * 0.05, 58.95 + l * 0.05)), font = (w) => (KEYWORD.test(w) ? 'mono-bold' : 'mono');
-        text(String(l + 1), 96, cell(l, 0)[1], 26, rgba('#a8a1ae', seen * (PYTHON[l] ? 1 : e)), 'mono', 'right');
-        for (const w of gone) text(w[0], ...cell(l, w.index), PAGE.px, rgba(TYPE, seen * (1 - ramp(e, 0, 0.45))), font(w[0]));
-        for (const w of born) text(w[0], ...cell(l, w.index), PAGE.px, blend(LIT, TYPE, ramp(t, 59.0, 59.6)).replace('rgb', 'rgba').replace(')', `,${ramp(e, 0.55, 1)})`), font(w[0]));
-        for (const [a, b] of pairs) text(a[0], ...cell(l, mix(a.index, b.index, e)), PAGE.px, rgba(TYPE, seen), font(a[0]));
+        text(String(l + 1), 146, cell(l, 0)[1], 26, rgba('#a8a1ae', seen * (PYTHON[l] ? 1 : e)), 'mono', 'right');
+        for (const w of gone) text(w[0], ...cell(l, w.index), PAGE.px, rgba(hue(w[0]), seen * (1 - ramp(e, 0, 0.45))), font(w[0]));
+        for (const w of born) text(w[0], ...cell(l, w.index), PAGE.px, blend(LIT, hue(w[0]), ramp(t, 59.0, 59.6)).replace('rgb', 'rgba').replace(')', `,${ramp(e, 0.55, 1)})`), font(w[0]));
+        for (const [a, b] of pairs) text(a[0], ...cell(l, mix(a.index, b.index, e)), PAGE.px, rgba(hue(a[0]), seen), font(a[0]));
     });
 }
 
@@ -226,16 +242,17 @@ const SHAPE = { x: [0, 0, 0], q: [22, -16, 1], k: [22, 0, 1], v: [22, 16, 1], t:
 const JOINS = ['xq', 'xk', 'xv', 'kt', 'qd', 'td', 'ds', 'sm', 'mo', 'vo'];
 function same(t) {
     ground();
-    look(-12, 4, 290);
-    const px = 38, long = inout(ramp(t, 1.05, 1.5)), swap = inout(ramp(t, 4.35, 4.95)), em = ADV * px, seen = out(ramp(t, 0, 0.4));
+    look(-20, 4, 290);
+    panel(50, 165, 960, 640, out(ramp(t, 0, 0.4)), 22);
+    const px = 33, long = inout(ramp(t, 1.05, 1.5)), swap = inout(ramp(t, 4.35, 4.95)), em = ADV * px, seen = out(ramp(t, 0, 0.4));
     SOURCE.forEach((s, l) => {
         const y = 235 + 76 * (l === 3 ? 3 + swap : l === 4 ? 4 - swap : l), moved = l === 3 || l === 4 ? Math.sin(Math.PI * swap) : 0;
         let x = 90 + (l === 3 ? 26 : l === 4 ? -26 : 0) * moved;
         for (const m of s.matchAll(TOKEN)) {
             const name = m[0] === 'q', at = x + m.index * em;
             c.globalAlpha = seen;
-            if (name) { text('q', at, y, px, blend(TYPE, LIT, Math.sin(Math.PI * long))); if (long > 0.3) { c.globalAlpha = ramp(long, 0.3, 1); c.fillStyle = PAPER; c.fillRect(at - 1, y - px, em * 5 * long, px * 1.3); text('query', at, y, px, blend(LIT, TYPE, ramp(t, 1.8, 2.5))); } x += 4 * em * long; }
-            else text(m[0], at, y, px, moved ? blend(TYPE, LIT, moved) : TYPE, KEYWORD.test(m[0]) ? 'mono-bold' : 'mono');
+            if (name) { text('q', at, y, px, blend(HUE.q, LIT, Math.sin(Math.PI * long))); if (long > 0.3) { c.globalAlpha = ramp(long, 0.3, 1); c.fillStyle = CARD; c.fillRect(at - 1, y - px, em * 5 * long, px * 1.3); text('query', at, y, px, blend(LIT, HUE.q, ramp(t, 1.8, 2.5))); } x += 4 * em * long; }
+            else text(m[0], at, y, px, moved ? blend(hue(m[0]), LIT, moved) : hue(m[0]), KEYWORD.test(m[0]) ? 'mono-bold' : 'mono');
             c.globalAlpha = 1;
         }
     });
@@ -311,14 +328,23 @@ function branch(t) {
 
 // ---- a graph is a value ----
 
-const BATCH = (() => { let seed = 5; const u = () => (seed = (seed * 16807) % 2147483647) / 2147483647; return Array.from({ length: 9 }, (_, i) => { const x = i ? 0.6 + 3.2 * u() : 3; return solve(2.1, x, i ? 2.1 * x + 2 * (u() - 0.5) * (i % 2 ? 1.6 : 6) : 6); }); })();
+const BATCH = (() => { let seed = 5; const u = () => (seed = (seed * 16807) % 2147483647) / 2147483647; return Array.from({ length: 6 }, (_, i) => { const x = i ? 0.6 + 3.2 * u() : 3; return solve(2.1, x, i ? 2.1 * x + 2 * (u() - 0.5) * (i % 2 ? 1.6 : 6) : 6); }); })();
 function handed(t) {
     ground();
-    const [x, y, across, yaw, pitch] = keyed(t, 0.9, [[0, 62, 2, 142, 0, 0], [95.9, 60, 2, 190, 0, 0], [101.0, 58, 20, 222, 0, 0], [106.7, 62, 6, 285, 0.5, 0.3], [111.3, 60, 6, 292, 0.32, 0.36]]);
+    const [x, y, across, yaw, pitch] = keyed(t, 0.9, [[0, 62, 2, 142, 0, 0], [95.9, 60, 2, 190, 0, 0], [101.0, 58, 20, 222, 0, 0], [106.7, 32, 12, 290, 0.62, 0.2], [111.3, 36, 13, 300, 0.42, 0.28]]);
     look(x, y, across, yaw + 0.015 * Math.sin(t) * ramp(t, 107.6, 109), pitch, 530);
     ruled();
     const more = ramp(t, 101.2, 102.3), depth = inout(ramp(t, 107.1, 108.6)), runs = [[90, 0.01, NEAR], [102.1, 0.1, NEAR], [103.45, 0.09, FAR], [104.55, 0.09, NEAR]];
-    if (depth > 0) for (let i = BATCH.length - 1; i > 0; i--) net(t, [[100, 0.01, BATCH[i]], [109.4 + i * 0.05, 0.14, BATCH[i]], [112 + i * 0.05, 0.14, BATCH[i]]], { z: -13 * i * depth, more: 1, names: false, faint: 0.75, only: (n) => n !== 'w' });
+    if (depth > 0) for (let i = BATCH.length - 1; i >= 0; i--) {
+        const z = -24 * i * depth;
+        corners(-10, -28, 130, 68, z, c, 14);
+        c.fillStyle = `rgba(255,253,248,${0.62 * depth})`;
+        c.fill();
+        c.strokeStyle = `rgba(36,44,73,${0.16 * depth})`;
+        c.lineWidth = 1.5;
+        c.stroke();
+        if (i) net(t, [[100, 0.01, BATCH[i]], [109.4 + i * 0.08, 0.14, BATCH[i]], [112 + i * 0.08, 0.14, BATCH[i]]], { z, more: 1, names: false, faint: 0.75, only: (n) => n !== 'w' });
+    }
     net(t, depth > 0 ? [[100, 0.01, NEAR], [109.4, 0.14, NEAR], [112, 0.14, NEAR]] : runs, { more });
     // held as one thing
     const held = out(ramp(t, 96.1, 96.6)) * (1 - ramp(t, 100.6, 101));
@@ -364,6 +390,7 @@ function faster(t) {
     if (lanes < 1) ruled();
     const place = (n) => [n.x * k, n.y], opened = (i) => out(ramp(t, 114.8 + i * 0.05, 115.3 + i * 0.05)), lit = inout(ramp(t, 118.3, 118.7)), run = ramp(t, 124.75, 127.9) * FIELD.span * 1.02;
     const L = (n) => { const x = -2, w = (wide * 0.93) / FIELD.span; return [x + n.from * w, x + n.end * w, (n.lane - 3.5) * 10.4]; };
+    if (lanes > 0) { c.globalAlpha = lanes; card(-7, -45, wide * 0.95 + 4, 46); c.globalAlpha = 1; }
     if (lanes < 1) {
         c.globalAlpha = 1 - lanes;
         for (const { a, b, pair } of FIELD.ways) {
@@ -389,7 +416,7 @@ function faster(t) {
     }
     if (t < 117.6) header('model->rewrite<[untwist]>', t, 115.1, 54, 110);
     else if (t < 122.2) { c.globalAlpha = 1 - ramp(t, 121.8, 122.2); header(RULE, t, 117.7, 48, 110); c.globalAlpha = 1; }
-    else header('model->rewrite<[untwist]>->std::prl', t, 122.2, 54, 110);
+    else header('model->rewrite<[untwist]>->std::prl', t, 122.2, 54, 92);
 }
 
 // ---- where order matters ----
@@ -402,6 +429,7 @@ function order(t) {
     const box = ([x, y], s, at, from, to) => {
         const e = seen(at), did = ramp(t, from, to), hot = did > 0 && did < 1;
         if (e <= 0) return;
+        card(x - w * e - 1, y - h - 1, x + w * e + 1, y + h + 1);
         quad(x - w * e, y - h, x + w * e, y + h, '#efe9dd');
         if (did > 0) quad(x - w, y - h, x - w + 2 * w * did, y + h, blend(LIT, TEAL, ramp(t, to, to + 0.8)));
         if (hot) quad(x - w, y - h, x - w + 2 * w * did, y + h, LIT, 0, glow);
@@ -435,8 +463,8 @@ function cores(t) {
     const s = Math.exp(mix(Math.log(235), Math.log(16), inout(ramp(t, 1.45, 2.5)))), few = t < 1.45, front = mix(-75, 78, ramp(t, 3.6, 8.9)), back = ramp(t, 10.2, 10.75) * 85;
     if (t < 10.2) sheet(s, (i, j) => {
         const n = noise(i, j);
-        if (few || t < 2.0) { const core = i >= -4 && i < 4 && j >= -1 && j < 1; if (few && !core) return null; if (core && few) return noise(i + Math.floor(t * 5), j) > 0.45 ? LIT : TEAL; }
-        const place = i + 9 * Math.sin(j * 0.31) + 5 * n, d = place - front;
+        if (few || t < 2.0) { const core = i >= -2 && i < 2 && j >= -1 && j < 1; if (few && !core) return null; if (core && few) return noise(i + Math.floor(t * 5), j) > 0.45 ? LIT : TEAL; }
+        const place = i + 7 * Math.sin(j * 0.13 + 1) + 4 * Math.sin(j * 0.37) + 6 * n, d = place - front;
         if (d < -1.5) return null;
         return d < 1.5 + 5 * n ? LIT : t < 3.6 && noise(i + Math.floor(t * 6), j) > 0.8 ? LIT : GREYS[1 + Math.floor(n * 3)];
     });

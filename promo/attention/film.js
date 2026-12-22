@@ -227,10 +227,13 @@ function line(x0, y0, x1, y1, color, w = 1.5, g = c) {
     g.stroke();
 }
 const ADV = 0.5859; // the advance of the code face, in ems
+// a name has the colour its value has in the graph
+const hue = (word) => (KEYWORD.test(word) ? '#6a4bb0' : /^(Tensor|float|Attention|Module)$/.test(word) ? '#17767a' : { q: HUE.q, query: HUE.q, k: HUE.k, v: HUE.v, wq: HUE.q, wk: HUE.k, wv: HUE.v }[word] || (/^["'“\d]/.test(word) ? '#a8662a' : TYPE));
 // a line of code; color(word, column) may return null to leave a word out
 function code(s, x, y, px, color) {
     for (const m of s.matchAll(/\S+?(?=[.:(){}<>\s]|$)|[.:(){}<>]/g)) {
-        const col = color(m[0], m.index);
+        let col = color(m[0], m.index);
+        if (col === TYPE || col === 'rgb(36,44,73)') col = hue(m[0]);
         if (col) text(m[0], x + m.index * ADV * px, y, px, col, KEYWORD.test(m[0]) ? 'mono-bold' : 'mono');
     }
 }
@@ -247,37 +250,45 @@ function ground() {
         const tile = Object.assign(document.createElement('canvas'), { width: 256, height: 256 }), into = tile.getContext('2d'), dots = into.createImageData(256, 256);
         for (let i = 0, v = 7; i < 65536; i++) { v = (v * 16807) % 2147483647; dots.data.set([92, 66, 40, (v % 100) / 14], i * 4); }
         into.putImageData(dots, 0, 0);
-        for (const fill of [light, g.createPattern(tile, 'repeat')]) { g.fillStyle = fill; g.fillRect(0, 0, 1920, 1080); }
+        const wash = (x, y, r, color) => { const w = g.createRadialGradient(x, y, 0, x, y, r); w.addColorStop(0, rgba(color, 0.055)); w.addColorStop(1, rgba(color, 0)); return w; };
+        for (const fill of [light, wash(1800, 60, 900, '#4fb3c4'), wash(120, 1060, 900, '#c23e6b'), wash(1700, 1080, 700, '#f2a03c'), g.createPattern(tile, 'repeat')]) { g.fillStyle = fill; g.fillRect(0, 0, 1920, 1080); }
     }
     c.drawImage(paper, 0, 0);
 }
-// the same card, flat to the screen
-function panel(x, y, w, h, alpha = 1) {
+// a card casts two shadows, a tight one where it touches the paper and a wide one from the light above; lift is its size
+function cast(shape, lift, alpha = 1, fill = CARD) {
+    const scale = c.getTransform().d;
     c.save();
-    c.globalAlpha = alpha;
-    c.shadowColor = 'rgba(84,58,60,0.2)';
-    c.shadowBlur = 46;
-    c.shadowOffsetY = 20;
-    c.fillStyle = CARD;
-    c.beginPath();
-    c.roundRect(x, y, w, h, 14);
-    c.fill();
+    c.globalAlpha *= alpha;
+    c.fillStyle = fill;
+    for (const [dark, blur, down] of [[0.13, 2.2, 1.3], [0.1, 0.5, 0.22]]) {
+        c.shadowColor = `rgba(70,48,66,${dark})`;
+        c.shadowBlur = blur * lift * scale;
+        c.shadowOffsetY = down * lift * scale;
+        shape();
+        c.fill();
+    }
     c.restore();
 }
+function panel(x, y, w, h, alpha = 1, r = 18) {
+    if (alpha > 0) cast(() => { c.beginPath(); c.roundRect(x, y, w, h, r); }, 24, alpha);
+}
 function card(x0, y0, x1, y1, z = 0) {
-    const s = Math.min(1.1, (y1 - y0) * 0.1);
-    for (let k = 2.6; k > 0; k -= 0.26) quad(x0 - s * k * 0.45, y0 + s * k * 0.35, x1 + s * k * 0.45, y1 + s * k * 1.3, 'rgba(84,58,60,0.02)', z);
-    quad(x0, y0, x1, y1, CARD, z);
+    const k = project((x0 + x1) / 2, (y0 + y1) / 2, z)[2];
+    cast(() => corners(x0, y0, x1, y1, z, c, 0.6 * k), clamp(1.15 * k, 2, 30));
 }
 
 // ---- the page ----
 
-const PAGE = { x: 150, y: 150, px: 64, pitch: 100 };
+const PAGE = { x: 190, y: 150, px: 64, pitch: 100 };
 const cell = (l, col) => [PAGE.x + col * ADV * PAGE.px, PAGE.y + l * PAGE.pitch];
 const RESULT = { 2: 'q', 3: 'k', 4: 'v', 5: 'scaled', 6: 'out' };
+const leaf = (alpha = 1) => panel(56, 58, 1808, 850, alpha, 22);
+// the bar on a line that is being worked: warm, with a little depth
+const glowing = (y) => { const g = c.createLinearGradient(0, y - 68, 0, y - 68 + PAGE.pitch); g.addColorStop(0, '#f4783a'); g.addColorStop(1, '#e9582a'); return g; };
 // the value a line has made, small, at the end of the line
 function value(n, l, at, t) {
-    const [m] = NODES[n], s = 10, x0 = 1806 - m[0].length * s, y0 = cell(l, 0)[1] - 48, cool = ramp(t, at + 0.5, at + 1.6);
+    const [m] = NODES[n], s = 10, x0 = 1816 - m[0].length * s, y0 = cell(l, 0)[1] - 48, cool = ramp(t, at + 0.5, at + 1.6);
     if (t < at) return;
     m.forEach((row, i) => row.forEach((v, j) => {
         const e = out(ramp(t, at + j * 0.02, at + j * 0.02 + 0.2)), a = 4.6 * Math.sqrt(Math.abs(v) / PEAK[n]) * e;
@@ -295,14 +306,21 @@ function page(t) {
     glow.save();
     for (const g of [c, glow]) { g.translate(960, 540); g.scale(z, z); g.translate(-fx, -fy); }
 
+    leaf();
+    c.save();
+    c.beginPath();
+    c.roundRect(56, 58, 1808, 850, 22);
+    c.clip();
     const step = t < CUE.machine || t >= CUE.math ? -1 : CUE.steps.filter((s) => t >= s).length - 1, all = t >= CUE.same && t < CUE.math;
     const three = t >= CUE.math ? 0 : inout(ramp(t, CUE.three - 0.25, CUE.three + 0.25)), stopped = ramp(t, CUE.stop, CUE.stop + 0.35);
     if (step >= 0 && !all && stopped < 1) {
         const from = Math.max(0, step - 1), y = mix(cell(from, 0)[1], cell(step, 0)[1], out(ramp(t, CUE.steps[step], CUE.steps[step] + 0.3)));
-        c.fillStyle = rgba(LIT, (1 - stopped) * out(ramp(t, CUE.machine, CUE.machine + 0.3)));
+        c.globalAlpha = (1 - stopped) * out(ramp(t, CUE.machine, CUE.machine + 0.3));
+        c.fillStyle = glowing(y);
         c.fillRect(-300, y - 68, 2600, PAGE.pitch);
+        c.globalAlpha = 1;
     }
-    if (all) for (const l of [2, 3, 4]) { c.fillStyle = LIT; c.fillRect(-300, cell(l, 0)[1] - 68, 2600 * out(ramp(t, CUE.same, CUE.same + 0.55)), PAGE.pitch); }
+    if (all) for (const l of [2, 3, 4]) { c.fillStyle = glowing(cell(l, 0)[1]); c.fillRect(56, cell(l, 0)[1] - 66, 1808 * out(ramp(t, CUE.same, CUE.same + 0.55)), PAGE.pitch - 4); }
     if (t > CUE.apart && !all && t < CUE.math) for (const l of [2, 3, 4]) {
         // down the gap before each x: from the one the function is given to the three that use it
         const p = cell(1, 22.5), gap = cell(l, 11.45), use = cell(l, 11.95), turn = p[1] + 30, e = inout(ramp(t, CUE.apart, CUE.apart + 1));
@@ -330,7 +348,7 @@ function page(t) {
         if (step >= 0) color = l < step ? '#a29cae' : TYPE;
         if (step >= 0 && (stopped > 0 || three > 0)) color = own ? blend('#a29cae', TYPE, stopped) : blend('#a29cae', '#c5bdbf', three);
         if (lit) color = PAPER;
-        if (s) text(String(l + 1), 96, y, 26, lit ? PAPER : '#a8a1ae', 'mono', 'right');
+        if (s) text(String(l + 1), 146, y, 26, lit ? PAPER : '#a8a1ae', 'mono', 'right');
         code(s, x, y, PAGE.px, () => color);
         if (l === 1 && t > CUE.apart && t < CUE.math) text('x', ...cell(1, 22), PAGE.px, LIT);
         if (own && !lit && t > CUE.apart + 0.6 && t < CUE.math) text('x', ...cell(l, 12), PAGE.px, blend(TYPE, LIT, ramp(t, CUE.apart + 0.6, CUE.apart + 0.9)));
@@ -340,6 +358,7 @@ function page(t) {
             else ink(RESULT[l], l, at, t);
         }
     });
+    c.restore();
     c.restore();
     glow.restore();
     if (away < 1) {
@@ -353,7 +372,7 @@ function page(t) {
 }
 // the same value while its line is lit: light on the lit line, cell by cell
 function ink(n, l, at, t) {
-    const [m] = NODES[n], s = 10, x0 = 1806 - m[0].length * s, y0 = cell(l, 0)[1] - 48;
+    const [m] = NODES[n], s = 10, x0 = 1816 - m[0].length * s, y0 = cell(l, 0)[1] - 48;
     c.fillStyle = PAPER;
     m.forEach((row, i) => row.forEach((v, j) => { const a = 4.6 * Math.sqrt(Math.abs(v) / PEAK[n]) * out(ramp(t, at + 0.1 + j * 0.03, at + 0.3 + j * 0.03)); c.fillRect(x0 + j * s + 5 - a, y0 + i * s + 5 - a, 2 * a, 2 * a); }));
 }
@@ -363,7 +382,8 @@ const PULSE = 0.17;
 function home(t) {
     ground();
     const gone = 1 - inout(ramp(t, CUE.title - 0.8, CUE.title - 0.1));
-    SOURCE.forEach((s, l) => { text(String(l + 1), 96, cell(l, 0)[1], 26, rgba('#a8a1ae', gone), 'mono', 'right'); code(s, ...cell(l, 0), PAGE.px, () => rgba(TYPE, gone)); });
+    leaf(gone);
+    SOURCE.forEach((s, l) => { text(String(l + 1), 146, cell(l, 0)[1], 26, rgba('#a8a1ae', gone), 'mono', 'right'); code(s, ...cell(l, 0), PAGE.px, (word) => rgba(hue(word), gone)); });
     for (const [, , , , step, from] of Object.values(NODES)) if (from) {
         const at = CUE.home + step * PULSE, e = out(ramp(t, at, at + 0.25)), word = SOURCE[from[0]].substr(from[1], from[2]), place = cell(from[0], from[1]);
         if (e <= 0) continue;
@@ -430,8 +450,8 @@ function mathematics(t) {
 
 let view;
 const KEYS = [ // time, seconds to arrive, centre x and y, units across, yaw, pitch
-    [6, 0, 54.5, 1, 143, 0, 0], [8, 0.42, 5, 0, 46, 0.36, 0.16], [8.2, 0.42, 23, 0, 88, 0.2, 0.18], [9.5, 0.45, 41, 1, 54, -0.14, 0.24],
-    [10, 0.45, 57, -9, 46, -0.34, 0.16], [11, 0.42, 74, -12.5, 42, -0.18, 0.1], [11.5, 0.42, 93, -12.5, 40, 0.16, 0.18], [12, 0.12, 47, 12, 58, -0.12, 0.16], [12.2, 0.27, 107, 1, 50, 0.32, 0.18], [13, 0.62, 54.5, 1, 143, 0, 0],
+    [6, 0, 54.5, 1, 143, 0, 0], [8, 0.42, 5, 0, 46, 0.36, 0.16], [8.2, 0.42, 23, -1.2, 92, 0.2, 0.18], [9.5, 0.45, 41, 1, 54, -0.14, 0.24],
+    [10, 0.45, 57, -11.5, 46, -0.34, 0.16], [11, 0.42, 74, -15, 42, -0.18, 0.1], [11.5, 0.42, 93, -15, 40, 0.16, 0.18], [12, 0.12, 47, 12, 58, -0.12, 0.16], [12.2, 0.27, 107, 1, 50, 0.32, 0.18], [13, 0.62, 54.5, 1, 143, 0, 0],
 ];
 function aim(t) {
     let at = KEYS[0].slice(2);
@@ -444,10 +464,20 @@ function project(x, y, z = 0) {
     const b = v * view.cp + w * view.sp, e = -v * view.sp + w * view.cp, k = view.k / Math.max(0.1, view.d - e);
     return [960 + a * k, view.mid + b * k, k];
 }
-function quad(x0, y0, x1, y1, color, z = 0, g = c) {
+// the outline of a rectangle in the plane, its corners rounded by r pixels
+function corners(x0, y0, x1, y1, z, g, r) {
+    const p = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, y]) => project(x, y, z)), side = Math.min(Math.hypot(p[1][0] - p[0][0], p[1][1] - p[0][1]), Math.hypot(p[3][0] - p[0][0], p[3][1] - p[0][1]));
+    r ??= Math.min(12, side * 0.16);
     g.beginPath();
-    for (const [x, y] of [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]) { const p = project(x, y, z); g.lineTo(p[0], p[1]); }
+    if (side < 7) p.forEach((v) => g.lineTo(v[0], v[1]));
+    else {
+        g.moveTo((p[3][0] + p[0][0]) / 2, (p[3][1] + p[0][1]) / 2);
+        for (let i = 0; i < 4; i++) g.arcTo(p[i][0], p[i][1], p[(i + 1) % 4][0], p[(i + 1) % 4][1], Math.min(r, side / 2));
+    }
     g.closePath();
+}
+function quad(x0, y0, x1, y1, color, z = 0, g = c) {
+    corners(x0, y0, x1, y1, z, g);
     g.fillStyle = color;
     g.fill();
 }
@@ -502,6 +532,7 @@ function graph(now) {
     for (let i = -10; i <= 26; i++) stroke((u) => [i * 10, mix(-90, 90, u)], 0, 1, '#f0eae0', 1);
     for (let i = -9; i <= 9; i++) stroke((u) => [mix(-100, 260, u), i * 10], 0, 1, '#f0eae0', 1);
 
+    if (t < 6.7) leaf(1 - inout(ramp(t, 6.05, 6.7)));
     for (const [a, b] of FLOW) {
         const path = wire(a, b), grown = t >= 8 ? 1 : out(ramp(t, 7 + NODES[a][4] * 0.07, 7.45 + NODES[a][4] * 0.07));
         const weight = NODES[b][5] === null || NODES[a][5] === null;
@@ -509,6 +540,7 @@ function graph(now) {
         const ready = weight ? T0 + (b[0] === 'w' ? 0.05 : 0.28) : start(a) + (a === 'dot' ? 0.86 : 0.42), use = weight ? ready + 0.24 : start(b);
         const head = back ? 1 : inout(ramp(t, a === 'v' ? use - 0.27 : Math.min(ready, use - 0.16), use)), done = back || t > use;
         stroke(path, 0, grown, done ? '#e59468' : '#a59db0', 3);
+        if (grown >= 1) for (const u of [0, 1]) { const p = project(...path(u)); c.fillStyle = done ? LIT : '#a59db0'; c.beginPath(); c.arc(p[0], p[1], clamp(p[2] * 0.26, 2.5, 7), 0, 7); c.fill(); }
         const again = t > 13.05 ? ramp(t, 13.05 + NODES[a][4] * 0.075, 13.05 + Math.max(NODES[b][4], NODES[a][4] + 0.5) * 0.075) : 0;
         for (const h of [head, again]) if (h > 0 && h < 1) {
             stroke(path, Math.max(0, h - 0.3), h, LIT, 7);
@@ -542,28 +574,28 @@ function graph(now) {
             if (!weight) lay(dims, x0 + w - dims.length * ADV * 1.1, y0 + h + 1.8, 1.1, DIM);
             else lay(label, x0, y0 - 0.6, 1.3, DIM);
         }
-        if (n === 'x' && k > 14) WORDS.forEach((s, i) => lay(s, x0 - (s.length * ADV + 0.6) * 1, y0 + i + 0.8, 1, TYPE));
+        if (n === 'x' && k > 14) WORDS.forEach((s, i) => lay(s, x0 - (s.length * ADV + 1.5) * 1, y0 + i + 0.8, 1, TYPE));
         if ((n === 'dot' || n === 'soft') && k > 22) m.forEach((r, i) => r.forEach((v, j) => {
             if (made(n, i, j, t) >= 1) lay((n === 'soft' ? v.toFixed(2).slice(1) : v.toFixed(1)).padStart(4), x0 + j * s + 1.0 - 2 * ADV * 0.4, y0 + i * s + 1.76, 0.4, DIM);
         }));
-        if (active) { const q = 0.7; for (const [a, b, e, f] of [[x0 - q, y0 - q, x0 + w + q, y0 - q], [x0 - q, y0 + h + q, x0 + w + q, y0 + h + q], [x0 - q, y0 - q, x0 - q, y0 + h + q], [x0 + w + q, y0 - q, x0 + w + q, y0 + h + q]]) stroke((u) => [mix(a, e, u), mix(b, f, u)], 0, 1, LIT, 4); }
+        if (active) both((g) => { corners(x0 - 0.8, y0 - 0.8, x0 + w + 0.8, y0 + h + 0.8, 0, g, 0.6 * k); g.strokeStyle = LIT; g.lineWidth = 4; g.globalAlpha = g === c ? 1 : 0.4; g.stroke(); g.globalAlpha = 1; });
     }
 
     // the words of the program travel from the page to the thing they name
     const lift = (n) => 6 + NODES[n][4] * 0.09;
     if (t < 7.6) {
         const names = Object.values(NODES).map((n) => n[5]).filter(Boolean), fade = 1 - ramp(t, 6.35, 6.9);
-        if (fade > 0) SOURCE.forEach((s, l) => code(s, ...cell(l, 0), PAGE.px, (word, col) => (names.some((p) => p[0] === l && p[1] === col) ? null : rgba(TYPE, fade))));
+        if (fade > 0) SOURCE.forEach((s, l) => code(s, ...cell(l, 0), PAGE.px, (word, col) => (names.some((p) => p[0] === l && p[1] === col) ? null : rgba(hue(word), fade))));
     }
     for (const [n, [, cx, cy, , , from, label]] of Object.entries(NODES)) {
         if (!from) continue;
-        const [w, h] = size(n), e = inout(ramp(t, lift(n), lift(n) + 0.62)), em = n === 'x' ? 2 : 2.6, tx = cx - w / 2, ty = cy - h / 2 - 1.2;
+        const [w, h] = size(n), e = inout(ramp(t, lift(n), lift(n) + 0.62)), em = n === 'x' ? 2 : n === 'kt' ? 1.7 : 2.6, tx = cx - w / 2 - (n === 'kt' ? 1.4 : 0), ty = cy - h / 2 - 1.2;
         if (e >= 1) { lay(label, tx, ty, em, t >= start(n) && t < start(n) + 0.5 ? LIT : TYPE, 'mono'); continue; }
         const [x0, y0] = cell(from[0], from[1]), [x1, y1, k] = project(tx, ty), arc = Math.sin(Math.PI * e) * -70;
         text(SOURCE[from[0]].substr(from[1], from[2]), mix(x0, x1, e), mix(y0, y1, e) + arc, mix(PAGE.px, em * k, e), blend(TYPE, LIT, Math.sin(Math.PI * e)), 'mono');
     }
 
-    if (now < CUE.lift + 1 || back) SOURCE.forEach((_, l) => text(String(l + 1), 96, cell(l, 0)[1], 26, rgba('#a8a1ae', 1 - ramp(t, 6.2, 6.6)), 'mono', 'right'));
+    if (now < CUE.lift + 1 || back) SOURCE.forEach((_, l) => text(String(l + 1), 146, cell(l, 0)[1], 26, rgba('#a8a1ae', 1 - ramp(t, 6.2, 6.6)), 'mono', 'right'));
 }
 
 // ---- the end ----
@@ -641,7 +673,7 @@ class Film {
         this.light = canvas();
         c = this.ink.getContext('2d');
         glow = this.light.getContext('2d');
-        for (const g of [c, glow]) { g.setTransform(w / 1920, 0, 0, w / 1920, 0, 0); g.lineJoin = 'round'; }
+        for (const g of [c, glow]) { g.setTransform(w / 1920, 0, 0, w / 1920, 0, 0); g.lineJoin = g.lineCap = 'round'; }
         const r = (this.renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true }));
         r.setSize(w, h, false);
         r.autoClear = false;

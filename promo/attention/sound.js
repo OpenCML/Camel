@@ -174,7 +174,7 @@ async function score(from, to, rate = 48000) {
     hand(98.6, 114.4, 0.3);
     graphed(102.1, 0.1, NEAR, true); graphed(103.45, 0.09, FAR, true, 0.35); graphed(104.55, 0.09, NEAR, true, 0.35);
     for (let i = 0; i < 9; i++) pluck([38, 45, 50, 57, 62, 64, 69, 74, 76][i], 107.2 + i * 0.14, 0.55, { pan: i / 5 - 0.8, long: 1.4 });
-    for (const at of [109.4, 112]) for (let i = 0; i < 9; i += 2) graphed(at + i * 0.05, 0.14, BATCH[i], true, 0.13);
+    for (const at of [109.4, 112]) for (let i = 0; i < 6; i += 2) graphed(at + i * 0.05, 0.14, BATCH[i], true, 0.13);
     shift = clockOf('faster');
     // the rewriting: every pair closes on one stroke
     hand(114.8, 119.7, 0.35);

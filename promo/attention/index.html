@@ -25,7 +25,7 @@
     const light = Object.assign(document.createElement('canvas'), { width: 480, height: 270 }), spread = $('light').getContext('2d');
     glow = light.getContext('2d');
     glow.setTransform(0.25, 0, 0, 0.25, 0, 0);
-    c.lineJoin = glow.lineJoin = 'round';
+    c.lineJoin = glow.lineJoin = c.lineCap = glow.lineCap = 'round';
     const paint = (t) => {
         glow.clearRect(-60, -60, 2040, 1200);
         draw(clamp(t, 0, LENGTH - 1e-4));
