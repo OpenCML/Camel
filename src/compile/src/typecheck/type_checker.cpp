@@ -3947,7 +3947,10 @@ struct TypeChecker::Impl {
                 boundType = cellType;
             }
         } else if (node->size() > 0) {
-            valueType = recordedTypeOf(node->at(0));
+            // The initializer is a value like one a position reads: an operand block
+            // (`(f(), 0..1)`, `[i]` with a computed item) hands on the literal's own type, so the
+            // name takes the value the block builds rather than having no type at all.
+            valueType = recordedValueTypeOf(node->at(0));
             if (valueType != nullptr && isConcrete(valueType)) {
                 recordType(node, valueType);
                 boundType =
@@ -6861,7 +6864,9 @@ struct TypeChecker::Impl {
                 written != nullptr ? resolveTypeOf(written->dataType(), written) : nullptr;
             stated[j] = written != nullptr && writtenType != nullptr;
             walk(initial, Place{writtenType, false, place.declaredExit, false});
-            stateTypes[j] = writtenType != nullptr ? writtenType : typeOfExpression(initial);
+            // The state's type is the value the first value stands for, read the way a `loop`'s
+            // state type is read: an operand block hands on the literal it builds.
+            stateTypes[j] = writtenType != nullptr ? writtenType : valueTypeOf(initial);
         }
         const gct::node_ptr_t operand = node->staticLoopOperand();
         const gct::node_ptr_t body    = node->staticLoopBody();

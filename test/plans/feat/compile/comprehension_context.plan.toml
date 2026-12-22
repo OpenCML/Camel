@@ -108,3 +108,40 @@ assert(loopStreams.length === 2, `expected two stream-valued LOOP nodes, got ${l
 """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
+
+[[tests]]
+name = "comprehension_context.loop_state_tuple"
+desc = "A `let` bound to a tuple whose elements are computed is a value the name takes (`(f(1), g(2, 3))` is an operand block handing on its literal): the loop starting from that name has its state type, hands its rounds on as a stream, and the `each` over it with no array position delivers a stream. The values are the states' components, so the reading says what was walked and delivered."
+kind = "behavior"
+case = "../../../cases/compile/comprehension_context/loop_state_tuple.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[2, 4, 7] [6, 8, 11]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "comprehension_context.loop_state_tuple.graph"
+desc = "The graph of a loop starting from a computed tuple: its LOOP is stream valued, and both EACH nodes over it are stream valued -- no EACH is array valued."
+kind = "behavior"
+case = "../../../cases/compile/comprehension_context/loop_state_tuple.cml"
+args = ["${case}", "std::jgir", "std::nop"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const doc = JSON.parse(input.normalized.stdout)
+const main = (doc.graphs || []).find((g) => g.name === 'main')
+assert(main, `main is missing from ${(doc.graphs || []).map((g) => g.name).join(', ')}`)
+const eaches = (main.nodes || []).filter((n) => n.kind === 'EACH')
+assert(eaches.length === 2, `expected two EACH nodes in main, got ${eaches.map((n) => n.outputType).join(', ')}`)
+const arrays = eaches.filter((n) => !n.outputType.endsWith('..'))
+assert(arrays.length === 0, `expected both EACH nodes stream valued, got ${eaches.map((n) => n.outputType).join(', ')}`)
+const loops = (main.nodes || []).filter((n) => n.kind === 'LOOP')
+assert(loops.length === 1, `expected one LOOP node in main, got ${loops.map((n) => n.outputType).join(', ')}`)
+assert(loops[0].outputType.endsWith('..'), `expected the LOOP stream valued, got ${loops[0].outputType}`)
+}
+"""
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
