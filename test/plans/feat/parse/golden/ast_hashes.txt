@@ -4953,7 +4953,7 @@ c9e15d75294c9d08 ok test/cases/modules/stream/merge_values.cml
 5965c4912bf87d09 ok test/cases/modules/stream/each_by_errors/by_key_not_in_pattern.cml
 1f8a408b40cc7afe ok test/cases/modules/stream/each_by_errors/by_key_reads_local_closure.cml
 11f440e3f2ed3446 ok test/cases/modules/stream/each_by_errors/by_key_reads_outside_pattern.cml
-05bfd2e0b52333c4 no test/cases/modules/stream/each_by_errors/by_on_loop.cml
+293ce7c09efdf912 no test/cases/modules/stream/each_by_errors/by_on_loop.cml
 44a928adb7448c05 ok test/cases/modules/stream/each_by_errors/cogroup_key_defined.cml
 d1554e770f1df4dc ok test/cases/modules/stream/each_by_errors/cogroup_key_not_shared.cml
 11de3de28f4eba5d ok test/cases/modules/tensor/argmax_ieee.cml

@@ -61,7 +61,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 
 | `ComparisonAcrossLines` | This '>' is read as a comparison with the next line, which starts with {0}: two statements may have been joined into one. |
 
-**Semantic — errors** (`SemanticDiag`) — 268
+**Semantic — errors** (`SemanticDiag`) — 272
 
 | `Redeclaration` | Redeclaration of reference: '{0}'. |
 | `ModuleNotFound` | Module '{0}' not found. {1} |
@@ -331,6 +331,10 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `CacheBodyLoadFailed` | The cached body of unit '{0}' cannot be loaded: {1} |
 | `ReferenceWriteRootNotReference` | `:=` writes through a reference; '{0}' is not one. |
 | `DimensionNameIsVariable` | The dimension name '{0}' is also the name of a runtime variable here. |
+| `ByOnlyWithEach` | 'by' groups the rounds of an 'each', and this head is a 'loop'. |
+| `ByKeyNotInPattern` | The name '{0}' after 'by' is not bound by the head pattern. |
+| `ByKeyReadsOutsidePattern` | The key expression reads '{0}', which is not a pattern name the key may read. |
+| `CoGroupKeyNotShared` | The grouped 'each' cannot use '{0}' as its key: a paired space groups every source by the same key, and this name is not bound by every head pattern. |
 
 **Semantic — warnings** (`SemanticDiag`) — 17
 
