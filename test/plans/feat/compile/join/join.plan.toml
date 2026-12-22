@@ -109,6 +109,19 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
+name = "loop_array_space_spread_stream"
+desc = "A LOOP over a finite array space whose round spreads a stream delivers a stream with no expected type over it: the rounds' runs are handed out element by element, in round order, and the loop's value is that stream."
+kind = "behavior"
+case = "../../../../cases/compile/join/loop_array_space_spread_stream.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[1, 10, 2, 20]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
 name = "each_stream_spread"
 desc = "An EACH over a stream space delivers the runs of its rounds in order: array runs and stream runs are handed out element by element, and a round its condition skips contributes none."
 kind = "behavior"

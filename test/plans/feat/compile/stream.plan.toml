@@ -1322,7 +1322,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 
 [[tests]]
 name = "stream.loop_paired_stream_space"
-desc = "A `loop` whose space is several sequences, one of them a stream: a round takes one element of every component by position -- the counted component read at the round's number, the stream pulled one element -- and the rounds end when the bound is reached or the stream has nothing left. Two arrays' worth of `xs` and three elements of the stream run two rounds, and the value is the run of the states after each round (repetition 2.1, `scan`): 13 after the first, 35 after the second, so `[13, 35]` on every back end."
+desc = "A `loop` whose space is several sequences, one of them a stream: a round takes one element of every component by position -- the counted component read at the round's number, the stream pulled one element -- and the rounds end when the bound is reached or the stream has nothing left. Two arrays' worth of `xs` and three elements of the stream run two rounds, and the value is the run of the states after each round (repetition 2.1, `scan`): 13 after the first, 35 after the second, so `[13, 35]` on every back end. The space has a stream component, so the loop delivers a stream and the case collects it (repetition 5)."
 kind = "behavior"
 case = "../../../cases/compile/stream/loop_paired_stream_space.cml"
 args = ["${case}", "${backend}"]

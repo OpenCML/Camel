@@ -1524,7 +1524,14 @@ node_handle_t Builder::reopenKnownNotNull(
     diags_->of(SemanticDiag::KnownNotNull)
         .atOrigin(at->origin())
         .commit(who, type->toString(), construct);
-    node_handle_t reopened = coerceTo(subject, TupleType::nullable(type), at);
+    // The type stage records the reopened form of the subject: `T?` for a value it knows cannot
+    // be null, for `??` and for a `match` on a name an enclosing null test narrowed.
+    Type *reopenedType = TupleType::nullable(type);
+    if (const gct::TypedTree::TypedNode *typed = typedRecordOf(at);
+        typed != nullptr && typed->narrowing.has_value() && typed->narrowing->reopened != nullptr) {
+        reopenedType = typed->narrowing->reopened;
+    }
+    node_handle_t reopened = coerceTo(subject, reopenedType, at);
     GUARD(reopened != nullptr, "A value always enters the nullable form of its own type.");
     return reopened;
 }
@@ -4077,13 +4084,18 @@ Builder::buildEachValue(const GCT::node_ptr_t &gct, const node_handle_t &space, 
 }
 
 node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
-    // Whether the space this loop walks is a stream, set where the space is built. Such a loop
-    // reads its space through the loop's own framework (the plan gives it a cursor slot), so the
-    // rounds are pulls of the space, and the value it hands on is the stream those rounds make:
-    // nothing collects them, because a stream's positions are read where they are made
-    // (`deliversStream` below).
-    bool streamRecipeSpace = false;
+    // A loop whose space is a stream reads its space through the loop's own framework (the plan
+    // gives it a cursor slot), so the rounds are pulls of the space and nothing collects them
+    // where they are made. Which form the loop hands on -- a stream of the rounds or an array of
+    // its states -- is the type stage's record (`LoopFacts.stream`, read below), an array of the
+    // round's run or a stream of its elements for a spread round as for every other.
     ENTER("LOOP");
+    // The type stage's record of this loop: its states (the declared ones, then the `var`s it
+    // carries), the round's element types, and whether the value it hands out is a stream. The
+    // parts the stage leaves empty keep the answer the graph is built from.
+    const gct::TypedTree::TypedNode *typed = typedRecordOf(gct);
+    const gct::TypedTree::LoopFacts *loopFacts =
+        typed != nullptr && typed->loop.has_value() ? &*typed->loop : nullptr;
     using camel::core::LoopKind;
     const LoopKind kind    = gct->loopKind();
     const size_t k         = gct->loopStateCount();
@@ -4266,7 +4278,14 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         }
         emptyInitial[j] = isEmptyArrayLiteral(node);
         initial.push_back(node);
-        stateTypes.push_back(statedTypes[j] != nullptr ? statedTypes[j] : type);
+        Type *stateType = statedTypes[j] != nullptr ? statedTypes[j] : type;
+        // The type stage records the state's type: the written head type, else the type of a
+        // first value that has one, else the type the loop's position gives it.
+        if (loopFacts != nullptr && j < loopFacts->states.size() && !loopFacts->states[j].carried &&
+            loopFacts->states[j].type != nullptr) {
+            stateType = loopFacts->states[j].type;
+        }
+        stateTypes.push_back(stateType);
     }
     // The `var`s the body writes are states of the loop (design principles 3.5: "a write to an
     // outer `var` in a loop body becomes the loop's carried state"). They are found here, before
@@ -4597,8 +4616,12 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         // makes that way). What a repetition hands on is decided by the space
         // and the body, not by whether the head also carries state, so the space is read here for
         // both.
-        if (!intervalIterable && spaceDeclaredType != nullptr &&
-            spaceDeclaredType->code() == TypeCode::Stream) {
+
+        // A stream space is walked through a cursor slot (below): that is what the space makes,
+        // not the form the loop hands out -- `LoopFacts.stream` says that.
+        const bool declaredStreamSpace = !intervalIterable && spaceDeclaredType != nullptr &&
+                                         spaceDeclaredType->code() == TypeCode::Stream;
+        if (declaredStreamSpace) {
             // Every loop whose space is a stream is an ordinary LOOP: the plan gives it a cursor
             // slot, and the round's element is one pull of the space the loop's own framework holds
             // the position of (`exec_plan.cpp`, `ExecLoop::cursorSlot`; `loop_frame.h`, `loopBegin`
@@ -4608,7 +4631,6 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             // space is written into the graph, so a space that is a name or a parameter reads the
             // same as one that is a call: the value is a recipe and the consumption is the
             // reader's (design principles 5.4).
-            streamRecipeSpace = true;
             // A round's `x` is one element of the stream, and the space's type states it.
             elementType =
                 static_cast<camel::core::type::StreamType *>(spaceDeclaredType)->elemType();
@@ -4619,7 +4641,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                 setNodeType(sequence, spaceDeclaredType);
             }
         }
-        if (!intervalIterable && !streamRecipeSpace) {
+        if (!intervalIterable && !declaredStreamSpace) {
             node_handle_t streamed = nullptr;
             elementType = iterableElements(sequence, sequenceType, expr, streamed, "gir.loop.iter");
             // A walk that answers a stream is walked as that stream: the answer is the recipe and a
@@ -4627,10 +4649,6 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             // and the machine an `each` reads the same answer with (visitEachNode). Nothing in the
             // standard library answers a stream -- a range declares no `for` and is walked by index
             // -- so this form is one a module writes, and it is the form the loop reads it by.
-            if (streamed != nullptr) {
-                sequence          = streamed;
-                streamRecipeSpace = true;
-            }
             if (elementType == nullptr) {
                 diags_->of(SemanticDiag::LoopSequenceNotIterable)
                     .atOrigin(expr->origin())
@@ -4673,8 +4691,20 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         // components into ports of the round's region, the counted ones are read there at the
         // round's number, and the shortest counted component is linked after the space as the
         // rounds' upper bound (a space of streams only has none).
-        tupleSpace = !intervalIterable && !streamRecipeSpace && sequenceType != nullptr &&
-                     sequenceType->code() == TypeCode::Tuple;
+        tupleSpace =
+            !intervalIterable &&
+            !(spaceDeclaredType != nullptr && spaceDeclaredType->code() == TypeCode::Stream) &&
+            sequenceType != nullptr && sequenceType->code() == TypeCode::Tuple;
+        // The type stage's round element: the sequence's element, or -- for a head that writes
+        // one name over a space of several sequences -- the tuple of the components' elements.
+        // A head that names the components one by one reads each at the round's position
+        // (`declarePorts` below), and a one-component tuple space stays the tuple it is written
+        // as, so both keep the reads they are built from.
+        if (loopFacts != nullptr && gct->loopElementCount() == 1 &&
+            loopFacts->elements.size() == 1 && loopFacts->elements[0] != nullptr &&
+            (!tupleSpace || static_cast<const TupleType *>(sequenceType)->size() > 1)) {
+            elementType = loopFacts->elements[0];
+        }
         if (tupleSpace) {
             const auto *spaceTuple = static_cast<const TupleType *>(sequenceType);
             bool hasStream         = false;
@@ -5098,7 +5128,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // value itself: the plan reads the round off the body's result slot (`loop.delivers`), so
     // nothing may replace it.
     if (stateCount == 0) {
-        if (!(noStateDelivers && (streamRecipeSpace || !hasIterable))) {
+        if (!(noStateDelivers && loopFacts != nullptr && loopFacts->stream)) {
             auto &draft                = currGraph_->transaction().edit();
             const uint32_t outerRegion = draft.insertRegion();
             draft.setInsertRegion(bodyPart->region);
@@ -5494,21 +5524,18 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             throw BuildAbortException();
         }
     }
-    const bool spreadDeliversStream =
-        spreadBody && spreadRunType != nullptr &&
-        (spreadRunType->code() == TypeCode::Stream || streamRecipeSpace || !hasIterable);
     // The value a loop hands the program is the sequence of the states after its rounds, wherever
     // the loop is written (design/release reference `repetition` 2.1): several declared states hand
     // out one sequence per state, and a struct state hands out a sequence of the struct. A head of
     // no state hands out what its body gives, one position a round; a body whose value is void
-    // gives no position and the loop hands nothing out. The space and the form decide the shape the
-    // sequence takes (design/release reference `repetition` 3.3): an array of the states (or of
-    // the positions), or -- where the space is a stream or the head is `while` alone -- the stream
-    // the rounds make. A spread round's stream run is delivered as a stream even over a finite
-    // space (design/release `join` 2).
-    const bool hasPositions = !stateTypes.empty() || noStateDelivers;
-    const bool deliversStream =
-        spreadDeliversStream || (hasPositions && (streamRecipeSpace || !hasIterable));
+    // gives no position and the loop hands nothing out. The shape the sequence takes
+    // (design/release reference `repetition` 3.3) -- an array of the states (or of the positions),
+    // or a stream of the rounds -- is the type stage's answer (`LoopFacts.stream`): a stream where
+    // the space is a stream, a tuple space has a stream component, the round's spread run is
+    // itself a stream, or the head is `while` alone and the body has a value. The run the round
+    // spreads is read above for the collection's layout and its element; whether the loop hands
+    // out a stream is the same answer as for every other loop, not a second reading of the run.
+    const bool deliversStream = loopFacts != nullptr && loopFacts->stream;
     // A `while` form has no finite space: its rounds are the repetition's own count, and it
     // delivers a stream wherever the loop stands; the type the position asks for is not consulted.
     // A space that is a stream hands its positions on as its rounds make them, so nothing is
@@ -5574,7 +5601,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     }
     Type *loopValueType = splitApplied ? splitValueType : stateType;
     if (spreadBody) {
-        if (spreadDeliversStream) {
+        if (deliversStream) {
             // The run is a stream: the loop's value is that stream, as a stream space's value is.
             loopValueType = camel::core::type::StreamType::create(
                 spreadRunElementType,
@@ -5682,9 +5709,8 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     if (spreadBody) {
         // The array run's sequence is the collection slot; a stream run's value is the recipe
         // itself, as a delivering loop's value is (`design/release streams 2.4`).
-        loopValue = spreadDeliversStream
-                        ? loopNode
-                        : attachSpreadLoopSequence(loopNode, spreadRunType, 0, gct);
+        loopValue =
+            deliversStream ? loopNode : attachSpreadLoopSequence(loopNode, spreadRunType, 0, gct);
     } else if (deliversStream) {
         // The value is the stream itself: the recipe the plan makes for this construct and the
         // outer walk hands on (design/release streams 2.4). The states -- or, for a head of no

@@ -1368,6 +1368,7 @@ f0896e8bb00296f3 ok test/cases/compile/join/dfs.cml
 41364af86b1ff071 ok test/cases/compile/join/join_empty_stream.cml
 7512350abe0d7196 ok test/cases/compile/join/join_order.cml
 d1d1dd388cdb4394 ok test/cases/compile/join/join_stream_spread.cml
+66615d9fe3746afc ok test/cases/compile/join/loop_array_space_spread_stream.cml
 dedfc9f67fe4ee24 ok test/cases/compile/join/loop_spread_stream.cml
 ea860ad1626ecce4 ok test/cases/compile/join/loop_spread_stream_run.cml
 6e29edae6ff093c3 ok test/cases/compile/join/read_lines_order.cml
@@ -2368,7 +2369,7 @@ ee371701d7335661 ok test/cases/compile/stream/interval_value_is_counted.cml
 e4713532e0cfe35b ok test/cases/compile/stream/loop_filter.cml
 a36c532953447c03 ok test/cases/compile/stream/loop_filter_jit.cml
 f9116373df297333 ok test/cases/compile/stream/loop_over_interval.cml
-2220e45a2f67e431 ok test/cases/compile/stream/loop_paired_stream_space.cml
+a3a215db79659324 ok test/cases/compile/stream/loop_paired_stream_space.cml
 1af11686fabbc7ce ok test/cases/compile/stream/loop_state_consumes.cml
 e7f50b8cfbac3b7a ok test/cases/compile/stream/loop_value_stateless.cml
 3eaa1c9803bc0c3d ok test/cases/compile/stream/loop_value_states.cml
