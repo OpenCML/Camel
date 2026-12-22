@@ -6,6 +6,7 @@ LexicalDiag::InvalidEscapeSequence	test/cases/compile/escapes/unknown.cml
 LexicalDiag::InvalidNumberFormat	test/cases/compile/literals/real_leading_zero.cml
 LexicalDiag::UnclosedStringLiteral	test/cases/compile/precedence/unterminated_string.cml
 LexicalDiag::UnterminatedComment	test/cases/parse/syntax/unterminated_comment.cml
+RuntimeDiag::AtomicNested	test/cases/effects/atomic_nested_function_value.cml
 RuntimeDiag::ConstantExpressionFaults	test/cases/opt/generic/fold_constant_fault.cml
 RuntimeDiag::ConversionOutOfRange	test/cases/consistency/faults/float_to_int_range.cml
 RuntimeDiag::DeclaredEffectExceeded	test/cases/effects/atomic_blocks_empty.cml

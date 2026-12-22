@@ -2363,6 +2363,13 @@ node_handle_t Builder::visitExecNode(const GCT::node_ptr_t &gct, Type *tailExpec
         atomic.region = regionScope.transaction->edit().addRegion(
             runtime::GCRegionKind::Atomic,
             regionScope.transaction->edit().insertRegion());
+        if (context_ && context_->sourceContext()) {
+            if (const auto origin = gct->origin(); origin != camel::source::kInvalidOriginId) {
+                regionScope.transaction->edit().setRegionOrigin(
+                    atomic.region,
+                    static_cast<uint32_t>(origin));
+            }
+        }
         regionScope.transaction->edit().setInsertRegion(atomic.region);
         atomicBlocks_.push_back(std::move(atomic));
     }

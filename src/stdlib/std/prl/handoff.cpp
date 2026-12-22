@@ -383,8 +383,10 @@ void TaskflowBytecodeHandoff::ChainScope::onAtomicLock(
         auto *handle = dynamic_cast<camel::core::rtdata::ForeignResourceObject *>(object);
         return handle == nullptr || handle->disposed() ? nullptr : handle->resource();
     };
-    scope.atomic_ = std::make_unique<camel::execute::AtomicGuard>(
-        camel::execute::atomicLockTargets(locks, identityOf));
+    const uint64_t origin = graph->region(block) != nullptr ? graph->region(block)->origin : 0;
+    scope.atomic_         = std::make_unique<camel::execute::AtomicGuard>(
+        camel::execute::atomicLockTargets(locks, identityOf),
+        origin);
 }
 
 void TaskflowBytecodeHandoff::ChainScope::onAtomicUnlock(void *host) {
