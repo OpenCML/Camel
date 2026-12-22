@@ -61,10 +61,10 @@ assert plain["graphs"] == 6, f"{plain['graphs']} graphs: {plain['graph_names']}"
 assert plain["graph_names"] == [
     "__root__",
     "main",
-    "prelude::last<int>",
-    "prelude::last<(int, int)>",
-    "prelude::collect<int>",
-    "prelude::collect<(int, int)>",
+    "prelude::last<int, pure>",
+    "prelude::last<(int, int), pure>",
+    "prelude::collect<int, pure>",
+    "prelude::collect<(int, int), pure>",
 ], plain["graph_names"]
 assert named["graphs"] == plain["graphs"], (
     f"naming a Camel pass added {named['graphs'] - plain['graphs']} graph(s) to the program: "

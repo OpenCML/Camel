@@ -3569,9 +3569,24 @@ compile_graph_ptr_t Builder::instantiateGeneric(
         return name.rfind(kValueBindingPrefix, 0) == 0 ||
                name.rfind(kValueKeyBindingPrefix, 0) == 0;
     };
+    const auto isStreamResourceBinding = [](const std::string &name, const Type *bound) {
+        return name.rfind(kClauseBindingPrefix, 0) == 0 && bound != nullptr &&
+               bound->code() == TypeCode::Stream;
+    };
     std::string typeText, bindingsText;
     for (const auto &[name, bound] : bindings) {
         if (isDependentValueBinding(name)) {
+            continue;
+        }
+        if (isStreamResourceBinding(name, bound)) {
+            // The stream's element type is already an instance type argument; the hidden clause
+            // binding adds only the resource the call's stream names, in the clause's own text.
+            const auto *stream       = static_cast<const StreamType *>(bound);
+            const std::string clause = camel::core::sem::toString(stream->resources());
+            if (!clause.empty()) {
+                typeText += (typeText.empty() ? "" : ", ") + clause;
+            }
+            bindingsText += (bindingsText.empty() ? "" : ", ") + name + " = " + bound->toString();
             continue;
         }
         typeText += (typeText.empty() ? "" : ", ") + bound->toString();
