@@ -1561,9 +1561,12 @@ bool specializeConstantCalls(
                 const bool carried   = boundGraph &&
                                      std::ranges::find(draft.closureNodes(), value) !=
                                          draft.closureNodes().end();
-                constant = constant && argument != nullptr &&
-                           (carried ||
-                            (argument->runtimeFlags & camel::runtime::kGCNodeFlagConstant) != 0);
+                // A static value is a DATA node that reads the program's static area: the
+                // negative data index is the slot, and no mark beside the node says it.
+                const bool staticValue = argument != nullptr &&
+                                         argument->kind == camel::runtime::GCNodeKind::Data &&
+                                         argument->dataIndex < 0;
+                constant = constant && argument != nullptr && (carried || staticValue);
             }
             if (!constant) {
                 continue;

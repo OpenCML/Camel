@@ -676,31 +676,6 @@ inline void setNodeType(node_handle_t node, Type *type) {
     nodeDraftOf(node)->setNodeDataType(nodeIdOf(node), type);
 }
 
-inline void setNodeMacro(node_handle_t node, bool enabled) {
-    GUARD(node != nullptr, "Cannot update runtime flags of null draft node.");
-    uint8_t flags = nodeHeaderOf(node)->runtimeFlags;
-    if (enabled) {
-        flags = static_cast<uint8_t>(flags | runtime::kGCNodeFlagMacro);
-    } else {
-        flags = static_cast<uint8_t>(flags & ~runtime::kGCNodeFlagMacro);
-    }
-    nodeDraftOf(node)->setNodeRuntimeFlags(nodeIdOf(node), flags);
-}
-
-/// Says that the value `node` makes is a module's top-level value, the one the program's static
-/// area holds until the program ends (runtime::kGCNodeFlagStaticHold). One place says it: where a
-/// name of the root graph's top level is bound (`builder_expr.cpp`).
-inline void setNodeStaticHold(node_handle_t node, bool enabled) {
-    GUARD(node != nullptr, "Cannot update runtime flags of null draft node.");
-    uint8_t flags = nodeHeaderOf(node)->runtimeFlags;
-    if (enabled) {
-        flags = static_cast<uint8_t>(flags | runtime::kGCNodeFlagStaticHold);
-    } else {
-        flags = static_cast<uint8_t>(flags & ~runtime::kGCNodeFlagStaticHold);
-    }
-    nodeDraftOf(node)->setNodeRuntimeFlags(nodeIdOf(node), flags);
-}
-
 /// Marks a call written `static f(...)`; a rule side reads the mark to expand the call instead of
 /// building a fresh invocation.
 inline void setNodeStaticCall(node_handle_t node, bool enabled) {
@@ -948,8 +923,8 @@ inline bool nodeTakesAnOrder(node_handle_t node) {
         // A node that declares an access takes an order edge whatever `pure` says: a read is a
         // dependency on the last write of that resource and may not be moved across it, and an
         // access of any kind keeps the place the program wrote it in among the accesses of the same
-        // resource (design principles 3.3, "读是依赖，不是效应": a read of a resource takes the
-        // output of its last write as an input, and the accesses of one resource keep the order the
+        // resource (design principles 3.3, "读是依赖，不是效应": the read waits on the last write
+        // of that resource by a sync edge, and the accesses of one resource keep the order the
         // program wrote them in). This is the "accesses a resource" condition; purity is about
         // writes and cannot answer it.
         if (camel::facts::operatorHasResourceAccesses(id)) {

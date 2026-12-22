@@ -1161,7 +1161,7 @@ f65739771e62f1c3 ok test/cases/compile/edit_view/ref_edit_path.cml
 6688df8ae67c1173 ok test/cases/compile/edit_view/ref_edit_whole.cml
 e27314b97aca88fd ok test/cases/compile/edit_view/ref_path_assign_equals.cml
 e6971313e67963de ok test/cases/compile/edit_view/region_in_one_graph.cml
-bebf7169838d6fd9 ok test/cases/compile/edit_view/region_nodes.cml
+3be9f0eab3aa8eef ok test/cases/compile/edit_view/region_nodes.cml
 fe5250bc58671203 ok test/cases/compile/edit_view/root_observable_as_function.cml
 21a047c45f6f1593 ok test/cases/compile/edit_view/root_observable_as_graph.cml
 8399e9c39682d980 ok test/cases/compile/edit_view/sec12_escape.cml
@@ -5783,6 +5783,7 @@ e91e6a1ee54021c8 ok test/cases/runtime/pass_call/nvm_in_program.cml
 a462663a59f0aef4 ok test/cases/runtime/pass_call/run_in_program.cml
 ddf2d2678e1ce813 ok test/cases/runtime/ticks/planned_instants.cml
 f87e6a03a8933a4d ok test/cases/runtime/timed/measured_call.cml
+3fa5444fcf0eec87 ok test/cases/runtime/write_fault_read/write_fault_read.cml
 5274076502ce49e5 ok test/cases/tools/arrangeable_fill_access.cml
 145f4411a9523543 ok test/cases/tools/debugger/fixtures/branch.cml
 93a3ea39f7724dcf ok test/cases/tools/debugger/fixtures/broken.cml
@@ -6029,7 +6030,7 @@ aeff2d62f3b6a5a9 ok test/cases/trans/split/split_branch_author_vjp.cml
 79e6fdd8066ee56e ok test/cases/trans/split/split_branch_with.cml
 f91a91386ca8a7d0 ok test/cases/trans/split/split_branch_with_arm.cml
 4d7bf07642bfecdf ok test/cases/trans/split/split_branch_with_capture.cml
-0343130cb9493926 ok test/cases/trans/split/split_call_one.cml
+dd9bbd577a706899 ok test/cases/trans/split/split_call_one.cml
 afc9cf60e268bf58 ok test/cases/trans/split/split_capture_of_a_tensor.cml
 d0978c1bdad6a52e ok test/cases/trans/split/split_forward_half.cml
 cdd4bc10504581ac ok test/cases/trans/split/split_int_parameter_slot.cml

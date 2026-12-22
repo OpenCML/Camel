@@ -16,7 +16,11 @@ namespace {
 
 bool isMacroOper(camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t ref) {
     const auto *node = graph ? graph->node(ref) : nullptr;
-    return node != nullptr && node->kind == camel::runtime::GCNodeKind::Oper && node->isMacro();
+    if (node == nullptr || node->kind != camel::runtime::GCNodeKind::Oper) {
+        return false;
+    }
+    const auto *body = graph->nodeBodyAs<camel::runtime::GCOperBody>(ref);
+    return body != nullptr && camel::core::OperatorTable::instance().isMacro(body->oper);
 }
 
 } // namespace

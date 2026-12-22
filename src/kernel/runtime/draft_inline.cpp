@@ -1274,7 +1274,7 @@ void bindFunctionCall(
                     closure->get<slot_t>(i),
                     i < closureTypes.size() && closureTypes[i] ? closureTypes[i]
                                                                : tupleType->typeAt(i),
-                    kGCNodeFlagConstant);
+                    0);
                 draft.replaceAllValueUses(nodes[i], value);
                 eraseFormalFromDraft(draft, FormalKind::Closure, nodes[i]);
             }
@@ -1324,7 +1324,7 @@ GCGraph *specializeClosureBoundGraph(
                     DraftStaticValue{
                         .value        = closure->get<slot_t>(i),
                         .type         = tupleType->typeAt(i),
-                        .runtimeFlags = kGCNodeFlagConstant,
+                        .runtimeFlags = 0,
                     },
             });
     }
@@ -1843,7 +1843,7 @@ bool specializeBoundFuncCallInDraft(
                     DraftStaticValue{
                         .value        = tuple->get<slot_t>(slot),
                         .type         = tupleType->typeAt(slot),
-                        .runtimeFlags = kGCNodeFlagConstant,
+                        .runtimeFlags = 0,
                     },
             });
     }

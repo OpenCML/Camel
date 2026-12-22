@@ -965,7 +965,7 @@ std::unique_ptr<GraphDraft> GraphDraft::decode(const Program &program, const GCG
     draft->subGraphs_       = graph->subGraphs();
     draft->staticGraphRefs_ = graph->staticGraphRefs();
     draft->ruleGraphs_      = graph->ruleGraphs();
-    draft->lineageRefs_     = graph->refsWithRole(kGraphRefLineage);
+    draft->lineageRefs_     = graph->lineageRefs();
     draft->draftIdsBySourceRef_.assign(graph->nodeCount(), kInvalidNodeRef);
 
     std::vector<gc_node_ref_t> sourceToDraft(graph->nodeCount(), kInvalidNodeRef);
@@ -2968,7 +2968,7 @@ gc_node_ref_t GraphDraft::materializeStaticValue(
         .dataIndex    = static_cast<gc_slot_idx_t>(-static_cast<int32_t>(slotIndex)),
         .dataType     = type,
         .kind         = GCNodeKind::Data,
-        .runtimeFlags = static_cast<uint8_t>(runtimeFlags | kGCNodeFlagConstant),
+        .runtimeFlags = runtimeFlags,
     };
     return addNode(init);
 }
@@ -3224,7 +3224,6 @@ GCGraph *GraphDraft::encode(const std::string &mangledName, const std::string &n
         subGraphs_,
         staticGraphRefs_,
         ruleGraphs_,
-        lineageRefs_,
         namedRefs,
         base_);
     return GCGraphBuildAccess::create(

@@ -1123,14 +1123,10 @@ Builder::operatorValueGraphOf(const oper_idx_ptr_t &op, const GCT::node_ptr_t &o
     FunctionType *type = factory.build();
 
     compile_graph_ptr_t graph = enterScope(type);
-    const bool macroOperator  = camel::core::OperatorTable::instance().isMacro(op->uri());
     try {
         bodyStates_[graph.get()] = BodyState::Open;
         node_handle_t call       = graph->addOperNode(op, 0);
         stampPermissions(call);
-        if (macroOperator) {
-            setNodeMacro(call, true);
-        }
         registerNodeOrigin(context_, call, origin, "gir.link.oper");
         for (draft_node_ref_t port : graph->view().withPorts()) {
             linkNodes(LinkType::With, graph->view().ref(port), call);
@@ -1203,8 +1199,7 @@ Builder::answerValueGraphOf(Type *answerType, slot_t answer, const GCT::node_ptr
         // The body is the value: a settled answer is a constant of the program, and no port of
         // this function is read (`FuncTypeResolver::valueFromTypeArgs`).
         auto &draft         = graph->transaction().edit();
-        node_handle_t value = draft.ref(
-            draft.materializeStaticValue(answer, answerType, runtime::kGCNodeFlagConstant));
+        node_handle_t value = draft.ref(draft.materializeStaticValue(answer, answerType, 0));
         registerNodeOrigin(context_, value, origin, "gir.answer.graph");
         setGraphReturnFromResult(graph, nodeIdOf(value), nodeIdOf(value), answerType);
         bodyStates_[graph.get()] = BodyState::Built;

@@ -286,11 +286,6 @@ node_handle_t Builder::createFuncDataNode(
 
     auto sourceContext = context_ ? context_->sourceContext() : nullptr;
     auto graphOrigin   = sourceContext ? graphOriginOf(graph) : camel::source::kInvalidOriginId;
-    auto markMacroNode = [&](node_handle_t node) {
-        if (node != nullptr && isMacroGraph(graph)) {
-            setNodeMacro(node, true);
-        }
-    };
     const bool hasClosure = !graph->view().closureNodes().empty();
     const bool valueMade  = valueUsedGraphs_.contains(graph.get());
 
@@ -302,7 +297,6 @@ node_handle_t Builder::createFuncDataNode(
         // (linkCaptureSites).
         parameterizeCallee(graph.get());
         node_handle_t funcNode = addCallNodeOf(graph);
-        markMacroNode(funcNode);
         addCaptureSite(funcNode, graph);
         bindGraphScopedFuncNodeDebug(
             sourceContext,
@@ -331,10 +325,8 @@ node_handle_t Builder::createFuncDataNode(
         const auto slotIndex = currGraph_->addStaticSlot(
             camel::core::rtdata::toSlot<StaticFunction *>(staticFunc),
             graph->funcType());
-        const auto dataRef = currGraph_->edit().addDataNode(
-            graph->funcType(),
-            slotIndex,
-            static_cast<uint8_t>(runtime::kGCNodeFlagConstant));
+        const auto dataRef =
+            currGraph_->edit().addDataNode(graph->funcType(), slotIndex, static_cast<uint8_t>(0));
         resultNode = currGraph_->view().ref(dataRef);
     } else {
         // The closure: the captured values, as the current graph sees them, in the order of
@@ -345,7 +337,6 @@ node_handle_t Builder::createFuncDataNode(
             refNodes.push_back(captureInto(currGraph_, value.origin, value.name));
         }
         auto bindNode = currGraph_->addBindNode(graph, graph->funcType(), refNodes);
-        markMacroNode(bindNode);
         resultNode = bindNode;
     }
     if (!callableAsResult) {
@@ -356,7 +347,6 @@ node_handle_t Builder::createFuncDataNode(
         if (terminalSealed) {
             terminalSealedValues_.insert(callNode);
         }
-        markMacroNode(callNode);
         linkNodes(LinkType::With, resultNode, callNode);
         resultNode = callNode;
     }
@@ -912,9 +902,6 @@ compile_graph_ptr_t Builder::forwardingGraphOf(const compile_graph_ptr_t &target
         // captures, which become captures of this graph: linked here as the call's `with` inputs
         // (addCaptureSite), after the ports above.
         node_handle_t call = addCallNodeOf(target);
-        if (isMacroGraph(target)) {
-            setNodeMacro(call, true);
-        }
         for (draft_node_ref_t port : graph->view().withPorts()) {
             linkNodes(LinkType::With, graph->view().ref(port), call);
         }

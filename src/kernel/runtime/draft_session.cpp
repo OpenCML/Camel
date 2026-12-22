@@ -689,7 +689,6 @@ GCGraph *encodeDraftGraph(
         subGraphs,
         staticGraphRefs,
         ruleGraphs,
-        draft.lineageRefs(),
         namedRefs,
         draft.baseGraph());
 
@@ -803,7 +802,6 @@ size_t draftGraphBytes(
         subGraphs,
         staticRefGraphs,
         ruleGraphs,
-        draft.lineageRefs(),
         namedRefs,
         draft.baseGraph());
     std::vector<slot_t> staticSlots(draft.staticSlots().begin(), draft.staticSlots().end());
