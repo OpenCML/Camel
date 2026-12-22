@@ -74,14 +74,16 @@ if ($bash -and $fragment -ne '') {
 
         $shell = $fragment.Replace('`$', '$')
         $bashRepo = $repo -replace '\\', '/'
-        function Run-Restore([string]$label, [string]$ownerRun = '', [string]$ownerPid = '') {
+        function Run-Restore([string]$label, [string]$ownerRun = '', [string]$ownerPid = '', [switch]$released) {
             $script = Join-Path $work "$label.sh"
             $ownerLine = ''
             if ($ownerRun) {
                 $ownerLine = "tree_previous_record=`"host=test pid=$ownerPid since=2026-12-18T00:00:00Z run=$ownerRun cmd=test`"`n"
             }
+            $call = "restore_checkout_tree '$sha'"
+            if ($released) { $call = "note_tree_leftovers `"`$R`" '$sha' `"`$tree_previous_record`" released" }
             $text = "set -u`ncd '$bashRepo' || exit 2`nR='$bashRepo'`n" + $ownerLine + $shell +
-                "`nrestore_checkout_tree '$sha'; rc=`$?`necho `"RC=`$rc`"`necho `"NOTE=`$restored_note`"`n"
+                "`n$call; rc=`$?`necho `"RC=`$rc`"`necho `"NOTE=`$restored_note`"`n"
             [System.IO.File]::WriteAllText($script, $text, (New-Object System.Text.UTF8Encoding($false)))
             & $bash -n ($script -replace '\\', '/') 2>&1 | Out-Null
             $syntax = $LASTEXITCODE
@@ -125,6 +127,11 @@ if ($bash -and $fragment -ne '') {
         $live = Run-Restore 'owner-live' 'live-run' '$$'
         Check 'a leftover whose holder record names a live pid says the run is still running' `
             ($live.Out -match 'left by run live-run, pid [0-9]+, which is still running') $live.Out
+        [System.IO.File]::WriteAllText((Join-Path $repo 'src/rules.cml'), "left by a run that is ending`n")
+        $returned = Run-Restore 'owner-released' 'ending-run' '$$' -released
+        Check 'a run that gave the slot back and is still ending is not said to be running' `
+            (($returned.Out -match 'left by run ending-run, pid [0-9]+, which had given the slot back') -and
+             -not ($returned.Out -match 'still running')) $returned.Out
         [System.IO.File]::WriteAllText((Join-Path $repo 'src/rules.cml'), "left by an ended run`n")
         $dead = Run-Restore 'owner-dead' 'ended-run' '999999'
         Check 'a leftover whose holder record names a dead pid says the run has ended' `

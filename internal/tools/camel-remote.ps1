@@ -5745,7 +5745,7 @@ R=`$HOME/camel-work/$name
 # spaces or a longer path cannot produce an invalid lock file name.
 tree_key=`$(printf '%s' "`$R" | cksum | cut -d' ' -f1)
 # The same notion of "this tree" names the install a build keeps for it (`internal/tools/host-slots.sh`:
-# `retain`): the checkout's name and the checksum of its path, taken here, before a build moves `R` into
+# ``retain``): the checkout's name and the checksum of its path, taken here, before a build moves ``R`` into
 # a slot's tree.
 retain_key="`$(basename "`$R")-`$tree_key"
 tree_lock="/tmp/camel-tree-`$tree_key.lock"
@@ -5974,6 +5974,9 @@ note_tree_leftovers() {
     note_dir=`$1
     note_sha=`$2
     note_owner=`${3:-}
+    # A run gives its slot back before it ends: for the seconds its shell takes to finish, its pid is
+    # alive and the tree is no longer its own. 'released' says the record is of such a run.
+    note_released=`${4:-}
     note_pending=`$(git -C "`$note_dir" status --porcelain -unormal 2>/dev/null | grep -vE '^.. "?(build|out)/?"?`$' || true)
     restored_note=''
     if [ -n "`$note_pending" ]; then
@@ -5985,7 +5988,9 @@ note_tree_leftovers() {
             note_owner_run=`$(printf '%s' "`$note_owner" | sed -n 's/^host=[^ ]* pid=[0-9][0-9]* since=[^ ]* run=\([^ ]*\).*/\1/p')
             note_owner_pid=`$(printf '%s' "`$note_owner" | sed -n 's/^host=[^ ]* pid=\([0-9][0-9]*\) .*/\1/p')
             if [ -n "`$note_owner_run" ] && [ -n "`$note_owner_pid" ]; then
-                if kill -0 "`$note_owner_pid" 2>/dev/null; then
+                if [ "`$note_released" = released ]; then
+                    restored_note="`$restored_note (left by run `$note_owner_run, pid `$note_owner_pid, which had given the slot back)"
+                elif kill -0 "`$note_owner_pid" 2>/dev/null; then
                     restored_note="`$restored_note (left by run `$note_owner_run, pid `$note_owner_pid, which is still running)"
                 else
                     restored_note="`$restored_note (left by run `$note_owner_run, pid `$note_owner_pid, which has ended)"
@@ -6297,11 +6302,13 @@ slot_holder_write() {   # slot_holder_write <kind> <index>: record this run as t
     slot_last_file=`$(slot_holder_path "`$1" "`$2" last-holder)
     slot_lock_file="`$slot_dir/`$1-`$2.lock"
     slot_previous_holder=''
+    slot_previous_released=''
     if [ -r "`$slot_holder_file" ]; then
         slot_previous_holder=`$(head -n 1 "`$slot_holder_file" 2>/dev/null)
     fi
     if [ -z "`$slot_previous_holder" ] && [ -r "`$slot_last_file" ]; then
         slot_previous_holder=`$(head -n 1 "`$slot_last_file" 2>/dev/null)
+        slot_previous_released=released
     fi
     printf 'host=%s pid=%s since=%s run=%s\n' "`$(uname -n)" "`$`$" "`$(date -u +%Y-%m-%dT%H:%M:%SZ)" '$($run.runId)' > "`$slot_holder_file"
 }
@@ -6513,7 +6520,7 @@ if [ '$NoBuild' = 'True' ]; then
     # matches is the install; the others are only listed, with the reason each one was not it.
     wait_notice_begin "the install search for out/$verifyTag" "the install kept for this tree by its last build, this tree's out/$verifyTag, the other checkouts' under `$HOME/camel-work, the slot trees' under `$HOME/camel-work/.slots; each candidate is checked with build-info.js"
     # The install a build of this very tree kept comes first: it is the one no slot's next build can have
-    # written over (host-slots.sh: `retain`), and it is judged by the same stamp as every other candidate.
+    # written over (host-slots.sh: ``retain``), and it is judged by the same stamp as every other candidate.
     retained_cand=`$(bash "`$install_lock_tool" retained-path "`$retain_key" "$verifyTag" 2>/dev/null)
     for cand in "`$retained_cand" "out/$verifyTag" "`$HOME/camel-work"/*/out/"$verifyTag" "`$HOME/camel-work/.slots"/build-*/out/"$verifyTag"; do
         [ -n "`$cand" ] || continue
@@ -6829,7 +6836,11 @@ if [ '$NoBuild' != 'True' ]; then
         build_width="`$requested_build_jobs"
     fi
     echo "HOST_BUILD_JOBS=`$build_width"
+    # The run list names the stage: a run still waiting for its build slot shares no tree with the run
+    # that holds it, and a list that called both "starting" read as two runs in one slot.
+    run_note build-wait
     take_slot build 7 || exit 2
+    run_note build
     echo "HOST_SLOTS_HELD=`${CAMEL_SLOT_BUILD_INDEX:-none}/`${CAMEL_SLOT_TEST_INDEX:-none}"
     # The guard, called from inside the slot it was just given: this is the reading that says a stage
     # started through the pump is allowed, and the same call from a bare shell on the host is refused
@@ -6920,7 +6931,7 @@ if [ '$NoBuild' != 'True' ]; then
     # build/ and out/ stay -- they are what the slot is.
     slot_note=''
     if [ -d "`$slot_tree/.git" ]; then
-        note_tree_leftovers "`$slot_tree" '$headSha' "`${slot_previous_holder:-}"
+        note_tree_leftovers "`$slot_tree" '$headSha' "`${slot_previous_holder:-}" "`${slot_previous_released:-}"
         slot_note="`$restored_note"
     fi
     if [ -n "`$slot_note" ]; then export CAMEL_TREE_RESTORED="`${CAMEL_TREE_RESTORED:+`$CAMEL_TREE_RESTORED; }`$slot_note"; fi
