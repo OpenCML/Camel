@@ -337,10 +337,10 @@ Context::~Context() {
     builtinModules_.clear();
     exeMgr_.reset();
     if (runtimeGraphMgr_) {
-        // The allocator is one per process and holds one root set and one sweeper per context:
+        // The allocator is one per process and holds one root tracer and one sweeper per context:
         // this destructor gives back its own, and only its own, so a context that keeps running
         // beside this one keeps its graph roots marked and its graph space swept.
-        camel::core::mm::autoSpace().unregisterObjectRootSet(this);
+        camel::core::mm::autoSpace().unregisterExternalRootTracer(this);
         camel::core::mm::autoSpace().unregisterGraphSweeper(this);
     }
     runtimeGraphMgr_.reset();
@@ -586,11 +586,16 @@ context_ptr_t Context::create(const EntryConfig &entryConf, const DiagsConfig &d
     ctx->runtimeGraphMgr_->setFactsStore(ctx->factsStore_.get());
     // Registered under this context's address, so a second context beside this one (a language
     // server, a tool's second context, the Python binding) adds its roots instead of replacing
-    // them, and destroying either one gives back only its own.
-    camel::core::mm::autoSpace().registerObjectRootSet(
+    // them, and destroying either one gives back only its own. The roots are the programs whose
+    // graph hold count is above zero, read off the manager's programs at each collection: no list
+    // of holders is kept, so no holder takes a lock or a scope on the way in or out.
+    camel::core::mm::autoSpace().registerExternalRootTracer(
         ctx.get(),
         "runtimeGraphRoots",
-        &ctx->runtimeGraphMgr_->gcRoots());
+        [manager = ctx->runtimeGraphMgr_.get()](
+            const camel::core::rtdata::Object::RefRelocator &relocate) {
+            manager->markHeldPrograms(relocate);
+        });
     camel::core::mm::autoSpace().registerGraphSweeper(
         ctx.get(),
         "runtimeGraphSweeper",

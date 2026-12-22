@@ -25,6 +25,7 @@
 #include "camel/runtime/specializations.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <span>
@@ -367,6 +368,18 @@ class Program final : public camel::core::rtdata::Object {
     size_t tableSize() const { return byId_.size(); }
     /// Advances with every bind: equal versions of one program mean the same table.
     uint64_t version() const { return version_; }
+    /// One holder of this program as the target of a graph (values-memory.cn.md section 8): an edit
+    /// session, a handle of a published program, a function value made for one of its graphs, a C++
+    /// holder through ProgramHold. The hold is a count on the program itself: taking adds one,
+    /// giving back subtracts one, and the graph-space collection roots every program whose count is
+    /// above zero. No table and no lock: a holder on another thread takes its hold in one atomic
+    /// increment. A copy is a different program and starts with none.
+    void takeGraphHold() const noexcept { graphHolds_.fetch_add(1, std::memory_order_relaxed); }
+    void returnGraphHold() const noexcept {
+        const uint32_t before = graphHolds_.fetch_sub(1, std::memory_order_acq_rel);
+        ASSERT(before > 0, "A graph hold was given back that was never taken.");
+    }
+    uint32_t graphHolds() const noexcept { return graphHolds_.load(std::memory_order_acquire); }
     /// A satellite is a program made outside a commit (makeProgram, a draft group): the graphs
     /// of the program it was made over, so that every id resolves, and the ones it adds. What it
     /// owns is what it adds and what it takes in (bindTaken) -- a graph another program made and
@@ -544,6 +557,10 @@ class Program final : public camel::core::rtdata::Object {
         own_[index] = how;
     }
     GCGraphManager *manager_ = nullptr; // set for a program the manager owns
+    /// The graph holds of this program (takeGraphHold): a count on the target, not a list of the
+    /// holders, so a collection reads the count of every program it has and nothing is locked or
+    /// maintained on the way in or out.
+    mutable std::atomic<uint32_t> graphHolds_{0};
     std::vector<GCGraph *> byId_; // indexed by the value of the GraphId; nullptr where absent
     // Satellite: 1 where the graph is one it adds, 2 where it took it in, 0 where it inherited it.
     std::vector<uint8_t> own_;

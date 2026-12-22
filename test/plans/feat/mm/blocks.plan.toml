@@ -19,19 +19,6 @@ desc = "The core self-test: inline int[3], promotion by a view, int[100] block b
 expect_stdout_contains = ["BLOCK_SELFTEST ok", "COUNT_SELFTEST ok chain=1000000"]
 args = ["${case}", "std::gc::blocks", "std::nvm"]
 
-# The graph-hold registry's check is a profile build's reading: the take/give-back counts it asserts
-# (camel/profile/build_mode.h; graph_hold.cpp) are kept only where the build's diagnostics are, so
-# a Release run prints the two self-test lines above and no GRAPH_HOLD_SELFTEST line, and a Release
-# run of this plan skips this entry with the reason instead of reading a difference in the build as
-# a difference in the registry. `--build profile --tier fast` (or the build host's profile run)
-# starts it and reads the line.
-[[tests]]
-name = "blocks.hold_selftest"
-desc = "A profile build runs the graph-hold registry's self-test in `std::gc::blocks`: seven published-handle tokens and one session token on the program's root graph, the reading and the root enumeration, then every token given back."
-build = ["profile"]
-expect_stdout_contains = ["GRAPH_HOLD_SELFTEST ok published=7 sessions=1 tokens=8 acquired=9 released=9 targets=1 unmatched=0"]
-args = ["${case}", "std::gc::blocks", "std::nvm"]
-
 [[tests]]
 name = "dlpack_complex_numpy"
 desc = "The NumPy side of the DLPack contract for complex numbers, which the self-test round trip asserts from the C++ side: a NumPy complex128 array is dtype code 5, 128 bits, lanes 1, its capsule names the array's own memory, and its bytes are the (real, imaginary) float64 pairs the self-test writes. Skips where NumPy is not importable (there is no capsule bridge from a Camel array to Python yet; the self-test is the round trip itself)."

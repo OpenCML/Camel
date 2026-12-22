@@ -551,10 +551,12 @@ void Handle::updateRefs(const rtdata::Object::RefRelocator &relocate, const Type
 }
 
 void Handle::finalize() noexcept {
-    // The hold a handle of a published Program took when it was made ends with the handle: in count
-    // mode this is what lets the Program go once no other value names it, and in tracing mode the
-    // Program was already reached through the handle, so the hold ends with the same reach.
-    hold_.reset();
+    // The graph hold a handle of a published Program took when it was made ends with the handle: in
+    // count mode this is what lets the Program go once no other value names it, and in tracing
+    // mode the Program was reached through the handle too, so the hold ends with the same reach.
+    if (transaction_ == nullptr && program_ != nullptr) {
+        program_->returnGraphHold();
+    }
 }
 
 void Handle::releaseReferences(rtdata::ReleaseQueue *queue) noexcept {

@@ -17,7 +17,6 @@
 #include "camel/core/rt/make.h"
 #include "camel/core/rtdata/base.h"
 #include "camel/core/type/other.h"
-#include "camel/runtime/graph_hold.h"
 #include "camel/runtime/node_ref.h"
 
 #include <cstdint>
@@ -130,8 +129,9 @@ class Handle final : public rtdata::Object {
     ///   count of `draft` is taken where the handle is made and given back in `releaseReferences`.
     /// - **Tracing.** `updateRefs` traces the Program, and the draft a handle names. A transaction
     ///   itself is an ordinary C++ object outside the collector's graph and takes no part in
-    ///   tracing. A handle of a published Program also holds it as a graph (`graph_hold.h`): in
-    ///   count mode, where a value is not traced, that hold is what keeps the Program alive.
+    ///   tracing. A handle of a published Program also takes one graph hold of that Program when it
+    ///   is made (Program::takeGraphHold): in count mode, where a value is not traced, that hold is
+    ///   what keeps the Program alive.
     /// - **Identity.** Two handles name the same node when they name the same owner — the same
     ///   transaction pointer, or the same Program — and the same node in it.
     static Handle *createInTransactionAt(
@@ -191,7 +191,7 @@ class Handle final : public rtdata::Object {
     void updateRefs(const rtdata::Object::RefRelocator &relocate, const type::Type *type) override;
     /// Gives back the graph hold of a handle of a published Program. The collector calls this once
     /// for a swept handle and a release that reaches zero once for the last holder; the flag
-    /// `finalizeOnce` keeps the two from giving the same token back twice.
+    /// `finalizeOnce` keeps the two from giving the same hold back twice.
     void finalize() noexcept override;
     /// Gives back the holder's count of the draft value a handle names; the session lives as long
     /// as some handle holds the value that carries it.
@@ -206,15 +206,12 @@ class Handle final : public rtdata::Object {
               camel::core::rtdata::ValueKind::GraphHandle, static_cast<uint32_t>(sizeof(Handle))),
           kind_(kind), program_(program), transaction_(transaction), draft_(draft), graph_(graph),
           index_(index), typeRef_(typeRef) {
-        // A handle of a published Program is a value holding a graph: it takes one hold of the
-        // Program it names, and gives it back in `finalize`. A handle that names a draft takes none
-        // of its own: the session holds the Program it was opened on, and the handle holds the
-        // value that carries the session (`draft`, below).
+        // A handle of a published Program is a value holding a graph: it takes one graph hold of
+        // the Program it names, and gives it back in `finalize`. A handle that names a draft takes
+        // none of its own: the session holds the Program it was opened on, and the handle holds
+        // the value that carries the session (`draft`, below).
         if (transaction == nullptr && program != nullptr) {
-            hold_ = camel::runtime::holdGraph(
-                *program,
-                graph,
-                camel::runtime::GraphHoldOwner::PublishedHandle);
+            program->takeGraphHold();
         }
         if (draft != nullptr) {
             draft->retainCount();
@@ -223,8 +220,8 @@ class Handle final : public rtdata::Object {
 
     HandleKind kind_;
     // program-holder-exempt: heap-self-tracking -- Handle is a heap object, and its updateRefs
-    // relocates the Program it was read from (handle.cpp); the graph space keeps the Program alive
-    // through the hold below.
+    // relocates the Program it was read from (handle.cpp); a handle of a published Program holds
+    // that Program by the graph hold its constructor takes (see class comment).
     const camel::runtime::Program *program_;
     const camel::runtime::GraphTransaction *transaction_;
     /// The value that holds the session a draft handle names, or null: a handle of a published
@@ -234,10 +231,6 @@ class Handle final : public rtdata::Object {
     camel::runtime::GraphId graph_;
     uint32_t index_;
     type::Type *typeRef_;
-    /// The token of a handle of a published Program; empty on a draft handle. Declared last so it
-    /// is given back only after the fields a reader of the handle would use are no longer
-    /// reachable.
-    camel::runtime::GraphHoldToken hold_;
 };
 
 } // namespace camel::graphmod
