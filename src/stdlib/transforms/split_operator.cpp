@@ -154,8 +154,15 @@ template <bool Reverse> slot_t splitKernel(ArgsView &with, ArgsView &norm, Conte
     if constexpr (Reverse) {
         forwardProgram = stageSplitPullback(ctx, built);
     }
+    // The reverse cut commits a new version of the forward half under its id, and the function
+    // value names the graph of the program it is made in: the graph that program holds, not the
+    // version this build started from.
+    auto *forwardGraph = forwardProgram->graph(built.forward->id());
+    if (forwardGraph == nullptr) {
+        forwardGraph = built.forward;
+    }
     auto *forwardFunction =
-        ::Function::create(forwardProgram, built.forward, function->tupleType(), mm::autoSpace());
+        ::Function::create(forwardProgram, forwardGraph, function->tupleType(), mm::autoSpace());
     if (::Tuple *closure = function->tuple()) {
         for (size_t i = 0; i < closure->size(); ++i) {
             forwardFunction->tuple()->set<slot_t>(
