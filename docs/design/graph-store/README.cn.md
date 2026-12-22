@@ -269,7 +269,7 @@ export let simplify = [mul_one, add_assoc, fuse_map]
 > 本节记的是图存储第一版的实现现状。设计原则 2.3 与核心抽象第 2 节（负责人 2026-11-22 定）已改为：没有单独的程序层，函数值 = 图 + 捕获 + 环境表，`GraphId` 不再是核心概念。下面所列的 `GraphId`、`Program` 快照与本文前文（第 105 行一带）的新规定相悖，按核心层施工队列逐步撤除；两处冲突以新规定为准。
 
 - **`GraphId`**（`4.4`）：每程序一个 `GraphIdAllocator`（`Context::graphIds()`，`kernel/include/camel/core/context/context.h#graphIds`），建图处取号：`compile/src/gir/builder.cpp#graphIds`、`compile/src/gir/builder_generics.cpp#graphIds`，改写造的新图由编码取新号（`compile/src/gir/graph_encode.cpp#prepareGraph`）。
-- **函数值持（快照，`GraphId`）**：`Function::program()` 与 `Function::graphId()`，取图走 `program->graph(id)`（`src/kernel/include/camel/core/rtdata/func.h#graphId`）。
+- **函数值持图**：`Function::program()` 与值自己持有的 `Function::graph()`；`Function::graphId()` 已退场，取图不再经 `program->graph(id)`（`src/kernel/include/camel/core/rtdata/func.h#graph`）。
 - **程序快照**：`Program`（`kernel/include/camel/runtime/program.h`），`GraphId → 该图的一个版本`；快照与图版本由 GC 管（`GCGraphManager`，`kernel/include/camel/runtime/graph.h#GCGraphManager`），不是引用计数——这是第 8 节第 12 条，第 7 节第 1 步括号里的"（引用计数）"已被它取代，代码取第 12 条。
 - **`stableId`、`lineage`、`serial` 退役**：`include/`、`src/`、`modules/` 里已无这三个名字。
 - **其余键也已按编号**：引用表按 `GraphId`（`GCGraph::refs()`）、事实库键为（`GraphId`，节点）（`src/kernel/facts/include/camel/facts/facts.h#entries_`）、特化表按 `GraphId`、GIR 的编号由 `GraphId` 推出（`lib/std/gir/json/gir_canonical.cpp#graphIdByValue_`）。
