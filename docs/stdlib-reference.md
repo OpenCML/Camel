@@ -73,6 +73,7 @@ Not in this reference: the profiler (`perf`).
 | [test_support](#test_support) | `import { ... } from test_support` | C++ |
 | [this](#this) | `import { ... } from this` | C++ |
 | [graph](#graph) | `import { ... } from graph` | C++ |
+| [columns](#columns) | `import { ... } from columns` | Camel |
 | [rewrite](#rewrite) | `import { ... } from rewrite` | C++ |
 | [tiles](#tiles) | `import { ... } from tiles` | C++ |
 | [jit](#jit) | `import { ... } from jit` | C++ |
@@ -115,6 +116,7 @@ Not in this reference: the profiler (`perf`).
 | [test_support](#test_support) | `import { ... } from test_support` |  |
 | [this](#this) | `import { ... } from this` |  |
 | [graph](#graph) | `import { ... } from graph` |  |
+| [columns](#columns) | `import { ... } from columns` |  |
 | [rewrite](#rewrite) | `import { ... } from rewrite` |  |
 | [tiles](#tiles) | `import { ... } from tiles` |  |
 | [jit](#jit) | `import { ... } from jit` |  |
@@ -8017,6 +8019,21 @@ reads them without the module that declares the function.
 
 - Example: `view d = (func (x: int) => int { x + 1 }) { len(declaration_tags(d)) }`
 
+#### `declaration_tag_names`
+
+```camel
+declaration_tag_names: (g: Graph) => string[]
+```
+
+The names of every tag written on the declaration of the function of this graph, with or
+without an argument, in the order of their names; empty for a graph that is no declaration (a
+lambda) and for a declaration that writes none. Unlike `declaration_tags`, which keeps the
+tags whose argument names a function, this read also answers an intent or representation tag
+(`#inline`, `#noinline`). A tag's name is the one the declaration writes; a tag no module
+declares is its qualified spelling.
+
+- Example: `view d = (func (x: int) => int { x + 1 }) { len(declaration_tag_names(d)) }`
+
 #### `declaration_tags`
 
 ```camel
@@ -8570,6 +8587,28 @@ execution. Ordinary invocation and CLI wrappers use this same checking stage.
 
 - Failure: error value `PassBoundary` when the selected boundary check refuses.
 - Example: `check_pass_boundary`
+
+<a id="columns"></a>
+
+## `columns`: the representation tag of column storage
+
+The representation tag of column storage: `#columns` on a struct type marks a type whose values
+are to be held by field (design principles 6.2, `graph-editing/general-operators.cn.md`). The
+language declares the tag and `is_columns` reads it; no column-store operator in this tree
+reads it yet. Such an operator would supply the decode and encode functions that actually
+change the representation.
+
+#### `is_columns`
+
+```camel
+is_columns: () => bool
+```
+
+Whether `S` is marked for column storage. This reads the tag; it does not change the
+representation, and no column-store operator in this tree reads the tag yet.
+
+- Written in Camel: a subgraph, pure when the functions passed to it are.
+- Example: `is_columns::<int>()` gives `false`
 
 <a id="rewrite"></a>
 

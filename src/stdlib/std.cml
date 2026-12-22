@@ -229,6 +229,17 @@ with <
 >
 export func jit::<F>(f: F) => F! when is_function::<F>()
 
+/// The intent that every call of this function is to be expanded by an inliner (`std::opt`'s
+/// inline). The language declares the tag only: no inliner in this tree reads `#inline` yet.
+/// Reading it today is a declaration read (`graph.declaration_tag_names` and `camel inspect
+/// --tags`), not a semantic one (design principles 6.2).
+export tag inline on func
+
+/// The intent that no call of this function is to be expanded by an inliner (`std::opt`'s inline).
+/// Like `#inline`, it is declared and readable as a declaration, with no semantic reader in this
+/// tree yet.
+export tag noinline on func
+
 /// `std::opt`: the standard optimization pipeline.
 /// The standard optimization pipeline: it lowers the program to the form its rounds are written
 /// against -- `std::defunctionalize`, run silently, so no call through a function value and no

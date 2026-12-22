@@ -1,0 +1,19 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+/**
+ * The scheduling tags: `#unroll(n)`, `#tile(n)` and `#fuse` mark a block that wraps the code a
+ * scheduler should unfold, tile or fuse (design principles 6.2, `graph-editing/rules.cn.md`).
+ * They are facts of the nodes written in the marked block. The language declares them, and
+ * `tags(n)` (from `graph`) and `camel inspect --tags` read them; no scheduler in this tree reads
+ * them yet.
+ */
+
+/// Unfold the block into `n` copies per round.
+export tag unroll(n: int) on nodes
+
+/// Split the block's iteration space into tiles of `n`.
+export tag tile(n: int) on nodes
+
+/// Fuse the block with the code around it.
+export tag fuse on nodes

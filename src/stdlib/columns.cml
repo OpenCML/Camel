@@ -1,0 +1,23 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+/**
+ * The representation tag of column storage: `#columns` on a struct type marks a type whose values
+ * are to be held by field (design principles 6.2, `graph-editing/general-operators.cn.md`). The
+ * language declares the tag and `is_columns` reads it; no column-store operator in this tree
+ * reads it yet. Such an operator would supply the decode and encode functions that actually
+ * change the representation.
+ */
+
+/// A struct type whose values are held by field rather than by value.
+export tag columns on type
+
+/// Whether `S` is marked for column storage. This reads the tag; it does not change the
+/// representation, and no column-store operator in this tree reads the tag yet.
+/// @example is_columns::<int>()    // false
+export func is_columns::<S>() => bool {
+    return match type S {
+        case #columns => true
+        case _ => false
+    }
+}
