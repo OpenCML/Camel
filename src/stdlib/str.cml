@@ -43,13 +43,13 @@ export native func to_lower(s: string) => string pure from 'str:to_lower'
 // The kernels of `index_of`, `split` and `repeat`: the operators `str:find`, `str:split` and
 // `str:repeat`, private to this module. They answer exactly what the bodies below say.
 with <sub: string>
-native func index_of_kernel(s: string) => int? from 'str:find'
+native func index_of_kernel(s: string) => int? pure from 'str:find'
 
 with <sep: string>
-native func split_kernel(s: string) => string[] from 'str:split'
+native func split_kernel(s: string) => string[] pure from 'str:split'
 
 with <count: int>
-native func repeat_kernel(s: string) => string panic from 'str:repeat'
+native func repeat_kernel(s: string) => string pure panic from 'str:repeat'
 
 // ---- searching ----
 

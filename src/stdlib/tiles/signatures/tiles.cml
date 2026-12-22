@@ -30,7 +30,7 @@
 /// structure, and where a data block lives is not observable (docs/design/release/targets/gpu/values.cn.md 3).
 /// @example-fragment `host` is a host tensor the caller has: the example writes the move, and a doc example has no device to move a value to
 /// @example host->upload    // the same host array, its data block on the device
-export native func upload(value: f32[...]) => f32[...] from 'tiles:upload'
+export native func upload(value: f32[...]) => f32[...] pure from 'tiles:upload'
 
 /// Brings the device data blocks of the value back to the host and gives the same tree back: the
 /// type is unchanged, and a leaf that is already an ordinary value is passed through. Without a
@@ -38,7 +38,7 @@ export native func upload(value: f32[...]) => f32[...] from 'tiles:upload'
 /// type and structure, and where a data block lives is not observable.
 /// @example-fragment `resident` is a host value the example writes: the example writes the download, and a doc example has no device to take one from
 /// @example resident->download    // the same array, its data block on the host
-export native func download(value: f32[...]) => f32[...] from 'tiles:download'
+export native func download(value: f32[...]) => f32[...] pure from 'tiles:download'
 
 /// Runs the function through the device path the pipeline prepared for it -- the device when a
 /// program can be made for it, the host otherwise -- and gives its result as ordinary values (an
@@ -73,4 +73,4 @@ export native func benchmark(inputs: (f32, f32)) => string uses var driver from 
 /// through.
 /// @example regions<func (a: f32, b: f32) => f32 { a + b }>()
 with <fn: (a: f32, b: f32) => f32>
-export native func regions() => string from 'tiles:regions'
+export native func regions() => string pure from 'tiles:regions'

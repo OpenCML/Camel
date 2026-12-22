@@ -79,7 +79,7 @@ export native func numel::<T>(t: T[...]) => int pure when is_numeric::<T>() from
 with <axis: int>
 export native func dim::<T>(t: T[...]) => int pure when is_numeric::<T>() from 'tensor:dim'
 with <axis: i32>
-export native func dim::<T>(t: T[...]) => int when is_numeric::<T>() from 'tensor:dim'
+export native func dim::<T>(t: T[...]) => int pure when is_numeric::<T>() from 'tensor:dim'
 
 /// The element at `position` of a rank-1 tensor whose length is `length`: `t[position]`, with the
 /// length stated by whoever holds the value.
@@ -411,7 +411,7 @@ export native func gemm_library_status() => string pure from 'tensor:gemm_librar
 /// principles 7.4); the default lets a matmul the 7.3 rule permits use the library GEMM.
 with <safe_fp: bool = false>
 /// @example fuse(func (x: int) => int { x + 1 })    // the pass, as a function a pipeline can name
-export native func fuse::<F>(f: F) => F! when is_function::<F>() from 'tensor:fuse'
+export native func fuse::<F>(f: F) => F! pure when is_function::<F>() from 'tensor:fuse'
 
 // ---- the reductions along an axis, computed rather than declared ----
 //

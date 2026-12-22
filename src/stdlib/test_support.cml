@@ -44,13 +44,13 @@ export native func cpu_seconds() => float panic uses process from 'test_support:
 /// tests that pin where the names and the defaults of a call come from.
 /// @example with_probe<1>(0)    // 11000
 with <base: int, step: int = 10, mode: int = 0>
-export native func with_probe::<T>(x: T) => int from 'test_support:with_probe'
+export native func with_probe::<T>(x: T) => int pure from 'test_support:with_probe'
 
 /// The same for an array: the number plus the length of the array, so a test reads which of the two
 /// declarations of the name a call reached.
 /// @example with_probe<1>([5, 6])    // 11002
 with <base: int, step: int = 10, mode: int = 0>
-export native func with_probe(xs: int[]) => int from 'test_support:with_probe_array'
+export native func with_probe(xs: int[]) => int pure from 'test_support:with_probe_array'
 
 /// An operator that wants a function and an example and writes `when is_function::<F>()`, the
 /// condition a pass writes: the count of ordinary parameters (a pass takes one) tells the two
@@ -58,16 +58,16 @@ export native func with_probe(xs: int[]) => int from 'test_support:with_probe_ar
 /// `onnx::export_model` is. It gives `tag * 10 + len(extra)`.
 /// @example arity_probe<7, [1]>(func (x: int) => int { x }, 0)    // 71
 with <tag: int, extra: int[] = []>
-export native func arity_probe::<F, E>(f: F, example: E) => int when is_function::<F>() from 'test_support:arity_two'
+export native func arity_probe::<F, E>(f: F, example: E) => int pure when is_function::<F>() from 'test_support:arity_two'
 
 /// An ordinary int array with CUDA storage for host-access diagnostic tests.
 /// @example device_array()
-export native func device_array() => int[] from 'test_support:device_array'
+export native func device_array() => int[] pure from 'test_support:device_array'
 
 /// The kernel of impl_ordinary: private to this module, registered in C++, and the operator a direct
 /// call of that function folds into. The three fixtures below share one implementation and differ in
 /// the Camel body their #impl function keeps, so a test reads which body ran and which kernel did.
-native func impl_ordinary_kernel(a: int, b: int) => int panic from 'test_support:op/impl_ordinary_add_l'
+native func impl_ordinary_kernel(a: int, b: int) => int pure panic from 'test_support:op/impl_ordinary_add_l'
 
 /// a - (0 - b): the body impl.ordinary_call and impl.ordinary_run read, folded into one call of
 /// test_support:op/impl_ordinary_add_l by the #impl tag.
@@ -77,7 +77,7 @@ export func impl_ordinary(a: int, b: int) => int {
 }
 
 /// The kernel of impl_agreement: the same C++ add, under its own operator name.
-native func impl_agreement_kernel(a: int, b: int) => int panic from 'test_support:op/impl_agreement_add_l'
+native func impl_agreement_kernel(a: int, b: int) => int pure panic from 'test_support:op/impl_agreement_add_l'
 
 /// a - (0 - b): the body the agreement fixture compares against the kernel, written as the
 /// difference it is so the profile counts the body and the kernel apart.
@@ -88,7 +88,7 @@ export func impl_agreement(a: int, b: int) => int {
 
 /// The kernel of impl_differential: the same C++ add again, so the two functions differ only in
 /// their bodies.
-native func impl_differential_kernel(a: int, b: int) => int panic from 'test_support:op/impl_differential_add_l'
+native func impl_differential_kernel(a: int, b: int) => int pure panic from 'test_support:op/impl_differential_add_l'
 
 /// a + b written the way the differential fixture writes it: the same value, a different body.
 #impl(impl_differential_kernel)
@@ -98,7 +98,7 @@ export func impl_differential(a: int, b: int) => int {
 
 /// The kernel of impl_disagreement: registered in C++ as one more than the difference, so the body
 /// and the kernel answer differently and the fixture reads which answer it got.
-native func impl_disagreement_kernel::<T>(a: T, b: T) => T panic from 'test_support:op/impl_disagreement_sub_l'
+native func impl_disagreement_kernel::<T>(a: T, b: T) => T pure panic from 'test_support:op/impl_disagreement_sub_l'
 
 /// The body of impl.disagreement: it returns the second operand, which is not what the kernel
 /// computes.
@@ -108,7 +108,7 @@ export func impl_disagreement::<T>(a: T, b: T) => T {
 }
 /// The kernel of the compile fixture of impl.disagreement: the C++ subtract, a kernel that does not
 /// agree with the body the fixture tags.
-native func impl_disagreement_compile_kernel(a: int, b: int) => int panic from 'test_support:op/impl_disagreement_compile_sub_l'
+native func impl_disagreement_compile_kernel(a: int, b: int) => int pure panic from 'test_support:op/impl_disagreement_compile_sub_l'
 
 #impl(impl_disagreement_compile_kernel)
 export func impl_disagreement_compile(a: int, b: int) => int {
@@ -116,7 +116,7 @@ export func impl_disagreement_compile(a: int, b: int) => int {
 }
 
 /// The kernel of impl_generic_add: the same C++ add, under the operator name that fixture reads.
-native func impl_generic_add_kernel::<T>(a: T, b: T) => T panic from 'test_support:op/impl_generic_add_l'
+native func impl_generic_add_kernel::<T>(a: T, b: T) => T pure panic from 'test_support:op/impl_generic_add_l'
 
 /// The body impl.generic calls at more than one element type.
 #impl(impl_generic_add_kernel)
@@ -141,7 +141,7 @@ func is_arm_int::<T>() => bool {
 
 /// The kernel of impl_kernel_arms_add: the C++ add, an arm of a generic kernel whose own condition
 /// narrows it to `i32`, so the `i32` instance takes it and the `int` instance runs the body.
-native func impl_kernel_arms_add_kernel::<T>(a: T, b: T) => T when is_arm_i32::<T>() from 'test_support:op/impl_kernel_arms_add_i'
+native func impl_kernel_arms_add_kernel::<T>(a: T, b: T) => T pure when is_arm_i32::<T>() from 'test_support:op/impl_kernel_arms_add_i'
 
 #impl(impl_kernel_arms_add_kernel)
 export func impl_kernel_arms_add::<T>(a: T, b: T) => T {
@@ -150,7 +150,7 @@ export func impl_kernel_arms_add::<T>(a: T, b: T) => T {
 
 /// The kernel of impl_kernel_arms_sub: the C++ subtract, the other arm of the same fixture, under
 /// the same condition.
-native func impl_kernel_arms_sub_kernel::<T>(a: T, b: T) => T when is_arm_i32::<T>() from 'test_support:op/impl_kernel_arms_sub_i'
+native func impl_kernel_arms_sub_kernel::<T>(a: T, b: T) => T pure when is_arm_i32::<T>() from 'test_support:op/impl_kernel_arms_sub_i'
 
 #impl(impl_kernel_arms_sub_kernel)
 export func impl_kernel_arms_sub::<T>(a: T, b: T) => T {
@@ -159,7 +159,7 @@ export func impl_kernel_arms_sub::<T>(a: T, b: T) => T {
 
 /// The kernel of impl_kernel_arms_plain: the C++ subtract under a condition that holds nowhere, so
 /// the instance has no executor and the body is the semantics.
-native func impl_kernel_arms_plain_kernel(a: int, b: int) => int when false from 'test_support:op/impl_kernel_arms_plain_sub_l'
+native func impl_kernel_arms_plain_kernel(a: int, b: int) => int pure when false from 'test_support:op/impl_kernel_arms_plain_sub_l'
 
 #impl(impl_kernel_arms_plain_kernel)
 export func impl_kernel_arms_plain(a: int, b: int) => int {
@@ -168,7 +168,7 @@ export func impl_kernel_arms_plain(a: int, b: int) => int {
 
 /// The kernel of impl_kernel_arms_agreement: the C++ add, narrowed to the type the fixture calls it
 /// with, and the body computes the same thing.
-native func impl_kernel_arms_agreement_kernel::<T>(a: T, b: T) => T when is_arm_i32::<T>() from 'test_support:op/impl_kernel_arms_agreement_add_i'
+native func impl_kernel_arms_agreement_kernel::<T>(a: T, b: T) => T pure when is_arm_i32::<T>() from 'test_support:op/impl_kernel_arms_agreement_add_i'
 
 #impl(impl_kernel_arms_agreement_kernel)
 export func impl_kernel_arms_agreement::<T>(a: T, b: T) => T {
@@ -178,7 +178,7 @@ export func impl_kernel_arms_agreement::<T>(a: T, b: T) => T {
 /// A declaration of this module that it exports: the fixtures of the compile layer reach a
 /// declaration's group through it, and one of them tags it as another module's kernel.
 /// @example at::<int>(1, 2)    // 3
-export native func at::<T>(a: T, b: T) => T panic from 'test_support:op/at_add_l'
+export native func at::<T>(a: T, b: T) => T pure panic from 'test_support:op/at_add_l'
 
 /// The module's own wrapper around `at`, which an importer reaches instead of the declaration.
 export func second::<T>(a: T, b: T) => T {
@@ -187,7 +187,7 @@ export func second::<T>(a: T, b: T) => T {
 
 /// A declaration of this module that it does not export: a private operator of it, which only the
 /// module's own code may mean.
-native func at_private::<T>(a: T, b: T) => T panic from 'test_support:op/at_private_add_l'
+native func at_private::<T>(a: T, b: T) => T pure panic from 'test_support:op/at_private_add_l'
 
 /// The exported wrapper around the private operator.
 export func second_private::<T>(a: T, b: T) => T {
@@ -195,14 +195,14 @@ export func second_private::<T>(a: T, b: T) => T {
 }
 /// The kernel of impl_generic_fixed: a declaration with one fixed rule, so only the `int` instance
 /// of the generic function has an executor.
-native func impl_generic_fixed_kernel(a: int, b: int) => int panic from 'test_support:op/impl_generic_fixed_add_l'
+native func impl_generic_fixed_kernel(a: int, b: int) => int pure panic from 'test_support:op/impl_generic_fixed_add_l'
 
 #impl(impl_generic_fixed_kernel)
 export func impl_generic_fixed::<T>(a: T, b: T) => T {
     return a - (0 - b)
 }
 /// The kernel of impl_pass_optimizer: the C++ add the optimizer fixture folds around.
-native func impl_pass_optimizer_kernel(a: int, b: int) => int panic from 'test_support:op/impl_pass_optimizer_add_l'
+native func impl_pass_optimizer_kernel(a: int, b: int) => int pure panic from 'test_support:op/impl_pass_optimizer_add_l'
 
 #impl(impl_pass_optimizer_kernel)
 export func impl_pass_optimizer(a: int, b: int) => int {
@@ -211,9 +211,9 @@ export func impl_pass_optimizer(a: int, b: int) => int {
 
 /// The kernel of when_arms_disjoint: two declarations of one kernel name whose conditions exclude
 /// each other, one arm of the C++ subtract for `i32` and one of the C++ add for `int`.
-native func when_arms_disjoint_kernel::<T>(a: T, b: T) => T when is_arm_i32::<T>() from 'test_support:op/when_arms_disjoint_sub_i'
+native func when_arms_disjoint_kernel::<T>(a: T, b: T) => T pure when is_arm_i32::<T>() from 'test_support:op/when_arms_disjoint_sub_i'
 
-native func when_arms_disjoint_kernel::<T>(a: T, b: T) => T when is_arm_int::<T>() from 'test_support:op/when_arms_disjoint_add_l'
+native func when_arms_disjoint_kernel::<T>(a: T, b: T) => T pure when is_arm_int::<T>() from 'test_support:op/when_arms_disjoint_add_l'
 
 #impl(when_arms_disjoint_kernel)
 export func when_arms_disjoint::<T>(a: T, b: T) => T {
@@ -222,7 +222,7 @@ export func when_arms_disjoint::<T>(a: T, b: T) => T {
 /// The kernel of nondeterministic_sub: the C++ subtract the granted fixture runs under its grant,
 /// and the body adds, so the printed value says which of the two ran.
 #nondeterministic
-native func nondeterministic_sub_kernel::<T>(a: T, b: T) => T panic from 'test_support:op/nondeterministic_sub_l'
+native func nondeterministic_sub_kernel::<T>(a: T, b: T) => T pure panic from 'test_support:op/nondeterministic_sub_l'
 
 #impl(nondeterministic_sub_kernel)
 export func nondeterministic_sub::<T>(a: T, b: T) => T {
@@ -230,7 +230,7 @@ export func nondeterministic_sub::<T>(a: T, b: T) => T {
 }
 
 /// The kernel of tag_above_add: the operator whose declaration carries the tag above its doc comment.
-native func tag_above_add_kernel::<T>(a: T, b: T) => T panic from 'test_support:op/tag_above_add_l'
+native func tag_above_add_kernel::<T>(a: T, b: T) => T pure panic from 'test_support:op/tag_above_add_l'
 
 #impl(tag_above_add_kernel)
 export func tag_above_add::<T>(a: T, b: T) => T {
@@ -238,7 +238,7 @@ export func tag_above_add::<T>(a: T, b: T) => T {
 }
 
 /// The kernel of tag_above_sub: the second operator of the same fixture.
-native func tag_above_sub_kernel::<T>(a: T, b: T) => T panic from 'test_support:op/tag_above_sub_l'
+native func tag_above_sub_kernel::<T>(a: T, b: T) => T pure panic from 'test_support:op/tag_above_sub_l'
 
 #impl(tag_above_sub_kernel)
 export func tag_above_sub::<T>(a: T, b: T) => T {
@@ -246,7 +246,7 @@ export func tag_above_sub::<T>(a: T, b: T) => T {
 }
 
 /// The kernel of tag_below_add: the operator whose declaration carries the tag below its doc comment.
-native func tag_below_add_kernel::<T>(a: T, b: T) => T panic from 'test_support:op/tag_below_add_l'
+native func tag_below_add_kernel::<T>(a: T, b: T) => T pure panic from 'test_support:op/tag_below_add_l'
 
 #impl(tag_below_add_kernel)
 export func tag_below_add::<T>(a: T, b: T) => T {
@@ -254,7 +254,7 @@ export func tag_below_add::<T>(a: T, b: T) => T {
 }
 
 /// The kernel of tag_below_sub: the second operator of the same fixture.
-native func tag_below_sub_kernel::<T>(a: T, b: T) => T panic from 'test_support:op/tag_below_sub_l'
+native func tag_below_sub_kernel::<T>(a: T, b: T) => T pure panic from 'test_support:op/tag_below_sub_l'
 
 #impl(tag_below_sub_kernel)
 export func tag_below_sub::<T>(a: T, b: T) => T {
@@ -263,7 +263,7 @@ export func tag_below_sub::<T>(a: T, b: T) => T {
 
 /// The kernel of impl_grad_body: the C++ divide whose body the gradient fixture differentiates; the
 /// body is the product, so the kernel's answer and the body's answer differ.
-native func impl_grad_body_kernel(a: float, b: float) => float panic from 'test_support:op/impl_grad_body_div_d'
+native func impl_grad_body_kernel(a: float, b: float) => float pure panic from 'test_support:op/impl_grad_body_div_d'
 
 #impl(impl_grad_body_kernel)
 export func impl_grad_body(a: float, b: float) => float {
@@ -272,11 +272,11 @@ export func impl_grad_body(a: float, b: float) => float {
 
 /// The kernel of impl_grad_body_library: the same divide and the same product body, under the name
 /// the library fixture reads.
-native func impl_grad_body_library_kernel(a: float, b: float) => float panic from 'test_support:op/impl_grad_body_library_div_d'
+native func impl_grad_body_library_kernel(a: float, b: float) => float pure panic from 'test_support:op/impl_grad_body_library_div_d'
 
 /// The kernel of impl_grad_body_ambiguous: one kernel, two bodies. Both bodies are semantics of the
 /// same operator, and the program that asks which one is the derivative has no answer.
-native func impl_grad_body_ambiguous_kernel(a: float, b: float) => float panic from 'test_support:op/impl_grad_body_ambiguous_div_d'
+native func impl_grad_body_ambiguous_kernel(a: float, b: float) => float pure panic from 'test_support:op/impl_grad_body_ambiguous_div_d'
 
 #impl(impl_grad_body_ambiguous_kernel)
 export func impl_grad_body_ambiguous_first(a: float, b: float) => float {
@@ -295,7 +295,7 @@ export func impl_grad_body_library(a: float, b: float) => float {
 }
 
 /// The kernel of impl_body_within: the divide whose body sits within the declaration, the shape that fixture pins.
-native func impl_body_within_kernel(a: f64, b: f64) => f64 panic from 'test_support:op/impl_body_within_div_d'
+native func impl_body_within_kernel(a: f64, b: f64) => f64 pure panic from 'test_support:op/impl_body_within_div_d'
 
 #impl(impl_body_within_kernel)
 export func impl_body_within(a: f64, b: f64) => f64 {
@@ -303,7 +303,7 @@ export func impl_body_within(a: f64, b: f64) => f64 {
 }
 
 /// The kernel of opt_keeps_body: the divide the optimizer keeps a body for, to lift it later.
-native func opt_keeps_body_kernel(a: f64, b: f64) => f64 panic from 'test_support:op/opt_keeps_body_div_d'
+native func opt_keeps_body_kernel(a: f64, b: f64) => f64 pure panic from 'test_support:op/opt_keeps_body_div_d'
 
 #impl(opt_keeps_body_kernel)
 export func opt_keeps_body(a: f64, b: f64) => f64 {
@@ -311,7 +311,7 @@ export func opt_keeps_body(a: f64, b: f64) => f64 {
 }
 
 /// The kernel of held_graphs_add: the add the held graphs keep across a commit.
-native func held_graphs_add_kernel::<T>(a: T, b: T) => T panic from 'test_support:op/held_graphs_add_l'
+native func held_graphs_add_kernel::<T>(a: T, b: T) => T pure panic from 'test_support:op/held_graphs_add_l'
 
 #impl(held_graphs_add_kernel)
 export func held_graphs_add::<T>(a: T, b: T) => T {
@@ -324,7 +324,7 @@ export func held_graphs_add::<T>(a: T, b: T) => T {
 /// the whole set: a call that takes either declaration resolves, and the two answers are told apart
 /// (42 from the kernel, `body text` from the body).
 /// @example overload_set(19, 23)    // 42
-export native func overload_set(a: int, b: int) => int from 'test_support:op/overload_set_add_l'
+export native func overload_set(a: int, b: int) => int pure from 'test_support:op/overload_set_add_l'
 
 export func overload_set(s: string) => string {
     return 'body ' + s
