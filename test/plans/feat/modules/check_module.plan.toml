@@ -1,0 +1,34 @@
+id = "modules.check_module"
+order = 1017
+tier = "fast"
+tags = ["feat", "modules", "cli", "check-module", "resources"]
+desc = "`camel check-module`: the tool reads a module's exported function resources, compares them with the interface baseline the tool records beside the source (apart from the module cache), and reports one line per function that differs. A matching baseline is silent; a changed resource is named with the recorded and the current signature; the report is the same with the cache on and off."
+
+[defaults]
+kind = "behavior"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000
+
+[[tests]]
+name = "check_module.interface_matches"
+desc = "`answer` writes the console and `quiet` writes nothing; the baseline beside the module records exactly those two signatures, so the check is silent and the exit code is 0. The program's body is never run."
+case = "../../../cases/modules/check_module/interface_match.cml"
+args = ["check-module", "${case}"]
+expect_exit = 0
+expect_output_not_contains = ["not in the baseline", "no longer exported", "differs"]
+
+[[tests]]
+name = "check_module.interface_matches_without_cache"
+desc = "The same module and baseline with the module cache off: the report is the same, because the baseline is the tool's and not the cache's."
+case = "../../../cases/modules/check_module/interface_match.cml"
+args = ["check-module", "--no-cache", "${case}"]
+expect_exit = 0
+expect_output_not_contains = ["not in the baseline", "no longer exported", "differs"]
+
+[[tests]]
+name = "check_module.interface_drift_is_reported"
+desc = "The baseline records `answer` as `pure` and `quiet` as `uses fs`; the module's `answer` writes the console and `quiet` is `pure`. The report names each differing function once, with the recorded signature and the current one."
+case = "../../../cases/modules/check_module/interface_drift.cml"
+args = ["check-module", "${case}"]
+expect_exit = 1
+expect_output_contains = ["answer: exported resources differ from the baseline: baseline () => int pure; now () => int uses var console", "quiet: exported resources differ from the baseline: baseline (x: int) => int uses fs; now (x: int) => int pure"]

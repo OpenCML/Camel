@@ -1,9 +1,0 @@
-/**
- * A `readonly` resource is never written, so there is nothing for `exclusive` to keep from
- * interleaving.
- */
-resource catalog readonly exclusive
-
-func main() {
-    println(1)
-}

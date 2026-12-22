@@ -674,6 +674,21 @@ Errors are printed on standard output and warnings on standard error, in the sam
 
 ---
 
+## check-module: Exported Resource Report
+
+    camel check-module [options] <module.cml>
+
+`camel check-module` compiles a module, reads the resources recorded on each function it exports, and compares them with an interface baseline kept beside the source (`<module.cml>.interface.tsv`). The baseline is the tool's own file and is separate from the module cache: cache on, cache off and a cleared cache report the same interface. A missing baseline is recorded and the check succeeds. One line is printed for each exported function whose signature differs, naming the recorded and current signatures; a function the baseline lacks and a baseline function the module no longer exports are reported too. The exit code is 1 when anything differs and 0 when the exported interface matches.
+
+- `--baseline <file>`: compare with this baseline file instead of the one beside the module  
+- `--write-baseline`: record the module's current exported interface in the baseline and stop with exit code 0  
+- `-O`, `--output-format <text|short|json>`: format of compilation diagnostics, as for a run; the interface report itself is text  
+- Available global options: `-v` / `-vv` / `-vvv` / `-vvvv`, `--verbose`, `--log-level`, `--log-preset`, `--log-include`
+
+`camel check-module` does not run the program.
+
+---
+
 ## inspect: Intermediate State Viewer
 
     camel inspect [options] <cml file>

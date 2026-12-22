@@ -1,0 +1,13 @@
+// `pure` promises that a call writes no resource. A `var` parameter is a value handed in and
+// handed back, not a resource of the call: the body writes the caller's cell through it, and that
+// write is not a resource a clause can promise or refuse. So a `pure` function may take a `var`
+// parameter and write it.
+func bump(var c: int) => int pure sync {
+    c = c + 1
+    return c
+}
+
+func main() sync {
+    var n = 1
+    println(bump(n))
+}

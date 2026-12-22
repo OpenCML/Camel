@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-378 diagnostics: 353 errors, 25 warnings. 15 carry a machine-applicable edit, 363 say why they carry none.
+377 diagnostics: 352 errors, 25 warnings. 15 carry a machine-applicable edit, 362 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -289,13 +289,10 @@ prints one entry.
 | `0x03000220` | [SemanticDiag::OperatorShapeConflict](#operatorshapeconflict) | Error | no |
 | `0x03000221` | [SemanticDiag::BlockBodyExitSkipsTheCommit](#blockbodyexitskipsthecommit) | Error | no |
 | `0x03000222` | [SemanticDiag::VarArgumentSameRoot](#varargumentsameroot) | Error | no |
-| `0x03000223` | [SemanticDiag::ExclusiveUnorderedResource](#exclusiveunorderedresource) | Error | no |
 | `0x03000224` | [SemanticDiag::TopLevelVarMutable](#toplevelvarmutable) | Error | yes |
 | `0x03000225` | [SemanticDiag::EditBlockTypeNotAFunction](#editblocktypenotafunction) | Error | no |
 | `0x03000226` | [SemanticDiag::ExpressionNestedTooDeep](#expressionnestedtoodeep) | Error | no |
-| `0x03000229` | [SemanticDiag::ExclusiveReadonlyResource](#exclusivereadonlyresource) | Error | no |
 | `0x0300022A` | [SemanticDiag::AtomicNested](#atomicnested) | Error | no |
-| `0x0300022B` | [SemanticDiag::AtomicUnlistedExclusive](#atomicunlistedexclusive) | Error | no |
 | `0x0300022C` | [SemanticDiag::AtomicUnknownFootprint](#atomicunknownfootprint) | Error | no |
 | `0x0300022D` | [SemanticDiag::AtomicEntryNotAResource](#atomicentrynotaresource) | Error | no |
 | `0x0300022E` | [SemanticDiag::TopLevelValueHasEffect](#toplevelvaluehaseffect) | Error | no |
@@ -317,8 +314,11 @@ prints one entry.
 | `0x03000243` | [SemanticDiag::MetricRuleSetNotKnown](#metricrulesetnotknown) | Error | no |
 | `0x03000244` | [SemanticDiag::CacheBodyLoadFailed](#cachebodyloadfailed) | Error | no |
 | `0x03000245` | [SemanticDiag::SpreadRoundNotSequence](#spreadroundnotsequence) | Error | no |
-| `0x03000246` | [SemanticDiag::ReferenceWriteRootNotReference](#referencewriterootnotreference) | Error | no |
+| `0x03000247` | [SemanticDiag::ObservedResourceRead](#observedresourceread) | Error | no |
 | `0x03000248` | [SemanticDiag::DimensionNameIsVariable](#dimensionnameisvariable) | Error | no |
+| `0x03000249` | [SemanticDiag::UsesOnlyViolated](#usesonlyviolated) | Error | no |
+| `0x0300024A` | [SemanticDiag::ExclusiveResourceModifier](#exclusiveresourcemodifier) | Error | no |
+| `0x0300024B` | [SemanticDiag::ReferenceWriteRootNotReference](#referencewriterootnotreference) | Error | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
 | `0x03100110` | [SemanticDiag::NullTestNeverNull](#nulltestnevernull) | Warn | no |
@@ -381,7 +381,6 @@ prints one entry.
 | `0x040001B0` | [RuntimeDiag::PassEffectBeyondType](#passeffectbeyondtype) | Error | no |
 | `0x040001B1` | [RuntimeDiag::PassEffectOrder](#passeffectorder) | Error | no |
 | `0x040001B2` | [RuntimeDiag::NullSlotUnwrapped](#nullslotunwrapped) | Error | no |
-| `0x040001B3` | [RuntimeDiag::PassExclusiveOutsideAtomic](#passexclusiveoutsideatomic) | Error | no |
 | `0x040001B7` | [RuntimeDiag::PassNameNeedsItsModule](#passnameneedsitsmodule) | Error | no |
 | `0x040001CA` | [RuntimeDiag::DeclaredSignatureMismatch](#declaredsignaturemismatch) | Error | no |
 | `0x040001CB` | [RuntimeDiag::DeclaredEffectExceeded](#declaredeffectexceeded) | Error | no |
@@ -8016,19 +8015,21 @@ None: choice: the repair is a decision only the writer can make
 A signature is a promise the compiler checks against the resources the function uses. 'uses' is an upper bound, so every resource the body writes must be named there; 'pure' promises no write, and what the body reads keeps that promise. A 'var' parameter is written by the call, and so is a capture. Change the body so that it no longer writes it, or change the signature to name it. When the use is a call through a parameter of function type, what the call reaches is the instantiation's: write 'pure' on the parameter to promise no write, or write there the resources the values it takes write.
 ```
 
-**Example** (`test/cases/effects/err_promise_through_parameter.cml`, run as `camel test/cases/effects/err_promise_through_parameter.cml`)
+**Example** (`test/cases/effects/err_pure_body.cml`, run as `camel test/cases/effects/err_pure_body.cml`)
 
 ```camel
-func applyPure(f: (x: int) => int) => int pure {
-    return f(1)
-}
+// `pure` says a call writes nothing. The body of `say` writes the standard output, so the
+// signature promises something the body does not keep: the declaration is refused where it is
+// written, and the resource the clause leaves out is named (design effects plan, step 5).
 
-func twice(x: int) => int {
-    return x * 2
+/// The clause promises no write; the body writes `console`.
+func say() => int pure sync {
+    println('x')
+    return 1
 }
 
 func main() sync {
-    println(applyPure(twice))
+    println(say())
 }
 ```
 
@@ -9466,36 +9467,6 @@ func main() sync {
 }
 ```
 
-### ExclusiveUnorderedResource
-
-`0x03000223` · Error · `SemanticDiag::ExclusiveUnorderedResource`
-
-**Fix**
-
-None: choice: the two words cannot both hold
-
-**Message**
-
-```text
-The resource '{0}' is declared both 'exclusive' and 'unordered'.
-```
-
-**Help**
-
-```text
-An `exclusive` resource keeps the rounds of an `each`-family body from interleaving their accesses; an `unordered` one says two writes may be swapped freely. A resource cannot ask for both (design concurrency, the declaration of what a resource allows). Drop one of the two words.
-```
-
-**Example** (`test/cases/effects/err_resource_exclusive_unordered.cml`, run as `camel test/cases/effects/err_resource_exclusive_unordered.cml`)
-
-```camel
-resource session exclusive unordered
-
-func main() {
-    println(1)
-}
-```
-
 ### TopLevelVarMutable
 
 `0x03000224` · Error · `SemanticDiag::TopLevelVarMutable`
@@ -9609,36 +9580,6 @@ func main() => int {
 }
 ```
 
-### ExclusiveReadonlyResource
-
-`0x03000229` · Error · `SemanticDiag::ExclusiveReadonlyResource`
-
-**Fix**
-
-None: choice: the two words cannot both hold
-
-**Message**
-
-```text
-The resource '{0}' is declared both 'exclusive' and 'readonly'.
-```
-
-**Help**
-
-```text
-A `readonly` resource is never written, so its accesses cannot interleave in a way that matters, and `exclusive` has nothing to keep apart (design concurrency, the declaration of what a resource allows). Drop one of the two words.
-```
-
-**Example** (`test/cases/effects/err_resource_exclusive_readonly.cml`, run as `camel test/cases/effects/err_resource_exclusive_readonly.cml`)
-
-```camel
-resource catalog readonly exclusive
-
-func main() {
-    println(1)
-}
-```
-
 ### AtomicNested
 
 `0x0300022A` · Error · `SemanticDiag::AtomicNested`
@@ -9670,46 +9611,6 @@ func main() sync {
         each for inner in [0] do atomic {
             state::set(a, 1)
         }
-    }
-    println(state::get(a))
-}
-```
-
-### AtomicUnlistedExclusive
-
-`0x0300022B` · Error · `SemanticDiag::AtomicUnlistedExclusive`
-
-**Fix**
-
-None: choice: adding it to the list or dropping the list is the writer's decision
-
-**Message**
-
-```text
-The 'exclusive' resource '{0}' is used in this 'atomic' block but is not in its list.
-```
-
-**Help**
-
-```text
-A list after `atomic` narrows what the block locks to the resources it names. An `exclusive` resource must not interleave with another round, so it cannot be left out of the list. Add it to the list, or write the block without a list to lock everything it touches.
-```
-
-**Example** (`test/cases/effects/atomic_exclusive_unlisted.cml`, run as `camel test/cases/effects/atomic_exclusive_unlisted.cml`)
-
-```camel
-import state
-
-resource session exclusive
-
-func send(x: int) => int uses var session {
-    return x
-}
-
-func main() sync {
-    let a = state::ref(0)
-    each for round in [0] do atomic (a) {
-        state::set(a, send(1))
     }
     println(state::get(a))
 }
@@ -10377,33 +10278,37 @@ func main() sync {
 }
 ```
 
-### ReferenceWriteRootNotReference
+### ObservedResourceRead
 
-`0x03000246` · Error · `SemanticDiag::ReferenceWriteRootNotReference`
+`0x03000247` · Error · `SemanticDiag::ObservedResourceRead`
 
 **Fix**
 
-None: choice: the repair is a decision only the writer can make
+None: choice: whether the resource is for observation or for reading is the writer's
 
 **Message**
 
 ```text
-`:=` writes through a reference; '{0}' is not one.
+This call reads the 'observed' resource '{0}'.
 ```
 
 **Help**
 
 ```text
-A `:=` is the one-line form of an `edit` block over a reference (`T&`): it reads the content, writes the new version, and commits it back to the box. A name that is not a reference names a value, and there is no box to write back to -- use `=` for a `var`, or hold the state in a reference (`let r = ref(...)`) and write `r := ...`.
+An `observed` resource is a passive observation: the program writes it, the host shows what was written, and the semantic layer treats the write as nothing at all. It has no readable value, so a call that reads it is refused where it is called. Write the observation instead, or drop `observed` from the resource if it is meant to be read.
 ```
 
-**Example** (`test/cases/compile/edit_view/ref_assign_root_not_reference.cml`, run as `camel check test/cases/compile/edit_view/ref_assign_root_not_reference.cml`)
+**Example** (`test/cases/effects/err_observed_resource_read.cml`, run as `camel test/cases/effects/err_observed_resource_read.cml`)
 
 ```camel
-func main() {
-    var x = 1
-    x := 2
-    println(x)
+import debug
+
+func watch() => int uses debug::channel {
+    return 0
+}
+
+func main() sync {
+    println(watch())
 }
 ```
 
@@ -10436,6 +10341,99 @@ func f(x: f32[n], y: f32[n], n: int) => int {
 
 func main() sync {
     println(f([1.0, 2.0], [3.0, 4.0], 3))
+}
+```
+
+### UsesOnlyViolated
+
+`0x03000249` · Error · `SemanticDiag::UsesOnlyViolated`
+
+**Fix**
+
+None: choice: which selector to widen or which call to move is the writer's
+
+**Message**
+
+```text
+This call touches {0} '{1}', which is not in the 'uses only' list of '{2}'.
+```
+
+**Help**
+
+```text
+`uses only [...]` limits every resource a call may touch, including what a function parameter brings in. A selector without `var` allows only reads; with `var` it allows reads and writes. Add a selector that covers this resource, or remove the call from the constrained function.
+```
+
+**Example** (`test/cases/effects/err_uses_only_console.cml`, run as `camel test/cases/effects/err_uses_only_console.cml`)
+
+```camel
+func noisy() => int uses only [fs] {
+    println("noisy")
+    return 0
+}
+
+func main() sync {
+    println(noisy())
+}
+```
+
+### ExclusiveResourceModifier
+
+`0x0300024A` · Error · `SemanticDiag::ExclusiveResourceModifier`
+
+**Fix**
+
+None: choice: which accesses belong together in one atomic block is the writer's decision
+
+**Message**
+
+```text
+The resource '{0}' is declared 'exclusive'; writes that must not interleave are written with `do atomic`.
+```
+
+**Help**
+
+```text
+`exclusive` described how a resource may be shared across the rounds of an `each`-family body; that is now written on the accesses themselves. Wrap the accesses that must not interleave in `do atomic` (the block takes the resources it touches for its whole body), and remove `exclusive` from the resource declaration.
+```
+
+**Example** (`test/cases/effects/err_resource_exclusive.cml`, run as `camel test/cases/effects/err_resource_exclusive.cml`)
+
+```camel
+resource session exclusive
+
+func main() {
+    println(1)
+}
+```
+
+### ReferenceWriteRootNotReference
+
+`0x0300024B` · Error · `SemanticDiag::ReferenceWriteRootNotReference`
+
+**Fix**
+
+None: choice: the repair is a decision only the writer can make
+
+**Message**
+
+```text
+`:=` writes through a reference; '{0}' is not one.
+```
+
+**Help**
+
+```text
+A `:=` is the one-line form of an `edit` block over a reference (`T&`): it reads the content, writes the new version, and commits it back to the box. A name that is not a reference names a value, and there is no box to write back to -- use `=` for a `var`, or hold the state in a reference (`let r = ref(...)`) and write `r := ...`.
+```
+
+**Example** (`test/cases/compile/edit_view/ref_assign_root_not_reference.cml`, run as `camel check test/cases/compile/edit_view/ref_assign_root_not_reference.cml`)
+
+```camel
+func main() {
+    var x = 1
+    x := 2
+    println(x)
 }
 ```
 
@@ -12793,34 +12791,6 @@ The unwrap is placed where the compiler has already read the tag, so a null here
 func main() {
     let slot: int? = null
     __unwrap__(slot)
-}
-```
-
-### PassExclusiveOutsideAtomic
-
-`0x040001B3` · Error · `RuntimeDiag::PassExclusiveOutsideAtomic`
-
-**Fix**
-
-None: choice: which accesses belong together in one atomic block is the writer's decision
-
-**Message**
-
-```text
-'{0}' committed a graph that uses an 'exclusive' resource in an each-family body outside an 'atomic' block: {1}
-```
-
-**Help**
-
-```text
-The rounds of an `each` or `each arrived` body are not ordered among themselves, and an `exclusive` resource does not allow its accesses to interleave between rounds. The access has to be inside an `atomic` block, which takes the resource for the whole block (design concurrency, the declaration of what a resource allows).
-```
-
-**Example** (`test/cases/effects/atomic_blocks_empty.cml`, run as `camel test/cases/effects/atomic_blocks_empty.cml test::atomic_refusal`)
-
-```camel
-func main() {
-    println(1)
 }
 ```
 

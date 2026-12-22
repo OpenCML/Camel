@@ -502,8 +502,6 @@ enum class CommitCheck : uint8_t {
     // resource the declaration does not name, and the violation names that resource.
     DeclaredSignature = 2,
     DeclaredEffect    = 3,
-    // an `exclusive` resource used in an each-family body outside an `atomic` block
-    Exclusive = 4,
     // an `Atomic` region that does not stand in the body of an each-family node (design
     // concurrency, layer 4: the region holds the locks of those rounds, and a region anywhere else
     // holds locks no round takes)
@@ -696,33 +694,14 @@ enum class EachFamilyPart {
 /// and the part of it the region is in. A region that only records where nodes came from (`Inline`,
 /// `Block`) is looked through; another control region ends the walk.
 ///
-/// The two questions asked of this are not the same one, which is why the answer is the place and
-/// not yes-or-no. A resource access in either part happens in the rounds that run side by side, so
-/// `exclusiveUse` takes both `Body` and `Condition`. An `atomic` block is a property of the EACH
-/// and is written after its `do`, which puts it in the body alone: source text cannot spell a block
-/// in a condition, so one there is a rewrite that moved it, and the placement rule takes `Body`
-/// only.
+/// The part is the place, not a yes-or-no answer: an `atomic` block is a property of the EACH and
+/// is written after its `do`, which puts it in the body alone. Source text cannot spell a block in
+/// a condition, so one there is a rewrite that moved it, and the placement rule takes `Body` only.
 struct EachFamilyPlacement {
     uint32_t region     = 0;
     EachFamilyPart part = EachFamilyPart::None;
 };
 EachFamilyPlacement eachFamilyPlacement(const GCGraph &graph, uint32_t region);
-
-/// Whether node `node` of `graph` is in the body (or the condition) of an each-family node, looked
-/// for through the regions around it: an EACH says its rounds have no order among them, so every
-/// node of its body is in a place two rounds share. This is the answer the commit gives
-/// `exclusiveOutsideAtomic`.
-bool nodeInEachFamilyBody(const GCGraph &graph, gc_node_ref_t node);
-
-/// The use-site rule of the resource qualifier `exclusive` (design concurrency,
-/// "资源声明自己允许怎样的 并发"): an exclusive resource used in an each-family body must be used
-/// inside an `atomic` block. The nodes of `scope` that touch an `exclusive` resource, for which
-/// `inEachFamilyBody` holds, and that are in no Atomic region are refused, the first of them by
-/// name. The one entry of the rule: the commit asks it (`commitViolation`), and so does any caller
-/// that holds the graph.
-std::optional<CommitViolation> exclusiveOutsideAtomic(
-    const Program &program, const GCGraph &graph, std::span<const gc_node_ref_t> scope,
-    const std::function<bool(const GCGraph &, gc_node_ref_t)> &inEachFamilyBody);
 
 /// The place of an `Atomic` region (design concurrency, layer 4: "`Atomic` 区域只出现在 `EACH` 的
 /// 体里"): the first one that does not stand in the body of an each-family node, naming the region.

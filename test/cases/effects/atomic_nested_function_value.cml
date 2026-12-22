@@ -1,0 +1,25 @@
+/**
+ * `atomic` nesting through a function value: the closure `f` calls `inner`, whose body holds a
+ * block of its own. The callee behind `f` is not known where the outer block is compiled, so the
+ * refusal is at run time: the outer block holds its atomic guard and the inner block's entry finds
+ * another block already held.
+ */
+
+import state
+
+func inner(a: int&) sync {
+    each for round in [0] do atomic {
+        state::set(a, state::get(a) + 1)
+    }
+}
+
+func main() sync {
+    let a = state::ref(0)
+    let f = func (x: int&) sync {
+        inner(x)
+    }
+    each for round in [0] do atomic {
+        f(a)
+    }
+    println(state::get(a))
+}

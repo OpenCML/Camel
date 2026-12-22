@@ -317,6 +317,15 @@ std::string resourceClause(const sem::ResourceSignature &sig, const FunctionType
                              : "o-";
         out += sig.external ? "e" : "-";
         out += sig.spelling ? "s" : "-";
+        out += sig.onlySet ? "O" : "-";
+        if (sig.onlySet) {
+            out += std::to_string(sig.onlySelectors.size());
+            for (const auto &selector : sig.onlySelectors) {
+                const std::string name = selector.toString();
+                out += std::to_string(static_cast<int>(selector.kind())) +
+                       (selector.writable() ? "w" : "-") + std::to_string(name.size()) + name;
+            }
+        }
         return out;
     }
     // `spelling` is a word of the clause like `pure`, and it prints before the list of resources so
@@ -330,6 +339,14 @@ std::string resourceClause(const sem::ResourceSignature &sig, const FunctionType
         return "pure";
     } else {
         out = std::string();
+    }
+    if (sig.onlySet) {
+        out += (out.empty() ? "" : " ") + std::string("uses only [");
+        for (size_t i = 0; i < sig.onlySelectors.size(); ++i) {
+            out += (i > 0 ? ", " : "") + sig.onlySelectors[i].toString();
+        }
+        out += "]";
+        return out;
     }
     out += (out.empty() ? "uses " : " uses ");
     bool first = true;

@@ -195,6 +195,19 @@ bool encodeResourceBytes(
     }
     appendByte(out, resources.external ? 1 : 0);
     appendByte(out, resources.spelling ? 1 : 0);
+    appendByte(out, resources.onlySet ? 1 : 0);
+    if (resources.onlySet) {
+        if (!appendCount(out, resources.onlySelectors.size(), detail)) {
+            return false;
+        }
+        for (const auto &selector : resources.onlySelectors) {
+            appendByte(out, static_cast<std::uint8_t>(selector.kind()));
+            appendByte(out, selector.writable() ? 1 : 0);
+            if (!appendText(out, std::string(selector.name()), detail)) {
+                return false;
+            }
+        }
+    }
     return true;
 }
 
@@ -303,6 +316,48 @@ bool decodeResourceBytes(
     }
     resources.external = external != 0;
     resources.spelling = spelling != 0;
+    std::uint8_t only  = 0;
+    if (!takeByte(in, only) || only > 1) {
+        detail = "the only flag is not one this encoding writes";
+        return false;
+    }
+    resources.onlySet = only != 0;
+    if (resources.onlySet) {
+        if (!takeCount(in, count, detail)) {
+            return false;
+        }
+        for (std::uint32_t index = 0; index < count; ++index) {
+            std::uint8_t kind     = 0;
+            std::uint8_t writable = 0;
+            std::string name;
+            if (!takeByte(in, kind) || !takeByte(in, writable) || !takeText(in, name, detail) ||
+                writable > 1 ||
+                kind > static_cast<std::uint8_t>(
+                           camel::core::sem::resource::SelectorKind::Properties) ||
+                kind == static_cast<std::uint8_t>(
+                            camel::core::sem::resource::SelectorKind::Properties)) {
+                detail = "an only selector is not one this encoding writes";
+                return false;
+            }
+            using Kind = camel::core::sem::resource::SelectorKind;
+            switch (static_cast<Kind>(kind)) {
+            case Kind::Star:
+                resources.onlySelectors.push_back(
+                    camel::core::sem::resource::Selector::any(writable != 0));
+                break;
+            case Kind::Handle:
+                resources.onlySelectors.push_back(
+                    camel::core::sem::resource::Selector::handles(writable != 0));
+                break;
+            case Kind::Name:
+                resources.onlySelectors.push_back(
+                    camel::core::sem::resource::Selector::named(std::move(name), writable != 0));
+                break;
+            case Kind::Properties:
+                break; // rejected above
+            }
+        }
+    }
     if (!in.empty()) {
         detail = "the resources have bytes after their last field";
         return false;

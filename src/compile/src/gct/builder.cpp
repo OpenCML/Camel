@@ -1091,6 +1091,16 @@ node_ptr_t Builder::visitResourceDecl(const AST::node_ptr_t &ast) {
         resource.members.push_back(member);
     }
     const std::string name = decl->ref().toString();
+    // `exclusive` was a declaration about concurrency; concurrency is written on the block that
+    // must not interleave (`do atomic`), not on the resource. The word stays readable so the
+    // refusal points at it and says where the requirement is written now.
+    if (const std::optional<size_t> exclusive = AST::resourceModifierIndex("exclusive");
+        exclusive.has_value() && decl->hasModifier(*exclusive)) {
+        diags_->of(SemanticDiag::ExclusiveResourceModifier)
+            .at(decl->modifierRange(*exclusive))
+            .commit(name);
+        throw BuildAbortException();
+    }
     // A combination of words no resource can hold is refused where it is written (design principles
     // 3.3: the combinations the resource effect system refuses). The check is `conflictOf`'s, the
     // same one every reader of a record goes through; this is the one place a program is told about
@@ -1116,18 +1126,6 @@ node_ptr_t Builder::visitResourceDecl(const AST::node_ptr_t &ast) {
         const auto words =
             sem::conflictWords(resource.modifiers, sem::ResourceModifierConflict::ObservedReadonly);
         diags_->of(SemanticDiag::ObservedReadonlyResource)
-            .at(ast->load()->tokenRange())
-            .commit(name);
-        throw BuildAbortException();
-    }
-    case sem::ResourceModifierConflict::ExclusiveUnordered: {
-        diags_->of(SemanticDiag::ExclusiveUnorderedResource)
-            .at(ast->load()->tokenRange())
-            .commit(name);
-        throw BuildAbortException();
-    }
-    case sem::ResourceModifierConflict::ExclusiveReadonly: {
-        diags_->of(SemanticDiag::ExclusiveReadonlyResource)
             .at(ast->load()->tokenRange())
             .commit(name);
         throw BuildAbortException();
@@ -1384,55 +1382,40 @@ Builder::resourceSignatureOf(const AST::node_ptr_t &funcTypeAst, const FunctionT
         // is a dependency and not an effect, so what the body reads keeps the promise). The
         // signature published here is the empty one, because the reads are the function's own
         // business: a caller is told what it may assume, and what it may assume is that nothing is
-        // written. A `var` parameter is a write the signature can see without the body -- the cell
-        // is shared with the caller -- so a signature that writes `pure` and gives a parameter
-        // `var` is refused where it is written, and the note points at the parameter (the error is
-        // at the declaration's clause, and the note at the first use the signature does not
-        // promise).
-        const auto varRangeOf =
-            [&](const std::string &name) -> std::optional<camel::core::error::TokenRange> {
-            for (size_t list = 0; list < 2; ++list) {
-                const auto &params = funcTypeAst->atAs<AST::RepeatedLoad>(list);
-                for (size_t pi = 0; pi < params->size(); ++pi) {
-                    const auto &pair = (*params)[pi];
-                    if (pair == nullptr) {
-                        continue;
-                    }
-                    const auto &load = pair->loadAs<AST::NamedPairLoad>();
-                    if (load->isVar() && load->getRef().ident() == name) {
-                        return load->tokenRange();
-                    }
-                }
-            }
-            return std::nullopt;
-        };
-        const auto varNameAt = [&](size_t index) -> std::string {
-            // The parameter numbering a call uses: `with` parameters first, ordinary ones after
-            // them (the same numbering resourceSignatureOf uses below).
-            const size_t withCount = built->withTypesCount();
-            if (index < withCount) {
-                return built->withIsVarAt(index) ? std::string(built->argNameAt(index))
-                                                 : std::string();
-            }
-            const size_t norm = index - withCount;
-            return built->normIsVarAt(norm) ? std::string(built->argNameAt(index)) : std::string();
-        };
-        for (size_t i = 0; i < built->withTypesCount() + built->normTypesCount(); ++i) {
-            const std::string name = varNameAt(i);
-            if (name.empty()) {
+        // written. A `var` parameter is a value handed in and handed back, not a resource of the
+        // call, so it adds nothing to the promise.
+        return signature;
+    }
+    if (reading.clause.form() == res::ClauseForm::Only) {
+        // `uses only [...]` limits what an instantiation may touch. A name that resolves to a group
+        // stands for each member (the same expansion `uses` makes), so a selector list names the
+        // resources themselves; `*` and `handle` are selectors of their own. The set the clause
+        // constrains is measured later, from the body; the selectors are what this position keeps.
+        signature.onlySet = true;
+        for (const res::Selector &selector : reading.clause.selectors()) {
+            if (selector.kind() != res::SelectorKind::Name) {
+                signature.onlySelectors.push_back(selector);
                 continue;
             }
-            // The builder is kept by value: `of` hands out a temporary and the chain returns a
-            // reference to it, so a reference held across statements would outlive the builder.
-            auto diag = diags_->of(SemanticDiag::UsesPromiseViolated).at(clause->tokenRange());
-            if (const auto range = varRangeOf(name); range.has_value()) {
-                diag.related(
-                    *range,
-                    "this parameter is a resource: a call through it writes the caller's cell, so "
-                    "the call touches it wherever the body is written");
+            std::vector<AmbientEntry> expanded;
+            std::vector<std::string> active;
+            std::string failed;
+            if (!resolveAmbientResource(
+                    module_,
+                    Reference(std::string(selector.name())),
+                    expanded,
+                    active,
+                    &failed,
+                    funcTypeAst)) {
+                diags_->of(SemanticDiag::UnknownResource)
+                    .at(clause->tokenRange())
+                    .commit(std::string(selector.name()), built->toString());
+                throw BuildAbortException();
             }
-            diag.commit(built->toString(), "the 'var' parameter '" + name + "'");
-            throw BuildAbortException();
+            for (const AmbientEntry &entry : expanded) {
+                signature.onlySelectors.push_back(
+                    res::Selector::named(entry.key, selector.writable()));
+            }
         }
         return signature;
     }
@@ -1570,56 +1553,19 @@ Builder::resourceSignatureOf(const AST::node_ptr_t &funcTypeAst, const FunctionT
         return a.name < b.name;
     });
     signature.ambient = std::move(ambientUses);
-    if (clause->pure()) {
-        signature.params.clear();
-        signature.ambient.clear();
-    } else {
-        // A `var` parameter is a resource by itself -- the caller's cell, which the call writes --
-        // and the parameter list is where the declaration says so (design principles 3.3). The
-        // body's measurement carries every `var` parameter whether its body reaches it or not, and
-        // a caller reads this signature to know what calling it touches, so the declaration adds
-        // them too. This is the one place they are written: a clause never names a variable.
-        //
-        // The cell is one resource of the parameter, not the parameter itself (design principles
-        // 3.5): a clause that names the parameter names what the cell holds -- a handle, for a
-        // `var` handle parameter -- and that is another resource of the same parameter, so the
-        // entry is added beside it. Matching on the number alone would drop the cell of every `var`
-        // handle parameter a clause names, and the declaration would promise less than its own body
-        // measures.
-        for (const Parameter &param : parameters) {
-            const bool known = std::any_of(
-                signature.params.begin(),
-                signature.params.end(),
-                [&](const auto &other) {
-                    return other.index == param.index &&
-                           other.cls == sem::ResourceClass::Variable && other.name.empty();
-                });
-            if (!param.isVar || known || param.runtime > 0xFF) {
-                continue;
-            }
-            sem::ResourceSignature::ParamUse paramUse;
-            paramUse.index = param.index;
-            paramUse.cls   = sem::ResourceClass::Variable;
-            paramUse.mode  = sem::AccessMode::ReadModifyWrite;
-            signature.params.push_back(std::move(paramUse));
+    // One order for a parameter's resources, the one `uniteReach` sorts by: the number, then
+    // the class, then the name. Two entries of one parameter are otherwise printed in the order
+    // the clause and the parameter list happened to add them, and the same declaration would
+    // read two ways depending on which half was written first.
+    std::sort(signature.params.begin(), signature.params.end(), [](const auto &a, const auto &b) {
+        if (a.index != b.index) {
+            return a.index < b.index;
         }
-        // One order for a parameter's resources, the one `uniteReach` sorts by: the number, then
-        // the class, then the name. Two entries of one parameter are otherwise printed in the order
-        // the clause and the parameter list happened to add them, and the same declaration would
-        // read two ways depending on which half was written first.
-        std::sort(
-            signature.params.begin(),
-            signature.params.end(),
-            [](const auto &a, const auto &b) {
-                if (a.index != b.index) {
-                    return a.index < b.index;
-                }
-                if (a.cls != b.cls) {
-                    return static_cast<int>(a.cls) < static_cast<int>(b.cls);
-                }
-                return a.name < b.name;
-            });
-    }
+        if (a.cls != b.cls) {
+            return static_cast<int>(a.cls) < static_cast<int>(b.cls);
+        }
+        return a.name < b.name;
+    });
     // The resources the clause wrote are what it promises, and a resource the program does not own
     // brings its effect on the world with it (design principles 3.3): a clause that names one
     // covers the body that reaches it, and one that leaves it out does not.

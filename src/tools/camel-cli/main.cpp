@@ -43,6 +43,7 @@
 #include "camel/utils/path.h"
 #include "camel/utils/phase_timer.h"
 #include "check.h"
+#include "check_module.h"
 #include "command_line.h"
 #include "config.h"
 #include "cpu_report.h"
@@ -443,8 +444,9 @@ int runCommand(int argc, char *argv[]) {
     // that translate the graph (std::gir, std::jgir, ...) do the same. Requiring `main` there
     // would reject a valid library before its graphs can be dumped or checked. Deciding this
     // for the pass list needs the context, because a pass may be contributed by a module.
-    const bool analyseOnly =
-        selectedCommand == Command::Inspect || selectedCommand == Command::Check;
+    const bool analyseOnly = selectedCommand == Command::Inspect ||
+                             selectedCommand == Command::Check ||
+                             selectedCommand == Command::CheckModule;
     // Everything from the context's creation to the end of the run is inside the handler block
     // below: an exception out of `Context::create` -- a load's diagnostic, a memory limit, a state
     // this version does not build -- is answered by the same handlers as the rest of the run.
@@ -1048,6 +1050,10 @@ int runCommand(int argc, char *argv[]) {
             ctx->entryProgram()->root() ? ctx->entryProgram()->root()->name()
                                         : std::string{"<none>"},
             ctx->allUserModules().size());
+
+        if (selectedCommand == Command::CheckModule) {
+            return camel_cli::runCheckModule(*ctx, *mainModule, os, diagOut, useJsonFormat);
+        }
 
         if (selectedCommand == Command::Run) {
             ctx->clearProcessExitCode();

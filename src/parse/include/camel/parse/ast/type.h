@@ -251,8 +251,25 @@ class ResourceClauseLoad : public Load {
         camel::core::error::TokenRange range;
     };
 
+    /// One selector of a `uses only [...]` list: an optional `var` (allowing writes) and an object
+    /// that is a resource name, `*` or `handle`. Properties (`readonly`, a tag) are a named gap of
+    /// this card and are not read here yet.
+    struct OnlySelector {
+        enum class Kind : uint8_t { Name, Star, Handle };
+        Kind kind = Kind::Name;
+        Reference resource;
+        bool writable = false;
+        camel::core::error::TokenRange range;
+    };
+
     bool pure() const { return pure_; }
     void setPure(bool pure) { pure_ = pure; }
+
+    /// Whether the clause is the `uses only [...]` form rather than an at-least `uses` list.
+    bool only() const { return only_; }
+    void setOnly(bool only) { only_ = only; }
+    void addOnly(OnlySelector selector) { onlySelectors_.push_back(std::move(selector)); }
+    const std::vector<OnlySelector> &onlySelectors() const { return onlySelectors_; }
 
     /// Whether the clause writes `panic`: a call of the operator this is declared on can fail
     /// (design principles 3.9). It takes no list -- the kind of a fault is read
@@ -280,9 +297,11 @@ class ResourceClauseLoad : public Load {
 
   private:
     bool pure_     = false;
+    bool only_     = false;
     bool spelling_ = false;
     bool panic_    = false;
     std::vector<Uses> uses_;
+    std::vector<OnlySelector> onlySelectors_;
 };
 
 class InferTypeLoad : public TypeLoad {

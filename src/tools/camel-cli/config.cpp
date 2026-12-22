@@ -429,6 +429,11 @@ bool ignoreDefiFile   = false; // Whether to ignore the definition file
 string configFilePath = "";    // Configuration file path
 } // namespace Check
 
+namespace CheckModule {
+string baseline    = ""; // Empty: the baseline stands beside the module as `<module>.interface.tsv`
+bool writeBaseline = false; // Record the current interface and stop
+} // namespace CheckModule
+
 namespace Inspect {
 bool dumpTokens      = false; // Whether to dump tokens
 bool dumpCST         = false; // Whether to dump Concrete Syntax Tree
@@ -459,6 +464,7 @@ int passUntil = -1;    // Pass until the given pass
 using namespace CmdLineArgs;
 using namespace CmdLineArgs::Run;
 using namespace CmdLineArgs::Check;
+using namespace CmdLineArgs::CheckModule;
 using namespace CmdLineArgs::Inspect;
 
 namespace {
@@ -909,6 +915,17 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
             values("input", targetFiles) % "input file");
     };
 
+    const auto makeCheckModule = [&]() -> clipp::group {
+        return (
+            (option("--baseline") & value("file", CheckModule::baseline)) %
+                "recorded interface baseline to compare with (default: <module>.interface.tsv)",
+            option("--write-baseline").set(CheckModule::writeBaseline) %
+                "record the module's current exported interface as the baseline and stop",
+            diagOps,
+            globalOps,
+            values("module", targetFiles) % "module file");
+    };
+
     const auto makeInspect = [&]() -> clipp::group {
         return (
             joinable(
@@ -1023,6 +1040,12 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
          nullptr,
          true},
         {"check", Command::Check, "camel check [options] <file>", makeCheck, nullptr, false},
+        {"check-module",
+         Command::CheckModule,
+         "camel check-module [options] <module>",
+         makeCheckModule,
+         nullptr,
+         false},
         {"inspect",
          Command::Inspect,
          "camel inspect [options] <file>",
@@ -1069,7 +1092,7 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
     // Only the usage and the man page print the grammar of every command, so it is made there.
     const auto makeCli = [&]() -> clipp::group {
         return docsCommand | aboutCommand | zenCommand | explainCommand | run | infoFlags |
-               makeCheck() | makeInspect();
+               makeCheck() | makeCheckModule() | makeInspect();
     };
     // The subcommands a reader can use are printed from the same table their names are read from,
     // so a name added there is a name `--help` lists, with the line the table carries.
@@ -1208,7 +1231,7 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
 
     // Resolve input path and pass list so main does not branch on --input/--passes
     if (selectedCommand == Command::Run || selectedCommand == Command::Inspect ||
-        selectedCommand == Command::Check) {
+        selectedCommand == Command::Check || selectedCommand == Command::CheckModule) {
         Run::resolvedInputPath = Run::inputFile.empty()
                                      ? (Run::targetFiles.empty() ? "" : Run::targetFiles[0])
                                      : Run::inputFile;
@@ -1528,6 +1551,13 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
         std::cerr
             << "Error: Run requires an input file. Use --input <file> or provide a positional file."
             << std::endl;
+        exitCode = 1;
+        return false;
+    }
+    // A module check is about one file, and its baseline is recorded beside that file: without a
+    // file there is nowhere to read or write one, and standard input has no module to check.
+    if (selectedCommand == Command::CheckModule && Run::resolvedInputPath.empty()) {
+        std::cerr << "Error: check-module requires a module file." << std::endl;
         exitCode = 1;
         return false;
     }

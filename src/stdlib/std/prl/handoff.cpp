@@ -74,6 +74,22 @@ uint64_t TaskflowBytecodeHandoff::nextRunId() {
 void TaskflowBytecodeHandoff::build(
     const camel::runtime::Program &program, std::span<GCGraph *const> graphs,
     bool allowRuntimeGraphs, bool emitWaits) {
+    imageHasAtomic_ = false;
+    for (GCGraph *graph : graphs) {
+        if (graph == nullptr) {
+            continue;
+        }
+        for (uint32_t region = 1; region < graph->regionCount(); ++region) {
+            const camel::runtime::GCRegion *record = graph->region(region);
+            if (record != nullptr && record->kind == camel::runtime::GCRegionKind::Atomic) {
+                imageHasAtomic_ = true;
+                break;
+            }
+        }
+        if (imageHasAtomic_) {
+            break;
+        }
+    }
     image_.build(context_, program, graphs, allowRuntimeGraphs, emitWaits);
 }
 
@@ -346,7 +362,9 @@ void TaskflowBytecodeHandoff::ChainScope::onUnwind(void *host) {
 void TaskflowBytecodeHandoff::ChainScope::onAtomicLock(
     void *host, uint32_t block, ctx::Frame *frame) {
     auto &scope = *static_cast<ChainScope *>(host);
-    scope.atomic_.reset();
+    // A guard held here is the outer block of this activation. Constructing the next one while it
+    // is still held is what refuses nesting: releasing it first would let a block entered through
+    // a function value drop its caller's locks and run the inner one alone.
     auto *graph = frame != nullptr ? frame->runtimeGraph() : nullptr;
     if (graph == nullptr) {
         return;

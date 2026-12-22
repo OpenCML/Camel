@@ -181,9 +181,9 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
 [[tests]]
 name = "constructs.resource_modifiers_all_words_run"
-desc = "The case of `constructs.resource_modifiers_all_words` compiles and runs: five declarations with the five words, one of them carrying two, are a program and print its value. The words are about what a pass may do with the effects on the resource, not about the values the program computes, so nothing about the output changes."
+desc = "The five words a declaration may still write compile and run: `unordered`, `idempotent`, `overwriting`, `readonly` and `observed`, one of the declarations carrying two, are a program and print its value. `exclusive` is not among them -- the compiler refuses it at the word (`compile.atomic/exclusive.word_is_refused`) -- so the case that runs is the five accepted words and not the six the parser reads. The words are about what a pass may do with the effects on the resource, not about the values the program computes, so nothing about the output changes."
 kind = "behavior"
-case = "../../../cases/effects/resource_modifier_words.cml"
+case = "../../../cases/effects/resource_modifier_words_run.cml"
 args = ["${case}"]
 expect_exit = 0
 expect_stdout_contains = ["42"]

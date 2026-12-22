@@ -33,7 +33,7 @@
           "kind": "DATA",
           "label": "DATA",
           "origin": "<ORIGIN>",
-          "outputType": "() => void uses var channel, var console",
+          "outputType": "() => void uses var console",
           "roles": [],
           "source": {
             "end": {
@@ -349,7 +349,7 @@
         }
       ],
       "normalPorts": [],
-      "signature": "() => void uses var channel, var console"
+      "signature": "() => void uses var console"
     },
     {
       "capturePorts": [],
@@ -744,7 +744,7 @@
         }
       ],
       "normalPorts": [],
-      "signature": "() => int uses var channel, var console"
+      "signature": "() => int uses var console"
     }
   ],
   "root": "g0",

@@ -1,0 +1,15 @@
+/**
+ * The same exported interface as `interface_match.cml`, against a baseline that records different
+ * resources: `answer` is recorded as `pure` (it writes the console) and `quiet` as `uses fs` (it
+ * writes nothing). The report names each function once and shows the recorded and current
+ * signatures.
+ */
+
+export func answer() => int {
+    println("side effect")
+    return 42
+}
+
+export func quiet(x: int) => int pure {
+    return x + 1
+}

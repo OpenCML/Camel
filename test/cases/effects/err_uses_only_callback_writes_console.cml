@@ -1,0 +1,17 @@
+/**
+ * `uses only [fs]` is checked when the function value is instantiated: `guarded`'s body only calls
+ * its callback parameter, which the declaration does not count, but the argument `noisy` writes
+ * `console`, which the list leaves out. The refusal names the resource and the list it missed.
+ */
+
+func guarded(f: () => void) => void uses only [fs] {
+    f()
+}
+
+func noisy() sync {
+    println("noisy")
+}
+
+func main() sync {
+    guarded(noisy)
+}

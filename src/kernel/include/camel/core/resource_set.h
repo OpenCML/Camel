@@ -175,23 +175,27 @@ enum class SelectorKind : uint8_t { Star, Handle, Name, Properties };
 class Selector {
   public:
     /// `*`: every resource, which is what makes `pure` the shorthand for "only `*`".
-    static Selector any();
+    static Selector any(bool writable = false);
     /// `handle`: every handle, whatever origin made it.
-    static Selector handles();
+    static Selector handles(bool writable = false);
     /// A resource by the qualified name it is declared under.
-    static Selector named(std::string qualifiedName);
+    static Selector named(std::string qualifiedName, bool writable = false);
     /// A group of properties: direction, decorum (by implication) and tag; unset ones are
     /// wildcards.
     static Selector properties(
         std::optional<Direction> direction, std::optional<Decorum> decorum,
-        std::optional<std::string> tag);
+        std::optional<std::string> tag, bool writable = false);
 
     SelectorKind kind() const noexcept { return kind_; }
     std::string_view name() const noexcept { return name_; }
+    /// Whether this entry was written with `var`: with it a write is allowed, without it the
+    /// selector allows reads only.
+    bool writable() const noexcept { return writable_; }
 
-    /// Whether this entry accepts the access, read against the resource's declaration: the
-    /// direction must be the one asked for (an `observed` resource also satisfies `ReadWrite`), the
-    /// decorum must be implied by the write's own (DecorumSatisfies), and the tag must be present.
+    /// Whether this entry accepts the access, read against the resource's declaration: a write is
+    /// accepted only when the selector was written `var`; the direction must be the one asked for
+    /// (an `observed` resource also satisfies `ReadWrite`), the decorum must be implied by the
+    /// write's own (DecorumSatisfies), and the tag must be present.
     bool matches(const Access &access, const ResourceFacts &facts) const;
 
     bool operator==(const Selector &other) const noexcept;
@@ -201,6 +205,7 @@ class Selector {
 
   private:
     SelectorKind kind_ = SelectorKind::Star;
+    bool writable_     = false;
     std::string name_;
     std::optional<Direction> direction_;
     std::optional<Decorum> decorum_;

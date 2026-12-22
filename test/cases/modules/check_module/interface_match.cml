@@ -1,0 +1,15 @@
+/**
+ * A module `camel check-module` reads the exported interface of: `answer` writes the console and
+ * its signature records `uses console`; `quiet` writes nothing and its signature records `pure`.
+ * The baseline beside this file is the interface the tool recorded, so the check reports no
+ * difference.
+ */
+
+export func answer() => int {
+    println("side effect")
+    return 42
+}
+
+export func quiet(x: int) => int pure {
+    return x + 1
+}

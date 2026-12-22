@@ -2183,13 +2183,14 @@ void Builder::buildFuncBody(
         // the clause has no name for, the conservative reading of a call through a value that
         // writes no clause) leaves the signature as it is rather than promising too little.
         if (graph->funcType() != nullptr &&
-            graph->funcType()->resources().mode ==
-                camel::core::sem::ResourceSignature::Mode::Generic &&
-            // A declaration that writes the capability and nothing else (`f! spelling`) is the
-            // one Generic signature that wrote a clause: it promises nothing about its resources,
-            // so nothing is measured onto it, and it is not one of the bodies whose set is
-            // inferred (design principles 9.5, and `checkInferredResources` reads exactly this).
-            !graph->funcType()->resources().spelling) {
+            ((graph->funcType()->resources().mode ==
+                  camel::core::sem::ResourceSignature::Mode::Generic &&
+              // A declaration that writes the capability and nothing else (`f! spelling`) is the
+              // one Generic signature that wrote a clause: it promises nothing about its resources,
+              // so nothing is measured onto it, and it is not one of the bodies whose set is
+              // inferred (design principles 9.5, and `checkInferredResources` reads exactly this).
+              !graph->funcType()->resources().spelling) ||
+             graph->funcType()->resources().onlySet)) {
             // Its signature carries an inferred set from here on: this is what the settled
             // measurement is written onto once every body has been measured. A measurement that
             // cannot be written as a clause is not written now, and is not written then either.
@@ -2204,6 +2205,10 @@ void Builder::buildFuncBody(
             bottom.mode = camel::core::sem::ResourceSignature::Mode::Concrete;
             bottom.result =
                 camel::core::sem::ResultAlias{.kind = camel::core::sem::ResultAlias::Kind::Unknown};
+            if (graph->funcType()->resources().onlySet) {
+                bottom.onlySet       = true;
+                bottom.onlySelectors = graph->funcType()->resources().onlySelectors;
+            }
             effects().inProgressReachFor(*this)[graph.get()] = bottom;
             effects().measuredThroughOpenCallee()            = false;
             const auto measured                              = footprintOf(graph.get());
@@ -2213,10 +2218,17 @@ void Builder::buildFuncBody(
                 effects().inProgressReachFor(*this).erase(graph.get());
             }
             if (measured.has_value() && measured->anyOf.empty() &&
-                !effects().measuredThroughOpenCallee()) {
+                !effects().measuredThroughOpenCallee() &&
+                !effects().bodyUsesOpenCallback(graph.get())) {
                 // As in the effect analysis's settle: the capability is not published on the type.
                 camel::core::sem::ResourceSignature published = *measured;
                 published.spelling                            = false;
+                if (graph->funcType()->resources().onlySet) {
+                    // `uses only` is a check, not a count: what the body reaches is what a caller
+                    // counts, and the selectors stay beside it for the declaration check.
+                    published.onlySet       = true;
+                    published.onlySelectors = graph->funcType()->resources().onlySelectors;
+                }
                 graph->setResources(published);
             }
             effects().measuredThroughOpenCallee() = false;

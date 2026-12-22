@@ -235,6 +235,9 @@ FunctionType *FunctionType::intern(const Parts &unfrozen) {
     for (const auto &use : parts.resources.ambient) {
         key.push_back(internSymbol(use.name));
         key.push_back(static_cast<uintptr_t>(use.mode));
+        // The words a declaration gave the resource decide how its accesses commute; two uses
+        // that differ there are not one signature.
+        key.push_back(internSymbol(sem::toString(use.modifiers)));
     }
     key.push_back(parts.resources.anyOf.size());
     for (sem::ResourceClass cls : parts.resources.anyOf) {
@@ -248,6 +251,15 @@ FunctionType *FunctionType::intern(const Parts &unfrozen) {
         key.push_back(internSymbol(parts.resources.allocates->name));
     }
     key.push_back(parts.resources.external ? 1 : 0);
+    key.push_back(parts.resources.spelling ? 1 : 0);
+    // `uses only [...]` is part of the signature's identity: its selectors decide what an
+    // instantiation may touch, and two types that differ only in the list are two types. The
+    // canonical selector text carries every field of a selector, `var` included.
+    key.push_back(parts.resources.onlySet ? 1 : 0);
+    key.push_back(parts.resources.onlySelectors.size());
+    for (const auto &selector : parts.resources.onlySelectors) {
+        key.push_back(internSymbol(selector.toString()));
+    }
     // The type function application is part of what the signature is, in the key only. A plain
     // signature records the zero name and the empty argument list, so the canonical key below can
     // share the same head.
@@ -665,6 +677,9 @@ bool FunctionType::assignableFrom(Type *other) const {
     // refuses an impure value; a position that writes `uses S` is the clause read as "at least S"
     // above and asks nothing of the value's own set. Reading the source where this reads the target
     // inverts the relation and lets a `pure` position take a writer.
+    if (resources_.mode != sem::ResourceSignature::Mode::Generic && resources_.onlySet) {
+        return sem::covers(resources_, otherFunc.resources_);
+    }
     if (resources_.mode != sem::ResourceSignature::Mode::Generic && !resources_.pure()) {
         return true;
     }

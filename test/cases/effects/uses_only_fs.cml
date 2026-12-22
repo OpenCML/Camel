@@ -1,0 +1,15 @@
+/**
+ * `uses only [fs]` limits every access of the call, reads included: `exists` reads `fs` and
+ * nothing else, so the declaration holds and the call runs. `fs::exists` is a read of the external
+ * resource, and the selector without `var` allows reads.
+ */
+
+import fs
+
+func exists(path: string) => bool uses only [fs] {
+    return fs::exists(path)
+}
+
+func main() sync {
+    println(exists("."))
+}

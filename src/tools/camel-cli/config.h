@@ -10,8 +10,7 @@
 #include <string>
 #include <vector>
 
-enum class Command { Run, Info, Check, Inspect };
-
+enum class Command { Run, Info, Check, CheckModule, Inspect };
 
 /// The choices a parse of the command line produced, for the parts of a run that are read once.
 /// The caller owns the object and hands what the run needs to the context it builds.
@@ -113,6 +112,11 @@ extern bool syntaxOnly;            // Whether to check syntax only
 extern bool ignoreDefiFile;        // Whether to ignore the definition file
 extern std::string configFilePath; // Configuration file path
 } // namespace Check
+
+namespace CheckModule {
+extern std::string baseline; // The tool-maintained recorded interface; empty: beside the module
+extern bool writeBaseline;   // Record the current exported interface and stop
+} // namespace CheckModule
 
 namespace Inspect {
 extern bool dumpTokens;    // Whether to dump tokens
