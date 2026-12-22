@@ -5457,6 +5457,7 @@ a8576aebb5fe9952 ok test/cases/opt/defun/native_map.cml
 6a8399d3166389d3 ok test/cases/opt/defun/stream_pull.cml
 e11cd9e95ec30dfc ok test/cases/opt/defun/value_tag.cml
 881c4a01d0ea1a8c ok test/cases/opt/defun/widened_own_values.cml
+2bb0f87a45434044 ok test/cases/opt/defun/widened_void_body_effect.cml
 896d49b78f7bebdb ok test/cases/opt/devirtualize/recallee_arity.cml
 a82b1a8e94737926 ok test/cases/opt/devirtualize/recallee_type.cml
 9d7ca59539f0f005 ok test/cases/opt/e9/rc00_seed27.cml

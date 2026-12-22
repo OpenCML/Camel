@@ -408,6 +408,61 @@ assert(lines[lines.length - 1] === 'void_g 1', 'the program prints what it print
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 20000
 
+# A `void` call through a widened value whose body prints and gives a value. The wrapper the
+# defunctionalizer writes drops what the valued function gives; the optimizer inlines the wrapper
+# and the body, and the body's print must still run once. The two entries read the same program
+# before and after the inlining (the `plain` chain stops before the optimizer), and both require the
+# body's value to be dropped at the call rather than typed as the call's `void` result.
+[[tests]]
+name = "defun.widened_parameter.void_body_effect.plain"
+desc = "A valued function that prints and returns `x * 10` is widened where a parameter says `(x: int) => void`: the wrapper calls it and drops what it gives. Before any inlining the body's print runs once and the call's `void` result is the wrapper's drop, so the program prints `void_g 1` and `ten 2`."
+kind = "behavior"
+case = "../../../cases/opt/defun/widened_void_body_effect.cml"
+args = ["${case}", "std::defunctionalize", "std::stats", "std::nvm"]
+expect_exit = 0
+verify_script = """
+const lines = input.normalized.stdout.trim().split('\n')
+const summary = lines.find((line) => line.startsWith('DEFUNCTIONALIZE types='))
+assert(/^DEFUNCTIONALIZE types=2 values=2 calls=1 refused=0$/.test(summary), 'two families, one call through a value, nothing refused: ' + summary)
+const families = lines.filter((line) => line.startsWith("DEFUNCTIONALIZE type='"))
+assert(families.length === 2, 'the valued function and the parameter are two families: ' + JSON.stringify(families))
+assert(families.some((line) => line.includes("variant='ten_and_print'")), 'the valued function is its own family: ' + JSON.stringify(families))
+assert(families.some((line) => line.includes('void_g,wrap$1')), 'the wrapper is a variant of the parameter: ' + JSON.stringify(families))
+const stats = lines.filter((line) => line.startsWith('GRAPH_STATS ')).map((line) => JSON.parse(line.replace('GRAPH_STATS ', '')))
+assert(stats.length === 1, 'one reading before the optimizer: ' + stats.length)
+assert(stats[0].closures === 0, 'no closure is left: ' + JSON.stringify(stats[0]))
+assert(stats[0].indirect_calls === 1, 'only the entry call is left: ' + JSON.stringify(stats[0]))
+assert(lines.filter((line) => line === 'void_g 1').length === 1, 'void_g prints once: ' + JSON.stringify(lines.slice(-4)))
+assert(lines.filter((line) => line === 'ten 2').length === 1, 'the valued body prints once: ' + JSON.stringify(lines.slice(-4)))
+assert(JSON.stringify(lines.slice(-2)) === JSON.stringify(['void_g 1', 'ten 2']), 'the program prints what it prints: ' + JSON.stringify(lines.slice(-2)))
+"""
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 20000
+
+[[tests]]
+name = "defun.widened_parameter.void_body_effect.through_opt"
+desc = "The same program through the optimizer: the wrapper and the valued function are inlined, the body's `println` still runs once, and the `void` call's value is dropped at the call instead of retyping the body's multiplication as `void`. The program prints the same two lines as before the inlining."
+kind = "behavior"
+case = "../../../cases/opt/defun/widened_void_body_effect.cml"
+args = ["${case}", "std::defunctionalize", "std::stats", "std::opt", "std::stats", "std::nvm"]
+expect_exit = 0
+verify_script = """
+const lines = input.normalized.stdout.trim().split('\n')
+const summary = lines.find((line) => line.startsWith('DEFUNCTIONALIZE types='))
+assert(/^DEFUNCTIONALIZE types=2 values=2 calls=1 refused=0$/.test(summary), 'two families, one call through a value, nothing refused: ' + summary)
+const stats = lines.filter((line) => line.startsWith('GRAPH_STATS ')).map((line) => JSON.parse(line.replace('GRAPH_STATS ', '')))
+assert(stats.length === 2, 'two readings: ' + stats.length)
+assert(stats[0].closures === 0, 'no closure before the optimizer: ' + JSON.stringify(stats[0]))
+assert(stats[0].indirect_calls === 1, 'only the entry call before the optimizer: ' + JSON.stringify(stats[0]))
+assert(stats[1].closures === 0, 'no closure after the optimizer: ' + JSON.stringify(stats[1]))
+assert(stats[1].indirect_calls === 0, 'no call through a value after the optimizer: ' + JSON.stringify(stats[1]))
+assert(lines.filter((line) => line === 'void_g 1').length === 1, 'void_g prints once: ' + JSON.stringify(lines.slice(-4)))
+assert(lines.filter((line) => line === 'ten 2').length === 1, 'the inlined body prints once: ' + JSON.stringify(lines.slice(-4)))
+assert(JSON.stringify(lines.slice(-2)) === JSON.stringify(['void_g 1', 'ten 2']), 'the program prints what it prints: ' + JSON.stringify(lines.slice(-2)))
+"""
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 20000
+
 # Three families, each written inside the next one's signature: a function of the outer type takes a
 # value of the middle one, which takes a value of the inner one. All three are lowered in one pass --
 # the signature that wrote the inner function types says their enums instead, so the call the outer
