@@ -191,3 +191,8 @@ consistency.attempt	attempt.pipeline.inline.prl	C-1216-395
 modules.rules	rules.range_of_a_changed_base_node_is_its_old_value	C-1216-399
 modules.rules	rules_static_effect_in_a_right_side_is_a_rule_error	C-1216-399
 modules.rules_conditions	rules.effect_in_a_right_side_is_a_rule_error	C-1216-399
+modules.stream_library	stream_library.segments.fvm	C-1216-440
+modules.stream_library	stream_library.segments.jit	C-1216-440
+modules.stream_library	stream_library.segments.nvm	C-1216-440
+modules.stream_library	stream_library.segments.prl	C-1216-440
+tools.debugger	debugger.explain_returned	C-1216-441
