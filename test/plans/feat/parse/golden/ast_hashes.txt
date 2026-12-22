@@ -436,7 +436,7 @@ ff73504c460caa09 ok benchmarks/lora/lora_mlp.cml
 dd3164f714820821 ok benchmarks/parallel/cases/collatz_reduce.cml
 0799faccd1d70d69 ok benchmarks/parallel/cases/driver_inner.cml
 ce9960fc7e4a987c ok benchmarks/parallel/cases/each_vs_map_timed.cml
-22aa9fc2408135fe ok benchmarks/parallel/cases/fib.cml
+29576bcd338f102f ok benchmarks/parallel/cases/fib.cml
 a2e307fc4db956d8 ok benchmarks/parallel/cases/kfold.cml
 65fc8720b7a03bb4 ok benchmarks/parallel/cases/mandelbrot_rows.cml
 2f70e472c43fa6a5 ok benchmarks/parallel/cases/map_heavy.cml
@@ -752,7 +752,7 @@ b2e928b15bc1a229 ok src/stdlib/rules.cml
 6d1c767615a06425 ok src/stdlib/sim.cml
 bbe6cc3360b13376 ok src/stdlib/state.cml
 e065061c9e91b782 ok src/stdlib/statistics.cml
-ca0676c235b62e31 ok src/stdlib/std.cml
+2abe22d1e90af44f ok src/stdlib/std.cml
 28ae19c374d227f7 ok src/stdlib/str.cml
 48ede1f67634f1f5 ok src/stdlib/tensor.cml
 7d8c115b6d04a863 ok src/stdlib/tensor_definitions.cml
@@ -5535,8 +5535,8 @@ f720e2e2bf15f6ff ok test/cases/opt/generic/algebra_commutative.cml
 f003809ca210d12a ok test/cases/opt/generic/algebra_tensor.cml
 de8733b030c363a7 ok test/cases/opt/generic/arm_tail_gate.cml
 ea156fbbc16120c7 ok test/cases/opt/generic/arm_tail_gate_regions.cml
-4426171c2504d695 ok test/cases/opt/generic/arms_laid_out_whole.cml
-26a24ebf0e82739a ok test/cases/opt/generic/arms_laid_out_whole_tensor.cml
+c6bcfa8cda79bbc5 ok test/cases/opt/generic/arms_laid_out_whole.cml
+1c05e4090f5512a3 ok test/cases/opt/generic/arms_laid_out_whole_tensor.cml
 b87fa0b527be9b80 ok test/cases/opt/generic/broken_branch.cml
 9d5f1bd921d29418 ok test/cases/opt/generic/broken_graph.cml
 a83e5d36bea79c35 ok test/cases/opt/generic/budget_bound.cml
@@ -5701,7 +5701,7 @@ a0b1ed390d7677bd ok test/cases/opt/stream_fuse/fuse_through_call.cml
 41679f64b34e7373 ok test/cases/para/core/asian_option_mc.cml
 5970ef3e336659f6 ok test/cases/para/core/block_sort_merge.cml
 646b0c9d220e9f9f ok test/cases/para/core/bootstrap_medians.cml
-4e204edfcca1535f ok test/cases/para/core/closure_capture_gives_its_box_back.cml
+1337e5a74b6ca6bd ok test/cases/para/core/closure_capture_gives_its_box_back.cml
 de76b4c84aef5029 ok test/cases/para/core/concurrent_alloc.cml
 98b043be8e1ae4cf ok test/cases/para/core/concurrent_alloc_fanout.cml
 6c419a396e771236 ok test/cases/para/core/concurrent_calls.cml
@@ -5750,12 +5750,12 @@ ed55140d3c149daf ok test/cases/para/exec_pred/loop.cml
 34ae137394cac960 ok test/cases/para/exec_pred/order_edge.cml
 b114d0fc607401e3 ok test/cases/para/exec_pred/sync_block.cml
 1b56252b782d3784 ok test/cases/para/handoff/depth_across.cml
-6f507c4ed4001cc1 ok test/cases/para/handoff/fault_after_caught.cml
+28adee4a2f78c3bf ok test/cases/para/handoff/fault_after_caught.cml
 68b3e75cfc444896 ok test/cases/para/handoff/fault_deep.cml
 e836cdb0b71b8213 ok test/cases/para/handoff/fault_independent_effects.cml
-9a1240dfd8205154 ok test/cases/para/handoff/fault_slow_earliest.cml
-0edffbc0e8b2206a ok test/cases/para/handoff/fault_with_two_calls_out.cml
-97c375927d754d7c ok test/cases/para/handoff/fork_cost.cml
+8934c15613470b0e ok test/cases/para/handoff/fault_slow_earliest.cml
+81b43a70ed762020 ok test/cases/para/handoff/fault_with_two_calls_out.cml
+0d3353a05b17e292 ok test/cases/para/handoff/fork_cost.cml
 e2cbb9a190f7b828 ok test/cases/para/handoff/handoff_prl_poison.cml
 9aa31cddd57e7620 ok test/cases/para/handoff/shapes.cml
 89638b574a9531da ok test/cases/para/prl/nested_three_deep.cml
