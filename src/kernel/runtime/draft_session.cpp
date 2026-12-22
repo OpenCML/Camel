@@ -278,7 +278,7 @@ slot_t cloneStaticSlot(
     case TypeCode::Function: {
         auto *func      = fromSlot<::Function *>(slot);
         auto *held      = func->graph();
-        auto *inProgram = held != nullptr ? program->graph(held->id()) : nullptr;
+        auto *inProgram = held != nullptr ? program->versionOf(*held) : nullptr;
 
         // A value whose graph `program` holds becomes one of the copy of that graph; a graph of
         // another program stays the graph the value holds, named by the program it names. It is a
@@ -1665,14 +1665,13 @@ GCGraph *RuntimeGraphDraftSession::findSpecialization(const RuntimeSpecializatio
     if (specialized == nullptr) {
         return nullptr; // the program no longer holds that graph: make the specialization again
     }
-    auto *base = work_->graph(programKey.baseGraph);
-    if (base == nullptr || base != key.baseGraph || base->revision() != programKey.baseRevision) {
+    if (!work_->holds(*key.baseGraph) || key.baseGraph->revision() != programKey.baseRevision) {
         return nullptr; // the callee has another version now; the entry was made for that one
     }
     // The commit binds the graphs the edited graph reaches, so a specialization whose callees the
     // program does not hold could not be used (and would make the commit fail its validation).
     for (const GraphId ref : specialized->refs()) {
-        if (work_->graph(ref) == nullptr) {
+        if (!work_->holdsId(ref)) {
             return nullptr;
         }
     }
@@ -1806,7 +1805,7 @@ std::vector<GCGraph *> RuntimeGraphDraftSession::collectCommitClosure() const {
             kids.ids.assign(graph->refs().begin(), graph->refs().end());
         }
         for (const GraphId next : kids.ids) {
-            if (work_->graph(next) != nullptr) {
+            if (work_->holdsId(next)) {
                 reach(next);
             }
         }
@@ -2012,7 +2011,7 @@ const Program *RuntimeGraphDraftSession::runCommit(
     retainNamedGraphs(committed, closure, encoding);
 
     const std::unordered_set<uint32_t> keptAfterIds =
-        bindDeclarations(committed, base, oldRuntimeRoot->id());
+        bindDeclarations(committed, base, oldRuntimeRoot);
 
     // What the commit delivered, read back against the draft it encoded (`verifyDraftDelivery`,
     // src/kernel/runtime/graph_build.h): the graph the program is about to hold, edge by edge, both
@@ -2602,8 +2601,8 @@ void RuntimeGraphDraftSession::retainNamedGraphs(
 }
 
 std::unordered_set<uint32_t> RuntimeGraphDraftSession::bindDeclarations(
-    Program *committed, const Program *base, GraphId rootId) {
-    committed->setRoot(committed->graph(rootId));
+    Program *committed, const Program *base, const GCGraph *root) {
+    committed->setRoot(committed->versionOf(*root));
     // The declarations of the program this commit started from are roots of what the program keeps
     // (`Program::holders`), and a commit delivers them: a function the module declares is part of
     // the program whether or not anything calls it, so the version the program held is bound into
@@ -2642,7 +2641,7 @@ void RuntimeGraphDraftSession::verifyDeliveredGraphs(
         if (draft == drafts_.end() || draft->second->transaction == nullptr) {
             continue;
         }
-        const auto *installed = committed->graph(graph->id());
+        const auto *installed = committed->versionOf(*graph);
         if (installed == nullptr) {
             continue;
         }

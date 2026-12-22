@@ -112,6 +112,12 @@ class Program final : public camel::core::rtdata::Object {
         const size_t index = toValue(id);
         return index < byId_.size() && byId_[index] != nullptr;
     }
+    /// The version under `graph`'s id this program holds; nullptr when it holds none. The answer
+    /// need not be `graph` itself: the table holds one version for an id.
+    GCGraph *versionOf(const GCGraph &graph) const {
+        const size_t index = toValue(graph.id());
+        return index < byId_.size() ? byId_[index] : nullptr;
+    }
     /// The graphs a graph refers to, read in this program (graph.h, GCGraph::refs): the graph
     /// of FUNC node `ref`, and the graph a graph is written in. A loop names no graph -- it is its
     /// regions (design principles 3.10). nullptr where the id names no graph of the program.

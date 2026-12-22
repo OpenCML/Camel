@@ -380,7 +380,7 @@ class RuntimeGraphDraftSession {
     /// Binds the declarations this commit hands on where the program it started from had them, and
     /// reads back the ids the program keeps after the commit.
     std::unordered_set<uint32_t>
-    bindDeclarations(Program *committed, const Program *base, GraphId rootId);
+    bindDeclarations(Program *committed, const Program *base, const GCGraph *root);
     /// The draft's delivery read back against the graph the program is about to hold, edge by edge:
     /// on in a Debug build and in a test that asks for it (`setDraftDeliveryCheckEnabled`).
     void verifyDeliveredGraphs(Program *committed, const CommitEncoding &encoding) const;
