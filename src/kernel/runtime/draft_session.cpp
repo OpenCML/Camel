@@ -2114,7 +2114,7 @@ const Program *RuntimeGraphDraftSession::runCommit(
         }
     }
     recordMadeGraphs(*committed, base, encoding);
-    resetAfterCommit(committed);
+    resetAfterCommit(committed, encoding);
     return program_;
 }
 
@@ -3083,7 +3083,31 @@ void RuntimeGraphDraftSession::pruneSpecializations(Program *committed) {
     });
 }
 
-void RuntimeGraphDraftSession::resetAfterCommit(const Program *committed) {
+void RuntimeGraphDraftSession::resetAfterCommit(
+    const Program *committed, const CommitEncoding &encoding) {
+    // A made graph is named by the version the program holds after the commit, not by the work
+    // table's graph the commit encoded: the record on the committed program names the copy, so
+    // the session's own books move to the copies that are held and give up the graphs that are
+    // not. The old graphs are still in the base this commit read, so their addresses can be
+    // resolved through `encoding.fresh` before `program_` is replaced.
+    std::unordered_set<const GCGraph *> held;
+    if (committed != nullptr) {
+        for (GCGraph *graph : committed->graphs()) {
+            held.insert(graph);
+        }
+    }
+    std::vector<GCGraph *> made;
+    made.reserve(madeGraphs_.size());
+    for (GCGraph *graph : madeGraphs_) {
+        const auto fresh   = encoding.fresh.find(graph);
+        GCGraph *installed = fresh != encoding.fresh.end() ? fresh->second : graph;
+        if (held.contains(installed)) {
+            made.push_back(installed);
+        }
+    }
+    madeGraphs_ = std::move(made);
+    madeGraphValues_.clear();
+
     // The commit hands the program to its caller and remembers what it was made from; it does
     // not install it, and the session holds it through `program_` until the caller's function
     // value or the next commit stands in its place.

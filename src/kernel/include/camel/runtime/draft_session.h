@@ -402,8 +402,9 @@ class RuntimeGraphDraftSession {
     void pruneSpecializations(Program *committed);
     /// Leaves the session over the program the commit produced: the drafts and the edit record are
     /// dropped, while the function values of the graphs it left as they were keep the program
-    /// they were made in.
-    void resetAfterCommit(const Program *committed);
+    /// they were made in. The made books move to the copies this commit delivered: a graph a
+    /// commit made or adopted is named by the version the committed table holds.
+    void resetAfterCommit(const Program *committed, const CommitEncoding &encoding);
     /// The graphs the draft of `graph` refers to (visitDraftGraphs) in the work table, in visiting
     /// order. Each entry keeps the reference's id beside the graph it resolved to there; a
     /// reference that resolves to none yet is kept with a null graph so that the closure can follow
@@ -439,9 +440,11 @@ class RuntimeGraphDraftSession {
     /// The graphs handed out for editing (edit, rootDraft) or changed by the commit itself.
     /// The commit drops those it encodes back to the same content (sameContent).
     std::unordered_set<GCGraph *> edited_;
-    /// The graphs this transaction made but the program does not have (`noteMadeGraph`), in the
-    /// order they were made: they are delivered by every commit of the session, the closure being
-    /// the graphs the root reaches and these.
+    /// The graphs this transaction made but the program did not have (`noteMadeGraph`), in the
+    /// order they were made, named by the versions the current program holds: they are delivered
+    /// by every commit of the session, the closure being the graphs the root reaches and these.
+    /// A commit moves each entry to the copy it delivered and drops the graphs its table does not
+    /// hold, so a collection between two commits cannot leave a freed address in this book.
     std::vector<GCGraph *> madeGraphs_;
     /// The derivations this session recorded (`noteDerivation`), by the id of the graph it made:
     /// the source graph, and for each node of the copy the source node it was copied from.
@@ -452,7 +455,8 @@ class RuntimeGraphDraftSession {
     std::unordered_map<uint32_t, Derivation> derivations_;
     /// The graphs this session encoded for itself (`adoptGraph`), by graph value: the record a
     /// commit carries to the program it hands back. Mutable because `adoptGraph` is a const
-    /// operation on the work table and this is the book it keeps of it.
+    /// operation on the work table and this is the book it keeps of it. Cleared by the commit,
+    /// which records the graphs it delivered on the program and carries them through that record.
     mutable std::unordered_set<const GCGraph *> madeGraphValues_;
     struct DraftRefs {
         uint64_t revision = 0;
