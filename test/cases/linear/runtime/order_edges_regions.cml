@@ -44,13 +44,16 @@ func main() => int sync {
     
     var z = 5
     let d = z
+    // The loop's states are only the ones its head declares: a `var` the body writes is carried
+    // inside the loop and is not a component of the loop's value
+    // (`docs/design/release/graph-model/model.cn.md:111`). The head declares only `k`, so the
+    // sequence is of `k` alone and its last entry is the last `k`.
     let states = (loop k = 0 while k < 2 do sync {
         z = 5
         println(k)
         k + 1
     })->collect
-    let final = states->last
-    let lastK = final.0
+    let lastK = states->last
     
     return x + b + y + d + z + lastK
 }

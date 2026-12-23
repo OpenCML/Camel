@@ -1,0 +1,50 @@
+/**
+ * A loop's last state tuple used whole and by member at once, under the library and a central
+ * difference. The loop's last-state reader answers `(acc, j, total)`; in the same function that
+ * tuple goes whole to `sum_states` and its `total` member is also read. The loop's linear half
+ * receives a whole cotangent at its exit, while the reader's call answer also carries a member
+ * slot; the reverse transform must add both instead of choosing one.
+ *
+ * At `w = 2` and three rounds `acc = 6`, `j = 3`, `total = 12`: `sum_states` gives 21 and `total`
+ * gives 12, so the value is 33. The whole use contributes 3 + 12 = 15 and the member use 12, so the
+ * gradient is 27. The central difference uses h = 1e-6.
+ */
+import { grad } from vjp
+
+/// The state tuple's sum: the parameter is used whole.
+func sum_states(t: (float, int, float)) => float {
+    return t.0 + float(t.1) + t.2
+}
+
+with <w: float>
+func whole_and_member(n: int) => float {
+    let states = loop acc = 0.0, j = 0 as int, total = 0.0 while j < n do {
+        (acc + w, j + 1, total + w * w)
+    }
+    let t = states->last_or<(0.0, 0, 0.0)>
+    return sum_states(t) + t.2
+}
+
+func whole_and_member_plain(w: float, n: int) => float {
+    let states = loop acc = 0.0, j = 0 as int, total = 0.0 while j < n do {
+        (acc + w, j + 1, total + w * w)
+    }
+    let t = states->last_or<(0.0, 0, 0.0)>
+    return sum_states(t) + t.2
+}
+
+func close(a: float, b: float) => bool {
+    let d = if a > b then a - b else b - a
+    let m = if b > 1.0 then b else if b < -1.0 then 0.0 - b else 1.0
+    return d <= 0.000001 * m
+}
+
+func main() sync {
+    let h = 0.000001
+    let expected = 27.0
+    let v = whole_and_member_plain(2.0, 3)
+    let l = grad(whole_and_member)<2.0>(3)
+    let fd = (whole_and_member_plain(2.0 + h, 3) - whole_and_member_plain(2.0 - h, 3)) / (2.0 * h)
+    'loop_whole_and_member value={} fd={} fd_agrees={}'->format<v, fd, close(fd, expected)>->println
+    'loop_whole_and_member library={} library_agrees={}'->format<l, close(l, expected)>->println
+}

@@ -37,7 +37,7 @@ func multiply_av(v: float[], n: int, var out: float[]) => int {
     // `n = 700`, so `->last` never meets an empty sequence. The old claim was that the loop handed
     // that state as its value. The loop it holds keeps its two states as the tuple it is written as.
     return (loop i = 0 while i < n do {
-        let s = loop j = 0, acc = 0.0 while j < n do (j + 1, acc + a(i, j) * v[j])
+        let s = (loop j = 0, acc = 0.0 while j < n do (j + 1, acc + a(i, j) * v[j]))->last
         out[i] = s.1
         i + 1
     })->last
@@ -48,7 +48,7 @@ func multiply_atv(v: float[], n: int, var out: float[]) => int {
     // The same reading as `multiply_av`: the sequence is handed, the count read here is its last
     // entry, and the two-state loop keeps its tuple.
     return (loop i = 0 while i < n do {
-        let s = loop j = 0, acc = 0.0 while j < n do (j + 1, acc + a(j, i) * v[j])
+        let s = (loop j = 0, acc = 0.0 while j < n do (j + 1, acc + a(j, i) * v[j]))->last
         out[i] = s.1
         i + 1
     })->last
@@ -68,8 +68,8 @@ func main(n: int) sync {
         k + 1
     }
 
-    let bv = loop i = 0, acc = 0.0 while i < n do (i + 1, acc + u[i] * v[i])
-    let vv = loop i = 0, acc = 0.0 while i < n do (i + 1, acc + v[i] * v[i])
+    let bv = (loop i = 0, acc = 0.0 while i < n do (i + 1, acc + u[i] * v[i]))->last
+    let vv = (loop i = 0, acc = 0.0 while i < n do (i + 1, acc + v[i] * v[i]))->last
 
     '{:.9f}'->format<sqrt(bv.1 / vv.1)>->println
 }

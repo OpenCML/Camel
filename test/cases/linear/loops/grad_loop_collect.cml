@@ -1,16 +1,18 @@
 /**
  * A loop state that starts as `[]` and is only appended to is a collection output (design
- * principles 3.10): the binding names the element type, because an empty array has none of
- * its own (5.1); the driver builds the array in one pass, and the state stays the program's
- * value and its gradient channel. The gradient reads the appended values back through the
- * state, and the collection costs a constant number of blocks, not one copy per round
- * (`std::mem::blocks()`, 10.5).
+ * principles 3.10): the state's type is written at its head, because an empty array has no
+ * element type of its own (design/release reference `repetition` :38, principles 5.1); the driver
+ * builds the array in one pass, and the state stays the program's value and its gradient channel.
+ * The loop hands the sequence of states (repetition :36); `->last` reads the final array, which is
+ * the program's value. The gradient reads the appended values back through the state, and the
+ * collection costs a constant number of blocks, not one copy per round (`std::mem::blocks()`,
+ * 10.5).
  */
 import { grad } from autodiff
 
 with <w: float>
 func sum_losses(n: int) => float {
-    let losses: float[] = loop acc = [] for i in 0 .. n do acc->append<float(i) * w>
+    let losses: float[] = (loop acc: float[] = [] for i in 0 .. n do acc->append<float(i) * w>)->last
     return losses[0] + losses[n - 1]
 }
 

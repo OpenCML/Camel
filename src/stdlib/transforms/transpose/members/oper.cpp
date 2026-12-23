@@ -42,9 +42,9 @@ bool MemberWalk::nodeOper(gc_node_ref_t ref, const camel::runtime::GCNode *node)
     // An operator whose answer is an aggregate the body read member by member (the
     // record `pick_at` reads out of an array): its cotangent is the aggregate the
     // members' cotangents join into, as it is for a call's answer, and the law is
-    // handed that.
+    // handed that. A value also used whole keeps that cotangent in the same sum.
     if (const auto memberSlots = memberCotangents.find(ref);
-        memberSlots != memberCotangents.end() && cotangent[ref] == rt::kInvalidNodeRef) {
+        memberSlots != memberCotangents.end()) {
         if (!joinMemberRead(ref, memberSlots->second)) {
             return false;
         }

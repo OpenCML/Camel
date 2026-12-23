@@ -32,7 +32,7 @@ enum class RuntimeDiag : uint32_t {
     PassInternalError         = 0x00000C,
     PassBoundaryResources     = 0x00000D,
     PassBoundaryNodes         = 0x00000F,
-    ExitTypeMismatch          = 0x0001AE,
+    // 0x0001AE is retired: a graph's exit type is an ordinary edge-invariant violation, and an edit commit reports it as a GraphInvalid error value. The number is not reused.
     PassBoundaryPorts         = 0x000013,
     PassEffectContainment     = 0x0001AF,
     PassEffectBeyondType      = 0x0001B0,

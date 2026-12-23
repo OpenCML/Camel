@@ -9,20 +9,15 @@ desc = "The seal's judgement of the value a graph hands on: it is a value of the
 # question of `T?` / `T!` exits only (`asTagged(declared) == nullptr` returned early), so a graph
 # whose declared type was anything else handed on whatever its builder left there.
 #
-# The two refusals below build the bad graph *themselves*, in the program, which is why they are
-# evidence and not a fixture: a rule library (`import { rewrite } from rewrite`) replaces the node
-# the function returns with a value of another type. That is a program's error -- a rewrite whose
-# right side is not of the type of its left side -- so the run fails with a code of its own,
-# `RuntimeDiag::ExitTypeMismatch`, whose sentence names the graph, the value's type, the declared
-# type and the value (see docs/diagnostics.md).
-#
-# It is not `RuntimeDiag::PassInternalError`, which is still the code for the rest of the seal's
-# invariants -- a graph that breaks one of those is a defect of whatever wrote it, and the difference
-# between "the program wrote a value of another type" and "a pass broke the graph" is the difference
-# between the program's repair and the compiler's. `EdgeChecker` keeps the two apart: the exit-type
-# violation is raised as its own exception (`camel::runtime::GraphExitTypeMismatch`), the pass
-# boundary turns it into the code below, and a structural violation still throws the text the old
-# channel reports.
+# The two cases below build the bad graph in an edit block: each finds the node that computes the
+# result in a plain body and replaces it with a value of another type. The node a plain body hands
+# on is the graph's exit value (design `graph-editing` 7, `replace(exit(d), v)`), so the block's
+# declaration keeps the graph's result type and the commit refuses the graph. The refusal is the
+# block's value, an error value (design `graph-editing` 6.4), not a diagnostic: `GraphInvalid`,
+# whose message names the graph, the type the exit hands on and the declared type. The program
+# reads that value and goes on; the run exits 0. The commit's check is the edge-invariant checker's,
+# so the violation is ordinary: a pass that meets it reports `PassInternalError`, and an edit commit
+# reports the error value.
 
 [defaults]
 kind = "behavior"
@@ -32,21 +27,19 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 
 [[tests]]
 name = "runtime.exit_type.float_declared_array_returned"
-desc = "A function declared `: float` hands on a `float[2]`: the rule replaces the returned `float` operator with the array literal `[1.0, 2.0]`. Before the seal judged every declared type the run printed `6.3956244425295e-310` (the array's address read as a float) and exited 0; now the graph is refused where it is frozen, and both types are named."
-kind = "negative"
+desc = "A function declared `: float` hands on a `float[2]`: an edit block finds the node that computes the result (`n * 1.0`) in a plain body and replaces it with the array constant `[1.0, 2.0]`. The node a plain body hands on is the graph's exit value, and the block declares `float`, so the commit refuses a graph that hands on a `float[2]`. The refusal is the block's value, a `GraphInvalid` error value whose message names the graph and both types; the program reads it and exits 0."
+kind = "behavior"
 case = "../../../cases/runtime/exit_type/float_declared_array_returned.cml"
-expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::ExitTypeMismatch"
-expect_output_contains = ["The value the graph 'target' hands on has type 'float[2]', and the graph declares 'float'"]
+expect_exit = 0
+expect_stdout_contains = ["[refused] GraphInvalid: Runtime graph 'target' breaks its edge invariants (1 violation(s)):", "the value the graph 'target' hands on has type 'float[2]', and the graph declares 'float'"]
 
 [[tests]]
 name = "runtime.exit_type.int_declared_float_returned"
-desc = "A function declared `: int` hands on a `float`: the rule replaces the returned `int` operator with the float literal `2.5`. The two are the same width, which is what a check relaxed to 'as wide as the declared type' would have accepted; nothing is converted between the numbers (design principles 5.1), so it is refused. Before, the run printed `4612811918334230528` and exited 0."
-kind = "negative"
+desc = "A function declared `: int` hands on a `float`: an edit block finds the node that computes the result (`n * 1`) in a plain body and replaces it with the float constant `2.5`. The two types are the same width, which is what a check relaxed to 'as wide as the declared type' would have accepted; nothing is converted between the numbers (design principles 5.1), so the commit refuses the graph. The refusal is the block's value, a `GraphInvalid` error value whose message names the graph and both types; the program reads it and exits 0."
+kind = "behavior"
 case = "../../../cases/runtime/exit_type/int_declared_float_returned.cml"
-expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::ExitTypeMismatch"
-expect_output_contains = ["The value the graph 'target' hands on has type 'float', and the graph declares 'int'"]
+expect_exit = 0
+expect_stdout_contains = ["[refused] GraphInvalid: Runtime graph 'target' breaks its edge invariants (1 violation(s)):", "the value the graph 'target' hands on has type 'float', and the graph declares 'int'"]
 
 [[tests]]
 name = "runtime.exit_type.legal_exits_are_not_refused"
