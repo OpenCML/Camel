@@ -243,11 +243,12 @@ class FreeListAllocator : public IAllocator {
     /// handed the block out. It is the release of a raw block: nothing at the payload states how
     /// long it is. A pointer this space did not hand out is refused in every build -- guessing a
     /// length there hands back bytes the space never gave, and no caller of this entry has another
-    /// way to be told.
-    void freeRecorded(void *payload) override {
+    /// way to be told. Returns the length of the block it gave back, the length this space
+    /// recorded, so the space that counts its blocks subtracts the bytes it counted.
+    size_t freeRecorded(void *payload) override {
         std::lock_guard<std::mutex> lock(mutex_);
         if (UNLIKELY(!payload))
-            return;
+            return 0;
 
         auto allocIt = allocatedSizes_.find(payload);
         GUARD(
@@ -256,6 +257,7 @@ class FreeListAllocator : public IAllocator {
         const size_t total_size = allocIt->second;
         allocatedSizes_.erase(allocIt);
         releaseBlockLocked(payload, total_size);
+        return total_size;
     }
 
     /// The release of a slot that is not a value: the space hands one out and takes it straight

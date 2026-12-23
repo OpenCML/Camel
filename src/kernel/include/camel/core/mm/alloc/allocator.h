@@ -54,8 +54,9 @@ class IAllocator {
     // block out, and the releasing code has nothing to state (a raw block holds no value whose
     // kind would give one). A space that records nothing for a pointer does not answer this, and
     // a space that records it refuses the pointer it never handed out rather than guessing a
-    // length -- a guess here is memory handed back with the wrong extent.
-    virtual void freeRecorded(void *payload) {
+    // length -- a guess here is memory handed back with the wrong extent. Returns the length of
+    // the block it gave back, which a space that counts its blocks subtracts from what it holds.
+    virtual size_t freeRecorded(void *payload) {
         (void)payload;
         throw std::runtime_error("freeRecorded() not implemented for this allocator");
     }
