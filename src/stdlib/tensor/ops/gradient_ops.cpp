@@ -32,18 +32,18 @@ namespace k = camel::tensor::kernels;
 
 namespace {
 
-Array *likeArg(ArgsView &norm, size_t index) { return tensorMetadataArg(norm, index); }
+TensorArg likeArg(ArgsView &norm, size_t index) { return tensorMetadataArg(norm, index); }
 
 slot_t zerosLikeKernel(ArgsView &, ArgsView &norm, context::Context &) {
     return runKernel("zeros_like", [&] {
-        const Array *t = tensorMetadataArg(norm, 0);
+        const auto t = tensorMetadataArg(norm, 0);
         return wrap(norm.resultType(), k::full(t->dtype(), t->shapeSpan(), 0.0, resultAllocator()));
     });
 }
 
 slot_t onesLikeKernel(ArgsView &, ArgsView &norm, context::Context &) {
     return runKernel("ones_like", [&] {
-        const Array *t = tensorMetadataArg(norm, 0);
+        const auto t = tensorMetadataArg(norm, 0);
         return wrap(norm.resultType(), k::full(t->dtype(), t->shapeSpan(), 1.0, resultAllocator()));
     });
 }
@@ -55,7 +55,7 @@ slot_t numelKernel(ArgsView &, ArgsView &norm, context::Context &) {
 
 slot_t dimKernel(ArgsView &, ArgsView &norm, context::Context &) {
     return runKernel("dim", [&] {
-        const Array *t = tensorMetadataArg(norm, 0, true);
+        const auto t = tensorMetadataArg(norm, 0, true);
         // An axis is a position counted from 0 (`rtdata/axis.h`), so a negative one is refused and
         // a caller that means the last dimension writes `rank - 1`.
         const size_t axis = camel::core::rtdata::requireAxis(
@@ -95,7 +95,7 @@ slot_t sumToStatedKernel(ArgsView &with, ArgsView &norm, context::Context &ctx) 
 
 slot_t broadcastLikeKernel(ArgsView &, ArgsView &norm, context::Context &) {
     return runKernel("broadcast_like", [&] {
-        const Array *like = likeArg(norm, 1);
+        const auto like = likeArg(norm, 1);
         // A scalar is spread at the element type of the value it is made like: the result is that
         // value's gradient, and it is read at the width that value's type names. Filling at any
         // other width puts a number of one width behind a type of another -- an f32 1.0 read as
@@ -161,9 +161,9 @@ slot_t layerNormGradKernel(ArgsView &, ArgsView &norm, context::Context &) {
 template <bool Lhs> slot_t matmulGradKernel(ArgsView &, ArgsView &norm, context::Context &) {
     const bool useLibrary = usesLibraryGemm(norm.attrs());
     return runKernel(Lhs ? "matmul_grad_lhs" : "matmul_grad_rhs", [&] {
-        const Array *dy  = tensorArg(norm, 0);
-        const Array *lhs = tensorArg(norm, 1);
-        const Array *rhs = tensorArg(norm, 2);
+        const auto dy  = tensorArg(norm, 0);
+        const auto lhs = tensorArg(norm, 1);
+        const auto rhs = tensorArg(norm, 2);
         return wrap(norm.resultType(),
             Lhs ? k::matmulGradLhs(dy, lhs, rhs, useLibrary, resultAllocator())
                 : k::matmulGradRhs(dy, lhs, rhs, useLibrary, resultAllocator()));
@@ -172,16 +172,16 @@ template <bool Lhs> slot_t matmulGradKernel(ArgsView &, ArgsView &norm, context:
 
 slot_t castLikeKernel(ArgsView &, ArgsView &norm, context::Context &) {
     return runKernel("cast_like", [&] {
-        Array *g          = tensorMetadataArg(norm, 0);
-        const Array *like = likeArg(norm, 1);
+        auto g    = tensorMetadataArg(norm, 0);
+        auto like = likeArg(norm, 1);
         if (g->dtype() != like->dtype()) {
             g->requireHostElements(norm.oper());
             // `cast` makes the answer; the returned owner becomes the result's count.
-            return wrap(norm.resultType(), k::cast(g, like->dtype(), resultAllocator()));
+            return wrap(norm.resultType(), k::cast(g.get(), like->dtype(), resultAllocator()));
         }
-        // `g` is the operand the normalizer lent us: answering it as the result is a second
-        // holder of its count, not an adoption of the borrowed one.
-        return wrap(norm.resultType(), Tensor::share(g));
+        // Answering the operand as the result: a tensor converted for this call is handed over,
+        // the tensor the normalizer lent us is shared. Neither takes the operand's own count.
+        return wrap(norm.resultType(), g.handOver());
     });
 }
 
