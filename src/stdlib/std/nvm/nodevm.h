@@ -90,8 +90,6 @@ struct KeyedEachRunState {
     std::vector<std::vector<slot_t>> sourceElements; // materialized body: one vector per source
     std::vector<slot_t> values;
     std::vector<LiveArray> arrays;
-    std::vector<std::unique_ptr<camel::core::exec::StreamActivity>> streams;
-    std::size_t currentGroup = 0;
     std::size_t sourceCursor = 0;
     bool initialized         = false;
     bool grouped             = false;

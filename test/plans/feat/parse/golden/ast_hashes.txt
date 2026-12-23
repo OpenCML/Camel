@@ -4985,7 +4985,7 @@ b8b1d184d344dc9f ok test/cases/modules/stream/each_by_cogroup.cml
 805f9ef60a1246c0 ok test/cases/modules/stream/each_by_cogroup_zip.cml
 79df3d2023f29e40 ok test/cases/modules/stream/each_by_if.cml
 ff3642e41abb6473 ok test/cases/modules/stream/each_by_infinite.cml
-ed30dc3340ae5f30 ok test/cases/modules/stream/each_by_running_total.cml
+82c2f7b02bbd1d96 ok test/cases/modules/stream/each_by_running_total.cml
 030d5a7d27c55513 ok test/cases/modules/stream/each_by_values.cml
 0d9e6a7cf1a6859d ok test/cases/modules/stream/each_by_void.cml
 68824b3983644401 ok test/cases/modules/stream/fold_and_foreach.cml
