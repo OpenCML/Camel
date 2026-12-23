@@ -269,10 +269,10 @@ const nodes = lines.slice(at, end).filter((line) => /\[label=".*", type=/.test(l
 // A member read is the operator that reads the member, not the node kind a read used to wear:
 // `:op/access` reads an element by position, `:op/access_key` a field by name.
 const labels = nodes
-  .filter((line) => /label=":op\/access(_key)?"/.test(line))
+  .filter((line) => /label="std:op\/access(_key)?"/.test(line))
   .map((line) => line.match(/\[label="([^"]*)"/)[1])
 assert(labels.join(",") === "std:op/access_key,std:op/access,std:op/access", `field accesses changed: ${labels.join(",")}`)
-const fills = nodes.filter((line) => /label=":op\/[^"]*fill"/.test(line)).length
+const fills = nodes.filter((line) => /label="std:op\/[^"]*fill"/.test(line)).length
 assert(fills === 2, `expected one FILL per struct/tuple, got ${fills}`)
 const left = nodes.filter((line) => /type="(SFOR|SACC|LOOP|PICK|CASE)"/.test(line))
 assert(left.length === 0, `a static node was left in the graph: ${left[0]}`)
@@ -902,12 +902,12 @@ const graphBody = (name) => {
   return lines.slice(at, end)
 }
 const positions = graphBody("positions")
-const fills = positions.filter((line) => /label=":op\/[^"]*fill"/.test(line))
+const fills = positions.filter((line) => /label="std:op\/[^"]*fill"/.test(line))
 assert(fills.length === 1, `the returned tuple was not materialized by one FILL: ${fills.length}`)
 const caller = graphBody("firstPosition")
 const functions = caller.filter((line) => line.includes('type="FUNC"') && line.includes('positions'))
 assert(functions.length === 1, `the caller does not read the function value: ${functions.length}`)
-const accesses = caller.filter((line) => /label=":op\/access(_key)?"/.test(line))
+const accesses = caller.filter((line) => /label="std:op\/access(_key)?"/.test(line))
 assert(accesses.length === 1, `the caller does not project the returned tuple: ${accesses.length}`)
 }
 """
