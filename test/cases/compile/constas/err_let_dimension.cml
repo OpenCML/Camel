@@ -1,0 +1,8 @@
+// An ordinary `let` is a runtime value, not a compile-time number: `int[n]` under `let n = 4`
+// stays unbound in a dimension (types.cn.md 5.2; staging/constas.cn.md: a plain `let n = 4` is
+// not one of the names a dimension expression writes).
+func main() sync {
+    let n = 4
+    let a: int[n] = [1, 2, 3, 4]
+    println(len(a))
+}

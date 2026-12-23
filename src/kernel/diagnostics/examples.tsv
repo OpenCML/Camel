@@ -269,6 +269,7 @@ SemanticDiag::StaticAccessNotConstant	test/cases/compile/static_expansion/static
 SemanticDiag::StaticAccessNotInternal	test/cases/modules/tree_shape_error.cml
 SemanticDiag::StaticAccessUnknownField	test/cases/compile/static_expansion/static_access_unknown_field.cml
 SemanticDiag::StaticComprehensionVoidElement	test/cases/compile/static_expansion/comprehension_void_element.cml
+SemanticDiag::StaticFieldNameInDimension	test/cases/compile/constas/err_static_for_field_dimension.cml
 SemanticDiag::StaticForNotComposite	test/cases/compile/static_expansion/static_for_not_composite.cml
 SemanticDiag::StaticHeadNameCount	test/cases/compile/static_expansion/indices_two_names.cml
 SemanticDiag::StaticIndicesNotTuple	test/cases/compile/static_expansion/indices_not_tuple.cml

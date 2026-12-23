@@ -1,0 +1,19 @@
+id = "mm.gc_quarantine"
+order = 378
+tier = "fast"
+tags = ["feat", "mm", "gc"]
+desc = "A block released by a collection is held aside and then the whole heap is walked by the mark and verify checks of the next collection. The released block must be skipped by both walks, and the run must end normally without an address or invariant report."
+
+[defaults]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+expect_output_not_contains = ["Segmentation fault", "dumped core", "AddressSanitizer", "use-after-poison", "Camel Invariant Violation"]
+timeout_ms = 60000
+
+[[tests]]
+name = "gc_quarantine.release_then_walk"
+desc = "Three calls each allocate an array and a tuple and return an int. The first `std::mem::collect()` releases those blocks into quarantine; a print reaches a safepoint and the second collects again while they are held aside. `--gc-check mark,verify=both` scans the whole graph space with the mark walk and checks every space around each collection; both must account for the quarantined blocks without reading them or reporting a false address. The mark check's routine `[gc] mark check: ledger=... survivors=0 P==W` line is expected."
+kind = "behavior"
+case = "../../../cases/mm/gc_quarantine.cml"
+args = ["--gc-check", "mark,verify=both", "${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["GC_QUARANTINE_OK"]

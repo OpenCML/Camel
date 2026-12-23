@@ -197,6 +197,11 @@ enum class SemanticDiag : uint32_t {
     // The key of a variant named by a compile-time key (`E::[key]`):
     EnumVariantNameNotConstant = 0x000183,
 
+    // The round key of a `static for` over a struct or an enum is a field or variant name, not a
+    // number: a type in the body may name a round number as an extent only when the walk is over a
+    // tuple or a constant sequence (types.cn.md 5.2).
+    StaticFieldNameInDimension = 0x000250,
+
     // The sequence of a `static loop` (and):
     // the head lost the parentheses it carried and takes any sequence known when the function is
     // compiled. One rule draws the line -- compile-time constants joined by operations that are
