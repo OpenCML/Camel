@@ -66,6 +66,12 @@ static std::string resolveExePath(const char *argv0Text) {
 }
 
 int main(int argc, char *argv[]) {
+    // Before the first call into libcamel: on Windows the executable loads libcamel.dll lazily,
+    // and initialize() is what adds the directories it is found in. The cache switches below
+    // already call into the library, and the worker and adapter modes leave before the
+    // ScopedRuntime of a full debugger is made, so the call has to come first. initialize() is
+    // idempotent; the ScopedRuntime below calls it again.
+    camel::initialize();
     // The cache switches are read before any mode does, and taken out before the startup options
     // are read: a worker and an adapter have to start with the cache the user named, and a
     // `--cache-dir` value must not be mistaken for the program to debug.
