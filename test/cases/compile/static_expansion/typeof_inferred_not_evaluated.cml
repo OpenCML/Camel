@@ -3,6 +3,10 @@
  * type is written is a statement of the body, so neither `mark('inferred')` nor `mark('cast')` is
  * called. A type position is any position a type is written in -- a declaration's and a cast's --
  * and the inferred type is the one the value is then taken as (`a` is an `int`, `b` is an `int`).
+ *
+ * `keep` passes `mark` to `hold` as a value, so `mark`'s declaration is part of the read closure
+ * without calling it; the two `typeof` positions themselves still leave no call and no
+ * function-typed node in `main`.
  */
 
 func mark(tag: string) => int sync {
@@ -10,8 +14,16 @@ func mark(tag: string) => int sync {
     return 1
 }
 
+func hold::<F>(f: F) => int {
+    return 0
+}
+
+func keep() => int {
+    return hold(mark)
+}
+
 func main() sync {
     let a: typeof (mark('inferred')) = 7
     let b = 3 as typeof (mark('cast'))
-    println(a + b)
+    println(a + b + keep())
 }

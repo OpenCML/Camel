@@ -40,6 +40,11 @@ func openRank(rows: f32[...]) => int {
     return 0
 }
 
+func use::<F>(f: F) => int {
+    return 0
+}
+
 func main() sync {
-    println(1)
+    let keep = use(count) + use(shapes) + use(teePair) + use(openRank)
+    println(1 + keep)
 }

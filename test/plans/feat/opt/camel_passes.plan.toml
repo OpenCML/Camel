@@ -454,6 +454,16 @@ backends = ["nvm", "fvm", "jit"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_stdout_exact = "21\n"
 [[tests]]
+name = "camel_passes.nested_declaration_not_printed"
+tier = "slow"
+desc = "A nested function declared inside `outer` and never used is kept by the program but used by no live node: `std::stats` counts the root, `main` and `outer` (3 graphs), and `std::gir` prints no `nested_unused` cluster. This is the criterion applied to an ordinary function, not only to the module root."
+kind = "behavior"
+case = "../../../cases/opt/camel_passes/nested_declaration.cml"
+args = ["${case}", "std::stats", "std::gir", "std::nop"]
+expect_stdout_contains = ["\"graphs\":3", "label=\"outer\""]
+expect_output_not_contains = ["nested_unused"]
+
+[[tests]]
 name = "camel_passes.float_signed_zero"
 tier = "slow"
 desc = "The two zeros are two values and the two ones are two numbers: `opt::cse` must leave the four constants of `float_signed_zero.cml` apart (`+0.0` = 0x0000000000000000, `-0.0` = 0x8000000000000000, `+1.0` = 0x3ff0000000000000, `-1.0` = 0xbff0000000000000). This is the safety pin for merging only constants whose spelling is identical: a merge that compares the numbers would fold these four into two. It pins the conservative design of `opt.cml`'s `same_constant` (`case _ => false`), not a smaller merge."

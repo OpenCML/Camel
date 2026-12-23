@@ -19,11 +19,14 @@
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/control_regions.h"
 #include "camel/runtime/exec_plan.h"
+#include "camel/runtime/graph_walk.h"
 
 const camel::runtime::Program *
 ExecPlanTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     using namespace camel::runtime;
-    for (auto *graph : program->graphs()) {
+    // The graphs the entry runs: a declaration no live node uses is not run, and `std::stats`
+    // counts the same closure in the same run.
+    for (auto *graph : runGraphs(*program, program->root())) {
         if (!graph->hasNodePayload()) {
             continue;
         }

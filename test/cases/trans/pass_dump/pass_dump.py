@@ -82,9 +82,9 @@ def main() -> int:
         report = json.loads(diff.stdout)
         removed = [(e["type"], e["label"]) for e in report["removed"]]
         added = [(e["type"], e["label"]) for e in report["added"]]
-        # The macro call, and the nodes of the function it called: once nothing calls `add_one` it is no
-        # graph of the program, so its own nodes are gone from the snapshot too (a graph is part of the
-        # program only while a node names it).
+        # The macro call, and the nodes of the function it called: once no live node uses `add_one`, the
+        # read-side snapshot does not walk its declaration, so its nodes are gone from the snapshot too.
+        # The program still keeps the declaration; the graph the entry runs is what is read here.
         check(sorted(removed) == sorted([("FUNC", "add_one"), ("ARGS", "ARGS"), ("EXIT", "EXIT"),
                                          ("PORT", "x"), ("OPER", "std:op/add_l"), ("DATA", "1")]),
               f"removed is the macro call and the function it called (got {removed})")

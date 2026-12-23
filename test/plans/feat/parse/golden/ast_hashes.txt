@@ -2363,7 +2363,7 @@ d017f21f3a19d7e5 ok test/cases/compile/static_expansion/type_identity_unknown.cm
 4794100189c25277 ok test/cases/compile/static_expansion/type_position_empty_tuple.cml
 41e588b98b9cd663 ok test/cases/compile/static_expansion/typeof_declaration_type.cml
 991db7ca60616f06 ok test/cases/compile/static_expansion/typeof_derived_type.cml
-f370d6645dcb1b94 ok test/cases/compile/static_expansion/typeof_inferred_not_evaluated.cml
+ade2a1daae10faf6 ok test/cases/compile/static_expansion/typeof_inferred_not_evaluated.cml
 59c6f3e3221da64d ok test/cases/compile/static_expansion/typeof_inside_tuple.cml
 6b900fbfd85e8af4 ok test/cases/compile/static_expansion/typeof_inside_type.cml
 59d5ee54d17daf8a ok test/cases/compile/static_expansion/typeof_only_here.cml
@@ -2468,14 +2468,14 @@ c2fd1bc4bc131d69 ok test/cases/compile/stream/try_stream.cml
 ff2f49e19cb024d8 ok test/cases/compile/stream/try_stream_outside.cml
 eea7b295505b8cef ok test/cases/compile/stream/tuple_stream.cml
 2599354078423461 ok test/cases/compile/stream/two_loops_consume.cml
-d8818305d15e3196 ok test/cases/compile/stream/type_alias.cml
+12128041732bee1c ok test/cases/compile/stream/type_alias.cml
 585e45a42f39d169 ok test/cases/compile/stream/type_alias_identity.cml
 fa456c0587af5e40 ok test/cases/compile/stream/type_as.cml
 dadb2f04432b32b8 ok test/cases/compile/stream/type_function_of_typeof.cml
 86ac860bafc7eb6e ok test/cases/compile/stream/type_function_of_typeof_nested.cml
 c6dcf88ed0e5f651 ok test/cases/compile/stream/type_in_collection.cml
 b21a1b981b32ced7 ok test/cases/compile/stream/type_in_container.cml
-3cc1c6834f204949 ok test/cases/compile/stream/type_signature.cml
+37246688118577a6 ok test/cases/compile/stream/type_signature.cml
 bdfe709862da3d87 ok test/cases/compile/stream/unfold.cml
 e7b80eee9f160802 ok test/cases/compile/stream/unfold_sequence.cml
 710a9ee9b613c13b ok test/cases/compile/stream/value_position.cml
@@ -5488,6 +5488,7 @@ dd336349713ffca6 ok test/cases/opt/camel_passes/cse_after_inline.cml
 4735cd21bb42d1f3 ok test/cases/opt/camel_passes/fold_constant_budget.cml
 ac6fdfbfc79391b1 ok test/cases/opt/camel_passes/fold_fault.cml
 dc99e2ed7ed6038c ok test/cases/opt/camel_passes/fold_subject.cml
+1efe1421071df3a3 ok test/cases/opt/camel_passes/nested_declaration.cml
 fbb1396dc7f0b6d7 ok test/cases/opt/commit_checks/branch_and_print.cml
 8ae801ee7de58cc9 ok test/cases/opt/commit_checks/fold_function_type.cml
 4efb306950b0f73a ok test/cases/opt/commit_checks/generic_call.cml
