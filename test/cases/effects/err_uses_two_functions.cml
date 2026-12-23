@@ -1,0 +1,13 @@
+/**
+ * A resource clause records one function operand. Naming two function parameters has no form the
+ * signature can state, so the clause is refused where it is written instead of keeping one of the
+ * two and dropping the other without a word.
+ */
+
+func combine(f: (x: int) => int, g: (x: int) => int, x: int) => int uses f, g sync {
+    f(g(x))
+}
+
+func main() sync {
+    println(combine(func (x: int) => int { x + 1 }, func (x: int) => int { x * 2 }, 3))
+}

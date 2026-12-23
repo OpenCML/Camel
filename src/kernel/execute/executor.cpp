@@ -180,13 +180,10 @@ std::optional<operator_t> Executor::find(const std::string &uri) {
     // files the kernel, `ExecutorManager` installs it in the executor on the way through).
     if (installedPassCallOperator() != nullptr && !protocol_.empty() &&
         lookupStoredPassKernel(protocol_ + ":" + uri) != nullptr) {
-        // The call's traits are declared where the call is answered, and not where the kernel is
-        // filed: a call of a pass is pure (its result is the program it hands back), and a pass
+        // The call's record is the pass declaration's: its clause is what the call touches, and
+        // the declaration supplies record and type together where the pass is declared. A pass
         // that no program calls is a word of the pipeline, whose facts about the operator table
-        // are the pipeline's business and not a name the compiler may resolve. `std` states the
-        // same fact for its own passes (`declareStdPassCallTraits`), in the same place: at the
-        // entry the call enters.
-        camel::core::OperatorTable::instance().set(protocol_ + ":" + uri, {.pure = true});
+        // are the pipeline's business and not a name the compiler may resolve.
         return installedPassCallOperator();
     }
     return std::nullopt;

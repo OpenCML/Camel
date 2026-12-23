@@ -36,7 +36,7 @@ export func cost(n: Node) => float {
 // -----------------------------------------------------------------------------
 
 /// Discards the graph without executing it: returns an empty graph and has no effect.
-export native func nop::<F>(f: F) => F! when is_function::<F>() from 'std:nop'
+export native func nop::<F>(f: F) => F! pure when is_function::<F>() from 'std:nop'
 
 /// Expands the macro operators over functions (`grad`, `with_grad`, `vjp` of autodiff) ahead of
 /// the passes that follow.
@@ -45,7 +45,7 @@ with </// Write the reading line of each round to stderr: the graph, its calls, 
 /// in before it stopped saying anything. Off by default -- a program that names the pass is
 /// asking for the expansion, not for a line on its stderr.
 report: bool = false>
-export native func macro::<F>(f: F) => F! when is_function::<F>() from 'std:macro'
+export native func macro::<F>(f: F) => F! uses f when is_function::<F>() from 'std:macro'
 
 /// Gives every function value the form the design asks for: one variant of the enum of its type,
 /// with the values the function captured as that variant's data, so the tag is in the value's type.
@@ -67,25 +67,25 @@ with <
     /// reading of a program it cannot lower, and nothing else it writes changes.
     debug: bool = false
 >
-export native func defunctionalize::<F>(f: F) => F! when is_function::<F>() from 'std:defunctionalize'
+export native func defunctionalize::<F>(f: F) => F! pure when is_function::<F>() from 'std:defunctionalize'
 
 // -----------------------------------------------------------------------------
 // Dumps and translations of the graph
 // -----------------------------------------------------------------------------
 
 /// Prints the compact GIR of the graph and hands it on.
-export native func gir::<F>(f: F) => F! when is_function::<F>() from 'std:gir'
+export native func gir::<F>(f: F) => F! uses var console when is_function::<F>() from 'std:gir'
 
 /// Prints the rich GIR of the graph, styled for Graphviz, and hands it on.
-export native func rgir::<F>(f: F) => F! when is_function::<F>() from 'std:rgir'
+export native func rgir::<F>(f: F) => F! uses var console when is_function::<F>() from 'std:rgir'
 
 /// Prints the compact GIR with the regions (the arms, bodies and areas of a node) drawn as
 /// clusters, and hands the graph on.
-export native func gir_regions::<F>(f: F) => F! when is_function::<F>() from 'std:gir_regions'
+export native func gir_regions::<F>(f: F) => F! uses var console when is_function::<F>() from 'std:gir_regions'
 
 /// Prints the rich GIR, styled for Graphviz, with the regions drawn as clusters, and hands the
 /// graph.
-export native func rgir_regions::<F>(f: F) => F! when is_function::<F>() from 'std:rgir_regions'
+export native func rgir_regions::<F>(f: F) => F! uses var console when is_function::<F>() from 'std:rgir_regions'
 
 /// Prints the versioned JSON GIR of the graph and hands it on.
 with <
@@ -96,22 +96,22 @@ with <
     /// community's interactive viewers open it.
     egraph: bool = false
 >
-export native func jgir::<F>(f: F) => F! when is_function::<F>() from 'std:jgir'
+export native func jgir::<F>(f: F) => F! uses var console when is_function::<F>() from 'std:jgir'
 
 /// Prints the graph as Camel source and hands it on.
 with </// The longest literal the printed source may hold before it is written as a call that
 /// rebuilds it.
 max_literal_bytes: int = 64 * 1024>
-export native func cml::<F>(f: F) => F! when is_function::<F>() from 'std:cml'
+export native func cml::<F>(f: F) => F! uses var console when is_function::<F>() from 'std:cml'
 
 /// Prints the compact GIR with the boundary roles annotated.
-export native func agir::<F>(f: F) => F! when is_function::<F>() from 'std:agir'
+export native func agir::<F>(f: F) => F! uses var console when is_function::<F>() from 'std:agir'
 
 /// Prints the rich GIR with the boundary roles annotated.
-export native func argir::<F>(f: F) => F! when is_function::<F>() from 'std:argir'
+export native func argir::<F>(f: F) => F! uses var console when is_function::<F>() from 'std:argir'
 
 /// Prints `GRAPH_STATS {json}` and hands the graph on unchanged.
-export native func stats::<F>(f: F) => F! when is_function::<F>() from 'std:stats'
+export native func stats::<F>(f: F) => F! uses var console when is_function::<F>() from 'std:stats'
 
 /// Prints the index the program's ruleset modules hold -- one `RULESET <family> <head>/<arity> ->
 /// <rule>` line per rule -- and hands the graph on unchanged. With `query` it answers lookups too,
@@ -136,7 +136,7 @@ with <
     /// is made of interned types, component by component.
     sig: bool = false
 >
-export native func rulesets::<F>(f: F) => F! when is_function::<F>() from 'std:rulesets'
+export native func rulesets::<F>(f: F) => F! uses var console when is_function::<F>() from 'std:rulesets'
 
 /// Profiles the run and prints the report when it ends.
 with <
@@ -178,26 +178,26 @@ with <
     /// (`camel/profile/build_mode.h`, `kProfile`), and it is off unless this parameter asks for it.
     live_version_holders: bool = false
 >
-export native func profile::<F>(f: F) => F! when is_function::<F>() from 'std:profile'
+export native func profile::<F>(f: F) => F! pure when is_function::<F>() from 'std:profile'
 
 /// Prints the graph as standalone C++ source and hands it on.
-export native func cpp::<F>(f: F) => F! when is_function::<F>() from 'std:cpp'
+export native func cpp::<F>(f: F) => F! uses var console when is_function::<F>() from 'std:cpp'
 
 /// Prints the graph as a topological node sequence and hands it on.
-export native func topo_node_seq::<F>(f: F) => F! when is_function::<F>() from 'std:topo_node_seq'
+export native func topo_node_seq::<F>(f: F) => F! uses var console when is_function::<F>() from 'std:topo_node_seq'
 
 /// Prints the array type implementation's self-test and hands the graph on.
-export native func arraytype::<F>(f: F) => F! when is_function::<F>() from 'std:arraytype'
+export native func arraytype::<F>(f: F) => F! uses var console when is_function::<F>() from 'std:arraytype'
 
 /// Prints the type identity self-test (one identity per type, one table for `as`) and hands the graph on.
-export native func identitytype::<F>(f: F) => F! when is_function::<F>() from 'std:identitytype'
+export native func identitytype::<F>(f: F) => F! uses var console when is_function::<F>() from 'std:identitytype'
 
 namespace cpp {
     /// Builds a C++ module from the graph and hands it on.
-    export native func module_file::<F>(f: F) => F! when is_function::<F>() from 'std:cpp::module_file'
+    export native func module_file::<F>(f: F) => F! uses var console when is_function::<F>() from 'std:cpp::module_file'
     
     /// Prints what a C++ module built from the graph exports.
-    export native func inspect::<F>(f: F) => F! when is_function::<F>() from 'std:cpp::inspect'
+    export native func inspect::<F>(f: F) => F! uses var console when is_function::<F>() from 'std:cpp::inspect'
 }
 
 // -----------------------------------------------------------------------------
@@ -224,7 +224,7 @@ with <
     /// no real time; real-time readings of the run are not meaningful under it.
     clock: string = "real"
 >
-export native func jit::<F>(f: F) => F! when is_function::<F>() from 'std:jit'
+export native func jit::<F>(f: F) => F! uses f when is_function::<F>() from 'std:jit'
 
 /// The intent that every call of this function is to be expanded by an inliner (`std::opt`'s
 /// inline). The language declares the tag only: no inliner in this tree reads `#inline` yet.
@@ -265,42 +265,42 @@ with <
     /// read as "never report".
     settle_runs: int = 32
 >
-export native func opt::<F>(f: F) => F! when is_function::<F>() from 'std:opt'
+export native func opt::<F>(f: F) => F! pure when is_function::<F>() from 'std:opt'
 
 namespace gc {
     /// Prints a snapshot of the allocator's heap as JSON.
-    export native func snapshot::<F>(f: F) => F! when is_function::<F>() from 'std:gc::snapshot'
+    export native func snapshot::<F>(f: F) => F! uses heap, var console when is_function::<F>() from 'std:gc::snapshot'
     
     /// Verifies the allocator's heap and fails with the issues it finds.
-    export native func verify::<F>(f: F) => F! when is_function::<F>() from 'std:gc::verify'
+    export native func verify::<F>(f: F) => F! uses heap, var console when is_function::<F>() from 'std:gc::verify'
     
     /// Runs a major collection and prints its result.
-    export native func major::<F>(f: F) => F! when is_function::<F>() from 'std:gc::major'
+    export native func major::<F>(f: F) => F! uses var heap, var console when is_function::<F>() from 'std:gc::major'
     
     /// Prints the allocator's configuration.
-    export native func config::<F>(f: F) => F! when is_function::<F>() from 'std:gc::config'
+    export native func config::<F>(f: F) => F! uses heap, var console when is_function::<F>() from 'std:gc::config'
     
     /// Prints a summary of the allocator's spaces.
-    export native func summary::<F>(f: F) => F! when is_function::<F>() from 'std:gc::summary'
+    export native func summary::<F>(f: F) => F! uses heap, var console when is_function::<F>() from 'std:gc::summary'
     
     /// Prints the allocator's blocks.
-    export native func blocks::<F>(f: F) => F! when is_function::<F>() from 'std:gc::blocks'
+    export native func blocks::<F>(f: F) => F! uses heap, var console when is_function::<F>() from 'std:gc::blocks'
     
     /// Prints the allocator's views.
-    export native func views::<F>(f: F) => F! when is_function::<F>() from 'std:gc::views'
+    export native func views::<F>(f: F) => F! uses var console when is_function::<F>() from 'std:gc::views'
     
     /// Runs the view-escape self-test of the allocator.
-    export native func views_escape::<F>(f: F) => F! when is_function::<F>() from 'std:gc::views_escape'
+    export native func views_escape::<F>(f: F) => F! uses var console when is_function::<F>() from 'std:gc::views_escape'
     
     /// Prints the allocator's foreign resources.
-    export native func foreign_resource::<F>(f: F) => F! when is_function::<F>() from 'std:gc::foreign_resource'
+    export native func foreign_resource::<F>(f: F) => F! uses var heap, var console when is_function::<F>() from 'std:gc::foreign_resource'
     
     /// Traces a tuple value whose type declares more members than the value has, and stops: the
     /// collector trusts the type's count, so a value that disagrees is a memory-safety bug. Two halves,
     /// because the reading is the pair: `tuple_members_agree` traces a value that agrees (silent, the
     /// walk runs) and `tuple_members` traces one that does not (the guard speaks and the process stops).
-    export native func tuple_members::<F>(f: F) => F! when is_function::<F>() from 'std:gc::tuple_members'
-    export native func tuple_members_agree::<F>(f: F) => F! when is_function::<F>() from 'std:gc::tuple_members_agree'
+    export native func tuple_members::<F>(f: F) => F! uses var console when is_function::<F>() from 'std:gc::tuple_members'
+    export native func tuple_members_agree::<F>(f: F) => F! uses var console when is_function::<F>() from 'std:gc::tuple_members_agree'
 }
 
 // -----------------------------------------------------------------------------
@@ -315,7 +315,7 @@ with <
     /// no real time; real-time readings of the run are not meaningful under it.
     clock: string = "real"
 >
-export native func nvm::<F>(f: F) => F! when is_function::<F>() from 'std:nvm'
+export native func nvm::<F>(f: F) => F! uses f when is_function::<F>() from 'std:nvm'
 
 /// Executes the program on the bytecode interpreter.
 with <
@@ -337,26 +337,26 @@ with <
     /// no real time; real-time readings of the run are not meaningful under it.
     clock: string = "real"
 >
-export native func fvm::<F>(f: F) => F! when is_function::<F>() from 'std:fvm'
+export native func fvm::<F>(f: F) => F! uses f when is_function::<F>() from 'std:fvm'
 
 namespace fvm {
     /// Prints the bytecode of every graph and hands the program on.
-    export native func bytecode::<F>(f: F) => F! when is_function::<F>() from 'std:fvm::bytecode'
+    export native func bytecode::<F>(f: F) => F! uses var console when is_function::<F>() from 'std:fvm::bytecode'
     
     /// Prints the linked bytecode of every graph and hands the program on.
-    export native func linked_bytecode::<F>(f: F) => F! when is_function::<F>() from 'std:fvm::linked_bytecode'
+    export native func linked_bytecode::<F>(f: F) => F! uses var console when is_function::<F>() from 'std:fvm::linked_bytecode'
     
     /// Prints the machine code the JIT generated and hands the program on.
-    export native func jit_asm::<F>(f: F) => F! when is_function::<F>() from 'std:fvm::jit_asm'
+    export native func jit_asm::<F>(f: F) => F! uses var console when is_function::<F>() from 'std:fvm::jit_asm'
     
     /// Prints the generated binary of the JIT and hands the program on.
-    export native func jit_bin::<F>(f: F) => F! when is_function::<F>() from 'std:fvm::jit_bin'
+    export native func jit_bin::<F>(f: F) => F! uses var console when is_function::<F>() from 'std:fvm::jit_bin'
     
     /// Prints the register machine IR of the JIT and hands the program on.
-    export native func jit_rmir::<F>(f: F) => F! when is_function::<F>() from 'std:fvm::jit_rmir'
+    export native func jit_rmir::<F>(f: F) => F! uses var console when is_function::<F>() from 'std:fvm::jit_rmir'
     
     /// Prints the machine IR of the JIT and hands the program on.
-    export native func jit_mir::<F>(f: F) => F! when is_function::<F>() from 'std:fvm::jit_mir'
+    export native func jit_mir::<F>(f: F) => F! uses var console when is_function::<F>() from 'std:fvm::jit_mir'
 }
 /// Executes the program on the parallel task scheduler.
 with <
@@ -399,7 +399,7 @@ with <
     /// under a scheduler that stops several nodes are not simulated here yet.
     clock: string = "real"
 >
-export native func prl::<F>(f: F) => F! when is_function::<F>() from 'std:prl'
+export native func prl::<F>(f: F) => F! uses f when is_function::<F>() from 'std:prl'
 
 // -----------------------------------------------------------------------------
 // The optimizing rewrite pipeline, implemented in C++
@@ -428,33 +428,33 @@ namespace cxx {
     with </// Nodes specialization and inlining may copy before the remaining calls are left as calls;
     /// 0 stops them (design principles 9.6).
     growth_budget: int = 4096>
-    export native func inline::<F>(f: F) => F! when is_function::<F>() from 'std:cxx::inline'
+    export native func inline::<F>(f: F) => F! pure when is_function::<F>() from 'std:cxx::inline'
     
     /// Inlining only, small targets.
     with <growth_budget: int = 4096>
-    export native func small::<F>(f: F) => F! when is_function::<F>() from 'std:cxx::small'
+    export native func small::<F>(f: F) => F! pure when is_function::<F>() from 'std:cxx::small'
     
     /// Inlining only, branch-arm targets.
     with <growth_budget: int = 4096>
-    export native func arm::<F>(f: F) => F! when is_function::<F>() from 'std:cxx::arm'
+    export native func arm::<F>(f: F) => F! pure when is_function::<F>() from 'std:cxx::arm'
     
     /// Inlining only, hybrid target strategy.
     with <growth_budget: int = 4096>
-    export native func hybrid::<F>(f: F) => F! when is_function::<F>() from 'std:cxx::hybrid'
+    export native func hybrid::<F>(f: F) => F! pure when is_function::<F>() from 'std:cxx::hybrid'
     
     /// Devirtualization only.
     with <growth_budget: int = 4096>
-    export native func devirtualize::<F>(f: F) => F! when is_function::<F>() from 'std:cxx::devirtualize'
+    export native func devirtualize::<F>(f: F) => F! pure when is_function::<F>() from 'std:cxx::devirtualize'
     
     /// Specialization only.
     with <growth_budget: int = 4096>
-    export native func specialize::<F>(f: F) => F! when is_function::<F>() from 'std:cxx::specialize'
+    export native func specialize::<F>(f: F) => F! pure when is_function::<F>() from 'std:cxx::specialize'
     
     /// Constant folding.
     with </// Bytes of constants this pass may materialize in a graph; a value above it is left as the
     /// computation that builds it (design principles 9.6); 0 materializes none.
     constant_budget: int = 8388608>
-    export native func fold::<F>(f: F) => F! when is_function::<F>() from 'std:cxx::fold'
+    export native func fold::<F>(f: F) => F! pure when is_function::<F>() from 'std:cxx::fold'
     
     /// Algebraic simplification (the laws of lib/rules/rules.cml, under the strict numeric policy when
     /// `safe_fp` is true).
@@ -466,7 +466,7 @@ namespace cxx {
         /// merging of like terms and constant factors (the C++ reference mode).
         neutral_only: bool = false
     >
-    export native func algebra::<F>(f: F) => F! when is_function::<F>() from 'std:cxx::algebra'
+    export native func algebra::<F>(f: F) => F! pure when is_function::<F>() from 'std:cxx::algebra'
     
     /// Saturates the standard rules library (lib/rules/rules.cml) and leaves the program in the state
     /// where a value has several writings; nothing is extracted. The dumps that accept that
@@ -480,20 +480,20 @@ namespace cxx {
         /// `std::opt` (design principles 7.4).
         strict: bool = false
     >
-    export native func saturate::<F>(f: F) => F! when is_function::<F>() from 'std:cxx::saturate'
+    export native func saturate::<F>(f: F) => F! pure when is_function::<F>() from 'std:cxx::saturate'
     
     /// Common subexpression elimination.
-    export native func cse::<F>(f: F) => F! when is_function::<F>() from 'std:cxx::cse'
+    export native func cse::<F>(f: F) => F! pure when is_function::<F>() from 'std:cxx::cse'
     
     /// Dead code elimination.
     with </// Remove only the constants and pure operations that no node reads, not gates and syncs.
     values_only: bool = false>
-    export native func dce::<F>(f: F) => F! when is_function::<F>() from 'std:cxx::dce'
+    export native func dce::<F>(f: F) => F! pure when is_function::<F>() from 'std:cxx::dce'
     
     /// The transitive reduction over ordering edges (docs/design/effects/edges.cn.md 5.4): an order
     /// edge A -> C goes away when a path of order edges already orders the two ends. A sync block's
     /// statements are one chain and carry no redundancy.
-    export native func order::<F>(f: F) => F! when is_function::<F>() from 'std:cxx::order'
+    export native func order::<F>(f: F) => F! pure when is_function::<F>() from 'std:cxx::order'
 }
 
 /// `std::jit`: the fast VM's JIT backend (`std::jit` implements it); the parameters are
@@ -517,7 +517,7 @@ namespace cxx {
 /// (`passes.run`), and `std::fvm` when it names none. Its kernel is registered by the core
 /// (src/kernel/execute/pass.cpp); it has no parameters of its own -- the parameters belong to the
 /// pass it hands the program to.
-export native func run::<F>(f: F) => F! when is_function::<F>() from 'std:run'
+export native func run::<F>(f: F) => F! uses f when is_function::<F>() from 'std:run'
 
 /// The garbage collector, written by its old spellings: one entry each for the snapshot, the
 /// verifier, the major collection and the readings/dumps beside them. The functions are

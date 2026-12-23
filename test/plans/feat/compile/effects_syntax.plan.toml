@@ -682,6 +682,28 @@ expect_diagnostic_code = "0x0300020D"
 expect_output_contains = ["err_variable_in_clause.cml:7:", "The variable 'acc'", "uses var acc"]
 
 [[tests]]
+name = "clause.function_parameter_var_refused"
+desc = "A function parameter carries the function value's resources; 'var' says a call writes a resource the function is handed and does not apply to it. One diagnostic (`SemanticDiag::UnsupportedFunctionInUses`, 0x03000251) at the clause, naming the parameter and why the form is refused."
+kind = "negative"
+case = "../../../cases/effects/err_uses_var_function.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::UnsupportedFunctionInUses"
+expect_diagnostic_code = "0x03000251"
+expect_output_contains = ["err_uses_var_function.cml:7:", "The function parameter 'f'", "var"]
+
+[[tests]]
+name = "clause.two_function_parameters_refused"
+desc = "A resource clause records one function operand, so naming two function parameters is refused rather than keeping one and dropping the other without a word. One diagnostic (`SemanticDiag::UnsupportedFunctionInUses`, 0x03000251), naming the second parameter."
+kind = "negative"
+case = "../../../cases/effects/err_uses_two_functions.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::UnsupportedFunctionInUses"
+expect_diagnostic_code = "0x03000251"
+expect_output_contains = ["err_uses_two_functions.cml:7:", "The function parameter 'g'", "a second function parameter"]
+
+[[tests]]
 name = "entries.read_entry_quoted"
 desc = "A read entry promised for a resource the body writes is not covered: the promise is reported, and the signature it quotes is `() => int uses env` -- the entry as written, without `var`."
 kind = "negative"

@@ -31,6 +31,7 @@
 #include "camel/core/type/other.h"
 #include "camel/execute/executor.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cctype>
 #include <format>
@@ -492,13 +493,50 @@ describeResources(const camel::core::sem::ResourceSignature &signature, const Fu
     return out;
 }
 
+/// The parameters that are functions: one written as a function type, or one type variable the
+/// declaration's condition says is a function. Their resources are the function values' own,
+/// read from the argument at the call; the others are resources the call's operand names.
+std::set<uint8_t> functionParameterIndices(const FunctionType *type, const std::string &whenText) {
+    std::set<uint8_t> indices;
+    if (type == nullptr) {
+        return indices;
+    }
+    std::string normalized;
+    normalized.reserve(whenText.size());
+    for (const char c : whenText) {
+        if (!std::isspace(static_cast<unsigned char>(c))) {
+            normalized.push_back(c);
+        }
+    }
+    const size_t count = type->withTypesCount() + type->normTypesCount();
+    for (size_t i = 0; i < count && i <= 255; ++i) {
+        const bool isWith = i < type->withTypesCount();
+        const Type *param =
+            isWith ? type->withTypeAt(i) : type->normTypeAt(i - type->withTypesCount());
+        if (param == nullptr) {
+            continue;
+        }
+        bool function = asFunctionType(param) != nullptr;
+        if (!function && param->code() == TypeCode::TypeVar) {
+            const auto *variable = static_cast<const TypeVarType *>(param);
+            function =
+                normalized.find("is_function::<" + variable->name() + ">") != std::string::npos;
+        }
+        if (function) {
+            indices.insert(static_cast<uint8_t>(i));
+        }
+    }
+    return indices;
+}
+
 /// The spec a published signature was made from: the record an operator's own declaration states,
 /// read back from the `uses` clause the signature carries. `signatureOf` is the direction a spec
 /// takes to a type; this is the one reader that has the type and needs the record -- the general
 /// pass call entry, which has no clause of its own and takes the pass's (design principles 9.1,
 /// 9.3: a pass is a value through its operator, and the declaration is what that value carries).
 camel::core::sem::ResourceSpec resourcesOfSignature(
-    const camel::core::sem::ResourceSignature &signature, const std::string &module) {
+    const camel::core::sem::ResourceSignature &signature, const std::string &module,
+    size_t withCount, const std::set<uint8_t> &functionParams) {
     camel::core::sem::ResourceSpec spec;
     spec.result         = signature.result;
     spec.allocates      = signature.allocates;
@@ -506,8 +544,12 @@ camel::core::sem::ResourceSpec resourcesOfSignature(
     spec.spelling       = signature.spelling;
     // A clause writes a resource of its own module bare (`uses driver`), and the record names it
     // the way the module that declares it writes it (`tiles:driver`): one resource, one name, or
-    // the registry would hold the same driver twice.
+    // the registry would hold the same driver twice. The standard ambient resources (`console`,
+    // `clock`, `env`, `fs`, `heap`) keep the bare name the records of the built-in operators use.
     const auto qualified = [&module](const std::string &resource) {
+        if (camel::core::sem::isStandardResource(resource)) {
+            return resource;
+        }
         return resource.find(':') == std::string::npos ? module + ":" + resource : resource;
     };
     for (const auto &use : signature.ambient) {
@@ -520,21 +562,124 @@ camel::core::sem::ResourceSpec resourcesOfSignature(
         access.modifiers = use.modifiers;
         spec.accesses.push_back(std::move(access));
     }
-    // A parameter use is a resource the call's own operand names, and a pass call's operand is the
-    // function value it is handed: the pass's clause speaks of what the program does not own, so a
-    // signature with parameter uses reaches those too.
+    // A parameter use names the operand the call hands the resource in. With parameters stand
+    // first in the signature's numbering, so each use is read as the operand of that kind.
     for (const auto &use : signature.params) {
+        const bool isWith   = use.index < withCount;
+        const auto kind     = isWith ? camel::core::sem::ResourceBinding::Kind::With
+                                     : camel::core::sem::ResourceBinding::Kind::Norm;
+        const uint8_t index = isWith ? use.index : static_cast<uint8_t>(use.index - withCount);
+        if (functionParams.find(use.index) != functionParams.end()) {
+            // The function operand is one field: a second function parameter cannot be itemized
+            // beside the first, so the record says it is an effect it does not itemize. The
+            // declaration path refuses a second one before this point; this keeps a reader that
+            // reaches here anyway conservative rather than silently dropping an operand.
+            if (spec.functionOperand.has_value()) {
+                spec.externalEffect = true;
+                continue;
+            }
+            spec.functionOperand = {.kind = kind, .index = index};
+            continue;
+        }
         camel::core::sem::ResourceAccess access;
         access.resource = {.cls = use.cls, .name = use.name};
-        access.binding  = {
-            .kind  = camel::core::sem::ResourceBinding::Kind::Norm,
-            .index = use.index};
-        access.mode = use.mode;
+        access.binding  = {.kind = kind, .index = index};
+        access.mode     = use.mode;
         spec.accesses.push_back(std::move(access));
     }
     return spec;
 }
+
+/// Whether a declaration's clause and the operator's C++ record say the same resources. A C++
+/// record that names a function operand (`jit:exec`) states the operand's access as an external
+/// effect and no parameter use; the declaration writes the same operand as `uses f`. The two
+/// are one statement when the clause names exactly the function parameter at that operand, the
+/// rest of the accesses agree, and the function operand is the reason both are not pure.
+bool sameNativeResources(
+    const camel::core::sem::ResourceSignature &written,
+    const camel::core::sem::ResourceSpec &declaredSpec, const FunctionType *funcType,
+    const std::set<uint8_t> &functionParams, std::string_view module) {
+    const auto declared = camel::core::sem::signatureOf(declaredSpec, funcType->withTypesCount());
+    if (!declaredSpec.functionOperand.has_value()) {
+        return resourceIdentities(written, module) == resourceIdentities(declared, module) &&
+               (written.pure() ==
+                (declared.params.empty() && declared.ambient.empty() && declared.anyOf.empty()));
+    }
+    std::vector<camel::core::sem::ResourceBinding> functionBindings;
+    camel::core::sem::ResourceSignature writtenRest = written;
+    writtenRest.params.erase(
+        std::remove_if(
+            writtenRest.params.begin(),
+            writtenRest.params.end(),
+            [&](const auto &use) {
+                return functionParams.find(use.index) != functionParams.end();
+            }),
+        writtenRest.params.end());
+    for (const auto &use : written.params) {
+        if (functionParams.find(use.index) == functionParams.end()) {
+            continue;
+        }
+        const bool isWith = use.index < funcType->withTypesCount();
+        functionBindings.push_back(
+            {.kind  = isWith ? camel::core::sem::ResourceBinding::Kind::With
+                             : camel::core::sem::ResourceBinding::Kind::Norm,
+             .index = static_cast<uint8_t>(
+                 isWith ? use.index : use.index - funcType->withTypesCount())});
+    }
+    camel::core::sem::ResourceSpec declaredRest = declaredSpec;
+    declaredRest.functionOperand.reset();
+    const auto declaredRestSignature =
+        camel::core::sem::signatureOf(declaredRest, funcType->withTypesCount());
+    const bool sameOperand =
+        functionBindings.size() == 1 && functionBindings.front() == *declaredSpec.functionOperand;
+    const bool sameAccesses = resourceIdentities(writtenRest, module) ==
+                              resourceIdentities(declaredRestSignature, module);
+    const bool samePurity =
+        written.pure() ==
+        (declaredRestSignature.params.empty() && declaredRestSignature.ambient.empty() &&
+         declaredRestSignature.anyOf.empty() && !declaredSpec.functionOperand.has_value());
+    return sameOperand && sameAccesses && samePurity;
+}
 } // namespace
+
+void Builder::checkFunctionParameterUses(const FunctionType *funcType, const GCT::node_ptr_t &gct) {
+    if (funcType == nullptr || gct == nullptr) {
+        return;
+    }
+    const auto *when = GCT::Tree::of(gct)->whenOf(gct);
+    const std::set<uint8_t> functionParams =
+        functionParameterIndices(funcType, when != nullptr ? when->text : std::string());
+    if (functionParams.empty()) {
+        return;
+    }
+    const auto &signature = funcType->resources();
+    if (signature.mode != camel::core::sem::ResourceSignature::Mode::Concrete) {
+        return;
+    }
+    bool seen = false;
+    for (const auto &use : signature.params) {
+        if (functionParams.find(use.index) == functionParams.end()) {
+            continue;
+        }
+        const char *reason = nullptr;
+        if (camel::core::sem::writes(use.mode)) {
+            reason = "`var` is written on the function parameter";
+        } else if (seen) {
+            reason = "a second function parameter is named";
+        }
+        if (reason == nullptr) {
+            seen = true;
+            continue;
+        }
+        std::string paramName = use.index < funcType->argNamesCount()
+                                    ? std::string(funcType->argNameAt(use.index))
+                                    : std::format("#{}", use.index);
+        diags_->of(SemanticDiag::UnsupportedFunctionInUses)
+            .atOrigin(gct->origin())
+            .commit(paramName, reason);
+        throw BuildAbortException();
+    }
+}
 
 void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
     const std::string name = gct->name();
@@ -668,6 +813,12 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
             return;
         }
     }
+    // A pass is a value through the general pass call entry, and that entry is one kernel for every
+    // pass a program can name (design principles 9.1, 9.3): it declares no resources of its own,
+    // because the clause a pass writes is a fact of the pass's declaration and not of the entry
+    // that runs it. So the declaration supplies what the entry cannot, and there is nothing for the
+    // two to disagree about.
+    const bool passEntry = context_ != nullptr && context_->execMgr().passKernelOf(uri) != nullptr;
     // The declaration is the signature of an operator of a loaded module: an operator no executor
     // answers cannot be called, and a mistake of the declaration (a wrong module, a typo) must be
     // reported where it is written rather than when the call runs (step 1). The prelude's own
@@ -680,8 +831,11 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
         throw BuildAbortException();
     }
     // The operator's purity is the C++ module's, not the declaration's; a declaration of an
-    // operator that declares nothing would run with effects a pass cannot see.
-    if (!camel::core::OperatorTable::instance().find(uri).has_value()) {
+    // operator that declares nothing would run with effects a pass cannot see. A pass entry is the
+    // one exception: its kernel is filed without a record of its own, and its declaration supplies
+    // the record and the type below. Everything else must have a record, so a native function
+    // whose C++ side forgot to state its resources is refused rather than silently left open.
+    if (!passEntry && !camel::core::OperatorTable::instance().find(uri).has_value()) {
         diags_->of(SemanticDiag::NativeDeclarationNotLoaded)
             .atOrigin(gct->origin())
             .commit(name, uri);
@@ -701,18 +855,18 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
         }
         return nullptr;
     }();
-    // A pass is a value through the general pass call entry, and that entry is one kernel for every
-    // pass a program can name (design principles 9.1, 9.3): it declares no resources of its own,
-    // because the clause a pass writes is a fact of the pass's declaration and not of the entry
-    // that runs it. So the declaration supplies what the entry cannot, and there is nothing for the
-    // two to disagree about.
-    const bool passEntry = context_ != nullptr && context_->execMgr().passKernelOf(uri) != nullptr;
+    const auto *declarationWhen            = GCT::Tree::of(gct)->whenOf(gct);
+    const std::set<uint8_t> functionParams = functionParameterIndices(
+        funcType,
+        declarationWhen != nullptr ? declarationWhen->text : std::string());
+    checkFunctionParameterUses(funcType, gct);
     if (written.mode == camel::core::sem::ResourceSignature::Mode::Concrete && !passEntry) {
         // A clause on a body-less declaration is not a promise to be checked later: it is the
         // signature the module publishes, and it must be the one the operator declares (design
         // effects plan 3.2). The clause says which resources a call touches; the result, the
         // allocation and the external effect stay the operator's, so only the accesses are
-        // compared.
+        // compared. A C++ record that names a function operand and a clause that writes `uses f`
+        // are two readings of the same operand (`sameNativeResources`).
         std::optional<camel::core::sem::ResourceSignature> declared;
         if (declaredFacts != nullptr && declaredFacts->resources) {
             declared = camel::core::sem::signatureOf(
@@ -721,10 +875,13 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
         }
         const bool same =
             declared.has_value() &&
-            resourceIdentities(written, module_->name()) ==
-                resourceIdentities(*declared, module_->name()) &&
-            (written.pure() ==
-             (declared->params.empty() && declared->ambient.empty() && declared->anyOf.empty()));
+            (declaredFacts != nullptr && declaredFacts->resources ? sameNativeResources(
+                                                                        written,
+                                                                        *declaredFacts->resources,
+                                                                        funcType,
+                                                                        functionParams,
+                                                                        module_->name())
+                                                                  : false);
         if (!same) {
             diags_->of(SemanticDiag::NativeResourceMismatch)
                 .atOrigin(gct->origin())
@@ -748,12 +905,18 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
         // `tiles::compile`). One operator, one record (design principles 9.3): the type and the
         // record are two readings of that one clause, not two statements to compare.
         //
-        // The entry stated purity for every pass it runs (`Executor::find`, executor.cpp), and a
-        // pass that writes what its clause names does not keep that word: it comes from the
-        // declaration here, where the declaration is.
+        // The record takes its purity from the clause: a rewrite pass that writes nothing is pure,
+        // and one that names a resource or a function operand is not. The pass kernel's entry has
+        // no record to state either, so there is nothing to override here.
         auto &table = camel::core::OperatorTable::instance();
-        table.set(uri, {.pure = false});
-        table.declareResources(uri, resourcesOfSignature(written, module_->name()));
+        table.set(uri, {.pure = written.pure()});
+        table.declareResources(
+            uri,
+            resourcesOfSignature(
+                written,
+                module_->name(),
+                funcType->withTypesCount(),
+                functionParams));
         funcType = funcType->withResources(written);
     } else if (declaredSpec != nullptr) {
         // The operator's own resources, when it has any to state. A pure operator's record is the

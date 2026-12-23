@@ -100,9 +100,9 @@ func check(z: int) => void sync {
 | 种类 | 例 | 声明 |
 |---|---|---|
 | 句柄 | 引用类型的值：引用指向的状态，以及 `type X& = T`、`type X&` 声明的引用类型的值（第 6.8 节） | 类型上带 `&` |
-| 外部资源 | `console`、`fs`、`clock`、`env`、`rng`、`process`、`graph`、`spelling` | 关键字 `resource`（只用于全程序的资源，如 `resource fs`） |
+| 外部资源 | `console`、`fs`、`clock`、`env`、`heap`、`rng`、`process`、`graph`、`spelling` | 关键字 `resource`（只用于全程序的资源，如 `resource fs`） |
 
-判据：状态除了程序自己，还有没有别人看到或改动。两者规则相同。`console`、`fs`、`clock`、`env` 默认可见，其余由各自的模块声明。外部资源在两次程序自己的写之间视为不变，这是约定；跨次运行的缓存要把读过的外部资源的状态算进键里。
+判据：状态除了程序自己，还有没有别人看到或改动。两者规则相同。`console`、`fs`、`clock`、`env`、`heap` 默认可见，其余由各自的模块声明。外部资源在两次程序自己的写之间视为不变，这是约定；跨次运行的缓存要把读过的外部资源的状态算进键里。
 
 ```
 resourceDecl : 'export'? 'resource' identDef ('=' '[' identList ']' | modifier*) tagUse*

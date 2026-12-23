@@ -58,7 +58,7 @@
 
 **一份分析**：足迹只算一次，登记为 `core.resources`，草稿与冻结图经同一视图读；建图、排序、推断、提交检查、核心事实都调它。遮蔽只实现一次；推断按调用图强连通分量求最小不动点；资源集是可能访问的上界。它给出足迹、句柄来源与别名（`originOf`、`mayAlias`）、冲突判定 `resourceConflict`、必须的排序 `requiredOrderings`（`src/kernel/include/camel/runtime/resources.h`）。
 
-资源、规律、纯度与 `panic` 只写在 `.cml` 的无体声明上，C++ 只登记执行器；标准资源（`console`、`clock`、`env`、`fs`）也在 `.cml` 声明；没有声明的原生算子按保守读法读写每个操作数。
+资源、规律、纯度与 `panic` 只写在 `.cml` 的无体声明上，C++ 只登记执行器；标准资源（`console`、`clock`、`env`、`fs`、`heap`）也在 `.cml` 声明；没有声明的原生算子按保守读法读写每个操作数。
 
 **实例化与检查**：不写子句是开放的资源变量，由使用处实参的静态类型填，填好的资源集是实例键的一部分，填出相同集的调用点共用一个实例；`each` 的体是外层函数体的一部分。函数类型的同一性含子句，不按子类型放宽。`uses S` 要求函数体直接访问在 S 内（`UsesPromiseViolated`），`uses only` 与 `pure` 在实例化处比较，方向与规律矛盾在声明处报，原子块有 `AtomicNested` 等四项检查。同一资源上两写能否交换看各自规律；被 `overwriting` 覆盖且其间无人读的写可删，相邻 `idempotent` 写可合并。变换派生的函数类型用同一套表示改写子句，不各自拼签名。
 

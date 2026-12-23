@@ -4,7 +4,7 @@
 
 ## 1. 分层
 
-- **前奏**：默认可见的那一个单位，是名字优先级里最后一层"内建"（[modules.cn.md](modules.cn.md) 第 4 节）。只放几乎每个程序都要的转换、输出、序列与映射的基本操作、错误与故障，以及默认可见的资源 `console`、`fs`、`clock`、`env`。
+- **前奏**：默认可见的那一个单位，是名字优先级里最后一层"内建"（[modules.cn.md](modules.cn.md) 第 4 节）。只放几乎每个程序都要的转换、输出、序列与映射的基本操作、错误与故障，以及默认可见的资源 `console`、`fs`、`clock`、`env`、`heap`。
 - **核心的模块**：`std` 只放核心自带的遍（`std::nvm`、`std::fvm`、`std::jit`、`std::prl`、`std::macro`、`std::opt`、`std::gir`、`std::cpp` 等），参数就是声明上的 `with` 参数。语言特性落在库里的部分各在自己的模块：`types`、`graph`、`rewrite`、`transforms`、`autodiff`。
 - **其余模块**：`str`、`bytes`、`array`、`math`、`statistics`、`random`、`time`、`fs`、`io`、`process`、`env`、`json`、`hash`、`re`、`state`、`debug`、`tree`。
 
