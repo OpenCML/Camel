@@ -1,73 +1,52 @@
 [
-  { "name": "wall", "lead": 0.9, "tail": 0.5, "lines": [
-    { "en": "Hardware went parallel.", "zh": "硬件走向了并行。", "gap": 0.7 },
-    { "en": "Thousands of cores, all working at the same moment.", "zh": "成千上万个核，在同一刻一起工作。", "gap": 0.7 },
-    { "en": "And AI found work for every one of them.", "zh": "AI 又让它们每一个都有活干。", "gap": 1.1 },
-    { "en": "Now look at how we tell them what to do.", "zh": "再看看，我们是怎么指挥它们的。" } ] },
-  { "name": "line", "lead": 0.5, "tail": 0.7, "lines": [
-    { "en": "One line. Then the next. Then the next.", "zh": "一行，再一行，再一行。", "gap": 0.8 },
-    { "en": "In 1978, John Backus called it word-at-a-time programming.", "say": "In nineteen seventy-eight, John Backus called it word at a time programming.", "zh": "1978 年，John Backus 把这叫作“一次一个字”的编程。", "gap": 0.7 },
-    { "en": "He had led the team that built Fortran.", "zh": "Fortran 正是他带队做的。", "gap": 0.6 },
-    { "en": "We never really stopped.", "zh": "而我们，一直没真正停下。" } ] },
-  { "name": "hidden", "lead": 0.6, "tail": 0.7, "lines": [
-    { "en": "This is attention: a few lines at the heart of today’s language models.", "zh": "这是注意力机制：短短几行，是今天语言模型的核心。", "gap": 0.5 },
-    { "en": "The machine takes it from top to bottom.", "zh": "机器从上往下，一行一行地做。", "gap": 2.4 },
-    { "en": "But look at what each line needs.", "zh": "但是看看，每一行到底需要什么。", "gap": 0.5 },
-    { "en": "The scores need q and k. The result needs the scores, and v.", "say": "The scores need Q and K. The result needs the scores, and V.", "zh": "分数要用 q 和 k；结果要用分数和 v。", "gap": 0.6 },
-    { "en": "And these three need nothing from each other.", "zh": "而这三行，互相什么都不需要。", "gap": 0.4 },
-    { "en": "They could all happen at once.", "zh": "它们完全可以同时进行。", "gap": 1.0 },
-    { "en": "There was a graph in here all along. The code just had no way to say it.", "zh": "这里面一直有一张图，只是代码没有办法说出来。" } ] },
-  { "name": "two", "lead": 0.5, "tail": 0.8, "lines": [
-    { "en": "So we built tools to win the graph back.", "zh": "于是我们造出工具，想把图找回来。", "gap": 0.4 },
-    { "en": "They run your code once, and write down what they see.", "zh": "它们把代码跑一遍，记下看到的一切。", "gap": 1.0 },
-    { "en": "This print runs while the tool is watching. Then it’s gone.", "zh": "这行 print 只在被盯着时执行，之后就消失了。", "gap": 1.0 },
-    { "en": "This branch depends on the data. The trace can’t follow it.", "zh": "这个分支取决于数据，跟踪走不下去。", "gap": 0.9 },
-    { "en": "So now there are two programs. The one you wrote, and the one that runs.", "zh": "于是有了两个程序：你写的那个，和在跑的那个。" } ] },
-  { "name": "turn", "lead": 0.4, "tail": 0.3, "lines": [
-    { "en": "What if there were only one?", "zh": "如果只有一个呢？", "gap": 1.2 },
-    { "en": "This is Camel. A graph-native language.", "zh": "这是 Camel，一门图原生的语言。", "gap": 1.0 },
-    { "en": "You write the same program.", "zh": "你写的还是同一个程序。", "gap": 1.3 },
-    { "en": "But the words are only how you write it.", "zh": "但文字只是书写的方式。", "gap": 0.4 },
-    { "en": "What you have written, is this.", "zh": "你写下的，其实是这张图。" } ] },
-  { "name": "run", "lead": 2.4, "tail": 0.6, "lines": [
-    { "en": "Let’s run it.", "zh": "让它跑起来。", "gap": 0.9 },
-    { "en": "q, k and v go together. Nothing holds them back.", "say": "Q, K and V go together. Nothing holds them back.", "zh": "q、k、v 一起出发，没有什么拦着它们。", "gap": 0.8 },
-    { "en": "The scores need q and k, so they wait for those two, and nothing else.", "say": "The scores need Q and K, so they wait for those two, and nothing else.", "zh": "分数要用到 q 和 k，所以等这两个，也只等这两个。", "gap": 1.0 },
-    { "en": "Softmax turns them into weights: how much each word listens to the others.", "zh": "softmax 把它们变成权重：每个词听其他词多少。", "gap": 0.8 },
-    { "en": "And v, ready all along, is finally used.", "say": "And V, ready all along, is finally used.", "zh": "早就准备好的 v，终于派上用场。", "gap": 1.2 },
-    { "en": "No first line. No last. Only what depends on what.", "zh": "没有第一行，也没有最后一行，只有谁依赖谁。" } ] },
-  { "name": "count", "lead": 0.8, "tail": 0.9, "lines": [
-    { "en": "Five matrix products. One by one, that takes five steps.", "zh": "五次矩阵乘法，一个接一个要五步。", "gap": 0.6 },
-    { "en": "Here, it takes three.", "zh": "在这里，只要三步。", "gap": 0.9 },
-    { "en": "The same work. Just less waiting.", "zh": "活一样多，只是少了等待。" } ] },
-  { "name": "same", "lead": 0.6, "tail": 0.9, "lines": [
-    { "en": "Rename a variable. Same graph.", "zh": "改个变量名，图不变。", "gap": 0.9 },
-    { "en": "Swap two lines. Same graph.", "zh": "对调两行，图不变。" } ] },
-  { "name": "order", "lead": 0.5, "tail": 0.8, "lines": [
-    { "en": "And where order does matter, it’s in the graph as well.", "zh": "真正需要先后的地方，图里也有。", "gap": 0.5 },
-    { "en": "Write a file, then read it back: the read waits for the write.", "zh": "写一个文件再读回来：读要等写。", "gap": 0.6 },
-    { "en": "Printing a line waits for neither.", "zh": "打印一行字，谁也不用等。" } ] },
-  { "name": "branch", "lead": 0.4, "tail": 1.3, "lines": [
-    { "en": "What about an if?", "zh": "那 if 呢？", "gap": 0.6 },
-    { "en": "Both roads are in the graph.", "zh": "两条路都在图里。", "gap": 0.6 },
-    { "en": "Only the one that’s needed will run.", "zh": "只有需要的那条会执行。", "gap": 0.9 },
-    { "en": "A new number simply takes the other.", "zh": "换一个数，就走另一条。" } ] },
-  { "name": "value", "lead": 0.4, "tail": 1.0, "lines": [
-    { "en": "And a graph is a value. You can hand it to a function.", "zh": "而且，图是一个值，可以交给一个函数。", "gap": 0.7 },
-    { "en": "grad takes this graph, and returns another: its slope.", "say": "Grad takes this graph, and returns another: its slope.", "zh": "grad 接过这张图，交回另一张：它的斜率。", "gap": 0.6 },
-    { "en": "With both roads still in it.", "zh": "两条路仍然都在。", "gap": 0.9 },
-    { "en": "vmap takes that one, and makes room for a whole batch.", "say": "V-map takes that one, and makes room for a whole batch.", "zh": "vmap 再接过它，让它装下整批数据。", "gap": 1.2 },
-    { "en": "No special machinery. Just functions, from one graph to the next.", "zh": "没有特殊的机关，只是函数，从一张图到下一张图。" } ] },
-  { "name": "faster", "lead": 0.5, "tail": 1.4, "lines": [
-    { "en": "Making it faster is a function, too.", "zh": "让它更快，也是一个函数。", "gap": 0.6 },
-    { "en": "Write down what may change, and it changes everywhere.", "zh": "写下什么可以改，处处都会改。", "gap": 1.6 },
-    { "en": "And running in parallel? That’s one more function.", "zh": "那并行呢？再加一个函数。", "gap": 0.5 },
-    { "en": "Whatever isn’t waiting, goes.", "zh": "不用等的，就直接走。" } ] },
-  { "name": "devices", "lead": 0.5, "tail": 0.4, "lines": [
-    { "en": "On a CPU. On a GPU. The program stays the same.", "zh": "CPU 也好，GPU 也好，程序不变。", "gap": 0.8 },
-    { "en": "The graph doesn’t change. Values flow through it.", "zh": "图不变，值从它里面流过。", "gap": 1.4 },
-    { "en": "The hardware changed.", "zh": "硬件变了。" } ] },
-  { "name": "home", "lead": 0.5, "tail": 3.2, "lines": [
-    { "en": "So we changed the language.", "zh": "所以我们换了语言。", "gap": 2.0 },
+  { "name": "wall", "lead": 0.7, "tail": 0.5, "lines": [
+    { "en": "For decades, computers got faster by doing one thing after another, more quickly.", "zh": "几十年里，计算机变快，靠的是一件接一件，做得更快。", "gap": 0.5 },
+    { "en": "Today, they get faster by doing many things at the same time.", "zh": "今天，靠的是同时做很多件事。", "gap": 0.8 },
+    { "en": "A modern GPU has thousands of cores.", "zh": "一块现代 GPU 有几千个核。", "gap": 0.3 },
+    { "en": "To keep them busy, it has to know which parts of a program can run at the same time.", "zh": "要让它们都有活干，就得知道程序的哪些部分可以同时运行。" } ] },
+  { "name": "need", "lead": 0.6, "tail": 0.9, "lines": [
+    { "en": "This is attention, the core of today’s language models.", "zh": "这是注意力，今天语言模型的核心。", "gap": 0.3 },
+    { "en": "It is five lines of code, and normally they run in order, from top to bottom.", "zh": "它有五行代码，通常从上到下依次执行。", "gap": 1.0 },
+    { "en": "But the first three lines do not use each other’s results. They could run at the same time.", "zh": "但前三行互相不用对方的结果，完全可以同时运行。", "gap": 0.5 },
+    { "en": "The scores need only q and k. The result needs only the scores and v.", "say": "The scores need only Q and K. The result needs only the scores and V.", "zh": "分数只需要 q 和 k，结果只需要分数和 v。", "gap": 0.8 },
+    { "en": "So there are two different things here: the order we wrote the lines in, and what each line actually depends on.", "zh": "所以这里有两件不同的事：我们写下这些行的顺序，和每一行真正依赖什么。", "gap": 0.6 },
+    { "en": "The hardware needs the second. The code only states the first.", "zh": "硬件需要的是后者，代码写明的只有前者。" } ] },
+  { "name": "record", "lead": 0.5, "tail": 0.9, "lines": [
+    { "en": "Today’s frameworks solve this with a tool.", "zh": "今天的框架用工具来解决。", "gap": 0.3 },
+    { "en": "It runs your code once, records every operation, and builds a graph of what depends on what.", "zh": "它把你的代码跑一遍，记下每个运算，建出一张依赖图。", "gap": 0.3 },
+    { "en": "The hardware then runs that graph.", "zh": "硬件再去运行这张图。", "gap": 1.2 },
+    { "en": "This works well, until the code does something the recording cannot capture.", "zh": "这通常很好用，直到代码里出现记录不下来的东西。", "gap": 0.6 },
+    { "en": "Here, large scores are scaled down. Whether that happens depends on the data, and one recording can only follow one side.", "zh": "这里，分数太大时要缩小。缩不缩取决于数据，而一次记录只能走其中一边。", "gap": 0.8 },
+    { "en": "And this print runs during the recording, but it is not in the graph. When the graph runs, nothing is printed.", "zh": "而这行 print，记录时会执行，却不在图里。等图真正运行时，什么也不会打印。", "gap": 0.9 },
+    { "en": "So you now have two programs: the one you wrote, and the one that runs.", "zh": "于是你有了两个程序：你写的那个，和实际运行的那个。", "gap": 0.4 },
+    { "en": "And they do not always do the same thing.", "zh": "它们做的事，并不总是一样。" } ] },
+  { "name": "camel", "lead": 0.6, "tail": 0.4, "lines": [
+    { "en": "Camel is a programming language that removes this gap.", "zh": "Camel 是一门消除这个差距的编程语言。", "gap": 0.8 },
+    { "en": "You still write ordinary code.", "zh": "你写的仍是普通的代码。", "gap": 0.8 },
+    { "en": "But in Camel, the code is not a list of steps. It is a description of the graph.", "zh": "但在 Camel 里，代码不是一串步骤，而是对这张图的描述。", "gap": 1.6 },
+    { "en": "Nothing has to be recorded, because the graph is the program itself.", "zh": "不需要再去记录，因为图就是程序本身。", "gap": 0.5 },
+    { "en": "Both sides of the if are in it. So is the print.", "zh": "if 的两边都在里面，print 也在。" } ] },
+  { "name": "run", "lead": 0.8, "tail": 3.4, "lines": [
+    { "en": "When it runs, each operation starts as soon as its inputs are ready.", "zh": "运行时，每个运算的输入一齐备，就开始。", "gap": 0.4 },
+    { "en": "q, k and v start together.", "say": "Q, K and V start together.", "zh": "q、k、v 一起开始。", "gap": 0.9 },
+    { "en": "The scores wait for q and k.", "say": "The scores wait for Q and K.", "zh": "分数等 q 和 k。", "gap": 1.0 },
+    { "en": "The if picks a side for the data it is given.", "zh": "if 按这次的数据选一边。", "gap": 0.9 },
+    { "en": "The print waits for the value it prints, and nothing waits for the print.", "zh": "print 等它要打印的值，而没有别的运算要等 print。" } ] },
+  { "name": "count", "lead": 0.7, "tail": 1.0, "lines": [
+    { "en": "Line by line, the five matrix products take five steps.", "zh": "逐行执行，五次矩阵乘法要五步。", "gap": 0.6 },
+    { "en": "Here they take three, and we did not have to mark anything as parallel.", "zh": "在这里只要三步，而我们没有标注过任何并行。" } ] },
+  { "name": "value", "lead": 0.5, "tail": 0.9, "lines": [
+    { "en": "Having the whole program as a graph is useful for more than running it.", "zh": "整个程序是一张图，好处不止是运行。", "gap": 0.4 },
+    { "en": "In Camel, a graph is a value, so you can pass it to a function.", "zh": "在 Camel 里，图是一个值，可以传给函数。", "gap": 0.8 },
+    { "en": "To train this model, we need its gradient. The function grad takes the graph, and returns a new one that computes it.", "zh": "要训练这个模型，需要它的梯度。grad 接过这张图，返回一张计算梯度的新图。", "gap": 1.0 },
+    { "en": "To handle many inputs at once, vmap takes that graph, and returns one that works on a whole batch.", "say": "To handle many inputs at once, V-map takes that graph, and returns one that works on a whole batch.", "zh": "要一次处理很多输入，vmap 接过那张图，返回一张处理整批数据的图。", "gap": 1.0 },
+    { "en": "The new graph contains some wasted work, such as transposing a matrix twice.", "zh": "新图里有些白费的计算，比如把一个矩阵转置两次。", "gap": 0.4 },
+    { "en": "So we write one rule, that two transposes cancel out, and another function applies it everywhere.", "zh": "于是写一条规则：两次转置互相抵消，再由另一个函数把它用到每一处。", "gap": 1.3 },
+    { "en": "Each of these takes a graph and returns a graph. That is why they can be combined.", "zh": "它们都是接过一张图、返回一张图，所以可以组合起来。" } ] },
+  { "name": "home", "lead": 0.6, "tail": 3.2, "lines": [
+    { "en": "The final graph still says exactly what depends on what.", "zh": "最后得到的图，依然准确写明了谁依赖谁。", "gap": 0.4 },
+    { "en": "So it can run on a CPU, or on a GPU, and each can use all the cores it has.", "zh": "所以它可以在 CPU 上运行，也可以在 GPU 上运行，各自用满自己的核。", "gap": 1.3 },
+    { "en": "The hardware changed.", "zh": "硬件变了。", "gap": 0.7 },
+    { "en": "So we changed the language.", "zh": "所以我们换了语言。", "gap": 1.8 },
     { "en": "Camel. The program is the graph.", "zh": "Camel，程序就是图。" } ] }
 ]

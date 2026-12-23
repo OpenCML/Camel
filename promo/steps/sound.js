@@ -4,7 +4,7 @@
 // The sound keeps the rule of the picture: a value is a note, heard when it has been computed. Under the narration the
 // program itself is played, over and over: line by line it is a tune of five notes, one after another, and run by what
 // depends on what it is a chord and two more, the same five in three beats. One struck bar of wood, computed here.
-const NOTE = { q: 62, k: 69, v: 74, score: 65, out: 57, file: 60, low: 45, tick: 86 };
+const NOTE = { q: 62, k: 69, v: 74, score: 65, out: 57, low: 45, tick: 86 };
 // the five notes of the program again, in four harmonies
 const TURNS = [[62, 69, 74, 65, 57], [62, 70, 74, 65, 58], [60, 69, 72, 65, 53], [60, 67, 72, 64, 55]];
 
@@ -15,54 +15,64 @@ function hits() {
     const five = (scene, at, step, force) => ['q', 'k', 'v', 'score', 'out'].forEach((v, i) => put(scene, at + i * step, v, force, 1.2));
     const three = (scene, at, step, force) => { together(scene, at, ['q', 'k', 'v'], force); put(scene, at + step, 'score', force, 1.2); put(scene, at + 2 * step, 'out', force, 1.6); };
 
-    // each doubling of the wall is a step up, and the last of it all of them at once
-    const grow = heard('wall', 1) - 0.5, grown = heard('wall', 1, 'working') + 0.2, near = heard('wall', 3) + 0.6;
+    // each thing after the last, and sooner; then each doubling of the wall a step up, and all of them in one moment
+    const begin = heard('wall', 0, 'decades'), last = heard('wall', 0, 'quickly') + 0.5;
+    for (let x = 0, w = 262; x < R - L - 40; x += w, w = Math.max(3, w * 0.842)) put('wall', mix(begin, last, x / (R - L)), 45, 0.4, 0.5);
+    const grow = heard('wall', 1, 'get'), grown = heard('wall', 1, 'time'), look = heard('wall', 3, 'has') - 0.3;
     for (let i = 0; i <= 12; i++) put('wall', mix(grow, grown, i / 12), 45 + [0, 5, 7, 12, 17, 19, 24, 29, 31, 36, 41, 43, 48][i], 0.42 - i * 0.018);
-    together('wall', heard('wall', 1, 'moment'), [45, 57, 'q', 'k', 'v'], 0.4);
-    for (let at = near; at < start('line') - start('wall') + 3; at += BEAT) put('wall', at, 'low', 0.3, 0.5);
-    ['word', 'at', 'a', 'time'].forEach((w) => put('line', heard('line', 1, w), 57, 0.4, 0.4));
-    put('line', heard('line', 1, 'programming'), 50, 0.45);
+    for (let at = grown + 0.3, n = 0; at < look; at += 2 * BEAT, n++) together('wall', at, n % 2 ? [45, 'k', 'v'] : [38, 'q', 'k', 'v'], 0.34);
+    for (let at = look + 1.1; at < start('need') - start('wall') - 0.2; at += BEAT) put('wall', at, 'low', 0.3, 0.5);
 
-    const top = heard('hidden', 1);
-    five('hidden', top + 0.6, 0.62, 0.45);
-    put('hidden', heard('hidden', 3, 'q'), 'q', 0.4); put('hidden', heard('hidden', 3, 'k'), 'k', 0.4); put('hidden', heard('hidden', 3, 'v'), 'v', 0.4);
-    three('hidden', ended('hidden', 5) + 0.1, 0.35, 0.5);
-    put('two', heard('two', 2, 'print'), 'tick', 0.3, 0.6);
+    five('need', heard('need', 1, 'run') + 0.5, 0.5, 0.45);
+    three('need', heard('need', 2, 'could') + 0.7, 0.35, 0.5);
+    [['q'], ['k'], ['scores', 'score', 1], ['v']].forEach(([w, v = w, n = 0]) => put('need', heard('need', 3, w, n), v, 0.4));
+    five('need', heard('need', 4, 'order') - 0.1, 0.16, 0.3); three('need', heard('need', 4, 'what') + 0.4, 0.3, 0.35);
+
+    const run = heard('record', 1, 'runs');
+    ['q', 'k', 'v', 'score', 'out'].forEach((v, i) => put('record', run + 0.7 + i * 0.62, v, 0.35, 0.8));
+    three('record', heard('record', 2, 'runs') + 0.5, 0.5, 0.4);
+    put('record', heard('record', 5, 'runs') + 0.3, 'tick', 0.35, 0.6);
+    three('record', heard('record', 5, 'graph', 1) + 0.4, 0.5, 0.3);
     // two programs are two notes that do not agree
-    put('two', heard('two', 4, 'wrote'), 57, 0.45); put('two', heard('two', 4, 'runs'), 58, 0.45); put('two', heard('two', 4, 'runs'), 57, 0.3);
+    put('record', heard('record', 6, 'wrote'), 57, 0.45); put('record', heard('record', 6, 'runs'), 58, 0.45); put('record', heard('record', 7, 'not'), 57, 0.4); put('record', heard('record', 7, 'not'), 58, 0.4);
 
-    together('turn', heard('turn', 1, 'camel'), [38, 45, 'q', 'k', 'v'], 0.5);
-    const away = heard('turn', 4) + 0.2;
-    ['out', 'score', 'v', 'k', 'q'].forEach((v, i) => put('turn', away + 1.6 + i * 0.32, v, 0.35, 1.4));
+    together('camel', heard('camel', 0, 'camel'), [38, 45, 'q', 'k', 'v'], 0.5);
+    ['out', 'score', 'v', 'k', 'q'].forEach((v, i) => put('camel', heard('camel', 2, 'graph') + 1.6 + i * 0.3, v, 0.35, 1.4));
+    together('camel', heard('camel', 4, 'both'), ['q', 'v'], 0.3); put('camel', heard('camel', 4, 'print'), 'tick', 0.3, 0.6);
 
-    const go = heard('run', 1, 'go');
-    together('run', go + 1.5, ['q', 'k', 'v'], 0.6);
-    put('run', heard('run', 2, 'wait') + 2.6, 'score', 0.6, 1.8);
-    for (let i = 0; i < 6; i++) put('run', heard('run', 3) + 0.4 + (i + 1) * (heard('run', 3, 'weights') + 1.1 - heard('run', 3)) / 6, 65 + [0, 4, 7, 12, 16, 19][i], 0.2, 0.6);
-    put('run', heard('run', 4, 'finally') + 1.2, 'out', 0.6, 1.8); put('run', heard('run', 4, 'finally') + 1.2, 45, 0.45, 1.8);
+    together('run', heard('run', 1, 'start') + 1.2, ['q', 'k', 'v'], 0.6);
+    put('run', heard('run', 2, 'wait') + 2, 'score', 0.6, 1.8);
+    put('run', heard('run', 3, 'side'), 'low', 0.45); put('run', heard('run', 3, 'side') + 1.1, 72, 0.45);
+    const value = heard('run', 4, 'value'), out = heard('run', 4, 'nothing') + 1.4, second = ended('run', 4) + 0.6;
+    put('run', value + 1, 'tick', 0.35, 0.6); put('run', value + 1.4, 67, 0.4); put('run', out, 'out', 0.6, 1.8); put('run', out, 45, 0.45, 1.8);
+    // the second input takes the other side, and another note for it
+    together('run', second + 0.8, ['q', 'k', 'v'], 0.45); put('run', second + 1.4, 'score', 0.45); put('run', second + 1.9, 64, 0.45); put('run', second + 2.65, 'tick', 0.3, 0.6); put('run', second + 3.1, 'out', 0.5, 1.6);
 
-    five('count', heard('count', 0, 'one') + 0.5, 0.5, 0.5);
+    five('count', heard('count', 0, 'line') + 1.1, 0.5, 0.5);
     three('count', heard('count', 1) + 0.6, 0.5, 0.55);
-    three('count', heard('count', 2) + 0.4, 0.5, 0.4);
-    for (const i of [0, 1]) three('same', heard('same', i, 'same') + 0.05, 0.09, 0.32);
-    put('order', heard('order', 1, 'write') + 0.7, 'tick', 0.25, 0.5); put('order', heard('order', 1, 'write') + 1.6, 'file', 0.5, 1.4); put('order', heard('order', 1, 'waits') + 1.5, 67, 0.5, 1.4);
-    put('branch', heard('branch', 2, 'one') + 1.0, 'v', 0.5); put('branch', heard('branch', 3, 'number') + 0.8, 'q', 0.5);
-    MORE.forEach((e, i) => put('branch', ended('branch', 3) + 0.6 + i * 0.13, road(e), 0.28, 0.6));
-    put('value', heard('value', 0, 'value'), 'v', 0.35); put('value', heard('value', 1, 'grad') + 1.4, 72, 0.4); together('value', heard('value', 3) + 1.4, [60, 'k', 72], 0.35);
-    put('faster', heard('faster', 1, 'everywhere') + 0.3, 'low', 0.45, 1.5); together('faster', heard('faster', 3, 'goes') + 0.4, [45, 'q', 'k', 'v'], 0.45);
-    together('home', heard('home', 0, 'changed') + 0.9, ['q', 'k', 'v', 'score', 'out'], 0.35);
-    together('home', heard('home', 1, 'program') + 0.5, [38, 45, 'q', 'k', 'v'], 0.6);
+    three('count', heard('count', 1, 'mark') + 0.2, 0.5, 0.4);
+
+    put('value', heard('value', 1, 'value'), 'v', 0.35);
+    ['out', 'score', 'k', 'q'].forEach((v, i) => put('value', heard('value', 2, 'returns') + 0.5 + i * 0.22, v, 0.32));
+    together('value', heard('value', 3, 'returns') + 0.6, [50, 'q', 'k', 'v'], 0.4);
+    put('value', heard('value', 5, 'everywhere') + 0.4, 'low', 0.45, 1.5); together('value', heard('value', 5, 'everywhere') + 0.6, ['q', 'v'], 0.35);
+    [50, 57, 62, 69].forEach((v, i) => put('value', heard('value', 6) + 0.3 + i * 0.62, v, 0.4, 1.2));
+
+    together('home', heard('home', 1, 'cpu'), [45, 'q'], 0.35); together('home', heard('home', 1, 'gpu'), [45, 'q', 'k', 'v'], 0.4);
+    together('home', heard('home', 2, 'changed'), [38, 45, 'q', 'k', 'v'], 0.45);
+    together('home', heard('home', 3, 'changed') + 0.9, ['q', 'k', 'v', 'score', 'out'], 0.4);
+    together('home', heard('home', 4, 'program') + 0.5, [38, 45, 'q', 'k', 'v'], 0.6);
 
     // the program under it all: five beats to a turn while it is run in lines, and three once it is a graph
     const under = (from, to, step, graph) => {
         const beats = graph ? [[0, 1, 2], [3], [4]] : [[0], [1], [2], [3], [4]];
         for (let n = 0, at = from; at + step * beats.length < to; n++) for (const b of beats) { b.forEach((k) => all.push([at, TURNS[n % 4][k] - (graph ? 0 : 12), 0.17, 1.2])); at += step; }
     };
-    under(start('line') + ended('line', 1) + 0.5, start('hidden') + 0.2, 0.4);
-    under(start('hidden') + ended('hidden', 2), start('hidden') + heard('hidden', 5), 0.4);
-    under(start('two') + 0.5, start('two') + heard('two', 4) - 0.3, 0.4);
-    under(start('order') + 0.4, start('faster') + heard('faster', 2), 0.4, true);
-    under(start('faster') + ended('faster', 3) + 0.4, start('home') + heard('home', 0, 'changed'), 0.3, true);
+    under(start('need') + 0.6, start('need') + heard('need', 1, 'run'), 0.4);
+    under(start('record') + 0.5, start('record') + run, 0.4);
+    under(start('record') + heard('record', 3), start('record') + heard('record', 5), 0.4);
+    under(start('value') + 0.4, start('value') + heard('value', 6), 0.4, true);
+    under(start('home') + 0.4, start('home') + heard('home', 2) - 0.3, 0.3, true);
     return all;
 }
 
