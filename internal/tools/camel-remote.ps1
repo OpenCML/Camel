@@ -3471,6 +3471,7 @@ Add-PhaseMark 'start'
 # segment from the first to the second and the build segment from the second to the third.
 $queuedAt = $startedAt
 $queueStartedAt = $null
+$slotWaitedSoFar = 0
 $buildStartedAt = $null
 $buildFinishedAt = $null
 $planStartedAt = $null
@@ -8352,9 +8353,34 @@ exit `$code
                 # began here") and this field says which gate it was, rather than the same key meaning
                 # two things across one file.
                 $run.queuedAtKind = 'slot'
-                $run.queueSeconds = [int]((Get-Date) - $queueStartedAt).TotalSeconds
+                $run.queueSeconds = $slotWaitedSoFar
                 $run.lastLine = $cleanLine
                 Set-BuildPhase 'queued' $cleanLine
+                Publish-Run
+                Write-Host $line
+                return
+            }
+            # The host counts the wait once a minute; the row says how long it is while it lasts.
+            if ($cleanLine -match '^\[camel-remote\] still waiting for a free (?:build|test) slot: (\d+) s') {
+                $run.queueSeconds = $slotWaitedSoFar + [int]$Matches[1]
+                $run.lastLine = $cleanLine
+                Publish-Run
+                Write-Host $line
+                return
+            }
+            # The end of that wait, with the seconds the host counted. The wait is not compile time, so a
+            # build that had to wait starts here.
+            if ($cleanLine -match '^\[camel-remote\] waited (\d+) s for a free (build|test) slot') {
+                $waitedFor = $Matches[2]
+                $slotWaitedSoFar += [int]$Matches[1]
+                $run.queueSeconds = $slotWaitedSoFar
+                if ($waitedFor -eq 'build') {
+                    $buildStartedAt = Get-Date
+                    $run.buildStartedAt = $buildStartedAt.ToString('o')
+                    $run.phase = 'building'
+                    Set-BuildPhase 'compiling' "[camel-remote] building $Config on $sshHost"
+                }
+                $run.lastLine = $cleanLine
                 Publish-Run
                 Write-Host $line
                 return
