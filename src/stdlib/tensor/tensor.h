@@ -21,6 +21,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <source_location>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -62,17 +63,23 @@ uint64_t numelOf(std::span<const int64_t> shape);
 /// (dtype.h); an unsupported code is refused.
 Array *createTensor(
     type::TypeCode dtype, std::span<const int64_t> shape, mm::IAllocator &allocator,
-    bool zeroInit = false);
+    bool zeroInit = false, const std::source_location &site = std::source_location::current());
+
+/// The tensor factory with the caller's site; the dtype, shape and zero fill are unchanged.
+Array *createTensorAt(
+    const std::source_location &site, type::TypeCode dtype, std::span<const int64_t> shape,
+    mm::IAllocator &allocator, bool zeroInit = false);
 
 /**
  * A tensor with `source`'s elements and dtype and the given shape, starting at element
  * `elementOffset` of `source` (which must leave at least the shape's element count).
  * It shares `source`'s block instead of copying it. Only the collected heap (mm::autoSpace)
- * can hold a view; for any other allocator this copies the elements.
+ * can hold a view; for any other allocator this copies the elements. The result records the
+ * site that asked for it.
  */
 Array *viewTensor(
     const Array *source, std::span<const int64_t> shape, mm::IAllocator &allocator,
-    uint64_t elementOffset = 0);
+    uint64_t elementOffset = 0, const std::source_location &site = std::source_location::current());
 
 /**
  * Refuses a tensor whose element type a kernel does not compute in, as

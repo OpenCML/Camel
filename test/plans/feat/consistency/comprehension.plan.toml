@@ -301,7 +301,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 [[tests]]
 cores = 8
 name = "each.race_the_lowest_fault_wins.parallel"
-desc = "The lowest-index fault wins at eight threads, where round order and completion order disagree. An arrived `each` over 840 rounds runs in parallel ranges: round 0 burns and then faults, round 421 faults at once, round 422 would answer 7, and the condition keeps only those three rounds. All three may start; round 421's fault arrives while round 0 is still burning, and round 422 may answer, yet the report is round 0's message -- the lowest-index fault -- because `each` reports the lowest-index fault whichever round reached its fault first (design principles 3.6). The test reads the reported fault and not a scheduler line: the parallel range's split is not pinned, so no start count or range count is asserted."
+desc = "The lowest-index fault wins at eight threads, where round order and completion order disagree. An arrived `each` over 840 rounds runs in parallel ranges: round 0 burns and then faults, round 421 faults at once, round 422 would answer 7, and the condition keeps only those three rounds. All three may start; round 421's fault arrives while round 0 is still burning, and round 422 may have answered before round 0's fault is known; once that fault is known a started round above 0 stops at its next node (design principles 3.6; `docs/design/release/principles.cn.md:176`; `docs/design/release/reference/repetition.cn.md:174`). Yet the report is round 0's message -- the lowest-index fault -- because `each` reports the lowest-index fault whichever round reached its fault first (design principles 3.6). The test reads the reported fault and not a scheduler line: the parallel range's split is not pinned, so no start count or range count is asserted."
 kind = "negative"
 case = "../../../cases/consistency/comprehension/race_the_lowest_fault_wins.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl"]
@@ -314,14 +314,14 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 [[tests]]
 cores = 8
 name = "each.fault_stops_rounds_above.parallel"
-desc = "A collecting `each` reports the lowest fault, and no round above a fault it already knows starts. Over sixty-four rounds, round 60 faults at once; the parallel range scheduler splits the space, so a round above 60 may already have started before round 60's fault is known -- that round is allowed to finish or stop at its next node, and its own fault is not the one reported. The report is round 60's fault, the lowest-index one; a run that reports the fault above it fails on the message, and the lower rounds below 60 still run. The split is not pinned, so no start count is asserted."
-kind = "negative"
+desc = "A round that a lower fault abandons stops at its next node. Over sixty-four rounds, round 0 waits for round 32's start signal and then faults; round 32 is inside the call `fib(31)`, which runs to its return and writes its sink, and the node after that call would record that a round above the fault ran on. The call is one node and completes, while the round's next node must not run (`docs/design/release/principles.cn.md:176`; `docs/design/release/reference/repetition.cn.md:174`). `try` catches the low fault so the effects are read after the rounds join; signals, not a duration, order the two rounds, and the split is not pinned."
+kind = "positive"
 case = "../../../cases/consistency/comprehension/fault_stops_rounds_above.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl"]
 backends = ["prl"]
-expect_exit = 1
-expect_output_contains = ["round 60 faults"]
-expect_output_not_contains = ["a round above the fault started", "Segmentation fault", "dumped core"]
+expect_exit = 0
+expect_output_contains = ["round 32 call completed", "the node after the call did not run"]
+expect_output_not_contains = ["a round above the fault ran on", "round 32 call did not complete", "unexpected", "Segmentation fault", "dumped core"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
 [[tests]]

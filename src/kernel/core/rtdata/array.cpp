@@ -158,9 +158,10 @@ Array *Array::createRankZeroAt(
     return array;
 }
 
-Array *
-Array::view(Array *source, std::span<const int64_t> extents, uint64_t elementOffset) {
-    return viewAt(std::source_location{}, source, extents, elementOffset);
+Array *Array::view(
+    Array *source, std::span<const int64_t> extents, uint64_t elementOffset,
+    const std::source_location &site) {
+    return viewAt(site, source, extents, elementOffset);
 }
 
 Array *Array::viewAt(

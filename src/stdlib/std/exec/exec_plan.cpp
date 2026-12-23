@@ -2997,11 +2997,10 @@ void planRefRows(
     plan.refProducedAt.assign(count, 0);
     plan.refTakesAt.assign(count, 0);
     plan.refKeptAt.assign(count, 0);
-    // Built only when the graph has an incoming reference formal. With none, the vector stays
-    // empty: every reader guards its index (a value is incoming only inside the vector), and
-    // `applyRefIncomingFormals` walks an empty table at every call instead of a full node-ref
-    // column of zeros.
-    plan.refIncomingAt.clear();
+    // Appended in topo order by the walk below, so the list is sorted and unique. With no
+    // incoming reference formal it stays empty: `applyRefIncomingFormals` walks it at a call, and
+    // a graph with no such formal walks nothing instead of a column as long as its node table.
+    plan.refIncomingPositions.clear();
     plan.refExternalAt.assign(nodeCount, 0);
     plan.refBorrowedAt.assign(nodeCount, 0);
     // A value the graph reads but does not own and that can carry a count is borrowed from its
@@ -3231,10 +3230,7 @@ void planRefRows(
             plan.refProducedAt[idx] = 1;
         }
         if (incomingFormal) {
-            if (plan.refIncomingAt.empty()) {
-                plan.refIncomingAt.assign(nodeCount, 0);
-            }
-            plan.refIncomingAt[value] = 1;
+            plan.refIncomingPositions.push_back(static_cast<uint32_t>(idx));
         }
         plan.refKeptAt[idx] = kept ? 1 : 0;
     }
@@ -3299,9 +3295,9 @@ void planRefRows(
         for (const ExecPlan::RefGiveBack &row : plan.refGiveBacksAt(idx)) {
             // A zero-use formal's give-back is its entry row: it runs with the other entry rows
             // when the frame arrives, not again when the walk passes the port.
-            const bool incomingEntry =
-                row.value < plan.refIncomingAt.size() && plan.refIncomingAt[row.value] != 0 &&
-                row.value < plan.topoIndexByRef.size() && plan.topoIndexByRef[row.value] == idx;
+            const bool incomingEntry = plan.isIncomingRefFormal(row.value) &&
+                                       row.value < plan.topoIndexByRef.size() &&
+                                       plan.topoIndexByRef[row.value] == idx;
             plan.refEntries.push_back(
                 ExecPlan::RefEntry{
                     .kind         = ExecPlan::RefEntryKind::GiveBack,
@@ -3343,8 +3339,7 @@ void planRefRows(
             }
             const bool external =
                 entry.value < plan.refExternalAt.size() && plan.refExternalAt[entry.value] != 0;
-            const bool incoming =
-                entry.value < plan.refIncomingAt.size() && plan.refIncomingAt[entry.value] != 0;
+            const bool incoming = plan.isIncomingRefFormal(entry.value);
             const bool inTopo = entry.value < plan.topoIndexByRef.size() &&
                                 plan.topoIndexByRef[entry.value] != ExecPlan::kNotInPlan;
             const bool usesProduced =
@@ -3384,8 +3379,7 @@ void planRefRows(
     plan.refFrameHeldBase.clear();
     for (size_t idx = 0; idx < count; ++idx) {
         const gc_node_ref_t value = plan.topo[idx];
-        const bool incoming       = value < nodeCount && value < plan.refIncomingAt.size() &&
-                                    plan.refIncomingAt[value] != 0;
+        const bool incoming       = value < nodeCount && plan.isIncomingRefFormal(value);
         if (plan.refProducedAt[idx] == 0 && plan.refTakesAt[idx] == 0 && !incoming) {
             continue;
         }
@@ -3834,7 +3828,7 @@ bool rowsOfValueAreExecuted(const ExecPlan &plan, gc_node_ref_t value) noexcept 
     if (value < plan.refExternalAt.size() && plan.refExternalAt[value] != 0) {
         return true;
     }
-    if (value < plan.refIncomingAt.size() && plan.refIncomingAt[value] != 0) {
+    if (plan.isIncomingRefFormal(value)) {
         return true;
     }
     if (value >= plan.topoIndexByRef.size()) {
@@ -3861,15 +3855,17 @@ bool valueIsForkShared(const ExecPlan &plan, gc_node_ref_t value) noexcept {
 /// incoming formal). A further holder has no base in this frame, so its terminal row still returns
 /// a copy and clears the slot.
 bool valueOwnsBase(const ExecPlan &plan, gc_node_ref_t value) noexcept {
-    if (value < plan.refIncomingAt.size() && plan.refIncomingAt[value] != 0) {
-        return true;
-    }
     if (value >= plan.topoIndexByRef.size()) {
         return false;
     }
     const size_t position = plan.topoIndexByRef[value];
-    return position != ExecPlan::kNotInPlan && position < plan.refProducedAt.size() &&
-           plan.refProducedAt[position] != 0;
+    if (position == ExecPlan::kNotInPlan) {
+        return false;
+    }
+    if (plan.isIncomingRefFormalAt(position)) {
+        return true;
+    }
+    return position < plan.refProducedAt.size() && plan.refProducedAt[position] != 0;
 }
 
 /// The rows of one position of `topo`: the holds a value taken at that position and the references
@@ -4166,12 +4162,8 @@ void applyRefIncomingFormals(const ExecPlan &plan, camel::core::context::Frame *
     if (frame == nullptr || plan.graph == nullptr || frame->graph() != plan.graph) {
         return;
     }
-    for (size_t value = 0; value < plan.refIncomingAt.size(); ++value) {
-        if (plan.refIncomingAt[value] == 0 || value >= plan.topoIndexByRef.size()) {
-            continue;
-        }
-        const size_t position = plan.topoIndexByRef[value];
-        if (position == ExecPlan::kNotInPlan || position >= plan.topo.size()) {
+    for (const uint32_t position : plan.refIncomingPositions) {
+        if (position >= plan.topo.size()) {
             continue;
         }
         // Only the formal's own port position carries its entry rows (the prefetched copies and a
@@ -4466,9 +4458,7 @@ size_t ExecPlan::refKeptTotal() const {
 
 size_t ExecPlan::refHandoffsTotal() const { return refEntriesOfKind(RefEntryKind::Handoff); }
 
-size_t ExecPlan::refIncomingTotal() const {
-    return static_cast<size_t>(std::count(refIncomingAt.begin(), refIncomingAt.end(), uint8_t{1}));
-}
+size_t ExecPlan::refIncomingTotal() const { return refIncomingPositions.size(); }
 
 bool ExecPlan::refBalanceHolds() const {
     return refProducedTotal() + refCopiesTotal() + refIncomingTotal() ==

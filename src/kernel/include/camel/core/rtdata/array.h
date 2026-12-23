@@ -349,9 +349,10 @@ class Array : public rtdata::Object {
 
     /// A view of `source`'s compact data: `extents` elements starting at `elementOffset`.
     /// The view shares the block; an inline source is promoted (copied once) first. Only
-    /// compact arrays can be viewed.
-    static Array *
-    view(Array *source, std::span<const int64_t> extents, uint64_t elementOffset = 0);
+    /// compact arrays can be viewed. The view records the site that asked for it.
+    static Array *view(
+        Array *source, std::span<const int64_t> extents, uint64_t elementOffset = 0,
+        const std::source_location &site = std::source_location::current());
 
     /// The view factory with the caller's site; the shared block and its view count stay here.
     static Array *viewAt(

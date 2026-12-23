@@ -4,10 +4,12 @@
  * answer 7, and the condition keeps only those three rounds.
  *
  * All three can start in parallel ranges: round 421's fault arrives while round 0 is still burning,
- * and round 422 may answer, but the report is round 0's `LowestRound` -- `each` reports the
- * lowest-index fault (design principles 3.6), whichever round reached its fault first. Round 0's
- * burn only keeps its fault from arriving first, which is what makes this a reading of the index
- * rule rather than of completion order.
+ * and round 422 may answer before round 0's fault is known; once it is known a started round above
+ * 0 stops at its next node (`docs/design/release/principles.cn.md:176`;
+ * `docs/design/release/reference/repetition.cn.md:174`). The report is round 0's
+ * `LowestRound` -- `each` reports the lowest-index fault (design principles 3.6), whichever round
+ * reached its fault first. Round 0's burn only keeps its fault from arriving first, which is what
+ * makes this a reading of the index rule rather than of completion order.
  *
  * The rounds are split into ranges at run time; how many and where is the pool's answer and is not
  * pinned. The entry reads the fault that is reported.

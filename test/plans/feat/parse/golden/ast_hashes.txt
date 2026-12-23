@@ -3156,7 +3156,7 @@ c5ca7850e5e7a584 ok test/cases/consistency/comprehension/err_each_writes_outside
 31df614adbdf4810 ok test/cases/consistency/comprehension/err_not_an_array.cml
 08da2458c069daa4 no test/cases/consistency/comprehension/err_race_for.cml
 fd59ef47f4160339 ok test/cases/consistency/comprehension/fallback_reason_unnamed.cml
-1e1c83cb53c054be ok test/cases/consistency/comprehension/fault_stops_rounds_above.cml
+740a922fd9413f22 ok test/cases/consistency/comprehension/fault_stops_rounds_above.cml
 c2973df1bb7daf25 ok test/cases/consistency/comprehension/find_counts_the_rounds_it_starts.cml
 c96f3ddd06e11f59 ok test/cases/consistency/comprehension/find_early_stop_and_full_walk.cml
 6c9ff3afc2263581 ok test/cases/consistency/comprehension/find_fault_propagates.cml
@@ -3189,7 +3189,7 @@ ccf45c1f9e913ffc ok test/cases/consistency/comprehension/race_for_fastest_node.c
 b1f7a470ee1fac5a ok test/cases/consistency/comprehension/race_over_string.cml
 9c6d6702dccd2949 ok test/cases/consistency/comprehension/race_reports_a_fault_before_the_winner.cml
 1d84ea5e9fc3d492 ok test/cases/consistency/comprehension/race_settlement.cml
-5fd19783e74dc952 ok test/cases/consistency/comprehension/race_the_lowest_fault_wins.cml
+1942a68dbdf2ca8a ok test/cases/consistency/comprehension/race_the_lowest_fault_wins.cml
 22516c5e559f7b90 ok test/cases/consistency/comprehension/race_with_a_function_value_arm_stays_an_each.cml
 6975fef7d234bd22 ok test/cases/consistency/comprehension/race_with_a_recursive_arm_a_fast_arm_releases_the_slow_one.cml
 b459482367f13ce6 ok test/cases/consistency/comprehension/race_with_a_recursive_arm_is_an_each.cml

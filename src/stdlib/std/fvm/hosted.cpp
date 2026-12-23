@@ -302,7 +302,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callEachRange(
     borrowedRootFrame_ = frame;
     eachHook_          = eachHook;
     try {
-        CallResult result  = callBorrowed(roundStartPc, frame, &loop);
+        CallResult result  = callBorrowedEachRange(roundStartPc, frame, &loop);
         nestedCalls_       = savedNested;
         producerDelivered_ = savedDelivered;
         producerElement_   = savedElement;
