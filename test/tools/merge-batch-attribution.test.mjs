@@ -78,7 +78,7 @@ function scenario(tag, lanes, { arrivalFile = '' } = {}) {
             `process.exit(!fs.existsSync('src/bad.txt') && fs.readFileSync(${JSON.stringify(RECORD)}, 'utf8') === want ? 0 : 1);\n`,
     )
     write(maker, 'scripts/generated-files.json', JSON.stringify({ generated: [{ file: RECORD, regenerate: 'node gen.mjs write', check: 'node gen.mjs check' }] }) + '\n')
-    write(maker, 'scripts/check-doc-links.mjs', `import fs from 'node:fs';\nprocess.exit(fs.existsSync('docs/arrival-bad.md') ? 1 : 0);\n`)
+    write(maker, 'scripts/check-doc-links.mjs', `import fs from 'node:fs';\nprocess.exit(fs.existsSync('docs/arrival-bad.md') || fs.existsSync('src/link-bad.txt') ? 1 : 0);\n`)
     write(maker, 'src/in.txt', '1\n')
     write(maker, RECORD, 'from 1\n')
     write(maker, 'docs/.gitkeep', '')
@@ -95,6 +95,7 @@ function scenario(tag, lanes, { arrivalFile = '' } = {}) {
     fs.writeFileSync(
         buildStub,
         `import fs from 'node:fs';import { execFileSync } from 'node:child_process';\n` +
+            `fs.writeFileSync(${JSON.stringify(path.join(root, 'built'))}, '1');\n` +
             `const flag = ${JSON.stringify(path.join(root, 'arrived'))};\nif (${JSON.stringify(arrivalFile)} && !fs.existsSync(flag)) {\n  fs.writeFileSync(flag, '1');\n` +
             `  const g = (a) => execFileSync('git', ['-C', ${JSON.stringify(maker)}, ...a]);\n` +
             `  fs.writeFileSync(${JSON.stringify(path.join(maker, arrivalFile || 'none'))}, 'x\\n');\n` +
@@ -108,7 +109,7 @@ function scenario(tag, lanes, { arrivalFile = '' } = {}) {
     const out = `${result.stdout ?? ''}${result.stderr ?? ''}`
     const line = out.split('\n').filter((one) => one.startsWith('MERGE_BATCH_RESULT ')).pop()
     const parsed = line ? JSON.parse(line.slice('MERGE_BATCH_RESULT '.length)) : null
-    return { status: result.status ?? -1, out, remote, shas, parsed, integration: git(remote, ['rev-parse', 'integration']), root0 }
+    return { status: result.status ?? -1, out, remote, shas, parsed, integration: git(remote, ['rev-parse', 'integration']), root0, built: fs.existsSync(path.join(root, 'built')) }
 }
 
 const four = [
@@ -132,6 +133,10 @@ check('a lane that only makes the entry stale is not blamed', stale.status === 0
 const arrival = scenario('arrival', [{ name: 'lane/a', file: 'src/in.txt', text: '2\n' }], { arrivalFile: 'docs/arrival-bad.md' })
 check('a red arrival: nothing is pushed over it', arrival.status !== 0 && arrival.integration !== arrival.root0 && !(arrival.parsed?.pushed ?? false), arrival.out)
 check('the arrival is blamed and no lane is named', arrival.parsed?.attribution && arrival.parsed.attribution.firstFailingLane === null && /the arrival itself/.test(arrival.parsed.attribution.note), JSON.stringify(arrival.parsed?.attribution) + '\n' + arrival.out)
+
+const link = scenario('link', [{ name: 'lane/b', file: 'src/link-bad.txt', text: 'b\n' }])
+check('a merged tree with a broken doc link: refused before the build, nothing pushed', link.status === 2 && !link.built && link.integration === link.root0 && /doc-links check fails on the merged tree, before the build/.test(link.out), `built ${link.built}\n${link.out}`)
+check('a clean batch does build', stale.built, stale.out)
 
 fs.rmSync(top, { recursive: true, force: true })
 const failed = checks.filter((one) => !one.holds)
