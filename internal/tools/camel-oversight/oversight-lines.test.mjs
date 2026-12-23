@@ -3,7 +3,7 @@
 
 // The self-check of lines.js. Run: node internal/tools/camel-oversight/oversight-lines.test.mjs
 import assert from 'node:assert/strict'
-import { HOUR, MINUTE, handsOf, haltedLines, judgeBind, judgeSay, loadLines, readTrees, strays, bindProblem, cardOfBranch, cardState, problems, readLine, report, sayProblem, stopped, writeCards } from './lines.js'
+import { HOUR, MINUTE, handsOf, haltedLines, judgeBind, judgeSay, loadLines, readRefs, readTrees, strays, bindProblem, cardOfBranch, cardState, problems, readLine, report, sayProblem, stopped, writeCards } from './lines.js'
 
 let ran = 0
 const check = (name, body) => {
@@ -171,6 +171,8 @@ check('a gate that watches lets through what a gate that refuses stops, and a re
     const data = await loadLines(git, 'x')
     const absent = await loadLines(async () => '', 'x')
     const read = await readTrees(async () => 'worktree D:/wt/A\nHEAD 1\nbranch refs/heads/lane/x\n\nworktree D:/wt/b\nHEAD 1\ndetached\n')
+    const refs = await readRefs(async (args) => (args[0] === 'log' ? '20 Merge the batch built at 12ab: lane/a, dm/b\n10 Merge lane/c into integration\n5 Merge lane/a into integration\n5 generated files' : ''), 'origin', new Map())
+    check('a branch has landed whether it was merged alone or in a batch', () => assert.deepEqual([...refs.landed], [['lane/a', 20000], ['dm/b', 20000], ['lane/c', 10000]]))
     check('the lines are read off a ref, and a ref without any reads as none', () => {
         assert.equal(data.mode, 'refuse')
         assert.equal(data.lines[0].cards[0].id, 'C-1-1')

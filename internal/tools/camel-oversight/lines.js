@@ -261,8 +261,9 @@ export async function readRefs(git, remote, handed) {
     }
     const landed = new Map()
     for (const row of String(await git(['log', '--first-parent', '--merges', '--since=30 days ago', '--format=%ct %s', integration])).split('\n')) {
-        const m = /^(\d+) Merge ((?:lane|dm)\/\S+)/.exec(row)
-        if (m && !landed.has(m[2])) landed.set(m[2], Number(m[1]) * 1000)
+        // One branch, `Merge <branch> into …`, or a batch, `Merge the batch built at <sha>: <branch>, <branch>`.
+        const m = /^(\d+) Merge (?:the batch [^:]*: )?((?:lane|dm)\/.*)$/.exec(row)
+        for (const name of m ? m[2].split(' into ')[0].split(/,\s*/) : []) if (!landed.has(name)) landed.set(name, Number(m[1]) * 1000)
     }
     return { open: [...open.values()], landed }
 }
