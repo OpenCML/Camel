@@ -6,7 +6,8 @@
 // every round sends it, member by member (the escape of the loop's cotangent), and it is the same
 // sum whichever of the state's two members reads it. Two states with a tangent each make the tape
 // hold the round's values of both, and the struct's cotangent is a struct. The rounds are decided by
-// the data (`s < limit`), at a limit that stops the loop after 4 rounds at the weights below.
+// the data (`s < limit`), at a limit that stops the loop after 4 rounds at the weights below. The
+// loop's final state is read with `->last` (`docs/design/release/reference/repetition.cn.md:36`).
 import { with_grad } from autodiff
 import { grad } from vjp
 
@@ -14,12 +15,12 @@ type P = { w: float, v: float }
 
 with <m: P>
 func f(limit: float) => float {
-    let (s, t) = loop s = 1.0, t = 2.0 while s < limit do (s * m.w + t, t + m.v)
+    let (s, t) = (loop s = 1.0, t = 2.0 while s < limit do (s * m.w + t, t + m.v))->last
     return s + t
 }
 
 func f_plain(w: float, v: float, limit: float) => float {
-    let (s, t) = loop s = 1.0, t = 2.0 while s < limit do (s * w + t, t + v)
+    let (s, t) = (loop s = 1.0, t = 2.0 while s < limit do (s * w + t, t + v))->last
     return s + t
 }
 
