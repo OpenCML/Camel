@@ -171,7 +171,7 @@ void *GrowableFreeListAllocator::alloc(size_t size, size_t align) {
     if (LIKELY(count != 0)) {
         const size_t hint = std::min(hint_.load(std::memory_order_relaxed), count - 1);
         if (void *ptr = segments_[hint].load(std::memory_order_acquire)->alloc(size, align)) {
-            noteAllocated(totalFor(size));
+            noteAllocated(freeListBlockBytes(size));
             return ptr;
         }
         // Newest first: older segments are the fullest.
@@ -181,7 +181,7 @@ void *GrowableFreeListAllocator::alloc(size_t size, size_t align) {
             }
             if (void *ptr = segments_[i].load(std::memory_order_acquire)->alloc(size, align)) {
                 hint_.store(i, std::memory_order_relaxed);
-                noteAllocated(totalFor(size));
+                noteAllocated(freeListBlockBytes(size));
                 return ptr;
             }
         }
@@ -196,12 +196,12 @@ void *GrowableFreeListAllocator::allocSlow(size_t size, size_t align, size_t see
     for (size_t i = seenSegments; i < count; ++i) {
         if (void *ptr = segments_[i].load(std::memory_order_acquire)->alloc(size, align)) {
             hint_.store(i, std::memory_order_relaxed);
-            noteAllocated(totalFor(size));
+            noteAllocated(freeListBlockBytes(size));
             return ptr;
         }
     }
 
-    const size_t blockBytes    = totalFor(size);
+    const size_t blockBytes    = freeListBlockBytes(size);
     const size_t segmentBytes  = nextSegmentBytes(blockBytes, count);
     FreeListAllocator *segment = nullptr;
     try {
@@ -227,7 +227,7 @@ void *GrowableFreeListAllocator::allocSlow(size_t size, size_t align, size_t see
     reservedBytes_.fetch_add(segmentBytes, std::memory_order_relaxed);
     segmentCount_.store(count + 1, std::memory_order_release);
     hint_.store(count, std::memory_order_relaxed);
-    noteAllocated(totalFor(size));
+    noteAllocated(freeListBlockBytes(size));
     return ptr;
 }
 
@@ -242,10 +242,12 @@ FreeListAllocator *GrowableFreeListAllocator::segmentOf(void *ptr) const {
     return nullptr;
 }
 
-void GrowableFreeListAllocator::freeRecorded(void *payload) {
+size_t GrowableFreeListAllocator::freeRecorded(void *payload) {
     FreeListAllocator *segment = segmentOf(payload);
     GUARD(segment != nullptr, "freeRecorded() was given a pointer this space does not hold");
-    segment->freeRecorded(payload);
+    const size_t blockBytes = segment->freeRecorded(payload);
+    noteFreed(blockBytes);
+    return blockBytes;
 }
 
 void GrowableFreeListAllocator::free(void *payload, size_t payloadSize) {
@@ -257,7 +259,7 @@ void GrowableFreeListAllocator::free(void *payload, size_t payloadSize) {
     if (UNLIKELY(!segment)) {
         return;
     }
-    const size_t blockBytes = totalFor(payloadSize);
+    const size_t blockBytes = freeListBlockBytes(payloadSize);
     segment->free(payload, payloadSize);
     noteFreed(blockBytes);
 }
@@ -271,7 +273,7 @@ void GrowableFreeListAllocator::releaseReservation(void *payload, size_t payload
     if (UNLIKELY(!segment)) {
         return;
     }
-    const size_t blockBytes = totalFor(payloadSize);
+    const size_t blockBytes = freeListBlockBytes(payloadSize);
     segment->releaseReservation(payload, payloadSize);
     noteFreed(blockBytes);
 }
@@ -281,7 +283,7 @@ void GrowableFreeListAllocator::freeBulk(const std::vector<FreeRequest> &request
     if (count == 1) {
         size_t bytes = 0;
         for (const FreeRequest &request : requests) {
-            bytes += totalFor(request.payloadSize);
+            bytes += freeListBlockBytes(request.payloadSize);
         }
         segments_[0].load(std::memory_order_acquire)->freeBulk(requests);
         noteFreed(bytes);
@@ -293,7 +295,7 @@ void GrowableFreeListAllocator::freeBulk(const std::vector<FreeRequest> &request
         for (size_t i = count; i-- > 0;) {
             if (segments_[i].load(std::memory_order_acquire)->contains(request.payload)) {
                 perSegment[i].push_back(request);
-                bytes += totalFor(request.payloadSize);
+                bytes += freeListBlockBytes(request.payloadSize);
                 break;
             }
         }

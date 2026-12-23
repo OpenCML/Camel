@@ -117,7 +117,8 @@ struct GrowableSpaceConfig {
     bool payloadIsValue = false;
 };
 
-/// Occupancy of a growable space. `usedBytes` counts object headers.
+/// Occupancy of a growable space. `usedBytes` sums the lengths of the blocks the space has handed
+/// out and not yet been given back, the same length `available` leaves out of what is reserved.
 struct SpaceUsage {
     size_t segments      = 0;
     size_t reservedBytes = 0;
@@ -141,9 +142,9 @@ class GrowableSpaceBase {
     SpaceUsage usage() const;
 
   protected:
-    /// Size of the segment to reserve for a block of `blockBytes` (header included). Throws
-    /// MemoryExhausted when the limit, or the segment table, has no room for it. Called with
-    /// the growth mutex held.
+    /// Size of the segment to reserve for a block of `blockBytes` (the length the allocating space
+    /// asks a segment for). Throws MemoryExhausted when the limit, or the segment table, has no
+    /// room for it. Called with the growth mutex held.
     size_t nextSegmentBytes(size_t blockBytes, size_t segmentCount) const;
     [[noreturn]] void throwHostExhausted(size_t blockBytes) const;
 
@@ -185,8 +186,9 @@ class GrowableFreeListAllocator final : public IAllocator, public detail::Growab
     /// through `free`; see `FreeListAllocator::releaseReservation`.
     void releaseReservation(void *payload, size_t payloadSize);
     /// The release of a raw block whose length the segment that handed it out recorded; see
-    /// FreeListAllocator::freeRecorded.
-    void freeRecorded(void *payload) override;
+    /// FreeListAllocator::freeRecorded. The space gives back what the block took when it was
+    /// handed out, the same length the release subtracted from the segment's free list.
+    size_t freeRecorded(void *payload) override;
     size_t available() const override;
     bool contains(void *ptr) const override { return segmentOf(ptr) != nullptr; }
     void iterateAllocated(
