@@ -16,6 +16,7 @@
 #include "camel/runtime/graph.h"
 #include "compile.h"
 #include <array>
+#include <atomic>
 #include <condition_variable>
 #include <cstdlib>
 #include <functional>
@@ -114,6 +115,11 @@ struct FastVmEachHook {
         void *host, ctx::Frame &frame, const camel::runtime::ExecLoop &loop,
         const LoopPc &pcs) = nullptr;
     void *host             = nullptr;
+    /// A ranged round (callEachRange) stops at the next root-frame node after this counter names
+    /// a round below its own; the host sets it for the PRL range loop and leaves it null where a
+    /// round may not be abandoned. The ordinary and inspected loops never read it.
+    const std::atomic<size_t> *faultRound = nullptr;
+    size_t round                          = 0;
 };
 class FastVmChainScope {
   public:
@@ -281,6 +287,10 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
         // null; `rootFrame` is still held and the caller must not release the frame or restore the
         // call stack. The host resumes it through resumeHostedWait() after the wait arrives.
         bool waiting = false;
+        // True when a ranged round stopped at a root-frame node boundary because the host's
+        // `faultRound` named a lower round. The round was abandoned, not joined: its frame and
+        // values stay with the range and are released with the range.
+        bool stopped = false;
     };
 
     /// Where a hosted activation stopped at a wait. The interpreter's call stack stays where it
@@ -856,6 +866,23 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
         size_t pc, ctx::Frame *rootFrame, const camel::runtime::ExecLoop *producing,
         const HostedResume *resume, bool mayWait = false);
     CallResult callBorrowedInspected(
+        size_t pc, ctx::Frame *rootFrame, const camel::runtime::ExecLoop *producing,
+        const HostedResume *resume, bool mayWait, bool rootActivation);
+    /// The same loop compiled a third time, only for a round that a host owns
+    /// (`callEachRange`): eachrangevm.cpp compiles gotovm.cpp under this name, and only this build
+    /// carries the `faultRound` stop at a root-frame node boundary. The ordinary and inspected
+    /// loops have no such instruction.
+    CallResult callBorrowedEachRange(size_t pc, ctx::Frame *rootFrame);
+    CallResult callBorrowedEachRange(size_t pc, ctx::Frame *rootFrame, bool rootActivation);
+    CallResult callBorrowedEachRange(
+        size_t pc, ctx::Frame *rootFrame, const camel::runtime::ExecLoop *producing);
+    CallResult callBorrowedEachRange(
+        size_t pc, ctx::Frame *rootFrame, const camel::runtime::ExecLoop *producing,
+        bool rootActivation);
+    CallResult callBorrowedEachRange(
+        size_t pc, ctx::Frame *rootFrame, const camel::runtime::ExecLoop *producing,
+        const HostedResume *resume, bool mayWait = false);
+    CallResult callBorrowedEachRange(
         size_t pc, ctx::Frame *rootFrame, const camel::runtime::ExecLoop *producing,
         const HostedResume *resume, bool mayWait, bool rootActivation);
     slot_t call(size_t pc, ctx::Frame *rootFrame, bool rootActivation = false);
