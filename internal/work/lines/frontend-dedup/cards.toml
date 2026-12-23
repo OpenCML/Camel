@@ -20,3 +20,8 @@ id = "C-1216-515"
 do = "checker 报 operand 的 NoMatchingFunction 并留记录（非静态轮 GIR 不再靠 inferTypeOf 的 scratch 报）；pending 泛型调用的结果型（含 typeof 退出型）在实例化时定下并进记录；随后删 resolvePlaceholder 的窄回退（只两情形：结果型未定泛型调用；检查器判 NoMatchingFunction 暂由建图器给型）"
 done = "两例（typeof.reported_once、typeof.same_number_in_two_modules.fvm）不改期望而绿；resolvePlaceholder 的 inferTypeOf 回退 0 调用；旧路/重复诊断 0；changed 对当时红表逐名 new=0；guards/AST/traces；与另两张卡都做完才删 inferTypeOf，谁后落地谁删"
 after = ["C-1216-510"]
+
+[[card]]
+id = "C-1216-552"
+do = "typeof 树例（`tree_unzip` 的 `typeof(first_leaf(r,s))`）：递归 generic match 体里 `first_field::<S>()` 实参型为 ? → fit Undecided → 实例结果型 unknown；A checker 侧常量折叠 / B builder 写 InstanceRecord::resultType 并让 typeof 等；先报方案再动机制"
+done = "tree 例转绿（或方案裁定后落地）；changed new=0；guards/AST/traces"

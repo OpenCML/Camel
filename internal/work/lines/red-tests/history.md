@@ -60,3 +60,8 @@ C-1216-519（C-503 复查：chainsInRunOrder 顶层也按层级排、去掉按�
 
 ## 2026-12-24T05:22+08:00 C-530 读数 + C-543 范围扩到 4 条（疑 C-519）
 lane-prl-each 在 `b57d003bff`（`61395ed2c9` initialize + index slow/300000，基 88be）跑整份 `tools.debugger`（run `20261224_050815_57160_8jap`）：18 条 **14 pass / 4 fail**，无 signal/无 timeout。`debugger.index_lookup` **pass 589.1 ms**（新 slow 条 300000），其余 dap_* 13 条 pass。**4 fail 全在行号/停点/帧归属，非启动因**：`debugger.explain`（1/21）与 `explain_opened`（1/18）= C-543 两条，唯一失败检查是 `continue` 后同线再停（65:13→65:5 / 67:13→67:5），无 `Program finished`；慢条 `debugger.dap_frames`（18/102）、`debugger.cli_session`（16/57）同族（next 落线错 folded.cml:24:16 / 17:13 代替 18/19/25、arm 名 `big` 不在帧、bt `pick:18:19`）。线索：339 不含而 147ca 含的 **C-519 `73b4d0d27e` Order every region's chains by precedence level**（`src/stdlib/std/exec/plan_regions.cpp`）是这批里唯一改执行链顺序的；C-521 Match 生命期对不上。C-543 范围扩到 4 条（dap_frames/cli_session 340 fast 未跑到、基线需在 147ca 前点绿），换绑 lane-prl-each；C-530 换底 `ad53593185` 复跑后交回（其余 14 条绿 + 4 条归 C-543）。
+
+## 2026-12-24T05:35+08:00 P6 审计裁定（D-1224-29）与归档
+- 发现 1（文档冲突）不成立：现尖 `language/04_execution_model.md` §4.8“故障”已写“被放弃的轮不再往下走，正在执行的节点跑完”，与原则一致；审计读旧版。不改。
+- 发现 2（覆盖变弱）：开 **C-1216-553** 补回 `fault_stops_rounds_above`/`race_the_lowest_fault_wins` 两断言；口径=只写规则定死的（报出下标最小的故障、下标更小的轮一定开始；更大下标未开始的不再开始仅单线程后端断言、prl 不断言启动轮数）。
+- 归档：两张 tsv 原件（`2026-12-24-p6-audit-full.tsv`、`-files.tsv`）已推归档仓库 `Camel-Archive` `main` `cc697ab65c`（`internal/reports/` 同路径），本仓 internal 只留审计页一页；页内已改路径并加补记。`internal/` 文件数不再被三张审计产物占满。

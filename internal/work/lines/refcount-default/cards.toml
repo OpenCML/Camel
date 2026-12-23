@@ -44,3 +44,43 @@ done = "每步默认模式无新增红、计数模式红数只减不增；新增
 id = "C-1216-521"
 do = "计数独有 SIGABRT 3 条：camel_optimize.pass_word/default_inlines/pass_word_rules_empty（named 绿；计模式下 word.cml opt::optimize std::nvm → FreeListAllocator::alloc Reading Corrupted free block）；定根因并修"
 done = "3 条计数模式绿、named 不回退；根因写明（还/取错配点）；跨机制则停下报归谁；changed 对 338 表 new=0；guards/AST/traces"
+
+[[card]]
+id = "C-1216-544"
+do = "`src/stdlib/nn/optim.cpp:80` newAggregate（Struct，leak 11）：walk 把新 aggregate 写进调用者 out 槽，调用者或释放或当算子返回值；定并实现 native 算子返回值的 borrow/own 协议"
+done = "该点分账与持有者明确；协议落地后 leak 归零或转绿；changed new=0；guards/AST/traces"
+
+[[card]]
+id = "C-1216-545"
+do = "`src/stdlib/tiles/src/graph_values.cpp:87` packGraphAggregate（Tuple，leak 1）：empty 交给 draft.materializeStaticValue 进静态槽；先定 draft 静态槽的 retain 规则再改，不在站点释放"
+done = "静态槽 retain 规则定并落地；该点 leak 归零或转绿；changed new=0；guards/AST/traces"
+
+[[card]]
+id = "C-1216-546"
+do = "`src/stdlib/tiles/src/region_outline.cpp:1116`（Function，leak 5）：fn 经 facts/compiled-template 多处持有再 materialize 进 draft；多处持有与初始计数一起对账"
+done = "持有者对账写清并落地；该点 leak 归零或转绿；changed new=0；guards/AST/traces"
+
+[[card]]
+id = "C-1216-547"
+do = "`src/stdlib/tiles/src/tree_transfer.cpp:104` wrapDevice（Foreign，leak 225）：构造 wrapper、release owner、返 toSlot；泄漏在调用者/返回协议，定返回契约再改"
+done = "返回协议写明并落地；该点 leak 归零或转绿；changed new=0；guards/AST/traces"
+
+[[card]]
+id = "C-1216-548"
+do = "`src/kernel/builtin/operators/str.cpp:430`（String，leak 9）：String::fromAt 结果当算子返回值；定字符串算子返回值由谁保留/释放"
+done = "所有权写明并落地；leak 归零或转绿；changed new=0；guards/AST/traces"
+
+[[card]]
+id = "C-1216-549"
+do = "`src/kernel/builtin/operators/struct.cpp:367` makeRangeValue（Struct，premature 1）：无释放也无第二持有者，Range 被后续持有者多释放一次；归 premature 家族（C-463 一族）"
+done = "premature 归因写明并修；计数模式该点不再 premature；changed new=0；guards/AST/traces"
+
+[[card]]
+id = "C-1216-550"
+do = "`src/kernel/builtin/operators/struct.cpp:920` __concat_arr__（ArraySlots/SlotStore，leak 1 each）：返回新 Array 当算子结果；定 concat 结果所有权"
+done = "所有权写明并落地；leak 归零或转绿；changed new=0；guards/AST/traces"
+
+[[card]]
+id = "C-1216-551"
+do = "`src/stdlib/rewrite/module.cpp:2677` makeOkAt（Tuple，leak 1）：可失败结果经算子返回调用者；定 rewrite 算子边界上可失败结果的所有权"
+done = "所有权写明并落地；leak 归零或转绿；changed new=0；guards/AST/traces"
