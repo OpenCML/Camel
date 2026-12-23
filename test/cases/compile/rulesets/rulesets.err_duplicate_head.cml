@@ -11,7 +11,7 @@ rule second_rule(x: float, w: float) { x + w => func (dx: float, dw: float) {
 // The line the second rule is written on is pinned by the plan (line 7): nothing is added above it.
 // The mark that these rules are one rule set: without it the module keeps its rules as values a
 // transform may be handed, and two laws of one head there are two writings rather than a duplicate
-// (`src/compile/src/gir/builder_tags.cpp#declarationIsARuleSet`).
+// (`src/compile/include/camel/compile/gir/ruleset_tag.h#moduleDeclaresRuleSet`).
 #ruleset
 type RuleSet = {}
 

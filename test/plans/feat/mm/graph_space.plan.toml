@@ -4,8 +4,10 @@ tier = "slow"
 tags = ["feat", "mm", "gc", "graph_space"]
 desc = """
 The graph space holds the Programs and graph versions of the context, and the collector of
-run-time values sweeps it: a Program is reached by the function values made in it, a graph by
-the Programs that hold it, and what nothing reaches is freed. 4000 calls of grad build 4000
+run-time values sweeps it: the context's rooted Programs are roots, a function value the
+constant pools reach is a root when the references that reach it from outside the pools and the
+values they reach outnumber the references those pools and values make, a graph is kept by the
+Programs that hold it, and what nothing reaches is freed. 4000 calls of grad build 4000
 gradient Programs (3 graphs each, about 12 MB if all were kept); with the graph space asked to
 collect at 1 MB the high-water mark of the space stays a small multiple of what is alive.
 The entries that run under `--gc-stress` or `--gc-check` are in the slow layer: they guard that no raw pointer is held across a safepoint while the collector moves objects.
@@ -58,33 +60,249 @@ timeout_ms = 30000
 
 [[tests]]
 name = "graph_space.function_value_keeps_program"
-desc = "A function value of the heap keeps the Program it is of: a test pass makes a program, lets the session that made it end, makes a function value of its graph, and commits the program that replaces it; after the graph space is collected between passes the function value still reads its graph (a freed Program would be a dangling pointer), and once the value is dropped and collected again the program is freed."
+desc = "A function value of the heap keeps the Program it is of: a test pass makes a program, lets the session that made it end, makes a function value of its graph, and commits the program that replaces it; after the graph space is collected between passes the function value still reads its graph (a freed Program would be a dangling pointer), and the table the value carries is still allocated and reads an entry; once the value is dropped and collected again the program is freed."
 kind = "behavior"
 case = "../../../cases/mm/gc/graph_space_grad.cml"
 args = ["${case}", "test::keepfn", "std::nvm"]
 
 expect_exit = 0
-expect_stdout_contains = ["KEEPFN alive=1 freed=1"]
+expect_stdout_contains = ["KEEPFN alive=1 freed=1", "table=1 read=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 # Slow layer: over the 2 s the fast layer allows -- 2.29 s of
 # child wall clock.
 tier = "slow"
 
-# The same function value under count mode: a value is not traced, so the graph hold the value
-# took on the program it runs in is what keeps the program through the collection, and dropping
-# the value returns the hold so the program is freed. The pass reads the program and stops; the
-# case's graph is only the program the pass is given and is not run.
+# The same function value under count mode: a value is not traced, so the live function value is
+# a root of the graph space when the references that reach it from outside the constant pools and
+# the values they reach outnumber the references those pools and values make; the pass's own
+# count on the value is such a holder (it is in no pool), and the function value's Program trace
+# keeps the program through the collection. Dropping the value leaves no holder, so the program is
+# freed. The pass reads the program and stops; the case's graph is only the program the pass is
+# given and is not run.
 [[tests]]
 name = "graph_space.function_value_holds_program_count_mode"
-desc = "The same function value of the heap whose session ended before it was made, under `--gc kind=count`: a value is not traced, so the function value's graph hold on its program keeps the program through the collection (`alive=1`), and dropping the value returns the hold and the program is freed (`freed=1`)."
+desc = "The same function value of the heap whose session ended before it was made, under `--gc kind=count`: a value is not traced, so the graph space roots a function value whose holders exceed the references from the values reached from the graph constant pools and from the pools themselves (here the pass's count is the outside holder); the value's Program trace keeps the program through the collection (`alive=1`), and the table the root's closure reaches is still allocated and reads an entry; dropping the value leaves no outside holder and the program is freed (`freed=1`)."
 kind = "behavior"
 case = "../../../cases/mm/gc/graph_space_grad.cml"
 args = ["--gc", "kind=count", "${case}", "test::keepfn", "std::nop"]
 expect_exit = 0
-expect_stdout_contains = ["KEEPFN alive=1 freed=1"]
+expect_stdout_contains = ["KEEPFN alive=1 freed=1", "table=1 read=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
+
+# The root rule (docs/design/release/graph-model/storage.cn.md §7; docs/design/module-cache/environment-table.cn.md,
+# the root section and D7): a function value the pools reach is a root when the references that reach
+# it from outside the pools and the values they reach outnumber the references those pools and values
+# make; and a graph's constant-pool function values keep the program, graph and table they name in
+# both memory modes (the graph space is mark-sweep whatever the heap's mode, so the walk
+# follows graph -> pool function values -> their graph and table). test::pool_capture_cycle,
+# test::pool_functions_in_array and test::external_array_holds_functions build that loop over a case's
+# static function slot and collect the graph space between passes; test::pool_capture_external adds a
+# root handle on the captured function. The first and the third are collected under both memory modes
+# because nothing roots the program that holds the pool, the second stays under both, and the fourth is
+# the count mode's main case (its live function values are candidates the trace does not reach).
+[[tests]]
+name = "graph_space.pool_capture_cycle_count_mode"
+tier = "fast"
+desc = "A constant pool holds F, F's closure captures G, and both name the graph the pool belongs to; nothing outside the pools holds either value. Under `--gc kind=count` the references that hold F and G are only the pool's and the ones the values the pool reaches make, so the loop is not a root: the committed program, its graph and its table are collected."
+kind = "behavior"
+case = "../../../cases/runtime/held_function_values/escaped_constant_holds_its_graph.cml"
+args = ["--gc", "kind=count", "${case}", "test::pool_capture_cycle", "std::nop"]
+
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout
+const m = /POOL_CAPTURE_CYCLE made=(\S+) graph=(\S+) graph_alive=(\d) table_alive=(\d) table_read=(\d)/.exec(out)
+assert(m !== null, `no pool-capture report in stdout: ${out}`)
+assert(m[1] !== 'none' && m[1] === m[2], `the value names a graph the commit did not deliver: ${m[0]}`)
+assert(m[3] === '0', 'the captured graph was still allocated after the collection')
+assert(m[4] === '0', 'the table of the captured graph was still allocated after the collection')
+assert(m[5] === '0', 'a dead table still read an entry')
+}
+"""
+timeout_ms = 20000
+
+[[tests]]
+name = "graph_space.pool_capture_cycle_mark_sweep"
+tier = "fast"
+desc = "The same pool loop under mark-sweep: the pool's function values are traced while the program that holds the pool is marked, and nothing roots that program; the loop is collected, graph and table with it."
+kind = "behavior"
+case = "../../../cases/runtime/held_function_values/escaped_constant_holds_its_graph.cml"
+args = ["${case}", "test::pool_capture_cycle", "std::nop"]
+
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout
+const m = /POOL_CAPTURE_CYCLE made=(\S+) graph=(\S+) graph_alive=(\d) table_alive=(\d) table_read=(\d)/.exec(out)
+assert(m !== null, `no pool-capture report in stdout: ${out}`)
+assert(m[1] !== 'none' && m[1] === m[2], `the value names a graph the commit did not deliver: ${m[0]}`)
+assert(m[3] === '0', 'the captured graph was still allocated after the collection')
+assert(m[4] === '0', 'the table of the captured graph was still allocated after the collection')
+assert(m[5] === '0', 'a dead table still read an entry')
+}
+"""
+timeout_ms = 20000
+
+[[tests]]
+name = "graph_space.pool_capture_external_count_mode"
+tier = "fast"
+desc = "The same loop with a root handle on G: the holders outside the pools outnumber the references the pool and the values it reaches make, so G and the values its closure reaches are roots; the program, the graph and the table stay under `--gc kind=count`."
+kind = "behavior"
+case = "../../../cases/runtime/held_function_values/escaped_constant_holds_its_graph.cml"
+args = ["--gc", "kind=count", "${case}", "test::pool_capture_external", "std::nop"]
+
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout
+const m = /POOL_CAPTURE_EXTERNAL made=(\S+) graph=(\S+) graph_alive=(\d) table_alive=(\d) table_read=(\d)/.exec(out)
+assert(m !== null, `no pool-capture report in stdout: ${out}`)
+assert(m[1] !== 'none' && m[1] === m[2], `the value names a graph the commit did not deliver: ${m[0]}`)
+assert(m[3] === '1' && m[4] === '1' && m[5] === '1', `the externally held loop was not kept whole: ${m[0]}`)
+}
+"""
+timeout_ms = 20000
+
+[[tests]]
+name = "graph_space.pool_capture_external_mark_sweep"
+tier = "fast"
+desc = "The same loop with a root handle on G under mark-sweep: the handle's trace marks G and the program its graph is in, and the graph and the table stay with it."
+kind = "behavior"
+case = "../../../cases/runtime/held_function_values/escaped_constant_holds_its_graph.cml"
+args = ["${case}", "test::pool_capture_external", "std::nop"]
+
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout
+const m = /POOL_CAPTURE_EXTERNAL made=(\S+) graph=(\S+) graph_alive=(\d) table_alive=(\d) table_read=(\d)/.exec(out)
+assert(m !== null, `no pool-capture report in stdout: ${out}`)
+assert(m[1] !== 'none' && m[1] === m[2], `the value names a graph the commit did not deliver: ${m[0]}`)
+assert(m[3] === '1' && m[4] === '1' && m[5] === '1', `the externally held loop was not kept whole: ${m[0]}`)
+}
+"""
+timeout_ms = 20000
+
+[[tests]]
+name = "graph_space.pool_functions_in_array_count_mode"
+tier = "fast"
+desc = "An ordinary array in a constant pool holds two function values of the pool's graph; nothing outside holds the array or the values. The pool reaches the array and the array reaches the values, so no holder exceeds the references the pool and the values it reaches make: the committed program, its graph and its table are collected under `--gc kind=count`."
+kind = "behavior"
+case = "../../../cases/runtime/held_function_values/escaped_constant_holds_its_graph.cml"
+args = ["--gc", "kind=count", "${case}", "test::pool_functions_in_array", "std::nop"]
+
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout
+const m = /POOL_FUNCTIONS_IN_ARRAY made=(\S+) graph=(\S+) graph_alive=(\d) table_alive=(\d) table_read=(\d)/.exec(out)
+assert(m !== null, `no array-in-pool report in stdout: ${out}`)
+assert(m[1] !== 'none' && m[1] === m[2], `the value names a graph the commit did not deliver: ${m[0]}`)
+assert(m[3] === '0' && m[4] === '0' && m[5] === '0', `the array-held loop was not collected whole: ${m[0]}`)
+}
+"""
+timeout_ms = 20000
+
+[[tests]]
+name = "graph_space.pool_functions_in_array_mark_sweep"
+tier = "fast"
+desc = "The same array in a constant pool under mark-sweep: the pool traces the array and the array traces its two function values while the pool's program is marked; nothing roots that program, so the loop is collected and the table with it."
+kind = "behavior"
+case = "../../../cases/runtime/held_function_values/escaped_constant_holds_its_graph.cml"
+args = ["${case}", "test::pool_functions_in_array", "std::nop"]
+
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout
+const m = /POOL_FUNCTIONS_IN_ARRAY made=(\S+) graph=(\S+) graph_alive=(\d) table_alive=(\d) table_read=(\d)/.exec(out)
+assert(m !== null, `no array-in-pool report in stdout: ${out}`)
+assert(m[1] !== 'none' && m[1] === m[2], `the value names a graph the commit did not deliver: ${m[0]}`)
+assert(m[3] === '0' && m[4] === '0' && m[5] === '0', `the array-held loop was not collected whole: ${m[0]}`)
+}
+"""
+timeout_ms = 20000
+
+[[tests]]
+name = "graph_space.external_array_holds_functions_count_mode"
+tier = "fast"
+desc = "An ordinary array of two function values of a graph is held by a bare count only: it is in no graph and no root handle holds it. Under `--gc kind=count` the live heap function values are candidates, and the array's reference reaches each of them with no reference the pools and the values they reach make opposing it, so they are roots: the program, the graph and the table stay, and the table reads an entry."
+kind = "behavior"
+case = "../../../cases/runtime/held_function_values/escaped_constant_holds_its_graph.cml"
+args = ["--gc", "kind=count", "${case}", "test::external_array_holds_functions", "std::nop"]
+
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout
+const m = /EXTERNAL_ARRAY_HOLDS_FUNCTIONS made=(\S+) graph=(\S+) graph_alive=(\d) table_alive=(\d) table_read=(\d)/.exec(out)
+assert(m !== null, `no external-array report in stdout: ${out}`)
+assert(m[1] !== 'none' && m[1] === m[2], `the value names a graph the commit did not deliver: ${m[0]}`)
+assert(m[3] === '1' && m[4] === '1' && m[5] === '1', `the externally held function values did not keep their graph and table: ${m[0]}`)
+}
+"""
+timeout_ms = 20000
+
+# The by-value reference cycle: test::graph_cycle builds two new graphs of the case,
+# each holding the other by value (a reference bound both ways), under a program of their own. With
+# that program settled away nothing outside the pair reaches it: the mark-sweep of the graph space
+# collects the pair, cycle and all (a pair of graphs is not a root because it refers to itself). With
+# the program settled as the pass's keep the pair stays, which shows the references are real; the
+# removed reference walk of earlier shapes (a mark bit that walks a graph's by-value references)
+# is what the two entries read.
+[[tests]]
+name = "graph_space.graph_cycle_count_mode"
+tier = "fast"
+desc = "Two graphs that hold each other by value, under a program of their own that nothing roots: under `--gc kind=count` the graph space's mark-sweep (which is mark-sweep whatever the heap's mode) collects both graphs and the program over them, cycle and all; a second pair settled under a rooted program stays while that program is rooted and goes when it is let go."
+kind = "behavior"
+case = "../../../cases/runtime/held_function_values/escaped_constant_holds_its_graph.cml"
+args = ["--gc", "kind=count", "${case}", "test::graph_cycle", "std::nop"]
+
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout
+const m = /GRAPH_CYCLE linked=(\d) alive_free=(\d) freed_free=(\d) alive_kept=(\d) freed_kept=(\d)/.exec(out)
+assert(m !== null, `no graph-cycle report in stdout: ${out}`)
+assert(m[1] === '1', 'the two graphs do not hold each other by value')
+assert(m[2] === '0' && m[3] === '1', `the unreferenced pair survived: ${m[0]}`)
+assert(m[4] === '1' && m[5] === '1', `the kept pair was not kept while rooted and freed after: ${m[0]}`)
+}
+"""
+timeout_ms = 20000
+
+[[tests]]
+name = "graph_space.graph_cycle_mark_sweep"
+tier = "fast"
+desc = "The same pair of graphs that hold each other by value under mark-sweep: the reachable pair stays while its program is rooted and is collected with it when the root is gone."
+kind = "behavior"
+case = "../../../cases/runtime/held_function_values/escaped_constant_holds_its_graph.cml"
+args = ["${case}", "test::graph_cycle", "std::nop"]
+
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout
+const m = /GRAPH_CYCLE linked=(\d) alive_free=(\d) freed_free=(\d) alive_kept=(\d) freed_kept=(\d)/.exec(out)
+assert(m !== null, `no graph-cycle report in stdout: ${out}`)
+assert(m[1] === '1', 'the two graphs do not hold each other by value')
+assert(m[2] === '0' && m[3] === '1', `the unreferenced pair survived: ${m[0]}`)
+assert(m[4] === '1' && m[5] === '1', `the kept pair was not kept while rooted and freed after: ${m[0]}`)
+}
+"""
+timeout_ms = 20000
 
 [[tests]]
 name = "graph_space.encoded_graph_is_released"

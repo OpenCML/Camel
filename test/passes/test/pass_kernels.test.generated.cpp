@@ -80,6 +80,7 @@ std::size_t installAll() {
     camelRegisterPass_execPlanKernel();
     camelRegisterPass_exhaustPermSpaceKernel();
     camelRegisterPass_expandDefinitionsKernel();
+    camelRegisterPass_externalArrayHoldsFunctionsKernel();
     camelRegisterPass_factCheckKernel();
     camelRegisterPass_factClosureKernel();
     camelRegisterPass_factLoadRulesKernel();
@@ -92,6 +93,7 @@ std::size_t installAll() {
     camelRegisterPass_failsWithValueKernel();
     camelRegisterPass_foldFunctionTypeKernel();
     camelRegisterPass_frameBytesKernel();
+    camelRegisterPass_graphCycleKernel();
     camelRegisterPass_graphFacesKernel();
     camelRegisterPass_graphReleaseKernel();
     camelRegisterPass_implBodyKernel();
@@ -122,6 +124,9 @@ std::size_t installAll() {
     camelRegisterPass_planChainsKernel();
     camelRegisterPass_planForkWritesKernel();
     camelRegisterPass_planRefsKernel();
+    camelRegisterPass_poolCaptureCycleKernel();
+    camelRegisterPass_poolCaptureExternalKernel();
+    camelRegisterPass_poolFunctionsInArrayKernel();
     camelRegisterPass_programIdentityKernel();
     camelRegisterPass_recalleeArityKernel();
     camelRegisterPass_recalleeTypeKernel();

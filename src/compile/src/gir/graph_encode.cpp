@@ -301,19 +301,31 @@ class EncodeSession {
         try {
             preallocateRuntimeGraphs();
             for (auto &prepared : prepared_) {
-                program_.bind(prepared.runtimeId, prepared.runtime);
-            }
-            program_.setRoot(resolvePreparedGraph(rootGraph_)->runtime);
-            for (auto &prepared : prepared_) {
                 patchPreparedFuncPayloads(prepared);
             }
-            for (auto &prepared : prepared_) {
+            // Every graph is built in its own memory before any is bound into the program: the
+            // encoder resolves the new versions through its own prepared set, and the program's
+            // table holds only built graphs.
+            for (size_t i = 0; i < prepared_.size(); ++i) {
+                PreparedGraph &prepared = prepared_[i];
                 CAMEL_LOG_INFO_S(
                     "GIREncode",
                     "Finalize runtime graph '{}'.",
                     prepared.source->name());
                 finalizeRuntimeGraph(prepared);
                 prepared.constructed = true;
+                constructedCount_    = i + 1;
+            }
+            for (size_t i = 0; i < prepared_.size(); ++i) {
+                boundCount_ = i + 1;
+                program_.bind(prepared_[i].runtimeId, prepared_[i].runtime);
+            }
+            program_.setRoot(resolvePreparedGraph(rootGraph_)->runtime);
+            for (auto &prepared : prepared_) {
+                camel::runtime::validateGraphForEdit(
+                    program_,
+                    prepared.runtime,
+                    camel::runtime::GraphValidationTier::Values);
             }
             for (auto &prepared : prepared_) {
                 camel::runtime::validateGraphForEdit(
@@ -389,27 +401,25 @@ class EncodeSession {
                         camel::graph::describe(frozenView)));
             }
         } catch (...) {
-            // The program was bound to graphs before they were built; a failure (the graph space
-            // at its limit) must not leave it holding memory that is no graph.
+            // A failure before the graphs were bound (the graph space at its limit) must not leave
+            // the program holding anything; the encoder gives back what it allocated itself.
             abandon();
             throw;
         }
     }
 
-    /// Undoes what a failed run bound: the program holds nothing, the memory of a graph that was
-    /// never built goes back to its space, and the graphs that were built are left to the
-    /// collector (nothing binds them).
+    /// Undoes what a failed run left half built. A program that was already given graphs holds
+    /// none afterwards (the graphs are noted by the manager, which frees the ones nothing else
+    /// holds); the graphs not yet bound are the encoder's memory and go back to their space --
+    /// built ones destructed, blocks not yet constructed only freed.
     void abandon() noexcept {
-        std::vector<GCGraph *> raw;
-        for (auto &prepared : prepared_) {
-            if (prepared.runtime != nullptr && !prepared.constructed) {
-                raw.push_back(prepared.runtime);
-            }
+        if (boundCount_ > 0) {
+            program_.abandonConstruction();
         }
-        program_.abandonConstruction(raw);
-        for (auto &prepared : prepared_) {
-            if (prepared.memory != nullptr && !prepared.constructed) {
-                camel::core::mm::graphSpace().free(prepared.memory, prepared.bytes);
+        for (size_t i = boundCount_; i < prepared_.size(); ++i) {
+            PreparedGraph &prepared = prepared_[i];
+            if (prepared.memory != nullptr) {
+                GCGraphBuildAccess::discard(prepared.memory, i < constructedCount_);
                 prepared.memory  = nullptr;
                 prepared.runtime = nullptr;
             }
@@ -644,6 +654,13 @@ class EncodeSession {
                 "Preallocated runtime graph '{}' bytes={}.",
                 prepared.source->name(),
                 prepared.bytes);
+        }
+        // The new versions, by the identity they are built under: a graph built here resolves
+        // another prepared graph of the set by this map, before any of them is in the program.
+        for (auto &prepared : prepared_) {
+            if (prepared.runtime != nullptr) {
+                preparedByRuntimeId_.emplace(prepared.runtimeId, &prepared);
+            }
         }
     }
 
@@ -980,16 +997,13 @@ class EncodeSession {
             },
             prepared.staticSlots,
             [this](camel::runtime::GraphId target) -> camel::runtime::GCGraph * {
+                if (const auto found = preparedByRuntimeId_.find(target);
+                    found != preparedByRuntimeId_.end()) {
+                    return found->second->runtime;
+                }
                 return program_.graph(target);
             });
-        CAMEL_LOG_INFO_S(
-            "GIREncode",
-            "Constructed runtime graph '{}', validating payload.",
-            source->name());
-        camel::runtime::validateGraphForEdit(
-            program_,
-            prepared.runtime,
-            camel::runtime::GraphValidationTier::Values);
+        CAMEL_LOG_INFO_S("GIREncode", "Constructed runtime graph '{}'.", source->name());
     }
 
     graph_ptr_t rootGraph_;
@@ -1002,6 +1016,11 @@ class EncodeSession {
     std::vector<PreparedGraph> prepared_;
     std::unordered_map<DraftGraphBuilder *, PreparedGraph *> preparedBySource_;
     std::unordered_map<runtime::GraphId, PreparedGraph *> preparedById_;
+    std::unordered_map<runtime::GraphId, PreparedGraph *> preparedByRuntimeId_;
+    /// How far the run got, for `abandon`: the first `constructedCount_` graphs are built in
+    /// their memory, the first `boundCount_` are in the program's table.
+    size_t constructedCount_ = 0;
+    size_t boundCount_       = 0;
 };
 
 } // namespace

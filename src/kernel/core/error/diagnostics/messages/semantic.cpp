@@ -1830,6 +1830,14 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
+            SemanticDiag::RuleSidesResultTypeMismatch,
+            {
+                "RuleSidesResultTypeMismatch",
+                "The rule '{0}' has two sides of different result types: the left side gives '{1}' and the right side gives '{2}'.",
+                "A rule rewrites a value into another writing of the same value, so its two sides must have one result type. Make the right side produce the type the left side gives, or write an action rule, whose right side edits the draft instead of answering a value.",
+            },
+        },
+        {
             SemanticDiag::ExtentOfNeedsStatedShape,
             {
                 "ExtentOfNeedsStatedShape",

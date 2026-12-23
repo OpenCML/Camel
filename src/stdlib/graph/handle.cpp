@@ -35,12 +35,12 @@ Handle::Handle(
     : Object(camel::core::rtdata::ValueKind::GraphHandle, static_cast<uint32_t>(sizeof(Handle))),
       kind_(kind), program_(program), transaction_(transaction), draft_(draft),
       published_(published), graph_(graph), index_(index), typeRef_(typeRef) {
-    // A handle of a published Program is a value holding a graph: it takes one graph hold of the
-    // Program it names, and gives it back in `finalize`. A handle that names a draft takes none of
-    // its own: the session holds the Program it was opened on, and the handle holds the value that
+    // A handle of a published Program is a value holding a graph: it pins the Program it names as
+    // an explicit root, and lets go in `finalize`. A handle that names a draft takes none of its
+    // own: the session holds the Program it was opened on, and the handle holds the value that
     // carries the session (`draft`, below).
     if (transaction == nullptr && program != nullptr) {
-        program->takeGraphHold();
+        program->pinHolder();
     }
     if (draft != nullptr) {
         draft->retainCount();
@@ -587,11 +587,11 @@ void Handle::updateRefs(const rtdata::Object::RefRelocator &relocate, const Type
 }
 
 void Handle::finalize() noexcept {
-    // The graph hold a handle of a published Program took when it was made ends with the handle: in
-    // count mode this is what lets the Program go once no other value names it, and in tracing
-    // mode the Program was reached through the handle too, so the hold ends with the same reach.
+    // The explicit root a handle of a published Program took when it was made ends with the handle:
+    // in count mode this is what lets the Program go once no other value names it, and in tracing
+    // mode the Program was reached through the handle too, so the root ends with the same reach.
     if (transaction_ == nullptr && program_ != nullptr) {
-        program_->returnGraphHold();
+        program_->unpinHolder();
     }
 }
 

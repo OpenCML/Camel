@@ -36,6 +36,10 @@ namespace camel::core::context {
 class Context;
 }
 
+namespace camel::core::module {
+class Module;
+}
+
 namespace camel::core::type {
 class Type;
 class FunctionType;
@@ -273,6 +277,14 @@ struct GenericRuleEntry {
     /// the declaration, which a report about the rule can point at from anywhere (`EffectInRule
     /// Condition` names it beside the effect, whose own position the instance has).
     camel::source::origin_id_t where = camel::source::kInvalidOriginId;
+    /// Whether the module that declares the rule marks one of its types with the standard
+    /// `#ruleset` tag: a rule set's sides answer the transform's value and its derivative, two
+    /// types by design, so the result-type check does not apply. Read from the module's
+    /// construction tree before its body is built and kept on the entry from registration.
+    bool ruleSet = false;
+    /// Whether a result-type refusal was already reported for this rule at an instance
+    /// (`RuleSidesResultTypeMismatch`); one report for the rule, not one per tuple tried.
+    mutable bool resultTypeReported = false;
     /// Every tuple tried, in the order it was asked for (`genericRuleInstance` appends and
     /// answers the place of one; the vector grows, so no caller keeps a reference into it).
     std::vector<GenericRuleInstance> instances;

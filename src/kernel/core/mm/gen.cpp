@@ -742,8 +742,7 @@ void GenerationalAllocatorWithGC::reportCountMismatchesUnlocked() const {
         }
     };
 
-    elderGenSpace_.iterateObjects(examine);
-    largeObjSpace_.iterateObjects(examine);
+    forEachLiveValueUnlocked(examine);
 
     std::fprintf(
         stderr,
@@ -816,7 +815,7 @@ void GenerationalAllocatorWithGC::markPhase(bool includeValues) {
             }
             for (rtdata::Object *root : *entry.set) {
                 if (root) {
-                    markObject(root, nullptr);
+                    markObject(root, nullptr, traceValues_);
                 }
             }
         }
@@ -826,7 +825,7 @@ void GenerationalAllocatorWithGC::markPhase(bool includeValues) {
                                      const type::Type *refType,
                                      const rtdata::RefTraceInfo &) -> rtdata::Object * {
         if (ref) {
-            markObject(ref, refType);
+            markObject(ref, refType, traceValues_);
         }
         return ref;
     };
@@ -907,7 +906,22 @@ void GenerationalAllocatorWithGC::clearMarks() {
     }
 }
 
-void GenerationalAllocatorWithGC::markObject(rtdata::Object *obj, const type::Type *objType) {
+void GenerationalAllocatorWithGC::forEachLiveValueUnlocked(
+    const std::function<void(rtdata::Object *)> &visit) const {
+    // Count mode has no young generation: a counted value lives in the elder space or the
+    // large-object space (allocator selection, gen.cpp). The count-mismatch check and the graph
+    // space's external-holder rule both walk exactly these two.
+    elderGenSpace_.iterateObjects(visit);
+    largeObjSpace_.iterateObjects(visit);
+}
+
+void GenerationalAllocatorWithGC::markValueClosure(
+    rtdata::Object *root, const camel::core::type::Type *type) {
+    markObject(root, type, /*includeValues=*/true);
+}
+
+void GenerationalAllocatorWithGC::markObject(
+    rtdata::Object *obj, const type::Type *objType, bool includeValues) {
     if (!obj)
         return;
 
@@ -922,9 +936,11 @@ void GenerationalAllocatorWithGC::markObject(rtdata::Object *obj, const type::Ty
         if (!current)
             continue;
 
-        // In count mode the value lifetime is not traced: only the graph space (Programs and their
-        // versions) is marked, so its sweeper can free what no root reaches.
-        if (!traceValues_ && !graphSpace().isAllocated(current))
+        // In count mode the value lifetime is not traced: only the graph space (Programs, their
+        // versions and the environment tables) is marked, so its sweeper can free what no root
+        // reaches. A value root the external-holder rule found is marked with its closure
+        // (`markValueClosure`), which is the one path that traces values in count mode.
+        if (!includeValues && !graphSpace().isAllocated(current))
             continue;
 
         if (current->marked())

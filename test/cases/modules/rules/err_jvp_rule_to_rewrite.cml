@@ -1,0 +1,24 @@
+// A rule set's forward law is not a rule a rewrite engine can run: its left side answers a
+// float and its right side the tangent closure. Handing it to `rewrite` is refused at the rule,
+// naming the rule and both result types, instead of replacing a float with a function.
+import { rewrite } from rewrite
+import { jvp_pow_d } from rulesets.jvp
+import { exit } from process
+
+func id_float(x: float) => float {
+    return x
+}
+
+func main() sync {
+    let p = id_float
+    match p->rewrite<[jvp_pow_d]> {
+        case error e => sync {
+            println('outer error value: ', e.kind, ' | ', e.message)
+            exit(1)
+        }
+        case q => sync {
+            println('rewritten')
+            exit(0)
+        }
+    }
+}

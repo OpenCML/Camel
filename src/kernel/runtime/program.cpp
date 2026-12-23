@@ -96,6 +96,52 @@ void Program::updateRefs(
                 });
         }
     }
+    // The two transitional table indices: the table set the load attached and the
+    // graph-to-table index. Both are graph-space objects; a Program a root reaches keeps them, and
+    // the tables mark the graphs their entries and imports name. The two indices are transitional:
+    // they go with the Program once function values carry the table.
+    if (envTables_ != nullptr &&
+        mm::graphSpace().isAllocated(const_cast<EnvTableSet *>(envTables_))) {
+        envTables_ = static_cast<const EnvTableSet *>(relocate(
+            const_cast<EnvTableSet *>(envTables_),
+            nullptr,
+            RefTraceInfo{
+                .owner     = this,
+                .ownerType = type,
+                .slotType  = nullptr,
+                .ownerKind = "Program",
+                .slotName  = "envTables",
+            }));
+    }
+    for (auto &entry : graphTables_) {
+        const EnvTable *table = entry.second;
+        if (table == nullptr || !mm::graphSpace().isAllocated(const_cast<EnvTable *>(table))) {
+            continue;
+        }
+        entry.second = static_cast<const EnvTable *>(relocate(
+            const_cast<EnvTable *>(table),
+            nullptr,
+            RefTraceInfo{
+                .owner     = this,
+                .ownerType = type,
+                .slotType  = nullptr,
+                .ownerKind = "Program",
+                .slotName  = "graphTable",
+                .slotIndex = toValue(entry.first),
+            }));
+    }
+}
+
+void Program::pinHolder() const {
+    if (manager_ != nullptr) {
+        manager_->pin(this);
+    }
+}
+
+void Program::unpinHolder() const {
+    if (manager_ != nullptr) {
+        manager_->unpin(this);
+    }
 }
 
 void Program::note(GCGraph *graph, GraphId id) { manager_->noteGraph(graph, id); }
@@ -146,44 +192,17 @@ GCGraphManager::DetachedGraph GCGraphManager::detachGraphLocked(GCGraph *graph) 
     // A graph leaves every table of the manager here, under mutex_, and is only destroyed after
     // the lock is given up: ~GCGraph tells the facts store (Store::graphGone), and a reader that
     // holds the store's lock may call back into programOf, which takes mutex_. The store's lock
-    // is therefore taken outside the manager's, the same rule noteGraph/forget already follow.
+    // is therefore taken outside the manager's, the same rule noteGraph already follows.
     for (FreedGraphWatch *watch : watches_) {
         watch->noteFreed(graph);
     }
     graphs_.erase(graph);
     unbound_.erase(graph);
-    DetachedGraph detached{graph, kInvalidGraphId, false};
-    const auto bound = boundIds_.find(graph);
-    if (bound != boundIds_.end()) {
-        detached.bound = bound->second;
-        boundIds_.erase(bound);
-    }
-    // A graph-space block can be in the manager's books before it is a graph: an encoder binds
-    // the memory a graph is built in, then builds it (graph_encode.cpp, a draft session), and a
-    // run that ends while it builds -- the graph or the block space at its limit -- leaves the
-    // blocks it had bound but not reached as memory with nothing built in it. The constructor is
-    // what writes a graph's id (GCGraph::GCGraph), and no graph carries GraphId::Invalid, so a
-    // block that names no graph is memory to give back, not an object to destruct: destructing it
-    // dispatches through a vtable that was never written (a segmentation fault after the
-    // out-of-memory diagnostic, which is the error the run was reporting).
-    detached.built = isValid(graph->id());
-    return detached;
+    return DetachedGraph{graph};
 }
 
 void GCGraphManager::freeDetachedGraph(DetachedGraph detached) {
     GCGraph *graph = detached.graph;
-    if (!detached.built) {
-        // A block that was never built has no destructor to announce its end, and the facts store
-        // was told about it when it was bound (`noteGraph`): the announcement a built graph makes
-        // in `~GCGraph` is made here for it, or the store keeps a record naming freed memory and
-        // reads it when it goes (`Store::~Store`).
-        // The identity it was bound under is what the store keyed its line by (`boundIds_`).
-        camel::facts::forgetGraph(graph, isValid(detached.bound) ? toValue(detached.bound) : 0);
-        // The graph's storage was laid out for its nodes; the space recorded the length it handed
-        // out, and there is nothing at the payload to read it from.
-        mm::graphSpace().freeRecorded(graph);
-        return;
-    }
     delete graph->debug_;
     graph->releaseNodeChunks();
     graph->~GCGraph();
@@ -370,54 +389,25 @@ void rebindProgramGraphRefs(Program &program) {
 void GCGraphManager::noteGraph(GCGraph *graph, GraphId id) {
     {
         std::lock_guard lock(mutex_);
-        boundIds_[graph] = id;
         graphs_.insert(graph);
         unbound_.erase(graph);
         mm::noteGraphVersionCount(graphs_.size() - unbound_.size());
     }
     // The context's store is told about every graph it will be asked about, here rather than by
-    // each reader: a graph belongs to the store of the context that made it (facts.h). A block a
-    // commit bound before the graph was built in it (`Program::bindBlock`) is booked like a graph
-    // but is none yet: the store is told its identity by `Program::noteBuilt`, once the encoder
-    // has built the graph, and not here -- a store told an identity of a block would put the block
-    // on the identity's line of versions and could hand a dying version's facts to it. The
+    // each reader: a graph belongs to the store of the context that made it (facts.h). The
     // store's own lock is taken outside the manager's: a reader holding the store may ask this
     // manager which program holds a graph (`programOf`), and taking the two in the other order
     // here would deadlock with it.
-    if (factsStore_ != nullptr && graph != nullptr && !isGraphBlock(graph)) {
+    if (factsStore_ != nullptr && graph != nullptr) {
         camel::facts::holdGraph(*factsStore_, *graph, toValue(id));
     }
 }
 
-void GCGraphManager::forget(GCGraph *graph, GraphId id) {
-    {
-        std::lock_guard lock(mutex_);
-        graphs_.erase(graph);
-        unbound_.erase(graph);
-        boundIds_.erase(graph);
-        mm::noteGraphVersionCount(graphs_.size() - unbound_.size());
-    }
-    // The graph leaves the books without being destructed, so its own announcement (~GCGraph)
-    // never comes: it is made here, outside the manager's lock for the same reason as in
-    // `noteGraph`.
-    camel::facts::forgetGraph(graph, isValid(id) ? toValue(id) : 0);
-}
-
-void Program::abandonConstruction(std::span<GCGraph *const> unconstructed) {
-    if (manager_ != nullptr) {
-        for (auto *graph : unconstructed) {
-            // The identity each block was bound under is the place the program holds it at: the
-            // block itself is memory nothing was built in, and has no id to read.
-            GraphId bound = kInvalidGraphId;
-            for (size_t index = 0; index < byId_.size(); ++index) {
-                if (byId_[index] == graph) {
-                    bound = static_cast<GraphId>(index);
-                    break;
-                }
-            }
-            manager_->forget(graph, bound);
-        }
-    }
+void Program::abandonConstruction() {
+    // Every graph the program held was built and is already in the manager's books, so the table
+    // is all there is to give up: nothing reaches the graphs through the program from here on,
+    // and the collector frees the ones nothing else holds. The encoder's own unbound memory was
+    // never put in a table, and the encoder gives it back itself.
     byId_.clear();
     own_.clear();
     count_ = 0;
@@ -468,9 +458,8 @@ Program *GCGraphManager::reserve() {
         program->manager_ = this;
         programs_.push_back(program);
         // A program made while a program runs is reached by the function value made for it; one
-        // made by the pipeline is held by the manager until the pass is over (settle).
+        // made by the pipeline is rooted by the manager until the pass is over (settle).
         if (running_ == 0) {
-            program->takeGraphHold();
             provisional_.push_back(program);
         }
     }
@@ -515,17 +504,9 @@ void GCGraphManager::noteSwept() { liveBytes_ = mm::graphSpace().usage().usedByt
 void GCGraphManager::adoptEntry(const Program *program) {
     {
         std::lock_guard lock(mutex_);
-        // The new entry is held before the old one is let go: a collection between the two steps
+        // The new entry is a root before the old one is let go: a collection between the two steps
         // would otherwise see neither rooted.
-        if (entry_ != program) {
-            if (program != nullptr) {
-                program->takeGraphHold();
-            }
-            if (entry_ != nullptr) {
-                entry_->returnGraphHold();
-            }
-            entry_ = program;
-        }
+        entry_ = program;
     }
     collectIfGrown();
 }
@@ -538,10 +519,7 @@ const Program *GCGraphManager::entry() const {
 void GCGraphManager::clear() {
     {
         std::lock_guard lock(mutex_);
-        if (entry_ != nullptr) {
-            entry_->returnGraphHold();
-            entry_ = nullptr;
-        }
+        entry_ = nullptr;
         unbound_.clear();
     }
     collect();
@@ -550,7 +528,6 @@ void GCGraphManager::clear() {
 void GCGraphManager::trackDetached(const Program *program) {
     std::lock_guard lock(mutex_);
     if (program && std::find(detached_.begin(), detached_.end(), program) == detached_.end()) {
-        program->takeGraphHold();
         detached_.push_back(program);
     }
 }
@@ -558,24 +535,29 @@ void GCGraphManager::trackDetached(const Program *program) {
 void GCGraphManager::releaseDetached() {
     {
         std::lock_guard lock(mutex_);
-        for (const Program *program : detached_) {
-            program->returnGraphHold();
-        }
         detached_.clear();
     }
     collectIfGrown();
 }
 
 void GCGraphManager::pin(const Program *program) {
-    // One graph hold on the program itself: no lock, no list, and no collection inhibited.
     if (program != nullptr) {
-        program->takeGraphHold();
+        std::lock_guard lock(mutex_);
+        ++rooted_[program];
     }
 }
 
 void GCGraphManager::unpin(const Program *program) {
     if (program != nullptr) {
-        program->returnGraphHold();
+        std::lock_guard lock(mutex_);
+        const auto found = rooted_.find(program);
+        ASSERT(found != rooted_.end(), "A program root was given back that was never taken.");
+        if (found == rooted_.end()) {
+            return;
+        }
+        if (--found->second == 0) {
+            rooted_.erase(found);
+        }
     }
 }
 
@@ -631,20 +613,11 @@ void GCGraphManager::settle(const Program *keep) {
             return;
         }
         // `keep`, the program the pass handed on, is the one thing that must stay; every other
-        // reservation the manager took is given back here. The graphs a rewrite encoded and its
+        // reservation the manager rooted is let go here. The graphs a rewrite encoded and its
         // commit did not bind belong to the pass that made them; from here they live only if a
         // program holds them.
-        std::vector<const Program *> previous;
-        previous.swap(provisional_);
-        for (const Program *program : previous) {
-            if (program != keep || keep == entry_) {
-                program->returnGraphHold();
-            }
-        }
+        provisional_.clear();
         if (keep != nullptr && keep != entry_) {
-            if (std::find(previous.begin(), previous.end(), keep) == previous.end()) {
-                keep->takeGraphHold();
-            }
             provisional_.push_back(keep);
         }
         unbound_.clear();
@@ -652,258 +625,164 @@ void GCGraphManager::settle(const Program *keep) {
     collectIfGrown();
 }
 
-void GCGraphManager::rootForRun(const Program *program) {
-    if (program != nullptr) {
-        program->takeGraphHold();
-    }
-}
+void GCGraphManager::rootForRun(const Program *program) { pin(program); }
 
-void GCGraphManager::unrootForRun(const Program *program) {
-    if (program != nullptr) {
-        program->returnGraphHold();
-    }
-}
+void GCGraphManager::unrootForRun(const Program *program) { unpin(program); }
 
 namespace {
 
-/// Whether a value of a static area escaped the pool it is a constant of: the pool holds one count
-/// of it, so a count above one (in either of the two counted states: a shared value's count is
-/// negative, and its magnitude is the number of holders) means a frame or another value holds one
-/// too. A static constant (a compile-time value) is not counted at all and never escapes this way.
-bool escapedThePool(const Object *object) {
-    const int32_t count = object->count();
-    return count > 1 || count < -1;
-}
-
-/// Roots the graphs the escaped constant function values `slot` holds name. A function value a
-/// static area holds is a pool constant: it takes no graph hold of the program it names
-/// (`Function::createConstant` is called at four places -- the two compile-time static slots of
-/// graph_encode.cpp, which are static values of count zero, and the heap copies of
-/// draft_session.cpp's `cloneStaticSlot` and draft group, count one), and in count mode nothing
-/// else keeps that program while the holding graph's static area is not traced. One that escaped
-/// the pool into a frame is held by a holder of its own (and its count says so), and a call
-/// through it -- or a call through a function value it captures in its closure -- must still find
-/// the graph it names after this collection. That is why its target is rooted here, from the
-/// static areas of the graphs the manager owns: the value's own holding graph stays the constant's
-/// keeper (a graph in a frame in use is a root), so the value is the pool's while its holder
-/// lives, and what the pool cannot do is keep the graph named. A value can outlive the program and
-/// the graph it names: a constant of a static area keeps naming them after the collector freed
-/// them, and a target the value's own trace no longer sees as live is nothing to root. `escaped`
-/// says a value above this one already escaped the pool; `seen`/`seenEscaped` keep a value read
-/// once, a closure reaching itself and a constant in two slots among it -- a value already walked
-/// as escaped is done, and one walked with no escape yet is walked again when an escaped path
-/// reaches it.
-void rootEscapedConstantFunctionTargets(
-    const Object::RefRelocator &relocate, slot_t slot, camel::core::type::Type *type, bool escaped,
-    std::unordered_set<const Object *> &seen, std::unordered_set<const Object *> &seenEscaped) {
-    using namespace camel::core;
-    if (type == nullptr || slot == NullSlot || !shouldTraverseStaticSlotType(type)) {
-        return;
-    }
-    auto *object = rtdata::fromSlot<rtdata::Object *>(slot);
-    if (object == nullptr) {
-        return;
-    }
-    const bool isEscaped = escaped || escapedThePool(object);
-    if (isEscaped) {
-        if (!seenEscaped.insert(object).second) {
-            return;
-        }
-    } else if (seenEscaped.contains(object) || !seen.insert(object).second) {
-        return;
-    }
-    switch (type->code()) {
-    case type::TypeCode::Function: {
-        auto *function = rtdata::fromSlot<::Function *>(slot);
-        if (function == nullptr) {
-            return;
-        }
-        if (isEscaped) {
-            const Program *program = function->program();
-            GCGraph *graph         = function->graph();
-            // A value can outlive the program and the graph it names: a constant of a static area
-            // keeps naming a target the collector has already freed. The value's trace tests the
-            // same liveness (`Function::updateRefs`), and a target that is gone is nothing to
-            // root.
-            const bool programLive =
-                program != nullptr &&
-                camel::core::mm::graphSpace().isAllocated(const_cast<Program *>(program));
-            if (programLive) {
-                // A Program traces its graphs: naming the program keeps the graph the value
-                // names and the rest of the program with it.
-                relocate(
-                    const_cast<Program *>(program),
-                    nullptr,
-                    RefTraceInfo{
-                        .owner     = nullptr,
-                        .ownerType = nullptr,
-                        .slotType  = nullptr,
-                        .ownerKind = "EscapedConstant",
-                        .slotName  = "program",
-                    });
-            }
-            // A graph the value names that the program does not carry (a graph a rewrite made
-            // while the program runs) is reachable only through the value; a program graph is
-            // already traced by its program, and re-tracing it is a no-op through its mark bit.
-            if (graph != nullptr && camel::core::mm::graphSpace().isAllocated(graph)) {
-                relocate(
-                    static_cast<Object *>(graph),
-                    nullptr,
-                    RefTraceInfo{
-                        .owner     = nullptr,
-                        .ownerType = nullptr,
-                        .slotType  = nullptr,
-                        .ownerKind = "EscapedConstant",
-                        .slotName  = "graph",
-                    });
-            }
-        }
-        // What the value captured reaches through its closure: a captured function value is a
-        // constant of the same pool, and an escaped value keeps it reachable outside the pool too.
-        ::Tuple *closure                   = function->tuple();
-        const type::TupleType *closureType = function->closureType();
-        for (size_t i = 0; closure != nullptr && closureType != nullptr &&
-                           i < closureType->size() && i < closure->size();
-             ++i) {
-            rootEscapedConstantFunctionTargets(
-                relocate,
-                closure->get<slot_t>(i),
-                closureType->typeAt(i),
-                isEscaped,
-                seen,
-                seenEscaped);
-        }
-        return;
-    }
-    case type::TypeCode::Tuple: {
-        auto *tuple     = rtdata::fromSlot<::Tuple *>(slot);
-        auto *tupleType = static_cast<type::TupleType *>(type);
-        if (tuple == nullptr) {
-            return;
-        }
-        for (size_t i = 0; i < tupleType->size() && i < tuple->size(); ++i) {
-            rootEscapedConstantFunctionTargets(
-                relocate,
-                tuple->get<slot_t>(i),
-                tupleType->typeAt(i),
-                isEscaped,
-                seen,
-                seenEscaped);
-        }
-        return;
-    }
-    case type::TypeCode::Array: {
-        auto *array     = rtdata::fromSlot<::Array *>(slot);
-        auto *arrayType = static_cast<type::ArrayType *>(type);
-        if (array == nullptr) {
-            return;
-        }
-        // A compact array holds pure data (its elements are bytes, not references), so no function
-        // value is inside it. It is left alone: its element read materialises an aggregate
-        // element -- an allocation, and the collector cannot allocate while it marks. The trace
-        // of an array is the same way (`Array::updateRefs` returns on a compact array).
-        if (!array->isSlots()) {
-            return;
-        }
-        for (size_t i = 0; i < array->numel(); ++i) {
-            rootEscapedConstantFunctionTargets(
-                relocate,
-                array->get<slot_t>(i),
-                arrayType->elemType(),
-                isEscaped,
-                seen,
-                seenEscaped);
-        }
-        return;
-    }
-    case type::TypeCode::Struct: {
-        auto *st         = rtdata::fromSlot<::Struct *>(slot);
-        auto *structType = static_cast<type::StructType *>(type);
-        if (st == nullptr) {
-            return;
-        }
-        for (size_t i = 0; i < structType->size() && i < st->size(); ++i) {
-            rootEscapedConstantFunctionTargets(
-                relocate,
-                st->get<slot_t>(i),
-                structType->typeAt(i),
-                isEscaped,
-                seen,
-                seenEscaped);
-        }
-        return;
-    }
-    default:
-        if (const auto *coll = type::asCollectionType(type)) {
-            rtdata::table::forEachSlot(
-                rtdata::fromSlot<rtdata::Table *>(slot),
-                coll,
-                [&](slot_t inner, type::Type *innerType) {
-                    rootEscapedConstantFunctionTargets(
-                        relocate,
-                        inner,
-                        innerType,
-                        isEscaped,
-                        seen,
-                        seenEscaped);
-                });
-        }
-        return;
-    }
+bool isValueObject(const Object *object) {
+    return object != nullptr && !mm::graphSpace().isAllocated(const_cast<Object *>(object));
 }
 
 } // namespace
 
-/// The static areas of the graphs the manager owns. Every graph the collector considers is
-/// here: a graph a frame runs is one the manager noted when a program bound it or a rewrite
-/// made it (`noteGraph`, `noteUnbound`). The pool constants of a graph whose program the
-/// collection is about to free are read too: the value that escaped them is the one holding
-/// the target.
-void GCGraphManager::rootEscapedConstantFunctions(
-    const camel::core::rtdata::Object::RefRelocator &relocate) const {
-    std::unordered_set<const Object *> seen;
-    std::unordered_set<const Object *> seenEscaped;
+void GCGraphManager::noteEnvTableSet(const EnvTableSet *tables) {
+    if (tables == nullptr) {
+        return;
+    }
+    std::lock_guard lock(mutex_);
+    envTableSets_.insert(tables);
+    for (const EnvTable *table : tables->all()) {
+        if (table != nullptr) {
+            envTables_.insert(table);
+        }
+    }
+}
+
+std::vector<GCGraphManager::ExternalRoot> GCGraphManager::collectExternalValueRoots() const {
+    // The one root rule of the graph space (docs/design/release/graph-model/storage.cn.md §7;
+    // docs/design/module-cache/environment-table.cn.md, the root section): walk from every graph's
+    // constant pool along the objects' own `updateRefs`; every edge a pool or a value the pools
+    // reach makes
+    // to a value is an internal reference. A value the pools reach -- or a live function value of
+    // the counted heap -- whose holders exceed the internal references is held from outside the
+    // pools and is a root; the caller marks the closure it reaches (values, graphs, tables).
+    //
+    // Only values are expanded. A graph-space object a value names (its Program, graph and table)
+    // is not a source of further values except through a graph's static area, and every graph's
+    // static area is read once below as a pool; expanding a graph again would count its pool
+    // edges twice.
+    std::unordered_map<const Object *, uint32_t> internal;
+    std::unordered_map<const Object *, const camel::core::type::Type *> reachedTypes;
+    std::unordered_set<const Object *> reached;
+    std::unordered_set<const Object *> expanded;
+    std::vector<Object *> worklist;
+
+    const auto note = [&](Object *target, const camel::core::type::Type *targetType) {
+        if (!isValueObject(target)) {
+            return;
+        }
+        ++internal[target];
+        reached.insert(target);
+        if (targetType != nullptr) {
+            reachedTypes.try_emplace(target, targetType);
+        }
+        if (expanded.insert(target).second) {
+            worklist.push_back(target);
+        }
+    };
+    const Object::RefRelocator record = [&note](
+                                            Object *ref,
+                                            const camel::core::type::Type *refType,
+                                            const camel::core::rtdata::RefTraceInfo &) -> Object * {
+        if (ref != nullptr) {
+            note(ref, refType);
+        }
+        return ref;
+    };
+
     for (GCGraph *graph : graphs_) {
         const camel::core::type::TupleType *staticType =
             graph != nullptr ? graph->staticDataType() : nullptr;
         if (staticType == nullptr || graph->staticArea() == nullptr) {
             continue;
         }
-        const auto slots = graph->staticSlots();
-        // Slot 0 is the reserved place and is never read.
-        for (size_t i = 1; i < slots.size() && i < staticType->size(); ++i) {
-            rootEscapedConstantFunctionTargets(
-                relocate,
-                slots[i],
-                staticType->typeAt(i),
-                false,
-                seen,
-                seenEscaped);
-        }
+        graph->staticArea()->updateRefs(record, staticType);
     }
+    while (!worklist.empty()) {
+        Object *current = worklist.back();
+        worklist.pop_back();
+        const auto type = reachedTypes.find(current);
+        current->updateRefs(record, type != reachedTypes.end() ? type->second : nullptr);
+    }
+
+    // Candidates: every value the pools reach and every live function value of the counted heap
+    // (the walk the count-mismatch check uses: the elder and the large-object space). A value a
+    // frame or a root handle holds is no candidate by itself: its holder shows in its count.
+    std::vector<Object *> candidates;
+    std::unordered_set<const Object *> candidateSeen;
+    for (const Object *value : reached) {
+        candidates.push_back(const_cast<Object *>(value));
+        candidateSeen.insert(value);
+    }
+    mm::autoSpace().forEachLiveValueUnlocked([&](Object *object) {
+        if (object != nullptr && object->kind() == camel::core::rtdata::ValueKind::Function &&
+            candidateSeen.insert(object).second) {
+            candidates.push_back(object);
+        }
+    });
+
+    std::vector<ExternalRoot> roots;
+    for (Object *candidate : candidates) {
+        const int32_t count    = candidate->count();
+        const uint64_t holders = count < 0 ? static_cast<uint64_t>(-static_cast<int64_t>(count))
+                                           : static_cast<uint64_t>(count);
+        const auto found       = internal.find(candidate);
+        const uint64_t inside  = found != internal.end() ? found->second : 0;
+        if (holders <= inside) {
+            continue;
+        }
+        const auto type = reachedTypes.find(candidate);
+        roots.push_back(
+            ExternalRoot{candidate, type != reachedTypes.end() ? type->second : nullptr});
+    }
+    return roots;
 }
 
-void GCGraphManager::markHeldPrograms(
+bool GCGraphManager::isRootedLocked(const Program *program) const {
+    if (program == nullptr) {
+        return false;
+    }
+    if (program == entry_ || rooted_.contains(program)) {
+        return true;
+    }
+    return std::find(detached_.begin(), detached_.end(), program) != detached_.end() ||
+           std::find(provisional_.begin(), provisional_.end(), program) != provisional_.end();
+}
+
+void GCGraphManager::markRootPrograms(
     const camel::core::rtdata::Object::RefRelocator &relocate) const {
     std::lock_guard lock(mutex_);
     for (const Program *program : programs_) {
-        if (program->graphHolds() > 0) {
+        if (isRootedLocked(program)) {
             relocate(
                 const_cast<Program *>(program),
                 nullptr,
-                rtdata::RefTraceInfo{
+                camel::core::rtdata::RefTraceInfo{
                     .owner     = nullptr,
                     .ownerType = nullptr,
                     .slotType  = nullptr,
-                    .ownerKind = "GraphHold",
+                    .ownerKind = "ProgramRoot",
                     .slotName  = "program",
                 });
         }
     }
-    // The graphs a function value the static areas hold names are not reached by the hold
-    // count: a pool constant takes no graph hold. An escaped one is a root of the graph it
-    // names.
-    rootEscapedConstantFunctions(relocate);
+    // The function values held outside the graph constant pools are a root only in count mode: a
+    // value is not traced there, so the counts are what tells a holder outside the pools from a
+    // reference the pools make. Under mark-sweep the heap trace already reaches every value a
+    // frame, a root handle or a heap container holds, and the counts cannot tell a holder inside a
+    // heap container (a closure tuple, an array, a memo) from a root: enumerating the candidates
+    // there roots every live function value some heap object holds, including ones only a dead
+    // container reaches, and keeps each one's Program and graphs alive. The closure of a count-mode
+    // root includes values, and the Program trace keeps the Program, its graphs and its two table
+    // indices. The ordinary explicit roots above stay on their own path: in count mode an explicit
+    // Program root still does not trace the static function values its graphs hold.
+    if (camel::core::mm::collectorMode() == camel::core::mm::CollectorMode::Count) {
+        for (const ExternalRoot &root : collectExternalValueRoots()) {
+            mm::autoSpace().markValueClosure(const_cast<Object *>(root.object), root.type);
+        }
+    }
 }
 
 void GCGraphManager::collect() {
@@ -944,19 +823,37 @@ void GCGraphManager::reportLiveVersionHolders() const {
     line("entry", entry);
     line("detached", detached_);
     line("provisional", provisional_);
-    // A program whose hold count is above zero and that none of the manager's own holds names is
-    // rooted by its holders (a function value, a handle, an edit session): one count with no list.
+    // A program an explicit holder pinned and that none of the manager's own lists names: a
+    // handle of a published program, a C++ holder, a call entered through it.
     std::vector<const Program *> held;
     std::unordered_set<const Program *> listed;
     for (const auto *list : {&entry, &detached_, &provisional_}) {
         listed.insert(list->begin(), list->end());
     }
     for (const Program *program : programs_) {
-        if (program->graphHolds() > 0 && !listed.contains(program)) {
+        if (rooted_.contains(program) && !listed.contains(program)) {
             held.push_back(program);
         }
     }
     line("held", held);
+    // The function values held outside the graph constant pools: the same rule the root tracer
+    // applies (collectExternalValueRoots), reported by the programs their trace roots.
+    const std::vector<ExternalRoot> externalRoots = collectExternalValueRoots();
+    std::vector<const Program *> externalPrograms;
+    std::unordered_set<const Program *> externalSeen;
+    for (const ExternalRoot &root : externalRoots) {
+        const Program *program = nullptr;
+        if (root.object != nullptr &&
+            root.object->kind() == camel::core::rtdata::ValueKind::Function) {
+            program = static_cast<const ::Function *>(root.object)->program();
+        }
+        if (program != nullptr &&
+            camel::core::mm::graphSpace().isAllocated(const_cast<Program *>(program)) &&
+            externalSeen.insert(program).second) {
+            externalPrograms.push_back(program);
+        }
+    }
+    line("external", externalPrograms);
     size_t markedGraphs               = 0;
     size_t markedProgramsOutsideRoots = 0;
     size_t heldByHeapOnly             = 0;
@@ -970,6 +867,7 @@ void GCGraphManager::reportLiveVersionHolders() const {
     }
     std::unordered_set<const Program *> rootedPrograms = listed;
     rootedPrograms.insert(held.begin(), held.end());
+    rootedPrograms.insert(externalPrograms.begin(), externalPrograms.end());
     for (const Program *program : programs_) {
         if (marked(program) && !rootedPrograms.contains(program)) {
             ++markedProgramsOutsideRoots;
@@ -978,7 +876,8 @@ void GCGraphManager::reportLiveVersionHolders() const {
     std::cerr << " rooted_graphs=" << rooted.size() << " marked_graphs=" << markedGraphs
               << " marked_graphs_outside_roots=" << heldByHeapOnly
               << " marked_programs_outside_roots=" << markedProgramsOutsideRoots
-              << " programs=" << programs_.size() << "\n";
+              << " external_values=" << externalRoots.size() << " programs=" << programs_.size()
+              << "\n";
 }
 
 void GCGraphManager::sweepMarked() {
@@ -988,6 +887,8 @@ void GCGraphManager::sweepMarked() {
     };
     std::vector<DetachedGraph> detached;
     std::vector<Program *> deadPrograms;
+    std::vector<const EnvTableSet *> deadTableSets;
+    std::vector<const EnvTable *> deadTables;
     {
         std::lock_guard lock(mutex_);
         for (Program *program : programs_) {
@@ -1004,6 +905,19 @@ void GCGraphManager::sweepMarked() {
             }
             if (!marked(graph)) {
                 deadGraphs.push_back(graph);
+            }
+        }
+        // The environment tables and table sets a Program attached: a table is kept by a Program's
+        // transitional index or by a function value that carries it (through the table's entry
+        // graphs and imports), and a set is kept by a Program. What nothing marked is freed.
+        for (const EnvTableSet *tables : envTableSets_) {
+            if (!marked(tables)) {
+                deadTableSets.push_back(tables);
+            }
+        }
+        for (const EnvTable *table : envTables_) {
+            if (!marked(table)) {
+                deadTables.push_back(table);
             }
         }
         // A reading of the collector, not a part of every profile run's stderr: the line is
@@ -1026,6 +940,18 @@ void GCGraphManager::sweepMarked() {
             const std::unordered_set<Program *> dead(deadPrograms.begin(), deadPrograms.end());
             std::erase_if(programs_, [&](Program *program) { return dead.contains(program); });
         }
+        for (const EnvTableSet *tables : deadTableSets) {
+            envTableSets_.erase(tables);
+        }
+        for (const EnvTable *table : deadTables) {
+            envTables_.erase(table);
+        }
+    }
+    for (const EnvTableSet *tables : deadTableSets) {
+        freeEnvTableSet(tables);
+    }
+    for (const EnvTable *table : deadTables) {
+        freeEnvTable(table);
     }
     for (const DetachedGraph &graph : detached) {
         freeDetachedGraph(graph);
@@ -1048,6 +974,8 @@ void GCGraphManager::sweepMarked() {
 GCGraphManager::~GCGraphManager() {
     std::vector<DetachedGraph> detached;
     std::vector<Program *> programs;
+    std::vector<const EnvTableSet *> tableSets;
+    std::vector<const EnvTable *> tables;
     {
         std::lock_guard lock(mutex_);
         // A watch that outlives the manager has no manager to leave.
@@ -1062,9 +990,12 @@ GCGraphManager::~GCGraphManager() {
         }
         graphs_.clear();
         unbound_.clear();
-        boundIds_.clear();
         programs.assign(programs_.begin(), programs_.end());
         programs_.clear();
+        tableSets.assign(envTableSets_.begin(), envTableSets_.end());
+        tables.assign(envTables_.begin(), envTables_.end());
+        envTableSets_.clear();
+        envTables_.clear();
     }
     for (const DetachedGraph &graph : detached) {
         freeDetachedGraph(graph);
@@ -1072,6 +1003,30 @@ GCGraphManager::~GCGraphManager() {
     for (Program *program : programs) {
         freeProgram(program);
     }
+    for (const EnvTableSet *set : tableSets) {
+        freeEnvTableSet(set);
+    }
+    for (const EnvTable *table : tables) {
+        freeEnvTable(table);
+    }
+}
+
+void GCGraphManager::freeEnvTableSet(const EnvTableSet *tables) {
+    if (tables == nullptr) {
+        return;
+    }
+    EnvTableSet *set = const_cast<EnvTableSet *>(tables);
+    set->~EnvTableSet();
+    mm::graphSpace().freeRecorded(set);
+}
+
+void GCGraphManager::freeEnvTable(const EnvTable *table) {
+    if (table == nullptr) {
+        return;
+    }
+    EnvTable *plain = const_cast<EnvTable *>(table);
+    plain->~EnvTable();
+    mm::graphSpace().freeRecorded(plain);
 }
 
 } // namespace camel::runtime

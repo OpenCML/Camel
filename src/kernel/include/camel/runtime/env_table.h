@@ -6,9 +6,9 @@
  * (`docs/design/module-cache/environment-table.cn.md` §3;
  * `docs/design/release/graph-model/model.cn.md` §2.1-2.2). A table belongs to one module in one
  * program load; its entries are the top-level functions the module declares and the generic
- * instances whose template it declares. The table is immutable and shared within the load; a
- * program load attaches one table set to its `Program` for the probes and for the later move to
- * function values.
+ * instances whose template it declares. The table is immutable within the load. The load attaches
+ * one table set to its `Program` in the transitional index, and every function value the load makes
+ * names its module's table.
  *
  * This file is the kernel's shape and the stable key encoding only. The rows the table is built
  * from come from the compile side's in-memory manifest after all units, including cached ones, are
@@ -91,8 +91,32 @@ class EnvTableSet;
 /// table without copying its entries: a lookup that misses an own entry follows the import link to
 /// the target and asks that table for its own entry. The table is immutable once the builder hands
 /// out its set.
-class EnvTable final {
+///
+/// A table is an object of the graph space (docs/design/release/graph-model/storage.cn.md §7): the
+/// load builds it there, a function value holds it by reference and marks it through `updateRefs`
+/// (function -> table -> the graphs its entries name and the tables its imports name), and the
+/// graph-space sweep frees it when nothing reaches it. It owns no graph and no other table: an
+/// entry names a graph the program holds, an import names a table of the same set.
+class EnvTable final : public camel::core::rtdata::Object {
   public:
+    EnvTable(const EnvTable &)            = delete;
+    EnvTable &operator=(const EnvTable &) = delete;
+    ~EnvTable() override                  = default;
+
+    /// Every table is its own identity; a table is not equal to another one and is not cloned.
+    bool equals(
+        const camel::core::rtdata::Object *other, const camel::core::type::Type *type,
+        bool deep = false) const override;
+    camel::core::rtdata::Object *clone(
+        camel::core::mm::IAllocator &allocator, const camel::core::type::Type *type,
+        bool deep = false) const override;
+    void print(std::ostream &os, const camel::core::type::Type *type) const override;
+    /// Marks the graphs the entries name and the tables the imports name (graph-space objects; a
+    /// target the collector already freed is left where it is).
+    void updateRefs(
+        const camel::core::rtdata::Object::RefRelocator &relocate,
+        const camel::core::type::Type *type) override;
+
     const std::string &moduleKey() const { return moduleKey_; }
     std::span<const EnvEntry> entries() const { return entries_; }
 
@@ -124,11 +148,31 @@ class EnvTable final {
 /// Every module's table in one program load, by module key. A load has one table per module,
 /// including a module with no functions or instances (an empty table is still a table); the tables
 /// are shared within the load and imports point into the same set.
-class EnvTableSet final {
+///
+/// The set is an object of the graph space like its tables: a Program keeps it in its transitional
+/// table index (`Program::envTables_`) and marks it through `updateRefs`; the set marks its tables.
+class EnvTableSet final : public camel::core::rtdata::Object {
   public:
+    EnvTableSet(const EnvTableSet &)            = delete;
+    EnvTableSet &operator=(const EnvTableSet &) = delete;
+    ~EnvTableSet() override                     = default;
+
+    /// Every set is its own identity; a set is not equal to another one and is not cloned.
+    bool equals(
+        const camel::core::rtdata::Object *other, const camel::core::type::Type *type,
+        bool deep = false) const override;
+    camel::core::rtdata::Object *clone(
+        camel::core::mm::IAllocator &allocator, const camel::core::type::Type *type,
+        bool deep = false) const override;
+    void print(std::ostream &os, const camel::core::type::Type *type) const override;
+    /// Marks every table of the set.
+    void updateRefs(
+        const camel::core::rtdata::Object::RefRelocator &relocate,
+        const camel::core::type::Type *type) override;
+
     const EnvTable *table(std::string_view moduleKey) const;
     bool contains(std::string_view moduleKey) const { return table(moduleKey) != nullptr; }
-    std::span<const std::shared_ptr<const EnvTable>> all() const { return tables_; }
+    std::span<const EnvTable *const> all() const { return tables_; }
     std::size_t size() const { return tables_.size(); }
     /// The entry some module table owns for the encoded key `encodedKey`, or nullptr. The key
     /// already carries its module, so the set finds the declaring table without a module argument.
@@ -139,9 +183,9 @@ class EnvTableSet final {
 
   private:
     friend class EnvTableSetBuilder;
-    explicit EnvTableSet(std::vector<std::shared_ptr<const EnvTable>> tables);
+    explicit EnvTableSet(std::vector<const EnvTable *> tables);
 
-    std::vector<std::shared_ptr<const EnvTable>> tables_; // sorted by module key
+    std::vector<const EnvTable *> tables_; // sorted by module key
 };
 
 /// Builds one table set for a load from the rows the compile side has already merged. It adds only
@@ -169,7 +213,10 @@ class EnvTableSetBuilder {
     /// a self-import has no effect. A repeated link is one link.
     void addImport(std::string fromModule, std::string targetModule);
 
-    std::shared_ptr<const EnvTableSet> build();
+    /// Builds the set in the graph space and returns it; the set is registered with the graph
+    /// manager when a Program attaches it (`Program::setEnvTables`). The caller attaches it before
+    /// a collection can run (the load does so immediately), and the set is unowned until then.
+    EnvTableSet *build();
 
     /// Empty until a check fails; the first failure is kept.
     const std::string &error() const;
@@ -184,7 +231,7 @@ class EnvTableSetBuilder {
 /// encoded under their old versions; an entry of a graph the commit did not change keeps the
 /// graph `tables` already named. The returned set is independent of `tables`; the old set and the
 /// old program stay as they were. Nullptr when the set cannot be rebuilt.
-std::shared_ptr<const EnvTableSet> remapEnvTableGraphs(
+EnvTableSet *remapEnvTableGraphs(
     const EnvTableSet &tables, const std::unordered_map<const GCGraph *, GCGraph *> &fresh);
 
 } // namespace camel::runtime

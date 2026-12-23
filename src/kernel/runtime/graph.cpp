@@ -3052,6 +3052,23 @@ void GCGraphBuildAccess::bindReference(GCGraph *graph, size_t index, GCGraph *ta
     graph->refs_[index] = target;
 }
 
+void GCGraphBuildAccess::discard(void *memory, bool built) {
+    if (memory == nullptr) {
+        return;
+    }
+    GCGraph *graph = static_cast<GCGraph *>(memory);
+    if (!built) {
+        // Nothing was constructed in the block and nothing was told of it: the space hands back
+        // the memory it recorded handing out.
+        mm::graphSpace().freeRecorded(graph);
+        return;
+    }
+    delete graph->debug_;
+    graph->releaseNodeChunks();
+    graph->~GCGraph();
+    mm::graphSpace().freeRecorded(graph);
+}
+
 namespace {
 
 /// The frame's plan-shaped ownership tail, read from the graph's own structure because a frame is
@@ -4153,91 +4170,21 @@ void GCGraph::setNodeFactSlot(
 
 namespace {
 
-/// The blocks bound into a program's table before the graph was built in them: in this set from
-/// `Program::bindBlock` until the encoder has built the graph and said so (`Program::noteBuilt`).
-/// It is what tells a block from a graph (`isGraphBlock`) without reading memory that is not one.
-/// `count` is the fast path: outside a commit's encoding no block is pending, and a reader pays
-/// one atomic load and no lock.
-struct GraphBlocks {
-    std::mutex mutex;
-    std::atomic<size_t> count{0};
-    std::unordered_set<const camel::graph::Graph *> blocks;
-};
-
-GraphBlocks &graphBlocks() {
-    static GraphBlocks instance;
-    return instance;
-}
-
-/// Refuses a `graph::Graph` that is a block no graph was built in yet: casting a graph::Graph* is
-/// a virtual question, and every runtime answer about a graph -- its view, its identity, its
-/// revision, its slots, its draft-ness -- starts there. A reader that gets here with a block has
-/// taken a block for a graph before the encoder built it; the facts store, told a graph's identity
-/// only when it is built, knows none of a block and could hold no fact about one.
-void requireBuiltGraph(const camel::graph::Graph &graph) {
-    if (!isGraphBlock(&graph)) {
-        return;
-    }
-    GUARD(
-        false,
-        std::format(
-            "reading the graph at {} before it was built: a commit binds a new version's block "
-            "into the program's table before the encoder builds the graph in it (Program::"
-            "bindBlock), and a block is not a graph -- neither a fact nor a reader may take it "
-            "for one",
-            static_cast<const void *>(&graph)));
-}
-
 /// A slot is a property of a frozen graph; a draft has none, which is the answer that leaves the
 /// store doing what it did before (`camel/runtime/fact_slots.h`).
 const GCGraph *frozenGraphOf(const camel::graph::Graph &graph) {
-    requireBuiltGraph(graph);
     return dynamic_cast<const GCGraph *>(&graph);
 }
 
 /// The draft a `const graph::Graph *` names, or null: the other half of `frozenGraphOf`, and the
 /// one place the two representations are told apart (`camel/runtime/graph.h`).
 const GraphDraft *draftGraphOf(const camel::graph::Graph &graph) {
-    requireBuiltGraph(graph);
     return dynamic_cast<const GraphDraft *>(&graph);
 }
 
 } // namespace
 
-void noteGraphBlock(const GCGraph *block) {
-    if (block == nullptr) {
-        return;
-    }
-    GraphBlocks &blocks = graphBlocks();
-    std::lock_guard lock(blocks.mutex);
-    blocks.blocks.insert(static_cast<const camel::graph::Graph *>(block));
-    blocks.count.store(blocks.blocks.size(), std::memory_order_release);
-}
-
-void noteGraphBuilt(const GCGraph *block) {
-    if (block == nullptr) {
-        return;
-    }
-    GraphBlocks &blocks = graphBlocks();
-    std::lock_guard lock(blocks.mutex);
-    blocks.blocks.erase(static_cast<const camel::graph::Graph *>(block));
-    blocks.count.store(blocks.blocks.size(), std::memory_order_release);
-}
-
-bool isGraphBlock(const camel::graph::Graph *graph) {
-    if (graph == nullptr) {
-        return false;
-    }
-    GraphBlocks &blocks = graphBlocks();
-    if (blocks.count.load(std::memory_order_acquire) == 0) {
-        return false;
-    }
-    std::lock_guard lock(blocks.mutex);
-    return blocks.blocks.find(graph) != blocks.blocks.end();
-}
-
 const camel::graph::GraphView *graphViewOf(const camel::graph::Graph &graph) {
-    requireBuiltGraph(graph);
     return &graph.view();
 }
 
@@ -4448,7 +4395,43 @@ void GCGraph::updateRefs(
             }));
     }
     if (staticArea_ && staticDataType()) {
-        staticArea_->updateRefs(relocate, staticDataType());
+        // The values a pool holds are reached by this graph, and so are the graph-space objects
+        // they name: a function value's Program, the graph it holds and its environment table (and
+        // that table's entry graphs). In count mode a heap value is not traced, so the mark of a
+        // graph must follow these edges here: the value the pool holds keeps the program, graph and
+        // table it names alive in both modes, as long as the graph holding the value is alive
+        // The walk goes through heap values (closures, tuples, arrays) without
+        // marking them; only the graph-space objects they reach are relocated, and the ordinary
+        // `relocate` of the static area still traces the values themselves (marked in mark-sweep
+        // mode, skipped in count mode).
+        std::unordered_set<const Object *> reached;
+        const std::function<void(Object *, const Type *)> walk =
+            [&walk, &reached, &relocate](Object *value, const Type *valueType) {
+                if (value == nullptr || !reached.insert(value).second) {
+                    return;
+                }
+                value->updateRefs(
+                    [&walk, &relocate](
+                        Object *ref,
+                        const Type *refType,
+                        const camel::core::rtdata::RefTraceInfo &info) -> Object * {
+                        if (ref != nullptr && !mm::graphSpace().isAllocated(ref)) {
+                            walk(ref, refType);
+                        }
+                        return relocate(ref, refType, info);
+                    },
+                    valueType);
+            };
+        const auto traceStatic = [&walk, &relocate](
+                                     Object *ref,
+                                     const Type *refType,
+                                     const camel::core::rtdata::RefTraceInfo &info) -> Object * {
+            if (ref != nullptr && !mm::graphSpace().isAllocated(ref)) {
+                walk(ref, refType);
+            }
+            return relocate(ref, refType, info);
+        };
+        staticArea_->updateRefs(traceStatic, staticDataType());
     }
 }
 

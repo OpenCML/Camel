@@ -1699,7 +1699,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "rules.right_side_builds_a_closure"
-desc = "A rule's right side builds a closure: `call_with_k` writes `func (dx) { dx + k }` over its `with` parameter and `call_two_with_x` writes `func (dx) { dx + x }` over a pattern variable. Under the first rule `higher` returns a closure adding 7 (17, where the program as written prints 13); under the second `higher_two` returns a closure adding the matched 3 (13, where the program as written prints 17)."
+desc = "A rule's right side builds a closure: `call_with_k` builds one over its `with` parameter k and `call_two_with_x` builds one over a pattern variable x, each by returning a nested named `pure` function from the right side. The written `pure` result type is the one the left side's `f` returns; an inline lambda printed the same type but carried an inferred result alias instead of the written one. Under the first rule `higher` returns a closure adding 7 (17, where the program as written prints 13); under the second `higher_two` returns a closure adding the matched 3 (13, where the program as written prints 17)."
 kind = "behavior"
 case = "../../../cases/modules/rules/rule_rhs_closure.cml"
 args = ["${case}", "rule_rhs_closure::apply", "std::nvm"]
@@ -2184,5 +2184,43 @@ case = "../../../cases/modules/rules/rule_side_marks.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
 expect_stdout = "5\n5\n5\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "rules.sides_have_one_result_type"
+desc = "A rule's two sides are two writings of one value, so they have one result type: an ordinary rule whose left side gives a bool and whose right side gives a closure is refused where it is written (RuleSidesResultTypeMismatch), and the program does not run."
+kind = "negative"
+case = "../../../cases/modules/rules/err_rule_sides_result.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::RuleSidesResultTypeMismatch"
+expect_diagnostic_line = 3
+expect_output_contains = ["The rule 'bool_to_closure' has two sides of different result types", "the left side gives 'bool'", "the right side gives"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "rules.jvp_law_is_not_a_rewrite"
+desc = "A forward law of the jvp rule set answers a float on its left and a tangent closure on its right; handing it to a rewrite engine is refused at the rule, naming the rule and both result types, rather than rewriting a float into a function."
+kind = "negative"
+case = "../../../cases/modules/rules/err_jvp_rule_to_rewrite.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_stdout_contains = ["outer error value:  RuleInvalid", "Rule 'jvp_pow_d'", "its two sides give different result types", "float", "(dx: float, dy: float) => float pure"]
+expect_output_not_contains = ["rewritten"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "rules.a_local_ruleset_tag_is_not_the_mark"
+desc = "The rule-set mark is the standard tag `rewrite::ruleset`, not the word `ruleset`: a module that declares its own tag of that name and writes it on its type is not exempt, so its ordinary rule whose sides answer an int and a closure is refused at the declaration (RuleSidesResultTypeMismatch)."
+kind = "negative"
+case = "../../../cases/modules/rules/err_local_ruleset_tag.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::RuleSidesResultTypeMismatch"
+expect_diagnostic_line = 9
+expect_output_contains = ["The rule 'local_mark_not_a_ruleset' has two sides of different result types", "the left side gives 'int'", "the right side gives '(dx: int) => int'"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000

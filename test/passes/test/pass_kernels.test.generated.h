@@ -82,6 +82,7 @@ void camelRegisterPass_editRecordKernel(); // test/passes/test/edit_record.cpp
 void camelRegisterPass_execPlanKernel(); // test/passes/test/exec_plan.cpp
 void camelRegisterPass_exhaustPermSpaceKernel(); // test/passes/test/exhaust_perm_space.cpp
 void camelRegisterPass_expandDefinitionsKernel(); // test/passes/test/definitions.cpp
+void camelRegisterPass_externalArrayHoldsFunctionsKernel(); // test/passes/test/pool_roots.cpp
 void camelRegisterPass_factCheckKernel(); // test/passes/test/facts.cpp
 void camelRegisterPass_factClosureKernel(); // test/passes/test/facts.cpp
 void camelRegisterPass_factLoadRulesKernel(); // test/passes/test/facts.cpp
@@ -94,6 +95,7 @@ void camelRegisterPass_factsKernel(); // test/passes/test/facts.cpp
 void camelRegisterPass_failsWithValueKernel(); // test/passes/test/broken_boundary.cpp
 void camelRegisterPass_foldFunctionTypeKernel(); // test/passes/test/commit_checks.cpp
 void camelRegisterPass_frameBytesKernel(); // test/passes/test/frame_bytes.cpp
+void camelRegisterPass_graphCycleKernel(); // test/passes/test/pool_roots.cpp
 void camelRegisterPass_graphFacesKernel(); // test/passes/test/graph_faces.cpp
 void camelRegisterPass_graphReleaseKernel(); // test/passes/test/graph_release.cpp
 void camelRegisterPass_implBodyKernel(); // test/passes/test/impl_body.cpp
@@ -124,6 +126,9 @@ void camelRegisterPass_planChainsCounterexampleKernel(); // test/passes/test/pla
 void camelRegisterPass_planChainsKernel(); // test/passes/test/plan_chains.cpp
 void camelRegisterPass_planForkWritesKernel(); // test/passes/test/plan_fork_writes.cpp
 void camelRegisterPass_planRefsKernel(); // test/passes/test/plan_refs.cpp
+void camelRegisterPass_poolCaptureCycleKernel(); // test/passes/test/pool_roots.cpp
+void camelRegisterPass_poolCaptureExternalKernel(); // test/passes/test/pool_roots.cpp
+void camelRegisterPass_poolFunctionsInArrayKernel(); // test/passes/test/pool_roots.cpp
 void camelRegisterPass_programIdentityKernel(); // test/passes/test/program_identity.cpp
 void camelRegisterPass_recalleeArityKernel(); // test/passes/test/fault.cpp
 void camelRegisterPass_recalleeTypeKernel(); // test/passes/test/fault.cpp
@@ -165,7 +170,7 @@ namespace test {
 /// The number of kernels this table carries.
 /// A kernel the source writes under `#ifndef NDEBUG` is in a debug build only, so a release
 /// build registers one fewer than this counts.
-constexpr std::size_t kernelCount() { return 141; }
+constexpr std::size_t kernelCount() { return 146; }
 
 /// Registers, in one call, every pass kernel this table carries, and returns how many that was.
 /// Called from the test module's load entry (camel_module_create_test()); the kernels register nothing while the library loads.

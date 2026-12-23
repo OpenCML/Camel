@@ -2,20 +2,21 @@ id = "runtime.held_function_values"
 order = 392
 tier = "fast"
 tags = ["feat", "runtime", "graph", "commit", "function"]
-desc = "A function value a runtime commit answers holds the program its graph is in: the session and the draft it held are gone before the value is called, and a collection forced between the commit and the call does not take the program away. Under `--gc kind=count` a value is not traced, so the hold the value took on its program when it was made is the only thing that keeps the program and its graph; under mark-sweep the trace reaches the program through the value. The block's tail is report(42), which runs and says what it was, and the block's value is the edited function, so the call the collection must not have freed is the one that answers 6. The tail-call entries hold the captures of the function value a tail call releases: the target frame the call enters reads them after the source frame is gone, and under `--gc kind=count` that frame's hold is the only one that keeps them alive."
+desc = "A function value a runtime commit answers keeps the program its graph is in: the session and the draft it held are gone before the value is called, and a collection forced between the commit and the call does not take the program away. Under `--gc kind=count` a value is not traced; the live function value is a root of the graph space when the references that reach it from outside the constant pools and the values they reach outnumber the references those pools and values make, and its Program trace keeps the program. Under mark-sweep the trace reaches the program through the value. A graph's constant-pool function values keep the program, graph and table they name in both memory modes (the graph-space mark-sweep follows graph -> pool function values -> their graph and table). The block's tail is report(42), which runs and says what it was, and the block's value is the edited function, so the call the collection must not have freed is the one that answers 6. The tail-call entries are the captures of the function value a tail call releases: the target frame the call enters reads them after the source frame is gone, and under `--gc kind=count` the target frame's reference is the outside holder that makes the value and its captures roots."
 # The case is `compile.edit_view.body_last_expression_42.cml` with two additions between the commit
 # and the call: `std::mem::collect()` and a printed line. The printed line is the call whose
 # safepoint runs the collection the call before it asked for, so the call after it is made with
 # the collection already over -- not "the collection may happen later and probably did not".
 #
-# The count-mode entry is the one the hold is for: a frame holds the function value by its count,
-# never traces it, and the committed program is reachable only through the value's graph hold. A
-# build that gives the committed program no holder loses the program at the collection and the
-# call enters nothing; the mark-sweep entry is the same case on the mode where the trace finds the
-# program through the value, and pins that the hold changes nothing there.
+# The count-mode entry is the one the root rule is for: a frame holds the function value by its
+# count, never traces it, and the committed program is reachable only through the value, which is
+# a root because the frame's reference is one no pool or value the pools reach makes. A build that
+# gives the committed program no holder loses the program at the collection and the call enters
+# nothing; the mark-sweep entry is the same case on the mode where the trace finds the program
+# through the value, and pins that the root rule changes nothing there.
 [[tests]]
 name = "runtime.held_function_values.count_mode"
-desc = "The edited function a commit answers is called after the session is gone and a collection has run in between, under `--gc kind=count`, where a value is not traced and only the graph hold the value took on its program keeps the program: the call answers 6 and the tail's line says 42."
+desc = "The edited function a commit answers is called after the session is gone and a collection has run in between, under `--gc kind=count`, where a value is not traced and the frame's reference makes the live function value a graph-space root (its holders exceed the references the pools and the values they reach make), whose Program trace keeps the program: the call answers 6 and the tail's line says 42."
 kind = "behavior"
 case = "../../../cases/runtime/held_function_values/committed_function_holds_its_graph.cml"
 args = ["--gc", "kind=count", "${case}", "std::nvm"]
@@ -27,7 +28,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "runtime.held_function_values.mark_sweep"
-desc = "The same committed function value called after the session is gone and a collection has run in between, under mark-sweep, where the trace reaches the program through the value: the call answers 6 and the tail's line says 42, as before the hold."
+desc = "The same committed function value called after the session is gone and a collection has run in between, under mark-sweep, where the trace reaches the program through the value: the call answers 6 and the tail's line says 42, as before the root rule."
 kind = "behavior"
 case = "../../../cases/runtime/held_function_values/committed_function_holds_its_graph.cml"
 args = ["${case}", "std::nvm"]
@@ -39,7 +40,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "runtime.held_function_values.tail_call_capture.count_mode"
-desc = "A tail call into a view body reads a closure capture of the target function after the source frame has released the function value: under `--gc kind=count` the target frame's hold is the only one that keeps the capture, and the body still counts the one addition of the graph."
+desc = "A tail call into a view body reads a closure capture of the target function after the source frame has released the function value: under `--gc kind=count` the target frame's reference makes the function value and its captures roots (no pool or reached value holds them), and the body still counts the one addition of the graph."
 kind = "behavior"
 case = "../../../cases/runtime/held_function_values/tail_call_capture.cml"
 args = ["--gc", "kind=count", "${case}", "${backend}"]
@@ -61,22 +62,23 @@ expect_stdout_contains = ["r 1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
-# The escaped constant: a function value a graph's static area holds is a pool constant and takes
-# no graph hold of the program its graph is in. `test::keepconst` builds a program `middle` with a
-# copy of the case's `add` in it, a program `target` of its own over `middle` (`makeProgram`: it
-# holds `middle`'s graphs and owns none of them), lets a commit replace `middle`, and makes the
-# case's static slot for `add` read a constant naming `target` and the copy of `add` (a commit
-# adopts a static value's graphs only from a program that owns them, so the copy names `target`).
-# The case reads the constant into a frame (a holder of its own, count above the pool's one), asks
-# for a collection, and calls through it. The count-mode entry is the one the rule is for: a value
-# is not traced, so the escaped constant in the static area of a graph is the only path to the
-# program `target` and the graph the copy of `add` is, and a collection that does not root the
-# target of an escaped constant frees them before the call; the mark-sweep entry is the same case
-# on the mode where the trace finds them through the value, and pins that the root changes nothing
-# there.
+# The escaped constant: a function value a graph's static area holds is a pool constant and names
+# the program its graph is in; the value takes no reference of its own to that program. `test::keepconst`
+# builds a program `middle` with a copy of the case's `add` in it, a program `target` of its own
+# over `middle` (`makeProgram`: it holds `middle`'s graphs and owns none of them), lets a commit
+# replace `middle`, and makes the case's static slot for `add` read a constant naming `target` and
+# the copy of `add` (a commit adopts a static value's graphs only from a program that owns them,
+# so the copy names `target`). The case reads the constant into a frame (a holder of its own,
+# count above the pool's one), asks for a collection, and calls through it. The count-mode entry
+# is the one the rule is for: a value is not traced, so the frame's reference on the escaped
+# constant is the holder that exceeds the reference the pool makes; the constant is a root of the
+# graph space, and its Program trace keeps `target` and the graph the copy of `add` is. Given back,
+# the constant's holders equal the pool's reference and it is no root. The mark-sweep entry is the
+# same case on the mode where the trace finds them through the value, and pins that the root rule
+# changes nothing there.
 [[tests]]
 name = "runtime.held_function_values.escaped_constant_count_mode"
-desc = "A constant function value a static area holds, escaped into a frame, is called after the program its graph is in has been replaced and a collection has run in between, under `--gc kind=count`, where the value is not traced: the call answers 6 and the escaped constant's graph is the one the pass made."
+desc = "A constant function value a static area holds, escaped into a frame, is called after the program its graph is in has been replaced and a collection has run in between, under `--gc kind=count`, where the value is not traced: the frame's reference makes the escaped constant a graph-space root and its Program trace keeps the program, so the call answers 6 and the escaped constant's graph is the one the pass made."
 kind = "behavior"
 case = "../../../cases/runtime/held_function_values/escaped_constant_holds_its_graph.cml"
 args = ["--gc", "kind=count", "${case}", "test::keepconst", "std::nvm"]
@@ -101,29 +103,64 @@ timeout_ms = 20000
 # The same scenario read between passes, without a run: `test::keepconstcheck` takes a count on the
 # constant a static area holds (the count a frame gives it, on top of the pool's one), collects,
 # and reads whether the program the constant names and the graph it names are still allocated; then
-# gives the count back, collects again and reads whether they were freed. In count mode the scan of
-# the static areas is the only root the escaped constant has: without it the first collection frees
-# them (alive=0) and the case above is left calling a freed graph. In mark-sweep mode the trace
-# reaches them through the static value on its own, so they are still kept after the count is given
-# back (freed=0).
+# gives the count back, collects again and reads whether they were freed, and reads the constant's
+# table and an entry of it. Under D7 the holder program the pass hands on is a root,
+# and a graph's constant-pool function values keep the program, graph and table they name in both
+# memory modes: the graph space is mark-sweep whatever the heap's mode, so the walk follows
+# graph -> pool function values -> their graph and table also in count mode. The target is therefore
+# kept with the frame's count given back (`alive=1 freed=0`) and its table still answers
+# (`table=1 read=1`), in both modes; the old count-mode expectation `freed=1` and `table=none read=0`
+# recorded the defect that a pool constant naming a foreign program lost its target once no frame
+# held the value.
 [[tests]]
 name = "runtime.held_function_values.escaped_constant_keeps_program_count_mode"
-desc = "An escaped constant function value a static area holds keeps the program its graph is in through a collection, and the program goes when the value is let go, under `--gc kind=count`."
+desc = "An escaped constant function value a static area holds keeps the program its graph is in through a collection while the frame holds it and after the count is given back, under `--gc kind=count`: the holder program is a root, the graph's pool constant is on its walk, and the constant's Program, graph and table stay, so the graph, the program and the table are not freed and the table reads an entry."
 kind = "behavior"
 case = "../../../cases/runtime/held_function_values/escaped_constant_holds_its_graph.cml"
 args = ["--gc", "kind=count", "${case}", "test::keepconstcheck", "std::nop"]
 expect_exit = 0
-expect_stdout_contains = ["KEEPCONST alive=1 freed=1 graph=test$keepconst$add"]
+expect_stdout_contains = ["KEEPCONST alive=1 freed=0 graph=test$keepconst$add", "table=1 read=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "runtime.held_function_values.escaped_constant_keeps_program"
-desc = "The same check under mark-sweep: the trace keeps the program through the static value with the escaped count gone, so the program is not freed when the value is let go."
+desc = "The same check under mark-sweep: the trace keeps the program, graph and table through the static value with the escaped count gone, so they are not freed when the value is let go and the table reads an entry."
 kind = "behavior"
 case = "../../../cases/runtime/held_function_values/escaped_constant_holds_its_graph.cml"
 args = ["${case}", "test::keepconstcheck", "std::nop"]
 expect_exit = 0
-expect_stdout_contains = ["KEEPCONST alive=1 freed=0 graph=test$keepconst$add"]
+expect_stdout_contains = ["KEEPCONST alive=1 freed=0 graph=test$keepconst$add", "table=1 read=1"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+# The case asks for: a constant pool holds a function value of another program; that
+# program's other holders are released (the commits and the program it was made over are settled
+# away), a collection runs while the constant is held by the pool alone (no frame count on it), and
+# the case then calls the value. With the pool-value edge the target survives the
+# collection because the holder program is a root and the graph's pool constant keeps the program,
+# graph and table it names; without it the collection frees the target and the call enters a graph
+# that no longer exists.
+[[tests]]
+name = "runtime.held_function_values.pool_constant_keeps_foreign_program_count_mode"
+desc = "A constant function value a static area holds names another program's graph; the program's other holders are released, a collection runs with the pool the constant's only holder, and the case then calls through it, under `--gc kind=count`: the pool value keeps the foreign program, graph and table alive , so the check reads alive=1 freed=0 table=1 read=1 and the call answers 6."
+kind = "behavior"
+case = "../../../cases/runtime/held_function_values/escaped_constant_holds_its_graph.cml"
+args = ["--gc", "kind=count", "${case}", "test::keepconstcheck", "std::nvm"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_contains = ["KEEPCONST alive=1 freed=0 graph=test$keepconst$add", "table=1 read=1", "collected", "answer= 6"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "runtime.held_function_values.pool_constant_keeps_foreign_program_mark_sweep"
+desc = "The same pool constant of another program's function value called after the collection, under mark-sweep, where the trace reaches the foreign program through the static value: the target and its table stay and the call answers 6."
+kind = "behavior"
+case = "../../../cases/runtime/held_function_values/escaped_constant_holds_its_graph.cml"
+args = ["${case}", "test::keepconstcheck", "std::nvm"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_contains = ["KEEPCONST alive=1 freed=0 graph=test$keepconst$add", "table=1 read=1", "collected", "answer= 6"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000

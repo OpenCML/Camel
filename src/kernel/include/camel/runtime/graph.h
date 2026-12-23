@@ -94,6 +94,8 @@ class Function;
 namespace camel::runtime {
 
 class ExecPlan;
+class EnvTable;
+class EnvTableSet;
 class Program;
 
 } // namespace camel::runtime
@@ -213,22 +215,8 @@ bool nodeStandsForItsRegion(const GCGraph &graph, gc_node_ref_t ref);
 /// cannot drift apart -- there is never an edge the writer knew the check would reject.
 bool nodeTakesNoOrder(const GCGraph &graph, gc_node_ref_t ref);
 
-/// A block a commit bound into a program's table before the graph was built (`Program::bindBlock`,
-/// program.h): the table holds the memory so the encoder can write the references to the new
-/// versions it resolves against it, and the block is not a graph yet. `noteGraphBlock` is called
-/// where the block is bound and `noteGraphBuilt` where the encoder has built the graph in it;
-/// `isGraphBlock` tells the two apart without reading memory that is not a graph. A block is not a
-/// version of its graph's identity line: the facts store is told a graph's identity when it is
-/// built and told none of a block, so a block that is never built (a commit its checks refuse)
-/// is no successor of the versions of its id when one of them ends.
-void noteGraphBlock(const GCGraph *block);
-void noteGraphBuilt(const GCGraph *block);
-bool isGraphBlock(const camel::graph::Graph *graph);
-
 /// The read-only view of `graph` (`Graph::view`), for a reader that holds a `const graph::Graph *`
-/// and nothing else (`facts::GraphAccess::view`). A block that is bound but not built is refused
-/// here as it is in the casts below (`isGraphBlock`): calling through memory that was never
-/// constructed is undefined, and a reader asking for the view of one has taken a block for a graph.
+/// and nothing else (`facts::GraphAccess::view`).
 const camel::graph::GraphView *graphViewOf(const camel::graph::Graph &graph);
 
 /// Which of the two representations a graph is, asked by a reader that holds `const graph::Graph *`
@@ -744,13 +732,13 @@ struct GCStaticFunctionAnswer {
 };
 
 /// The graph and the program a function value names, as far as they are still there. Both live in
-/// the graph space, which Count mode marks from the graph-space roots alone: a function value a
-/// static area holds is a pool constant and takes no graph hold of the program it names, so a
-/// target that only the value names can be swept while the value is still in the static area.
-/// `GCGraphManager::rootEscapedConstantFunctions` roots the targets of the values that escaped the
-/// pool; a value that did not escape has its target rooted by whoever still holds the graph that
-/// owns the static area, and a reader that would dereference the target asks here first. A target
-/// that is gone reads as absent; the value keeps what it named.
+/// the graph space, which Count mode marks from the graph-space roots: a function value a static
+/// area holds is a pool constant and is not a root by itself, so a target that only the value names
+/// can be swept while the value is still in the static area. `GCGraphManager` roots the values held
+/// outside the pools (collectExternalValueRoots) and marks the closure they reach; a value that did
+/// not escape has its target rooted by whoever still holds the graph that owns the static area, and
+/// a reader that would dereference the target asks here first. A target that is gone reads as
+/// absent; the value keeps what it named.
 struct GCStaticFunctionTarget {
     const GCGraph *graph   = nullptr;
     const Program *program = nullptr;
@@ -1455,24 +1443,33 @@ inline GCLoopBody loopBodyOf(const GCGraph &graph, gc_node_ref_t ref) {
     };
 }
 
-/// The Programs and graph versions of a context (program.cpp). Both live in the graph space and
-/// are freed when nothing reaches them: a graph version when no live Program holds it, a Program
-/// when no root, no function value and no Program that copies it names it.
+/// The Programs, graph versions and environment tables of a context (program.cpp). All live in the
+/// graph space and are freed when nothing reaches them: a graph version when no live Program or
+/// function value holds it, a Program when no root, no function value and no Program that copies it
+/// names it, a table when no Program's transition index and no function value carries it.
 ///
 /// What roots a Program: being the entry program of the context, a program a caller tracks as
-/// detached (trackDetached), a program whose graph hold count is above zero (a handle of a
-/// published program, an edit session, a function value made for one of its graphs, a C++ holder
-/// through ProgramHold), a program the pipeline made and has not yet settled (reserve ... settle),
-/// and a program a running call was entered through (rootForRun). The hold count is on the program
-/// itself (Program::takeGraphHold): the collection reads `programs_` and marks the ones above zero,
-/// so no list of holders and no lock lie on the way in or out. Everything else is reached from
-/// those: a Program traces its graphs, a graph its static values, a function value its Program.
+/// detached (trackDetached), a program an explicit holder keeps (a handle of a published program,
+/// an edit session, a C++ holder through ProgramHold, a call entered through it: pin and
+/// rootForRun), and a program the pipeline made and has not yet settled (reserve ... settle). The
+/// explicit holders are counted in the manager's rooted set: two holders of one program each say
+/// so, and the program is a root until the last one lets go. Everything else is reached from those:
+/// a Program traces its graphs and its two table indices, a graph its static values, a function
+/// value its Program, its graph and its environment table, a table the graphs its entries name and
+/// the tables its imports name.
+///
+/// A function value is also a root of the graph space by itself: without being traced from a root,
+/// a value whose holders exceed the references the graph constant pools and the values those pools
+/// reach is held outside the pool (`collectExternalFunctionRoots`) and roots the Program, graph and
+/// table it reaches. That is the count-mode root rule; the whole rule is decided at one place only,
+/// in the graph-space root tracer.
 ///
 /// Two collections free what is unreached, and both mark through the heap, so that a function
 /// value of a Program keeps it. Between passes (nothing runs) collect() has the heap marked
 /// without sweeping it (GenerationalAllocatorWithGC::collectGraphSpace). While a program runs
 /// the collector of run-time values does it with a major collection (sweepMarked). The manager
-/// frees the Programs and graphs nothing marked.
+/// frees the Programs and graphs nothing marked, and the environment tables no Program or value
+/// carries.
 /// The floor of the graph-space collection (`--gc graph_mb <megabytes>`, default 64): the graph
 /// space asks for a major collection when it holds this much more than it did after the last
 /// one. Chosen by the command line before the first program exists; a manager made later reads
@@ -1522,30 +1519,30 @@ class GCGraphManager {
     ~GCGraphManager();
 
     /// A new, empty Program of the graph space, owned by the manager; the caller binds its graphs
-    /// (Program::bind) while it builds them. A program reserved between runs is held by the manager
-    /// until settle() (the manager's own graph hold, returned when the pass is over).
+    /// (Program::bind) while it builds them. A program reserved between runs is a root of the
+    /// manager until settle(), when the pass is over.
     Program *reserve();
     /// Installs `program` as the entry program the module's load made: it is the first and only
-    /// one, rooted for the life of the manager (by a graph hold of the manager's); a commit hands
-    /// its caller a new program and does not replace this one.
+    /// one, rooted for the life of the manager; a commit hands its caller a new program and does
+    /// not replace this one.
     void adoptEntry(const Program *program);
     /// The entry program, nullptr when there is none.
     const Program *entry() const;
 
-    /// Drops the entry program (and the manager's hold of it).
+    /// Drops the entry program (and the manager's root of it).
     void clear();
 
     /// Keeps a private program alive until releaseDetached(): a function being exported, a pass's
-    /// private program, or a program a commit returned to a caller that does not install it. The
-    /// manager takes one graph hold of each program it tracks here.
+    /// private program, or a program a commit returned to a caller that does not install it. Each
+    /// program tracked here is a root of the manager.
     void trackDetached(const Program *program);
-    /// Lets go of the tracked detached programs (and of the holds the manager took).
+    /// Lets go of the tracked detached programs (and of the manager's roots of them).
     void releaseDetached();
     /// Ends the rooting the manager took of the programs reserved since the last settle: from here
     /// they live as long as a holder holds them. `keep`, the program the pipeline hands on, stays
-    /// held by the manager until the next settle.
+    /// rooted by the manager until the next settle.
     void settle(const Program *keep = nullptr);
-    /// Holds `program` while a call that was entered through it runs (and gives the hold back).
+    /// Roots `program` while a call that was entered through it runs (and lets go of it).
     void rootForRun(const Program *program);
     void unrootForRun(const Program *program);
     /// While programs run, the explicit collection is off: the heap may hold their function
@@ -1584,43 +1581,55 @@ class GCGraphManager {
         }
     }
     /// Keeps a program whose holder keeps it outside the heap alive: the definition graphs of
-    /// operators, for as long as the context (camel/runtime/definitions.h), and every program a
-    /// C++ holder keeps across a safepoint, through the handle that says so
-    /// (camel/runtime/graph.h#ProgramHold). A holder that is not in the heap is a holder the
-    /// collector cannot see, so the holder says so here; unpin() is what says it is done, and the
-    /// next sweep frees the program if nothing else reaches it.
+    /// operators, for as long as the context (camel/runtime/definitions.h), a handle of a published
+    /// program (stdlib/graph/handle.h), and every program a C++ holder keeps across a safepoint,
+    /// through the handle that says so (camel/runtime/graph.h#ProgramHold). A holder that is not in
+    /// the heap is a holder the collector cannot see, so the holder says so here; `unpin` is what
+    /// says it is done, and the next sweep frees the program if nothing else reaches it.
     ///
-    /// A pin is one graph hold of the program (Program::takeGraphHold): counted, so two holders of
-    /// one program (a session's committed program and the context's own root) do not take each
-    /// other's root away, and taken on the program itself, so no lock and no list stand between
-    /// two holders on two threads. `unpin` gives one hold back.
+    /// A pin is one root of the manager's rooted set, counted per program: two holders of one
+    /// program (a session's committed program and the context's own root) do not take each other's
+    /// root away. `unpin` gives one root back; the program stays a root while any holder has one.
     ///
     /// This is not a nicety: a program the collector does not reach is a program whose graphs it
     /// does not trace, and a collection that falls in that window moves the values their static
     /// areas hold and leaves the old addresses in the slots. Measured under --gc-check poison on
     /// the two `modules.nn` cases: a reserved-but-unrooted draft group is a report, not a pass.
     void pin(const Program *program);
-    /// The holder is done: the program returns one graph hold. Frees nothing itself -- the sweep
-    /// that follows does, so a pin/unpin pair inside one collection window never leaves a hole.
+    /// The holder is done: one root of the program is given back. Frees nothing itself -- the
+    /// sweep that follows does, so a pin/unpin pair inside one collection window never leaves a
+    /// hole.
     void unpin(const Program *program);
 
-    /// The graph-space roots this manager owns: every program a holder holds (graphHolds() above
-    /// zero), and the graphs the escaped constant function values of the static areas name
-    /// (`rootEscapedConstantFunctions`). The context registers this as its root tracer with the
-    /// allocator (context.cpp), so the roots are read off the programs and the graphs at each
-    /// collection rather than kept in a list. Both memory modes mark them: a value that is dead
-    /// but not swept yet keeps its program one more cycle, and the next sweep frees both.
-    void markHeldPrograms(const camel::core::rtdata::Object::RefRelocator &relocate) const;
+    /// Registers an environment table set and its tables with the graph-space sweep: a set a
+    /// Program attaches (`Program::setEnvTables`) is noted here, so the sweep can free the tables
+    /// and the set nothing marks.
+    void noteEnvTableSet(const EnvTableSet *tables);
 
-    /// Roots the graphs the escaped constant function values of the static areas of `graphs_` name
-    /// (docs/design/release/internals/values-memory.cn.md, "图空间的根": the target of a constant
-    /// function value that escaped the pool, count above one). A pool constant takes no graph hold
-    /// of the program it names, so a value a frame or another value escaped with (a count above
-    /// one) roots the graph it names here: a call through it after this collection still runs the
-    /// graph it names. A value that did not escape stays the holding graph's to keep; a graph a
-    /// frame runs is itself a root. Called by `markHeldPrograms` under its lock.
-    void
-    rootEscapedConstantFunctions(const camel::core::rtdata::Object::RefRelocator &relocate) const;
+    /// The graph-space roots this manager owns: every program it roots (the entry program, the
+    /// detached and provisional lists, the programs an explicit holder pinned), the environment
+    /// tables a rooted Program reaches, and the function values held outside the graph pools
+    /// (`collectExternalFunctionRoots`), with the closure they reach. The context registers this
+    /// as its root tracer with the allocator (context.cpp). Both memory modes mark them: a value
+    /// that is dead but not swept yet keeps its program one more cycle, and the next sweep frees
+    /// both. The external-root rule is evaluated here, once per graph-space collection.
+    void markRootPrograms(const camel::core::rtdata::Object::RefRelocator &relocate) const;
+
+    /// A value held outside the graph constant pools that is a root of the graph space, with the
+    /// type it is reached at (a container's `updateRefs` needs the layout it is traced with).
+    struct ExternalRoot {
+        const camel::core::rtdata::Object *object = nullptr;
+        const camel::core::type::Type *type       = nullptr;
+    };
+    /// The values held outside the graph constant pools, under the one root rule of the graph
+    /// space (docs/design/release/graph-model/storage.cn.md §7): walking from every graph's
+    /// constant pool along the objects' own `updateRefs`, counting each reference edge a pool or a
+    /// value the pools reach makes to a value, a candidate -- a value the pools reach, or any live
+    /// function value of the counted heap -- is a root when its holders exceed the references the
+    /// pools and the values they reach make to it. A Program, a graph and a table are not count
+    /// candidates: they are rooted by their roots' reach and by the transitional indices a Program
+    /// and a function value trace. The caller holds `mutex_`.
+    std::vector<ExternalRoot> collectExternalValueRoots() const;
 
     /// Frees the Programs and graph versions nothing reaches, marking from the roots and the
     /// heap. Does nothing while a program runs.
@@ -1629,14 +1638,10 @@ class GCGraphManager {
     /// and graph versions.
     void sweepMarked();
 
-    /// Called by Program::bind for a program the manager owns. `id` is the identity the graph is
-    /// bound under, handed in because the block may not be a graph yet: an encoder binds the
-    /// memory a graph is built in before it builds it (`Program::bindBlock`, program.h), and a
-    /// graph's own id is written by its constructor, so reading it here would read what the
-    /// allocator left. Such a block is booked here like any graph, so the manager frees it when
-    /// nothing holds it, but the facts store is told its identity only once the block is a graph
-    /// (`isGraphBlock`, graph.h): a block is never a version of the identity line, and the store
-    /// is told it has nothing to clear when one that was never built is freed.
+    /// Called by Program::bind for a program the manager owns, for a graph that is already built
+    /// -- a graph's own id is written by its constructor, and `id` is the identity it is bound
+    /// under. The manager books it so it frees it when nothing holds it, and tells the facts store
+    /// its identity.
     void noteGraph(GCGraph *graph, GraphId id);
     /// Called for a graph a rewrite encoded but has not bound into a program: a graph version a
     /// session makes on the way (a specialization) is used by the drafts of the session before a
@@ -1644,17 +1649,12 @@ class GCGraphManager {
     /// until the pass settles, so that the session's work table can still reach it; a graph no
     /// program binds by then is freed like any other.
     void noteUnbound(GCGraph *graph);
-    /// Takes `graph` out of the manager's books without destructing it: the memory of a graph
-    /// that was bound before it was built. `id` is the identity it was bound under (`noteGraph`),
-    /// passed in because the block is not a graph and holds no id to read.
-    void forget(GCGraph *graph, GraphId id);
 
     /// The store the facts of this manager's graphs are held in (camel/facts/facts.h): the context
     /// gives it here when it makes the manager, one store for the whole context, and every graph
-    /// that enters the books is told to it -- a graph bound into a program, a block bound before
-    /// it is built when the encoder has built it, or one a rewrite encoded and has not bound yet.
-    /// Null for a manager no context gave a store to, and then a graph announces its end (a no-op)
-    /// to nobody.
+    /// that enters the books is told to it -- a graph bound into a program, or one a rewrite
+    /// encoded and has not bound yet. Null for a manager no context gave a store to, and then a
+    /// graph announces its end (a no-op) to nobody.
     void setFactsStore(camel::facts::Store *store) { factsStore_ = store; }
 
     /// A watch over the graphs this manager frees (`FreedGraphWatch`). It ends with its holder.
@@ -1665,13 +1665,10 @@ class GCGraphManager {
     friend class Program;
     void unwatch(FreedGraphWatch *watch);
     std::vector<FreedGraphWatch *> watches_;
-    /// A graph taken out of every manager table under `mutex_`, with the two facts needed after
-    /// that lock is given up: whether it was built (an unbuilt block has no destructor to announce
-    /// its end) and the identity it was bound under.
+    /// A graph taken out of every manager table under `mutex_`; it is destroyed after that lock is
+    /// given up.
     struct DetachedGraph {
         GCGraph *graph;
-        GraphId bound;
-        bool built;
     };
     DetachedGraph detachGraphLocked(GCGraph *graph);
     static void freeDetachedGraph(DetachedGraph detached);
@@ -1684,20 +1681,29 @@ class GCGraphManager {
     /// Graphs a rewrite encoded and did not bind yet (noteUnbound): the sweep leaves them alone
     /// until the pass settles, then they are freed unless a program holds them.
     std::unordered_set<GCGraph *> unbound_;
-    /// The identity each graph was bound under (noteGraph): the memory of a block that was never
-    /// built carries none, and freeing such a block names the identity to the facts store's
-    /// `forgetGraph` -- which holds nothing for a block (it was never told a graph), so the call
-    /// is a no-op for it and a graph's fallback when its own announcement of the end never came.
-    std::unordered_map<const GCGraph *, GraphId> boundIds_;
     const Program *entry_ = nullptr;
     /// The context's fact store (see setFactsStore). Not owned: the context outlives its manager.
     camel::facts::Store *factsStore_ = nullptr;
-    /// The programs the manager itself holds (one graph hold of each): trackDetached takes it and
-    /// releaseDetached gives it back.
+    /// The programs the manager itself roots: trackDetached takes one and releaseDetached gives it
+    /// back.
     std::vector<const Program *> detached_;
-    /// The programs the manager holds as reserved until settle(): reserve() takes the hold while a
+    /// The programs the manager roots as reserved until settle(): reserve() takes one while a
     /// pipeline builds them, settle() gives back all but the one the pipeline hands on.
     std::vector<const Program *> provisional_;
+    /// The explicit roots of the programs that are not in a list above: a handle of a published
+    /// program, a holder through ProgramHold, a call entered through the program (rootForRun).
+    /// Counted per program, so two holders of one program each say so and the program stays a root
+    /// until the last one lets go.
+    std::unordered_map<const Program *, uint32_t> rooted_;
+    /// The environment tables and table sets a Program attached (noteEnvTableSet): the graph-space
+    /// sweep frees the ones nothing marks.
+    std::unordered_set<const EnvTableSet *> envTableSets_;
+    std::unordered_set<const EnvTable *> envTables_;
+    bool isRootedLocked(const Program *program) const;
+    /// Frees an environment table set or table nothing marked: the destructor runs and the graph
+    /// space gives the memory back.
+    static void freeEnvTableSet(const EnvTableSet *tables);
+    static void freeEnvTable(const EnvTable *table);
     int running_ = 0;
     /// The graph space is collected when it holds this much more than it did after the last
     /// collection (the floor, or its size then).
@@ -1716,13 +1722,13 @@ class GCGraphManager {
 ///
 /// The collector reaches a Program through the heap or through a root. A holder in C++ -- a draft
 /// group's program, a session's committed program and its working copy, a pass's state -- is
-/// neither, so it roots the program through this handle: the constructor takes one graph hold of
-/// the program (GCGraphManager::pin) and the destructor gives it back. A program the collector
-/// does not reach is a program whose graphs it does not trace, and a collection that falls in that
-/// window moves the values their static areas hold and leaves the old addresses in the slots:
-/// measured under --gc-check poison on the two `modules.nn` large-bytecode cases, a program held
-/// only by a C++ member is rc=134, and a `--gc-stress safepoint=1,kind=minor` run without poison
-/// segfaults for the same reason.
+/// neither, so it roots the program through this handle: the constructor pins the program
+/// (GCGraphManager::pin, one explicit root of the manager) and the destructor lets go of it. A
+/// program the collector does not reach is a program whose graphs it does not trace, and a
+/// collection that falls in that window moves the values their static areas hold and leaves the
+/// old addresses in the slots: measured under --gc-check poison on the two `modules.nn`
+/// large-bytecode cases, a program held only by a C++ member is rc=134, and a
+/// `--gc-stress safepoint=1,kind=minor` run without poison segfaults for the same reason.
 ///
 /// This is the way a class member names a Program: `scripts/check-program-holders.mjs` reports
 /// every other one (a bare `Program *`, a `shared_ptr<Program>`) unless the member declares at its

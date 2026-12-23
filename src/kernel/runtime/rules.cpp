@@ -9,6 +9,7 @@
 #include "camel/core/error/runtime.h"
 #include "camel/core/operator.h"
 #include "camel/core/type/composite/func.h"
+#include "camel/core/type/typevar.h"
 #include "camel/execute/executor.h"
 #include "camel/graph/graph_view.h"
 
@@ -668,6 +669,30 @@ std::vector<Rule> compileRule(camel::core::context::Context &context, const Rule
     const auto *right   = source.rhs;
     if (left == nullptr || right == nullptr) {
         throw RuleCompileError(std::format("Rule '{}': its two sides are not in the program.", source.name));
+    }
+    // The engine's callers are rewrites: the rule's two sides are two writings of one value, so a
+    // rule an engine runs must answer one result type. A rule set's sides answer a transform's
+    // value and its derivative and are not run by these engines; handing one here is a mistake the
+    // rule's name and both types say. An action rule's right side edits the draft instead of
+    // answering a value, so it has no two results to compare.
+    if (!source.action) {
+        const auto *leftType  = left->funcType();
+        const auto *rightType = right->funcType();
+        if (leftType != nullptr && rightType != nullptr && leftType->hasExitType() &&
+            rightType->hasExitType()) {
+            auto *leftResult  = leftType->exitType();
+            auto *rightResult = rightType->exitType();
+            if (!camel::core::type::containsTypeVar(leftResult) &&
+                !camel::core::type::containsTypeVar(rightResult) &&
+                !leftResult->equals(rightResult)) {
+                throw RuleCompileError(
+                    std::format(
+                        "Rule '{}': its two sides give different result types ({} and {}).",
+                        source.name,
+                        leftResult->toString(),
+                        rightResult->toString()));
+            }
+        }
     }
     // An action rule's block takes the rule's own parameters and, after them, the names the left
     // `let`s give the matched value (README 16.1): its ports are more than the left side's, and the

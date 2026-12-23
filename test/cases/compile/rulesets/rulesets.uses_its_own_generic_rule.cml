@@ -1,0 +1,33 @@
+/**
+ * A rule-set module uses one of its own generic rules inside its own body. The rule is a law of
+ * `jvp` with the transform's value and tangent result types, so the module is a rule set and its
+ * generic rule must not be read as an ordinary rule whose two sides answer one type. The family
+ * fact is read before the body is built, so the rule registered while the body is built already
+ * carries it.
+ */
+import rulesets.jvp
+import { jvp } from transforms
+import { ruleset } from rewrite
+import { is_float } from types
+
+#ruleset
+type RuleSet = {}
+
+func twice::<T>(x: T) => T when is_float::<T>() {
+    return x + x
+}
+
+rule jvp_twice::<T>(x: T) when is_float::<T>() {
+    twice(x) => func (dx: T) {
+        dx + dx
+    }
+}
+
+func double(x: float) => float {
+    return twice(x)
+}
+
+func main() sync {
+    let (value, tangent) = jvp(double)(3.0, 1.0)
+    println(if value == 6.0 && tangent == 2.0 then "double tangent ok" else "double tangent wrong")
+}

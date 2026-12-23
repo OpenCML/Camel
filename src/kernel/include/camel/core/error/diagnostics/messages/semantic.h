@@ -492,6 +492,7 @@ enum class SemanticDiag : uint32_t {
     RuleLeftIsNotAnOperator                        = 0x000204,
     DuplicateRuleForOperator                       = 0x000205,
     RuleRightUsesOuterVariable                     = 0x000207,
+    RuleSidesResultTypeMismatch                    = 0x000252,
     ExtentOfNeedsStatedShape                       = 0x00020B,
     RefContentHoldsRef                             = 0x000211,
     ResourceInferenceConflict                      = 0x000212,

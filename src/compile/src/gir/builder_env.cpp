@@ -6,6 +6,7 @@
 
 #include "builder.h"
 
+#include "camel/core/mm.h"
 #include "camel/runtime/env_table.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program.h"
@@ -322,7 +323,10 @@ void Builder::buildEnvTables(camel::runtime::Program &program) {
         }
     }
 
-    std::shared_ptr<const camel::runtime::EnvTableSet> tables = builder.build();
+    // The tables are objects of the graph space and the program does not carry the set until the
+    // attach below; no collection may run between the build and the attach.
+    camel::core::mm::NoCollectionScope noCollection;
+    camel::runtime::EnvTableSet *tables = builder.build();
     if (tables == nullptr) {
         fail("the table set could not be built: " + builder.error());
     }
