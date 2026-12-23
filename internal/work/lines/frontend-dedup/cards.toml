@@ -30,3 +30,9 @@ id = "C-1216-512"
 do = "静态展开轮次（含 rest 展开每次调用）的 typeof 类型由检查器记录：按 节点＋轮次（嵌套为一串轮次）记、建图器带当前轮次读；字段标签的结构类型抽成共用函数两边都调；删静态轮次的 inferTypeOf；先核标签事实是否已登记，没有先报"
 done = "静态展开里 typeof 的图与诊断逐例比快照，不同的逐条归因；inferTypeOf 在 gir/ 归零；changed 对当前红表 new=0；测试含嵌套轮次与 rest 展开"
 after = ["C-1216-510"]
+
+[[card]]
+id = "C-1216-515"
+do = "checker 报 operand 的 NoMatchingFunction 并留记录（非静态轮 GIR 不再靠 inferTypeOf 的 scratch 报）；pending 泛型调用的结果型（含 typeof 退出型）在实例化时定下并进记录；随后删 resolvePlaceholder 的窄回退（pending 泛型/未定型两情形）"
+done = "两例（typeof.reported_once、typeof.same_number_in_two_modules.fvm）不改期望而绿；resolvePlaceholder 的 inferTypeOf 回退 0 调用；旧路/重复诊断 0；changed 对当时红表逐名 new=0；guards/AST/traces"
+after = ["C-1216-510"]
