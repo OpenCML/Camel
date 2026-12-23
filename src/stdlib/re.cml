@@ -26,7 +26,7 @@ export type Match = { start: int, end: int, text: string, groups: (string?)[] }
 export native func validate(pattern: string) => string! pure from 're:validate'
 
 with <pattern: string>
-native func has_match_kernel(text: string) => bool panic from 're:test'
+native func has_match_kernel(text: string) => bool pure panic from 're:test'
 
 // ---- matching ----
 

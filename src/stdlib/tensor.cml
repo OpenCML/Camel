@@ -79,7 +79,7 @@ export native func numel::<T>(t: T[...]) => int pure when is_numeric::<T>() from
 with <axis: int>
 export native func dim::<T>(t: T[...]) => int pure when is_numeric::<T>() from 'tensor:dim'
 with <axis: i32>
-export native func dim::<T>(t: T[...]) => int when is_numeric::<T>() from 'tensor:dim'
+export native func dim::<T>(t: T[...]) => int pure when is_numeric::<T>() from 'tensor:dim'
 
 /// The element at `position` of a rank-1 tensor whose length is `length`: `t[position]`, with the
 /// length stated by whoever holds the value.

@@ -11,7 +11,7 @@ import { encode } from bytes
 
 // The one kernel. The two public overloads below share it, so the text form is not a second
 // operator but the first one applied to the encoded text.
-native func sha256_bytes(data: Bytes) => string from 'hash:sha256_bytes'
+native func sha256_bytes(data: Bytes) => string pure from 'hash:sha256_bytes'
 
 /// The SHA-256 digest of a `Bytes` value, as 64 lower-case hexadecimal digits.
 /// @example sha256(encode('abc'))    // 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
