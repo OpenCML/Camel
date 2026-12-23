@@ -108,7 +108,7 @@ inline bool hasArg(ArgsView &args, size_t index) { return index < args.size(); }
 /// rank-0 array stays an array, so the value never contradicts the type. A caller that declares
 /// no result type reads the array: it cannot tell the element of a rank-0 tensor from a rank-0
 /// array, so the array is what it gets.
-slot_t wrap(type::Type *declared, Array *tensor);
+slot_t wrap(type::Type *declared, Tensor tensor);
 
 /// The allocator every tensor operator allocates results from.
 mm::IAllocator &resultAllocator();

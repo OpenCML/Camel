@@ -16,6 +16,7 @@
 #include "camel/core/mm/alloc/allocator.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/base.h"
+#include "camel/core/rtdata/handle.h"
 #include "dtype.h"
 
 #include <cstddef>
@@ -34,7 +35,8 @@ namespace mm     = camel::core::mm;
 namespace rtdata = camel::core::rtdata;
 
 using ::Array;
-using Shape = std::vector<int64_t>;
+using Tensor = camel::rt::heap::Tensor;
+using Shape  = std::vector<int64_t>;
 
 /**
  * Thrown by kernels when operand shapes are incompatible (broadcasting,

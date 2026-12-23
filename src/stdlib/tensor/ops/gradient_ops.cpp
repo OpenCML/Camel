@@ -176,9 +176,9 @@ slot_t castLikeKernel(ArgsView &, ArgsView &norm, context::Context &) {
         const Array *like = likeArg(norm, 1);
         if (g->dtype() != like->dtype()) {
             g->requireHostElements(norm.oper());
-            g = k::cast(g, like->dtype(), resultAllocator());
+            g = k::cast(g, like->dtype(), resultAllocator()).take();
         }
-        return wrap(norm.resultType(), g);
+        return wrap(norm.resultType(), Tensor(g));
     });
 }
 

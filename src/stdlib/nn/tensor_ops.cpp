@@ -45,6 +45,7 @@ using camel::tensor::Array;
 using camel::tensor::kernelExtents;
 using camel::tensor::knownShape;
 using camel::tensor::StaticShape;
+using camel::tensor::Tensor;
 
 /// Reads a window parameter the declaration states as required (`with <stride: int, padding: int>`
 /// and, for pooling, `with <kernel: int, stride: int, padding: int>`): the value is the call's, so
@@ -544,8 +545,7 @@ slot_t batchNormTrainKernel(ArgsView &, ArgsView &norm, context::Context &) {
     return runKernel("batch_norm_train", [&] {
         const double momentum = hasArg(norm, 5) ? numberArg(norm, 5) : 0.1;
         const double eps      = hasArg(norm, 6) ? numberArg(norm, 6) : 1e-5;
-        Array *y, *mean, *var;
-        k::batchNormTrain(
+        k::BatchNormTrainResult result = k::batchNormTrain(
             tensorArg(norm, 0),
             tensorArg(norm, 1),
             tensorArg(norm, 2),
@@ -553,11 +553,8 @@ slot_t batchNormTrainKernel(ArgsView &, ArgsView &norm, context::Context &) {
             tensorArg(norm, 4),
             momentum,
             eps,
-            &y,
-            &mean,
-            &var,
             resultAllocator());
-        return tripleOf(y, mean, var);
+        return tripleOf(result.y.take(), result.runningMean.take(), result.runningVar.take());
     });
 }
 
@@ -578,17 +575,13 @@ std::optional<Type *> batchNormTrainInfer(const InferContext &ctx) {
 slot_t batchNormTrainGradKernel(ArgsView &, ArgsView &norm, context::Context &) {
     return runKernel("batch_norm_train_grad", [&] {
         const double eps = hasArg(norm, 3) ? numberArg(norm, 3) : 1e-5;
-        Array *dx, *dgamma, *dbeta;
-        k::batchNormTrainGrad(
+        k::BatchNormTrainGradResult result = k::batchNormTrainGrad(
             tensorArg(norm, 0),
             tensorArg(norm, 1),
             tensorArg(norm, 2),
             eps,
-            &dx,
-            &dgamma,
-            &dbeta,
             resultAllocator());
-        return tripleOf(dx, dgamma, dbeta);
+        return tripleOf(result.dx.take(), result.dgamma.take(), result.dbeta.take());
     });
 }
 
@@ -608,7 +601,7 @@ slot_t embeddingKernel(ArgsView &, ArgsView &norm, context::Context &) {
     return runKernel("embedding", [&] {
         return wrap(
             norm.resultType(),
-            embedding(tensorArg(norm, 0), tensorArg(norm, 1), resultAllocator()));
+            Tensor(embedding(tensorArg(norm, 0), tensorArg(norm, 1), resultAllocator())));
     });
 }
 
@@ -628,11 +621,11 @@ slot_t embeddingTableGradKernel(ArgsView &, ArgsView &norm, context::Context &) 
     return runKernel("embedding_table_grad", [&] {
         return wrap(
             norm.resultType(),
-            embeddingTableGrad(
+            Tensor(embeddingTableGrad(
                 tensorArg(norm, 0),
                 tensorArg(norm, 1),
                 tensorArg(norm, 2),
-                resultAllocator()));
+                resultAllocator())));
     });
 }
 
@@ -647,11 +640,11 @@ slot_t softmaxCrossEntropyGradKernel(ArgsView &, ArgsView &norm, context::Contex
     return runKernel("softmax_cross_entropy_grad", [&] {
         return wrap(
             norm.resultType(),
-            softmaxCrossEntropyGradLogits(
+            Tensor(softmaxCrossEntropyGradLogits(
                 tensorArg(norm, 0),
                 tensorArg(norm, 1),
                 numberArg(norm, 2),
-                resultAllocator()));
+                resultAllocator())));
     });
 }
 
@@ -695,11 +688,11 @@ slot_t softmaxCrossEntropyLabelsGradKernel(ArgsView &, ArgsView &norm, context::
     return runKernel("softmax_cross_entropy_labels_grad", [&] {
         return wrap(
             norm.resultType(),
-            softmaxCrossEntropyLabelsGradLogits(
+            Tensor(softmaxCrossEntropyLabelsGradLogits(
                 logits,
                 labels,
                 numberArg(norm, 2),
-                resultAllocator()));
+                resultAllocator())));
     });
 }
 

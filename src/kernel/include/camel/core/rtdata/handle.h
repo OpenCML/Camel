@@ -171,6 +171,14 @@ class ValueHandle {
         }
     }
 
+    /// Give up this handle's count and return the object. The caller becomes its owner; the
+    /// handle is empty afterwards and releases nothing for it.
+    Object *take() noexcept {
+        Object *object = object_;
+        object_        = nullptr;
+        return object;
+    }
+
   private:
     Object *object_ = nullptr;
 };
@@ -324,6 +332,31 @@ template <typename T> class Array : public detail::ValueHandle {
     static Array make(
         Region &region, const ::camel::core::type::ArrayType *arrayType, size_t n,
         bool zeroInit = false);
+};
+
+/// A handle to a heap tensor, whose element type the tensor itself states.
+class Tensor : public detail::ValueHandle {
+  public:
+    using Underlying                    = ::Array;
+    static constexpr bool kIsHeapHandle = true;
+
+    Tensor() noexcept = default;
+
+    /// Adopts an array the caller already owns a count of: the handle becomes its owner.
+    explicit Tensor(Underlying *value) noexcept
+        : ValueHandle(detail::Access<Underlying>::to(value)) {}
+
+    /// Retains an array the caller only borrows, so the handle keeps its own count. Used when a
+    /// kernel answers its input unchanged.
+    explicit Tensor(const Underlying *value) noexcept
+        : ValueHandle(detail::Access<Underlying>::to(const_cast<Underlying *>(value))) {
+        retain();
+    }
+
+    Underlying *get() const noexcept { return detail::Access<Underlying>::from(object()); }
+
+    /// Gives up this handle's count and returns the array; the caller becomes its owner.
+    Underlying *take() noexcept { return static_cast<Underlying *>(ValueHandle::take()); }
 };
 
 template <typename R, typename... A> class Fn : public detail::ValueHandle {

@@ -100,13 +100,9 @@ bool libraryGemmRuns(int64_t M, int64_t N, int64_t K);
 Shape matmulShape(std::span<const int64_t> lhs, std::span<const int64_t> rhs);
 
 /// lhs @ rhs; f32 products by sgemm (canonical), or by sgemmLibrary when `library` is set.
-Array *matmul(
-    const Array *lhs, const Array *rhs, mm::IAllocator &allocator,
-    bool library = false);
+Tensor matmul(const Array *lhs, const Array *rhs, mm::IAllocator &allocator, bool library = false);
 
 /// y = x @ weight (+ bias). `weight` is [in, out]; `bias` is [out] or null.
-Array *linear(
-    const Array *x, const Array *weight, const Array *bias,
-    mm::IAllocator &allocator);
+Tensor linear(const Array *x, const Array *weight, const Array *bias, mm::IAllocator &allocator);
 
 } // namespace camel::tensor::kernels
