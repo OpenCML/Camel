@@ -3,3 +3,9 @@ id = "C-1216-198"
 do = "按 S1 到 S6 把函数值换成图、捕获加环境表；顶层被调只答名字；规则右值闭包按图编号+规则所在程序定位，被改程序已有同编号另一版本时指向规则那一份（module.cpp 三处钩子收成一个函数）"
 done = "每一段落进集成分支并过对应验收；最后 func.h 里没有 Program 指针和图编号"
 page = "docs/design/module-cache/environment-table.cn.md"
+
+[[card]]
+id = "C-1216-504"
+do = "library_gradients_do_not_pile_up：freeRecorded 修后仍 1354 版本/190 程序被 root 住（基 3330/502；每轮≈0.63 个）；查谁 root 住每轮 program/函数值（ProgramHold/rootForRun/graphHolds_ 一带）并修"
+done = "该 slow 红绿（低于 400 版本/100 程序）或按 S4 后读数归到具名根因；changed 对 334 new=0；guards/AST/traces"
+after = ["C-1216-198"]
