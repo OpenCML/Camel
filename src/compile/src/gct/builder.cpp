@@ -1488,11 +1488,17 @@ Builder::resourceSignatureOf(const AST::node_ptr_t &funcTypeAst, const FunctionT
             }
             sem::ResourceSignature::ParamUse paramUse;
             paramUse.index = param->index;
+            const bool handle = sem::isHandleType(param->type);
             // `var` in a clause says the call writes the resource; without it the call reads the
-            // resource and nothing else (design principles 3.3). A write of a handle is its whole
-            // value replaced, which is what a reader of the graph sees as a read-modify-write.
-            paramUse.mode = use.write ? sem::AccessMode::ReadModifyWrite : sem::AccessMode::Read;
-            if (sem::isHandleType(param->type)) {
+            // resource and nothing else (design principles 3.3). A handle names a box: a write
+            // through it replaces the box's content and reads none of it, so that write is a
+            // write. An external resource's write may read what is there before it (a rewrite or
+            // an append), so a `var` on one stays the wider read-modify-write; an operator whose
+            // record states the narrower access is read through that record.
+            paramUse.mode =
+                use.write ? (handle ? sem::AccessMode::Write : sem::AccessMode::ReadModifyWrite)
+                          : sem::AccessMode::Read;
+            if (handle) {
                 paramUse.cls  = sem::ResourceClass::Handle;
                 paramUse.name = sem::handleResourceName(param->type);
             } else {
