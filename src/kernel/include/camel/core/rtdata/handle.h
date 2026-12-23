@@ -342,15 +342,18 @@ class Tensor : public detail::ValueHandle {
 
     Tensor() noexcept = default;
 
-    /// Adopts an array the caller already owns a count of: the handle becomes its owner.
+    /// Adopts an array the caller already owns a count of: the handle becomes its owner. This is
+    /// the one construction form of the handle family; a borrowed input is shared through the
+    /// named factory below, never guessed from the pointer's constness.
     explicit Tensor(Underlying *value) noexcept
         : ValueHandle(detail::Access<Underlying>::to(value)) {}
 
     /// Retains an array the caller only borrows, so the handle keeps its own count. Used when a
     /// kernel answers its input unchanged.
-    explicit Tensor(const Underlying *value) noexcept
-        : ValueHandle(detail::Access<Underlying>::to(const_cast<Underlying *>(value))) {
-        retain();
+    static Tensor share(const Underlying *value) noexcept {
+        Tensor handle(const_cast<Underlying *>(value));
+        handle.retain();
+        return handle;
     }
 
     Underlying *get() const noexcept { return detail::Access<Underlying>::from(object()); }
