@@ -23,5 +23,5 @@ func main() sync {
     // recipe holding the call's arguments as its ports.
     let s = count(3)
     let doubled = s->map<func (x: int) { x * 2 }>
-    println(loop acc = 0 for x in doubled do acc * 10 + x)
+    println((loop acc = 0 for x in doubled do acc * 10 + x)->last)
 }

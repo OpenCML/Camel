@@ -13,8 +13,8 @@ func note(x: int) => int sync {
 
 func main() sync {
     let r = 0 .. 4
-    println(loop s = 0 for i in r do s + i)
-    println(loop s = 0 for i in 0 .. 4 do s + i)
+    println((loop s = 0 for i in r do s + i)->last)
+    println((loop s = 0 for i in 0 .. 4 do s + i)->last)
     println(each for x in 0 .. 4 do note(x))
     println(each for x in r do note(x))
     println((each for x in (0 .. 10)->stream if x > 3 do x)->first)

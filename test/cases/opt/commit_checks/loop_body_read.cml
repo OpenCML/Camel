@@ -9,6 +9,9 @@
 // either of them is reading a value that exists only while a round runs. `total` is a `var`, so the
 // loop is on the chain and the read after it sees the last round's value: the loop prints `10`,
 // `20`, `30`, the read after it prints `30`, and the function returns `60`. Nothing here branches.
+// The loop's state `i` is handed out as the sequence of states after its rounds
+// (`docs/design/release/reference/repetition.cn.md:36`); `last_or<0>` drains that sequence, and
+// `total`, the outer var, is the final state that the read after the loop sees.
 //
 // `test::commit_loop_body_read` makes the read that must be refused (a COPY in the function body
 // reading a value of the loop's body), then the two that must not be: the same copy reading a value
@@ -21,7 +24,7 @@ func main() sync {
         total = total + step
         println(total)
         i + 1
-    })->last_or<(0, 0)>
+    })->last_or<0>
     println(total)
     total * 2
 }

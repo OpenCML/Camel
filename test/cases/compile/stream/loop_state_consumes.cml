@@ -1,8 +1,9 @@
 /**
  * Consuming one position per round (design principles 5.4): the stream is the loop's own iteration
  * space, so each round reads the next element and the loop's own condition is what stops it. The
- * state is the segment the rounds fill, the loop hands the sequence of the states after its rounds
- * (`docs/design/release/reference/repetition.cn.md:36`), and the last entry is the segment the two
+ * state is the segment the rounds fill; because the space is a stream, the loop hands the stream of
+ * the states after its rounds (`docs/design/release/reference/repetition.cn.md:36,104-106`), and
+ * `->collect` reads that stream as the array of states. Its last entry is the segment the two
  * rounds left: `[3, 2]`, which is what taking two elements one at a time means. The rest of the
  * stream is not a value a program can hold -- a stream is a recipe, and reading a position is the
  * reader's.
@@ -12,13 +13,13 @@ func count(n: int) => int.. {
     return loop st = n + 1 while st > 1 do st - 1
 }
 
-func twoRounds(first: int..) => int[][] {
+func twoRounds(first: int..) => int[].. {
     let none: int[] = []
     return loop out = none for x in first while len(out) < 2 do out->append<x>
 }
 
 func main() sync {
-    let states = twoRounds(count(3))
+    let states = twoRounds(count(3))->collect
     println(len(states))
     println(states->last)
 }
