@@ -173,7 +173,7 @@ export function findCard(lines, id) {
 }
 
 /// The card a branch belongs to: `lane/<id>` or `lane/<id>-<words>`. The longest id wins, so
-/// `C-1216-4` never takes a branch of `C-1216-48`, and `C-1216-48-2` is told from `C-1216-48`.
+/// a card never takes a branch of another whose number starts with its own.
 export function cardOfBranch(ids, branch) {
     const m = /^(?:lane|dm)\/(.+)$/.exec(branch)
     if (!m) return null
