@@ -49,3 +49,8 @@ report：`D:\Temp\c1216-523\report523.md`，逐行 37 条 `classification.tsv`�
 ## 2026-12-24T02:49+08:00 关卡 C-1216-523（b58c8c9c9f）：只读归类交回：37 = 4 跨平台（归 C-1224-2）+ 33 Windows-only 归 11 类，逐类开 C-1216-526..536（N2→527 引 C-1216-312、N10→535 引 C-1216-308、N1→526 与 C-1216-300 互引）；无只记账产品红；明细 D:\Temp\c1216-523\report523.md
 
 - 03:00 D-1224-15：C-524 的 ref 两行现状=旧期望+产品两点（C-361 9b22bde482 边种迁移漏改测试；order pass 丢 alueModes；同键 std::unique 去重会漏边）；isHandleType(T&) 已 true，D-1224-14 的“修 isHandleType 一族”撤回。期望按 model.cn.md 5.2 边种写死并数全部边种，由 lane-prl-each 在 C-524 枝做；产品修 valueModes + 去重按 esource_semantics.h “合成更宽一种”；GIR 若 dges=[] 属漏边先修并查起笔；state::set 只写记 RMW 的过约束另开低优先卡 C-1216-538，C-524 期望 set→set 只断言先后。
+
+## 2026-12-24T04:06+08:00 dm/C-1216-496-rules-actions-red 存档后删（D-1224-21）：枝上两笔 `655f3b153b`、`19a3006b81`（`fix: give a rule's two sides one result type`，base `1b2203322a`，24 files +402/−50）是同一件事的早一版：同样加 `RuleSidesResultTypeMismatch`（0x000252）诊断、`rules.plan.toml` 增例、`err_rule_sides_result.cml` 在；与 22:58 落地的 `b27d6121ec`（lane 尖 `98af5c9f2c`，同父 `1b2203322a`，44 files +682/−169）同题。两笔不是 integration 祖先、其内容被该落地取代（唯一不在落地里的 `rule_templates.cpp` 改动是早版实现位置，落地改为 `rule_templates.h`/`ruleset_tag.h`）→ 本地存 `archive/C-1216-496-rules-actions-red-19a3006b81`，远端枝已删。
+
+## 2026-12-24T04:40+08:00 关卡 C-1216-519（D-1224-25③，决策者看过无问题）
+C-1216-519（C-503 复查：chainsInRunOrder 顶层也按层级排、去掉按编号的例外）与 C-1216-498（334 红表 85 行旧期望/用例形状）同在 1224-6 落：批尖 `630869a26772`、落点 `147ca170559c06075057aea1c1660e09bc6b96f4`（p1 `01ff8032f331`、p2 `630869a267`）；批内 `7e76d170a0`（p2 `63f22749c2`=C-519 pin）、`61896b1475`（p2 `301945d71b`=C-498-b3 pin）、`557e3786d5`（p2 `fb3d25a111`=C-521 pin）；三 pin is-ancestor rc=0。C-498 早先 b1/b2 已落 1224-4/1224-5。两卡按 done 关。
