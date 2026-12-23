@@ -78,7 +78,7 @@ std::optional<Type *> matmulInfer(const InferContext &ctx) {
 
 slot_t linearKernel(ArgsView &, ArgsView &norm, context::Context &) {
     return runKernel("linear", [&] {
-        Array *bias = hasArg(norm, 2) ? tensorArg(norm, 2) : nullptr;
+        auto bias = hasArg(norm, 2) ? tensorArg(norm, 2) : TensorArg{};
         return wrap(
             norm.resultType(),
             k::linear(tensorArg(norm, 0), tensorArg(norm, 1), bias, resultAllocator()));

@@ -371,6 +371,17 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
+name = "cast_like_same_dtype"
+desc = "The gradient of `max` over booleans builds `cast_like` with both operands bool, reaching its same-element-type arm: the aliased mask is retained and released once, and the original bool input is still readable under count mode (`-GcMode counts`)."
+kind = "behavior"
+case = "../../../cases/modules/tensor/cast_like_same_dtype.cml"
+args = ["--gc-stress", "alloc=5,safepoint=1", "${case}"]
+expect_exit = 0
+expect_stdout_contains = ["cast_like_same_dtype", "[false, false]", "[true, false]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
 name = "struct_covariance"
 desc = "Structs, tuples, and arrays of precisely typed tensors are accepted where plain Tensor aggregates are declared."
 kind = "behavior"

@@ -90,7 +90,7 @@ std::optional<slot_t> shapeFold(const InferContext &ctx, mm::IAllocator &allocat
 slot_t reshapeKernel(ArgsView &, ArgsView &norm, context::Context &) {
     return runKernel("reshape", [&] {
         const std::vector<int64_t> target = parseIntArray(norm.hostArray(1), norm.type(1));
-        Array *t                          = tensorMetadataArg(norm, 0, true);
+        auto t                            = tensorMetadataArg(norm, 0, true);
         if (target.empty()) {
             // No dimension at all: the value with no dimension is the element it holds, and
             // `resolveReshape` refuses a value that is not one element.
@@ -158,7 +158,7 @@ std::optional<Type *> reshapeInfer(const InferContext &ctx) {
 // over a shape nobody verified.
 slot_t reshapeStatedKernel(ArgsView &with, ArgsView &norm, context::Context &ctx) {
     const std::vector<int64_t> extents = intListArg(norm, 2, "reshape_stated");
-    const Array *const input           = tensorMetadataArg(norm, 0, true);
+    const auto input                   = tensorMetadataArg(norm, 0, true);
     // The reverse of a reshape states the *target* of the forward one as the shape of its own
     // operand, and a target may carry the `-1` the operator fills in: such a word is checked by its
     // rank and by the extents it does name, and the operator itself refuses a target that does not
@@ -183,7 +183,7 @@ slot_t reshapeStatedKernel(ArgsView &with, ArgsView &norm, context::Context &ctx
 // unsqueeze(t, axis)
 slot_t unsqueezeKernel(ArgsView &, ArgsView &norm, context::Context &) {
     return runKernel("unsqueeze", [&] {
-        Array *t        = tensorMetadataArg(norm, 0);
+        auto t          = tensorMetadataArg(norm, 0);
         Shape shape     = t->shapeVector();
         const int64_t a = normalizeAxisOrThrow(intArg(norm, 1), shape.size() + 1);
         shape.insert(shape.begin() + a, 1);
@@ -248,7 +248,9 @@ std::optional<Type *> permuteInfer(const InferContext &ctx) {
 // concat(a, b, axis)
 slot_t concatKernel(ArgsView &, ArgsView &norm, context::Context &) {
     return runKernel("concat", [&] {
-        const Array *parts[] = {tensorArg(norm, 0, true), tensorArg(norm, 1, true)};
+        auto first           = tensorArg(norm, 0, true);
+        auto second          = tensorArg(norm, 1, true);
+        const Array *parts[] = {first.get(), second.get()};
         return wrap(norm.resultType(), k::concat(parts, intArg(norm, 2), resultAllocator()));
     });
 }
@@ -320,7 +322,7 @@ slot_t concatStatedKernel(ArgsView &with, ArgsView &norm, context::Context &ctx)
 
 // take(t, indices): rows along the first axis, in the order the indices give.
 slot_t takeKernel(ArgsView &, ArgsView &norm, context::Context &) {
-    const Array *input = tensorArg(norm, 0);
+    const auto input = tensorArg(norm, 0);
     if (input->rank() < 1) {
         reportShapeError("take", "expects a tensor with at least one dimension");
     }
@@ -397,7 +399,7 @@ std::optional<Type *> subscriptTakeInfer(const InferContext &ctx) {
 
 // take_grad(t, indices, dy): scatter-add dy back into t's shape.
 slot_t takeGradKernel(ArgsView &, ArgsView &norm, context::Context &) {
-    const Array *input = tensorArg(norm, 0);
+    const auto input = tensorArg(norm, 0);
     if (input->rank() < 1) {
         reportShapeError("take_grad", "expects a tensor with at least one dimension");
     }
@@ -412,7 +414,7 @@ slot_t takeGradKernel(ArgsView &, ArgsView &norm, context::Context &) {
                 extent);
         }
     }
-    const Array *dy = tensorArg(norm, 2);
+    const auto dy = tensorArg(norm, 2);
     return runKernel("take_grad", [&] {
         return wrap(norm.resultType(), k::takeGrad(input, indices, dy, resultAllocator()));
     });
@@ -430,7 +432,7 @@ std::optional<Type *> takeGradInfer(const InferContext &ctx) {
 // same scatter for a list of indices, built from zeros; a loop's rounds accumulate into one
 // gradient, so this one starts from the accumulator and takes a single index.
 slot_t rowAddAtKernel(ArgsView &, ArgsView &norm, context::Context &) {
-    const Array *acc = tensorArg(norm, 0);
+    const auto acc = tensorArg(norm, 0);
     if (acc->rank() < 1) {
         reportShapeError("row_add_at", "expects a tensor with at least one dimension");
     }
@@ -442,7 +444,7 @@ slot_t rowAddAtKernel(ArgsView &, ArgsView &norm, context::Context &) {
             std::string("the first dimension of the tensor"),
             acc->dim(0));
     }
-    const Array *row = tensorArg(norm, 2);
+    const auto row = tensorArg(norm, 2);
     return runKernel("row_add_at", [&] {
         return wrap(norm.resultType(), k::rowAddAt(acc, index, row, resultAllocator()));
     });
@@ -709,10 +711,10 @@ void pickAtVjp(VjpBuilder &b, const VjpCall &call) {
 slot_t elementAtKernel(ArgsView &, ArgsView &norm, context::Context &) {
     // An array whose elements are not numbers (records, tuples) is read the same way: the element
     // is the array's own slot, and no tensor is made of it.
-    const Array *t =
+    TensorArg t =
         norm.type(0)->code() == TypeCode::Array &&
                 !isSupportedTensorScalar(static_cast<ArrayType *>(norm.type(0))->elemType()->code())
-            ? norm.hostArray(0)
+            ? TensorArg(norm.hostArray(0))
             : tensorArg(norm, 0);
     if (t->rank() != 1) {
         reportShapeError("pick_at", "expects a tensor with exactly one dimension");
@@ -791,7 +793,7 @@ void takeStatedVjp(VjpBuilder &b, const VjpCall &call) {
 // Both are checked: the extents against the tensor's shape (`support.h#checkStatedExtents`) and
 // every index against the first extent, so a gradient is never built over a shape nobody verified.
 slot_t takeStatedKernel(ArgsView &, ArgsView &norm, context::Context &) {
-    const Array *input = tensorArg(norm, 0);
+    const auto input = tensorArg(norm, 0);
     if (input->rank() < 1) {
         reportShapeError("take_stated", "expects a tensor with at least one dimension");
     }

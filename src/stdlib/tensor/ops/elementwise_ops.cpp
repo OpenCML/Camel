@@ -44,8 +44,8 @@ constexpr std::string_view unaryName(k::UnaryOp op) {
 template <k::BinaryOp Op> slot_t binaryKernel(ArgsView &, ArgsView &norm, context::Context &) {
     return runKernel(binaryName(Op), [&] {
         k::ScalarOperand lhsScalar{}, rhsScalar{};
-        const k::Operand lhs = operandArg(norm, 0, lhsScalar);
-        const k::Operand rhs = operandArg(norm, 1, rhsScalar);
+        const auto lhs = operandArg(norm, 0, lhsScalar);
+        const auto rhs = operandArg(norm, 1, rhsScalar);
         return wrap(norm.resultType(), k::binary(Op, lhs, rhs, resultAllocator()));
     });
 }
@@ -53,8 +53,8 @@ template <k::BinaryOp Op> slot_t binaryKernel(ArgsView &, ArgsView &norm, contex
 template <k::CompareOp Op> slot_t compareKernel(ArgsView &, ArgsView &norm, context::Context &) {
     return runKernel(compareName(Op), [&] {
         k::ScalarOperand lhsScalar{}, rhsScalar{};
-        const k::Operand lhs = operandArg(norm, 0, lhsScalar);
-        const k::Operand rhs = operandArg(norm, 1, rhsScalar);
+        const auto lhs = operandArg(norm, 0, lhsScalar);
+        const auto rhs = operandArg(norm, 1, rhsScalar);
         return wrap(norm.resultType(), k::compare(Op, lhs, rhs, resultAllocator()));
     });
 }
@@ -297,9 +297,10 @@ OpDef notDef() {
 slot_t whereKernel(ArgsView &, ArgsView &norm, context::Context &) {
     return runKernel("where", [&] {
         k::ScalarOperand lhsScalar{}, rhsScalar{};
-        const k::Operand cond = k::Operand::of(tensorArg(norm, 0));
-        const k::Operand lhs  = operandArg(norm, 1, lhsScalar);
-        const k::Operand rhs  = operandArg(norm, 2, rhsScalar);
+        const auto condTensor = tensorArg(norm, 0);
+        const k::Operand cond = k::Operand::of(condTensor);
+        const auto lhs        = operandArg(norm, 1, lhsScalar);
+        const auto rhs        = operandArg(norm, 2, rhsScalar);
         return wrap(norm.resultType(), k::where(cond, lhs, rhs, resultAllocator()));
     });
 }

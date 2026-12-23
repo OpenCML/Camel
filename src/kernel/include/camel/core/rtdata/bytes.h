@@ -28,7 +28,9 @@ class BytesObject final : public Object {
         return heldBlock() != nullptr ? sizeof(BytesObject) : allocSize(size());
     }
 
-    static BytesObject *from(std::string_view bytes, mm::IAllocator &allocator);
+    static BytesObject *from(
+        std::string_view bytes, mm::IAllocator &allocator,
+        const std::source_location &site = std::source_location::current());
     /// The size-aware factory with the caller's site. Inline bytes stay inline; a long value
     /// becomes a block as before, and the block is released if construction fails.
     static BytesObject *
@@ -36,7 +38,9 @@ class BytesObject final : public Object {
     /// A Bytes value over `block`'s bytes. Ownership of the caller's reference transfers to
     /// the value; the block is released from the GC finalizer. `length` may be shorter than
     /// the block (a prefix read).
-    static BytesObject *adopt(mm::Block *block, size_t length, mm::IAllocator &allocator);
+    static BytesObject *adopt(
+        mm::Block *block, size_t length, mm::IAllocator &allocator,
+        const std::source_location &site = std::source_location::current());
     /// The adopting factory with the caller's site; ownership rules are unchanged.
     static BytesObject *adoptAt(
         const std::source_location &site, mm::Block *block, size_t length,

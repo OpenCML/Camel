@@ -117,7 +117,8 @@ class Stream : public rtdata::Object {
         const type::Type *elemType, size_t count, camel::core::mm::IAllocator &allocator);
     static Stream *createSequence(
         rtdata::Object *source, const type::Type *sourceType, const type::Type *elemType,
-        size_t count, camel::core::mm::IAllocator &allocator);
+        size_t count, camel::core::mm::IAllocator &allocator,
+        const std::source_location &site = std::source_location::current());
 
     /// A recipe for the producer `construct` of the graph `graph` in its version `program`, holding
     /// the values captured out of the construct's body as the tuple `captures` of the layout
@@ -129,8 +130,8 @@ class Stream : public rtdata::Object {
         const type::TupleType *captureType, camel::core::mm::IAllocator &allocator);
     static Stream *createRegion(
         const camel::runtime::Program *program, camel::runtime::GraphId graph, uint32_t construct,
-        Tuple *captures, const type::TupleType *captureType,
-        camel::core::mm::IAllocator &allocator);
+        Tuple *captures, const type::TupleType *captureType, camel::core::mm::IAllocator &allocator,
+        const std::source_location &site = std::source_location::current());
 
     /// A recipe for the join `construct` of the graph `graph` in its version `program`; the
     /// values captured out of its segments are the tuple `captures` of `captureType`. The factory
@@ -141,8 +142,8 @@ class Stream : public rtdata::Object {
         const type::TupleType *captureType, camel::core::mm::IAllocator &allocator);
     static Stream *createJoin(
         const camel::runtime::Program *program, camel::runtime::GraphId graph, uint32_t construct,
-        Tuple *captures, const type::TupleType *captureType,
-        camel::core::mm::IAllocator &allocator);
+        Tuple *captures, const type::TupleType *captureType, camel::core::mm::IAllocator &allocator,
+        const std::source_location &site = std::source_location::current());
 
     /// A recipe for a fault boundary over a stream body: `child` is the body's recipe, `elemType`
     /// is the target stream's element type (the fallible form of the body's element), and
@@ -153,7 +154,8 @@ class Stream : public rtdata::Object {
         bool boxesNormals, camel::core::mm::IAllocator &allocator);
     static Stream *createTry(
         Stream *child, const type::Type *elemType, bool boxesNormals,
-        camel::core::mm::IAllocator &allocator);
+        camel::core::mm::IAllocator &allocator,
+        const std::source_location &site = std::source_location::current());
 
     /// The recipe a fault boundary hands on when the body faulted before producing a stream:
     /// `errorElement` is one failed element of `elemType`, and the consumption yields it once.
@@ -162,7 +164,8 @@ class Stream : public rtdata::Object {
         const std::source_location &site, slot_t errorElement, const type::Type *elemType,
         camel::core::mm::IAllocator &allocator);
     static Stream *createFailed(
-        slot_t errorElement, const type::Type *elemType, camel::core::mm::IAllocator &allocator);
+        slot_t errorElement, const type::Type *elemType, camel::core::mm::IAllocator &allocator,
+        const std::source_location &site = std::source_location::current());
 
     /// A recipe over a queue the router of a keyed EACH fills for one group. The queue outlives
     /// every consumption of this recipe; the recipe holds no elements and executes nothing.
@@ -170,7 +173,8 @@ class Stream : public rtdata::Object {
         const std::source_location &site, StreamQueue *queue, const type::Type *elemType,
         camel::core::mm::IAllocator &allocator);
     static Stream *createQueue(
-        StreamQueue *queue, const type::Type *elemType, camel::core::mm::IAllocator &allocator);
+        StreamQueue *queue, const type::Type *elemType, camel::core::mm::IAllocator &allocator,
+        const std::source_location &site = std::source_location::current());
 
     Form form() const { return form_; }
     bool isSequence() const { return form_ == Form::Sequence; }

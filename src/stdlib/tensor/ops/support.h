@@ -16,17 +16,73 @@
 #include "camel/core/error/runtime.h"
 #include "op_def.h"
 
+#include <utility>
+
 namespace camel::tensor::ops {
 
 // ---------------------------------------------------------------- runtime args
 
+/// A tensor argument read out of a call: the slot's own array when the argument is already a
+/// tensor (borrowed, its count untouched), or the tensor a numeric array or scalar was converted
+/// into for this call (owned, released once when the last holder goes). A borrowed argument is
+/// never released by the holder; a result that answers its input unchanged shares it explicitly.
+class TensorArg {
+  public:
+    TensorArg() noexcept = default;
+    TensorArg(Array *borrowed) noexcept : ptr_(borrowed) {}
+
+    static TensorArg own(Tensor tensor) noexcept {
+        TensorArg arg;
+        arg.ptr_   = tensor.get();
+        arg.owned_ = std::move(tensor);
+        return arg;
+    }
+
+    TensorArg(TensorArg &&other) noexcept : ptr_(other.ptr_), owned_(std::move(other.owned_)) {
+        other.ptr_ = nullptr;
+    }
+    TensorArg &operator=(TensorArg &&other) noexcept {
+        if (this != &other) {
+            owned_     = std::move(other.owned_);
+            ptr_       = other.ptr_;
+            other.ptr_ = nullptr;
+        }
+        return *this;
+    }
+    TensorArg(const TensorArg &)            = delete;
+    TensorArg &operator=(const TensorArg &) = delete;
+
+    Array *get() const noexcept { return ptr_; }
+    Array *operator->() const noexcept { return ptr_; }
+    operator Array *() const noexcept { return ptr_; }
+
+    /// The owner `wrap` takes: a conversion this call made is handed over, a borrowed tensor is
+    /// shared so the operator stays a producer with its own count.
+    Tensor handOver() noexcept {
+        if (owned_) {
+            return std::move(owned_);
+        }
+        return Tensor::share(ptr_);
+    }
+
+  private:
+    Array *ptr_ = nullptr;
+    Tensor owned_;
+};
+
 /// Tensor argument; numeric arrays are converted when `allowArray` is set.
-Array *tensorMetadataArg(ArgsView &args, size_t index, bool allowArray = false);
-Array *tensorArg(ArgsView &args, size_t index, bool allowArray = false);
+TensorArg tensorMetadataArg(ArgsView &args, size_t index, bool allowArray = false);
+TensorArg tensorArg(ArgsView &args, size_t index, bool allowArray = false);
 
 /// Tensor, numeric array, or scalar operand. `storage` keeps a scalar alive for the operand's
-/// lifetime.
-kernels::Operand operandArg(ArgsView &args, size_t index, kernels::ScalarOperand &storage);
+/// lifetime; `tensor` keeps a converted array's tensor alive for the same time.
+struct OperandArg {
+    TensorArg tensor;
+    kernels::Operand operand;
+
+    operator kernels::Operand() const noexcept { return operand; }
+};
+OperandArg operandArg(ArgsView &args, size_t index, kernels::ScalarOperand &storage);
 
 int64_t intArg(ArgsView &args, size_t index);
 double numberArg(ArgsView &args, size_t index);

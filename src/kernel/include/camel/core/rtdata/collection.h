@@ -51,6 +51,7 @@
 
 #include <functional>
 #include <optional>
+#include <source_location>
 #include <string>
 
 namespace camel::core::rtdata {
@@ -72,14 +73,16 @@ class Table final : public Object {
 
     static Table *create(
         size_t size, size_t slotCount, camel::core::mm::IAllocator &allocator,
-        const type::CollectionType *collectionType = nullptr);
+        const type::CollectionType *collectionType = nullptr,
+        const std::source_location &site           = std::source_location::current());
     /// A branch of `count` children at `height` (at least 1) holding `size` entries, with room
     /// for `width` children, all slots null. The caller fills it before anything else can see
     /// it.
     static Table *createBranch(
         size_t count, size_t height, size_t size, size_t width,
         camel::core::mm::IAllocator &allocator,
-        const type::CollectionType *collectionType = nullptr);
+        const type::CollectionType *collectionType = nullptr,
+        const std::source_location &site           = std::source_location::current());
 
     /// The number of entries of the collection rooted here.
     size_t size() const { return size_; }

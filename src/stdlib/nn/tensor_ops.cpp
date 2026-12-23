@@ -103,7 +103,7 @@ std::vector<int64_t> labelArg(ArgsView &args, size_t index, std::string_view op)
         }
         return tensor::parseIntArray(args.get<::Array *>(index), type);
     }
-    const Array *labels = tensorArg(args, index);
+    const auto labels = tensorArg(args, index);
     if (labels->rank() != 1) {
         reportShapeError(op, "expects a rank-1 integer label tensor");
     }
@@ -673,7 +673,7 @@ void checkClassLabels(
 slot_t softmaxCrossEntropyLabelsKernel(ArgsView &, ArgsView &norm, context::Context &) {
     // The label checks are located faults of their own, not kernel failures (design principles
     // 3.9): they run outside runKernel, which maps exceptions to DimensionMismatch.
-    const Array *logits               = tensorArg(norm, 0);
+    const auto logits                 = tensorArg(norm, 0);
     const std::vector<int64_t> labels = labelArg(norm, 1, "softmax_cross_entropy");
     checkClassLabels(logits, labels, "softmax_cross_entropy");
     return runKernel("softmax_cross_entropy_labels", [&] {
@@ -682,7 +682,7 @@ slot_t softmaxCrossEntropyLabelsKernel(ArgsView &, ArgsView &norm, context::Cont
 }
 
 slot_t softmaxCrossEntropyLabelsGradKernel(ArgsView &, ArgsView &norm, context::Context &) {
-    const Array *logits               = tensorArg(norm, 0);
+    const auto logits                 = tensorArg(norm, 0);
     const std::vector<int64_t> labels = labelArg(norm, 1, "softmax_cross_entropy_grad");
     checkClassLabels(logits, labels, "softmax_cross_entropy_grad");
     return runKernel("softmax_cross_entropy_labels_grad", [&] {

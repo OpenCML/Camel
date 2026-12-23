@@ -216,7 +216,7 @@ TypeCode resultElementCode(const Type *result) {
 }
 
 slot_t sumAllKernel(ArgsView &, ArgsView &norm, context::Context &) {
-    Array *t              = tensorArg(norm, 0);
+    auto t                = tensorArg(norm, 0);
     const TypeCode result = resultElementCode(norm.resultType());
     return runKernel("sum", [&] {
         // An integer result is the exact int64 accumulator (5.1, 7.7): int64 as it stands, and
@@ -234,7 +234,7 @@ slot_t sumAllKernel(ArgsView &, ArgsView &norm, context::Context &) {
 }
 
 slot_t meanAllKernel(ArgsView &, ArgsView &norm, context::Context &) {
-    Array *t = tensorArg(norm, 0);
+    auto t = tensorArg(norm, 0);
     // The definition of `mean` is sum(x) / (numel(x) as float) (stdlib/tensor_definitions.cml),
     // and the canonical form of the element type T is T(sum(float(x)) / float(numel(x))): the
     // sum and the division both happen in f64 and the result is rounded into T once, which is
@@ -320,7 +320,7 @@ std::optional<Type *> sumStatedInfer(const InferContext &ctx) {
 /// lane length, and the answer is `full(shape, 1) * (ct / lanes)`) and the value needs the axis, so
 /// the three facts are read where they are stated instead of being counted out of a list.
 slot_t meanAxisStatedKernel(ArgsView &, ArgsView &norm, context::Context &) {
-    const Array *t                     = tensorArg(norm, 0);
+    const auto t                       = tensorArg(norm, 0);
     const int64_t axis                 = intArg(norm, 1);
     const bool keepDims                = boolArg(norm, 2);
     const std::vector<int64_t> extents = intListArg(norm, 3, "mean_axis_stated");
@@ -403,7 +403,7 @@ std::optional<Type *> meanAxisStatedInfer(const InferContext &ctx) {
 /// lane's cotangent back over the lane, and the transpose side has no operand to read that shape
 /// from.
 slot_t sumAxisStatedKernel(ArgsView &, ArgsView &norm, context::Context &) {
-    const Array *t                     = tensorArg(norm, 0);
+    const auto t                       = tensorArg(norm, 0);
     const int64_t axis                 = intArg(norm, 1);
     const bool keepDims                = boolArg(norm, 2);
     const std::vector<int64_t> extents = intListArg(norm, 3, "sum_axis_stated");
@@ -435,7 +435,7 @@ template <k::ReduceOp Op>
 slot_t extremumAxisStatedKernel(ArgsView &, ArgsView &norm, context::Context &) {
     constexpr std::string_view name =
         Op == k::ReduceOp::Max ? "max_axis_stated" : "min_axis_stated";
-    const Array *t                     = tensorArg(norm, 0);
+    const auto t                       = tensorArg(norm, 0);
     const int64_t axis                 = intArg(norm, 2);
     const bool keepDims                = boolArg(norm, 3);
     const std::vector<int64_t> extents = intListArg(norm, 4, name);
@@ -493,7 +493,7 @@ const char *wholeExtremumName(k::ReduceOp op) {
 /// outside `runKernel`, which would turn it into a kernel error (7.1: a kernel agrees with its
 /// definition, faults included).
 template <k::ReduceOp Op> slot_t extremumAllKernel(ArgsView &, ArgsView &norm, context::Context &) {
-    Array *t           = tensorArg(norm, 0);
+    auto t             = tensorArg(norm, 0);
     const char *name   = wholeExtremumName(Op);
     const bool maximum = Op == k::ReduceOp::Max || Op == k::ReduceOp::ArgMax;
     if (t->numel() == 0) {

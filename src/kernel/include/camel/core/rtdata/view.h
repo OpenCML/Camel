@@ -36,7 +36,9 @@ class Object;
 
 /// A complex number read from the compact bytes of an element. Declared here rather than
 /// inline because making the box allocates, and the leaf read of every other type does not.
-slot_t readPureComplex(const std::byte *bytes, camel::core::type::TypeCode code);
+slot_t readPureComplex(
+    const std::byte *bytes, camel::core::type::TypeCode code,
+    const std::source_location &site = std::source_location::current());
 
 /// The same read with the caller's site and the allocator the resulting box is made in.
 slot_t readPureComplexAt(
@@ -118,7 +120,9 @@ void assertStoredValueIsNotView(
 
 /// Materialises a view into a real Struct/Tuple, and returns any other slot unchanged. Only a
 /// compact pure-data aggregate can be a view; the value is allocated in the auto space.
-slot_t materializeIfView(slot_t value, const camel::core::type::Type *type);
+slot_t materializeIfView(
+    slot_t value, const camel::core::type::Type *type,
+    const std::source_location &site = std::source_location::current());
 
 /// The materialising entry with the caller's site; the whole materialised tree carries it.
 slot_t materializeIfViewAt(
@@ -127,7 +131,8 @@ slot_t materializeIfViewAt(
 /// Materialises the compact bytes of `type` into a real Struct/Tuple.
 Object *materializeAggregate(
     const std::byte *bytes, const camel::core::type::Type *type,
-    camel::core::mm::IAllocator &allocator);
+    camel::core::mm::IAllocator &allocator,
+    const std::source_location &site = std::source_location::current());
 
 /// The materialising entry with the caller's site for the outer value and its nested fields.
 Object *materializeAggregateAt(

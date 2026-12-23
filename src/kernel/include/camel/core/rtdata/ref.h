@@ -24,7 +24,7 @@ class RefBox final : public Object {
         const camel::core::type::Type *contentType, slot_t value);
     static RefBox *create(
         camel::core::mm::IAllocator &allocator, const camel::core::type::Type *contentType,
-        slot_t value);
+        slot_t value, const std::source_location &site = std::source_location::current());
 
     const camel::core::type::Type *contentType() const noexcept { return contentType_; }
     slot_t get() const;

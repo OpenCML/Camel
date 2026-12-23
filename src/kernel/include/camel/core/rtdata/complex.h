@@ -56,8 +56,9 @@ class Complex : public Object {
 
     static Complex *create(
         double real, double imaginary, camel::core::type::TypeCode code,
-        camel::core::mm::IAllocator &allocator) {
-        return createAt(std::source_location{}, real, imaginary, code, allocator);
+        camel::core::mm::IAllocator &allocator,
+        const std::source_location &site = std::source_location::current()) {
+        return createAt(site, real, imaginary, code, allocator);
     }
 
     camel::core::type::TypeCode typeCode() const { return code_; }

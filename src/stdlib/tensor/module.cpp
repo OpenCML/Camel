@@ -148,6 +148,7 @@ TensorModule::TensorModule(context_ptr_t ctx) : BuiltinModule("tensor", ctx) {
     // `tensor:pick_at` answers the element slot its tensor holds without taking a reference, so
     // the plan must count it as a carrier of that slot and take the reference for the read itself.
     camel::core::OperatorTable::instance().declareHandsOnOperandValue("tensor:pick_at");
+
     // The rules of the operators that answer for no group are this module's, and this module is
     // this context's: hand them over, so a rewrite types their calls with this context's types.
     camel::tensor::ops::OpRegistry::instance().registerResolvers(context_);

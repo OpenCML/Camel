@@ -5084,6 +5084,7 @@ fb2787af6b6fa028 ok test/cases/modules/tensor/binary_overflow_error.cml
 6560d960a43ca904 ok test/cases/modules/tensor/binary_roundtrip.cml
 a5c963c814ccc1a8 ok test/cases/modules/tensor/broadcast_ops.cml
 9fd47c94dac3d1a3 ok test/cases/modules/tensor/broadcast_scalar_operand.cml
+1664fd7138996e17 ok test/cases/modules/tensor/cast_like_same_dtype.cml
 b9565c38f52068fa ok test/cases/modules/tensor/comparison.cml
 189b96bca085a4a9 ok test/cases/modules/tensor/comparison_shape_error.cml
 2b8c6452aa3dcf3f ok test/cases/modules/tensor/compound_assign.cml
