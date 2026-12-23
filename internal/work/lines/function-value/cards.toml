@@ -8,4 +8,3 @@ page = "docs/design/module-cache/environment-table.cn.md"
 id = "C-1216-480"
 do = "补齐模块缓存载入的判据：不同编号次序摘要相等、单元段字节一致、起始号显式断言、没有嵌套"
 done = "四条判据都有用例钉着并通过"
-after = ["C-1216-198"]
