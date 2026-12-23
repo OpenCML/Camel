@@ -307,8 +307,20 @@ case = "../../../cases/consistency/comprehension/race_the_lowest_fault_wins.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl"]
 backends = ["prl"]
 expect_exit = 1
-expect_output_contains = ["the lowest round faults last"]
+expect_output_contains = ["round 0 started", "the lowest round faults last"]
 expect_output_not_contains = ["the fault before the winner", "Segmentation fault", "dumped core"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
+[[tests]]
+name = "each.race_the_lowest_fault_wins.serial"
+desc = "The same arrived `each` on a single-threaded back end: the rounds run in index order, round 0 starts and faults, and rounds 421 and 422 never start. The case prints a line when each of the three would start; this entry reads round 0's line and the reported fault, and reads that the two higher rounds have no start line. It does not assert a start count: on this back end the count follows from that start set, while on the parallel back end it is not pinned (design principles 3.6)."
+kind = "negative"
+case = "../../../cases/consistency/comprehension/race_the_lowest_fault_wins.cml"
+args = ["--threads", "${cores}", "${case}", "std::nvm"]
+backends = ["nvm"]
+expect_exit = 1
+expect_output_contains = ["round 0 started", "the lowest round faults last"]
+expect_output_not_contains = ["round 421 started", "round 422 started", "the fault before the winner", "Segmentation fault", "dumped core"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
 [[tests]]
@@ -320,8 +332,34 @@ case = "../../../cases/consistency/comprehension/fault_stops_rounds_above.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl"]
 backends = ["prl"]
 expect_exit = 0
-expect_output_contains = ["round 32 call completed", "the node after the call did not run"]
+expect_output_contains = ["reported: round 0 faults", "round 32 call completed", "the node after the call did not run"]
 expect_output_not_contains = ["a round above the fault ran on", "round 32 call did not complete", "unexpected", "Segmentation fault", "dumped core"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
+[[tests]]
+cores = 1
+name = "each.fault_stops_rounds_above.starts_below"
+desc = "A round below the fault still starts, and a round above it does not start after the fault is known. Over the sixty-four rounds `0 .. 64`, each round adds one to `started` at its first node and round 60 faults at once. On a single-threaded back end rounds 0 through 60 start and rounds 61 through 63 do not: the program prints `started rounds: 61`, and the report is round 60's `StopAt60`, the lowest-index fault (design principles 3.6; `docs/language/04_execution_model.md:401`)."
+kind = "positive"
+case = "../../../cases/consistency/comprehension/fault_stops_rounds_above_starts.cml"
+args = ["--threads", "${cores}", "${case}", "std::nvm"]
+backends = ["nvm"]
+expect_exit = 0
+expect_output_contains = ["reported: round 60 faults", "started rounds: 61"]
+expect_output_not_contains = ["a round above the fault started", "reported: no fault", "Segmentation fault", "dumped core"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
+[[tests]]
+cores = 8
+name = "each.fault_stops_rounds_above.starts_below.parallel"
+desc = "The same sixty-four-round fault on the parallel back end. A round above 60 may already have started before round 60's fault is known, so the started count is not pinned and not read; the report is still round 60's `StopAt60`, the lowest-index fault, and a round above it that started is allowed to stop at its next node (design principles 3.6; `docs/design/release/principles.cn.md:176`)."
+kind = "positive"
+case = "../../../cases/consistency/comprehension/fault_stops_rounds_above_starts.cml"
+args = ["--threads", "${cores}", "${case}", "std::prl"]
+backends = ["prl"]
+expect_exit = 0
+expect_output_contains = ["reported: round 60 faults"]
+expect_output_not_contains = ["reported: no fault", "reported: a round above the fault started", "Segmentation fault", "dumped core"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
 [[tests]]

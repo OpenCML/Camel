@@ -1,0 +1,31 @@
+/**
+ * A fault at round 60 leaves every lower round started. The space is the sixty-four rounds
+ * `0 .. 64`; every round adds one to `started` at its first node, and round 60 faults at once.
+ * On a single-threaded back end the rounds run in index order: rounds 0 through 60 start, so the
+ * count is sixty-one and the report is round 60's `StopAt60`; rounds 61, 62 and 63 never start,
+ * and their `AboveFault` is not reported. On the parallel back end a round above 60 may already
+ * have started before the fault is known, so the started count is not pinned there; the report is
+ * still the lowest-index fault, round 60's (`docs/design-principles.cn.md:239`;
+ * `docs/language/04_execution_model.md:401`).
+ */
+import state
+
+func main() sync {
+    let started = state::ref(0)
+    let outcome = try {
+        let ys: int[] = each for x in 0 .. 64 do {
+            state::fetch_add(started, 1)
+            if x == 60 then fail('StopAt60', 'round 60 faults')
+            else if x > 60 then fail('AboveFault', 'a round above the fault started')
+            else x
+        }
+        println(ys)
+        0
+    }
+    let reported = match outcome {
+        case error e => e.message
+        case v => 'no fault'
+    }
+    println('reported: ' + reported)
+    println('started rounds: ' + string(state::get(started)))
+}
