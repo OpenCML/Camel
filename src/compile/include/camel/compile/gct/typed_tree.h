@@ -258,11 +258,10 @@ class TypedTree {
         /// cannot count contributes one record with `kAnyRound` in that round's place.
         std::map<std::string, std::map<TypeOfRoundPath, Type *>> typeofRoundTypes;
         /// Why a written `typeof` has no operand type yet, by the placeholder's name: the
-        /// operand is a generic call whose result is not settled, a call or operator the checker
-        /// found no overload for, or a static `typeof` whose operand reads the
-        /// field tags the checker cannot see before the graph builder registers them. Only these
-        /// let the graph builder fall back to its old inference for the operand's type.
-        enum class TypeOfFallback : uint8_t { None, PendingGeneric, NoMatching, StaticTags };
+        /// operand is a generic call whose result is not settled, or a call or operator the
+        /// checker found no overload for. Only these let the graph builder fall back to its old
+        /// inference for the operand's type.
+        enum class TypeOfFallback : uint8_t { None, PendingGeneric, NoMatching };
         std::map<std::string, TypeOfFallback> typeofFallbacks;
     };
 

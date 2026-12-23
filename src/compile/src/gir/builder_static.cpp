@@ -12,6 +12,7 @@
 #include "builder_helpers.h"
 #include "builder_support.h"
 
+#include "../typecheck/field_tags.h"
 #include "../typecheck/loop_types.h"
 
 #include "camel/core/data/base.h"
@@ -875,10 +876,17 @@ camel::core::data::data_ptr_t Builder::tagArgumentsRecord(
         items.push_back(id);
     }
     StructDataFactory record;
+    std::vector<field_tags::Argument> shape;
     for (size_t i = 0; i < items.size(); ++i) {
         const std::string name =
             decl != nullptr && i < decl->params.size() ? decl->params[i].name : std::to_string(i);
-        record.add(name, tagArgumentValue(decl, qualified, i, items[i], head));
+        const data_ptr_t argument = tagArgumentValue(decl, qualified, i, items[i], head);
+        record.add(name, argument);
+        shape.push_back(field_tags::Argument{name, argument->type()});
+    }
+    Type *recordType = field_tags::argumentsType(shape);
+    if (const auto typed = record.buildAs(tt::as_ptr<StructType>(recordType)); typed != nullptr) {
+        return typed;
     }
     return record.build();
 }
@@ -895,6 +903,7 @@ node_handle_t Builder::staticFieldTagsNode(
     // elsewhere and a type that is not a struct (a tuple, whose positions are not fields) give no
     // tags, and the record is empty.
     StructDataFactory tags;
+    std::vector<field_tags::Tag> shape;
     if (subject != nullptr && subject->code() == TypeCode::Struct && module_ != nullptr) {
         const StructDecl *decl = tt::as_ptr<StructType>(subject)->decl();
         if (decl != nullptr && decl->module() == module_.get()) {
@@ -918,11 +927,18 @@ node_handle_t Builder::staticFieldTagsNode(
                     throw BuildAbortException();
                 }
                 written.emplace(name, qualified);
-                tags.add(name, tagArgumentsRecord(tagDecl, qualified, entry.value, head));
+                const data_ptr_t arguments =
+                    tagArgumentsRecord(tagDecl, qualified, entry.value, head);
+                tags.add(name, arguments);
+                shape.push_back(field_tags::Tag{name, arguments->type()});
             }
         }
     }
-    const data_ptr_t value = tags.build();
+    Type *tagsType   = field_tags::tagsType(shape);
+    data_ptr_t value = tags.buildAs(tt::as_ptr<StructType>(tagsType));
+    if (value == nullptr) {
+        value = tags.build();
+    }
     node_handle_t node     = currGraph_->addStaticDataNode(value);
     rememberConstant(node, value);
     registerNodeOrigin(context_, node, where, "gir.static.tags");
