@@ -194,3 +194,19 @@ assert(inside.length === 1, `expected the statements inside a control region to 
 assert(inside[0].from === 'std:io/println' && inside[0].to === 'std:io/println', `the order edge inside the arm is ${inside[0].from} -> ${inside[0].to}, not the two prints of the arm`)
 }
 """
+
+# The value side of shape 3: the loop body writes the outer `var`, and the read after the loop is
+# the value the body wrote, not the value the `var` started with. The loop's declared state is
+# only `k`; `z` is carried inside the loop (`docs/design/release/graph-model/model.cn.md:111`) and
+# read after it as its final state (design principles 3.5;
+# `docs/design/release/reference/repetition.cn.md:35-39`).
+[[tests]]
+name = "order_edges_regions.loop_final_var"
+desc = "`var z = 0; loop k = 0 while k < 2 do { z = 7; k + 1 }` then reading `z` after the loop prints `7`. The loop head declares only `k`; `z` is the loop's carried state and is not a component of the loop's value, and the read after the loop is the value the body wrote on its last round, not the `0` the `var` started with."
+kind = "behavior"
+case = "../../../cases/linear/runtime/order_edges_regions_loop_final.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "7\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
