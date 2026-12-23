@@ -3874,9 +3874,9 @@ template <bool ParallelChains>
 void applyRefActionsImpl(
     camel::core::context::Frame *frame, std::span<const ExecPlan::RefAction> actions,
     slot_t produced, bool preCallOnly = false, bool postCallOnly = false, bool skipProduced = false,
-    const ExecPlan *valuePlan = nullptr, const camel::runtime::ExecLoop *valueLoop = nullptr,
+    const ExecPlan *plan = nullptr, const camel::runtime::ExecLoop *valueLoop = nullptr,
     bool insideLoop = true, gc_node_ref_t useNode = kInvalidNodeRef, bool outsideOnly = false,
-    const ExecPlan *rowPlan = nullptr, bool copiesOnly = false) noexcept {
+    bool copiesOnly = false) noexcept {
     if (frame == nullptr || actions.empty()) {
         return;
     }
@@ -3898,13 +3898,13 @@ void applyRefActionsImpl(
         if (copiesOnly && action.returnsBase) {
             continue;
         }
-        if (valueLoop != nullptr && valuePlan != nullptr) {
+        if (valueLoop != nullptr && plan != nullptr) {
             // The LOOP node at `position` makes the loop's own value at the exit, not a value of
             // the round: its rows are the exit's (an unused loop value gives its base back there),
             // and running them at the end of every round releases the state the next round reads.
             // Only positions before the loop node are the round's own values.
-            const uint32_t valuePosition = action.value < valuePlan->topoIndexByRef.size()
-                                               ? rowPlan->topoIndexByRef[action.value]
+            const uint32_t valuePosition = action.value < plan->topoIndexByRef.size()
+                                               ? plan->topoIndexByRef[action.value]
                                                : ExecPlan::kNotInPlan;
             if (outsideOnly) {
                 // A delivering loop's region runs the values made outside it as captured
@@ -3984,10 +3984,10 @@ void applyRefActionsImpl(
             }
             continue;
         }
-        if (ParallelChains && rowPlan != nullptr && frameSlot && action.releasesSlot &&
+        if (ParallelChains && plan != nullptr && frameSlot && action.releasesSlot &&
             (action.kind == ExecPlan::RefEntryKind::GiveBack ||
              action.kind == ExecPlan::RefEntryKind::Handoff) &&
-            !borrowed && !loopOwned && valueIsForkShared(*rowPlan, action.value)) {
+            !borrowed && !loopOwned && valueIsForkShared(*plan, action.value)) {
             // A fork group's chains share this value and this run is running them on other threads:
             // keep the frame's reference in the slot until the frame ends, so no chain empties the
             // slot while another of the group can read it. A run whose chains stay on this thread
@@ -3997,7 +3997,7 @@ void applyRefActionsImpl(
             // `releaseHeldCounts` returns at the end is the base or the copy the plan took. A
             // hand-off still gives the callee a reference of its own; the frame's own is the one
             // kept. The plan's rows and counts are unchanged.
-            const bool ownsBase = valueOwnsBase(*rowPlan, action.value);
+            const bool ownsBase = valueOwnsBase(*plan, action.value);
             if (action.kind == ExecPlan::RefEntryKind::Handoff) {
                 for (uint32_t taken = 0; taken < action.count; ++taken) {
                     if (holdsCounts) {
@@ -4075,7 +4075,7 @@ void applyRefActionsImpl(
             // of the copies this frame took, and that copy is the one handed off, not an extra copy
             // to give back. The handoff leaves the count where the move leaves it.
             if (action.kind == ExecPlan::RefEntryKind::Handoff && action.returnsBase &&
-                rowPlan != nullptr && !valueOwnsBase(*rowPlan, action.value) && leftCopies != 0) {
+                plan != nullptr && !valueOwnsBase(*plan, action.value) && leftCopies != 0) {
                 --leftCopies;
             }
             for (uint32_t left = 0; left < leftCopies && object != nullptr; ++left) {
@@ -4088,12 +4088,14 @@ void applyRefActionsImpl(
 
 /// The row walk of the public entries: `parallelChains` comes from the executor that called this
 /// run's entry and picks the walk compiled for its answer (the linear one carries no hold branch).
+/// `plan` is the one plan the rows, the positions and the hold questions (which value a fork group
+/// shares, which value owns its base) are read from; `valueLoop`, when the walk is a loop's,
+/// says which of its rows are the round's own.
 void applyRefActions(
     camel::core::context::Frame *frame, std::span<const ExecPlan::RefAction> actions,
-    slot_t produced, bool preCallOnly, bool postCallOnly, bool skipProduced,
-    const ExecPlan *valuePlan, const camel::runtime::ExecLoop *valueLoop, bool insideLoop,
-    gc_node_ref_t useNode, bool outsideOnly, const ExecPlan *rowPlan, bool parallelChains,
-    bool copiesOnly = false) noexcept {
+    slot_t produced, bool preCallOnly, bool postCallOnly, bool skipProduced, const ExecPlan *plan,
+    const camel::runtime::ExecLoop *valueLoop, bool insideLoop, gc_node_ref_t useNode,
+    bool outsideOnly, bool parallelChains, bool copiesOnly = false) noexcept {
     if (parallelChains) {
         applyRefActionsImpl<true>(
             frame,
@@ -4102,12 +4104,11 @@ void applyRefActions(
             preCallOnly,
             postCallOnly,
             skipProduced,
-            valuePlan,
+            plan,
             valueLoop,
             insideLoop,
             useNode,
             outsideOnly,
-            rowPlan,
             copiesOnly);
     } else {
         applyRefActionsImpl<false>(
@@ -4117,12 +4118,11 @@ void applyRefActions(
             preCallOnly,
             postCallOnly,
             skipProduced,
-            valuePlan,
+            plan,
             valueLoop,
             insideLoop,
             useNode,
             outsideOnly,
-            rowPlan,
             copiesOnly);
     }
 }
@@ -4140,12 +4140,11 @@ void applyRefRowsAtPosition(
         preCallOnly,
         postCallOnly,
         skipProduced,
-        nullptr,
+        &plan,
         nullptr,
         true,
         position < plan.topo.size() ? plan.topo[position] : kInvalidNodeRef,
         false,
-        &plan,
         parallelChains);
 }
 
@@ -4201,12 +4200,11 @@ void applyRefIncomingFormals(const ExecPlan &plan, camel::core::context::Frame *
             false,
             false,
             false,
-            nullptr,
+            &plan,
             nullptr,
             true,
             plan.topo[position],
             false,
-            &plan,
             false);
     }
 }
@@ -4262,12 +4260,11 @@ void releaseUnselectedArmRefs(
         false,
         false,
         false,
-        nullptr,
+        &plan,
         nullptr,
         true,
         branch.pick,
         false,
-        &plan,
         parallelChains);
 }
 
@@ -4322,12 +4319,11 @@ void applyRefEntriesForLoopExit(
         false,
         false,
         false,
-        loop != nullptr ? &plan : nullptr,
+        &plan,
         loop,
         false,
         node,
         outsideOnly,
-        &plan,
         parallelChains);
 }
 
@@ -4395,7 +4391,6 @@ void applyRefEntriesForLoopRound(
                     true,
                     at,
                     false,
-                    &plan,
                     parallelChains,
                     true);
             }
@@ -4417,7 +4412,6 @@ void applyRefEntriesForLoopRound(
         true,
         node,
         false,
-        &plan,
         parallelChains);
 }
 
@@ -4455,12 +4449,11 @@ void applyRefEntriesForDeliveredValue(
         false,
         false,
         false,
-        loop != nullptr ? &plan : nullptr,
+        &plan,
         loop,
         false,
         position < plan.topo.size() ? plan.topo[position] : kInvalidNodeRef,
         false,
-        &plan,
         parallelChains);
 }
 
