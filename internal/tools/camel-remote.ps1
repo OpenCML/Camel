@@ -7217,16 +7217,7 @@ build_started_s=`$(date +%s)
     fi
 # ``6>&-`` for the reason beside the reporter above: the compilers under this build are the
     # processes that were still holding the checkout lock a day after their run died.
-    # Seven builds may run at once, and each is ten compilers wide: with the slots full, a merge batch
-    # got one share in seven and the lanes behind it waited for a landing that took five times as
-    # long. A lane's build therefore gives way to a batch's and a promotion's when both want the
-    # same core, and uses every core nobody else wants. The width stays, and nothing is held back.
-    # ``setsid`` starts a session of its own, and where the kernel groups tasks by session a nice
-    # value only orders tasks inside one group, so the group is given the same value.
-    build_nice=0
-    [ '$readingKind' = lane ] && build_nice=10
-    echo "[camel-remote] the build runs at nice `$build_nice ($readingKind)"
-    CMAKE_BUILD_PARALLEL_LEVEL="`$build_width" setsid nice -n "`$build_nice" bash -c '[ "`$2" = 0 ] || { echo "`$2" >/proc/self/autogroup; } 2>/dev/null; $buildCmd 2>&1 | tee "`$1"; exit "`${PIPESTATUS[0]}"' _ "`$build_progress" "`$build_nice" 6>&- &
+    CMAKE_BUILD_PARALLEL_LEVEL="`$build_width" setsid bash -c '$buildCmd 2>&1 | tee "`$1"; exit "`${PIPESTATUS[0]}"' _ "`$build_progress" 6>&- &
     build_pid=`$!
     build_stopped=''
     build_last_step=''
