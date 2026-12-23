@@ -18,8 +18,8 @@
     "zh": "于是核没有快很多，而是变多了。今天一块 GPU 有几千个核。"
    },
    {
-    "en": "But a program written line by line gives them one step at a time. Which of those steps could run together?",
-    "zh": "但一行一行写出来的程序，一次只给它们一步。这些步骤里，哪些可以一起运行？"
+    "en": "But we still write programs the way we did for one core: one line after another.",
+    "zh": "但我们写程序的方式，还和只有一个核时一样：一行接着一行。"
    }
   ]
  },
@@ -61,13 +61,34 @@
   ]
  },
  {
+  "name": "guess",
+  "lead": 0.5,
+  "tail": 0.7,
+  "lines": [
+   {
+    "en": "A compiler can work some of this out. Inside, it turns the text into a graph.",
+    "zh": "编译器能自己看出一部分：它在内部把文字变成一张图。",
+    "gap": 0.7
+   },
+   {
+    "en": "But add one call it cannot see into. It might change something that a later line reads.",
+    "zh": "但只要加进一个它看不透的调用，这个调用就可能改动后面要读的东西。",
+    "gap": 0.5
+   },
+   {
+    "en": "The compiler cannot be sure, so it keeps the order you wrote.",
+    "zh": "编译器没有把握，只好保留你写的顺序。"
+   }
+  ]
+ },
+ {
   "name": "record",
   "lead": 0.5,
   "tail": 0.9,
   "lines": [
    {
-    "en": "Today’s frameworks solve this with a tool.",
-    "zh": "今天的框架用工具来解决。",
+    "en": "AI frameworks solve this with a tool.",
+    "zh": "AI 框架用一个工具来解决这件事。",
     "gap": 0.3
    },
    {
@@ -101,39 +122,81 @@
     "gap": 0.4
    },
    {
-    "en": "And they do not always do the same thing.",
-    "zh": "它们做的事，并不总是一样。"
+    "en": "They do not always do the same thing. And either way, the graph is a copy. The program is still the text.",
+    "zh": "它们做的事并不总是一样。而且无论哪种办法，图都只是副本，程序仍然是那段文字。"
    }
   ]
  },
  {
   "name": "camel",
   "lead": 0.6,
-  "tail": 0.4,
+  "tail": 0.6,
   "lines": [
    {
-    "en": "Camel is a programming language that removes this gap.",
-    "zh": "Camel 是一门消除这个差距的编程语言。",
+    "en": "Camel is a programming language built on one decision.",
+    "zh": "Camel 是一门编程语言，它建立在一个决定之上。",
+    "gap": 0.6
+   },
+   {
+    "en": "The graph is the program.",
+    "zh": "图就是程序。",
+    "gap": 0.9
+   },
+   {
+    "en": "The text is only how you write it down.",
+    "zh": "文字只是把它写下来的方式。",
     "gap": 0.8
    },
    {
-    "en": "You still write ordinary code.",
-    "zh": "你写的仍是普通的代码。",
+    "en": "Each step in it becomes a part of the graph, and nothing is left out.",
+    "zh": "其中每一步都成为图的一部分，什么也不漏掉。",
     "gap": 0.8
    },
    {
-    "en": "But in Camel, the code is not a list of steps. It is a description of the graph.",
-    "zh": "但在 Camel 里，代码不是一串步骤，而是对这张图的描述。",
-    "gap": 1.6
+    "en": "That sounds simple. But now the graph has to answer for everything the text used to say.",
+    "zh": "听起来很简单。但从此，原来由文字说明的一切，都要由图来回答。"
+   }
+  ]
+ },
+ {
+  "name": "order",
+  "lead": 0.6,
+  "tail": 1.2,
+  "lines": [
+   {
+    "en": "First: what decides the order? In text, it is the order of the lines. A graph has no lines.",
+    "zh": "第一，先后由什么决定？在文字里，是行的顺序。而图没有行。",
+    "gap": 0.7
    },
    {
-    "en": "Nothing has to be recorded, because the graph is the program itself.",
-    "zh": "不需要再去记录，因为图就是程序本身。",
-    "gap": 0.5
+    "en": "So a step waits for only two things. A value that it needs, or something they both use, like the screen.",
+    "zh": "所以一步只会等两样东西：它需要的值，或者双方都要用的东西，比如屏幕。",
+    "gap": 0.7
    },
    {
-    "en": "Both sides of the if are in it. So is the print.",
-    "zh": "if 的两边都在里面，print 也在。"
+    "en": "The two prints stay in order. Everything else is free to run as soon as it can.",
+    "zh": "两次打印保持先后。其余的，能跑就跑。"
+   }
+  ]
+ },
+ {
+  "name": "choice",
+  "lead": 0.6,
+  "tail": 1.3,
+  "lines": [
+   {
+    "en": "Second: what about a choice? It cannot be something that happened once. The if is a part of the graph, with both sides in it.",
+    "zh": "第二，选择怎么办？它不能只是某一次发生过的事。if 是图的一部分，两边都在里面。",
+    "gap": 0.8
+   },
+   {
+    "en": "So is a loop, where every round waits for the one before.",
+    "zh": "循环也是，它的每一轮都等着上一轮。",
+    "gap": 0.8
+   },
+   {
+    "en": "And when the rounds do not need each other, you write each, and they can all run at once.",
+    "zh": "如果各轮互不需要，就写 each，它们可以同时运行。"
    }
   ]
  },
@@ -171,18 +234,23 @@
   ]
  },
  {
-  "name": "count",
-  "lead": 0.7,
+  "name": "same",
+  "lead": 0.6,
   "tail": 1,
   "lines": [
    {
-    "en": "Line by line, the five matrix products take five steps.",
-    "zh": "逐行执行，五次矩阵乘法要五步。",
+    "en": "Third: what is left of the way you wrote it?",
+    "zh": "第三，你的写法还剩下什么？",
     "gap": 0.6
    },
    {
-    "en": "Here they take three, and we did not have to mark anything as parallel.",
-    "zh": "在这里只要三步，而我们没有标注过任何并行。"
+    "en": "Change the names. Swap two lines that do not need each other.",
+    "zh": "换掉名字，对调两行互不需要的代码。",
+    "gap": 0.7
+   },
+   {
+    "en": "The graph is the same. What is left is only the computation.",
+    "zh": "图还是同一张。剩下的只有计算本身。"
    }
   ]
  },
@@ -192,9 +260,9 @@
   "tail": 0.9,
   "lines": [
    {
-    "en": "Having the whole program as a graph is useful for more than running it.",
-    "zh": "整个程序是一张图，好处不止是运行。",
-    "gap": 0.4
+    "en": "Fourth: who may change the graph? In most languages, only the compiler.",
+    "zh": "第四，谁可以改这张图？在多数语言里，只有编译器。",
+    "gap": 0.6
    },
    {
     "en": "In Camel, a graph is a value, so you can pass it to a function.",
@@ -224,7 +292,17 @@
    },
    {
     "en": "Each of these takes a graph and returns a graph. That is why they can be combined.",
-    "zh": "它们都是接过一张图、返回一张图，所以可以组合起来。"
+    "zh": "它们都是接过一张图、返回一张图，所以可以组合起来。",
+    "gap": 0.8
+   },
+   {
+    "en": "None of them is built into the compiler. They are Camel functions, and you can write your own.",
+    "zh": "它们都不是编译器自带的，而是 Camel 函数，你也可以写自己的。",
+    "gap": 0.8
+   },
+   {
+    "en": "And what comes back is not a copy. It is a program, as much as the one you wrote.",
+    "zh": "而且交回来的不是副本，它就是程序，和你写的那个一样。"
    }
   ]
  },

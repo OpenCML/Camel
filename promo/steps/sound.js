@@ -16,7 +16,7 @@ function hits() {
     const three = (scene, at, step, force) => { together(scene, at, ['q', 'k', 'v'], force); put(scene, at + step, 'score', force, 1.2); put(scene, at + 2 * step, 'out', force, 1.6); };
 
     // each piece of work after the last, and sooner, until it is no sooner; then core after core, and all of them at once
-    const begin = 0.35, stop = heard('wall', 1, '2005') - 0.1, more = heard('wall', 2, 'more') - 0.5, all_ = heard('wall', 2, 'thousands'), dry = heard('wall', 3, 'but') - 0.1, comes = heard('wall', 3, 'gives') - 0.9;
+    const begin = 0.35, stop = heard('wall', 1, '2005') - 0.1, more = heard('wall', 2, 'more') - 0.5, all_ = heard('wall', 2, 'thousands'), dry = heard('wall', 3, 'but') - 0.1, comes = heard('wall', 3, 'programs') - 0.6;
     let w0 = 0;
     for (const w of SHRINK) { put('wall', reaches(YEARS, w0 / FLAT, begin, stop), 45, 0.45, 0.5); w0 += w; }
     // it slows down
@@ -34,6 +34,10 @@ function hits() {
     [['q'], ['k'], ['scores', 'score', 1], ['v']].forEach(([w, v = w, n = 0]) => put('need', heard('need', 3, w, n), v, 0.4));
     five('need', heard('need', 4, 'order') - 0.1, 0.16, 0.3); three('need', heard('need', 4, 'what') + 0.4, 0.3, 0.35);
 
+    // in a row again, and slower
+    three('guess', heard('guess', 0, 'graph') - 0.2, 0.3, 0.35); put('guess', heard('guess', 1, 'call'), 'low', 0.45); put('guess', heard('guess', 1, 'change'), 58, 0.3); put('guess', heard('guess', 1, 'change') + 0.15, 57, 0.3);
+    five('guess', heard('guess', 2, 'keeps') + 0.8, 0.25, 0.35);
+
     const run = heard('record', 1, 'runs');
     ['q', 'k', 'v', 'score', 'out'].forEach((v, i) => put('record', run + 0.7 + i * 0.62, v, 0.35, 0.8));
     three('record', heard('record', 2, 'runs') + 0.26, 0.78, 0.4);
@@ -43,11 +47,19 @@ function hits() {
     // two programs are two notes that do not agree
     put('record', heard('record', 6, 'wrote'), 57, 0.45); put('record', heard('record', 6, 'runs'), 58, 0.45); put('record', heard('record', 7, 'not'), 57, 0.4); put('record', heard('record', 7, 'not'), 58, 0.4);
 
-    together('camel', heard('camel', 0, 'camel'), [38, 45, 'q', 'k', 'v'], 0.5);
-    for (let i = 0; i < 7; i++) put('camel', heard('camel', 2, 'list') - 0.2 + i * 0.09, 57 + [0, 2, 4, 5, 7, 9, 11][i], 0.2, 0.4);
-    ['q', 'k', 'score', 'out'].forEach((v, i) => put('camel', heard('camel', 3, 'graph') + i * 0.4, v, 0.25));
-    ['out', 'score', 'v', 'k', 'q'].forEach((v, i) => put('camel', heard('camel', 2, 'graph') + 1.6 + i * 0.3, v, 0.35, 1.4));
-    together('camel', heard('camel', 4, 'both'), ['q', 'v'], 0.3); put('camel', heard('camel', 4, 'print'), 'tick', 0.3, 0.6);
+    put('camel', heard('camel', 0, 'camel'), 38, 0.5, 1.6); together('camel', heard('camel', 1, 'graph'), [38, 45, 'q', 'k', 'v'], 0.55);
+    ['out', 'score', 'v', 'k', 'q'].forEach((v, i) => put('camel', heard('camel', 3, 'becomes') + 1.4 + i * 0.3, v, 0.35, 1.4));
+    ['q', 'k', 'score', 'out'].forEach((v, i) => put('camel', heard('camel', 4) + 0.6 + i * 0.4, v, 0.25));
+
+    for (let i = 0; i < 5; i++) put('order', heard('order', 0, 'order', 1) - 0.1 + i * 0.09, 57 + [0, 2, 4, 5, 7][i], 0.2, 0.4);
+    put('order', heard('order', 1, 'value'), 'score', 0.35); put('order', heard('order', 1, 'something'), 'low', 0.45);
+    put('order', heard('order', 2, 'prints'), 'tick', 0.3, 0.6); put('order', heard('order', 2, 'prints') + 0.45, 'tick', 0.3, 0.6);
+    const free = heard('order', 2, 'everything'); together('order', free + 0.55, ['q', 'k', 'tick'], 0.45); put('order', free + 1.25, 'score', 0.45); put('order', free + 1.85, 'tick', 0.4, 0.8);
+    together('choice', heard('choice', 0, 'both'), ['q', 'v'], 0.35);
+    for (let i = 0; i < 6; i++) put('choice', heard('choice', 1, 'round') + 0.2 + i * 0.36, 50 + [0, 2, 4, 5, 7, 9][i], 0.35, 0.7);
+    together('choice', heard('choice', 2, 'all') + 0.6, [50, 57, 62, 66, 69, 74], 0.4);
+    ['q', 'k', 'v'].forEach((v, i) => put('same', heard('same', 1, 'names') + i * 0.12, v, 0.25, 0.6)); put('same', heard('same', 1, 'swap') + 0.5, 'low', 0.35);
+    three('same', heard('same', 2, 'same'), 0.2, 0.4);
 
     together('run', heard('run', 1, 'start') + 1.2, ['q', 'k', 'v'], 0.6);
     put('run', heard('run', 2, 'wait') + 1.5, 'score', 0.6, 1.8);
@@ -57,15 +69,13 @@ function hits() {
     // the second input takes the other side, and another note for it
     together('run', second + 0.8, ['q', 'k', 'v'], 0.45); put('run', second + 1.4, 'score', 0.45); put('run', second + 1.9, 64, 0.45); put('run', second + 2.65, 'tick', 0.3, 0.6); put('run', second + 3.1, 'out', 0.5, 1.6);
 
-    five('count', heard('count', 0, 'line') + 1.1, 0.5, 0.5);
-    three('count', heard('count', 1) + 0.6, 0.5, 0.55);
-    three('count', heard('count', 1, 'mark') + 0.2, 0.5, 0.4);
 
     put('value', heard('value', 1, 'value'), 'v', 0.35);
     ['out', 'score', 'k', 'q'].forEach((v, i) => put('value', heard('value', 2, 'returns') + 0.4 + i * 0.42, v, 0.32));
     together('value', heard('value', 3, 'returns') + 0.6, [50, 'q', 'k', 'v'], 0.4);
     put('value', heard('value', 3, 'many') + 0.2, 'q', 0.35);
     [57, 62, 69].forEach((v, i) => put('value', heard('value', 6, 'combined') - 0.4 + i * 0.3, v, 0.35, 1.2));
+    [62, 66, 69].forEach((v, i) => put('value', heard('value', 7, 'functions') + i * 0.12, v, 0.3)); together('value', heard('value', 8, 'program'), [50, 57, 62, 66], 0.35);
     put('value', heard('value', 5, 'everywhere') + 0.4, 'low', 0.45, 1.5); together('value', heard('value', 5, 'everywhere') + 0.6, ['q', 'v'], 0.35);
     [50, 57, 62, 69].forEach((v, i) => put('value', heard('value', 6) + 0.3 + i * 0.62, v, 0.4, 1.2));
 
