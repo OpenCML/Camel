@@ -41,6 +41,13 @@ namespace {
 
 namespace sem = camel::core::sem;
 
+/// A written type argument is resolved at the TYPE node that wrote it, so the checker's answer
+/// lands where the graph builder reads it; a site with no node keeps the callee.
+const camel::compile::gct::Node *explicitTypeWrittenAt(const UseSite &site, size_t index) {
+    return index < site.explicitTypes.writtenAt.size() ? site.explicitTypes.writtenAt[index]
+                                                       : site.callee;
+}
+
 using camel::compile::name::Declaration;
 using camel::compile::name::ModuleNames;
 using camel::core::type::bindTypeVars;
@@ -484,8 +491,9 @@ bool explicitTypeArguments(
     }
     for (size_t i = 0; i < site.explicitTypes.types.size(); ++i) {
         Type *written = site.explicitTypes.types[i];
-        Type *resolved =
-            env.types != nullptr ? env.types->resolveType(written, site.callee) : written;
+        Type *resolved = env.types != nullptr
+                             ? env.types->resolveType(written, explicitTypeWrittenAt(site, i))
+                             : written;
         if (!isConcrete(resolved)) {
             fit.state = Fit::State::Undecided;
             return false;
@@ -919,9 +927,11 @@ Fit fitOperator(const UseSite &site, const Candidate &candidate, const ResolveEn
         normActual.push_back(arg.type);
     }
     type_vec_t explicitTypes;
-    for (Type *written : site.explicitTypes.types) {
-        Type *resolved =
-            env.types != nullptr ? env.types->resolveType(written, site.callee) : written;
+    for (size_t i = 0; i < site.explicitTypes.types.size(); ++i) {
+        Type *written  = site.explicitTypes.types[i];
+        Type *resolved = env.types != nullptr
+                             ? env.types->resolveType(written, explicitTypeWrittenAt(site, i))
+                             : written;
         if (!isConcrete(resolved)) {
             fit.state = Fit::State::Undecided;
             return fit;
@@ -1261,9 +1271,10 @@ Fit fitPredicate(const UseSite &site, const Candidate &candidate, const ResolveE
         return fit;
     }
     for (size_t i = 0; i < site.explicitTypes.types.size(); ++i) {
-        Type *resolved = env.types != nullptr
-                             ? env.types->resolveType(site.explicitTypes.types[i], site.callee)
-                             : site.explicitTypes.types[i];
+        Type *resolved = env.types != nullptr ? env.types->resolveType(
+                                                    site.explicitTypes.types[i],
+                                                    explicitTypeWrittenAt(site, i))
+                                              : site.explicitTypes.types[i];
         if (!isConcrete(resolved)) {
             fit.state = Fit::State::Undecided;
             return fit;

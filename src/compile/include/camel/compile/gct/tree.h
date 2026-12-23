@@ -57,6 +57,10 @@ namespace camel::core::module {
 class Module;
 } // namespace camel::core::module
 
+namespace camel::source {
+class SourceContext;
+} // namespace camel::source
+
 namespace camel::compile::gct {
 
 /// The table's operator index (see the DREF the compiler makes for an operator by id).
@@ -678,5 +682,10 @@ class Tree {
     // builder evaluates with their segments.
     std::unordered_map<const camel::core::data::Data *, std::vector<DeferredItem>> deferredItems_;
 };
+
+/// The source text an expression covers, quoted for a diagnostic when it is short, on one line
+/// and balanced; empty otherwise. Shared by the stage that reports about an expression and the
+/// graph builder that reports about the same expression. `sourceContext` may be null.
+std::string sourceTextOf(const camel::source::SourceContext *sourceContext, const node_ptr_t &expr);
 
 } // namespace camel::compile::gct

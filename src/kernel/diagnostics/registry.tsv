@@ -378,7 +378,7 @@ semantic	LambdaParameterWithoutType	0x00017E	error	The type of the parameter '{0
 # `typeof` and the same-shape comprehension (design principles 5.6, generic-structure
 # README R3). 0x1B3 and up.
 #/ The expression after `typeof` has no value, so the type it stands for cannot be taken.
-semantic	TypeOfNotAValue	0x0001B3	error	typeof {0} has no value type: {1}.	`typeof` takes the type of a value. Write an expression that produces one, or name the type directly.	none: choice: the repair is a decision only the writer can make	gir
+semantic	TypeOfNotAValue	0x0001B3	error	typeof {0} has no value type: {1}.	`typeof` takes the type of a value. Write an expression that produces one, or name the type directly.	none: choice: the repair is a decision only the writer can make	typecheck
 #/ `typeof` stands for a whole type, so it cannot stand inside a larger type (`typeof e[]`,
 #/ `(typeof e, int)`).
 semantic	TypeOfNotWholeType	0x0001B4	error	typeof is written inside the larger type {0}.	`typeof` stands for a whole type. Bind the value in a `let` and name its type, or write the enclosing type out.	none: choice: the repair is a decision only the writer can make	gir

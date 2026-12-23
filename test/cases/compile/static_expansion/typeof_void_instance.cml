@@ -1,0 +1,14 @@
+/**
+ * A `typeof` of an expression that has no value is refused once, in the body of a generic
+ * instance, at the `typeof` that writes it.
+ */
+
+func nothing() => void {
+}
+
+func ignored::<T>(x: T) => typeof (nothing()) {
+}
+
+func main() sync {
+    ignored::<int>(1)
+}

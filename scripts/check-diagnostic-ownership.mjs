@@ -76,6 +76,7 @@ const REGISTRY = 'src/kernel/diagnostics/registry.tsv'
 const STAGES = [
     ['parse', 'src/parse/'],
     ['gct', 'src/compile/src/gct/'],
+    ['typecheck', 'src/compile/src/typecheck/'],
     ['gir', 'src/compile/src/gir/'],
     ['library', 'src/stdlib/'],
 ]
@@ -89,7 +90,12 @@ const NAME_HOME = 'src/compile/src/name_layers.h'
 /// The values that are not stages. `runtime` forbids a mention only in the front end's
 /// directories; `internal` is not judged at all.
 const NOT_STAGES = ['runtime', 'internal']
-const FRONT_END = ['src/parse/', 'src/compile/src/gct/', 'src/compile/src/gir/']
+const FRONT_END = [
+    'src/parse/',
+    'src/compile/src/gct/',
+    'src/compile/src/typecheck/',
+    'src/compile/src/gir/',
+]
 
 /// The catalog itself: every name is declared here, so a name found here says nothing about who
 /// raises it.
