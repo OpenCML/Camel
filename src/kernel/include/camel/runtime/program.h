@@ -4,16 +4,19 @@
 /*
  * The program snapshot (docs/design/graph-store, 4.2): a table from GraphId to the current
  * version of that graph. The pipeline hands a Program from pass to pass, a Context holds the
- * one that is installed, and a function value holds the Program it was made in together with
- * the GraphId of its graph and finds the graph through the table.
+ * one that is installed, and a function value names the Program it was made in and holds its
+ * graph directly; the value's `updateRefs` trace keeps that Program (S4: the trace is kept,
+ * S5 removes it), it is not a count on the Program.
  *
  * A Program is built once, while the encoder or a commit is still producing the graphs it
  * holds (bind, setRoot), and is not changed after it is published; a rewrite makes a new one.
  * A Program is an object of the graph space, like the graphs: it traces the graphs of its
- * table, a function value traces the Program it was made in, and what no root, no function
- * value and no running call reaches is freed (graph.h, GCGraphManager). A graph version lives
- * as long as some Program holds it. Graphs a transform creates while the program runs (the
- * gradient of a function) form a Program of their own on top of the one they were made over.
+ * table and its two transitional table indices (`envTables_`, `graphTables_`), a function value
+ * traces the Program it was made in and the environment table it carries, and what no root, no
+ * external value and no running call reaches is freed (graph.h, GCGraphManager). A graph version
+ * lives as long as some Program or function value holds it. Graphs a transform creates while the
+ * program runs (the gradient of a function) form a Program of their own on top of the one they
+ * were made over.
  */
 
 #pragma once
@@ -72,7 +75,7 @@ class Program final : public camel::core::rtdata::Object {
         context_         = other.context_;
         // The tables belong to the load that made the other program; an assigned copy is a
         // different program and attaches its own when (if) it is loaded.
-        envTables_.reset();
+        envTables_ = nullptr;
         graphTables_.clear();
         // A copy is a new program and made nothing itself: the commit that produces one records
         // what it made on it (setMadeGraphs). Carrying the source's record would let a work table
@@ -154,13 +157,13 @@ class Program final : public camel::core::rtdata::Object {
         }
         // An entry names the graph it holds, so a graph the index missed can still find the table
         // that owns it.
-        for (const auto &table : envTables_->all()) {
+        for (const EnvTable *table : envTables_->all()) {
             if (table == nullptr) {
                 continue;
             }
             for (const EnvEntry &entry : table->entries()) {
                 if (entry.graph == graph) {
-                    return table.get();
+                    return table;
                 }
             }
         }
@@ -433,18 +436,12 @@ class Program final : public camel::core::rtdata::Object {
     size_t tableSize() const { return byId_.size(); }
     /// Advances with every bind: equal versions of one program mean the same table.
     uint64_t version() const { return version_; }
-    /// One holder of this program as the target of a graph (values-memory.cn.md section 8): an edit
-    /// session, a handle of a published program, a function value made for one of its graphs, a C++
-    /// holder through ProgramHold. The hold is a count on the program itself: taking adds one,
-    /// giving back subtracts one, and the graph-space collection roots every program whose count is
-    /// above zero. No table and no lock: a holder on another thread takes its hold in one atomic
-    /// increment. A copy is a different program and starts with none.
-    void takeGraphHold() const noexcept { graphHolds_.fetch_add(1, std::memory_order_relaxed); }
-    void returnGraphHold() const noexcept {
-        const uint32_t before = graphHolds_.fetch_sub(1, std::memory_order_acq_rel);
-        ASSERT(before > 0, "A graph hold was given back that was never taken.");
-    }
-    uint32_t graphHolds() const noexcept { return graphHolds_.load(std::memory_order_acquire); }
+    /// One explicit root of this program, for a holder the collector cannot see through the heap
+    /// (a handle of a published program). `pinHolder` adds one root in the graph manager's rooted
+    /// set and `unpinHolder` gives it back; a program is a graph-space root while any holder keeps
+    /// one. A copy is a different program and starts with none.
+    void pinHolder() const;
+    void unpinHolder() const;
     /// A satellite is a program made outside a commit (makeProgram, a draft group): the graphs
     /// of the program it was made over, so that every id resolves, and the ones it adds. What it
     /// owns is what it adds and what it takes in (bindTaken) -- a graph another program made and
@@ -473,17 +470,6 @@ class Program final : public camel::core::rtdata::Object {
         markOwn(id, kOwnAddedHere);
         if (graph != nullptr) {
             made_.insert(graph);
-        }
-    }
-    /// `bindOwn` for a block the encoder has not built the graph in yet (`bindBlock`): a draft
-    /// group binds every member it is about to encode before it encodes any, so that each member
-    /// resolves the others' new versions by id while it is encoded.
-    void bindOwnBlock(GraphId id, GCGraph *block) {
-        satellite_ = true;
-        bindBlock(id, block);
-        markOwn(id, kOwnAddedHere);
-        if (block != nullptr) {
-            made_.insert(block);
         }
     }
     /// Binds `graph` as one the satellite takes in rather than inherits: a graph it adopted from
@@ -572,33 +558,13 @@ class Program final : public camel::core::rtdata::Object {
         }
         assertMadeGraphsHeld();
     }
-    /// Binds a block the table will hold before the graph is built in it: a commit allocates every
-    /// new version of its graph, binds it, and encodes it afterwards (`draft_session.cpp`), so that
-    /// the versions it encodes can write the references to one another by id. A block is not a
-    /// graph: no reader may take it for one, and the facts store is told its identity only once it
-    /// is built (`noteBuilt`), so a commit its checks refuse leaves blocks that never were versions
-    /// of the identity line (`noteGraphBlock`, graph.h).
-    void bindBlock(GraphId id, GCGraph *block) {
-        camel::runtime::noteGraphBlock(block);
-        bind(id, block);
-    }
-    /// Announces the block the table holds at `graph`'s id as the graph the encoder built in it:
-    /// the block stops being one (`noteGraphBuilt`, graph.h) and the facts store learns the
-    /// graph's identity then, not at the bind.
-    void noteBuilt(GCGraph *graph) {
-        if (graph == nullptr) {
-            return;
-        }
-        camel::runtime::noteGraphBuilt(graph);
-        if (manager_ != nullptr) {
-            note(graph, graph->id());
-        }
-    }
     void setRoot(GCGraph *root) { root_ = root; }
-    /// Gives up a construction that failed half way (the encoder ran out of memory): the program
-    /// holds no graph afterwards, and each graph in `unconstructed` -- memory bound but never
-    /// built into a graph -- is forgotten by the manager, so that nothing destructs or traces it.
-    void abandonConstruction(std::span<GCGraph *const> unconstructed);
+    /// Gives up a construction that failed half way (the encoder ran out of memory or a check
+    /// refused the graphs): the program holds no graph afterwards. Every graph it had was built
+    /// and is already noted by the manager, so the collector frees the ones nothing else holds;
+    /// memory the encoder allocated and never built was never in the table, and the encoder gives
+    /// it back itself.
+    void abandonConstruction();
 
     /// The graphs the commit that made this program made itself (a specialization, an outlined
     /// region, a graph a transaction built): the graph values a pass may find in the table it
@@ -650,13 +616,18 @@ class Program final : public camel::core::rtdata::Object {
     /// including a cache hit -- is loaded. The program version keeps its table set as the
     /// transition's index; a by-name reference resolves through the table its holder carries
     /// (`Function::envTable()`), and a caller without a holder selects the table by
-    /// `tableForGraph` and still answers only through the table.
-    const EnvTableSet *envTables() const { return envTables_.get(); }
-    void setEnvTables(std::shared_ptr<const EnvTableSet> tables) {
+    /// `tableForGraph` and still answers only through the table. The set and its tables are
+    /// objects of the graph space; this Program traces the set and the graph index, and the
+    /// manager's sweep frees what nothing marks.
+    const EnvTableSet *envTables() const { return envTables_; }
+    void setEnvTables(const EnvTableSet *tables) {
         if (envTables_ != tables) {
             noteEnvironmentTablesChanged();
         }
-        envTables_ = std::move(tables);
+        envTables_ = tables;
+        if (manager_ != nullptr && envTables_ != nullptr) {
+            manager_->noteEnvTableSet(envTables_);
+        }
     }
     /// A working copy of another program holds the same graphs and the same names: a session's
     /// work table answers a by-name call through the tables of the program it copies, exactly as
@@ -729,10 +700,6 @@ class Program final : public camel::core::rtdata::Object {
         own_[index] = how;
     }
     GCGraphManager *manager_ = nullptr; // set for a program the manager owns
-    /// The graph holds of this program (takeGraphHold): a count on the target, not a list of the
-    /// holders, so a collection reads the count of every program it has and nothing is locked or
-    /// maintained on the way in or out.
-    mutable std::atomic<uint32_t> graphHolds_{0};
     std::vector<GCGraph *> byId_; // indexed by the value of the GraphId; nullptr where absent
     // Satellite: 1 where the graph is one it adds, 2 where it took it in, 0 where it inherited it.
     std::vector<uint8_t> own_;
@@ -745,9 +712,10 @@ class Program final : public camel::core::rtdata::Object {
     /// through are that context's, and they go out of the world with it.
     std::shared_ptr<camel::core::context::Context> context_;
     /// The environment tables of this load (envTables()). The load attaches them; a copy is a
-    /// different program and carries none. The tables are immutable and shared within the load,
-    /// and they do not trace or root the graphs they name.
-    std::shared_ptr<const EnvTableSet> envTables_;
+    /// different program and carries none. The tables are immutable; the set and the tables are
+    /// graph-space objects the manager's sweep frees, and this program is one of the roots that
+    /// keeps them (the transitional index).
+    const EnvTableSet *envTables_ = nullptr;
     std::unordered_map<GraphId, const EnvTable *> graphTables_;
     /// The graphs the commit that made this program made (see hasMadeGraphs), by graph value: not
     /// a copy of the table it came from, and not a difference of tables. The invariant above keeps

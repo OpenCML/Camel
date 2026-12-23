@@ -4,8 +4,12 @@
 /*
  * A function value of the heap keeps its Program: the pass makes one of the largest graph, has
  * the program replaced by a commit, collects the graph space between passes, and reads through
- * the function value. It then drops the value and collects again, and reads whether the program
- * went with it. Prints "KEEPFN alive=<0|1> freed=<0|1> graph=<name>" for the test plan.
+ * the function value -- its graph, its Program and its environment table (the table the graph's
+ * function values carry). Under count mode the value is a root of the graph space because the
+ * pass's count on it exceeds the references the constant pools and the values they reach make;
+ * under mark-sweep the root handle traces it. The value's Program trace keeps the Program either
+ * way. The pass then drops the value and collects again, and reads whether the program went with
+ * it. Prints "KEEPFN alive=<0|1> freed=<0|1> graph=<name> table=<0|1> read=<0|1>" for the plan.
  */
 
 #include "camel/passes/test/keepfn.h"
@@ -18,6 +22,7 @@
 #include "camel/execute/pass/registration.h"
 #include "camel/passes/test/anchor.h"
 #include "camel/runtime/draft_session.h"
+#include "camel/runtime/env_table.h"
 
 using camel::passes::test::anchorNode;
 using camel::passes::test::blankNode;
@@ -25,20 +30,32 @@ using camel::passes::test::blankNode;
 const camel::runtime::Program *
 KeepFnTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     using namespace camel::runtime;
+    // The largest graph a module table names: its function value carries a table (the table side
+    // of the reading below), and the graph is an entry of the program's table set.
     GCGraph *largest = nullptr;
+    GCGraph *fallback = nullptr;
     for (auto *graph : program->graphs()) {
         if (largest == nullptr || graph->nodeCount() > largest->nodeCount()) {
-            largest = graph;
+            if (program->tableForGraph(graph) != nullptr) {
+                largest = graph;
+            }
         }
+        if (fallback == nullptr || graph->nodeCount() > fallback->nodeCount()) {
+            fallback = graph;
+        }
+    }
+    if (largest == nullptr) {
+        largest = fallback;
     }
     if (largest == nullptr) {
         return program;
     }
     // A program the pipeline made (not the one the context was given), then the function value
     // of its graph, then the program that replaces it: the session that made `middle` ends before
-    // the value is made, so from then on the value's graph hold is the only thing that keeps
-    // `middle` -- under count mode a value is not traced, and without the hold the programs that
-    // replace it would leave it with no holder at all.
+    // the value is made, so from then on the value's Program trace keeps `middle` -- under count
+    // mode the pass's count on the value makes it a root of the graph space (no pool holds it),
+    // and under mark-sweep the root handle traces it; a build that left the value unrooted would
+    // lose `middle` at the collection.
     const Program *middle = nullptr;
     GCGraph *edited       = nullptr;
     {
@@ -56,6 +73,8 @@ KeepFnTestPass::apply(const camel::runtime::Program *program, std::ostream &os) 
 
     const Program *next = nullptr;
     bool alive          = false;
+    bool tableAlive     = false;
+    bool tableRead      = false;
     std::string graphName;
     {
         camel::core::mm::RootHandle held(heap, function, edited->funcType(), "test::keepfn");
@@ -72,19 +91,37 @@ KeepFnTestPass::apply(const camel::runtime::Program *program, std::ostream &os) 
                     const_cast<Program *>(kept->program())) &&
                 graph != nullptr && kept->program()->contains(graph);
         graphName = graph != nullptr ? graph->name() : "?";
+        // The table the value carries, read through the value itself: the root's closure reaches
+        // it (count mode) and the trace reaches it (mark-sweep), so it is still allocated and one
+        // of its entries still names an allocated graph. A table owned only by the replaced
+        // Program's old table set would be dangling here.
+        const EnvTable *table = kept->envTable();
+        tableAlive = table != nullptr &&
+                     camel::core::mm::graphSpace().isAllocated(const_cast<EnvTable *>(table));
+        if (tableAlive) {
+            for (const EnvEntry &entry : table->entries()) {
+                const EnvEntry *found = table->findOwn(envEntryKey(entry.key));
+                if (found != nullptr && found->graph != nullptr &&
+                    camel::core::mm::graphSpace().isAllocated(found->graph)) {
+                    tableRead = true;
+                }
+            }
+        }
     }
 
-    // The value is let go and collected again: the hold it took on `middle` is given back with
-    // it, so the program is freed. A held program that outlives the value that held it would leak
-    // one program per committed function value; under mark-sweep the value's own sweep returns
-    // the hold, so the collection that frees `middle` is the one after that.
+    // The value is let go and collected again: the pass's count is given back with it, so the
+    // value is no root anymore and the program is freed. A program that outlived a value no one
+    // holds would leak one program per committed function value; under mark-sweep the value is
+    // swept by the collection that follows its release, so the collection that frees `middle` is
+    // the one after that.
     function->releaseCount();
     context_->collectRuntimeGraphs();
     heap.majorGC();
     context_->collectRuntimeGraphs();
     const bool freed = !camel::core::mm::graphSpace().isAllocated(const_cast<Program *>(middle));
     os << "KEEPFN alive=" << (alive ? 1 : 0) << " freed=" << (freed ? 1 : 0)
-       << " graph=" << graphName << "\n";
+       << " graph=" << graphName << " table=" << (tableAlive ? 1 : 0)
+       << " read=" << (tableRead ? 1 : 0) << "\n";
     return next;
 }
 

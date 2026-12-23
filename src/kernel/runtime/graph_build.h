@@ -228,6 +228,14 @@ struct GCGraphBuildAccess {
     /// unit's graphs are all in the program). `target` must be the graph `index` names.
     static void bindReference(GCGraph *graph, size_t index, GCGraph *target);
 
+    /// Frees graph memory the caller allocated in the graph space and no Program binds or has
+    /// been told of: `built` says whether the encoder constructed the graph in it. A block never
+    /// constructed is only memory, given back as the space handed it out; a built graph gets its
+    /// debug record, node chunks and destructor first. The session that allocated the memory is
+    /// its only owner until a Program binds it, and the one that gives it back when an encode or a
+    /// commit is refused.
+    static void discard(void *memory, bool built);
+
     static void inheritRevision(GCGraph *copy, const GCGraph *source, bool changed) {
         if (!changed) {
             copy->revision_ = source->revision_;

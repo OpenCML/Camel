@@ -24,29 +24,6 @@ void Function::bindEnvTable(const camel::runtime::EnvTable *table) {
     target_->graph.envTable = table;
 }
 
-void Function::holdTarget() noexcept {
-    if (target_->kind != FunctionTargetKind::Graph || holdsTarget_) {
-        return;
-    }
-    const camel::runtime::Program *program = target_->graph.program;
-    if (program == nullptr || !camel::core::mm::graphSpace().isAllocated(
-                                  const_cast<camel::runtime::Program *>(program))) {
-        return;
-    }
-    program->takeGraphHold();
-    holdsTarget_ = true;
-}
-
-void Function::releaseTarget() noexcept {
-    if (!holdsTarget_) {
-        return;
-    }
-    holdsTarget_ = false;
-    if (const camel::runtime::Program *program = target_->graph.program) {
-        program->returnGraphHold();
-    }
-}
-
 void Function::rebind(
     const camel::runtime::Program *program, camel::runtime::GCGraph *graph,
     const camel::runtime::EnvTable *envTable) {
@@ -62,19 +39,10 @@ void Function::rebind(
         program->graph(graph->id()) != nullptr,
         "Runtime Function graph must be in its program, and that graph is not one its program "
         "holds");
-    // A value that holds its program moves the hold to the program it names now: the old target is
-    // given back only once the new one is named, and only a value that held takes the new hold. A
-    // pool constant holds none and keeps holding none.
-    const bool retarget = target_->graph.program != program;
-    const bool held     = holdsTarget_;
-    if (retarget && held) {
-        releaseTarget();
-    }
+    // A value that takes no count of its own only names the new target: the collector reaches the
+    // program through the value's trace (mark-sweep) and through the external-holder rule (count).
     target_->graph.program = program;
     target_->graph.graph   = graph;
-    if (retarget && held) {
-        holdTarget();
-    }
     if (envTable != nullptr) {
         target_->graph.envTable = envTable;
     }
@@ -82,10 +50,12 @@ void Function::rebind(
 
 void Function::updateRefs(const rtdata::Object::RefRelocator &relocate, const type::Type *type) {
     (void)type;
-    // The Program the function was made in lives as long as the function does: a value the runtime
-    // makes holds it through `holdsTarget_`, and this trace is what reaches it in mark-sweep mode,
-    // where a value is traced. A function the collector reaches after the program was freed (a
-    // dead one, not yet swept) names nothing.
+    // The Program the function was made in lives as long as the function does: this trace is what
+    // reaches it when the value is traced, and in count mode the value is a root only when the
+    // external-holder rule finds holders beyond the graph constant pools; its Program and graphs
+    // then live through this trace (a later step narrows what a held value drags with it). A
+    // function the collector reaches after the program was freed (a dead one, not yet swept) names
+    // nothing.
     const camel::runtime::Program *program =
         target_->kind == FunctionTargetKind::Graph ? target_->graph.program : nullptr;
     const bool programLive =
@@ -126,6 +96,26 @@ void Function::updateRefs(const rtdata::Object::RefRelocator &relocate, const ty
                 .slotIndex = rtdata::RefTraceInfo::npos,
             }));
     }
+    // The environment table the value carries: a graph-space object that marks the graphs its
+    // entries name and the tables its imports name. A value the pools or an external holder keeps
+    // keeps its table; a table the collector already freed names nothing.
+    const camel::runtime::EnvTable *table = target_->kind == FunctionTargetKind::Graph
+                                                ? target_->graph.envTable
+                                                : target_->native.envTable;
+    if (table != nullptr &&
+        camel::core::mm::graphSpace().isAllocated(const_cast<camel::runtime::EnvTable *>(table))) {
+        table = static_cast<const camel::runtime::EnvTable *>(relocate(
+            const_cast<camel::runtime::EnvTable *>(table),
+            nullptr,
+            rtdata::RefTraceInfo{
+                .owner     = this,
+                .ownerType = type,
+                .slotType  = nullptr,
+                .ownerKind = "Function",
+                .slotName  = "envTable",
+                .slotIndex = rtdata::RefTraceInfo::npos,
+            }));
+    }
     if (closure_) {
         // The closure's layout, not the one the program's graph would answer: this walk also
         // reaches function values whose program the collector already freed (that is what the
@@ -138,10 +128,7 @@ void Function::updateRefs(const rtdata::Object::RefRelocator &relocate, const ty
 }
 
 void Function::releaseReferences(rtdata::ReleaseQueue *queue) noexcept {
-    // The graph hold this value took when it was made ends with the value: the program it runs in
-    // is let go before the captures are, so a value that is itself a capture of the program keeps
-    // it alive until the last of them is released.
-    releaseTarget();
+    // The value takes no count or hold of its program: the captures are what it releases.
     if (closure_ == nullptr) {
         return;
     }
@@ -176,11 +163,9 @@ Function::clone(camel::core::mm::IAllocator &allocator, const type::Type *type, 
             fnNew->markRegionObject();
             allocator.noteRegionObject(fnNew, bytes);
         }
-        // A clone is a value of its own and holds the program it names, as a value the runtime
-        // makes does; a static copy is a pool constant and takes no hold.
-        if (source != camel::core::rtdata::MemorySource::Static) {
-            fnNew->holdTarget();
-        }
+        // A clone takes no count or hold of the program it names; it is of the same kind as the
+        // value it copied (a static copy is a pool constant, a heap copy is a value the
+        // external-holder rule sees).
         return reinterpret_cast<rtdata::Object *>(fnNew);
     };
     if (closure_ == nullptr) {
@@ -240,7 +225,7 @@ Function *Function::createAt(
     const std::source_location &site, const camel::runtime::Program *program,
     camel::runtime::GCGraph *graph, const type::Type *tupleType,
     camel::core::mm::IAllocator &allocator, const camel::runtime::EnvTable *envTable) {
-    return createImpl(site, program, graph, tupleType, allocator, envTable, /*holds=*/true);
+    return createImpl(site, program, graph, tupleType, allocator, envTable);
 }
 
 Function *Function::createConstant(
@@ -254,13 +239,13 @@ Function *Function::createConstantAt(
     const std::source_location &site, const camel::runtime::Program *program,
     camel::runtime::GCGraph *graph, const type::Type *tupleType,
     camel::core::mm::IAllocator &allocator, const camel::runtime::EnvTable *envTable) {
-    return createImpl(site, program, graph, tupleType, allocator, envTable, /*holds=*/false);
+    return createImpl(site, program, graph, tupleType, allocator, envTable);
 }
 
 Function *Function::createImpl(
     const std::source_location &site, const camel::runtime::Program *program,
     camel::runtime::GCGraph *graph, const type::Type *tupleType,
-    camel::core::mm::IAllocator &allocator, const camel::runtime::EnvTable *envTable, bool holds) {
+    camel::core::mm::IAllocator &allocator, const camel::runtime::EnvTable *envTable) {
     GUARD(program != nullptr, "Runtime Function program cannot be null, and the call passed none: a function value with no program has no graphs to name");
     GUARD(
         graph != nullptr,
@@ -293,11 +278,9 @@ Function *Function::createImpl(
                 reinterpret_cast<std::byte *>(fn) + sizeof(Function) + sizeof(FunctionTarget),
                 tt->size(),
                 source);
-            // The graph hold the value takes on its program: a static value has no count to give
-            // the hold back with and is a pool constant anyway.
-            if (holds && source != camel::core::rtdata::MemorySource::Static) {
-                fn->holdTarget();
-            }
+            // No count or hold of the program is taken here: the value names its target, and the
+            // collector reaches it through the value's trace, or (count mode) through the
+            // external-holder rule when the value is held beyond the graph pools.
             return fn;
         },
         allocator);
