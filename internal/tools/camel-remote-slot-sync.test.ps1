@@ -180,7 +180,7 @@ Check 'the control: a copy that keeps the source time leaves the object newer, t
 Check 'a run that does not own the slot is refused before the tree is touched' (($text -match 'GUARD_EXIT=2') -and ($text -match 'GUARD_TREE_UNTOUCHED=yes')) $text
 
 # --- the holder record, the real flock, and the run notes ------------------------------------
-# A holds build-1. A lane run may take build 1 or 2, so C holds build-2 while B asks for a build
+# A holds build-1. A lane run may take build 1, 2 or 3, so C holds 2 and 3 while B asks for a build
 # slot: B must wait, and A's tree must stay A's while it does. A's holding process is then killed
 # without any release; B must get build-1 and still name A as the previous holder, with A's pid gone.
 $holderText = Get-MarkedText $toolText '# >>> slot_holder' '# <<< slot_holder'
@@ -257,6 +257,8 @@ set -u
 export CAMEL_SLOT_DIR='PWD/slots'
 exec 9>"$CAMEL_SLOT_DIR/build-2.lock"
 flock -n 9 || exit 1
+exec 8>"$CAMEL_SLOT_DIR/build-3.lock"
+flock -n 8 || exit 1
 touch "$CAMEL_SLOT_DIR/c.ready"
 while :; do command sleep 1; done
 '@
