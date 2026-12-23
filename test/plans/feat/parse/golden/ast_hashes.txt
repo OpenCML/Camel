@@ -1237,6 +1237,7 @@ cd1ee91ba4fd826e ok test/cases/compile/enum/refuse_grad.cml
 9b45f099f395090b ok test/cases/compile/enum/refuse_onnx.cml
 2041d7196c86956c ok test/cases/compile/enum/shapes.cml
 6b87a496457d96af ok test/cases/compile/enum/type_argument_not_inferred.cml
+bc04487fed385d70 ok test/cases/compile/enum/value_key_any_enum.cml
 08dc9d784db4057b ok test/cases/compile/enum/value_key_shapes.cml
 4019d1318cc9169c ok test/cases/compile/enum/value_key_unit.cml
 649164b22c2b10f4 ok test/cases/compile/enum/warn_after_wildcard.cml
