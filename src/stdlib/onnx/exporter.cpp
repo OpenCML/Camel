@@ -33,6 +33,7 @@
 #include "camel/core/rtdata/struct.h"
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/source/manager.h"
+#include "camel/core/type/collection.h"
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/struct.h"
@@ -468,6 +469,9 @@ class Evaluator {
 
     std::vector<Value> evalAll(Activation &act, std::span<const gc_node_ref_t> refs);
     Value keep(slot_t slot, type::Type *type);
+    /// `keep` for a value whose producer handed this evaluator one count of its own; the count
+    /// the export keeps is taken first, then the producer's count is dropped.
+    Value keepFresh(slot_t slot, type::Type *type);
     /// A pure operator whose arguments are all constants, evaluated as the VM would evaluate
     /// it. Simplification folds these only where replacement is execution-safe; inside a branch
     /// arm (ctrl-waiting on the PICK) they survive, and the exported value DAG folds them here.
@@ -777,6 +781,17 @@ Value Evaluator::keep(slot_t slot, type::Type *type) {
     return v;
 }
 
+Value Evaluator::keepFresh(slot_t slot, type::Type *type) {
+    Value v = keep(slot, type);
+    if (type && type::isGCTraced(type->code()) && slot != NullSlot) {
+        if (auto *object = rtdata::fromSlot<rtdata::Object *>(slot);
+            object != nullptr && object->isCountedAllocation()) {
+            object->releaseCount();
+        }
+    }
+    return v;
+}
+
 void Evaluator::unsupported(Activation &act, std::string_view what, ExportError::Kind kind) {
     // The source name: a specialization's suffix ("$tspec0") means nothing to the reader.
     const std::string graph = act.graph->name().substr(0, act.graph->name().find('$'));
@@ -1005,7 +1020,21 @@ Value Evaluator::evalCast(Activation &act, gc_node_ref_t ref, Value src) {
     // the value at export time already proves it, and refused otherwise.
     if (src.isConstant()) {
         try {
-            return keep(target->castSlotFrom(src.slot, src.ty), target);
+            const slot_t converted = target->castSlotFrom(src.slot, src.ty);
+            // Which conversions build a value and which hand the source's own value on: an array
+            // from a non-array, a collection from an array, and a tagged form crossing into a
+            // different value are the fresh ones. Everything else (a rank-zero array's element,
+            // a cell's or a retyped failed value's same object, a conversion to the value's own
+            // type) is the source's value borrowed. A fresh value leaves its producer's count
+            // with the export; a borrowed one is only pinned.
+            const bool fresh = target->code() == TypeCode::Array
+                                   ? src.ty == nullptr || src.ty->code() != TypeCode::Array
+                               : type::asCollectionType(target) != nullptr
+                                   ? src.ty != nullptr && src.ty->code() == TypeCode::Array
+                                   : target->code() == TypeCode::Tuple &&
+                                         static_cast<type::TupleType *>(target)->isTagged() &&
+                                         converted != src.slot && converted != NullSlot;
+            return fresh ? keepFresh(converted, target) : keep(converted, target);
         } catch (const core::error::RuntimeFault &fault) {
             // What the conversion says itself ("conversion to 'T' failed: ...").
             unsupported(
@@ -4650,7 +4679,7 @@ std::optional<Value> Evaluator::foldConstantOper(
     } catch (...) {
         return std::nullopt; // leave the failure to be reported when the program runs
     }
-    return keep(result, resultType);
+    return keepFresh(result, resultType);
 }
 
 Value Evaluator::evalOper(Activation &act, gc_node_ref_t ref) {

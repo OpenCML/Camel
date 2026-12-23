@@ -17,6 +17,7 @@
 #include <cstdlib>
 #include <limits>
 #include <mutex>
+#include <source_location>
 #include <stdexcept>
 #include <unordered_map>
 
@@ -243,7 +244,8 @@ slot_t residentArrayValue(core::type::Type *type, const std::shared_ptr<DeviceVa
     if (value->offset > block->bytes() || size > block->bytes() - value->offset)
         throw std::invalid_argument("resident Array result exceeds its block");
     return td::toSlot(
-        Array::wrap(
+        Array::wrapAt(
+            std::source_location::current(),
             mm::autoSpace(),
             static_cast<const core::type::ArrayType *>(exact),
             value->shape,

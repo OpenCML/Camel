@@ -28,6 +28,7 @@
 #include "camel/core/type/composite/tuple.h"
 
 #include <mutex>
+#include <source_location>
 #include <span>
 #include <vector>
 
@@ -529,10 +530,13 @@ slot_t tripleOf(Array *first, Array *second, Array *third) {
         return camel::tensor::ops::tensorOf(t->dtype(), std::move(shape));
     };
     TupleType *type = TupleType::create({tensorType(first), tensorType(second), tensorType(third)});
-    auto *tuple     = ::Tuple::create(3, mm::autoSpace());
+    auto *tuple     = ::Tuple::createAt(std::source_location::current(), 3, mm::autoSpace());
     tuple->set<slot_t>(0, camel::core::rtdata::toSlot<Array *>(first), type);
     tuple->set<slot_t>(1, camel::core::rtdata::toSlot<Array *>(second), type);
     tuple->set<slot_t>(2, camel::core::rtdata::toSlot<Array *>(third), type);
+    first->releaseCount();
+    second->releaseCount();
+    third->releaseCount();
     return camel::core::rtdata::toSlot<::Tuple *>(tuple);
 }
 

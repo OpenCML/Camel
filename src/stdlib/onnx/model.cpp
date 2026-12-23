@@ -3,6 +3,7 @@
 
 #include "model.h"
 
+#include "camel/core/rt/make.h"
 #include "camel/core/type/intern.h"
 #include "camel/utils/assert.h"
 
@@ -101,13 +102,17 @@ bool isModelType(const Type *type) {
 
 // ---- the object ----
 
-ModelValue *ModelValue::create(std::span<const std::byte> bytes, mm::IAllocator &allocator) {
-    void *mem = allocator.alloc(sizeof(ModelValue), alignof(ModelValue));
-    if (mem == nullptr) {
-        throw std::bad_alloc();
-    }
+ModelValue *ModelValue::createAt(
+    const std::source_location &site, std::span<const std::byte> bytes, mm::IAllocator &allocator) {
     // The bytes are copied into the object's own buffer: nothing the export held is borrowed.
-    return new (mem) ModelValue(bytes);
+    return camel::rt::makeSizedAt<ModelValue>(
+        site,
+        sizeof(ModelValue),
+        alignof(ModelValue),
+        [&](void *memory, rtdata::MemorySource source) {
+            return new (memory) ModelValue(source, bytes);
+        },
+        allocator);
 }
 
 bool ModelValue::equals(const Object *other, const Type *type, bool deep) const {
@@ -121,7 +126,7 @@ bool ModelValue::equals(const Object *other, const Type *type, bool deep) const 
 Object *ModelValue::clone(mm::IAllocator &allocator, const Type *type, bool deep) const {
     (void)type;
     (void)deep;
-    return create(bytes(), allocator);
+    return createAt(std::source_location::current(), bytes(), allocator);
 }
 
 void ModelValue::print(std::ostream &os, const Type *type) const {
@@ -133,6 +138,12 @@ void ModelValue::updateRefs(const Object::RefRelocator &relocate, const Type *ty
     // A model holds no reference: its bytes are its own. Nothing to relocate.
     (void)relocate;
     (void)type;
+}
+
+void ModelValue::releaseExternal() noexcept {
+    // The value header is freed by the release path, which does not run the C++ destructor: hand
+    // the buffer back here.
+    std::vector<std::byte>().swap(bytes_);
 }
 
 } // namespace camel::onnx

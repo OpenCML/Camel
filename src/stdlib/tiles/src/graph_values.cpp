@@ -13,6 +13,7 @@
 #include "tiles/device.h"
 #include <mutex>
 #include <numeric>
+#include <source_location>
 #include <stdexcept>
 #include <unordered_map>
 #include <vector>
@@ -80,8 +81,15 @@ runtime::gc_node_ref_t packGraphAggregate(
         if (draft.header(values[i])->dataType != expected)
             throw std::runtime_error("Tiles aggregate field type mismatch");
     }
-    const auto empty = tuple ? core::rtdata::toSlot(::Tuple::create(count, core::mm::autoSpace()))
-                             : core::rtdata::toSlot(::Struct::create(count, core::mm::autoSpace()));
+    const auto empty =
+        tuple
+            ? core::rtdata::toSlot(
+                  ::Tuple::createAt(std::source_location::current(), count, core::mm::autoSpace()))
+            : core::rtdata::toSlot(
+                  ::Struct::createAt(
+                      std::source_location::current(),
+                      count,
+                      core::mm::autoSpace()));
     const auto base  = draft.materializeStaticValue(empty, type);
     const auto output =
         draft.addConstruction(type, base, values, {}, draft.allocateRuntimeSlot(type));
