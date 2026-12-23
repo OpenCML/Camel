@@ -376,6 +376,18 @@ class ParserImpl {
         }
         return tree_.nodes_[word].kind == NK::RefData;
     }
+    /// The last closed node is an `EnumVariantKey`: a keyed label (`E::[key]`) takes no
+    /// named-field braces, so `E::[key] { w: ... }` is no construction.
+    bool lastNodeIsEnumVariantKey() const {
+        if (stack_.empty()) {
+            return false;
+        }
+        const uint32_t word = stack_.back();
+        if ((word & Tree::kTokenBit) != 0) {
+            return false;
+        }
+        return tree_.nodes_[word].kind == NK::EnumVariantKey;
+    }
     void parseExpr(bool allowAssignment = false);
     void parseAssign(bool allowAssignment = false);
     void parseLogicalOr();

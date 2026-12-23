@@ -516,6 +516,12 @@ void ParserImpl::parseAnno() {
                 continue;
             }
         }
+        if (cur_ == TK::LBrace && braceIsStruct(0) && lastNodeIsEnumVariantKey()) {
+            // `E::[key] { w: ... }`: a variant named by a key takes its whole payload in
+            // parentheses (`E::[key](p)`); the named-field braces are no form of its label.
+            unexpected({});
+            break;
+        }
         if (cur_ == TK::LBrace && braceIsStruct(0) && lastRefIsPath()) {
             parseStructData();
             any = true;
