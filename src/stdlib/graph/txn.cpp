@@ -333,20 +333,25 @@ slot_t replaceKernel(ArgsView &, ArgsView &norm, Context &) {
     // away, and a value that was the result before is still a node of the graph. Deleting an anchor
     // is a different question and stays refused; `erase` asks it (`isReplaceable`).
     if (!camel::passes::generic::isReplaceable(transaction, fromRef)) {
-        // Which node the graph hands out is not on the anchor's own edges: a function designates it
-        // on the return (what the frame reads), the exit gate of a `sync` body waits on it, and a
-        // plain body names it on the output. Whichever of the three names a node is the node whose
-        // readers are re-pointed -- the designation is a reader, not a different kind of edge.
-        gc_node_ref_t handed               = kInvalidNodeRef;
-        const gc_node_ref_t named_place[3] = {draft.returnNode(), draft.outputNode(), fromRef};
-        for (const gc_node_ref_t place : named_place) {
-            if (handed != kInvalidNodeRef || place == kInvalidNodeRef) {
-                continue;
+        // The graph names the value it hands out in one of two ways: an exit `GATE` forwards it
+        // (a `sync` body), or the exit is the value node itself (a plain body). The gate hands on
+        // its first normal input; a value node that is the exit hands on itself. The graph's name
+        // for the value is a reader of it (design graph-editing 7, 15.3), so a replacement
+        // re-points the value's readers -- and when the value node itself is the exit, also moves
+        // the exit, output and return names off it. The value node and the exit gate stay in the
+        // graph; erasing either is a different question and stays refused (`erase`,
+        // `isReplaceable`).
+        gc_node_ref_t handed                                = kInvalidNodeRef;
+        const camel::runtime::DraftNodeHeader *const anchor = draft.header(fromRef);
+        if (anchor != nullptr && anchor->kind == GCNodeKind::Gate) {
+            // A gate forwards its first normal input; the ones after it are the region's reads
+            // and are not what it hands on.
+            const std::span<const gc_node_ref_t> forwarded = draft.normInputsOf(fromRef);
+            if (!forwarded.empty()) {
+                handed = forwarded.front();
             }
-            const std::span<const gc_node_ref_t> once = draft.normInputsOf(place);
-            if (once.size() == 1) {
-                handed = once[0];
-            }
+        } else {
+            handed = fromRef;
         }
         if (handed == kInvalidNodeRef) {
             err::throwRuntimeFault(
@@ -358,6 +363,17 @@ slot_t replaceKernel(ArgsView &, ArgsView &norm, Context &) {
             draft,
             camel::runtime::EditKind::Replace,
             draft.nodeOrigin(fromRef));
+        if (handed == fromRef) {
+            if (draft.exitNode() == fromRef) {
+                draft.setExitNode(toRef);
+            }
+            if (draft.outputNode() == fromRef) {
+                draft.setOutputNode(toRef);
+            }
+            if (draft.returnNode() == fromRef) {
+                draft.setReturnNode(toRef, draft.returnKind());
+            }
+        }
         // The node that was handed out before stays a node of the graph: nothing is erased here,
         // and `from` (the anchor) keeps the place it had.
         draft.replaceAllValueUses(handed, toRef);

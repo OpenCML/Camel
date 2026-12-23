@@ -1,0 +1,23 @@
+// The result node is read by another value user as well as by the exit. Replacing the exit moves
+// every value reader of the old result to the new value, so the effect statement, the exit gate and
+// the returned value all see it.
+
+import { exit, replace, add_constant, inputs, value_users } from graph
+
+func subject(x: int) => int sync {
+    let a = x + 1
+    println(a)
+    a
+}
+
+func main() sync {
+    let made = edit d from subject {
+        let old = inputs(exit(d))[0]
+        let before = len(value_users(old))
+        let seven = add_constant::<int>(d, 7)
+        replace(exit(d), seven)
+        println(`[edit] old_readers_before=${before} old_readers_after=${len(value_users(old))} forwarded_is_new=${inputs(exit(d))[0] == seven}`)
+    }
+    let edited = made !! subject
+    println(edited(3))
+}
