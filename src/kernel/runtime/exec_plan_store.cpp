@@ -382,6 +382,52 @@ void Frame::releaseHeldCounts(bool normalEnd) noexcept {
     }
 }
 
+/// A new value comes to a slot that held an old one. The frame's count for the old value -- the
+/// producing reference it took (the slot the plan names with `frameHeldBase`, unless the value is
+/// borrowed or the loop owns its base) and the copies its Retain rows took and its give-back rows
+/// have not returned -- is the old value's, not the new one's, and comes back here. A slot's old
+/// value that is replaced after its last-use rows ran has nothing left to give back (its base row
+/// emptied the slot, or its tail is empty); what this answers is the value a loop's round rewrites
+/// before those rows ran: an EACH's round result and a loop's state component. Without it each
+/// round's Retain copies stayed on the slot and the frame's end gave them all to the value the slot
+/// held at the end, the last round's, while the earlier rounds' values kept a reference each.
+void Frame::settleReplacedCountedValue(size_t index, slot_t oldValue, slot_t newValue) noexcept {
+    if (!holdsCounts() || layout_ == nullptr || dynamicAreaType_ == nullptr ||
+        layout_->execPlan.load(std::memory_order_acquire) == nullptr) {
+        return;
+    }
+    // A row's final give-back empties the slot; emptying is not a new value replacing the old, and
+    // the row has already returned what it returned. Only a real value coming to the slot counts.
+    if (newValue == ::NullSlot || newValue == ::DeadSlot ||
+        newValue == camel::core::mm::kDebugUninitializedSlot || oldValue == newValue ||
+        oldValue == ::NullSlot || oldValue == ::DeadSlot ||
+        oldValue == camel::core::mm::kDebugUninitializedSlot) {
+        return;
+    }
+    if (!camel::runtime::isCountedType(dynamicAreaType_->typeAt(index))) {
+        return;
+    }
+    auto *object = camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(oldValue);
+    if (object == nullptr) {
+        return;
+    }
+    const camel::runtime::ExecPlan &plan     = camel::runtime::execPlanAtVersion(*layout_);
+    const auto heldSlots                     = plan.frameHeldSlots();
+    const auto heldBase                      = plan.frameHeldBase();
+    const camel::runtime::gc_data_idx_t slot = static_cast<camel::runtime::gc_data_idx_t>(index);
+    uint32_t base                            = 0;
+    for (size_t held = 0; held < heldSlots.size() && held < heldBase.size(); ++held) {
+        if (heldSlots[held] == slot) {
+            base = heldBase[held] != 0 && !slotIsBorrowed(slot) && !loopOwnsBase(object) ? 1u : 0u;
+            break;
+        }
+    }
+    const uint32_t copies = takeUnreturnedCopies(slot);
+    for (uint32_t i = 0, total = base + copies; i < total; ++i) {
+        camel::core::rtdata::giveBackTracedCount(object);
+    }
+}
+
 /// A loop the frame has not entered has no `loopBegin` to write its round slot and no `loopEnd` to
 /// write -1 when it stops: the slot would hold whatever the frame memory held before. The open-loop
 /// cleanup reads every loop's round slot when an activation leaves, so an unentered loop must read

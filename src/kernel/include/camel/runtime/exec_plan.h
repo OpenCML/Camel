@@ -254,6 +254,75 @@ struct ExecLoop {
     /// struct, nothing -- is not one, so the field is read off the type alone and no reader of it
     /// has to ask what form the value holds.
     bool delivers = false;
+    /// Who returns the own reference of the round's result. One answer per loop, fixed where the
+    /// plan is built; the handover (`takeLoopRound`), the round rows
+    /// (`applyRefEntriesForLoopRound`) and the loop-owned state table
+    /// (`loopHandsStateOverByRound`) all read this one field and no other condition. The cells,
+    /// one returner each:
+    ///
+    /// | loop | delivers | state | collects | components | returns the round result |
+    /// | EACH | - | any | any | no | the handover (`takeLoopRound`): the round result's own |
+    /// |      |   |     |     |    | reference; the state and the collection tapes hold their |
+    /// |      |   |     |     |    | own references |
+    /// | LOOP | no | 0 | no | no | the plan's rows at the LOOP node's position |
+    /// | LOOP | no | any | no | no | the loop-owned state table: the old base per handover |
+    /// |      |    |     |    |    | (`settleLoopStateAfterHandover`), the last at the frame end |
+    /// | LOOP | no | any | yes | no | the plan's rows at the LOOP node's position, per round |
+    /// |      |    |     |    |    | (when the frame holds counts) or at the exit |
+    /// | LOOP | no | >=2 | no | yes | the frame's replace settle at the state slot, per round |
+    /// |      |    |     |     |    | (`Frame::settleReplacedCountedValue`, where a producer |
+    /// |      |    |     |     |    | replaces the component); the last components go to the |
+    /// |      |    |     |     |    | loop's value tuple at the exit |
+    /// | LOOP | yes | >0 | no | no | the loop-owned state table |
+    /// | LOOP | yes | 0 | any | no | the run's reader (`applyRefEntriesForDeliveredValue`); |
+    /// |      |     |     |     |    | the rows at the loop position wait for it |
+    /// | LOOP | yes | >0 | yes | no | `Handover` where the handover runs (`takeLoopRound`, |
+    /// |      |     |     |     |    | `handsOutARun` no), else the run's reader |
+    /// | both | any | any | any | any | `terminalRecord`: the record (`noteLoopTerminalRound`); |
+    /// |      |     |     |     |    | no round rows and no handover release |
+    ///
+    /// The frame's held copies (`Frame::unreturnedCopies`) are what the frame end
+    /// (`releaseHeldCounts`) answers for the value a slot holds at the end. Where a round writes a
+    /// slot's value again -- an EACH's round result, a state component a producer replaces -- the
+    /// value the slot held gives its base and its pending copies back where it is replaced
+    /// (`Frame::set`), so the copies an earlier round left do not stay on the slot and the frame
+    /// end does not give them all to the last round's value.
+    ///
+    /// A frame that does not hold counts takes no copies and keeps no loop-owned base: its rows
+    /// wait for the exit (`applyRefEntriesForLoopExit`) or for the run's reader.
+    enum class RoundReturn : uint8_t {
+        /// Not a `LOOP` (an `EACH`): its own driver joins the rounds; no round result is handed
+        /// over.
+        Each,
+        /// The plan's rows at the `LOOP` node's position return the round result: per round when
+        /// the frame holds counts, at the exit otherwise. A collecting loop always runs them.
+        Rows,
+        /// A writing loop with state: the loop-owned state table returns the state's own
+        /// reference, the old one at each handover and the last at the frame end.
+        FrameState,
+        /// The state is the body's own component slots: the value a round's producer puts into a
+        /// state slot settles the value that slot held where it replaces it (the frame's replace
+        /// settle gives its base and its pending copies back), and the loop's value tuple takes
+        /// the last components at the exit.
+        StateComponents,
+        /// A delivering loop whose round value is not its state: the handover (`takeLoopRound`)
+        /// returns the round result; the rows at the loop position wait for the run's reader.
+        Handover,
+        /// A delivering loop whose round value the round sets as the loop's own (no state, or
+        /// state in its collection slots and a run): the rows at the loop position wait for, and
+        /// the run's reader runs, what the round held.
+        Delivered,
+        /// A terminal-record loop: the round notes its state into the record
+        /// (`noteLoopTerminalRound`); no round rows and no handover release.
+        TerminalRecord,
+    };
+    RoundReturn roundReturn = RoundReturn::Each;
+    /// Whether the plan's rows at the loop node's position return the round's result: the cells
+    /// where the handover does not release it (`Rows`, `FrameState`, `StateComponents`).
+    static bool rowsReturnTheRoundResult(RoundReturn how) noexcept {
+        return how == RoundReturn::Rows || how == RoundReturn::FrameState ||
+               how == RoundReturn::StateComponents;
+    }
     /// How the rounds join the node's value.
     /// `Loop` is a LOOP: nothing joins, and every member of this record keeps the meaning it always
     /// had -- nothing below asks `join` unless it is not `Loop`. `Position`, `Keep` and `Arrived`
