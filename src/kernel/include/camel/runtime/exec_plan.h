@@ -956,12 +956,33 @@ class ExecPlan {
     /// of these either: the container holds it with its own count when the graph gives its
     /// reference back.
     std::vector<uint8_t> refKeptAt;
-    /// By node reference: the formal port's reference arrives with the call and is owned by this
-    /// graph (design `values-and-memory` 3, "被调者持有形参，在最后一次使用之后交还"). The value is
-    /// not produced here and its base is not one of the copies the plan takes; it is the reference
-    /// the caller transferred. Its rows -- the prefetched copies and a zero-use give-back -- run
-    /// when the callee enters (`applyRefIncomingFormals`), before the first node of the body.
-    std::vector<uint8_t> refIncomingAt;
+    /// By topo position, in increasing order: the formal port's reference arrives with the call and
+    /// is owned by this graph (design `values-and-memory` 3,
+    /// "被调者持有形参，在最后一次使用之后交还"). The value is not produced here and its base is
+    /// not one of the copies the plan takes; it is the reference the caller transferred. Its rows
+    /// -- the prefetched copies and a zero-use give-back -- run when the callee enters
+    /// (`applyRefIncomingFormals`), before the first node of the body. A graph has a few formal
+    /// ports, so the call-boundary walk reads these positions instead of a column as long as the
+    /// node table; an empty list is a graph with no incoming reference formal. The positions are
+    /// appended in topo order, so the list is sorted.
+    std::vector<uint32_t> refIncomingPositions;
+    /// Whether the port at `position` is one of those formal ports.
+    bool isIncomingRefFormalAt(size_t position) const noexcept {
+        return position < topo.size() && !refIncomingPositions.empty() &&
+               std::binary_search(
+                   refIncomingPositions.begin(),
+                   refIncomingPositions.end(),
+                   static_cast<uint32_t>(position));
+    }
+    /// Whether `ref` is one of those formal ports. An empty list answers false before any table
+    /// read, and the position comes from the same `topoIndexByRef` the rule uses.
+    bool isIncomingRefFormal(gc_node_ref_t ref) const noexcept {
+        if (refIncomingPositions.empty() || ref >= topoIndexByRef.size()) {
+            return false;
+        }
+        const uint32_t position = topoIndexByRef[ref];
+        return position != kNotInPlan && isIncomingRefFormalAt(position);
+    }
     /// By node reference: a value the graph reads but does not own -- a captured port or a constant
     /// of the graph's static area. Such a value cannot transfer its base at a call; the caller
     /// retains a copy at the call and hands that copy off. Marked so the executor reaches its rows

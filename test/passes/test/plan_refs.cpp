@@ -124,8 +124,7 @@ PlanRefsTestPass::apply(const camel::runtime::Program *program, std::ostream &os
         }
         for (size_t i = 0; i < plan.topo.size(); ++i) {
             const gc_node_ref_t ref = plan.topo[i];
-            const bool incoming =
-                ref < plan.refIncomingAt.size() && plan.refIncomingAt[ref] != 0;
+            const bool incoming        = plan.isIncomingRefFormal(ref);
             const bool external =
                 ref < plan.refExternalAt.size() && plan.refExternalAt[ref] != 0;
             if ((i < plan.refProducedAt.size() &&
@@ -161,9 +160,7 @@ PlanRefsTestPass::apply(const camel::runtime::Program *program, std::ostream &os
         for (size_t i = 0; i < plan.topo.size(); ++i) {
             const bool producedHere =
                 i < plan.refProducedAt.size() && plan.refProducedAt[i] != 0;
-            const bool incomingHere =
-                plan.topo[i] < plan.refIncomingAt.size() &&
-                plan.refIncomingAt[plan.topo[i]] != 0;
+            const bool incomingHere = plan.isIncomingRefFormal(plan.topo[i]);
             if (!producedHere && !incomingHere) {
                 continue;
             }
