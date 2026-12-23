@@ -143,8 +143,8 @@ let area = match s {
 ```
 
 - **声明**：`type 名字 = enum { 变体, … }`，末尾逗号可有可无；同一个 `enum` 里变体名不能重复；两个同形的 `enum` 是不同的类型。可以泛型（`Option<int>` 与 `Option<float>` 是两个类型）、可以递归。
-- **构造**：变体用 `::` 限定：`Shape::Circle(1.0)`、`Shape::Rect { w: 2.0, h: 3.0 }`、`Shape::Empty`。结构体变体写全字段，顺序不限；元组变体按位置给全；无数据的变体就是那个值本身，不写括号。
-- **取出数据只经 `match`**，不能直接取字段（`b.w` 是 `EnumFieldAccess`）。模式写变体的限定名：元组变体给出全部位置，不要的写 `_`；结构体变体只写要绑定的字段，可以改名（`{ w: width }`）或简写（`{ w }`）；无数据的变体写限定名（`case Shape::Empty`），不带 `::` 的名字是绑定名，写 `case Empty` 是 `EnumPatternMismatch`。模式的前缀与变体名必须是匹配的类型的，否则 `EnumPatternMismatch`。
+- **构造**：变体用 `::` 限定：`Shape::Circle(1.0)`、`Shape::Rect { w: 2.0, h: 3.0 }`、`Shape::Empty`。结构体变体写全字段，顺序不限；元组变体按位置给全；无数据的变体就是那个值本身，不写括号。变体名也可以是编译期的值：`Shape::[v](p)` 用 `v` 选变体、`p` 是整份负载（如 `Shape::[v](1.0)`；第 8.2 节）；不带数据的变体写 `Shape::[v]` 或 `Shape::[v]()`；按字段写的 `Shape::[v]{ … }` 不收。`v` 不是编译期的值时是 `EnumVariantNameNotConstant`（与 `t.[n]` 同理）；`[v]` 选的是哪个变体在建图时定下，图上不留分支。
+- **取出数据只经 `match`**，不能直接取字段（`b.w` 是 `EnumFieldAccess`）。模式写变体的限定名：元组变体给出全部位置，不要的写 `_`；结构体变体只写要绑定的字段，可以改名（`{ w: width }`）或简写（`{ w }`）；无数据的变体写限定名（`case Shape::Empty`），不带 `::` 的名字是绑定名，写 `case Empty` 是 `EnumPatternMismatch`。模式的前缀与变体名必须是匹配的类型的，否则 `EnumPatternMismatch`。变体名是编译期值的模式写 `case Shape::[v](p)`（`p` 绑定整份负载），不带数据的写 `case Shape::[v]`（或 `case Shape::[v](p)`，`p` 是空元组）；`case Shape::[v]{ … }` 不收。这样的模式照常参与穷尽检查，变体按 `[v]` 定下的那个算。
 - **模式里不嵌套模式**：字段位置只写名字或 `_`，`case Shape::Circle(0.0)` 是语法错误。
 - **穷尽**：列全所有变体就不必写 `case _`；漏了变体又没有 `case _` 是 `EnumMatchNotExhaustive`，诊断列出漏掉的变体；被前面的臂覆盖的变体再写一次给警告 `EnumVariantCaseRepeated`。
 - 同一个 `enum` 类型的两个值可以 `==`、`!=`：先比变体，再按声明顺序逐字段比较；任一字段类型不能比较时，这个 `enum` 也不能比较。
@@ -251,6 +251,7 @@ int[][]          // 数组的数组：每一行是独立的数组，可以长短
 - `match type T { case 形状 => … }` 按类型的形状在实例化时选分支。形状词是 `struct`、`tuple`、`func`、`array`、`nullable`、`fallible`、`map`、`set` 八个，加通配 `_`；`case #标签` 选中贴了这个标签的类型；也可以按身份选（`case int`、`case MyStruct`）；`case E[...Dims]` 把数组拆成元素类型与维度包；`|` 连写几个模式；臂可以带守卫 `case 模式 when 谓词 =>`；守卫在实例化时求值，读得到这一实例已绑定的类型参数与 `constas` 参数（它们是实例的键，值已知）；普通参数看得见，但它的值不是编译期常量，守卫用到它是 `WhenConditionNotConstant`；守卫里看不见的名字是 `WhenUnknownName`。在类型函数的体里与在函数的体里是同一条规则。从上往下试，第一条匹配且守卫为真的臂生效；一条都不生效是实例化处的编译错误；只有被选中的臂建图、做类型检查。它不是运行时的类型判断，图上不留分支节点。
 - `static for n, F in fields T do …` 把字段表展开成逐字段的代码：`n` 是编译期常量（结构体是字段名，元组是下标），`F` 是字段类型；`static for n, F, tags in fields T` 另绑定字段上全部标签。字段按规范顺序展开，空结构体、空元组展开零次。`static loop acc = init for … do …` 是编译期展开的折叠。`in` 之后可以是任何编译期能求出的序列：常量数组、实参是常量的 `range(a, b, step)`、`indices ts`、`fields T`。
 - `t.[n]` 是编译期字段访问，方括号里是编译期的值；键不是编译期常量是错误。
+- `fields T` 作用于 `enum` 时是变体表（第 4 节）：`static for v, P in fields E do …` 每轮绑定一个变体，`v` 是变体名的编译期值、`P` 是负载类型（不带数据的是空元组）；构造写 `E::[v](p)`、不带数据的写 `E::[v]`（或 `E::[v]()`），取负载写 `case E::[v](p)`（或 `case E::[v]`），`p` 是 `P` 的整份；`E::[v]{ … }` 与 `case E::[v]{ … }` 不收。变体表是类型的性质，展开发生在实例化时（`types/structure.cn.md` 2.2）。
 - **推导式造同形的值**：`{ static for n, F in fields T do [n]: e }`、`( static for n, F in fields T do e )`、`T { static for n, _ in fields T do e }`；字段的类型取每轮交出的值的类型。
 - **可变元数**：`...ts` 收下其余的实参，是元数在编译期已知的元组，可以为 0；`f(t, ...ts)` 把元组展开成实参；同一个写法用在 `with` 参数（`with <...args>`）与函数类型上（`(...A) => R`）。
 - 库可以写 `static error "…"` 报出自己的错误。展开失败的诊断带实例化链，链上的字段名连起来就是出错叶子的路径。含 `match type` 或 `static for` 的实例自动内联进调用者。
@@ -279,6 +280,7 @@ int[][]          // 数组的数组：每一行是独立的数组，可以长短
 | `CollectionKeyNotAllowed` | `Map` 的键、`Set` 的元素不是整数、布尔、字符串或由它们组成的元组（`enum` 在所有字段都可作键时可作键；可作键比可比较更严，浮点可比较但不可作键）；映射的遍历与打印按键排序 |
 | `DuplicateEnumVariant`、`DuplicateEnumField` | `enum` 里变体名重复、结构体变体里字段名重复 |
 | `EnumPatternMismatch` | 模式的前缀或变体名不属于被匹配的 `enum`；不带 `::` 的单元变体名是绑定名，写 `case Empty` 同样报它 |
+| `EnumVariantNameNotConstant` | `E::[v](p)`、`E::[v]` 或 `case E::[v](…)` 的键 `v` 不是编译期的值；键在造图时定下，与 `t.[n]` 同理 |
 | `EmptyArrayWithoutType` | 空数组 `[]` 所在位置没有期望类型 |
 | `ElementTypeMismatch` | 数组元素是已取好类型的值，类型与元素类型不符 |
 | `StaticMatchNotExhaustive`、`StaticMatchUnreachableCase` | `match type` 没有一条臂生效；`_` 之后还有臂 |
