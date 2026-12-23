@@ -3853,7 +3853,7 @@ void applyRefActionsImpl(
     slot_t produced, bool preCallOnly = false, bool postCallOnly = false, bool skipProduced = false,
     const ExecPlan *valuePlan = nullptr, const camel::runtime::ExecLoop *valueLoop = nullptr,
     bool insideLoop = true, gc_node_ref_t useNode = kInvalidNodeRef, bool outsideOnly = false,
-    const ExecPlan *rowPlan = nullptr) noexcept {
+    const ExecPlan *rowPlan = nullptr, bool copiesOnly = false) noexcept {
     if (frame == nullptr || actions.empty()) {
         return;
     }
@@ -3866,6 +3866,13 @@ void applyRefActionsImpl(
             continue;
         }
         if (postCallOnly && action.preCall) {
+            continue;
+        }
+        // A loop's body gate returns the further holder's copies of the round's values. A row
+        // that returns the slot's base belongs to the loop or the frame that owns that base;
+        // run at the gate as well it gives that base back twice: once at the gate and once
+        // where the loop hands the state over or the frame ends.
+        if (copiesOnly && action.returnsBase) {
             continue;
         }
         if (valueLoop != nullptr && valuePlan != nullptr) {
@@ -4032,8 +4039,8 @@ void applyRefActions(
     camel::core::context::Frame *frame, std::span<const ExecPlan::RefAction> actions,
     slot_t produced, bool preCallOnly, bool postCallOnly, bool skipProduced,
     const ExecPlan *valuePlan, const camel::runtime::ExecLoop *valueLoop, bool insideLoop,
-    gc_node_ref_t useNode, bool outsideOnly, const ExecPlan *rowPlan,
-    bool parallelChains) noexcept {
+    gc_node_ref_t useNode, bool outsideOnly, const ExecPlan *rowPlan, bool parallelChains,
+    bool copiesOnly = false) noexcept {
     if (parallelChains) {
         applyRefActionsImpl<true>(
             frame,
@@ -4047,7 +4054,8 @@ void applyRefActions(
             insideLoop,
             useNode,
             outsideOnly,
-            rowPlan);
+            rowPlan,
+            copiesOnly);
     } else {
         applyRefActionsImpl<false>(
             frame,
@@ -4061,7 +4069,8 @@ void applyRefActions(
             insideLoop,
             useNode,
             outsideOnly,
-            rowPlan);
+            rowPlan,
+            copiesOnly);
     }
 }
 
@@ -4237,8 +4246,7 @@ void applyRefEntriesForLoopRound(
     const ExecPlan &plan, camel::core::context::Frame *frame, const camel::runtime::ExecLoop &loop,
     bool parallelChains) noexcept {
     if (frame == nullptr || plan.graph == nullptr || loop.position >= plan.topo.size() ||
-        loop.join != camel::runtime::ExecLoop::Join::Loop || loop.stateComponents ||
-        loop.terminalRecord) {
+        loop.join != camel::runtime::ExecLoop::Join::Loop || loop.terminalRecord) {
         return;
     }
     // A delivering loop whose state is not owned by the round (no state, or state held in its
@@ -4297,7 +4305,8 @@ void applyRefEntriesForLoopRound(
                     at,
                     false,
                     &plan,
-                    parallelChains);
+                    parallelChains,
+                    true);
             }
             break;
         }

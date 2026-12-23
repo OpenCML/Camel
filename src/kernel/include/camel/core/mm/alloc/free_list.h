@@ -15,6 +15,9 @@
 #include <cassert>
 #include <cstddef>
 #include <cstdlib>
+#if defined(CAMEL_MM_ASAN_REGIONS) && CAMEL_MM_ASAN_REGIONS
+#include <deque>
+#endif
 #include <format>
 #include <memory>
 #include <mutex>
@@ -369,11 +372,17 @@ class FreeListAllocator : public IAllocator {
         // list for the whole batch. Restarting from the head for every block made a sweep
         // quadratic in the number of dead objects scattered between live ones (56,000 dead
         // arrays, each between two live ones: over 100 s for one sweep).
+#if defined(CAMEL_MM_ASAN_REGIONS) && CAMEL_MM_ASAN_REGIONS
+        for (const auto &[addr, size] : blocks) {
+            releaseBlockOrQuarantineLocked(addr, size);
+        }
+#else
         FreeBlock *resumeAt = nullptr;
         for (const auto &[addr, size] : blocks) {
             resumeAt = insertAndCoalesce(addr, size, resumeAt);
             poisonFreePayload(resumeAt);
         }
+#endif
     }
 
     /// Whether `payload` is a block this allocator handed out and has not freed. The table is the
@@ -386,6 +395,12 @@ class FreeListAllocator : public IAllocator {
     void reset() override {
         std::lock_guard<std::mutex> lock(mutex_);
         size_t total_capacity = end_ - start_;
+#if defined(CAMEL_MM_ASAN_REGIONS) && CAMEL_MM_ASAN_REGIONS
+        asan_region::unpoison(start_, total_capacity);
+        quarantine_.clear();
+        quarantineByStart_.clear();
+        quarantineBytes_ = 0;
+#endif
         freeList_             = reinterpret_cast<FreeBlock *>(start_);
         freeList_->size       = total_capacity;
         freeList_->next       = nullptr;
@@ -435,6 +450,24 @@ class FreeListAllocator : public IAllocator {
         FreeBlock *fb      = freeList_;
 
         while (LIKELY(current < end_)) {
+#if defined(CAMEL_MM_ASAN_REGIONS) && CAMEL_MM_ASAN_REGIONS
+            if (const auto quarantined = quarantineByStart_.find(current);
+                UNLIKELY(quarantined != quarantineByStart_.end())) {
+                GUARD(
+                    !fb || reinterpret_cast<std::byte *>(fb) > current,
+                    "Free list ordering error");
+                const size_t step = quarantined->second;
+                GUARD(step % alignof(slot_t) == 0, "Quarantined block not aligned");
+                GUARD(current + step <= end_, "Quarantined block out of bounds");
+                if (fb) {
+                    GUARD(
+                        current + step <= reinterpret_cast<std::byte *>(fb),
+                        "Quarantined block overlaps with free block");
+                }
+                current += step;
+                continue;
+            }
+#endif
             if (UNLIKELY(fb && reinterpret_cast<std::byte *>(fb) == current)) {
                 GUARD(fb->size >= sizeof(FreeBlock), "Free block too small");
                 GUARD(fb->size % alignof(slot_t) == 0, "Free block not aligned");
@@ -557,6 +590,9 @@ class FreeListAllocator : public IAllocator {
             // The recorded lengths are the only lengths there are, so the check is that they add up
             // to the rest of the arena and that none of them overlaps a free block.
             size_t allocated_total = 0;
+#if defined(CAMEL_MM_ASAN_REGIONS) && CAMEL_MM_ASAN_REGIONS
+            size_t quarantined_total = 0;
+#endif
             if (!payloadIsValue_) {
                 for (const auto &[payload, blockBytes] : allocatedSizes_) {
                     auto *startOfBlock = static_cast<std::byte *>(payload);
@@ -583,6 +619,23 @@ class FreeListAllocator : public IAllocator {
                 std::byte *scan        = start_;
                 FreeBlock *expected_fb = freeList_;
                 while (UNLIKELY(scan < end_)) {
+#if defined(CAMEL_MM_ASAN_REGIONS) && CAMEL_MM_ASAN_REGIONS
+                    if (const auto quarantined = quarantineByStart_.find(scan);
+                        UNLIKELY(quarantined != quarantineByStart_.end())) {
+                        const size_t step = quarantined->second;
+                        if (UNLIKELY(step % alignof(slot_t) != 0 || scan + step > end_)) {
+                            return false;
+                        }
+                        if (UNLIKELY(expected_fb)) {
+                            std::byte *next_fb_start = reinterpret_cast<std::byte *>(expected_fb);
+                            if (UNLIKELY(scan + step > next_fb_start)) {
+                                return false;
+                            }
+                        }
+                        scan += step;
+                        continue;
+                    }
+#endif
                     if (UNLIKELY(
                             expected_fb && reinterpret_cast<std::byte *>(expected_fb) == scan)) {
                         scan += expected_fb->size;
@@ -614,11 +667,33 @@ class FreeListAllocator : public IAllocator {
                     return false;
                 }
             }
+#if defined(CAMEL_MM_ASAN_REGIONS) && CAMEL_MM_ASAN_REGIONS
+            for (const auto &[startOfBlock, blockBytes] : quarantineByStart_) {
+                if (UNLIKELY(
+                        startOfBlock < start_ || startOfBlock >= end_ ||
+                        blockBytes % alignof(slot_t) != 0 || startOfBlock + blockBytes > end_)) {
+                    return false;
+                }
+                for (FreeBlock *fb = freeList_; fb != nullptr; fb = fb->next) {
+                    const auto *fbStart = reinterpret_cast<const std::byte *>(fb);
+                    if (UNLIKELY(
+                            startOfBlock < fbStart + fb->size &&
+                            startOfBlock + blockBytes > fbStart)) {
+                        return false; // A quarantined block overlaps a free block.
+                    }
+                }
+                quarantined_total += blockBytes;
+            }
+#endif
 
             // Step 3: final checks.
             // Check the total sum.
             size_t total_capacity = end_ - start_;
+#if defined(CAMEL_MM_ASAN_REGIONS) && CAMEL_MM_ASAN_REGIONS
+            if (UNLIKELY(free_total + allocated_total + quarantined_total != total_capacity)) {
+#else
             if (UNLIKELY(free_total + allocated_total != total_capacity)) {
+#endif
                 return false;
             }
 
@@ -652,6 +727,16 @@ class FreeListAllocator : public IAllocator {
     FreeBlock *freeList_;
     mutable std::mutex mutex_;
     std::unordered_map<void *, size_t> allocatedSizes_;
+#if defined(CAMEL_MM_ASAN_REGIONS) && CAMEL_MM_ASAN_REGIONS
+    struct QuarantineBlock {
+        std::byte *address;
+        size_t size;
+    };
+    static constexpr size_t kQuarantineLimitBytes = 64 * 1024 * 1024;
+    std::deque<QuarantineBlock> quarantine_;
+    std::unordered_map<const std::byte *, size_t> quarantineByStart_;
+    size_t quarantineBytes_ = 0;
+#endif
     // Whether a payload here is an `rtdata::Object`. A value space states this: its releases derive
     // a size from the value's kind and its own fields, and the release names a disagreement that
     // way. A space that holds raw memory (data blocks) keeps it false: there is no object at the
@@ -704,8 +789,50 @@ class FreeListAllocator : public IAllocator {
 
         // ASAN: what the space has just taken back becomes unreadable again, so the next write
         // through a pointer that still names it is reported there (`asan_region.h`).
+#if defined(CAMEL_MM_ASAN_REGIONS) && CAMEL_MM_ASAN_REGIONS
+        releaseBlockOrQuarantineLocked(blockData, total_size);
+#else
         poisonFreePayload(insertAndCoalesce(blockData, total_size));
+#endif
     }
+
+#if defined(CAMEL_MM_ASAN_REGIONS) && CAMEL_MM_ASAN_REGIONS
+    // ASAN: a block the space has taken back stays entirely unreadable until the quarantine is
+    // full. A block returned to the free list at once could be handed out again, and a touch
+    // through the old name would read the new value instead of reporting; keeping the whole
+    // block under the shadow moves the report to the touch that followed the release. The queue
+    // is FIFO and capped by bytes: the oldest block goes back to the free list first.
+    void flushQuarantineLocked() {
+        while (!quarantine_.empty()) {
+            QuarantineBlock oldest = quarantine_.front();
+            quarantine_.pop_front();
+            quarantineByStart_.erase(oldest.address);
+            quarantineBytes_ -= oldest.size;
+            asan_region::unpoison(oldest.address, oldest.size);
+            poisonFreePayload(insertAndCoalesce(oldest.address, oldest.size));
+        }
+    }
+
+    void releaseBlockOrQuarantineLocked(std::byte *blockData, size_t total_size) {
+        if (total_size > kQuarantineLimitBytes) {
+            flushQuarantineLocked();
+            poisonFreePayload(insertAndCoalesce(blockData, total_size));
+            return;
+        }
+        while (!quarantine_.empty() && quarantineBytes_ + total_size > kQuarantineLimitBytes) {
+            QuarantineBlock oldest = quarantine_.front();
+            quarantine_.pop_front();
+            quarantineByStart_.erase(oldest.address);
+            quarantineBytes_ -= oldest.size;
+            asan_region::unpoison(oldest.address, oldest.size);
+            poisonFreePayload(insertAndCoalesce(oldest.address, oldest.size));
+        }
+        quarantine_.push_back(QuarantineBlock{blockData, total_size});
+        quarantineByStart_[blockData] = total_size;
+        quarantineBytes_ += total_size;
+        asan_region::poison(blockData, total_size);
+    }
+#endif
 
     // ASAN: a block's free-list link (size and next, at its start) has to stay readable -- the
     // allocator walks it, and a report from inside the allocator would name the allocator rather
