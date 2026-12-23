@@ -45,8 +45,8 @@ const branch = (name, files, note) => {
 }
 const hostRan = path.join(root, 'host-ran')
 const hostCheck = path.join(root, 'host.mjs')
-const pass = (hostSays = 'RUN_EXIT=0') => {
-    fs.writeFileSync(hostCheck, `import fs from 'node:fs'\nfs.writeFileSync(${JSON.stringify(hostRan)}, '1')\nconsole.log(${JSON.stringify(hostSays)})\n`)
+const pass = (hostSays = 'RUN_EXIT=0', meanwhile = '') => {
+    fs.writeFileSync(hostCheck, `import fs from 'node:fs'\nfs.writeFileSync(${JSON.stringify(hostRan)}, '1')\n${meanwhile}\nconsole.log(${JSON.stringify(hostSays)})\n`)
     fs.rmSync(hostRan, { force: true })
     const out = spawnSync(process.execPath, [path.join(repo, 'scripts/fast-lane.mjs'), '--seat', seat, '--merge-tool', path.join(repo, 'scripts/merge-batch.mjs'), '--host-check', `node "${hostCheck}"`], { encoding: 'utf8' })
     git(maker, 'fetch', '--quiet', 'origin')
@@ -102,6 +102,12 @@ try {
     const again = branch('fsh-dev', { 'internal/tools/camel-remote.ps1': '# a host tool, mended\n' }, 'a host tool')
     now = pass()
     check('it lands after a host run that passed', holds(again) && fs.existsSync(hostRan), now.text)
+    const moved = branch('other', { 'src/a.cpp': 'int b;\n' }, 'a source file')
+    const overtaken = branch('fsh-dev', { 'internal/tools/camel-remote.ps1': '# a host tool, again\n' }, 'a host tool')
+    now = pass('RUN_EXIT=0', `import { execFileSync } from 'node:child_process'\nexecFileSync('git', ['-C', ${JSON.stringify(maker)}, 'push', '--quiet', 'origin', 'other:integration'])`)
+    check('a branch overtaken by a batch that built is not called failed', holds(moved) && !holds(overtaken) && now.row('fsh-dev').outcome === 'overtaken', now.text)
+    now = pass()
+    check('the next pass tries it again and it lands', holds(overtaken), now.text)
     const plugin = branch('fsh-dev', { 'internal/tools/camel-oversight/note.js': '// the watch, not a host tool\n' }, 'the watch')
     now = pass()
     check('a change to the watch lands without a host run', holds(plugin) && !fs.existsSync(hostRan), now.text)
