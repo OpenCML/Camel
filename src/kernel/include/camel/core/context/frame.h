@@ -115,6 +115,18 @@ class Frame : public rtdata::Object {
     /// given back. A fault or an abandoned activation passes false and gives every held slot back.
     void releaseHeldCounts(bool normalEnd = false) noexcept;
 
+    /// A new value comes to a slot that held an old one: what the frame still counts for the old
+    /// value -- the producing reference it took for it, and the copies its Retain rows took and its
+    /// give-back rows have not returned -- belongs to the value that stops being the slot's and
+    /// comes back here, where that happens. Without this a loop's round that writes its producer's
+    /// slot again (an EACH's round result, a loop's state component) leaves the earlier rounds'
+    /// copies on the slot, and the frame's end gives them all to the value the slot holds then --
+    /// the last round's. A borrowed slot and the loop's own state base have no reference of the
+    /// frame's to give back (`slotIsBorrowed`, `loopOwnsBase`). The last value in a slot is
+    /// `releaseHeldCounts`' business. Defined beside it in kernel/runtime/exec_plan_store.cpp for
+    /// the same layer reason.
+    void settleReplacedCountedValue(size_t index, slot_t oldValue, slot_t newValue) noexcept;
+
     /// Sets every loop's round slot to -1 when a frame is acquired for its graph. A loop the frame
     /// never enters has no `loopBegin` to write 0 and no `loopEnd` to write -1, so without this the
     /// frame's old memory would be read as a round count by `applyRefEntriesOfOpenLoops` (the loop
@@ -340,6 +352,12 @@ class Frame : public rtdata::Object {
                     slot,
                     dynamicAreaType_->typeAt(idx));
             }
+            // A value the slot held before is no longer the slot's: the reference the frame still
+            // counts for it (its base and the copies not yet given back) comes back where the
+            // value is replaced, so the frame's end answers only for the value the slot holds then.
+            if (holdsCounts() && dynamicArea_[idx] != slot) {
+                settleReplacedCountedValue(idx, dynamicArea_[idx], slot);
+            }
             dynamicArea_[idx] = slot;
         } else {
             size_t idx = static_cast<size_t>(-index);
@@ -548,6 +566,10 @@ class Frame : public rtdata::Object {
         uint32_t &count = *loopOwnedCountBase();
         for (uint32_t i = 0; i < count; ++i) {
             if (position != kFrameNoLoopPosition && loopOwnedPositionsBase()[i] == position) {
+                // The loop's state moved on: the entry at its node names the state the loop owns
+                // now. The base of the state the entry named before is the handover's to return
+                // (`settleLoopStateAfterHandover`).
+                loopOwnedBasesBase()[i] = object;
                 return;
             }
         }
@@ -567,6 +589,28 @@ class Frame : public rtdata::Object {
         ++count;
     }
 
+    /// The state object the loop node at `position` owns, without taking the entry out: a handover
+    /// reads the old state here, lets the state update replace the slot, and then replaces the
+    /// entry with the state the body returned. Null when the loop owns no base yet, or when
+    /// another loop names the same object: that loop's entry answers for the one shared base.
+    rtdata::Object *loopOwnedBaseAt(uint32_t position) const noexcept {
+        if (loopOwnedCapacity() == 0) {
+            return nullptr;
+        }
+        const uint32_t count = *loopOwnedCountBase();
+        for (uint32_t i = 0; i < count; ++i) {
+            if (loopOwnedPositionsBase()[i] == position) {
+                rtdata::Object *object = loopOwnedBasesBase()[i];
+                for (uint32_t j = 0; j < count; ++j) {
+                    if (j != i && loopOwnedBasesBase()[j] == object) {
+                        return nullptr;
+                    }
+                }
+                return object;
+            }
+        }
+        return nullptr;
+    }
     /// Removes `object` from the loop-owned table, giving up every position that names it without
     /// changing its count; the caller transfers that one base to the caller of the frame.
     bool removeLoopOwnedBase(const rtdata::Object *object) noexcept {

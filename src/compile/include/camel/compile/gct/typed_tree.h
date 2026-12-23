@@ -216,11 +216,23 @@ class TypedTree {
         /// Only a generic candidate's record may wait on an instance; an ordinary expression
         /// is complete or it has no record.
         bool pending = false;
+        /// The checker found no overload for this call or operator, so the graph builder
+        /// reports the refusal; the node can still need a type for stages that read it.
+        bool noMatching = false;
         /// Repetition, unpacking and narrowing facts; empty where the node has none of that kind.
         std::optional<LoopFacts> loop;
         std::optional<EachFacts> each;
         std::optional<UnpackFacts> unpack;
         std::optional<NarrowingFacts> narrowing;
+        /// The type each `typeof` placeholder written on this node stands for, by the
+        /// placeholder's name (`typeof#<n>`): the type checker's answer for its operand.
+        std::map<std::string, Type *> typeofTypes;
+        /// Why a written `typeof` has no operand type yet, by the placeholder's name: the
+        /// operand is a generic call whose result is not settled, or a call or operator the
+        /// checker found no overload for. Only these two let the graph builder fall back to its
+        /// old inference for the operand's type.
+        enum class TypeOfFallback : uint8_t { None, PendingGeneric, NoMatching };
+        std::map<std::string, TypeOfFallback> typeofFallbacks;
     };
 
     const TypedNode *find(NodeId id) const;

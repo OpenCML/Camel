@@ -87,7 +87,16 @@ const EXAMPLES_REL = 'src/kernel/diagnostics/examples.tsv'
 // compiler's broken state. `names` is the shared name rule (`src/compile/src/name_layers.h`): the
 // one list of rows a written name is looked for in, and the one report of a name those rows
 // cannot tell apart, read by both builders and owned by neither.
-const OWNER_STAGES = new Set(['parse', 'gct', 'gir', 'library', 'names', 'runtime', 'internal'])
+const OWNER_STAGES = new Set([
+    'parse',
+    'gct',
+    'typecheck',
+    'gir',
+    'library',
+    'names',
+    'runtime',
+    'internal',
+])
 
 // The number of semantic codes with no case that asserts them by name, which `--name-coverage-check`
 // refuses to see grow. It counts what is *not* done, so it is the one number here expected to fall,

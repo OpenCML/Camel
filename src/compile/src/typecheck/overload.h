@@ -101,6 +101,8 @@ struct ConstantBindings {
 /// The explicit type arguments a use site writes (`f::<T, U>`), and the `with` types beside them.
 struct TypeArgView {
     std::vector<camel::core::type::Type *> types;
+    /// The TYPE node each positional type argument was written at, where the use site has one.
+    std::vector<const gct::Node *> writtenAt;
     std::vector<std::pair<std::string, camel::core::type::Type *>> withTypes;
     bool named = false;
 };

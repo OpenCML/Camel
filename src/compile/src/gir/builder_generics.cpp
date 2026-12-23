@@ -4002,18 +4002,6 @@ compile_graph_ptr_t Builder::instantiateGeneric(
                 instanceName,
                 static_cast<void *>(tmpl.get()),
                 static_cast<void *>(graph.get())));
-        if (funcType->hasExitType() && GCT::hasTypeOfPlaceholder(funcType->exitType())) {
-            // A result type may be computed from the parameters (`AdamState<typeof(params)>`).
-            // Their ports exist now, so `typeof` inference reads their instance types and the
-            // open signature receives the resolved result before the body checks against it.
-            try {
-                graph->setExitType(resolveTypeNode(funcType->exitType(), tmpl->func));
-                funcType = graph->funcType();
-            } catch (...) {
-                leaveScope();
-                throw;
-            }
-        }
         // The body keeps the `on nodes` tags of the generic declaration: they are the same for
         // every instance, and they were resolved once (tagFactsOf remembers by node).
         const TagFacts tags = tagFactsOf(tmpl->func, camel::core::tag::Func);
@@ -4035,6 +4023,19 @@ compile_graph_ptr_t Builder::instantiateGeneric(
         // The instance whose checked body this build consumes: the body's node reads go through
         // the instance table's record for it.
         InstanceReadScope instanceRead(*this, bodyKey);
+        if (funcType->hasExitType() && GCT::hasTypeOfPlaceholder(funcType->exitType())) {
+            // A result type may be computed from the parameters (`AdamState<typeof(params)>`).
+            // The checker has resolved it on the checked copy; read its answer there before the
+            // body is checked against it. The declaration's own node is never asked: a generic
+            // instance is built for the types this call bound, and only the copy holds them.
+            try {
+                graph->setExitType(resolveTypeNode(funcType->exitType(), bodyFunction));
+                funcType = graph->funcType();
+            } catch (...) {
+                leaveScope();
+                throw;
+            }
+        }
         buildFuncBody(bodyFunction, graph, funcType, instanceName, tags, nullptr, &constas);
         // The instance carries the generic declaration's facts on its exit node, the way a named
         // function's graph does: `#macro` is one of them (design principles 8), read back by
@@ -4238,18 +4239,54 @@ Type *Builder::resolveTypeNode(Type *type, const GCT::node_ptr_t &at) {
         return operandNamed(variable->name());
     };
     // `typeof e`: the type of the value `e` would have, inferred without evaluating it. A
-    // build-time tuple is taken without a FILL, as `indices` and `...` take one.
+    // build-time tuple is taken without a FILL, as `indices` and `...` take one. The type
+    // checker answers for a written type; the old inference remains for static rounds and for
+    // the two operands it cannot type yet (a pending generic call, or a call/operator with no
+    // matching overload), until those places record their own answer.
     const auto resolvePlaceholder = [&](Type *held) -> Type * {
         GCT::node_ptr_t expression = operandOf(held);
         GUARD(expression != nullptr, "typeof holds the expression it was made with.");
-        Type *valueType = inferTypeOf(expression);
-        if (valueType == nullptr || valueType->code() == TypeCode::Void) {
-            diags_->of(SemanticDiag::TypeOfNotAValue)
-                .atOrigin(expression->origin())
-                .commit(sourceTextOf(expression), valueType == nullptr ? "no value" : "void");
-            throw BuildAbortException();
+        const auto *variable   = tt::as_ptr<TypeVarType>(held);
+        const std::string name = variable != nullptr ? variable->name() : std::string();
+        using Fallback         = GCT::TypedTree::TypedNode::TypeOfFallback;
+        Fallback fallback      = Fallback::None;
+        if (const GCT::TypedTree::TypedNode *record = at != nullptr ? typedRecordOf(at) : nullptr;
+            record != nullptr) {
+            const auto found = record->typeofTypes.find(name);
+            if (found != record->typeofTypes.end()) {
+                return boundType(found->second);
+            }
+            if (const auto reason = record->typeofFallbacks.find(name);
+                reason != record->typeofFallbacks.end()) {
+                fallback = reason->second;
+            }
         }
-        return boundType(valueType);
+        const auto reportMissingType = [&]() {
+            const std::string written = sourceTextOf(expression);
+            diags_->of(InternalDiag::UnknownInternalError)
+                .atOrigin(at != nullptr ? at->origin() : expression->origin())
+                .commit(
+                    "the typeof(" + written +
+                    ") has no type: the checker recorded neither a type nor a refusal for it");
+            throw BuildAbortException();
+        };
+        const bool staticRound    = staticTypeResolutionDepth_ > 0;
+        const bool pendingGeneric = fallback == Fallback::PendingGeneric;
+        const bool noMatching     = fallback == Fallback::NoMatching;
+        if (staticRound || pendingGeneric || noMatching) {
+            // Static expansion rounds still take the operand's type from the old inference until
+            // the checker answers each round itself. Outside them the old inference answers only
+            // a pending generic call's result, or a call or operator the checker found no
+            // overload for (the graph builder reports that refusal). It never reports
+            // `TypeOfNotAValue`: the checker owns that refusal.
+            Type *valueType = inferTypeOf(expression);
+            if (valueType == nullptr || valueType->code() == TypeCode::Void) {
+                reportMissingType();
+            }
+            return boundType(valueType);
+        }
+        reportMissingType();
+        return nullptr;
     };
     if (GCT::isTypeOfPlaceholder(type)) {
         return resolvePlaceholder(type);
