@@ -1,17 +1,22 @@
-# Five steps, now three
+# The program is the graph
 
-The promo film drawn by one rule: everything on screen says something, and what says nothing is not drawn.
+The promo film, drawn by one rule: everything on screen says something, and what says nothing is not drawn.
 
+- From left to right is time, or what depends on what. Side by side is at the same time.
 - A colour is a value, the same one in the code, in the graph and on the cores; a blend is made of what went into it.
-- A row is when a thing can run, or where it runs. A width is how long it takes. A square is one core, or one time.
-- A pale block has not run, a full one has. A thing moves only when what it means changes.
-- The sound keeps the rule: a value is a note, heard when it has been computed, so run line by line the program is a
-  tune, and run by what it depends on it is a chord.
+- Pale has not happened yet, full has. A thing moves only when what it means changes.
+- The graph stays while it runs, and values go through it.
+- The sound keeps the rule: a value is a note, heard when it has been computed. Run line by line the program is a tune,
+  and run by what it depends on it is a chord and two more.
 
-The five pieces of work of attention are followed from the page to the graph, to the cores and back.
+The numbers in the graph are computed, by the attention in `graph.js`, for six words with weights made up for the film.
 
-- `film.js` is the picture as a function of time, and in `SCENES` the narration, with the time of each sentence.
-- `sound.js` computes the sound; `index.html` plays both. The arrows go five seconds back and forth, and `#t=85` starts
-  there. The browser's own voice stands in for the recording.
+- `script.json` is the narration, scene by scene: the English that is read and the Chinese under the picture.
+- `tools/voice.py` reads it, and writes `voice.mp3` and, in `voice.js`, the time of each word. The voice is `af_heart` of
+  [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0), run offline from a folder that holds the model.
+- `draw.js` has the drawing tools, `graph.js` the program and its graph, and `scenes.js` the scenes, each under the one
+  thing it has to make clear. A picture moves on the word that says it, so a changed sentence moves its picture along.
+- `sound.js` computes the notes and puts them under the voice; `index.html` plays it all. It has to be served, as a page
+  opened from disk may not read the voice. The arrows go five seconds back and forth, and `#t=85` starts there.
 
 The fonts are those of `../stills` and `../attention`, whose licences are beside them. `../attention` is the earlier film.
