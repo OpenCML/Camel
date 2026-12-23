@@ -23,6 +23,8 @@ made up for the film; one of them takes one side of the `if`, and the other the 
 - `draw.js` has the drawing tools, `graph.js` the program and its graph, and `scenes.js` the scenes, each under the one
   thing it has to make clear. A picture moves on the word that says it, so a changed sentence moves its picture along.
 - `sound.js` computes the notes and puts them under the voice; `index.html` plays it all. It has to be served, as a page
-  opened from disk may not read the voice. The arrows go five seconds back and forth, and `#t=85` starts there.
+  opened from disk may not read the voice. The bar has a piece for each scene, shows the
+  picture of the time pointed at, and can be dragged; the arrows go five seconds, space plays and pauses, and `#t=85`
+  starts there.
 
 The fonts are those of `../stills` and `../attention`, whose licences are beside them. `../attention` is the earlier film.

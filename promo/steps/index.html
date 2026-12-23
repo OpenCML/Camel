@@ -6,14 +6,24 @@
 <title>Camel: The program is the graph</title>
 <style>
     html, body { margin: 0; height: 100%; background: #f5f5f7; overflow: hidden; }
-    canvas { position: absolute; inset: 0; margin: auto; width: min(100vw, 177.78vh); aspect-ratio: 16 / 9; }
-    button { position: absolute; inset: 0; width: 100%; border: 0; background: rgba(245, 245, 247, 0.6); cursor: pointer; font: 600 20px system-ui, sans-serif; color: #fff; }
-    button.on { background: transparent; }
-    button span { background: #1d1d1f; padding: 16px 38px; border-radius: 40px; }
-    button span:empty { display: none; }
+    #film { position: absolute; inset: 0 0 76px; margin: auto; width: min(100vw, 177.78vh - 135px); aspect-ratio: 16 / 9; }
+    #play { position: absolute; inset: 0 0 76px; width: 100%; border: 0; background: rgba(245, 245, 247, 0.6); cursor: pointer; font: 600 20px system-ui, sans-serif; color: #fff; }
+    #play.on { background: transparent; }
+    #play span { background: #1d1d1f; padding: 16px 38px; border-radius: 40px; }
+    #play span:empty { display: none; }
+    #bar { position: absolute; inset: auto 24px 0; height: 76px; display: flex; align-items: center; gap: 18px; font: 500 14px system-ui, sans-serif; color: #6e6e73; font-variant-numeric: tabular-nums; }
+    #turn { width: 40px; height: 40px; border: 0; border-radius: 50%; background: #1d1d1f; cursor: pointer; padding: 0; flex: none; }
+    #turn svg { display: block; margin: auto; fill: #fff; }
+    #line { flex: 1; height: 44px; display: flex; gap: 3px; align-items: center; cursor: pointer; touch-action: none; position: relative; }
+    #line i { height: 6px; border-radius: 3px; background: #d6d6dc; overflow: hidden; transition: height 0.15s; pointer-events: none; }
+    #line i.over { height: 12px; border-radius: 6px; }
+    #line i b { display: block; height: 100%; width: 0; background: #1d1d1f; }
+    #look { position: absolute; bottom: 48px; width: 320px; padding: 6px; border-radius: 12px; background: #fff; box-shadow: 0 8px 30px rgba(38, 38, 76, 0.22); text-align: center; pointer-events: none; visibility: hidden; }
+    #look canvas { display: block; width: 100%; border-radius: 7px; margin-bottom: 6px; }
 </style>
 <canvas id="film"></canvas>
 <button id="play"><span>Loading</span></button>
+<div id="bar"><button id="turn" aria-label="Play or pause"></button><div id="line"><div id="look"><canvas width="640" height="360"></canvas><span></span></div></div><span id="time"></span></div>
 <script src="voice.js"></script>
 <script src="draw.js"></script>
 <script src="graph.js"></script>
@@ -23,24 +33,35 @@
 {
     const $ = (id) => document.getElementById(id), says = $('play').firstChild, view = $('film'), asked = parseFloat(location.hash.slice(3));
     c = view.getContext('2d', { alpha: false });
-    let ac, node, sound, began = 0, at = clamp(asked || 0, 0, LENGTH - 1), running = false; // #t=85 starts there
+    let ready = false, ac, node, sound, began = 0, at = clamp(asked || 0, 0, LENGTH - 1), running = false; // #t=85 starts there
     const show = (t) => {
         const w = Math.round(clamp(view.clientWidth * devicePixelRatio, 640, 3840));
         if (view.width !== w) { view.width = w; view.height = Math.round((w * 9) / 16); }
         c.setTransform(w / 1920, 0, 0, w / 1920, 0, 0);
         draw(clamp(t, 0, LENGTH - 0.05));
     };
-    const rest = (word) => { running = false; node.stop(); says.textContent = word; $('play').className = ''; };
+    // the bar: a piece for each scene, and over it the picture of the time that is pointed at
+    const TITLES = { wall: '硬件', need: '注意力', guess: '编译器只能猜', record: '框架靠录', camel: '图就是程序', order: '先后', choice: '选择与循环', run: '完整运行', same: '写法', value: '改图', home: '结尾' };
+    const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`, line = $('line'), look = $('look'), small = look.firstChild.getContext('2d', { alpha: false });
+    const parts = SCENES.map((k) => { const i = line.insertBefore(document.createElement('i'), look); i.style.flex = `${k.length} 0 0`; return i.appendChild(document.createElement('b')); });
+    const shape = (d) => `<svg width="16" height="16" viewBox="0 0 16 16"><path d="${d}"/></svg>`;
+    const mark = (t) => {
+        parts.forEach((b, i) => { b.style.width = `${100 * ramp(t, SCENES[i].at, SCENES[i].at + SCENES[i].length)}%`; });
+        $('time').textContent = `${clock(t)} / ${clock(LENGTH)}`;
+        if (line.dataset.runs !== String(running)) { line.dataset.runs = running; $('turn').innerHTML = shape(running ? 'M3 2h4v12H3zM9 2h4v12H9z' : 'M4 1.5v13l10-6.5z'); }
+    };
+    const rest = (word) => { running = false; node.stop(); says.textContent = word; $('play').className = word ? '' : 'on'; mark(at); };
     const step = () => {
         if (!running) return;
         const t = ac.currentTime - began;
         show(t);
-        if (t >= LENGTH) { rest('Play again'); at = 0; return; }
+        mark(t);
+        if (t >= LENGTH) { at = 0; rest('Play again'); return; }
         requestAnimationFrame(step);
     };
     $('play').onclick = () => {
         if (!sound) return;
-        if (running) { at = ac.currentTime - began; return rest('Play'); }
+        if (running) { at = ac.currentTime - began; history.replaceState(null, '', `#t=${at.toFixed(1)}`); return rest(''); }
         ac ||= new AudioContext();
         ac.resume();
         node = ac.createBufferSource();
@@ -53,19 +74,54 @@
         $('play').className = 'on';
         step();
     };
+    $('turn').onclick = $('play').onclick;
+    // to another time; what was playing goes on from there
+    const seek = (t, on = running) => {
+        if (running) $('play').onclick();
+        at = clamp(t, 0, LENGTH - 1);
+        history.replaceState(null, '', `#t=${at.toFixed(1)}`);
+        if (sound) { says.textContent = ''; $('play').className = 'on'; }
+        show(at);
+        mark(at);
+        if (on) $('play').onclick();
+    };
     // the arrows go five seconds back and forth, space plays and pauses
     addEventListener('keydown', (e) => {
-        const by = { ArrowLeft: -5, ArrowRight: 5 }[e.key], was = running;
-        if (!by) return;
-        if (was) $('play').onclick();
-        at = clamp(at + by, 0, LENGTH - 1);
-        show(at);
-        if (was) $('play').onclick();
+        const by = { ArrowLeft: -5, ArrowRight: 5 }[e.key];
+        if (by) seek((running ? ac.currentTime - began : at) + by);
+        if (e.key === ' ') { e.preventDefault(); $('play').onclick(); }
     });
+    addEventListener('keyup', (e) => { if (e.key === ' ') e.preventDefault(); }); // or a button in focus would turn it back
+    const pointed = (e) => { const r = line.getBoundingClientRect(); return clamp((e.clientX - r.left) / r.width) * LENGTH; };
+    let held = false, went = false, next = null;
+    const glance = (e) => {
+        if (!next) requestAnimationFrame(() => {
+            const t = pointed(next), n = Math.max(0, SCENES.findLastIndex((k) => t >= k.at)), w = line.clientWidth;
+            next = null;
+            parts.forEach((b, i) => { b.parentNode.className = i === n ? 'over' : ''; });
+            look.style.left = `${clamp((t / LENGTH) * w - 166, 0, Math.max(0, w - 332))}px`;
+            look.lastChild.textContent = `${clock(t)}  ${TITLES[SCENES[n].name]}`;
+            look.firstChild.style.display = held ? 'none' : ''; // the film itself shows it then
+            const film = c;
+            c = small;
+            c.setTransform(1 / 3, 0, 0, 1 / 3, 0, 0);
+            draw(clamp(t, 0, LENGTH - 0.05));
+            c = film;
+            if (held) seek(t, false);
+        });
+        next = e;
+        look.style.visibility = 'visible';
+    };
+    const leave = () => { look.style.visibility = 'hidden'; parts.forEach((b) => { b.parentNode.className = ''; }); };
+    line.onpointerdown = (e) => { if (!ready) return; went = running; held = true; line.setPointerCapture(e.pointerId); seek(pointed(e), false); glance(e); };
+    line.onpointermove = (e) => { if (ready) glance(e); };
+    line.onpointerup = line.onpointercancel = (e) => { if (!held) return; held = false; seek(e.type === 'pointerup' ? pointed(e) : at, went); if (e.pointerType !== 'mouse') leave(); };
+    line.onpointerleave = () => { if (!held) leave(); };
+    mark(at);
     const still = () => at || SCENES.at(-1).at + 8;
     addEventListener('resize', () => running || show(still()));
     const spoken = async () => { const r = await fetch('voice.mp3'); if (!r.ok) throw new Error('voice.mp3 ' + r.status); return new OfflineAudioContext(1, 1, 48000).decodeAudioData(await r.arrayBuffer()); };
-    Promise.all([spoken(), load()]).then(([voice]) => { show(still()); sound = score(voice); says.textContent = 'Play'; $('play').focus(); }).catch((e) => { says.textContent = 'This browser could not play the film: ' + e.message; });
+    Promise.all([spoken(), load()]).then(([voice]) => { ready = true; show(still()); sound = score(voice); says.textContent = 'Play'; $('play').focus(); }).catch((e) => { says.textContent = 'This browser could not play the film: ' + e.message; });
 }
 </script>
 </html>
