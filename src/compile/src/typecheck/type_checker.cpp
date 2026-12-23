@@ -468,6 +468,10 @@ struct TypeChecker::Impl {
     /// a `typeof` over the call can name the one fallback that still lets the builder infer.
     std::unordered_set<const gct::Node *> staticKeyNeedsEvaluation_;
     std::unordered_set<const gct::Node *> staticKeyCalls_;
+    /// How many `typeof` fallbacks named the static-key case. An instance check compares it
+    /// across the resolution of the declared exit type: a `typeof` written there is not in the
+    /// instance's copied body, and the call it settles still needs the flag the body scan sets.
+    size_t staticKeyFallbacks_ = 0;
     /// While a static round asks for the type of a `typeof` operand again, its walk writes the
     /// current round's types over any older record: the operand's nodes can have one type in one
     /// round and another in the next.
@@ -2597,6 +2601,9 @@ struct TypeChecker::Impl {
         const bool checkerTriggered             = origin == InstanceRequestOrigin::Checker;
         InstanceGuard guard(*this, checkerTriggered);
         const auto outerBindings = typeBindings_;
+        // A `typeof` in the declared exit type is not a node of the copied body; the fallback
+        // its resolution records still makes this instance wait on a static key.
+        bool staticKeyOnExit = false;
         try {
             typeBindings_      = bindings;
             // A body checked on demand is checked outside the walk of the body it is written in:
@@ -2665,8 +2672,10 @@ struct TypeChecker::Impl {
                     ScopeGuard resultScope(*this);
                     bindParameters(funcType, copy);
                     bindTupleParameters(copy, funcType);
-                    if (Type *resolvedExit = resolveTypeOf(exitType, copy);
-                        resolvedExit != nullptr && isConcrete(resolvedExit)) {
+                    const size_t keyFallbacksBefore = staticKeyFallbacks_;
+                    Type *resolvedExit              = resolveTypeOf(exitType, copy);
+                    staticKeyOnExit                 = staticKeyFallbacks_ != keyFallbacksBefore;
+                    if (resolvedExit != nullptr && isConcrete(resolvedExit)) {
                         exitType = resolvedExit;
                     }
                 }
@@ -2744,7 +2753,7 @@ struct TypeChecker::Impl {
         record->bodyId    = copyBegin;
         record->bodyBegin = copyBegin;
         record->bodyEnd   = copyEnd;
-        record->staticKeyNeedsEvaluation = false;
+        record->staticKeyNeedsEvaluation = staticKeyOnExit;
         for (const gct::Node *keyed : staticKeyNeedsEvaluation_) {
             if (keyed == nullptr || gct::Tree::of(keyed) != &tree) {
                 continue;
@@ -3038,6 +3047,7 @@ struct TypeChecker::Impl {
                         // is not decided by this stage: no type, no report, no guess. The graph
                         // builder settles the operand; this fallback goes when the evaluator is
                         // shared with the checker.
+                        ++staticKeyFallbacks_;
                         recordTypeOfFallback(writtenAt, name, Fallback::StaticKeyNeedsEvaluation);
                     }
                     return nullptr;

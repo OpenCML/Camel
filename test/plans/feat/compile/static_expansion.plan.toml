@@ -1398,18 +1398,18 @@ timeout_ms = 20000
 
 [[tests]]
 name = "typeof.static_key_forms"
-desc = "A generic function's result is the `typeof` of a static access, and the access key is written as a literal, a constant name, a pure function call, or a nested static fold. The function is called with its type argument implicit and explicit; both calls give the member's value, and `is_same` reads the result type the checker settled on the checked instance, not a type the builder inferred again."
+desc = "A generic function's result is the `typeof` of a static access, and the access key is written as a literal, a constant name, a pure function call, or a nested static fold. The literal, call and fold forms are called with the type argument implicit and explicit; the constant-name form is a `constas` parameter and is called directly, because a declaration with a `constas` parameter has no function value. Each call gives the member's value, and `is_same` reads the result type the front end settled for the call: the checker answers the literal-key form, and the graph builder settles the constant-name, call and fold forms where the checker recorded the fallback."
 kind = "behavior"
 case = "../../../cases/compile/static_expansion/typeof_static_key_forms.cml"
 args = ["${case}", "std::fvm"]
 expect_exit = 0
-expect_stdout_exact = "1 1\n1 1\n1 1\n1 1\ntrue true\ntrue true\ntrue true\ntrue true\n"
+expect_stdout_exact = "1 1\n1\n1 1\n1 1\ntrue true\ntrue\ntrue true\ntrue true\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "typeof.static_key_forms_graph"
-desc = "The graph half of the same reading: the implicit and explicit calls share one checked instance for each key form, that instance takes only the value parameter `t` (the constant-name key is a compile-time value, not a port), and both calls have the member's type `int`."
+desc = "The graph half of the same reading: each key form has one checked instance, and that instance takes only the value parameter `t` (the constant-name key is a compile-time value, not a port). The implicit call is a direct call of the instance; where the key form also has an explicit-type call, that call applies the instance's function value. Every call has the member's type `int`."
 kind = "behavior"
 case = "../../../cases/compile/static_expansion/typeof_static_key_forms.cml"
 args = ["${case}", "std::jgir", "std::nop"]
@@ -1428,9 +1428,20 @@ for (const name of names) {
   assert(instance.normalPorts.length === 1, `${instance.name} has ${instance.normalPorts.length} normal ports`)
   const port = instance.nodes.find((n) => n.id === instance.normalPorts[0])
   assert(port && port.parameter && port.parameter.name === 't', `${instance.name} must take t, got ${JSON.stringify(port && port.parameter)}`)
-  const calls = main.nodes.filter((n) => n.kind === 'FUNC' && n.callee === instance.id)
-  assert(calls.length === 2, `${instance.name}: expected the implicit and explicit call in main, got ${calls.length}`)
-  assert(calls.every((n) => n.outputType === 'int'), `${instance.name}: call types are ${calls.map((n) => n.outputType).join(', ')}`)
+  const direct = main.nodes.filter((n) => n.kind === 'FUNC' && n.callee === instance.id)
+  assert(direct.length === 1, `${instance.name}: expected one direct call in main, got ${direct.length}`)
+  assert(direct[0].outputType === 'int', `${instance.name}: the direct call has type ${direct[0].outputType}`)
+  if (name === 'name_key') {
+    assert(!main.nodes.some((n) => n.kind === 'DATA' && n.function && n.function.graph === instance.id), `${instance.name}: the constas-key form is called directly, so it has no function value in main`)
+  } else {
+    const value = main.nodes.find((n) => n.kind === 'DATA' && n.function && n.function.graph === instance.id)
+    assert(value, `${instance.name}: the explicit-type call reads the instance's function value`)
+    const applied = main.edges.find((e) => e.kind === 'context' && e.source === value.id)
+    assert(applied, `${instance.name}: the explicit-type call applies the instance's function value`)
+    const call = main.nodes.find((n) => n.id === applied.target)
+    assert(call && call.kind === 'CALL', `${instance.name}: the applied value is called, got ${call && call.kind}`)
+    assert(call.outputType === 'int', `${instance.name}: the explicit-type call has type ${call.outputType}`)
+  }
 }
 assert(main.nodes.every((n) => !((n.outputType || '').includes('typeof'))), 'main keeps a typeof placeholder as a node type')
 }
