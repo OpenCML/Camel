@@ -23,3 +23,8 @@ done = "mixed_loop_answer_gradient prl 给出 12.0 与 9.0；plan 条目加 prl 
 id = "C-1216-496"
 do = "105ae（C-488 cf478f05dd）后 modules.rules_actions rules.action_wait_inherited 新红：fold_mul/noop/replace_add_zero 报 the two sides do not have the same parameters；查 RHS 闭包改动对既有规则编译的影响并修"
 done = "rules.action_wait_inherited 绿（RULES compiled=1）；rules 与 rules_actions 两计划及 rule_rhs_closure 例全绿；changed 对 335 红表 new=0；guards/AST/traces"
+
+[[card]]
+id = "C-1216-497"
+do = "C-1210-1151：提交后根可达图绑定/丢弃不可达副本未生效，9 条 opt.* 红（camel_optimize 节点数、cse 11、dce golden、inline_figure1、two_call_sites、pass_dump removed 集）同源；找回提交后收图处并修"
+done = "9 条 opt.* 红回绿（golden 不重录）；opt 计划 changed 对 335 红表 new=0；guards/AST/traces"
