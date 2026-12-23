@@ -654,7 +654,7 @@ any Formatter::visitFuncDecl(cst::FuncDecl context) {
         }
         std::vector<string> clauses;
         if (const auto clause = context->get<cst::ResourceClause>()) {
-            // `uses s, fs` / `pure` after the result type (design effects plan 3.1), treated as a
+            // `uses [s, fs]` / `pure` after the result type (design effects plan 3.1), treated as a
             // `when` clause is by the wrap rule.
             clauses.push_back(any_cast<string>(visitResourceClause(clause)));
         }
@@ -960,17 +960,18 @@ any Formatter::visitResourceDecl(cst::ResourceDecl context) {
 }
 
 /*
-resourceClause : 'spelling'? ('pure' | 'panic')* ('uses' usesEntry (',' usesEntry)* | 'uses'
-                 'only' '[' onlySelector (',' onlySelector)* ']' | 'pure')*
+resourceClause : 'spelling'? ('pure' | 'panic')* ('uses' usesEntry | 'uses' '[' usesEntry
+                 (',' usesEntry)* ']' | 'uses' 'only' '[' onlySelector (',' onlySelector)* ']' |
+                 'pure')*
 usesEntry : 'var'? identRef
 onlySelector : 'var'? (identRef | '*' | 'handle')
 */
 any Formatter::visitResourceClause(cst::ResourceClause context) {
-    // `pure` and `panic` have no name to print; `uses` prints every entry as it was written. The
-    // `var` of an entry is part of what the entry promises -- without it the call reads the
-    // resource, with it the call writes it (design principles 3.3) -- so it is written back, not
-    // dropped. A clause that says both is refused by the semantic check (PureAndUses), and
-    // formatting keeps what was written.
+    // `pure` and `panic` have no name to print; `uses` prints one entry bare and several as one
+    // bracket list. The `var` of an entry is part of what the entry promises -- without it the call
+    // reads the resource, with it the call writes it (design principles 3.3) -- so it is written
+    // back, not dropped. A clause that says both is refused by the semantic check (PureAndUses),
+    // and formatting keeps what was written.
     //
     // `uses only [...]` promises the call touches nothing beyond the selectors; dropping the list
     // turns the declaration into one that promises nothing, so the list and its selectors are
@@ -1029,9 +1030,18 @@ any Formatter::visitResourceClause(cst::ResourceClause context) {
             result += " ";
         }
         result += "uses ";
+        // One resource is written bare; two or more are one bracket list. Printing the
+        // canonical form means `uses [a]` is written back as `uses a`.
+        const bool bracketed = entries.size() > 1;
+        if (bracketed) {
+            result += "[";
+        }
         for (size_t i = 0; i < entries.size(); ++i) {
             result += (i > 0 ? ", " : "") + (entries[i]->has(TK::KwVar) ? string("var ") : "") +
                       any_cast<string>(visitIdentRef(entries[i]->get<cst::IdentRef>()));
+        }
+        if (bracketed) {
+            result += "]";
         }
     }
     if (onlyList || !onlySelectors.empty()) {

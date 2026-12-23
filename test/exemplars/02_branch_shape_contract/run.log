@@ -70,7 +70,7 @@ digraph GraphIR {
         N12 -> N13 [label="SYNC", type="SYNC"];
     }
     O00 [label="EXIT", type="EXIT"];
-    N14 [label="Function(graph=main, tupleSlots=0)", type="DATA", origin=<ORIGIN>, span="15:0-18:1", srcfile="test/exemplars/02_branch_shape_contract/program.cml", value_type="() => f32[...] uses var console, env"];
+    N14 [label="Function(graph=main, tupleSlots=0)", type="DATA", origin=<ORIGIN>, span="15:0-18:1", srcfile="test/exemplars/02_branch_shape_contract/program.cml", value_type="() => f32[...] uses [var console, env]"];
     N15 [label="CALL", type="CALL", accesses="write ambient console;read ambient env", value_type="f32[...]"];
     N15 -> O00 [label="0", type="EXIT"];
     N14 -> N15 [label="0|0", type="WITH"];

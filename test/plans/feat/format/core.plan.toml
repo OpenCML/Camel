@@ -386,3 +386,17 @@ snapshot_compare = "text_exact"
 golden = "./golden/each_arrived.cml"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
+
+[[tests]]
+name = "format.uses_clauses_snapshot"
+desc = "The formatter writes a `uses` clause in canonical form: a one-entry bracket list becomes one bare entry, while a clause with several resources keeps its bracket list."
+kind = "snapshot"
+tool = "camel-format"
+case = "../../../cases/format/uses_clauses.cml"
+args = ["${case}"]
+expect_exit = 0
+snapshot_stream = "stdout"
+snapshot_compare = "text_exact"
+golden = "./golden/uses_clauses.cml"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000

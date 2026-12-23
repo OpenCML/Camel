@@ -32,7 +32,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `UnterminatedComment` | Unterminated comment: {0}. |
 | `InvalidEscapeSequence` | Invalid escape sequence in string: {0}. |
 
-**Syntax — errors** (`SyntaxDiag`) — 22
+**Syntax — errors** (`SyntaxDiag`) — 23
 
 | `MissingClosingDelimiter` | Expected '{0}' before {2}, to close the '{1}'. |
 | `UnmatchedClosingDelimiter` | Unexpected '{0}': no '{1}' is open here. |
@@ -56,6 +56,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `NativeNeedsFrom` | A declaration with no body names the implementation that computes it: write from 'module:name' after the signature. |
 | `OpenIntervalHasNoFinishedEnd` | This range leaves an end out, and '{0}' reads a range's ends: a value with no finished end names no integers. |
 | `AssignmentInExpression` | An assignment is a statement and has no value; it cannot be used inside an expression. |
+| `UsesListNeedsBrackets` | A 'uses' clause with several resources writes them in brackets: write 'uses [a, b]'. |
 
 **Syntax — warnings** (`SyntaxDiag`) — 1
 

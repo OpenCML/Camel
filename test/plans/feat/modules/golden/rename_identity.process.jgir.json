@@ -30,7 +30,7 @@
           "kind": "DATA",
           "label": "DATA",
           "origin": "<ORIGIN>",
-          "outputType": "() => void uses var console, env",
+          "outputType": "() => void uses [var console, env]",
           "roles": [],
           "source": {
             "end": {
@@ -346,7 +346,7 @@
           "result": "g1n3"
         }
       ],
-      "signature": "() => void uses var console, env"
+      "signature": "() => void uses [var console, env]"
     }
   ],
   "root": "g0",

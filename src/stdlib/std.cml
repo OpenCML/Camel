@@ -269,22 +269,22 @@ export native func opt::<F>(f: F) => F! pure when is_function::<F>() from 'std:o
 
 namespace gc {
     /// Prints a snapshot of the allocator's heap as JSON.
-    export native func snapshot::<F>(f: F) => F! uses heap, var console when is_function::<F>() from 'std:gc::snapshot'
+    export native func snapshot::<F>(f: F) => F! uses [heap, var console] when is_function::<F>() from 'std:gc::snapshot'
     
     /// Verifies the allocator's heap and fails with the issues it finds.
-    export native func verify::<F>(f: F) => F! uses heap, var console when is_function::<F>() from 'std:gc::verify'
+    export native func verify::<F>(f: F) => F! uses [heap, var console] when is_function::<F>() from 'std:gc::verify'
     
     /// Runs a major collection and prints its result.
-    export native func major::<F>(f: F) => F! uses var heap, var console when is_function::<F>() from 'std:gc::major'
+    export native func major::<F>(f: F) => F! uses [var heap, var console] when is_function::<F>() from 'std:gc::major'
     
     /// Prints the allocator's configuration.
-    export native func config::<F>(f: F) => F! uses heap, var console when is_function::<F>() from 'std:gc::config'
+    export native func config::<F>(f: F) => F! uses [heap, var console] when is_function::<F>() from 'std:gc::config'
     
     /// Prints a summary of the allocator's spaces.
-    export native func summary::<F>(f: F) => F! uses heap, var console when is_function::<F>() from 'std:gc::summary'
+    export native func summary::<F>(f: F) => F! uses [heap, var console] when is_function::<F>() from 'std:gc::summary'
     
     /// Prints the allocator's blocks.
-    export native func blocks::<F>(f: F) => F! uses heap, var console when is_function::<F>() from 'std:gc::blocks'
+    export native func blocks::<F>(f: F) => F! uses [heap, var console] when is_function::<F>() from 'std:gc::blocks'
     
     /// Prints the allocator's views.
     export native func views::<F>(f: F) => F! uses var console when is_function::<F>() from 'std:gc::views'
@@ -293,7 +293,7 @@ namespace gc {
     export native func views_escape::<F>(f: F) => F! uses var console when is_function::<F>() from 'std:gc::views_escape'
     
     /// Prints the allocator's foreign resources.
-    export native func foreign_resource::<F>(f: F) => F! uses var heap, var console when is_function::<F>() from 'std:gc::foreign_resource'
+    export native func foreign_resource::<F>(f: F) => F! uses [var heap, var console] when is_function::<F>() from 'std:gc::foreign_resource'
     
     /// Traces a tuple value whose type declares more members than the value has, and stops: the
     /// collector trusts the type's count, so a value that disagrees is a memory-safety bug. Two halves,

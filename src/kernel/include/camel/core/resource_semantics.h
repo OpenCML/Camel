@@ -548,7 +548,7 @@ bool isHandleType(const type::Type *type);
 /// (`module::Type`), empty when `type` is not a handle type.
 std::string handleResourceName(const type::Type *type);
 
-/// The text form of a signature: "" for Generic, "pure", "uses s, fs".
+/// The text form of a signature: "" for Generic, "pure", "uses fs", "uses [s, fs]".
 std::string toString(const ResourceSignature &signature);
 
 // ---- Builders for declarations --------------------------------------------------------------

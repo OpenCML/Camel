@@ -1,0 +1,6 @@
+// Several resources of one `uses` clause are one bracket list: `uses [fs, var console]`. A comma
+// after a bare entry belongs to the enclosing parameter or field list, so this declaration is
+// refused at the comma after `fs`.
+func show() => int uses fs, console {
+    return 1
+}

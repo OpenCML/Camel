@@ -15,7 +15,7 @@ func around::<R>(f: ((x: int) => R uses var console), x: int) => R {
     return f(x)
 }
 
-func reading(x: int) => int uses var console, var fs sync {
+func reading(x: int) => int uses [var console, var fs] sync {
     println(x)
     let xs = load_npy::<f32>('x.npy')
     return x + 1

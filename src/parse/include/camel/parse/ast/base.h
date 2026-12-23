@@ -39,8 +39,8 @@ enum class LoadType {
     /// block it is written on.
     TagUse,
 
-    /// The resources a function type says a call touches (`uses s, fs`, `pure`; design effects
-    /// plan 3.1), attached to the function type it is written after.
+    /// The resources a function type says a call touches (`uses fs`, `uses [s, fs]`, `pure`; design
+    /// effects plan 3.1), attached to the function type it is written after.
     ResourceClause,
 };
 

@@ -142,16 +142,26 @@ std::string spellResourceClause(
             return {};
         }
         std::string text = "uses ";
-        bool first       = true;
+        std::vector<std::string> entries;
         for (const core::sem::resource::Access &access : clause.required().accesses()) {
-            if (!first) {
+            std::string entry;
+            if (access.kind == core::sem::resource::AccessKind::Write) {
+                entry += "var ";
+            }
+            entry += spelledKey(access.key, parameters);
+            entries.push_back(std::move(entry));
+        }
+        if (entries.size() > 1) {
+            text += "[";
+        }
+        for (size_t i = 0; i < entries.size(); ++i) {
+            if (i > 0) {
                 text += ", ";
             }
-            first = false;
-            if (access.kind == core::sem::resource::AccessKind::Write) {
-                text += "var ";
-            }
-            text += spelledKey(access.key, parameters);
+            text += entries[i];
+        }
+        if (entries.size() > 1) {
+            text += "]";
         }
         return text;
     }

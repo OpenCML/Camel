@@ -104,6 +104,8 @@ a8fca3b35939a5bc ok test/cases/parse/syntax/tuple_and_parenthesis.cml
 096937bb2224e849 no test/cases/parse/syntax/type_params_open.cml
 d2ba0c9f4ba7a52d no test/cases/parse/syntax/unmatched_closing_delimiter.cml
 8ba77e1661eef523 no test/cases/parse/syntax/unterminated_comment.cml
+028b7be4c41e8d0a no test/cases/parse/syntax/uses_empty_list.cml
+06eae552e0307a1e no test/cases/parse/syntax/uses_list_needs_brackets.cml
 4f143d1431ba89d8 no probes/probe_d000.cml
 3dda530af52662c6 ok probes/probe_d001.cml
 be4921d9b7df15b0 ok probes/probe_d002.cml
@@ -721,12 +723,12 @@ a9c4474259ec4682 ok showcase/s1-stream-fib/fib.cml
 efd552e23559c7a7 ok src/stdlib/array.cml
 c19567558a98bee2 ok src/stdlib/autodiff.cml
 732c0d5eb346449f ok src/stdlib/bytes.cml
-bb59fea2d00363e0 ok src/stdlib/ckpt.cml
+a15d9d0fed2c0860 ok src/stdlib/ckpt.cml
 87db0c8c1bae7a50 ok src/stdlib/columns.cml
 b410581e9dcbce59 ok src/stdlib/debug.cml
 19f2f2efb970ee43 ok src/stdlib/env.cml
 f26e6b05f311f803 ok src/stdlib/fs.cml
-e897c0cbc9ead452 ok src/stdlib/graph.cml
+83e8d701af58459d ok src/stdlib/graph.cml
 309e77e50262463e ok src/stdlib/hash.cml
 6e8aeda32f00ec96 ok src/stdlib/hot.cml
 eb8f3309aa610713 ok src/stdlib/io.cml
@@ -735,7 +737,7 @@ faefe69520f7e061 ok src/stdlib/json.cml
 bfee6b5e91c4421a ok src/stdlib/laws.cml
 d5c4a3fb2f42b583 ok src/stdlib/math.cml
 97cb1cd8a8a11ad5 ok src/stdlib/nn.cml
-7229900c87447fc5 ok src/stdlib/onnx.cml
+3bfd750d28f1ee75 ok src/stdlib/onnx.cml
 fe929ddff754a9e3 ok src/stdlib/opt.cml
 3c94f9126e4007f3 ok src/stdlib/optim.cml
 066d7c2af2869946 ok src/stdlib/para.cml
@@ -752,7 +754,7 @@ b2e928b15bc1a229 ok src/stdlib/rules.cml
 6d1c767615a06425 ok src/stdlib/sim.cml
 bbe6cc3360b13376 ok src/stdlib/state.cml
 e065061c9e91b782 ok src/stdlib/statistics.cml
-c7726793717fd3bc ok src/stdlib/std.cml
+e1f12f655bdaecd6 ok src/stdlib/std.cml
 6faf0319129bd1c9 ok src/stdlib/str.cml
 70558b566aa49a5f ok src/stdlib/tensor.cml
 7d8c115b6d04a863 ok src/stdlib/tensor_definitions.cml
@@ -3565,7 +3567,7 @@ f435a419ca3845cd ok test/cases/effects/err_uses_live.cml
 2a2206a2711a3ae8 ok test/cases/effects/err_uses_only_callback_writes_console.cml
 f7f259a4c21c6afe ok test/cases/effects/err_uses_only_console.cml
 0f06615e7d24e62c ok test/cases/effects/err_uses_only_var_required.cml
-2401e4f543234005 ok test/cases/effects/err_uses_two_functions.cml
+f10f3b5e9f1501ba no test/cases/effects/err_uses_two_functions.cml
 86d63a05d5e7f022 ok test/cases/effects/err_uses_var_function.cml
 036fbbffb59aabf6 ok test/cases/effects/err_variable_in_clause.cml
 d05fa9fc518fbea2 ok test/cases/effects/err_wide_parameters.cml
@@ -3611,6 +3613,7 @@ e9a98c6a169aecaa ok test/cases/effects/unused_wait_warns.cml
 a62acb77ba3095e4 ok test/cases/effects/used_wait_is_silent.cml
 abea5b513fea3561 ok test/cases/effects/uses_ambient_covers_body.cml
 5417a337c44898b0 ok test/cases/effects/uses_at_least_with_console_arg.cml
+c431ae2cfd02949e ok test/cases/effects/uses_bracket_entries.cml
 55fb0a67396d43bb ok test/cases/effects/uses_only_fs.cml
 76ebb75f82d1f322 ok test/cases/effects/uses_only_selectors.cml
 24044b8ebf15b760 ok test/cases/effects/var_parameter_write_outside_sync.cml
@@ -3653,6 +3656,7 @@ f52c186bfd52fb67 ok test/cases/format/subscript.cml
 8b6a76848c33ad27 no test/cases/format/syntax_error.cml
 92d39afcb531f499 ok test/cases/format/tuple_singleton.cml
 d6d6c4db8a89e165 ok test/cases/format/type_params.cml
+adaea06aea600fd7 ok test/cases/format/uses_clauses.cml
 405fb95f0be554a9 ok test/cases/format/when_clause.cml
 ac1d78723320e567 ok test/cases/format/wrap_wide_func.cml
 e0b83ebff964287c ok test/cases/format/wrap_wide_rule.cml
@@ -4689,9 +4693,9 @@ e8fea59de7da34d4 ok test/cases/modules/rename/process_old.cml
 c45ab6f734e65bc5 ok test/cases/modules/resources/names.cml
 1a74072a385e862b ok test/cases/modules/resources/var_handle_declaration.cml
 0e1662f41595e305 ok test/cases/modules/resources/var_handle_identity.cml
-203f9acc19998129 ok test/cases/modules/resources/var_handle_identity_clause.cml
+3a238a3aa901c7a4 ok test/cases/modules/resources/var_handle_identity_clause.cml
 b896a6990d9d16dd ok test/cases/modules/resources/var_handle_object_cell_promise.cml
-61e433563c5f0b4d ok test/cases/modules/resources/var_handle_two_writes.cml
+7756ff0f04435b7a ok test/cases/modules/resources/var_handle_two_writes.cml
 7a65008141930652 ok test/cases/modules/rewrite_function/apply.cml
 8ca3c342160f4a00 ok test/cases/modules/rewrite_function/ordered.cml
 1317fc7f679c61bf ok test/cases/modules/rewrite_function/ordered_explain.cml
@@ -5450,9 +5454,9 @@ a826b6c2a0e5d27f ok test/cases/opt/camel_inline/effect_beyond_inlined_type.cml
 b6830fb8478c5ba8 ok test/cases/opt/camel_inline/err_pure_body_writes.cml
 f95bd660bc55bced ok test/cases/opt/camel_inline/err_pure_instance_runs_parameter.cml
 ae2dfa6596001e79 ok test/cases/opt/camel_inline/fs_copies_order.cml
-d514519a0541c11a ok test/cases/opt/camel_inline/instance_declares_its_template_effect.cml
-35a95370c1601545 ok test/cases/opt/camel_inline/instance_declares_the_effect_the_call_brings.cml
-2b66b1ef1785fbb0 ok test/cases/opt/camel_inline/instance_signature_holds_template_and_call.cml
+784701b7fe98c242 ok test/cases/opt/camel_inline/instance_declares_its_template_effect.cml
+b24fe9773da384c2 ok test/cases/opt/camel_inline/instance_declares_the_effect_the_call_brings.cml
+16d9b3bd64732956 ok test/cases/opt/camel_inline/instance_signature_holds_template_and_call.cml
 00cc3b04b92646ea ok test/cases/opt/camel_inline/mixed_call_sites.cml
 3269418556c614f8 ok test/cases/opt/camel_inline/mutual_recursion.cml
 d19866ef55fd87d8 ok test/cases/opt/camel_inline/order_edge.cml
@@ -6177,6 +6181,7 @@ d04d7ac3987c5229 ok test/plans/feat/format/golden/options.cml
 f52c186bfd52fb67 ok test/plans/feat/format/golden/subscript.cml
 92d39afcb531f499 ok test/plans/feat/format/golden/tuple_singleton.cml
 d6d6c4db8a89e165 ok test/plans/feat/format/golden/type_params.cml
+4232793c52e2a918 ok test/plans/feat/format/golden/uses_clauses.cml
 405fb95f0be554a9 ok test/plans/feat/format/golden/when_clause.cml
 ac1d78723320e567 ok test/plans/feat/format/golden/wrap_wide_func.cml
 5c17b4617d530d18 ok test/plans/feat/format/golden/wrap_wide_rule.cml

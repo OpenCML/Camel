@@ -10,7 +10,7 @@
  * The union an instance gets from its call is written on the instance's declared type, which is the
  * funcType the compiled graph carries. This case reads that and nothing else: `std::jgir` prints each
  * graph's `signature` as the text of its funcType, so the assertion is over the instance graph's
- * signature -- `(…, x: int) => int uses var console, var fs` -- and it fails while the instance's own
+ * signature -- `(…, x: int) => int uses [var console, var fs]` -- and it fails while the instance's own
  * clause still names only what its body writes. It is not a read of any diagnostic: the program
  * compiles either way, which is why the signature is where the union is observed.
  *

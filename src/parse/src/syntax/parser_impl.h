@@ -65,6 +65,11 @@ class ParserImpl {
     // separator and not the range operator: `t[a..b]` is a slice, not an index by a range value
     // (design principles 4.2).
     bool noRange_ = false;
+    // The comma that follows a bare `uses` entry, while it is still the current token. A comma
+    // there may belong to the enclosing list (`g(f: () => int uses fs, n: int)`); when no
+    // enclosing list takes it, the error at this token is the missing bracket list, not a token
+    // that happens to fit nothing. Cleared as soon as the token is consumed.
+    uint32_t bareUsesComma_ = kNone;
 
     bool panic_     = false; // an error was reported and the parser has not resynchronized
     uint32_t depth_ = 0;     // nesting of expressions, types and blocks
@@ -144,6 +149,9 @@ class ParserImpl {
     void advance() {
         if (cur_ == TK::Eof) {
             return;
+        }
+        if (pos_ == bareUsesComma_) {
+            bareUsesComma_ = kNone;
         }
         prev_ = pos_;
         do {
@@ -283,9 +291,10 @@ class ParserImpl {
     /// At `resource` naming a resource declaration (offset `n`).
     bool atResourceDecl(uint32_t n) const;
     void parseResourceDecl();
-    /// resourceClause : ('uses' usesEntry (',' usesEntry)* | 'pure')+
+    /// resourceClause : ('uses' usesEntry | 'uses' '[' usesEntry (',' usesEntry)* ']' | 'pure')+
     /// The clause after a function's result type (design effects plan 3.1): the resources a call
-    /// touches. `uses` and `pure` are contextual keywords.
+    /// touches. `uses` and `pure` are contextual keywords. A bare `uses` names one resource; two
+    /// or more are written as one bracket list.
     void parseResourceClause();
     /// usesEntry : 'var'? identRef
     /// One resource of the clause, and whether the entry writes it (design principles 3.3): an

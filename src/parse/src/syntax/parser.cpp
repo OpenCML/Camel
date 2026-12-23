@@ -186,6 +186,13 @@ void ParserImpl::error(
     }
     panic_ = true;
     SyntaxError err;
+    // A bare `uses` entry is followed by a comma: if the enclosing list does not take it, what
+    // failed is the clause's missing bracket list, not the token after the clause. The marker is
+    // cleared when a comma is consumed as an enclosing separator, so a comma that was accepted
+    // keeps its own error.
+    if (at == bareUsesComma_ && kind != SyntaxError::Kind::UsesListNeedsBrackets) {
+        kind = SyntaxError::Kind::UsesListNeedsBrackets;
+    }
     err.kind     = kind;
     err.token    = at;
     err.expected = expected;

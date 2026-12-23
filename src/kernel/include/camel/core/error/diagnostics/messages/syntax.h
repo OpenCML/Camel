@@ -49,6 +49,11 @@ enum class SyntaxDiag : uint32_t {
     NativeNeedsFrom              = 0x000016,
     OpenIntervalHasNoFinishedEnd = 0x000017,
     AssignmentInExpression       = 0x000018,
+    // Several resources of one `uses` clause are one bracket list: a comma after a bare entry belongs
+    // to the enclosing parameter or field list (`g(f: () => int uses fs, n: int)`), so a second resource
+    // written after it is not part of the clause. Naming this refusal keeps the writer from being told
+    // only that a token did not fit.
+    UsesListNeedsBrackets = 0x000019,
 
     // Warnings (severity bits = Warn).
     ComparisonAcrossLines = 0x100001,

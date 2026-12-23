@@ -235,7 +235,7 @@ class FuncTypeLoad : public TypeLoad {
 };
 
 /// The resources a function type publishes (design effects plan 3.1): `pure` says a call
-/// touches none, `uses x, var fs` names the parameters and the resources it touches. Attached to
+/// touches none, `uses [x, var fs]` names the parameters and the resources it touches. Attached to
 /// the function type it is written after; a declaration's clause is attached to the function type
 /// of its signature, so a body-less declaration and a function type carry the same thing.
 class ResourceClauseLoad : public Load {
