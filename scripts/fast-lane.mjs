@@ -12,7 +12,8 @@
  * branch integration does not hold yet is handed, alone, to `scripts/merge-batch.mjs --no-build`, which
  * decides from the merged tree whether a build reads any of it. If one does, the branch is left to the
  * batches that build; nobody's word is taken for it. The seat is a worktree of its own, so a batch that
- * is building is not waited for.
+ * is building is not waited for. Make it with `internal/tools/new-worktree.ps1`, which installs the
+ * hooks and the local settings a push needs; a tree added by hand has neither, and every pass fails.
  *
  * What a pass found is written to `camel-fast-lane.json` in the common git directory: the time of the
  * pass and one row a branch, `landed`, `needs-build` or `failed` with the reason. The oversight watch
