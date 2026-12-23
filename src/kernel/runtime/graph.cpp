@@ -19,6 +19,7 @@
 #include "camel/graph/draft_view.h"
 #include "camel/graph/gc_graph_view.h"
 #include "camel/graph/graph_placement.h"
+#include "camel/runtime/call_handoff.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/effect_liveness.h"
 #include "camel/runtime/exec_plan.h"
@@ -3129,6 +3130,9 @@ GCGraph::GCGraph(
     // frame can hold a pointer to it for a whole call. The record keeps its `graph` field
     // current; every other field is final as of here.
     const FrameOwnershipShape frameOwnership = frameOwnershipShapeOf(*this);
+    // Settled before the record exists: the fast path in `hasArrayHandoff` reads the record, and
+    // with no record yet the question is answered from the graph itself (call_handoff.h).
+    const bool arrayHandoff                  = hasArrayHandoff(*this);
     frameLayout_                  = new FrameLayout{};
     frameLayout_->graph           = this;
     frameLayout_->runtimeDataType = runtimeDataType;
@@ -3136,6 +3140,7 @@ GCGraph::GCGraph(
     frameLayout_->staticArea      = staticArea;
     frameLayout_->loopOwnedSlots             = frameOwnership.loopOwnedSlots;
     frameLayout_->loopBorrowedFlags          = frameOwnership.loopBorrowedFlags;
+    frameLayout_->arrayHandoff               = arrayHandoff;
     frameLayout_->finalized       = runtimeDataType != nullptr;
     frameLayout_->frameSize       = frameLayout_->finalized ? frameSize() : 0;
     if (debugRecord != nullptr) {
