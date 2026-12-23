@@ -2214,6 +2214,14 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
+            SemanticDiag::RuleActionAnswerNotNode,
+            {
+                "RuleActionAnswerNotNode",
+                "The action block of the rule '{0}' answers a value of type '{1}', where a block of an action rule must answer a node: the writing the matched value becomes.",
+                "An action rule holds a block that edits the draft and answers the new writing of the matched value (graph-editing README 16.1), where the matched value is a node. The block's value is a node of the graph: the node it made, a handle it was handed or a node an operator answered. A number, a text or any other value is not a writing of the matched value, so the engine would have nothing to put where the matched node stood. End the block with a node instead of a plain value.",
+            },
+        },
+        {
             SemanticDiag::ExitInUnusedBranch,
             {
                 "ExitInUnusedBranch",

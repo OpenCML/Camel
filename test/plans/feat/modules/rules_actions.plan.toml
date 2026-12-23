@@ -114,3 +114,67 @@ expect_stdout_contains = ["RULES compiled=1", "ACTION wait root=1 made_before=1 
 expect_stdout_not_contains = ["RULES error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 30000
+
+[[tests]]
+name = "rules.action_answer_literal"
+desc = "An action rule's block answers the node that takes the place of the matched value (graph-editing README 16.1): a literal is not a node, so the rule is refused where it is written, at the literal the block answers, and the run reaches nothing."
+kind = "negative"
+case = "../../../cases/modules/rules/actions/answer_literal.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::RuleActionAnswerNotNode"
+expect_diagnostic_code = "0x03000253"
+expect_diagnostic_line = 3
+expect_diagnostic_column = 39
+expect_output_contains = ["The action block of the rule 'retype' answers a value of type 'int', where a block of an action rule must answer a node"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
+name = "rules.action_answer_literal_other_type"
+desc = "The block's answer is refused for what it is, not only when it differs from the matched value's type: a float literal where the matched value is an int is refused at the literal as well, and the diagnostic names the float."
+kind = "negative"
+case = "../../../cases/modules/rules/actions/answer_literal_other_type.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::RuleActionAnswerNotNode"
+expect_diagnostic_code = "0x03000253"
+expect_diagnostic_line = 3
+expect_diagnostic_column = 39
+expect_output_contains = ["The action block of the rule 'retype' answers a value of type 'float', where a block of an action rule must answer a node"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
+name = "rules.action_answer_after_let"
+desc = "The left side names the matched root with `let`; the block's value is still the literal it ends with, and the answer is refused there, so the answer is the block's last value however the left side names the matched root."
+kind = "negative"
+case = "../../../cases/modules/rules/actions/answer_after_let.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::RuleActionAnswerNotNode"
+expect_diagnostic_code = "0x03000253"
+expect_diagnostic_line = 4
+expect_diagnostic_column = 36
+expect_output_contains = ["The action block of the rule 'retype' answers a value of type 'float', where a block of an action rule must answer a node"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
+name = "rules.action_answer_is_a_node"
+desc = "What an action rule's block answers is a node of the draft: the matched operand `x` and the `Node?` that `eval(m)` gives are accepted and applied, the first rewriting the root to the operand and the second folding the root to the constant `eval` computes."
+kind = "behavior"
+case = "../../../cases/modules/rules/actions/answer_node.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized", "stderr_normalized"]
+expect_exit = 0
+expect_stdout_exact = "operand rewrites 1 value 1\nconstant rewrites 1 value 2\n"
+verify_script = """
+({ input, assert }) => {
+const stderr = input.normalized.stderr
+assert(stderr === '', `no warning for a rule that applied: ${stderr}`)
+}
+"""
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 15000

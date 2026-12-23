@@ -570,6 +570,8 @@ enum class SemanticDiag : uint32_t {
     CoGroupKeyNotShared = 0x00024F,
     /// A function parameter's resources are the function value's own, so `var` on the name has no meaning.
     FunctionInUsesWritable = 0x000251,
+    /// An action rule's block answers the node that takes the place of the matched value; any other type is refused at the answer.
+    RuleActionAnswerNotNode = 0x000253,
 
     // Warnings
     // 0x90 and up, clear of the warnings above.
