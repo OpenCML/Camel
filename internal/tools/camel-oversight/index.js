@@ -74,10 +74,20 @@ const hot = {
     items: { module: bootItems, blob: null, error: null },
     lines: { module: bootLines, blob: null, error: null },
 }
+// A wait that ends. `execFile`'s own timeout kills the process it started, but its callback waits for the
+// pipes, and a grandchild that outlives the kill holds them open: the promise then never settles, and a
+// beat waiting for it stops every beat after it.
+const within = (seconds, what, promise) => {
+    let timer
+    const limit = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`${what} gave no answer in ${seconds} s`)), seconds * 1000)
+    })
+    return Promise.race([promise, limit]).finally(() => clearTimeout(timer))
+}
 const gitIn = (repo, args) =>
-    new Promise((resolve, reject) =>
-        execFile('git', ['-C', repo, ...args], { env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' }, maxBuffer: 16 << 20 },
-            (error, stdout) => (error ? reject(error) : resolve(stdout))))
+    within(60, `git ${args[0]}`, new Promise((resolve, reject) =>
+        execFile('git', ['-C', repo, ...args], { env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' }, maxBuffer: 16 << 20, timeout: 50_000, killSignal: 'SIGKILL', windowsHide: true },
+            (error, stdout) => (error ? reject(error) : resolve(stdout)))))
 // The references every reading stands on (the pushed line, fsh-dev, the branches). Taken once at the
 // start of each beat, before anything reads one: the items' "merged" column, a branch's behind count and
 // the hot-reloaded files all come from them. The measurement is told it happened and does not fetch again. Only references are updated,
@@ -91,7 +101,7 @@ export function refreshPushedRefs(repo, remote = 'origin', seconds = REFS_FETCH_
     if (!repo) return Promise.resolve(refsState())
     if (refsFetch.running) return Promise.resolve({ ...refsState(), skipped: true })
     refsFetch.running = true
-    return new Promise((resolve) => {
+    const fetched = new Promise((resolve) => {
         execFile(
             'git',
             ['-C', repo, 'fetch', '--no-tags', '--prune', remote],
@@ -114,6 +124,10 @@ export function refreshPushedRefs(repo, remote = 'origin', seconds = REFS_FETCH_
                 resolve(refsState())
             },
         )
+    })
+    return within(seconds + 10, 'git fetch', fetched).catch((error) => {
+        Object.assign(refsFetch, { running: false, at: Date.now(), stale: true, error: error.message })
+        return refsState()
     })
 }
 // The text of a file as the merged line has it (hotRef), or null when it cannot be read.
@@ -202,6 +216,8 @@ const DEFAULTS = {
     // The repository the watch measures; empty turns the watch off (the channel still works).
     repo: '',
     watchSeconds: 300,
+    // How long one measurement may take before the beat gives it up and the next one starts afresh.
+    measureSeconds: 600,
     stateDir: '',
     buildHost: '',
     // The third line is how many runs hold a test slot, read from the host's own admission script:
@@ -779,6 +795,7 @@ export function apply(ctx, rawConfig) {
     const reminders = [] // the most recent deliveries, newest last
     let lastRefresh = 0
     let beating = false
+    let beatError = null // what the last beat failed on; the same failure is told once
 
     const unackedOlderThan = (minutes) =>
         [...delivered.values()]
@@ -1023,7 +1040,7 @@ export function apply(ctx, rawConfig) {
                 emit(entry)
             })
             const limits = limitsNow()
-            reading = await hot.measure.module.measure({
+            reading = await within(config.measureSeconds, 'the measurement', hot.measure.module.measure({
                 repo: config.repo,
                 fetch: config.fetch !== false,
                 stateDir: config.stateDir,
@@ -1031,7 +1048,7 @@ export function apply(ctx, rawConfig) {
                 buildProbe: config.buildProbe,
                 itemsModule: hot.items.module,
                 refsRefreshed: beatRefs.skipped ? null : { at: beatRefs.at, error: beatRefs.stale ? beatRefs.error || 'fetch failed' : null },
-            })
+            }))
             const agent = target()
             lanesNow = await lanesOf(agent ? String(agent.id) : null)
             await lookAtLines()
@@ -1118,13 +1135,23 @@ export function apply(ctx, rawConfig) {
             if (due.length > 0) deliver(due, now)
             await loadRules()
             await refreshRules(now)
+            beatError = null
             emit({ kind: 'beat', at: now, alerts: [...alerts.keys()] })
         } catch (error) {
             // A beat that throws is one missed reading, not the host's end: an error left to escape
             // becomes an unhandled rejection, and the host process stops with every session in it.
             // The common one is a beat still awaiting git when the plugin's context is disposed (a
             // reload, a failed start of another bundle): the services it then asks for are gone.
-            ctx.logger && ctx.logger.warn(`camel-oversight: a beat failed: ${error && error.message}`)
+            const why = String(error && error.message)
+            ctx.logger && ctx.logger.warn(`camel-oversight: a beat failed: ${why}`)
+            // While beats fail no rule is judged, so nothing else would say that the watch stands still.
+            if (why !== beatError) {
+                beatError = why
+                const entry = { kind: 'tell', at: Date.now(), urgent: false, text: `[看护] 这一拍没测成，提醒与常驻线检查都停在上一次读数：${why}`, session: claimed }
+                tells.push(entry)
+                record(entry)
+                emit(entry)
+            }
         } finally {
             beating = false
         }
