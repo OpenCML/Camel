@@ -1,0 +1,29 @@
+import { Graph, Node, graphs, nodes } from graph
+import { apply } from rewrite
+
+rule bad(x: int) {
+    x + 0 => func () {
+        var total: int = x
+        let bump = func () {
+            total = total + 1
+        }
+        bump()
+        total
+    }
+}
+
+func use::<F>(f: F) => F! sync {
+    return edit d from f {
+        graphs(d)->foreach<func (g: Graph) {
+            nodes(g)->foreach<func (n: Node) {
+                let _ = apply<[bad]>(n)
+            }>
+        }>
+    }
+}
+
+func main() sync {
+    let f = func (x: int) => int { x + 0 }
+    let r = try { use(f) }
+    println(r)
+}

@@ -11,6 +11,7 @@
 #include "camel/core/type/composite/array.h"
 
 #include <cstring>
+#include <source_location>
 #include <stdexcept>
 
 namespace camel::tensor {
@@ -222,8 +223,11 @@ Shape parseShapeArray(const Array *shapeArray, const type::Type *shapeType) {
 }
 
 Array *makeShapeArray(const Array *tensor, mm::IAllocator &allocator) {
-    Array *shape =
-        Array::create(allocator, type::ArrayType::create(type::Type::Int64()), tensor->rank());
+    Array *shape = Array::createAt(
+        std::source_location::current(),
+        allocator,
+        type::ArrayType::create(type::Type::Int64()),
+        tensor->rank());
     for (size_t i = 0; i < tensor->rank(); ++i) {
         shape->set(i, static_cast<rtdata::Int64>(tensor->dim(i)));
     }

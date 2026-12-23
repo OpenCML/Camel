@@ -1112,7 +1112,8 @@ static const runtime::Program *outlineRegionsAttempt(
             // way that graph does.
             extracted.graph->edit().setNameComesFromSource(graph->nameComesFromSource());
             auto *callee    = extracted.graph->edit().encode(name, name);
-            auto *fn        = ::Function::create(
+            auto *fn        = ::Function::createAt(
+                std::source_location::current(),
                 rt::makeProgram(context, program, std::span(&callee, 1)),
                 callee,
                 core::type::TupleType::create(std::vector<core::type::Type *>{}),

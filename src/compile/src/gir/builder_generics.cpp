@@ -3475,8 +3475,19 @@ GCT::node_ptr_t Builder::typedInstanceFunction(
         return tmpl->func;
     }
     const std::map<std::string, camel::core::data::data_ptr_t> values = constasDataOf(constas);
+    // The checker leaves some instance forms to the builder -- a `when` it cannot decide, a
+    // template written in another instance's body, a static expansion, a `constas` or
+    // open-rank body -- so the builder requests the checker's capture walk for every language
+    // template it instantiates. The side that decides an instance exists stays the guard's
+    // owner; the capture refusal is reported once, by the side that owns the rule, and the body
+    // the builder then builds is the one checked here.
+    std::optional<typecheck::InstanceRequestScope> checkerCaptureWalk;
+    if (tmpl->func != nullptr && tmpl->func->type() == gct::NodeKind::FUNC &&
+        !tmpl->func->ruleBinding() && !tmpl->func->nativeDeclaration()) {
+        checkerCaptureWalk.emplace(typecheck::InstanceRequestOrigin::Checker);
+    }
     // The compile-time values of the body the template is written in, for the on-demand check
-    // of its body: the checker's own walk is not active here, so the request names them.
+    // of its body: the checker's normal walk is not active here, so the request names them.
     gct::node_ptr_t checked = source->instanceFunction(
         tmpl->func,
         instanceType,

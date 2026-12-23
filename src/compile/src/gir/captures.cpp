@@ -173,9 +173,9 @@ node_handle_t Builder::captureInto(
     }
     // A stream a closure captures is refused where the closure is built (design principles 5.4): a
     // stream is an input of the region that reads it, so it travels as a parameter of the call that
-    // reads it, while the body of a closure runs outside the path that made the closure. It is
-    // refused here, at the one place a capture is made, and by the type of what is captured: the
-    // stream itself, or the step function a stream is spelled as.
+    // reads it, while the body of a closure runs outside the path that made the closure. The
+    // checker reports the refusal; its record lets the builder attach the location of the captured
+    // value.
     if (streamReadOnce(nodeTypeOf(origin))) {
         Type *valueType = valueTypeOf(nodeTypeOf(origin));
         const std::string typeText =
@@ -195,17 +195,13 @@ node_handle_t Builder::captureInto(
                     entry != nullptr ? "capture.coverage.name_hit" : "capture.coverage.miss",
                     1);
             }
-            if (entry != nullptr) {
-                if (oldOrigin != camel::source::kInvalidOriginId && oldOrigin != checkerOrigin) {
-                    entry->sink->addRelatedAt(
-                        entry->index,
-                        DiagLabel{SourceRange{oldOrigin}, "the captured value is here", ""});
-                }
-                captureCoverageSuppressed_ = true;
-                throw BuildAbortException();
+            if (entry != nullptr && oldOrigin != camel::source::kInvalidOriginId &&
+                oldOrigin != checkerOrigin) {
+                entry->sink->addRelatedAt(
+                    entry->index,
+                    DiagLabel{SourceRange{oldOrigin}, "the captured value is here", ""});
             }
         }
-        diags_->of(SemanticDiag::StreamCaptured).atOrigin(oldOrigin).commit(typeText);
         throw BuildAbortException();
     }
     return port;
@@ -355,8 +351,7 @@ bool Builder::closureCapturedName(node_handle_t node) const {
     return port != captureOriginOf_.end() && !program_->topLevelValues_.contains(port->second);
 }
 
-void Builder::requireCapturedNameWritable(
-    node_handle_t cell, const std::string &name, camel::source::origin_id_t at) {
+void Builder::requireCapturedNameWritable(node_handle_t cell) {
     if (cell == nullptr) {
         return;
     }
@@ -367,19 +362,11 @@ void Builder::requireCapturedNameWritable(
     // the body around it: the closure holds the value the name had when it was made, so nothing is
     // written through it, and the assignment is refused (design principles 3.5, "闭包不能给外面的
     // 名字赋值"). A write the body that declares the name makes is not this rule's: the closure
-    // goes on holding the value it took, and the name stands for another value afterwards.
+    // goes on holding the value it took, and the name stands for another value afterwards. The
+    // checker reports this refusal; the builder only refuses to build the write.
     if (!closureCapturedName(cell)) {
         return;
     }
-    const node_handle_t origin = captureOriginOf_.at(cell);
-    const std::string shown    = originNames_.contains(origin) ? originNames_.at(origin) : name;
-    const auto *coverage =
-        program_->generics_ != nullptr ? &program_->generics_->captureCoverage : nullptr;
-    if (coverage != nullptr && coverage->findWrite(at) != nullptr) {
-        captureCoverageSuppressed_ = true;
-        throw BuildAbortException();
-    }
-    diags_->of(SemanticDiag::ClosureAssignsCapturedName).atOrigin(at).commit(shown);
     throw BuildAbortException();
 }
 

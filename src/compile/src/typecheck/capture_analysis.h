@@ -11,11 +11,11 @@
  * function body owns a declaration, the value origin the name currently stands for, and the
  * (declaration, capturing function) pairs already reported.
  *
- * The normal walk feeds it, and so does a generic instance body the checker walks at its own
- * request (the checker's walk of the instance clone is the form's normal walk). Bodies the graph
- * builder still builds without a checker walk -- function norm parameters, rest, `constas`,
- * `with-rest`, head and open-rank bodies -- do not call it: their capture diagnostics stay with
- * the graph builder, and removing that fallback removes those reports with it.
+ * The normal walk feeds it, and so does a generic instance body the checker walks, at its own
+ * request or at the builder's request for a guarded declaration or a nested template (the
+ * checker's walk of the instance clone is the form's normal walk). A body the builder builds
+ * without a checker walk has no capture report of its own; the builder still refuses the
+ * capture it builds.
  */
 
 #pragma once
@@ -112,7 +112,7 @@ class CaptureAnalysis {
     bool noteWrite(
         CaptureWriteForm form, const gct::TypedTree::Binding &binding, const std::string &name,
         camel::source::origin_id_t at, camel::core::type::Type *valueType,
-        const camel::core::error::diagnostics_ptr_t &diagnostics, bool reportPublic);
+        const camel::core::error::diagnostics_ptr_t &diagnostics);
 
     void setCoverage(CaptureCoverage *coverage) { coverage_ = coverage; }
 

@@ -93,6 +93,9 @@ class Emitter {
     /// to choose the form one target needs; empty means no target was declared.
     explicit Emitter(
         int64_t opset, const CapabilityTable *capabilities = nullptr, std::string target = {});
+    /// Releases the counts `retain` took for counted values, after the roots they were pinned
+    /// through are unlinked.
+    ~Emitter();
 
     int64_t opset() const { return opset_; }
     /// Name of the export target ("onnxruntime-cpu"), or empty when none was declared.

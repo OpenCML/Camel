@@ -6,18 +6,17 @@
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/source/ids.h"
 
-#include <optional>
 #include <string>
 #include <unordered_map>
 
 namespace camel::compile::typecheck {
 
-/// What the checker has already reported for a capture, so the graph builder's capture rule
-/// can attach the builder's own location and keep one diagnostic per capture. The checker
-/// reports a capture at the parameter declaration or closure write point; the builder reaches
-/// the same capture from the captured value or the write, which is a different place when the
-/// captured value is a parameter. Entries name the diagnostic container and its stored index;
-/// a builder that finds an entry adds its point as a related location and reports nothing.
+/// What the checker has already reported for a stream capture, so the graph builder's capture rule
+/// can attach the builder's own location and keep one diagnostic per capture. The checker reports
+/// the capture at the parameter declaration; the builder reaches the same capture from the captured
+/// value, which is a different place when the captured value is a parameter. Entries name the
+/// diagnostic container and its stored index; the builder adds its point as a related location and
+/// reports nothing.
 class CaptureCoverage {
   public:
     struct Entry {
@@ -26,30 +25,17 @@ class CaptureCoverage {
         camel::source::origin_id_t mainOrigin = camel::source::kInvalidOriginId;
         std::string name;
         std::string type;
-        bool relatedAdded = false;
     };
 
     void registerStream(
         camel::source::origin_id_t mainOrigin, const std::string &name, const std::string &type,
         const camel::core::error::diagnostics_ptr_t &sink, std::size_t index) {
         const Key key = streamKey(mainOrigin, type);
-        entries_[key] = Entry{sink, index, mainOrigin, name, type, false};
-    }
-
-    void registerWrite(
-        camel::source::origin_id_t at, const std::string &name,
-        const camel::core::error::diagnostics_ptr_t &sink, std::size_t index) {
-        const Key key = writeKey(at);
-        entries_[key] = Entry{sink, index, at, name, std::string{}, false};
+        entries_[key] = Entry{sink, index, mainOrigin, name, type};
     }
 
     const Entry *findStream(camel::source::origin_id_t mainOrigin, const std::string &type) const {
         const auto found = entries_.find(streamKey(mainOrigin, type));
-        return found == entries_.end() ? nullptr : &found->second;
-    }
-
-    const Entry *findWrite(camel::source::origin_id_t at) const {
-        const auto found = entries_.find(writeKey(at));
         return found == entries_.end() ? nullptr : &found->second;
     }
 

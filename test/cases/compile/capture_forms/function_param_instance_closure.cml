@@ -1,0 +1,16 @@
+func id(x: int) => int {
+    return x
+}
+
+func higher::<T>(f: (x: T) => T, x: T) => T {
+    var total: T = x
+    let bump = func () {
+        total = x
+    }
+    bump()
+    return total
+}
+
+func main() sync {
+    println(higher(id, 1))
+}

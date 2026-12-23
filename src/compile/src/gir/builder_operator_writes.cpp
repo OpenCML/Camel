@@ -409,7 +409,7 @@ node_handle_t Builder::ssaAssignmentOf(const GCT::node_ptr_t &gct) {
     // name the closure reads is its capture port, and the capture's rule answers the write.
     if (ssa_.valueOf(binding) != nullptr &&
         nodeGraphOf(ssa_.valueOf(binding)) != currGraph_.get()) {
-        requireCapturedNameWritable(resolveNodeByRef(name), name, gct->origin());
+        requireCapturedNameWritable(resolveNodeByRef(name));
     }
     const GCT::node_ptr_t &written = gct->assignmentValue();
     Type *held                     = binding->type;

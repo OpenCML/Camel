@@ -21,6 +21,7 @@
 #include "catalog.h"
 #include "support.h"
 #include <format>
+#include <source_location>
 
 #include <array>
 #include <iostream>
@@ -281,12 +282,12 @@ slot_t gemmLibraryThreadsKernel(ArgsView &, ArgsView &, context::Context &) {
 
 slot_t backendKernel(ArgsView &, ArgsView &, context::Context &) {
     return camel::core::rtdata::toSlot(
-        ::String::from(std::string(k::gemmBackendName()), mm::autoSpace()));
+        ::String::fromAt(std::source_location::current(), k::gemmBackendName(), mm::autoSpace()));
 }
 
 slot_t libraryKernel(ArgsView &, ArgsView &, context::Context &) {
     return camel::core::rtdata::toSlot(
-        ::String::from(std::string(k::libraryGemmName()), mm::autoSpace()));
+        ::String::fromAt(std::source_location::current(), k::libraryGemmName(), mm::autoSpace()));
 }
 
 /// The whole account of the library GEMM's source: the file, its version and digest, or the
@@ -294,7 +295,7 @@ slot_t libraryKernel(ArgsView &, ArgsView &, context::Context &) {
 /// `gemm=` field, so "which library did these numbers come from" is answerable from the reading.
 slot_t gemmLibraryStatusKernel(ArgsView &, ArgsView &, context::Context &) {
     return camel::core::rtdata::toSlot(
-        ::String::from(std::string(k::gemmLibraryStatus()), mm::autoSpace()));
+        ::String::fromAt(std::source_location::current(), k::gemmLibraryStatus(), mm::autoSpace()));
 }
 
 } // namespace
