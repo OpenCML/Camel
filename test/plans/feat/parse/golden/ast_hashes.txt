@@ -3634,8 +3634,12 @@ da91f8af882205fa ok test/cases/effects/uses_function_entries.cml
 f48d3799af823ada ok test/cases/effects/virtual_clock_past_and_negative_sleep.cml
 594817be1a228001 ok test/cases/effects/virtual_clock_reads_its_own_moments.cml
 4246fadca226b020 ok test/cases/effects/writer_table_through_callee.cml
+c3fabd104dc89a0b ok test/cases/effects/function_value_clause/err_slot_type_carries_clause.cml
+4c7366b798612c8d ok test/cases/effects/function_value_clause/err_slot_type_uses_f.cml
 56b6d012c5884fff ok test/cases/effects/function_value_clause/opens_into_clause.cml
 5eb4b835d83f9aa3 ok test/cases/effects/function_value_clause/pure_refuses_writer.cml
+af23a8c6b9c9b1ac ok test/cases/effects/function_value_clause/slot_type_carries_clause.cml
+aadeb52187eb8a06 ok test/cases/effects/function_value_clause/slot_type_uses_f.cml
 423635ad5fcd6259 ok test/cases/effects/per_unit_settle/helper.cml
 8fde424ec522e67d ok test/cases/effects/per_unit_settle/main.cml
 ab8f0622363f1af8 ok test/cases/effects/unreachable_pair/with/reading.cml
