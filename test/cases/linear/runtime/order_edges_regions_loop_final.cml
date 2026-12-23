@@ -1,0 +1,15 @@
+/**
+ * A `var` the loop body writes and the program reads after the loop. The loop head declares only
+ * `k`; `z` is the loop's carried state and is not a component of the loop's value
+ * (`docs/design/release/graph-model/model.cn.md:111`). The read after the loop is the value the
+ * body wrote on its last round (design principles 3.5; `docs/design-principles.cn.md:218` and
+ * `docs/design/release/reference/repetition.cn.md:35-39`), not the `0` it started with.
+ */
+func main() sync {
+    var z = 0
+    let _ = (loop k = 0 while k < 2 do {
+        z = 7
+        k + 1
+    })->collect
+    println(z)
+}
