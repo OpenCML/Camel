@@ -223,7 +223,7 @@ int64_t rhsExtent(const Array &rhs, const Array &out) {
     return -1;
 }
 
-Array *runChain(
+Tensor runChain(
     const FusionGroupView &view, gc_node_ref_t head, gc_node_ref_t middle, gc_node_ref_t tail) {
     const auto headInputs = view.inputsOf(head);
     const auto midInputs  = view.inputsOf(middle);
@@ -270,17 +270,17 @@ Array *runChain(
                                                   count, count);
                     }
                 }
-                return out;
+                return Tensor(out);
             }
         }
     }
 
     // The general broadcast/scalar path: the operators' own kernels in the operators' order, so
     // the result is what running the three nodes gives (no fast path, no different bits).
-    Array *quotient = k::binary(k::BinaryOp::Div, dy, rhs, ops::resultAllocator()).take();
-    Array *scaled =
-        k::binary(k::BinaryOp::Mul, k::Operand::of(quotient), y, ops::resultAllocator()).take();
-    return k::unary(k::UnaryOp::Neg, scaled, ops::resultAllocator()).take();
+    Tensor quotient = k::binary(k::BinaryOp::Div, dy, rhs, ops::resultAllocator());
+    Tensor scaled =
+        k::binary(k::BinaryOp::Mul, k::Operand::of(quotient.get()), y, ops::resultAllocator());
+    return k::unary(k::UnaryOp::Neg, scaled.get(), ops::resultAllocator());
 }
 
 /// One pass over `lhs`, `y` and the tail's buffer: `out[i] = -(lhs[i] * y[i])`. The multiply is
@@ -296,7 +296,7 @@ template <typename T> void fusedPair(const T *lhs, const T *y, T *out, int64_t c
         });
 }
 
-Array *runPair(const FusionGroupView &view, gc_node_ref_t middle) {
+Tensor runPair(const FusionGroupView &view, gc_node_ref_t middle) {
     const auto midInputs = view.inputsOf(middle);
     k::ScalarOperand lhsStore, yStore;
     const k::Operand lhs = operandOf(view, midInputs[0], lhsStore, "tensor:mul");
@@ -316,14 +316,14 @@ Array *runPair(const FusionGroupView &view, gc_node_ref_t middle) {
                 fusedPair<double>(
                     a->dataAs<double>(), b->dataAs<double>(), out->dataAs<double>(), count);
             }
-            return out;
+            return Tensor(out);
         }
     }
 
     // The general path: the operators' own kernels in the operators' order, so the result is what
     // running the two nodes gives (no fast path, no different bits).
-    Array *product = k::binary(k::BinaryOp::Mul, lhs, y, ops::resultAllocator()).take();
-    return k::unary(k::UnaryOp::Neg, product, ops::resultAllocator()).take();
+    Tensor product = k::binary(k::BinaryOp::Mul, lhs, y, ops::resultAllocator());
+    return k::unary(k::UnaryOp::Neg, product.get(), ops::resultAllocator());
 }
 
 /// Recognizes `multiply -> neg` from the multiply: its first input is the divide whose value the
@@ -393,8 +393,7 @@ FusionGroupAction multiplyNegKernel(
     if (!among(deferred, middle)) {
         return FusionGroupAction::None;
     }
-    Array *result = runPair(view, middle);
-    view.setValueOf(node, ops::wrap(view.typeOf(node), Tensor(result)));
+    view.setValueOf(node, ops::wrap(view.typeOf(node), runPair(view, middle)));
     return FusionGroupAction::Ran;
 }
 
@@ -447,8 +446,7 @@ FusionGroupAction divideMulNegKernel(
     members.push_back(head);
     members.push_back(middle);
     group.tail = node;
-    Array *result = runChain(view, head, middle, node);
-    view.setValueOf(node, ops::wrap(view.typeOf(node), Tensor(result)));
+    view.setValueOf(node, ops::wrap(view.typeOf(node), runChain(view, head, middle, node)));
     return FusionGroupAction::Ran;
 }
 
@@ -613,7 +611,7 @@ bool linearSite(const FusionGroupView &view, gc_node_ref_t matmul, LinearSite &s
 /// their own order instead (`k::matmul` with the node's licence, then the add's, then the
 /// activation's). The bits are their bits either way, and the product's value is never left
 /// unwritten.
-Array *runLinear(const FusionGroupView &view, const LinearSite &site) {
+Tensor runLinear(const FusionGroupView &view, const LinearSite &site) {
     const auto *bias = camel::core::rtdata::fromSlot<Array *>(view.valueOf(site.bias));
     site.x->requireHostElements("tensor:matmul");
     site.w->requireHostElements("tensor:matmul");
@@ -621,32 +619,32 @@ Array *runLinear(const FusionGroupView &view, const LinearSite &site) {
         bias->requireHostElements("tensor:add");
     if (bias != nullptr && bias->rank() == 1 && bias->dtype() == site.w->dtype() &&
         bias->dim(0) == site.w->dim(1)) {
-        Array *result = k::linear(site.x, site.w, bias, ops::resultAllocator()).take();
+        Tensor result = k::linear(site.x, site.w, bias, ops::resultAllocator());
         if (site.relu != camel::runtime::kInvalidNodeRef) {
-            result = k::unary(k::UnaryOp::Relu, result, ops::resultAllocator()).take();
+            result = k::unary(k::UnaryOp::Relu, result.get(), ops::resultAllocator());
         }
         return result;
     }
-    Array *product = k::matmul(
-                         site.x,
-                         site.w,
-                         ops::resultAllocator(),
-                         usesLibraryGemm(view.graph().nodeAttrs(site.matmul)))
-                         .take();
+    Tensor product = k::matmul(
+        site.x,
+        site.w,
+        ops::resultAllocator(),
+        usesLibraryGemm(view.graph().nodeAttrs(site.matmul)));
     if (bias == nullptr) {
-        return site.relu != camel::runtime::kInvalidNodeRef
-                   ? k::unary(k::UnaryOp::Relu, product, ops::resultAllocator()).take()
-                   : product;
+        if (site.relu != camel::runtime::kInvalidNodeRef) {
+            return k::unary(k::UnaryOp::Relu, product.get(), ops::resultAllocator());
+        }
+        return product;
     }
-    Array *sum = k::binary(
-                     k::BinaryOp::Add,
-                     k::Operand::of(product),
-                     k::Operand::of(bias),
-                     ops::resultAllocator())
-                     .take();
-    return site.relu != camel::runtime::kInvalidNodeRef
-               ? k::unary(k::UnaryOp::Relu, sum, ops::resultAllocator()).take()
-               : sum;
+    Tensor sum = k::binary(
+        k::BinaryOp::Add,
+        k::Operand::of(product.get()),
+        k::Operand::of(bias),
+        ops::resultAllocator());
+    if (site.relu != camel::runtime::kInvalidNodeRef) {
+        return k::unary(k::UnaryOp::Relu, sum.get(), ops::resultAllocator());
+    }
+    return sum;
 }
 
 FusionGroupAction linearKernel(
@@ -713,14 +711,13 @@ FusionGroupAction linearKernel(
     if (site.relu != camel::runtime::kInvalidNodeRef && !among(deferred, site.add)) {
         return FusionGroupAction::None;
     }
-    Array *result = runLinear(view, site);
     // The nodes computed here, for the reports that say what the group stood for (profile.h).
     members.push_back(site.matmul);
     if (site.add != node) {
         members.push_back(site.add);
     }
     group.tail = node;
-    view.setValueOf(node, ops::wrap(view.typeOf(node), Tensor(result)));
+    view.setValueOf(node, ops::wrap(view.typeOf(node), runLinear(view, site)));
     return FusionGroupAction::Ran;
 }
 

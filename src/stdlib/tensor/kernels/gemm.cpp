@@ -409,18 +409,23 @@ Tensor matmul(const Array *lhs, const Array *rhs, mm::IAllocator &allocator, boo
     // the elementwise operators (dtype.h), with f32 as the accumulator the declaration states.
     // The result type stays the element type the program wrote.
     if (outType == TypeCode::BFloat16 || outType == TypeCode::Float16) {
-        Array *wideLhs = lhs->dtype() == TypeCode::Float32
-                             ? const_cast<Array *>(lhs)
-                             : cast(lhs, TypeCode::Float32, allocator).take();
-        Array *wideRhs = rhs->dtype() == TypeCode::Float32
-                             ? const_cast<Array *>(rhs)
-                             : cast(rhs, TypeCode::Float32, allocator).take();
-        return cast(matmul(wideLhs, wideRhs, allocator, library).take(), outType, allocator);
+        // A widened operand is a private copy owned here; an operand already at f32 is borrowed.
+        Tensor wideLhsOwner =
+            lhs->dtype() == TypeCode::Float32 ? Tensor() : cast(lhs, TypeCode::Float32, allocator);
+        Tensor wideRhsOwner =
+            rhs->dtype() == TypeCode::Float32 ? Tensor() : cast(rhs, TypeCode::Float32, allocator);
+        const Array *wideLhs = wideLhsOwner.get() != nullptr ? wideLhsOwner.get() : lhs;
+        const Array *wideRhs = wideRhsOwner.get() != nullptr ? wideRhsOwner.get() : rhs;
+        Tensor product       = matmul(wideLhs, wideRhs, allocator, library);
+        return cast(product.get(), outType, allocator);
     }
     const TypeCode compute = outType == TypeCode::Bool ? TypeCode::Int64 : outType;
-    const Array *a         = lhs->dtype() == compute ? lhs : cast(lhs, compute, allocator).take();
-    const Array *b         = rhs->dtype() == compute ? rhs : cast(rhs, compute, allocator).take();
-    Array *out      = createTensor(compute, plan.outShape, allocator);
+    Tensor aOwner          = lhs->dtype() == compute ? Tensor() : cast(lhs, compute, allocator);
+    Tensor bOwner          = rhs->dtype() == compute ? Tensor() : cast(rhs, compute, allocator);
+    const Array *a         = aOwner.get() != nullptr ? aOwner.get() : lhs;
+    const Array *b         = bOwner.get() != nullptr ? bOwner.get() : rhs;
+    Tensor outOwner(createTensor(compute, plan.outShape, allocator));
+    Array *out = outOwner.get();
 
     const int64_t batches = static_cast<int64_t>(numelOf(plan.batchShape));
     const int64_t aSize = plan.M * plan.K, bSize = plan.K * plan.N, cSize = plan.M * plan.N;
@@ -491,7 +496,7 @@ Tensor matmul(const Array *lhs, const Array *rhs, mm::IAllocator &allocator, boo
     if (compute != outType) {
         return cast(out, outType, allocator);
     }
-    return Tensor(out);
+    return outOwner;
 }
 
 Tensor linear(const Array *x, const Array *weight, const Array *bias, mm::IAllocator &allocator) {
@@ -508,9 +513,11 @@ Tensor linear(const Array *x, const Array *weight, const Array *bias, mm::IAlloc
     const bool allFloat = x->dtype() == TypeCode::Float32 && weight->dtype() == TypeCode::Float32 &&
                           (!bias || bias->dtype() == TypeCode::Float32);
     if (!allFloat) {
-        Array *product = matmul(x, weight, allocator).take();
-        return bias ? binary(BinaryOp::Add, Operand::of(product), Operand::of(bias), allocator)
-                    : Tensor(product);
+        Tensor product = matmul(x, weight, allocator);
+        if (!bias) {
+            return product;
+        }
+        return binary(BinaryOp::Add, Operand::of(product.get()), Operand::of(bias), allocator);
     }
     const int64_t in = weight->dim(0);
     const int64_t M  = static_cast<int64_t>(x->numel()) / std::max<int64_t>(in, 1);
