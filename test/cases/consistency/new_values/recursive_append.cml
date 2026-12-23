@@ -1,17 +1,19 @@
 /**
- * A recursive `var` array parameter appends one element per call. The append is the last use of
- * the handed-in formal, so the plan leaves the update to the array's own count; the caller hands
- * the array on, so the count is one and every append runs in place -- no full copy at any round.
+ * A recursive `var` array parameter appends one element per call, at the call's entry. The append
+ * is the last use of the array the call received, so the plan leaves the update to the array's
+ * own count rather than proving a copy; the caller's write-back still holds the old array, so the
+ * count at run time is above one until the call handoff hands it over.
  */
 func grow(var xs: int[], n: int) => int sync {
-    if n == 0 then 0 else {
-        xs = xs->append<n>
-        grow(xs, n - 1) + 1
-    }
+    xs = xs->append<n>
+    if n == 0 then 0 else grow(xs, n - 1) + 1
+}
+
+func run() => int sync {
+    var seed: int[] = []
+    grow(seed, 32)
 }
 
 func main() sync {
-    var seed: int[] = []
-    let result = grow(seed, 32)
-    println(result)
+    println(run())
 }

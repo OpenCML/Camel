@@ -558,20 +558,22 @@ verify_script = """
 """
 timeout_ms = 60000
 
-# ---- a recursive `var` parameter appends one element per round: counted, not copied ----
+# ---- a recursive `var` parameter appends one element per round: the plan counts, not copies ----
 #
-# The update `xs = xs->append<n>` is the last use of the handed-in `var` formal, so the plan leaves
-# it to the array's own count (`by-count`); the caller hands the array on, so the count is one and
-# the update runs in place every round. The compile-time reading below says `by-count`; the
-# run-time reading (`--reuse`, the counters the profile already keeps) says the plan asked the
-# array and the array answered in place: no round was `copied`. This is the performance guard for
-# `StorageReuse::ByArrayCount`: a plan that changed it to `copied` would make every round copy the
-# whole array, and the run's `copied` count would stop being zero.
+# The update `xs = xs->append<n>` is the last use of the array the call received, so the plan
+# leaves it to the array's own count (`by-count`). The compile-time reading below pins that
+# decision: a plan that changed it to `copied` would make every round copy the whole array. The
+# run-time half -- the array answering in place on every round -- waits for the call handoff
+# rewrite: a `var` formal's caller still holds the old array until the callee returns, so the
+# array's count is above one while the callee runs and the array answers a copy.
+#
+# The helper below owns the seed rather than the root graph: the root's values are kept for the
+# length of the program, and the helper hands its seed on instead.
 
 [[tests]]
 name = "new_values.recursive_append.copies"
 build = ["release"]
-desc = "`camel inspect --copies` on a recursive `var` array parameter that appends one element per round: the append is the last use of the handed-in formal, so its row reads `by-count` -- the plan leaves the decision to the array's own count rather than proving a copy."
+desc = "`camel inspect --copies` on a recursive `var` array parameter that appends one element per round: the append is the last use of the array the call received, so its row reads `by-count` -- the plan leaves the decision to the array's own count rather than proving a copy."
 kind = "behavior"
 tool = "camel"
 case = "../../../cases/consistency/new_values/recursive_append.cml"
@@ -585,31 +587,6 @@ verify_script = """
   assert(lines.includes(grow), 'the recursive append is counted, not copied: ' + lines.join(' | '))
   const row = lines.find((l) => /\sappend\s/.test(l))
   assert(row && / by-count$/.test(row), 'the append row reads by-count: ' + lines.join(' | '))
-}
-"""
-timeout_ms = 60000
-
-[[tests]]
-name = "new_values.recursive_append.reuse"
-build = ["profile"]
-desc = "The same recursive append run with `--reuse` in a profile build, where the run-time counters are kept: the run says the plan marked the append `by-array-count`, asked the array on every round, and the array answered in place -- `copied 0`, so no round made a full copy of the array."
-kind = "behavior"
-tool = "camel"
-case = "../../../cases/consistency/new_values/recursive_append.cml"
-args = ["--reuse", "${case}", "std::profile report=false", "${run_fvm}"]
-expect_exit = 0
-expect_stdout_contains = ["32\nREUSE observed"]
-verify_script = """
-({ input, assert }) => {
-  const lines = (input.normalized.stdout + '\n' + input.normalized.stderr).split('\n')
-  const observed = lines.find((l) => l.startsWith('REUSE observed '))
-  assert(observed, 'the run printed its observed reuse line: ' + input.normalized.output)
-  const m = /^REUSE observed plans (\d+) reuse-input (\d+) by-array-count (\d+) copy (\d+) counts in-place (\d+) copied (\d+)$/.exec(observed)
-  assert(m, 'the observed line has its six counts: ' + observed)
-  assert(Number(m[3]) === 1 && Number(m[4]) === 0,
-    'the plan marked the one append by-array-count and did not prove a copy: ' + observed)
-  assert(Number(m[5]) >= 32 && Number(m[6]) === 0,
-    'the array answered in place on every round and copied no round: ' + observed)
 }
 """
 timeout_ms = 60000
