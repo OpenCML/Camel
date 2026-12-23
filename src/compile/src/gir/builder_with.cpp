@@ -65,7 +65,7 @@ void Builder::requireWritableRoot(const GCT::node_ptr_t &expr, const std::string
     // outside one: it has nothing to be written through either way.
     if (const node_handle_t node = resolveNodeByRef(name);
         closureCapturedName(node) && ssa_.find(nodeScope_, name) != nullptr) {
-        requireCapturedNameWritable(node, name, expr->origin());
+        requireCapturedNameWritable(node);
     }
     diags_->of(SemanticDiag::ImmutablePassedToVarParam).atOrigin(expr->origin()).commit(name, callee);
     throw BuildAbortException();
