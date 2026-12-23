@@ -900,10 +900,9 @@ void planLoopStateReuse(const GCGraph &graph, ExecPlan &plan) {
     // The writer of a loop state's storage decision. The reading above states the rule; this is the
     // same rule applied to the graph the plan was built from, and its answer is written where every
     // back end reads it: the column of the update nodes the round writes the state through. A state
-    // the rule cannot read at all is left to the array's own count (`StorageReuse::ByArrayCount`),
-    // which is in place when the array is the only holder -- the safe answer, and never a third
-    // one. A chain node the plan has no position for is skipped: no decision reaches the back end
-    // there, and the reading says so (`Unknown`) instead of guessing.
+    // the rule cannot read at all copies: the plan decides from the graph, not from the array's
+    // count at run time. A chain node the plan has no position for is skipped: no decision reaches
+    // the back end there, and the reading says so (`Unknown`) instead of guessing.
     const auto &table = camel::core::OperatorTable::instance();
     for (size_t index = 0; index < plan.topo.size(); ++index) {
         const gc_node_ref_t ref = plan.topo[index];
@@ -914,10 +913,8 @@ void planLoopStateReuse(const GCGraph &graph, ExecPlan &plan) {
         const LoopView loop(graph, ref);
         for (size_t j = 0; j < loop.stateCount(); ++j) {
             const StateRead read       = readLoopState(graph, ref, j, table, nullptr);
-            const StorageReuse written = read.plan == StateAnswer::InPlace ? StorageReuse::Input
-                                         : read.plan == StateAnswer::Copy
-                                             ? StorageReuse::Copy
-                                             : StorageReuse::ByArrayCount;
+            const StorageReuse written =
+                read.plan == StateAnswer::InPlace ? StorageReuse::Input : StorageReuse::Copy;
             for (const gc_node_ref_t update : read.chain) {
                 const size_t at = update < plan.topoIndexByRef.size() ? plan.topoIndexByRef[update]
                                                                       : ExecPlan::kNotInPlan;

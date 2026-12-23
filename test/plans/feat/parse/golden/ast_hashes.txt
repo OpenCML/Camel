@@ -3410,6 +3410,7 @@ f333696142d02f3e ok test/cases/consistency/new_values/dropped_nested_block.cml
 57eea74f501fe69b ok test/cases/consistency/new_values/fannkuch_v1_original.cml
 2e64caa6d03780f0 ok test/cases/consistency/new_values/loop_carried_counter.cml
 e5104cf865dd57a5 ok test/cases/consistency/new_values/macro_append.cml
+32bd85cbbe21c8f8 ok test/cases/consistency/new_values/old_array_after_update.cml
 d734edad9d83ec00 ok test/cases/consistency/new_values/peek.cml
 ca545f1410ceb4a3 ok test/cases/consistency/new_values/peek_loop.cml
 80f95c6ee2e59b4c ok test/cases/consistency/new_values/rebinding_loop.cml
