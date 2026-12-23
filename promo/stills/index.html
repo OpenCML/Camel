@@ -1,0 +1,72 @@
+<!doctype html>
+<!-- Copyright (c) the OpenCML Organization. SPDX-License-Identifier: MIT -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Camel: three stills</title>
+<style>
+@font-face { font-family: Text; src: url(../attention/fonts/label.ttf); }
+@font-face { font-family: Code; src: url(../attention/fonts/mono.ttf); }
+@font-face { font-family: Code; src: url(../attention/fonts/mono-bold.ttf); font-weight: 600; }
+:root { --paper: #f7f8f8; --ink: #15181c; --quiet: #8b9198; --faint: #c3c8cd; --wait: #1746d1; }
+* { margin: 0; box-sizing: border-box; }
+body { background: #dfe2e4; }
+.frame { position: relative; width: min(100%, 1920px); aspect-ratio: 16 / 9; background: var(--paper); color: var(--ink); overflow: hidden; margin: 0 auto 48px; }
+svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+text { font-family: Code, Consolas, monospace; font-size: 40px; fill: var(--ink); white-space: pre; }
+.k { fill: var(--quiet); }
+.n { font-size: 40px; fill: var(--quiet); text-anchor: end; }
+.n.on { fill: var(--wait); font-weight: 600; }
+.e { fill: none; stroke: var(--wait); stroke-width: 2; }
+.name { fill: var(--wait); }
+.say { font-family: Text, "Segoe UI", sans-serif; font-size: 42px; letter-spacing: -.012em; }
+.zh { font-family: "Microsoft YaHei UI", "Noto Sans SC", sans-serif; font-size: 24px; fill: var(--quiet); }
+</style>
+<div class="frame" id="f1"><svg viewBox="0 0 1920 1080"></svg></div>
+<div class="frame" id="f2"><svg viewBox="0 0 1920 1080"></svg></div>
+<div class="frame" id="f3"><svg viewBox="0 0 1920 1080"></svg></div>
+<script>
+// The attention program, and the only picture there is of it: its own words, where they stand and what they wait for.
+const CODE = [
+    ['func attention(x: Tensor) => Tensor {', 0],
+    ['    let q = x @ m.wq', 1],
+    ['    let k = x @ m.wk', 1],
+    ['    let v = x @ m.wv', 1],
+    ['    let score = q @ transpose(k) / m.scale', 2],
+    ['    return softmax(score) @ v', 3],
+    ['}', 0],
+];
+const W = 23.44, LEFT = 480, TOP = 262, LEAD = 78;
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const ink = (s) => esc(s).replace(/\b(func|let|return)\b/g, '<tspan class="k">$1</tspan>');
+const put = (id, body) => (document.querySelector(id + ' svg').innerHTML = body);
+const say = (en, zh) => `<text class="say" x="${LEFT}" y="920">${en}</text><text class="zh" x="${LEFT}" y="972">${zh}</text>`;
+
+// one: the page, numbered the way an editor numbers it
+const page = (number, on) => CODE.map(([s, step], i) => {
+    const y = TOP + i * LEAD;
+    const n = number(i, step);
+    return (n ? `<text class="n ${on(step) ? 'on' : ''}" x="${LEFT - 70}" y="${y}">${n}</text>` : '') + `<text x="${LEFT}" y="${y}">${ink(s)}</text>`;
+}).join('');
+put('#f1', page((i, step) => (step ? i : 0), () => false)
+    + say('Five lines, one after another.', '五行，一行接着一行。'));
+
+// two: the same words, each line standing under what it waits for
+const col = (n) => 340 + n * W;
+const PART = { q: ['q = x @ m.wq', col(5), 270], k: ['k = x @ m.wk', col(23), 270], v: ['v = x @ m.wv', col(41), 270],
+    s: ['score = q @ transpose(k) / m.scale', col(0), 486], r: ['softmax(score) @ v', col(16), 702] };
+const at = (p, n) => PART[p][1] + (n + 0.5) * W;
+const edge = (a, ca, b, cb) => {
+    const x0 = at(a, ca), y0 = PART[a][2] + 16, x1 = at(b, cb), y1 = PART[b][2] - 40, m = (y0 + y1) / 2;
+    return `<path class="e" d="M${x0} ${y0}C${x0} ${m} ${x1} ${m} ${x1} ${y1}"/>`;
+};
+const named = (s) => esc(s).replace(/\b(q|k|v|score)\b/g, '<tspan class="name">$1</tspan>');
+put('#f2', Object.values(PART).map(([s, x, y]) => `<text x="${x}" y="${y}">${named(s)}</text>`).join('')
+    + edge('q', 0, 's', 8) + edge('k', 0, 's', 22) + edge('s', 2, 'r', 10) + edge('v', 0, 'r', 17)
+    + `<text class="say" x="340" y="920">Keep only what each line waits for.</text><text class="zh" x="340" y="972">只留下每一行真正在等的东西。</text>`);
+
+// three: the page again, numbered by what can start
+put('#f3', page((i, step) => step, (step) => step === 1)
+    + say('Three of them never had to wait.', '有三行，从来不用等。'));
+</script>
+</html>
