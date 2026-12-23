@@ -3889,6 +3889,7 @@ f0e8103bec8d28a1 ok test/cases/linear/runtime/var_read_before_write.cml
 49158dd47e51dd03 ok test/cases/linear/subscript/take_rows.cml
 4e5d401c53db3d11 ok test/cases/mm/blocks.cml
 f675a58e4fe4e5ef ok test/cases/mm/complex.cml
+5d704c0c1231590d ok test/cases/mm/gc_quarantine.cml
 7a8099c217964142 ok test/cases/mm/mem_blocks.cml
 31ba3429c79059da ok test/cases/mm/mem_collect.cml
 dc88bf394bbf847a ok test/cases/mm/capacity/perm_query_types.cml
