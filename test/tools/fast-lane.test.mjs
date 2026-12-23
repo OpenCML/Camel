@@ -106,6 +106,13 @@ try {
     now = pass()
     check('a change to the watch lands without a host run', holds(plugin) && !fs.existsSync(hostRan), now.text)
 
+    git(maker, 'merge', '--quiet', '--no-ff', '-m', 'the tip comes in', 'origin/integration')
+    git(maker, 'commit', '--quiet', '--allow-empty', '-m', 'nothing new')
+    git(maker, 'push', '--quiet', 'origin', 'fsh-dev')
+    const before = git(remote, 'rev-parse', 'integration')
+    now = pass()
+    check('a branch with nothing new is no failure and makes no merge', now.row('fsh-dev').outcome === 'landed' && git(remote, 'rev-parse', 'integration') === before, now.text)
+
     fs.writeFileSync(path.join(seat, '.git/camel-fast-lane.lock'), '999999999')
     const late = branch('fsh-dev', { 'docs/page.md': 'three\n' }, 'a page')
     now = pass()
