@@ -1941,15 +1941,22 @@ camel::runtime::RewriteSelection makeRewriteSelection(
             // count it, so without that reference the first metric would give the argument back,
             // its count would reach zero, and the second metric would be given a released Match --
             // in count mode the argument is freed there. The one reference the Match was made with
-            // is the candidate's own and comes back when the last metric has run.
+            // is the candidate's own and comes back when the last metric has run, from the root,
+            // because the last metric's safepoint may have moved the Match; `argument` is declared
+            // before this guard, so the roots that name it outlive the guard's destructor.
             struct MatchReference {
-                rtdata::Object *value = nullptr;
+                const MetricMatchArg *argument = nullptr;
                 ~MatchReference() {
-                    if (value != nullptr) {
+                    if (argument == nullptr || argument->roots.empty()) {
+                        return;
+                    }
+                    // The last metric's safepoint may have moved the Match: the root names where it
+                    // is now, and the reference the candidate held is handed back from there.
+                    if (rtdata::Object *value = argument->roots.back()->get(); value != nullptr) {
                         value->releaseCount();
                     }
                 }
-            } candidateMatch{argument.roots.back()->get()};
+            } candidateMatch{&argument};
             const auto callMetric   = [&](::Function *function) -> slot_t {
                 if (function == nullptr) {
                     return NullSlot;
