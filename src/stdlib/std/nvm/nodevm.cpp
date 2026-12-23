@@ -2540,6 +2540,13 @@ slot_t NodeVMSchedPass::callGraph(
     for (size_t i = 0; i < closureNodes.size() && i < closure.size(); ++i) {
         frame->set(graph->node(closureNodes[i])->dataIndex, closure[i]);
     }
+    // The formals the caller hands over take hold of their references where the callee enters, as
+    // they do at a call position inside a graph: the prefetched copies of a formal read more than
+    // once and the give-back of one read not at all. A caller outside the graph runtime (a pass,
+    // a rule's condition, a binding) has no call position of its own, so no other entry runs these
+    // rows; without them a formal read twice is handed off on its first use and freed under the
+    // second.
+    camel::execute::applyCalleeIncoming(*graph->execPlan(), frame);
     return call(graph, frame, program, true);
 }
 
