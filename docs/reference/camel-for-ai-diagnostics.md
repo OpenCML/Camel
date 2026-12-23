@@ -61,7 +61,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 
 | `ComparisonAcrossLines` | This '>' is read as a comparison with the next line, which starts with {0}: two statements may have been joined into one. |
 
-**Semantic — errors** (`SemanticDiag`) — 271
+**Semantic — errors** (`SemanticDiag`) — 272
 
 | `Redeclaration` | Redeclaration of reference: '{0}'. |
 | `ModuleNotFound` | Module '{0}' not found. {1} |
@@ -182,6 +182,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `StaticAccessNotConstant` | The key '{0}' of a 't.[...]' access is not known when the function is compiled. |
 | `StaticComprehensionVoidElement` | The block for the field '{0}' of '{1}' gives no value, so the comprehension has no element for it. |
 | `StaticIndicesNotTuple` | 'indices' walks the positions of a tuple, but '{0}' has type '{1}'. |
+| `EnumVariantNameNotConstant` | The key '{0}' of an 'E::[...]' variant is not known when the function is compiled. |
 | `StaticLoopSequenceNotKnown` | The sequence of a 'static loop' must be known when the function is compiled: '{0}' is not. |
 | `StaticHeadNameCount` | The head of this loop names {0} things; '{1}' gives {2} for each round. |
 | `RestParameterNotLast` | The rest parameter '..{0}' must be the last parameter. |
