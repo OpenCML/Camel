@@ -4365,10 +4365,8 @@ $liveTrustedFlag = if ($live.Trusted) { '1' } else { '0' }
         # children of this one command and never take slots of their own; the old per-case tickets are
         # gone and must not come back.
         #
-        # The build slot is a different matter and is held through this stage: the plan reads the
-        # tree that slot owns, so a run given the slot would delete the tree under a live plan. The
-        # price is that a build slot stays idle for the length of the plan; a reader/writer lock on
-        # the same file would cost the same, because the lock a slot is, is that file.
+        # The build slot is given back before this stage: the plan reads the checkout and the install
+        # the build kept for it, not the slot's tree (see "the plan reads the kept install").
         $testSlotHead = @"
 
 # --- the test slot ------------------------------------------------------------------------
@@ -6371,7 +6369,7 @@ export CAMEL_BRANCH='$branch'
 # ``patch=<sha256>`` beside ``dirty=<n>``, so a reading of HEAD plus a change says which change.
 export CAMEL_PATCH_SHA256='$patchHash'
 # --- the run's slots ---------------------------------------------------------
-# A run holds one build slot and one test slot for its whole life. The two kinds are
+# A run holds a build slot while it builds and a test slot while it runs its plan. The two kinds are
 # separate files, so a build never waits behind a plan and a plan never waits behind one
 # build. Each slot is a file under ```$slot_dir`` held with ``flock``: the kernel drops a
 # held lock when the last holder dies, so a run that is killed -- a lane's own timeout, a
@@ -7129,6 +7127,7 @@ if [ '$NoBuild' != 'True' ]; then
     # The three names that used the checkout by path now name the slot's tree: the root the build and
     # the plan run in, the install this run reads, and the cache's base (the source sits at the same
     # relative place in every slot tree, so a file hashes the same whatever the lane's checkout is).
+    checkout_root="`$R"
     R="`$slot_tree"
     export R
     cd "`$R" || exit 2
@@ -7289,12 +7288,9 @@ build_started_s=`$(date +%s)
     echo "BUILD_SECONDS=`$CAMEL_GATE_BUILD_SECONDS"
     stage_end build
     echo "BUILD_EXIT=`$code"
-# The build slot is not given back with the build. Every stage after this line -- the tree-state
-    # check, the plan, the gpu observation, the checkers and the readings' packing -- reads the tree
-    # this build wrote, and the run that takes this slot deletes that tree and copies another one in
-    # its place (``rm -rf`` then tar, in the build block above). A build that ends and a plan that is
-    # still reading must not be two runs on one tree, so the slot goes back at the end of this script,
-    # where the readings are in.
+# The build slot is not given back on this line: the run that takes it empties the slot's tree, and
+    # the stamps, the kept copy and the tree-state check below still read it. It goes back once this
+    # run has moved to its checkout and the kept install (see "the plan reads the kept install").
     # Whether the cache carried this build: its hit rate, size and evictions, on one line.
     if [ "`${CAMEL_USE_CCACHE:-}" = 1 ]; then
         echo "[camel-remote] ccache after build: `$(ccache -s 2>/dev/null | grep -iE 'hits|cache size|cleanups' | tr -s ' ' | paste -sd ';' -)"
@@ -7367,7 +7363,9 @@ build_started_s=`$(date +%s)
     # The slot is given back when this run ends and the next lane to take it builds over this install,
     # so a `-NoBuild` run that follows later would find it gone. A copy of the install is kept for this
     # tree, where no slot writes, and that run looks there first.
+    kept_now=''
     if bash "`$install_lock_tool" retain "`$retain_key" "$verifyTag" "`$build_install_dir"; then
+        kept_now=1
         echo "[camel-remote] kept a copy of this build's install for this tree: `$(bash "`$install_lock_tool" retained-path "`$retain_key" "$verifyTag")"
     else
         echo "[camel-remote] WARNING: this build's install could not be kept for this tree; a later -NoBuild run reads whatever the slot holds then"
@@ -7403,6 +7401,45 @@ build_started_s=`$(date +%s)
     if ! tree_probe after-build; then
         echo '__CAMEL_REMOTE_TREE_FAILED__'
         exit 6
+    fi
+    # The plan reads the kept install: this run goes back to its checkout, which holds the same sources
+    # the slot's tree was copied from, names the kept copy as its out/<tag> as a -NoBuild run does, and
+    # gives the build slot to the next build. The checkers and the generated-file step read the build
+    # tree itself (compile paths, products that are not kept), so a run that asked for either stays in
+    # the slot, and so does one whose copy could not be kept or locked.
+    # >>> plan_from_kept
+    plan_from_kept() {   # plan_from_kept <checkout> <kept install> <tag>: move this run there, or answer 1 with nothing changed
+        local at="`$1" kept_at="`$2" tag="`$3" lock_file one
+        [ -f "`$kept_at/build-info.json" ] && [ -d "`$kept_at.buildtree" ] || return 1
+        if [ -e "`$at/out/`$tag" ] && [ ! -L "`$at/out/`$tag" ]; then return 1; fi
+        lock_file=`$(bash "`$install_lock_tool" install-lock-path "`$kept_at") || return 1
+        mkdir -p "`$at/out" "`$at/build" || return 1
+        for one in "`$kept_at.buildtree"/*; do
+            [ -e "`$one" ] || continue
+            rm -rf "`$at/build/`$(basename -- "`$one")"
+            cp -a -- "`$one" "`$at/build/" || return 1
+        done
+        rm -f "`$at/out/`$tag"
+        ln -s "`$kept_at" "`$at/out/`$tag" || return 1
+        # Descriptor 5 leaves the slot's install and takes the kept one. The slot is still held here, so
+        # nothing writes the slot's install in between.
+        exec 5>>"`$lock_file"
+        if ! bash "`$install_lock_tool" install-lock shared 5 "`$kept_at"; then
+            rm -f "`$at/out/`$tag"
+            return 1
+        fi
+        cd "`$at" || return 1
+        R="`$at"
+        export CAMEL_HOME="`$at/out/`$tag" CAMEL_PLAN_INSTALL="`$kept_at"
+        install_found="`$kept_at"
+        symlinked_install='True'
+    }
+    # <<< plan_from_kept
+    if [ -n "`$kept_now" ] && [ -z '$checkList' ] && [ '$Generate' != 'True' ] && plan_from_kept "`$checkout_root" "`$kept_install" '$verifyTag'; then
+        release_slot 7
+        echo "[camel-remote] build slot returned: the plan reads `$kept_install from `$R"
+    else
+        echo "[camel-remote] the build slot stays with this run: what follows reads the slot's tree"
     fi
 fi
 # The AST snapshot record (only with -UpdateAstHashes): before the plan, because the plan reads the
@@ -7602,13 +7639,12 @@ if [ -n "`$run_leftovers" ]; then
     # shell closes its end, which it does two lines below, so a bare `wait` here never returns.
     wait `$run_leftovers 2>/dev/null
 fi
-# The plan, the gpu observation and the checkers have read the tree this build wrote, and the
-# readings are packed: the slot that owns that tree can go to the next run now. This is the release
-# point, not the build's own end, for the reason the build block gives. ``release_slot`` reads the
+# A run that stayed in its slot's tree has read it and the readings are packed: the slot can go to the
+# next run now. ``release_slot`` reads the
 # holder record this run wrote at ``take_slot`` and clears it before closing the lock; the record is
 # kept beside the tree as the last holder's so the next run's restore can name whose changes it is
 # discarding. A `-NoBuild` run never took the slot, so nothing is closed for it.
-if [ -n "`${CAMEL_SLOT_BUILD_INDEX:-}" ]; then
+if [ -n "`${CAMEL_SLOT_BUILD_INDEX:-}" ] && [ -n "`${slot_holder_file:-}" ]; then
     release_slot 7
     echo "[camel-remote] build slot returned"
 fi
