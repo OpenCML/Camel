@@ -35,12 +35,13 @@ func lossAt(w: float[4], x: float[4], t: float) => float {
 }
 
 /// The forward loop: the loss of every round collected, the total summed, the budget deciding how
-/// many rounds run.
+/// many rounds run. Its final state is the last state of its sequence
+/// (`docs/design/release/reference/repetition.cn.md:36`).
 func forward(w: float[4], xs: float[6, 4], ts: float[6], budget: float[1]) => (float[], int, float) {
-    return loop acc = [] as float[], j = 0 as int, total = 0.0 while j < 6 && total < budget[0] do {
+    return (loop acc = [] as float[], j = 0 as int, total = 0.0 while j < 6 && total < budget[0] do {
         let l = lossAt(w, rowAt(xs, j), targetAt(ts, j))
         (acc->append<l>, j + 1, total + l)
-    }
+    })->last
 }
 
 with <m: P>
@@ -56,10 +57,10 @@ func lossWith(w: float[4], xs: float[6, 4], ts: float[6], budget: float[1]) => f
 
 /// The weight vector with coordinate `k` moved by `delta`.
 func perturbed(w: float[4], k: int, delta: float) => float[4] {
-    let (moved, counter) = loop acc = [] as float[], i = 0 as int while i < 4 do {
+    let (moved, counter) = (loop acc = [] as float[], i = 0 as int while i < 4 do {
         let v = if i == k then w[i] + delta else w[i]
         (acc->append<v>, i + 1)
-    }
+    })->last
     return moved as float[4]
 }
 
@@ -82,16 +83,16 @@ func main() sync {
     println('loss {}'->format<l>)
     println('grad {}'->format<g.w>)
     let h = 0.0001
-    let (fd, fdCounter) = loop acc = [] as float[], j = 0 as int while j < 4 do {
+    let (fd, fdCounter) = (loop acc = [] as float[], j = 0 as int while j < 4 do {
         let d = (lossWith(perturbed(w, j, h), xs, ts, budget) - lossWith(perturbed(w, j, 0.0 - h), xs, ts, budget)) / (2.0 * h)
         (acc->append<d>, j + 1)
-    }
+    })->last
     println('finite {}'->format<fd>)
-    let (worst, worstCounter) = loop acc = 0.0, j = 0 as int while j < 4 do {
+    let (worst, worstCounter) = (loop acc = 0.0, j = 0 as int while j < 4 do {
         let scale = if mag(g.w[j]) > 1.0 then mag(g.w[j]) else 1.0
         let e = mag(g.w[j] - fd[j]) / scale
         (if e > acc then e else acc, j + 1)
-    }
+    })->last
     println('worst {}'->format<worst>)
     let stepped = [w[0] - 0.1 * g.w[0], w[1] - 0.1 * g.w[1], w[2] - 0.1 * g.w[2], w[3] - 0.1 * g.w[3]] as float[4]
     println('stepped {}'->format<stepped>)

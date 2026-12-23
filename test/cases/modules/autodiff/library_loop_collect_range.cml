@@ -3,7 +3,8 @@
  * (`for i in 0 .. n`), differentiated in reverse under the library against the engine and the derivative worked
  * out by hand. Such a loop is a machine with a branch in each round (the stream's end, and the state it hands
  * on), so each round's tape element holds the enum of the arm that ran and the backward half's round matches
- * it. The same loop over an array has no branch (`library_loop_collect_grad`).
+ * it. The same loop over an array has no branch (`library_loop_collect_grad`). The collected array is
+ * the loop's final state, read with `->last` (`docs/design/release/reference/repetition.cn.md:36`).
  *
  *   linear     losses = [0, w, 2w, .., (n-1) w], f = losses[0] + losses[n-1]   f' = n - 1 = 3 at n = 4
  *   quadratic  losses = [0, w^2, .., (n-1) w^2], f = losses[0] + losses[n-1]   f' = 2 (n - 1) w = 12 at w = 2, n = 4
@@ -13,13 +14,13 @@ import { grad } from vjp
 
 with <w: float>
 func linear(n: int) => float {
-    let losses: float[] = loop acc = [] for i in 0 .. n do acc->append<float(i) * w>
+    let losses: float[] = (loop acc: float[] = [] for i in 0 .. n do acc->append<float(i) * w>)->last
     return losses[0] + losses[n - 1]
 }
 
 with <w: float>
 func quadratic(n: int) => float {
-    let losses: float[] = loop acc = [] for i in 0 .. n do acc->append<float(i) * w * w>
+    let losses: float[] = (loop acc: float[] = [] for i in 0 .. n do acc->append<float(i) * w * w>)->last
     return losses[0] + losses[n - 1]
 }
 

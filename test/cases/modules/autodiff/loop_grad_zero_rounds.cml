@@ -1,6 +1,7 @@
 /**
  * Verifies a loop that runs no round: the tape is empty, so the reverse pass does not run at all
- * and the gradient of the parameter the body would have used is zero, not the seed.
+ * and the gradient of the parameter the body would have used is zero, not the seed. The loop's
+ * value is empty, so the final state read after it is its initial state (`->last_or`).
  */
 
 import { grad, with_grad } from autodiff
@@ -8,7 +9,7 @@ import { grad, with_grad } from autodiff
 with <w: float>
 func f() => float {
     let xs: float[] = []
-    return (loop acc = 0.0 for x in xs do acc + w * x)->last
+    return (loop acc = 0.0 for x in xs do acc + w * x)->last_or<0.0>
 }
 
 func main() sync {

@@ -1622,7 +1622,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "loop_grad_tuple_state"
-desc = "A two-value state, (round, accumulator): the int has no tangent, so the reverse loop carries the accumulator's gradient alone while the loop's value keeps both components (n = 4, acc = 6) and three rounds add 2·w each (gradient 6)."
+desc = "A two-value state, (round, accumulator): the int has no tangent, so the reverse loop carries the accumulator's gradient alone while the final state read with `->last` keeps both components (n = 4, acc = 6) and three rounds add 2·w each (gradient 6)."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_tuple_state.cml"
 args = ["${case}", "${run_nvm}"]
@@ -2982,7 +2982,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "loop_grad_composite_read"
-desc = "A composite loop state whose gradient comes from a value computed outside the loop and read only inside its body: the two-value state adds `s = w * 2` each round (value 12, gradient 6), and an array state grown by `append<a>` with `a = w + 1` outside the loop gives the gradient of `xs[1] + xs[2]` (2). The loop's value is read after the loop through a projection, which must pass the gradient on to the loop's site."
+desc = "A composite loop state whose gradient comes from a value computed outside the loop and read only inside its body: the two-value state adds `s = w * 2` each round (value 12, gradient 6), and an array state grown by `append<a>` with `a = w + 1` outside the loop gives the gradient of `xs[1] + xs[2]` (2). The loop's final state is read after the loop with `->last`/`->last_or` and a projection, which must pass the gradient on to the loop's site."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_composite_read.cml"
 args = ["${case}", "${backend}"]
