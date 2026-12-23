@@ -31,7 +31,8 @@ func announce(v: int, hit: int&) => int sync {
  * `docs/design/release/reference/repetition.cn.md:174`). The call itself is one node and completes
  * -- its sink is written -- while the round's next node is where the stop is seen. `try` catches
  * the low fault, so the test reads the effects after the rounds have joined instead of racing the
- * program's exit; the signals, not a duration, order the two rounds.
+ * program's exit; the signals, not a duration, order the two rounds. The caught fault's message is
+ * printed too, so the entry reads that the report is round 0's fault.
  */
 func main() sync {
     let started = state::ref(0)
@@ -47,7 +48,12 @@ func main() sync {
         println(ys)
         0
     }
+    let reported = match outcome {
+        case error e => e.message
+        case v => 'no fault'
+    }
     if (outcome !! -1) == -1 then {
+        println('reported: ' + reported)
         if state::get(sink) != 0 then
             println('round 32 call completed')
         else

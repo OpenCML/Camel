@@ -25,11 +25,12 @@
  *    tags: one mask per node (nodePermissions; design principles 7.5, docs/design/op-semantics
  *    6.3), and the attributes libraries attached to the nodes: one 32-bit interned set per node
  *    (nodeAttrs; camel/core/node_attrs.h, language reference 7.6).
- * 7. A graph refers to other graphs only through its reference table (refs(), design 3.7), by
- *    GraphId; the Program a graph is read in (program.h) says which version of each it means.
- *    A FUNC node names its callee by an index into it (GCFuncRef), and the graphs the function
- *    constants of the static area point to, the graphs written inside this one and the graphs
- *    it calls directly are entries of it, each marked with the roles it has (GCGraphRefRole).
+ * 7. A graph refers to other graphs only through its reference table (refs(), design 3.7): a
+ *    by-value entry holds the graph itself, and a by-name entry names an environment-table entry
+ *    by its encoded key. A FUNC node names its callee by an index into it (GCFuncRef), and the
+ *    graphs the function constants of the static area point to, the graphs written inside this
+ *    one and the graphs it calls directly are entries of it, each marked with the roles it has
+ *    (GCGraphRefRole).
  * 5. Hot-path data stays plain; cold debug metadata lives elsewhere (GCGraphDebugRecord).
  *
  * The node kinds (`GCNodeKind`, and the id and offset types) are declared in

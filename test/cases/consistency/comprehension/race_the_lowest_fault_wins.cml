@@ -12,23 +12,28 @@
  * makes this a reading of the index rule rather than of completion order.
  *
  * The rounds are split into ranges at run time; how many and where is the pool's answer and is not
- * pinned. The entry reads the fault that is reported.
+ * pinned. Each round prints a line as it starts, so a single-threaded run can read that round 0
+ * started and rounds 421 and 422 did not; on the parallel back end only the reported fault is read,
+ * because whether a higher round starts there is the scheduler's answer.
  */
 func burn(n: int) => int {
     let states = loop s = 0 for i in 0 .. n do s + i
     return states->last_or<0>
 }
 
-func fault_late() => int {
+func fault_late() => int sync {
+    println('round 0 started')
     let b = burn(1000000)
     return fail('LowestRound', 'the lowest round faults last after ' + string(b))
 }
 
-func fault_before() => int {
+func fault_before() => int sync {
+    println('round 421 started')
     return fail('BeforeWinner', 'the fault before the winner')
 }
 
-func the_winner() => int {
+func the_winner() => int sync {
+    println('round 422 started')
     return 7
 }
 
