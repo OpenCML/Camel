@@ -102,6 +102,12 @@ struct LoopShape {
     /// collection (ExecLoop::terminalRecord). Its body result's collection components are the
     /// values a round collects, not the arrays of a non-terminal collecting loop's value.
     bool terminalRecord = false;
+    /// Who returns the own reference of the round's result (`ExecLoop::roundReturn`, the plan's
+    /// one answer, copied here): `Handover` is the only cell where the handover returns the round
+    /// result itself; where the plan's rows return it or the loop-owned state table does, the
+    /// handover leaves it. A driver with no plan rows (docs' round driver, MIR's) leaves the
+    /// default `Each` and keeps the old handover release: it runs no rows at all.
+    camel::runtime::ExecLoop::RoundReturn roundReturn = camel::runtime::ExecLoop::RoundReturn::Each;
 
     bool valueIsTuple() const { return layout.stateCount > 1 || layout.collectionCount != 0; }
     bool collecting() const { return layout.collectionCount != 0; }
@@ -218,7 +224,14 @@ inline ::Array *newCollectionArray(const camel::core::type::ArrayType *arrayType
 /// reading the round's elements when a later round grows the array past them. An array of
 /// references is not pure data and cannot be viewed (`Array::view`); such a round's entry is the
 /// value, and its append copies as before.
-inline slot_t tapeEntryOf(slot_t value, const camel::core::type::Type *valueType) {
+///
+/// `ownsEntry` says whether the entry is a view this call made: the view's own reference (the one
+/// `Array::view` creates) is the caller's to give back once the tape holds its own, since the tape
+/// retains what it stores and the round's tuple field gives back only the round's value. Without
+/// that give-back every round left one reference on its view, and a tape that rewrites its one
+/// cell (lastOnly) freed none of the views it replaced.
+inline slot_t tapeEntryOf(slot_t value, const camel::core::type::Type *valueType, bool &ownsEntry) {
+    ownsEntry = false;
     // A slot carries no type of its own (`slot_t` is the same width for a number and a pointer), so
     // the type is what says whether the value is an array: a number read as a pointer is not one.
     if (valueType == nullptr || valueType->code() != camel::core::type::TypeCode::Array) {
@@ -229,6 +242,7 @@ inline slot_t tapeEntryOf(slot_t value, const camel::core::type::Type *valueType
         return value;
     }
     const std::span<const int64_t> extents(array->shape(), array->rank());
+    ownsEntry = true;
     return camel::core::rtdata::toSlot(::Array::view(array, extents));
 }
 
@@ -401,11 +415,19 @@ inline void takeLoopRound(const LoopShape &shape, Host &host, slot_t result) {
                 // round's append still finds the state's value alone (`Array::appendableInPlace`).
                 // A round that hands out a run is not marked: one cell would have to be the run's
                 // last element, which this path does not compute.
-                const slot_t entry = detail::tapeEntryOf(roundValue, arrayType->elemType());
+                bool ownsEntry = false;
+                const slot_t entry =
+                    detail::tapeEntryOf(roundValue, arrayType->elemType(), ownsEntry);
                 if (array->size() == 0) {
                     array->append(entry, arrayType);
                 } else {
                     array->set(0, entry, arrayType);
+                }
+                // The tape holds its own reference to the entry; the view's own one is this
+                // round's and goes back here (a view the tape replaced had none to keep it).
+                if (ownsEntry) {
+                    camel::core::rtdata::giveBackTracedCount(
+                        camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(entry));
                 }
                 continue;
             }
@@ -423,14 +445,25 @@ inline void takeLoopRound(const LoopShape &shape, Host &host, slot_t result) {
                 // The round's value is the array as this round left it -- the array the next round
                 // grows -- so the entry is a prefix view of it (`tapeEntryOf`), not the value: the
                 // tape holds the rounds' prefixes of one storage instead of one copy per round.
-                array->append(detail::tapeEntryOf(roundValue, arrayType->elemType()), arrayType);
+                bool ownsEntry = false;
+                const slot_t entry =
+                    detail::tapeEntryOf(roundValue, arrayType->elemType(), ownsEntry);
+                array->append(entry, arrayType);
+                if (ownsEntry) {
+                    camel::core::rtdata::giveBackTracedCount(
+                        camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(entry));
+                }
             }
         }
         // The round's result tuple is the loop's own value for the round: its components are now
         // held by the state and the collection tapes, so the base the body handed the loop comes
-        // back here, once per round (design `values-and-memory` 3, the loop's state is handed over
-        // round by round). A terminal record keeps its result as its storage and does not come
-        // through here.
+        // back once per round (design `values-and-memory` 3, the loop's state is handed over round
+        // by round). A terminal record keeps its result as its storage and does not come through
+        // here. Who returns that base is the plan's answer (`LoopShape::roundReturn`,
+        // `ExecLoop::roundReturn`): where the plan's rows return it (or the loop-owned state table
+        // does), the give-back row at the LOOP node's position is that reference's one return and
+        // this handover leaves it; for the `Handover` cell and for a driver with no plan rows
+        // (`Each`, its default), which runs no rows at all, the handover returns the base.
         if (produced != nullptr) {
             // Give the fields back where their values are stored now, before releasing the tuple:
             // the state holds the state components and the collection tapes hold the collected
@@ -444,7 +477,11 @@ inline void takeLoopRound(const LoopShape &shape, Host &host, slot_t result) {
             for (size_t f = 0; f < produced->size(); ++f) {
                 produced->set<slot_t>(f, NullSlot);
             }
-            produced->releaseCount();
+            const bool returnBaseByRow =
+                camel::runtime::ExecLoop::rowsReturnTheRoundResult(shape.roundReturn);
+            if (!returnBaseByRow) {
+                produced->releaseCount();
+            }
         }
     } catch (const camel::core::mm::MemoryExhausted &e) {
         throw e.during("collecting the values a loop produces each round", shape.origin);

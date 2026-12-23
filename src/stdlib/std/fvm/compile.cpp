@@ -895,7 +895,13 @@ static bytecode_vec_t compileRuntimeGraph(
                 // (docs/design/arrays-memory/README.cn.md 4.3.1).
                 const std::string uri = plan.operatorUriFor(runtimeNodeIndex);
 
-                if (opt.enableInlineOperators) {
+                // An inline opcode writes its result and runs none of the count rows the plan lays
+                // at the node's position (`runNode`). A position with rows -- a counted value it
+                // reads, given back at its last use -- therefore goes through OPER, which runs
+                // them; only a position with no rows is inlined. Skipped rows were an over-return
+                // in the count mode: the value's base and copies stayed in its slot and the frame's
+                // end gave them to the value the slot held then.
+                if (opt.enableInlineOperators && plan.refActionsAt(i).empty()) {
                     const auto &inlineOpMap = getSupportedInlineOperatorsMap();
                     auto it                 = inlineOpMap.find(operId);
                     if (it != inlineOpMap.end() && it->second == OpCode::LEN) {
