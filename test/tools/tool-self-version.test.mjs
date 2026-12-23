@@ -118,6 +118,19 @@ try {
         if (status === 2) assert.ok(done.stderr.includes('1 tool file differ'), 'only the file the checkout lacks is counted')
         checks += 1
     }
+    // a batch's own steps compare with the tip it started from, whatever landed since
+    {
+        const s = scratch('scripts/late.mjs')
+        dirs.push(s.dir)
+        const before = process.env.CAMEL_TOOLS_AS_OF
+        process.env.CAMEL_TOOLS_AS_OF = s.head
+        assert.equal(runDemo(s.dir).status, 0, 'a tool that landed after the start does not stop the batch')
+        process.env.CAMEL_TOOLS_AS_OF = '0'.repeat(40)
+        assert.equal(runDemo(s.dir).status, 2, 'a commit integration does not hold is not believed')
+        if (before === undefined) delete process.env.CAMEL_TOOLS_AS_OF
+        else process.env.CAMEL_TOOLS_AS_OF = before
+        checks += 2
+    }
     // no origin/integration: warns and proceeds
     {
         const s = scratch(null)
@@ -138,6 +151,17 @@ try {
         assert.equal(done.status, 0, `${done.stdout}${done.stderr}`)
         assert.ok(done.stderr.includes('not run from a git checkout'), 'a non-checkout is warned about')
         checks += 2
+    }
+    // the copy a behind checkout is handed holds the tools alone: what it runs must load from there
+    {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tool-self-version-copy-'))
+        dirs.push(dir)
+        fs.cpSync(path.join(root, 'scripts'), path.join(dir, 'scripts'), { recursive: true })
+        fs.copyFileSync(path.join(root, 'package.json'), path.join(dir, 'package.json'))
+        const load = `await import(${JSON.stringify(url.pathToFileURL(path.join(dir, 'scripts', 'common.js')).href)})`
+        const done = spawnSync(process.execPath, ['--input-type=module', '-e', load], { encoding: 'utf8', cwd: dir })
+        assert.equal(done.status, 0, `scripts/common.js does not load from a copy of the tools: ${done.stderr}`)
+        checks += 1
     }
     // wiring: each node tool calls the guard before it reads its arguments, and declares the flag
     for (const name of ['merge-batch', 'promote']) {

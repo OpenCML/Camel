@@ -20,6 +20,9 @@
  *     tool's HEAD, the `origin/integration` commit, the number of files it lacks and the fix.
  *   - Every run prints one line naming the tool's own HEAD.
  *   - The override flag lets a deliberate run proceed; it prints a warning.
+ *   - A batch judges its tools once, when it starts: it names integration's tip of that moment in
+ *     `CAMEL_TOOLS_AS_OF`, and the steps it runs compare with that commit. Tools that land while it
+ *     builds are for the next batch, not a reason to throw this one away.
  *   - A checkout with no `origin/integration`, or that is not a git checkout, gets a warning and runs.
  */
 
@@ -28,6 +31,9 @@ import path from 'node:path'
 import { spawnSync } from './child-process.mjs'
 
 export const ALLOW_STALE_TOOL_FLAG = '--allow-stale-tool'
+
+/** The variable that names the commit a batch judged its tools against. */
+export const TOOLS_AS_OF = 'CAMEL_TOOLS_AS_OF'
 
 /** The directories the tools are made of. */
 export const TOOL_PATHS = ['scripts', 'internal/tools', 'test/tools']
@@ -70,6 +76,8 @@ export function readToolVersion({ scriptPath, allow = false }) {
         lines.push('warning: this checkout has no origin/integration, so the tool version is not compared with it')
         return { ok: true, lines, refusal: null }
     }
+    const asOf = process.env[TOOLS_AS_OF] ?? ''
+    if (/^[0-9a-f]{40}$/.test(asOf) && git(root, ['merge-base', '--is-ancestor', asOf, origin.out]).code === 0) origin.out = asOf
     if (git(root, ['merge-base', '--is-ancestor', origin.out, head.out]).code === 0) {
         return { ok: true, lines, refusal: null }
     }

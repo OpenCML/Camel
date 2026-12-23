@@ -448,9 +448,11 @@ export const RULES = [
             if (!lane) return null
             const found = []
             const quiet = Math.floor((now - lane.at) / 60_000)
-            if (quiet >= 10) found.push({ key: `down:${lane.at}`, text: `快车道已 ${quiet} 分钟没有跑过一趟：重新起 \`node scripts/fast-lane.mjs --seat ${lane.seat} --watch\`。` })
+            if (lane.landing && quiet >= 60) found.push({ key: `long:${lane.at}`, text: `快车道合 ${lane.landing} 已 ${quiet} 分钟没有结果：看它的日志，多半在等构建机的槽位。` })
+            if (!lane.landing && quiet >= 10) found.push({ key: `down:${lane.at}`, text: `快车道已 ${quiet} 分钟没有跑过一趟：重新起 \`node scripts/fast-lane.mjs --seat ${lane.seat} --watch\`。` })
             if (lane.error) found.push({ key: `error:${lane.error}`, text: `快车道跑不动：${lane.error}` })
             for (const [name, row] of Object.entries(lane.branches || {})) {
+                if (row.outcome === 'needs-build') found.push({ key: `build:${name}@${row.sha}`, text: `${name}@${row.sha.slice(0, 10)} 改了构建要用的文件，快车道不收：放进合并位的下一批。` })
                 if (row.outcome === 'failed') found.push({ key: `${name}@${row.sha}`, text: `快车道合不进 ${name}@${row.sha.slice(0, 10)}：${row.why}` })
             }
             if (found.length === 0) return null
