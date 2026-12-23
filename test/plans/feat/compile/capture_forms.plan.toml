@@ -2,7 +2,7 @@ id = "compile.capture_forms"
 order = 1020
 tier = "fast"
 tags = ["feat", "compile", "capture"]
-desc = "Capture diagnostics through the generic forms: a function value, an explicit type application, a pipe call, a callback parameter, an expected result, a plain `with`, resource arguments, overloaded generic values, a guarded value, rest and with-rest bodies, a stage-two instance body, a nested template, a false guard, a static expansion, a `constas` body, an open-rank body, a condition trial, a rule trial and an operator trial. A captured value reports at the declaration or closure write point; when the checker leaves an instance to the builder, the builder's instance request carries the checker's capture walk and reports at the same point. A false guard reports only the unmet condition."
+desc = "Capture diagnostics through the generic forms: a function value, an explicit type application, a pipe call, a callback parameter, an expected result, a plain `with`, resource arguments, overloaded generic values, a guarded value, rest and with-rest bodies, a stage-two instance body, a nested template, a false guard, a static expansion, a `constas` body, an open-rank body, a condition trial, a rule trial, an unused rule binding with a `with` parameter, the same rule applied by a pass and an operator trial. A captured value reports at the declaration or closure write point; when the checker leaves an instance to the builder, the builder's instance request carries the checker's capture walk and reports at the same point. A rule side whose types the normal walk leaves open is walked for captures where the rule is declared, whether or not the rule is applied. A false guard reports only the unmet condition."
 
 # The capture rules live in the checker. The checker's own pass leaves some instance bodies to
 # the builder's request; that request carries the checker's capture walk, so the same rule reports
@@ -337,6 +337,36 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ClosureAssignsCapturedName"
 expect_diagnostic_code = "0x03000213"
 expect_diagnostic_line = 8
+expect_diagnostic_column = 13
+expect_output_not_contains = ["UnknownInternalError"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
+name = "capture_forms.rule_binding_closure"
+desc = "A rule with a `with` parameter is read where it is written: its right-side closure write reports at the assignment (6:13) even though the rule is never applied and the program has no try or fallback."
+kind = "negative"
+case = "../../../cases/compile/capture_forms/rule_binding_closure.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ClosureAssignsCapturedName"
+expect_diagnostic_code = "0x03000213"
+expect_diagnostic_line = 6
+expect_diagnostic_column = 13
+expect_output_not_contains = ["UnknownInternalError"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
+name = "capture_forms.rule_binding_used_closure"
+desc = "A rule with a `with` parameter applied by a pass reports the closure write in its right side once, at the declaration (9:13). The case handles the fallible pass result with a `match` and `fail`; it has no `try` or `!!`."
+kind = "negative"
+case = "../../../cases/compile/capture_forms/rule_binding_used_closure.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ClosureAssignsCapturedName"
+expect_diagnostic_code = "0x03000213"
+expect_diagnostic_line = 9
 expect_diagnostic_column = 13
 expect_output_not_contains = ["UnknownInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
