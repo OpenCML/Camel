@@ -4,11 +4,6 @@ do = "331 起 rq3 残差图内存期望多一块的 8 条红灯"
 done = "查清多出的一块由谁持有，修掉或改期望并写明理由"
 
 [[card]]
-id = "C-1216-485"
-do = "混计数器与切空间成员的循环求导读成 0：查清梯度在哪里归零并修"
-done = "mixed_loop_answer_gradient 四个后端都给出 12.0 与 9.0"
-
-[[card]]
 id = "C-1216-493"
 do = "把 334 红表剩下 171 条按原因归类（只读，不修）：先看求导四计划 modules.autodiff 19、autodiff_library_reverse 18、transforms 17、loop_gradient 16（共 70），再看 onnx、tiles、consistency"
 done = "每条有原因（失败输出+代码行）与归属（已有卡号或建议新卡）；同因合类、按一处能修好几条从多到少排；前五类给修法要点；期望过时单列并写依据规则"

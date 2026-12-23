@@ -5,17 +5,7 @@ done = "等设计页定下图编辑里怎么把一段节点变成函数再写"
 hold = "等图编辑的设计定下"
 
 [[card]]
-id = "C-1216-468"
-do = "声明成遍的函数不再默认标成纯函数"
-done = "58 条声明与内核的读法一致，没有默认占位"
-
-[[card]]
 id = "C-1216-487"
 do = "uses f 在类型层与资源集读成一致；uses var f 报诊断；is_function 条件按语法树读、两处共用"
 done = "普通函数与模板的 uses f、uses [f, g] 各有用例；pure/uses only 正反例；旧 UnsupportedFunctionInUses 与 functionOperand 字段全仓为 0"
 after = ["C-1216-491"]
-
-[[card]]
-id = "C-1216-491"
-do = "多项资源子句统一写成 uses [a, b]：语法、打印、src/test 的 .cml、金样、文档示例、编辑器语法文件一起改；旧逗号写法报同一条语法诊断，提示写成 uses [a, b]"
-done = "全仓没有旧逗号多写（负例除外）；图与运行结果逐例不变；补一例 g(f: () => int uses fs, n: int)"
