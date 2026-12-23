@@ -1,0 +1,91 @@
+/**
+ * A `typeof` inside a static expansion is answered for the round it is built in, and the answer
+ * is kept under the node and the round path it was written at. The cases below cover:
+ *
+ *  - a rest body expanded once per call, over packs with different element types;
+ *  - a rest call inside a static loop, expanded once per round with the round's argument;
+ *  - nested static loops: `fields typeof(x)` walks the outer round's type, and `typeof(x)` in the
+ *    inner body is read again in the inner round;
+ *  - a `range` and an `indices` loop, whose rounds the checker cannot count: the checker records
+ *    one any-round answer for each node and the builder reads it in every round.
+ */
+
+func tag::<T>() => int {
+    return match type T {
+        case int => 1
+        case float => 2
+        case string => 3
+        case struct => 4
+        case tuple => 5
+        case _ => 0
+    }
+}
+
+type Box = {
+    a: int,
+    b: string
+}
+
+/// The rest body is expanded for each call: `ts` has the call's pack type.
+func sum_tags(...ts) => int {
+    return static loop acc = 0 for x in ts do acc + tag::<typeof(x)>()
+}
+
+/// A nested static loop: the inner count and the inner body's `typeof(x)` both follow the outer
+/// round's type.
+func field_tags(...ts) => int {
+    return static loop acc = 0 for x in ts do
+        static loop c = 0 for n, F in fields typeof(x) do c + tag::<typeof(x)>()
+}
+
+/// A rest call inside a static loop is expanded once per round; each call has its own pack.
+func round_tags(...ts) => int {
+    return static loop acc = 0 for x in ts do acc + sum_tags(x)
+}
+
+/// `0..2` is two `int` rounds.
+func range_tags() => int {
+    return static loop acc = 0 for i in 0..2 do acc + tag::<typeof(i)>()
+}
+
+/// `indices` walks the positions; each position is an `int`.
+func indices_tags() => int {
+    let t = (1, 'a')
+    return static loop acc = 0 for j in indices t do acc + tag::<typeof(j)>()
+}
+
+/// Each call stands in a pure function: what is read here is the type each `typeof` was answered
+/// with, not the place a rest body's statement takes in the caller's sync chain.
+func pack_sum() => int {
+    return sum_tags(1, 2.5, 'a')
+}
+
+func pack_empty() => int {
+    return sum_tags()
+}
+
+func pack_fields() => int {
+    let box: Box = { a: 1, b: 'x' }
+    return field_tags(box, (2, 3.5, 'y'))
+}
+
+func pack_round() => int {
+    return round_tags(1, 2.5, 'a')
+}
+
+func pack_range() => int {
+    return range_tags()
+}
+
+func pack_indices() => int {
+    return indices_tags()
+}
+
+func main() sync {
+    println(pack_sum())
+    println(pack_empty())
+    println(pack_fields())
+    println(pack_round())
+    println(pack_range())
+    println(pack_indices())
+}

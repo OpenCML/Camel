@@ -1163,6 +1163,10 @@ node_handle_t Builder::inlineRestCall(
     activeRestBody_       = nullptr;
     restBindings_.push_back(std::move(rest));
 
+    // The expansion is the call's round: the checker walked this body under the same call node,
+    // so a `typeof` in it is read from the record for this call (and the rounds around it).
+    TypeOfRoundScope round(*this, call, 0);
+
     RestBody bodyScope;
     bodyScope.exitType = exitType;
     activeRestBody_    = &bodyScope;

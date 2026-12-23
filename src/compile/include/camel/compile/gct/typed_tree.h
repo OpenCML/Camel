@@ -17,6 +17,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -202,6 +203,30 @@ class TypedTree {
         Type *reopened = nullptr;
     };
 
+    /// One round of a static expansion, as the checker and the graph builder name it: the static
+    /// loop or `static for` node that expands the round, and the round's position. A rest/with-rest
+    /// expansion is one round under its call node. A loop whose rounds the checker cannot count
+    /// (`range`, an array, `indices`) records `kAnyRound`, which matches every position of that
+    /// node; every other round is recorded at its position.
+    struct TypeOfRound {
+        const Node *owner                   = nullptr;
+        uint32_t index                      = 0;
+        static constexpr uint32_t kAnyRound = 0xffffffffu;
+        bool matches(const TypeOfRound &actual) const {
+            return owner == actual.owner && (index == kAnyRound || index == actual.index);
+        }
+        bool operator==(const TypeOfRound &other) const {
+            return owner == other.owner && index == other.index;
+        }
+        bool operator<(const TypeOfRound &other) const {
+            if (owner != other.owner) {
+                return std::less<const Node *>{}(owner, other.owner);
+            }
+            return index < other.index;
+        }
+    };
+    using TypeOfRoundPath = std::vector<TypeOfRound>;
+
     /// What the type checker knows about one expression node.
     struct TypedNode {
         /// The type of the value the node stands for.
@@ -227,11 +252,17 @@ class TypedTree {
         /// The type each `typeof` placeholder written on this node stands for, by the
         /// placeholder's name (`typeof#<n>`): the type checker's answer for its operand.
         std::map<std::string, Type *> typeofTypes;
+        /// The type each `typeof` stands for inside a static expansion, by the placeholder's name
+        /// and the round path it was written in (outermost round first; empty outside any round).
+        /// A rest/with-rest expansion contributes a round under its call node; a loop the checker
+        /// cannot count contributes one record with `kAnyRound` in that round's place.
+        std::map<std::string, std::map<TypeOfRoundPath, Type *>> typeofRoundTypes;
         /// Why a written `typeof` has no operand type yet, by the placeholder's name: the
-        /// operand is a generic call whose result is not settled, or a call or operator the
-        /// checker found no overload for. Only these two let the graph builder fall back to its
-        /// old inference for the operand's type.
-        enum class TypeOfFallback : uint8_t { None, PendingGeneric, NoMatching };
+        /// operand is a generic call whose result is not settled, a call or operator the checker
+        /// found no overload for, or a static `typeof` whose operand reads the
+        /// field tags the checker cannot see before the graph builder registers them. Only these
+        /// let the graph builder fall back to its old inference for the operand's type.
+        enum class TypeOfFallback : uint8_t { None, PendingGeneric, NoMatching, StaticTags };
         std::map<std::string, TypeOfFallback> typeofFallbacks;
     };
 
@@ -285,11 +316,14 @@ class TypedBodySource {
         const std::map<std::string, camel::core::data::data_ptr_t> *enclosingConstas = nullptr) = 0;
     /// Walk the original body of a rest/with-rest declaration at a call. `concreteType` carries
     /// the fixed parameters and the packs as call-site values, `constas` the values its
-    /// compile-time parameters take; the return says whether the body was walked.
+    /// compile-time parameters take; `call` is the call node the expansion stands for, under
+    /// which a `typeof` inside the body records its round. The return says whether the body was
+    /// walked.
     virtual bool checkRestCall(
         const Node *function, camel::core::type::FunctionType *concreteType,
         const camel::core::type::type_bindings_t &bindings,
-        const std::map<std::string, camel::core::data::data_ptr_t> *constas, Type *exitType) = 0;
+        const std::map<std::string, camel::core::data::data_ptr_t> *constas, Type *exitType,
+        const Node *call = nullptr) = 0;
 };
 
 } // namespace camel::compile::gct
