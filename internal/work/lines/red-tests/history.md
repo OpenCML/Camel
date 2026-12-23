@@ -24,3 +24,22 @@
 ## 2026-12-24T02:14+08:00 关卡 C-1216-496（b27d6121ec）：落 1223-2 b27d6121ec；rules.action_wait_inherited 在 rules_actions.plan 且不在 338 红表，wait_pair 新例在；按 done 关
 
 ## 2026-12-24T02:20+08:00 关卡 C-1216-493（57fecfd299）：只读归类交回：338 表 156 行全有因/归属（明细 D:\Temp\c1216-493\report338.md）；C-506/C-467 各扣 0；C-1184 11 行改挂 C-1455；C-363/C-151 4 行开 C-524；C-506 不补 transforms；无新增建议卡
+
+## 2026-12-24T02:45+08:00 C-1216-523 归类交回（只读，lane-moved-witness）
+
+report：`D:\Temp\c1216-523\report523.md`，逐行 37 条 `classification.tsv`（CI run 51384399531，337 树 `17691a9caa`；树 `keyed-incremental` @ `3da2fa5906`）。
+
+- **37 = 4 条跨平台 + 33 条 Windows-only**。4 条跨平台归 C-1224-2（Linux 5 已复跑 5/5 PASS，见 release history 02:25；其中 `atomic.nested…` 与旧项 C-1216-425（`b0dac64acc` 已落）同区、`selfchecks.lib_args`/`review_tools`/`runner.timeout` 记 CI 环境差）。
+- **33 条 Windows-only 归 11 类，逐类开卡（C-1216-526..536，与 lane 的 N1..N11 一一对应）**：
+  - C-526 N1 原生栈 15/16 + 32MiB /STACK（8 行；`static_call_recursion`、`recursion_depth_limit.nvm`、`var_chain_200`、`var_chain_448_terms`、`rules.run_cost_is_measurable`、`rules.attribution_records_without_changing_the_counters`、`python_binding.boundary`、`python_shapes.rank_extents`；与旧项 C-1216-300 同区互引）
+  - C-527 N2 扩 C-1216-312：child-cpu `spawnSync` stderr 1MiB buffer（3 行；`trans.macro/function_constant`、`recursive_captures`、`para.core/console_file_whole_writes.prl`）
+  - C-528 N3 C++ 测试编译参数（3 行；`rc19_seed70_builds_after_specialize`、`debug.format_failure_cpp_agrees`、`install_diag.plain_entry_loads`）
+  - C-529 N4 自检工具延迟加载 `0xC06D007E`（4 行；`facts.self_check`、两个 `tools.unitcache.*`、`op_record.cpp_registration_states_panic`）
+  - C-530 N5 camel-db `--dap`/`--run-worker` 启动 + `debugger.index_lookup` 超时（1 行）
+  - C-531 N6 tiles `run_compiled` `--devices cpu` 下 `DeviceNotSelected`（4 行；Linux 同传绿）
+  - C-532 N7 Windows abort 退出码 vs `expect_signal=SIGABRT`（3 行；`dup_protocol` 0xC0000409、两个 `runtime.invariants.*` 退 3）
+  - C-533 N8 超越函数 1–3 ULP（4 行；按 D-1127-173；`autodiff.tuple_state_while_write.fvm`、`benchmarks.rq3.rnn_varlen`、`rnn_residual_one_round.fvm`、`math_scalar_gradient_through_the_library.nvm`）
+  - C-534 N9 `native_from.mjs` DOT 转义路径（1 行）
+  - C-535 N10 扩 C-1216-308：`rules.from_functions` Windows Release +8/+8（1 行）
+  - C-536 N11 `camel-staticcheck.map` 只在 Unix 生成（1 行）
+- 口径：`review_tools` CI 两腿 23 checks 3 failed 但日志截掉失败名，本机尖 23/0 —— 按 CI 环境/日志缺明细先记，不新开产品卡；`model_run_mlp` 见 report523（CI 环境/输出行数差）。**归完类：33 条全部有卡或并入既有卡，无只记账产品红**；关 C-523（提交见上条 commit）。
