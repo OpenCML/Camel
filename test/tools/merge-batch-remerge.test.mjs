@@ -16,7 +16,7 @@
  *   a quiet arrival    the log says where the tip moved from and to, that the generated-file step
  *                       was skipped and the link check ran.
  *   a build arrival    the run stops at once with the files named in the message; nothing is pushed.
- *   a tip that keeps   the push hook moves integration before every push; after two re-merges the
+ *   a tip that keeps   the push hook moves integration before every push; after five re-merges the
  *   moving             run stops, says how many times the tip moved, and pushes nothing.
  *
  * Exit: 0 when every check holds, 1 when one does not.
@@ -214,10 +214,10 @@ check(
 )
 check('a build-input arrival is not re-merged', !built.out.includes('after the re-merge'), built.out)
 
-const moving = scenario('moving', null, false, 3)
+const moving = scenario('moving', null, false, 6)
 check(
-    'a tip that keeps moving: stopped after two re-merges, nothing pushed',
-    moving.status !== 0 && /the tip moved 3 times while the batch ran/.test(moving.out) && git(moving.remote, ['show', 'integration:src/in.txt']) === '1',
+    'a tip that keeps moving: stopped after five re-merges, nothing pushed',
+    moving.status !== 0 && /the tip moved 6 times while the batch ran/.test(moving.out) && git(moving.remote, ['show', 'integration:src/in.txt']) === '1',
     moving.out,
 )
 const twice = scenario('twice', null, false, 2)

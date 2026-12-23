@@ -20,19 +20,20 @@ export const libName = isWindows
 
 // The library each component of `cmake/components.json` builds in the component shape
 // (`camel-kernel`, `camel-std`, `camel-compiler`; cmake/components.cmake), in the table's order.
-// Read from the table, as the build reads it, so that the two cannot list different libraries.
-export const componentLibNames = JSON.parse(
+// Read from the table, as the build reads it, so that the two cannot list different libraries. Read when
+// asked and not when this file loads: a copy of the tools alone, without `cmake/`, loads it too.
+const componentNames = () => JSON.parse(
     fs.readFileSync(path.join(BASEDIR, 'cmake', 'components.json'), 'utf8'),
-).components.map(({ name }) => {
+).components.map(({ name }) => name)
+
+export const componentLibNames = () => componentNames().map((name) => {
     const base = `camel-${name}`
     return isWindows ? `${base}.dll` : process.platform === 'darwin' ? `${base}.dylib` : `${base}.so`
 })
 
 // The static archive of each component, built in both shapes. Unix `libcamel-<name>.a`, Windows
 // `camel-<name>-static.lib`; the Windows name keeps the archive apart from a DLL's import library.
-export const componentStaticLibNames = JSON.parse(
-    fs.readFileSync(path.join(BASEDIR, 'cmake', 'components.json'), 'utf8'),
-).components.map(({ name }) =>
+export const componentStaticLibNames = () => componentNames().map((name) =>
     isWindows ? `camel-${name}-static.lib` : `libcamel-${name}.a`,
 )
 
@@ -640,7 +641,7 @@ export function copyBuildArtifacts(config) {
     // The build directory the exe is placed beside is where the core libraries were linked: one
     // `libcamel` in the full-host shape, the three component libraries in the component shape.
     const libSrc = componentSharedEnabled()
-        ? componentLibNames.map((name) => findBuiltSharedLibrary(name, config)).find(Boolean) || ''
+        ? componentLibNames().map((name) => findBuiltSharedLibrary(name, config)).find(Boolean) || ''
         : findBuiltLibcamel(config)
     if (fs.existsSync(libSrc)) {
         const libSrcDir = path.dirname(libSrc)
@@ -656,7 +657,7 @@ export function copyBuildArtifacts(config) {
         }
     } else {
         logWarn(
-        `Built ${componentSharedEnabled() ? componentLibNames.join(', ') : libName} not found under build/ for ${config}`,
+        `Built ${componentSharedEnabled() ? componentLibNames().join(', ') : libName} not found under build/ for ${config}`,
     )
     }
 

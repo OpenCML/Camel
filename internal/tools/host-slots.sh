@@ -5,23 +5,19 @@
 # ends. The slots are plain files under a directory, each held with `flock`: the
 # kernel releases a held lock when the last process that holds the descriptor dies,
 # so a killed run gives its slot back with no lease, no expiry and no reaper. That
-# is the whole mechanism -- there is no pool, no ticket, no queue file and nothing
+# is the whole mechanism of holding one -- there is no pool and nothing
 # to recover.
 #
 # A slot of the build kind also owns a build tree (`~/<workroot>/.slots/build-<slot>/`):
 # the sources of whichever lane takes it, plus the `build/` and `out/` that lane's run
 # produced. A lane's checkout holds sources only, so the build follows the slot and is
-# reused by every lane that takes it. This file only hands out the slot;
-# `camel-remote.ps1` fills the tree.
+# reused by every lane that takes it.
 #
-# Slot 0 of each kind is kept for the work that must not wait behind a lane: the
-# merge seat, a promotion, a bisect step, a revert. Those ask for it with
-# `--reserved`; a lane asks without and is offered slots 1 and 2 only, so a lane
-# run can never sit in front of the seat. When all the slots a caller may take are
-# held, the caller waits, first come first served, and is served when one is let go.
+# `camel-remote.ps1` takes the slot, in the order the runs began to wait and with slot 0 kept for the
+# merge seat and a promotion; what it writes into a run is the one place those rules are. This file
+# reads who holds the slots, and guards the installs a build writes and a run reads.
 #
 # Usage:
-#   host-slots.sh take build|test [--reserved] [--print-fd]   hold a slot, print its index
 #   host-slots.sh status                                      what is held, by pid
 #   host-slots.sh self-test                                   the promises, on a scratch directory
 #   host-slots.sh install-lock-path <dir>                     the lock file that guards the install <dir>
@@ -31,9 +27,7 @@
 #   host-slots.sh retained-clean [days]                       remove kept installs not built for days (7), unless read
 #   host-slots.sh retain-promotion <revision> <install> [keep]  keep a promotion's install by its revision, and the last <keep> (2)
 #
-# The holder keeps the descriptor open for the life of its shell: `take` is meant to
-# be used as `eval "$(host-slots.sh take build --print-fd)"`, which exports
-# CAMEL_SLOT_KIND, CAMEL_SLOT_INDEX and CAMEL_SLOT_FD and keeps that fd open. The
+# The run exports CAMEL_SLOT_KIND, CAMEL_SLOT_INDEX and CAMEL_SLOT_FD and keeps that descriptor open. The
 # `CAMEL_SLOT_*` names are what says "this run is in a slot" to everything below it;
 # a build or a test run started outside one is refused (scripts/host-slots-guard.sh).
 #
@@ -41,14 +35,12 @@
 # it: the work a run starts inherits the descriptor (that is how "the run is in a slot"
 # reaches the compiler), but a process that only keeps its parent alive must not, or a
 # killed holder's death leaves its slot held by a helper the kernel never counted as
-# the holder (`hold` below closes the descriptor in its sleep for exactly this reason).
+# the holder.
 
 set -u
 
 slot_dir="${CAMEL_SLOT_DIR:-$HOME/camel-slots}"
 kind=""
-reserved=0
-print_fd=0
 
 die() { echo "host-slots: $*" >&2; exit 2; }
 
@@ -57,11 +49,6 @@ die() { echo "host-slots: $*" >&2; exit 2; }
 # copies a tree into a slot must be able to ask for it on a machine that has no flock.
 need_flock() {
     command -v flock >/dev/null 2>&1 || die "flock is not on this host; the slots are files locked by flock"
-}
-
-# The highest slot a caller of this class may take. Slot 0 is the reserved one.
-first_index() {
-    if [ "$reserved" = 1 ]; then echo 0; else echo 1; fi
 }
 
 kind_slots() {
@@ -94,73 +81,6 @@ held_by() {
         return 0
     done
     echo "?"
-}
-
-# Waiters are served in the order they began to wait. Each waiter of one kind and class (lane or
-# reserved) leaves a ticket in that queue's directory, named by the time it arrived and its pid, and
-# only the ticket at the head tries the slots; polling alone would hand a freed slot to whichever
-# waiter happened to look first. A ticket whose process is gone is removed by the next waiter that
-# reads the queue, so a killed waiter does not hold the line.
-queue_dir() {
-    if [ "$reserved" = 1 ]; then echo "$slot_dir/queue-$1-reserved"; else echo "$slot_dir/queue-$1-lane"; fi
-}
-
-queue_head() {
-    local q="$1" t pid
-    for t in $(ls -1 "$q" 2>/dev/null | sort); do
-        pid=${t##*-}
-        if kill -0 "$pid" 2>/dev/null; then
-            echo "$t"
-            return 0
-        fi
-        rm -f -- "${q:?}/${t:?}"
-    done
-}
-
-take() {
-    need_flock
-    local k="$1" i f first tries q ticket
-    q=$(queue_dir "$k")
-    mkdir -p "$q" || die "cannot make $q"
-    # The pid is read here, in this shell: inside `$(...)` it would be the substitution's own short-lived
-    # subshell, which is gone by the time the next waiter reads the queue and so looks like a dead ticket.
-    printf -v ticket '%020d-%s' "$(date +%s%N)" "$BASHPID"
-    : > "$q/$ticket" || die "cannot write a ticket in $q"
-    # A take that is interrupted lets go of what it holds and exits. The descriptor is closed here
-    # rather than left to whichever shell forked this one: a slot held by a process the run no longer
-    # has is a slot nobody can take. `INT` and `TERM` are what a Ctrl-C and an operator's `kill`
-    # deliver, and `HUP` what a session that goes away delivers. The line goes to stderr, because
-    # stdout is the answer the caller reads through `eval "$(...)"` and a word added to it would be
-    # run as a command.
-    trap 'exec 9>&-; rm -f -- "${q:?}/${ticket:?}"; echo "host-slots: interrupted; the slot this take held was let go" >&2; exit 2' INT TERM HUP
-    first=$(first_index)
-    while :; do
-        if [ "$(queue_head "$q")" != "$ticket" ]; then
-            sleep "${CAMEL_SLOT_POLL:-5}"
-            continue
-        fi
-        i=$first
-        while [ "$i" -le 2 ]; do
-            f=$(path_of "$k" "$i")
-            exec 9>"$f" || die "cannot open $f"
-            if flock -n 9; then
-                rm -f -- "${q:?}/${ticket:?}"
-                CAMEL_SLOT_KIND="$k"
-                CAMEL_SLOT_INDEX="$i"
-                CAMEL_SLOT_FD=9
-                echo "CAMEL_SLOT_KIND=$k"
-                echo "CAMEL_SLOT_INDEX=$i"
-                echo "CAMEL_SLOT_FD=9"
-                [ "$print_fd" = 1 ] && echo "export CAMEL_SLOT_KIND CAMEL_SLOT_INDEX CAMEL_SLOT_FD"
-                return 0
-            fi
-            exec 9>&-
-            i=$((i + 1))
-        done
-        [ "${CAMEL_SLOT_QUIET:-0}" = 1 ] || \
-            echo "host-slots: every $k slot this caller may take is held; waiting" >&2
-        sleep "${CAMEL_SLOT_POLL:-5}"
-    done
 }
 
 # --- the install a build writes and a run reads ------------------------------------------------
@@ -415,87 +335,6 @@ st_check() {   # st_check <what> <command...>
     fi
 }
 
-# st_index <kind> [--reserved]: run `take` and print the index it was given.
-st_index() {
-    local out
-    out=$(CAMEL_SLOT_DIR="$st_dir" bash "$0" take "$@" 2>/dev/null) || return 1
-    printf '%s\n' "$out" | sed -n 's/^CAMEL_SLOT_INDEX=//p'
-}
-
-# st_hold <seconds> <slot-file>: hold one slot file in a child, and print the child's pid. Its
-# output is closed so a caller capturing the pid is not kept waiting for the hold to end. The child
-# execs its sleep, so the pid printed is the process holding the lock and killing it lets the slot go;
-# a sleep forked under the child would keep the descriptor after the child was killed.
-st_hold() {
-    ( exec 9>"$st_dir/$2.lock"
-      flock -n 9
-      exec sleep "$1" ) >/dev/null 2>&1 &
-    echo $!
-    sleep 0.2
-}
-
-# A run whose build has just ended is the case this check is for: the run that comes next takes
-# slot 0 as the build's process exits -- no lease, no poll of the loop, no clock-based pause. The
-# first run writes the time just before it exits, so the gap between the release and the take is
-# measurable. A reserved caller also takes slots 1 and 2 when 0 is held (that is how the seat is
-# never blocked by a lane), so the take that is timed is the one made with 0 free.
-st_returns_at_once() {
-    local holder exited index acquired
-    ( exec 9>"$st_dir/build-0.lock"
-      flock -n 9
-      sleep 1
-      date +%s%N > "$st_dir/exited" ) >/dev/null 2>&1 &
-    holder=$!
-    wait "$holder"
-    exited=$(cat "$st_dir/exited" 2>/dev/null) || return 1
-    index=$(st_index build --reserved) || return 1
-    acquired=$(date +%s%N)
-    [ "$index" = 0 ] && [ $(( acquired - exited )) -lt 300000000 ]
-}
-
-# A lane caller is offered slots 1 and 2 only: with both held and slot 0 free, it keeps waiting
-# instead of falling back to the reserved slot.
-st_lane_waits_for_zero() {
-    local one two rc zero
-    one=$(st_hold 20 build-1)
-    two=$(st_hold 20 build-2)
-    timeout 3 env CAMEL_SLOT_DIR="$st_dir" bash "$0" take build >/dev/null 2>&1
-    rc=$?
-    zero=$(st_index build --reserved 2>/dev/null)
-    kill "$one" "$two" 2>/dev/null
-    wait 2>/dev/null
-    [ "$rc" = 124 ] && [ "$zero" = 0 ]
-}
-
-# Two lane callers wait behind both lane slots: the early one polls once a second, the late one twenty
-# times a second, so a take that only polled would hand the freed slot to the late one. Served in the
-# order they began to wait, the early one is given it first; the late one is given it once the early
-# take has ended and let it go. Each holder execs its sleep, so killing it lets the slot go at once,
-# and every take is bounded so a broken queue fails the check instead of hanging it.
-st_first_come_first_served() {
-    local one two early late t_early t_late
-    ( exec 9>"$st_dir/build-1.lock"; flock -n 9; exec sleep 20 ) >/dev/null 2>&1 &
-    one=$!
-    ( exec 9>"$st_dir/build-2.lock"; flock -n 9; exec sleep 20 ) >/dev/null 2>&1 &
-    two=$!
-    sleep 0.2
-    ( CAMEL_SLOT_DIR="$st_dir" CAMEL_SLOT_POLL=1 timeout 15 bash "$0" take build >/dev/null 2>&1 &&
-        date +%s%N > "$st_dir/early.at" ) &
-    early=$!
-    sleep 0.5
-    ( CAMEL_SLOT_DIR="$st_dir" CAMEL_SLOT_POLL=0.05 timeout 15 bash "$0" take build >/dev/null 2>&1 &&
-        date +%s%N > "$st_dir/late.at" ) &
-    late=$!
-    sleep 0.5
-    kill "$one" 2>/dev/null
-    wait "$early" "$late" 2>/dev/null
-    kill "$two" 2>/dev/null
-    wait 2>/dev/null
-    t_early=$(cat "$st_dir/early.at" 2>/dev/null)
-    t_late=$(cat "$st_dir/late.at" 2>/dev/null)
-    [ -n "$t_early" ] && [ -n "$t_late" ] && [ "$t_early" -lt "$t_late" ]
-}
-
 # One tree packed twice fingerprints the same, and a tree with one changed file does not -- the file
 # in that second copy carries a time older than the first copy's, which is the case the time-based
 # answer gets wrong.
@@ -525,43 +364,6 @@ st_changed_content_differs() {
     one=$(bash "$0" tree-fingerprint "$a" "$st_dir/a.tar") || return 1
     three=$(bash "$0" tree-fingerprint "$c" "$st_dir/c.tar") || return 1
     [ -n "$one" ] && [ -n "$three" ] && [ "$one" != "$three" ]
-}
-
-# One interrupted take, by signal: it ends with the trap's own exit (2; a take killed by the signal
-# would report 130) and nothing of it is left holding either slot it was waiting behind. A take is
-# interruptible while it waits -- it leaves as soon as it has a slot -- so this is the window the
-# reading is taken in. `--preserve-status` is the test's, not the tool's: without it GNU `timeout`
-# answers 124 whenever it had to send the signal, and "did the trap run" could not be read.
-st_interrupted_by() {
-    local signal="$1" one two rc waited
-    one=$(st_hold 3 test-1)
-    two=$(st_hold 3 test-2)
-    timeout --preserve-status -s "$signal" 1 env CAMEL_SLOT_DIR="$st_dir" CAMEL_SLOT_POLL=0.2 \
-        bash "$0" take test >/dev/null 2>"$st_dir/interrupted-$signal.err"
-    rc=$?
-    kill "$one" "$two" 2>/dev/null
-    wait 2>/dev/null
-    # The holds end on their own, and what is read after them is that both slot files lock freely: a
-    # process left holding a descriptor would keep them locked, so this is the "nothing is left" half.
-    waited=0
-    while [ "$waited" -lt 60 ]; do
-        [ "$(flock -n "$st_dir/test-1.lock" -c 'echo free' 2>/dev/null)" = free ] &&
-            [ "$(flock -n "$st_dir/test-2.lock" -c 'echo free' 2>/dev/null)" = free ] && break
-        waited=$((waited + 1))
-        sleep 0.1
-    done
-    [ "$rc" = 2 ] &&
-        [ "$(flock -n "$st_dir/test-1.lock" -c 'echo free' 2>/dev/null)" = free ] &&
-        [ "$(flock -n "$st_dir/test-2.lock" -c 'echo free' 2>/dev/null)" = free ]
-}
-
-# The slot is given back, not shut: the caller that comes after an interrupted take takes slot 1 at
-# once, on the same slot file. A lock left in a state nobody takes would read the same way in a
-# `status` that named no holder, and this is the reading that tells the two apart.
-st_interrupt_gives_the_slot_back() {
-    local index
-    index=$(st_index test) || return 1
-    [ "$index" = 1 ]
 }
 
 # --- the install lock ---------------------------------------------------------------------------
@@ -780,17 +582,8 @@ st_make_room_reports_short() {
 self_test() {
     st_dir=$(mktemp -d "${TMPDIR:-/tmp}/host-slots-selftest.XXXXXX") || die "cannot make a scratch slot directory"
     trap 'rm -rf "$st_dir"' EXIT
-    st_check "a lane caller is given slot 1, never the reserved slot 0" [ "$(st_index build)" = 1 ]
-    st_check "a reserved caller is given slot 0" [ "$(st_index build --reserved)" = 0 ]
-    st_check "slot 0 goes to the next run as the build's process exits, not on a poll" st_returns_at_once
-    st_check "a lane caller does not take slot 0 while the seat holds it" st_lane_waits_for_zero
-    st_check "two waiting callers are served in the order they began to wait" st_first_come_first_served
     st_check "one tree packed twice fingerprints the same whatever its files' times" st_same_tree_same_fingerprint
     st_check "a changed file fingerprints differently even with an older time" st_changed_content_differs
-    st_check "a take interrupted by INT ends itself and leaves nothing holding a slot" st_interrupted_by INT
-    st_check "a take interrupted by TERM ends itself and leaves nothing holding a slot" st_interrupted_by TERM
-    st_check "a take interrupted by HUP ends itself and leaves nothing holding a slot" st_interrupted_by HUP
-    st_check "the caller after an interrupted take takes the slot at once" st_interrupt_gives_the_slot_back
     st_check "a writer waits while a reader holds the install, says so, and goes on when the reader ends" st_writer_waits_for_reader
     st_check "two readers of one install do not block each other" st_readers_share
     st_check "a reader that dies gives the install back" st_dead_reader_releases
@@ -837,21 +630,6 @@ case "${1:-}" in
         self_test
         exit $?
         ;;
-    take)
-        shift
-        kind="${1:-}"; [ -n "$kind" ] && shift
-        kind_slots "$kind"
-        while [ $# -gt 0 ]; do
-            case "$1" in
-                --reserved) reserved=1 ;;
-                --print-fd) print_fd=1 ;;
-                *) die "unknown option '$1'" ;;
-            esac
-            shift
-        done
-        mkdir -p "$slot_dir" || die "cannot make $slot_dir"
-        take "$kind"
-        ;;
     status)
         kind="${2:-}"
         if [ -z "$kind" ]; then
@@ -862,18 +640,8 @@ case "${1:-}" in
             held "$kind"
         fi
         ;;
-    hold)   # hold a slot until this process is killed; for a check, not for a run
-        kind="${2:-}"; kind_slots "$kind"
-        mkdir -p "$slot_dir"
-        take "$kind" >/dev/null
-        echo "holding $kind-$CAMEL_SLOT_INDEX" >&2 || true
-        # The sleep keeps this shell alive between checks and inherits nothing of the slot: with the
-        # descriptor closed here the lock belongs to this process alone, so a `kill -9` of it gives
-        # the slot back at once instead of leaving it held by a `sleep` that nobody counts.
-        while :; do sleep 3600 9>&-; done
-        ;;
     *)
-        sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'
+        sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'
         exit 2
         ;;
 esac

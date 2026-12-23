@@ -13,8 +13,11 @@ const row = (outcome) => ({ sha: 'abcdef0123456789', outcome, why: 'the self-tes
 
 assert.equal(ask(null), null, 'never run: nothing to say')
 assert.equal(ask({ unreadable: 'x' }), null)
-assert.equal(ask({ at: now - 9 * 60_000, branches: { 'fsh-dev': row('landed'), 'dm/x': row('needs-build') } }), null)
+assert.equal(ask({ at: now - 9 * 60_000, branches: { 'fsh-dev': row('landed') } }), null)
+assert.match(ask({ at: now, branches: { 'dm/x': row('needs-build') } }).text, /dm\/x@abcdef0123 改了构建要用的文件/, 'a branch the lane hands to a build is named')
 assert.match(ask({ at: now - 10 * 60_000, seat: 'S', branches: {} }).text, /10 分钟没有跑过/)
+assert.equal(ask({ at: now - 59 * 60_000, landing: 'fsh-dev@abcdef0123', branches: {} }), null, 'a long landing is not a stopped watcher')
+assert.match(ask({ at: now - 60 * 60_000, landing: 'fsh-dev@abcdef0123', branches: {} }).text, /fsh-dev@abcdef0123 已 60 分钟没有结果/)
 assert.match(ask({ at: now, error: 'dirty seat', branches: {} }).text, /dirty seat/)
 const failed = ask({ at: now, branches: { 'fsh-dev': row('failed') } })
 assert.match(failed.text, /fsh-dev@abcdef0123：the self-test fails/)

@@ -18,6 +18,8 @@
 #     run of every lane and no lane has to rebase for it. The node tools, which run from a seat, refuse.
 #   - Every run prints one line naming the tool's own HEAD.
 #   - The override flag lets a deliberate run proceed; it prints a warning.
+#   - A batch judges its tools once, when it starts: it names integration's tip of that moment in
+#     `CAMEL_TOOLS_AS_OF`, and the steps it runs compare with that commit.
 #   - A checkout with no `origin/integration`, or that is not a git checkout, gets a warning and runs.
 
 $script:ToolPaths = @('scripts', 'internal/tools', 'test/tools')
@@ -59,6 +61,8 @@ function Read-ToolVersion {
         $lines += 'warning: this checkout has no origin/integration, so the tool version is not compared with it'
         return [pscustomobject]@{ Ok = $true; Lines = $lines; Refusal = $null }
     }
+    $asOf = "$env:CAMEL_TOOLS_AS_OF"
+    if ($asOf -match '^[0-9a-f]{40}$' -and (Invoke-ToolGit $root @('merge-base', '--is-ancestor', $asOf, $origin.Out)).Code -eq 0) { $origin.Out = $asOf }
     if ((Invoke-ToolGit $root @('merge-base', '--is-ancestor', $origin.Out, $head.Out)).Code -eq 0) {
         return [pscustomobject]@{ Ok = $true; Lines = $lines; Refusal = $null }
     }

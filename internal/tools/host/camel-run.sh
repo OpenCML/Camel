@@ -335,8 +335,8 @@ cmd_self_test() {
     version_check
     root=$(mktemp -d "${TMPDIR:-/tmp}/camel-run-selftest.XXXXXX") || die "cannot make a test directory"
     # The test's own seats: a directory of its own, so nothing here touches the slots the host's runs
-    # hold, and a poll short enough to keep the checks quick without reading a clock.
-    export CAMEL_SLOT_DIR="$root/slots" CAMEL_SLOT_POLL=0.1 CAMEL_SLOT_QUIET=1 CAMEL_LANE=selftest
+    # hold.
+    export CAMEL_SLOT_DIR="$root/slots" CAMEL_LANE=selftest
     mkdir -p "$CAMEL_SLOT_DIR"
 
     # Wait until `status <kind>` shows PATTERN, at most about 30 s. Every wait in these checks is this
@@ -354,52 +354,20 @@ cmd_self_test() {
             sleep 0.1
         done
     }
-    # A holder of this test's own: `hold` takes a slot and sleeps until it is killed, so the lock lives
-    # exactly as long as the shell that holds it -- the property the slots are built on.
-    hold_slot() { # <kind> [--reserved]
-        bash "$slots" hold "$@" >/dev/null 2>&1 &
+    # A holder of this test's own: a process that locks the slot file as a run does and sleeps until it is
+    # killed, so the lock lives exactly as long as it does -- the property the slots are built on.
+    hold_slot() { # <kind> <index>
+        ( exec 9>"$CAMEL_SLOT_DIR/$1-$2.lock"
+          flock -n 9
+          exec sleep 600 ) >/dev/null 2>&1 &
         echo $!
     }
-    # Every descendant of a pid, newest last, for killing a whole holder.
-    tree_of() {
-        local p
-        echo "$1"
-        for p in $(ps -o pid= --ppid "$1" 2>/dev/null); do tree_of "$p"; done
-    }
-    kill_tree() { # <pid>
-        local p
-        for p in $(tree_of "$1" | sort -rn); do kill -9 "$p" 2>/dev/null; done
-    }
+    holders=$(hold_slot build 1); pid=$(hold_slot build 2)
+    settle_status build 1 && settle_status build 2 || { echo 'FAIL  status does not show the two slots held'; bad=$((bad + 1)); }
 
-    # 1. a lane takes slot 1, never 0: slot 0 is the merge seat's, and a lane that took it would sit in
-    #    front of the work that must not wait.
-    out=$( ( eval "$(bash "$slots" take build --print-fd)" && echo "kind=$CAMEL_SLOT_KIND index=$CAMEL_SLOT_INDEX" ) 2>&1 )
-    case "$out" in
-        *'kind=build index=1'*) echo 'ok    a lane takes build slot 1, not the reserved slot 0' ;;
-        *) echo "FAIL  a lane take: $out"; bad=$((bad + 1)) ;;
-    esac
-
-    # 2. a lane's two slots held, and the lane waits instead of taking 0 -- while `--reserved` is given
-    #    0 at once. The waiting take is bounded by `timeout`: what is read is that it did not take a slot,
-    #    not how long it waited.
-    holders=$(hold_slot build); pid=$(hold_slot build)
-    settle_status build 1 && settle_status build 2 || echo 'FAIL  the test could not fill slots 1 and 2'
-    out=$(timeout 3 bash "$slots" take build --print-fd 2>&1)
-    code=$?
-    case "$code:$out" in
-        124:*) echo 'ok    with slots 1 and 2 held a lane waits for a slot rather than taking the reserved one' ;;
-        *index=0*) echo "FAIL  a lane take on a full lane set was given slot 0: $out"; bad=$((bad + 1)) ;;
-        *) echo "FAIL  a lane take on a full lane set: exit $code: $out"; bad=$((bad + 1)) ;;
-    esac
-    out=$( ( eval "$(bash "$slots" take build --reserved --print-fd)" && echo "index=$CAMEL_SLOT_INDEX" ) 2>&1 )
-    case "$out" in
-        *'index=0'*) echo 'ok    the reserved caller takes slot 0 while both lane slots are held' ;;
-        *) echo "FAIL  a reserved take on a full lane set: $out"; bad=$((bad + 1)) ;;
-    esac
-
-    # 3. a killed holder gives its slot back with nothing reading a lease or reaping it: the kernel drops
+    # 1. a killed holder gives its slot back with nothing reading a lease or reaping it: the kernel drops
     #    a `flock` when the last descriptor that holds it dies.
-    kill_tree "$pid"
+    kill -9 "$pid"
     i=0
     while :; do
         out=$(bash "$slots" status build 2>/dev/null)
@@ -410,7 +378,7 @@ cmd_self_test() {
         *) echo 'ok    a killed holder gives its slot back, with no lease, no expiry and no reaper' ;;
     esac
 
-    # 4. `status` says who holds what, by pid and by the command that holds it: the line a person reads
+    # 2. `status` says who holds what, by pid and by the command that holds it: the line a person reads
     #    when a slot is not coming free.
     out=$(bash "$slots" status build 2>/dev/null)
     case "$out" in
@@ -418,18 +386,18 @@ cmd_self_test() {
         *) echo "FAIL  status does not name the holder $holders: $out"; bad=$((bad + 1)) ;;
     esac
     case "$out" in
-        *host-slots*) echo 'ok    status names the command that holds the slot' ;;
+        *'sleep 600'*) echo 'ok    status names the command that holds the slot' ;;
         *) echo "FAIL  status names no command for a held slot: $out"; bad=$((bad + 1)) ;;
     esac
 
-    # 5. the command's own exit code reaches the caller through `plan`
+    # 3. the command's own exit code reaches the caller through `plan`
     CAMEL_JOBS=1 "$SELF" plan -- bash -c 'exit 6' >/dev/null 2>&1
     code=$?
     [ "$code" = 6 ] && echo "ok    the command's own exit code 6 reaches the caller as 6" || { echo "FAIL  exit 6 became $code"; bad=$((bad + 1)); }
-    kill_tree "$holders"
+    kill -9 "$holders"
     wait 2>/dev/null
 
-    local checks=7
+    local checks=5
     # 6. an install copies the slot script beside the script and records both digests, and a slot script
     #    changed after the install is refused by name. Only a checkout can install, so this check says
     #    `skip` from an installed copy.

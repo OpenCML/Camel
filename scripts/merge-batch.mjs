@@ -78,7 +78,7 @@
  *      a page arrived; the reports index check when a report did; the plan-field check when a plan did.
  *      A line says where the tip moved from and to, how many commits arrived, and what ran and what
  *      was skipped. A failing check or a merge that conflicts refuses the push the same way. At most
- *      two re-merges per run: when the tip is still moving after that, the run stops and says how many
+ *      five re-merges per run: when the tip is still moving after that, the run stops and says how many
  *      times it moved. A push that is refused with no move says so; any refusal names the remote tip
  *      and the batch's base.
  *
@@ -206,7 +206,7 @@
 import { spawnSync } from './lib/child-process.mjs'
 import { fileURLToPath } from 'node:url'
 import { gitOverNetwork } from './lib/git-network.mjs'
-import { ALLOW_STALE_TOOL_FLAG, guardToolVersion } from './lib/tool-self-version.mjs'
+import { ALLOW_STALE_TOOL_FLAG, TOOLS_AS_OF, guardToolVersion } from './lib/tool-self-version.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -219,8 +219,9 @@ import { parseItemToml } from '../internal/tools/camel-oversight/items.js'
 import { hostGenerateCommand, hostGenerateWithFallback } from './lib/host-generate.mjs'
 import { enforced as guardsEnforced, enforcedAgainst as guardsEnforcedAgainst, ratchet as guardsRatchet, sentence as guardsSentence, snapshot as guardsSnapshot, writeBaseline as writeGuardsBaseline } from './lib/guards-ratchet.mjs'
 
-// How many times a refused push is answered by merging the batch over what arrived meanwhile.
-const MAX_REMERGES = 2
+// How many times a refused push is answered by merging the batch over what arrived meanwhile. Only an
+// arrival no build reads is answered so, and those land every few minutes on their own.
+const MAX_REMERGES = 5
 
 const DEFAULT_BUILD =
     'pwsh -NoProfile -File "{seat}/internal/tools/camel-remote.ps1" -Path "{seat}" -Reserved -Kind merge -Build {buildConfig}'
@@ -1960,6 +1961,8 @@ function main() {
         fail(2, `--stack-on ${args.stackOn} is not a commit in this seat${args.stackFrom ? ` (fetched ${args.stackFrom} HEAD)` : ''}; give --stack-from <the seat that holds it>`)
     }
     const baseSha = git(['rev-parse', '--verify', `${args.stackOn ?? args.base}^{commit}`]).out
+    // The tools are judged once, here: every step this batch starts compares with this tip.
+    process.env[TOOLS_AS_OF] = git(['rev-parse', '--verify', `${args.base}^{commit}`]).out
     git(['checkout', '--quiet', '--detach', baseSha])
 
     generated = readGeneratedList()
