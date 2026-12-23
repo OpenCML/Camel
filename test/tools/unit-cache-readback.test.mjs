@@ -11,8 +11,10 @@
  * body holds its function graphs, the hit builds the values from their declarations, and the
  * captures the body recorded are handed to the cached graphs by their callers, so the warm run
  * prints the bytes the cold one prints. A unit that holds a graph its body cannot carry, such as a
- * lambda inside a top-level value, still misses and compiles from source. The run's own output does
- * not move between cold, warm and `--no-cache`.
+ * lambda inside a top-level value, still misses and compiles from source. A body whose operator
+ * table is emptied while its blocks still name operators is refused by the trial load and the unit
+ * compiles from source, with nothing said on a default run. The run's own output does not move
+ * between cold, warm and `--no-cache`.
  *
  * The key checks are done against the container a real run wrote, one field at a time, so they see
  * the reader's order (the source key in both stages, then imports, compiler, graph format and
@@ -296,6 +298,77 @@ function withBadTypeEntry(text) {
     if (typeCount < 1) throw new Error('the container has no type-table entry to change')
     // The entry is length-prefixed; its first description byte is a tag this format never writes.
     return text.slice(0, firstEntryAt + 4) + '\x00' + text.slice(firstEntryAt + 5)
+}
+
+/** Where a unit body's operator table sits: its count word, the count, and the end of its entries. */
+function operatorTableOf(text) {
+    const start = text.indexOf('CAMELCMB')
+    if (start < 0) throw new Error('the container has no unit body')
+    let at = start + 20
+    const readString = () => {
+        const length = readU32At(text, at)
+        at += 4
+        const value = text.slice(at, at + length)
+        at += length
+        return value
+    }
+    readString() // unit name
+    readString() // interface
+    const typeCount = readU32At(text, at)
+    at += 4
+    for (let i = 0; i < typeCount; i++) readString()
+    const originCount = readU32At(text, at)
+    at += 4
+    for (let i = 0; i < originCount; i++) {
+        readString() // source identity
+        at += 8 + 8 + 4 * 4 // start, end, parent, stage, kind, synthetic
+        readString() // label
+        const inputs = readU32At(text, at)
+        at += 4 + inputs * 4
+    }
+    const graphCount = readU32At(text, start + 16)
+    for (let i = 0; i < graphCount; i++) {
+        at += 4 + 4 // local id, segment
+        readString() // block
+        const calleeCount = readU32At(text, at)
+        at += 4
+        for (let j = 0; j < calleeCount; j++) {
+            at += 4 + 4 // external, local id
+            readString() // module key
+            readString() // name
+        }
+        const nodeOrigins = readU32At(text, at)
+        at += 4 + nodeOrigins * 4
+        const regionOrigins = readU32At(text, at)
+        at += 4 + regionOrigins * 4
+        at += 4 // graph origin
+    }
+    const countAt = at
+    const count = readU32At(text, at)
+    let end = at + 4
+    for (let i = 0; i < count; i++) {
+        const length = readU32At(text, end)
+        end += 4 + length
+    }
+    return { countAt, count, end }
+}
+
+/**
+ * The container a real run wrote, with its body's operator table emptied: the count is zeroed, the
+ * entries are dropped and the header's payload count follows. The blocks keep the local operator
+ * indices they named, so the body now names operators its table does not hold -- a body no writer
+ * of this tree writes.
+ */
+function withEmptyOperatorTable(text) {
+    const { countAt, count, end } = operatorTableOf(text)
+    if (count < 1) throw new Error('the unit body names no operator to drop')
+    const dropped = end - (countAt + 4)
+    const oldPayload = Number(fieldsOf(text).payload)
+    const headerEnd = text.indexOf('\n\n')
+    const header = text.slice(0, headerEnd)
+    const newHeader = header.replace(`payload ${oldPayload}`, `payload ${oldPayload - dropped}`)
+    if (newHeader === header) throw new Error('the container header has no payload to adjust')
+    return newHeader + text.slice(headerEnd, countAt) + '\x00\x00\x00\x00' + text.slice(end)
 }
 
 /** Where each graph of a unit body ends and where its callee table starts. */
@@ -895,6 +968,80 @@ if (fs.existsSync(cacheFile('arity_lib'))) {
 } else {
     check(
         'a cached body whose callee is redirected is refused by the trial load and the unit compiles from source',
+        false,
+        `the cold run wrote no ${cacheFile('arity_lib')}`
+    )
+}
+clearCache()
+
+// --- a cached body whose operator table is empty while its blocks name operators ------------------
+// The writer never writes such a body: a block names operators by their entries in the body's
+// table. The loader reads a body's blocks by those local indices whatever the table holds, so an
+// empty table holds no operator and the trial load refuses the body. The run compiles the unit
+// from source, prints the same answer, and the cold compile replaces the entry; a default run says
+// nothing and nothing reaches the user as a load error.
+
+clearCache()
+const operatorCold = run([], 'arity_main.cml')
+if (fs.existsSync(cacheFile('arity_lib'))) {
+    const goodOperators = readCache('arity_lib')
+    const table = operatorTableOf(goodOperators)
+    check(
+        'a unit whose functions name an operator is written with an operator table naming the operator by URI',
+        operatorCold.status === 0 &&
+            operatorCold.stdout === ARITY_STDOUT &&
+            table.count >= 1,
+        `exit ${operatorCold.status}, stdout ${JSON.stringify(operatorCold.stdout)}, operator table count ${table.count}`
+    )
+    const emptyTable = withEmptyOperatorTable(goodOperators)
+    putNamedCache('arity_lib', emptyTable)
+    const refusedTable = run([], 'arity_main.cml')
+    check(
+        'a cached body whose operator table is empty while its blocks name operators is refused by the trial load and the unit compiles from source',
+        refusedTable.status === 0 &&
+            refusedTable.stdout === ARITY_STDOUT &&
+            refusedTable.stderr === '' &&
+            !refusedTable.stderr.includes('CacheBodyLoadFailed'),
+        `exit ${refusedTable.status}, stdout ${JSON.stringify(refusedTable.stdout)}, stderr ${JSON.stringify(refusedTable.stderr)}`
+    )
+    check(
+        'the cold compile after the empty operator table refusal overwrites the entry with the body the source makes',
+        readCache('arity_lib') === goodOperators,
+        `entry bytes equal ${readCache('arity_lib') === goodOperators}`
+    )
+    putNamedCache('arity_lib', emptyTable)
+    const refusedTablePhases = run(['--time-phases'], 'arity_main.cml')
+    const emptyRow = cacheRows(refusedTablePhases.stderr).find(
+        (row) => row.name === 'cache.keymismatch' && row.detail.startsWith('arity_lib')
+    )
+    check(
+        'the empty operator table refusal is a cache.keymismatch row saying the cached body cannot be loaded and naming the operator',
+        refusedTablePhases.status === 0 &&
+            refusedTablePhases.stdout === ARITY_STDOUT &&
+            emptyRow !== undefined &&
+            emptyRow.detail.includes('the cached body cannot be loaded:') &&
+            emptyRow.detail.includes("outside the body's operator table") &&
+            !cacheRows(refusedTablePhases.stderr).some(
+                (row) => row.name === 'cache.hit' && row.detail.startsWith('arity_lib')
+            ),
+        `exit ${refusedTablePhases.status}, rows ${describe(cacheRows(refusedTablePhases.stderr))}`
+    )
+    putNamedCache('arity_lib', emptyTable)
+    const loudTable = run(['-v'], 'arity_main.cml')
+    check(
+        'a -v run warns about the refused empty operator table and the program still runs from source',
+        loudTable.status === 0 &&
+            loudTable.stdout === ARITY_STDOUT &&
+            loudTable.stderr.includes("Module 'arity_lib' cache entry cannot be loaded (") &&
+            loudTable.stderr.includes("outside the body's operator table") &&
+            loudTable.stderr.includes('); compiling from source.') &&
+            !loudTable.stderr.includes('Uncaught diagnostic:') &&
+            !loudTable.stderr.includes('error['),
+        `exit ${loudTable.status}, stdout ${JSON.stringify(loudTable.stdout)}, stderr ${JSON.stringify(loudTable.stderr)}`
+    )
+} else {
+    check(
+        'a cached body whose operator table is empty while its blocks name operators is refused by the trial load and the unit compiles from source',
         false,
         `the cold run wrote no ${cacheFile('arity_lib')}`
     )

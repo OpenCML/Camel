@@ -69,7 +69,9 @@ inline constexpr std::string_view kBodyMagic = "CAMELCMB";
 /// and unit key absent, so a direct call names a table entry rather than a unit-local graph;
 /// version 8 adds the unit's operator table and names operators in graph blocks by its indices,
 /// so a body names an operator by the URI it was declared under rather than by a process-local
-/// id. No body carries a top-level segment yet.
+/// id. The loader of a body reads a block's operator nodes through those indices whatever the table
+/// holds: an empty table names no operator, so a block that names an operator node is refused. No
+/// body carries a top-level segment yet.
 inline constexpr std::uint32_t kBodyVersion = 8;
 
 /// One graph a graph of this unit calls, as the reference table stores it.
