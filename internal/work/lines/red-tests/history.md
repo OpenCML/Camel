@@ -16,3 +16,9 @@
 ## 2026-12-24T01:20+08:00 关卡 C-1216-503（d296cd4913）：C-503：真回归——分支臂两条调用被分成两链、按计划序排在第二条的 setup 前，第二条调用永不 rendezvous；修 plan_regions.cpp 让臂的 setup 链先于调用（e5cdd239f2，+18/−4）；merge_sort_small.prl 8/8 绿；changed 对 337 表 new=0；落 1224-1 d296cd4913
 
 ## 2026-12-24T01:52+08:00 关卡 C-1216-500（3e33319374）：基上已成立：3e33319374（C-502 枝、随 1223-3 落）已把 fixture 改 edit d from p，338 基线内；点名条 20261224_014302_55436_r0a1 在 f6789b1f82 上 PASS；无改动、无期望变化
+
+**12-24 02:30 C-493 归类交回（只读；lane-moved-witness）**：338 表 156 行全部有原因/归属（156/156 在 worker.log 匹配；335→338：14 绿、2 新=exit_type→C-511；相对 337 0 新）。**C-506/C-467 各扣 0**（C-506 changed 2086/2012/68：四求导 68 行 45 仍红、transforms 17 未跑且全归 B/C/H；C-467 只动计数模式 loop_element_tangent，不在表）。四求导 68 = A38/B10/C17/H3；类合计 A71/H24/B19/C17/D12/F5/G4/E2/I2；旧期望 84 = C-498 82 + C-511 2。**裁定**：C-506 不补跑 transforms；**C-1184 11 行改挂 C-1455**（+C 类 2 行=13）；C-363/C-151 4 行开 **C-1216-524**；归属修正 ort_library_gradient→C-1076、export_each_if→C-1156；无新增建议卡。**关 C-493**。明细 `D:\Temp\c1216-493\{report338.md,final338.tsv,red-details.json}`。
+
+## 2026-12-24T02:14+08:00 关卡 C-1216-494（4eb47f9c99）：落 1223-2 4eb47f9c99；loop_gradient.mixed_loop_answer_gradient plan 加 prl 后端，338 表无该行（绿），期望 12.0/9.0 在；按 done 关
+
+## 2026-12-24T02:14+08:00 关卡 C-1216-496（b27d6121ec）：落 1223-2 b27d6121ec；rules.action_wait_inherited 在 rules_actions.plan 且不在 338 红表，wait_pair 新例在；按 done 关
