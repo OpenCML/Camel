@@ -1,19 +1,20 @@
 /**
  * Verifies a loop with a two-value state, (round, accumulator): the round counter is an int, which
  * has no tangent, so the reverse pass carries the gradient of the accumulator alone while the
- * state keeps both values. Three rounds add 2·w each, so the gradient is 6.
+ * state keeps both values. Three rounds add 2·w each, so the gradient is 6. The final state is read
+ * with `->last` (`docs/design/release/reference/repetition.cn.md:36`).
  */
 
 import { grad, with_grad } from autodiff
 
 with <w: float>
 func f() => float {
-    let (n, acc) = loop i = 1, acc = 0.0 while i <= 3 do (i + 1, acc + w * 2.0)
+    let (n, acc) = (loop i = 1, acc = 0.0 while i <= 3 do (i + 1, acc + w * 2.0))->last
     return acc
 }
 
 func rounds() => int {
-    let (n, acc) = loop i = 1, acc = 0 while i <= 3 do (i + 1, acc + i)
+    let (n, acc) = (loop i = 1, acc = 0 while i <= 3 do (i + 1, acc + i))->last
     return n * 100 + acc
 }
 

@@ -8,7 +8,8 @@
  * The shapes are the closure's parameter and result beside a struct state: a struct to a struct
  * (the body's value is the call itself), no parameter at all (the closure reads the state), a
  * scalar to a scalar (the body builds its struct), and a scalar to a struct. Three rounds multiply
- * by 1, 2, 3, so the loop's value is 6 and so is the gradient of x; every shape gives both.
+ * by 1, 2, 3, so the final state read after the loop is 6 and so is the gradient of x; every shape
+ * gives both.
  */
 
 import { grad, with_grad } from autodiff
@@ -41,21 +42,21 @@ func readsState() => float {
 
 with <x: float>
 func scalarIn() => float {
-    let q = loop q = { a: x, b: 1.0 } for d in [1.0, 2.0, 3.0] do {
+    let q = (loop q = { a: x, b: 1.0 } for d in [1.0, 2.0, 3.0] do {
         let g = func (u: float) => float {
             u * d
         }
         { a: g(q.a), b: q.b }
-    }
+    })->last
     return q.a
 }
 
 with <x: float>
 func scalarToStruct() => float {
-    let q = loop q = { a: x, b: 1.0 } for d in [1.0, 2.0, 3.0] do {
+    let q = (loop q = { a: x, b: 1.0 } for d in [1.0, 2.0, 3.0] do {
         let g = func (u: float) => P { a: u * d, b: u }
         g(q.a)
-    }
+    })->last
     return q.a
 }
 
