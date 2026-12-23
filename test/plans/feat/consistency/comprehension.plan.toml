@@ -325,6 +325,19 @@ expect_output_not_contains = ["a round above the fault ran on", "round 32 call d
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
 [[tests]]
+cores = 8
+name = "each.atomic_round_finishes_region.parallel"
+desc = "An atomic region that a lower fault abandons finishes before the round stops. Over the outer `each`'s sixty-four rounds, round 0 waits for round 32's start signal and then faults; round 32 runs an inner `each ... do atomic (sink)` whose one round wrote the sink once, signalled, and is in the call `fib(31)`, which runs to its return; after it the atomic body writes the sink a second time and leaves the region. The abandoned round finishes the region and gives its lock back at the region's own end, so the resource holds both writes; a round abandoned before it takes the lock holds neither (`docs/design/release/principles.cn.md:176`; `docs/design/release/reference/repetition.cn.md:174`; `docs/design/release/reference/evaluation.cn.md:309`). `try` catches the low fault, so the resource is read after the rounds have joined; signals, not a duration, order the two rounds, and the split is not pinned."
+kind = "positive"
+case = "../../../cases/consistency/comprehension/atomic_round_finishes_region.cml"
+args = ["--threads", "${cores}", "${case}", "std::prl"]
+backends = ["prl"]
+expect_exit = 0
+expect_output_contains = ["the resource holds both writes or neither"]
+expect_output_not_contains = ["one of the two writes", "unexpected", "Segmentation fault", "dumped core"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
+[[tests]]
 name = "each.err_without_for"
 desc = "`each` not followed by `for` is an ordinary name, so `each x in xs` is a syntax error and not a repetition."
 kind = "negative"

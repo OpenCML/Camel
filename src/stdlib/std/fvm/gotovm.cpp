@@ -152,17 +152,12 @@ static thread_local size_t s_jit_save_depth = 0;
                     eachNodeEnd     = nodeEnd;                                                     \
                 }                                                                                  \
             }                                                                                      \
-            if (atNodeStart &&                                                                     \
+            if (atNodeStart && !eachAtomicHeld &&                                                  \
                 eachHook_.round > eachHook_.faultRound->load(std::memory_order_acquire)) {         \
                 /* Leave as a round that ended: release what this range holds, wait for the        \
-                 * chains it offered, and do not run the loop's End or join the round. */          \
-                if (eachAtomicHeld) {                                                              \
-                    const FastVmChainHook &hook = fastVmChainHook();                               \
-                    if (hook.atomicUnlock != nullptr) {                                            \
-                        hook.atomicUnlock(hook.host);                                              \
-                    }                                                                              \
-                    eachAtomicHeld = false;                                                        \
-                }                                                                                  \
+                 * chains it offered, and do not run the loop's End or join the round. A round     \
+                 * that holds an atomic region finishes it and gives its locks back at the         \
+                 * region's own end; the stop is taken at the next node after that. */             \
                 fastVmUnwindChains();                                                              \
                 return CallResult{NullSlot, currFrame, nullptr, false, true};                      \
             }                                                                                      \
