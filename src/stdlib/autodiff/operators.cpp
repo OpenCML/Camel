@@ -240,12 +240,7 @@ slot_t gradFunction(ArgsView &norm, Context &ctx, bool withValue, bool hasAux) {
                 ": the stream is not fused -- run the function through `opt::fuse` (or "
                 "`std::opt`) first; a derivative reads only fused streams (streams note 2.10/R7)");
     }
-    const auto gradient = buildGradientGraph(
-        ctx.shared_from_this(),
-        program,
-        const_cast<camel::runtime::GCGraph *>(graph),
-        withValue,
-        hasAux);
+    const auto gradient = buildGradientGraph(ctx.shared_from_this(), function, withValue, hasAux);
     // The gradient graph keeps f's closure: it reads the same captured values.
     auto *result = ::Function::create(
         gradient.program,

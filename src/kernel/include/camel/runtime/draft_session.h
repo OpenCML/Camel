@@ -525,6 +525,9 @@ class RuntimeGraphDraftSession {
 class GraphDraftGroup {
   public:
     GraphDraftGroup(const camel::core::context::context_ptr_t &context, const Program *base);
+    /// A group made over the program the function value names. The value's graph and table are
+    /// already part of that program; the group shares it and the tables it carries.
+    GraphDraftGroup(const camel::core::context::context_ptr_t &context, const Function *base);
     ~GraphDraftGroup();
 
     GraphDraftGroup(const GraphDraftGroup &)            = delete;

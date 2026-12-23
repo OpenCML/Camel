@@ -502,7 +502,7 @@ DraftStaticValue tryResolveStaticValue(const GraphDraft &draft, gc_node_ref_t no
 GCGraph *functionGraph(RuntimeGraphDraftSession &session, const ::Function *function) {
     auto *graph = function ? function->graph() : nullptr;
     if (graph != nullptr) {
-        session.adoptProgram(*function->program());
+        session.adoptProgram(*function);
     }
     return graph;
 }

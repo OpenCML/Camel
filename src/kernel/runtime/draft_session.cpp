@@ -3352,6 +3352,10 @@ GraphDraftGroup::GraphDraftGroup(
     }
 }
 
+GraphDraftGroup::GraphDraftGroup(
+    const camel::core::context::context_ptr_t &context, const Function *base)
+    : GraphDraftGroup(context, base != nullptr ? base->program() : nullptr) {}
+
 GraphDraftGroup::~GraphDraftGroup() = default;
 
 GraphId

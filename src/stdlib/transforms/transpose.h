@@ -32,6 +32,8 @@
 #include <utility>
 #include <vector>
 
+class Function;
+
 namespace camel::transforms {
 
 /// Why `transpose(f)` refused the function.
@@ -382,5 +384,10 @@ TransposeGraph buildTransposeGraph(
     const camel::core::context::context_ptr_t &context, const camel::runtime::Program *program,
     camel::runtime::GCGraph *function, std::ostream &os, const camel::core::RuleFamily &family,
     bool promisedToTheOperator = false);
+/// Builds the transpose of `function`'s graph with the function value itself as the base: its
+/// Program and table are the base the result is made over.
+TransposeGraph buildTransposeGraph(
+    const camel::core::context::context_ptr_t &context, const ::Function *function,
+    std::ostream &os, const camel::core::RuleFamily &family, bool promisedToTheOperator = false);
 
 } // namespace camel::transforms

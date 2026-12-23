@@ -129,4 +129,16 @@ TransposeGraph buildTransposeGraph(
     return TransposeGraph{*context, group.program(), const_cast<camel::runtime::GCGraph *>(made)};
 }
 
+TransposeGraph buildTransposeGraph(
+    const camel::core::context::context_ptr_t &context, const ::Function *function,
+    std::ostream &os, const camel::core::RuleFamily &family, bool promisedToTheOperator) {
+    return buildTransposeGraph(
+        context,
+        function != nullptr ? function->program() : nullptr,
+        function != nullptr ? function->graph() : nullptr,
+        os,
+        family,
+        promisedToTheOperator);
+}
+
 } // namespace camel::transforms

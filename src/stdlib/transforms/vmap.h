@@ -57,6 +57,8 @@
 #include <string>
 #include <vector>
 
+class Function;
+
 namespace camel::transforms {
 
 /// The graph of `reinterp<vmap>(f)` and the program of the graphs built with it.
@@ -99,5 +101,10 @@ VmapGraph buildVmapGraph(
     const camel::core::context::context_ptr_t &context, const camel::runtime::Program *program,
     camel::runtime::GCGraph *function, const ::Tuple *captured, std::ostream &os,
     const camel::core::RuleFamily &family);
+/// Builds the batched graph for the function value `function`: its graph is batched and its
+/// Program and table are the base the result is made over.
+VmapGraph buildVmapGraph(
+    const camel::core::context::context_ptr_t &context, const ::Function *function,
+    const ::Tuple *captured, std::ostream &os, const camel::core::RuleFamily &family);
 
 } // namespace camel::transforms

@@ -139,13 +139,8 @@ slot_t vmapKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     }
     // The captures are the function *value*'s, not its graph's: they are handed to the build as the
     // constants the batched body reads.
-    const VmapGraph built = buildVmapGraph(
-        ctx.shared_from_this(),
-        function->program(),
-        function->graph(),
-        function->tuple(),
-        readings(),
-        family);
+    const VmapGraph built =
+        buildVmapGraph(ctx.shared_from_this(), function, function->tuple(), readings(), family);
     if (built.graph == nullptr) {
         raiseRefusal(TransformName::Vmap, built.stop);
     }
