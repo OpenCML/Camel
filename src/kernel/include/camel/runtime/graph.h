@@ -1551,11 +1551,22 @@ class GCGraphManager {
     void unpin(const Program *program);
 
     /// The graph-space roots this manager owns: every program a holder holds (graphHolds() above
-    /// zero). The context registers this as its root tracer with the allocator (context.cpp), so
-    /// the roots are read off the programs at each collection rather than kept in a list. Both
-    /// memory modes mark them: a value that is dead but not swept yet keeps its program one more
-    /// cycle, and the next sweep frees both.
+    /// zero), and the graphs the escaped constant function values of the static areas name
+    /// (`rootEscapedConstantFunctions`). The context registers this as its root tracer with the
+    /// allocator (context.cpp), so the roots are read off the programs and the graphs at each
+    /// collection rather than kept in a list. Both memory modes mark them: a value that is dead
+    /// but not swept yet keeps its program one more cycle, and the next sweep frees both.
     void markHeldPrograms(const camel::core::rtdata::Object::RefRelocator &relocate) const;
+
+    /// Roots the graphs the escaped constant function values of the static areas of `graphs_` name
+    /// (docs/design/release/internals/values-memory.cn.md, "图空间的根": the target of a constant
+    /// function value that escaped the pool, count above one). A pool constant takes no graph hold
+    /// of the program it names, so a value a frame or another value escaped with (a count above
+    /// one) roots the graph it names here: a call through it after this collection still runs the
+    /// graph it names. A value that did not escape stays the holding graph's to keep; a graph a
+    /// frame runs is itself a root. Called by `markHeldPrograms` under its lock.
+    void
+    rootEscapedConstantFunctions(const camel::core::rtdata::Object::RefRelocator &relocate) const;
 
     /// Frees the Programs and graph versions nothing reaches, marking from the roots and the
     /// heap. Does nothing while a program runs.

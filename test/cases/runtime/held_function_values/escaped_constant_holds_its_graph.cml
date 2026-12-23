@@ -1,0 +1,43 @@
+// A constant function value a graph's static area holds takes no graph hold of the program its
+// graph is in. Here it escapes into a frame -- a holder of its own, so its count is above the
+// pool's one -- before the call:
+//
+//   - under `--gc kind=count` a value is not traced: the frame holds the constant by its count
+//     and does not trace it, so the static area's constant is the only path to the program the
+//     call enters. The collection is asked for while the constant is in the frame; the program
+//     the constant names has to be a root of that collection, or the call after it enters a
+//     graph the collection freed;
+//   - under mark-sweep the trace reaches the program through the value, and the call answers too.
+//
+// The call through the constant is made in `run`, where the formal `v` is a frame slot: binding
+// the argument takes a hold on the constant for the formal, on top of the one the static slot
+// keeps, so the constant is held outside the pool while the collection runs. The scheduler takes
+// a safepoint at a graph boundary only, and the call of `ping` is the next boundary after the
+// request: the collection runs as `ping` is entered, with `v` still in `run`'s frame (its last
+// use is the call after that one). A graph a call is entered through is a root for its own
+// program, so the boundary has to be a graph of the program the case runs, not the one the
+// constant names.
+//
+// `test::keepconst` (test/passes/test/keepconst.cpp) makes the program the call reads: a copy of
+// `add` in a program of its own (`middle`), a program of its own over `middle` (which holds
+// `middle`'s graphs and owns none of them: `makeProgram`), a commit replacing `middle`, and the
+// case's static slot for `add` reading a constant that names that program and the copy of `add`.
+func add(x: int) => int {
+    return x + 1
+}
+
+func ping() sync {
+    println('collected')
+}
+
+func run(v: (x: int) => int) => int sync {
+    // The request; the call of `ping` is the safepoint that runs the collection, and the call of
+    // `v` is made after the collection is over.
+    std::mem::collect()
+    ping()
+    return v(5)
+}
+
+func main() sync {
+    println('answer=', run(add))
+}
