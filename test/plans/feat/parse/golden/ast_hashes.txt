@@ -2732,6 +2732,7 @@ aaa3dffa9e629fca ok test/cases/compile/transforms/loop_terminal_ending.cml
 8f2973bd7695a883 ok test/cases/compile/transforms/loop_two_states_gradient.cml
 4841bc9e9a5168dc ok test/cases/compile/transforms/loop_two_tangent_states_gradient.cml
 9306a3fd661040e3 ok test/cases/compile/transforms/loop_while_gradient.cml
+29b1eb4d8d6b8a00 ok test/cases/compile/transforms/loop_whole_and_member_gradient.cml
 e6c5f908cbaf9d60 ok test/cases/compile/transforms/loop_with_effect_gradient.cml
 4f396cc30f958ebf ok test/cases/compile/transforms/math_scalar_gradient_through_the_library.cml
 a381b4472411a7d8 ok test/cases/compile/transforms/matmul_transpose_law.cml
@@ -4116,6 +4117,7 @@ bd898f5afcfc33ff ok test/cases/modules/autodiff/library_or_in_stop_condition.cml
 2d1bea9cb5cc8d79 ok test/cases/modules/autodiff/library_pool_both_legs.cml
 637a4945ac813c0b ok test/cases/modules/autodiff/library_print_identity.cml
 d8a1fecbe58ab053 ok test/cases/modules/autodiff/library_record_array.cml
+620ad70f2617a4d0 ok test/cases/modules/autodiff/library_record_whole_and_member.cml
 cb28c9da13f3c159 ok test/cases/modules/autodiff/library_refuses_fold.cml
 f5bd6b79bb6dec68 ok test/cases/modules/autodiff/library_refuses_nested_grad.cml
 6fd5d8862b133054 ok test/cases/modules/autodiff/library_refuses_tree_recursion.cml
