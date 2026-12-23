@@ -1447,6 +1447,16 @@ void applyRefEntriesAtCallForTail(
 /// plan, the same rows the node form applies at a node's position.
 void applyRefIncomingFormals(const ExecPlan &plan, camel::core::context::Frame *frame) noexcept;
 
+/// The same entry rows for an entry whose caller keeps its own references: a native operator that
+/// runs the function value it was handed (`camel::execute::invokeFunction`, a back end's `invoke`
+/// called from a kernel) receives its arguments borrowed (design `values-and-memory` 6), so the
+/// callee is given one reference per counted formal first, before `applyRefIncomingFormals` runs
+/// the formal's own rows. The caller's slots keep the base they hold; an entry whose caller
+/// transfers its references (the node VM's `callGraph`, a call site) applies
+/// `applyRefIncomingFormals` alone.
+void applyBorrowedIncomingFormals(
+    const ExecPlan &plan, camel::core::context::Frame *frame) noexcept;
+
 /// Gives back what the arm not taken would have used or delivered, at the moment the arm is
 /// chosen. This is the one runtime entry for the arm-release table: NVM, macro and PRL reach it
 /// from their arm selector, FVM and JIT from their PICK path, and the rows it applies are the same

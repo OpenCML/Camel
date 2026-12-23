@@ -167,6 +167,10 @@ void bindMarkedFunctionFrame(
                 camel::runtime::formalSlotValue(port->dataType()->code(), closure->get<slot_t>(i)));
         }
     }
+    // The operator's arguments are borrowed (`values-and-memory` 6): the callee takes the
+    // references it owns for its formals and runs their entry rows here, where every other entry
+    // into a graph does, so the walk that starts at the first node reads a formal the plan counts.
+    camel::runtime::applyBorrowedIncomingFormals(*graph->execPlan(), frame);
 }
 
 inline gc_data_idx_t planDataIndex(const camel::runtime::ExecPlan &plan, gc_node_ref_t nodeRef) {
@@ -2540,6 +2544,13 @@ slot_t NodeVMSchedPass::callGraph(
     for (size_t i = 0; i < closureNodes.size() && i < closure.size(); ++i) {
         frame->set(graph->node(closureNodes[i])->dataIndex, closure[i]);
     }
+    // The formals the caller hands over take hold of their references where the callee enters, as
+    // they do at a call position inside a graph: the prefetched copies of a formal read more than
+    // once and the give-back of one read not at all. A caller outside the graph runtime (a pass,
+    // a rule's condition, a binding) has no call position of its own, so no other entry runs these
+    // rows; without them a formal read twice is handed off on its first use and freed under the
+    // second.
+    camel::execute::applyCalleeIncoming(*graph->execPlan(), frame);
     return call(graph, frame, program, true);
 }
 

@@ -34,7 +34,9 @@ class FunctionCallScope {
 /// leave the install out: with none, `invokeFunction` refuses with the same fault the empty scope
 /// makes it refuse with (function_call.cpp).
 bool hasCallScope();
-// Inputs must remain rooted until binding. Store/root the result before a safepoint.
+// Inputs must remain rooted until binding: they are borrowed, the callee is given one reference
+// per counted formal by the entry (`applyBorrowedIncomingFormals`), and the caller's stay its own.
+// Store/root the result before a safepoint.
 // Only legal inside the current thread's declared callsGraphs native operator.
 slot_t invokeFunction(
     core::context::Context &context, Function *function, std::span<const slot_t> withArguments,
