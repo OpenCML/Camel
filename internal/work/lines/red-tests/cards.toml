@@ -49,3 +49,8 @@ done = "定性并改/修到绿；changed 对 335 表 new=0；guards/AST/traces"
 id = "C-1216-503"
 do = "para.core.merge_sort_small.prl：rendezvous 0/8 对 8/8；查 prl 计数真回归还是旧期望"
 done = "定性并改/修到绿；changed 对 335 表 new=0；guards/AST/traces"
+
+[[card]]
+id = "C-1216-511"
+do = "337 新红 2 条：runtime.exit_type 的 int_declared_float_returned 与 float_declared_array_returned 被规则两侧结果类型检查（0x03000252，来源 C-496-B）在编译期先拒，原期望 RuntimeDiag::ExitTypeMismatch；改夹具/期望（引规格行）或收窄检查"
+done = "两条红绿；改期望处列 文件:条目 原文/新文/依据；changed 对 336 表 new=0；guards/AST/traces"
