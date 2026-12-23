@@ -3903,6 +3903,7 @@ f1103e4cb925bd09 ok test/cases/linear/runtime/effects_model_edges.cml
 6ee52394542c0f91 ok test/cases/linear/runtime/integer_wraparound.cml
 3eb837e864dd03a9 ok test/cases/linear/runtime/order_edges.cml
 6a4da3ec7500c1f4 ok test/cases/linear/runtime/order_edges_regions.cml
+925b8b9aa393c188 ok test/cases/linear/runtime/order_edges_regions_loop_final.cml
 19c549bd86177cd6 ok test/cases/linear/runtime/partial_application_written_var.cml
 d023c8384af67c07 ok test/cases/linear/runtime/recursion_depth_limit.cml
 4266ca29b41fa04d ok test/cases/linear/runtime/same_resource_order.cml
