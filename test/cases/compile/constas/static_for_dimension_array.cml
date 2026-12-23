@@ -1,0 +1,12 @@
+/**
+ * A constant sequence is walked by its integer positions the same way: each round of the loop
+ * over `[10, 20]` may name its key as an extent, and `int[i]` is `int[0]`, `int[1]` while
+ * `int[i + 1]` is `int[1]`, `int[2]` (types.cn.md 5.2).
+ */
+import { is_same } from types
+
+func main() sync {
+    static for i in indices [10, 20] do {
+        println(is_same::<int[i], int[0]>(), is_same::<int[i + 1], int[2]>())
+    }
+}

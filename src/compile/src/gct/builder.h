@@ -244,13 +244,19 @@ class Builder {
     // names, because a callback's parameter type may name a value of the function it is passed to.
     std::set<std::string> signatureValueParamNames_;
     // The compile-time names a type written here may use as an extent besides the dimension names
-    // `dimNames_` holds: the `constas` parameters of the declarations around the type (types.cn.md
-    // 5.2: a dimension expression names the dimension names and the `constas` parameters). They
-    // are values, not dimension names: a declaration's own runtime parameter shadows an enclosing
-    // `constas` name (erased for its signature and body), the names are never suggested as `?`
-    // uses, and the reservation rule of `dimNames_` does not read them. A name in the set stays a
-    // name in the extent, and an instance's value is substituted for it.
+    // `dimNames_` holds: the `constas` parameters of the declarations around the type and the
+    // round key of a `static for` that walks a tuple or a constant sequence (types.cn.md 5.2: a
+    // dimension expression names the dimension names, the `constas` parameters and the integer
+    // round key of a `static for`). They are values, not dimension names: a declaration's own
+    // runtime parameter shadows an enclosing name (erased for its signature and body), the names
+    // are never suggested as `?` uses, and the reservation rule of `dimNames_` does not read them.
+    // A name in the set stays a name in the extent, and an instance's value is substituted for it.
     std::set<std::string> constasExtentNames_;
+    // The names a `fields` walk over a struct or an enum binds to the field (or variant) name: such
+    // a round key is a name, not a number, so a dimension expression inside the body may not write
+    // it (types.cn.md 5.2). Scoped like `constasExtentNames_`; a runtime parameter of the same name
+    // in a nested declaration shadows it.
+    std::set<std::string> staticForFieldNames_;
 
     // Where the value of what is being lowered goes, as far as the warning
     // ExitInUnusedBranch needs it. A `return` in a branch arm ends the arm and

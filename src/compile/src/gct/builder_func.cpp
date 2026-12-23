@@ -68,6 +68,7 @@ node_ptr_t Builder::visitFuncData(const AST::node_ptr_t &ast) {
         std::unordered_set<std::string> outerWritten;
         bool outerSignatureVisit;
         std::set<std::string> outerExtentNames;
+        std::set<std::string> outerFieldNames;
         ~TypeScopeGuard() {
             self.typeScope_          = outer;
             self.declaredTypeVars_   = std::move(outerVars);
@@ -75,7 +76,8 @@ node_ptr_t Builder::visitFuncData(const AST::node_ptr_t &ast) {
             self.headTypeVarTypes_   = std::move(outerHead);
             self.writtenHeadVars_    = std::move(outerWritten);
             self.signatureVisit_     = outerSignatureVisit;
-            self.constasExtentNames_ = std::move(outerExtentNames);
+            self.constasExtentNames_  = std::move(outerExtentNames);
+            self.staticForFieldNames_ = std::move(outerFieldNames);
         }
     } typeScopeGuard{
         *this,
@@ -85,7 +87,8 @@ node_ptr_t Builder::visitFuncData(const AST::node_ptr_t &ast) {
         std::move(headTypeVarTypes_),
         std::move(writtenHeadVars_),
         signatureVisit_,
-        constasExtentNames_};
+        constasExtentNames_,
+        staticForFieldNames_};
     pushScope();
     // The declaration's head names (`func first::<T>(...)`) are the occurrence of each type
     // variable in this signature; visitFuncType puts them into the scope it just pushed.

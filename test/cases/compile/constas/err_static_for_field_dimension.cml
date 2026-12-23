@@ -1,0 +1,7 @@
+// A `static for` over a struct binds each round to the field's name, and a field name is not a
+// number: writing it into a dimension is an error of its own (types.cn.md 5.2).
+func main() sync {
+    static for w in fields { w: int, h: int } do {
+        let a: int[w] = []
+    }
+}

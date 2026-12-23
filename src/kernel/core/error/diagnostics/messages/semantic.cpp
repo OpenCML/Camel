@@ -974,6 +974,14 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
+            SemanticDiag::StaticFieldNameInDimension,
+            {
+                "StaticFieldNameInDimension",
+                "The name '{0}' is a field name in this 'static for', not a number: a dimension expression may write the round's number only when the walk is over a tuple or a constant sequence.",
+                "A 'static for' over a struct walks its fields and binds each round to the field's name; over an enum it binds the variant's name. Those are names, not numbers, so writing one into a type's extent is not a shape. A walk over a tuple or a constant sequence binds the round's integer position, which a dimension expression may write ('int[i]', 'int[i + 1]'); a plain 'let n = 4' is not one of these either (design principles 5.4; types.cn.md 5.2).",
+            },
+        },
+        {
             SemanticDiag::StaticLoopSequenceNotKnown,
             {
                 "StaticLoopSequenceNotKnown",

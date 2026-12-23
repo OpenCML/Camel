@@ -1057,6 +1057,8 @@ b35c79ad7712eb87 ok test/cases/compile/constas/err_constas_variable_alias.cml
 f86bb495977adbb6 ok test/cases/compile/constas/err_constas_with_call_effect.cml
 344535d6c668ec2c ok test/cases/compile/constas/err_constas_with_call_runtime_arg.cml
 8c318935d78fb073 ok test/cases/compile/constas/err_inner_dim_body_mismatch.cml
+faf4558b8c129e63 ok test/cases/compile/constas/err_let_dimension.cml
+34126f94acec6cdf ok test/cases/compile/constas/err_static_for_field_dimension.cml
 75a55f77a00dcb30 ok test/cases/compile/constas/inner_constas_function_argument.cml
 a2f707fd28ed89cd ok test/cases/compile/constas/inner_constas_function_value.cml
 a0d4ea4422a1ad2c ok test/cases/compile/constas/inner_constas_generic_recursion.cml
@@ -1073,6 +1075,9 @@ ecfd3a286195284e ok test/cases/compile/constas/inner_dim_lambda.cml
 0b3a11e1fb5bd28b ok test/cases/compile/constas/inner_dim_shadow.cml
 82c0d68db18bb4c8 ok test/cases/compile/constas/inner_static_for_lambda_access.cml
 c56015545f5d8212 ok test/cases/compile/constas/inner_static_for_lambda_value.cml
+373c6fc0c682ed53 ok test/cases/compile/constas/static_for_dimension.cml
+2552b8d35d8a0ffc ok test/cases/compile/constas/static_for_dimension_array.cml
+af4f7dc6a03430d1 ok test/cases/compile/constas/static_for_dimension_fields.cml
 974a855eea2f230e ok test/cases/compile/contextual_empty_array/all_literal.cml
 3703dcf15d767e2f ok test/cases/compile/contextual_empty_array/named_sibling.cml
 b2b17de5eecc1a9b ok test/cases/compile/contextual_empty_array/still_refused.cml

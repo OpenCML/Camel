@@ -518,12 +518,15 @@ Type *Builder::visitFuncType(const AST::node_ptr_t &ast, Tree::ParameterDefaults
     struct ExtentNamesGuard {
         Builder &self;
         std::set<std::string> outer;
+        std::set<std::string> outerFields;
         bool restore;
         ExtentNamesGuard(Builder &builder, bool restoreOuter)
-            : self(builder), outer(builder.constasExtentNames_), restore(restoreOuter) {}
+            : self(builder), outer(builder.constasExtentNames_),
+              outerFields(builder.staticForFieldNames_), restore(restoreOuter) {}
         ~ExtentNamesGuard() {
             if (restore) {
-                self.constasExtentNames_ = std::move(outer);
+                self.constasExtentNames_  = std::move(outer);
+                self.staticForFieldNames_ = std::move(outerFields);
             }
         }
     } extentNamesGuard(*this, !open);
@@ -539,9 +542,11 @@ Type *Builder::visitFuncType(const AST::node_ptr_t &ast, Tree::ParameterDefaults
             const std::string name = paramLoad->getRef().ident();
             if (!name.empty() && name != "_") {
                 constasExtentNames_.erase(name);
+                staticForFieldNames_.erase(name);
             }
             for (const std::string &tupleName : paramLoad->tupleNames()) {
                 constasExtentNames_.erase(tupleName);
+                staticForFieldNames_.erase(tupleName);
             }
         }
     }
@@ -2200,12 +2205,22 @@ camel::core::type::ExtentForm Builder::visitExtent(const AST::node_ptr_t &ast) {
         if (constasExtentNames_.contains(name)) {
             // A `constas` parameter the type is written under is a compile-time value: a name an
             // extent may write where it is in scope (types.cn.md 5.2: the names a dimension
-            // expression writes are the dimension names and the `constas` parameters; the scope is
-            // where the type is written). It stays a name in the extent -- an instance substitutes
-            // its value -- and it is not a dimension name: it is not counted as a one-use dimension
-            // and it does not reserve a runtime name. An existing dimension name or pack of the
-            // same name was answered above.
+            // expression writes are the dimension names, the `constas` parameters and the
+            // `static for` round key; the scope is where the type is written). It stays a name in
+            // the extent -- an instance substitutes its value -- and it is not a dimension name:
+            // it is not counted as a one-use dimension and it does not reserve a runtime name. An
+            // existing dimension name or pack of the same name was answered above.
             return ExtentForm::linear({{name, 1}});
+        }
+        if (staticForFieldNames_.contains(name)) {
+            // A `static for` over a struct or an enum walks fields (or variants): the name the
+            // round binds is the field's name, not a number (types.cn.md 5.2: the round key is an
+            // integer only when the walk is over a tuple or a constant sequence, and field names
+            // of a struct are an error when written into a dimension).
+            diags_->of(SemanticDiag::StaticFieldNameInDimension)
+                .at(ast->load()->tokenRange())
+                .commit(name);
+            throw BuildAbortException();
         }
         if (dimBindAllowed_ && dimNames_ != nullptr) {
             // The first plain name in a parameter type binds the dimension; the ones after it
