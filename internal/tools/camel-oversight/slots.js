@@ -23,7 +23,7 @@ export const ITEM_SLOTS = ['dev', 'misc', EXTERNAL_SLOT]
 // named it (an id or a name) to its row. Binding the same agent again replaces its row.
 export function applyEntry(table, entry) {
     if (entry.kind === 'bind') {
-        table.set(entry.agent, { agent: entry.agent, slot: entry.slot, lane: entry.lane || null, worktree: entry.worktree || null, item: entry.item || null, at: entry.at })
+        table.set(entry.agent, { agent: entry.agent, slot: entry.slot, lane: entry.lane || null, worktree: entry.worktree || null, item: entry.item || null, card: entry.card || null, at: entry.at })
     } else if (entry.kind === 'unbind') {
         table.delete(entry.agent)
     }
@@ -41,7 +41,7 @@ export function classify(members, table) {
     const rows = [...table.values()].filter((row) => row.slot !== EXTERNAL_SLOT)
     const placed = members.map((member) => {
         const row = rows.find((r) => matches(r, member))
-        return { ...member, bound: Boolean(row), slot: row ? row.slot : 'buffer', lane: row ? row.lane : null, worktree: row ? row.worktree : null, item: row ? row.item : null }
+        return { ...member, bound: Boolean(row), slot: row ? row.slot : 'buffer', lane: row ? row.lane : null, worktree: row ? row.worktree : null, item: row ? row.item : null, card: row ? row.card : null }
     })
     const stale = rows.filter((row) => !members.some((member) => matches(row, member)))
     const slots = {}

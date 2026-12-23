@@ -3,7 +3,7 @@
 
 // The self-check of lines.js. Run: node internal/tools/camel-oversight/oversight-lines.test.mjs
 import assert from 'node:assert/strict'
-import { HOUR, MINUTE, bindProblem, cardOfBranch, cardState, problems, readLine, report, sayProblem, stopped, writeCards } from './lines.js'
+import { HOUR, MINUTE, handsOf, haltedLines, judgeBind, judgeSay, loadLines, readTrees, strays, bindProblem, cardOfBranch, cardState, problems, readLine, report, sayProblem, stopped, writeCards } from './lines.js'
 
 let ran = 0
 const check = (name, body) => {
@@ -73,6 +73,7 @@ check('the first state that holds is the state', () => {
     assert.equal(cardState(plain, { hands: 1, landed: true, open: [{ handedBack: false }] }, open), '在做')
     assert.equal(cardState(plain, { hands: 1, landed: false, open: [{ handedBack: true }] }, open), '已交回')
     assert.equal(cardState(plain, none, open), '没人做')
+    assert.equal(cardState(plain, { ...none, hands: 1, landed: true }, open), '在做')
 })
 check('a standing seat is not taken away, whatever the reason given', () => {
     assert.match(bindProblem(lines, rows, { agent: 'a', card: 'C-1216-60' }), /占着常驻线 front/)
@@ -117,5 +118,66 @@ check('the report puts standing lines first and names one without a result', () 
     assert.match(out[1], /^bugs.*强行通过 2 次/)
     assert.match(out[2], /^lang.*还没有结果$/)
 })
+
+const trees = new Map([['d:/wt/a', 'lane/C-1216-4-now'], ['d:/wt/z', 'lane/C-1216-999-unknown']])
+const members = [
+    { id: 'a', name: 'na', activity: 'running', slot: 'dev', worktree: 'D:\\wt\\A', lane: 'lane/C-1216-48-before' },
+    { id: 'b', name: 'nb', activity: 'running', slot: 'dev', worktree: null, lane: 'lane/C-1216-48-x' },
+    { id: 'z', name: 'nz', activity: 'running', slot: 'buffer', worktree: 'D:/wt/z', lane: null },
+    { id: 'm', name: 'nm', activity: 'running', slot: 'merge', worktree: 'D:/wt/m', lane: 'merge-seat' },
+]
+check('a child works on what its worktree has checked out, not on what its row says', () => {
+    const hands = handsOf(lines, members, trees)
+    assert.deepEqual(hands.map((row) => [row.agent, row.card]), [['a', 'C-1216-4'], ['b', 'C-1216-48'], ['z', null]])
+    const found = strays(lines, hands, members).map((one) => one.text)
+    assert.equal(found.length, 2)
+    assert.match(found[0], /绑的是 C-1216-48，实际在做 C-1216-4/)
+    assert.match(found[1], /不是任何一张卡/)
+})
+check('a stopped line is timed from the first look that saw it short, and from a commit or a new card', () => {
+    const hands = handsOf(lines, members.slice(0, 1), trees)
+    const none = { open: [], landed: new Map() }
+    const start = 100 * HOUR
+    const first = haltedLines(lines, hands, none, [], {}, start)
+    assert.equal(first.halted.size, 0)
+    assert.match(haltedLines(lines, hands, none, [], first.memo, start + 30 * MINUTE).halted.get('front'), /只有 1 条/)
+    const full = handsOf(lines, members.slice(0, 2), trees)
+    const took = haltedLines(lines, full, none, [], first.memo, start + 30 * MINUTE)
+    assert.equal(took.halted.size, 0)
+    const later = start + 4 * HOUR
+    assert.match(haltedLines(lines, full, none, [], took.memo, later).halted.get('front'), /没有新提交/)
+    assert.equal(haltedLines(lines, full, { open: [], landed: new Map([['lane/C-1216-48-x', later - HOUR]]) }, [], took.memo, later).halted.size, 0)
+    assert.equal(haltedLines(lines, full, none, ['lane/C-1216-48-x'], took.memo, later).halted.size, 0)
+    assert.equal(haltedLines(lines, full, { open: [{ name: 'lane/C-1216-48-x', at: later - HOUR }], landed: new Map() }, [], took.memo, later).halted.size, 0)
+})
+check('a gate that watches lets through what a gate that refuses stops, and a reason passes both', () => {
+    const take = { agent: 'a', slot: 'dev', card: 'C-1216-60' }
+    assert.equal(judgeBind({ mode: 'watch', lines }, rows, take).verdict, 'would-refuse')
+    assert.equal(judgeBind({ mode: 'refuse', lines }, rows, take).verdict, 'refused')
+    const forced = judgeBind({ mode: 'refuse', lines }, rows, { ...take, force: 'r' })
+    assert.equal(forced.verdict, 'forced')
+    assert.match(forced.why, /强行通过：r/)
+    assert.equal(judgeBind({ mode: 'refuse', lines }, rows, { agent: 'a', slot: 'buffer' }).verdict, 'refused')
+    assert.equal(judgeBind({ mode: 'refuse', lines }, rows, { agent: 'a', slot: null }).verdict, 'refused')
+    assert.equal(judgeBind({ mode: 'refuse', lines }, rows, { agent: 'q', slot: 'dev' }).verdict, 'refused')
+    assert.equal(judgeBind({ mode: 'refuse', lines }, rows, { agent: 'q', slot: 'merge' }).verdict, 'pass')
+    const halted = new Map([['front', 'x']])
+    assert.deepEqual(judgeSay({ mode: 'refuse', lines }, halted, { about: 'C-1216-60' }).verdict, 'refused')
+    assert.deepEqual(judgeSay({ mode: 'refuse', lines }, halted, { about: 'front' }), { verdict: 'pass', why: '', line: 'front' })
+})
+{
+    const files = { 'policy.toml': 'mode = "refuse"\n', 'front/line.toml': head('standing', 'seats = 1\n'), 'front/cards.toml': card('C-1-1'), 'front/history.md': '## 2026-01-01T00:00+08:00 关卡 C-1-2（abcdef1234）：r\n' }
+    const git = async (args) => args[0] === 'ls-tree' ? Object.keys(files).map((f) => `internal/work/lines/${f}`).join('\n') : files[args[1].split(':internal/work/lines/')[1]]
+    const data = await loadLines(git, 'x')
+    const absent = await loadLines(async () => '', 'x')
+    const read = await readTrees(async () => 'worktree D:/wt/A\nHEAD 1\nbranch refs/heads/lane/x\n\nworktree D:/wt/b\nHEAD 1\ndetached\n')
+    check('the lines are read off a ref, and a ref without any reads as none', () => {
+        assert.equal(data.mode, 'refuse')
+        assert.equal(data.lines[0].cards[0].id, 'C-1-1')
+        assert.equal(data.closed.get('C-1-2').text, 'r')
+        assert.equal(absent, null)
+        assert.deepEqual([...read], [['d:/wt/a', 'lane/x']])
+    })
+}
 
 console.log(`${ran} checks passed`)

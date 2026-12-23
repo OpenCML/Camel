@@ -420,6 +420,23 @@ export const RULES = [
         },
     },
     {
+        // A standing line that stands still, a lane working on something its binding does not say, and
+        // line files that do not read. What stopped means is lines.js's.
+        id: 'lines',
+        level: 'wake',
+        hold: 0,
+        cooldown: 60,
+        check: ({ lines }) => {
+            if (!lines) return null
+            const found = [...(lines.halted || [])].map(([id, why]) => ({ key: `halted:${id}:${JSON.stringify(lines.memo[id])}`, text: `常驻线停着：${why}` }))
+            if (lines.error) found.push({ key: `error:${lines.error}`, text: `线与卡的文件读不通，沿用上一次读到的：${lines.error}` })
+            const loose = (lines.strays || []).map((one) => one.text)
+            if (found.length === 0 && loose.length === 0) return null
+            const key = [...found.map((one) => one.key), ...(lines.strays || []).map((one) => one.key)].join(' ')
+            return { key, text: [...found.map((one) => one.text), ...loose].join('\n'), tells: found }
+        },
+    },
+    {
         // Changes a build never reads land by themselves (scripts/fast-lane.mjs). This speaks up when
         // the passes stop, when a pass cannot work, and when a branch does not get through.
         id: 'fast-lane',

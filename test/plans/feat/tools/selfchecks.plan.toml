@@ -1420,6 +1420,32 @@ normalizers = ["normalize_newlines"]
 timeout_ms = 300000
 
 [[tests]]
+name = "selfchecks.oversight_gates"
+tier = "slow"
+desc = "`oversight-gates.test.mjs`: the whole oversight plugin over a scratch repository refuses a binding that empties a standing line and a dispatch filed under nothing, by whichever way round, and takes its rules from the pushed line without a restart."
+kind = "behavior"
+tool = "node"
+case = "../../../../internal/tools/camel-oversight/oversight-gates.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["oversight-gates: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 300000
+
+[[tests]]
+name = "selfchecks.oversight_lines"
+tier = "slow"
+desc = "`oversight-lines.test.mjs`: the rules of lines and cards as functions: what a card may say, its computed state, who holds a seat, when a line is stopped, and what each gate refuses."
+kind = "behavior"
+tool = "node"
+case = "../../../../internal/tools/camel-oversight/oversight-lines.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["checks passed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 300000
+
+[[tests]]
 name = "selfchecks.lines"
 tier = "slow"
 desc = "`scripts/lines.test.mjs`: the command line of lines and cards refuses a card that breaks a rule of writing, computes the state of a card from git and the lanes, and closes one only against a commit integration holds."

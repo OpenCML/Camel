@@ -4,8 +4,9 @@
 // Lines and cards: reading them, checking them, computing the state of a card, and deciding which
 // binding and which dispatch is refused. `internal/work/lines-spec.cn.md` is the specification.
 //
-// Everything here is a pure function over text and plain data; git and the binding table are read by the
-// callers. The file imports nothing outside this directory, because the plugin runs from a copy of it.
+// The caller hands in git as a function of its arguments, and the live children. The
+// file imports nothing: the plugin runs from a copy of this directory and loads this file again, without a
+// restart, when the pushed line changes it, so every decision about lines belongs here and not in index.js.
 
 export const KINDS = ['standing', 'defect', 'normal']
 export const LIMITS = { next: 120, do: 200, done: 200 }
@@ -114,7 +115,7 @@ function fieldProblems(where, data, keys, required) {
 
 const tooLong = (where, key, value) => {
     const length = typeof value === 'string' ? [...value].length : 0
-    return length > LIMITS[key] ? [`${where}: ${key} 有 ${length} 字，上限 ${LIMITS[key]}；过程与读数写进 log.md`] : []
+    return length > LIMITS[key] ? [`${where}: ${key} 有 ${length} 字，上限 ${LIMITS[key]}；过程与读数写进 history.md`] : []
 }
 
 /// Everything wrong with the lines as written, as texts; empty when they may be pushed. `closed` holds
@@ -164,7 +165,7 @@ export function problems(lines, closed = new Set()) {
 
 // ---- the log ------------------------------------------------------------------------------------
 
-/// The cards a log.md closes: `## <time> 关卡 <id>（<commit>）：<result>` or `## <time> 不做 <id>：<why>`.
+/// The cards a history.md closes: `## <time> 关卡 <id>（<commit>）：<result>` or `## <time> 不做 <id>：<why>`.
 export function closings(log) {
     const found = []
     for (const row of log.split(/\r?\n/)) {
@@ -203,15 +204,93 @@ export function cardOfBranch(ids, branch) {
 }
 
 /// The state of one card. `facts` is what git and the binding table say about it:
-/// `{ hands, open: [{ handedBack }], landed }`: how many children are bound to it, its branches not on
-/// integration yet, and whether one of its branches is. `isOpen(id)` says whether another card is open.
+/// `{ hands, open: [{ handedBack }], landed }`: how many children work on it on a branch integration does
+/// not hold, its branches not on integration yet, and whether one of its branches is. `isOpen(id)` says whether another card is open.
 export function cardState(card, facts, isOpen) {
     if (card.hold) return '搁置'
     if (card.after.some(isOpen)) return '等前面的'
-    if (facts.landed && facts.open.length === 0) return '已合入'
+    if (facts.landed && facts.open.length === 0 && facts.hands === 0) return '已合入'
     if (facts.open.some((branch) => branch.handedBack)) return '已交回'
     if (facts.hands > 0) return '在做'
     return '没人做'
+}
+
+// ---- what git says ------------------------------------------------------------------------------
+
+export const LINES_DIR = 'internal/work/lines'
+/// 'watch' says what would be refused and refuses nothing; 'refuse' refuses. `policy.toml` names it.
+export const MODES = ['watch', 'refuse']
+
+/// The lines as a ref holds them, or null when it has none: then the older rules still stand.
+export async function loadLines(git, ref) {
+    const files = String(await git(['ls-tree', '-r', '--name-only', ref, '--', `${LINES_DIR}/`])).split('\n').map((f) => f.trim()).filter(Boolean)
+    if (files.length === 0) return null
+    const read = async (file) => (files.includes(file) ? String(await git(['show', `${ref}:${file}`])) : '')
+    const mode = parseToml(await read(`${LINES_DIR}/policy.toml`), 'policy.toml').top.mode ?? 'watch'
+    if (!MODES.includes(mode)) throw new Error(`policy.toml: mode is one of ${MODES.join(', ')}`)
+    const data = { mode, lines: [], closed: new Map(), handed: new Map() }
+    for (const file of files) {
+        const m = /^internal\/work\/lines\/([^/]+)\/line\.toml$/.exec(file)
+        if (!m) continue
+        const at = `${LINES_DIR}/${m[1]}`
+        addLine(data, readLine(m[1], await read(file), await read(`${at}/cards.toml`)), await read(`${at}/history.md`))
+    }
+    return data
+}
+
+export function addLine(data, line, log) {
+    data.lines.push(line)
+    for (const one of closings(log)) data.closed.set(one.id, { ...one, line: line.id })
+    for (const [branch, sha] of handbacks(log)) data.handed.set(branch, sha)
+}
+
+export const cardIds = (lines) => lines.flatMap((line) => line.cards.map((card) => card.id))
+
+/// The lane branches: the ones integration does not hold yet with their last commit, and the names its
+/// merges carry with the time of the merge. A branch is read where it is newest, pushed or not: a lane commits before it pushes.
+export async function readRefs(git, remote, handed) {
+    const integration = `refs/remotes/${remote}/integration`
+    const where = ['refs/heads/lane', 'refs/heads/dm', `refs/remotes/${remote}/lane`, `refs/remotes/${remote}/dm`]
+    const rows = String(await git(['for-each-ref', `--no-merged=${integration}`, '--format=%(refname) %(objectname) %(committerdate:unix)', ...where]))
+    const open = new Map()
+    for (const row of rows.split('\n').filter(Boolean)) {
+        const [ref, sha, at] = row.trim().split(' ')
+        const name = ref.replace(/^refs\/(?:heads|remotes\/[^/]+)\//, '')
+        const seen = { name, sha, at: Number(at) * 1000, handedBack: Boolean(handed.get(name)) && sha.startsWith(handed.get(name)) }
+        if (!open.has(name) || open.get(name).at < seen.at) open.set(name, seen)
+    }
+    const landed = new Map()
+    for (const row of String(await git(['log', '--first-parent', '--merges', '--since=30 days ago', '--format=%ct %s', integration])).split('\n')) {
+        const m = /^(\d+) Merge ((?:lane|dm)\/\S+)/.exec(row)
+        if (m && !landed.has(m[2])) landed.set(m[2], Number(m[1]) * 1000)
+    }
+    return { open: [...open.values()], landed }
+}
+
+const treeKey = (file) => String(file ?? '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
+
+/// The branch each worktree has checked out, by path.
+export async function readTrees(git) {
+    const trees = new Map()
+    let at = null
+    for (const row of String(await git(['worktree', 'list', '--porcelain'])).split(/\r?\n/)) {
+        if (row.startsWith('worktree ')) at = treeKey(row.slice(9))
+        if (row.startsWith('branch refs/heads/') && at) trees.set(at, row.slice(18))
+    }
+    return trees
+}
+
+/// The card each live child works on: what its worktree has checked out, and only without one the card or
+/// the lane its row names. A row is written once and a lane moves on; the checkout is what it does.
+export function handsOf(lines, members, trees) {
+    const ids = cardIds(lines)
+    return members
+        .filter((member) => member.slot !== 'merge')
+        .map((member) => {
+            const branch = trees.get(treeKey(member.worktree)) ?? null
+            const named = member.card ?? cardOfBranch(ids, member.lane ?? '')
+            return { agent: member.id, name: member.name, branch, on: branch ?? member.lane, named, card: (branch && cardOfBranch(ids, branch)) ?? (branch ? null : named) }
+        })
 }
 
 // ---- seats --------------------------------------------------------------------------------------
@@ -267,6 +346,85 @@ export function span(ms) {
     return minutes < 60 ? `${minutes} 分钟` : `${Math.floor(minutes / 60)} 小时${minutes % 60 ? ` ${minutes % 60} 分` : ''}`
 }
 
+/// The standing lines that are stopped, by id, and what to remember for the next look. `busy` holds the
+/// branches with a build or a test running; `memo` is what the last look returned.
+export function haltedLines(lines, hands, refs, busy, memo, now) {
+    const ids = cardIds(lines)
+    const lineOf = (branch) => findCard(lines, cardOfBranch(ids, branch))?.line.id
+    const count = handsByLine(lines, hands)
+    const halted = new Map()
+    const next = {}
+    for (const line of lines.filter((one) => one.kind === 'standing')) {
+        const had = memo[line.id] ?? {}
+        const short = count.get(line.id) < line.seats
+        const cards = hands.filter((row) => findCard(lines, row.card)?.line.id === line.id).map((row) => row.card).sort().join(' ')
+        next[line.id] = { shortSince: short ? (had.shortSince ?? now) : null, cards, cardsSince: had.cards === cards ? had.cardsSince : now }
+        const commits = [...refs.open.map((one) => [one.name, one.at]), ...refs.landed].filter(([name]) => lineOf(name) === line.id).map(([, at]) => at)
+        const seen = {
+            hands: count.get(line.id),
+            shortSince: next[line.id].shortSince,
+            // A lane that has just taken a card has not had the time to commit on it.
+            movedAt: Math.max(next[line.id].cardsSince, ...commits),
+            busy: busy.some((branch) => lineOf(branch) === line.id),
+        }
+        const why = stopped(line, seen, now)
+        if (why) halted.set(line.id, why)
+    }
+    return { halted, memo: next }
+}
+
+/// What the report shows of one line: its cards with their states, its last result, and how often a
+/// refusal was passed by force on it. `gates` are the channel's records of those, or empty.
+export function viewOf(data, line, refs, hands, halted = new Map(), gates = []) {
+    const ids = cardIds(data.lines)
+    const cards = line.cards.map((card) => {
+        const open = refs.open.filter((one) => cardOfBranch(ids, one.name) === card.id)
+        const landed = [...refs.landed.keys()].some((name) => cardOfBranch(ids, name) === card.id)
+        return { card, state: cardState(card, { hands: hands.filter((row) => row.card === card.id && !refs.landed.has(row.on)).length, open, landed }, (id) => ids.includes(id)) }
+    })
+    const results = [...data.closed.values()].filter((one) => one.line === line.id && !one.dropped).sort((a, b) => b.at - a.at)
+    return { cards, states: cards.map((one) => one.state), stopped: halted.get(line.id) ?? null, result: results[0] ?? null, forced: gates.filter((one) => one.line === line.id && one.verdict === 'forced').length }
+}
+
+// ---- the two gates ------------------------------------------------------------------------------
+
+/// What comes of a refusal: `{ verdict, why }`, the verdict one of 'pass', 'refused', 'forced' (a reason was
+/// given and it goes through) and 'would-refuse' (the lines only watch).
+function verdict(data, why, force) {
+    if (!why) return { verdict: 'pass', why: '' }
+    if (force) return { verdict: 'forced', why: `${why}（强行通过：${force}）` }
+    return { verdict: data.mode === 'refuse' ? 'refused' : 'would-refuse', why }
+}
+
+/// `request` is `{ agent, slot, card, blocks, force }`: slot 'dev' and 'misc' need a card, and another slot,
+/// or an unbinding (slot null), only gives one up.
+export function judgeBind(data, hands, request) {
+    const working = request.slot === 'dev' || request.slot === 'misc'
+    if (working && !request.card) return { ...verdict(data, '绑定要写卡号（card）', request.force), line: null }
+    const why = bindProblem(data.lines, hands, { agent: request.agent, card: working ? request.card : null, blocks: request.blocks })
+    const held = hands.find((row) => row.agent === request.agent)
+    return { ...verdict(data, why, request.force), line: findCard(data.lines, working ? request.card : held?.card)?.line.id ?? null }
+}
+
+/// `request` is `{ about, reply, blocks, force }`.
+export function judgeSay(data, halted, request) {
+    const line = data.lines.find((one) => one.id === request.about) ?? findCard(data.lines, request.about)?.line
+    return { ...verdict(data, sayProblem(data.lines, halted, request), request.force), line: line?.id ?? null }
+}
+
+/// Children at work on nothing the lines know, and children whose row names another card than their
+/// worktree has checked out: the two ways round a binding that the binding itself cannot see.
+export function strays(lines, hands, members) {
+    const running = new Set(members.filter((member) => member.activity === 'running').map((member) => member.id))
+    const found = []
+    for (const row of hands) {
+        if (!running.has(row.agent)) continue
+        if (!row.card) found.push({ key: `${row.agent}:${row.branch}`, text: `${row.name} 在做的不是任何一张卡（分支 ${row.branch ?? '无'}）` })
+        else if (row.named && row.named !== row.card) found.push({ key: `${row.agent}:${row.card}`, text: `${row.name} 绑的是 ${row.named}，实际在做 ${row.card}` })
+    }
+    return found
+}
+
 /// Why a dispatch is refused, or null. `about` is a card or a line; `reply` the message it answers;
 /// `blocks` what an urgent one is holding up; `halted` the texts of the standing lines that are stopped,
 /// by line id.
@@ -292,9 +450,11 @@ export function report(lines, view, now) {
         const seen = view(line)
         const count = (state) => seen.states.filter((s) => s === state).length
         const parts = [`在做 ${count('在做')}`, `交回 ${count('已交回')}`, `没人做 ${count('没人做')}`]
+        // Part of it is on integration and nobody works on the rest: it is to be closed or taken up.
+        if (count('已合入')) parts.push(`合过待关 ${count('已合入')}`)
         if (line.pause) parts.push(`暂停：${line.pause}`)
         else if (seen.stopped) parts.push(`停着：${seen.stopped}`)
-        const late = line.kind === 'standing' && !line.pause && (!seen.result || now - seen.result.at >= STALL.result)
+        const late = line.kind === 'standing' && !line.pause && seen.result && now - seen.result.at >= STALL.result
         parts.push(seen.result ? `上次结果 ${span(now - seen.result.at)}前：${seen.result.text}` : '还没有结果')
         if (late) parts.push('24 小时没有结果')
         if (seen.forced) parts.push(`强行通过 ${seen.forced} 次`)

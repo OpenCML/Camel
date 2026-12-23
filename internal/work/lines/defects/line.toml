@@ -1,0 +1,6 @@
+title = "缺陷"
+kind  = "defect"
+seats = 2
+done  = ["没有挡住发布或合并的缺陷"]
+next  = "C-1216-478 持着原子段时不能停"
+pause = ""
