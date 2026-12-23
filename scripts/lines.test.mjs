@@ -47,8 +47,8 @@ try {
     assert.match(lines('cards', '--state', state).text, /C-9-1 {2}在做/)
     fs.writeFileSync(file('log.md'), `- 交回：lane/C-9-1-work@${side.slice(0, 7)} 时刻 x\n`)
     assert.match(lines('cards', '--state', state).text, /C-9-1 {2}已交回/)
-    const late = new Date(Date.now() + 4 * 3600000).toISOString()
-    assert.match(lines('--state', state, '--now', late).text, /停着：front：.*没有新提交/)
+    fs.writeFileSync(state, JSON.stringify({ lanes: { lanes: [{ id: 'x', lane: 'lane/C-9-1-work' }] }, lines: { halted: [['front', 'no commit']], gates: [{ line: 'front', verdict: 'forced' }] } }))
+    assert.match(lines('--state', state).text, /停着：no commit.*强行通过 1 次/)
 
     assert.match(lines('close', 'C-9-1', '--commit', side, '--result', 'r').text, /is not on/)
     git('checkout', '-q', '--detach', base)

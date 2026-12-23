@@ -48,6 +48,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import * as bootMeasure from './measure.js'
 import * as bootRules from './rules.js'
 import * as bootItems from './items.js'
+import * as bootLines from './lines.js'
 import { SLOTS, ITEM_SLOTS, EXTERNAL_SLOT, applyEntry, classify } from './slots.js'
 
 // The parts that change most often -- the rules, their limits and texts, and what is measured --
@@ -71,6 +72,7 @@ const hot = {
     rules: { module: bootRules, blob: null, error: null },
     measure: { module: bootMeasure, blob: null, error: null },
     items: { module: bootItems, blob: null, error: null },
+    lines: { module: bootLines, blob: null, error: null },
 }
 const gitIn = (repo, args) =>
     new Promise((resolve, reject) =>
@@ -122,7 +124,7 @@ async function pushedText(repo, file) {
 async function reloadHot(repo, onChange) {
     if (!repo) return
     const HOT_REF = await hotRef(repo)
-    for (const [name, file] of [['rules', 'rules.js'], ['measure', 'measure.js'], ['items', 'items.js']]) {
+    for (const [name, file] of [['rules', 'rules.js'], ['measure', 'measure.js'], ['items', 'items.js'], ['lines', 'lines.js']]) {
         const slot = hot[name]
         const spec = `internal/tools/camel-oversight/${file}`
         let blob
@@ -314,6 +316,7 @@ export function apply(ctx, rawConfig) {
     const promptReach = { target: 0, other: 0, none: 0 } // whom the prompt context was assembled for
     const tells = [] // what the model sent with oversight_tell
     const told = new Set() // rule:key of the rule-raised tells already sent, so a run is told once
+    const gates = [] // every binding and dispatch the lines' rules did not simply pass; see gate()
     const binding = new Map() // child (id or name) -> its slot row; see slots.js
     const record = (entry) => {
         try {
@@ -339,6 +342,7 @@ export function apply(ctx, rawConfig) {
                     if (tells.length > 200) tells.splice(0, tells.length - 200)
                 }
                 if (entry.kind === 'bind' || entry.kind === 'unbind') applyEntry(binding, entry)
+                if (entry.kind === 'gate') gates.push(entry)
             } catch {
                 // A torn last line from a crash is skipped; the rest of the log still holds.
             }
@@ -671,14 +675,83 @@ export function apply(ctx, rawConfig) {
         if (known.error) return known.error
         return hot.items.module.sayProblem({ item, text, ids: known.ids, ref: known.ref })
     }
+    // ---- lines and cards --------------------------------------------------------------------------
+    // Everything about them is decided by lines.js, which is loaded again when the pushed line changes
+    // it. This file only carries: what git and the live children say goes in, and what comes out is
+    // recorded, told and answered. Where the pushed line holds no lines, the item rules above stand.
+    let linesSeen = null // the last look: { data, hands, halted, memo, trees, error }
+    const lookAtLines = async () => {
+        const runner = (args) => gitIn(config.repo, args)
+        try {
+            const data = await hot.lines.module.loadLines(runner, await hotRef(config.repo))
+            if (!data) {
+                linesSeen = null
+                return
+            }
+            const seen = await lanesOf(claimed)
+            const members = Array.isArray(seen.lanes) ? seen.lanes : []
+            const trees = await hot.lines.module.readTrees(runner)
+            const hands = hot.lines.module.handsOf(data.lines, members, trees)
+            const refs = await hot.lines.module.readRefs(runner, 'origin', data.handed)
+            const running = reading && reading.panel && Array.isArray(reading.panel.running) ? reading.panel.running : []
+            const look = hot.lines.module.haltedLines(data.lines, hands, refs, running.map((one) => one.branch), linesSeen ? linesSeen.memo : {}, Date.now())
+            linesSeen = { data, hands, members, trees, refs, ...look, strays: hot.lines.module.strays(data.lines, hands, members), error: null }
+        } catch (error) {
+            // A file that does not read keeps the last look in force and is said; it never turns the
+            // rules off.
+            linesSeen = { ...(linesSeen || { data: null, memo: {} }), error: String(error && error.message) }
+        }
+    }
+    const gate = (verb, subject, judged) => {
+        if (judged.verdict === 'pass') return judged
+        const entry = { kind: 'gate', at: Date.now(), verb, subject, ...judged }
+        gates.push(entry)
+        if (gates.length > 200) gates.splice(0, gates.length - 200)
+        record(entry)
+        const said = { refused: '已拒绝', forced: '强行通过', 'would-refuse': '试运行，本该拒绝' }[judged.verdict]
+        const told = { kind: 'tell', at: Date.now(), urgent: judged.verdict === 'forced', text: `[线与卡] ${verb} ${subject}：${said}。${judged.why}`, session: claimed }
+        tells.push(told)
+        if (tells.length > 200) tells.splice(0, tells.length - 200)
+        record(told)
+        emit(told)
+        return judged
+    }
+    const linesState = () => {
+        if (!linesSeen) return null
+        if (!linesSeen.data) return { error: linesSeen.error }
+        const { data, hands, refs, halted, trees } = linesSeen
+        const view = (line) => hot.lines.module.viewOf(data, line, refs, hands, halted, gates)
+        return {
+            mode: data.mode,
+            error: linesSeen.error,
+            report: hot.lines.module.report(data.lines, view, Date.now()),
+            hands,
+            halted: [...halted],
+            strays: linesSeen.strays,
+            trees: Object.fromEntries(trees),
+            gates: gates.slice(-40),
+        }
+    }
+    // A child is known by its id or its name; the table and the rules are asked by its id.
+    const idOf = (agent) => {
+        const key = String(agent).trim()
+        const found = ((linesSeen && linesSeen.members) || []).find((one) => one.id === key || one.name === key)
+        return found ? found.id : key
+    }
+
     // The one way a row enters the table, for the model's tool and the channel's route.
-    const bindRow = async ({ agent, slot, lane, worktree, item }) => {
-        if (ITEM_SLOTS.includes(slot)) {
+    const bindRow = async ({ agent, slot, lane, worktree, item, card, blocks, force }) => {
+        if (slot !== EXTERNAL_SLOT) await lookAtLines()
+        if (linesSeen && linesSeen.data && slot !== EXTERNAL_SLOT) {
+            const asked = { agent: idOf(agent), slot, card: card ? String(card).trim() : null, blocks: blocks || '', force: force || '' }
+            const judged = gate('绑定', `${agent} → ${asked.card || slot}`, hot.lines.module.judgeBind(linesSeen.data, linesSeen.hands, asked))
+            if (judged.verdict === 'refused') return { error: judged.why }
+        } else if (ITEM_SLOTS.includes(slot)) {
             if (!item || !String(item).trim()) return { error: `a ${slot} row needs the item it works on` }
             const known = await knownItem(String(item).trim())
             if (known.error) return known
         }
-        const entry = { kind: 'bind', at: Date.now(), agent: String(agent).trim(), slot, lane: lane ? String(lane) : null, worktree: worktree ? String(worktree) : null, item: item ? String(item).trim() : null }
+        const entry = { kind: 'bind', at: Date.now(), agent: String(agent).trim(), slot, lane: lane ? String(lane) : null, worktree: worktree ? String(worktree) : null, item: item ? String(item).trim() : null, card: card ? String(card).trim() : null }
         applyEntry(binding, entry)
         record(entry)
         return { entry }
@@ -961,11 +1034,13 @@ export function apply(ctx, rawConfig) {
             })
             const agent = target()
             lanesNow = await lanesOf(agent ? String(agent.id) : null)
+            await lookAtLines()
             const facts = {
                 m: reading,
                 memory: memoryNow(),
                 lanes: lanesNow,
                 items: itemTableOf(reading.items, lanesNow),
+                lines: linesSeen && { halted: linesSeen.halted, strays: linesSeen.strays, memo: linesSeen.memo, error: linesSeen.error },
                 limits,
                 now,
                 unacked: unackedOlderThan(20),
@@ -1126,6 +1201,7 @@ export function apply(ctx, rawConfig) {
             target: agent ? { id, cwd: headerOf(agent).cwd ?? null, status: agent.status, since: since.get(id) ?? null } : null,
             lanes: id ? await lanesOf(id) : lanesNow,
             items: itemsState(),
+            lines: linesState(),
             alerts: alertsNow(),
             reminders: reminders.slice(-10).map((entry) => (entry.readAt
                 ? { ...entry, text: hot.rules.module.ageReading(entry.text, entry.readAt, Date.now(), hot.rules.module.staleAfterMs(config.watchSeconds)) }
@@ -1196,8 +1272,13 @@ export function apply(ctx, rawConfig) {
         // names one the pushed line does not have, is refused here and never queued, whichever client
         // sent it. A title that starts with another item's number is refused for the same reason -- the
         // card and the filing have to name one thing.
-        const problem = await sayCheck(item, text)
-        if (problem) return answer(res, hot.items.module.sayStatus(problem), { error: problem, item })
+        const field = (name) => (typeof body[name] === 'string' ? body[name].trim() : '')
+        const about = field('about')
+        const byLines = Boolean(linesSeen && linesSeen.data)
+        if (!byLines) {
+            const problem = await sayCheck(item, text)
+            if (problem) return answer(res, hot.items.module.sayStatus(problem), { error: problem, item })
+        }
         if (delivered.has(id)) return answer(res, 200, { id, duplicate: true, deliveredAt: delivered.get(id).at })
         const agent = target(typeof body.session === 'string' ? body.session : '')
         if (!agent) return answer(res, 409, { error: 'no session has claimed the channel (oversight_claim), and the request names none', sessions: sessionsNow() })
@@ -1228,16 +1309,21 @@ export function apply(ctx, rawConfig) {
                 queued,
             })
         }
+        if (byLines) {
+            const judged = gate('派工', `${id}（${about || '没写卡或线'}）`, hot.lines.module.judgeSay(linesSeen.data, linesSeen.halted, { about, reply: field('reply'), blocks: field('blocks'), force: field('force') }))
+            if (judged.verdict === 'refused') return answer(res, 409, { refused: judged.why, about })
+        }
+        const subject = byLines ? [about, field('reply') && `答复 ${field('reply')}`, field('blocks') && `挡住 ${field('blocks')}`].filter(Boolean).join(' · ') : item && `事项 ${item}`
         const message = Object.freeze({
             id: randomUUID(),
             role: 'user',
             source: Object.freeze({ kind: 'user' }),
-            content: Object.freeze([Object.freeze({ type: 'text', text: `[${config.sender} · ${id}${item ? ` · 事项 ${item}` : ''}] ${text}` })]),
+            content: Object.freeze([Object.freeze({ type: 'text', text: `[${config.sender} · ${id}${subject ? ` · ${subject}` : ''}] ${text}` })]),
         })
         if (mode === 'steer') agent.steer(message)
         else agent.followup(message)
         const from = req.headers['tailscale-user-login'] || null
-        const entry = { kind: 'say', id, at: Date.now(), mode, text, session: String(agent.id), from, messageId: message.id, supersedes: withdrawn, item }
+        const entry = { kind: 'say', id, at: Date.now(), mode, text, session: String(agent.id), from, messageId: message.id, supersedes: withdrawn, item, about: about || null, reply: field('reply') || null }
         delivered.set(id, entry)
         trimLedger(delivered, 500)
         keepAcksOfDelivered()
@@ -1511,7 +1597,10 @@ export function apply(ctx, rawConfig) {
                     slot: { type: 'string', enum: SLOTS },
                     lane: { type: 'string', description: 'The lane branch, e.g. lane/arrangeable. Required for dev and misc; optional for merge and buffer.' },
                     worktree: { type: 'string', description: "The lane's worktree path. Optional." },
-                    item: { type: 'string', description: 'The work item the lane works on (its number under internal/work/, which must exist on the pushed line). Required for dev and misc.' },
+                    item: { type: 'string', description: 'The work item the lane works on. Only asked for while internal/work/lines is not on the pushed line.' },
+                    card: { type: 'string', description: 'The card the lane works on (internal/work/lines/<line>/cards.toml). Required for dev and misc.' },
+                    blocks: { type: 'string', description: 'What a defect card holds up (a publication, a merge). It may then pass the seats of the defect line.' },
+                    force: { type: 'string', description: 'Why a refused binding goes through all the same. It is recorded and told to the decision-maker at once.' },
                 },
                 required: ['slot'],
                 additionalProperties: false,
@@ -1520,7 +1609,7 @@ export function apply(ctx, rawConfig) {
                 schema: { type: 'object', properties: { result: { type: 'string' } }, required: ['result'], additionalProperties: false },
                 render: (_args, value) => [{ type: 'text', text: value.result }],
             },
-            async execute({ agent, slot, lane, worktree, item }) {
+            async execute({ agent, slot, lane, worktree, item, card, blocks, force }) {
                 if (!SLOTS.includes(slot)) return { result: `slot must be one of ${SLOTS.join(', ')}` }
                 if (!agent || !String(agent).trim()) {
                     // The caller binds itself: the plugin sees its children by session id, which a name
@@ -1530,12 +1619,12 @@ export function apply(ctx, rawConfig) {
                     agent = String(caller.id)
                 }
                 if ((slot === 'dev' || slot === 'misc') && !lane) return { result: `a ${slot} slot needs the lane (its branch)` }
-                const bound = await bindRow({ agent, slot, lane, worktree, item })
+                const bound = await bindRow({ agent, slot, lane, worktree, item, card, blocks, force })
                 if (bound.error) return { result: bound.error }
                 const entry = bound.entry
                 const seen = await lanesOf(claimed)
                 const live = Array.isArray(seen.lanes) && seen.lanes.some((m) => m.id === entry.agent || m.name === entry.agent)
-                return { result: `bound ${entry.agent} to ${slot}${entry.lane ? ` (${entry.lane})` : ''}${entry.item ? ` on item ${entry.item}` : ''}${live ? '' : '; no live child has that id or name, so the row shows as stale until one does'}` }
+                return { result: `bound ${entry.agent} to ${slot}${entry.lane ? ` (${entry.lane})` : ''}${entry.card ? ` on card ${entry.card}` : entry.item ? ` on item ${entry.item}` : ''}${live ? '' : '; no live child has that id or name, so the row shows as stale until one does'}` }
             },
         }),
     )
@@ -1546,7 +1635,10 @@ export function apply(ctx, rawConfig) {
             description: "Remove a child's row from the binding table (after a merge, when its lane is done). A child still alive then counts as buffer.",
             parameters: {
                 type: 'object',
-                properties: { agent: { type: 'string', description: "The child's id or name, as it was bound." } },
+                properties: {
+                    agent: { type: 'string', description: "The child's id or name, as it was bound." },
+                    force: { type: 'string', description: 'Why a refused release goes through all the same. It is recorded and told to the decision-maker at once.' },
+                },
                 required: ['agent'],
                 additionalProperties: false,
             },
@@ -1554,9 +1646,15 @@ export function apply(ctx, rawConfig) {
                 schema: { type: 'object', properties: { result: { type: 'string' } }, required: ['result'], additionalProperties: false },
                 render: (_args, value) => [{ type: 'text', text: value.result }],
             },
-            async execute({ agent }) {
+            async execute({ agent, force }) {
                 const key = String(agent || '').trim()
                 if (!binding.has(key)) return { result: `no row for ${key}` }
+                await lookAtLines()
+                // A child that is gone holds no seat, so its row is only tidied away.
+                if (linesSeen && linesSeen.data && linesSeen.members.some((one) => one.id === idOf(key))) {
+                    const judged = gate('解绑', key, hot.lines.module.judgeBind(linesSeen.data, linesSeen.hands, { agent: idOf(key), slot: null, card: null, force: force || '' }))
+                    if (judged.verdict === 'refused') return { result: judged.why }
+                }
                 const entry = { kind: 'unbind', at: Date.now(), agent: key }
                 applyEntry(binding, entry)
                 record(entry)
