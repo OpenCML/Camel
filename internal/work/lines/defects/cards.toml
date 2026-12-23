@@ -10,10 +10,10 @@ done = "结论与证据（三处输入数/交出值记录处）；漏形状：�
 
 [[card]]
 id = "C-1216-516"
-do = "动作规则的 edit 块答非节点字面量（`rule retype(x: int) { x + 1 => edit { 5 } }`）编译接受、运行 SIGSEGV（exit 139，DraftWritings::rewrite）；查设计定该报什么（规则动作答案须为节点），检查器或 rewrite 处报诊断不许崩，加最小例"
-done = "该类程序按设计报具名诊断或丢弃、不崩（最小例与改后期望在案）；机制只一处；changed 对当时红表 new=0；guards/AST/traces"
+do = "动作规则的 edit 块答非节点字面量（`rule retype(x: int) { x + 1 => edit { 5 } }`）编译接受、运行 SIGSEGV；答案为块的结果类型（须为节点），字面量 int 应在编译期按类型不符报在答案上；运行期加守卫报内部错误不段错；先引 graph-editing 第 16 节原文，不一致报行号"
+done = "该例编译期报类型不符（具名、位置在答案）；运行期守卫只防编译器自错（内部错误、非段错）；机制一处；changed 对当时红表 new=0；guards/AST/traces"
 
 [[card]]
-id = "C-1216-514"
-do = "查 RuntimeDiag::ExitTypeMismatch 现在有没有合法程序能走到：先试带类型参数的规则（规则检查只比两侧都具体的，实例化后两侧不同可能漏）。漏→报规则检查缺口（另立卡：实例化处报 RuleSidesResultTypeMismatch）；走不到→把证据与结论交回。examples.tsv 里它的例子不动"
-done = "结论与证据（最小例、输出原文/编译或运行诊断）；漏→缺口另立卡；走不到→回报交决策者定去留；examples.tsv 不动"
+id = "C-1216-517"
+do = "函数槽换类型时资源丢了：run(f)=>f() 的强转为 `let h: (f: () => void) => void uses console = run` 后回调槽的 fs 未被目标类型同位置带着、也未在赋值处拒；调用处成 any ambient 保守未知（uses console 与 pure 的 main 都报 UsesPromiseViolated，直接 run(writer) 报 fs）"
+done = "槽换类型时由目标类型同一位置带着资源，或在赋值处拒；`uses f`/资源集/类型层读成一致；探针两例（h(writer) 报 fs 或按声明通过）具名读数；用例留下；changed 对当时红表 new=0；guards/AST/traces"
