@@ -22,5 +22,11 @@ after = ["C-1216-487"]
 
 [[card]]
 id = "C-1216-510"
-do = "建图器不再自己推表达式的类型。inferTypeOf（builder_generics.cpp，为 typeof 另建一张丢弃的图）改读检查器给操作数记下的类型；defaultTypeOf 改读检查器给字面量记下的类型"
-done = "gir/ 里没有这两个函数，也没有为求类型而建的丢弃图；TypeOfNotAValue 只在检查器里报一次；typeof 的图与诊断逐例比快照，不同的逐条归因；changed 对当前红表 new=0"
+do = "建图器不再自己推表达式的类型：普通函数、泛型实例、字面量三段的 inferTypeOf/defaultTypeOf 改读检查器记下的类型；静态展开轮次的 inferTypeOf 留给后继卡 C-1216-512"
+done = "gir/ 里 defaultTypeOf 与普通/实例/字面量三段的 inferTypeOf 没有，也没有为求类型而建的丢弃图（静态展开轮次除外）；TypeOfNotAValue 只在检查器里报一次（含泛型实例体内不消失）；typeof 的图与诊断逐例比快照，不同的逐条归因；changed 对当前红表 new=0"
+
+[[card]]
+id = "C-1216-512"
+do = "静态展开轮次（含 rest 展开每次调用）的 typeof 类型由检查器记录：按 节点＋轮次（嵌套为一串轮次）记、建图器带当前轮次读；字段标签的结构类型抽成共用函数两边都调；删静态轮次的 inferTypeOf；先核标签事实是否已登记，没有先报"
+done = "静态展开里 typeof 的图与诊断逐例比快照，不同的逐条归因；inferTypeOf 在 gir/ 归零；changed 对当前红表 new=0；测试含嵌套轮次与 rest 展开"
+after = ["C-1216-510"]
