@@ -114,6 +114,7 @@ try {
     state = await beat()
     check('the pushed lines are in force at the next beat', state.lines?.mode === 'watch' && state.lines.error === null, state.lines)
     check('a lane binds to a card', /^bound a/.test(await bind({ agent: 'a', slot: 'dev', lane: 'lane/C-1-1-x', worktree: path.join(top, 'wa'), card: 'C-1-1' })))
+    check('a file given as the card is refused while watching too', /not a card/.test(await bind({ agent: 'a', slot: 'dev', lane: 'lane/C-1-1-x', card: `${L}/front/cards.toml` })))
     const watched = await bind({ agent: 'a', slot: 'dev', lane: 'lane/C-1-4-z', worktree: path.join(top, 'wa'), card: 'C-1-4' })
     state = await beat()
     check('while watching, taking a standing seat goes through and is told', /^bound a/.test(watched) && state.lines.gates.at(-1)?.verdict === 'would-refuse', [watched, state.lines.gates])

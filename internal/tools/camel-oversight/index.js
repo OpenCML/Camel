@@ -760,6 +760,8 @@ export function apply(ctx, rawConfig) {
     const bindRow = async ({ agent, slot, lane, worktree, item, card, blocks, force }) => {
         if (slot !== EXTERNAL_SLOT) await lookAtLines()
         card = card ? String(card).trim() : null
+        // Not a judgement the lines may only watch: a path is no card's id, and a row that holds one names nothing.
+        if (card && /[\\/]|\.toml$/.test(card)) return { error: `'${card}' is a file, not a card: give the card's id, such as C-1216-542` }
         if (linesSeen && linesSeen.data && slot !== EXTERNAL_SLOT) {
             // A branch is named after its card, so a binding that gives the branch has given the card.
             if (!card && lane) card = hot.lines.module.cardOfBranch(hot.lines.module.cardIds(linesSeen.data.lines), String(lane))
@@ -1631,7 +1633,7 @@ export function apply(ctx, rawConfig) {
                     lane: { type: 'string', description: 'The lane branch, e.g. lane/arrangeable. Required for dev and misc; optional for merge and buffer.' },
                     worktree: { type: 'string', description: "The lane's worktree path. Optional." },
                     item: { type: 'string', description: 'The work item the lane works on. Only asked for while internal/work/lines is not on the pushed line.' },
-                    card: { type: 'string', description: 'The card the lane works on (internal/work/lines/<line>/cards.toml). Required for dev and misc, unless the branch is named after it.' },
+                    card: { type: 'string', description: 'The id of the card the lane works on, such as C-1216-542: the `id` of a [[card]] row, not the file it is in. Required for dev and misc, unless the branch is named after it.' },
                     blocks: { type: 'string', description: 'What a defect card holds up (a publication, a merge). It may then pass the seats of the defect line.' },
                     force: { type: 'string', description: 'Why a refused binding goes through all the same. It is recorded and told to the decision-maker at once.' },
                 },
