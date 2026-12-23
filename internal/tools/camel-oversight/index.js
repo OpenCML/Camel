@@ -759,8 +759,11 @@ export function apply(ctx, rawConfig) {
     // The one way a row enters the table, for the model's tool and the channel's route.
     const bindRow = async ({ agent, slot, lane, worktree, item, card, blocks, force }) => {
         if (slot !== EXTERNAL_SLOT) await lookAtLines()
+        card = card ? String(card).trim() : null
         if (linesSeen && linesSeen.data && slot !== EXTERNAL_SLOT) {
-            const asked = { agent: idOf(agent), slot, card: card ? String(card).trim() : null, blocks: blocks || '', force: force || '' }
+            // A branch is named after its card, so a binding that gives the branch has given the card.
+            if (!card && lane) card = hot.lines.module.cardOfBranch(hot.lines.module.cardIds(linesSeen.data.lines), String(lane))
+            const asked = { agent: idOf(agent), slot, card, blocks: blocks || '', force: force || '' }
             const judged = gate('绑定', `${agent} → ${asked.card || slot}`, hot.lines.module.judgeBind(linesSeen.data, linesSeen.hands, asked))
             if (judged.verdict === 'refused') return { error: judged.why }
         } else if (ITEM_SLOTS.includes(slot)) {
@@ -768,7 +771,7 @@ export function apply(ctx, rawConfig) {
             const known = await knownItem(String(item).trim())
             if (known.error) return known
         }
-        const entry = { kind: 'bind', at: Date.now(), agent: String(agent).trim(), slot, lane: lane ? String(lane) : null, worktree: worktree ? String(worktree) : null, item: item ? String(item).trim() : null, card: card ? String(card).trim() : null }
+        const entry = { kind: 'bind', at: Date.now(), agent: String(agent).trim(), slot, lane: lane ? String(lane) : null, worktree: worktree ? String(worktree) : null, item: item ? String(item).trim() : null, card }
         applyEntry(binding, entry)
         record(entry)
         return { entry }
@@ -1628,7 +1631,7 @@ export function apply(ctx, rawConfig) {
                     lane: { type: 'string', description: 'The lane branch, e.g. lane/arrangeable. Required for dev and misc; optional for merge and buffer.' },
                     worktree: { type: 'string', description: "The lane's worktree path. Optional." },
                     item: { type: 'string', description: 'The work item the lane works on. Only asked for while internal/work/lines is not on the pushed line.' },
-                    card: { type: 'string', description: 'The card the lane works on (internal/work/lines/<line>/cards.toml). Required for dev and misc.' },
+                    card: { type: 'string', description: 'The card the lane works on (internal/work/lines/<line>/cards.toml). Required for dev and misc, unless the branch is named after it.' },
                     blocks: { type: 'string', description: 'What a defect card holds up (a publication, a merge). It may then pass the seats of the defect line.' },
                     force: { type: 'string', description: 'Why a refused binding goes through all the same. It is recorded and told to the decision-maker at once.' },
                 },

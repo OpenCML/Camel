@@ -127,7 +127,7 @@ try {
     check('it is refused by way of another slot', /占着常驻线/.test(await bind({ agent: 'a', slot: 'buffer' })))
     check('and by way of releasing it', /占着常驻线/.test((await tools.get('oversight_unbind').execute({ agent: 'a' })).result))
     check('a binding without a card is refused', /卡号/.test(await bind({ agent: 'b', slot: 'dev', lane: 'lane/x' })))
-    check('the defect line fills', /^bound b/.test(await bind({ agent: 'b', slot: 'dev', lane: 'lane/C-1-2', card: 'C-1-2' })))
+    check('the branch named after a card names it, and the defect line fills', /^bound b/.test(await bind({ agent: 'b', slot: 'dev', lane: 'lane/C-1-2-words' })))
     check('and is full', /名额已满/.test(await bind({ agent: 'c', slot: 'dev', lane: 'lane/C-1-3', card: 'C-1-3' })))
     check('a defect that blocks passes', /^bound c/.test(await bind({ agent: 'c', slot: 'dev', lane: 'lane/C-1-3', card: 'C-1-3', blocks: '发布' })))
     check('a dispatch names a line or a card', (await say('D-3', { item: 'release' })).status === 409 && (await say('D-4', { about: 'lang' })).status === 202)

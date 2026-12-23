@@ -321,7 +321,7 @@ export function bindProblem(lines, rows, { agent, card, blocks = '' }) {
     const from = held ? findCard(lines, held.card)?.line : null
     const left = handsByLine(lines, others)
     if (from && from.id !== to?.line.id && from.kind === 'standing' && !from.pause && left.get(from.id) < from.seats) {
-        return `${agent} 占着常驻线 ${from.id} 的名额（${from.seats} 条，它走后剩 ${left.get(from.id)}）：先绑另一条车道顶上`
+        return `${agent} 占着常驻线 ${from.id} 的名额（${from.seats} 条，它走后剩 ${left.get(from.id)}）：先绑另一条车道顶上；它自己换卡就直接绑新卡，不用先解绑`
     }
     if (to?.line.kind === 'defect' && from?.id !== to.line.id && left.get(to.line.id) >= to.line.seats && !blocks) {
         return `缺陷线 ${to.line.id} 的 ${to.line.seats} 个名额已满：排队；挡住发布或合并的写明挡住什么`
