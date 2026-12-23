@@ -357,6 +357,11 @@ struct PrlOptions {
     /// One line about the hosted wait path, on stderr, when the run ends (`wait_stats=true`):
     /// the counts in a profile build, the line that names them as not recorded in a Release one.
     bool waitStats = false;
+    /// One line per repetition of the graph's plan, on stderr, when the plan is built
+    /// (`plan_print=true`): the chains the rounds' body cuts into and whether the rounds may be
+    /// arranged freely (`camel/execute/fork_points.h`). Off: nothing is written, so every other
+    /// run's output stays as it was.
+    bool planPrint = false;
     /// A blocking operator leaves its GC region for the wait (`blocking_leaves=true`, the
     /// default), so that a worker inside a sleep or a device synchronise does not stop the
     /// world; off: the wait holds the region, the collector gives up waiting for it, and the

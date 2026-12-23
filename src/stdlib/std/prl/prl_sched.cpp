@@ -452,6 +452,12 @@ PrlSchedPass::apply(const camel::runtime::Program *program, std::ostream &os) {
         for (camel::runtime::GCGraph *reachable :
              camel::runtime::collectReachableGraphs(*program, graph)) {
             const auto reachablePlan = reachable->execPlan();
+            // The plan's own print of its fork points, when the run asks for it: what a scheduler
+            // reads about the rounds of every repetition (camel/execute/fork_points.h). Off by
+            // default, so every other run's output stays as it was.
+            if (options_.planPrint) {
+                camel::runtime::printForkPoints(*reachablePlan, stderr);
+            }
             if (!reachablePlan->joins.empty()) {
                 hasJoin = true;
             }
@@ -459,9 +465,6 @@ PrlSchedPass::apply(const camel::runtime::Program *program, std::ostream &os) {
                 if (loop.keyed) {
                     hasKeyedEach = true;
                 }
-            }
-            if (hasJoin && hasKeyedEach) {
-                break;
             }
         }
         if (hasJoin || hasKeyedEach) {
@@ -815,6 +818,7 @@ CAMEL_PASS_KERNEL(
         options.blockingLeaves = args.getBool("blocking_leaves");
         options.stats          = args.getBool("stats");
         options.waitStats      = args.getBool("wait_stats");
+        options.planPrint      = args.getBool("plan_print");
         auto pass              = std::make_unique<PrlSchedPass>(ctx);
         pass->setOptions(options);
         pass->setVirtualClock(args.getString("clock") == "virtual");
