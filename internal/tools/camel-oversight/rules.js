@@ -229,8 +229,8 @@ export const RULES = [
         },
     },
     {
-        // A branch named lane/ or dm/ that no item accounts for is work nobody can find from the item
-        // table: either its item was never opened, or the name does not start with the item's number.
+        // A branch named lane/ or dm/ that no card and no item accounts for is work nobody can find from
+        // the lines: either its card was never opened, or the name does not start with the card's number.
         id: 'branch-orphan',
         level: 'quiet',
         hold: 10,
@@ -240,7 +240,7 @@ export const RULES = [
             const shown = items.orphans.slice(0, 8).join('、')
             return {
                 key: items.orphans.join(','),
-                text: `没有归属的 lane/、dm/ 分支 ${items.orphans.length} 条：${shown}${items.orphans.length > 8 ? ' 等' : ''}。为它立事项（node scripts/work.mjs new），或在对应事项的 branches 里列上，或改名到以事项编号开头；没人要的按存档后删的规矩判。`,
+                text: `没有归属的 lane/、dm/ 分支 ${items.orphans.length} 条：${shown}${items.orphans.length > 8 ? ' 等' : ''}。为它开卡（node scripts/lines.mjs add），或改名到以卡号开头；没人要的按存档后删的规矩判。`,
             }
         },
     },
