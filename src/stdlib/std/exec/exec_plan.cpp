@@ -1652,82 +1652,6 @@ bool nothingElseReadsIt(
     return reads == 1;
 }
 
-/// Whether `value` is a value this graph does not make but is handed: a `var` parameter or a
-/// captured value. Their storage may be named outside this graph -- the caller's name, the
-/// closure's capture -- so an update of one of them cannot be handed the storage on the proof
-/// `nothingElseReadsIt` states. It can however leave the decision to the array's own count at run
-/// time, which is true of the old value only when nothing else here observes it.
-bool externalValueThatMayBeHandedOn(const GCGraph &graph, gc_node_ref_t value) {
-    if (value == kInvalidNodeRef) {
-        return false;
-    }
-    const std::optional<PortPlacement> placement = portPlacement(graph, value);
-    if (!placement.has_value()) {
-        return false;
-    }
-    const camel::core::type::FunctionType *signature = graph.funcType();
-    switch (placement->group) {
-    case camel::graph::PortGroup::Normal:
-        return signature != nullptr && placement->index < signature->normTypesCount() &&
-               signature->normIsVarAt(placement->index);
-    case camel::graph::PortGroup::Context:
-        return signature != nullptr && placement->index < declaredWithPorts(graph) &&
-               placement->index < signature->withTypesCount() &&
-               signature->withIsVarAt(placement->index);
-    case camel::graph::PortGroup::Capture:
-        return true;
-    }
-    return false;
-}
-
-/// Whether the update `update` is the only reader of the external value `value` in this graph.
-/// The walk follows the value through GATEs and nothing else: a call, a packer, a branch merge or
-/// any other node that keeps the value is another reader, and so is a GATE that does not carry the
-/// value on. A value the program keeps is not proven to have no other holder.
-bool onlyExternalReaderIsUpdate(
-    const GCGraph &graph, const ValueUses &uses,
-    const std::vector<std::vector<gc_node_ref_t>> &users, gc_node_ref_t value,
-    gc_node_ref_t update) {
-    if (value >= uses.carried.size() || value >= users.size()) {
-        return false;
-    }
-    if (value < uses.keptByProgram.size() && uses.keptByProgram[value] != 0) {
-        return false; // the program keeps it: the caller's or closure's reference outlives this
-                      // graph
-    }
-    size_t reads = 0;
-    std::vector<gc_node_ref_t> pending{value};
-    std::unordered_set<gc_node_ref_t> seen;
-    while (!pending.empty()) {
-        const gc_node_ref_t carrier = pending.back();
-        pending.pop_back();
-        if (carrier >= users.size()) {
-            return false;
-        }
-        if (!seen.insert(carrier).second) {
-            continue;
-        }
-        for (const gc_node_ref_t user : users[carrier]) {
-            if (user == update) {
-                ++reads; // the update reads the value; exactly one such read is the proof
-                continue;
-            }
-            if (user >= uses.carried.size()) {
-                return false;
-            }
-            const std::vector<gc_node_ref_t> &carriedOn = uses.carried[user];
-            if (std::find(carriedOn.begin(), carriedOn.end(), value) == carriedOn.end()) {
-                return false; // a reader that does not carry the value on keeps it
-            }
-            if (graph.view().kindOf(user) != ViewKind::Gate) {
-                return false; // only a transparent GATE may carry the value on
-            }
-            pending.push_back(user);
-        }
-    }
-    return reads == 1;
-}
-
 /// Where a repetition's body ends, checked against the graph rather than against the plan's own
 /// ranges. A round runs `[begin, position)`: the condition's range, the test at `condEnd`, then the
 /// body, and the node at `position` ends the round and starts the next one at `begin` (`ExecLoop`).
@@ -1805,17 +1729,16 @@ void checkLoopBodyRanges(const GCGraph &graph, const ExecPlan &plan) {
 
 /// Where each in-place update runs and whether it reuses the storage of the value it is given
 /// (docs/design/arrays-memory/README.cn.md 4.3.1). The update node is the copying form of an
-/// operator that has an in-place one. The plan asks two things of the value the update is given:
-/// that this graph *made* it (`valueMadeHere`) and that nothing but this update reads it
-/// (`nothingElseReadsIt`). Where both hold the storage is handed over (StorageReuse::Input)
-/// and the node runs the in-place form. A value the graph did not make, but is handed as a `var`
-/// parameter or a captured value, is not handed its storage on that proof: when this update is its
-/// only reader the plan leaves the decision to the array's own count (StorageReuse::ByArrayCount),
-/// and where another reader or the program keeps it, the node keeps its copying form and allocates.
-/// That copying form is also the safe answer for every value the graph made that another reader
-/// keeps (design principles 10.5, "都证明不了就拷贝"). An update that is already in its in-place
-/// form decides for itself at run time, from the array's own count, and the plan records nothing
-/// for it.
+/// operator that has an in-place one. The plan asks three things of the value the update is given:
+/// that this graph *made* it (`valueMadeHere`), that nothing but this update reads it
+/// (`nothingElseReadsIt`), and that this update is the value's last use. Where all three hold the
+/// storage is handed over (StorageReuse::Input) and the node runs the in-place form. Every other
+/// update copies, including an update of a value the graph did not make and one whose value is
+/// read again after the update: whether the old value is still observed is a property of the graph,
+/// answered here by the same last-use answer the frame slots use, not by asking the array's count
+/// at run time (design principles 10.5, "都证明不了就拷贝"). An update that is already in its
+/// in-place form decides for itself at run time, from the array's own count, and the plan records
+/// nothing for it.
 bool forwardsItsValue(const View &graph, gc_node_ref_t at);
 std::vector<gc_node_ref_t> dataPredecessorsReadAsValues(const GCGraph &graph, gc_node_ref_t at);
 
@@ -1881,13 +1804,16 @@ void planStorageReuse(
         const auto norm = graph.normInputsOf(at);
         const gc_node_ref_t given =
             norm.empty() ? kInvalidNodeRef : valueBehindGates(graph, norm.front());
-        if (given != kInvalidNodeRef && valueMadeHere(graph, table, given) &&
+        // The same last-use answer the frame rows use: the update is the value's last use only
+        // when it is the last position the walk recorded for that value.
+        bool lastUseOfValue = false;
+        if (given != kInvalidNodeRef && given < valueUses.usesAt.size()) {
+            const std::vector<uint32_t> &uses = valueUses.usesAt[given];
+            lastUseOfValue = !uses.empty() && *std::max_element(uses.begin(), uses.end()) == idx;
+        }
+        if (given != kInvalidNodeRef && lastUseOfValue && valueMadeHere(graph, table, given) &&
             nothingElseReadsIt(valueUses, carriersOf, users, given, at)) {
             plan.storageReuseAt[idx] = StorageReuse::Input;
-        } else if (
-            given != kInvalidNodeRef && externalValueThatMayBeHandedOn(graph, given) &&
-            onlyExternalReaderIsUpdate(graph, valueUses, users, given, at)) {
-            plan.storageReuseAt[idx] = StorageReuse::ByArrayCount;
         } else {
             plan.storageReuseAt[idx] = StorageReuse::Copy;
         }
@@ -3064,6 +2990,53 @@ void planRefRows(
         const std::vector<uint32_t> &usePositions = usesAt[value];
         const uint32_t useCount                   = static_cast<uint32_t>(usePositions.size());
         const bool kept                           = keptByProgram[value] != 0;
+        // Ordinary straight-line values: every use is a borrow. The one reference is the base in
+        // this value's slot; a use that stores the value in another holder takes its own reference
+        // at the operator (`takesTheReferenceForItsValue` for a container, a call's handoff for a
+        // formal), and only a call handoff or the last use needs a row. A value that crosses a
+        // loop, branch, join or fork keeps the round-aware rows below until those rows are
+        // rewritten with the loop and stream holders. A Bind use is a slot that owns its value, not
+        // a borrow.
+        auto positionIsStructured = [&plan](uint32_t position) noexcept {
+            for (const ExecLoop &loop : plan.loops) {
+                if (position >= loop.begin && position <= loop.position) {
+                    return true;
+                }
+            }
+            for (const ExecBranch &branch : plan.branches) {
+                if (position >= branch.head && position <= branch.merge) {
+                    return true;
+                }
+            }
+            for (const ExecJoin &join : plan.joins) {
+                if (position >= join.begin && position <= join.position) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        bool borrowReads         = (produced || incomingFormal) && !takesIt &&
+                                   !positionIsStructured(static_cast<uint32_t>(idx));
+        uint32_t lastUsePosition = 0;
+        for (const uint32_t position : usePositions) {
+            if (!borrowReads) {
+                break;
+            }
+            if (positionIsStructured(position)) {
+                borrowReads = false;
+                break;
+            }
+            if (position < forkReturnAt.size() && forkReturnAt[position] != UINT32_MAX) {
+                borrowReads = false;
+                break;
+            }
+            const GCNode *user = graph.node(plan.topo[position]);
+            if (user != nullptr && user->kind == GCNodeKind::Bind) {
+                borrowReads = false;
+                break;
+            }
+            lastUsePosition = std::max(lastUsePosition, position);
+        }
         // A use the plan runs more than once while the value it reads is made outside that
         // repetition cannot have its row at the use: the round would run it again and give the
         // reference back at the end of the first round. It is due at the exit of the outermost
@@ -3124,6 +3097,9 @@ void planRefRows(
                 ++handoffCount;
                 ++held;
                 continue;
+            }
+            if (borrowReads && usePosition != lastUsePosition) {
+                continue; // a read before the last one only borrows the base
             }
             const auto exit =
                 counted ? loopRepeatingOver(plan, idx, usePosition) : std::optional<uint32_t>{};

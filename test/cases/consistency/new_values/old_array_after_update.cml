@@ -1,0 +1,12 @@
+/**
+ * An update that is not the old value's last use copies: `xs` is read after each
+ * `append`, and on every back end it is still the array it was before the update.
+ */
+
+func main() sync {
+    let xs = [1, 2, 3]
+    let ys = xs->append<4>
+    println(xs, ys)
+    let zs = xs->append<5>
+    println(xs, ys, zs)
+}
