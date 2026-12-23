@@ -9,7 +9,7 @@
 - `D-1216-29`：负责人同意测试用例整体筛查（作为 0.3.0 清遗留的一项）。**先只读、零构建，先交清单给决策者审，审过再分批改**。范围：`test/cases`（4904 个 `.cml`）、`benchmarks`（239）、`src/stdlib` 与 `docs` 里的示例。
 - 六类各一份清单（数量、清单、5 个代表例子的 文件:行、建议处置）：① 命令式写法（计数器+`while` 走有限空间、按下标走数组、循环体里改外面的 `var`；处置 = 改成真实空间上的 `for`/`fold`/`each`）；② 钉实现细节不钉语义（常量序号、GIR 节点个数、`origin`、计划顺序、调度轮次一类）；③ 钉已取代的语义（循环值是末态、旧 thunk、`yield`、旧步进协议、旧 `find`/`race` 写法）；④ 不可能红的（判据在设计上恒成立，或接受集合含它声称要拒的值）；⑤ `desc` 与实际检查不符；⑥ 重复或几乎重复的程序。
 - 与 `loop-stream-delivery`（1412）分工：值被丢弃的 152 处 `while` 归 1412，本筛查不碰、只在清单里标“归 1412”。`benchmarks/cc/paper-data` 照样筛，清单里标“CC 读数来源”。交回只要清单与总数，不改文件。
-- 派 `lane-misc`（`task-36`，树 `base-1438`，枝 `docsgen/test-corpus-audit`，基 = 当前 integration 尖，**零构建**）；清单报告落 `internal/reports/2026-12-16-test-corpus-audit.cn.md`，随文档批进 integration 给决策者审。审过后的修改另派、分批。
+- 派 `lane-misc`（`task-36`，树 `base-1438`，枝 `docsgen/test-corpus-audit`，基 = 当前 integration 尖，**零构建**）；清单报告落 `internal/reports/2026-12-16-test-corpus-audit.cn.md`（后归档至 `Camel-Archive` `internal/reports/2026-12-16-test-corpus-audit.cn.md`），随文档批进 integration 给决策者审。审过后的修改另派、分批。
 
 ## 2026-12-16T17:10+08:00 协调者：安排
 

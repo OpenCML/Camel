@@ -16,3 +16,7 @@
 ## 2026-12-24T02:14+08:00 关卡 C-1216-490（e66f397ad1）：落 1223-2 e66f397ad1；规则左/右/条件按语法树标记认（后缀认路删）；用户同名函数不受影响；按 done 关
 
 ## 2026-12-24T02:41+08:00 关卡 C-1216-510（cdb6176d5f）：落 1224-3 落点 08d889480ad9（车道合并 cdb6176d5f，p2=e3eb53e6b8）；gir 的 defaultTypeOf 归零（grep 0）、普通/实例/字面量三段 inferTypeOf 归零（余 staticRound/窄回退在 builder_generics 2 处）；TypeOfNotAValue 只由检查器报一次；新增 typeof.in_instance_reported_once 1 例+计划+AST 行、既有期望改动 0；changed 79 fail 全在 338 表 new=0；guards 0/0；moved +1
+
+## 2026-12-24T05:45+08:00 树例归 C-512 静循环 typeof 缺陷（D-1224-30）；撤 C-552
+- 树例 = `modules.ckpt/type_directed_map_unzip_and_ordered_fold`（fast 层；339/340 红表均无 ckpt 行）。lane-frontend-typing 在枝 `6c5e908d69` 上报 `error[InternalDiag::UnknownInternalError]: the typeof(first_leaf(r, s)) has no type: the checker recorded neither a type nor a refusal for it.`（tree.cml:81:39）。
+- 决策者 D-1224-30：`walkStaticFor/walkStaticLoop` 只走 `kAnyRound`、i 没值 → 体里 typeof 操作数定不下型、无 tags 绑定 → builder `reportMissingType` 报 "recorded neither a type nor a refusal" 内部错误；**已点名 lane-fmt 在 C-525 里验证并修**（操作数是元组、位置数已知时逐位置走、i 绑该轮编译期值；算不出个数才 kAnyRound）。故树例归 C-512/C-525，不归 C-515；**撤 C-552**（刚开的 A/B 方案卡）。lane-frontend-typing 交回把 tree 例列为未完成红项并注明归 C-525。
