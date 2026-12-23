@@ -143,7 +143,7 @@ export function sentence({ red }) {
             one.phase === 'rose'
                 ? `${one.name} rose from ${one.before} to ${one.count} -- NEW FINDING: ${one.by} above the tip it merged onto`
                 : one.phase === 'over-cap'
-                  ? `${one.name} is ${one.count}, over the cap ${one.cap} by ${one.by} -- clean up per internal/collab/dead-tree-criteria.md (the cap does not move)`
+                  ? `${one.name} is ${one.count}, over the cap ${one.cap} by ${one.by} -- clean up per internal/collab/references/dead-and-live-trees.md (the cap does not move)`
                   : one.phase === 'unreadable'
                   ? `${one.name} could not be read, and a guard that reads nothing proves nothing`
                   : one.phase === 'not-at-the-tip'

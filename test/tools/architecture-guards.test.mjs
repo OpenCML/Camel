@@ -207,7 +207,7 @@ test('guards: a cap is a fixed ceiling -- over it is red before --enforce, and a
     assert.equal(over.status, 1, over.stdout)
     assert.match(over.stdout, /check-internal-files: \d+ .*under the cap 1000000/)
     assert.match(over.stdout, /check-internal-lines: \d+ .*OVER THE CAP 1 by \d+/)
-    assert.match(over.stdout, /internal\/collab\/dead-tree-criteria\.md/)
+    assert.match(over.stdout, /internal\/collab\/references\/dead-and-live-trees\.md/)
     run('guards.mjs', ['--baseline', file, '--update-baseline'])
     const after = JSON.parse(fs.readFileSync(file, 'utf8'))
     assert.equal(after['check-internal-lines'], 1, 'the cap is not written from the reading')
@@ -218,7 +218,7 @@ test('guards: a cap is a fixed ceiling -- over it is red before --enforce, and a
 
 test('guards: the tool runs every guard, prints each count, and --enforce fails on a rise', () => {
     const root = tree({ 'baseline.json': JSON.stringify({
-        'check-edge-kind-layer': 0,
+        'check-edge-kind-layer': -1, // below any reading, so a tree with no finding still shows a rise
         'check-effect-facts': 0,
         'check-operator-uri-literals': 0,
         'check-layer-includes': 1000000,
