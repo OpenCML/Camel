@@ -3,5 +3,5 @@ kind  = "standing"
 seats = 1
 rank  = 2
 done  = ["函数值只由图、捕获和环境表组成，里面没有 Program 指针和图编号", "换绑定生成新版本，旧的持有者不受影响"]
-next  = "S2：图与环境表的引用换成新表示"
+next  = "S5 续：整程序操作收函数值，遍的产物是函数值（余 function->program() 34、adoptProgram 16、producedHold_ 2、collectGivenProgram 3；S6 在后）"
 pause = ""

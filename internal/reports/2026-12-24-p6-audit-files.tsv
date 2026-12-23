@@ -1,0 +1,119 @@
+文件	角色	改动摘要	有期望/说明改动	纯选择/计划删改
+CMakeLists.txt	构建	删除 Taskflow find_package/链接项	否	否
+benchmarks/parallel/cases/fib.cml	benchmark 说明	头注释：Taskflow/节点调度 → 字节码解释器/每线程解释器	是	否
+benchmarks/parallel/prl_timing.py	benchmark 工具/说明	文档引用更新（fd3e）+ STATS_LINE [taskflow]→[prl]（b8f）	是	否
+cmake/TaskflowWorkerStack.cmake	构建	整文件删除（137 行）	否	否
+cmake/components.cmake	构建	去掉 Taskflow 组件/依赖	否	否
+cmake/layout-blocks.cmake	构建	去掉 Taskflow 布局块	否	否
+conanfile.txt	构建	删除 taskflow/3.10.0 依赖	否	否
+docs/build-minimal.cn.md	docs 说明	Conan 依赖删 Taskflow	是	否
+docs/build-minimal.en.md	docs 说明	Conan 依赖删 Taskflow	是	否
+docs/cli.cn.md	docs 说明	TaskflowWorkerStack.cmake → work_pool.cpp	是	否
+docs/cli.md	docs 说明	TaskflowWorkerStack.cmake → work_pool.cpp	是	否
+docs/design-principles.cn.md	docs 说明	删作者/日期措辞	是	否
+docs/design-principles.en.md	docs 说明	删作者/日期措辞	是	否
+docs/design/architecture/README.cn.md	docs 说明	taskflow → 旧并行调度器/prl	是	否
+docs/design/architecture/layout-map.cn.md	docs 说明	taskflow 子目录 → prl	是	否
+docs/design/concurrency/README.cn.md	docs 说明	帧池链接改指 release/execution/scheduling	是	否
+docs/design/graph-model/README.cn.md	docs 说明	taskflow.cpp → prl_sched.cpp	是	否
+docs/design/parallel-scheduling/README.cn.md	docs 说明	整文件删除（88 行）	是	是（整文档删）
+docs/design/release/internals/prl.cn.md	docs 说明	taskflow.cpp#markHandedOver → handed_over.h；taskflow.h → prl_sched.h	是	否
+docs/design/tiles-targets/README.md	docs 说明	Taskflow → prl	是	否
+docs/technical/01_overview.md	docs 说明	执行总览：Taskflow DAG → std::prl 字节码/每线程解释器	是	否
+docs/technical/04_compilation_pipeline.md	docs 说明	并行路径改字节码镜像/每线程解释器；TaskflowExecSchedPass → PrlSchedPass	是	否
+docs/technical/05_graph_ir.md	docs 说明	Taskflow → prl	是	否
+docs/technical/06_runtime_and_execution.md	docs 说明	§4.3 重写（fd3e）+ 引用/前缀改名（f416/b8f）	是	否
+docs/technical/17_graph_rewrite_api_contracts.md	docs 说明	Taskflow → prl	是	否
+docs/technical/18_sync_control_semantics.md	docs 说明	GATE 占位任务 → 无指令/链承接	是	否
+docs/technical/25_tensor_stack_and_onnx_export.md	docs 说明	Taskflow executor → 自有 worker pool	是	否
+docs/technical/33_fault_isolation.md	docs 说明	引用/类名改名；EachFramePool	是	否
+docs/technical/39_loops.md	docs 说明	Taskflow → prl	是	否
+docs/technical/README.md	docs 说明	Taskflow 描述 → prl 单路径	是	否
+docs/test-plans.md	docs 说明	[taskflow] threads → [prl] threads	是	否
+internal/work/release-0-3-0/value-repr.cn.md	internal 说明	§2.3 共享标记位置改写到 handoff.cpp 三处	是	否
+scripts/camel-pass-pipelines.mjs	scripts 工具	TRANSLATE 删 std::tfdump	否	是（列表删）
+scripts/check-doc-links.mjs	scripts 工具	注释去 Taskflow 具体头文件名	否	否
+scripts/check-prl-item-disposition.mjs	scripts 守则	整文件删除（310 行）	否	是（守则删）
+scripts/check-prl-item-disposition.test.mjs	scripts 守则	整文件删除（153 行）	否	是（守则删）
+scripts/check-process-traces.test.mjs	scripts 守则测试	fixture 脚本路径改 guards.mjs	否	否
+scripts/common.js	scripts 构建工具	CONAN_OUTPUTS 删 TaskflowConfig/Targets	否	否
+scripts/guards-baseline.json	scripts 守则	baseline 删 check-prl-item-disposition	否	是（守则删）
+scripts/guards.mjs	scripts 守则	GUARDS 删 check-prl-item-disposition	否	是（守则删）
+src/kernel/builtin/operators/copy.cpp	src 实现	实现改动	否	否
+src/kernel/include/camel/core/context/frame.h	src 实现	实现改动	否	否
+src/kernel/include/camel/core/exec/stream_activity.h	src 实现	实现改动	否	否
+src/kernel/include/camel/profile/counters.h	src 实现	实现改动	否	否
+src/kernel/include/camel/runtime/exec_plan.h	src 实现	实现改动	否	否
+src/kernel/include/camel/utils/big_stack_thread.h	src 实现	实现改动	否	否
+src/kernel/utils/log.cpp	src 实现	实现改动	否	否
+src/stdlib/std.cml	src 实现	实现改动	否	否
+src/stdlib/std/exec/exec_plan.cpp	src 实现	实现改动	否	否
+src/stdlib/std/exec/include/camel/execute/graph_runtime_support.h	src 实现	实现改动	否	否
+src/stdlib/std/exec/include/camel/execute/loop_frame.h	src 实现	实现改动	否	否
+src/stdlib/std/exec/include/camel/execute/operator_call.h	src 实现	实现改动	否	否
+src/stdlib/std/exec/include/camel/execute/stream_recipe.h	src 实现	实现改动	否	否
+src/stdlib/std/fvm/fastvm.cpp	src 实现	实现改动	否	否
+src/stdlib/std/fvm/fastvm.h	src 实现	实现改动	否	否
+src/stdlib/std/fvm/hosted.h	src 实现	实现改动	否	否
+src/stdlib/std/fvm/jit/runtime/trampoline.cpp	src 实现	实现改动	否	否
+src/stdlib/std/fvm/runtime_support.h	src 实现	实现改动	否	否
+src/stdlib/std/macro/eval.cpp	src 实现	实现改动	否	否
+src/stdlib/std/nvm/nodevm.cpp	src 实现	实现改动	否	否
+src/stdlib/std/pass_kernels.std_module.generated.cpp	src 实现	生成源码重录	否	否
+src/stdlib/std/pass_kernels.std_module.generated.h	src 实现	生成源码重录	否	否
+src/stdlib/std/prl/each_frame_pool.cpp	src 实现	实现改动	否	否
+src/stdlib/std/prl/handoff.cpp	src 实现	实现改动	否	否
+src/stdlib/std/prl/handoff.h	src 实现	实现改动	否	否
+src/stdlib/std/prl/prl_sched.cpp	src 实现	实现改动	否	否
+src/stdlib/std/prl/prl_sched.h	src 实现	实现改动	否	否
+src/stdlib/std/prl/taskflow.cpp	src 实现	实现改动	否	否
+src/stdlib/std/prl/taskflow.h	src 实现	实现改动	否	否
+src/stdlib/std/prl/tfdump.cpp	src 实现	实现改动	否	否
+src/stdlib/tiles/src/region_outline.cpp	src 实现	实现改动	否	否
+test/cases/linear/byref/var_pipelines.py	test 用例	用例注释/代码/期望说明改动（见 TSV）	是	否
+test/cases/opt/generic/arms_laid_out_whole.cml	test 用例	用例注释/代码/期望说明改动（见 TSV）	是	否
+test/cases/opt/generic/arms_laid_out_whole_tensor.cml	test 用例	用例注释/代码/期望说明改动（见 TSV）	是	否
+test/cases/opt/progen/README.md	test 用例	用例注释/代码/期望说明改动（见 TSV）	是	否
+test/cases/opt/writings/effect_parallel_clock.py	test 用例	用例注释/代码/期望说明改动（见 TSV）	是	否
+test/cases/para/core/closure_capture_gives_its_box_back.cml	test 用例	用例注释/代码/期望说明改动（见 TSV）	是	否
+test/cases/para/handoff/fault_after_caught.cml	test 用例	用例注释/代码/期望说明改动（见 TSV）	是	否
+test/cases/para/handoff/fault_slow_earliest.cml	test 用例	用例注释/代码/期望说明改动（见 TSV）	是	否
+test/cases/para/handoff/fault_with_two_calls_out.cml	test 用例	用例注释/代码/期望说明改动（见 TSV）	是	否
+test/cases/para/handoff/fork_cost.cml	test 用例	用例注释/代码/期望说明改动（见 TSV）	是	否
+test/plans/feat/compile/array_shape/array_shape.plan.toml	test 计划	b8f 9 entry 改名（taskflow→prl）	是	否
+test/plans/feat/compile/atomic.plan.toml	test 计划	c0eff 3 desc；fd3e 删 1 entry	是	否
+test/plans/feat/compile/rulesets.plan.toml	test 计划	fd3e 删 1 entry + 注释	是	是（计划删）
+test/plans/feat/compile/tagged.plan.toml	test 计划	fd3e 删 4 entry + 注释	是	是（计划删）
+test/plans/feat/consistency/comprehension.plan.toml	test 计划	c0eff 10 entry 改；fd3e 1 改 + 1 删；b8f 注释改名	是	否
+test/plans/feat/consistency/new_values.plan.toml	test 计划	fd3e 删 1 entry	是	是（计划删）
+test/plans/feat/linear/closures_and_state.plan.toml	test 计划	b8f 2 entry 改名	是	否
+test/plans/feat/linear/loops.plan.toml	test 计划	fd3e 3 entry 改（去 bytecode/no_bytecode）	是	否
+test/plans/feat/linear/loops_in_arms.plan.toml	test 计划	fd3e 2 entry 改（desc/backends）	是	否
+test/plans/feat/linear/runtime_negative.plan.toml	test 计划	b8f 2 entry 改名	是	否
+test/plans/feat/mm/gc_pacing.plan.toml	test 计划	b8f 注释改名	是	否
+test/plans/feat/mm/process_state.plan.toml	test 计划	b8f 1 entry 改名	是	否
+test/plans/feat/modules/golden/pass_not_found.pass_names.txt	test golden	删 std::tfdump 期望名	是	是（golden 删）
+test/plans/feat/modules/threads.plan.toml	test 计划	b8f 注释改名	是	否
+test/plans/feat/modules/tiles.plan.toml	test 计划	fd3e 4 entry 改（去 bytecode/linear）	是	否
+test/plans/feat/opt/generic.plan.toml	test 计划	b8f 9 entry：2 改名 + 7 arms desc 修正	是	否
+test/plans/feat/opt/inline.plan.toml	test 计划	b8f 5 entry 改名	是	否
+test/plans/feat/opt/pass_params.plan.toml	test 计划	fd3e 改名 + args	是	否
+test/plans/feat/opt/writings.plan.toml	test 计划	fd3e 1 entry 改；b8f 1 entry 改名	是	否
+test/plans/feat/para/core.plan.toml	test 计划	c0eff 7 entry 改；6b40 1 改；fd3e 2 改 + 6 删；b8f 5 改名	是	否
+test/plans/feat/para/exec_pred.plan.toml	test 计划	fd3e 8 改 + 3 删；b8f 注释改名	是	否
+test/plans/feat/para/fork_points.plan.toml	test 计划	c0eff 加 1 entry；fd3e 整计划删除（7 entry）	是	是（计划删）
+test/plans/feat/para/handoff.plan.toml	test 计划	c0eff 4 改+1 加；5ef 2 改；fd3e 1 改+6 删；b8f 7 改名	是	否
+test/plans/feat/para/plan_chains.plan.toml	test 计划	b8f 注释改名	是	否
+test/plans/feat/para/prl_handoff_functional.plan.toml	test 计划	b8f 2 entry 改名	是	否
+test/plans/feat/para/prl_stats.plan.toml	test 计划	b8f 2 entry 改名 + 注释	是	否
+test/plans/feat/para/verify/grain_scale.mjs	test helper	grain 正则/断言：c0eff 加 each_*（收紧）；b8f 改 [prl]	是	否
+test/plans/feat/tools/selfchecks.plan.toml	test 计划	fd3e 删 1 entry	是	是（计划删）
+test/plans/stress/mm/gc_collections.plan.toml	test 计划	b8f 注释改名	是	否
+test/plans/stress/mm/gc_elder_exhaustion.plan.toml	test 计划	b8f 4 entry 改名	是	否
+test/selection/coverage-table.json	test selection	生成选择表：2601 重录 613+/613-；fd3e 重录 898+/899-	是	是（选择表）
+test/selection/moved-entries.json	test selection	3 条 move map（e331）	是	是（纯登记）
+test/tools/architecture-guards.test.mjs	test 守则测试	guard 期望表删 check-prl-item-disposition	是	是（守则删）
+test/tools/backend-differential.mjs	test 工具	忽略行 [taskflow] bytecode→[prl]	是	否
+test/tools/backends-default.test.mjs	test 工具	探测路径 taskflow.cpp→prl_sched.cpp	是	否
+test/tools/run-tests.mjs	test 工具	日志/正则 [taskflow]→[prl]	是	否
+test/vars.toml	test 选择/变体	删 3 个 no_bytecode/segments 变体	是	是（变体删）
