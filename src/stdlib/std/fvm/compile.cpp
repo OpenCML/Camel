@@ -896,12 +896,21 @@ static bytecode_vec_t compileRuntimeGraph(
                 const std::string uri = plan.operatorUriFor(runtimeNodeIndex);
 
                 // An inline opcode writes its result and runs none of the count rows the plan lays
-                // at the node's position (`runNode`). A position with rows -- a counted value it
-                // reads, given back at its last use -- therefore goes through OPER, which runs
-                // them; only a position with no rows is inlined. Skipped rows were an over-return
-                // in the count mode: the value's base and copies stayed in its slot and the frame's
-                // end gave them to the value the slot held then.
-                if (opt.enableInlineOperators && plan.refActionsAt(i).empty()) {
+                // at the node's position (`runNode`). Count mode frees a value when its count
+                // reaches zero, so there a position with rows goes through OPER, which runs them;
+                // a skipped row was an over-return: the value's base and copies stayed in its slot
+                // and the frame's end gave them to the value the slot held then. The checks that
+                // read the counts need the rows as well (`--gc-check counts`, `--gc-check
+                // foreign`). In the marking collector a count does not own the value's lifetime,
+                // and the inline operators (scalar arithmetic and the array length) take no
+                // further holder, so the rows at their positions only give back counts the
+                // collector does not read; there the operator can stay inline.
+                const bool countRowsMustRun =
+                    camel::core::mm::collectorMode() == camel::core::mm::CollectorMode::Count ||
+                    camel::core::mm::allocatorChecks().checkCounts ||
+                    camel::core::mm::allocatorChecks().printForeignResources;
+                if (opt.enableInlineOperators &&
+                    (!countRowsMustRun || plan.refActionsAt(i).empty())) {
                     const auto &inlineOpMap = getSupportedInlineOperatorsMap();
                     auto it                 = inlineOpMap.find(operId);
                     if (it != inlineOpMap.end() && it->second == OpCode::LEN) {
