@@ -36,6 +36,8 @@
 #include <utility>
 #include <vector>
 
+class Function;
+
 namespace camel::runtime {
 
 struct RuntimeDraftIdentity {
@@ -153,6 +155,10 @@ class RuntimeGraphDraftSession {
     const Program &work() const { return *work_; }
     /// Makes the graphs of `program` that `work()` lacks, and `graph`, visible to the drafts.
     void adoptProgram(const Program &program) const;
+    /// Makes every graph the function value reaches through its graph and environment table
+    /// visible to the drafts when `work()` lacks it. The source program's record of made graphs is
+    /// carried along for the graphs it names, as the program adoption does.
+    void adoptProgram(const Function &function) const;
     void adoptGraph(GCGraph *graph) const;
     /// A graph this transaction **made**, not one of the program's edited: the function value
     /// `outline` hands out names one, and so does anything that builds a graph in a draft instead
