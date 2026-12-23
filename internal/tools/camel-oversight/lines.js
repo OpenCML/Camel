@@ -307,12 +307,15 @@ export function handsByLine(lines, rows) {
     return count
 }
 
+/// A card is there once integration holds it: before that no one else can read what it asks for.
+const LAND = '；刚开的卡先走快车道合进集成分支'
+
 /// Why binding `agent` to `card` is refused, or null. `card` null asks about releasing the agent.
 /// `blocks` names what a defect card holds up: it may pass the defect line's seats, but it takes its
 /// hand from a normal line, so it never lifts the refusal that protects a standing line.
 export function bindProblem(lines, rows, { agent, card, blocks = '' }) {
     const to = card === null ? null : findCard(lines, card)
-    if (card !== null && !to) return `没有这张卡：${card ?? '（没写卡号）'}`
+    if (card !== null && !to) return `没有这张卡：${card ?? '（没写卡号）'}${LAND}`
     const others = rows.filter((row) => row.agent !== agent)
     const held = rows.find((row) => row.agent === agent)
     const from = held ? findCard(lines, held.card)?.line : null
@@ -432,7 +435,7 @@ export function strays(lines, hands, members) {
 export function sayProblem(lines, halted, { about, reply = '', blocks = '' }) {
     if (reply) return null
     const line = lines.find((l) => l.id === about) ?? findCard(lines, about)?.line
-    if (!line) return `派工要写卡号或线名，没有这一个：${about || '（空）'}`
+    if (!line) return `派工要写卡号或线名，没有这一个：${about || '（空）'}${about ? LAND : ''}`
     if (halted.size === 0 || line.kind === 'standing' || blocks) return null
     return `常驻线停着，先让它动起来：${[...halted.values()].join('；')}`
 }
