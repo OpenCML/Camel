@@ -73,6 +73,7 @@ check('the first state that holds is the state', () => {
     assert.equal(cardState(plain, { hands: 1, landed: true, open: [{ handedBack: false }] }, open), '在做')
     assert.equal(cardState(plain, { hands: 1, landed: false, open: [{ handedBack: true }] }, open), '已交回')
     assert.equal(cardState(plain, none, open), '没人做')
+    assert.equal(cardState(plain, { ...none, hands: 1, landed: true }, open), '在做')
 })
 check('a standing seat is not taken away, whatever the reason given', () => {
     assert.match(bindProblem(lines, rows, { agent: 'a', card: 'C-1216-60' }), /占着常驻线 front/)
@@ -135,7 +136,7 @@ check('a child works on what its worktree has checked out, not on what its row s
 })
 check('a stopped line is timed from the first look that saw it short, and from a commit or a new card', () => {
     const hands = handsOf(lines, members.slice(0, 1), trees)
-    const none = { open: [], landed: new Set() }
+    const none = { open: [], landed: new Map() }
     const start = 100 * HOUR
     const first = haltedLines(lines, hands, none, [], {}, start)
     assert.equal(first.halted.size, 0)
@@ -145,8 +146,9 @@ check('a stopped line is timed from the first look that saw it short, and from a
     assert.equal(took.halted.size, 0)
     const later = start + 4 * HOUR
     assert.match(haltedLines(lines, full, none, [], took.memo, later).halted.get('front'), /没有新提交/)
+    assert.equal(haltedLines(lines, full, { open: [], landed: new Map([['lane/C-1216-48-x', later - HOUR]]) }, [], took.memo, later).halted.size, 0)
     assert.equal(haltedLines(lines, full, none, ['lane/C-1216-48-x'], took.memo, later).halted.size, 0)
-    assert.equal(haltedLines(lines, full, { open: [{ name: 'lane/C-1216-48-x', at: later - HOUR }], landed: new Set() }, [], took.memo, later).halted.size, 0)
+    assert.equal(haltedLines(lines, full, { open: [{ name: 'lane/C-1216-48-x', at: later - HOUR }], landed: new Map() }, [], took.memo, later).halted.size, 0)
 })
 check('a gate that watches lets through what a gate that refuses stops, and a reason passes both', () => {
     const take = { agent: 'a', slot: 'dev', card: 'C-1216-60' }

@@ -1,0 +1,6 @@
+title = "测试清零"
+kind  = "normal"
+rank  = 5
+done  = ["整层没有未归属的红灯"]
+next  = "按 334 的读数把剩下的红灯逐条归到卡上"
+pause = ""

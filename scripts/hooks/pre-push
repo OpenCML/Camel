@@ -673,6 +673,14 @@ check_work_panel() {
         echo 'pre-push: the channel table. Fix the file and push again.' >&2
         exit 1
     fi
+    # The lines and their cards have rules of writing of their own, and one reader too: a file it cannot
+    # take leaves the watch on the last one that read.
+    [ -d "$top/internal/work/lines" ] || return 0
+    if ! report=$(node "$top/scripts/lines.mjs" check --root "$top" 2>&1); then
+        echo "pre-push: refusing to push to $integration_ref: internal/work/lines breaks a rule of writing." >&2
+        printf '%s\n' "$report" | sed -e 's/^/pre-push: /' >&2
+        exit 1
+    fi
 }
 
 if [ -n "$integration_pushes" ]; then

@@ -1,0 +1,11 @@
+[[card]]
+id = "C-1216-198"
+do = "按 S1 到 S6 把函数值换成图、捕获加环境表；顶层被调只答名字"
+done = "每一段落进集成分支并过对应验收；最后 func.h 里没有 Program 指针和图编号"
+page = "docs/design/module-cache/environment-table.cn.md"
+
+[[card]]
+id = "C-1216-480"
+do = "补齐模块缓存载入的判据：不同编号次序摘要相等、单元段字节一致、起始号显式断言、没有嵌套"
+done = "四条判据都有用例钉着并通过"
+after = ["C-1216-198"]

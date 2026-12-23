@@ -204,12 +204,12 @@ export function cardOfBranch(ids, branch) {
 }
 
 /// The state of one card. `facts` is what git and the binding table say about it:
-/// `{ hands, open: [{ handedBack }], landed }`: how many children are bound to it, its branches not on
-/// integration yet, and whether one of its branches is. `isOpen(id)` says whether another card is open.
+/// `{ hands, open: [{ handedBack }], landed }`: how many children work on it on a branch integration does
+/// not hold, its branches not on integration yet, and whether one of its branches is. `isOpen(id)` says whether another card is open.
 export function cardState(card, facts, isOpen) {
     if (card.hold) return '搁置'
     if (card.after.some(isOpen)) return '等前面的'
-    if (facts.landed && facts.open.length === 0) return '已合入'
+    if (facts.landed && facts.open.length === 0 && facts.hands === 0) return '已合入'
     if (facts.open.some((branch) => branch.handedBack)) return '已交回'
     if (facts.hands > 0) return '在做'
     return '没人做'
@@ -247,7 +247,7 @@ export function addLine(data, line, log) {
 export const cardIds = (lines) => lines.flatMap((line) => line.cards.map((card) => card.id))
 
 /// The lane branches: the ones integration does not hold yet with their last commit, and the names its
-/// merges carry. A branch is read where it is newest, pushed or not: a lane commits before it pushes.
+/// merges carry with the time of the merge. A branch is read where it is newest, pushed or not: a lane commits before it pushes.
 export async function readRefs(git, remote, handed) {
     const integration = `refs/remotes/${remote}/integration`
     const where = ['refs/heads/lane', 'refs/heads/dm', `refs/remotes/${remote}/lane`, `refs/remotes/${remote}/dm`]
@@ -259,10 +259,10 @@ export async function readRefs(git, remote, handed) {
         const seen = { name, sha, at: Number(at) * 1000, handedBack: Boolean(handed.get(name)) && sha.startsWith(handed.get(name)) }
         if (!open.has(name) || open.get(name).at < seen.at) open.set(name, seen)
     }
-    const landed = new Set()
-    for (const subject of String(await git(['log', '--first-parent', '--merges', '--since=30 days ago', '--format=%s', integration])).split('\n')) {
-        const m = /^Merge ((?:lane|dm)\/\S+)/.exec(subject)
-        if (m) landed.add(m[1])
+    const landed = new Map()
+    for (const row of String(await git(['log', '--first-parent', '--merges', '--since=30 days ago', '--format=%ct %s', integration])).split('\n')) {
+        const m = /^(\d+) Merge ((?:lane|dm)\/\S+)/.exec(row)
+        if (m && !landed.has(m[2])) landed.set(m[2], Number(m[1]) * 1000)
     }
     return { open: [...open.values()], landed }
 }
@@ -289,7 +289,7 @@ export function handsOf(lines, members, trees) {
         .map((member) => {
             const branch = trees.get(treeKey(member.worktree)) ?? null
             const named = member.card ?? cardOfBranch(ids, member.lane ?? '')
-            return { agent: member.id, name: member.name, branch, named, card: (branch && cardOfBranch(ids, branch)) ?? (branch ? null : named) }
+            return { agent: member.id, name: member.name, branch, on: branch ?? member.lane, named, card: (branch && cardOfBranch(ids, branch)) ?? (branch ? null : named) }
         })
 }
 
@@ -359,7 +359,7 @@ export function haltedLines(lines, hands, refs, busy, memo, now) {
         const short = count.get(line.id) < line.seats
         const cards = hands.filter((row) => findCard(lines, row.card)?.line.id === line.id).map((row) => row.card).sort().join(' ')
         next[line.id] = { shortSince: short ? (had.shortSince ?? now) : null, cards, cardsSince: had.cards === cards ? had.cardsSince : now }
-        const commits = refs.open.filter((one) => lineOf(one.name) === line.id).map((one) => one.at)
+        const commits = [...refs.open.map((one) => [one.name, one.at]), ...refs.landed].filter(([name]) => lineOf(name) === line.id).map(([, at]) => at)
         const seen = {
             hands: count.get(line.id),
             shortSince: next[line.id].shortSince,
@@ -379,8 +379,8 @@ export function viewOf(data, line, refs, hands, halted = new Map(), gates = []) 
     const ids = cardIds(data.lines)
     const cards = line.cards.map((card) => {
         const open = refs.open.filter((one) => cardOfBranch(ids, one.name) === card.id)
-        const landed = [...refs.landed].some((name) => cardOfBranch(ids, name) === card.id)
-        return { card, state: cardState(card, { hands: hands.filter((row) => row.card === card.id).length, open, landed }, (id) => ids.includes(id)) }
+        const landed = [...refs.landed.keys()].some((name) => cardOfBranch(ids, name) === card.id)
+        return { card, state: cardState(card, { hands: hands.filter((row) => row.card === card.id && !refs.landed.has(row.on)).length, open, landed }, (id) => ids.includes(id)) }
     })
     const results = [...data.closed.values()].filter((one) => one.line === line.id && !one.dropped).sort((a, b) => b.at - a.at)
     return { cards, states: cards.map((one) => one.state), stopped: halted.get(line.id) ?? null, result: results[0] ?? null, forced: gates.filter((one) => one.line === line.id && one.verdict === 'forced').length }
@@ -450,9 +450,11 @@ export function report(lines, view, now) {
         const seen = view(line)
         const count = (state) => seen.states.filter((s) => s === state).length
         const parts = [`在做 ${count('在做')}`, `交回 ${count('已交回')}`, `没人做 ${count('没人做')}`]
+        // Part of it is on integration and nobody works on the rest: it is to be closed or taken up.
+        if (count('已合入')) parts.push(`合过待关 ${count('已合入')}`)
         if (line.pause) parts.push(`暂停：${line.pause}`)
         else if (seen.stopped) parts.push(`停着：${seen.stopped}`)
-        const late = line.kind === 'standing' && !line.pause && (!seen.result || now - seen.result.at >= STALL.result)
+        const late = line.kind === 'standing' && !line.pause && seen.result && now - seen.result.at >= STALL.result
         parts.push(seen.result ? `上次结果 ${span(now - seen.result.at)}前：${seen.result.text}` : '还没有结果')
         if (late) parts.push('24 小时没有结果')
         if (seen.forced) parts.push(`强行通过 ${seen.forced} 次`)
