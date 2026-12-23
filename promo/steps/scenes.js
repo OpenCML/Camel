@@ -355,24 +355,33 @@ function running(t) {
 // The graph from further off, with each node a block. `back` is how much of the way back is there, which is what a
 // gradient adds: the same steps in the other order. `many` is a batch, and `twice` the transposes that undo each
 // other. `went` says how much of a node has run, on the way there and on the way back.
-const SPAN = 1879, EDGE = 20, MIRROR = 2 * (EDGE + SPAN - 10);
-// the way back has the operations a change of the result goes through; the gradient of q asks for the transpose of a transpose
-const FORTH = new Set(['top', 'test', 'most', 'print']), TWISTED = [['prod', 'q']];
-function shape([cx, cy, zoom], { a = 1, back = 0, room = back, many = 0, inputs = many, twice = 0, mark = 0, went = () => 1 } = {}) {
+const EDGE = 20, MIRROR = 3778, SPAN = 1879, WHOLE = 3572;
+// The way back, for the loss 0.5 * sum((out - y) ** 2) and the weight wq: out - y; @ transpose(v); what softmax does to
+// a change, which needs its own result; the side of the `if` that was taken; / 4.0; @ transpose(transpose(k)); and
+// transpose(x) @, the gradient. k and v have no way back, as nothing is asked about their weights.
+const BACK = ['out', 'soft', 'if', 'half', 'same', 'score', 'raw', 'prod', 'q'];
+// what each of these reads that the way there has computed: from a side of the one to a side of the other, and how far down
+const READS = [['soft', 'score', 660], ['v', 'soft', 790], ['test', 'if', -60], ['k', 'prod', 930], ['x', 'q', 1120]];
+function shape([cx, cy, zoom], { a = 1, back = 0, room = back, reads = back, many = 0, inputs = many, twice = 0, mark = 0, went = () => 1 } = {}) {
     if (a <= 0) return;
-    const more = 190 * twice, wide = mix(SPAN / 2, SPAN + more / 2, room), far = (x) => MIRROR - x + (x < 500 ? more : 0), start = EDGE;
+    const wide = mix(SPAN / 2, WHOLE / 2, room), far = (id) => (id === 'q' ? 3458 : MIRROR - NODES[id].at[0]), start = EDGE;
     // the way back opens from where the way there ends, one step after another, and a batch goes through from the left
-    const open = (id) => { const u = 0.55 * ((far(NODES[id].at[0]) - MIRROR / 2) / (MIRROR / 2)); return ease(ramp(back, u, u + 0.4)); };
-    const lots = (id, there) => { if (id === 'x' && !there) return inputs; const u = 0.6 * ((there ? far(NODES[id].at[0]) : NODES[id].at[0]) / (MIRROR + 200)); return ease(ramp(many, u, u + 0.4)); };
+    const open = (id) => { const u = 0.55 * ((far(id) - MIRROR / 2) / (MIRROR / 2)); return ease(ramp(back, u, u + 0.4)); };
+    const lots = (id, there) => { if (id === 'x' && !there) return inputs; const u = 0.6 * ((there ? far(id) : NODES[id].at[0]) / (MIRROR + 200)); return ease(ramp(many, u, u + 0.4)); };
     c.save();
     c.translate(cx, cy);
     c.scale(zoom, zoom);
     c.translate(-(start + wide - 10), -450);
-    const rect = (id, there) => { const { at: [x, y], w, h } = NODES[id], W = w + 2 * PAD, H = h + 2 * PAD; return [(there ? far(x) - 150 * (1 - open(id)) : x) - W / 2, y - H / 2, W, H]; };
+    const rect = (id, there) => { const { at: [x, y], w, h } = NODES[id], W = w + 2 * PAD, H = h + 2 * PAD; return [(there ? far(id) - 150 * (1 - open(id)) : x) - W / 2, (there && id === 'q' ? 345 : y) - H / 2, W, H]; };
     const end = (id, there, right) => { const [x, y, w, h] = rect(id, there); return [x + (right ? w : 0), y + h / 2]; };
     const way = (from, to) => {
         if (from === 'test') { const [x, y, w, h] = rect(from); return down([x + w / 2, y + h], [x + w / 2, rect(to)[1]]); }
         return across(end(from, false, true), end(to, false, to === 'if'));
+    };
+    // under the graph, or for the test over it
+    const read = ([from, to, y]) => {
+        const [x, b, w, h] = rect(from), [x1, b1, w1, h1] = rect(to, true), up = from === 'test', aside = from === 'v' || from === 'k', x0 = aside ? x + w : x + w / 2;
+        return [x0, aside ? b + h * 0.8 : up ? b : b + h, aside ? x0 + 160 : x0, y, x1 + w1 / 2, y, x1 + w1 / 2, up ? b1 : b1 + h1];
     };
     const holds = (there, on) => { box(...rect('if', there), WHITE, on, 18); outline(...rect('if', there), '#d6d6df', 5, on, 18); };
     if (back > 0) holds(true, a * ramp(open('if'), 0, 0.3));
@@ -380,13 +389,17 @@ function shape([cx, cy, zoom], { a = 1, back = 0, room = back, many = 0, inputs 
     for (let layer = Math.max(many, inputs) > 0 ? 3 : 0; layer >= 0; layer--) {
         const b = (id, there) => (layer ? 0.34 * lots(id, there) : 1), moved = (id, there) => { const [x, y, w, h] = rect(id, there), by = layer * 13 * lots(id, there); return [x + by, y - by, w, h]; };
         if (back > 0) {
-            for (const [from, to] of EDGES) if (!FORTH.has(from) && !FORTH.has(to) && !layer) thread(across(end(to, true, to !== 'if'), end(from, true, false)), hue(NODES[to].value), { a: a * ramp(Math.min(open(from), open(to)), 0.75, 1), did: went(from, true) > 0 ? 1 : 0, width: 5, pale: 0.3 });
-            for (const id of Object.keys(NODES)) if (!FORTH.has(id) && id !== 'if') {
+            if (!layer) for (const r of READS) thread(read(r), hue(NODES[r[0]].value), { a: a * 0.6 * ramp(reads, 0, 0.2) * ramp(open(r[1]), 0.75, 1), did: went(r[1], true) > 0 ? ease(reads) : 0, width: 4, pale: 0.25, dot: reads >= 1 });
+            for (const [from, to] of EDGES) if (BACK.includes(from) && BACK.includes(to) && !layer) thread(across(end(to, true, to !== 'if'), end(from, true, false)), hue(NODES[to].value), { a: a * ramp(Math.min(open(from), open(to)), 0.75, 1), did: went(from, true) > 0 ? 1 : 0, width: 5, pale: 0.3 });
+            for (const id of BACK) if (id !== 'if') {
                 const r = moved(id, true), { value } = NODES[id];
                 if (!layer) box(...r, WHITE, a * ramp(open(id), 0, 0.2), 14);
                 box(...r, paint(value, r[0], r[2]), a * b(id, true) * ramp(open(id), 0, 0.3) * mix(0.16, 0.5, went(id, true)), 14);
                 if (!layer) outline(...r, hue(value), 5, a * ramp(open(id), 0, 0.3), 14);
             }
+            // the right answer, which the result is measured against
+            const [x, y, w] = rect('out', true), on = a * ramp(open('out'), 0.5, 1), mid = x + w / 2;
+            if (!layer) { thread(down([mid, y - 70], [mid, y]), INK, { a: on, width: 5 }); block('ink', [mid - 34, y - 126, 68, 60], 'y', { a: on, size: 38 }); }
             if (!layer) thread(across(end('out', false, true), end('out', true, false)), hue('out', 0.9), { a: a * ramp(open('out'), 0.6, 1), width: 5 });
         }
         if (!layer) for (const [from, to] of EDGES) thread(way(from, to), hue(NODES[from].value), { a, did: went(to) > 0 ? 1 : 0, width: 5 });
@@ -396,9 +409,9 @@ function shape([cx, cy, zoom], { a = 1, back = 0, room = back, many = 0, inputs 
             box(...r, paint(value, r[0], r[2]), a * b(id) * mix(0.2, 1, went(id)), 14);
         }
     }
-    // the pairs stand on the way they are met on
-    if (twice > 0 && back > 0.95) for (const [from, to] of TWISTED) {
-        const p = point(across(end(from, true, true), end(to, true, false)), 0.5), s = 62;
+    // k is transposed for the scores, and once more on the way back
+    if (twice > 0 && reads > 0.7) {
+        const p = point(read(READS[3]), 0.7), s = 62;
         for (const i of [-1, 1]) box(p[0] + i * (s / 2 + 3) * twice - s / 2, p[1] - s / 2, s, s, between('#9a9aa1', INK, mark), a * ramp(twice, 0, 0.4), 8);
         for (const i of [-1, 1]) text('T', p[0] + i * (s / 2 + 3) * twice, p[1] + 13, { font: '700 36px Code', fill: WHITE, align: 'center', a: a * ramp(twice, 0.4, 0.8) });
     }
@@ -407,40 +420,43 @@ function shape([cx, cy, zoom], { a = 1, back = 0, room = back, many = 0, inputs 
 // A graph goes in and a graph comes out, whatever is asked of it, and so one thing can be asked after another.
 function handed(t) {
     input = 1;
-    const val = heard('value', 1, 'graph'), pass = heard('value', 1, 'pass'), grad = heard('value', 2, 'grad'), given = heard('value', 2, 'returns'), vm = heard('value', 3, 'v'), batch = heard('value', 3, 'returns'), waste = heard('value', 4, 'transposing') - 0.2, rule = heard('value', 5, 'write'), fn = heard('value', 5, 'function'), every = heard('value', 5, 'everywhere'), each = heard('value', 6) - 0.4;
-    const m = E(t, heard('value', 0, 'compiler') - 0.7, 1.2), room = glide(ramp(t, heard('value', 2, 'need') - 0.3, heard('value', 2, 'need') + 0.9)), back = ramp(t, given - 0.1, given + 2), many = ramp(t, batch - 0.1, batch + 1.5), inputs = E(t, heard('value', 3, 'many') - 0.1, 0.8), stage = 1 - E(t, each, 0.5), away = ramp(m, 0, 0.5);
+    const val = heard('value', 1, 'graph'), pass = heard('value', 1, 'pass'), grad = heard('value', 3, 'grad'), given = heard('value', 3, 'returns'), vm = heard('value', 5, 'v'), batch = heard('value', 5, 'returns'), waste = heard('value', 6, 'transposing') - 0.2, rule = heard('value', 7, 'write'), fn = heard('value', 7, 'function'), every = heard('value', 7, 'everywhere'), each = heard('value', 8) - 0.4;
+    const m = E(t, heard('value', 0, 'compiler') - 0.7, 1.2), room = glide(ramp(t, heard('value', 3) - 0.3, heard('value', 3) + 0.9)), back = ramp(t, given - 0.1, given + 2.4), reads = ramp(t, heard('value', 4, 'use') - 0.2, heard('value', 4, 'use') + 1.3), many = ramp(t, batch - 0.1, batch + 1.5), inputs = E(t, heard('value', 5, 'many') - 0.1, 0.8), stage = 1 - E(t, each, 0.5), away = ramp(m, 0, 0.5);
     asked(3, ramp(m, 0.45, 0.9));
     if (m < 1) view([960, 470, mix(1, 0.72, m)], () => graph(finished, { a: 1 - away, names: 1 - away, works: 1 - away }), [960, mix(SEAT[1], 580, m)]);
-    const zoom = Math.exp(mix(Math.log(mix(1, 0.72, m)), Math.log(0.44), room)), twice = E(t, given + 1.8, 0.4) * (1 - E(t, every, 0.7));
+    const zoom = Math.exp(mix(Math.log(mix(1, 0.72, m)), Math.log(0.44), room)), twice = E(t, heard('value', 4, 'use') + 1, 0.4) * (1 - E(t, every, 0.7));
     // held as one thing, which is what it takes to be handed over
-    const held = E(t, heard('value', 1, 'value') - 0.2, 0.5) * (1 - ramp(room, 0, 0.5)), near = glide(ramp(t, heard('value', 4, 'wasted') - 0.6, heard('value', 4, 'wasted') + 0.7)) * (1 - glide(ramp(t, every - 0.9, every + 0.3)));
+    const held = E(t, heard('value', 1, 'value') - 0.2, 0.5) * (1 - ramp(room, 0, 0.5)), near = glide(ramp(t, heard('value', 6, 'wasted') - 0.6, heard('value', 6, 'wasted') + 0.7)) * (1 - glide(ramp(t, every - 0.9, every + 0.3)));
     paper(960 - 770, 226, 1540, 640, held, 30);
-    view([mix(960, 1460, near), mix(540, 560, near), mix(1, 1.6, near)], () => shape([960, mix(mix(SEAT[1], 580, m) - 14.4, 540, room), zoom], { a: away * stage, back, room, many, inputs, twice, mark: E(t, waste, 0.3) }));
-    label('gradient', 1762, 850, ramp(back, 0.8, 1) * stage * (1 - ramp(near, 0, 0.2)) * (1 - E(t, rule - 0.3, 0.3)), { fill: INK, align: 'right' });
+    view([mix(960, 1300, near), mix(540, 575, near), mix(1, 1.35, near)], () => shape([960, mix(mix(SEAT[1], 580, m) - 14.4, 540, room), zoom], { a: away * stage, back, reads, room, many, inputs, twice, mark: E(t, waste, 0.3) }));
+    label('gradient of wq', 1762, 850, ramp(back, 0.8, 1) * stage * (1 - ramp(near, 0, 0.2)) * (1 - E(t, rule - 0.3, 0.3)), { fill: INK, align: 'right' });
     label('input', 158, 850, ramp(back, 0.8, 1) * stage * (1 - ramp(inputs, 0, 0.3)), { fill: INK });
     label('32 inputs at once', 158, 850, ramp(inputs, 0.4, 1) * stage * (1 - ramp(near, 0, 0.2)) * (1 - E(t, rule - 0.3, 0.3)), { fill: INK });
     // what has been asked, as it is written
-    const S = 46, says = ['attention', 'grad(attention)', 'vmap(grad(attention))', 'vmap(grad(attention))->rewrite<[untwist]>'], when = [grad - 0.1, vm - 0.1, fn - 0.1], i = when.findLastIndex((w) => t >= w);
+    const S = 46, says = ['attention', 'loss', 'grad(loss)', 'vmap(grad(loss))', 'vmap(grad(loss))->rewrite<[untwist]>'], when = [heard('value', 2, 'loss') - 0.1, grad - 0.1, vm - 0.1, fn - 0.1], i = when.findLastIndex((w) => t >= w);
     const shown = E(t, pass - 0.3, 0.4) * stage;
     if (i < 0) code(says[0], L, 194, S, { a: shown });
     else turning(says[i], says[i + 1], L, 194, S, ramp(t, when[i], when[i] + 0.8), { a: shown });
+    // what the loss is
+    const LOSS = ['let d = attention<wq, wk, wv>(x) - y', 'return sum(d * d) / 2.0'], told = heard('value', 2, 'measure') - 0.2, over = 1 - E(t, heard('value', 3) - 0.2, 0.4);
+    LOSS.forEach((l, i) => code(l, L + 40, 912 + i * 48, 32, { a: E(t, told + i * 1.6, 0.5) * over }));
     // what is looked for, and what takes its place
-    const RULE = ['rule untwist(m: f32[...]) { transpose(transpose(m))', ' => m }'], cancel = E(t, heard('value', 5, 'cancel') - 0.1, 0.5);
+    const RULE = ['rule untwist(m: f32[...]) { transpose(transpose(m))', ' => m }'], cancel = E(t, heard('value', 7, 'cancel') - 0.1, 0.5);
     code(RULE[0], L, 850, 36, { a: E(t, rule, 0.4) * stage });
     code(RULE[1], L + RULE[0].length * 36 * CHAR + 40 * (1 - cancel), 850, 36, { a: cancel * stage });
     // all of it in one row
-    const W = 340, G = (R - L - 4 * W) / 3, names = ['attention', 'its gradient', 'on a batch', 'less work'];
-    const chain = 'vmap(grad(attention))->rewrite<[untwist]>';
-    turning(chain, `${chain}->yours`, L, 260, S, ramp(t, heard('value', 7, 'write') - 0.1, heard('value', 7, 'write') + 0.7), { a: E(t, heard('value', 6, 'combined') - 0.3, 0.5) });
+    const W = 340, G = (R - L - 4 * W) / 3, names = ['loss', 'its gradient', 'on a batch', 'less work'];
+    const chain = 'vmap(grad(loss))->rewrite<[untwist]>';
+    turning(chain, `${chain}->yours`, L, 260, S, ramp(t, heard('value', 9, 'write') - 0.1, heard('value', 9, 'write') + 0.7), { a: E(t, heard('value', 8, 'combined') - 0.3, 0.5) });
     names.forEach((s, n) => {
         const a = E(t, each + 0.4 + n * 0.62, 0.5), x = L + n * (W + G);
         paper(x, 370 + 40 * (1 - a), W, 280, a, 22);
-        shape([x + W / 2, 510 + 40 * (1 - a), n ? 0.082 : 0.165], { a, back: n ? 1 : 0, many: n > 1 ? 1 : 0, twice: n && n < 3 ? 1 : 0, mark: 1 });
+        shape([x + W / 2, 510 + 40 * (1 - a), n ? 0.088 : 0.165], { a, back: n ? 1 : 0, many: n > 1 ? 1 : 0, twice: n && n < 3 ? 1 : 0, mark: 1 });
         label(s, x + W / 2, 710, a, { fill: INK, align: 'center' });
         // each of the three is a function like any other; and the last thing made is as much a program as the first
-        if (n) halo([x - G / 2 - 40, 464, 80, 30], hue('score'), E(t, heard('value', 7, 'functions') - 0.2 + n * 0.12, 0.3) * (1 - E(t, heard('value', 8) - 0.2, 0.4)), 8);
-        if (n === 0 || n === 3) halo([x, 370, W, 280], hue('score'), E(t, heard('value', 8, n ? 'program' : 'wrote') - 0.2, 0.4), 22);
-        if (n) { thread(across([x - G + 12, 510], [x - 12, 510]), INK, { a, width: 5, did: E(t, heard('value', 6, 'combined') - 0.6 + (n - 1) * 0.3, 0.4) }); text(['', 'grad', 'vmap', 'rewrite'][n], x - G / 2, 485, { font: '700 19px Code', align: 'center', a }); }
+        if (n) halo([x - G / 2 - 40, 464, 80, 30], hue('score'), E(t, heard('value', 9, 'functions') - 0.2 + n * 0.12, 0.3) * (1 - E(t, heard('value', 10) - 0.2, 0.4)), 8);
+        if (n === 0 || n === 3) halo([x, 370, W, 280], hue('score'), E(t, heard('value', 10, n ? 'program' : 'wrote') - 0.2, 0.4), 22);
+        if (n) { thread(across([x - G + 12, 510], [x - 12, 510]), INK, { a, width: 5, did: E(t, heard('value', 8, 'combined') - 0.6 + (n - 1) * 0.3, 0.4) }); text(['', 'grad', 'vmap', 'rewrite'][n], x - G / 2, 485, { font: '700 19px Code', align: 'center', a }); }
     });
 }
 

@@ -270,8 +270,18 @@
     "gap": 0.8
    },
    {
-    "en": "To train this model, we need its gradient. The function grad takes the graph, and returns a new one that computes it.",
-    "zh": "要训练这个模型，需要它的梯度。grad 接过这张图，返回一张计算梯度的新图。",
+    "en": "To train this model, we measure how far the result is from the right answer. That is the loss.",
+    "zh": "训练这个模型，要量出结果离正确答案有多远，这就是损失。",
+    "gap": 0.7
+   },
+   {
+    "en": "Take one weight. The function grad takes the graph of the loss, and returns a new one, which computes how the loss changes with that weight.",
+    "zh": "取其中一个权重。grad 接过损失的图，返回一张新图，计算损失怎样随这个权重变化。",
+    "gap": 0.6
+   },
+   {
+    "en": "It goes back through the same steps, and most of them use a value from the way there.",
+    "zh": "它沿着同样的步骤往回走，大多数都要用到去程算出的值。",
     "gap": 1
    },
    {
