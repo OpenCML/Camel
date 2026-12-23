@@ -29,11 +29,11 @@ func target(ts: float[6], t: int) => float {
 /// The loop: the model's state `v` moves one step per round, every round's residual is collected,
 /// and the budget on the summed squared residuals decides how many rounds run.
 func forward(w: float[4], xs: float[6, 4], ts: float[6], budget: float[1]) => (float[], int, float[4], float) {
-    return loop acc = [] as float[], k = 0 as int, v = w, total = 0.0 while k < 6 && total < budget[0] do {
+    return (loop acc = [] as float[], k = 0 as int, v = w, total = 0.0 while k < 6 && total < budget[0] do {
         let pred = sum(v * at(xs, k))
         let err = pred - target(ts, k)
         (acc->append<err>, k + 1, v + at(xs, k) * err * 0.1, total + err * err)
-    }
+    })->last_or<([] as float[], 0, w, 0.0)>
 }
 
 /// The loss: read off the collected residuals, not off the running total, so the reverse has to
@@ -54,11 +54,11 @@ func total_loss(w: float[4], xs: float[6, 4], ts: float[6], budget: float[1]) =>
 /// reverse of one round is a cotangent plus that term, and reading `residual[j]` backwards is the
 /// whole of the backward pass.
 func reverse_pass(seed: float[4], acc: float[], xs: float[6, 4], rounds: int) => float[4] {
-    let (dv, j) = loop dv = seed, j = rounds - 1 while j >= 0 do {
+    let (dv, j) = (loop dv = seed, j = rounds - 1 while j >= 0 do {
         let err = acc[j]
         let x = at(xs, j)
         (dv + x * (sum(x * dv) * 0.1) + x * (err * 2.0), j - 1)
-    }
+    })->last_or<(seed, rounds - 1)>
     let _ = j
     return dv
 }

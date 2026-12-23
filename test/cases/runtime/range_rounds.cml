@@ -14,7 +14,7 @@ func odd_steps(r: Range) => int[] {
 }
 
 func total(r: Range) => int {
-    return loop s = 0 for x in r do s + x
+    return (loop s = 0 for x in r do s + x)->last
 }
 
 func main() sync {
