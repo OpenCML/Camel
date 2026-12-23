@@ -2175,3 +2175,14 @@ expect_stdout_contains = ["outer error value:  RuleInvalid", "the right side has
 expect_output_not_contains = ["inner ok", "rewritten"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
+
+[[tests]]
+name = "rules.side_marks_not_function_names"
+desc = "A program's own functions named `foo__lhs`, `foo__rhs` and `foo__when` are not rule sides: the rewrite engine reads the mark the rule declaration put on its side graphs, so it rewrites each of these functions' bodies as it rewrites any other function. With the rule `x + 1 => x` each prints 5, where skipping the function as a rule side would print 6."
+kind = "behavior"
+case = "../../../cases/modules/rules/rule_side_marks.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout = "5\n5\n5\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000

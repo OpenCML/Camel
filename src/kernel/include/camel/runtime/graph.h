@@ -275,6 +275,11 @@ enum class GraphExitBehavior : uint8_t {
     FaultsBecomeErrors = 2,
 };
 
+/// Which part of a rule declaration a graph is: the graph a rule is written with marks its left
+/// side, its right side and its condition. The rewrite engines and rulesets read the mark to know
+/// a rule side, never the graph's name; a graph a program wrote is `None` whatever its name.
+enum class GraphRuleSide : uint8_t { None, Left, Right, Condition };
+
 /// Properties a graph has besides its nodes (GCGraph::flags).
 enum GCGraphFlag : uint8_t {
     /// Bit 0 is retired.
@@ -295,6 +300,10 @@ enum GCGraphFlag : uint8_t {
     /// on the graphs that do not write them.
     kGraphFlagExitBehaviorShift = 4,
     kGraphFlagExitBehaviorMask  = 3 << kGraphFlagExitBehaviorShift,
+    /// The part of a rule declaration the graph is (GraphRuleSide), in two bits. An ordinary graph
+    /// writes nothing here.
+    kGraphFlagRuleSideShift = 6,
+    kGraphFlagRuleSideMask  = 3 << kGraphFlagRuleSideShift,
 };
 
 /// kWritingDerived: congruence closure found the equivalence, it need not be stored.
@@ -899,6 +908,12 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     /// function is a call of its kernel operator, and this graph is what an expansion reads
     /// (design principles 10.4).
     bool isImplBody() const { return (flags_ & kGraphFlagImplBody) != 0; }
+    /// The part of a rule declaration this graph is (kGraphFlagRuleSideMask); `None` for every
+    /// graph a program wrote, whatever its name.
+    GraphRuleSide ruleSide() const {
+        return static_cast<GraphRuleSide>(
+            (flags_ & kGraphFlagRuleSideMask) >> kGraphFlagRuleSideShift);
+    }
     /// The kernel the semantic body of an `#impl` function implements (design principles 10.4):
     /// the operator URI a direct call of the function is compiled to, empty for every other
     /// graph. A consumer that must see inside the function (autodiff, fusion, export, a rule)

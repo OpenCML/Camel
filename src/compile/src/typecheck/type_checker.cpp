@@ -6564,14 +6564,11 @@ struct TypeChecker::Impl {
         return completed != nullptr && isConcrete(completed) ? completed : funcType;
     }
 
-    static bool isRuleSideName(const std::string &name) {
-        return name.ends_with("__lhs") || name.ends_with("__rhs") || name.ends_with("__when");
-    }
-
-    /// A rule side (the declaration the front end names `__lhs`, `__rhs` or `__when`) is read for
-    /// its captures where the rule is written, even when the normal walk leaves its body to the
-    /// builder because a `with` parameter, a type parameter or a static side keeps its types open.
-    /// The write belongs to the rule body, not to a binding or a use: an unused rule reports it.
+    /// A rule side (the function the rule declaration marked as `Left`, `Right` or `Condition`) is
+    /// read for its captures where the rule is written, even when the normal walk leaves its body
+    /// to the builder because a `with` parameter, a type parameter or a static side keeps its types
+    /// open. The write belongs to the rule body, not to a binding or a use: an unused rule reports
+    /// it.
     void walkRuleSideCaptures(const gct::node_ptr_t &node, FunctionType *funcType) {
         if (node == nullptr || funcType == nullptr) {
             return;
@@ -6637,7 +6634,7 @@ struct TypeChecker::Impl {
         if (funcType == nullptr || !isConcrete(declared) || funcType->hasRest() ||
             funcType->hasConstas() || funcType->hasWithRest() ||
             gct::Tree::of(node)->headTypeParamsOf(node) != nullptr) {
-            if (isRuleSideName(node->name())) {
+            if (node->ruleSide() != gct::RuleSide::None) {
                 walkRuleSideCaptures(node, funcType);
             }
             walkConditionOf(node);

@@ -743,6 +743,8 @@ const missing = sigs.filter(line => line.includes('interned=no'))
 assert(missing.length === 0, `${missing.length} component(s) the type table does not hold: ${missing.slice(0, 4).join(' | ')}`)
 const absent = sigs.filter(line => line.includes('interned=absent'))
 assert(absent.length === 0, `${absent.length} component(s) the signature does not declare: ${absent.slice(0, 4).join(' | ')}`)
+const programFunction = sigs.filter(line => line.includes('foo__rhs'))
+assert(programFunction.length === 0, `a program function named like a rule side was printed: ${programFunction.slice(0, 2).join(' | ')}`)
 // A floor, not the assertion: the reading has to cover the whole right sides the program holds,
 // and two of them (the closure-valued rules) are named above.
 const read = sigs.filter(line => line.includes('interned=yes'))

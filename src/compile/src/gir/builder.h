@@ -2514,8 +2514,6 @@ class Builder {
     };
     /// The call being expanded in the enclosing scope, or null outside an expansion.
     GCT::node_ptr_t staticExpansionCall() const { return staticExpansionCall_.value_or(nullptr); }
-    /// Whether `name` is the name of a rule's right side (`name__rhs`, an instance `name__rhs<T>`).
-    static bool isRuleRightSideName(const std::string &name);
     /// Remembers the body being built and the place it is built in, for a later `static` call of
     /// it. Called by buildFuncBody for every body; a function that has no body of its own keeps
     /// nothing.
@@ -3807,6 +3805,8 @@ class Builder {
         // is checked at the definition: the block may write its own draft and observed resources,
         // and nothing outside the draft (graph-editing README 16.4).
         compile_graph_ptr_t action;
+        // The rule's name as the declaration wrote it (the maker's name argument).
+        std::string ruleName;
     };
     std::vector<RuleCondition> ruleConditionsIn(
         const compile_graph_ptr_t &graph, std::unordered_set<const void *> &visited,

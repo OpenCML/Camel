@@ -1756,6 +1756,19 @@ node_ptr_t Builder::visitFuncDecl(const AST::node_ptr_t &ast) {
         // principles 5.5). The graph builder reads the mark from the FUNC node.
         funcNode->setRuleBinding();
     }
+    switch (declLoad->ruleSide()) {
+    case AST::RuleSide::None:
+        break;
+    case AST::RuleSide::Left:
+        funcNode->setRuleSide(camel::compile::gct::RuleSide::Left);
+        break;
+    case AST::RuleSide::Right:
+        funcNode->setRuleSide(camel::compile::gct::RuleSide::Right);
+        break;
+    case AST::RuleSide::Condition:
+        funcNode->setRuleSide(camel::compile::gct::RuleSide::Condition);
+        break;
+    }
 
     // Decorator annotations are lowered to ANNO nodes attached after FUNC payload.
     // Each ANNO node owns one lowered GCT expression (currently lowered from funcAnno -> Data).

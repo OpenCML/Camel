@@ -110,6 +110,16 @@ std::string constasTextOf(const data_ptr_t &data) {
 
 namespace {
 
+/// The name a rule maker writes as its first argument.
+std::string ruleMakerName(node_handle_t node) {
+    const std::optional<slot_t> value = staticValueOf(node);
+    if (!value.has_value()) {
+        return {};
+    }
+    const auto *text = camel::core::rtdata::fromSlot<const ::String *>(*value);
+    return text != nullptr ? std::string(text->view()) : std::string();
+}
+
 /// The integer a `constas` constant stands for when it can be an extent of a type.
 std::optional<int64_t> constasExtentOf(const data_ptr_t &data) {
     if (auto integer = std::dynamic_pointer_cast<PrimaryData<int64_t>>(data)) {
@@ -820,13 +830,10 @@ void Builder::settleGenericRuleMaker(
             return;
         }
     }
-    // The rule's name as a reader writes it: the sides are the qualified names of its functions.
-    std::string name = allTemplates ? sides.front()->name : graphs.front()->name();
-    if (const size_t scope = name.rfind("::"); scope != std::string::npos) {
-        name = name.substr(scope + 2);
-    }
-    if (const size_t side = name.rfind("__"); side != std::string::npos) {
-        name.resize(side);
+    // The rule's name as the declaration wrote it: the maker's first argument.
+    std::string name = ruleMakerName(normInputs[0].node);
+    if (name.empty()) {
+        return;
     }
     const uint64_t ruleId = allTemplates ? registerGenericRule(
                                                *context_,
@@ -916,14 +923,10 @@ void Builder::settleRuleMaker(
     if (sides.size() < 2) {
         return;
     }
-    // The rule's name as a reader writes it, read off the sides the front end named
-    // (`<scope>::<rule>__lhs`).
-    std::string name = sides.front()->name();
-    if (const size_t scope = name.rfind("::"); scope != std::string::npos) {
-        name = name.substr(scope + 2);
-    }
-    if (const size_t side = name.rfind("__"); side != std::string::npos) {
-        name.resize(side);
+    // The rule's name as the declaration wrote it: the maker's first argument.
+    std::string name = ruleMakerName(normInputs[0].node);
+    if (name.empty()) {
+        return;
     }
     const uint64_t ruleId = registerMonomorphicRule(
         *context_,

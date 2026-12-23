@@ -1,0 +1,36 @@
+/**
+ * A function the program writes is not a rule side even when its name ends the way a side's name
+ * does. The rule below replaces `x + 1` with `x`; each function returns `x + 1` and is passed to
+ * `apply` as a function value, so the rule rewrites its body: each prints 5. A function the rule
+ * declaration did not make is not skipped as a side whatever its name is.
+ */
+import { rewrite } from rewrite
+
+rule drop_one(x: int) {
+    x + 1 => x
+}
+
+export func apply::<F>(p: F) => F! {
+    return p->rewrite<[drop_one]>
+}
+
+func foo__lhs(x: int) => int {
+    return x + 1
+}
+
+func foo__rhs(x: int) => int {
+    return x + 1
+}
+
+func foo__when(x: int) => int {
+    return x + 1
+}
+
+func main() sync {
+    let a = apply(foo__lhs) !! foo__lhs
+    let b = apply(foo__rhs) !! foo__rhs
+    let c = apply(foo__when) !! foo__when
+    println(a(5))
+    println(b(5))
+    println(c(5))
+}
