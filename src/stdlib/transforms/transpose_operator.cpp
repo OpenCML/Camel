@@ -238,8 +238,7 @@ transposeFunction(::Function *function, Context &ctx, const camel::core::RuleFam
     std::ostringstream why;
     TransposeGraph built = buildTransposeGraph(
         ctx.shared_from_this(),
-        function->program(),
-        function->graph(),
+        function,
         why,
         family,
         /*promisedToTheOperator=*/true);

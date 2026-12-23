@@ -304,6 +304,10 @@ struct Value {
     // program-holder-exempt: borrow-or-foreign-type -- the graph and its program are read only
     // while this value is being built.
     const rt::Program *functionProgram = nullptr; // the program `function` is a graph of
+    /// The function value a host slot loaded, when there is one: its graph and environment table
+    /// are the base a by-name call inside it resolves in. A closure a Bind node makes has no
+    /// function value yet and keeps `functionProgram`.
+    const ::Function *functionValue = nullptr;
     bool loopElement = false; // Exact i64 body port, materialized only by an explicit conversion.
     bool invocationValue = false; // Data supplied as an ordinary argument, not an index constant.
     bool shapeMetadata   = false; // The integer list came from a declared shape query.
@@ -482,15 +486,31 @@ class Compiler {
     // program-holder-exempt: borrow-or-foreign-type -- the graphs compiled are of a program the
     // caller holds for the compile.
     const rt::Program *runtimeProgram;
+    /// The function value the compiler was opened on, when the caller held one: its graph and
+    /// environment table are the base the graphs are compiled in, and a nested compiler keeps it.
+    // program-holder-exempt: borrow-or-foreign-type -- the function value is a caller's value,
+    // live for the compile.
+    const ::Function *runtimeFunction = nullptr;
     /// The context whose rules the core answers with: a rule's signature names the nominal types
     /// the declarations of that context wrote, so the type a region's call gets is read from this
     /// context, never from the process's operator table. Null for a compiler that only binds
     /// arguments and asks no rule.
     std::shared_ptr<camel::core::context::Context> context_;
     Compiler(
+        camel::facts::Store &store, const rt::Program *graphs, const ::Function *function,
+        const std::shared_ptr<camel::core::context::Context> &context)
+        : facts(store), runtimeProgram(graphs), runtimeFunction(function), context_(context) {}
+    Compiler(
         camel::facts::Store &store, const rt::Program *graphs,
         const std::shared_ptr<camel::core::context::Context> &context)
-        : facts(store), runtimeProgram(graphs), context_(context) {}
+        : Compiler(store, graphs, nullptr, context) {}
+    /// A compiler opened on a function value: the Program it names and the context that Program
+    /// belongs to are the base, and the value itself is carried for a nested compiler.
+    Compiler(camel::facts::Store &store, const ::Function *function)
+        : Compiler(
+              store, function != nullptr ? function->program() : nullptr, function,
+              function != nullptr && function->program() != nullptr ? function->program()->context()
+                                                                    : nullptr) {}
     std::unordered_set<rt::GCGraph *> active;
     std::unordered_set<::Function *> loadingFunctions;
     std::unordered_map<core::OperId, size_t> contracts;
@@ -601,7 +621,7 @@ class Compiler {
                 ::Function *function;
                 ~CaptureScope() { active.erase(function); }
             } captureScope{loadingFunctions, fn};
-            Value value{.type = type, .function = fn->graph(), .functionProgram = fn->program()};
+            Value value{.type = type, .function = fn->graph(), .functionValue = fn};
             if (auto *captures = fn->tuple()) {
                 for (size_t i = 0; i < captures->size(); ++i) {
                     auto *fieldType  = fn->tupleType()->typeAt(i);
@@ -899,6 +919,13 @@ class Compiler {
         active.erase(g);
         return value;
     }
+    /// A call through a function value: the value names the graph and the table its by-name
+    /// callees resolve in, which is the Program its home is read from.
+    Value call(
+        rt::GCGraph *g, const std::vector<Value> &with, const std::vector<Value> &norm,
+        const std::vector<Value> &captures, const ::Function *home) {
+        return call(g, with, norm, captures, home != nullptr ? home->program() : nullptr);
+    }
 
     Value placeholder(ty::Type *type) {
         Node node{.op = "input"};
@@ -1061,7 +1088,7 @@ class Compiler {
             if (region->domain.size() != static_cast<size_t>(*domain->extent))
                 throw std::runtime_error("core loop domain disagrees with static array");
         }
-        Compiler nested(facts, runtimeProgram, context_);
+        Compiler nested(facts, runtimeProgram, runtimeFunction, context_);
         nested.active = active;
         std::vector<Value> initials, states, captures;
         std::vector<size_t> inputs;
@@ -1284,7 +1311,9 @@ class Compiler {
                     with.push_back(eval(f, context[i]));
                 for (auto input : ins)
                     norm.push_back(eval(f, input));
-                out = call(fn.function, with, norm, fn.fields, fn.functionProgram);
+                out = fn.functionValue != nullptr
+                          ? call(fn.function, with, norm, fn.fields, fn.functionValue)
+                          : call(fn.function, with, norm, fn.fields, fn.functionProgram);
                 break;
             }
             case rt::GCNodeKind::Oper: {
@@ -3024,10 +3053,7 @@ static Program compileInputs(
     if (!function || !function->graph())
         throw std::runtime_error("expected a function graph");
     ++extractions;
-    Compiler c(
-        facts,
-        function->program(),
-        function->program() != nullptr ? function->program()->context() : nullptr);
+    Compiler c(facts, function);
     const auto metadata = shapeParameters(function, facts);
     for (auto port : function->graph()->normPorts())
         c.program.parameterTypesOnly.push_back(readsOnlyArrayType(*function->graph(), port));

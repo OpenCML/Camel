@@ -45,6 +45,8 @@
 #include <string>
 #include <string_view>
 
+class Function;
+
 namespace camel::transforms {
 
 /// The graph of `reinterp<jvp>(f)` and the program of the graphs built with it.
@@ -101,5 +103,10 @@ JvpGraph buildJvpGraph(
     const camel::core::context::context_ptr_t &context, const camel::runtime::Program *program,
     camel::runtime::GCGraph *function, std::ostream &os, const camel::core::RuleFamily &family,
     bool movingCaptures = false);
+/// Builds the graph of `reinterp<jvp>(f)` for the function value `function`: its graph is lifted
+/// and its Program and table are the base the result is made over.
+JvpGraph buildJvpGraph(
+    const camel::core::context::context_ptr_t &context, const ::Function *function,
+    std::ostream &os, const camel::core::RuleFamily &family, bool movingCaptures = false);
 
 } // namespace camel::transforms

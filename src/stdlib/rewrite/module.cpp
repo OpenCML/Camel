@@ -1476,11 +1476,10 @@ rewriteTargets(camel::runtime::RuntimeGraphDraftSession &session, camel::runtime
                 continue;
             }
             ::Function *function = fromSlot<::Function *>(slots[index]);
-            if (function == nullptr || function->graph() == nullptr ||
-                function->program() == nullptr) {
+            if (function == nullptr || function->graph() == nullptr) {
                 continue;
             }
-            session.adoptProgram(*function->program());
+            session.adoptProgram(*function);
             push(session.work().graph(function->graph()->id()));
         }
         for (const auto id : draft.subGraphs()) {

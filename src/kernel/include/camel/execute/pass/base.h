@@ -15,6 +15,8 @@
 #include <string>
 #include <vector>
 
+class Function;
+
 class GraphIRPass {
   protected:
     camel::core::context::context_ptr_t context_;
@@ -287,6 +289,13 @@ PassRunResult applyRegisteredPass(
     const camel::runtime::Program *program, const std::string &spec,
     const camel::core::context::context_ptr_t &ctx, std::ostream &os, GraphIRPass *caller = nullptr,
     const camel::runtime::GCGraph *entry = nullptr);
+/// The same applied to the function value a pass call names: its graph is the subject and the
+/// Program it names is the base. The execution entry is the version the Program holds for the
+/// graph's id; a graph the Program no longer holds leaves the scheduling pass its default entry.
+PassRunResult applyRegisteredPass(
+    const Function *function, const std::string &spec,
+    const camel::core::context::context_ptr_t &ctx, std::ostream &os,
+    GraphIRPass *caller = nullptr);
 /// The source spelling of an operator URI: a pipeline writes `std::opt` for the operator
 /// `std:opt`, and the rest of the URI (`cxx::cse`) keeps its `::` (the module separator is the
 /// first colon -- `module:name`, pass_declarations.h). It is the same rule read backwards, and it

@@ -99,12 +99,16 @@ class RunPrograms {
         return active_ && main_ != nullptr && main == main_;
     }
 
-    /// The graph of `function`, whose program is noted.
+    /// The graph of `function`, whose function value is noted.
     template <typename Func> camel::runtime::GCGraph *graphOf(const Func *function) {
-        note(function->program());
+        note(function);
         return function->graph();
     }
     void note(const camel::runtime::Program *program);
+    /// Notes the function value's program for the run. The value is what the run reaches; its
+    /// program is noted because the graph ids of a run resolve through a program until the
+    /// runtime reads the value's table directly.
+    void note(const Function *function);
     /// The program that holds this version of `graph`. A pass that has the function value in
     /// hand must hand `function->program()` to call() instead: the value names the program it
     /// was made in, while this can only look for a program that holds the version -- and a

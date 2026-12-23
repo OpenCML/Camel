@@ -2623,6 +2623,23 @@ PassRunResult applyRegisteredPass(
     return {produced, changed};
 }
 
+PassRunResult applyRegisteredPass(
+    const Function *function, const std::string &spec, const context_ptr_t &ctx, std::ostream &os,
+    GraphIRPass *caller) {
+    if (function == nullptr) {
+        return applyRegisteredPass(nullptr, spec, ctx, os, caller, nullptr);
+    }
+    const camel::runtime::Program *program = function->program();
+    // A pass call runs the graph the function value names; the version the program holds under
+    // that id is the entry an execution pass starts from. An id the program no longer holds leaves
+    // the scheduling pass its default entry, as it did before.
+    const camel::runtime::GCGraph *entry = nullptr;
+    if (program != nullptr && function->graph() != nullptr) {
+        entry = program->graph(function->graph()->id());
+    }
+    return applyRegisteredPass(program, spec, ctx, os, caller, entry);
+}
+
 bool checkPassBoundary(
     const context_ptr_t &ctx, const std::string &spec, const camel::runtime::Program &before,
     const camel::runtime::Program &after) {

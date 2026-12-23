@@ -5172,4 +5172,14 @@ SplitGraph buildSplitGraph(
     return built;
 }
 
+SplitGraph buildSplitGraph(
+    const camel::core::context::context_ptr_t &context, const ::Function *function,
+    std::ostream &os) {
+    return buildSplitGraph(
+        context,
+        function != nullptr ? function->program() : nullptr,
+        function != nullptr ? function->graph() : nullptr,
+        os);
+}
+
 } // namespace camel::transforms

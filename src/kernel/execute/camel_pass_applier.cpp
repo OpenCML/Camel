@@ -10,6 +10,7 @@
 
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/mm/gen.h"
+#include "camel/core/mm/root_handle.h"
 #include "camel/core/module/module.h"
 #include "camel/core/module/userdef.h"
 #include "camel/core/node_attrs.h"
@@ -29,6 +30,7 @@
 #include "camel/execute/pass/detail/pass_declarations.h"
 #include "camel/execute/pass/params.h"
 #include "camel/runtime/definitions.h"
+#include "camel/runtime/reachable.h"
 #include "camel/utils/assert.h"
 
 #include <algorithm>
@@ -146,18 +148,33 @@ class CamelPassApplier final : public GraphIRPass {
         // function-valued `with` argument. Their graphs are part of what the pass runs with; a
         // rule-held function value used while rewriting comes in this way, so the pass boundary
         // reads them as given rather than as a graph the pass introduced.
+        static const camel::core::type::TupleType *noClosure =
+            camel::core::type::TupleType::create();
         givenGraphIds_.clear();
-        const auto collectGivenProgram = [this](const Program *program) {
-            if (program == nullptr) {
+        // The graphs the pass was given are the closure of each root function value: the graph and
+        // the environment table it carries, not every graph a program happens to hold. The
+        // library function is its own root function value; a function-valued `with` argument
+        // carries its closure already.
+        const auto collectGivenProgram = [this](const ::Function *function) {
+            if (function == nullptr || function->graph() == nullptr) {
                 return;
             }
-            for (camel::runtime::GCGraph *graph : program->graphs()) {
+            for (camel::runtime::GCGraph *graph :
+                 camel::runtime::collectReachableGraphs(*function)) {
                 if (graph != nullptr) {
                     givenGraphIds_.push_back(camel::runtime::toValue(graph->id()));
                 }
             }
         };
-        collectGivenProgram(tool->program);
+        if (tool->program != nullptr && tool->graph != nullptr) {
+            camel::core::mm::NoCollectionScope noCollection;
+            collectGivenProgram(
+                ::Function::create(
+                    tool->program,
+                    tool->graph,
+                    noClosure,
+                    camel::core::mm::autoSpace()));
+        }
         for (const CamelParam &param : params_) {
             if (param.code != TypeCode::Function || !args_.isFunction(param.name)) {
                 continue;
@@ -165,7 +182,7 @@ class CamelPassApplier final : public GraphIRPass {
             if (const auto *function = camel::core::rtdata::fromSlot<::Function *>(
                     args_.getFunction(param.name).value);
                 function != nullptr) {
-                collectGivenProgram(function->program());
+                collectGivenProgram(function);
             }
         }
         // The values of the `with` parameters are bound to the ports of the tool graph's root
@@ -227,8 +244,6 @@ class CamelPassApplier final : public GraphIRPass {
         slot_t argument = 0;
         {
             camel::core::mm::NoCollectionScope noCollection;
-            static const camel::core::type::TupleType *noClosure =
-                camel::core::type::TupleType::create();
             argument = camel::core::rtdata::toSlot(
                 ::Function::create(
                     program,
@@ -266,16 +281,26 @@ class CamelPassApplier final : public GraphIRPass {
         }
         // The function the pass handed back is the root of a program of its own (a commit makes
         // one); that program is what the pipeline goes on with.
-        const auto *function = camel::core::rtdata::fromSlot<::Function *>(
+        auto *function = camel::core::rtdata::fromSlot<::Function *>(
             camel::core::rtdata::falliblePayload(result));
+        if (function == nullptr || function->graph() == nullptr) {
+            failWithErrorValue(
+                camel::core::rtdata::makeErrorAt(
+                    std::source_location::current(),
+                    "GraphInvalid",
+                    "the function a pass returns must be the root function it was given, "
+                    "transformed",
+                    "<" + module_ + "::" + function_ + ">"));
+            return nullptr;
+        }
+        // Held for as long as this pass lives: the function value that carries the program and
+        // the table is a slot in a C++ local, which is no root, and the caller reads the program
+        // after the call. The root traces the whole value, not only the program it names.
+        producedHold_.emplace(camel::core::mm::autoSpace(), function, nullptr, "camel.pass.result");
         const Program *produced = function->program();
-        const camel::runtime::GraphId subjectId = function->graph() != nullptr
-                                                      ? function->graph()->id()
-                                                      : camel::runtime::GraphId::Invalid;
-        // Held for as long as this pass lives: the function value that carries the program is a
-        // slot in a C++ local, which is no root, and the caller reads the program after the call.
-        producedHold_.emplace(*context_, produced);
-        if (produced->root() == nullptr || produced->root()->id() != subjectId) {
+        const camel::runtime::GraphId subjectId = function->graph()->id();
+        if (produced == nullptr || produced->root() == nullptr ||
+            produced->root()->id() != subjectId) {
             failWithErrorValue(
                 camel::core::rtdata::makeErrorAt(
                     std::source_location::current(),
@@ -306,7 +331,7 @@ class CamelPassApplier final : public GraphIRPass {
 
   private:
     std::vector<uint32_t> givenGraphIds_;
-    std::optional<camel::runtime::ProgramHold> producedHold_;
+    std::optional<camel::core::mm::RootHandle> producedHold_;
     std::string module_;
     std::string function_;
     std::vector<CamelParam> params_;

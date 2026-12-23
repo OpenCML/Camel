@@ -6331,4 +6331,16 @@ bool liftGraph(
 
 } // namespace
 
+JvpGraph buildJvpGraph(
+    const camel::core::context::context_ptr_t &context, const ::Function *function,
+    std::ostream &os, const camel::core::RuleFamily &family, bool movingCaptures) {
+    return buildJvpGraph(
+        context,
+        function != nullptr ? function->program() : nullptr,
+        function != nullptr ? function->graph() : nullptr,
+        os,
+        family,
+        movingCaptures);
+}
+
 } // namespace camel::transforms
