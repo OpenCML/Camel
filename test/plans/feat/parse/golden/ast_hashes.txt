@@ -2241,7 +2241,7 @@ b767830c284b64aa ok test/cases/compile/ssa_lowering/inplace_append/flat_append.c
 730112689b83a2d5 ok test/cases/compile/ssa_lowering/ssa_path_write/arm_writes_a_tuple.cml
 b78a6845cba92334 ok test/cases/compile/ssa_lowering/ssa_path_write/loop_carried_plain.cml
 e033e0c6427bd1a9 ok test/cases/compile/ssa_lowering/ssa_path_write/two_writes_in_arm.cml
-44e5c3912567830a ok test/cases/compile/ssa_residue/extract_cycle_wait_closure.cml
+c4504193b6bcf57d ok test/cases/compile/ssa_residue/extract_cycle_wait_closure.cml
 5acc5e71cbb84202 ok test/cases/compile/ssa_residue/extract_sync_fork_map.cml
 2f77bdb9d4e5cbe1 ok test/cases/compile/ssa_residue/extract_sync_fork_nested.cml
 8f7fd1b81270f228 ok test/cases/compile/state_escape/err_escape_array.cml
@@ -2429,11 +2429,11 @@ e4713532e0cfe35b ok test/cases/compile/stream/loop_filter.cml
 a36c532953447c03 ok test/cases/compile/stream/loop_filter_jit.cml
 f9116373df297333 ok test/cases/compile/stream/loop_over_interval.cml
 a3a215db79659324 ok test/cases/compile/stream/loop_paired_stream_space.cml
-1af11686fabbc7ce ok test/cases/compile/stream/loop_state_consumes.cml
+952121d48ea04c29 ok test/cases/compile/stream/loop_state_consumes.cml
 e7f50b8cfbac3b7a ok test/cases/compile/stream/loop_value_stateless.cml
 3eaa1c9803bc0c3d ok test/cases/compile/stream/loop_value_states.cml
 054d0444ff67b8ae ok test/cases/compile/stream/loop_value_stream.cml
-23fbe22cd4ff58b2 ok test/cases/compile/stream/map_three_owners.cml
+fcd72f667bbfe996 ok test/cases/compile/stream/map_three_owners.cml
 b2365964c210c048 ok test/cases/compile/stream/open_range_has_no_rounds.cml
 b2fa8eeb4d1c2eca ok test/cases/compile/stream/operator_for_needs_a_stream.cml
 11ab08273b182346 ok test/cases/compile/stream/operator_for_not_a_plain_function.cml
@@ -3227,12 +3227,12 @@ b1f7a470ee1fac5a ok test/cases/consistency/comprehension/race_over_string.cml
 6975fef7d234bd22 ok test/cases/consistency/comprehension/race_with_a_recursive_arm_a_fast_arm_releases_the_slow_one.cml
 b459482367f13ce6 ok test/cases/consistency/comprehension/race_with_a_recursive_arm_is_an_each.cml
 b4cdbbafe41c9fd1 ok test/cases/consistency/comprehension/race_with_direct_arms_answers_every_call.cml
-7d11785391059f2a ok test/cases/consistency/comprehension/range_rounds.cml
+74b1f1dea7a87c04 ok test/cases/consistency/comprehension/range_rounds.cml
 b1aa8b3516151f19 ok test/cases/consistency/comprehension/shadowed.cml
 d2f7a866f56429a0 ok test/cases/consistency/comprehension/subscript_body_gives_no_value.cml
 3785a9eb5c3124ff ok test/cases/consistency/comprehension/unordered_writes_overlap.cml
 2bb9a8f16cac233a ok test/cases/consistency/comprehension/values.cml
-d9fb4faafb834926 ok test/cases/consistency/comprehension/imported_stream/for_over_an_imported_stream.cml
+ede33001c27c41be ok test/cases/consistency/comprehension/imported_stream/for_over_an_imported_stream.cml
 b4e76ea8d2d7d71e ok test/cases/consistency/comprehension/imported_stream/lib.cml
 ecf4f461fb28fa14 ok test/cases/consistency/declared_type/mismatch.cml
 0a95f4362763b9b4 ok test/cases/consistency/declared_type/same_type.cml
@@ -3342,8 +3342,8 @@ f53fe6fc63ca619b ok test/cases/consistency/faults/struct_field_static.cml
 466076da7de8599a ok test/cases/consistency/faults/top_level_fault.cml
 9fb1b82931c71d59 ok test/cases/consistency/faults/tuple_index_static.cml
 d7eaf25186ad93f6 ok test/cases/consistency/faults/zip_many_lengths.cml
-5b69482c5de8943c ok test/cases/consistency/function_value_sites/callees_at_one_site.cml
-a6e172b8302f4d36 ok test/cases/consistency/function_value_sites/callees_built_at_run_time.cml
+55bfa612f63c3b1f ok test/cases/consistency/function_value_sites/callees_at_one_site.cml
+d7d02f8fe3cd2977 ok test/cases/consistency/function_value_sites/callees_built_at_run_time.cml
 dc4b21f15a1141ec ok test/cases/consistency/function_value_sites/returned_values.cml
 a9d983fd7c80c105 ok test/cases/consistency/generic_values/candidate_body_fails.cml
 f5db8e8ce558029a ok test/cases/consistency/generic_values/err_declared_type.cml
@@ -3823,7 +3823,7 @@ c62c548838d0a572 ok test/cases/linear/loops/err_repeated_name.cml
 ad7baf1a2392ac14 ok test/cases/linear/loops/fold_view.cml
 c4492db171d34dc0 ok test/cases/linear/loops/grad_array_index.cml
 0c5944609a08f45f ok test/cases/linear/loops/grad_array_loop.cml
-501b5c9cac71fb78 ok test/cases/linear/loops/grad_loop_collect.cml
+0c6235d0d377a3e1 ok test/cases/linear/loops/grad_loop_collect.cml
 58f68d25fad9a8ef ok test/cases/linear/loops/grad_struct_array_name.cml
 009795c10b16cbdb ok test/cases/linear/loops/grad_through_loop.cml
 fd858b3c9903562b ok test/cases/linear/loops/hof_block_alloc.cml
@@ -4608,7 +4608,7 @@ b888350986af4d10 ok test/cases/modules/onnx/ort_time_axis.cml
 18fc33a46b7dcd0b ok test/cases/modules/onnx/pass_diagnostics.cml
 5fa6ccf7cf73a787 ok test/cases/modules/onnx/refuse_each_arrived.cml
 77e94273ec9b568d ok test/cases/modules/onnx/refuse_each_string_element.cml
-35b5399bbaa65ae7 ok test/cases/modules/onnx/cc/backward_collect.cml
+342ea8c7c1fe942e ok test/cases/modules/onnx/cc/backward_collect.cml
 c2cb88d456da9840 ok test/cases/modules/onnx/cc/model_absent_runtime.cml
 f5bde4dcfbdcb00f ok test/cases/modules/onnx/cc/model_and_run.cml
 cec52632dcb20ad5 ok test/cases/modules/onnx/cc/model_unsupported.cml
@@ -5507,7 +5507,7 @@ fbb1396dc7f0b6d7 ok test/cases/opt/commit_checks/branch_and_print.cml
 c49f7c6d3ff8c36b ok test/cases/opt/commit_checks/identity_at_exit.cml
 fff71cfafcd2ae61 ok test/cases/opt/commit_checks/inline_two_reads.cml
 c029128e6dd4ab6e ok test/cases/opt/commit_checks/inplace_edit.cml
-a400345ad6ed567f ok test/cases/opt/commit_checks/loop_body_read.cml
+ecee553fb5cae26b ok test/cases/opt/commit_checks/loop_body_read.cml
 b70183465aeb1378 ok test/cases/opt/commit_checks/port_type.cml
 04e06cb129f0948f ok test/cases/opt/commit_checks/sibling_arm.cml
 47100cb1a72484e9 ok test/cases/opt/commit_checks/unedited_caller.cml
@@ -5842,7 +5842,7 @@ f233dab17ba5f189 ok test/cases/runtime/attempt_in_loop.cml
 e3ad6744d4cc8fe1 ok test/cases/runtime/jit_direct_call.cml
 107a0bcbfb69d269 ok test/cases/runtime/jit_native_rounds.cml
 e8148307cbb68094 ok test/cases/runtime/node_body_without_payload.cml
-732e088878840413 ok test/cases/runtime/range_rounds.cml
+c4e6b3732ec7c781 ok test/cases/runtime/range_rounds.cml
 25ade04526249801 ok test/cases/runtime/add_param/one_parameter.cml
 7d73d2a9ac73d29e ok test/cases/runtime/add_param/one_parameter_runs.cml
 ed14119fc4c5d6c3 ok test/cases/runtime/adopt_chain/grad_three_calls.cml
