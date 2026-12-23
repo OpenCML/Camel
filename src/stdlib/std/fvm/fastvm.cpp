@@ -2208,8 +2208,7 @@ bool FastVMSchedPass::callsAcrossFaultBoundary(const camel::runtime::GCGraph *gr
             : programs_.of(graph);
     // The graphs this one names: a `try` block is a graph of its own, named by the node that
     // applies it, and its exit is where the fault becomes a value.
-    for (const auto id : graph->refs()) {
-        const camel::runtime::GCGraph *ref = program.graph(id);
+    for (const camel::runtime::GCGraph *ref : graph->refs()) {
         if (ref != nullptr &&
             ref->exitBehavior() == camel::runtime::GraphExitBehavior::FaultsBecomeErrors) {
             return true;

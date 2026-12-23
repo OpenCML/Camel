@@ -40,8 +40,10 @@ using camel::graph::NodeRef;
 /// here as a `Function` instead is what a pointer decoded from the bits of 1.5 costs.
 const runtime::GCGraph *staticFunctionGraphOf(
     const runtime::Program &program, const runtime::GCGraph &graph, runtime::gc_node_ref_t id) {
-    const runtime::GCStaticFunctionAnswer answer = graph.staticFunctionGraphOf(id);
-    return answer.hasGraph() ? program.graph(answer.graph) : nullptr;
+    // A function constant names a graph value; of this program's callers only a graph the program
+    // holds is one the walk can place, as before when the answer was looked up by id there.
+    const runtime::GCGraph *callee = graph.staticFunctionGraphOf(id).graph;
+    return callee != nullptr && program.holds(*callee) ? callee : nullptr;
 }
 
 attr::AttrSetId bodyAttrs(const GraphView &view) {
@@ -489,24 +491,31 @@ static const runtime::Program *specializePlacementCalls(
         draft.setCalleeGraph(call.node, target->second->id());
         draft.addDependency(target->second->id());
     }
-    for (const auto &call : deviceCalls) {
-        const auto it = copies.find(call.callee);
-        if (it == copies.end())
-            continue;
-        auto &draft = *it->second;
-        // Named after the callee it is a device copy of, so it answers about its name the way the
-        // callee does.
-        draft.setNameComesFromSource(call.callee->nameComesFromSource());
-        auto *graph = draft.encode(
-            std::string(call.callee->mangledName()) + "$gpu",
-            std::string(call.callee->name()) + "$gpu");
+    // A copy is a graph of the session's work table, and it calls the other copies of this pass: a
+    // device function called by a device function is a copy too, under an id that exists only once
+    // that copy is made. A draft decoded from the program cannot resolve an id the program does
+    // not hold, so each copy is encoded against the work table and a reference to a copy that is
+    // not there yet is bound once every copy is made (`bindForwardReferences`).
+    std::vector<std::pair<runtime::GCGraph *, const runtime::GraphDraft *>> copyGraphs;
+    for (auto &[callee, draft] : copies) {
+        draft->setProgram(&session.work());
+        // Named after the callee it is a copy of, so it answers about its name the way the callee
+        // does.
+        draft->setNameComesFromSource(callee->nameComesFromSource());
+        auto *graph = draft->encode(
+            std::string(callee->mangledName()) + "$gpu",
+            std::string(callee->name()) + "$gpu");
         std::vector<Node> sources;
-        for (Node n = 0; n < draft.nodeSlotCount(); ++n)
-            if (draft.keepsNodeIds() || draft.alive(n))
-                sources.push_back(draft.alive(n) ? draft.sourceRefOf(n) : runtime::kInvalidNodeRef);
+        for (Node n = 0; n < draft->nodeSlotCount(); ++n)
+            if (draft->keepsNodeIds() || draft->alive(n))
+                sources.push_back(
+                    draft->alive(n) ? draft->sourceRefOf(n) : runtime::kInvalidNodeRef);
         session.noteMadeGraph(graph);
-        session.noteDerivation(graph, call.callee, std::move(sources));
-        copies.erase(it);
+        session.noteDerivation(graph, callee, std::move(sources));
+        copyGraphs.emplace_back(graph, draft.get());
+    }
+    for (const auto &[graph, draft] : copyGraphs) {
+        draft->bindForwardReferences(graph, session.work());
     }
     return session.commit();
 }

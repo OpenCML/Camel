@@ -532,7 +532,7 @@ gemm_threads: () => int uses threads
 gemm_library_threads: () => int uses threads
 gemm_library: () => string pure
 gemm_library_status: () => string pure
-fuse: <safe_fp: bool = false> (f: F) => F! when is_function::<F>()
+fuse: <safe_fp: bool = false> (f: F) => F! pure when is_function::<F>()
 sum_to: (t: T[...], at: int[]) => T[...] pure when is_float::<T>()
 sum_to_stated: (t: T[...], at: int[], extents: int[]) => T[...] pure when is_float::<T>()
 broadcast_like: (t: T, like: S) => S pure
@@ -1067,13 +1067,13 @@ device: () => string! uses var driver
 memory_stats: () => string! uses var driver
 synchronize: () => void panic uses var driver
 compile: <constant_budget: int = 8388608, safe_fp: bool = false, report_calls: bool = false> (f: F) => F! uses var driver when is_function::<F>()
-census: (f: F) => F! when is_function::<F>()
+census: (f: F) => F! uses var console when is_function::<F>()
 ```
 
 **`jit`** — import { ... } from jit — 2 name(s)
 
 ```text
-exec: <f: F> (args: A) => ResultOf<F>! when is_function::<F>()
+exec: <f: F> (args: A) => ResultOf<F>! uses f when is_function::<F>()
 compile: (f: F) => F! when is_function::<F>()
 ```
 
@@ -1221,7 +1221,7 @@ asian_call_price: (paths: int, steps: int, seed: int) => float pure panic
 
 ```text
 supported_operators: () => string[] pure
-export_model: <out: string = '', target: string = '', trace: bool = false, dump: bool = false, prep_stats: bool = false> (f: F) => F! when is_function::<F>()
+export_model: <out: string = '', target: string = '', trace: bool = false, dump: bool = false, prep_stats: bool = false> (f: F) => F! uses var fs, var console when is_function::<F>()
 save: <out: string> (m: Model<F>) => void! uses var fs
 model: <dynamic_axes: int[] = [], target: string = 'onnxruntime-cpu'> (fn: F, example: E) => Model<F>! pure when is_function::<F>()
 run: <model: Model<F>> (args: A) => ResultOf<F>! uses var fs when is_function::<F>()

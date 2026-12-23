@@ -950,9 +950,10 @@ std::string resourceDisplayName(std::string_view key) {
 std::span<const std::string_view> standardResourceNames() {
     // Design principles 3.3: the state the language gives every program, with the names a
     // declaration uses for it. The console is one resource whose three channels (standard output,
-    // standard error, standard input) reach the same person; `rng`, `tensor:generator` and the
+    // standard error, standard input) reach the same person; the heap is the process-wide memory
+    // the data-block counters read and a collection writes; `rng`, `tensor:generator` and the
     // other module resources are declared by their modules, not here.
-    static constexpr std::array<std::string_view, 4> names{"console", "clock", "env", "fs"};
+    static constexpr std::array<std::string_view, 5> names{"console", "clock", "env", "fs", "heap"};
     return names;
 }
 

@@ -1106,7 +1106,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "UnknownResource",
                 "The name '{0}' in the resource clause of '{1}' is neither a parameter nor a resource.",
-                "A clause names a parameter of the function (the value a call touches), a resource the module declares (`resource {0}`), one of the resources every program has (console, clock, env, fs), or a resource imported from another module. Check the spelling, or declare the resource.",
+                "A clause names a parameter of the function (the value a call touches), a resource the module declares (`resource {0}`), one of the resources every program has (console, clock, env, fs, heap), or a resource imported from another module. Check the spelling, or declare the resource.",
             },
         },
         {
@@ -2195,6 +2195,14 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
                 "CoGroupKeyNotShared",
                 "The grouped 'each' cannot use '{0}' as its key: a paired space groups every source by the same key, and this name is not bound by every head pattern.",
                 "When an `each` walks several sequences at once, its groups hold the rounds of every sequence under one key, so `by` must name a leaf every pattern binds, or write `by e = expr` to compute the key from each source's pattern. Write a name shared by all patterns.",
+            },
+        },
+        {
+            SemanticDiag::UnsupportedFunctionInUses,
+            {
+                "UnsupportedFunctionInUses",
+                "The function parameter '{0}' is named in a resource clause in a form this build does not support: {1}.",
+                "A function value's resources are the ones its argument carries, read at the call: name one function parameter, without 'var' (`uses f`). 'var' says a call writes a resource the function is handed, which a function value is not; and a resource clause records one function operand, so a second function parameter beside the first has no form here. Name one function parameter, or state the other resources directly.",
             },
         },
         {

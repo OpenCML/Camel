@@ -38,8 +38,7 @@ namespace camel::graphmod {
 
 /// The graph a Graph or Node handle names; a fault when the Program holds no such graph.
 inline const camel::runtime::GCGraph &graphOf(const Handle *handle, const char *site) {
-    const auto *graph =
-        handle->program() != nullptr ? handle->program()->graph(handle->graph()) : nullptr;
+    const auto *graph = handle->publishedGraph();
     if (graph == nullptr) {
         camel::core::error::throwRuntimeFault(
             camel::core::error::RuntimeDiag::InvalidArgument,

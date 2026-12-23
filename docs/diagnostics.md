@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-384 diagnostics: 359 errors, 25 warnings. 15 carry a machine-applicable edit, 369 say why they carry none.
+385 diagnostics: 360 errors, 25 warnings. 15 carry a machine-applicable edit, 370 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -324,6 +324,7 @@ prints one entry.
 | `0x0300024E` | [SemanticDiag::ByKeyReadsOutsidePattern](#bykeyreadsoutsidepattern) | Error | no |
 | `0x0300024F` | [SemanticDiag::CoGroupKeyNotShared](#cogroupkeynotshared) | Error | no |
 | `0x03000250` | [SemanticDiag::StaticFieldNameInDimension](#staticfieldnameindimension) | Error | no |
+| `0x03000251` | [SemanticDiag::UnsupportedFunctionInUses](#unsupportedfunctioninuses) | Error | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
 | `0x03100110` | [SemanticDiag::NullTestNeverNull](#nulltestnevernull) | Warn | no |
@@ -5621,7 +5622,7 @@ The name '{0}' in the resource clause of '{1}' is neither a parameter nor a reso
 **Help**
 
 ```text
-A clause names a parameter of the function (the value a call touches), a resource the module declares (`resource {0}`), one of the resources every program has (console, clock, env, fs), or a resource imported from another module. Check the spelling, or declare the resource.
+A clause names a parameter of the function (the value a call touches), a resource the module declares (`resource {0}`), one of the resources every program has (console, clock, env, fs, heap), or a resource imported from another module. Check the spelling, or declare the resource.
 ```
 
 **Example** (`test/cases/effects/err_unknown_resource.cml`, run as `camel test/cases/effects/err_unknown_resource.cml`)
@@ -10588,6 +10589,38 @@ func main() sync {
     static for w in fields { w: int, h: int } do {
         let a: int[w] = []
     }
+}
+```
+
+### UnsupportedFunctionInUses
+
+`0x03000251` · Error · `SemanticDiag::UnsupportedFunctionInUses`
+
+**Fix**
+
+None: choice: which one function parameter the clause names, and whether it names one at all, is the writer's
+
+**Message**
+
+```text
+The function parameter '{0}' is named in a resource clause in a form this build does not support: {1}.
+```
+
+**Help**
+
+```text
+A function value's resources are the ones its argument carries, read at the call: name one function parameter, without 'var' (`uses f`). 'var' says a call writes a resource the function is handed, which a function value is not; and a resource clause records one function operand, so a second function parameter beside the first has no form here. Name one function parameter, or state the other resources directly.
+```
+
+**Example** (`test/cases/effects/err_uses_var_function.cml`, run as `camel test/cases/effects/err_uses_var_function.cml`)
+
+```camel
+func apply(f: (x: int) => int, x: int) => int uses var f sync {
+    f(x)
+}
+
+func main() sync {
+    println(apply(func (x: int) => int { x + 1 }, 1))
 }
 ```
 

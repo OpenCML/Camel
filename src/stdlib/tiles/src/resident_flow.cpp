@@ -215,7 +215,7 @@ std::vector<Node> Analysis::hostCapturesFor(const BlockObservation &observation)
     for (const auto &[owner, _] : facts_)
         for (const auto id : rt::liveNodesOf(*owner)) {
             const auto kind = owner->node(id)->kind;
-            if ((kind == Kind::Data && owner->staticFunctionGraphOf(id).graph == callee->id()) ||
+            if ((kind == Kind::Data && owner->staticFunctionGraphOf(id).graph == callee) ||
                 (kind == Kind::Bind && (owner != &graph || id != closure) &&
                  owner->calleeIdOf(id) == callee->id()))
                 return {};
@@ -329,7 +329,8 @@ void Analysis::addNode(const rt::GCGraph &graph, Node id) {
     const auto with  = graph.withInputsOf(id);
     const Value out{&graph, id};
     if (node->kind == Kind::Data) {
-        if (const auto *target = program_.graph(graph.staticFunctionGraphOf(id).graph))
+        if (const auto *target = graph.staticFunctionGraphOf(id).graph;
+            target != nullptr && program_.holds(*target))
             at(out).functions.emplace(Path{}, target);
         return;
     }

@@ -240,6 +240,23 @@ UnitBodyLoadResult loadUnitBodyIntoProgram(
         result.graphs[i] = loaded.graph;
     }
 
+    // A by-value entry of a graph's reference table holds the target graph, and a target the
+    // unit binds later is not there when the block is built: the resolver answers null for it.
+    // Bind those entries once every graph of the unit is bound -- and before the checks that read
+    // them -- from the target program's table, which holds the unit's graphs and the ones the
+    // caller resolved from other units. A by-name entry holds no graph and stays as it is.
+    for (std::size_t i = 0; i < count; ++i) {
+        for (std::size_t j = 0; j < refs[i].size(); ++j) {
+            if (refNames[i][j] != camel::core::kEmptySym) {
+                continue;
+            }
+            GCGraph *target = program.graph(refs[i][j]);
+            if (target != nullptr) {
+                camel::runtime::GCGraphBuildAccess::bindReference(result.graphs[i], j, target);
+            }
+        }
+    }
+
     // The call and edge checks read the callees, so they run after every graph of the unit is
     // bound. A failure here names the graph the validator reported.
     for (std::size_t i = 0; i < count; ++i) {

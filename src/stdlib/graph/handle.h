@@ -25,6 +25,7 @@
 
 namespace camel::runtime {
 class Program;
+class GCGraph;
 class GraphTransaction;
 } // namespace camel::runtime
 
@@ -178,6 +179,10 @@ class Handle final : public rtdata::Object {
     }
     /// The value holding the session the transaction belongs to, on a handle that names a draft.
     rtdata::Object *draft() const { return draft_; }
+    /// The graph this handle names of the Program it was read from, resolved when the handle was
+    /// made: the Program is immutable, so the graph it held under the id then is the graph it holds
+    /// now. A handle whose id names no graph of its Program answers null.
+    const camel::runtime::GCGraph *publishedGraph() const { return published_; }
     camel::runtime::GraphId graph() const { return graph_; }
     uint32_t index() const { return index_; }
     type::Type *typeRef() const { return typeRef_; }
@@ -203,7 +208,8 @@ class Handle final : public rtdata::Object {
     Handle(
         HandleKind kind, const camel::runtime::Program *program,
         const camel::runtime::GraphTransaction *transaction, rtdata::Object *draft,
-        camel::runtime::GraphId graph, uint32_t index, type::Type *typeRef);
+        const camel::runtime::GCGraph *published, camel::runtime::GraphId graph, uint32_t index,
+        type::Type *typeRef);
 
     HandleKind kind_;
     // program-holder-exempt: heap-self-tracking -- Handle is a heap object, and its updateRefs
@@ -215,6 +221,9 @@ class Handle final : public rtdata::Object {
     /// Program and a node of a draft hold nothing of the session, which lives as long as the
     /// resource `open` made.
     rtdata::Object *draft_;
+    /// The graph `graph_` names in `program_`, read once where the handle is made. A graph lives in
+    /// the graph space and is not moved, so a reader of a published graph holds the graph itself.
+    const camel::runtime::GCGraph *published_;
     camel::runtime::GraphId graph_;
     uint32_t index_;
     type::Type *typeRef_;

@@ -96,7 +96,8 @@ void declareStdPassCallTraits() {
         // The list above is an assertion, and this is where it is checked: a name in it that the
         // table does not hold as a pass kernel would be a call this file answers for and the table
         // does not know is a pass. It is a development-time mistake, said out loud rather than
-        // discovered later as a call that quietly did nothing.
+        // discovered later as a call that quietly did nothing. The record of each call is the
+        // pass declaration's own, installed where the declaration is compiled.
         if (::passKernelOf(table.intern(uri)) == nullptr) {
             std::fprintf(
                 stderr,
@@ -105,6 +106,5 @@ void declareStdPassCallTraits() {
                 uri);
             std::abort();
         }
-        table.set(uri, {.pure = true});
     }
 }

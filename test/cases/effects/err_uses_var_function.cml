@@ -1,0 +1,13 @@
+/**
+ * A function parameter is not a resource of the call: what the call touches through it is the
+ * function value's own resources, read from the argument. `var` says a call writes a resource the
+ * function is handed, which a function value is not, so the clause is refused where it is written.
+ */
+
+func apply(f: (x: int) => int, x: int) => int uses var f sync {
+    f(x)
+}
+
+func main() sync {
+    println(apply(func (x: int) => int { x + 1 }, 1))
+}

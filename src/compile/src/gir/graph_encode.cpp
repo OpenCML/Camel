@@ -978,7 +978,10 @@ class EncodeSession {
                     "Emit runtime payload finished for graph '{}'.",
                     source->name());
             },
-            prepared.staticSlots);
+            prepared.staticSlots,
+            [this](camel::runtime::GraphId target) -> camel::runtime::GCGraph * {
+                return program_.graph(target);
+            });
         CAMEL_LOG_INFO_S(
             "GIREncode",
             "Constructed runtime graph '{}', validating payload.",

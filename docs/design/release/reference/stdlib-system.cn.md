@@ -17,7 +17,7 @@
 
 - 标出 `pure`：可以读任何资源、不写任何资源，结果只取决于实参（以及它读到的版本）；没标 `pure` 的写出所用的资源：`uses r` 读，`uses var r` 写，多项用方括号（`evaluation.cn.md` 第 6.6 节）。
 - **改变外界的"读"按写算**：读时钟、从标准输入取走内容、`input` 都是对对应资源的写，同一函数体内按书写顺序，不合并、不因没人用结果而删除。
-- `console`、`fs`、`clock`、`env` 默认可见；`process`、`debug::channel`、`graph`、`spelling` 由各自的模块声明。
+- `console`、`fs`、`clock`、`env`、`heap` 默认可见；`process`、`debug::channel`、`graph`、`spelling` 由各自的模块声明。
 - 引用类型（`T&`）的每个值是一个独立的资源，操作的签名写 `uses 形参名`。
 - 访问方式有三种：读、写、原子更新；写的规律（`unordered`、`idempotent`、`overwriting`）属于执行这次写的操作，见各函数。
 
