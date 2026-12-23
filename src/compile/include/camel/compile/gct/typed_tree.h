@@ -241,8 +241,9 @@ class TypedTree {
         /// Only a generic candidate's record may wait on an instance; an ordinary expression
         /// is complete or it has no record.
         bool pending = false;
-        /// The checker found no overload for this call or operator, so the graph builder
-        /// reports the refusal; the node can still need a type for stages that read it.
+        /// The checker found no overload for this call or operator. In an ordinary walk the graph
+        /// builder reports the refusal; in a `typeof` operand the checker reports it and records
+        /// the refusal, so the builder only aborts the build.
         bool noMatching = false;
         /// Repetition, unpacking and narrowing facts; empty where the node has none of that kind.
         std::optional<LoopFacts> loop;
@@ -257,11 +258,10 @@ class TypedTree {
         /// A rest/with-rest expansion contributes a round under its call node; a loop the checker
         /// cannot count contributes one record with `kAnyRound` in that round's place.
         std::map<std::string, std::map<TypeOfRoundPath, Type *>> typeofRoundTypes;
-        /// Why a written `typeof` has no operand type yet, by the placeholder's name: the
-        /// operand is a generic call whose result is not settled, or a call or operator the
-        /// checker found no overload for. Only these let the graph builder fall back to its old
-        /// inference for the operand's type.
-        enum class TypeOfFallback : uint8_t { None, PendingGeneric, NoMatching };
+        /// Why a written `typeof` has no operand type, by the placeholder's name: a call or
+        /// operator the checker found no overload for and reported. A reported refusal is not a
+        /// fallback to infer: the builder aborts silently.
+        enum class TypeOfFallback : uint8_t { None, ReportedNoMatching };
         std::map<std::string, TypeOfFallback> typeofFallbacks;
     };
 
