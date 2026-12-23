@@ -1,4 +1,0 @@
-[[card]]
-id = "C-1216-492"
-do = "GrowableFreeListAllocator::freeRecorded 只调 segment->freeRecorded、不 noteFreed：图块/图记录 usedBytes_ 不降 → 收集阈值失真、graph_space 3 条慢红"
-done = "freeRecorded 与 noteFreed 对齐、usedBytes_ 回落；grad_in_a_loop、encoded_graph_is_released、library_gradients_do_not_pile_up 转绿；changed/guards/AST"
