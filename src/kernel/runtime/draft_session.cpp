@@ -237,7 +237,10 @@ std::unordered_set<size_t> staticSlotsReadAsValues(const GraphDraft &draft) {
             !staticTypeMayNameFunctions(staticTypes[index])) {
             continue;
         }
-        bool valueUse = !draft.normUsersOf(ref).empty();
+        // The value a graph returns is read by the graph itself: the return is its own slot and
+        // not a user node, so a function value returned directly would otherwise look like one
+        // only called and be cloned into the program instead of staying where it is.
+        bool valueUse = !draft.normUsersOf(ref).empty() || draft.returnNode() == ref;
         for (const gc_node_ref_t user : draft.withUsersOf(ref)) {
             const auto *userHeader = draft.header(user);
             if (userHeader != nullptr && userHeader->kind == GCNodeKind::Call) {
@@ -510,7 +513,7 @@ std::vector<GraphId> collectStaticGraphRefs(
 
 void visitDraftGraphs(
     const camel::core::context::context_ptr_t &context, const GraphTransaction &transaction,
-    const GraphVisitor &visitor) {
+    const GraphVisitor &visitor, bool keepValueHeldFunctions = false) {
     const auto &draft = transaction.graph();
     for (gc_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
         if (!draft.alive(id)) {
@@ -524,12 +527,16 @@ void visitDraftGraphs(
 
     const auto staticSlotTypes = draft.staticSlotTypes();
     if (!staticSlotTypes.empty()) {
+        // A value-held function keeps its value and that value's program: the graph it names is
+        // not a graph this commit delivers (a pass may not hand back a graph it was not given).
+        const std::unordered_set<size_t> valueHeldSlots =
+            keepValueHeldFunctions ? staticSlotsReadAsValues(draft) : std::unordered_set<size_t>{};
         ObjectSet visited;
         const std::vector<bool> live = liveStaticSlots(draft);
         for (size_t i = 1; i < draft.staticSlots().size(); ++i) {
             camel::core::type::Type *slotType =
                 i < staticSlotTypes.size() ? staticSlotTypes[i] : nullptr;
-            if (!live[i] || !shouldTraverseStaticSlotType(slotType)) {
+            if (!live[i] || valueHeldSlots.contains(i) || !shouldTraverseStaticSlotType(slotType)) {
                 continue;
             }
             visitGraphsInStaticSlot(context, draft.staticSlots()[i], slotType, visitor, visited);
@@ -592,12 +599,18 @@ TupleType *draftStaticDataType(const GraphTransaction &transaction, const GCGrap
 
 std::vector<GraphId> collectDraftStaticGraphRefs(
     const camel::core::context::context_ptr_t &context, const GraphTransaction &transaction,
-    const TupleType *staticDataType, std::span<const PendingStaticGraphRef> pending = {}) {
+    const TupleType *staticDataType, std::span<const PendingStaticGraphRef> pending = {},
+    bool keepValueHeldFunctions = false) {
     const auto &draft = transaction.graph();
+    // A value-held function stays in the program it came from: the new graph keeps the value, so
+    // it does not need the graph that value names, and naming it here would copy a graph of
+    // another program into this one (a pass may not hand back a graph it was not given).
+    const std::unordered_set<size_t> valueHeldSlots =
+        keepValueHeldFunctions ? staticSlotsReadAsValues(draft) : std::unordered_set<size_t>{};
     std::vector<slot_t> slots(draft.staticSlots().begin(), draft.staticSlots().end());
     const std::vector<bool> live = liveStaticSlots(draft);
     for (size_t i = 1; i < slots.size(); ++i) {
-        if (!live[i]) {
+        if (!live[i] || valueHeldSlots.contains(i)) {
             slots[i] = NullSlot;
         }
     }
@@ -606,7 +619,7 @@ std::vector<GraphId> collectDraftStaticGraphRefs(
     std::vector<PendingStaticGraphRef> livePending;
     livePending.reserve(pending.size());
     for (const PendingStaticGraphRef &ref : pending) {
-        if (ref.slot < live.size() && live[ref.slot]) {
+        if (ref.slot < live.size() && live[ref.slot] && !valueHeldSlots.contains(ref.slot)) {
             livePending.push_back(ref);
         }
     }
@@ -738,8 +751,12 @@ GCGraph *encodeDraftGraph(
     }
 
     const std::vector<GraphId> dependencies = collectDraftDependencyGraphs(transaction);
-    const std::vector<GraphId> staticGraphRefs =
-        collectDraftStaticGraphRefs(context, transaction, staticDataType, pending);
+    const std::vector<GraphId> staticGraphRefs = collectDraftStaticGraphRefs(
+        context,
+        transaction,
+        staticDataType,
+        pending,
+        keepValueHeldFunctions);
     const std::vector<GraphId> subGraphs =
         collectDraftSubGraphs(transaction, dependencies, staticGraphRefs);
     const std::vector<GraphId> ruleGraphs(draft.ruleGraphs().begin(), draft.ruleGraphs().end());
@@ -865,12 +882,17 @@ namespace {
 /// for, so what the draft reserves is what encode() writes into it.
 size_t draftGraphBytesWithPending(
     const camel::core::context::context_ptr_t &context, const GraphTransaction &transaction,
-    const GCGraph *fallback, std::span<const PendingStaticGraphRef> pending) {
+    const GCGraph *fallback, std::span<const PendingStaticGraphRef> pending,
+    bool keepValueHeldFunctions = false) {
     const auto &draft                           = transaction.graph();
     TupleType *staticDataType                   = draftStaticDataType(transaction, fallback);
     const std::vector<GraphId> dependencyGraphs = collectDraftDependencyGraphs(transaction);
-    const std::vector<GraphId> staticRefGraphs =
-        collectDraftStaticGraphRefs(context, transaction, staticDataType, pending);
+    const std::vector<GraphId> staticRefGraphs  = collectDraftStaticGraphRefs(
+        context,
+        transaction,
+        staticDataType,
+        pending,
+        keepValueHeldFunctions);
     const std::vector<GraphId> subGraphs =
         collectDraftSubGraphs(transaction, dependencyGraphs, staticRefGraphs);
     const std::vector<GraphId> ruleGraphs(draft.ruleGraphs().begin(), draft.ruleGraphs().end());
@@ -897,8 +919,8 @@ size_t draftGraphBytesWithPending(
 
 size_t draftGraphBytes(
     const camel::core::context::context_ptr_t &context, const GraphTransaction &transaction,
-    const GCGraph *fallback) {
-    return draftGraphBytesWithPending(context, transaction, fallback, {});
+    const GCGraph *fallback, bool keepValueHeldFunctions) {
+    return draftGraphBytesWithPending(context, transaction, fallback, {}, keepValueHeldFunctions);
 }
 
 namespace {
@@ -1902,7 +1924,8 @@ RuntimeGraphDraftSession::draftRefs(GCGraph *graph) const {
                     found = work_->graph(ref);
                 }
                 refs.graphs.emplace_back(ref, found);
-            });
+            },
+            keepValueHeldFunctions_);
         refs.revision = draft.revision();
         refs.table    = work_->version();
         refs.valid    = true;
@@ -2254,7 +2277,8 @@ void RuntimeGraphDraftSession::encodeChangedGraphs(
     const auto allocate = [&](GCGraph *graph) {
         ensureDraft(graph);
         const DraftEntry &entry = *drafts_.at(graph);
-        const size_t bytes      = draftGraphBytes(context_, *entry.transaction, graph);
+        const size_t bytes =
+            draftGraphBytes(context_, *entry.transaction, graph, keepValueHeldFunctions_);
         auto *copy = allocateGraph(context_, entry.identity, *entry.transaction, bytes);
         encoding.fresh.emplace(graph, copy);
         encoding.bytes.emplace(graph, bytes);

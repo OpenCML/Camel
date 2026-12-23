@@ -257,7 +257,8 @@ bool patternRewrites(const Pattern &pattern) {
     if (pattern.kind == Pattern::Kind::Segment || !pattern.accesses.empty()) {
         return true;
     }
-    if (pattern.kind == Pattern::Kind::Call && !pattern.staticCall) {
+    if (pattern.kind == Pattern::Kind::Bind ||
+        (pattern.kind == Pattern::Kind::Call && !pattern.staticCall)) {
         return true;
     }
     for (const Pattern &arg : pattern.args) {

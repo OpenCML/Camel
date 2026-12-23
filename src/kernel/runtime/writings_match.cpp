@@ -179,6 +179,18 @@ Pattern patCall(std::vector<Pattern> args, camel::core::type::Type *type, bool s
     return p;
 }
 
+Pattern patBind(
+    GraphId target, const Program *program, std::vector<Pattern> captures,
+    camel::core::type::Type *type) {
+    Pattern p;
+    p.kind        = Pattern::Kind::Bind;
+    p.bindTarget  = target;
+    p.bindProgram = program;
+    p.type        = type;
+    p.args        = std::move(captures);
+    return p;
+}
+
 std::optional<std::pair<slot_t, camel::core::type::Type *>> Match::constant(uint32_t var) const {
     return writings.constantOf(vars[var]);
 }
@@ -582,6 +594,8 @@ bool DraftWritings::matchFrom(
                         return false;
                     case Pattern::Kind::Compute:
                         return false;
+                    case Pattern::Kind::Bind:
+                        return false;
                     case Pattern::Kind::Segment:
                         return false;
                     }
@@ -775,6 +789,8 @@ bool DraftWritings::matchFrom(
     }
     case Pattern::Kind::Compute:
         return false; // right side only
+    case Pattern::Kind::Bind:
+        return false; // right side only: a left side does not match a closure by its body
     case Pattern::Kind::Segment:
         return false; // the driver matches a statement segment, not a value position
     }
@@ -817,6 +833,30 @@ gc_node_ref_t DraftWritings::build(
             writingType(pattern.type, base.dataType),
             base.permissions,
             base.region);
+    case Pattern::Kind::Bind: {
+        if (!isValid(pattern.bindTarget)) {
+            throw RuleSkipped("a rule right side builds a closure over no function");
+        }
+        const GCGraph *target = pattern.bindProgram != nullptr
+                                    ? pattern.bindProgram->graph(pattern.bindTarget)
+                                    : nullptr;
+        if (target == nullptr) {
+            throw RuleSkipped(
+                "a rule right side builds a closure over a graph its rule program does not hold");
+        }
+        if (madeGraphHook_) {
+            madeGraphHook_(const_cast<GCGraph *>(target));
+        }
+        std::vector<gc_node_ref_t> captures;
+        captures.reserve(pattern.args.size());
+        for (const Pattern &capture : pattern.args) {
+            captures.push_back(build(capture, match, base));
+        }
+        return draft_.addBindNode(
+            pattern.bindTarget,
+            writingType(pattern.type, base.dataType),
+            captures);
+    }
     case Pattern::Kind::Call: {
         if (pattern.args.empty()) {
             throw std::logic_error("A call term of a rule has no callee.");

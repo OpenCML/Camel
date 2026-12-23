@@ -2358,6 +2358,11 @@ Application applyRewrite(
         auto &transaction = session.edit(graph);
         camel::runtime::DraftWritings writings(transaction, policy, protection, ordered);
         writings.setStaticCallExpander(makeStaticCallExpander(ctx, session, transaction, writings));
+        writings.setMadeGraphHook([&](camel::runtime::GCGraph *made) {
+            if (session.program()->graph(made->id()) == nullptr) {
+                session.noteMadeGraph(made);
+            }
+        });
         const size_t from                        = log != nullptr ? log->size() : 0;
         const camel::runtime::RewriteStats stats =
             writings.rewrite(compiled, maxRounds, log, selection);
@@ -2609,6 +2614,11 @@ slot_t applyKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         camel::graphmod::draftSessionOf(node, "<rewrite::apply>");
     camel::runtime::DraftWritings writings(transaction);
     writings.setStaticCallExpander(makeStaticCallExpander(ctx, session, transaction, writings));
+    writings.setMadeGraphHook([&](camel::runtime::GCGraph *made) {
+        if (session.program()->graph(made->id()) == nullptr) {
+            session.noteMadeGraph(made);
+        }
+    });
     camel::runtime::RewriteSelection selection;
     const camel::runtime::gc_node_ref_t root = node->index();
     selection.pickRoot = [root](const camel::runtime::Rule &, camel::runtime::gc_node_ref_t at) {
@@ -3384,6 +3394,11 @@ slot_t saturateKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
                        : camel::core::sem::NumericPolicy::relaxed(),
                 {with.get<Bool>(3), with.get<Bool>(4)},
                 with.get<Bool>(5));
+            writings.setMadeGraphHook([&](camel::runtime::GCGraph *made) {
+                if (session.program()->graph(made->id()) == nullptr) {
+                    session.noteMadeGraph(made);
+                }
+            });
             writings.build();
             // What a round applied and whether the budget cut it is the run's own answer, and the
             // driver reports it instead of dropping it: a run that stopped inside a round is not
