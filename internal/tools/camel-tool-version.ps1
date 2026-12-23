@@ -13,6 +13,9 @@
 #     the two parted, and whose content still differs. A tool file only the checkout's own commits
 #     changed is not counted: that is the work being built, not an old tool. The refusal names the
 #     tool's HEAD, the `origin/integration` commit, the number of files it lacks and the fix.
+#   - `camel-remote.ps1` does not stop there when the checkout changed no tool file itself: it runs
+#     integration's own copy of the tools on the same arguments, so a landed fix is in force at the next
+#     run of every lane and no lane has to rebase for it. The node tools, which run from a seat, refuse.
 #   - Every run prints one line naming the tool's own HEAD.
 #   - The override flag lets a deliberate run proceed; it prints a warning.
 #   - A checkout with no `origin/integration`, or that is not a git checkout, gets a warning and runs.
@@ -78,6 +81,41 @@ function Read-ToolVersion {
         return [pscustomobject]@{ Ok = $true; Lines = $lines; Refusal = $null }
     }
     return [pscustomobject]@{ Ok = $false; Lines = $lines; Refusal = $message }
+}
+
+# The directory of integration's own copy of the tools, for a stale checkout that changed none itself;
+# $null when this version is to run (it is current, or the caller allowed it) or when it must be refused.
+# The copies are kept by commit under $CopyRoot; one not used for a week is removed.
+function Get-CurrentToolCopy {
+    param([Parameter(Mandatory = $true)][string]$ScriptDir, [switch]$Allow,
+        [string]$CopyRoot = (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'camel-tools'))
+    if ($Allow -or (Read-ToolVersion -ScriptDir $ScriptDir).Ok) { return $null }
+    $root = (Invoke-ToolGit $ScriptDir @('rev-parse', '--show-toplevel')).Out
+    $origin = (Invoke-ToolGit $root @('rev-parse', 'refs/remotes/origin/integration^{commit}')).Out
+    $own = Invoke-ToolGit $root (@('diff', '--name-only', "$origin...HEAD", '--') + $script:ToolPaths)
+    $loose = Invoke-ToolGit $root (@('status', '--porcelain', '--untracked-files=no', '--') + $script:ToolPaths)
+    if ($own.Code -ne 0 -or $loose.Code -ne 0 -or $own.Out -or $loose.Out) { return $null }
+    $copy = Join-Path $CopyRoot $origin
+    if (-not (Test-Path -LiteralPath $copy)) {
+        New-Item -ItemType Directory -Force -Path $CopyRoot | Out-Null
+        $new = Join-Path $CopyRoot ("new-" + [Guid]::NewGuid().ToString('N'))
+        $made = Invoke-ToolGit $root (@('archive', '--format=zip', '-o', "$new.zip", $origin, '--') + $script:ToolPaths + 'package.json')
+        if ($made.Code -ne 0) { return $null }
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [System.IO.Compression.ZipFile]::ExtractToDirectory("$new.zip", $new)
+        Remove-Item -LiteralPath "$new.zip" -Force
+        # Two runs may make the copy at once: the first move wins, and the other's is dropped.
+        try { [System.IO.Directory]::Move($new, $copy) } catch { Remove-Item -LiteralPath $new -Recurse -Force }
+        if (-not (Test-Path -LiteralPath $copy)) { return $null }
+    }
+    # This machine's settings are not in git; the copy reads the ones this checkout reads.
+    $local = Join-Path $ScriptDir 'camel-gate.local.json'
+    if (Test-Path -LiteralPath $local) { Copy-Item -LiteralPath $local -Destination (Join-Path $copy 'internal/tools') -Force }
+    (Get-Item -LiteralPath $copy).LastWriteTime = Get-Date
+    Get-ChildItem -LiteralPath $CopyRoot -Directory |
+        Where-Object { $_.Name -match '^(?:[0-9a-f]{40}|new-[0-9a-f]{32})$' -and $_.LastWriteTime -lt (Get-Date).AddDays(-7) } |
+        ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue }
+    return (Join-Path $copy 'internal/tools')
 }
 
 # Prints the version line and returns $false for a stale tool that was not allowed (the caller exits 2).

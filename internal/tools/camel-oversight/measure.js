@@ -682,6 +682,15 @@ export async function measure({ repo, fetch = true, stateDir = '', buildHost = '
         branches: await timed('branches', async () => await attempt(() => branchesOf(git))),
         merged: await timed('merged', async () => await attempt(() => mergedOf(git))),
         backlog: await timed('backlog', async () => await attempt(() => backlogOf(git))),
+        // What the last pass of scripts/fast-lane.mjs wrote; null where it has never run.
+        fastLane: await attempt(async () => {
+            const common = path.resolve(repo, await git(['rev-parse', '--git-common-dir']))
+            const raw = await readFile(path.join(common, 'camel-fast-lane.json'), 'utf8').catch((error) => {
+                if (error.code === 'ENOENT') return null
+                throw error
+            })
+            return raw === null ? null : JSON.parse(raw)
+        }),
         items: await timed('items', async () => itemsModule ? await remote(() => itemsOf(git, itemsModule, Date.now())) : { unconfigured: true }),
         panel: await timed('panel', async () => await attempt(() => buildPanelOf(repo, stateDir))),
         host: await timed('host', async () => buildHost ? await attempt(() => buildHostOf(buildHost, buildProbe)) : { unconfigured: true }),

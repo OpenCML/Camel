@@ -1407,6 +1407,32 @@ normalizers = ["normalize_newlines"]
 timeout_ms = 300000
 
 [[tests]]
+name = "selfchecks.fast_lane"
+tier = "slow"
+desc = "`test/tools/fast-lane.test.mjs`: a change no build reads lands on integration by itself; one a build reads, a tool whose self-test fails and a host tool whose host run fails do not."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/fast-lane.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["fast-lane: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 300000
+
+[[tests]]
+name = "selfchecks.lines"
+tier = "slow"
+desc = "`scripts/lines.test.mjs`: the command line of lines and cards refuses a card that breaks a rule of writing, computes the state of a card from git and the lanes, and closes one only against a commit integration holds."
+kind = "behavior"
+tool = "node"
+case = "../../../../scripts/lines.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["lines.mjs: all checks passed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 300000
+
+[[tests]]
 name = "selfchecks.merge_batch_guards"
 tier = "slow"
 desc = "`test/tools/merge-batch-guards.test.mjs`: the guard ratchet in the merge batch -- a batch whose guard count is above its baseline, or above where the batch started, is red and lands nothing (the sentence names the guard, the delta and the lane that raised it), a batch that lowers a count lowers `scripts/guards-baseline.json` in the same push and `--enforce` accepts the pushed tree, a guard that cannot be read is red because a guard that reads nothing proves nothing, and a batch that leaves the counts alone does not move the baseline."

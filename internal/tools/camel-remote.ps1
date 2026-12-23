@@ -864,8 +864,15 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-# The first thing a run does: say which version of this tool it is, and refuse a stale one.
+# The first thing a run does: say which version of this tool it is. A stale one hands the run to
+# integration's own copy, and is refused when its checkout has tool changes of its own.
 . (Join-Path $PSScriptRoot 'camel-tool-version.ps1')
+$currentTool = Get-CurrentToolCopy -ScriptDir $PSScriptRoot -Allow:$AllowStaleTool
+if ($currentTool) {
+    Write-Host "[camel-remote] this checkout's tools are older than origin/integration's; running those instead: $currentTool"
+    & (Join-Path $currentTool 'camel-remote.ps1') @PSBoundParameters
+    exit $LASTEXITCODE
+}
 if (-not (Test-ToolVersion -ScriptDir $PSScriptRoot -Allow:$AllowStaleTool)) { exit 2 }
 
 # A build's width has a floor of four. `-BuildJobs` is the one place a caller may name a
