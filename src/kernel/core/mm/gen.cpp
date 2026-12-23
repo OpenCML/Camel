@@ -690,11 +690,8 @@ void GenerationalAllocatorWithGC::reportCountMismatchesUnlocked() const {
         uint64_t leak      = 0;
     };
     std::map<std::string, Totals> byDirectory;
-    uint64_t premature           = 0;
-    uint64_t leak                = 0;
-    size_t printedPremature      = 0;
-    size_t printedLeak           = 0;
-    constexpr size_t kPrintLimit = 64;
+    uint64_t premature = 0;
+    uint64_t leak      = 0;
 
     const auto examine = [&](rtdata::Object *object) {
         if (object == nullptr) {
@@ -722,32 +719,26 @@ void GenerationalAllocatorWithGC::reportCountMismatchesUnlocked() const {
         if (isPremature) {
             ++premature;
             ++byDirectory[directory].premature;
-            if (printedPremature < kPrintLimit) {
-                ++printedPremature;
-                std::fprintf(
-                    stderr,
-                    "[camel] GC counts premature: site=%s directory=%s kind=%u object=%p "
-                    "thread=%u\n",
-                    siteLabel.c_str(),
-                    directory.c_str(),
-                    static_cast<unsigned>(object->kind()),
-                    static_cast<void *>(object),
-                    object->owningThread());
-            }
+            std::fprintf(
+                stderr,
+                "[camel] GC counts premature: site=%s directory=%s kind=%u object=%p "
+                "thread=%u\n",
+                siteLabel.c_str(),
+                directory.c_str(),
+                static_cast<unsigned>(object->kind()),
+                static_cast<void *>(object),
+                object->owningThread());
         } else {
             ++leak;
             ++byDirectory[directory].leak;
-            if (printedLeak < kPrintLimit) {
-                ++printedLeak;
-                std::fprintf(
-                    stderr,
-                    "[camel] GC counts leak: site=%s directory=%s kind=%u object=%p thread=%u\n",
-                    siteLabel.c_str(),
-                    directory.c_str(),
-                    static_cast<unsigned>(object->kind()),
-                    static_cast<void *>(object),
-                    object->owningThread());
-            }
+            std::fprintf(
+                stderr,
+                "[camel] GC counts leak: site=%s directory=%s kind=%u object=%p thread=%u\n",
+                siteLabel.c_str(),
+                directory.c_str(),
+                static_cast<unsigned>(object->kind()),
+                static_cast<void *>(object),
+                object->owningThread());
         }
     };
 
@@ -756,10 +747,9 @@ void GenerationalAllocatorWithGC::reportCountMismatchesUnlocked() const {
 
     std::fprintf(
         stderr,
-        "[camel] GC counts: premature=%llu leak=%llu%s\n",
+        "[camel] GC counts: premature=%llu leak=%llu\n",
         static_cast<unsigned long long>(premature),
-        static_cast<unsigned long long>(leak),
-        (premature > printedPremature || leak > printedLeak) ? " (first mismatches listed)" : "");
+        static_cast<unsigned long long>(leak));
     for (const auto &[directory, totals] : byDirectory) {
         std::fprintf(
             stderr,
