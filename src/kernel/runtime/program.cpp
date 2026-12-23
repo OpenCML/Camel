@@ -346,6 +346,27 @@ void rebindProgramFunctionValues(Program &program) {
     rebindProgramFunctionValues(program, std::span<GCGraph *const>(graphs.data(), graphs.size()));
 }
 
+void rebindProgramGraphRefs(Program &program) {
+    for (GCGraph *graph : program.graphs()) {
+        if (graph == nullptr) {
+            continue;
+        }
+        const auto refs = graph->refs();
+        for (size_t i = 0; i < refs.size(); ++i) {
+            GCGraph *target = refs[i];
+            // A by-name entry holds no graph here, and a target the space no longer holds cannot
+            // say which graph it named: both are left as they are.
+            if (target == nullptr || !mm::graphSpace().isAllocated(target)) {
+                continue;
+            }
+            GCGraph *version = program.graph(target->id());
+            if (version != nullptr && version != target) {
+                GCGraphBuildAccess::bindReference(graph, i, version);
+            }
+        }
+    }
+}
+
 void GCGraphManager::noteGraph(GCGraph *graph, GraphId id) {
     {
         std::lock_guard lock(mutex_);
@@ -355,11 +376,15 @@ void GCGraphManager::noteGraph(GCGraph *graph, GraphId id) {
         mm::noteGraphVersionCount(graphs_.size() - unbound_.size());
     }
     // The context's store is told about every graph it will be asked about, here rather than by
-    // each reader: a graph belongs to the store of the context that made it (facts.h). The store's
-    // own lock is taken outside the manager's: a reader holding the store may ask this manager
-    // which program holds a graph (`programOf`), and taking the two in the other order here would
-    // deadlock with it.
-    if (factsStore_ != nullptr && graph != nullptr) {
+    // each reader: a graph belongs to the store of the context that made it (facts.h). A block a
+    // commit bound before the graph was built in it (`Program::bindBlock`) is booked like a graph
+    // but is none yet: the store is told its identity by `Program::noteBuilt`, once the encoder
+    // has built the graph, and not here -- a store told an identity of a block would put the block
+    // on the identity's line of versions and could hand a dying version's facts to it. The
+    // store's own lock is taken outside the manager's: a reader holding the store may ask this
+    // manager which program holds a graph (`programOf`), and taking the two in the other order
+    // here would deadlock with it.
+    if (factsStore_ != nullptr && graph != nullptr && !isGraphBlock(graph)) {
         camel::facts::holdGraph(*factsStore_, *graph, toValue(id));
     }
 }

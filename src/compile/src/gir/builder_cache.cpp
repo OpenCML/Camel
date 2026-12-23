@@ -1254,10 +1254,11 @@ void Builder::loadCachedUnitBodies(camel::runtime::Program &program) {
         }
         if (linkedAny) {
             // The encode made placeholder graphs at the cached unit's graph numbers and the
-            // function values of the units built from source name them. The bodies replaced those
-            // graphs: the values name the graphs the program holds now, not the placeholders no
-            // longer in it.
+            // function values and by-value references of the units built from source name them.
+            // The bodies replaced those graphs: the values and references name the graphs the
+            // program holds now, not the placeholders no longer in it.
             camel::runtime::rebindProgramFunctionValues(program);
+            camel::runtime::rebindProgramGraphRefs(program);
         }
     } catch (...) {
         program_->runtimeProgram_ = nullptr;

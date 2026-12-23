@@ -213,6 +213,24 @@ bool nodeStandsForItsRegion(const GCGraph &graph, gc_node_ref_t ref);
 /// cannot drift apart -- there is never an edge the writer knew the check would reject.
 bool nodeTakesNoOrder(const GCGraph &graph, gc_node_ref_t ref);
 
+/// A block a commit bound into a program's table before the graph was built (`Program::bindBlock`,
+/// program.h): the table holds the memory so the encoder can write the references to the new
+/// versions it resolves against it, and the block is not a graph yet. `noteGraphBlock` is called
+/// where the block is bound and `noteGraphBuilt` where the encoder has built the graph in it;
+/// `isGraphBlock` tells the two apart without reading memory that is not a graph. A block is not a
+/// version of its graph's identity line: the facts store is told a graph's identity when it is
+/// built and told none of a block, so a block that is never built (a commit its checks refuse)
+/// is no successor of the versions of its id when one of them ends.
+void noteGraphBlock(const GCGraph *block);
+void noteGraphBuilt(const GCGraph *block);
+bool isGraphBlock(const camel::graph::Graph *graph);
+
+/// The read-only view of `graph` (`Graph::view`), for a reader that holds a `const graph::Graph *`
+/// and nothing else (`facts::GraphAccess::view`). A block that is bound but not built is refused
+/// here as it is in the casts below (`isGraphBlock`): calling through memory that was never
+/// constructed is undefined, and a reader asking for the view of one has taken a block for a graph.
+const camel::graph::GraphView *graphViewOf(const camel::graph::Graph &graph);
+
 /// Which of the two representations a graph is, asked by a reader that holds `const graph::Graph *`
 /// and nothing else. The two answers differ where the question is about the graph's *lifetime*: a
 /// frozen graph's content never changes, a draft's changes with every edit. It is the same
@@ -1596,11 +1614,14 @@ class GCGraphManager {
     /// and graph versions.
     void sweepMarked();
 
-    /// Called by Program::bind for a program the manager owns.
-    /// `id` is the identity the graph is bound under, handed in because the block may not be a
-    /// graph yet: an encoder binds the memory a graph is built in before it builds it, and a
+    /// Called by Program::bind for a program the manager owns. `id` is the identity the graph is
+    /// bound under, handed in because the block may not be a graph yet: an encoder binds the
+    /// memory a graph is built in before it builds it (`Program::bindBlock`, program.h), and a
     /// graph's own id is written by its constructor, so reading it here would read what the
-    /// allocator left.
+    /// allocator left. Such a block is booked here like any graph, so the manager frees it when
+    /// nothing holds it, but the facts store is told its identity only once the block is a graph
+    /// (`isGraphBlock`, graph.h): a block is never a version of the identity line, and the store
+    /// is told it has nothing to clear when one that was never built is freed.
     void noteGraph(GCGraph *graph, GraphId id);
     /// Called for a graph a rewrite encoded but has not bound into a program: a graph version a
     /// session makes on the way (a specialization) is used by the drafts of the session before a
@@ -1615,9 +1636,10 @@ class GCGraphManager {
 
     /// The store the facts of this manager's graphs are held in (camel/facts/facts.h): the context
     /// gives it here when it makes the manager, one store for the whole context, and every graph
-    /// that enters the books is told to it -- a graph bound into a program, or one a rewrite
-    /// encoded and has not bound yet. Null for a manager no context gave a store to, and then a
-    /// graph announces its end (a no-op) to nobody.
+    /// that enters the books is told to it -- a graph bound into a program, a block bound before
+    /// it is built when the encoder has built it, or one a rewrite encoded and has not bound yet.
+    /// Null for a manager no context gave a store to, and then a graph announces its end (a no-op)
+    /// to nobody.
     void setFactsStore(camel::facts::Store *store) { factsStore_ = store; }
 
     /// A watch over the graphs this manager frees (`FreedGraphWatch`). It ends with its holder.
@@ -1648,8 +1670,9 @@ class GCGraphManager {
     /// until the pass settles, then they are freed unless a program holds them.
     std::unordered_set<GCGraph *> unbound_;
     /// The identity each graph was bound under (noteGraph): the memory of a block that was never
-    /// built carries none, and the facts store keys its line of versions by it, so freeing such a
-    /// block tells the store this identity.
+    /// built carries none, and freeing such a block names the identity to the facts store's
+    /// `forgetGraph` -- which holds nothing for a block (it was never told a graph), so the call
+    /// is a no-op for it and a graph's fallback when its own announcement of the end never came.
     std::unordered_map<const GCGraph *, GraphId> boundIds_;
     const Program *entry_ = nullptr;
     /// The context's fact store (see setFactsStore). Not owned: the context outlives its manager.
