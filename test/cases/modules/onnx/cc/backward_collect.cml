@@ -27,13 +27,27 @@ func target(ts: float[6], t: int) => float {
 }
 
 /// The loop: the model's state `v` moves one step per round, every round's residual is collected,
-/// and the budget on the summed squared residuals decides how many rounds run.
+/// and the budget on the summed squared residuals decides how many rounds run. The loop hands the
+/// sequence of its states (`docs/design/release/reference/repetition.cn.md:36`), so the final
+/// states are read from the outer vars after it (`:39`); a loop that makes no round leaves those
+/// vars at the values they started from.
 func forward(w: float[4], xs: float[6, 4], ts: float[6], budget: float[1]) => (float[], int, float[4], float) {
-    return (loop acc = [] as float[], k = 0 as int, v = w, total = 0.0 while k < 6 && total < budget[0] do {
+    var acc = [] as float[]
+    var k = 0
+    var v: float[4] = w
+    var total = 0.0
+    loop for i in 0 .. 6 while k < 6 && total < budget[0] do {
         let pred = sum(v * at(xs, k))
         let err = pred - target(ts, k)
-        (acc->append<err>, k + 1, v + at(xs, k) * err * 0.1, total + err * err)
-    })->last_or<([] as float[], 0, w, 0.0)>
+        let next_k = k + 1
+        let next_v = v + at(xs, k) * err * 0.1
+        let next_total = total + err * err
+        acc = acc->append<err>
+        k = next_k
+        v = next_v
+        total = next_total
+    }
+    return (acc, k, v, total)
 }
 
 /// The loss: read off the collected residuals, not off the running total, so the reverse has to
@@ -52,13 +66,18 @@ func total_loss(w: float[4], xs: float[6, 4], ts: float[6], budget: float[1]) =>
 
 /// The residual `j` moved by `d`: `forward`'s last state is `v + x[j] * residual[j] * 0.1`, so the
 /// reverse of one round is a cotangent plus that term, and reading `residual[j]` backwards is the
-/// whole of the backward pass.
+/// whole of the backward pass. As in `forward`, the final state is read from the outer vars after
+/// the loop (`docs/design/release/reference/repetition.cn.md:36`); zero rounds return the seed.
 func reverse_pass(seed: float[4], acc: float[], xs: float[6, 4], rounds: int) => float[4] {
-    let (dv, j) = (loop dv = seed, j = rounds - 1 while j >= 0 do {
+    var dv: float[4] = seed
+    var j = rounds - 1
+    loop for step in 0 .. rounds while j >= 0 do {
         let err = acc[j]
         let x = at(xs, j)
-        (dv + x * (sum(x * dv) * 0.1) + x * (err * 2.0), j - 1)
-    })->last_or<(seed, rounds - 1)>
+        let next_dv = dv + x * (sum(x * dv) * 0.1) + x * (err * 2.0)
+        dv = next_dv
+        j = j - 1
+    }
     let _ = j
     return dv
 }
