@@ -197,6 +197,21 @@ std::string accessJson(const sem::ResourceAccess &access) {
     return out + "}";
 }
 
+/// An operand binding as the reference checker reads it: the kind of operand and its index.
+std::string bindingText(const sem::ResourceBinding &binding) {
+    switch (binding.kind) {
+    case sem::ResourceBinding::Kind::Norm:
+        return std::format("norm {}", binding.index);
+    case sem::ResourceBinding::Kind::With:
+        return std::format("with {}", binding.index);
+    case sem::ResourceBinding::Kind::Capture:
+        return std::format("capture {}", binding.index);
+    case sem::ResourceBinding::Kind::Ambient:
+        return "ambient";
+    }
+    return {};
+}
+
 /// The access list as JSON: the effect declaration, printed item by item so that a reader (and
 /// the reference checker, `scripts/stdlib-reference.mjs --verify-ops`) can compare it with what a
 /// `.cml` declaration writes in its `uses` clause.
@@ -237,6 +252,13 @@ void dumpOperators(const std::vector<module_ptr_t> &modules, std::ostream &os) {
                << ",\"with\":" << d.withCount << ",\"norm\":" << d.normCount
                << ",\"purity\":" << jsonString(sem::effectName(d.effect))
                << ",\"signature\":" << jsonString(d.signature);
+            // The operand a function the operator runs is handed in: the declaration's `uses f`
+            // names that function parameter, so the reference checker needs the binding itself.
+            if (d.semantics != nullptr && d.semantics->resources &&
+                d.semantics->resources->functionOperand) {
+                os << ",\"function_operand\":"
+                   << jsonString(bindingText(*d.semantics->resources->functionOperand));
+            }
             // The access list and the two facts derived from it and from the fault table: what the
             // operator touches (each item with its read or write mode) and whether that reaches
             // outside the program (design principles 3.3,
