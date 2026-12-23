@@ -279,7 +279,7 @@
 | 65 | “解冻—局部资源—冻结”推广成通用构造 | 全（模式成立，无新语法） | `docs/design/release/evaluation/state.cn.md`；`edit` 句柄出块不可逃 | 不是新增构造；已收成统一设计模式 |
 | 66 | `std::cpp` 独立部署、发射函数值 | 全 | `trans/cpp.plan.toml`；`test/tools/cppexec/bridged.txt` 仅 `re:test` 声明例外；`63a63dd52d` | 独立部署只剩 regex 桥例外（设计声明）；函数值槽入口只覆盖标量／纯聚合 |
 | 67 | 编译期求值器合一 | 全 | `src/compile/src/const_eval.h:5–17`；`fold_calls.plan.toml`；`when.plan.toml` | 旧三套已收为 `ConstantEvaluator` |
-| 68 | 原则第 15 节未决问题 | 部 | `docs/design-principles-log.cn.md:883–886` 已裁他人声明补贴标签、类型运算、`typeof`、`pipeline`；`docs/design-principles.cn.md:963–978` 只列问题：四条已裁问题的现行规则未在正文写全，原问保留；`:975` 内建算子实参自动装入仍开放，`:969` 类型函数求值失败未见裁定 | 12-05 已裁四条（类型运算、`typeof` 常量、声明外补贴标签、源码流水线）正文未写全现行规则，原问留 §15；自动装入／类型函数失败仍无定论；规范页不写决定标注；未开卡 |
+| 68 | 原则第 15 节未决问题 | 部 | `docs/design-principles-log.cn.md:883–886` 已裁的四条已写入正文：类型运算 `docs/design-principles.cn.md:489`、`typeof` 常量 `:490`、声明外补贴标签 `:553`、源码流水线 `:683`、`:689`；§15 已删四条，余开放项 `:969` 类型函数失败、`:974` 内建算子实参；`:970` 可变对象、`:971–973` 并行 map 的既有 22:50 标记保留；旧指向已清 | 四条已按 12-05 裁定写入正文、§15 已删；旧指向已清；余开放项见左；未开卡 |
 
 **未开卡缺口（10 项；本批不开新能力卡）**：#11、#23、#34、#35、#45、#49、#53、#54、#60、#68。
 
@@ -289,7 +289,7 @@
 
 - **#63 驻留执行（现状已补注）**：`docs/design/release/execution/resident.cn.md:11` 与 `docs/design/release/reference/streams.cn.md:120` 的目标仍是 `std::prl` 对涉及流的图用驻留执行（段间有界队列）；两页已补 **现状**：流上的驻留执行尚未接上，当前 `std::prl` 只对 JOIN/keyed each 回落 `NodeVM`，prl 目录没有流路径，流由 FVM 单线程拉取；`C-1216-366` 仍“在做”，P7/P8（含“驻留执行一例”）未达。
 - **#35 运算符重载（原则优先，记缺陷）**：`docs/design-principles.cn.md:341` 说“重载 `===` 即得到 `!==`”；`src/kernel/core/operator_names.cpp:182` 仍明确 `===` 不可重载。按规范原则优先，现状是实现缺陷、未修；未开新卡。
-- **#68 原则 §15（只写现行规则）**：`docs/design-principles-log.cn.md:883–886` 已裁他人声明补贴标签、`pipeline`、类型运算、`typeof`；`docs/design-principles.cn.md:963–978` 不写决定标注：四条已裁问题（类型运算、`typeof` 常量、声明外补贴标签、源码流水线）的现行规则未在正文写全，原问保留；正文 `:551` 仍写“调度是否例外另行讨论，见第 15 节”，`:681` 仍写“流水线是否可以写在源码里，尚未决定（第 15 节）”；“并行 `map` 故障后小下标是否仍执行”一问已去重留一条；`:969`、`:975` 两个开放项仍列；拟句随交回；未开卡。
+- **#68 原则 §15（四条已落，旧指向已清）**：`docs/design-principles-log.cn.md:883–886` 已裁的四条已写入 `docs/design-principles.cn.md` 正文：类型运算 `:489`、`typeof` 常量 `:490`、声明外补贴标签 `:553`、源码流水线 `:683` 与 `§9.3:689`；英文页同改（`:477–478`、`:540`、`:670`、`:676`）；§15 已删四条，余 `:969` 类型函数失败、`:974` 内建算子实参开放，`:970` 可变对象、`:971–973` 并行 map 的既有 22:50 标记保留；规范页 12-05 标注与 log 指向已清；旧指向已清；未开卡。
 - **#8 卡判据对尖**：`C-1216-346` 的“`/// @pure` 注释 0 处”未达——`src/stdlib` 仍余 1 处（`src/stdlib/state.cml:36`）；`C-1216-468` 的 58 条 pass 声明缺 `pure` 仍未清；`C-1216-446` 已补普通无体声明。未开新卡。
 - **#21、#34 的 12-21 说明已过期**：#21 的“实例查找仍是线性比对”在尖上不成立（`InstanceTable` 已是 `unordered_map`）；#34 的“`len`/`is_empty` 仍经 `to_array`”在 e43 已不成立，现缺口是 333 表里的 `range_rounds` 红。
 - **#42 装饰器（D-1221-58 补记滞后）**：`C-1216-343` 已落（T_u `fd32ef79bd`/`8a6f82b5b3`）；`decorators.plan.toml` 有 `type_decorator`、`block_type_decorator`、`type_decorator_args`、`type_decorator_generic` 等类型装饰器用例；本次只读核未跑这些用例，状态记 **全**。D-1221-58 的“类型装饰器未核实”是旧补记，待其记录更新；本页 12-21 的补记保留为历史。
