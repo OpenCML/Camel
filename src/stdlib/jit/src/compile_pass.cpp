@@ -95,8 +95,10 @@ class JitCompilePass final : public GraphIRPass {
                     sites.push_back(Site{id, ref});
                 }
             }
-            for (const GraphId dependency : graph->dependencies()) {
-                open.push_back(dependency);
+            for (const GCGraph *dependency : graph->dependencies()) {
+                if (dependency != nullptr) {
+                    open.push_back(dependency->id());
+                }
             }
         }
         return sites;

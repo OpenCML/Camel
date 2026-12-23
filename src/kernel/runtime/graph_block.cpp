@@ -1897,7 +1897,10 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
             arena.syncEdgeCount    = shape.syncEdgeCount;
             arena.writingCount     = 0;
         },
-        decoded.staticSlots);
+        decoded.staticSlots,
+        [&context](GraphId target) -> GCGraph * {
+            return context.program != nullptr ? context.program->graph(target) : nullptr;
+        });
 
     context.program->bind(context.id, graph);
 

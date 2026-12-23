@@ -28,7 +28,7 @@ let ids = 'a,b,c'->split<','>->map<func (s: string) => string { s->to_upper }>
 
 ### 1.4 纯度与资源
 
-没有写 `uses` 的函数不访问资源。原生算子在签名里声明：`pure`、`uses 资源`、`uses var 资源`（写）、`panic`（可能故障）；Camel 写的函数的资源与是否可能故障由图推出（原则 3.3、3.6），本篇在"效应"一栏写出结果。本篇没有标注的函数都是纯的、不会故障。`console`、`fs`、`clock`、`env` 是默认可见的资源，`print` 系列写 `console`。
+没有写 `uses` 的函数不访问资源。原生算子在签名里声明：`pure`、`uses 资源`、`uses var 资源`（写）、`panic`（可能故障）；Camel 写的函数的资源与是否可能故障由图推出（原则 3.3、3.6），本篇在"效应"一栏写出结果。本篇没有标注的函数都是纯的、不会故障。`console`、`fs`、`clock`、`env`、`heap` 是默认可见的资源，`print` 系列写 `console`。
 
 ### 1.5 输出跟着输入走
 

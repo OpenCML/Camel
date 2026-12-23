@@ -343,7 +343,7 @@ camel docs/tutorial/examples/10_resources.cml
 
 - **模块声明的资源**：`resource db`。一个模块可以声明它自己的资源，也可以把几个资源凑成一组：
   `resource io = [db, console]`。
-- **每个程序都有的资源**：`console`、`clock`、`env`、`fs`。
+- **每个程序都有的资源**：`console`、`clock`、`env`、`fs`、`heap`。
 - **一个句柄形参**：`uses s`。这是"这个调用会碰你传给我的那个值"——句柄式的写法：同一个句柄的操作按书写
   顺序，不同句柄之间互不约束。`var` 形参不这样写：它是一个变量，见下一条。
 - **读写方式写在名字前面**：不带 `var` 是读，带 `var` 是写，与 `var` 形参同一个意思（设计原则 3.3）：

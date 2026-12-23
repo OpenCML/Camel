@@ -152,6 +152,9 @@ void syntheticGraphs(std::ostream &os, const rt::Program &base) {
     }
 
     std::vector<rt::GCGraph *> graphs;
+    // The graphs made here join the synthetic program as they are encoded: a graph's references
+    // hold the graphs they name, so the encoder's program must hold the graphs made before it.
+    rt::Program synthetic(base);
     const auto addPort = [](rt::GraphTransaction &transaction, Type *type) {
         auto &draft                   = transaction.edit();
         const rt::gc_slot_idx_t slot  = draft.allocateRuntimeSlot(type);
@@ -166,8 +169,12 @@ void syntheticGraphs(std::ostream &os, const rt::Program &base) {
         draft.setExitNode(value);
     };
     const auto encode = [&](rt::GraphTransaction &transaction, const std::string &name) {
-        auto &draft        = transaction.edit();
-        auto *graph        = draft.encode("synth_" + name, "synth:" + name);
+        auto &draft = transaction.edit();
+        // A graph's references hold the graphs they name, so the encoder resolves them in a program
+        // that holds the graphs made before this one; each graph joins it as it is encoded.
+        draft.setProgram(&synthetic);
+        auto *graph = draft.encode("synth_" + name, "synth:" + name);
+        synthetic.bind(graph->id(), graph);
         graphs.push_back(graph);
         return graph;
     };
@@ -361,11 +368,6 @@ void syntheticGraphs(std::ostream &os, const rt::Program &base) {
         FunctionType *generic = unaryInt();
         os << "RESOURCES synth type intern " << (a == b ? "same" : "different") << " pure_generic "
            << (pure->equals(generic) ? "same" : "different") << "\n";
-    }
-
-    rt::Program synthetic(base);
-    for (auto *graph : graphs) {
-        synthetic.bind(graph->id(), graph);
     }
 
     const auto byName = [&](const std::string &name) -> rt::GCGraph * {

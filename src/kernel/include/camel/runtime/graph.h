@@ -89,6 +89,8 @@ namespace camel::facts {
 class Store;
 }
 
+class Function;
+
 namespace camel::runtime {
 
 class ExecPlan;
@@ -210,6 +212,24 @@ bool nodeStandsForItsRegion(const GCGraph &graph, gc_node_ref_t ref);
 /// edges across a rewrite asks this same question before it writes one, so "written" and "refused"
 /// cannot drift apart -- there is never an edge the writer knew the check would reject.
 bool nodeTakesNoOrder(const GCGraph &graph, gc_node_ref_t ref);
+
+/// A block a commit bound into a program's table before the graph was built (`Program::bindBlock`,
+/// program.h): the table holds the memory so the encoder can write the references to the new
+/// versions it resolves against it, and the block is not a graph yet. `noteGraphBlock` is called
+/// where the block is bound and `noteGraphBuilt` where the encoder has built the graph in it;
+/// `isGraphBlock` tells the two apart without reading memory that is not a graph. A block is not a
+/// version of its graph's identity line: the facts store is told a graph's identity when it is
+/// built and told none of a block, so a block that is never built (a commit its checks refuse)
+/// is no successor of the versions of its id when one of them ends.
+void noteGraphBlock(const GCGraph *block);
+void noteGraphBuilt(const GCGraph *block);
+bool isGraphBlock(const camel::graph::Graph *graph);
+
+/// The read-only view of `graph` (`Graph::view`), for a reader that holds a `const graph::Graph *`
+/// and nothing else (`facts::GraphAccess::view`). A block that is bound but not built is refused
+/// here as it is in the casts below (`isGraphBlock`): calling through memory that was never
+/// constructed is undefined, and a reader asking for the view of one has taken a block for a graph.
+const camel::graph::GraphView *graphViewOf(const camel::graph::Graph &graph);
 
 /// Which of the two representations a graph is, asked by a reader that holds `const graph::Graph *`
 /// and nothing else. The two answers differ where the question is about the graph's *lifetime*: a
@@ -706,13 +726,29 @@ class GCGraph;
 /// reason it named none. The reason is empty exactly when a graph was answered, so a caller cannot
 /// read a graph and a reason at once.
 struct GCStaticFunctionAnswer {
-    GraphId graph           = kInvalidGraphId;
+    const GCGraph *graph    = nullptr;
     std::string_view reason = {};
 
-    bool hasGraph() const { return graph != kInvalidGraphId; }
+    bool hasGraph() const { return graph != nullptr; }
     /// `graph=<id>`, or `none reason=<why>`.
     std::string describe() const;
 };
+
+/// The graph and the program a function value names, as far as they are still there. Both live in
+/// the graph space, which Count mode marks from the graph-space roots alone: a function value a
+/// static area holds is a pool constant and takes no graph hold of the program it names, so a
+/// target that only the value names can be swept while the value is still in the static area.
+/// `GCGraphManager::rootEscapedConstantFunctions` roots the targets of the values that escaped the
+/// pool; a value that did not escape has its target rooted by whoever still holds the graph that
+/// owns the static area, and a reader that would dereference the target asks here first. A target
+/// that is gone reads as absent; the value keeps what it named.
+struct GCStaticFunctionTarget {
+    const GCGraph *graph   = nullptr;
+    const Program *program = nullptr;
+    GraphId id             = kInvalidGraphId;
+};
+
+GCStaticFunctionTarget staticFunctionTargetOf(const ::Function &value);
 
 // The frozen representation of a graph. `camel::graph::Graph` is the graph as a value (the name a
 // callee and a fact anchor use, `kernel/graph/include/camel/graph/graph.h`): this class is one of
@@ -912,11 +948,10 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     ::Tuple *staticArea() const { return staticArea_; }
 
     /// The reference table: each reference this graph makes, once each (see the file comment).
-    /// An entry with a name is by name and its id is invalid; an entry without a name is by value
-    /// and its id names a graph of the program that holds this graph. Program::resolve turns the
-    /// by-value entries into graphs; Program::calleeOf resolves the by-name entries through the
-    /// environment tables.
-    std::span<const GraphId> refs() const { return {refs_, refCount_}; }
+    /// An entry with a name is by name and holds no graph; an entry without a name is by value and
+    /// holds the target graph itself -- the graph this one is built to name. By-name entries are
+    /// resolved through the environment tables (Program::calleeOf).
+    std::span<GCGraph *const> refs() const { return {refs_, refCount_}; }
     /// The by-name entries of the reference table, aligned with refs(): the encoded key of the
     /// entry as an interned symbol, or kEmptySym for a by-value entry.
     std::span<const camel::core::SymId> refNames() const { return {refNames_, refCount_}; }
@@ -933,19 +968,20 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
         }
         return false;
     }
-    /// The entries of the reference table with role `role`, in table order.
-    std::vector<GraphId> refsWithRole(uint8_t role) const;
+    /// The entries of the reference table with role `role`, in table order: the by-value entries,
+    /// each as the graph it holds.
+    std::vector<GCGraph *> refsWithRole(uint8_t role) const;
     /// The graphs called directly, written inside this one, referred to by a function
     /// constant, and named by a declaration tag of the graph (a derivative rule): views of the
     /// reference table by role.
-    std::vector<GraphId> dependencies() const { return refsWithRole(kGraphRefCallee); }
+    std::vector<GCGraph *> dependencies() const { return refsWithRole(kGraphRefCallee); }
     /// The graphs written inside this one (a lambda, a branch arm, a declaration the module keeps),
     /// in the order the graph was built with them. Cold derivation data: the reference table holds
     /// the same graphs by value with no role, and this list is the graph's own answer to "which
     /// graphs does it hold", not a role read off a reference.
     std::vector<GraphId> subGraphs() const;
-    std::vector<GraphId> staticGraphRefs() const { return refsWithRole(kGraphRefStatic); }
-    std::vector<GraphId> ruleGraphs() const { return refsWithRole(kGraphRefRule); }
+    std::vector<GCGraph *> staticGraphRefs() const { return refsWithRole(kGraphRefStatic); }
+    std::vector<GCGraph *> ruleGraphs() const { return refsWithRole(kGraphRefRule); }
     /// True when a declaration tag of this graph names a graph (`#vjp(rule)`, `#jvp(rule)`,
     /// `#transpose(rule)`): the fact `declaration_tags` reads in Camel, recorded as `kGraphRefRule`
     /// in the reference table (kGraphRefRule is built from those facts, graph.cpp). A pass that
@@ -1006,16 +1042,19 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     /// FUNC/BIND node `ref`: the callee by value (invalid when the node names none, is not a
     /// FUNC/BIND node, or its reference entry is by name).
     GraphId calleeIdOf(gc_node_ref_t ref) const;
+    /// FUNC/BIND node `ref`: the callee by value, the graph the reference entry holds; nullptr
+    /// when the node names none, is not a FUNC/BIND node, or its reference entry is by name.
+    const GCGraph *calleeGraphOf(gc_node_ref_t ref) const;
     /// FUNC/BIND node `ref`: the callee by name, the encoded environment-table key as an interned
     /// symbol; kEmptySym when the node names none or names by value.
     camel::core::SymId calleeNameOf(gc_node_ref_t ref) const;
     /// The graph a function constant of the static area names, with the reason when it names none.
     ///
-    /// `calleeIdOf` answers for a FUNC node -- a call written by name. A function value kept in a
-    /// `let` or passed as an argument arrives as a DATA node holding a static function, and this is
-    /// the one entry that turns such a value into a graph id. It refuses rather than guesses, and
-    /// the reason says which check refused: a static slot is never read as an id. The node has to
-    /// be a DATA node of function type (`not-a-data-node`, `no-static-slot`,
+    /// `calleeGraphOf` answers for a FUNC/BIND node -- a call written by name. A function value
+    /// kept in a `let` or passed as an argument arrives as a DATA node holding a static function,
+    /// and this is the one entry that turns such a value into a graph. It refuses rather than
+    /// guesses, and the reason says which check refused: a static slot is never read as an id. The
+    /// node has to be a DATA node of function type (`not-a-data-node`, `no-static-slot`,
     /// `not-a-function-type`), its slot has to hold a function value that names a graph
     /// (`no-function-value`, `function-names-no-graph`), and that graph has to be one this graph
     /// records as a static reference (`not-a-static-reference`) -- a value whose graph is not in
@@ -1284,7 +1323,7 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
         GraphId id, const GCGraphDerivation &derivation, GCGraphDebugRecord *debugRecord,
         camel::core::type::FunctionType *funcType, camel::core::type::TupleType *runtimeDataType,
         camel::core::type::TupleType *staticDataType, camel::core::type::TupleType *closureType,
-        GraphId outerGraph, GraphId *refs, uint8_t *refRoles, camel::core::SymId *refNames,
+        GraphId outerGraph, GCGraph **refs, uint8_t *refRoles, camel::core::SymId *refNames,
         gc_cnt_t refCount, const GCGraphNativePayload &payload, ::Tuple *staticArea);
 
     GraphId id_                                = kInvalidGraphId;
@@ -1297,7 +1336,7 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     mutable std::atomic<const camel::core::type::TupleType *> closureTupleCache_{nullptr};
 
     uint64_t revision_                             = 0; // see revision()
-    GraphId *refs_                                 = nullptr;
+    GCGraph **refs_                                = nullptr;
     uint8_t *refRoles_                             = nullptr;
     camel::core::SymId *refNames_                  = nullptr;
     gc_cnt_t refCount_                             = 0;
@@ -1575,11 +1614,14 @@ class GCGraphManager {
     /// and graph versions.
     void sweepMarked();
 
-    /// Called by Program::bind for a program the manager owns.
-    /// `id` is the identity the graph is bound under, handed in because the block may not be a
-    /// graph yet: an encoder binds the memory a graph is built in before it builds it, and a
+    /// Called by Program::bind for a program the manager owns. `id` is the identity the graph is
+    /// bound under, handed in because the block may not be a graph yet: an encoder binds the
+    /// memory a graph is built in before it builds it (`Program::bindBlock`, program.h), and a
     /// graph's own id is written by its constructor, so reading it here would read what the
-    /// allocator left.
+    /// allocator left. Such a block is booked here like any graph, so the manager frees it when
+    /// nothing holds it, but the facts store is told its identity only once the block is a graph
+    /// (`isGraphBlock`, graph.h): a block is never a version of the identity line, and the store
+    /// is told it has nothing to clear when one that was never built is freed.
     void noteGraph(GCGraph *graph, GraphId id);
     /// Called for a graph a rewrite encoded but has not bound into a program: a graph version a
     /// session makes on the way (a specialization) is used by the drafts of the session before a
@@ -1594,9 +1636,10 @@ class GCGraphManager {
 
     /// The store the facts of this manager's graphs are held in (camel/facts/facts.h): the context
     /// gives it here when it makes the manager, one store for the whole context, and every graph
-    /// that enters the books is told to it -- a graph bound into a program, or one a rewrite
-    /// encoded and has not bound yet. Null for a manager no context gave a store to, and then a
-    /// graph announces its end (a no-op) to nobody.
+    /// that enters the books is told to it -- a graph bound into a program, a block bound before
+    /// it is built when the encoder has built it, or one a rewrite encoded and has not bound yet.
+    /// Null for a manager no context gave a store to, and then a graph announces its end (a no-op)
+    /// to nobody.
     void setFactsStore(camel::facts::Store *store) { factsStore_ = store; }
 
     /// A watch over the graphs this manager frees (`FreedGraphWatch`). It ends with its holder.
@@ -1627,8 +1670,9 @@ class GCGraphManager {
     /// until the pass settles, then they are freed unless a program holds them.
     std::unordered_set<GCGraph *> unbound_;
     /// The identity each graph was bound under (noteGraph): the memory of a block that was never
-    /// built carries none, and the facts store keys its line of versions by it, so freeing such a
-    /// block tells the store this identity.
+    /// built carries none, and freeing such a block names the identity to the facts store's
+    /// `forgetGraph` -- which holds nothing for a block (it was never told a graph), so the call
+    /// is a no-op for it and a graph's fallback when its own announcement of the end never came.
     std::unordered_map<const GCGraph *, GraphId> boundIds_;
     const Program *entry_ = nullptr;
     /// The context's fact store (see setFactsStore). Not owned: the context outlives its manager.

@@ -3497,8 +3497,12 @@ void Builder::fillUnitManifest(ModuleUnit &unit) {
             if (graph == nullptr) {
                 continue;
             }
-            for (const camel::runtime::GraphId target : graph->refs()) {
-                const auto targetModule = graphModules.find(camel::runtime::toValue(target));
+            for (const camel::runtime::GCGraph *targetGraph : graph->refs()) {
+                if (targetGraph == nullptr) {
+                    continue;
+                }
+                const auto targetModule =
+                    graphModules.find(camel::runtime::toValue(targetGraph->id()));
                 if (targetModule != graphModules.end()) {
                     recordNameRef(targetModule->second, referencedId);
                 }

@@ -37,7 +37,6 @@
 
 #include <algorithm>
 #include <atomic>
-#include <cstdio>
 #include <cstring>
 #include <format>
 #include <mutex>
@@ -99,8 +98,8 @@ void visitGraphsInStaticSlot(
         if (!func) {
             return;
         }
-        const GCGraph *held = func->graph();
-        visitor(held != nullptr ? held->id() : GraphId::Invalid, func->program());
+        const GCStaticFunctionTarget target = staticFunctionTargetOf(*func);
+        visitor(target.id, target.program);
         if (::Tuple *closure = func->tuple()) {
             // The layout the function was created with: a native value names no graph, and a
             // closure's slots are traced with the layout the value was made with, never one the
@@ -279,7 +278,8 @@ slot_t cloneStaticSlot(
     switch (type->code()) {
     case TypeCode::Function: {
         auto *func         = fromSlot<::Function *>(slot);
-        auto *held         = func->graph();
+        const GCStaticFunctionTarget target = staticFunctionTargetOf(*func);
+        auto *held                          = const_cast<GCGraph *>(target.graph);
         GCGraph *inProgram = nullptr;
         if (held != nullptr) {
             if (fresh != nullptr) {
@@ -298,10 +298,12 @@ slot_t cloneStaticSlot(
 
         // A value whose graph `program` holds becomes one of the copy of that graph; a graph of
         // another program stays the graph the value holds, named by the program it names. It is a
-        // constant of the program's pool and takes no graph hold of the program it names.
+        // constant of the program's pool and takes no graph hold of the program it names. A target
+        // Count mode has swept is kept as the value names it, not dereferenced: what a commit does
+        // with such a value is not this walk's to decide.
         auto *cloned = ::Function::createConstant(
             inProgram != nullptr ? program : func->program(),
-            inProgram != nullptr ? inProgram : held,
+            inProgram != nullptr ? inProgram : func->graph(),
             func->closureType(),
             mm::autoSpace());
         objectCache.emplace(object, cloned);
@@ -662,7 +664,7 @@ uint64_t draftGraphOrigin(
 // or not -- is the draft's own answer (`collectDraftSubGraphs`, `GraphDraft::isModuleRoot`).
 GCGraph *encodeDraftGraph(
     const camel::core::context::context_ptr_t &context, const RuntimeDraftIdentity &identity,
-    GraphTransaction &transaction, const Program *program, GCGraph *target, size_t bytes,
+    GraphTransaction &transaction, Program *program, GCGraph *target, size_t bytes,
     bool keepValueHeldFunctions = false, std::span<const PendingStaticGraphRef> pending = {},
     const std::unordered_map<GCGraph *, GCGraph *> *fresh = nullptr) {
     const auto &draft = transaction.graph();
@@ -808,7 +810,10 @@ GCGraph *encodeDraftGraph(
             runtimeRefs,
             payloadShape,
             [&](GCGraphPayloadArena &payload) { emitDraftNativePayload(draft, payload); },
-            staticSlots);
+            staticSlots,
+            [program](GraphId id) -> GCGraph * {
+                return program != nullptr ? program->graph(id) : nullptr;
+            });
     } catch (const mm::MemoryExhausted &e) {
         throw GraphSpaceExhausted(
             e,
@@ -822,6 +827,14 @@ GCGraph *encodeDraftGraph(
         // up.
         throw std::runtime_error(
             std::format("the draft of graph '{}' cannot be encoded: {}", identity.name, e.what()));
+    }
+    // The block the caller bound into the program's table (`Program::bindBlock`) is a graph from
+    // here on: the one place a new version is announced as built (`Program::noteBuilt`), so the
+    // facts store learns its identity now, before the checks below and the caller's readers can
+    // ask facts about it. A block whose encoding was refused above stays a block: it is freed
+    // without ever being a version of its identity line.
+    if (program != nullptr) {
+        program->noteBuilt(encoded);
     }
     // The same four checks the frozen graph gets (camel/runtime/graph_ref_check.h), run on the
     // graph this draft produced: a draft can hold a number its own graph cannot resolve, and a
@@ -1087,7 +1100,9 @@ bool sameGraphContentImpl(const GCGraph &before, const GCGraph &after) {
             return false;
         }
     }
-    // The graphs referred to, with the same roles.
+    // The graphs referred to, with the same roles. A by-value entry holds a graph; the reference
+    // is the same one when the two name the same graph, whichever version of it each holds -- what
+    // the target computes is the fact engine's business (closureRevision), not this revision's.
     if (before.refs().size() != after.refs().size() ||
         before.outerGraphId() != after.outerGraphId()) {
         return false;
@@ -1100,8 +1115,14 @@ bool sameGraphContentImpl(const GCGraph &before, const GCGraph &after) {
         if (beforeName != after.refName(i)) {
             return false;
         }
-        if (beforeName == camel::core::kEmptySym && before.refs()[i] != after.refs()[i]) {
-            return false;
+        if (beforeName == camel::core::kEmptySym) {
+            const GCGraph *beforeRef = before.refs()[i];
+            const GCGraph *afterRef  = after.refs()[i];
+            const GraphId beforeId   = beforeRef != nullptr ? beforeRef->id() : kInvalidGraphId;
+            const GraphId afterId    = afterRef != nullptr ? afterRef->id() : kInvalidGraphId;
+            if (beforeId != afterId) {
+                return false;
+            }
         }
     }
     // The static values.
@@ -1695,8 +1716,8 @@ GCGraph *RuntimeGraphDraftSession::findSpecialization(const RuntimeSpecializatio
     }
     // The commit binds the graphs the edited graph reaches, so a specialization whose callees the
     // program does not hold could not be used (and would make the commit fail its validation).
-    for (const GraphId ref : specialized->refs()) {
-        if (!work_->holdsId(ref)) {
+    for (const GCGraph *ref : specialized->refs()) {
+        if (ref == nullptr || !work_->holds(*ref)) {
             return nullptr;
         }
     }
@@ -1824,7 +1845,10 @@ std::vector<GCGraph *> RuntimeGraphDraftSession::collectCommitClosure() const {
         FrozenKids &kids = frozenKids_[index];
         if (kids.graph != graph) {
             kids.graph = graph;
-            kids.ids.assign(graph->refs().begin(), graph->refs().end());
+            kids.ids.clear();
+            for (GCGraph *ref : graph->refs()) {
+                kids.ids.push_back(ref != nullptr ? ref->id() : kInvalidGraphId);
+            }
         }
         for (GraphId target : kids.ids) {
             if (GCGraph *found = work_->graph(target)) {
@@ -1992,10 +2016,13 @@ const Program *RuntimeGraphDraftSession::runCommit(
     closeDrafts(closure, staged);
 
     // The program after the commit holds every graph of the closure: the version it has now, or
-    // the one this commit makes of it. A graph names the others by id, so another graph's new
-    // version needs none of its own. A graph gets one when it was edited, when the program did
-    // not hold it, and when it holds a function value of a graph that got a new version (a
-    // function value names the program it resolves in, which must give that version).
+    // the one this commit makes of it. A graph's by-value reference holds the target graph itself,
+    // so a new version of a graph it names needs one of its own: the graph the program hands on
+    // must name the version the program holds, or the back end cannot place the graph it names.
+    // A graph gets a new version when it was edited, when the program did not hold it, and when
+    // it refers (by value) to a graph that got a new version, directly or through the graphs it
+    // reaches -- the version-holding walk below is over the closure's references, and a by-name
+    // direct call is the one reference that resolves through the table of the program that runs it.
     CommitEncoding encoding;
     Program *committed = bindCommittedTable(closure, encoding);
 
@@ -2232,7 +2259,10 @@ void RuntimeGraphDraftSession::encodeChangedGraphs(
         encoding.fresh.emplace(graph, copy);
         encoding.bytes.emplace(graph, bytes);
         encoding.order.push_back(graph);
-        committed->bind(graph->id(), copy);
+        // A block bound before the encoder builds the graph in it: the commit encodes these
+        // versions after binding them all, so each can resolve the new version of another by id;
+        // `encodeDraftGraph` announces the graph in the block when it is built (`noteBuilt`).
+        committed->bindBlock(graph->id(), copy);
     };
     const auto encode = [&](GCGraph *graph) {
         const DraftEntry &entry = *drafts_.at(graph);
@@ -2258,9 +2288,6 @@ void RuntimeGraphDraftSession::encodeChangedGraphs(
             allocate(graph);
         }
     }
-    for (auto it = encoding.changed.rbegin(); it != encoding.changed.rend(); ++it) {
-        encode(*it);
-    }
 
     // The graphs that have a new version where the program had one. What is delivered is not a
     // question a comparison of encodings may answer: a graph that got here has a draft whose
@@ -2278,6 +2305,7 @@ void RuntimeGraphDraftSession::encodeChangedGraphs(
         }
         replaced.push_back(graph);
     }
+    std::vector<GCGraph *> holders;
     if (!encoding.fresh.empty()) {
         // A function value names a graph in the program it was made in, and runs what that
         // program holds of everything the graph calls. So a graph that reaches a graph with a
@@ -2309,12 +2337,13 @@ void RuntimeGraphDraftSession::encodeChangedGraphs(
         const auto indexOfId = [&](GraphId id) {
             return toValue(id) < indexOf.size() ? indexOf[toValue(id)] : kNone;
         };
-        constexpr uint8_t kRoles      = kGraphRefCallee | kGraphRefStatic | kGraphRefRule;
         constexpr uint8_t kValueRoles = kGraphRefStatic | kGraphRefRule;
-        // Incoming edges of each graph, split by what the edge says about the caller: any
-        // reference makes the caller's program depend on the callee, a value-holding reference
-        // makes the caller's function value run in this program, and a by-name call works only
-        // through the table the running program holds.
+        // Incoming edges of each graph, split by what the edge says about the caller: any by-value
+        // reference holds the callee graph itself -- a call, a static entry, a rule, or a graph
+        // held as a value (a lambda, a branch arm, a nested declaration) -- and makes the caller's
+        // program depend on the callee; a value-holding reference makes the caller's function
+        // value run in this program; and a by-name call works only through the table the running
+        // program holds.
         struct Edges {
             std::vector<uint32_t> first;
             std::vector<uint32_t> from;
@@ -2340,8 +2369,9 @@ void RuntimeGraphDraftSession::encodeChangedGraphs(
             for (uint32_t from = 0; from < closure.size(); ++from) {
                 auto *graph = closure[from];
                 for (size_t r = 0; r < graph->refs().size(); ++r) {
-                    if (graph->refRoles(r) & kRoles) {
-                        if (const uint32_t to = indexOfId(graph->refs()[r]); to != kNone) {
+                    const GCGraph *target = graph->refs()[r];
+                    if (target != nullptr) {
+                        if (const uint32_t to = indexOfId(target->id()); to != kNone) {
                             visit(from, to);
                         }
                     }
@@ -2352,8 +2382,9 @@ void RuntimeGraphDraftSession::encodeChangedGraphs(
             for (uint32_t from = 0; from < closure.size(); ++from) {
                 auto *graph = closure[from];
                 for (size_t r = 0; r < graph->refs().size(); ++r) {
-                    if (graph->refRoles(r) & kValueRoles) {
-                        if (const uint32_t to = indexOfId(graph->refs()[r]); to != kNone) {
+                    const GCGraph *target = graph->refs()[r];
+                    if (target != nullptr && (graph->refRoles(r) & kValueRoles)) {
+                        if (const uint32_t to = indexOfId(target->id()); to != kNone) {
                             visit(from, to);
                         }
                     }
@@ -2438,7 +2469,6 @@ void RuntimeGraphDraftSession::encodeChangedGraphs(
                 markReaches(namedCallers.from[k]);
             }
         }
-        std::vector<GCGraph *> holders;
         for (auto *holder : closure) {
             if (encoding.fresh.contains(holder)) {
                 continue;
@@ -2450,13 +2480,22 @@ void RuntimeGraphDraftSession::encodeChangedGraphs(
             allocate(holder);
             holders.push_back(holder);
         }
-        // Every new version is bound before any holder is encoded: a function value a holder
-        // carries names the graph the program holds, so a holder encoded before the graph it
-        // names got its new version would keep the old one, a graph the program no longer holds
-        // and the back end cannot place in it.
-        for (auto *holder : holders) {
-            encode(holder);
-        }
+    }
+    // Every new version of this commit is bound before any graph of it is encoded. A graph's
+    // by-value reference holds the graph itself, and the encoder resolves the target through the
+    // table it encodes against: a graph encoded while the new version of a graph it names was not
+    // bound yet would hold the version the commit replaced, which the program does not keep and
+    // the back end cannot place in it. The versions a changed graph names in the closure are the
+    // held graphs, allocated above, and the holders this commit re-encoded for them; so all of the
+    // copies are bound first (a changed graph's may name a holder's, and a holder's a changed
+    // graph's), and the encodings run after. This is also true of a function value a holder
+    // carries: it names the graph the program holds, so it is made by an encode that runs after
+    // every version is bound.
+    for (auto it = encoding.changed.rbegin(); it != encoding.changed.rend(); ++it) {
+        encode(*it);
+    }
+    for (auto *holder : holders) {
+        encode(holder);
     }
     // The table set of this program version names the new graph versions the commit made. It is
     // set before the function values below are bound, so a value that names a new version holds
@@ -2642,7 +2681,12 @@ void RuntimeGraphDraftSession::retainNamedGraphs(
         if (graph == nullptr || !graph->hasNodePayload()) {
             continue;
         }
-        nameIds(graph->refs());
+        std::vector<GraphId> refIds;
+        refIds.reserve(graph->refs().size());
+        for (const GCGraph *ref : graph->refs()) {
+            refIds.push_back(ref != nullptr ? ref->id() : kInvalidGraphId);
+        }
+        nameIds(refIds);
         for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
             if (const auto *node = graph->node(it.ref());
                 node != nullptr && node->kind == GCNodeKind::Func) {
@@ -3275,9 +3319,11 @@ void GraphDraftGroup::encode() {
             draftGraphBytesWithPending(context_, *m.transaction, nullptr, pendingOf(id)));
         m.encoded = allocateGraph(context_, m.identity, *m.transaction, bytes.at(id));
     }
-    // The members form a program with the graphs of the one the group is made over.
+    // The members form a program with the graphs of the one the group is made over. They are
+    // bound as blocks (the graph is built in each by its encode, below): each member's encode
+    // resolves the group's other members by id before they are built.
     for (GraphId id : order_) {
-        program_->bindOwn(id, member(id).encoded);
+        program_->bindOwnBlock(id, member(id).encoded);
     }
     if (!order_.empty()) {
         program_->setRoot(member(order_.front()).encoded);

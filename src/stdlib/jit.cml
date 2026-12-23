@@ -42,7 +42,7 @@ import { ResultOf, is_function } from types
 /// @fails error value `JitExecHasNoKernel` when this build has no code generator for an operator: the pass and the graph are there, the machine code is not, and the function is not replayed on the interpreter
 /// @example let v = exec<f: func (x: int) => int { x * x }>(7)
 with <f: F>
-export native func exec::<F, A>(args: A) => ResultOf<F>! when is_function::<F>() from 'jit:exec'
+export native func exec::<F, A>(args: A) => ResultOf<F>! uses f when is_function::<F>() from 'jit:exec'
 
 // -----------------------------------------------------------------------------
 // Passes: functions the pipeline applies to the program

@@ -1127,6 +1127,7 @@ void_ptr_t Builder::visitDeclNode(const GCT::node_ptr_t &gct) {
         return nullptr;
     }
 
+    checkFunctionParameterUses(asFunctionType(type), gct);
     if (isGenericHere(type, gct)) {
         // A generic function is a template: its graphs are its instances.
         LEAVE("DECL");

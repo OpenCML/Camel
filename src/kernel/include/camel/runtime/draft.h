@@ -1573,9 +1573,28 @@ class GraphDraft : public camel::graph::Graph {
     void addRuleGraphRef(GraphId graph);
     void addLineageRef(GraphId graph);
 
-    GCGraph *encode(const std::string &mangledName, const std::string &name) const;
+    /// Encodes the draft into a graph. The by-value references become the target graphs
+    /// themselves, resolved in `resolveIn` (the program whose graph table the draft's reference
+    /// ids name); a draft decoded from a program answers through its own program, and a draft of
+    /// no program needs the caller to name the program it belongs to.
+    GCGraph *encode(
+        const std::string &mangledName, const std::string &name,
+        const Program *resolveIn = nullptr) const;
+
+    /// Binds the by-value entries of `graph` (built by `encode`) that the encoder left without a
+    /// graph because the target was not in the program it resolved against, to the graphs
+    /// `program` holds under the ids this draft's reference table names. A pass that makes a batch
+    /// of graphs naming one another (a device copy calling another device copy) encodes each graph
+    /// before every target it names is in the program; once they all are, this finishes those
+    /// references, each at the slot its id has in the table. A target `program` still does not
+    /// hold leaves its entry empty for a later call.
+    void bindForwardReferences(GCGraph *graph, const Program &program) const;
 
   private:
+    /// The reference table an `encode` of this draft builds, in its order: the entries a caller
+    /// binds later (`bindForwardReferences`) take their ids from it.
+    std::vector<GCGraphRef> referenceTable() const;
+
     /// The view `view()` answers, made on the first call and freed with the draft (`~GraphDraft`,
     /// defined beside the frozen graph's destructor: runtime/graph.cpp). Kept as an opaque pointer
     /// because the adapter names this type, so this header cannot hold one.
