@@ -1273,6 +1273,23 @@ expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
 expect_output_contains = ["does not keep its resource promise: console"]
 
 [[tests]]
+name = "uses.unnamed_function_param_graph"
+desc = "The graph reading of the same unnamed function parameter: `run` keeps the call through its parameter as an open port, and the call site `main` counts what `writer` writes through it -- the `console` -- even though the declaration never names the parameter in a clause."
+kind = "behavior"
+case = "../../../cases/effects/unnamed_function_param_resources.cml"
+args = ["${case}", "test::resources"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+  const out = input.normalized.stdout
+  const main = out.split('\n').find((l) => l.startsWith('RESOURCES footprint main '))
+  assert(main && main.includes('write ambient console'), `main footprint is ${main}`)
+  const port = out.split('\n').find((l) => l.startsWith('RESOURCES node run 1 CALL:'))
+  assert(port && port.includes('rmw unknown (any)'), `run's open call port is ${port}`)
+}
+"""
+
+[[tests]]
 name = "uses.at_least_allows_callback_arg"
 desc = "`uses fs` is an at-least clause: a call through a function parameter brings the argument's resources in addition to the position's own, so passing `noisy`, which writes `console`, is allowed. The declaration only requires its direct accesses to be within `fs`; the call counts both and runs."
 kind = "behavior"
