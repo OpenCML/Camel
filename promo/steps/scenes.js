@@ -41,6 +41,8 @@ function* pieces(from, to) {
         x += w;
     }
 }
+// the years go by faster and faster, up to the one in which that stops
+const YEARS = (p) => 0.5 * p + 0.5 * p ** 2.6;
 const CORE = 0.84; // of the height of a row, the rest is the space to the next
 const CORES = 6; // the height of a row of the wall
 // the cores with nothing to do, from the height `top` down
@@ -59,10 +61,10 @@ const fade = (from, to) => { const g = c.createLinearGradient(0, from, 0, to); g
 function hardware(t) {
     const begin = 0.35, stop = heard('wall', 1, '2005') - 0.1, more = heard('wall', 2, 'more') - 0.5, all = heard('wall', 2, 'thousands'), dry = heard('wall', 3, 'but') - 0.1, comes = heard('wall', 3, 'gives') - 0.9, close = heard('wall', 3, 'which') - 0.1;
     // the work done so far, where on the picture that is, and how wide a unit of it is
-    const V = FLAT / (stop - begin), pan = E(t, more, 1.6), S = mix(1, 6, pan), h = V * (Math.max(begin, Math.min(t, more)) - begin) + 45 * Math.max(0, t - more);
-    const head = mix(t < stop ? L + h : L + FLAT + 190 * (1 - Math.exp((-(t - stop) * V) / 190)), 1640, pan), gone = 2300 * ramp(t, dry, dry + 1.3) ** 2, X = (w) => head + (w - h) * S - gone;
+    const coast = (from, far, slow) => (t > from ? far * (1 - Math.exp((from - t) / slow)) : 0), pan = glide(ramp(t, more, more + 1.7)), S = mix(1, 6, pan), h = FLAT * YEARS(ramp(t, begin, stop)) + coast(stop, 110, 0.4) + 14 * Math.max(0, Math.min(t, more + 0.8) - stop) + coast(more, 90, 0.5) + LEAST * pace(Math.max(0, (t - all + 0.6) / (2 * BEAT)));
+    const head = mix(L + h, 1640, pan), gone = 2300 * ramp(t, dry, dry + 1.2) ** 3, X = (w) => head + (w - h) * S - gone;
     // as many rows as the number says, until there is no room for more of them
-    const count = 2 ** (12 * E(t, more, all - more + 0.4)), near = E(t, close, 1.2), dot = c.getTransform().a, whole = (p) => (p * dot < 16 ? Math.max(2, Math.round(p * dot)) / dot : p);
+    const count = 2 ** (12 * glide(ramp(t, more, all + 0.4))), near = E(t, close, 1.2), dot = c.getTransform().a, whole = (p) => (p * dot < 16 ? Math.max(2, Math.round(p * dot)) / dot : p);
     const pitch = whole(Math.max(CORES, Math.min(178, 620 / count))), top = Math.round(mix(mix(470, 310, ramp(Math.log2(count), 0, 1.8)), 700, near) * dot) / dot, sides = [mix(L, 0, pan), mix(R, 1920, pan)];
     const tall = pitch * dot < 16 ? Math.max(1 / dot, Math.min(pitch - 1 / dot, Math.round(pitch * CORE * dot) / dot)) : pitch * CORE;
     for (let r = 0, y = top; y < 940 && r < count; r++, y = top + r * pitch) {
@@ -81,7 +83,7 @@ function hardware(t) {
     // the years go by with the work
     for (let year = 1975; year <= 2005; year += 10) { const at = (year - 1975) * YEAR; label(year, X(at), 676, ramp(h, at, at + 40) * (1 - ramp(t, more - 0.2, more + 0.3)) * ramp(X(at), L - 90, L), { fill: year === 2005 ? INK : DIM }); }
     // the five lines of the next scene: each keeps some of the cores busy, and the next one waits for it
-    WORK.forEach(([v, name], i) => block(v, queue(i, top), near > 0.5 ? name : '', { a: E(t, comes + i * 0.06, 0.3), did: ramp(t, comes + 0.5 + i * 0.5, comes + 1 + i * 0.5) }));
+    WORK.forEach(([v, name], i) => block(v, queue(i, top), near > 0.5 ? name : '', { a: E(t, comes + i * 0.06, 0.3), did: work(ramp(t, comes + 0.5 + i * 0.5, comes + 1 + i * 0.5)) }));
     if (count > 3) fade(860, 940);
     const n = Math.min(4096, Math.ceil(count - 0.5));
     big(`${thousands(n)}\u2005core${n > 1 ? 's' : ''}`, L - 6, 230, E(t, 0.1, 0.4) * (1 - ramp(near, 0, 0.35)));
@@ -101,12 +103,15 @@ const LEAN = { x: L, y: 200, pitch: 70, size: 44 };
 function need(t) {
     const top = heard('need', 1, 'run'), took = 0.5, step = Math.floor((t - top) / took), reads = t > top && step < 5, three = heard('need', 2, 'first') - 0.1, once = heard('need', 2, 'could'), split = heard('need', 4, 'order') - 0.8;
     const threads = [['q', 2, 'q', 4, heard('need', 3, 'q'), 0, 1], ['k', 2, 'k', 4, heard('need', 3, 'k'), 0, 2], ['score', 4, 'score', 5, heard('need', 3, 'scores', 1), 0, 4], ['v', 3, 'v', 5, heard('need', 3, 'v'), 0, 3]];
-    const page = 1 - E(t, split, 0.6), trio = E(t, three, 0.4) * (1 - E(t, threads[0][4] - 1, 0.4)), same = ramp(t, once, once + 1), wants = E(t, threads[0][4] - 0.9, 0.4);
+    // each line is one of the blocks, and says so when they are counted
+    const five = heard('need', 1, 'five') - 0.1, hop = (i) => wave(t, five + i * 0.15, 0.42), lift = (i, y) => { const b = queue(i, y); b[1] -= 16 * hop(i); return b; };
+    const page = 1 - E(t, split, 0.6), trio = E(t, three, 0.4) * (1 - E(t, threads[0][4] - 1, 0.4)), same = (i) => ramp(t, once + 0.09 * i, once + 0.09 * i + 0.95), wants = E(t, threads[0][4] - 0.9, 0.4);
     for (const [v, , s, use, at, , def] of threads) {
         const from = [def, 4, s.length], to = [use, use === 4 ? PLAIN[4].indexOf(s === 'q' ? 'q @' : 'k.T') : PLAIN[5].indexOf(s === 'v' ? '@ v' : 'score') + (s === 'v' ? 2 : 0), s.length];
         thread(written(LEAN, from, to), hue(v), { a: E(t, at - 0.1, 0.2) * page, did: E(t, at - 0.1, 0.6) });
     }
-    PLAIN.forEach((s, l) => code(s, LEAN.x, LEAN.y + l * LEAN.pitch, LEAN.size, { a: page * E(t, 0.1, 0.5) * (reads ? (l === step + 1 ? 1 : 0.28) : 1 - 0.75 * trio * (l > 0 && l < 4 ? 0 : 1)), known: E(t, 1.2, 0.8) }));
+    PLAIN.forEach((s, l) => code(s, LEAN.x + (l ? 14 * hop(l - 1) : 0), LEAN.y + l * LEAN.pitch + 26 * (1 - E(t, 0.1 + l * 0.08, 0.6)), LEAN.size, { a: page * E(t, 0.1 + l * 0.08, 0.5) * (reads ? (l === step + 1 ? 1 : 0.28) : 1 - 0.75 * trio * (l > 0 && l < 4 ? 0 : 1)), known: E(t, 1.2, 0.8) }));
+    for (let l = 1; l < 6; l++) box(L - 26, LEAN.y + l * LEAN.pitch - 34, 7, 44, INK, page * hop(l - 1), 3);
     // the cores under it, as many as there are
     idle(700, 960, CORES, [0, 1920], page);
     if (page > 0) fade(860, 940);
@@ -122,7 +127,7 @@ function need(t) {
         WORK.forEach(([v, name], i) => {
             const g = ease(ramp(t, split + 0.1, split + 0.9)), rest = lanes(i, 640 + 60 * (1 - g)), to = [...at(i), ...size], put = E(t, from + 0.05 * i, 0.6);
             if (put > 0) block(v, tween(lanes(i, 700), to, put), name, { a: ramp(put, 0, 0.3) * q });
-            if (!n && put <= 0.3) { const did = ramp(t, top + i * took, top + (i + 1) * took), before = 1 - E(t, 0.1, 0.6); if (before > 0) block(v, queue(i, 700), name, { a: before }); if (did < 1) block(v, queue(i, 700), name, { did: 0, a: 1 - before }); if (did > 0) block(v, tween(drop(queue(i, 700), lanes(i, 700), same), rest, 0), name, { did, pale: 0, a: (1 - 0.8 * wants * (1 - m)) * (1 - ramp(put, 0, 0.3)) }); }
+            if (!n && put <= 0.3) { const did = work(ramp(t, top + i * took, top + (i + 1) * took)), before = 1 - E(t, 0.1, 0.6); if (before > 0) block(v, queue(i, 700), name, { a: before }); if (did < 1) block(v, lift(i, 700), name, { did: 0, a: 1 - before }); if (did > 0) block(v, drop(queue(i, 700), lanes(i, 700), same(i)), name, { did, pale: 0, a: (1 - 0.8 * wants * (1 - m)) * (1 - ramp(put, 0, 0.3)) }); }
             if (!n) text(String(i + 1), x + 82, 318 + i * 88 + 45, { font: '700 32px Code', fill: DIM, align: 'center', a: a * q });
         });
     });
@@ -163,7 +168,8 @@ function record(t) {
     [[RUNS[0].top.toFixed(2), 'yes', 5, data, HUE.k], [RUNS[1].top.toFixed(2), 'no', 6, data + 0.45, DIM]].forEach(([v, says, l, from, fill], i) => label(`${v}: ${says}`, x, y(l) - 4, answers * E(t, from, 0.3) * (i && t >= one ? 0.3 : 1), { fill, size: 30 }));
     // the pieces come as their lines are run, and are worked through when the graph runs
     const less = E(t, one + 1.2, 0.6), come = Object.fromEntries(Object.entries(PIECES).map(([id, [, , , , , l]]) => [id, id === 'less' ? one + 1.2 : visits.find(([, m]) => m === l)[0] + ({ prod: 0.14, score: 0.28, out: 0.2 }[id] || 0)]));
-    const did = (id) => { const from = t >= again ? again : runs, n = PIECES[id][6]; return t < runs || (t < again && t > more - 0.3) ? 0 : ramp(t, from + n * OP, from + (n + 1) * OP); };
+    const well = heard('record', 3, 'works') - 0.1; // and once more, quickly, as it can be run as often as one likes
+    const did = (id) => { const [from, op] = t >= again ? [again, OP] : t >= well ? [well, 0.09] : [runs, OP], n = PIECES[id][6]; return t < runs || (t < again && t > more - 0.05) ? 0 : work(ramp(t, from + n * op, from + (n + 1) * op)); };
     const rect = (id) => [PIECES[id][2], PIECES[id][3], PIECES[id][4], 72], mid = (id, end) => { const [a, b, u, h] = rect(id); return [a + (end ? u : 0), b + h / 2]; };
     for (const [a, b, on] of [['q', 'prod', 1], ['k', 'kt', 1], ['kt', 'prod', 1], ['prod', 'score', 1], ['score', 'soft', 1 - less], ['score', 'less', less], ['less', 'soft', less], ['soft', 'out', 1], ['v', 'out', 1]]) thread(across(mid(a, true), mid(b, false)), hue(PIECES[a][0]), { a: E(t, Math.max(come[a], come[b]) + 0.2, 0.4) * right * on, did: did(a) });
     for (const [id, [v, name, , , , l]] of Object.entries(PIECES)) {
@@ -192,18 +198,21 @@ function logo(x, y, w, a) {
 // The code is ordinary code, and what it says is the graph: the page lets go of it, and nothing of it is missing.
 function camel(t) {
     const name = heard('camel', 0, 'camel'), gap = heard('camel', 0, 'removes'), still = heard('camel', 1), list = heard('camel', 2, 'description'), away = heard('camel', 2, 'graph') + 0.1, m = ramp(t, away, away + 3), sides = heard('camel', 4, 'both'), prints = heard('camel', 4, 'print');
+    const steps = heard('camel', 2, 'list') - 0.3, itself = heard('camel', 3, 'graph') - 0.2;
     const seen = E(t, name - 0.3, 0.5) * (1 - E(t, still - 0.5, 0.4));
     logo((1920 - 700) / 2, 300, 700, seen);
     big('What you write is what runs.', 960, 730, E(t, gap, 0.5) * seen, { size: 72, align: 'center' });
     if (m >= 1) {
         // a side of the if is what its value comes along: over the division, or straight from raw
-        const both = E(t, sides - 0.1, 0.5), printed = E(t, prints - 0.2, 0.5), of = (a, b) => (b === 'half' || (b === 'score' && a !== 'test') ? both : b === 'most' || b === 'print' ? printed : 0);
-        return view(STAY, () => graph((a, b) => (b ? of(a, b) : 0), { lit: (id) => (id === 'half' || id === 'score' ? both * (1 - 0.7 * printed) : id === 'print' || id === 'most' ? printed : 0) }), SEAT);
+        const taken = E(t, sides - 0.1, 0.5), printed = E(t, prints - 0.2, 0.5), of = (a, b) => (b === 'half' || (b === 'score' && a !== 'test') ? taken : b === 'most' || b === 'print' ? printed : 0);
+        return view(STAY, () => graph((a, b) => (b ? of(a, b) : 0), { lit: (id) => (t < sides - 0.3 ? wave(t, itself + (NODES[id].at[0] / 1880) * 1.3, 0.5) : id === 'half' || id === 'score' ? taken * (1 - 0.7 * printed) : id === 'print' || id === 'most' ? printed : 0) }), SEAT);
     }
     if (m > 0) return view([960, 470, 1], () => lifted(m), [960, mix(470, SEAT[1], ease(m))]);
     if (t < still - 0.4) return;
-    const threads = E(t, list - 0.3, 1);
-    SOURCE.forEach((s, l) => code(s, PAGE.x, PAGE.y + l * PAGE.pitch, PAGE.size, { a: E(t, still - 0.1 + l * 0.06, 0.4) }));
+    // a list has numbers, and this has none: what is there is what goes where
+    const threads = E(t, list - 0.15, 0.9);
+    for (let l = 2; l < 9; l++) { const g = E(t, steps + (l - 2) * 0.09, 0.4), off = E(t, list - 0.3 + (l - 2) * 0.03, 0.35); text(String(l - 1), PAGE.x - 34 - 16 * (1 - g) - 30 * off, PAGE.y + l * PAGE.pitch, { font: '400 32px Code', fill: DIM, align: 'right', a: g * (1 - off) }); }
+    SOURCE.forEach((s, l) => code(s, PAGE.x, PAGE.y + l * PAGE.pitch + 26 * (1 - E(t, still - 0.1 + l * 0.07, 0.6)), PAGE.size, { a: E(t, still - 0.1 + l * 0.07, 0.45) }));
     for (const [from, , def, use] of EDGES) if (def && from !== 'x') thread(written(PAGE, def, use), hue(NODES[from].value), { a: ramp(threads, 0, 0.3), did: threads });
 }
 
@@ -226,8 +235,8 @@ function running(t) {
     input = later ? 1 : 0;
     const did = (a, b) => {
         if (!finished(a, b)) return 0;
-        if (!later) return ramp(t, ...at[key(a, b)]);
-        return b ? ramp(u, FAST[a][1], FAST[b][0]) : ramp(u, ...FAST[a]);
+        if (!later) return (b ? ease : work)(ramp(t, ...at[key(a, b)]));
+        return b ? ease(ramp(u, FAST[a][1], FAST[b][0])) : work(ramp(u, ...FAST[a]));
     };
     const cam = camera(t, [[0, STAY], [go - 1.1, [400, 480, 1.35], 1.1], [wait - 0.9, [560, 385, 1.5], 1], [pick - 0.9, [1150, 345, 1.55], 1.1], [prints - 0.6, [1590, 270, 1.4], 1.1], [nothing + 0.7, STAY, 1.1]]);
     view(cam, () => {
@@ -251,7 +260,7 @@ function counting(t) {
     const one = heard('count', 0, 'line'), here = heard('count', 1), race = heard('count', 1, 'mark') - 0.3, step = 0.5, m = E(t, 0.1, 1), S = UNIT, y0 = 210, y1 = 480, ids = ['q', 'k', 'v', 'prod', 'out'], other = 1 - ramp(m, 0, 0.35), first = E(t, one - 0.1, 0.6);
     if (other > 0) view(STAY, () => graph(finished, { a: other }), SEAT);
     // what the clock says in each of the three runs: the queue alone, the graph alone, and then the two together
-    const slow = t < race ? (t - one - 0.6) / step : (t - race) / step, quick = t < race ? (t - here - 0.1) / step : (t - race) / step;
+    const slow = pace(t < race ? (t - one - 0.6) / step : (t - race) / step), quick = pace(t < race ? (t - here - 0.1) / step : (t - race) / step);
     WORK.forEach(([v, name], i) => {
         const n = NODES[ids[i]], [cx, cy] = n.at, from = [cx - n.w / 2 - PAD, cy - n.h / 2 - PAD + 30, n.w + 2 * PAD, n.h + 2 * PAD], low = lanes(i, y1);
         block(v, tween(from, low, m), name, { a: ramp(m, 0.1, 0.4), did: t < here ? 1 - first : clamp(quick - LANES[i][0]) });
@@ -278,36 +287,36 @@ function counting(t) {
 const SPAN = 1879, EDGE = 20, MIRROR = 2 * (EDGE + SPAN - 10);
 // the way back has the operations a change of the result goes through; the gradient of q asks for the transpose of a transpose
 const FORTH = new Set(['top', 'test', 'most', 'print']), TWISTED = [['prod', 'q']];
-function shape([cx, cy, zoom], { a = 1, back = 0, many = 0, twice = 0, mark = 0, went = () => 1 } = {}) {
+function shape([cx, cy, zoom], { a = 1, back = 0, room = back, many = 0, inputs = many, twice = 0, mark = 0, went = () => 1 } = {}) {
     if (a <= 0) return;
-    const more = 190 * twice, wide = mix(SPAN / 2, SPAN + more / 2, back), far = (x) => MIRROR - x + (x < 500 ? more : 0), start = EDGE;
+    const more = 190 * twice, wide = mix(SPAN / 2, SPAN + more / 2, room), far = (x) => MIRROR - x + (x < 500 ? more : 0), start = EDGE;
+    // the way back opens from where the way there ends, one step after another, and a batch goes through from the left
+    const open = (id) => { const u = 0.55 * ((far(NODES[id].at[0]) - MIRROR / 2) / (MIRROR / 2)); return ease(ramp(back, u, u + 0.4)); };
+    const lots = (id, there) => { if (id === 'x' && !there) return inputs; const u = 0.6 * ((there ? far(NODES[id].at[0]) : NODES[id].at[0]) / (MIRROR + 200)); return ease(ramp(many, u, u + 0.4)); };
     c.save();
     c.translate(cx, cy);
     c.scale(zoom, zoom);
     c.translate(-(start + wide - 10), -450);
-    const rect = (id, there) => { const { at: [x, y], w, h } = NODES[id], W = w + 2 * PAD, H = h + 2 * PAD; return [(there ? mix(x, far(x), back) : x) - W / 2, y - H / 2, W, H]; };
+    const rect = (id, there) => { const { at: [x, y], w, h } = NODES[id], W = w + 2 * PAD, H = h + 2 * PAD; return [(there ? far(x) - 150 * (1 - open(id)) : x) - W / 2, y - H / 2, W, H]; };
     const end = (id, there, right) => { const [x, y, w, h] = rect(id, there); return [x + (right ? w : 0), y + h / 2]; };
-    for (let layer = many > 0 ? 3 : 0; layer >= 0; layer--) {
-        const b = layer ? 0.34 * many : 1, by = layer * 13 * many;
-        c.save();
-        c.translate(by, -by);
+    for (let layer = Math.max(many, inputs) > 0 ? 3 : 0; layer >= 0; layer--) {
+        const b = (id, there) => (layer ? 0.34 * lots(id, there) : 1), moved = (id, there) => { const [x, y, w, h] = rect(id, there), by = layer * 13 * lots(id, there); return [x + by, y - by, w, h]; };
         if (back > 0) {
-            for (const [from, to] of EDGES) if (!FORTH.has(from) && !FORTH.has(to) && !layer) thread(across(end(to, true, true), end(from, true, false)), hue(NODES[to].value), { a: a * ramp(back, 0.6, 1), did: went(from, true) > 0 ? 1 : 0, width: 5, pale: 0.3 });
+            for (const [from, to] of EDGES) if (!FORTH.has(from) && !FORTH.has(to) && !layer) thread(across(end(to, true, true), end(from, true, false)), hue(NODES[to].value), { a: a * ramp(Math.min(open(from), open(to)), 0.75, 1), did: went(from, true) > 0 ? 1 : 0, width: 5, pale: 0.3 });
             for (const id of Object.keys(NODES)) if (!FORTH.has(id)) {
-                const r = rect(id, true), { value } = NODES[id];
-                if (!layer) box(...r, WHITE, a * ramp(back, 0, 0.2), 14);
-                box(...r, paint(value, r[0], r[2]), a * b * ramp(back, 0, 0.3) * mix(0.16, 0.5, went(id, true)), 14);
-                if (!layer) outline(...r, hue(value), 5, a * ramp(back, 0, 0.3), 14);
+                const r = moved(id, true), { value } = NODES[id];
+                if (!layer) box(...r, WHITE, a * ramp(open(id), 0, 0.2), 14);
+                box(...r, paint(value, r[0], r[2]), a * b(id, true) * ramp(open(id), 0, 0.3) * mix(0.16, 0.5, went(id, true)), 14);
+                if (!layer) outline(...r, hue(value), 5, a * ramp(open(id), 0, 0.3), 14);
             }
-            if (!layer) thread(across(end('out', false, true), end('out', true, false)), hue('out', 0.9), { a: a * ramp(back, 0.6, 1), width: 5 });
+            if (!layer) thread(across(end('out', false, true), end('out', true, false)), hue('out', 0.9), { a: a * ramp(open('out'), 0.6, 1), width: 5 });
         }
         if (!layer) for (const [from, to] of EDGES) thread(across(end(from, false, true), end(to, false, false)), hue(NODES[from].value), { a, did: went(to) > 0 ? 1 : 0, width: 5 });
         for (const id of Object.keys(NODES)) {
-            const r = rect(id, false), { value } = NODES[id];
+            const r = moved(id, false), { value } = NODES[id];
             if (!layer) box(...r, WHITE, a, 14);
-            box(...r, paint(value, r[0], r[2]), a * b * mix(0.2, 1, went(id)), 14);
+            box(...r, paint(value, r[0], r[2]), a * b(id) * mix(0.2, 1, went(id)), 14);
         }
-        c.restore();
     }
     // the pairs stand on the way they are met on
     if (twice > 0 && back > 0.95) for (const [from, to] of TWISTED) {
@@ -321,27 +330,33 @@ function shape([cx, cy, zoom], { a = 1, back = 0, many = 0, twice = 0, mark = 0,
 function handed(t) {
     input = 1;
     const val = heard('value', 1, 'graph'), pass = heard('value', 1, 'pass'), grad = heard('value', 2, 'grad'), given = heard('value', 2, 'returns'), vm = heard('value', 3, 'v'), batch = heard('value', 3, 'returns'), waste = heard('value', 4, 'transposing') - 0.2, rule = heard('value', 5, 'write'), fn = heard('value', 5, 'function'), every = heard('value', 5, 'everywhere'), each = heard('value', 6) - 0.4;
-    const m = E(t, val - 0.6, 1.2), back = E(t, given - 0.1, 1.3), many = E(t, batch, 1.1), stage = 1 - E(t, each, 0.5), away = ramp(m, 0, 0.5);
+    const m = E(t, heard('value', 0, 'useful') - 0.4, 1.2), room = glide(ramp(t, heard('value', 2, 'need') - 0.3, heard('value', 2, 'need') + 0.9)), back = ramp(t, given - 0.1, given + 2), many = ramp(t, batch - 0.1, batch + 1.5), inputs = E(t, heard('value', 3, 'many') - 0.1, 0.8), stage = 1 - E(t, each, 0.5), away = ramp(m, 0, 0.5);
     if (m < 1) view([960, 470, mix(1, 0.76, m)], () => graph(finished, { a: 1 - away, names: 1 - away, works: 1 - away }), [960, mix(SEAT[1], 560, m)]);
-    const zoom = Math.exp(mix(Math.log(mix(1, 0.76, m)), Math.log(0.44), back)), twice = E(t, given + 1.1, 0.4) * (1 - E(t, every, 0.7));
-    shape([960, mix(mix(SEAT[1], 560, m) - 20, 540, back), zoom], { a: away * stage, back, many, twice, mark: E(t, waste, 0.3) });
-    label('gradient', 1762, 850, ramp(back, 0.8, 1) * stage * (1 - E(t, rule - 0.3, 0.3)), { fill: INK, align: 'right' });
-    label('input', 158, 850, ramp(back, 0.8, 1) * stage * (1 - E(t, rule - 0.3, 0.3)) * (1 - E(t, batch, 0.3)), { fill: INK });
-    label('32 inputs at once', 158, 850, E(t, batch + 0.4, 0.4) * stage * (1 - E(t, rule - 0.3, 0.3)), { fill: INK });
+    const zoom = Math.exp(mix(Math.log(mix(1, 0.76, m)), Math.log(0.44), room)), twice = E(t, given + 1.8, 0.4) * (1 - E(t, every, 0.7));
+    // held as one thing, which is what it takes to be handed over
+    const held = E(t, heard('value', 1, 'value') - 0.2, 0.5) * (1 - ramp(room, 0, 0.5)), near = glide(ramp(t, heard('value', 4, 'wasted') - 0.6, heard('value', 4, 'wasted') + 0.7)) * (1 - glide(ramp(t, every - 0.9, every + 0.3)));
+    box(960 - 770, 262, 1540, 580, WHITE, held, 30);
+    view([mix(960, 1460, near), mix(540, 560, near), mix(1, 1.6, near)], () => shape([960, mix(mix(SEAT[1], 560, m) - 20, 540, room), zoom], { a: away * stage, back, room, many, inputs, twice, mark: E(t, waste, 0.3) }));
+    label('gradient', 1762, 850, ramp(back, 0.8, 1) * stage * (1 - ramp(near, 0, 0.2)) * (1 - E(t, rule - 0.3, 0.3)), { fill: INK, align: 'right' });
+    label('input', 158, 850, ramp(back, 0.8, 1) * stage * (1 - ramp(inputs, 0, 0.3)), { fill: INK });
+    label('32 inputs at once', 158, 850, ramp(inputs, 0.4, 1) * stage * (1 - ramp(near, 0, 0.2)) * (1 - E(t, rule - 0.3, 0.3)), { fill: INK });
     // what has been asked, as it is written
     const S = 46, says = ['attention', 'grad(attention)', 'vmap(grad(attention))', 'vmap(grad(attention))->rewrite<[untwist]>'], when = [grad - 0.1, vm - 0.1, fn - 0.1], i = when.findLastIndex((w) => t >= w);
     const shown = E(t, pass - 0.3, 0.4) * stage;
     if (i < 0) code(says[0], L, 220, S, { a: shown });
     else turning(says[i], says[i + 1], L, 220, S, ramp(t, when[i], when[i] + 0.8), { a: shown });
-    code('rule untwist(m: f32[...]) { transpose(transpose(m)) => m }', L, 850, 36, { a: E(t, rule, 0.4) * stage });
+    // what is looked for, and what takes its place
+    const RULE = ['rule untwist(m: f32[...]) { transpose(transpose(m))', ' => m }'], cancel = E(t, heard('value', 5, 'cancel') - 0.1, 0.5);
+    code(RULE[0], L, 850, 36, { a: E(t, rule, 0.4) * stage });
+    code(RULE[1], L + RULE[0].length * 36 * CHAR + 40 * (1 - cancel), 850, 36, { a: cancel * stage });
     // all of it in one row
     const W = 340, G = (R - L - 4 * W) / 3, names = ['attention', 'its gradient', 'on a batch', 'less work'];
     names.forEach((s, n) => {
         const a = E(t, each + 0.4 + n * 0.62, 0.5), x = L + n * (W + G);
-        box(x, 370, W, 280, WHITE, a, 22);
-        shape([x + W / 2, 510, n ? 0.082 : 0.165], { a, back: n ? 1 : 0, many: n > 1 ? 1 : 0, twice: n && n < 3 ? 1 : 0, mark: 1 });
+        box(x, 370 + 40 * (1 - a), W, 280, WHITE, a, 22);
+        shape([x + W / 2, 510 + 40 * (1 - a), n ? 0.082 : 0.165], { a, back: n ? 1 : 0, many: n > 1 ? 1 : 0, twice: n && n < 3 ? 1 : 0, mark: 1 });
         label(s, x + W / 2, 710, a, { fill: INK, align: 'center' });
-        if (n) { thread(across([x - G + 12, 510], [x - 12, 510]), INK, { a, width: 5 }); text(['', 'grad', 'vmap', 'rewrite'][n], x - G / 2, 485, { font: '700 19px Code', align: 'center', a }); }
+        if (n) { thread(across([x - G + 12, 510], [x - 12, 510]), INK, { a, width: 5, did: E(t, heard('value', 6, 'combined') - 0.6 + (n - 1) * 0.3, 0.4) }); text(['', 'grad', 'vmap', 'rewrite'][n], x - G / 2, 485, { font: '700 19px Code', align: 'center', a }); }
     });
 }
 
@@ -351,7 +366,7 @@ function handed(t) {
 function chip(t, period) {
     const p = ((t / period) % 1) * 3, step = Math.floor(p), did = p - step;
     return (q, r, i, cols, rows) => {
-        const u = (q + 0.5) / cols, wait = rows > 4 ? 0.25 * Math.abs(Math.sin(i * 12.9898)) : 0, d = ramp(did, wait * 0.5, 0.75 + wait);
+        const u = (q + 0.5) / cols, wait = rows > 4 ? 0.25 * Math.abs(Math.sin(i * 12.9898)) : 0, d = work(ramp(did, wait * 0.5, 0.5 + wait));
         return [d, step === 0 ? HUE[u < 1 / 3 ? 'q' : u < 2 / 3 ? 'k' : 'v'] : hue(step === 1 ? 'score' : 'out', u)];
     };
 }
@@ -360,7 +375,7 @@ function home(t) {
     input = 1;
     const cpu = heard('home', 1, 'cpu') - 0.2, gpu = heard('home', 1, 'gpu') - 0.2, hard = heard('home', 2) - 0.5, changed = heard('home', 3, 'changed'), camelAt = heard('home', 4), full = E(t, hard, 0.7) * (1 - ramp(t, changed - 0.5, changed - 0.2)), low = 1 - E(t, hard, 0.5), period = 2.4;
     // the values going through it, over and over, there and back
-    const beat = (t * 1700) % 5200, went = (id, there) => { const x = there ? MIRROR - NODES[id].at[0] : NODES[id].at[0], d = beat - x; return finished(id) * clamp(d / 160) * (1 - ramp(d, 1300, 2000)); };
+    const beat = 5200 * glide((t / 3.06) % 1), went = (id, there) => { const x = there ? MIRROR - NODES[id].at[0] : NODES[id].at[0], d = beat - x; return finished(id) * clamp(d / 160) * (1 - ramp(d, 1300, 2000)); };
     shape([960, mix(500, 330, E(t, cpu - 0.5, 0.8)), 0.45], { a: low * E(t, 0.1, 0.4), back: 1, many: 1, went });
     const bottom = 640;
     label('CPU', L, bottom - 24, low * E(t, cpu, 0.4), { fill: INK });
