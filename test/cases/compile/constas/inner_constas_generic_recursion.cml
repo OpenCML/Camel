@@ -1,0 +1,14 @@
+// A generic function written in a body calls itself: the call names the instance its body was
+// built for, and that instance reads the compile-time value of the build it is written in
+// (design principles 5.4). The calls print 4 and 14.
+func f(constas n: int, x: int) => int {
+    func h::<T>(v: T, k: int) => int {
+        return if k == 0 then x + n else h(v, k - 1)
+    }
+    return h(1.0, 2)
+}
+
+func main() sync {
+    println(f(3, 1))
+    println(f(4, 10))
+}

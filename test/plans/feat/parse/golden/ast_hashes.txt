@@ -1059,6 +1059,9 @@ f86bb495977adbb6 ok test/cases/compile/constas/err_constas_with_call_effect.cml
 8c318935d78fb073 ok test/cases/compile/constas/err_inner_dim_body_mismatch.cml
 75a55f77a00dcb30 ok test/cases/compile/constas/inner_constas_function_argument.cml
 a2f707fd28ed89cd ok test/cases/compile/constas/inner_constas_function_value.cml
+a0d4ea4422a1ad2c ok test/cases/compile/constas/inner_constas_generic_recursion.cml
+c434838be79ad61b ok test/cases/compile/constas/inner_constas_generic_same_name.cml
+aca799130212e4c5 ok test/cases/compile/constas/inner_constas_generic_separate_names.cml
 568d8c3f1cb14e60 ok test/cases/compile/constas/inner_constas_lambda_argument.cml
 017bbd83ca18d604 ok test/cases/compile/constas/inner_constas_lambda_value.cml
 c07a19e22cb01b7b ok test/cases/compile/constas/inner_constas_shadow_param.cml
@@ -5813,6 +5816,7 @@ e282d6682be11121 ok test/cases/runtime/exit_type/void_value_anchor.cml
 dba0e7566d24e508 ok test/cases/runtime/fastvm_invoke/entry_answers_seven.cml
 9d5dfb0fbe41deb3 ok test/cases/runtime/graph_draft_ledger/probe_handle.cml
 d7e52d2020108f00 ok test/cases/runtime/held_function_values/committed_function_holds_its_graph.cml
+9cfe1e43a14c685e ok test/cases/runtime/held_function_values/escaped_constant_holds_its_graph.cml
 762d37a6a24bb44e ok test/cases/runtime/held_function_values/tail_call_capture.cml
 ee53e4420f5766ca ok test/cases/runtime/held_graphs/held_graphs_survive_the_commit.cml
 d03197fa5c1a7ddd ok test/cases/runtime/jit_refusal/compiled_program.cml

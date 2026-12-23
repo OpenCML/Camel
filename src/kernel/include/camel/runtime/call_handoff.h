@@ -40,6 +40,11 @@ inline IndirectCallWithArguments indirectCallWithArguments(
 /// plan already counts for the callee's formal (a call retains a copy or hands the caller's base
 /// on).
 inline bool hasArrayHandoff(const GCGraph &graph) {
+    // The answer is a fact of the graph, settled when the graph is made (`GCGraph`), where the
+    // layout record is not built yet and this computes it directly.
+    if (const FrameLayout *layout = graph.frameLayout(); layout != nullptr) {
+        return layout->arrayHandoff;
+    }
     const auto *signature = graph.funcType();
     if (signature != nullptr && signature->varParamCount() > 0) {
         for (size_t i = 0; i < signature->normTypesCount(); ++i) {

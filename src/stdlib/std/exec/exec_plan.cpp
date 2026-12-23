@@ -1940,6 +1940,7 @@ void planStorageReuse(
     plan.forkShared.clear();
     plan.forkSharedChains.clear();
     plan.forkSharedUpdates.clear();
+    plan.forkSharedMarks.clear();
     std::vector<uint32_t> forkReturnAt(count, UINT32_MAX);
     struct ForkGroup {
         bool loop         = false;
@@ -2147,6 +2148,95 @@ void planStorageReuse(
                         }
                         recordShared(group, port, inGroup, std::move(chainList));
                     }
+                }
+            }
+        }
+    }
+    // The hand-off table: for each chain of a region's fork group, the values it receives from a
+    // chain that precedes it and still holds a reference in its slot, with the slot and traced type
+    // the hand-off marks. The producer is the plan's own answer (the topo order and the region
+    // tree); the hand-off runs this table before offering a chain instead of re-deriving it.
+    plan.forkSharedMarks.resize(
+        plan.regionChainStarts.empty() ? 0 : plan.regionChainStarts.size() - 1);
+    if (const auto *runtimeType = graph.runtimeDataType(); runtimeType != nullptr) {
+        for (uint32_t r = 0; r < plan.regions.size(); ++r) {
+            const ExecPlan::ExecRegion &group = plan.regions[r];
+            if (group.chainCount < 2) {
+                continue;
+            }
+            const auto chainOfNode = [&](camel::runtime::gc_node_ref_t node) -> int64_t {
+                if (node >= plan.topoIndexByRef.size()) {
+                    return -1;
+                }
+                const uint32_t produced = plan.topoIndexByRef[node];
+                if (produced == ExecPlan::kNotInPlan) {
+                    return -1;
+                }
+                for (uint32_t c = 0; c < group.chainCount; ++c) {
+                    const uint32_t begin = plan.regionChainStarts[group.chainBegin + c];
+                    const uint32_t end   = plan.regionChainStarts[group.chainBegin + c + 1];
+                    for (uint32_t k = begin; k < end; ++k) {
+                        const uint32_t itemIndex =
+                            plan.regionItems[group.itemBegin + plan.regionChains[k]];
+                        const camel::runtime::gc_node_ref_t member = plan.items[itemIndex].node;
+                        if (member < plan.topoIndexByRef.size() &&
+                            plan.topoIndexByRef[member] == produced) {
+                            return c;
+                        }
+                    }
+                }
+                return -1;
+            };
+            const auto producerChain = [&](camel::runtime::gc_node_ref_t value) -> int64_t {
+                uint32_t owner =
+                    value < plan.regionOf.size() ? plan.regionOf[value] : ExecPlan::kNoRegion;
+                if (owner == ExecPlan::kNoRegion) {
+                    owner = r;
+                }
+                while (owner != ExecPlan::kNoRegion && owner != r) {
+                    const auto &owned = plan.regions[owner];
+                    if (owned.parent < 0) {
+                        return -1;
+                    }
+                    if (owned.parent == static_cast<int32_t>(r)) {
+                        if (owned.parentItem >= group.itemCount) {
+                            return -1;
+                        }
+                        const uint32_t parentItemIndex =
+                            plan.regionItems[group.itemBegin + owned.parentItem];
+                        return chainOfNode(plan.items[parentItemIndex].node);
+                    }
+                    owner = static_cast<uint32_t>(owned.parent);
+                }
+                return chainOfNode(value);
+            };
+            for (uint32_t c = 0; c < group.chainCount; ++c) {
+                std::vector<ExecPlan::ForkSharedMark> &marks =
+                    plan.forkSharedMarks[group.chainBegin + c];
+                for (const ExecPlan::ForkShared &shared : plan.forkShared) {
+                    if (shared.region != r) {
+                        continue;
+                    }
+                    const auto chains = plan.forkSharedChains.begin() + shared.chainBegin;
+                    if (std::find(chains, chains + shared.chainCount, c) ==
+                        chains + shared.chainCount) {
+                        continue;
+                    }
+                    const int64_t producer = producerChain(shared.value);
+                    if (producer >= 0 && producer >= static_cast<int64_t>(c)) {
+                        continue;
+                    }
+                    const GCNode *node = graph.node(shared.value);
+                    if (node == nullptr || node->dataIndex <= 0 ||
+                        static_cast<size_t>(node->dataIndex) >= runtimeType->size()) {
+                        continue;
+                    }
+                    const auto *type = runtimeType->typeAt(static_cast<size_t>(node->dataIndex));
+                    if (type == nullptr || !type->isGCTraced()) {
+                        continue;
+                    }
+                    marks.push_back(
+                        ExecPlan::ForkSharedMark{.slot = node->dataIndex, .type = type});
                 }
             }
         }
@@ -2907,7 +2997,11 @@ void planRefRows(
     plan.refProducedAt.assign(count, 0);
     plan.refTakesAt.assign(count, 0);
     plan.refKeptAt.assign(count, 0);
-    plan.refIncomingAt.assign(nodeCount, 0);
+    // Built only when the graph has an incoming reference formal. With none, the vector stays
+    // empty: every reader guards its index (a value is incoming only inside the vector), and
+    // `applyRefIncomingFormals` walks an empty table at every call instead of a full node-ref
+    // column of zeros.
+    plan.refIncomingAt.clear();
     plan.refExternalAt.assign(nodeCount, 0);
     plan.refBorrowedAt.assign(nodeCount, 0);
     // A value the graph reads but does not own and that can carry a count is borrowed from its
@@ -3137,6 +3231,9 @@ void planRefRows(
             plan.refProducedAt[idx] = 1;
         }
         if (incomingFormal) {
+            if (plan.refIncomingAt.empty()) {
+                plan.refIncomingAt.assign(nodeCount, 0);
+            }
             plan.refIncomingAt[value] = 1;
         }
         plan.refKeptAt[idx] = kept ? 1 : 0;

@@ -31,10 +31,19 @@ namespace camel::compile::typecheck {
 /// The canonical text of one instance key: the declaration module's identity, the template's
 /// qualified name, declared signature and overload ordinal, its type and `constas` arguments, and
 /// its kind, each field length-prefixed -- the text the instance manifest row carries.
+///
+/// A template written inside a body is not told apart by its written name: two bodies may each
+/// declare one of the same name and signature, and one body built as two instances declares one
+/// whose body reads what the enclosing instance holds. Its key adds two fields before the kind:
+/// `declarationIdentity`, the identity of the declaration node the template is, and
+/// `enclosingInstance`, the key of the instance whose body the template is written in (empty when
+/// that body is not an instance). A module's top-level template has neither, and its key is the
+/// same bytes it always was.
 std::string encodeInstanceKey(
     std::string_view moduleIdentity, std::string_view qualifiedName,
     std::string_view declaredSignature, std::string_view overload,
-    const std::vector<std::string> &typeArgs, const std::vector<std::string> &constArgs);
+    const std::vector<std::string> &typeArgs, const std::vector<std::string> &constArgs,
+    std::string_view declarationIdentity = {}, std::string_view enclosingInstance = {});
 
 /// One instance's identity and its argument texts in their canonical order.
 struct InstanceKey {

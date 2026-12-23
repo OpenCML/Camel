@@ -1024,3 +1024,36 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::DeclaredTypeMismatch"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
+
+[[tests]]
+name = "constas_inner_generic_same_name"
+desc = "Three bodies declare a generic function of one name: an instance belongs to its declaration and to the build that asked for it, and reads that build's compile-time value, so the calls read 8, 28, 6, 8 and 10."
+kind = "behavior"
+case = "../../../cases/compile/constas/inner_constas_generic_same_name.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "8\n28\n6\n8\n10\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "constas_inner_generic_separate_names"
+desc = "One generic function per body, each built inside every build of the body it is written in: the two builds of the body get their own instances with their own compile-time values, so the calls read 8, 28, 6, 8 and 10."
+kind = "behavior"
+case = "../../../cases/compile/constas/inner_constas_generic_separate_names.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "8\n28\n6\n8\n10\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "constas_inner_generic_recursion"
+desc = "A generic function written in a body calls itself: the call names the instance its body was built for, and that instance reads the compile-time value of the build it is written in, so the calls read 4 and 14."
+kind = "behavior"
+case = "../../../cases/compile/constas/inner_constas_generic_recursion.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "4\n14\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000

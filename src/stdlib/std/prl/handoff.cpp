@@ -191,109 +191,19 @@ void BytecodeHandoff::runChain(ChainTask &task) {
 }
 
 void BytecodeHandoff::markSharedValues(ctx::Frame &frame, uint32_t offeredChain) {
-    const auto *graph = frame.runtimeGraph();
-    if (graph == nullptr || frame.frameLayout() == nullptr) {
+    if (frame.runtimeGraph() == nullptr || frame.frameLayout() == nullptr) {
         return;
     }
-    const camel::runtime::ExecPlan &plan              = camel::execute::planOf(frame);
-    const camel::runtime::ExecPlan::ExecRegion *group = nullptr;
-    uint32_t regionIndex                              = 0;
-    uint32_t localChain                               = 0;
-    for (uint32_t r = 0; r < plan.regions.size(); ++r) {
-        const auto &candidate = plan.regions[r];
-        if (offeredChain >= candidate.chainBegin &&
-            offeredChain - candidate.chainBegin < candidate.chainCount) {
-            group       = &candidate;
-            regionIndex = r;
-            localChain  = offeredChain - candidate.chainBegin;
-            break;
-        }
-    }
-    if (group == nullptr || group->chainCount < 2) {
+    const camel::runtime::ExecPlan &plan = camel::execute::planOf(frame);
+    if (offeredChain >= plan.forkSharedMarks.size()) {
         return;
     }
-    // Which of the group's chains produces `value`, or -1 when no chain of the group does (a value
-    // the group takes in from outside its chains, which is live before any chain is offered).
-    const auto chainOfNode = [&](camel::runtime::gc_node_ref_t node) -> int64_t {
-        if (node >= plan.topoIndexByRef.size()) {
-            return -1;
-        }
-        const uint32_t produced = plan.topoIndexByRef[node];
-        if (produced == camel::runtime::ExecPlan::kNotInPlan) {
-            return -1;
-        }
-        for (uint32_t c = 0; c < group->chainCount; ++c) {
-            const uint32_t begin = plan.regionChainStarts[group->chainBegin + c];
-            const uint32_t end   = plan.regionChainStarts[group->chainBegin + c + 1];
-            for (uint32_t k = begin; k < end; ++k) {
-                const uint32_t itemIndex =
-                    plan.regionItems[group->itemBegin + plan.regionChains[k]];
-                const camel::runtime::gc_node_ref_t member = plan.items[itemIndex].node;
-                if (member < plan.topoIndexByRef.size() &&
-                    plan.topoIndexByRef[member] == produced) {
-                    return c;
-                }
-            }
-        }
-        return -1;
-    };
-    const auto producerChain = [&](camel::runtime::gc_node_ref_t value) -> int64_t {
-        // A value the group's chains make is an item of one of those chains. A value made inside
-        // a region nested in the group (a branch arm, say) is settled by the chain that runs the
-        // item owning that region: when a chain is offered before that item has run, the value is
-        // not in the frame yet, and the item's chain is the producer that has to be waited for.
-        uint32_t owner = value < plan.regionOf.size() ? plan.regionOf[value]
-                                                      : camel::runtime::ExecPlan::kNoRegion;
-        if (owner == camel::runtime::ExecPlan::kNoRegion) {
-            owner = regionIndex;
-        }
-        while (owner != camel::runtime::ExecPlan::kNoRegion && owner != regionIndex) {
-            const auto &owned = plan.regions[owner];
-            if (owned.parent < 0) {
-                return -1;
-            }
-            if (owned.parent == static_cast<int32_t>(regionIndex)) {
-                if (owned.parentItem >= group->itemCount) {
-                    return -1;
-                }
-                const uint32_t parentItemIndex =
-                    plan.regionItems[group->itemBegin + owned.parentItem];
-                return chainOfNode(plan.items[parentItemIndex].node);
-            }
-            owner = static_cast<uint32_t>(owned.parent);
-        }
-        return chainOfNode(value);
-    };
-    for (const camel::runtime::ExecPlan::ForkShared &shared : plan.forkShared) {
-        if (shared.region != regionIndex) {
-            continue;
-        }
-        const auto chains = plan.forkSharedChains.begin() + shared.chainBegin;
-        if (std::find(chains, chains + shared.chainCount, localChain) ==
-            chains + shared.chainCount) {
-            continue; // another chain of the group; the hand-out that offers it marks it
-        }
-        // A chain reads only values already settled before it is offered: a value the group's
-        // chains produce comes from a chain that precedes the offered one (its data edge keeps the
-        // offered chain back until the producer finishes). A value produced by the offered chain
-        // itself, or by a chain after it, is not in the frame yet.
-        const int64_t producer = producerChain(shared.value);
-        if (producer >= 0 && producer >= static_cast<int64_t>(localChain)) {
-            continue;
-        }
-        const auto slot = chainDataIndexOf(graph, shared.value);
-        if (slot <= 0) {
-            continue;
-        }
-        // A slot of a type that is not traced holds a number, not an object to mark: leave it
-        // unread, because a value carried through a branch may be the arm that was not taken and
-        // its slot was never written. A traced slot the arm did not write is NullSlot (the frame
-        // store clears its GC slots), which marks nothing.
-        const camel::core::type::Type *type = frame.typeAt<camel::core::type::Type>(slot);
-        if (type == nullptr || !type->isGCTraced()) {
-            continue;
-        }
-        camel::prl::handed_over::markSlotHandedOver(frame.get<slot_t>(slot), type);
+    // The plan already answered which values this chain receives from an earlier chain and which
+    // traced slot holds each: mark exactly those before the chain is offered. The region lookup,
+    // the producer comparison and the slot/type lookup are plan-time facts (exec_plan.cpp).
+    for (const camel::runtime::ExecPlan::ForkSharedMark &mark :
+         plan.forkSharedMarks[offeredChain]) {
+        camel::prl::handed_over::markSlotHandedOver(frame.get<slot_t>(mark.slot), mark.type);
     }
 }
 

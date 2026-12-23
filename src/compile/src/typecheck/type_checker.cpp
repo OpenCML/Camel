@@ -1223,6 +1223,22 @@ struct TypeChecker::Impl {
             if (frame.function == enclosing) {
                 return true;
             }
+            // An instance copy stands for the declaration it was made from: a frame walking the
+            // copy of a body is a frame in the body that declaration is written in. The record of
+            // the copy names the template, and the template names the declaration it copied.
+            if (frame.function == nullptr || generics == nullptr) {
+                continue;
+            }
+            const gct::Tree *frameTree = gct::Tree::of(frame.function);
+            if (frameTree == nullptr) {
+                continue;
+            }
+            const InstanceRecord *record =
+                generics->table.findByBody(frameTree, frameTree->idOf(frame.function));
+            if (record != nullptr && record->body == frame.function && record->tmpl != nullptr &&
+                record->tmpl->func == enclosing) {
+                return true;
+            }
         }
         return false;
     }
@@ -1832,14 +1848,53 @@ struct TypeChecker::Impl {
         const std::string moduleIdentity = declaring->context() != nullptr
                                                ? declaring->context()->moduleIdentity(*declaring)
                                                : declaring->name();
-        const InstanceKey key            = instanceKeyOf(
+        // A template written inside a body is told apart by its declaration node and by the
+        // instance whose body it is written in. A module's top-level template carries neither
+        // field. The instance is the one whose copy is that body: the record of the copy the walk
+        // is in, when the declaration's enclosing body is a copy, or the record of the copy of a
+        // body the declaration tree names, when the walk is in it.
+        std::string declarationIdentity;
+        std::string enclosingInstance;
+        if (const gct::Tree *funcTree = tmpl->func != nullptr ? gct::Tree::of(tmpl->func) : nullptr;
+            funcTree != nullptr) {
+            if (const gct::Node *declaringBody = funcTree->enclosingFunctionOf(tmpl->func);
+                declaringBody != nullptr) {
+                declarationIdentity = std::to_string(funcTree->idOf(tmpl->func));
+                const InstanceRecord *ownBody =
+                    generics->table.findByBody(funcTree, funcTree->idOf(declaringBody));
+                if (ownBody != nullptr && ownBody->body == declaringBody) {
+                    enclosingInstance = ownBody->key.text;
+                } else {
+                    for (auto frame = constasFrames_.rbegin(); frame != constasFrames_.rend();
+                         ++frame) {
+                        if (frame->function == nullptr) {
+                            continue;
+                        }
+                        const gct::Tree *frameTree = gct::Tree::of(frame->function);
+                        if (frameTree == nullptr) {
+                            continue;
+                        }
+                        const InstanceRecord *enclosing =
+                            generics->table.findByBody(frameTree, frameTree->idOf(frame->function));
+                        if (enclosing != nullptr && enclosing->body == frame->function &&
+                            enclosing->tmpl != nullptr && enclosing->tmpl->func == declaringBody) {
+                            enclosingInstance = enclosing->key.text;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        const InstanceKey key = instanceKeyOf(
             moduleIdentity,
             tmpl->qualifiedName,
             tmpl->funcType,
             tmpl->overload,
             tmpl->outerBindings,
             fullBindings,
-            &constas);
+            &constas,
+            declarationIdentity,
+            enclosingInstance);
         if (key.text.empty()) {
             skip("key");
             return;
@@ -2229,7 +2284,8 @@ struct TypeChecker::Impl {
     gct::node_ptr_t instanceFunction(
         const gct::Node *func, Type *instanceType,
         const camel::core::type::type_bindings_t &bindings, const std::string &key,
-        const std::map<std::string, camel::core::data::data_ptr_t> *constas) {
+        const std::map<std::string, camel::core::data::data_ptr_t> *constas,
+        const std::map<std::string, camel::core::data::data_ptr_t> *enclosingConstas) {
         if (func == nullptr || func->type() != gct::NodeKind::FUNC || key.empty() ||
             gct::Tree::of(func) != &tree) {
             return nullptr;
@@ -2291,6 +2347,24 @@ struct TypeChecker::Impl {
         const auto outerBindings = typeBindings_;
         try {
             typeBindings_      = bindings;
+            // A body checked on demand is checked outside the walk of the body it is written in:
+            // the frames of that walk are gone. The request names the compile-time values of the
+            // declaration's enclosing body, and a barrier frame for that body puts them in force
+            // for this body alone. The values are read by where the body is written, and the
+            // walk outward stops at the body they belong to; the instance's own parameters are
+            // pushed over them by its frame.
+            std::optional<ConstasFrameGuard> enclosingFrame;
+            if (enclosingConstas != nullptr && !checkerTriggered) {
+                if (const gct::Node *enclosing =
+                        gct::Tree::of(copy) != nullptr
+                            ? gct::Tree::of(copy)->enclosingFunctionOf(copy)
+                            : nullptr;
+                    enclosing != nullptr) {
+                    enclosingFrame.emplace(
+                        constasFrames_,
+                        ConstasFrame{enclosing, *enclosingConstas, true});
+                }
+            }
             Type *declaredExit = funcType->hasExitType() && isConcrete(funcType->exitType())
                                      ? funcType->exitType()
                                      : nullptr;
@@ -7424,10 +7498,16 @@ void TypeChecker::check() { impl_->run(); }
 gct::node_ptr_t TypeChecker::instanceFunction(
     const gct::Node *function, camel::core::type::Type *instanceType,
     const camel::core::type::type_bindings_t &bindings, const std::string &key,
-    const std::map<std::string, camel::core::data::data_ptr_t> *constas) {
-    return impl_ == nullptr
-               ? nullptr
-               : impl_->instanceFunction(function, instanceType, bindings, key, constas);
+    const std::map<std::string, camel::core::data::data_ptr_t> *constas,
+    const std::map<std::string, camel::core::data::data_ptr_t> *enclosingConstas) {
+    return impl_ == nullptr ? nullptr
+                            : impl_->instanceFunction(
+                                  function,
+                                  instanceType,
+                                  bindings,
+                                  key,
+                                  constas,
+                                  enclosingConstas);
 }
 
 bool TypeChecker::checkRestCall(
