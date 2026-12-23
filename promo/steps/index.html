@@ -11,12 +11,13 @@
     button.on { background: transparent; }
     button span { background: #1d1d1f; padding: 16px 38px; border-radius: 40px; }
     button span:empty { display: none; }
-    label { position: absolute; left: 0; right: 0; top: 60%; text-align: center; color: #6e6e73; font: 15px system-ui, sans-serif; }
 </style>
 <canvas id="film"></canvas>
 <button id="play"><span>Loading</span></button>
-<label id="voice"><input type="checkbox" checked> Draft voice, read by this browser</label>
-<script src="film.js"></script>
+<script src="voice.js"></script>
+<script src="draw.js"></script>
+<script src="graph.js"></script>
+<script src="scenes.js"></script>
 <script src="sound.js"></script>
 <script>
 {
@@ -27,34 +28,18 @@
         const w = Math.round(clamp(view.clientWidth * devicePixelRatio, 640, 3840));
         if (view.width !== w) { view.width = w; view.height = Math.round((w * 9) / 16); }
         c.setTransform(w / 1920, 0, 0, w / 1920, 0, 0);
-        draw(clamp(t, 0, LENGTH - 0.3));
+        draw(clamp(t, 0, LENGTH - 0.05));
     };
-    const chosen = () => { const all = speechSynthesis.getVoices().filter((v) => /^en/.test(v.lang)), like = [/Ava.*Natural/, /Natural.*United States|(Andrew|Ava|Brian|Emma).*Natural/, /Natural/, /Google US/, /Samantha|Daniel|Alex/]; return like.map((k) => all.find((v) => k.test(v.name))).find(Boolean) || all[0]; };
-    // a voice starts a moment after it is asked: how long that takes is learnt from each sentence
-    let said = 0, late = 0.3;
-    const speak = (t) => {
-        while (said < SAY.length && SAY[said][0] - late <= t) {
-            const begins = SAY[said][0], breath = [SAY[said++][2]];
-            while (said < SAY.length && SAY[said][4]) breath.push(SAY[said++][2]);
-            if (t - begins > 0.4 || !$('voice').firstChild.checked || !window.speechSynthesis) continue;
-            const u = new SpeechSynthesisUtterance(breath.join(' ').replace(/\b[qkv]\b/g, (n) => n.toUpperCase()).replace('vmap', 'V map').replace(/^grad/, 'Grad')), when = performance.now();
-            u.voice = chosen() || null;
-            u.lang = 'en-US';
-            u.rate = 1.1;
-            u.onstart = () => { late = clamp(mix(late, (performance.now() - when) / 1000, 0.5), 0.1, 0.6); };
-            speechSynthesis.speak(u);
-        }
-    };
-    const rest = (word) => { window.speechSynthesis?.cancel(); running = false; node.stop(); says.textContent = word; $('play').className = ''; $('voice').style.display = ''; };
+    const rest = (word) => { running = false; node.stop(); says.textContent = word; $('play').className = ''; };
     const step = () => {
         if (!running) return;
         const t = ac.currentTime - began;
         show(t);
         if (t >= LENGTH) { rest('Play again'); at = 0; return; }
-        speak(t);
         requestAnimationFrame(step);
     };
     $('play').onclick = () => {
+        if (!sound) return;
         if (running) { at = ac.currentTime - began; return rest('Play'); }
         ac ||= new AudioContext();
         ac.resume();
@@ -64,11 +49,8 @@
         began = ac.currentTime + 0.05 - at;
         node.start(ac.currentTime + 0.05, at);
         running = true;
-        said = SAY.findIndex(([begins, , , , same]) => begins >= at && !same);
-        if (said < 0) said = SAY.length;
         says.textContent = '';
         $('play').className = 'on';
-        $('voice').style.display = 'none';
         step();
     };
     // the arrows go five seconds back and forth, space plays and pauses
@@ -80,8 +62,10 @@
         show(at);
         if (was) $('play').onclick();
     });
-    addEventListener('resize', () => running || show(at || 40));
-    load().then(() => { show(at || 40); sound = score(); says.textContent = 'Play'; $('play').focus(); }).catch((e) => { says.textContent = 'This browser could not play the film: ' + e.message; });
+    const still = () => at || SCENES.at(-1).at + 8;
+    addEventListener('resize', () => running || show(still()));
+    const spoken = async () => { const r = await fetch('voice.mp3'); if (!r.ok) throw new Error('voice.mp3 ' + r.status); return new OfflineAudioContext(1, 1, 48000).decodeAudioData(await r.arrayBuffer()); };
+    Promise.all([spoken(), load()]).then(([voice]) => { show(still()); sound = score(voice); says.textContent = 'Play'; $('play').focus(); }).catch((e) => { says.textContent = 'This browser could not play the film: ' + e.message; });
 }
 </script>
 </html>
