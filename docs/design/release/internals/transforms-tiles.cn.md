@@ -24,7 +24,7 @@
 2. 四个算子入口先调 `requireSingleWriting`：多写法的函数在入口失败并提示先 `rewrite::extract`；变换不隐式提取（原则 11.3）。
 3. 产物是新函数，原图不动，产物图在变换自己的草稿组（`GraphDraftGroup`）里建，由 `ProgramHold` 持有到函数值造好；读直接调用经 `Program::calleeOf`、`GraphDraft::calleeGraphOf` 问环境表。
 4. 缺规则必须拒绝：原语在规则集里没有规则，变换在这个节点按名停下，不猜。拒绝是停点记录（`walk_stop.h#WalkStop`），变成句子只有一处（`refusal_text.cpp`）；机器可读记录（`READING_REFUSAL`、`LAW_APPLIED`）供测试读，读数只在 `--trace transforms` 时写标准错误。
-5. 类型解析器与内核用同一个键（规则集类型所属的模块）查同一个宿主；"族"由类型上的标记 `ruleset` 判定（`src/compile/src/gir/builder_tags.cpp#declarationIsARuleSet`），不读名字或形状；族内同一算子同一参数类型清单写两条规则是 `DuplicateRuleForOperator`。规则按元素类型实例化，`jvp` 与 `vmap` 同经 `rule_types.h#ruleElementTypeOf`。
+5. 类型解析器与内核用同一个键（规则集类型所属的模块）查同一个宿主；"族"由类型上的标记 `ruleset` 判定（`src/compile/include/camel/compile/gir/ruleset_tag.h#moduleDeclaresRuleSet`），不读名字或形状；族内同一算子同一参数类型清单写两条规则是 `DuplicateRuleForOperator`。规则按元素类型实例化，`jvp` 与 `vmap` 同经 `rule_types.h#ruleElementTypeOf`。
 6. 变换只造一次：`vjp`、`grad` 把变换写在函数体里而不是交出的闭包里；`transpose` 的结果按源图缓存（`TransposeMemo`）。
 7. 图上不存来历：哪个实参是切向由 `Lift` 的参数表约定；唯一标记是 `jvp` 在提升的循环上写的 `tangent.pairs`（`loop_pairs.h#kTangentPairsKey`）。
 8. `split` 的残差读自图不读自类型；前向半的值越过缝，后一半不重算；`#recompute` 只改跨缝的个数，值逐位相同，只重算纯节点。

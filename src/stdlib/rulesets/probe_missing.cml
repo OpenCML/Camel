@@ -10,7 +10,7 @@
 import { ruleset } from rewrite
 
 // The mark that these rules are one rule set: `#ruleset` is what the compiler reads
-// (`src/compile/src/gir/builder_tags.cpp#declarationIsARuleSet`), and the type is this module's own.
+// (`src/compile/include/camel/compile/gir/ruleset_tag.h#moduleDeclaresRuleSet`), and the type is this module's own.
 #ruleset
 type RuleSet = {}
 

@@ -1,16 +1,10 @@
 // The ruleset index, read as it is built: a rule is filed under the head of its left side, and
 // the three shapes are read where the rule is written -- `a + b`, `a * b`, and `-a`.
-rule add_rule(x: float, w: float) { x + w => func (dx: float, dw: float) {
-    dx
-} }
+rule add_rule(x: float, w: float) { x + w => x }
 
-rule mul_rule(x: float, w: float) { x * w => func (dx: float, dw: float) {
-    dx
-} }
+rule mul_rule(x: float, w: float) { x * w => x }
 
-rule neg_rule(x: float) { -x => func (dx: float) {
-    dx
-} }
+rule neg_rule(x: float) { -x => x }
 
 func main() sync {
     println(1)

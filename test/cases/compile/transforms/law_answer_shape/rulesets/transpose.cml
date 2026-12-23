@@ -22,6 +22,10 @@
 // `tensor`'s overloads are in scope, which is what the import below is for.
 import tensor
 import { is_float } from types
+import { ruleset } from rewrite
+
+#ruleset
+type RuleSet = {}
 
 func add::<T>(x: T[...], w: T[...]) => T[...] when is_float::<T>() {
     return x + w

@@ -20,9 +20,7 @@ rule plus_any::<T>(x: T, w: T) { x + w => func (dx: T, dw: T) {
     dx
 } }
 
-rule plus_float(x: T, w: T) { x + w => func (dx: T, dw: T) {
-    dw
-} }
+rule plus_float(x: T, w: T) { x + w => w }
 
 func main() sync {
     println(1)

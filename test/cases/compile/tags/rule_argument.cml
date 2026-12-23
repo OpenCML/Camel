@@ -5,9 +5,7 @@
 
 tag jvp::<F>(rule: F) on func when is_function::<F>()
 
-rule mul_rule(x: float, w: float) { x * w => func (dx: float, dw: float) {
-    dx * w + x * dw
-} }
+rule mul_rule(x: float, w: float) { x * w => x * w }
 
 #jvp(mul_rule)
 func mul(x: float, w: float) => float {

@@ -2,7 +2,7 @@ import { Graph, Node, graphs, nodes } from graph
 import { apply } from rewrite
 
 rule bad(x: int) {
-    x + 0 => func () {
+    x + 0 => {
         var total: int = x
         let bump = func () {
             total = total + 1

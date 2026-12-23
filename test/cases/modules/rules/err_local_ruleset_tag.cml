@@ -1,0 +1,17 @@
+// A tag named `ruleset` that the module declares itself is not the standard rule-set tag:
+// the mark is the tag entity `rewrite::ruleset`, not the word. The module is therefore an
+// ordinary one, and its rule's two sides must answer one result type.
+tag ruleset on type
+
+#ruleset
+type RuleSet = {}
+
+rule local_mark_not_a_ruleset(x: int, y: int) {
+    x + y => func (dx: int) => int {
+        dx + x
+    }
+}
+
+func main() sync {
+    println(true)
+}

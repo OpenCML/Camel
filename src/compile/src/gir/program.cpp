@@ -30,6 +30,7 @@
 #include "builder.h"
 #include "builder_support.h"
 
+#include "camel/compile/gir/ruleset_tag.h"
 #include "camel/core/mm.h"
 #include "camel/core/module/userdef.h"
 #include "camel/core/operator_names.h"
@@ -888,6 +889,11 @@ void Builder::declareModule(const module_ptr_t &module, GCT::Tree &tree, diagnos
     } catch (Diagnostic &d) {
         diags_->add(std::move(d));
     }
+    // Whether the module marks a type with the standard `#ruleset` tag is read from the
+    // construction tree here, after the names and tag exports are in place and before any body
+    // (and its rule entries) exists: the rules a body instantiates carry the family fact from
+    // the moment they are registered.
+    unit.declaresRuleSet = camel::compile::gir::moduleDeclaresRuleSet(*module, exports(), tree);
 }
 
 // ---- Step two: build ----
@@ -2311,12 +2317,12 @@ bool Builder::buildFrom(ModuleUnit &unit) {
     }
     unit.failed = inError(&unit);
     // A transform finds a rule for a primitive by the head of the rule's left side, and the
-    // family it asks is a module that marks a type it declares with `#ruleset`
-    // (`declarationIsARuleSet`). The heads were read while the module's declarations
-    // were read (a rule's `__lhs` has no body at that stage, so nothing here could read them);
-    // they are filed here, where the module and its diagnostics are in hand: one index per
-    // module that wrote rules, read from the module's own pool. A second rule under one head is
-    // refused rather than chosen by order -- in a family, and only there: a module that
+    // family it asks is a module that marks a type it declares with the standard `#ruleset`
+    // tag (`ruleset_tag.h`, read on the unit before its body was built). The heads were read while
+    // the module's declarations were read (a rule's `__lhs` has no body at that stage, so nothing
+    // here could read them); they are filed here, where the module and its diagnostics are in hand:
+    // one index per module that wrote rules, read from the module's own pool. A second rule under
+    // one head is refused rather than chosen by order -- in a family, and only there: a module that
     // declares no family keeps its rules as values a transform may be handed (`rewrite`,
     // `saturate`), two laws of one head written there are two writings whose choice is the
     // engine's, and no index is asked which of them applies. The pool is read and not emptied,
@@ -2329,14 +2335,11 @@ bool Builder::buildFrom(ModuleUnit &unit) {
         // with the module's own name and nothing renames them afterwards, so the pool the
         // reader filed its heads in is this module's.
         rules = camel::core::ruleHeads(unit.module->name());
-        // The mark a module writes to say that these rules are one rule set: `#ruleset` on a
-        // type it declares (`stdlib/rewrite.cml`). The fact was read where the type was
-        // declared, whose tags are the facts just attached (`declarationIsARuleSet`, set on
-        // the unit there): reading it here would have to resolve the tag name, and that
-        // enters the imports of a module this step is still compiling. Nothing here reads the
-        // module's name or the shape of a type, so a module that declares an empty nominal
-        // struct without the mark declares no rule set and keeps its rules as values a
-        // transform may be handed.
+        // The mark a module writes to say that these rules are one rule set: the standard
+        // `#ruleset` tag on a type it declares (`stdlib/rewrite.cml`), read on the unit before its
+        // body was built. Nothing here reads the module's name or the shape of a type, so a module
+        // that declares an empty nominal struct without the mark declares no rule set and keeps its
+        // rules as values a transform may be handed.
         family = unit.declaresRuleSet;
     }
     if (!rules.empty()) {

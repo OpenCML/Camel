@@ -13,13 +13,9 @@ func two(a: float, b: float) => float {
     return a + b
 }
 
-rule probe_declared_one(a: float) { one(a) => func (ba: float) {
-    one(ba)
-} }
+rule probe_declared_one(a: float) { one(a) => one(a) }
 
-rule probe_declared_two(a: float, b: float) { two(a, b) => func (ba: float, bb: float) {
-    two(ba, bb)
-} }
+rule probe_declared_two(a: float, b: float) { two(a, b) => two(a, b) }
 
 func main() sync {
     println(2)

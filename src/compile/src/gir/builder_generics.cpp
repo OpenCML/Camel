@@ -860,6 +860,9 @@ void Builder::settleGenericRuleMaker(
         // Where the rule is written: a report about its condition points here from wherever the
         // instance that revealed the effect is made.
         entry->where = call->origin();
+        // The family fact was read from the module's construction tree before its body was built,
+        // so the entry already knows its rule set when a use in the same body instantiates it.
+        entry->ruleSet = currentUnit()->declaresRuleSet;
     }
     const data_ptr_t idValue =
         tt::as_shared<Data>(std::make_shared<PrimaryData<int64_t>>(static_cast<int64_t>(ruleId)));
@@ -936,7 +939,8 @@ void Builder::settleRuleMaker(
         sides[1],
         sides.size() == 3 ? sides[2] : nullptr);
     if (GenericRuleEntry *entry = genericRuleEntry(*context_, ruleId); entry != nullptr) {
-        entry->where = call->origin();
+        entry->where   = call->origin();
+        entry->ruleSet = currentUnit()->declaresRuleSet;
     }
 }
 
@@ -1216,6 +1220,43 @@ bool Builder::instantiateRuleTemplates(
         lhs = rhs = when = nullptr;
         why              = said.empty() ? "the condition has no operator for this type" : said;
         return false;
+    }
+    // A rule's two sides are two writings of one value, so an ordinary rule's sides answer one
+    // result type. A generic rule's sides are templates with no written result and their bodies
+    // are read only at an instance, so the first tuple that gives both results a type is where the
+    // declaration's requirement can be read. A rule set's sides answer the transform's value and
+    // its derivative, two types by design (`#ruleset`): the mark is the only exemption.
+    if (!baseOnly && !entry.ruleSet && lhs != nullptr && rhs != nullptr &&
+        lhs->funcType() != nullptr && rhs->funcType() != nullptr &&
+        lhs->funcType()->hasExitType() && rhs->funcType()->hasExitType()) {
+        Type *leftResult  = lhs->funcType()->exitType();
+        Type *rightResult = rhs->funcType()->exitType();
+        if (!containsTypeVar(leftResult) && !containsTypeVar(rightResult) &&
+            !leftResult->equals(rightResult)) {
+            if (!entry.resultTypeReported) {
+                entry.resultTypeReported = true;
+                if (Diagnostics *sink = userSink(); sink != nullptr) {
+                    auto diagnostic = sink->of(SemanticDiag::RuleSidesResultTypeMismatch);
+                    if (entry.where != camel::source::kInvalidOriginId) {
+                        diagnostic.atOrigin(entry.where);
+                    }
+                    Diagnostic reported = diagnostic.commit(
+                        entry.name,
+                        leftResult->toString(),
+                        rightResult->toString());
+                    if (declModule != nullptr) {
+                        reported.moduleName = declModule->name();
+                        reported.modulePath = declModule->path();
+                    }
+                }
+            }
+            lhs = rhs = when = nullptr;
+            why              = std::format(
+                "its two sides give different result types ({} and {})",
+                leftResult->toString(),
+                rightResult->toString());
+            return false;
+        }
     }
     // The instance is made and nobody asked whether making it was allowed: a condition that writes
     // an effect is a mistake of the rule wherever it stands, and the type arguments are what

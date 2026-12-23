@@ -18,17 +18,11 @@ func three(a: float, b: float, c: float) => float {
     return a + b + c
 }
 
-rule one_rule(a: float) { one(a) => func (ba: float) {
-    one(ba)
-} }
+rule one_rule(a: float) { one(a) => one(a) }
 
-rule two_rule(a: float, b: float) { two(a, b) => func (ba: float, bb: float) {
-    two(ba, bb)
-} }
+rule two_rule(a: float, b: float) { two(a, b) => two(a, b) }
 
-rule three_rule(a: float, b: float, c: float) { three(a, b, c) => func (ba: float, bb: float, bc: float) {
-    three(ba, bb, bc)
-} }
+rule three_rule(a: float, b: float, c: float) { three(a, b, c) => three(a, b, c) }
 
 func main() sync {
     println(1)

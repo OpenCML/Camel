@@ -43,6 +43,7 @@
 #include "camel/compile/gct/stream_read.h"
 #include "camel/compile/gct/typed_tree.h"
 #include "camel/compile/gct/types.h"
+#include "camel/compile/gir/ruleset_tag.h"
 #include "camel/core/context/context.h"
 #include "camel/core/data/composite/composite.h"
 #include "camel/core/data/primary.h"
@@ -389,6 +390,10 @@ struct TypeChecker::Impl {
     };
     std::unordered_map<const gct::Node *, FunctionFacts> functionFacts_;
     std::unordered_set<const gct::Node *> walkedBodies_;
+    /// Whether this module marks a type it declares with `#ruleset`: the rules of such a module
+    /// are one rule set whose sides answer the transform's value and its derivative, so their
+    /// result types are not one type and are left to the transform that reads the set.
+    bool moduleIsRuleSet_ = false;
     OverlayMap overlay_;
     std::unordered_map<const name::Declaration *, const gct::Node *> bodyOfDecl_;
     size_t overlayDepth_       = 0;
@@ -4542,6 +4547,185 @@ struct TypeChecker::Impl {
         }
     }
 
+    /// The expression a side function hands on: its body, or the tail value of a block, with the
+    /// single-child layers above it stepped through and a `let` name followed to what it bound.
+    /// This is the left side's own expression, as `leftHeadOf` (parse/ast/rule_head.cpp) reads it.
+    const gct::Node *sideResultExpression(const gct::Node *function) const {
+        if (function == nullptr || function->size() < 2 || function->at(1) == nullptr) {
+            return nullptr;
+        }
+        const gct::Node *value = function->at(1);
+        if (value->type() == gct::NodeKind::EXEC) {
+            const gct::Node *tail = nullptr;
+            for (size_t i = value->size(); i > 0; --i) {
+                const gct::Node *statement = value->at(i - 1);
+                if (statement != nullptr && statement->type() == gct::NodeKind::FUNC &&
+                    !statement->name().empty()) {
+                    continue;
+                }
+                tail = statement;
+                break;
+            }
+            if (tail != nullptr && tail->type() == gct::NodeKind::DREF) {
+                const std::string &bound = tail->name();
+                for (size_t i = value->size(); i > 0; --i) {
+                    const gct::Node *statement = value->at(i - 1);
+                    if (statement != nullptr && statement->type() == gct::NodeKind::NREF &&
+                        statement->name() == bound && statement->size() > 0) {
+                        tail = statement->at(0);
+                        break;
+                    }
+                }
+            }
+            value = tail;
+        }
+        while (value != nullptr && value->size() == 1) {
+            value = value->at(0);
+        }
+        return value;
+    }
+
+    /// A name's last segment: the generated side functions and their maker's references are
+    /// written unqualified, while a side under a namespace carries the namespace in its name.
+    static std::string lastSegmentOf(const std::string &name) {
+        const size_t at = name.rfind("::");
+        return at == std::string::npos ? name : name.substr(at + 2);
+    }
+
+    /// A rule's two sides are two writings of one value, so an ordinary rule's sides answer one
+    /// result type. A side written as one operator or one call is the left side a rule can be
+    /// filed under; a left side of any other shape is the graph builder's `RuleLeftIsNotAnOperator`
+    /// to report, so the result-type check does not stand in front of that answer. The result of a
+    /// side with a `#ruleset` module's rule is the transform's lift and its derivative, two types
+    /// by design; the module's tag is the only thing that says so.
+    ///
+    /// The maker's side arguments are references to the generated side functions, so the check is
+    /// made after the module's functions have been read, when both side results are known. A
+    /// generic rule's sides are templates and are judged at their instance; the maker call is
+    /// recognized by the marks on the functions it references, and the instantiated maker skips
+    /// this declaration check.
+    void checkRuleDeclarations() {
+        if (moduleIsRuleSet_) {
+            return;
+        }
+        const gct::node_ptr_t root = tree.root();
+        if (root == nullptr) {
+            return;
+        }
+        std::unordered_map<std::string, const gct::Node *> sideFunctions;
+        for (size_t i = 0; i < root->size(); ++i) {
+            const gct::Node *child = root->at(i);
+            if (child != nullptr && child->type() == gct::NodeKind::FUNC &&
+                child->ruleSide() != gct::RuleSide::None) {
+                sideFunctions.emplace(lastSegmentOf(child->name()), child);
+            }
+        }
+        if (sideFunctions.empty()) {
+            return;
+        }
+        const auto sideOf = [&](const gct::Node *argument) -> const gct::Node * {
+            if (argument == nullptr || (argument->type() != gct::NodeKind::DREF &&
+                                        argument->type() != gct::NodeKind::NREF)) {
+                return nullptr;
+            }
+            const auto found = sideFunctions.find(lastSegmentOf(argument->name()));
+            return found == sideFunctions.end() ? nullptr : found->second;
+        };
+        struct Maker {
+            const gct::Node *node;
+            const gct::Node *left;
+            const gct::Node *right;
+            size_t rightAt;
+        };
+        std::vector<Maker> makers;
+        std::unordered_set<const gct::Node *> seen;
+        const auto scan = [&](auto &&self, const gct::Node *node) -> void {
+            if (node == nullptr) {
+                return;
+            }
+            const gct::Node *leftSide  = nullptr;
+            const gct::Node *rightSide = nullptr;
+            size_t rightAt             = 0;
+            for (size_t i = 1; i < node->size(); ++i) {
+                const gct::Node *side = sideOf(node->at(i));
+                if (side == nullptr) {
+                    continue;
+                }
+                if (side->ruleSide() == gct::RuleSide::Left) {
+                    leftSide = side;
+                } else if (side->ruleSide() == gct::RuleSide::Right) {
+                    rightSide = side;
+                    rightAt   = i;
+                }
+            }
+            if (leftSide != nullptr && rightSide != nullptr && seen.insert(node).second) {
+                makers.push_back(Maker{node, leftSide, rightSide, rightAt});
+            }
+            for (size_t i = 0; i < node->size(); ++i) {
+                self(self, node->at(i));
+            }
+        };
+        scan(scan, root);
+        for (const Maker &maker : makers) {
+            const gct::Node *node   = maker.node;
+            const gct::Node *callee = node->size() > 0 ? node->at(0) : nullptr;
+            if (callee == nullptr ||
+                (callee->type() != gct::NodeKind::DREF && callee->type() != gct::NodeKind::NREF)) {
+                continue;
+            }
+            const std::string makerName = lastSegmentOf(callee->name());
+            if (makerName == "__rule_generic") {
+                continue;
+            }
+            if (makerName != "__rule" && makerName != "__rule_when") {
+                continue;
+            }
+            // The marker of an action rule is the true bool its maker carries after the sides (and
+            // the condition): its right side is a block over the draft, not a value of the left
+            // type. An action rule refuses type or `with` parameters (`RuleActionUnsupported`), so
+            // it is not a generic instance and reaches no `__rule_generic` maker.
+            bool action = false;
+            for (size_t i = maker.rightAt + 1; i < node->size(); ++i) {
+                const gct::Node *argument = node->at(i);
+                if (argument == nullptr || argument->type() != gct::NodeKind::DATA) {
+                    continue;
+                }
+                if (const auto flag =
+                        std::dynamic_pointer_cast<camel::core::data::PrimaryData<bool>>(
+                            argument->data());
+                    flag != nullptr && flag->data()) {
+                    action = true;
+                    break;
+                }
+            }
+            if (action) {
+                continue;
+            }
+            const gct::Node *leftExpression = sideResultExpression(maker.left);
+            if (leftExpression == nullptr || leftExpression->type() != gct::NodeKind::LINK) {
+                continue;
+            }
+            Type *leftResult  = exitTypeOfFunction(maker.left);
+            Type *rightResult = exitTypeOfFunction(maker.right);
+            if (leftResult == nullptr || rightResult == nullptr || !isConcrete(leftResult) ||
+                !isConcrete(rightResult) || leftResult->equals(rightResult)) {
+                continue;
+            }
+            std::string ruleName;
+            if (const gct::node_ptr_t &nameArgument = node->at(1);
+                nameArgument != nullptr && nameArgument->type() == gct::NodeKind::DATA) {
+                if (const auto text = std::dynamic_pointer_cast<camel::core::data::StringData>(
+                        nameArgument->data());
+                    text != nullptr) {
+                    ruleName = text->data();
+                }
+            }
+            diagnostics->of(SemanticDiag::RuleSidesResultTypeMismatch)
+                .atOrigin(node->origin())
+                .commit(ruleName, leftResult->toString(), rightResult->toString());
+        }
+    }
+
     void walkLink(const gct::node_ptr_t &node, const Place &place) {
         if (place.expected != nullptr) {
             recordExpected(node, place.expected);
@@ -7385,6 +7569,10 @@ struct TypeChecker::Impl {
         if (root == nullptr) {
             return;
         }
+        moduleIsRuleSet_ = camel::compile::gir::moduleDeclaresRuleSet(
+            module,
+            module.context()->programExports(),
+            tree);
         // The module root is the top level: its root scope is the module's top-level scope, its
         // `using namespace` statements are in force for everything in the module, and a function
         // written directly in it is the name table's. A function body is read after the module's
@@ -7429,6 +7617,7 @@ struct TypeChecker::Impl {
                 walk(child, Place{nullptr, false, nullptr, hasValueAfter(i)});
             }
         }
+        checkRuleDeclarations();
         // The root's value is its last value statement's, as any block's is.
         Type *blockType = nullptr;
         for (size_t i = root->size(); i > 0; --i) {
