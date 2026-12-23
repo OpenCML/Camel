@@ -390,7 +390,7 @@ to_array: (content: Bytes) => int[] pure
 ```text
 tree_leaves: (tree: T) => L pure
 save_tree: <dir: string, dataset_manifest_sha256: string? = null> (tree: T) => void! panic uses var fs when has_ckpt_form::<T>()
-load_tree: <dataset_manifest_sha256: string? = null> (dir: string) => T! panic uses fs, var console when has_ckpt_form::<T>()
+load_tree: <dataset_manifest_sha256: string? = null> (dir: string) => T! panic uses [fs, var console] when has_ckpt_form::<T>()
 ```
 
 **`debug`** — import { ... } from debug — 2 name(s)
@@ -936,57 +936,57 @@ zen: () => string pure
 **`graph`** — import { ... } from graph — 73 name(s)
 
 ```text
-nodes: (d: Graph) => Node[] uses d, graph
-nodes_before_edits: (d: Graph) => Node[] uses d, graph
-graphs: (d: Graph) => Graph[] uses d, graph
-params: (d: Graph) => Node[] uses d, graph
-exit: (d: Graph) => Node uses d, graph
-inputs: (n: Node) => Node[] uses n, graph
-with_inputs: (n: Node) => Node[] uses n, graph
-sync_inputs: (n: Node) => Node[] uses n, graph
-order_inputs: (n: Node) => Node[] uses n, graph
-users: (n: Node) => Node[] uses n, graph
-alive: (n: Node) => bool uses n, graph
-value_users: (n: Node) => Node[] uses n, graph
-kind: (n: Node) => NodeKind uses n, graph
-op: (n: Node) => Op? uses n, graph
-op_name: (o: Op) => string uses o, graph
-is_pure: (n: Node) => bool uses n, graph
-may_be_recomputed: (n: Node) => bool uses n, graph
-fresh_result: (n: Node) => bool uses n, graph
-may_fault: (n: Node) => bool uses n, graph
-may_be_rearranged: (n: Node) => bool uses n, graph
-is_anchor: (n: Node) => bool uses n, graph
-is_written_slot: (n: Node) => bool uses n, graph
+nodes: (d: Graph) => Node[] uses [d, graph]
+nodes_before_edits: (d: Graph) => Node[] uses [d, graph]
+graphs: (d: Graph) => Graph[] uses [d, graph]
+params: (d: Graph) => Node[] uses [d, graph]
+exit: (d: Graph) => Node uses [d, graph]
+inputs: (n: Node) => Node[] uses [n, graph]
+with_inputs: (n: Node) => Node[] uses [n, graph]
+sync_inputs: (n: Node) => Node[] uses [n, graph]
+order_inputs: (n: Node) => Node[] uses [n, graph]
+users: (n: Node) => Node[] uses [n, graph]
+alive: (n: Node) => bool uses [n, graph]
+value_users: (n: Node) => Node[] uses [n, graph]
+kind: (n: Node) => NodeKind uses [n, graph]
+op: (n: Node) => Op? uses [n, graph]
+op_name: (o: Op) => string uses [o, graph]
+is_pure: (n: Node) => bool uses [n, graph]
+may_be_recomputed: (n: Node) => bool uses [n, graph]
+fresh_result: (n: Node) => bool uses [n, graph]
+may_fault: (n: Node) => bool uses [n, graph]
+may_be_rearranged: (n: Node) => bool uses [n, graph]
+is_anchor: (n: Node) => bool uses [n, graph]
+is_written_slot: (n: Node) => bool uses [n, graph]
 reads_written_slot: (n: Node) => bool uses graph
 ungated: (n: Node) => Node uses graph
 reaches: (a: Node, b: Node) => bool uses graph
 control_regions: (n: Node) => int[] uses graph
 attributes_merge: (a: Node, b: Node) => bool uses graph
-is_constant: (n: Node) => bool uses n, graph
-constant_bytes: (n: Node) => int uses n, graph
-bit_pattern: (n: Node) => int? uses n, graph
+is_constant: (n: Node) => bool uses [n, graph]
+constant_bytes: (n: Node) => int uses [n, graph]
+bit_pattern: (n: Node) => int? uses [n, graph]
 foldable: (n: Node) => bool
 recursive: (n: Node) => bool
-type_of: (n: Node) => TypeRef? uses n, graph
-type_name: (t: TypeRef) => string uses t, graph
-callee: (n: Node) => Graph? uses n, graph
-tags: (n: Node) => string[] uses n, graph
-declaration_tags: (g: Graph) => Tag[] uses g, graph
+type_of: (n: Node) => TypeRef? uses [n, graph]
+type_name: (t: TypeRef) => string uses [t, graph]
+callee: (n: Node) => Graph? uses [n, graph]
+tags: (n: Node) => string[] uses [n, graph]
+declaration_tags: (g: Graph) => Tag[] uses [g, graph]
 declaration_tag_names: (g: Graph) => string[]
 declaration_tags: (n: Node) => Tag[]
-tag_name: (t: Tag) => string uses t, graph
-tag_graphs: (t: Tag) => Graph[] uses t, graph
-rule_of: (g: Graph, name: string) => Graph? uses g, graph
+tag_name: (t: Tag) => string uses [t, graph]
+tag_graphs: (t: Tag) => Graph[] uses [t, graph]
+rule_of: (g: Graph, name: string) => Graph? uses [g, graph]
 name: (g: Graph) => string spelling
 name: (f: F) => string spelling uses graph when is_function::<F>()
 origin: (n: Node) => int spelling
-constant: (n: Node) => T? uses n, graph when is_ordered::<T>()
-region_of: (n: Node) => Region uses n, graph
-region_kind: (r: Region) => RegionKind uses r, graph
-region_parent: (r: Region) => Region? uses r, graph
+constant: (n: Node) => T? uses [n, graph] when is_ordered::<T>()
+region_of: (n: Node) => Region uses [n, graph]
+region_kind: (r: Region) => RegionKind uses [r, graph]
+region_parent: (r: Region) => Region? uses [r, graph]
 show: (n: Node) => string spelling
-id: (h: Node) => int uses h, graph
+id: (h: Node) => int uses [h, graph]
 creation_id: (h: Graph) => int spelling
 creation_id: (h: Node) => int spelling
 creation_id: (h: Op) => int spelling
@@ -994,22 +994,22 @@ size: (g: Graph) => int
 size: (f: F) => int uses graph when is_function::<F>()
 recursive: (g: Graph) => bool
 recursive: (f: F) => bool uses graph when is_function::<F>()
-effects: (g: Graph) => Effects uses g, graph
+effects: (g: Graph) => Effects uses [g, graph]
 effects: (f: F) => Effects uses graph when is_function::<F>()
-shape_text: (n: Node) => string? uses n, graph
-shape_dims: (n: Node) => (int?)[]? uses n, graph
-permissions: (n: Node) => int uses n, graph
-range: (n: Node<T>) => Interval<T> uses n, graph when is_same::<T, i32>() || is_same::<T, int>() || is_same::<T, f32>() || is_same::<T, float>()
-range: (n: Node<Range>) => Interval<int> uses n, graph
-relative_cost: (n: Node) => float uses n, graph
+shape_text: (n: Node) => string? uses [n, graph]
+shape_dims: (n: Node) => (int?)[]? uses [n, graph]
+permissions: (n: Node) => int uses [n, graph]
+range: (n: Node<T>) => Interval<T> uses [n, graph] when is_same::<T, i32>() || is_same::<T, int>() || is_same::<T, f32>() || is_same::<T, float>()
+range: (n: Node<Range>) => Interval<int> uses [n, graph]
+relative_cost: (n: Node) => float uses [n, graph]
 replace: (old: Node, new: Node) => void
 erase: (n: Node) => void uses var n
-merge_attributes: (kept: Node, other: Node) => bool uses var kept, var other
+merge_attributes: (kept: Node, other: Node) => bool uses [var kept, var other]
 eval: (n: Node) => Node? uses var n
-order: (before: Node, after: Node) => void uses var before, var after
+order: (before: Node, after: Node) => void uses [var before, var after]
 inline: (at: Node, fn: G, ...args) => Node uses var at when is_function::<G>()
 inline_call: (at: Node) => Node uses var at
-callee_is_self: (at: Node) => bool uses at, graph
+callee_is_self: (at: Node) => bool uses [at, graph]
 outline: (ns: Node[]) => Node uses var ns
 fuse: (consumer: Node) => Node? uses var consumer
 add_param: (like: Node) => Node uses var like
@@ -1221,7 +1221,7 @@ asian_call_price: (paths: int, steps: int, seed: int) => float pure panic
 
 ```text
 supported_operators: () => string[] pure
-export_model: <out: string = '', target: string = '', trace: bool = false, dump: bool = false, prep_stats: bool = false> (f: F) => F! uses var fs, var console when is_function::<F>()
+export_model: <out: string = '', target: string = '', trace: bool = false, dump: bool = false, prep_stats: bool = false> (f: F) => F! uses [var fs, var console] when is_function::<F>()
 save: <out: string> (m: Model<F>) => void! uses var fs
 model: <dynamic_axes: int[] = [], target: string = 'onnxruntime-cpu'> (fn: F, example: E) => Model<F>! pure when is_function::<F>()
 run: <model: Model<F>> (args: A) => ResultOf<F>! uses var fs when is_function::<F>()

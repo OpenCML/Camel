@@ -66,9 +66,11 @@ inline constexpr std::string_view kBodyMagic = "CAMELCMB";
 /// adds the source-origin table and the per-graph node, region and graph origin indices, so a
 /// cache hit binds the same source positions as a cold compile; version 7 adds the encoded
 /// environment-table key of a by-name callee to each reference entry, with the entry's graph id
-/// and unit key absent, so a direct call names a table entry rather than a unit-local graph. No
-/// body carries a top-level segment yet.
-inline constexpr std::uint32_t kBodyVersion = 7;
+/// and unit key absent, so a direct call names a table entry rather than a unit-local graph;
+/// version 8 adds the unit's operator table and names operators in graph blocks by its indices,
+/// so a body names an operator by the URI it was declared under rather than by a process-local
+/// id. No body carries a top-level segment yet.
+inline constexpr std::uint32_t kBodyVersion = 8;
 
 /// One graph a graph of this unit calls, as the reference table stores it.
 ///
@@ -149,6 +151,9 @@ struct UnitBody {
     /// The unit's type table: index 0 is no type (not stored); entry `i` is the stable description
     /// of local type `i + 1`. Each block the body holds names its types by these indices.
     std::vector<std::string> typeTable;
+    /// The unit's operator table: entry `i` is the URI of the operator a block names by local
+    /// operator `i`, so a body carries no process-local operator id.
+    std::vector<std::string> operatorTable;
     /// The source origins the graphs' nodes, regions and graph entities use, in dependency order:
     /// index 0 is no origin (not stored); entry `i` is body-local origin `i`. Every origin the
     /// graph maps below name, and their transitive parent/input closure, is in this table.

@@ -371,4 +371,5 @@ SyntaxDiag::OpenIntervalHasNoFinishedEnd	test/cases/parse/rulings/open_interval_
 SyntaxDiag::UnexpectedEndOfFile	test/cases/compile/fstring/bad_expr.cml
 SyntaxDiag::UnexpectedToken	test/cases/compile/array_shape/err_const_shape.cml
 SyntaxDiag::UnmatchedClosingDelimiter	test/cases/parse/syntax/unmatched_closing_delimiter.cml
+SyntaxDiag::UsesListNeedsBrackets	test/cases/parse/syntax/uses_list_needs_brackets.cml
 SyntaxDiag::WhenAfterBody	test/cases/parse/rules/when_after_body.cml

@@ -63,5 +63,5 @@ export native func save_tree::<T>(tree: T) => void! panic uses var fs
 /// @fails error value `NotFound` when there is no checkpoint at the path; error value `CheckpointError` when the directory does not hold a tree of the type T, or a file is missing or does not match its recorded sum
 /// @example 'out/ckpt'->load_tree::<{ w: float, step: int }> !! { w: 0.0, step: 0 }
 with <dataset_manifest_sha256: string? = null>
-export native func load_tree::<T>(dir: string) => T! panic uses fs, var console
+export native func load_tree::<T>(dir: string) => T! panic uses [fs, var console]
     when has_ckpt_form::<T>() from 'ckpt:load_tree'

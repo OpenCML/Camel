@@ -174,7 +174,7 @@ digraph GraphIR {
         N35 -> N36 [label="SYNC", type="SYNC"];
     }
     O00 [label="EXIT", type="EXIT"];
-    N37 [label="Function(graph=main, tupleSlots=0)", type="DATA", origin=<ORIGIN>, span="19:0-36:1", srcfile="test/exemplars/08_structured_control_flow/program.cml", value_type="() => int uses var console, env, var fs"];
+    N37 [label="Function(graph=main, tupleSlots=0)", type="DATA", origin=<ORIGIN>, span="19:0-36:1", srcfile="test/exemplars/08_structured_control_flow/program.cml", value_type="() => int uses [var console, env, var fs]"];
     N38 [label="CALL", type="CALL", accesses="write ambient console;read ambient env;rmw ambient fs", value_type="int"];
     N38 -> O00 [label="0", type="EXIT"];
     N37 -> N38 [label="0|0", type="WITH"];

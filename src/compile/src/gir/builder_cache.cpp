@@ -26,6 +26,7 @@
 #include "camel/compile/cache/unit_link.h"
 #include "camel/compile/cache/unit_origins.h"
 #include "camel/core/error/diagnostics/messages/semantic.h"
+#include "camel/core/operator_table.h"
 #include "camel/core/rule_index.h"
 #include "camel/core/symbol.h"
 #include "camel/core/type/composite/func.h"
@@ -1471,11 +1472,31 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
             continue;
         }
         camel::core::type::StableTypeTableWriter typeWriter;
+        std::vector<std::string> operatorUris;
+        std::unordered_map<camel::core::OperId, std::uint32_t> operatorIndices;
+        const auto &operators = camel::core::OperatorTable::instance();
         camel::runtime::GraphBlockEncodeContext context;
         context.unitGraphs =
             std::span<const camel::runtime::GCGraph *const>(graphs.data(), graphs.size());
         context.unitRoot  = program.root();
         context.typeTable = &typeWriter;
+        context.operatorIndex = [&](const std::uint32_t id) -> std::optional<std::uint32_t> {
+            if (id >= operators.size()) {
+                return std::nullopt;
+            }
+            const auto found = operatorIndices.find(id);
+            if (found != operatorIndices.end()) {
+                return found->second;
+            }
+            const std::string_view uri = operators.uri(id);
+            if (uri.empty()) {
+                return std::nullopt;
+            }
+            const auto local = static_cast<std::uint32_t>(operatorUris.size());
+            operatorUris.emplace_back(uri);
+            operatorIndices.emplace(id, local);
+            return local;
+        };
         camel::compile::cache::UnitBody body;
         body.unit           = unit->module->name();
         body.interfaceBytes = info.interfaceBytes;
@@ -1536,7 +1557,8 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
             camel::compile::cache::recordCacheMiss(unit->module->name(), why);
             continue;
         }
-        body.typeTable = typeWriter.entries();
+        body.operatorTable       = std::move(operatorUris);
+        body.typeTable           = typeWriter.entries();
         const auto sourceContext = context_ ? context_->sourceContext() : nullptr;
         if (!sourceContext) {
             const std::string reason = "the program has no source context to take origins from";

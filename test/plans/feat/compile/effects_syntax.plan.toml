@@ -125,7 +125,7 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::NativeResourceMismatch"
 expect_diagnostic_code = "0x030001A4"
-expect_output_contains = ["native_clause_wrong.cml:", "exists", "fs:exists", "pure", "uses fs"]
+expect_output_contains = ["native_clause_wrong.cml:", "exists", "fs:exists", "pure", "uses [fs, external]"]
 
 # ---- Step 5, the other half: what a clause-less declaration publishes ----
 #
@@ -654,7 +654,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "entries.read_and_write"
-desc = "One clause names a read of a resource of the module, a write of another, a write of a resource the body asks nothing more of, and a write of the group `io`, which expands to the console: `uses scale, var acc, var scale, var io` in four declarations. All four compile and print their promise, which is the promise each body keeps -- `var` says a write may happen and asks for no more than that."
+desc = "One clause names a read of a resource of the module, a write of another, a write of a resource the body asks nothing more of, and a write of the group `io`, which expands to the console: `uses [scale, var acc, var scale, var io]` in four declarations. All four compile and print their promise, which is the promise each body keeps -- `var` says a write may happen and asks for no more than that."
 kind = "behavior"
 case = "../../../cases/effects/read_write_entries.cml"
 args = ["${case}"]
@@ -694,14 +694,14 @@ expect_output_contains = ["err_uses_var_function.cml:7:", "The function paramete
 
 [[tests]]
 name = "clause.two_function_parameters_refused"
-desc = "A resource clause records one function operand, so naming two function parameters is refused rather than keeping one and dropping the other without a word. One diagnostic (`SemanticDiag::UnsupportedFunctionInUses`, 0x03000251), naming the second parameter."
+desc = "A clause with several resources writes one bracket list; a bare `uses` names one resource and a comma after it belongs to the enclosing parameter list. The old comma form of two function parameters is therefore the syntax negative of `UsesListNeedsBrackets` (0x02000019), reported at the comma and asking for `uses [a, b]`."
 kind = "negative"
 case = "../../../cases/effects/err_uses_two_functions.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::UnsupportedFunctionInUses"
-expect_diagnostic_code = "0x03000251"
-expect_output_contains = ["err_uses_two_functions.cml:7:", "The function parameter 'g'", "a second function parameter"]
+expect_diagnostic_name = "SyntaxDiag::UsesListNeedsBrackets"
+expect_diagnostic_code = "0x02000019"
+expect_output_contains = ["err_uses_two_functions.cml:7:", "write 'uses [a, b]'"]
 
 [[tests]]
 name = "entries.read_entry_quoted"
@@ -1281,3 +1281,24 @@ expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
 expect_diagnostic_code = "0x030001F1"
 expect_output_contains = ["does not keep its resource promise: console.", "does not keep its resource promise: fs.", "This value has type 'float.. uses var console', which is not the declared type 'float.. pure'"]
 expect_output_not_contains = ["any ambient, any foreign, any handle, any object"]
+
+[[tests]]
+name = "clause.uses_bracket_entries_run"
+desc = "A clause with two resources is one bracket list and the function keeps its promise: `work` reads `fs` and writes `console` while printing, and `single` writes a one-entry bracket list that is accepted as the bare form. The bare entry inside the function type of `g(f: () => int uses fs, n: int)` ends at the comma of `g`'s parameter list; it is not read as a second resource. `takes` accepts the two-resource function type of `work` and does not call it."
+kind = "behavior"
+case = "../../../cases/effects/uses_bracket_entries.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "bracket\n1\n1\n2\n1\n"
+timeout_ms = 10000
+
+[[tests]]
+name = "clause.uses_bracket_entries_print"
+desc = "The printed program keeps a bracket list only where the clause has several resources: `takes` prints its two-resource function-type parameter as `uses [var console, fs]`, while the clause inside `g`'s one-resource function-type parameter stays one bare entry before the parameter comma."
+kind = "behavior"
+case = "../../../cases/effects/uses_bracket_entries.cml"
+args = ["${case}", "std::cml", "std::nop"]
+expect_exit = 0
+expect_stdout_contains = ["f: () => int uses [var console, fs]", "g(f: () => int uses fs, n: int)"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000

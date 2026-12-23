@@ -47,8 +47,8 @@ export const SPELLINGS = [
     '<w: int> (a: int) => int', '<w: int, v: string> (a: int) => int', '<w: int> () => int',
     '<var w: int> (a: int) => int', '<w: int[]> (a: int[]) => int',
     '(a: int) => int pure', '() => int pure', '(a: int[]) => int[] pure', '((a: int) => int uses a)',
-    '((a: int, b: int) => int uses a)', '((a: int, b: int) => int uses a, b)', '((a: int) => int uses var console)',
-    '((a: int) => int uses var fs)', '((a: int) => int uses var console, a)',
+    '((a: int, b: int) => int uses a)', '((a: int, b: int) => int uses [a, b])', '((a: int) => int uses var console)',
+    '((a: int) => int uses var fs)', '((a: int) => int uses [var console, a])',
     '<w: int> (a: int) => int pure', '(<w: int> (a: int) => int uses a)',
     // collections
     'Map<string, int>', 'Map<int, string[]>', 'Map<string, (int?)>', 'Map<string, Map<string, int>>',

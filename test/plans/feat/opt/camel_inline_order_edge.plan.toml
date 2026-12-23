@@ -234,7 +234,7 @@ verify_script = '''
     }
     const instance = signatures
     const signature = instance[0]
-    if (!signature.endsWith("=> int uses var console, var fs")) {
+    if (!signature.endsWith("=> int uses [var console, var fs]")) {
         fail("the instance's declared clause does not carry the effect the call brings (read the funcType text): " + signature)
     }
 }
@@ -247,7 +247,7 @@ kind = "behavior"
 case = "../../../cases/opt/camel_inline/instance_declares_the_effect_the_call_brings.cml"
 args = ["${case}", "std::jgir", "std::nop"]
 expect_exit = 0
-expect_stdout_contains = ["\"signature\": \"(f: ((x: int) => int uses var console, var fs), x: int) => int uses var console, var fs\""]
+expect_stdout_contains = ["\"signature\": \"(f: ((x: int) => int uses [var console, var fs]), x: int) => int uses [var console, var fs]\""]
 timeout_ms = 120000
 verify_script = '''
 ({ input }) => {
@@ -259,7 +259,7 @@ verify_script = '''
     }
     const instance = signatures
     const signature = instance[0]
-    if (!signature.endsWith("=> int uses var console, var fs")) {
+    if (!signature.endsWith("=> int uses [var console, var fs]")) {
         fail("the instance's declared clause does not carry the effect the call brings: " + signature)
     }
 }

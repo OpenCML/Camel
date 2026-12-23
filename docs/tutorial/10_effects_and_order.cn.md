@@ -363,7 +363,7 @@ camel docs/tutorial/examples/10_resources.cml
 
 ```text
             tooltip="(s: Slot&) => int uses s";
-            tooltip="() => void uses var db, var console";
+            tooltip="() => void uses [var db, var console]";
             tooltip="(var cell: int) => int uses var cell";
 ```
 

@@ -190,6 +190,14 @@ const std::unordered_map<SyntaxDiag, DiagInfo> &getSyntaxDiagInfoMap() {
             },
         },
         {
+            SyntaxDiag::UsesListNeedsBrackets,
+            {
+                "UsesListNeedsBrackets",
+                "A 'uses' clause with several resources writes them in brackets: write 'uses [a, b]'.",
+                "One resource is written bare: 'uses fs'. Two or more are one bracket list: 'uses [fs, var console]'. A comma after a bare entry ends the clause and belongs to the enclosing parameter or field list; a resource written after that comma is not part of the clause.",
+            },
+        },
+        {
             SyntaxDiag::ComparisonAcrossLines,
             {
                 "ComparisonAcrossLines",

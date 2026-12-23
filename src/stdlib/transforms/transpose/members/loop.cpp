@@ -828,6 +828,47 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
         // again by the loop above (`rounds - 1`, said once in `reverseFirstRound`).
         loopNorm.push_back(firstRound);
     }
+    // A cotangent can arrive at the loop whole when the loop is the exit of the linear
+    // function itself: the backward half of a loop answers the loop's value, and the
+    // transposition then hands the loop the cotangent of that answer. Its members are
+    // the state cotangents in state order. The loop's own member reads never appear in
+    // that case, so no member slot is filed; the whole cotangent is split here rather
+    // than leaving the states at the zero their seeds default to. A state with no
+    // cotangent space is carried unchanged and takes no member. The reads are built in
+    // the loop's own region: they are norm inputs of the reverse loop.
+    if (collections == 0 && (stateCount != 1 || carriedCount != 1) &&
+        ctLoop != rt::kInvalidNodeRef && carriedCount > 0) {
+        if (const auto slotsNow = memberCotangents.find(ref);
+            slotsNow == memberCotangents.end() ||
+            std::all_of(slotsNow->second.begin(), slotsNow->second.end(), [](gc_node_ref_t slot) {
+                return slot == rt::kInvalidNodeRef;
+            })) {
+            std::vector<gc_node_ref_t> fromWhole(carriedCount, rt::kInvalidNodeRef);
+            if (carriedCount == 1) {
+                fromWhole[0] = ctLoop;
+            } else if (carriedCount > 1) {
+                for (size_t c = 0; c < carriedCount; ++c) {
+                    const gc_node_ref_t read = draft.addMemberReadNode(stateCotangentTypes[c], c);
+                    const std::array<gc_node_ref_t, 1> source{ctLoop};
+                    draft.setNormInputs(read, std::span<const gc_node_ref_t>(source.data(), 1));
+                    fromWhole[c] = read;
+                }
+            }
+            if (std::all_of(fromWhole.begin(), fromWhole.end(), [](gc_node_ref_t seed) {
+                    return seed != rt::kInvalidNodeRef;
+                })) {
+                std::vector<gc_node_ref_t> &slots = memberCotangents[ref];
+                if (slots.size() < stateCount) {
+                    slots.resize(stateCount, rt::kInvalidNodeRef);
+                }
+                for (size_t c = 0; c < carriedCount; ++c) {
+                    if (slots[carriedStates[c]] == rt::kInvalidNodeRef) {
+                        slots[carriedStates[c]] = fromWhole[c];
+                    }
+                }
+            }
+        }
+    }
     // One seed per state: the cotangent the loop's value carried for that state. With
     // one state that is the whole cotangent of the loop's value; with several it is the
     // slot of the tuple that the component reads filled in.
