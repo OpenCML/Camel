@@ -8,6 +8,11 @@
 *.bat text eol=crlf
 *.cmd text eol=crlf
 
+# A line's cards are merged card by card, by the driver scripts/merge-batch.mjs hands to git; without the
+# driver git merges them as text. A line's history only grows, so both sides' entries are kept.
+internal/work/lines/*/cards.toml merge=cards
+internal/work/lines/*/history.md merge=union
+
 # Never text.
 *.npy binary
 *.png binary
