@@ -102,7 +102,6 @@ class InstanceTable {
     InstanceRecord &request(const InstanceKey &key, const camel::compile::Template *tmpl);
     /// The record whose copy covers `(tree, id)`, when a copy does.
     const InstanceRecord *findByBody(const gct::Tree *tree, gct::Tree::NodeId id) const;
-    InstanceRecord *findByBody(const gct::Tree *tree, gct::Tree::NodeId id);
     std::size_t size() const { return records_.size(); }
 
     void noteClone();
