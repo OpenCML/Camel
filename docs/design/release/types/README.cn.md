@@ -96,7 +96,7 @@ type Tree<T> = enum { Leaf, Node(Tree<T>, T, Tree<T>) }
 
 ### 4.1 前端：类型检查阶段拥有本组的全部计算
 
-目标架构把前端分成各管一件事的阶段（`docs/design/architecture/abstractions.cn.md` 第 8 节）。本组的计算全部属于第 3 阶段"类型检查"：推断、重载选择、`when` 求值、泛型实例化、静态展开、类型函数求值都在这里做，产出类型完整的树；第 4 阶段建图只做机械的翻译，拿到的已经是展开后的直线代码与具体实例。类型推断留在前端、不改成图上的分析（`docs/design/architecture/README.cn.md` 第 6 节），因为泛型与重载在建图时就需要类型。
+目标架构把前端分成各管一件事的阶段（`docs/design/architecture/abstractions.cn.md` 第 8 节）。本组的计算都在"源码到图"这一步完成，分在两个阶段：推断、重载选择、`when` 求值、泛型实例化、类型函数求值在第 3 阶段"类型检查"做，产出类型完整的树；静态展开（`match type`、`static for`、`static loop`、`static` 调用与键 `t.[n]` 的编译期值）在第 4 阶段建图时解析、就地展开（`docs/design/release/internals/frontend.cn.md`「翻译的规则」），建图器按检查器的记录翻译，拿到的树类型已完整。类型推断留在前端、不改成图上的分析（`docs/design/architecture/README.cn.md` 第 6 节），因为泛型与重载在建图时就需要类型。
 
 - **按强连通分量推进**：函数的资源由函数体推出（原则 3.3），又进入特化键，所以类型检查不是整个程序走完一遍再走下一遍，而是按调用图的强连通分量自下而上，逐个分量推进（abstractions 第 8 节）。
 - **重载选择只有一个解析器**：普通调用、部分应用 `f<w>`、管道、运算符、`when` 分臂走同一个（原则 7.1"重载选择先精确、后进入"，abstractions 第 8 节）。
