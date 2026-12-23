@@ -13,7 +13,15 @@ let c, A = 1; // the canvas, and how much of the scene is there
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const mix = (a, b, m) => a + (b - a) * m;
 const ramp = (t, a, b) => clamp((t - a) / (b - a));
-const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2);
+// Nothing here goes at an even pace. What moves to a place leaves at once and takes its time to arrive; the camera starts
+// and stops more softly; and a piece of work is slow to start, then done all of a sudden, which is when its note is heard.
+const both = (x) => (x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2);
+const ease = (x) => both(x ** 0.6), glide = (x) => both(x ** 0.85), work = (x) => both(x ** 1.5);
+// a clock that does the same: `x` counts pieces of work
+const pace = (x) => Math.floor(x) + work(x - Math.floor(x));
+// the time at which something that only grows, from 0 at `a` to 1 at `b`, has grown to `v`
+function reaches(grown, v, a, b) { let lo = 0, hi = 1; for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; if (grown(m) < v) lo = m; else hi = m; } return mix(a, b, hi); }
+const wave = (t, at, d) => Math.sin(Math.PI * ramp(t, at, at + d)); // there and back
 const settle = (x) => 1 - (1 - x) ** 4;
 const E = (t, at, d = 0.6) => ease(ramp(t, at, at + d));
 const tween = (a, b, m) => a.map((v, i) => mix(v, b[i], m));
@@ -91,7 +99,7 @@ function view([cx, cy, zoom], inside, [mx, my] = [960, 540]) {
 function camera(t, stops) {
     let at = stops[0][1];
     for (const [from, to, d = 1.2] of stops.slice(1)) {
-        const m = E(t, from, d);
+        const m = glide(ramp(t, from, from + d));
         // zooming is even when each moment multiplies the size by the same
         at = [mix(at[0], to[0], m), mix(at[1], to[1], m), Math.exp(mix(Math.log(at[2]), Math.log(to[2]), m))];
     }

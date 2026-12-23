@@ -5,6 +5,8 @@ The promo film, drawn by one rule: everything on screen says something, and what
 - From left to right is time, or what depends on what. Side by side is at the same time.
 - A colour is a value, the same one in the code, in the graph and on the cores; a blend is made of what went into it.
 - Pale has not happened yet, full has. A thing moves only when what it means changes.
+- Nothing moves at an even pace. What goes to a place leaves at once and takes its time to arrive, a piece of work is
+  done all of a sudden, on its note, and between two things that move there is a moment in which nothing does.
 - The graph stays while it runs, and values go through it.
 - The sound keeps the rule: a value is a note, heard when it has been computed. Run line by line the program is a tune,
   and run by what it depends on it is a chord and two more.
