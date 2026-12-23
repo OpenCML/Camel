@@ -29,7 +29,8 @@ func target(ts: float[6], t: int) => float {
 /// The loop: the model's state `v` moves one step per round, every round's residual is collected,
 /// and the budget on the summed squared residuals decides how many rounds run. The loop hands the
 /// sequence of its states (`docs/design/release/reference/repetition.cn.md:36`), so the final
-/// states are read from the outer vars after it (`:39`); a loop that makes no round leaves those
+/// states are read from the outer vars after it
+/// (`docs/design/release/reference/repetition.cn.md:39`); a loop that makes no round leaves those
 /// vars at the values they started from.
 func forward(w: float[4], xs: float[6, 4], ts: float[6], budget: float[1]) => (float[], int, float[4], float) {
     var acc = [] as float[]
