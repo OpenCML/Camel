@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fixed build and test slots on one host.
 #
-# A build or a plan run takes one of three slots of its kind and keeps it until it
+# A build takes one of four slots, a plan run one of three, and keeps it until it
 # ends. The slots are plain files under a directory, each held with `flock`: the
 # kernel releases a held lock when the last process that holds the descriptor dies,
 # so a killed run gives its slot back with no lease, no expiry and no reaper. That
@@ -64,7 +64,8 @@ path_of() { echo "$slot_dir/$1-$2.lock"; }
 held() {
     need_flock
     local k="$1" i f holder
-    for i in 0 1 2; do
+    for i in 0 1 2 3; do
+        [ "$k" = test ] && [ "$i" = 3 ] && continue
         f=$(path_of "$k" "$i")
         [ -f "$f" ] || continue
         holder=$(flock -n "$f" -c 'echo free' 2>/dev/null || true)

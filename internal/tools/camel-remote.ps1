@@ -30,7 +30,7 @@
 #     phase to the panel's state files, and exits with the build's or the plan's own exit code.
 #
 # The host keeps one checkout per worktree name for its **sources**, and one tree per **build slot**
-# for the `build/` and `out/` that a build writes (`~/<workroot>/.slots/build-<slot>/`, three of them,
+# for the `build/` and `out/` that a build writes (`~/<workroot>/.slots/build-<slot>/`, four of them,
 # shared by the lanes). A checkout holds no build output, so it is cheap to keep, and a slot's tree is
 # the build directory every lane that takes that slot reuses: `cmake` records the absolute path of the
 # source directory in its cache, so a slot's tree is always filled at the same path and the sources
@@ -6448,6 +6448,9 @@ take_slot() {   # take_slot <kind> <fd>: hold one slot of that kind, waiting for
     slot_kind=`$1
     slot_fd=`$2
     first=`$(slot_first)
+    # Four build slots, three test slots; `host-slots.sh status` reads the same numbers.
+    last=2
+    [ "`$slot_kind" = build ] && last=3
     # The mark is placed BEFORE the first poll, so a reading that arrives after this line sees
     # a merger waiting; one that was already waiting sees it on its next round. It says "I am
     # waiting for one of these", and comes off the moment this run has one (`slot_priority_clear`
@@ -6456,7 +6459,7 @@ take_slot() {   # take_slot <kind> <fd>: hold one slot of that kind, waiting for
     while :; do
         if slot_may_take; then
             i=`$first
-            while [ "`$i" -le 2 ]; do
+            while [ "`$i" -le "`$last" ]; do
                 open_slot_fd "`$slot_fd" "`$slot_dir/`$slot_kind-`$i.lock" || { wait_notice_stop; return 1; }
                 if flock -n "`$slot_fd"; then
                     [ -n "`${wait_notice_pid:-}" ] && wait_notice_end
