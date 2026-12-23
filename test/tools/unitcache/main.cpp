@@ -1553,6 +1553,7 @@ int readBeside(const std::string &source) {
 }
 
 int main(int argc, char **argv) {
+    camel::initialize();
     const std::string mode = argc > 1 ? argv[1] : "--self-check";
     if (mode == "--body") {
         try {
