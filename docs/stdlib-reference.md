@@ -3451,7 +3451,7 @@ The number of elements in a tensor: the product of its extents.
 
 ```camel
 dim: <axis: int> (t: T[...]) => int pure when is_numeric::<T>()
-dim: <axis: i32> (t: T[...]) => int when is_numeric::<T>()
+dim: <axis: i32> (t: T[...]) => int pure when is_numeric::<T>()
 ```
 
 The extent of one axis: the axis is a position counted from 0.
@@ -6835,9 +6835,9 @@ Whether a Json is the JSON null.
 
 ```camel
 get: <key: string> (j: Json) => Json? pure
-get: <key: string> (j: Json?) => Json?
-get: <key: string> (j: Json!) => Json?!
-get: <key: string> (j: Json?!) => Json?!
+get: <key: string> (j: Json?) => Json? pure
+get: <key: string> (j: Json!) => Json?! pure
+get: <key: string> (j: Json?!) => Json?! pure
 ```
 
 The member key of an object; null when j is not an object, has no such member, or is null
@@ -6850,9 +6850,9 @@ itself (so that calls chain: `j->get<key: 'a'>->get<key: 'b'>`).
 
 ```camel
 get: <key: int> (j: Json) => Json? pure
-get: <key: int> (j: Json?) => Json?
-get: <key: int> (j: Json!) => Json?!
-get: <key: int> (j: Json?!) => Json?!
+get: <key: int> (j: Json?) => Json? pure
+get: <key: int> (j: Json!) => Json?! pure
+get: <key: int> (j: Json?!) => Json?! pure
 ```
 
 The element key of an array; null when j is not an array, the index is out of range, or j is
@@ -6866,9 +6866,9 @@ the Json to take is written as a string or as an integer, and the argument's typ
 
 ```camel
 as_bool: (j: Json) => bool? pure
-as_bool: (j: Json?) => bool?
-as_bool: (j: Json!) => bool?!
-as_bool: (j: Json?!) => bool?!
+as_bool: (j: Json?) => bool? pure
+as_bool: (j: Json!) => bool?! pure
+as_bool: (j: Json?!) => bool?! pure
 ```
 
 The bool a Json holds; null for any other kind.
@@ -6880,9 +6880,9 @@ The bool a Json holds; null for any other kind.
 
 ```camel
 as_int: (j: Json) => int? pure
-as_int: (j: Json?) => int?
-as_int: (j: Json!) => int?!
-as_int: (j: Json?!) => int?!
+as_int: (j: Json?) => int? pure
+as_int: (j: Json!) => int?! pure
+as_int: (j: Json?!) => int?! pure
 ```
 
 The integer a Json holds; null for any other kind (a number with a fraction is not an int).
@@ -6894,9 +6894,9 @@ The integer a Json holds; null for any other kind (a number with a fraction is n
 
 ```camel
 as_float: (j: Json) => float? pure
-as_float: (j: Json?) => float?
-as_float: (j: Json!) => float?!
-as_float: (j: Json?!) => float?!
+as_float: (j: Json?) => float? pure
+as_float: (j: Json!) => float?! pure
+as_float: (j: Json?!) => float?! pure
 ```
 
 The number a Json holds, an integer included; null for any other kind.
@@ -6908,9 +6908,9 @@ The number a Json holds, an integer included; null for any other kind.
 
 ```camel
 as_string: (j: Json) => string? pure
-as_string: (j: Json?) => string?
-as_string: (j: Json!) => string?!
-as_string: (j: Json?!) => string?!
+as_string: (j: Json?) => string? pure
+as_string: (j: Json!) => string?! pure
+as_string: (j: Json?!) => string?! pure
 ```
 
 The string a Json holds; null for any other kind.
@@ -6922,9 +6922,9 @@ The string a Json holds; null for any other kind.
 
 ```camel
 as_array: (j: Json) => Json[]? pure
-as_array: (j: Json?) => Json[]?
-as_array: (j: Json!) => Json[]?!
-as_array: (j: Json?!) => Json[]?!
+as_array: (j: Json?) => Json[]? pure
+as_array: (j: Json!) => Json[]?! pure
+as_array: (j: Json?!) => Json[]?! pure
 ```
 
 The elements of a JSON array; null for any other kind.
@@ -6936,9 +6936,9 @@ The elements of a JSON array; null for any other kind.
 
 ```camel
 as_object: (j: Json) => Map<string, Json>? pure
-as_object: (j: Json?) => Map<string, Json>?
-as_object: (j: Json!) => Map<string, Json>?!
-as_object: (j: Json?!) => Map<string, Json>?!
+as_object: (j: Json?) => Map<string, Json>? pure
+as_object: (j: Json!) => Map<string, Json>?! pure
+as_object: (j: Json?!) => Map<string, Json>?! pure
 ```
 
 The members of a JSON object, by name; null for any other kind.
@@ -6967,7 +6967,7 @@ fields in the order of its type, so the same value gives the same text.
 
 ```camel
 decode_as: (source: string) => T! pure panic when has_json_form::<T>()
-decode_as: (source: Json) => T! panic when has_json_form::<T>()
+decode_as: (source: Json) => T! pure panic when has_json_form::<T>()
 ```
 
 The value a JSON text (or a Json decoded before) describes, decoded to the type T. A part of
@@ -7325,30 +7325,32 @@ rather than spun through by the program.
 #### `with_probe`
 
 ```camel
-with_probe: <base: int, step: int = 10, mode: int = 0> (x: T) => int
+with_probe: <base: int, step: int = 10, mode: int = 0> (x: T) => int pure
 ```
 
 `base * 10000 + step * 100 + mode`: the three `with` values the call ended with, the defaults of
 the parameters it left out among them. A native operator with a generic declaration, for the
 tests that pin where the names and the defaults of a call come from.
 
+- Pure.
 - Example: `with_probe<1>(0)` gives `11000`
 
 #### `with_probe`
 
 ```camel
-with_probe: <base: int, step: int = 10, mode: int = 0> (xs: int[]) => int
+with_probe: <base: int, step: int = 10, mode: int = 0> (xs: int[]) => int pure
 ```
 
 The same for an array: the number plus the length of the array, so a test reads which of the two
 declarations of the name a call reached.
 
+- Pure.
 - Example: `with_probe<1>([5, 6])` gives `11002`
 
 #### `arity_probe`
 
 ```camel
-arity_probe: <tag: int, extra: int[] = []> (f: F, example: E) => int when is_function::<F>()
+arity_probe: <tag: int, extra: int[] = []> (f: F, example: E) => int pure when is_function::<F>()
 ```
 
 An operator that wants a function and an example and writes `when is_function::<F>()`, the
@@ -7356,16 +7358,18 @@ condition a pass writes: the count of ordinary parameters (a pass takes one) tel
 apart, so this is an operator, exported and callable with its `with` arguments by name, as
 `onnx::export_model` is. It gives `tag * 10 + len(extra)`.
 
+- Pure.
 - Example: `arity_probe<7, [1]>(func (x: int) => int { x }, 0)` gives `71`
 
 #### `device_array`
 
 ```camel
-device_array: () => int[]
+device_array: () => int[] pure
 ```
 
 An ordinary int array with CUDA storage for host-access diagnostic tests.
 
+- Pure.
 - Example: `device_array()`
 
 #### `impl_ordinary`
@@ -7444,12 +7448,13 @@ impl_kernel_arms_agreement: (a: T, b: T) => T
 #### `at`
 
 ```camel
-at: (a: T, b: T) => T panic
+at: (a: T, b: T) => T pure panic
 ```
 
 A declaration of this module that it exports: the fixtures of the compile layer reach a
 declaration's group through it, and one of them tags it as another module's kernel.
 
+- Pure.
 - Example: `at::<int>(1, 2)` gives `3`
 
 #### `second`
@@ -7561,7 +7566,7 @@ held_graphs_add: (a: T, b: T) => T
 #### `overload_set`
 
 ```camel
-overload_set: (a: int, b: int) => int
+overload_set: (a: int, b: int) => int pure
 overload_set: (s: string) => string
 ```
 
@@ -7571,6 +7576,7 @@ two are one overload set (design principles 6.4), so what this module exports un
 the whole set: a call that takes either declaration resolves, and the two answers are told apart
 (42 from the kernel, `body text` from the body).
 
+- Pure.
 - Example: `overload_set(19, 23)` gives `42`
 
 <a id="this"></a>
@@ -9277,7 +9283,7 @@ the tests use) are in `lib/tiles/signatures/tiles.cml`.
 #### `upload`
 
 ```camel
-upload: (value: f32[...]) => f32[...]
+upload: (value: f32[...]) => f32[...] pure
 ```
 
 Moves f32, i64 or bool arrays and supported scalar values, alone or inside a tuple or a
@@ -9286,13 +9292,14 @@ already an ordinary value is passed through. A leaf of any other type is refused
 is compiled, and without a device nothing moves. The move is pure: the value keeps its type and
 structure, and where a data block lives is not observable (docs/design/release/targets/gpu/values.cn.md 3).
 
+- Pure.
 - Example (a fragment, not compiled): `host->upload` gives `the same host array, its data block on the device`
 - Why it is not compiled: `host` is a host tensor the caller has: the example writes the move, and a doc example has no device to move a value to
 
 #### `download`
 
 ```camel
-download: (value: f32[...]) => f32[...]
+download: (value: f32[...]) => f32[...] pure
 ```
 
 Brings the device data blocks of the value back to the host and gives the same tree back: the
@@ -9300,6 +9307,7 @@ type is unchanged, and a leaf that is already an ordinary value is passed throug
 device nothing moves. The move is pure, for the same reason as `upload`: the value keeps its
 type and structure, and where a data block lives is not observable.
 
+- Pure.
 - Example (a fragment, not compiled): `resident->download` gives `the same array, its data block on the host`
 - Why it is not compiled: `resident` is a host value the example writes: the example writes the download, and a doc example has no device to take one from
 
@@ -9356,7 +9364,7 @@ text.
 #### `regions`
 
 ```camel
-regions: <fn: (a: f32, b: f32) => f32> () => string
+regions: <fn: (a: f32, b: f32) => f32> () => string pure
 ```
 
 The regions the compiler would take for the whole program, as text: which nodes would run on
@@ -9365,6 +9373,7 @@ resource -- it neither executes the graph nor initializes CUDA -- so it writes n
 clause, and it is not folded: the answer is an analysis of a graph the compiler cannot see
 through.
 
+- Pure.
 - Example: `regions<func (a: f32, b: f32) => f32 { a + b }>()`
 
 #### `gpu`
@@ -9966,7 +9975,7 @@ result is shaped like `table`.
 
 ```camel
 softmax_cross_entropy: (logits: f32[...], target: f32[...]) => float pure
-softmax_cross_entropy: (logits: f32[...], target: f32[...] | number[]) => float
+softmax_cross_entropy: (logits: f32[...], target: f32[...] | number[]) => float pure
 ```
 
 The mean softmax cross-entropy of rank-2 `logits` `[batch, classes]` against a same-shaped
@@ -9982,7 +9991,7 @@ the same as the one-hot form's.
 
 ```camel
 softmax_cross_entropy_grad: (logits: f32[...], target: f32[...], dy: number) => f32[...] pure
-softmax_cross_entropy_grad: (logits: f32[...], target: f32[...] | number[], dy: number) => f32[...]
+softmax_cross_entropy_grad: (logits: f32[...], target: f32[...] | number[], dy: number) => f32[...] pure
 ```
 
 The gradient of `softmax_cross_entropy` with respect to `logits`, scaled by `dy`; the result is
@@ -10353,12 +10362,13 @@ are the ruleset's, by the operator of their left side.
 #### `grad`
 
 ```camel
-grad: (f: F) => Gradient<F> when is_function::<F>()
+grad: (f: F) => Gradient<F> pure when is_function::<F>()
 ```
 
 The gradient function of `f`: it takes the parameters of `f` and gives the gradient of `f`'s
 result with respect to its first `with` parameter, in the type of that parameter.
 
+- Pure.
 - Example:
 
 ```camel
@@ -10370,7 +10380,7 @@ let loss_grad = grad(func <w: float>(x: float) { w * x })
 #### `grad`
 
 ```camel
-grad: (f: F, constas has_aux: bool) => GradientAndAux<F> when is_function::<F>()
+grad: (f: F, constas has_aux: bool) => GradientAndAux<F> pure when is_function::<F>()
 ```
 
 The same over a function whose result is the pair `(value, aux)`: the first element is
@@ -10378,6 +10388,7 @@ differentiated and the second is handed back unchanged, so the gradient function
 `(gradient, aux)` -- JAX's `grad(f, has_aux=True)`. `has_aux` has to be the constant `true`:
 the pair is split, or the writer means the plain form and writes `grad(f)`.
 
+- Pure.
 - Example:
 
 ```camel
@@ -10389,7 +10400,7 @@ let loss_grad = grad(func <w: float>(x: float) { (w * x, x) }, has_aux: true)
 #### `grad`
 
 ```camel
-grad: (f: F, constas has_aux: bool = false) => Gradient<F> when is_function::<F>()
+grad: (f: F, constas has_aux: bool = false) => Gradient<F> pure when is_function::<F>()
 ```
 
 The plain transform written with its value: `has_aux: false` is the same transform `grad(f)`
@@ -10399,6 +10410,7 @@ call is compiled, so a value the program computes names neither. The parameter i
 writes its default, so a call may leave it out and take `false`: `grad(f)` is the plain form
 without the argument written, and `grad(f, has_aux: false)` is the same plain form written out.
 
+- Pure.
 - Example:
 
 ```camel
@@ -10410,12 +10422,13 @@ let loss_grad = grad(func <w: float>(x: float) { w * x }, has_aux: false)
 #### `with_grad`
 
 ```camel
-with_grad: (f: F) => ValueAndGradient<F> when is_function::<F>()
+with_grad: (f: F) => ValueAndGradient<F> pure when is_function::<F>()
 ```
 
 The value and the gradient together: the function it gives returns `(result of f, gradient)`,
 the pair a training step needs from one evaluation. The same compile-time refusals as `grad`.
 
+- Pure.
 - Example:
 
 ```camel
@@ -10427,13 +10440,14 @@ let step = with_grad(func <w: float>(x: float) { w * x })
 #### `with_grad`
 
 ```camel
-with_grad: (f: F, constas has_aux: bool) => ValueAndGradientAndAux<F> when is_function::<F>()
+with_grad: (f: F, constas has_aux: bool) => ValueAndGradientAndAux<F> pure when is_function::<F>()
 ```
 
 The value, the auxiliary value and the gradient of a function whose result is `(value, aux)`:
 the pair the function gives is returned whole, followed by the gradient --
 `((value, aux), gradient)`, JAX's `value_and_grad(f, has_aux=True)`.
 
+- Pure.
 - Example:
 
 ```camel
@@ -10445,12 +10459,13 @@ let step = with_grad(func <w: float>(x: float) { (w * x, x + 1.0) }, has_aux: tr
 #### `with_grad`
 
 ```camel
-with_grad: (f: F, constas has_aux: bool) => ValueAndGradient<F> when is_function::<F>()
+with_grad: (f: F, constas has_aux: bool) => ValueAndGradient<F> pure when is_function::<F>()
 ```
 
 The plain transform of the pair above, written with its value: `has_aux: false` is the same
 transform `with_grad(f)` gives -- a pair result is not split -- and `true` is the pair form.
 
+- Pure.
 - Example:
 
 ```camel
@@ -11007,7 +11022,7 @@ because it decides which file, not what is written.
 #### `model`
 
 ```camel
-model: <dynamic_axes: int[] = [], target: string = 'onnxruntime-cpu'> (fn: F, example: E) => Model<F>! when is_function::<F>()
+model: <dynamic_axes: int[] = [], target: string = 'onnxruntime-cpu'> (fn: F, example: E) => Model<F>! pure when is_function::<F>()
 ```
 
 Translates `fn` applied to arguments like `example` into an ONNX model, at the backend's
@@ -11022,6 +11037,7 @@ that are left unknown in the model (which is what lets one model run at several 
 one that runtime has (`'none'` switches the check off).
 Reads the function's graph and writes nothing outside the program: the operator is pure.
 
+- Pure.
 - Failure: error value `ExportUnsupported` when `fn` is not a function, when the graph cannot be translated (a call that remains, an operator without an ONNX lowering, a dtype or shape the exporter cannot name), or when the target runtime rejects a node.
 - Example: `let m = model(func (x: float) { x * 2.0 }, 2.0)`
 - Example: `let m = model<dynamic_axes: [0]>(func (xs: f32[2, 3]) { xs[0][0] }, [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] as f32[2, 3])`

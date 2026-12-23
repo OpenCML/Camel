@@ -50,7 +50,7 @@
 /// result with respect to its first `with` parameter, in the type of that parameter.
 /// @example let loss_grad = grad(func <w: float>(x: float) { w * x })
 ///     loss_grad<3.0>(2.0)    // 2.0: the derivative of w * x with respect to w is x
-export native func grad::<F>(f: F) => Gradient<F> when is_function::<F>() from 'autodiff:grad'
+export native func grad::<F>(f: F) => Gradient<F> pure when is_function::<F>() from 'autodiff:grad'
 
 /// The same over a function whose result is the pair `(value, aux)`: the first element is
 /// differentiated and the second is handed back unchanged, so the gradient function gives
@@ -58,7 +58,7 @@ export native func grad::<F>(f: F) => Gradient<F> when is_function::<F>() from '
 /// the pair is split, or the writer means the plain form and writes `grad(f)`.
 /// @example let loss_grad = grad(func <w: float>(x: float) { (w * x, x) }, has_aux: true)
 ///     loss_grad<3.0>(2.0)    // (2.0, 2.0): the derivative, then the auxiliary value handed back
-export native func grad::<F>(f: F, constas has_aux: bool) => GradientAndAux<F> when is_function::<F>() from 'autodiff:grad_aux'
+export native func grad::<F>(f: F, constas has_aux: bool) => GradientAndAux<F> pure when is_function::<F>() from 'autodiff:grad_aux'
 
 /// The plain transform written with its value: `has_aux: false` is the same transform `grad(f)`
 /// gives -- the pair is not split -- and `true` is the split form above. The value names which
@@ -68,24 +68,24 @@ export native func grad::<F>(f: F, constas has_aux: bool) => GradientAndAux<F> w
 /// without the argument written, and `grad(f, has_aux: false)` is the same plain form written out.
 /// @example let loss_grad = grad(func <w: float>(x: float) { w * x }, has_aux: false)
 ///     loss_grad<3.0>(2.0)    // 2.0: the same gradient the one-parameter call gives
-export native func grad::<F>(f: F, constas has_aux: bool = false) => Gradient<F> when is_function::<F>() from 'autodiff:grad_noaux'
+export native func grad::<F>(f: F, constas has_aux: bool = false) => Gradient<F> pure when is_function::<F>() from 'autodiff:grad_noaux'
 
 /// The value and the gradient together: the function it gives returns `(result of f, gradient)`,
 /// the pair a training step needs from one evaluation. The same compile-time refusals as `grad`.
 /// @example let step = with_grad(func <w: float>(x: float) { w * x })
 ///     step<3.0>(2.0)    // (6.0, 2.0): the value at w = 3, then the derivative x = 2
-export native func with_grad::<F>(f: F) => ValueAndGradient<F> when is_function::<F>() from 'autodiff:with_grad'
+export native func with_grad::<F>(f: F) => ValueAndGradient<F> pure when is_function::<F>() from 'autodiff:with_grad'
 
 /// The value, the auxiliary value and the gradient of a function whose result is `(value, aux)`:
 /// the pair the function gives is returned whole, followed by the gradient --
 /// `((value, aux), gradient)`, JAX's `value_and_grad(f, has_aux=True)`.
 /// @example let step = with_grad(func <w: float>(x: float) { (w * x, x + 1.0) }, has_aux: true)
 ///     step<3.0>(2.0)    // ((6.0, 3.0), 2.0): the pair, then the derivative
-export native func with_grad::<F>(f: F, constas has_aux: bool) => ValueAndGradientAndAux<F>
+export native func with_grad::<F>(f: F, constas has_aux: bool) => ValueAndGradientAndAux<F> pure
     when is_function::<F>() from 'autodiff:with_grad_aux'
 
 /// The plain transform of the pair above, written with its value: `has_aux: false` is the same
 /// transform `with_grad(f)` gives -- a pair result is not split -- and `true` is the pair form.
 /// @example let step = with_grad(func <w: float>(x: float) { w * x }, has_aux: false)
 ///     step<3.0>(2.0)    // (6.0, 2.0): the value, then the derivative, as the one-parameter call
-export native func with_grad::<F>(f: F, constas has_aux: bool) => ValueAndGradient<F> when is_function::<F>() from 'autodiff:with_grad_noaux'
+export native func with_grad::<F>(f: F, constas has_aux: bool) => ValueAndGradient<F> pure when is_function::<F>() from 'autodiff:with_grad_noaux'

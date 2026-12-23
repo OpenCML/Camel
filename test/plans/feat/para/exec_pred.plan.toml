@@ -36,7 +36,8 @@ desc = "The nodes one node waits for have one implementation, and the differenti
 #
 # The seven programs cover the shapes the predecessor function has to answer for: a linear chain,
 # a branch (both arms, and the arm's own pure computation, which is where a task graph appears),
-# a loop (evaluated node by node, so this case is the path where no task graph is cut at all), a
+# a loop (its rounds run in order on the scheduler's bytecode path, so this case exercises the
+# ordered rounds and not a task graph cut), a
 # sync block (GATEs forwarding a value along the chain, a block body in a function and in a
 # lambda), a computation that may fault and is caught (`GATE`, the fault becoming an error
 # value), external access (`println`, a module operator, a comprehension and a higher-order
@@ -116,7 +117,7 @@ answer 2 20
 
 [[tests]]
 name = "loop"
-desc = "A loop: the rounds run in order and each round prints once, and the loop's value is the sequence of its states (so each loop prints its whole sequence, not a last state). The scheduler evaluates a graph with a loop node by node, so this case is the path where the shared function cuts no task graph and the lines must still be the reference's."
+desc = "A loop: the rounds run in order and each round prints once, and the loop's value is the sequence of its states (so each loop prints its whole sequence, not a last state). The scheduler runs the graph with the loop on its bytecode path; the rounds run in order there and the lines must still be the reference's."
 case = "../../../cases/para/exec_pred/loop.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "prl", "prl_fanout_all"]
@@ -183,4 +184,228 @@ backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 expect_stdout_exact = """order 1
 order 2
 order 30
+"""
+
+[[tests]]
+name = "linear.predecessors"
+desc = "The linear chain's predecessor set, read node by node from the GIR edges: what every node that runs waits for, and the kind of edge that says so. The two calls the last line adds are the case's only unordered pair (`# 13 <- [data:10, data:12]`). The chain orders the five printing statements and nothing else -- a pure, infallible call is not a statement of a `sync` block (design principles 3.4 read with 3.1), so `step` is only these nodes' data -- and the order edges the builder writes before the printing statements are in it too, which the plan waits for like NodeVM does."
+case = "../../../cases/para/exec_pred/linear.cml"
+args = ["${case}", "std::jgir", "std::nop"]
+verify_script = """
+({ input, assert }) => {
+const doc = JSON.parse(input.normalized.stdout)
+const kinds = { normal: 'data', context: 'data', order: 'order', sync: 'sync' }
+const names = new Map()
+const lines = ['# predecessors: what each node that runs waits for, and the edge that says so']
+for (const graph of doc.graphs) {
+    let name = graph.name
+    if (/^__g_\d+__$/.test(name)) {
+        if (!names.has(name)) names.set(name, `__g_${names.size + 1}__`)
+        name = names.get(name)
+    }
+    const at = new Map(graph.nodes.map((node, i) => [node.id, i]))
+    const preds = new Map(graph.nodes.map((node) => [node.id, []]))
+    for (const edge of graph.edges) {
+        assert(kinds[edge.kind] !== undefined, `unknown edge kind ${edge.kind}`)
+        assert(preds.has(edge.target), `edge target ${edge.target} is not a node`)
+        preds.get(edge.target).push([at.get(edge.source), kinds[edge.kind]])
+    }
+    lines.push('# graph ' + name)
+    for (const node of graph.nodes) {
+        const entries = preds.get(node.id).sort((a, b) => a[0] - b[0] || (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0))
+        lines.push('# ' + at.get(node.id) + ' <- [' + entries.map(([i, kind]) => kind + ':' + i).join(', ') + ']')
+    }
+}
+const got = lines
+const want = `# predecessors: what each node that runs waits for, and the edge that says so
+# graph __root__
+# 0 <- []
+# 1 <- [data:0]
+# graph main
+# 0 <- []
+# 1 <- []
+# 2 <- []
+# 3 <- [data:2]
+# 4 <- []
+# 5 <- [data:4]
+# 6 <- [data:3, data:5]
+# 7 <- []
+# 8 <- []
+# 9 <- [data:8]
+# 10 <- [data:9]
+# 11 <- [data:9]
+# 12 <- [data:11]
+# 13 <- [data:10, data:12]
+# 14 <- []
+# 15 <- []
+# 16 <- []
+# 17 <- [data:16]
+# 18 <- [data:9, data:15, order:17, sync:17]
+# 19 <- [data:11, data:14, order:18, sync:18]
+# 20 <- [data:7, data:13, order:19, sync:19]
+# 21 <- [data:1, data:6, order:20, sync:20]
+# 22 <- [data:0, sync:21]
+# graph step
+# 0 <- []
+# 1 <- []
+# 2 <- [data:0, data:1]
+# 3 <- []
+# 4 <- [data:2, data:3]`.trimEnd().split('\n')
+const count = Math.max(got.length, want.length)
+for (let i = 0; i < count; i++) {
+    const g = i < got.length ? got[i] : '(the reading stops here)'
+    const w = i < want.length ? want[i] : '(nothing should be here)'
+    assert(g === w, 'predecessors differ at line ' + (i + 1) + '\n  expected ' + w + '\n  got      ' + g)
+}
+}
+"""
+
+[[tests]]
+name = "sync_block.predecessors"
+desc = "The sync block's predecessor set, read node by node from the GIR edges. The GATE that forwards the block's value (`# 8 <- [data:0, sync:7]`) waits for the statement the chain wrote before it, and the lambda's own anonymous graph is held to its set as well (its name canonicalized), so a predecessor added to or lost from any of the four graphs is named."
+case = "../../../cases/para/exec_pred/sync_block.cml"
+args = ["${case}", "std::jgir", "std::nop"]
+verify_script = """
+({ input, assert }) => {
+const doc = JSON.parse(input.normalized.stdout)
+const kinds = { normal: 'data', context: 'data', order: 'order', sync: 'sync' }
+const names = new Map()
+const lines = ['# predecessors: what each node that runs waits for, and the edge that says so']
+for (const graph of doc.graphs) {
+    let name = graph.name
+    if (/^__g_\d+__$/.test(name)) {
+        if (!names.has(name)) names.set(name, `__g_${names.size + 1}__`)
+        name = names.get(name)
+    }
+    const at = new Map(graph.nodes.map((node, i) => [node.id, i]))
+    const preds = new Map(graph.nodes.map((node) => [node.id, []]))
+    for (const edge of graph.edges) {
+        assert(kinds[edge.kind] !== undefined, `unknown edge kind ${edge.kind}`)
+        assert(preds.has(edge.target), `edge target ${edge.target} is not a node`)
+        preds.get(edge.target).push([at.get(edge.source), kinds[edge.kind]])
+    }
+    lines.push('# graph ' + name)
+    for (const node of graph.nodes) {
+        const entries = preds.get(node.id).sort((a, b) => a[0] - b[0] || (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0))
+        lines.push('# ' + at.get(node.id) + ' <- [' + entries.map(([i, kind]) => kind + ':' + i).join(', ') + ']')
+    }
+}
+const got = lines
+const want = `# predecessors: what each node that runs waits for, and the edge that says so
+# graph __root__
+# 0 <- []
+# 1 <- [data:0]
+# graph main
+# 0 <- []
+# 1 <- []
+# 2 <- []
+# 3 <- []
+# 4 <- []
+# 5 <- [data:4]
+# 6 <- [data:2, data:3, order:5, sync:5]
+# 7 <- [data:1, data:6, sync:6]
+# 8 <- [data:0, sync:7]
+# graph inner
+# 0 <- []
+# 1 <- []
+# 2 <- [data:0, data:1]
+# 3 <- []
+# 4 <- []
+# 5 <- [data:0, data:4]
+# 6 <- [data:2, data:3, order:5, sync:5]
+# 7 <- [data:2, sync:6]
+# graph __g_1__
+# 0 <- []
+# 1 <- []
+# 2 <- [data:0, data:1]
+# 3 <- [data:0, order:2, sync:2]
+# 4 <- []
+# 5 <- [data:3, data:4]
+# 6 <- []
+# 7 <- [data:3, sync:3, data:6]
+# 8 <- [data:5, sync:7]`.trimEnd().split('\n')
+const count = Math.max(got.length, want.length)
+for (let i = 0; i < count; i++) {
+    const g = i < got.length ? got[i] : '(the reading stops here)'
+    const w = i < want.length ? want[i] : '(nothing should be here)'
+    assert(g === w, 'predecessors differ at line ' + (i + 1) + '\n  expected ' + w + '\n  got      ' + g)
+}
+}
+"""
+
+[[tests]]
+name = "fault.predecessors"
+desc = "The faulting computation's predecessor set, read node by node from the GIR edges: the call that may fault stays on the chain, the caught value is turned into an error value and reaches the PICK that selects the arm, and the arm the fault is caught in is a graph of its own, held to its set like the others."
+case = "../../../cases/para/exec_pred/fault.cml"
+args = ["${case}", "std::jgir", "std::nop"]
+verify_script = """
+({ input, assert }) => {
+const doc = JSON.parse(input.normalized.stdout)
+const kinds = { normal: 'data', context: 'data', order: 'order', sync: 'sync' }
+const names = new Map()
+const lines = ['# predecessors: what each node that runs waits for, and the edge that says so']
+for (const graph of doc.graphs) {
+    let name = graph.name
+    if (/^__g_\d+__$/.test(name)) {
+        if (!names.has(name)) names.set(name, `__g_${names.size + 1}__`)
+        name = names.get(name)
+    }
+    const at = new Map(graph.nodes.map((node, i) => [node.id, i]))
+    const preds = new Map(graph.nodes.map((node) => [node.id, []]))
+    for (const edge of graph.edges) {
+        assert(kinds[edge.kind] !== undefined, `unknown edge kind ${edge.kind}`)
+        assert(preds.has(edge.target), `edge target ${edge.target} is not a node`)
+        preds.get(edge.target).push([at.get(edge.source), kinds[edge.kind]])
+    }
+    lines.push('# graph ' + name)
+    for (const node of graph.nodes) {
+        const entries = preds.get(node.id).sort((a, b) => a[0] - b[0] || (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0))
+        lines.push('# ' + at.get(node.id) + ' <- [' + entries.map(([i, kind]) => kind + ':' + i).join(', ') + ']')
+    }
+}
+const got = lines
+const want = `# predecessors: what each node that runs waits for, and the edge that says so
+# graph __root__
+# 0 <- []
+# 1 <- [data:0]
+# graph main
+# 0 <- []
+# 1 <- []
+# 2 <- []
+# 3 <- []
+# 4 <- []
+# 5 <- []
+# 6 <- []
+# 7 <- []
+# 8 <- []
+# 9 <- []
+# 10 <- [data:9]
+# 11 <- [data:7, data:8, sync:10]
+# 12 <- [data:6, order:10, data:11, sync:11]
+# 13 <- [data:5, sync:12]
+# 14 <- [data:13, sync:13]
+# 15 <- [data:13]
+# 16 <- []
+# 17 <- [data:15, data:16]
+# 18 <- []
+# 19 <- [data:14, sync:14, data:17, data:18]
+# 20 <- [data:4, order:12, data:19, sync:19]
+# 21 <- [data:2, data:3, sync:20]
+# 22 <- [data:1, order:20, data:21, sync:21]
+# 23 <- [data:0, sync:22]
+# graph divide
+# 0 <- []
+# 1 <- []
+# 2 <- [data:0, data:1]
+# graph __g_1__
+# 0 <- []
+# 1 <- []
+# 2 <- [data:0, data:1]`.trimEnd().split('\n')
+const count = Math.max(got.length, want.length)
+for (let i = 0; i < count; i++) {
+    const g = i < got.length ? got[i] : '(the reading stops here)'
+    const w = i < want.length ? want[i] : '(nothing should be here)'
+    assert(g === w, 'predecessors differ at line ' + (i + 1) + '\n  expected ' + w + '\n  got      ' + g)
+}
+}
 """

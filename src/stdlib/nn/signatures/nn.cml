@@ -161,7 +161,7 @@ export native func embedding_table_grad(table: f32[...], indices: f32[...], dy: 
 /// @fails fault `IndexOutOfRange` at the first label outside `[0, classes)`
 /// @example softmax_cross_entropy(logits, target)    // a float
 export native func softmax_cross_entropy(logits: f32[...], target: f32[...]) => float pure from 'nn:softmax_cross_entropy'
-export native func softmax_cross_entropy(logits: f32[...], target: f32[...] | number[]) => float from 'nn:softmax_cross_entropy_labels'
+export native func softmax_cross_entropy(logits: f32[...], target: f32[...] | number[]) => float pure from 'nn:softmax_cross_entropy_labels'
 
 /// The gradient of `softmax_cross_entropy` with respect to `logits`, scaled by `dy`; the result is
 /// shaped like `logits`. The label form (the URI `nn:softmax_cross_entropy_labels_grad`) takes
@@ -169,7 +169,7 @@ export native func softmax_cross_entropy(logits: f32[...], target: f32[...] | nu
 /// @fails fault `IndexOutOfRange` at the first label outside `[0, classes)`
 /// @example softmax_cross_entropy_grad(logits, target, 1.0)    // like logits
 export native func softmax_cross_entropy_grad(logits: f32[...], target: f32[...], dy: number) => f32[...] pure from 'nn:softmax_cross_entropy_grad'
-export native func softmax_cross_entropy_grad(logits: f32[...], target: f32[...] | number[], dy: number) => f32[...] from 'nn:softmax_cross_entropy_labels_grad'
+export native func softmax_cross_entropy_grad(logits: f32[...], target: f32[...] | number[], dy: number) => f32[...] pure from 'nn:softmax_cross_entropy_labels_grad'
 
 // ---- optimizers ----
 

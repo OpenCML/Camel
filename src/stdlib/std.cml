@@ -382,6 +382,10 @@ with <
     /// the line saying they are not recorded. Off: nothing is written, so every other run's
     /// output stays as it was.
     wait_stats: bool = false,
+    /// One line per repetition of the graph's plan, on stderr, when the plan is built: the chains
+    /// the rounds' body cuts into and whether the rounds may be arranged freely. Off: nothing is
+    /// written, so every other run's output stays as it was.
+    plan_print: bool = false,
     /// A blocking operator leaves its GC region for the wait, so that a worker inside a sleep or
     /// a device synchronise does not stop the world while it waits. Off: the wait holds the
     /// region, a collection that finds it gives up after 500 ms, and the gate reports the
@@ -530,33 +534,33 @@ export native func run::<F>(f: F) => F! when is_function::<F>() from 'std:run'
 namespace kernels {
     /// The private copy of an array a rewritten loop starts from: the same elements in a block of
     /// their own.
-    export native func copy_arr::<T>(xs: T[...]) => T[...] panic from 'std:struct/copy_arr'
+    export native func copy_arr::<T>(xs: T[...]) => T[...] pure panic from 'std:struct/copy_arr'
 
     /// The element at `i` of `x` along the dimension `at`: a subscript writes this by the position of
     /// its dots, and a rule has to state the dimension, which a subscript cannot.
-    export native func index_into_axis::<T>(x: T[...], i: int, at: int) => T[...] panic from 'std:op/idx_arr'
+    export native func index_into_axis::<T>(x: T[...], i: int, at: int) => T[...] pure panic from 'std:op/idx_arr'
 
     /// The rows `positions` names, on the first dimension of `x`.
-    export native func index_take::<T>(x: T[...], positions: int[...]) => T[...] panic from 'std:op/idx_take'
+    export native func index_take::<T>(x: T[...], positions: int[...]) => T[...] pure panic from 'std:op/idx_take'
 
     /// The elements of `xs` followed by those of `ys`, as a new array: the join of two arrays, which
     /// `concat` writes and a rule files its law under by this name.
-    export native func concat_arr::<T>(xs: T[], ys: T[]) => T[] panic from 'std:struct/concat_arr'
+    export native func concat_arr::<T>(xs: T[], ys: T[]) => T[] pure panic from 'std:struct/concat_arr'
 
     /// `n` zeros of `ct`'s own type, in a rank-one array.
-    export native func zeros_n::<T>(ct: T, n: int) => T[] panic from 'std:tangent/zeros_n'
+    export native func zeros_n::<T>(ct: T, n: int) => T[] pure panic from 'std:tangent/zeros_n'
 
     /// All but the last element of `dy`.
-    export native func init_of::<T>(dy: T[]) => T[] panic from 'std:tangent/init_arr'
+    export native func init_of::<T>(dy: T[]) => T[] pure panic from 'std:tangent/init_arr'
 
     /// The last element of `dy`.
-    export native func last_of::<T>(dy: T[]) => T panic from 'std:tangent/last_arr'
+    export native func last_of::<T>(dy: T[]) => T pure panic from 'std:tangent/last_arr'
 
     /// `dx` added back into the slice of `like` that the forward read cut out.
-    export native func scatter_slice::<T>(dx: T[...], like: T[...], axis: int, start: int?, end: int?, step: int) => T[...] panic from 'std:tangent/scatter_slice_arr'
+    export native func scatter_slice::<T>(dx: T[...], like: T[...], axis: int, start: int?, end: int?, step: int) => T[...] pure panic from 'std:tangent/scatter_slice_arr'
 
     /// `dy` added back at the rows `indices` names, along the axis `axis` names of `xs`.
-    export native func scatter_rows::<T>(xs: T[...], indices: int[...], delta: T[...], axis: int) => T[...] panic from 'std:tangent/scatter_take_arr'
+    export native func scatter_rows::<T>(xs: T[...], indices: int[...], delta: T[...], axis: int) => T[...] pure panic from 'std:tangent/scatter_take_arr'
 
     // The slice, as a rule's left side has to spell it: the node reads its words positionally (the
     // value, the axis, the two bounds and the step), and a subscript or the function form
@@ -566,19 +570,19 @@ namespace kernels {
     // needs. What each count reads is in the kernel.
 
     /// `slice(t, axis, start, end, step)`: the five words of a slice node.
-    export native func slice::<T>(t: T[...], axis: int, start: int?, end: int?, step: int) => T[...] panic from 'std:op/slice_sub'
+    export native func slice::<T>(t: T[...], axis: int, start: int?, end: int?, step: int) => T[...] pure panic from 'std:op/slice_sub'
 
     /// `slice(t, axis, start, end)`: the function form that states no step.
-    export native func slice::<T>(t: T[...], axis: int, start: int?, end: int?) => T[...] panic from 'std:op/slice_sub'
+    export native func slice::<T>(t: T[...], axis: int, start: int?, end: int?) => T[...] pure panic from 'std:op/slice_sub'
 
     /// `slice(t, axis, start, end, step, extents)`: the same slice with the extents of the
     /// value it was taken from stated as a sixth word, which the transposed half reads.
-    export native func slice_stated::<T>(t: T[...], axis: int, start: int?, end: int?, step: int, extents: int[]) => T[...] panic from 'std:op/slice_sub'
+    export native func slice_stated::<T>(t: T[...], axis: int, start: int?, end: int?, step: int, extents: int[]) => T[...] pure panic from 'std:op/slice_sub'
 
     /// `scatter_into(xs, i, delta)`: `delta` added into `xs` at position `i` of the first dimension --
     /// the write a transposed read of one element scatters, at three words.
-    export native func scatter_into::<T>(xs: T[], i: int, delta: T) => T[] panic from 'std:tangent/scatter_add_arr'
+    export native func scatter_into::<T>(xs: T[], i: int, delta: T) => T[] pure panic from 'std:tangent/scatter_add_arr'
 
     /// `scatter_into_axis(xs, i, delta, at)`: the same write at the dimension the fourth word names.
-    export native func scatter_into_axis::<T>(xs: T[...], i: int, delta: T[...], at: int) => T[...] panic from 'std:tangent/scatter_add_arr'
+    export native func scatter_into_axis::<T>(xs: T[...], i: int, delta: T[...], at: int) => T[...] pure panic from 'std:tangent/scatter_add_arr'
 }

@@ -77,7 +77,7 @@ export native func save::<F>(m: Model<F>) => void! uses var fs from 'onnx:save'
 /// @example let m = model(func (x: float) { x * 2.0 }, 2.0)
 /// @example let m = model<dynamic_axes: [0]>(func (xs: f32[2, 3]) { xs[0][0] }, [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] as f32[2, 3])
 with <dynamic_axes: int[] = [], target: string = 'onnxruntime-cpu'>
-export native func model::<F, E>(fn: F, example: E) => Model<F>! when is_function::<F>() from 'onnx:model'
+export native func model::<F, E>(fn: F, example: E) => Model<F>! pure when is_function::<F>() from 'onnx:model'
 
 /// Runs a model on the arguments its function takes, given the way `model` took their example:
 /// the one argument of a one-parameter function, or a tuple with one entry per parameter. Running a

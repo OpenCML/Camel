@@ -54,140 +54,140 @@ export let nan: float
 // `f16`) runs the body, which computes in f64 and rounds once into the type asked for. The body
 // calls the f64 kernel, so it is also the definition the kernels are checked against.
 
-native func sqrt_kernel::<T>(x: T) => T when is_same::<T, f32>() from 'math:sqrt'
-native func sqrt_kernel::<T>(x: T) => T when is_same::<T, float>() from 'math:sqrt_d'
+native func sqrt_kernel::<T>(x: T) => T pure when is_same::<T, f32>() from 'math:sqrt'
+native func sqrt_kernel::<T>(x: T) => T pure when is_same::<T, float>() from 'math:sqrt_d'
 
-native func exp_kernel::<T>(x: T) => T when is_same::<T, f32>() from 'math:exp_f'
-native func exp_kernel::<T>(x: T) => T when is_same::<T, float>() from 'math:exp_d'
+native func exp_kernel::<T>(x: T) => T pure when is_same::<T, f32>() from 'math:exp_f'
+native func exp_kernel::<T>(x: T) => T pure when is_same::<T, float>() from 'math:exp_d'
 
-native func expm1_kernel::<T>(x: T) => T when is_same::<T, f32>() from 'math:expm1_f'
-native func expm1_kernel::<T>(x: T) => T when is_same::<T, float>() from 'math:expm1_d'
+native func expm1_kernel::<T>(x: T) => T pure when is_same::<T, f32>() from 'math:expm1_f'
+native func expm1_kernel::<T>(x: T) => T pure when is_same::<T, float>() from 'math:expm1_d'
 
-native func log_kernel::<T>(x: T) => T when is_same::<T, f32>() from 'math:log_f'
-native func log_kernel::<T>(x: T) => T when is_same::<T, float>() from 'math:log_d'
+native func log_kernel::<T>(x: T) => T pure when is_same::<T, f32>() from 'math:log_f'
+native func log_kernel::<T>(x: T) => T pure when is_same::<T, float>() from 'math:log_d'
 
-native func log2_kernel::<T>(x: T) => T when is_same::<T, f32>() from 'math:log2_f'
-native func log2_kernel::<T>(x: T) => T when is_same::<T, float>() from 'math:log2_d'
+native func log2_kernel::<T>(x: T) => T pure when is_same::<T, f32>() from 'math:log2_f'
+native func log2_kernel::<T>(x: T) => T pure when is_same::<T, float>() from 'math:log2_d'
 
-native func log10_kernel::<T>(x: T) => T when is_same::<T, f32>() from 'math:log10_f'
-native func log10_kernel::<T>(x: T) => T when is_same::<T, float>() from 'math:log10_d'
+native func log10_kernel::<T>(x: T) => T pure when is_same::<T, f32>() from 'math:log10_f'
+native func log10_kernel::<T>(x: T) => T pure when is_same::<T, float>() from 'math:log10_d'
 
-native func log1p_kernel::<T>(x: T) => T when is_same::<T, f32>() from 'math:log1p_f'
-native func log1p_kernel::<T>(x: T) => T when is_same::<T, float>() from 'math:log1p_d'
+native func log1p_kernel::<T>(x: T) => T pure when is_same::<T, f32>() from 'math:log1p_f'
+native func log1p_kernel::<T>(x: T) => T pure when is_same::<T, float>() from 'math:log1p_d'
 
-native func sin_kernel::<T>(x: T) => T when is_same::<T, f32>() from 'math:sin_f'
-native func sin_kernel::<T>(x: T) => T when is_same::<T, float>() from 'math:sin_d'
+native func sin_kernel::<T>(x: T) => T pure when is_same::<T, f32>() from 'math:sin_f'
+native func sin_kernel::<T>(x: T) => T pure when is_same::<T, float>() from 'math:sin_d'
 
-native func cos_kernel::<T>(x: T) => T when is_same::<T, f32>() from 'math:cos_f'
-native func cos_kernel::<T>(x: T) => T when is_same::<T, float>() from 'math:cos_d'
+native func cos_kernel::<T>(x: T) => T pure when is_same::<T, f32>() from 'math:cos_f'
+native func cos_kernel::<T>(x: T) => T pure when is_same::<T, float>() from 'math:cos_d'
 
-native func tan_kernel::<T>(x: T) => T when is_same::<T, f32>() from 'math:tan_f'
-native func tan_kernel::<T>(x: T) => T when is_same::<T, float>() from 'math:tan_d'
+native func tan_kernel::<T>(x: T) => T pure when is_same::<T, f32>() from 'math:tan_f'
+native func tan_kernel::<T>(x: T) => T pure when is_same::<T, float>() from 'math:tan_d'
 
-native func asin_kernel::<T>(x: T) => T when is_same::<T, f32>() from 'math:asin_f'
-native func asin_kernel::<T>(x: T) => T when is_same::<T, float>() from 'math:asin_d'
+native func asin_kernel::<T>(x: T) => T pure when is_same::<T, f32>() from 'math:asin_f'
+native func asin_kernel::<T>(x: T) => T pure when is_same::<T, float>() from 'math:asin_d'
 
-native func acos_kernel::<T>(x: T) => T when is_same::<T, f32>() from 'math:acos_f'
-native func acos_kernel::<T>(x: T) => T when is_same::<T, float>() from 'math:acos_d'
+native func acos_kernel::<T>(x: T) => T pure when is_same::<T, f32>() from 'math:acos_f'
+native func acos_kernel::<T>(x: T) => T pure when is_same::<T, float>() from 'math:acos_d'
 
-native func atan_kernel::<T>(x: T) => T when is_same::<T, f32>() from 'math:atan_f'
-native func atan_kernel::<T>(x: T) => T when is_same::<T, float>() from 'math:atan_d'
+native func atan_kernel::<T>(x: T) => T pure when is_same::<T, f32>() from 'math:atan_f'
+native func atan_kernel::<T>(x: T) => T pure when is_same::<T, float>() from 'math:atan_d'
 
-native func sinh_kernel::<T>(x: T) => T when is_same::<T, f32>() from 'math:sinh_f'
-native func sinh_kernel::<T>(x: T) => T when is_same::<T, float>() from 'math:sinh_d'
+native func sinh_kernel::<T>(x: T) => T pure when is_same::<T, f32>() from 'math:sinh_f'
+native func sinh_kernel::<T>(x: T) => T pure when is_same::<T, float>() from 'math:sinh_d'
 
-native func cosh_kernel::<T>(x: T) => T when is_same::<T, f32>() from 'math:cosh_f'
-native func cosh_kernel::<T>(x: T) => T when is_same::<T, float>() from 'math:cosh_d'
+native func cosh_kernel::<T>(x: T) => T pure when is_same::<T, f32>() from 'math:cosh_f'
+native func cosh_kernel::<T>(x: T) => T pure when is_same::<T, float>() from 'math:cosh_d'
 
-native func tanh_kernel::<T>(x: T) => T when is_same::<T, f32>() from 'math:tanh_f'
-native func tanh_kernel::<T>(x: T) => T when is_same::<T, float>() from 'math:tanh_d'
+native func tanh_kernel::<T>(x: T) => T pure when is_same::<T, f32>() from 'math:tanh_f'
+native func tanh_kernel::<T>(x: T) => T pure when is_same::<T, float>() from 'math:tanh_d'
 
-native func erf_kernel::<T>(x: T) => T when is_same::<T, f32>() from 'math:erf_f'
-native func erf_kernel::<T>(x: T) => T when is_same::<T, float>() from 'math:erf_d'
+native func erf_kernel::<T>(x: T) => T pure when is_same::<T, f32>() from 'math:erf_f'
+native func erf_kernel::<T>(x: T) => T pure when is_same::<T, float>() from 'math:erf_d'
 
-native func erfc_kernel::<T>(x: T) => T when is_same::<T, f32>() from 'math:erfc_f'
-native func erfc_kernel::<T>(x: T) => T when is_same::<T, float>() from 'math:erfc_d'
+native func erfc_kernel::<T>(x: T) => T pure when is_same::<T, f32>() from 'math:erfc_f'
+native func erfc_kernel::<T>(x: T) => T pure when is_same::<T, float>() from 'math:erfc_d'
 
-native func floor_kernel::<T>(x: T) => T when is_same::<T, f32>() from 'math:floor_f'
-native func floor_kernel::<T>(x: T) => T when is_same::<T, float>() from 'math:floor_d'
+native func floor_kernel::<T>(x: T) => T pure when is_same::<T, f32>() from 'math:floor_f'
+native func floor_kernel::<T>(x: T) => T pure when is_same::<T, float>() from 'math:floor_d'
 
-native func ceil_kernel::<T>(x: T) => T when is_same::<T, f32>() from 'math:ceil_f'
-native func ceil_kernel::<T>(x: T) => T when is_same::<T, float>() from 'math:ceil_d'
+native func ceil_kernel::<T>(x: T) => T pure when is_same::<T, f32>() from 'math:ceil_f'
+native func ceil_kernel::<T>(x: T) => T pure when is_same::<T, float>() from 'math:ceil_d'
 
-native func round_kernel::<T>(x: T) => T when is_same::<T, f32>() from 'math:round_f'
-native func round_kernel::<T>(x: T) => T when is_same::<T, float>() from 'math:round_d'
+native func round_kernel::<T>(x: T) => T pure when is_same::<T, f32>() from 'math:round_f'
+native func round_kernel::<T>(x: T) => T pure when is_same::<T, float>() from 'math:round_d'
 
-native func trunc_kernel::<T>(x: T) => T when is_same::<T, f32>() from 'math:trunc_f'
-native func trunc_kernel::<T>(x: T) => T when is_same::<T, float>() from 'math:trunc_d'
+native func trunc_kernel::<T>(x: T) => T pure when is_same::<T, f32>() from 'math:trunc_f'
+native func trunc_kernel::<T>(x: T) => T pure when is_same::<T, float>() from 'math:trunc_d'
 
-native func pow_kernel::<T>(x: T, y: T) => T when is_same::<T, f32>() from 'math:pow_f'
-native func pow_kernel::<T>(x: T, y: T) => T when is_same::<T, float>() from 'math:pow_d'
+native func pow_kernel::<T>(x: T, y: T) => T pure when is_same::<T, f32>() from 'math:pow_f'
+native func pow_kernel::<T>(x: T, y: T) => T pure when is_same::<T, float>() from 'math:pow_d'
 
-native func hypot_kernel::<T>(x: T, y: T) => T when is_same::<T, f32>() from 'math:hypot_f'
-native func hypot_kernel::<T>(x: T, y: T) => T when is_same::<T, float>() from 'math:hypot_d'
+native func hypot_kernel::<T>(x: T, y: T) => T pure when is_same::<T, f32>() from 'math:hypot_f'
+native func hypot_kernel::<T>(x: T, y: T) => T pure when is_same::<T, float>() from 'math:hypot_d'
 
-native func atan2_kernel::<T>(y: T, x: T) => T when is_same::<T, f32>() from 'math:atan2_f'
-native func atan2_kernel::<T>(y: T, x: T) => T when is_same::<T, float>() from 'math:atan2_d'
+native func atan2_kernel::<T>(y: T, x: T) => T pure when is_same::<T, f32>() from 'math:atan2_f'
+native func atan2_kernel::<T>(y: T, x: T) => T pure when is_same::<T, float>() from 'math:atan2_d'
 
 // The IEEE 754-2019 minimum and maximum: a NaN gives NaN, -0 is below +0.
 
-native func min_kernel::<T>(a: T, b: T) => T when is_same::<T, i32>() from 'math:min_i'
+native func min_kernel::<T>(a: T, b: T) => T pure when is_same::<T, i32>() from 'math:min_i'
 
-native func min_kernel::<T>(a: T, b: T) => T when is_same::<T, int>() from 'math:min_l'
+native func min_kernel::<T>(a: T, b: T) => T pure when is_same::<T, int>() from 'math:min_l'
 
-native func min_kernel::<T>(a: T, b: T) => T when is_same::<T, f32>() from 'math:min_f'
+native func min_kernel::<T>(a: T, b: T) => T pure when is_same::<T, f32>() from 'math:min_f'
 
-native func min_kernel::<T>(a: T, b: T) => T when is_same::<T, float>() from 'math:min_d'
+native func min_kernel::<T>(a: T, b: T) => T pure when is_same::<T, float>() from 'math:min_d'
 
-native func min_kernel::<T>(a: T, b: T) => T when is_same::<T, string>() from 'math:min_s'
+native func min_kernel::<T>(a: T, b: T) => T pure when is_same::<T, string>() from 'math:min_s'
 
-native func min_kernel::<T>(a: T, b: T) => T when is_same::<T, bool>() from 'math:min_b'
+native func min_kernel::<T>(a: T, b: T) => T pure when is_same::<T, bool>() from 'math:min_b'
 
-native func min_kernel::<T>(a: T, b: T) => T when is_same::<T, bf16>() from 'math:min_bf'
+native func min_kernel::<T>(a: T, b: T) => T pure when is_same::<T, bf16>() from 'math:min_bf'
 
-native func min_kernel::<T>(a: T, b: T) => T when is_same::<T, f16>() from 'math:min_f6'
+native func min_kernel::<T>(a: T, b: T) => T pure when is_same::<T, f16>() from 'math:min_f6'
 
-native func max_kernel::<T>(a: T, b: T) => T when is_same::<T, i32>() from 'math:max_i'
+native func max_kernel::<T>(a: T, b: T) => T pure when is_same::<T, i32>() from 'math:max_i'
 
-native func max_kernel::<T>(a: T, b: T) => T when is_same::<T, int>() from 'math:max_l'
+native func max_kernel::<T>(a: T, b: T) => T pure when is_same::<T, int>() from 'math:max_l'
 
-native func max_kernel::<T>(a: T, b: T) => T when is_same::<T, f32>() from 'math:max_f'
+native func max_kernel::<T>(a: T, b: T) => T pure when is_same::<T, f32>() from 'math:max_f'
 
-native func max_kernel::<T>(a: T, b: T) => T when is_same::<T, float>() from 'math:max_d'
+native func max_kernel::<T>(a: T, b: T) => T pure when is_same::<T, float>() from 'math:max_d'
 
-native func max_kernel::<T>(a: T, b: T) => T when is_same::<T, string>() from 'math:max_s'
+native func max_kernel::<T>(a: T, b: T) => T pure when is_same::<T, string>() from 'math:max_s'
 
-native func max_kernel::<T>(a: T, b: T) => T when is_same::<T, bool>() from 'math:max_b'
+native func max_kernel::<T>(a: T, b: T) => T pure when is_same::<T, bool>() from 'math:max_b'
 
-native func max_kernel::<T>(a: T, b: T) => T when is_same::<T, bf16>() from 'math:max_bf'
+native func max_kernel::<T>(a: T, b: T) => T pure when is_same::<T, bf16>() from 'math:max_bf'
 
-native func max_kernel::<T>(a: T, b: T) => T when is_same::<T, f16>() from 'math:max_f6'
+native func max_kernel::<T>(a: T, b: T) => T pure when is_same::<T, f16>() from 'math:max_f6'
 
-native func abs_kernel::<T>(x: T) => T when is_same::<T, i32>() from 'math:abs_i'
+native func abs_kernel::<T>(x: T) => T pure when is_same::<T, i32>() from 'math:abs_i'
 
-native func abs_kernel::<T>(x: T) => T when is_same::<T, int>() from 'math:abs_l'
+native func abs_kernel::<T>(x: T) => T pure when is_same::<T, int>() from 'math:abs_l'
 
-native func abs_kernel::<T>(x: T) => T when is_same::<T, f32>() from 'math:abs_f'
+native func abs_kernel::<T>(x: T) => T pure when is_same::<T, f32>() from 'math:abs_f'
 
-native func abs_kernel::<T>(x: T) => T when is_same::<T, float>() from 'math:abs_d'
+native func abs_kernel::<T>(x: T) => T pure when is_same::<T, float>() from 'math:abs_d'
 
-native func abs_kernel::<T>(x: T) => T when is_same::<T, bf16>() from 'math:abs_bf'
+native func abs_kernel::<T>(x: T) => T pure when is_same::<T, bf16>() from 'math:abs_bf'
 
-native func abs_kernel::<T>(x: T) => T when is_same::<T, f16>() from 'math:abs_f6'
+native func abs_kernel::<T>(x: T) => T pure when is_same::<T, f16>() from 'math:abs_f6'
 
-native func abs_c_kernel::<T>(z: T) => f32 when is_same::<T, c64>() from 'math:abs_c'
-native func abs_z_kernel::<T>(z: T) => float when is_same::<T, c128>() from 'math:abs_z'
+native func abs_c_kernel::<T>(z: T) => f32 pure when is_same::<T, c64>() from 'math:abs_c'
+native func abs_z_kernel::<T>(z: T) => float pure when is_same::<T, c128>() from 'math:abs_z'
 
-native func sign_kernel::<T>(x: T) => T when is_same::<T, i32>() from 'math:sign_i'
+native func sign_kernel::<T>(x: T) => T pure when is_same::<T, i32>() from 'math:sign_i'
 
-native func sign_kernel::<T>(x: T) => T when is_same::<T, int>() from 'math:sign_l'
+native func sign_kernel::<T>(x: T) => T pure when is_same::<T, int>() from 'math:sign_l'
 
-native func sign_kernel::<T>(x: T) => T when is_same::<T, f32>() from 'math:sign_f'
+native func sign_kernel::<T>(x: T) => T pure when is_same::<T, f32>() from 'math:sign_f'
 
-native func sign_kernel::<T>(x: T) => T when is_same::<T, float>() from 'math:sign_d'
+native func sign_kernel::<T>(x: T) => T pure when is_same::<T, float>() from 'math:sign_d'
 
-native func exp_c_kernel::<T>(z: T) => T when is_same::<T, c64>() from 'math:exp_c'
-native func exp_c_kernel::<T>(z: T) => T when is_same::<T, c128>() from 'math:exp_z'
+native func exp_c_kernel::<T>(z: T) => T pure when is_same::<T, c64>() from 'math:exp_c'
+native func exp_c_kernel::<T>(z: T) => T pure when is_same::<T, c128>() from 'math:exp_z'
 
 // ---- elementary functions ----
 
