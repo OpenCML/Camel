@@ -208,7 +208,7 @@ class Program final : public camel::core::rtdata::Object {
             name != camel::core::kEmptySym) {
             return calleeOfName(table, name);
         }
-        return this->graph(held->calleeIdOf(ref));
+        return const_cast<GCGraph *>(held->calleeGraphOf(ref));
     }
     /// True when `graph` is one of the graphs this program holds -- by the identity it names, so a
     /// draft and a value of another program answer false whatever their addresses are. A graph
@@ -226,11 +226,11 @@ class Program final : public camel::core::rtdata::Object {
         }
         return graphs;
     }
-    /// Views of the reference table of `graph` by role (GCGraphRefRole), resolved. A direct call by
-    /// name is a callee too: its graph id is not in the reference table, so the environment table
-    /// is what turns the name into the graph, and a walk that stops at the ids would leave it out.
+    /// Views of the reference table of `graph` by role (GCGraphRefRole). A direct call by name is
+    /// a callee too: its reference entry holds no graph, so the environment table is what turns the
+    /// name into the graph, and a walk that stops at the held graphs would leave it out.
     std::vector<GCGraph *> dependencies(const GCGraph &graph) const {
-        std::vector<GCGraph *> resolved = resolve(graph.dependencies());
+        std::vector<GCGraph *> resolved = graph.dependencies();
         if (!graph.hasNodePayload()) {
             return resolved;
         }
@@ -246,16 +246,12 @@ class Program final : public camel::core::rtdata::Object {
         }
         return resolved;
     }
-    std::vector<GCGraph *> subGraphs(const GCGraph &graph) const {
-        return resolve(graph.subGraphs());
-    }
+    std::vector<GCGraph *> subGraphs(const GCGraph &graph) const { return graph.refsWithRole(0); }
     std::vector<GCGraph *> staticGraphRefs(const GCGraph &graph) const {
-        return resolve(graph.staticGraphRefs());
+        return graph.staticGraphRefs();
     }
     /// The graphs a declaration tag of `graph`'s declaration names (a derivative rule).
-    std::vector<GCGraph *> ruleGraphs(const GCGraph &graph) const {
-        return resolve(graph.ruleGraphs());
-    }
+    std::vector<GCGraph *> ruleGraphs(const GCGraph &graph) const { return graph.ruleGraphs(); }
     /// Calls `visitor` for every graph of the reference table of `graph`. The semantic body of an
     /// `#impl` function is not part of the ordinary program (design principles 10.4): a nested
     /// entry that leads to one is skipped, so an ordinary pass or a dump does not reach the
@@ -265,18 +261,19 @@ class Program final : public camel::core::rtdata::Object {
     template <typename Visitor> void traceGraphs(const GCGraph &graph, Visitor &&visitor) const {
         const auto refs = graph.refs();
         for (size_t i = 0; i < refs.size(); ++i) {
+            // A by-name reference holds no graph: the environment table is what turns its name
+            // into a graph (below). A by-value reference holds the target graph itself.
+            GCGraph *found = refs[i];
+            if (found == nullptr) {
+                continue;
+            }
             // A by-value reference with no role is a graph the graph holds as a value (a
             // lambda, a branch arm, a nested declaration): only such a reference is an ordinary
             // nested entry, and a static, callee or rule reference still reaches the body.
-            if (graph.refRoles(i) == 0) {
-                const GCGraph *target = this->graph(refs[i]);
-                if (target != nullptr && target->isImplBody()) {
-                    continue;
-                }
+            if (graph.refRoles(i) == 0 && found->isImplBody()) {
+                continue;
             }
-            if (GCGraph *found = this->graph(refs[i])) {
-                visitor(found);
-            }
+            visitor(found);
         }
         // A by-name direct call is a reference entry in the table, but it has no graph id to look
         // up: the environment table is what turns its name into a graph. A caller reaches that
@@ -317,12 +314,12 @@ class Program final : public camel::core::rtdata::Object {
                 continue;
             }
             graphs.push_back(graph);
-            for (const GraphId id : graph->refs()) {
-                if (GCGraph *next = this->graph(id)) {
+            for (GCGraph *next : graph->refs()) {
+                if (next != nullptr) {
                     worklist.push_back(next);
                 }
             }
-            for (GCGraph *rule : ruleGraphs(*graph)) {
+            for (GCGraph *rule : graph->ruleGraphs()) {
                 worklist.push_back(rule);
             }
             if (graph->hasNodePayload()) {

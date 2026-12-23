@@ -245,9 +245,9 @@ void rebindFunctionValuesInSlot(
         if (function == nullptr) {
             return;
         }
-        GCGraph *held = function->graph();
-        if (held != nullptr && function->program() == &program) {
-            if (GCGraph *version = program.graph(held->id()); version != nullptr) {
+        const GCStaticFunctionTarget named = staticFunctionTargetOf(*function);
+        if (named.graph != nullptr && named.program == &program) {
+            if (GCGraph *version = program.graph(named.id); version != nullptr) {
                 // The value holds the table of the version it names: a load that attached the
                 // tables after the values were made binds them here, and a commit that encoded a
                 // new version binds the fresh values to the new version's table.

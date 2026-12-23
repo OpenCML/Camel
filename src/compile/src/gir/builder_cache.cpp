@@ -1505,7 +1505,9 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
                         {false, 0, std::string(), std::string(camel::core::symbolText(name))});
                     continue;
                 }
-                const camel::runtime::GraphId callee = graphs[i]->refs()[refIndex];
+                const camel::runtime::GCGraph *held = graphs[i]->refs()[refIndex];
+                const camel::runtime::GraphId callee =
+                    held != nullptr ? held->id() : camel::runtime::kInvalidGraphId;
                 std::size_t local                    = graphs.size();
                 for (std::size_t j = 0; j < graphs.size(); ++j) {
                     if (graphs[j]->id() == callee) {

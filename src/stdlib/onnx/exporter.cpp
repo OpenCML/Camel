@@ -681,9 +681,10 @@ void refuseEffectsOf(
                 // graph it names is the kernel's own reader for that question, which decodes the
                 // constant through the node's type: a constant of another type names no graph, so
                 // reading its word as a function is not this file's to decide.
-                const camel::runtime::GCStaticFunctionAnswer named = g->staticFunctionGraphOf(ref);
-                referenced =
-                    named.hasGraph() ? camel::onnx::programOf(ctx, g).graph(named.graph) : nullptr;
+                const camel::runtime::GCGraph *named = g->staticFunctionGraphOf(ref).graph;
+                referenced = named != nullptr && camel::onnx::programOf(ctx, g).holds(*named)
+                                 ? const_cast<camel::runtime::GCGraph *>(named)
+                                 : nullptr;
             }
             if (referenced && seenGraphs.insert(referenced).second) {
                 graphs.push_back(referenced);

@@ -98,9 +98,10 @@ bool MemberWalk::nodeCallFunc(
             // else. Everything else is handled by its content below -- a Port is a
             // value this graph receives, and its transpose is `transpose(v)`; a call's
             // answer is a value too, and its transpose is the same `transpose(v)`.
-            const auto named  = function->staticFunctionGraphOf(captured.front());
-            GraphId fromValue = named.graph;
-            namedReason       = named.reason;
+            const auto named = function->staticFunctionGraphOf(captured.front());
+            const GraphId fromValue =
+                named.graph != nullptr ? named.graph->id() : camel::runtime::kInvalidGraphId;
+            namedReason                                = named.reason;
             const camel::runtime::GCNode *capturedNode = function->node(captured.front());
             const bool received =
                 capturedNode != nullptr && capturedNode->kind == rt::GCNodeKind::Port;

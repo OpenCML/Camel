@@ -324,8 +324,10 @@ slot_t firstWithAsParamKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         // The copy is the same function with one port reclassified, so it declares what the source
         // declares: a rule written for the function (`#vjp(rule)`) is still its rule.
         draft.setDeclarationFacts(source->declarationFacts());
-        for (const rt::GraphId rule : source->ruleGraphs()) {
-            draft.addRuleGraphRef(rule);
+        for (const rt::GCGraph *rule : source->ruleGraphs()) {
+            if (rule != nullptr) {
+                draft.addRuleGraphRef(rule->id());
+            }
         }
     }
     group.encode();

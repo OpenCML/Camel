@@ -40,8 +40,10 @@ using camel::graph::NodeRef;
 /// here as a `Function` instead is what a pointer decoded from the bits of 1.5 costs.
 const runtime::GCGraph *staticFunctionGraphOf(
     const runtime::Program &program, const runtime::GCGraph &graph, runtime::gc_node_ref_t id) {
-    const runtime::GCStaticFunctionAnswer answer = graph.staticFunctionGraphOf(id);
-    return answer.hasGraph() ? program.graph(answer.graph) : nullptr;
+    // A function constant names a graph value; of this program's callers only a graph the program
+    // holds is one the walk can place, as before when the answer was looked up by id there.
+    const runtime::GCGraph *callee = graph.staticFunctionGraphOf(id).graph;
+    return callee != nullptr && program.holds(*callee) ? callee : nullptr;
 }
 
 attr::AttrSetId bodyAttrs(const GraphView &view) {

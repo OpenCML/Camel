@@ -384,7 +384,8 @@ GraphArenaLayout planGraphArenaLayout(
     const size_t refCount = refs.size();
     GraphArenaLayout layout{
         .graphBytes = camel::core::mm::alignUp(sizeof(GCGraph), alignof(GCGraph)),
-        .refBytes = camel::core::mm::alignUp(bytesForArray<GraphId>(refCount), alignof(GCGraph *)),
+        .refBytes =
+            camel::core::mm::alignUp(bytesForArray<GCGraph *>(refCount), alignof(GCGraph *)),
         .refRoleBytes = camel::core::mm::alignUp(refCount, alignof(GCGraph *)),
         .refNameBytes = camel::core::mm::alignUp(
             bytesForArray<camel::core::SymId>(refCount),
@@ -486,8 +487,11 @@ std::vector<GCGraphRef> mergeGraphRefs(
                 if (roles != 0) {
                     addNamed(name, roles);
                 }
-            } else if (listedValue(base->refs()[i])) {
-                addValue(base->refs()[i], base->refRoles(i));
+            } else {
+                const GCGraph *held = base->refs()[i];
+                if (held != nullptr && listedValue(held->id())) {
+                    addValue(held->id(), base->refRoles(i));
+                }
             }
         }
     }
@@ -879,7 +883,7 @@ void validateRuntimeGraphPayloadImpl(const GCGraph *graph) {
             const auto *body = graph->nodeBodyAs<GCFuncRef>(ref);
             if (!body || body->ref >= graph->refs().size() ||
                 (graph->refRoles(body->ref) & kGraphRefCallee) == 0 ||
-                (!isValid(graph->refs()[body->ref]) &&
+                (graph->refs()[body->ref] == nullptr &&
                  graph->refName(body->ref) == camel::core::kEmptySym)) {
                 throw std::runtime_error(
                     std::format(
@@ -2873,7 +2877,7 @@ GCGraph *GCGraphBuildAccess::create(
     camel::core::type::TupleType *staticDataType, camel::core::type::TupleType *closureType,
     GraphId outerGraph, std::span<const GCGraphRef> refs, const GCGraphPayloadShape &payloadShape,
     const std::function<void(GCGraphPayloadArena &)> &emitPayload,
-    std::span<const slot_t> staticSlots) {
+    std::span<const slot_t> staticSlots, std::function<GCGraph *(GraphId)> resolveRef) {
     const size_t bytes = requiredBytes(refs, payloadShape, staticSlots, frameSlots);
     // Throws mm::MemoryExhausted when the graph space is at its limit.
     void *mem = mm::graphSpace().alloc(bytes, alignof(GCGraph));
@@ -2891,7 +2895,8 @@ GCGraph *GCGraphBuildAccess::create(
         refs,
         payloadShape,
         emitPayload,
-        staticSlots);
+        staticSlots,
+        std::move(resolveRef));
 }
 
 size_t GCGraphBuildAccess::requiredBytes(
@@ -2907,7 +2912,7 @@ GCGraph *GCGraphBuildAccess::constructInPlace(
     camel::core::type::TupleType *closureType, GraphId outerGraph, std::span<const GCGraphRef> refs,
     const GCGraphPayloadShape &payloadShape,
     const std::function<void(GCGraphPayloadArena &)> &emitPayload,
-    std::span<const slot_t> staticSlots) {
+    std::span<const slot_t> staticSlots, std::function<GCGraph *(GraphId)> resolveRef) {
     EXEC_WHEN_DEBUG(
         mm::graphSpace().validateFreeList(
             std::format(
@@ -2930,11 +2935,11 @@ GCGraph *GCGraphBuildAccess::constructInPlace(
     ASSERT(graphMem == memory, "Graph arena must place GCGraph at the start of its owned block.");
 
     // The reference table is supplied in its final order. Each entry is either by value (a valid
-    // graph id) or by name (an encoded environment-table key and no graph id); both kinds are
-    // distinct references even when they name the same graph.
+    // graph id, turned into the graph it names) or by name (an encoded environment-table key and no
+    // graph); both kinds are distinct references even when they name the same graph.
     const size_t refCapacity = refs.size();
-    auto *refStorage         = static_cast<GraphId *>(arena.alloc(
-        camel::core::mm::alignUp(bytesForArray<GraphId>(refCapacity), alignof(GCGraph *)),
+    auto *refStorage         = static_cast<GCGraph **>(arena.alloc(
+        camel::core::mm::alignUp(bytesForArray<GCGraph *>(refCapacity), alignof(GCGraph *)),
         alignof(GCGraph *)));
     auto *refRoleStorage     = static_cast<uint8_t *>(
         arena.alloc(camel::core::mm::alignUp(refCapacity, alignof(GCGraph *)), alignof(GCGraph *)));
@@ -2951,7 +2956,7 @@ GCGraph *GCGraphBuildAccess::constructInPlace(
             entry.byName() || isValid(entry.id),
             "a graph reference is neither a valid graph id nor a by-name reference");
         GUARD(!entry.byName() || entry.roles != 0, "a by-name graph reference has no role");
-        refStorage[i]     = entry.byName() ? kInvalidGraphId : entry.id;
+        refStorage[i] = entry.byName() ? nullptr : (resolveRef ? resolveRef(entry.id) : nullptr);
         refRoleStorage[i] = entry.roles;
         refNameStorage[i] = entry.name;
         if (entry.byName()) {
@@ -3037,6 +3042,14 @@ GCGraph *GCGraphBuildAccess::constructInPlace(
     return graph;
 }
 
+void GCGraphBuildAccess::bindReference(GCGraph *graph, size_t index, GCGraph *target) {
+    GUARD(graph != nullptr, "a reference cannot be bound on a null graph");
+    GUARD(index < static_cast<size_t>(graph->refCount_), "a reference index is out of range");
+    GUARD(target != nullptr, "a by-value reference cannot be bound to no graph");
+    GUARD(graph->refNames_[index] == camel::core::kEmptySym, "a by-name reference holds no graph");
+    graph->refs_[index] = target;
+}
+
 namespace {
 
 /// The frame's plan-shaped ownership tail, read from the graph's own structure because a frame is
@@ -3105,7 +3118,7 @@ GCGraph::GCGraph(
     GraphId id, const GCGraphDerivation &derivation, GCGraphDebugRecord *debugRecord,
     camel::core::type::FunctionType *funcType, camel::core::type::TupleType *runtimeDataType,
     camel::core::type::TupleType *staticDataType, camel::core::type::TupleType *closureType,
-    GraphId outerGraph, GraphId *refs, uint8_t *refRoles, camel::core::SymId *refNames,
+    GraphId outerGraph, GCGraph **refs, uint8_t *refRoles, camel::core::SymId *refNames,
     gc_cnt_t refCount, const GCGraphNativePayload &payload, ::Tuple *staticArea)
     : id_(id), flags_(
                    static_cast<uint8_t>(
@@ -3244,7 +3257,10 @@ void validateRuntimeGraphCalls(const Program &program, const GCGraph *graph, Gra
         }
         const auto refs = graph->refs();
         for (GraphId ref : referenced) {
-            if (std::find(refs.begin(), refs.end(), ref) == refs.end()) {
+            const bool listed = std::any_of(refs.begin(), refs.end(), [&](const GCGraph *held) {
+                return held != nullptr && held->id() == ref;
+            });
+            if (!listed) {
                 const auto *named = program.graph(ref);
                 throw std::runtime_error(
                     std::format(
@@ -3353,8 +3369,9 @@ std::vector<GraphId> GCGraph::subGraphs() const {
     // of what the program keeps even before the graph has crossed a block.
     std::vector<GraphId> subGraphs;
     for (size_t i = 0; i < refs().size(); ++i) {
-        if (refRoles(i) == 0 && isValid(refs()[i])) {
-            subGraphs.push_back(refs()[i]);
+        const GCGraph *held = refs()[i];
+        if (held != nullptr && refRoles(i) == 0 && isValid(held->id())) {
+            subGraphs.push_back(held->id());
         }
     }
     return subGraphs;
@@ -3479,13 +3496,15 @@ bool GCGraph::isMacro() const {
 
 bool GCGraph::isRoot() const { return !isValid(outerGraphId()); }
 
-std::vector<GraphId> GCGraph::refsWithRole(uint8_t role) const {
-    std::vector<GraphId> graphs;
+std::vector<GCGraph *> GCGraph::refsWithRole(uint8_t role) const {
+    std::vector<GCGraph *> graphs;
     for (gc_cnt_t i = 0; i < refCount_; ++i) {
-        // A by-name entry has no graph id; the callers of this view hand the ids to the program
-        // and resolve graphs, so only the by-value entries belong here. A FUNC node whose callee
-        // is by name is resolved through Program::calleeOf, not through a role view.
-        if ((refRoles_[i] & role) != 0 && refNames_[i] == camel::core::kEmptySym) {
+        // A by-name entry holds no graph; the callers of this view read the graphs a graph refers
+        // to by value. A FUNC node whose callee is by name is resolved through Program::calleeOf,
+        // not through a role view. Role 0 names the entries that have no role: the graphs this one
+        // holds as values.
+        const bool match = role == 0 ? refRoles_[i] == 0 : (refRoles_[i] & role) != 0;
+        if (match && refNames_[i] == camel::core::kEmptySym && refs_[i] != nullptr) {
             graphs.push_back(refs_[i]);
         }
     }
@@ -3668,8 +3687,21 @@ GraphId GCGraph::calleeIdOf(gc_node_ref_t ref) const {
         return kInvalidGraphId;
     }
     const uint32_t index = nodeBodyAs<GCFuncRef>(ref)->ref;
-    if (index >= refCount_ || refNames_[index] != camel::core::kEmptySym) {
+    if (index >= refCount_ || refNames_[index] != camel::core::kEmptySym ||
+        refs_[index] == nullptr) {
         return kInvalidGraphId;
+    }
+    return refs_[index]->id();
+}
+
+const GCGraph *GCGraph::calleeGraphOf(gc_node_ref_t ref) const {
+    const GCNode *n = node(ref);
+    if (!n || (n->kind != GCNodeKind::Func && n->kind != GCNodeKind::Bind) || !n->hasPayload()) {
+        return nullptr;
+    }
+    const uint32_t index = nodeBodyAs<GCFuncRef>(ref)->ref;
+    if (index >= refCount_ || refNames_[index] != camel::core::kEmptySym) {
+        return nullptr;
     }
     return refs_[index];
 }
@@ -3685,9 +3717,24 @@ camel::core::SymId GCGraph::calleeNameOf(gc_node_ref_t ref) const {
 
 std::string GCStaticFunctionAnswer::describe() const {
     if (hasGraph()) {
-        return std::format("graph={}", toValue(graph));
+        return std::format("graph={}", toValue(graph->id()));
     }
     return std::format("none reason={}", reason);
+}
+
+GCStaticFunctionTarget staticFunctionTargetOf(const ::Function &value) {
+    const auto live = [](const auto *target) {
+        using Target = std::remove_cv_t<std::remove_pointer_t<decltype(target)>>;
+        return target != nullptr &&
+                       camel::core::mm::graphSpace().isAllocated(const_cast<Target *>(target))
+                   ? target
+                   : nullptr;
+    };
+    GCStaticFunctionTarget answer;
+    answer.graph   = live(value.graph());
+    answer.program = live(value.program());
+    answer.id      = answer.graph != nullptr ? answer.graph->id() : kInvalidGraphId;
+    return answer;
 }
 
 GCStaticFunctionAnswer GCGraph::staticFunctionGraphOf(gc_node_ref_t ref) const {
@@ -3727,12 +3774,12 @@ GCStaticFunctionAnswer GCGraph::staticFunctionGraphOf(gc_node_ref_t ref) const {
     }
     // It has to be a graph this one records as a static reference. A function value that names some
     // other graph is a value from another program: following it would run a graph this one does not
-    // call, which is what a caller holding a stale value would be asking for.
-    const GraphId id = callee->id();
+    // call, which is what a caller holding a stale value would be asking for. The value names one
+    // graph version, so the entry that names it is the entry that holds that very graph.
     for (size_t r = 0; r < refCount_; ++r) {
-        if (refs_[r] == id) {
+        if (refs_[r] == callee) {
             if ((refRoles_[r] & kGraphRefStatic) != 0) {
-                return {.graph = id};
+                return {.graph = callee};
             }
             break;
         }
@@ -4302,7 +4349,28 @@ void GCGraph::print(std::ostream &os, const camel::core::type::Type *type) const
 void GCGraph::updateRefs(
     const camel::core::rtdata::Object::RefRelocator &relocate,
     const camel::core::type::Type *type) {
-    (void)type;
+    // The graphs this one holds by value are part of its reach: a graph the program no longer
+    // names still stays alive while a value (a function value, a graph value) holds the graph that
+    // names it. A graph of the graph space never moves; a target the collector already freed (an
+    // old value of a graph the program replaced) names nothing and is left where it is.
+    for (gc_cnt_t i = 0; i < refCount_; ++i) {
+        GCGraph *held = refs_[i];
+        if (held == nullptr || refNames_[i] != camel::core::kEmptySym ||
+            !camel::core::mm::graphSpace().isAllocated(static_cast<Object *>(held))) {
+            continue;
+        }
+        refs_[i] = static_cast<GCGraph *>(relocate(
+            static_cast<Object *>(held),
+            nullptr,
+            camel::core::rtdata::RefTraceInfo{
+                .owner     = this,
+                .ownerType = type,
+                .slotType  = nullptr,
+                .ownerKind = "GCGraph",
+                .slotName  = "refs",
+                .slotIndex = i,
+            }));
+    }
     if (staticArea_ && staticDataType()) {
         staticArea_->updateRefs(relocate, staticDataType());
     }
@@ -4326,22 +4394,21 @@ void collectStaticGraphRefsRecursive(
         if (!funcObj) {
             return;
         }
-        const GCGraph *held  = funcObj->graph();
-        const GraphId target = held != nullptr ? held->id() : GraphId::Invalid;
+        const GCStaticFunctionTarget named = staticFunctionTargetOf(*funcObj);
         GUARD(
-            isValid(target),
+            isValid(named.id),
             std::format(
                 "collecting the static graph references of a function value: it names graph {}, "
                 "which "
                 "is not a graph in this program, so the reference would point at nothing",
-                static_cast<int>(target)));
+                static_cast<int>(named.id)));
         // A value of another program's graph -- a transform builds a graph of its own while the
         // program is compiled, and the value names that program (StaticProgramFunction,
         // compile/gir/static_function.h) -- is not a reference of this program: a call through it
         // enters the graph in the program the value names, so this table does not carry the id and
         // not carrying it is not a missing entry.
-        if (funcObj->program() == &program) {
-            pushUnique(refs, target);
+        if (named.program == &program) {
+            pushUnique(refs, named.id);
         }
 
         if (::Tuple *closure = funcObj->tuple()) {

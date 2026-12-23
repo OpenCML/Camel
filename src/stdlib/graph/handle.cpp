@@ -24,15 +24,17 @@ namespace err = camel::core::error;
 
 using namespace camel::core::type;
 namespace sem = camel::core::sem;
+using camel::runtime::GCGraph;
 using camel::runtime::GraphId;
 using camel::runtime::Program;
 
 Handle::Handle(
     HandleKind kind, const Program *program, const camel::runtime::GraphTransaction *transaction,
-    rtdata::Object *draft, GraphId graph, uint32_t index, type::Type *typeRef)
+    rtdata::Object *draft, const GCGraph *published, GraphId graph, uint32_t index,
+    type::Type *typeRef)
     : Object(camel::core::rtdata::ValueKind::GraphHandle, static_cast<uint32_t>(sizeof(Handle))),
-      kind_(kind), program_(program), transaction_(transaction), draft_(draft), graph_(graph),
-      index_(index), typeRef_(typeRef) {
+      kind_(kind), program_(program), transaction_(transaction), draft_(draft),
+      published_(published), graph_(graph), index_(index), typeRef_(typeRef) {
     // A handle of a published Program is a value holding a graph: it takes one graph hold of the
     // Program it names, and gives it back in `finalize`. A handle that names a draft takes none of
     // its own: the session holds the Program it was opened on, and the handle holds the value that
@@ -390,8 +392,8 @@ Handle *Handle::createAt(
     // in the published graph yet, and a handle that claimed it would send every reader to a slot
     // the graph does not have -- so the mistake is refused here, where the handle is made, rather
     // than where somebody reads it.
+    const GCGraph *published = program != nullptr ? program->graph(graph) : nullptr;
     if (kind == HandleKind::Node && program != nullptr) {
-        const auto *published = program->graph(graph);
         if (published == nullptr || !published->containsNodeRef(index)) {
             err::throwRuntimeFault(
                 err::RuntimeDiag::InvalidArgument,
@@ -404,7 +406,8 @@ Handle *Handle::createAt(
         sizeof(Handle),
         alignof(Handle),
         [&](void *mem) -> Handle * {
-            return new (mem) Handle(kind, program, nullptr, nullptr, graph, index, typeRef);
+            return new (mem)
+                Handle(kind, program, nullptr, nullptr, published, graph, index, typeRef);
         },
         allocator);
 }
@@ -427,8 +430,15 @@ Handle *Handle::createInTransactionAt(
         sizeof(Handle),
         alignof(Handle),
         [&](void *mem) -> Handle * {
-            return new (mem)
-                Handle(HandleKind::Node, nullptr, &transaction, draft, drafted.id(), node, nullptr);
+            return new (mem) Handle(
+                HandleKind::Node,
+                nullptr,
+                &transaction,
+                draft,
+                nullptr,
+                drafted.id(),
+                node,
+                nullptr);
         },
         allocator);
 }
@@ -449,8 +459,15 @@ Handle *Handle::createDraftAt(
         sizeof(Handle),
         alignof(Handle),
         [&](void *mem) -> Handle * {
-            return new (mem)
-                Handle(HandleKind::Graph, program, &transaction, draft, graph, 0, nullptr);
+            return new (mem) Handle(
+                HandleKind::Graph,
+                program,
+                &transaction,
+                draft,
+                program != nullptr ? program->graph(graph) : nullptr,
+                graph,
+                0,
+                nullptr);
         },
         allocator);
 }
@@ -478,6 +495,7 @@ Handle *Handle::createRegionInTransactionAt(
                 nullptr,
                 &transaction,
                 draft,
+                nullptr,
                 drafted.id(),
                 region,
                 nullptr);

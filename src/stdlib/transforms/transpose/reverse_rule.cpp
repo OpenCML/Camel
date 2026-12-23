@@ -39,13 +39,13 @@ bool buildReverseRuleMember(
            << '\n';
         return false;
     };
-    const FunctionType *stubType     = stub->funcType();
-    const std::vector<GraphId> rules = stub->ruleGraphs();
-    if (stubType == nullptr || rules.empty() || state.program->graph(rules.front()) == nullptr) {
+    const FunctionType *stubType = stub->funcType();
+    const auto rules             = stub->ruleGraphs();
+    const rt::GCGraph *ruleGraph = rules.empty() ? nullptr : rules.front();
+    if (stubType == nullptr || ruleGraph == nullptr || !state.program->holds(*ruleGraph)) {
         return refuse("the declaration's rule is not a graph of the program");
     }
-    const GraphId ruleId         = rules.front();
-    const rt::GCGraph *ruleGraph = state.program->graph(ruleId);
+    const GraphId ruleId         = ruleGraph->id();
     const FunctionType *ruleType = ruleGraph->funcType();
     // The stub takes the values and then their directions, and the call marks the directions.
     const size_t values = stubType->normTypesCount() / 2;

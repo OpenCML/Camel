@@ -1573,7 +1573,13 @@ class GraphDraft : public camel::graph::Graph {
     void addRuleGraphRef(GraphId graph);
     void addLineageRef(GraphId graph);
 
-    GCGraph *encode(const std::string &mangledName, const std::string &name) const;
+    /// Encodes the draft into a graph. The by-value references become the target graphs
+    /// themselves, resolved in `resolveIn` (the program whose graph table the draft's reference
+    /// ids name); a draft decoded from a program answers through its own program, and a draft of
+    /// no program needs the caller to name the program it belongs to.
+    GCGraph *encode(
+        const std::string &mangledName, const std::string &name,
+        const Program *resolveIn = nullptr) const;
 
   private:
     /// The view `view()` answers, made on the first call and freed with the draft (`~GraphDraft`,

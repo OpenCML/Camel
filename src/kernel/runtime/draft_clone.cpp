@@ -275,17 +275,23 @@ DraftGraphCloneResult cloneRuntimeGraphIntoDraft(
     // Inline-style clone should preserve the source graph's cross-graph registry.
     // The owner draft may already reference some of them, so GraphDraft keeps the
     // vectors de-duplicated.
-    for (GraphId graph : sourceGraph->dependencies()) {
-        owner.addDependency(graph);
+    for (const GCGraph *graph : sourceGraph->dependencies()) {
+        if (graph != nullptr) {
+            owner.addDependency(graph->id());
+        }
     }
     for (GraphId graph : sourceGraph->subGraphs()) {
         owner.addSubGraph(graph);
     }
-    for (GraphId graph : sourceGraph->staticGraphRefs()) {
-        owner.addStaticGraphRef(graph);
+    for (const GCGraph *graph : sourceGraph->staticGraphRefs()) {
+        if (graph != nullptr) {
+            owner.addStaticGraphRef(graph->id());
+        }
     }
-    for (GraphId graph : sourceGraph->ruleGraphs()) {
-        owner.addRuleGraphRef(graph);
+    for (const GCGraph *graph : sourceGraph->ruleGraphs()) {
+        if (graph != nullptr) {
+            owner.addRuleGraphRef(graph->id());
+        }
     }
     for (GraphId graph : sourceGraph->lineageRefs()) {
         owner.addLineageRef(graph);

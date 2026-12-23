@@ -951,9 +951,15 @@ std::unique_ptr<GraphDraft> GraphDraft::decode(const Program &program, const GCG
     } else {
         draft->staticSlotTypes_.clear();
     }
-    // Views of the reference table by role, built once each. A by-name entry has no graph id; its
-    // name is kept beside the invalid id and the value index does not take it.
-    draft->payloadGraphs_.assign(graph->refs().begin(), graph->refs().end());
+    // Views of the reference table by role, built once each. A by-name entry holds no graph; its
+    // name is kept beside the invalid id and the value index does not take it. A draft names its
+    // targets by graph id (a draft is not bound to the graphs it was decoded from), so the held
+    // graphs are written down as the ids they carry.
+    draft->payloadGraphs_.clear();
+    draft->payloadGraphs_.reserve(graph->refs().size());
+    for (const GCGraph *ref : graph->refs()) {
+        draft->payloadGraphs_.push_back(ref != nullptr ? ref->id() : kInvalidGraphId);
+    }
     draft->payloadRefNames_.assign(graph->refNames().begin(), graph->refNames().end());
     for (uint32_t i = 0; i < draft->payloadGraphs_.size(); ++i) {
         if (draft->payloadRefNames_[i] != camel::core::kEmptySym) {
@@ -962,10 +968,20 @@ std::unique_ptr<GraphDraft> GraphDraft::decode(const Program &program, const GCG
             draft->payloadGraphIndex_.emplace(draft->payloadGraphs_[i], i);
         }
     }
-    draft->dependencies_    = graph->dependencies();
+    const auto idsOf = [](const std::vector<GCGraph *> &graphs) {
+        std::vector<GraphId> ids;
+        ids.reserve(graphs.size());
+        for (const GCGraph *held : graphs) {
+            if (held != nullptr) {
+                ids.push_back(held->id());
+            }
+        }
+        return ids;
+    };
+    draft->dependencies_    = idsOf(graph->dependencies());
     draft->subGraphs_       = graph->subGraphs();
-    draft->staticGraphRefs_ = graph->staticGraphRefs();
-    draft->ruleGraphs_      = graph->ruleGraphs();
+    draft->staticGraphRefs_ = idsOf(graph->staticGraphRefs());
+    draft->ruleGraphs_      = idsOf(graph->ruleGraphs());
     draft->lineageRefs_     = graph->lineageRefs();
     draft->draftIdsBySourceRef_.assign(graph->nodeCount(), kInvalidNodeRef);
 
@@ -3196,7 +3212,8 @@ GCEachBody GraphDraft::eachBodyOf(gc_node_ref_t id) const {
     return GCEachBody{.join = ref->join, .spaceForm = ref->spaceForm};
 }
 
-GCGraph *GraphDraft::encode(const std::string &mangledName, const std::string &name) const {
+GCGraph *GraphDraft::encode(
+    const std::string &mangledName, const std::string &name, const Program *resolveIn) const {
     auto *debugRecord = createGraphDebugRecord(mangledName, name, nameComesFromSource_);
     recordDraftDebugData(debugRecord, *this);
     camel::core::type::TupleType *staticDataType = nullptr;
@@ -3223,6 +3240,13 @@ GCGraph *GraphDraft::encode(const std::string &mangledName, const std::string &n
         ruleGraphs_,
         namedRefs,
         base_);
+    // The by-value entries become the graphs they name. A draft decoded from a program resolves
+    // them in that program; a draft no program was named for takes the program the caller names
+    // (the one whose graph table the draft's ids come from).
+    const Program *const resolveInProgram = resolveIn != nullptr ? resolveIn : program_;
+    const auto resolveRef                 = [resolveInProgram](GraphId target) {
+        return resolveInProgram != nullptr ? resolveInProgram->graph(target) : nullptr;
+    };
     return GCGraphBuildAccess::create(
         id_,
         GCGraphDerivation{typeSpecializationRoot_, flags_},
@@ -3235,7 +3259,8 @@ GCGraph *GraphDraft::encode(const std::string &mangledName, const std::string &n
         refs,
         payloadShape,
         [&](GCGraphPayloadArena &payload) { emitDraftNativePayload(*this, payload); },
-        staticSlots_);
+        staticSlots_,
+        resolveRef);
 }
 
 } // namespace camel::runtime

@@ -798,8 +798,8 @@ EdgePair findEdgePair(const Program *program) {
     // (`graph.open` in modules/graph/txn.cpp roots the session at the function's graph and commits
     // detached): the shape the commit's delivery sits on.
     auto *target = program->root();
-    for (const GraphId ref : program->root()->refs()) {
-        auto *called = const_cast<Program *>(program)->graph(ref);
+    for (GCGraph *ref : program->root()->refs()) {
+        GCGraph *called = ref != nullptr && program->holds(*ref) ? ref : nullptr;
         if (called != nullptr && called != program->root()) {
             target = called;
             break;
@@ -1258,10 +1258,10 @@ EdgesChainCallsTestPass::apply(const camel::runtime::Program *program, std::ostr
         return program;
     }
     const auto calleeOf = [](const Program *in, std::string_view name) {
-        for (const GraphId ref : in->root()->refs()) {
-            const GCGraph *callee = in->graph(ref);
+        for (const GCGraph *ref : in->root()->refs()) {
+            const GCGraph *callee = ref != nullptr && in->holds(*ref) ? ref : nullptr;
             if (callee != nullptr && callee != in->root() && callee->name() == name) {
-                return ref;
+                return callee->id();
             }
         }
         return kInvalidGraphId;

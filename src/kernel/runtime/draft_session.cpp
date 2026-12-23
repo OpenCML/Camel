@@ -99,8 +99,8 @@ void visitGraphsInStaticSlot(
         if (!func) {
             return;
         }
-        const GCGraph *held = func->graph();
-        visitor(held != nullptr ? held->id() : GraphId::Invalid, func->program());
+        const GCStaticFunctionTarget target = staticFunctionTargetOf(*func);
+        visitor(target.id, target.program);
         if (::Tuple *closure = func->tuple()) {
             // The layout the function was created with: a native value names no graph, and a
             // closure's slots are traced with the layout the value was made with, never one the
@@ -279,7 +279,8 @@ slot_t cloneStaticSlot(
     switch (type->code()) {
     case TypeCode::Function: {
         auto *func         = fromSlot<::Function *>(slot);
-        auto *held         = func->graph();
+        const GCStaticFunctionTarget target = staticFunctionTargetOf(*func);
+        auto *held                          = const_cast<GCGraph *>(target.graph);
         GCGraph *inProgram = nullptr;
         if (held != nullptr) {
             if (fresh != nullptr) {
@@ -298,10 +299,12 @@ slot_t cloneStaticSlot(
 
         // A value whose graph `program` holds becomes one of the copy of that graph; a graph of
         // another program stays the graph the value holds, named by the program it names. It is a
-        // constant of the program's pool and takes no graph hold of the program it names.
+        // constant of the program's pool and takes no graph hold of the program it names. A target
+        // Count mode has swept is kept as the value names it, not dereferenced: what a commit does
+        // with such a value is not this walk's to decide.
         auto *cloned = ::Function::createConstant(
             inProgram != nullptr ? program : func->program(),
-            inProgram != nullptr ? inProgram : held,
+            inProgram != nullptr ? inProgram : func->graph(),
             func->closureType(),
             mm::autoSpace());
         objectCache.emplace(object, cloned);
@@ -808,7 +811,10 @@ GCGraph *encodeDraftGraph(
             runtimeRefs,
             payloadShape,
             [&](GCGraphPayloadArena &payload) { emitDraftNativePayload(draft, payload); },
-            staticSlots);
+            staticSlots,
+            [program](GraphId id) -> GCGraph * {
+                return program != nullptr ? const_cast<Program *>(program)->graph(id) : nullptr;
+            });
     } catch (const mm::MemoryExhausted &e) {
         throw GraphSpaceExhausted(
             e,
@@ -1087,7 +1093,9 @@ bool sameGraphContentImpl(const GCGraph &before, const GCGraph &after) {
             return false;
         }
     }
-    // The graphs referred to, with the same roles.
+    // The graphs referred to, with the same roles. A by-value entry holds a graph; the reference
+    // is the same one when the two name the same graph, whichever version of it each holds -- what
+    // the target computes is the fact engine's business (closureRevision), not this revision's.
     if (before.refs().size() != after.refs().size() ||
         before.outerGraphId() != after.outerGraphId()) {
         return false;
@@ -1100,8 +1108,14 @@ bool sameGraphContentImpl(const GCGraph &before, const GCGraph &after) {
         if (beforeName != after.refName(i)) {
             return false;
         }
-        if (beforeName == camel::core::kEmptySym && before.refs()[i] != after.refs()[i]) {
-            return false;
+        if (beforeName == camel::core::kEmptySym) {
+            const GCGraph *beforeRef = before.refs()[i];
+            const GCGraph *afterRef  = after.refs()[i];
+            const GraphId beforeId   = beforeRef != nullptr ? beforeRef->id() : kInvalidGraphId;
+            const GraphId afterId    = afterRef != nullptr ? afterRef->id() : kInvalidGraphId;
+            if (beforeId != afterId) {
+                return false;
+            }
         }
     }
     // The static values.
@@ -1695,8 +1709,8 @@ GCGraph *RuntimeGraphDraftSession::findSpecialization(const RuntimeSpecializatio
     }
     // The commit binds the graphs the edited graph reaches, so a specialization whose callees the
     // program does not hold could not be used (and would make the commit fail its validation).
-    for (const GraphId ref : specialized->refs()) {
-        if (!work_->holdsId(ref)) {
+    for (const GCGraph *ref : specialized->refs()) {
+        if (ref == nullptr || !work_->holds(*ref)) {
             return nullptr;
         }
     }
@@ -1824,7 +1838,10 @@ std::vector<GCGraph *> RuntimeGraphDraftSession::collectCommitClosure() const {
         FrozenKids &kids = frozenKids_[index];
         if (kids.graph != graph) {
             kids.graph = graph;
-            kids.ids.assign(graph->refs().begin(), graph->refs().end());
+            kids.ids.clear();
+            for (GCGraph *ref : graph->refs()) {
+                kids.ids.push_back(ref != nullptr ? ref->id() : kInvalidGraphId);
+            }
         }
         for (GraphId target : kids.ids) {
             if (GCGraph *found = work_->graph(target)) {
@@ -2340,8 +2357,9 @@ void RuntimeGraphDraftSession::encodeChangedGraphs(
             for (uint32_t from = 0; from < closure.size(); ++from) {
                 auto *graph = closure[from];
                 for (size_t r = 0; r < graph->refs().size(); ++r) {
-                    if (graph->refRoles(r) & kRoles) {
-                        if (const uint32_t to = indexOfId(graph->refs()[r]); to != kNone) {
+                    const GCGraph *target = graph->refs()[r];
+                    if (target != nullptr && (graph->refRoles(r) & kRoles)) {
+                        if (const uint32_t to = indexOfId(target->id()); to != kNone) {
                             visit(from, to);
                         }
                     }
@@ -2352,8 +2370,9 @@ void RuntimeGraphDraftSession::encodeChangedGraphs(
             for (uint32_t from = 0; from < closure.size(); ++from) {
                 auto *graph = closure[from];
                 for (size_t r = 0; r < graph->refs().size(); ++r) {
-                    if (graph->refRoles(r) & kValueRoles) {
-                        if (const uint32_t to = indexOfId(graph->refs()[r]); to != kNone) {
+                    const GCGraph *target = graph->refs()[r];
+                    if (target != nullptr && (graph->refRoles(r) & kValueRoles)) {
+                        if (const uint32_t to = indexOfId(target->id()); to != kNone) {
                             visit(from, to);
                         }
                     }
@@ -2642,7 +2661,12 @@ void RuntimeGraphDraftSession::retainNamedGraphs(
         if (graph == nullptr || !graph->hasNodePayload()) {
             continue;
         }
-        nameIds(graph->refs());
+        std::vector<GraphId> refIds;
+        refIds.reserve(graph->refs().size());
+        for (const GCGraph *ref : graph->refs()) {
+            refIds.push_back(ref != nullptr ? ref->id() : kInvalidGraphId);
+        }
+        nameIds(refIds);
         for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
             if (const auto *node = graph->node(it.ref());
                 node != nullptr && node->kind == GCNodeKind::Func) {
