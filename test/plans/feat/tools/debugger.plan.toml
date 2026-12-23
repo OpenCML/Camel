@@ -127,6 +127,10 @@ tier = "slow"
 name = "debugger.index_lookup"
 desc = "How a pc is mapped to a node of its graph, read from the line a run ends with (`DBG_INDEX {json}` on the console channel). The three routes are counted apart -- found by the instruction's origin, not found (the origin names a place no node of the graph carries any more), and no origin -- and a pc that stops at a found node without writing its value is its own count, not `not found`. The second run goes through `std::opt`, which removes nodes, so the not-found answer is exercised against the debugger the optimiser left it."
 case = "../../../cases/tools/debugger/index_lookup.test.mjs"
+# Slow layer: three sessions, each launching a debugger and its worker; the client allows a
+# launch 60 s. The test timeout leaves room for the three launches and their overhead.
+tier = "slow"
+timeout_ms = 300000
 
 [[tests]]
 name = "debugger.explain"
