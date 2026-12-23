@@ -2085,6 +2085,7 @@ f1ca4973ae751e72 ok test/cases/compile/ref/ref_boxes_loop_ten.cml
 181379c7ac07133b ok test/cases/compile/ref/ref_boxes_loop_thousand.cml
 b280079be8540a3a ok test/cases/compile/ref/ref_boxes_made_per_call_ten.cml
 7e5b8f3bd2a71dd4 ok test/cases/compile/ref/ref_boxes_made_per_call_thousand.cml
+be3f4de0d09f2045 ok test/cases/compile/ref/ref_call_reads_and_writes.cml
 f12747526df1d52d ok test/cases/compile/ref/ref_closure.cml
 05862a0928068bfe ok test/cases/compile/ref/ref_closure_capture.cml
 0d3449057d07c9a9 ok test/cases/compile/ref/ref_closure_capture_depth.cml

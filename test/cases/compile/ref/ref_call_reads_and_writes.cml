@@ -1,0 +1,33 @@
+/**
+ * One call reads one handle and writes another of the same type, and the body around it reads
+ * both sides.
+ *
+ * `touch` reads its first parameter and writes its second. `span` hands two names of the same
+ * handle type to that call, so the call is both a read and a write of one resource: the read
+ * before it must be ordered before the call, and the read after it must wait on the call's write.
+ * The call's two parameters name the same box, so keeping only one of its two accesses (the
+ * read) would drop both edges.
+ *
+ * `main` hands the same reference to both parameters of `span`, so the result is `15` only when
+ * the calls observe the writes in written order.
+ */
+
+import state
+
+func touch(b: int&, a: int&) => int uses [b, var a] {
+    let t = state::get(b)
+    let w = state::set(a, 2)
+    return t * 10 + w
+}
+
+func span(b: int&, a: int&) => int {
+    let before = state::get(b)
+    let mid = touch(b, a)
+    let after = state::get(a)
+    return before + mid + after
+}
+
+func main() sync {
+    let r = state::ref(1)
+    println(span(r, r))
+}
