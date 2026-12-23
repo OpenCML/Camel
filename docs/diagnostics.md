@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-386 diagnostics: 361 errors, 25 warnings. 15 carry a machine-applicable edit, 371 say why they carry none.
+387 diagnostics: 362 errors, 25 warnings. 15 carry a machine-applicable edit, 372 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -327,6 +327,7 @@ prints one entry.
 | `0x03000250` | [SemanticDiag::StaticFieldNameInDimension](#staticfieldnameindimension) | Error | no |
 | `0x03000251` | [SemanticDiag::FunctionInUsesWritable](#functioninuseswritable) | Error | no |
 | `0x03000252` | [SemanticDiag::RuleSidesResultTypeMismatch](#rulesidesresulttypemismatch) | Error | no |
+| `0x03000253` | [SemanticDiag::RuleActionAnswerNotNode](#ruleactionanswernotnode) | Error | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
 | `0x03100110` | [SemanticDiag::NullTestNeverNull](#nulltestnevernull) | Warn | no |
@@ -10684,6 +10685,38 @@ A rule rewrites a value into another writing of the same value, so its two sides
 rule bool_to_closure(x: int, y: int) {
     x == y => func (dx: int) => int { dx + x }
 }
+
+func main() sync {
+    println(true)
+}
+```
+
+### RuleActionAnswerNotNode
+
+`0x03000253` · Error · `SemanticDiag::RuleActionAnswerNotNode`
+
+**Fix**
+
+None: choice: which node the block should answer in place of the value is the writer's
+
+**Message**
+
+```text
+The action block of the rule '{0}' answers a value of type '{1}', where a block of an action rule must answer a node: the writing the matched value becomes.
+```
+
+**Help**
+
+```text
+An action rule holds a block that edits the draft and answers the new writing of the matched value (graph-editing README 16.1), where the matched value is a node. The block's value is a node of the graph: the node it made, a handle it was handed or a node an operator answered. A number, a text or any other value is not a writing of the matched value, so the engine would have nothing to put where the matched node stood. End the block with a node instead of a plain value.
+```
+
+**Example** (`test/cases/modules/rules/actions/answer_literal.cml`, run as `camel test/cases/modules/rules/actions/answer_literal.cml`)
+
+```camel
+// The action block of a rule answers the node that takes the place of the matched value: a
+// literal is not a node, so the rule is refused where it is written, at the literal it answers.
+rule retype(x: int) { x + 1 => edit { 5 } }
 
 func main() sync {
     println(true)

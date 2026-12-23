@@ -1,0 +1,9 @@
+// The left side names the matched root with `let`; the block's value is still the literal it
+// ends with, and the answer is refused at that literal.
+rule retype(x: int) {
+    { let m = x + 0; m } => edit { 2.5 }
+}
+
+func main() sync {
+    println(true)
+}

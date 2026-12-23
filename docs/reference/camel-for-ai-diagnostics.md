@@ -62,7 +62,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 
 | `ComparisonAcrossLines` | This '>' is read as a comparison with the next line, which starts with {0}: two statements may have been joined into one. |
 
-**Semantic — errors** (`SemanticDiag`) — 275
+**Semantic — errors** (`SemanticDiag`) — 276
 
 | `Redeclaration` | Redeclaration of reference: '{0}'. |
 | `ModuleNotFound` | Module '{0}' not found. {1} |
@@ -339,6 +339,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `ByKeyReadsOutsidePattern` | The key expression reads '{0}', which is not a pattern name the key may read. |
 | `CoGroupKeyNotShared` | The grouped 'each' cannot use '{0}' as its key: a paired space groups every source by the same key, and this name is not bound by every head pattern. |
 | `FunctionInUsesWritable` | The function parameter '{0}' is named in a resource clause with 'var'. |
+| `RuleActionAnswerNotNode` | The action block of the rule '{0}' answers a value of type '{1}', where a block of an action rule must answer a node: the writing the matched value becomes. |
 
 **Semantic — warnings** (`SemanticDiag`) — 17
 

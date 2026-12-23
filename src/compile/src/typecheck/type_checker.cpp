@@ -4716,6 +4716,87 @@ struct TypeChecker::Impl {
         return value;
     }
 
+    /// The value an action rule's block answers (graph-editing README 16.1): the new writing of
+    /// the matched value, and so a node of its graph. That is the block's result type, and the
+    /// check is made here, where the rule is declared, at the answer itself: a value that is not
+    /// a node handle is refused before the run, because the run can only drop what it reads as a
+    /// node and a value that is no handle at all is not a drop but a crash. `Node?` and `Node!`
+    /// are answers as well -- the block may answer that it has no writing, and the engine drops
+    /// that application -- and the value type of the node is the engine's to judge, where the
+    /// application meets the type of the matched value.
+    void checkActionRuleAnswer(
+        const gct::Node *right, const std::string &ruleName,
+        camel::source::origin_id_t ruleOrigin) {
+        // The right side's body is the block the rule's `edit` holds (a side written as a block is
+        // a `sync` block, parse/ast/builder_rule.cpp#side), so its tail value is the call of the
+        // closure the action block builds; the closure's exit type is the block's value type,
+        // which the side function's open signature leaves unwritten.
+        const gct::Node *value = right != nullptr && right->size() > 1 ? right->at(1) : nullptr;
+        if (value != nullptr && value->type() == gct::NodeKind::EXEC) {
+            const gct::Node *tail = nullptr;
+            for (size_t i = value->size(); i > 0; --i) {
+                const gct::Node *statement = value->at(i - 1);
+                if (statement != nullptr && statement->type() == gct::NodeKind::FUNC &&
+                    !statement->name().empty()) {
+                    continue;
+                }
+                tail = statement;
+                break;
+            }
+            value = tail;
+        }
+        const gct::Node *closure = value != nullptr && value->type() == gct::NodeKind::LINK &&
+                                           value->size() > 0 && value->at(0) != nullptr &&
+                                           value->at(0)->type() == gct::NodeKind::FUNC
+                                       ? value->at(0)
+                                       : nullptr;
+        if (closure == nullptr) {
+            return;
+        }
+        Type *answer      = nullptr;
+        bool inconclusive = false;
+        bool openExit     = false;
+        inferExitType(closure, answer, inconclusive, openExit, false);
+        if (answer == nullptr || inconclusive || !isConcrete(answer)) {
+            return; // the body check reports what makes the answer unreadable
+        }
+        // The block is written over the `graph` module as its head (README 3, 4): its `Node` is
+        // the handle type the value is required to be.
+        const std::shared_ptr<camel::core::module::Module> head = tree.blockHeadModuleOf(closure);
+        if (head == nullptr) {
+            return;
+        }
+        head->declareTypes();
+        const auto nodeType = head->getExportedType(Reference("Node"));
+        if (!nodeType.has_value() || *nodeType == nullptr) {
+            return;
+        }
+        // The engine reads one tag over the node handle: `Node?`, where a null answer is no
+        // writing, and `Node!`, where an error answer fails. What is left under that one tag must
+        // be the node handle itself.
+        Type *payload = answer;
+        if (auto *nullable = camel::core::type::asNullable(payload); nullable != nullptr) {
+            payload = nullable->payloadType();
+        } else if (auto *fallible = camel::core::type::asFallible(payload); fallible != nullptr) {
+            payload = fallible->payloadType();
+        }
+        if (payload == nullptr || payload->code() == (*nodeType)->code()) {
+            return;
+        }
+        const gct::Node *at = sideResultExpression(closure);
+        const camel::source::origin_id_t origin =
+            at != nullptr && at->origin() != camel::source::kInvalidOriginId ? at->origin()
+                                                                             : ruleOrigin;
+        if (origin != camel::source::kInvalidOriginId) {
+            diagnostics->of(SemanticDiag::RuleActionAnswerNotNode)
+                .atOrigin(origin)
+                .commit(ruleName, answer->toString());
+        } else {
+            diagnostics->of(SemanticDiag::RuleActionAnswerNotNode)
+                .commit(ruleName, answer->toString());
+        }
+    }
+
     /// A name's last segment: the generated side functions and their maker's references are
     /// written unqualified, while a side under a namespace carries the namespace in its name.
     static std::string lastSegmentOf(const std::string &name) {
@@ -4829,7 +4910,17 @@ struct TypeChecker::Impl {
                     break;
                 }
             }
+            std::string ruleName;
+            if (const gct::node_ptr_t &nameArgument = node->at(1);
+                nameArgument != nullptr && nameArgument->type() == gct::NodeKind::DATA) {
+                if (const auto text = std::dynamic_pointer_cast<camel::core::data::StringData>(
+                        nameArgument->data());
+                    text != nullptr) {
+                    ruleName = text->data();
+                }
+            }
             if (action) {
+                checkActionRuleAnswer(maker.right, ruleName, node->origin());
                 continue;
             }
             const gct::Node *leftExpression = sideResultExpression(maker.left);
@@ -4841,15 +4932,6 @@ struct TypeChecker::Impl {
             if (leftResult == nullptr || rightResult == nullptr || !isConcrete(leftResult) ||
                 !isConcrete(rightResult) || leftResult->equals(rightResult)) {
                 continue;
-            }
-            std::string ruleName;
-            if (const gct::node_ptr_t &nameArgument = node->at(1);
-                nameArgument != nullptr && nameArgument->type() == gct::NodeKind::DATA) {
-                if (const auto text = std::dynamic_pointer_cast<camel::core::data::StringData>(
-                        nameArgument->data());
-                    text != nullptr) {
-                    ruleName = text->data();
-                }
             }
             diagnostics->of(SemanticDiag::RuleSidesResultTypeMismatch)
                 .atOrigin(node->origin())

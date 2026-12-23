@@ -1,0 +1,7 @@
+// The action block of a rule answers the node that takes the place of the matched value: a
+// literal is not a node, so the rule is refused where it is written, at the literal it answers.
+rule retype(x: int) { x + 1 => edit { 5 } }
+
+func main() sync {
+    println(true)
+}
