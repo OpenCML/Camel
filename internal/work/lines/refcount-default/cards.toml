@@ -1,6 +1,6 @@
 [[card]]
 id = "C-1216-463"
-do = "修计数模式下 Tuple 复制路径的空闲链表破坏"
+do = "program_form 在计数模式崩溃（round 结果元组多还一次；与 C-467 同一处，并入 C-467 修）"
 done = "program_form 在计数模式下通过，消毒构建无报告"
 
 [[card]]
@@ -31,8 +31,8 @@ done = "para.core 的 3 条快层与 2 条慢层红灯转绿"
 
 [[card]]
 id = "C-1216-467"
-do = "定位 loop_element_tangent 的红灯：主机代码读了显存数组"
-done = "先答默认模式是否也红，再修到转绿"
+do = "loop_element_tangent 计数模式红：round 结果元组被多还一次（并 C-463 同一处）"
+done = "d467 两例 nvm/fvm 过、ASan 无报告；计数核对多还/漏还 0；program_form Count 绿"
 
 [[card]]
 id = "C-1216-464"
