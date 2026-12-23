@@ -5879,3 +5879,17 @@ ewrite/module.cpp:1296、pass_call_operator.cpp:223）；Function::program() 消
 | C-1216-471 | 常驻 | gpu_scope 静态聚合参数偶发崩溃查修 | 待派 | 等前面的 | 12-24 01:50 | — |
 | C-1216-345 | 常驻 | 多线程任务池交出值补记已交出 | 待派 | 待做 | 12-24 01:50 | — |
 | C-1216-364 | 常驻 | 默认改引用计数、删旧回收器/根句柄/安全点 | 待派 | 等前面的 | 12-24 01:50 | — |
+
+## 12-24 02:00 追记（01:20–02:00）
+
+| 编号 | 来源 | 内容 | 车道 | 状态 | 更新时间 | 完成提交 |
+|---|---|---|---|---|---|---|
+| C-1216-493 | 红-tests 补位（D-1224-9） | 338 红表 156 左行按原因归类（只读）；先看求导四计划 19/18/17/14=68、扣 C-506/C-467 会修的；同因合类按一处能修几条排；交回带建议卡 | lane-moved-witness（树 keyed-incremental，只读不换枝） | 在做 | 12-24 02:05 | — |
+| C-1216-498 | 红-tests 补位（D-1224-9） | 338 表旧期望/旧用例形状：A 旧 loop 值/旧解构 82、ONNX 拒绝顺序 7、旧快照/日志 4（按 338 重数）；先做四计划外 44 行；每类先写规格行再改 | lane-loop-delivery（树 outline-id-free，枝 lane/C-1216-498-old-expectations） | 在做 | 12-24 02:05 | — |
+| C-1216-500 | 红-tests | `draft_id_is_refused_and_the_published_id_is_a_position` 夹具旧语法 `edit d = p` → `edit d from p` | — | 已收（基上 `3e33319374` 已改；点名条 `20261224_014302_55436_r0a1` PASS；无改动） | 12-24 02:05 | 3e33319374 |
+| C-1216-517 | 缺陷（D-1224-7① 探针） | 函数槽换类型丢资源：`h` 只剩外层 `uses console`、回调槽 `fs` 丢；调用处 any ambient（uses console/pure main 均报 UsesPromiseViolated；直接 run(writer) 报 fs）；探针两例留 `D:\Temp\c1216-517-probe-cases\` | lane-frontend-typing（C-511 之后） | 待做 | 12-24 02:05 | — |
+| C-1216-518 | 常驻 refcount-default | 旧回收器退场 S1：默认/唯一 Count；删 MarkSweep 入口与 --gc-mode 双模式；`--gc-check counts` 改挂默认 Count 保留供 C-505 用；旧 trace/sweep 体留 S2 | lane-graph-fuse（树 graph-504，枝 lane/C-1216-518-count-only-collector） | 在做 | 12-24 02:05 | — |
+| C-1216-519 | D-1224-9 附项（C-503 复查） | `chainsInRunOrder` 顶层也按层级排（去按编号例外）；跑 prl 相关计划，报哪几条变、输出变还是只分配读数变 | lane-exec-unify（树 tangent-tuple，枝 lane/C-1216-519-top-level-by-level） | 在做 | 12-24 02:05 | — |
+| C-1216-521 | C-467 计数读数 | 计数模式独有 SIGABRT 3 条：`camel_optimize.pass_word`/`default_inlines`/`pass_word_rules_empty`；`word.cml opt::optimize std::nvm` 计数下 `FreeListAllocator::alloc Reading Corrupted free block`（DraftWritings::matchFrom/rewrite） | lane-reds-448（先换底 C-467 再查） | 在做 | 12-24 02:05 | — |
+| C-1216-449 | 常驻 | C-449 复核：**不关**（Rule/Proof 无图持有、外根规则不覆盖、done 无可引读数；被撤的 2e80ec8eae 未重做） | lane-graph-fuse 常驻线 | 没人做（等前置） | 12-24 02:05 | — |
+| C-1224-1 | 日终 CI 读数（run 51384399531，develop 17691a9caa=337） | 结论 failure：linux 测试 122 红（117 在 337 表 + 5 不在：atomic.nested_through_a_function_value_faults、model_run_mlp、runner.timeout_records_the_cpu_of_a_waiting_case、selfchecks.lib_args、selfchecks.review_tools）；win 154（117 在表 + 37 不在，名单见 12-24 报点页）；macos-arm64 Build(Release) 链接失败（`_jitHelperIndexReadInline`/`_jitHelperIndexWriteInline`/`_jitHelperOperInline` 未定义，X64Backend::compileBytecodeWith 引用；`c9c169d097` 12-18 引入、337/338 内）；日志 `D:\Temp\ci-338-*.log` | — | 已读（平台红无 CI 基线、mac 构建坏待裁：建议 defects 卡） | 12-24 02:05 | — |

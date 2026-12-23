@@ -43,10 +43,20 @@ done = "方案页先过决策；之后裸指针返回新值的核为 0"
 id = "C-1216-364"
 do = "默认改成引用计数，删掉旧回收器、根句柄、安全点等"
 done = "默认模式整层没有新增红灯；旧回收器代码为 0"
-after = ["C-1216-463", "C-1216-471", "C-1216-285", "C-1216-449", "C-1216-317", "C-1216-450", "C-1216-345", "C-1216-466", "C-1216-467"]
+after = ["C-1216-471", "C-1216-449", "C-1216-345", "C-1216-467"]
 
 [[card]]
 id = "C-1216-505"
 do = "counts/stress 既有未归还：cast.cpp:572 enter-cast Result 元组、rewrite/module.cpp:3535 Ok 元组、struct.cpp:920 __concat_arr__ 数组持续 premature，stdlib 少量暂态 leak（creation_ops:63 等）；查多还/漏还并修"
 done = "这些 site 在 --gc-stress safepoint=1 的 counts 报告不再 premature、真例 leak 0；changed/guards/AST"
 after = ["C-1216-467"]
+
+[[card]]
+id = "C-1216-518"
+do = "旧回收器退场 S1：默认/唯一 Count。删 MarkSweep 模式与 --gc kind=mark-sweep；gen.cpp 图空间只 markPhase(false)+sweepers、去值侧 markPhase(true)；release 常真；program.cpp 外根无条件；--gc-mode 迁走；--gc-check counts 保留可用"
+done = "MarkSweep 模式/collectorMode()/kind=mark-sweep/--gc-mode 双模式在 src、test/tools 为 0；默认即 Count；--gc-check counts 在 Count 下可用；gc-mode、value_allocation、graph_space 点名绿；default 层无新增红；guards/AST/traces"
+
+[[card]]
+id = "C-1216-521"
+do = "计数独有 SIGABRT 3 条：camel_optimize.pass_word/default_inlines/pass_word_rules_empty（named 绿；计模式下 word.cml opt::optimize std::nvm → FreeListAllocator::alloc Reading Corrupted free block）；定根因并修"
+done = "3 条计数模式绿、named 不回退；根因写明（还/取错配点）；跨机制则停下报归谁；changed 对 338 表 new=0；guards/AST/traces"
