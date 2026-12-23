@@ -16,9 +16,11 @@
  * hooks and the local settings a push needs; a tree added by hand has neither, and every pass fails.
  *
  * What a pass found is written to `camel-fast-lane.json` in the common git directory: the time of the
- * pass and one row a branch, `landed`, `needs-build` or `failed` with the reason. The oversight watch
+ * pass and one row a branch, `landed`, `needs-build`, `overtaken` or `failed` with the reason. The oversight watch
  * reads it and speaks up when passes stop or a branch fails. A branch that needs a build or failed is
- * tried again when its tip moves, and a failed one also once an hour.
+ * tried again when its tip moves, and a failed one also once an hour. A branch that did not land while
+ * integration moved under it is `overtaken`: that run says nothing about the branch, so the next pass
+ * tries it again.
  *
  * Options: `--remote <name>` (default origin), `--every <seconds>` (default 120), `--host-check <command>`
  * is handed on to merge-batch, `--merge-tool <file>` names another copy of it (the self-check's).
@@ -128,14 +130,15 @@ function pass() {
             // Said before the work: one that changes what every host run goes through takes many minutes.
             writeState({ at: Date.now(), seat, branches: { ...state.branches, ...seen }, landing: `${name}@${sha.slice(0, 10)}` })
             // The tool that merges is integration's own, as the merge tool itself demands.
-            git(['checkout', '--quiet', '--detach', integration])
+            const base = git(['rev-parse', integration])
+            git(['checkout', '--quiet', '--detach', base])
             const args = [opt['merge-tool'] ?? path.join(seat, 'scripts/merge-batch.mjs'), '--seat', seat, '--remote', opt.remote, '--lane', `${name}@${sha}`, '--records-branch', name, '--no-build', '--atomic', '--push']
             if (opt['host-check']) args.push('--host-check', opt['host-check'])
             const out = spawnSync(process.execPath, args, { cwd: seat, encoding: 'utf8', maxBuffer: 1 << 28 })
             const said = `${out.stdout ?? ''}${out.stderr ?? ''}`
             git(['fetch', '--quiet', opt.remote])
             const landed = run(['merge-base', '--is-ancestor', sha, integration]).status === 0
-            const outcome = landed ? 'landed' : out.status === NEEDS_BUILD ? 'needs-build' : 'failed'
+            const outcome = landed ? 'landed' : out.status === NEEDS_BUILD ? 'needs-build' : git(['rev-parse', integration]) !== base ? 'overtaken' : 'failed'
             const row = { sha, outcome, at: Date.now(), since: same ? last.since : Date.now() }
             if (outcome === 'failed') row.why = said.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('MERGE_BATCH')).slice(-6).join(' / ').slice(0, 800)
             seen[name] = row
