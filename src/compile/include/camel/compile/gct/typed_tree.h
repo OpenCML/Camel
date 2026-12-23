@@ -19,9 +19,11 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "camel/compile/gct/tree.h"
@@ -83,6 +85,50 @@ class TypedTree {
         /// The native implementation URI the selected native declaration or operator rule names
         /// (`std:struct/append_arr`), empty when the selection has none.
         std::string nativeUri;
+    };
+
+    /// What the overload resolver decided about a use site, beyond the declaration it selected:
+    /// whether the candidates were exhausted, ambiguous or left to a condition, the entering stage
+    /// and operator literal adaptation that produced the answer, the conditions that held and
+    /// failed, the candidates that stayed applicable, and the generic instance's bindings. The
+    /// selected declaration and its signature stay in `SelectedDecl`; this record carries the
+    /// answer's shape so the graph builder does not resolve the call a second time.
+    struct ResolutionRecord {
+        enum class Status : uint8_t {
+            NoMatch,
+            Selected,
+            Ambiguous,
+            UnmetCondition,
+            Undecided,
+        };
+        Status status = Status::NoMatch;
+        /// The entering stage that produced the resolution: 0 for the written types, 1 for
+        /// arguments entering their parameter form, 2 for the stream entrance.
+        uint8_t stage = 0;
+        /// The operator's initial literal adaptation changed the operand types this resolution was
+        /// made with.
+        bool initialAdapted = false;
+        /// The operator's failed-call literal retry changed the operand types.
+        bool literalRetryAdapted = false;
+        /// The operator report belongs to the program-overload path (a program candidate took
+        /// part), so its wording uses that path's argument rendering.
+        bool operatorProgram = false;
+        /// Applicable candidates, in the order the report lists them.
+        std::vector<std::string> ambiguity;
+        /// Conditions that held and failed, in report order: the candidate as the report names
+        /// it (a rule's signature, or a declaration's name and signature) and the condition it
+        /// wrote, kept as two fields so a report reads them without parsing display text.
+        std::vector<std::pair<std::string, std::string>> unmetConditions;
+        /// The selected generic's type variables, by name, and the ordered list of its bindings.
+        camel::core::type::type_bindings_t bindings;
+        std::vector<Type *> typeBindings;
+        /// The selected candidate's source identity as the resolver saw it: its node, its
+        /// declaration template (for a generic), and its unbound written signature. The graph
+        /// builder matches these against the graphs and templates of its overload set, since a
+        /// generic candidate's selected signature is already bound to the call's types.
+        const void *selectedNode                                       = nullptr;
+        const void *selectedTemplate                                   = nullptr;
+        const camel::core::type::FunctionType *selectedSourceSignature = nullptr;
     };
 
     /// A name use's binding: the declaration that bound the name, how it was bound, and whether
@@ -245,6 +291,8 @@ class TypedTree {
         /// builder reports the refusal; in a `typeof` operand the checker reports it and records
         /// the refusal, so the builder only aborts the build.
         bool noMatching = false;
+        /// What the resolver decided at a use site; null where no use site was resolved there.
+        std::shared_ptr<ResolutionRecord> resolution;
         /// Repetition, unpacking and narrowing facts; empty where the node has none of that kind.
         std::optional<LoopFacts> loop;
         std::optional<EachFacts> each;

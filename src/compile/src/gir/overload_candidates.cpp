@@ -4,6 +4,7 @@
 #include "overload_candidates.h"
 
 #include "builder.h"
+#include "builder_helpers.h"
 #include "name_table.h"
 
 #include "camel/compile/gct/tree.h"
@@ -72,6 +73,17 @@ void OverloadCandidates::setTemplateProvider(TemplateCandidateProvider provider)
 
 void OverloadCandidates::setTemplatesFromDeclarations(bool fromDeclarations) {
     templatesFromDeclarations_ = fromDeclarations;
+}
+
+std::string OverloadCandidates::nativeUriOf(const gct::Node *node) const {
+    if (node == nullptr) {
+        return {};
+    }
+    if (const auto uri = builder_.nativeOperatorUri(const_cast<gct::Node *>(node));
+        uri.has_value()) {
+        return *uri;
+    }
+    return {};
 }
 
 const Declaration *OverloadCandidates::declarationOf(
@@ -167,6 +179,9 @@ bool OverloadCandidates::appendGraph(
     candidate.moduleName  = owner->name();
     candidate.declaration = declarationOf(owner, node);
     candidate.signature   = signature;
+    // A native function reachable as an operator overload keeps the implementation URI its
+    // declaration writes, so a use selected as this declaration can be matched to the rule.
+    candidate.nativeUri   = nativeUriOf(node);
     candidate.when        = whenOfNode(node, candidate.declaration);
     candidate.defaults    = defaultsOfNode(node, candidate.declaration);
     candidate.layer       = layer >= 0 ? layer : layerOf(owner);
@@ -204,6 +219,7 @@ bool OverloadCandidates::appendTemplate(
     candidate.moduleName      = owner->name();
     candidate.declaration     = declarationOf(owner, node);
     candidate.signature       = tmpl->funcType;
+    candidate.nativeUri       = nativeUriOf(node);
     candidate.headParams      = tmpl->headParams;
     candidate.when            = whenOfNode(node, candidate.declaration);
     candidate.defaults        = defaultsOfNode(node, candidate.declaration);
@@ -247,19 +263,34 @@ void OverloadCandidates::appendEntity(
             candidate.nativeEntity = set.ops.get();
             candidate.nativeRule   = rules[i].second.get();
             candidate.operGroup    = set.ops.get();
-            candidate.signature =
-                rules[i].second != nullptr ? rules[i].second->fixedSignature() : nullptr;
+            // The written declaration is the rule's signature where the rule itself has no fixed
+            // one (`DeclaredFuncTypeResolver`): without it a generic rule is never asked with its
+            // type variables bound from the arguments.
+            FunctionType *ruleSignature = rules[i].second != nullptr
+                                              ? (rules[i].second->fixedSignature() != nullptr
+                                                     ? rules[i].second->fixedSignature()
+                                                     : rules[i].second->declaredSignature())
+                                              : nullptr;
+            candidate.signature         = ruleSignature;
             // A native rule whose written signature is generic is a generic candidate like a
             // program template: its type variables are bound from the call's arguments. A rule
             // whose signature the layer computes has no type variables to bind here.
             candidate.genericTemplate =
-                candidate.signature != nullptr &&
-                camel::core::type::containsTypeVar(
-                    const_cast<camel::core::type::FunctionType *>(candidate.signature));
+                ruleSignature != nullptr && camel::core::type::containsTypeVar(ruleSignature);
             candidate.ruleIndex = i;
             candidate.ruleUri   = rules[i].first;
             candidate.nativeUri = rules[i].first;
             candidate.layer     = layer;
+            // A body-less declaration's own `when` condition: the rule takes the arguments only
+            // where the condition holds, exactly as the graph builder's rule verdict asks. The
+            // condition lives in the program's rule table, beside the unit that declared it.
+            if (rules[i].second != nullptr && builder_.program_ != nullptr) {
+                const auto condition =
+                    builder_.program_->nativeRuleConditions_.find(rules[i].second.get());
+                if (condition != builder_.program_->nativeRuleConditions_.end()) {
+                    candidate.when = &condition->second.clause;
+                }
+            }
             out.push_back(std::move(candidate));
         }
     }
@@ -393,6 +424,65 @@ void OverloadCandidates::appendModuleNativeFunctions(
     (void)appendNativeDeclaration(out, owner, &fallback, signature->second, layer, nativeUri);
 }
 
+/// The program functions and generics of an exported name, read from the module's own name table.
+/// A name that is also a native operator group can export with a form that leaves those program
+/// declarations out of the exported entity; a call that reaches the name through the group still
+/// needs them as candidates.
+void OverloadCandidates::appendModuleProgramFunctions(
+    std::vector<Candidate> &out, const std::string &name, const camel::core::module::Module *owner,
+    int layer) const {
+    if (owner == nullptr || name.empty() || builder_.program_ == nullptr) {
+        return;
+    }
+    const ModuleNames *names = builder_.nameTables().find(owner);
+    if (names == nullptr || !names->isExported(name)) {
+        return;
+    }
+    const camel::compile::name::ExportEntry *entry = names->exportOf(name);
+    if (entry == nullptr) {
+        return;
+    }
+    using camel::compile::name::ExportForm;
+    switch (entry->form) {
+    case ExportForm::Functions:
+    case ExportForm::Generic:
+    case ExportForm::Decorated:
+    case ExportForm::OperatorOverloads:
+    case ExportForm::NativeOnly:
+    case ExportForm::Skip:
+        break;
+    default:
+        return;
+    }
+    const auto programCandidateHeld = [&](const Declaration &declaration) {
+        const gct::Node *node = functionNodeOf(declaration);
+        return node != nullptr &&
+               std::any_of(out.begin(), out.end(), [&](const Candidate &candidate) {
+                   return candidate.node == node &&
+                          (candidate.form == Candidate::Form::CamelFunction ||
+                           candidate.form == Candidate::Form::CamelGeneric);
+               });
+    };
+    for (const auto &declared : names->declarations) {
+        if (declared == nullptr || declared->name != name || declared->node == nullptr) {
+            continue;
+        }
+        if (declared->node->nativeDeclaration() || declared->operatorGroup) {
+            continue;
+        }
+        if (declared->kind != camel::compile::NameKind::Function &&
+            declared->kind != camel::compile::NameKind::Generic) {
+            continue;
+        }
+        // The exported entity already holds the program declarations of the names whose export
+        // form includes them; only the ones it left out are appended here, once.
+        if (programCandidateHeld(*declared)) {
+            continue;
+        }
+        appendDeclaration(out, *declared, layer);
+    }
+}
+
 std::vector<Candidate> OverloadCandidates::nameCandidates(
     const camel::core::module::Module &user, const std::string &name, bool imported, bool builtin) {
     std::vector<Candidate> out;
@@ -432,6 +522,7 @@ std::vector<Candidate> OverloadCandidates::nameCandidates(
         }
         if (builder_.context_ != nullptr) {
             if (const auto prelude = builder_.context_->preludeModule(); prelude != nullptr) {
+                appendModuleProgramFunctions(out, name, prelude.get(), 3);
                 appendModuleNativeFunctions(out, name, prelude.get(), 3);
             }
             if (const auto builtins = builder_.context_->importModule(""); builtins != nullptr) {
@@ -539,56 +630,181 @@ bool OverloadCandidates::appendDeclaration(
     return true;
 }
 
+bool OverloadCandidates::isOperatorGroupName(
+    const camel::core::module::Module &user, const std::string &name) {
+    if (name.empty()) {
+        return false;
+    }
+    // The caller has already read the row: only an explicitly imported name or the module's own
+    // table of body-less native declarations reaches here. The prelude's and the built-in
+    // module's native names that a user module merely sees through the prelude row stay on the
+    // ordinary call path.
+    const auto candidates = operatorCandidates(user, name, {}, {}, false);
+    return std::any_of(candidates.begin(), candidates.end(), [](const Candidate &candidate) {
+        return candidate.form == Candidate::Form::OperatorRule;
+    });
+}
+
 std::vector<Candidate> OverloadCandidates::operatorCandidates(
-    const camel::core::module::Module &user, const std::string &group) {
+    const camel::core::module::Module &user, const std::string &group,
+    const camel::core::type::type_vec_t &withTypes, const camel::core::type::type_vec_t &normTypes,
+    bool declaringModules) {
     std::vector<Candidate> out;
     if (user.name().empty() || group.empty()) {
         return out;
     }
-    if (const auto cached = operatorCache_.find(group); cached != operatorCache_.end()) {
-        return cached->second;
-    }
-    const Reference reference(group);
-    // This module's own operator declarations (functions and generic templates). Local operator
-    // declarations come to the checker as local candidates and are added by the resolver.
-    if (const ModuleNames *names = builder_.nameTables().find(&user); names != nullptr) {
-        if (const auto found = names->functions.find(group); found != names->functions.end()) {
-            for (const Declaration *declaration : found->second) {
-                if (declaration != nullptr) {
-                    appendDeclaration(out, *declaration, 0);
+    {
+        const Reference reference(group);
+        // This module's own operator declarations (functions and generic templates). Local operator
+        // declarations come to the checker as local candidates and are added by the resolver.
+        if (const ModuleNames *names = builder_.nameTables().find(&user); names != nullptr) {
+            if (const auto found = names->functions.find(group); found != names->functions.end()) {
+                for (const Declaration *declaration : found->second) {
+                    if (declaration != nullptr) {
+                        appendDeclaration(out, *declaration, 0);
+                    }
+                }
+            }
+            if (const auto found = names->generics.find(group); found != names->generics.end()) {
+                for (const Declaration *declaration : found->second) {
+                    if (declaration != nullptr) {
+                        appendDeclaration(out, *declaration, 0);
+                    }
+                }
+            }
+            // The module's own body-less native declarations: the operator group's members are
+            // not in `functions` or `generics`, and while the module itself is being checked its
+            // unit is not yet in the program's unit map, so the import/prelude layers cannot
+            // supply them either.
+            if (const auto found = names->operators.find(group); found != names->operators.end()) {
+                for (const Declaration *declaration : found->second) {
+                    if (declaration == nullptr || declaration->node == nullptr) {
+                        continue;
+                    }
+                    auto *signature = const_cast<FunctionType *>(declaration->signature);
+                    if (signature == nullptr && declaration->node->size() > 0 &&
+                        declaration->node->at(0) != nullptr) {
+                        signature =
+                            camel::core::type::asFunctionType(declaration->node->at(0)->dataType());
+                    }
+                    if (signature == nullptr) {
+                        continue;
+                    }
+                    std::string nativeUri;
+                    if (const auto uri = builder_.nativeOperatorUri(declaration->node);
+                        uri.has_value()) {
+                        nativeUri = *uri;
+                    }
+                    appendNativeDeclaration(out, &user, declaration, signature, 0, nativeUri);
                 }
             }
         }
-        if (const auto found = names->generics.find(group); found != names->generics.end()) {
-            for (const Declaration *declaration : found->second) {
-                if (declaration != nullptr) {
-                    appendDeclaration(out, *declaration, 0);
+        // This module's own native rules (a C++ module's operator group, or a body-less declaration
+        // the module itself carries).
+        if (const auto entity = user.getNativeEntity(reference); entity.has_value()) {
+            appendEntity(out, &*entity, 0);
+        }
+        // An imported or built-in name is a call like any other as well as a group: a module's
+        // body-less `ones`, `sum` or `println` also has the generic or native declaration the
+        // ordinary call path gathers through this same source, and the group's rules alone are
+        // not its whole candidate set. Imported entities and the prelude's own entity come here;
+        // the own layer's functions and generics were added above.
+        for (const Candidate &candidate : nameCandidates(user, group, true, true)) {
+            out.push_back(candidate);
+        }
+        // Operator overloads every import brings, the built-in module's group among them.
+        for (const auto &overload : builder_.exports().importedOperatorOverloads(user, group)) {
+            const int layer = overload.mod != nullptr ? layerOf(overload.mod.get()) : 2;
+            appendEntity(out, &overload.overloads, layer);
+        }
+        // An imported name written through an alias (`whole_sum`) reaches its source name's
+        // overloads; the graph builder resolves the alias to that group, so the checker does too.
+        for (const auto &[sourceModule, remoteName] :
+             user.importedSourcesOf(reference, camel::core::module::ImportLayer::All)) {
+            if (sourceModule == nullptr || remoteName.toString() == group) {
+                continue;
+            }
+            for (const auto &overload : builder_.exports().exportedOperatorOverloads(
+                     *sourceModule,
+                     remoteName.toString())) {
+                appendEntity(out, &overload.overloads, layerOf(sourceModule.get()));
+            }
+        }
+        // The prelude's own operator functions, which no import names.
+        if (builder_.context_ != nullptr) {
+            if (const auto prelude = builder_.context_->preludeModule();
+                prelude != nullptr && prelude.get() != &user) {
+                for (const auto &overload :
+                     builder_.exports().exportedOperatorOverloads(*prelude, group)) {
+                    appendEntity(out, &overload.overloads, 3);
                 }
             }
         }
+        std::vector<Candidate> unique;
+        unique.reserve(out.size());
+        for (Candidate &candidate : out) {
+            if (candidate.form == Candidate::Form::OperatorRule) {
+                const bool seen =
+                    std::any_of(unique.begin(), unique.end(), [&](const Candidate &kept) {
+                        if (kept.form != Candidate::Form::OperatorRule) {
+                            return false;
+                        }
+                        if (candidate.nativeRule != nullptr || kept.nativeRule != nullptr) {
+                            return kept.nativeRule == candidate.nativeRule;
+                        }
+                        return kept.ruleUri == candidate.ruleUri &&
+                               kept.ruleIndex == candidate.ruleIndex;
+                    });
+                if (seen) {
+                    continue;
+                }
+            }
+            unique.push_back(std::move(candidate));
+        }
+        out = std::move(unique);
     }
-    // This module's own native rules (a C++ module's operator group, or a body-less declaration
-    // the module itself carries).
-    if (const auto entity = user.getNativeEntity(reference); entity.has_value()) {
-        appendEntity(out, &*entity, 0);
-    }
-    // Operator overloads every import brings, the built-in module's group among them.
-    for (const auto &overload : builder_.exports().importedOperatorOverloads(user, group)) {
-        const int layer = overload.mod != nullptr ? layerOf(overload.mod.get()) : 2;
-        appendEntity(out, &overload.overloads, layer);
-    }
-    // The prelude's own operator functions, which no import names.
-    if (builder_.context_ != nullptr) {
-        if (const auto prelude = builder_.context_->preludeModule();
-            prelude != nullptr && prelude.get() != &user) {
+    if (declaringModules) {
+        // A use inside a generic instance's body asks the modules that declare its argument
+        // types for their operator overloads too: the body is built in the caller's module, and
+        // what the type's own module declares for the operator is not in the caller's import
+        // rows. The graph builder's operator lookup performs the same overlay at those bodies
+        // (Builder::addDeclaringModuleOverloads), adding overloads only, not the group's rules.
+        const std::string wanted = camel::core::isInequalityOperatorGroup(group)
+                                       ? std::string(camel::core::equalityOperatorGroup())
+                                       : group;
+        for (const auto &[module, ignored] : builder_.declaringModulesOf(withTypes, normTypes)) {
+            (void)ignored;
+            if (module == nullptr) {
+                continue;
+            }
+            const int layer = layerOf(module);
             for (const auto &overload :
-                 builder_.exports().exportedOperatorOverloads(*prelude, group)) {
-                appendEntity(out, &overload.overloads, 3);
+                 builder_.exports().exportedOperatorOverloads(*module, wanted)) {
+                const camel::core::module::Entity &exported = overload.overloads;
+                if (camel::core::module::detail::EntityAccess::isGraphSet(exported)) {
+                    for (const auto &graphHandle :
+                         *camel::core::module::detail::EntityAccess::graphSet(exported)) {
+                        const compile_graph_ptr_t graph = asCompileGraph(graphHandle);
+                        appendGraph(out, graph.get(), layer);
+                    }
+                } else if (camel::core::module::detail::EntityAccess::isGenericTemplate(exported)) {
+                    for (const generic_template_ptr_t &tmpl :
+                         builder_.girTemplatesOfEntity(exported)) {
+                        appendTemplate(out, tmpl.get(), layer, true);
+                    }
+                }
             }
         }
     }
-    operatorCache_.emplace(group, out);
     return out;
+}
+
+camel::core::type::Type *OverloadCandidates::rangeValueType() const {
+    return builder_.rangeValueType();
+}
+
+camel::core::type::Type *OverloadCandidates::rangeArrayType() const {
+    return builder_.rangeArrayType();
 }
 
 } // namespace camel::compile::gir

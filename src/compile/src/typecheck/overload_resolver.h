@@ -51,6 +51,9 @@ struct ResolveEnv {
     const camel::compile::Template *(*templateOf)(void *context, const gct::Node *function) =
         nullptr;
     void *templateContext = nullptr;
+    /// The use site is inside the body of a generic instance: the modules that declare the
+    /// argument types contribute their operator overloads to an operator site's candidate set.
+    bool declaringModules = false;
 };
 
 /// Resolve one use site against its first name row and candidate source.
