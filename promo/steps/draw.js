@@ -101,6 +101,8 @@ function thread(p, color, { a = 1, did = 1, width = 4, pale = 0.22, dot = false 
     }
 }
 const across = ([x0, y0], [x1, y1]) => [x0, y0, mix(x0, x1, 0.5), y0, mix(x0, x1, 0.5), y1, x1, y1];
+// past what stands between them and under it, to come in from below
+const bow = ([x0, y0], [x1, y1]) => [x0, y0, mix(x0, x1, 0.3), y0 + 110, x1, y1 + 95, x1, y1];
 const down = ([x0, y0], [x1, y1]) => [x0, y0, x0, mix(y0, y1, 0.55), x1, mix(y0, y1, 0.45), x1, y1];
 // draws what `inside` draws with the point (cx, cy) of it in the middle of the picture, `zoom` times as large
 function view([cx, cy, zoom], inside, [mx, my] = [960, 540]) {
