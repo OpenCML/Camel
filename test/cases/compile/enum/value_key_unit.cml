@@ -1,0 +1,30 @@
+// A variant without data: a key label takes the bare form and the whole payload `()`.
+type Signal = enum {
+    Start,
+    Stop
+}
+
+func viaPayload(x: Signal) => void sync {
+    static for v, P in fields Signal do {
+        match x {
+            case Signal::[v](p) => println(Signal::[v](p) == x, Signal::[v]() == x, Signal::[v] == x)
+            case _ => ()
+        }
+    }
+}
+
+func viaBare(x: Signal) => void sync {
+    static for v, P in fields Signal do {
+        match x {
+            case Signal::[v] => println(Signal::[v] == x)
+            case _ => ()
+        }
+    }
+}
+
+func main() => void sync {
+    viaPayload(Signal::Start)
+    viaPayload(Signal::Stop)
+    viaBare(Signal::Start)
+    viaBare(Signal::Stop)
+}

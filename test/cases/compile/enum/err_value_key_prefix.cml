@@ -1,0 +1,13 @@
+// The prefix of a key label must name an enum; another name is the unresolved name it is.
+type E = enum {
+    A(int, int),
+    B
+}
+
+func make() => E {
+    return Nope::['A']((1, 2))
+}
+
+func main() => void sync {
+    println(make())
+}
