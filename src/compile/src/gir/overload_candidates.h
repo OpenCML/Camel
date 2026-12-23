@@ -50,6 +50,7 @@ class OverloadCandidates final : public camel::compile::typecheck::OverloadCandi
     /// the graph builder's templates. The operator path keeps reading the builder's templates.
     void setTemplateProvider(TemplateCandidateProvider provider) override;
     void setTemplatesFromDeclarations(bool fromDeclarations) override;
+    std::string nativeUriOf(const gct::Node *node) const override;
 
   private:
     Builder &builder_;

@@ -42,6 +42,14 @@ class OverloadCandidateSource {
     /// through the graph builder's templates.
     virtual void setTemplatesFromDeclarations(bool fromDeclarations) { (void)fromDeclarations; }
 
+    /// The native implementation URI a declaration's function node names (`from
+    /// 'module:function'`): what a selected native declaration records so the graph builder can
+    /// find the rule of its operator group. Empty when the node names no native implementation.
+    virtual std::string nativeUriOf(const gct::Node *node) const {
+        (void)node;
+        return {};
+    }
+
     /// The candidates an ordinary name has beyond what the name table's row spells:
     ///  - `imported`: the entity the module's imports bring under `name`;
     ///  - `builtin`: the built-in / prelude layer's functions and rules under `name`.

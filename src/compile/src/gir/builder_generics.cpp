@@ -2151,10 +2151,10 @@ compile_graph_ptr_t Builder::chooseCollectedBody(
     OperatorOverloads &set, std::vector<Argument> &withInputs, std::vector<Argument> &normInputs,
     type_vec_t &withTypes, type_vec_t &normTypes, const GCT::node_ptr_t &call,
     Type *expectedResult) {
-    // The fallback reached when the declaration the call's name first gave it refused these
-    // arguments: the name's collected bodies are asked by the arguments, as they were before the
-    // operator selection moved to the resolver. Generic selection stays this path's own until the
-    // generic call path reads the typed record too; no operator group is consulted here.
+    // A call whose record selected no body: the checker's NoMatch, Ambiguous or UnmetCondition.
+    // The collected bodies are asked here only to render that refusal, because the generic call
+    // path has not moved its diagnostic candidate list into the record yet; a call whose record
+    // selected a body never reaches this function. No operator group is consulted here.
     const std::string display =
         camel::core::displayNameOf(set.ops != nullptr ? set.ops->name() : set.name);
     std::vector<std::string> unmetConditions;
@@ -2320,14 +2320,56 @@ compile_graph_ptr_t Builder::instantiateForCall(
                 collected.templates.end());
         }
         if (!collected.graphs.empty() || !collected.templates.empty()) {
-            if (compile_graph_ptr_t chosen = chooseCollectedBody(
+            compile_graph_ptr_t chosen;
+            const GCT::TypedTree::TypedNode *typed = typedRecordOf(call);
+            const GCT::TypedTree::ResolutionRecord *resolution =
+                typed != nullptr ? typed->resolution.get() : nullptr;
+            if (resolution != nullptr &&
+                resolution->status == GCT::TypedTree::ResolutionRecord::Status::Selected) {
+                // The record names the body the checker selected; take that one. The
+                // declaration-side template and the graph builder's template are paired by the
+                // function node they were declared as (template.h), and a graph by its signature.
+                for (const generic_template_ptr_t &candidate : collected.templates) {
+                    if (candidate->func != resolution->selectedNode &&
+                        candidate->funcType != resolution->selectedSourceSignature) {
+                        continue;
+                    }
+                    chosen = resolveGenericCall(
+                        candidate,
+                        withInputs,
+                        normInputs,
+                        withTypes,
+                        normTypes,
+                        call,
+                        expectedResult);
+                    if (chosen != nullptr) {
+                        break;
+                    }
+                }
+                if (chosen == nullptr) {
+                    for (const compile_graph_ptr_t &graph : collected.graphs) {
+                        if (graph->funcType() == resolution->selectedSourceSignature) {
+                            chosen = graph;
+                            break;
+                        }
+                    }
+                }
+            } else {
+                // A call whose record selected no body (the checker's NoMatch, Ambiguous or
+                // UnmetCondition): the collected bodies are asked only to render that refusal,
+                // since the generic call path has not moved its diagnostic candidate list into
+                // the record yet. A record that selects a body never comes here: no body is
+                // chosen by fitting the arguments a second time.
+                chosen = chooseCollectedBody(
                     collected,
                     withInputs,
                     normInputs,
                     withTypes,
                     normTypes,
                     call,
-                    expectedResult)) {
+                    expectedResult);
+            }
+            if (chosen != nullptr) {
                 CAMEL_LOG_DEBUG_S(
                     "GIR Builder",
                     "The declaration of '{}' does not take this call; the name's collected body "

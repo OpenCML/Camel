@@ -73,6 +73,9 @@ void DeclarationCandidates::appendTemplates(
         candidate.moduleName      = tmpl->module->name();
         candidate.declaration     = declarationOf(*tmpl, tmpl->module);
         candidate.signature       = tmpl->funcType;
+        // A prelude/imported native generic declaration names its implementation (`from
+        // 'module:function'`); a use selected as this template has to be able to find the rule.
+        candidate.nativeUri = rest_ != nullptr ? rest_->nativeUriOf(tmpl->func) : std::string{};
         candidate.headParams      = tmpl->headParams;
         candidate.when            = tmpl->when;
         candidate.defaults        = tmpl->defaults;

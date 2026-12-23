@@ -1110,6 +1110,7 @@ std::optional<oper_idx_ptr_t> Builder::resolveSelectedOperatorRule(
     // signature this call's arguments give it. A dependent signature, a `with` default and a
     // form-entering argument are still resolved here, because those are the arguments' reading
     // of the chosen declaration, not a choice among declarations.
+    uint32_t fallbackOper = selected.oper;
     if (!selected.uri.empty()) {
         for (size_t i = 0; i < ops->resolvers().size(); ++i) {
             const std::string &uri               = ops->resolvers()[i].first;
@@ -1117,6 +1118,10 @@ std::optional<oper_idx_ptr_t> Builder::resolveSelectedOperatorRule(
             if (uri != selected.uri) {
                 continue;
             }
+            // The rule's operator id belongs to the group, not to the declaration the record
+            // selected: a native function call may select a declaration whose record carries no
+            // group id. The rule found here supplies it, including for the signature fallback.
+            fallbackOper                = ops->operAt(i);
             type_vec_t ruleWith         = withTypes;
             FunctionType *declared      = resolver->fixedSignature() != nullptr
                                               ? resolver->fixedSignature()
@@ -1186,7 +1191,7 @@ std::optional<oper_idx_ptr_t> Builder::resolveSelectedOperatorRule(
             ops->name(),
             const_cast<FunctionType *>(selectedSignature),
             selected.uri,
-            selected.oper);
+            fallbackOper);
     }
     return std::nullopt;
 }

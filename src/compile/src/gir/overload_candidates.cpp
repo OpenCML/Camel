@@ -75,6 +75,17 @@ void OverloadCandidates::setTemplatesFromDeclarations(bool fromDeclarations) {
     templatesFromDeclarations_ = fromDeclarations;
 }
 
+std::string OverloadCandidates::nativeUriOf(const gct::Node *node) const {
+    if (node == nullptr) {
+        return {};
+    }
+    if (const auto uri = builder_.nativeOperatorUri(const_cast<gct::Node *>(node));
+        uri.has_value()) {
+        return *uri;
+    }
+    return {};
+}
+
 const Declaration *OverloadCandidates::declarationOf(
     const camel::core::module::Module *owner, const gct::Node *node) const {
     if (owner == nullptr || node == nullptr) {
@@ -168,6 +179,9 @@ bool OverloadCandidates::appendGraph(
     candidate.moduleName  = owner->name();
     candidate.declaration = declarationOf(owner, node);
     candidate.signature   = signature;
+    // A native function reachable as an operator overload keeps the implementation URI its
+    // declaration writes, so a use selected as this declaration can be matched to the rule.
+    candidate.nativeUri   = nativeUriOf(node);
     candidate.when        = whenOfNode(node, candidate.declaration);
     candidate.defaults    = defaultsOfNode(node, candidate.declaration);
     candidate.layer       = layer >= 0 ? layer : layerOf(owner);
@@ -205,6 +219,7 @@ bool OverloadCandidates::appendTemplate(
     candidate.moduleName      = owner->name();
     candidate.declaration     = declarationOf(owner, node);
     candidate.signature       = tmpl->funcType;
+    candidate.nativeUri       = nativeUriOf(node);
     candidate.headParams      = tmpl->headParams;
     candidate.when            = whenOfNode(node, candidate.declaration);
     candidate.defaults        = defaultsOfNode(node, candidate.declaration);

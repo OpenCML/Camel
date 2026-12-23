@@ -2388,10 +2388,10 @@ class Builder {
     /// The overloads of a name: the rules of its operator group and the declarations of it with a
     /// body (defined below, beside the resolution that gathers them).
     struct OperatorOverloads;
-    /// The body the name's gathered declarations offer for this call in the generic-call fallback
-    /// (when the declaration the call first reached refused it): the collected generic templates
-    /// and function graphs, chosen by the arguments as before. Generic selection itself is not the
-    /// operator cut's record yet, so this is where the fallback still asks those bodies directly.
+    /// The refusal diagnostic for the collected bodies when the generic call's record selected no
+    /// body (the checker's NoMatch/Ambiguous/UnmetCondition): the generic call path has not moved
+    /// its diagnostic candidate list into the record yet. A call whose record selected a body is
+    /// answered from that record, never by asking these bodies to choose again.
     compile_graph_ptr_t chooseCollectedBody(
         OperatorOverloads &set, std::vector<Argument> &withInputs,
         std::vector<Argument> &normInputs, camel::core::type::type_vec_t &withTypes,
