@@ -100,7 +100,7 @@
           ],
           "kind": "OPER",
           "payload": {
-            "op": "std:jgir"
+            "op": "std:jgir@1.0"
           },
           "type": 7
         },

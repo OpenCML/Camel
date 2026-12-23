@@ -2419,10 +2419,26 @@ function compareAccesses(entry, op, declared, declaredPure) {
         const spelling = list[Number(found[2])]
         return spelling === undefined ? null : parameterName(spelling)
     }
+    // The function an operator runs is an operand, not a resource access: its accesses are the
+    // function value's, so the declaration names the parameter (`uses f`) and the record names
+    // the operand it arrives in (`with 0` / `norm 0`). Both sides are compared: a clause that
+    // names a parameter the record does not hand a function in, and a function operand the clause
+    // does not name.
+    const functionOperand = typeof op.function_operand === 'string' ? op.function_operand : null
+    const functionName = functionOperand === null ? null : paramName({ binding: functionOperand })
     if (declaredPure && accesses.length !== 0) {
         problems.push(`${where} declares \`pure\` but touches ${describeAccesses(accesses)}`)
     }
-    if (declaredPure || declared === null) return problems
+    if (declaredPure && functionOperand !== null) {
+        problems.push(`${where} declares \`pure\` but touches the function operand \`${functionOperand}\``)
+    }
+    if (declaredPure || declared === null) {
+        if (!declaredPure && functionOperand !== null) {
+            const named = functionName === null ? `the function operand \`${functionOperand}\`` : `the function parameter \`${functionName}\` (${functionOperand})`
+            problems.push(`${where} touches ${named} and its declaration does not name it`)
+        }
+        return problems
+    }
     const byName = new Map()
     const ambient = []
     for (const access of accesses) {
@@ -2461,7 +2477,12 @@ function compareAccesses(entry, op, declared, declaredPure) {
         ambientByName.get(access.name).push(access)
     }
     const covered = new Set()
+    let functionCovered = false
     for (const item of declared) {
+        if (functionName !== null && item.name === functionName) {
+            functionCovered = true
+            continue
+        }
         const access = byName.get(item.name)
         if (access === undefined) {
             problems.push(
@@ -2486,6 +2507,10 @@ function compareAccesses(entry, op, declared, declaredPure) {
         if (!covered.has(access.name)) {
             problems.push(`${where} touches \`${access.name}\` (${access.mode}) and its declaration does not name it`)
         }
+    }
+    if (functionOperand !== null && !functionCovered) {
+        const named = functionName === null ? `the function operand \`${functionOperand}\`` : `the function parameter \`${functionName}\` (${functionOperand})`
+        problems.push(`${where} touches ${named} and its declaration does not name it`)
     }
     return problems
 }
@@ -4300,8 +4325,10 @@ function verifyOps() {
                 // the accesses the operator registers. An operator that itemizes none is read as
                 // writing the global resource (design principles 3.3), and that reading says
                 // nothing a declaration could agree or disagree with, so only a declaration of an
-                // operator that itemizes its accesses is compared. `pure` is the empty list.
-                if (op.accesses_declared === true) {
+                // operator that itemizes its accesses is compared. `pure` is the empty list. The
+                // function operand is not an access: a declaration that names it is compared even
+                // when the operator itemizes no resource access.
+                if (op.accesses_declared === true || typeof op.function_operand === 'string') {
                     problems.push(...compareAccesses(entry, op, declaredAccesses(entry.result), declaredPure))
                 }
             }
