@@ -320,6 +320,13 @@ class NodeVMSchedPass : public RuntimeGraphSchedulePass {
     /// only the caller can fill: a caller holding the function value passes `function->tuple()`
     /// (what the indirect calls of the graph runtime do), and a caller that passes no closure
     /// leaves them empty.
+    ///
+    /// The references the arguments carry are handed to the callee: it owns one reference per
+    /// counted formal, runs the formal's entry rows before its first node, and gives that reference
+    /// back at the formal's last use (`values-and-memory` 3). A caller that keeps a holder of its
+    /// own keeps a reference for it -- the arguments are the references the call hands over. A
+    /// kernel that passes the operands it was handed (borrowed) is the `invoke`/`invokeFunction`
+    /// caller instead, whose entry takes the callee's references and leaves the caller's alone.
     slot_t callGraph(
         const camel::runtime::Program *program, camel::runtime::GCGraph *graph,
         std::span<const slot_t> arguments, std::span<const slot_t> withArguments = {},

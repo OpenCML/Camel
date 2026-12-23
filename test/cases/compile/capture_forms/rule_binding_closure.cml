@@ -1,0 +1,15 @@
+with <k: int>
+rule bad(x: int) when k > 0 {
+    x + 0 => func () {
+        var total: int = 0
+        let bump = func () {
+            total = total + 1
+        }
+        bump()
+        total
+    }
+}
+
+func main() sync {
+    println('unused rule')
+}

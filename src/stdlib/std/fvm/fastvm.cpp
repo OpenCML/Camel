@@ -670,6 +670,11 @@ void FastVMSchedPass::populateMarkedCallFrame(
     }
 
     populateFunctionClosureFrame(calleeFrame, func);
+    // The operator's arguments are borrowed (`values-and-memory` 6): the callee takes the
+    // references it owns for its formals and runs their entry rows here, where every other entry
+    // into a graph does, so the bytecode that starts at the first node reads a formal the plan
+    // counts.
+    camel::runtime::applyBorrowedIncomingFormals(*targetGraph->execPlan(), calleeFrame);
 }
 
 namespace {
@@ -1317,6 +1322,10 @@ slot_t FastVMSchedPass::invoke(
         GUARD(node != nullptr, "FastVM invoke closure node is null.");
         frame->set(node->dataIndex, closure[i]);
     }
+    // A kernel that runs the function value it was handed passes its operands borrowed: the callee
+    // takes one reference per counted formal and runs the formal's entry rows before the first
+    // instruction, as a call site's `prepareCallFrame` does for the caller that transfers.
+    camel::runtime::applyBorrowedIncomingFormals(*graph->execPlan(), frame);
 
     // One call on top of the calls already open in the program that asked for it, counted the way
     // a call through a function value is: it runs on the native stack and the recursion limit is

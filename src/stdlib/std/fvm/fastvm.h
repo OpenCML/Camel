@@ -724,6 +724,13 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// ports; `closure` fills the body's captured values, which only a caller holding the function
     /// value knows -- a caller that does not leaves them as the graph has them.
     ///
+    /// The arguments are borrowed: the caller keeps the references it holds (a kernel passes the
+    /// operands its operator was given, `values-and-memory` 6), the entry gives the callee one
+    /// reference per counted formal and runs the formal's entry rows before the first instruction,
+    /// and the callee gives those references back at the formals' last uses. A caller handing over
+    /// references it made for the call releases its own after the call returns; `callGraph`'s
+    /// callers hand the references themselves over, so that entry takes none.
+    ///
     /// What is prepared is the graph version's, not this call's: the bytecode is compiled on the
     /// first call of a version and the version's entry pc is read from the graph after that
     /// (`compileLate`), so a second call of the same function compiles nothing
