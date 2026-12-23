@@ -412,6 +412,38 @@ struct TypeChecker::Impl {
     /// The `(node, placeholder)` pairs `TypeOfNotAValue` has reported for: one report per
     /// written `typeof`, however often its type is asked for.
     std::unordered_map<const gct::Node *, std::unordered_set<std::string>> typeofReported_;
+    /// The static expansion rounds being walked, outermost first. A written `typeof` records its
+    /// answer under this path, so the graph builder reads the answer for the round it is building.
+    std::vector<gct::TypedTree::TypeOfRound> typeOfRounds_;
+    /// How many static walks (`static loop`, `static for`, a static comprehension, and the body
+    /// walked for a rest/with-rest call) are open: a `typeof` resolved inside one is recorded in
+    /// `typeofRoundTypes`, not in the ordinary `typeofTypes`.
+    size_t staticTypeWalk_ = 0;
+    /// How many static rounds currently bind a field's `tags` name. A `typeof` the checker cannot
+    /// type in such a round is recorded as `StaticTags` until those facts are registered where the
+    /// checker can read them.
+    size_t tagsBindings_ = 0;
+    /// While a static round asks for the type of a `typeof` operand again, its walk writes the
+    /// current round's types over any older record: the operand's nodes can have one type in one
+    /// round and another in the next.
+    size_t forceOverlayWrites_ = 0;
+    struct StaticTypeWalkScope {
+        explicit StaticTypeWalkScope(Impl &owner) : self(owner) { ++self.staticTypeWalk_; }
+        ~StaticTypeWalkScope() { --self.staticTypeWalk_; }
+        Impl &self;
+    };
+    struct TypeOfRoundScope {
+        TypeOfRoundScope(Impl &owner, const gct::Node *node, uint32_t index) : self(owner) {
+            self.typeOfRounds_.push_back(gct::TypedTree::TypeOfRound{node, index});
+        }
+        ~TypeOfRoundScope() { self.typeOfRounds_.pop_back(); }
+        Impl &self;
+    };
+    struct TagsBindingScope {
+        explicit TagsBindingScope(Impl &owner) : self(owner) { ++self.tagsBindings_; }
+        ~TagsBindingScope() { --self.tagsBindings_; }
+        Impl &self;
+    };
 
     /// Where a node stands: the graph builder's expected-type channel (`expectedValueType_`), the
     /// block it is written in, and whether anything takes its value.
@@ -719,7 +751,7 @@ struct TypeChecker::Impl {
             // carries to the graph builder) has no type yet. The overlay still owns the types and
             // expectations of the body it walks: a node identity was captured for is not also a
             // node the normal pass typed.
-            if (existing != nullptr && existing->type != nullptr) {
+            if (existing != nullptr && existing->type != nullptr && forceOverlayWrites_ == 0) {
                 return nullptr;
             }
             return &overlay_[owner][id];
@@ -1736,7 +1768,13 @@ struct TypeChecker::Impl {
         camel::utils::phase::count("typecheck.instance.started.checker", 1);
         try {
             InstanceWalkScope walkScope(guardKey, tmpl);
-            if (!source->checkRestCall(tmpl->func, synthetic, fullBindings, &constas, exitType)) {
+            if (!source->checkRestCall(
+                    tmpl->func,
+                    synthetic,
+                    fullBindings,
+                    &constas,
+                    exitType,
+                    site.node)) {
                 camel::utils::phase::count("typecheck.rest.trigger.failed", 1);
                 return;
             }
@@ -2302,13 +2340,19 @@ struct TypeChecker::Impl {
     bool checkRestCall(
         const gct::Node *func, camel::core::type::FunctionType *concreteType,
         const camel::core::type::type_bindings_t &bindings,
-        const std::map<std::string, camel::core::data::data_ptr_t> *constas, Type *exitType) {
+        const std::map<std::string, camel::core::data::data_ptr_t> *constas, Type *exitType,
+        const gct::Node *call) {
         if (func == nullptr || func->type() != gct::NodeKind::FUNC || concreteType == nullptr ||
             gct::Tree::of(func) != &tree) {
             return false;
         }
         gct::node_ptr_t function = const_cast<gct::Node *>(func);
         CaptureOnlyGuard guard(*this);
+        StaticTypeWalkScope staticWalk(*this);
+        std::optional<TypeOfRoundScope> round;
+        if (call != nullptr) {
+            round.emplace(*this, call, 0);
+        }
         const auto outerBindings = typeBindings_;
         try {
             typeBindings_ = bindings;
@@ -2583,7 +2627,7 @@ struct TypeChecker::Impl {
     /// The type of an expression a written type asks about (`typeof e`). A recorded type answers
     /// first; an expression of the current tree the normal pass has not recorded is walked into
     /// the overlay. An operand of another tree is never walked here.
-    Type *typeOfExpression(const gct::node_ptr_t &expression) {
+    Type *typeOfExpression(const gct::node_ptr_t &expression, bool refresh = false) {
         if (expression == nullptr) {
             ++typeofUnknown_;
             return nullptr;
@@ -2593,9 +2637,11 @@ struct TypeChecker::Impl {
             ++typeofUnknown_;
             return nullptr;
         }
-        if (Type *known = recordedTypeOf(expression); isConcrete(known)) {
-            ++typeofResolved_;
-            return known;
+        if (!refresh || staticTypeWalk_ == 0) {
+            if (Type *known = recordedTypeOf(expression); isConcrete(known)) {
+                ++typeofResolved_;
+                return known;
+            }
         }
         if (owner != &tree || owner->idOf(expression) == gct::Tree::kInvalidNodeId) {
             ++typeofUnknown_;
@@ -2603,9 +2649,21 @@ struct TypeChecker::Impl {
         }
         ++typeofOverlayWalks_;
         ++overlayDepth_;
-        {
+        if (refresh) {
+            ++forceOverlayWrites_;
+        }
+        try {
             ScopeGuard scope(*this);
             walk(expression, Place{});
+        } catch (...) {
+            if (refresh) {
+                --forceOverlayWrites_;
+            }
+            --overlayDepth_;
+            throw;
+        }
+        if (refresh) {
+            --forceOverlayWrites_;
         }
         --overlayDepth_;
         Type *type = recordedTypeOf(expression);
@@ -2626,6 +2684,26 @@ struct TypeChecker::Impl {
             record != nullptr) {
             record->typeofTypes[name] = resolved;
         }
+    }
+
+    /// The record of a written `typeof` inside a static expansion, on the node the type was
+    /// written at, under the round path it was written in. It goes into the tree's own record even
+    /// in a private overlay: the graph builder builds that very node and reads the answer by the
+    /// same path. Static round records never overwrite the ordinary one, and the ordinary one is
+    /// never read while a round record exists.
+    void recordTypeOfRound(const gct::Node *writtenAt, const std::string &name, Type *resolved) {
+        if (writtenAt == nullptr || resolved == nullptr) {
+            return;
+        }
+        gct::Tree *owner = gct::Tree::of(writtenAt);
+        if (owner == nullptr) {
+            return;
+        }
+        const gct::Tree::NodeId id = owner->idOf(writtenAt);
+        if (id == gct::Tree::kInvalidNodeId) {
+            return;
+        }
+        owner->typed().entry(id).typeofRoundTypes[name][typeOfRounds_] = resolved;
     }
 
     /// Says why a written `typeof` has no operand type yet, on the node the type was written at:
@@ -2702,12 +2780,13 @@ struct TypeChecker::Impl {
                 if (operand == nullptr) {
                     return nullptr;
                 }
-                Type *resolved = typeOfExpression(operand);
+                Type *resolved = typeOfExpression(operand, true);
                 if (resolved == nullptr) {
-                    // The operand did not type here. Two cases still go to the graph builder's
-                    // old inference: a generic call whose result is pending, and a call or
-                    // operator with no matching overload (its refusal is the builder's report).
-                    // Nothing else may fall through as if it were one of these.
+                    // The operand did not type here. A pending generic call and a call or
+                    // operator with no matching overload still go to the graph builder's old
+                    // inference, and a static `typeof` over the field `tags` does too until the tag
+                    // facts are registered where this stage can read them. Nothing else may fall
+                    // through as if it were one of these.
                     using Fallback  = gct::TypedTree::TypedNode::TypeOfFallback;
                     Fallback reason = Fallback::None;
                     if (const gct::TypedTree::TypedNode *operandRecord = findRecord(operand);
@@ -2718,12 +2797,21 @@ struct TypeChecker::Impl {
                             reason = Fallback::NoMatching;
                         }
                     }
+                    if (reason == Fallback::None && staticTypeWalk_ > 0 && tagsBindings_ > 0) {
+                        reason = Fallback::StaticTags;
+                    }
                     if (reason != Fallback::None) {
                         recordTypeOfFallback(writtenAt, name, reason);
                     }
                     return nullptr;
                 }
                 if (!isConcrete(resolved)) {
+                    if (staticTypeWalk_ > 0 && tagsBindings_ > 0) {
+                        recordTypeOfFallback(
+                            writtenAt,
+                            name,
+                            gct::TypedTree::TypedNode::TypeOfFallback::StaticTags);
+                    }
                     return nullptr;
                 }
                 if (resolved->code() == TypeCode::Void) {
@@ -2731,7 +2819,9 @@ struct TypeChecker::Impl {
                     return nullptr;
                 }
                 bindings.emplace_back(name, resolved);
-                if (overlayDepth_ == 0) {
+                if (staticTypeWalk_ > 0) {
+                    recordTypeOfRound(writtenAt, name, resolved);
+                } else if (overlayDepth_ == 0) {
                     recordTypeOfOperand(writtenAt, name, resolved);
                 }
             }
@@ -7481,6 +7571,14 @@ struct TypeChecker::Impl {
     /// their operator identities are kept. The subject is a type, not an expression.
     void walkTypeMatch(const gct::node_ptr_t &node, const Place &place) {
         PrivateBodyGuard guard(*this);
+        // A `typeof` written in the subject type is answered here, under the static expansion
+        // round path (or the empty path of a match type outside one), so the builder reads the
+        // checker's type instead of inferring it. The case patterns below are walked as before.
+        if (node->size() > 0 && node->at(0) != nullptr &&
+            gct::hasTypeOfPlaceholder(node->at(0)->dataType())) {
+            StaticTypeWalkScope typeWalk(*this);
+            (void)resolveTypeOf(node->at(0)->dataType(), node->at(0));
+        }
         for (size_t i = 1; i < node->size(); ++i) {
             const gct::node_ptr_t &caseNode = node->at(i);
             if (caseNode == nullptr || caseNode->type() != gct::NodeKind::TCASE) {
@@ -7503,6 +7601,7 @@ struct TypeChecker::Impl {
     /// field type bound under the names the head wrote.
     void walkStaticLoop(const gct::node_ptr_t &node, const Place &place) {
         PrivateBodyGuard guard(*this);
+        StaticTypeWalkScope staticWalk(*this);
         const bool byIndices    = node->staticLoopIndices();
         const bool bySequence   = node->staticLoopSequence();
         const bool byFields     = !byIndices && !bySequence;
@@ -7528,15 +7627,18 @@ struct TypeChecker::Impl {
         const std::string &tagsName   = node->staticLoopTagsName();
         std::vector<Type *> fieldTypes;
         std::vector<Type *> roundTypes;
-        bool rangeRounds = false;
+        bool fieldRoundsKnown    = false;
+        bool sequenceRoundsKnown = false;
+        bool rangeRounds         = false;
         if (byFields) {
             Type *subject = operand != nullptr && operand->type() == gct::NodeKind::TYPE
                                 ? resolveTypeOf(operand->dataType(), operand)
                                 : nullptr;
             if (subject != nullptr) {
-                if (const auto count = camel::core::type::tree::arity(subject); count.has_value()) {
+                if (const auto count = loops::staticMemberCount(subject); count.has_value()) {
+                    fieldRoundsKnown = true;
                     for (size_t i = 0; i < *count; ++i) {
-                        fieldTypes.push_back(camel::core::type::tree::childType(subject, i));
+                        fieldTypes.push_back(loops::staticMemberType(subject, i));
                     }
                 } else {
                     fieldTypes.push_back(nullptr);
@@ -7569,6 +7671,7 @@ struct TypeChecker::Impl {
                 } else if (operandType != nullptr && operandType->code() == TypeCode::Tuple) {
                     if (const auto count = camel::core::type::tree::arity(operandType);
                         count.has_value()) {
+                        sequenceRoundsKnown = true;
                         for (size_t i = 0; i < *count; ++i) {
                             roundTypes.push_back(
                                 camel::core::type::tree::childType(operandType, i));
@@ -7584,26 +7687,40 @@ struct TypeChecker::Impl {
                 scopes_.back().values[name] = Binding{stateTypes[j], {}};
             }
         }
-        const auto walkRound = [&](Type *roundType, Type *fieldType) {
+        const auto walkRound = [&](Type *roundType, Type *fieldType, uint32_t roundIndex) {
+            TypeOfRoundScope round(*this, node, roundIndex);
             ScopeGuard roundScope(*this);
             if (!valueName.empty() && valueName != "_") {
                 scopes_.back().values[valueName] = Binding{roundType, {}};
             }
-            if (!tagsName.empty() && tagsName != "_") {
+            const bool bindsTags = !tagsName.empty() && tagsName != "_";
+            if (bindsTags) {
                 scopes_.back().values[tagsName] = Binding{nullptr, {}};
+            }
+            std::optional<TagsBindingScope> tagsScope;
+            if (bindsTags) {
+                tagsScope.emplace(*this);
             }
             TypeBindingGuard typeBinding(*this, typeName, fieldType);
             walk(body, Place{nullptr, place.atFunctionBody, place.declaredExit, false});
         };
         if (byFields) {
-            for (Type *fieldType : fieldTypes) {
-                walkRound(Type::String(), fieldType);
+            for (size_t i = 0; i < fieldTypes.size(); ++i) {
+                walkRound(
+                    Type::String(),
+                    fieldTypes[i],
+                    fieldRoundsKnown ? static_cast<uint32_t>(i)
+                                     : gct::TypedTree::TypeOfRound::kAnyRound);
             }
         } else if (byIndices) {
-            walkRound(Type::Int64(), nullptr);
+            walkRound(Type::Int64(), nullptr, gct::TypedTree::TypeOfRound::kAnyRound);
         } else {
-            for (Type *roundType : roundTypes) {
-                walkRound(roundType, nullptr);
+            for (size_t i = 0; i < roundTypes.size(); ++i) {
+                walkRound(
+                    roundTypes[i],
+                    nullptr,
+                    sequenceRoundsKnown ? static_cast<uint32_t>(i)
+                                        : gct::TypedTree::TypeOfRound::kAnyRound);
             }
         }
         // A static fold's facts: its declared states and its round types, in round order. A
@@ -7633,6 +7750,7 @@ struct TypeChecker::Impl {
     /// tuple's positions, where the entry's type is the position's.
     void walkStaticFor(const gct::node_ptr_t &node, const Place &place) {
         PrivateBodyGuard guard(*this);
+        StaticTypeWalkScope staticWalk(*this);
         const bool byIndices          = node->staticForIndices();
         const gct::node_ptr_t operand = node->staticForOperand();
         const gct::node_ptr_t body    = node->staticForBody();
@@ -7643,12 +7761,18 @@ struct TypeChecker::Impl {
             if (operand != nullptr && operand->type() != gct::NodeKind::TYPE) {
                 walk(operand, Place{});
             }
+            TypeOfRoundScope round(*this, node, gct::TypedTree::TypeOfRound::kAnyRound);
             ScopeGuard roundScope(*this);
             if (!valueName.empty() && valueName != "_") {
                 scopes_.back().values[valueName] = Binding{Type::Int64(), {}};
             }
-            if (!tagsName.empty() && tagsName != "_") {
+            const bool bindsTags = !tagsName.empty() && tagsName != "_";
+            if (bindsTags) {
                 scopes_.back().values[tagsName] = Binding{nullptr, {}};
+            }
+            std::optional<TagsBindingScope> tagsScope;
+            if (bindsTags) {
+                tagsScope.emplace(*this);
             }
             walk(body, Place{nullptr, place.atFunctionBody, place.declaredExit, false});
             return;
@@ -7657,10 +7781,12 @@ struct TypeChecker::Impl {
                             ? resolveTypeOf(operand->dataType(), operand)
                             : nullptr;
         std::vector<Type *> fieldTypes;
+        bool fieldRoundsKnown = false;
         if (subject != nullptr) {
-            if (const auto count = camel::core::type::tree::arity(subject); count.has_value()) {
+            if (const auto count = loops::staticMemberCount(subject); count.has_value()) {
+                fieldRoundsKnown = true;
                 for (size_t i = 0; i < *count; ++i) {
-                    fieldTypes.push_back(camel::core::type::tree::childType(subject, i));
+                    fieldTypes.push_back(loops::staticMemberType(subject, i));
                 }
             } else {
                 fieldTypes.push_back(nullptr);
@@ -7668,15 +7794,25 @@ struct TypeChecker::Impl {
         } else {
             fieldTypes.push_back(nullptr);
         }
-        for (Type *fieldType : fieldTypes) {
+        for (size_t i = 0; i < fieldTypes.size(); ++i) {
+            TypeOfRoundScope round(
+                *this,
+                node,
+                fieldRoundsKnown ? static_cast<uint32_t>(i)
+                                 : gct::TypedTree::TypeOfRound::kAnyRound);
             ScopeGuard roundScope(*this);
             if (!valueName.empty() && valueName != "_") {
                 scopes_.back().values[valueName] = Binding{Type::String(), {}};
             }
-            if (!tagsName.empty() && tagsName != "_") {
+            const bool bindsTags = !tagsName.empty() && tagsName != "_";
+            if (bindsTags) {
                 scopes_.back().values[tagsName] = Binding{nullptr, {}};
             }
-            TypeBindingGuard typeBinding(*this, typeName, fieldType);
+            std::optional<TagsBindingScope> tagsScope;
+            if (bindsTags) {
+                tagsScope.emplace(*this);
+            }
+            TypeBindingGuard typeBinding(*this, typeName, fieldTypes[i]);
             walk(body, Place{nullptr, place.atFunctionBody, place.declaredExit, false});
         }
     }
@@ -7684,6 +7820,13 @@ struct TypeChecker::Impl {
     /// A comprehension wraps its `static for`; the generator is the value-producing part.
     void walkStaticComprehension(const gct::node_ptr_t &node, const Place &place) {
         PrivateBodyGuard guard(*this);
+        StaticTypeWalkScope staticWalk(*this);
+        if (node->comprehensionSameShape()) {
+            const gct::node_ptr_t shape = node->comprehensionShapeType();
+            if (shape != nullptr && gct::hasTypeOfPlaceholder(shape->dataType())) {
+                (void)resolveTypeOf(shape->dataType(), shape);
+            }
+        }
         if (const gct::node_ptr_t generator = node->comprehensionGenerator();
             generator != nullptr) {
             walk(generator, place);
@@ -7971,9 +8114,9 @@ bool TypeChecker::checkRestCall(
     const gct::Node *function, camel::core::type::FunctionType *concreteType,
     const camel::core::type::type_bindings_t &bindings,
     const std::map<std::string, camel::core::data::data_ptr_t> *constas,
-    camel::core::type::Type *exitType) {
+    camel::core::type::Type *exitType, const gct::Node *call) {
     return impl_ != nullptr &&
-           impl_->checkRestCall(function, concreteType, bindings, constas, exitType);
+           impl_->checkRestCall(function, concreteType, bindings, constas, exitType, call);
 }
 
 } // namespace camel::compile::typecheck

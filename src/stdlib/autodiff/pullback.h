@@ -41,6 +41,8 @@
 #include <optional>
 #include <vector>
 
+class Function;
+
 namespace camel::autodiff {
 
 namespace type = camel::core::type;
@@ -81,5 +83,10 @@ struct GradientGraph {
 GradientGraph buildGradientGraph(
     const camel::core::context::context_ptr_t &context, const camel::runtime::Program *program,
     camel::runtime::GCGraph *function, bool withValue, bool hasAux = false);
+/// Builds the graph of grad(f) (or with_grad(f)) for the function value `function`: its graph is
+/// the graph differentiated and its Program and table are the base the result is made over.
+GradientGraph buildGradientGraph(
+    const camel::core::context::context_ptr_t &context, const ::Function *function, bool withValue,
+    bool hasAux = false);
 
 } // namespace camel::autodiff

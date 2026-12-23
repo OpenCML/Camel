@@ -1476,7 +1476,7 @@ class Engine {
     /// The graph of a function value, which may have been made in another program (the
     /// gradient a nested grad built): the graphs it calls are read from now on.
     GCGraph *graphOf(const ::Function *function) {
-        inlining_.adoptProgram(*function->program());
+        inlining_.adoptProgram(*function);
         return function->graph();
     }
     /// Whether one more call may be brought into a graph to follow a function value. The bound
@@ -3129,12 +3129,8 @@ void ForwardRewrite::rewriteClosureCall(
         if (function == nullptr) {
             return nullptr;
         }
-        const GradientGraph gradient = buildGradientGraph(
-            engine_.context(),
-            function->program(),
-            function->graph(),
-            withValue,
-            hasAux);
+        const GradientGraph gradient =
+            buildGradientGraph(engine_.context(), function, withValue, hasAux);
         // The gradient reads the same captured values as f.
         result = ::Function::create(
             gradient.program,
@@ -5854,6 +5850,12 @@ GradientGraph buildGradientGraph(
     // would root every gradient ever built: a loop that builds 4000 of them would hold them all
     // (test/plans/feat/mm/graph_space.plan.toml).
     return {engine.group().program(), graph};
+}
+
+GradientGraph buildGradientGraph(
+    const camel::core::context::context_ptr_t &context, const ::Function *function, bool withValue,
+    bool hasAux) {
+    return buildGradientGraph(context, function->program(), function->graph(), withValue, hasAux);
 }
 
 } // namespace camel::autodiff

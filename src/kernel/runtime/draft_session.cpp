@@ -1501,6 +1501,27 @@ void RuntimeGraphDraftSession::adoptProgram(const Program &program) const {
     }
 }
 
+void RuntimeGraphDraftSession::adoptProgram(const Function &function) const {
+    // The whole program a function value names is the closure its graph and its environment table
+    // reach; missing-only is the same rule as the program adoption above. The record of made
+    // graphs still comes from the program that made the value, so a graph another program's pass
+    // made is handed on as made while an inherited graph is not.
+    const Program *source = function.program();
+    for (GCGraph *graph : collectReachableGraphs(function)) {
+        if (graph == nullptr) {
+            continue;
+        }
+        work_->bindTakenIfMissing(graph, source != nullptr && source->madeGraphs().contains(graph));
+    }
+    if (source != nullptr) {
+        for (const GCGraph *made : source->madeGraphs()) {
+            if (work_->madeGraphs().contains(made)) {
+                madeGraphValues_.insert(made);
+            }
+        }
+    }
+}
+
 void RuntimeGraphDraftSession::adoptGraph(GCGraph *graph) const {
     if (graph == nullptr) {
         return;
@@ -3330,6 +3351,10 @@ GraphDraftGroup::GraphDraftGroup(
         program_->setMadeGraphs(base->madeGraphs());
     }
 }
+
+GraphDraftGroup::GraphDraftGroup(
+    const camel::core::context::context_ptr_t &context, const Function *base)
+    : GraphDraftGroup(context, base != nullptr ? base->program() : nullptr) {}
 
 GraphDraftGroup::~GraphDraftGroup() = default;
 

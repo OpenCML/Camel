@@ -12,6 +12,7 @@
 #pragma once
 
 #include <optional>
+#include <string>
 #include <vector>
 
 namespace camel::core::type {
@@ -50,5 +51,18 @@ Type *stateExpected(Type *position, size_t stateCount, size_t index, bool emptyA
 
 /// The type of a tuple's `index`th component, or null.
 Type *tupleComponentAt(Type *type, size_t index);
+
+/// The number of entries a static `fields` walk has: an enum's variants, otherwise the arity a
+/// struct or tuple has. Null for a subject a `fields` walk cannot enumerate.
+std::optional<size_t> staticMemberCount(Type *subject);
+
+/// The name bound for one entry of a static `fields` walk: a variant's name, a struct's field
+/// name, or a tuple's position. The indexed entry must exist (`staticMemberCount`).
+std::string staticMemberName(Type *subject, size_t index);
+
+/// The type bound to the round's type name for one entry of a static `fields` walk: a variant's
+/// payload type (tuple, struct or empty tuple), or the member type of a struct or tuple. The
+/// indexed entry must exist (`staticMemberCount`).
+Type *staticMemberType(Type *subject, size_t index);
 
 } // namespace camel::compile::typecheck::loop_types

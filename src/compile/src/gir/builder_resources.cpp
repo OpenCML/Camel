@@ -442,38 +442,49 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
             continue;
         }
         std::vector<std::string> valueKeys;
-        const auto reach = footprintOf(graph, id, &valueKeys);
+        std::vector<sem::AccessMode> valueModes;
+        const auto reach = footprintOf(graph, id, &valueKeys, &valueModes);
         ResourceKeys named;
         if (reach.has_value()) {
             named = resourceKeysOf(*reach);
-            for (std::string &key : valueKeys) {
+            for (size_t at = 0; at < valueKeys.size(); ++at) {
+                std::string &key = valueKeys[at];
                 if (key.empty()) {
                     // A handle access the walk cannot pin to one box reaches any resource of its
                     // class, the way an undeclared operator does (design principles 3.3).
                     named.unnamed = true;
                     continue;
                 }
-                // A handle names a box, not a declaration: nothing says the accesses to it may be
-                // ordered either way, so the record is empty and `sem::commute` orders the pair.
-                named.keys.push_back(ResourceKey{.key = std::move(key)});
+                // A handle names a box, not a declaration: the record is empty and `sem::commute`
+                // orders the pair. The access itself is still a read or a write (design
+                // principles 3.3), so the key carries the mode the walk recorded: a read has to
+                // follow the write before it by a sync edge, and a write has to follow the read
+                // before it by an order edge (reference: evaluation 6.9).
+                const auto mode =
+                    at < valueModes.size() ? valueModes[at] : sem::AccessMode::ReadModifyWrite;
+                named.keys.push_back(ResourceKey{.key = std::move(key), .mode = mode});
             }
-            // One key per resource, however many of a node's accesses name it. The first one wins:
-            // a handle's key and a declaration's key on one name say the same resource, and the
-            // declaration's record is the one that answers for the order.
+            // One key per resource, however many of a node's accesses name it. A declaration's
+            // record stays the one that answers for the order; two accesses of one node on the same
+            // key with different modes -- a call that reads and writes two same-typed handle
+            // parameters of one box -- take the wider mode, the same rule the effect checker uses
+            // when it merges two uses of one resource.
             std::stable_sort(
                 named.keys.begin(),
                 named.keys.end(),
                 [](const ResourceKey &left, const ResourceKey &right) {
                     return left.key < right.key;
                 });
-            named.keys.erase(
-                std::unique(
-                    named.keys.begin(),
-                    named.keys.end(),
-                    [](const ResourceKey &left, const ResourceKey &right) {
-                        return left.key == right.key;
-                    }),
-                named.keys.end());
+            std::vector<ResourceKey> merged;
+            merged.reserve(named.keys.size());
+            for (ResourceKey &key : named.keys) {
+                if (!merged.empty() && merged.back().key == key.key) {
+                    merged.back().mode = sem::uniteAccess(merged.back().mode, key.mode);
+                    continue;
+                }
+                merged.push_back(std::move(key));
+            }
+            named.keys = std::move(merged);
         } else {
             named.unnamed = true;
         }

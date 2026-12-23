@@ -65,7 +65,7 @@ class TypeChecker : public gct::TypedBodySource {
         const gct::Node *function, camel::core::type::FunctionType *concreteType,
         const camel::core::type::type_bindings_t &bindings,
         const std::map<std::string, camel::core::data::data_ptr_t> *constas,
-        camel::core::type::Type *exitType) override;
+        camel::core::type::Type *exitType, const gct::Node *call = nullptr) override;
 
   private:
     struct Impl;

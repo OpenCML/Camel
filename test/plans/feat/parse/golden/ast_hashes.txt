@@ -2085,6 +2085,7 @@ f1ca4973ae751e72 ok test/cases/compile/ref/ref_boxes_loop_ten.cml
 181379c7ac07133b ok test/cases/compile/ref/ref_boxes_loop_thousand.cml
 b280079be8540a3a ok test/cases/compile/ref/ref_boxes_made_per_call_ten.cml
 7e5b8f3bd2a71dd4 ok test/cases/compile/ref/ref_boxes_made_per_call_thousand.cml
+be3f4de0d09f2045 ok test/cases/compile/ref/ref_call_reads_and_writes.cml
 f12747526df1d52d ok test/cases/compile/ref/ref_closure.cml
 05862a0928068bfe ok test/cases/compile/ref/ref_closure_capture.cml
 0d3449057d07c9a9 ok test/cases/compile/ref/ref_closure_capture_depth.cml
@@ -2371,6 +2372,7 @@ ade2a1daae10faf6 ok test/cases/compile/static_expansion/typeof_inferred_not_eval
 a0f60762483c81d3 ok test/cases/compile/static_expansion/typeof_same_number.cml
 0f4bf56ca34dd43e ok test/cases/compile/static_expansion/typeof_same_number_first.cml
 90f438e143047538 ok test/cases/compile/static_expansion/typeof_same_number_second.cml
+0dd50dbb3f27bbc8 ok test/cases/compile/static_expansion/typeof_static_rounds.cml
 2b0160c957bfa0af ok test/cases/compile/static_expansion/typeof_type.cml
 789c39c15402c759 ok test/cases/compile/static_expansion/typeof_void.cml
 5712a52221f4e216 ok test/cases/compile/static_expansion/typeof_void_instance.cml

@@ -9,15 +9,21 @@
 #include "camel/core/type/composite/stream.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/core/type/enum.h"
+#include "camel/core/type/tree.h"
 #include "camel/utils/type.h"
 
 namespace camel::compile::typecheck::loop_types {
 
 using camel::core::type::ArrayType;
+using camel::core::type::EnumType;
+using camel::core::type::EnumVariant;
 using camel::core::type::StreamType;
 using camel::core::type::StructType;
+using camel::core::type::StructTypeFactory;
 using camel::core::type::TupleType;
 using camel::core::type::TypeCode;
+using camel::core::type::VariantShape;
 
 bool isRangeType(const Type *type) {
     // The shape the range operations understand: `Range`'s three fields, the two ends nullable
@@ -144,6 +150,55 @@ Type *tupleComponentAt(Type *type, size_t index) {
     }
     const auto *tuple = static_cast<const TupleType *>(type);
     return index < tuple->size() ? tuple->typeAt(index) : nullptr;
+}
+
+namespace {
+
+/// The enum a static `fields` walk walks by its variants, or nullptr for any other subject.
+const EnumType *staticEnumSubject(Type *subject) {
+    return subject != nullptr ? camel::core::type::asEnumType(subject) : nullptr;
+}
+
+/// The type a variant's payload has: the tuple of position types, the struct type its fields
+/// write, or the empty tuple for a variant with no data.
+Type *staticVariantPayloadType(const EnumVariant &variant) {
+    switch (variant.shape) {
+    case VariantShape::Unit:
+        return TupleType::create();
+    case VariantShape::Tuple:
+        return TupleType::create(variant.fieldTypes);
+    case VariantShape::Struct: {
+        StructTypeFactory fields;
+        for (size_t i = 0; i < variant.fieldTypes.size(); ++i) {
+            fields.add(variant.fieldNames[i], variant.fieldTypes[i]);
+        }
+        return fields.build();
+    }
+    }
+    return TupleType::create();
+}
+
+} // namespace
+
+std::optional<size_t> staticMemberCount(Type *subject) {
+    if (const EnumType *enumType = staticEnumSubject(subject)) {
+        return enumType->variantCount();
+    }
+    return camel::core::type::tree::arity(subject);
+}
+
+std::string staticMemberName(Type *subject, size_t index) {
+    if (const EnumType *enumType = staticEnumSubject(subject)) {
+        return enumType->variant(index).name;
+    }
+    return camel::core::type::tree::childName(subject, index);
+}
+
+Type *staticMemberType(Type *subject, size_t index) {
+    if (const EnumType *enumType = staticEnumSubject(subject)) {
+        return staticVariantPayloadType(enumType->variant(index));
+    }
+    return camel::core::type::tree::childType(subject, index);
 }
 
 } // namespace camel::compile::typecheck::loop_types

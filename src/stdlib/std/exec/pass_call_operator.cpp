@@ -156,24 +156,21 @@ applyPassToFunctionValue(ArgsView &with, ArgsView &norm, camel::core::context::C
     // it). Read before the pass runs, since the argument may be moved while it does.
     const camel::runtime::GraphId subjectId =
         function->graph() != nullptr ? function->graph()->id() : camel::runtime::kInvalidGraphId;
-    const camel::runtime::Program *subjectProgram = function->program();
-    ASSERT(subjectProgram != nullptr, "A function value belongs to a program.");
     PassCallDriver driver(ctx.handle());
     // The pass's own output (a report, a dump) is the run's stdout, the stream the pipeline hands
     // a pass: a call written in a program prints what the command line would have printed.
     std::ostream &out = std::cout;
     // The graph the call is about: an execution pass runs this one rather than the program's entry,
     // which holds the driver's own `main` (running that again from inside it is the recursion this
-    // answers). A rewritten graph keeps its id, so the id the value names is the one to ask for; an
-    // id the program no longer holds leaves the pass the program's entry, as it had before.
-    const auto *entry = subjectProgram->graph(subjectId);
-    const auto run    = applyRegisteredPass(
-        subjectProgram,
+    // answers). The pass base reads the graph the function value names and the version its program
+    // holds under that id; an id the program no longer holds leaves the pass the program's entry,
+    // as it had before.
+    const auto run = applyRegisteredPass(
+        function,
         passSpecOfCall(uri, with, ctx.handle()),
         ctx.handle(),
         out,
-        &driver,
-        entry);
+        &driver);
     if (driver.hasErrorValue()) {
         // The pass's own answer when it failed: the call is fallible, and the value travels the
         // way any `(f: F) => F!` hands a failure on.

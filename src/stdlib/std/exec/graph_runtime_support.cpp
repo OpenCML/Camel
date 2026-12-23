@@ -143,6 +143,12 @@ void RunPrograms::note(const camel::runtime::Program *program) {
     }
 }
 
+void RunPrograms::note(const Function *function) {
+    if (function != nullptr) {
+        note(function->program());
+    }
+}
+
 namespace {
 
 using camel::runtime::gc_node_ref_t;

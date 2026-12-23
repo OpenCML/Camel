@@ -145,8 +145,7 @@ template <bool Reverse> slot_t splitKernel(ArgsView &with, ArgsView &norm, Conte
             ctx,
             Reverse ? "split_transpose" : "split");
     }
-    const SplitGraph built = buildSplitGraph(
-        ctx.shared_from_this(), function->program(), function->graph(), readings());
+    const SplitGraph built = buildSplitGraph(ctx.shared_from_this(), function, readings());
     if (built.forward == nullptr || built.backward == nullptr) {
         raiseRefusal(TransformName::Split, built.stop);
     }

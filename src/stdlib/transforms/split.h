@@ -57,6 +57,8 @@
 #include <string>
 #include <vector>
 
+class Function;
+
 namespace camel::transforms {
 
 /// The two halves of a lifted function, as types. `split(f)` answers the **forward** half: calling it
@@ -236,5 +238,10 @@ stageSplitPullback(camel::core::context::Context &context, const SplitGraph &bui
 SplitGraph buildSplitGraph(
     const camel::core::context::context_ptr_t &context, const camel::runtime::Program *program,
     camel::runtime::GCGraph *function, std::ostream &os);
+/// Builds the two graphs of `split(f)` for the function value `function`: its graph is split and
+/// its Program and table are the base the result is made over.
+SplitGraph buildSplitGraph(
+    const camel::core::context::context_ptr_t &context, const ::Function *function,
+    std::ostream &os);
 
 } // namespace camel::transforms

@@ -240,12 +240,7 @@ slot_t jvpKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     // Every derivative reads only fused streams (streams note 2.10/R7). Running the library pass
     // is the caller's step (`opt::fuse` or `std::opt`): the entry does not run it, and
     // `buildJvpGraph` refuses an unfused stream construct with the pass to run first.
-    const JvpGraph built = buildJvpGraph(
-        ctx.shared_from_this(),
-        function->program(),
-        function->graph(),
-        readings(),
-        family);
+    const JvpGraph built = buildJvpGraph(ctx.shared_from_this(), function, readings(), family);
     if (built.graph == nullptr) {
         raiseRefusal(TransformName::Jvp, built.stop);
     }

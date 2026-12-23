@@ -563,7 +563,7 @@ verify_script = '''
 
 [[tests]]
 name = "ref.unrelated_order"
-desc = "Two references made in one body are two resources: `camel inspect --gir` shows no ORDER edge in graph `apart` (the operations on `a` and on `b` are unrelated) and one in graph `same` (two writes to one reference keep the order they are written in). The body is not `sync`, so an order edge there is the resource's and not the block's."
+desc = "Two references made in one body are two resources: `camel inspect --gir` shows no ORDER or SYNC edge in graph `apart` (the operations on `a` and on `b` are unrelated). In graph `same` the two writes to one reference keep their written order -- the earlier write is before the later one, of whichever edge kind the pass gives two writes while `set` is a read-modify-write -- and the read has exactly one SYNC predecessor, the later of those writes. The body is not `sync`, so the edges are the resource's and not the block's."
 kind = "behavior"
 case = "../../../cases/compile/ref/refs_unrelated.cml"
 args = ["${inspect_gir}", "${case}"]
@@ -575,22 +575,49 @@ verify_script = '''
   const stack = []
   for (const line of dot.split('\n')) {
     const t = line.trim()
-    if (t.startsWith('subgraph cluster_')) { stack.push({ name: null, order: [] }); continue }
+    if (t.startsWith('subgraph cluster_')) {
+      stack.push({ name: null, sets: [], gets: [], edges: [] })
+      continue
+    }
     if (t === '}') { if (stack.length) blocks.push(stack.pop()); continue }
     if (t.startsWith('label="')) {
       const m = t.match(/^label="(.*)";$/)
       if (m && stack.length && stack[stack.length - 1].name === null) stack[stack.length - 1].name = m[1]
       continue
     }
-    if (t.includes('type="ORDER"') && stack.length) stack[stack.length - 1].order.push(t)
+    if (!stack.length) continue
+    const top = stack[stack.length - 1]
+    const node = t.match(/^(N[0-9A-F]+) \[label="(state:get|state:set)".*span="(\d+):/)
+    if (node) {
+      if (node[2] === 'state:get') top.gets.push({ id: node[1], line: Number(node[3]) })
+      else top.sets.push({ id: node[1], line: Number(node[3]) })
+      continue
+    }
+    const edge = t.match(/^(N[0-9A-F]+) -> (N[0-9A-F]+) \[label="(ORDER|SYNC)"/)
+    if (edge) top.edges.push({ from: edge[1], to: edge[2], kind: edge[3] })
   }
   const of = (name) => blocks.find((b) => b.name === name)
-  const seen = blocks.map((b) => b.name + '=' + b.order.length).join(' ')
+  const seen = blocks.map((b) => b.name + '=' + b.edges.length).join(' ')
   assert(of('apart') && of('same'), 'both bodies are in the dump: ' + seen)
-  assert(of('apart').order.length === 0,
-    'no order edge joins two unrelated references (graph apart): ' + seen + ' ' + of('apart').order.join(' '))
-  assert(of('same').order.length >= 1,
-    'two writes to one reference keep their written order (graph same): ' + seen)
+  const apart = of('apart')
+  const same = of('same')
+  assert(apart.edges.length === 0,
+    'no ORDER or SYNC edge joins two unrelated references (graph apart): ' + seen + ' ' +
+    JSON.stringify(apart.edges))
+  assert(same.sets.length === 2 && same.gets.length === 1,
+    'same holds two writes and one read: ' + seen)
+  assert(same.edges.length === 2,
+    'same holds the written order of its two writes and the read on the later write: ' + seen + ' ' +
+    JSON.stringify(same.edges))
+  const [first, second] = [...same.sets].sort((a, b) => a.line - b.line)
+  const written = same.edges.find((e) => e.from === first.id && e.to === second.id)
+  assert(written !== undefined,
+    'the earlier write is before the later write, of whichever edge kind: ' + seen + ' ' +
+    JSON.stringify(same.edges))
+  const read = same.edges.find((e) => e.kind === 'SYNC' && e.to === same.gets[0].id)
+  assert(read !== undefined && read.from === second.id,
+    'the read waits by SYNC on the later of the two writes before it: ' + seen + ' ' +
+    JSON.stringify(same.edges))
 }
 '''
 
@@ -636,7 +663,7 @@ verify_script = '''
 
 [[tests]]
 name = "ref.one_box_two_names_order"
-desc = "The same program through `camel inspect --gir`: the two same-typed handle parameters are one resource, so `read_then_write` holds one ORDER edge from its read to its write and `write_then_read` one from its write to its read (the direction is the written order), while `param_and_fresh` holds none -- a box the body made is provably not the caller's."
+desc = "The same program through `camel inspect --gir`: the two same-typed handle parameters are one resource. `read_then_write` holds exactly one edge, an ORDER from its read to the write after it; `write_then_read` holds exactly one edge, a SYNC from its write to the read that consumes it; `param_and_fresh` holds no ORDER and no SYNC edge -- a box the body made is provably not the caller's. Both directions are the written order, and no second edge joins the nodes of either body."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_one_box_two_names.cml"
 args = ["${inspect_gir}", "${case}"]
@@ -649,7 +676,7 @@ verify_script = '''
   for (const line of dot.split('\n')) {
     const t = line.trim()
     if (t.startsWith('subgraph cluster_')) {
-      stack.push({ name: null, reads: [], writes: [], order: [] })
+      stack.push({ name: null, reads: [], writes: [], edges: [] })
       continue
     }
     if (t === '}') { if (stack.length) blocks.push(stack.pop()); continue }
@@ -666,11 +693,11 @@ verify_script = '''
       else top.writes.push(node[1])
       continue
     }
-    const edge = t.match(/^(N[0-9A-F]+) -> (N[0-9A-F]+) \[label="ORDER"/)
-    if (edge) top.order.push([edge[1], edge[2]])
+    const edge = t.match(/^(N[0-9A-F]+) -> (N[0-9A-F]+) \[label="(ORDER|SYNC)"/)
+    if (edge) top.edges.push({ from: edge[1], to: edge[2], kind: edge[3] })
   }
   const of = (name) => blocks.find((b) => b.name === name)
-  const seen = blocks.map((b) => b.name + '=' + b.order.length).join(' ')
+  const seen = blocks.map((b) => b.name + '=' + b.edges.length).join(' ')
   for (const name of ['read_then_write', 'write_then_read', 'param_and_fresh']) {
     assert(of(name) !== undefined, name + ' is in the dump: ' + seen)
   }
@@ -682,18 +709,96 @@ verify_script = '''
     'read_then_write holds one read and one write: ' + nodes(first))
   assert(second.reads.length === 1 && second.writes.length === 1,
     'write_then_read holds one read and one write: ' + nodes(second))
-  const joins = (b, from, to) => b.order.some(([f, t]) => f === from && t === to)
-  assert(joins(first, first.reads[0], first.writes[0]),
-    'the read written first is ordered before the write written second: ' + seen + ' ' +
-    nodes(first) + ' edges=' + JSON.stringify(first.order))
-  assert(joins(second, second.writes[0], second.reads[0]),
-    'the write written first is ordered before the read written second: ' + seen + ' ' +
-    nodes(second) + ' edges=' + JSON.stringify(second.order))
-  assert(fresh.order.length === 0,
-    'a box the body made is provably not the caller\'s, so no order edge joins them: ' + seen +
-    ' edges=' + JSON.stringify(fresh.order))
+  assert(first.edges.length === 1 && first.edges[0].kind === 'ORDER' &&
+    first.edges[0].from === first.reads[0] && first.edges[0].to === first.writes[0],
+    'the read written first is joined to the write written second by exactly one ORDER edge: ' +
+    seen + ' ' + nodes(first) + ' edges=' + JSON.stringify(first.edges))
+  assert(second.edges.length === 1 && second.edges[0].kind === 'SYNC' &&
+    second.edges[0].from === second.writes[0] && second.edges[0].to === second.reads[0],
+    'the write written first is joined to the read written second by exactly one SYNC edge: ' +
+    seen + ' ' + nodes(second) + ' edges=' + JSON.stringify(second.edges))
+  assert(fresh.edges.length === 0,
+    'a box the body made is provably not the caller\'s, so no ORDER or SYNC edge joins them: ' +
+    seen + ' edges=' + JSON.stringify(fresh.edges))
 }
 '''
+
+# ---- one call reading one handle and writing another ----
+#
+# A call that reads one handle parameter and writes another of the same type reaches one resource
+# through two accesses of different modes. The call is one node, so its two accesses share a key:
+# keeping only one of them would turn the call into a read and drop both edges that tie it to the
+# reads around it. The call's signature keeps both modes; the key of the call merges them into the
+# wider access, the way the effect checker merges two uses of one resource (design principles 3.3,
+# reference: evaluation 6.9).
+#
+# `span` reads its first parameter, calls `touch` (which reads its first and writes its second),
+# then reads its second parameter. All three names are the same handle type, so the call is both a
+# read and a write of one box: the read before it takes an ORDER edge to the call, and the read
+# after it waits for the call's write by a SYNC edge.
+
+[[tests]]
+name = "ref.call_reads_and_writes_order"
+desc = "One call `touch` reads its first handle parameter and writes its second; `span` hands it two same-typed names it cannot tell apart, so the call reads and writes one resource. `camel inspect --gir` shows exactly one ORDER edge from the read before the call to the call, and exactly one SYNC edge from the call to the read after it: both accesses of the call, one read and one write of the same key, stay in its footprint. No other ORDER or SYNC edge joins the three nodes."
+kind = "behavior"
+case = "../../../cases/compile/ref/ref_call_reads_and_writes.cml"
+args = ["${inspect_gir}", "${case}"]
+expect_exit = 0
+verify_script = '''
+({ input, assert }) => {
+  const dot = input.normalized.stdout
+  const blocks = []
+  const stack = []
+  for (const line of dot.split('\n')) {
+    const t = line.trim()
+    if (t.startsWith('subgraph cluster_')) {
+      stack.push({ name: null, gets: [], sets: [], calls: [], edges: [] })
+      continue
+    }
+    if (t === '}') { if (stack.length) blocks.push(stack.pop()); continue }
+    if (t.startsWith('label="')) {
+      const m = t.match(/^label="(.*)";$/)
+      if (m && stack.length && stack[stack.length - 1].name === null) stack[stack.length - 1].name = m[1]
+      continue
+    }
+    if (!stack.length) continue
+    const top = stack[stack.length - 1]
+    const node = t.match(/^(N[0-9A-F]+) \[label="(state:get|state:set|touch)"/)
+    if (node) {
+      if (node[2] === 'state:get') top.gets.push(node[1])
+      else if (node[2] === 'state:set') top.sets.push(node[1])
+      else top.calls.push(node[1])
+      continue
+    }
+    const edge = t.match(/^(N[0-9A-F]+) -> (N[0-9A-F]+) \[label="(ORDER|SYNC)"/)
+    if (edge) top.edges.push({ from: edge[1], to: edge[2], kind: edge[3] })
+  }
+  const of = (name) => blocks.find((b) => b.name === name)
+  const seen = blocks.map((b) => b.name + '=' + b.edges.length).join(' ')
+  assert(of('span') !== undefined, 'span is in the dump: ' + seen)
+  const span = of('span')
+  assert(span.gets.length === 2 && span.calls.length === 1 && span.sets.length === 0,
+    'span holds two reads and one call on one handle type: ' + seen)
+  assert(span.edges.length === 2,
+    'span holds the read before the call, the call, and the read after it: ' + seen + ' ' +
+    JSON.stringify(span.edges))
+  const order = span.edges.filter((e) => e.kind === 'ORDER')
+  const sync = span.edges.filter((e) => e.kind === 'SYNC')
+  assert(order.length === 1 && sync.length === 1,
+    'one ORDER edge leaves the read before the call and one SYNC edge reaches the read after it: ' +
+    seen + ' ' + JSON.stringify(span.edges))
+  assert(span.gets.includes(order[0].from) && order[0].to === span.calls[0],
+    'the read before the call is joined to the call by ORDER: ' + JSON.stringify(order[0]) + ' ' +
+    seen)
+  assert(sync[0].from === span.calls[0] && span.gets.includes(sync[0].to),
+    'the read after the call is joined to the call by SYNC: ' + JSON.stringify(sync[0]) + ' ' +
+    seen)
+  assert(order[0].from !== sync[0].to,
+    'the ORDER edge leaves the read before the call and the SYNC edge reaches the read after it: ' +
+    JSON.stringify(span.edges))
+}
+'''
+
 # ---- a marked operator's position: the references that come back there ----
 
 # A marked operator calls its element function once per element, so a reference that function

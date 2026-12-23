@@ -95,11 +95,12 @@ struct TxnState {
     TxnState(const context_ptr_t &context, const Program *base)
         : base(base), session(context, base), roots(session) {}
     /// A transaction over one function and what it reaches, committed to a Program of its own
-    /// that is not the context's (the running program is left as it is).
-    TxnState(
-        const context_ptr_t &context, const Program *base, ::Function *function, Type *functionType)
-        : base(base), session(context, base, function->graph()), function(function),
-          functionType(functionType), roots(session) {}
+    /// that is not the context's (the running program is left as it is). The function value is
+    /// the transaction's base: the Program it names holds the graph and table the session starts
+    /// from, and another function value may be adopted later through its own closure.
+    TxnState(const context_ptr_t &context, ::Function *function, Type *functionType)
+        : base(function->program()), session(context, function->program(), function->graph()),
+          function(function), functionType(functionType), roots(session) {}
 
     /// The Program the transaction was opened on. The transaction keeps it alive (the foreign
     /// resource traces it) until the transaction is released.
@@ -278,7 +279,7 @@ slot_t functionOf(TxnState &state, const Program *program, const TupleType *resu
 /// through it carries the session the edits are written in.
 slot_t openKernel(ArgsView &, ArgsView &norm, Context &ctx) {
     auto *function = norm.get<::Function *>(0);
-    auto *state = new TxnState(ctx.shared_from_this(), function->program(), function, norm.type(0));
+    auto *state    = new TxnState(ctx.shared_from_this(), function, norm.type(0));
     auto *wrapper = ForeignResourceObject::create(mm::autoSpace(), txnDescriptor(), state);
     auto *root    = function->graph();
     if (root == nullptr) {
@@ -1051,10 +1052,11 @@ slot_t inlineKernel(ArgsView &, ArgsView &norm, Context &) {
             "the function value captures variables: run `std::defunctionalize` on it and expand "
             "the call it leaves");
     }
-    // The graph may come from another program than the transaction's (a pass holds the program it
-    // was handed and the library it was written in): the draft has to see it to name it.
-    if (function->program() != nullptr && function->program() != state.base) {
-        state.session.adoptProgram(*function->program());
+    // The function value may be another than the transaction's base (a pass holds the function it
+    // was handed and the library function value it calls): the draft has to see the graphs its
+    // graph and table reach to name it.
+    if (function != state.function) {
+        state.session.adoptProgram(*function);
     }
     auto [transaction, atRef]                             = draftOf(at, site);
     auto &draft                                           = transaction.edit();
