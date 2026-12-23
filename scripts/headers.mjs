@@ -345,6 +345,8 @@ const NOT_SOURCE = new Set([
     // Brand assets in a moving-image format: a video is not source in any language this policy
     // names, and it is the one such file the repository carries.
     '.mp4',
+    // The recorded narration the promo film is cut to (promo/steps/voice.mp3): sound, not source.
+    '.mp3',
     // A font is binary data no comment can enter, like the video above: the promo film bundles a
     // derived font beside its scenes (promo/motion/src/fonts/, with its licence in OFL.txt).
     '.ttf',
