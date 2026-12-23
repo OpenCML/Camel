@@ -1802,6 +1802,15 @@ Resolution resolveStage(
             }
         }
         resolution.resultType = selectedResultType(effectiveSite, candidate, fit, env);
+        FunctionType *selectedSignature =
+            fit.nativeSignature != nullptr ? fit.nativeSignature : signatureOf(candidate);
+        if (fit.generic && selectedSignature != nullptr) {
+            FunctionType *bound = substituteFunctionType(selectedSignature, fit.bindings);
+            if (bound != nullptr) {
+                selectedSignature = bound;
+            }
+        }
+        resolution.selectedSignature = selectedSignature;
         if (effectiveSite.kind == UseSiteKind::Operator) {
             gct::TypedTree::ResolvedOperator identity;
             identity.group     = candidate.operGroup;
@@ -1810,16 +1819,7 @@ Resolution resolveStage(
             identity.oper      = candidate.operGroup != nullptr
                                      ? candidate.operGroup->operAt(candidate.ruleIndex)
                                      : camel::core::kNoOper;
-            identity.funcType =
-                fit.nativeSignature != nullptr ? fit.nativeSignature : signatureOf(candidate);
-            if (fit.generic && identity.funcType != nullptr) {
-                FunctionType *bound = substituteFunctionType(
-                    const_cast<FunctionType *>(identity.funcType),
-                    fit.bindings);
-                if (bound != nullptr) {
-                    identity.funcType = bound;
-                }
-            }
+            identity.funcType           = resolution.selectedSignature;
             identity.ruleEntity         = candidate.nativeRule;
             identity.declaration        = candidate.declaration;
             identity.native             = candidate.form == Candidate::Form::OperatorRule;

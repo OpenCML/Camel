@@ -142,3 +142,14 @@ for (let at = 1; at < blocks.length; at++) {
     assert(current.base >= previous.base + previous.span, current.name + ' starts at ' + current.base + ', inside ' + previous.name + "'s block " + previous.base + '..' + (previous.base + previous.span - 1))
 }
 '''
+
+[[tests]]
+name = "order_cross.load_criteria"
+desc = "The two import orders agree on every unit's relative-id digest, keep the program-level bases, move the two module blocks, and leave no nested graph."
+kind = "behavior"
+tool = "node"
+case = "../../../tools/module-cache-load/order_numbers.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["load criteria: both orders own every graph (nested 0)"]
+timeout_ms = 60000
