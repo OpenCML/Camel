@@ -1,0 +1,31 @@
+/**
+ * Two calls through a name whose type takes the callback's resources: the name writes `uses f`,
+ * `run` calls its callback and writes nothing itself, and the callbacks print through `console`.
+ * `two` is not a `sync` block, so no chain orders the calls; the console writes the callback
+ * arguments reach at the call are what join the two calls by an order edge. The printed lines come
+ * out in the order the calls are written, and the sum is the two results.
+ */
+
+func run(f: () => void) => int {
+    f()
+    return 1
+}
+
+func order_one() {
+    println('order 1')
+}
+
+func order_two() {
+    println('order 2')
+}
+
+func two() => int {
+    let h: (f: () => void) => int uses f = run
+    let a = h(order_one)
+    let b = h(order_two)
+    return a + b
+}
+
+func main() sync {
+    println(two())
+}
