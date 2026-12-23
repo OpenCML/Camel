@@ -274,6 +274,7 @@ check(
     JSON.stringify(ok.result && ok.result.merged),
 )
 check('it builds once and pushes once', ok.builds === 1 && ok.result !== null && ok.result.pushed === true && ok.result.builds === 1, `${ok.builds} build(s): ${JSON.stringify(ok.result)}`)
+check('the generated files are read off the build it just made, not off a second one', /regenerate on the host \(gen\/host\.txt\), with the install this tree was built for \(-NoBuild\)/.test(ok.out), ok.out)
 check('integration advanced once, to the batch tip', okBefore !== remoteTip() && ok.result !== null && ok.result.tip === remoteTip(), `${okBefore} -> ${remoteTip()}`)
 check('both lanes are on integration', filesOf(remoteTip()).includes('src/ok1.txt') && filesOf(remoteTip()).includes('src/ok2.txt'), filesOf(remoteTip()).join(','))
 

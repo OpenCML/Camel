@@ -900,12 +900,11 @@ function generatedFailureLines(done) {
  * still fails (or the step could not run); the tool's message names the file and is printed with the
  * tail of its output.
  *
- * This step runs before the cheap checks and before the reading's build, so it cannot assume an
- * install stands for the tree it is generating on: `-NoBuild` is passed only when the batch changed
- * nothing the build reads (`changedBuildInputs`), where the install the seat holds already stands for
- * this tree. A batch that changes a build input has no such install -- the merge builds only when it
- * is not read on its own tree -- so the generate command carries the build itself; that is the build
- * the reading would otherwise start, not one more, and it leaves the `camel-built` record behind.
+ * `-NoBuild` is passed when an install stands for the tree this step generates on: this batch built
+ * that very commit (`builtHere`), or changed nothing the build reads (`changedBuildInputs`), where the
+ * install the seat holds is already this tree's. A batch that changes a build input and was not built
+ * here has no such install, so the generate command carries the build itself and leaves the
+ * `camel-built` record behind.
  *
  * "Nothing the batch reads changed" is not the same as "the install is this tree's build": an install
  * another tree's run collected, or one replaced under this one, is not, and the guard inside
@@ -921,11 +920,14 @@ function changedBuildInputs(a, b) {
     return git(['diff', '--name-only', a, b, '--', ...BUILD_INPUTS]).out.split('\n').filter(Boolean)
 }
 
+/** The last commit this batch built whole, or null. */
+let builtHere = null
+
 function regenerateOnHost(entries, baseSha, tip) {
     const tool = path.join(seat, 'internal', 'tools', 'camel-remote.ps1')
     const files = entries.map((one) => one.file).join(', ')
     const inputs = changedBuildInputs(baseSha, tip)
-    const noBuild = inputs.length === 0
+    const noBuild = inputs.length === 0 || tip === builtHere
     process.stdout.write(
         noBuild
             ? `merge-batch: regenerate on the host (${files}), with the install this tree was built for (-NoBuild)\n`
@@ -2191,6 +2193,7 @@ function main() {
             builds += 1
             if (full.code === 0 && !full.timedOut) {
                 builtTip = target
+                builtHere = target
                 break
             }
             if (full.timedOut || full.code !== args.redExit) {
