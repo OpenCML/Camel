@@ -333,10 +333,11 @@ struct TypeChecker::Impl {
     bool captureIdentitiesToTree_ = false;
     /// Capture analysis of the function bodies the normal walk reaches, including a generic
     /// instance body the checker walks at its own request and a rest/with-rest body expanded at a
-    /// call. The builder's lazy instance walk for the forms the checker does not reach (function
-    /// norm parameters, head and open-rank bodies, a `constas` value the walk cannot state) and
-    /// the on-demand bodies still leave it untouched: their capture diagnostics stay with the
-    /// graph builder. Removing those builder paths removes their capture reports with them.
+    /// call. A body the checker leaves to the builder is walked when the builder's instance
+    /// request carries the checker's capture walk (a guarded declaration, a nested template, a
+    /// static expansion, a `constas` or open-rank body, a condition or a rule's trial body);
+    /// those bodies report from the checker. A request for a rule binding or a native template
+    /// stays private and leaves this untouched.
     CaptureAnalysis capture_;
     bool captureNormal_ = false;
     /// A rest/with-rest body expanded at a call is walked for its captures only: the original
@@ -351,7 +352,7 @@ struct TypeChecker::Impl {
     camel::core::error::diagnostics_ptr_t captureDiagnostics_;
     /// Whether the capture diagnostics of the body being walked reach the user. A generic
     /// instance body checked at the graph builder's request reports privately and never enters
-    /// the coverage table.
+    /// the coverage table, unless that request carries the checker's capture walk.
     bool capturePublic_ = true;
 
     const camel::core::error::diagnostics_ptr_t &captureSinkPtr() const {
@@ -520,8 +521,10 @@ struct TypeChecker::Impl {
     /// and reports capture diagnostics to the declaring module's checker sink. The body's other
     /// diagnostics stay private for the builder's answer, as in the lazy fallback; only the
     /// capture rules are in the checker sink while the remaining checks are still the builder's.
-    /// The builder's lazy fallback, for the forms the checker does not reach, checks a copy
-    /// privately and discards what it says.
+    /// A builder request for a language template -- a guarded declaration, a nested template, a
+    /// static expansion, a `constas` or open-rank body, a condition or a rule's trial body --
+    /// carries the checker's origin and takes the same mode. A request for a rule binding or a
+    /// native template still checks a copy privately and discards what it says.
     struct InstanceGuard {
         Impl &self;
         camel::core::error::diagnostics_ptr_t outerDiagnostics;
@@ -1706,9 +1709,12 @@ struct TypeChecker::Impl {
 
     /// The checker's side of an instance: for a selected, fully bound generic function call,
     /// compute the same key the builder will use and check the instance body here. Anything
-    /// outside the narrow coverage -- `with` or rest parameters, function parameters, a
-    /// non-literal `constas`, a `when` guard, a template declared inside another instance, a
-    /// nested or repeated instance walk -- is left for the builder, and the skip counts why.
+    /// outside the narrow coverage -- `with` or rest parameters, a non-literal `constas`, a
+    /// `when` guard, a template declared inside another instance, a nested or repeated instance
+    /// walk, a static expansion, a condition or a rule's trial body -- is left for the builder,
+    /// and the skip counts why. Those forms are not guessed here: the builder requests the
+    /// instance once it decides the instance exists, and that request carries the checker's
+    /// capture walk.
     /// A stream parameter is covered: the instance's concrete argument type states it, and the
     /// capture rule reads that stream type like any other.
     void requestInstanceAtUse(const UseSite &site, const Resolution &resolution) {
@@ -2247,9 +2253,9 @@ struct TypeChecker::Impl {
     ///
     /// The checker's request runs the capture analysis with the instance body as the lexical root
     /// and sends its capture diagnostics to the declaring module's checker sink; the body's other
-    /// diagnostics stay private for the builder's answer. The builder's lazy request keeps the
-    /// previous private, capture-free walk for the forms the checker does not reach: function
-    /// norm parameters, `constas`, head and open-rank bodies.
+    /// diagnostics stay private for the builder's answer. A builder request for a language
+    /// template carries the checker's origin and takes the same mode; a request for a rule
+    /// binding or a native template still checks a copy privately and discards what it says.
     /// A rest/with-rest declaration body expanded at a call shares that capture root and sink; its
     /// original body is walked in the private overlay and only the D5 marks reach the tree.
     bool checkRestCall(
@@ -4003,14 +4009,7 @@ struct TypeChecker::Impl {
             info != nullptr && info->type != nullptr) {
             valueType = info->type;
         }
-        capture_.noteWrite(
-            form,
-            root.binding->record,
-            root.name,
-            at,
-            valueType,
-            captureSinkPtr(),
-            capturePublic_);
+        capture_.noteWrite(form, root.binding->record, root.name, at, valueType, captureSinkPtr());
     }
 
     /// A compound write (`+=`) is the plain operator over the place's value when the builder

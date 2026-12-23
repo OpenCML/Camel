@@ -2742,17 +2742,6 @@ std::string Builder::SpeculativeInstantiation::reason() const {
     return {};
 }
 
-bool Builder::SpeculativeInstantiation::holdsCaptureError() const {
-    for (const Diagnostic *error : inner_->errors()) {
-        if (error != nullptr &&
-            (error->name.find("ClosureAssignsCapturedName") != std::string::npos ||
-             error->name.find("StreamCaptured") != std::string::npos)) {
-            return true;
-        }
-    }
-    return false;
-}
-
 camel::core::error::Diagnostics *Builder::SpeculativeInstantiation::sinkForTheProgram() const {
     camel::core::error::Diagnostics *sink = outer_.get();
     for (const SpeculativeInstantiation *scope = previous_; scope != nullptr;

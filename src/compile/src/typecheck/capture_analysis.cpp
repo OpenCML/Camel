@@ -171,7 +171,7 @@ bool CaptureAnalysis::recordUse(
 bool CaptureAnalysis::noteWrite(
     CaptureWriteForm form, const gct::TypedTree::Binding &binding, const std::string &name,
     camel::source::origin_id_t at, camel::core::type::Type *valueType,
-    const camel::core::error::diagnostics_ptr_t &diagnostics, bool reportPublic) {
+    const camel::core::error::diagnostics_ptr_t &diagnostics) {
     if (!binding.writable) {
         return false;
     }
@@ -205,18 +205,11 @@ bool CaptureAnalysis::noteWrite(
         return false;
     }
     // A stream capture is refused by the capture rule before the writable-name rule runs: the
-    // old builder resolves the captured value first and reports StreamCaptured there. The
     // use's stream report already stands, so the write does not add a Closure for it.
     if (valueType != nullptr && streamReadOnce(valueType)) {
         return false;
     }
-    const camel::core::error::Diagnostic &reported =
-        diagnostics->of(SemanticDiag::ClosureAssignsCapturedName).atOrigin(at).commit(name);
-    if (reportPublic && coverage_ != nullptr) {
-        if (const auto index = diagnostics->findErrorIndex(reported)) {
-            coverage_->registerWrite(at, name, diagnostics, *index);
-        }
-    }
+    diagnostics->of(SemanticDiag::ClosureAssignsCapturedName).atOrigin(at).commit(name);
     ++writeReports_;
     return true;
 }

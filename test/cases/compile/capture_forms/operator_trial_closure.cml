@@ -1,0 +1,16 @@
+type P = { v: int }
+
+func operator +::<T>(a: T, b: T) => T {
+    var total: T = a
+    let bump = func () {
+        total = a
+    }
+    bump()
+    return total
+}
+
+func main() sync {
+    let a: P = { v: 1 }
+    let b: P = { v: 2 }
+    println((a + b).v)
+}

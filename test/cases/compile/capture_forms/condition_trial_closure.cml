@@ -1,0 +1,16 @@
+func is_ok::<T>(x: T) => bool {
+    var total: T = x
+    let bump = func () {
+        total = x
+    }
+    bump()
+    return true
+}
+
+func guarded::<T>(x: T) => T when is_ok::<T>(1) {
+    return x
+}
+
+func main() sync {
+    println(guarded(5))
+}
