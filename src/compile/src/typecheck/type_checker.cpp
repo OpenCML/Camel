@@ -87,6 +87,7 @@
 #include "type_oracle.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -460,6 +461,9 @@ struct TypeChecker::Impl {
     struct Binding {
         Type *type = nullptr;
         BindingRef record{};
+        /// The compile-time value the name holds where the walk knows one, such as the position
+        /// of the current `indices` round. A static access reads its key from it.
+        std::optional<ConstValue> constant;
     };
 
     /// One scope of the checker, mirroring the graph builder's four scope chains (node, graph,
@@ -4020,6 +4024,127 @@ struct TypeChecker::Impl {
             const auto *structType = tt::as_ptr<camel::core::type::StructType>(targetType);
             const std::optional<size_t> field = structType->findField(node->accessKey());
             if (field.has_value()) {
+                member = structType->typeAt(*field);
+            }
+        }
+        if (member != nullptr && isConcrete(member)) {
+            recordType(node, member);
+        }
+    }
+
+    /// The text a compile-time key of a static access names its member by: the digits of an
+    /// integer or the characters of a string.
+    static std::optional<std::string>
+    staticKeyTextOfData(const camel::core::data::data_ptr_t &data) {
+        if (data == nullptr) {
+            return std::nullopt;
+        }
+        if (auto text = std::dynamic_pointer_cast<camel::core::data::StringData>(data)) {
+            return text->data();
+        }
+        if (data->type() == nullptr) {
+            return std::nullopt;
+        }
+        switch (data->type()->code()) {
+        case TypeCode::Int8:
+            return std::to_string(
+                static_cast<int>(
+                    std::dynamic_pointer_cast<camel::core::data::Int8Data>(data)->data()));
+        case TypeCode::Int16:
+            return std::to_string(
+                static_cast<int>(
+                    std::dynamic_pointer_cast<camel::core::data::Int16Data>(data)->data()));
+        case TypeCode::Int32:
+            return std::to_string(
+                std::dynamic_pointer_cast<camel::core::data::IntData>(data)->data());
+        case TypeCode::Int64:
+            return std::to_string(
+                std::dynamic_pointer_cast<camel::core::data::LongData>(data)->data());
+        case TypeCode::UInt8:
+            return std::to_string(
+                static_cast<unsigned>(
+                    std::dynamic_pointer_cast<camel::core::data::UInt8Data>(data)->data()));
+        case TypeCode::UInt16:
+            return std::to_string(
+                static_cast<unsigned>(
+                    std::dynamic_pointer_cast<camel::core::data::UInt16Data>(data)->data()));
+        case TypeCode::UInt32:
+            return std::to_string(
+                std::dynamic_pointer_cast<camel::core::data::UInt32Data>(data)->data());
+        case TypeCode::UInt64:
+            return std::to_string(
+                std::dynamic_pointer_cast<camel::core::data::UInt64Data>(data)->data());
+        default:
+            return std::nullopt;
+        }
+    }
+
+    /// The key a static access reads: a literal, or a name the current round binds to a
+    /// compile-time value.
+    std::optional<std::string> staticAccessKeyText(const gct::node_ptr_t &key) const {
+        if (key == nullptr) {
+            return std::nullopt;
+        }
+        if (key->type() == gct::NodeKind::DATA) {
+            return staticKeyTextOfData(key->data());
+        }
+        if (key->type() == gct::NodeKind::DREF) {
+            const Binding *binding = lookupValueBinding(key->name());
+            if (binding != nullptr && binding->constant.has_value() && binding->constant->known) {
+                return staticKeyTextOfData(binding->constant->value);
+            }
+        }
+        return std::nullopt;
+    }
+
+    /// The binding of an `indices` round's name: an int whose value is the position, so a
+    /// static access in the round reads the member at that position.
+    Binding staticIndexBinding(size_t index) {
+        Binding binding{Type::Int64(), {}};
+        ConstValue value;
+        value.known = true;
+        value.value = std::make_shared<camel::core::data::LongData>(static_cast<int64_t>(index));
+        binding.constant = value;
+        return binding;
+    }
+
+    /// A static access `t.[key]`: its target and key are read as ordinary expressions, and its
+    /// type is the member the key names. Nothing is recorded when the target or the key is not
+    /// yet known; the graph builder reads the access in the round it is built in.
+    void walkStaticAccess(const gct::node_ptr_t &node, const Place &place) {
+        if (place.expected != nullptr) {
+            recordExpected(node, place.expected);
+        }
+        const gct::node_ptr_t target = node->size() > 0 ? node->at(0) : nullptr;
+        const gct::node_ptr_t key    = node->size() > 1 ? node->at(1) : nullptr;
+        if (target != nullptr) {
+            walk(target, Place{});
+        }
+        if (key != nullptr) {
+            walk(key, Place{});
+        }
+        Type *targetType = recordedTypeOf(target);
+        if (targetType == nullptr || !isConcrete(targetType)) {
+            return;
+        }
+        const std::optional<std::string> keyText = staticAccessKeyText(key);
+        if (!keyText.has_value()) {
+            return;
+        }
+        Type *member = nullptr;
+        if (targetType->code() == TypeCode::Tuple &&
+            camel::core::type::tree::isInternal(targetType)) {
+            const auto *tupleType = tt::as_ptr<TupleType>(targetType);
+            uint32_t index        = 0;
+            const auto parsed =
+                std::from_chars(keyText->data(), keyText->data() + keyText->size(), index);
+            if (parsed.ec == std::errc() && parsed.ptr == keyText->data() + keyText->size() &&
+                index < tupleType->size()) {
+                member = tupleType->typeAt(index);
+            }
+        } else if (targetType->code() == TypeCode::Struct) {
+            const auto *structType = tt::as_ptr<camel::core::type::StructType>(targetType);
+            if (const auto field = structType->findField(*keyText); field.has_value()) {
                 member = structType->typeAt(*field);
             }
         }
@@ -7629,6 +7754,7 @@ struct TypeChecker::Impl {
         std::vector<Type *> roundTypes;
         bool fieldRoundsKnown    = false;
         bool sequenceRoundsKnown = false;
+        bool indexRoundsKnown    = false;
         bool rangeRounds         = false;
         if (byFields) {
             Type *subject = operand != nullptr && operand->type() == gct::NodeKind::TYPE
@@ -7654,7 +7780,19 @@ struct TypeChecker::Impl {
                 publishType(operand, operandType);
             }
             if (byIndices) {
-                roundTypes.push_back(Type::Int64());
+                // A tuple's positions are known when its arity is: each round is one position.
+                // Only an operand whose count cannot be read is walked as one any-round.
+                if (operandType != nullptr && operandType->code() == TypeCode::Tuple &&
+                    camel::core::type::tree::isInternal(operandType)) {
+                    if (const auto count = camel::core::type::tree::arity(operandType);
+                        count.has_value()) {
+                        indexRoundsKnown = true;
+                        roundTypes.assign(*count, Type::Int64());
+                    }
+                }
+                if (!indexRoundsKnown) {
+                    roundTypes.push_back(Type::Int64());
+                }
             } else {
                 // The round type is read from the type the sequence returns, never from the
                 // operand's spelling. `Range` is not a TypeCode; its shape (start/stop nullable
@@ -7687,11 +7825,16 @@ struct TypeChecker::Impl {
                 scopes_.back().values[name] = Binding{stateTypes[j], {}};
             }
         }
-        const auto walkRound = [&](Type *roundType, Type *fieldType, uint32_t roundIndex) {
+        const auto walkRound = [&](Type *roundType,
+                                   Type *fieldType,
+                                   uint32_t roundIndex,
+                                   std::optional<size_t> indexValue = std::nullopt) {
             TypeOfRoundScope round(*this, node, roundIndex);
             ScopeGuard roundScope(*this);
             if (!valueName.empty() && valueName != "_") {
-                scopes_.back().values[valueName] = Binding{roundType, {}};
+                scopes_.back().values[valueName] = indexValue.has_value()
+                                                       ? staticIndexBinding(*indexValue)
+                                                       : Binding{roundType, {}};
             }
             const bool bindsTags = !tagsName.empty() && tagsName != "_";
             if (bindsTags) {
@@ -7713,7 +7856,13 @@ struct TypeChecker::Impl {
                                      : gct::TypedTree::TypeOfRound::kAnyRound);
             }
         } else if (byIndices) {
-            walkRound(Type::Int64(), nullptr, gct::TypedTree::TypeOfRound::kAnyRound);
+            if (indexRoundsKnown) {
+                for (size_t i = 0; i < roundTypes.size(); ++i) {
+                    walkRound(Type::Int64(), nullptr, static_cast<uint32_t>(i), i);
+                }
+            } else {
+                walkRound(Type::Int64(), nullptr, gct::TypedTree::TypeOfRound::kAnyRound);
+            }
         } else {
             for (size_t i = 0; i < roundTypes.size(); ++i) {
                 walkRound(
@@ -7758,23 +7907,49 @@ struct TypeChecker::Impl {
         const std::string &typeName   = node->staticForTypeName();
         const std::string &tagsName   = node->staticForTagsName();
         if (byIndices) {
+            Type *operandType = nullptr;
             if (operand != nullptr && operand->type() != gct::NodeKind::TYPE) {
                 walk(operand, Place{});
+                operandType = typeOfExpression(operand);
+                publishType(operand, operandType);
             }
-            TypeOfRoundScope round(*this, node, gct::TypedTree::TypeOfRound::kAnyRound);
-            ScopeGuard roundScope(*this);
-            if (!valueName.empty() && valueName != "_") {
-                scopes_.back().values[valueName] = Binding{Type::Int64(), {}};
+            // A tuple operand has one round per position, the same rounds the graph builder
+            // expands; a count the checker cannot read stays one any-round. Each known round
+            // binds the head's name to its position, so an access keyed by it has a type.
+            std::optional<size_t> indexCount;
+            if (operandType != nullptr && operandType->code() == TypeCode::Tuple &&
+                camel::core::type::tree::isInternal(operandType)) {
+                indexCount = camel::core::type::tree::arity(operandType);
             }
-            const bool bindsTags = !tagsName.empty() && tagsName != "_";
-            if (bindsTags) {
-                scopes_.back().values[tagsName] = Binding{nullptr, {}};
+            const auto walkOne = [&](std::optional<size_t> indexValue) {
+                TypeOfRoundScope round(
+                    *this,
+                    node,
+                    indexValue.has_value() ? static_cast<uint32_t>(*indexValue)
+                                           : gct::TypedTree::TypeOfRound::kAnyRound);
+                ScopeGuard roundScope(*this);
+                if (!valueName.empty() && valueName != "_") {
+                    scopes_.back().values[valueName] = indexValue.has_value()
+                                                           ? staticIndexBinding(*indexValue)
+                                                           : Binding{Type::Int64(), {}};
+                }
+                const bool bindsTags = !tagsName.empty() && tagsName != "_";
+                if (bindsTags) {
+                    scopes_.back().values[tagsName] = Binding{nullptr, {}};
+                }
+                std::optional<TagsBindingScope> tagsScope;
+                if (bindsTags) {
+                    tagsScope.emplace(*this);
+                }
+                walk(body, Place{nullptr, place.atFunctionBody, place.declaredExit, false});
+            };
+            if (indexCount.has_value()) {
+                for (size_t i = 0; i < *indexCount; ++i) {
+                    walkOne(i);
+                }
+            } else {
+                walkOne(std::nullopt);
             }
-            std::optional<TagsBindingScope> tagsScope;
-            if (bindsTags) {
-                tagsScope.emplace(*this);
-            }
-            walk(body, Place{nullptr, place.atFunctionBody, place.declaredExit, false});
             return;
         }
         Type *subject = operand != nullptr && operand->type() == gct::NodeKind::TYPE
@@ -7903,11 +8078,13 @@ struct TypeChecker::Impl {
         case gct::NodeKind::SCOMP:
             walkStaticComprehension(node, place);
             return;
-        // A spread, a static access and an annotation carry a runtime expression of their own.
-        // They are read only where the surrounding body is in a private overlay (a generic
-        // instance or a static form), so a normal function's ordinary walk keeps its answers.
-        case gct::NodeKind::SPRD:
+        // A spread and an annotation carry a runtime expression of their own. They are read only
+        // where the surrounding body is in a private overlay (a generic instance or a static
+        // form), so a normal function's ordinary walk keeps its answers.
         case gct::NodeKind::SACC:
+            walkStaticAccess(node, place);
+            return;
+        case gct::NodeKind::SPRD:
         case gct::NodeKind::EVAR:
         case gct::NodeKind::ANNO:
             if (overlayDepth_ > 0) {
