@@ -5516,7 +5516,7 @@ c49f7c6d3ff8c36b ok test/cases/opt/commit_checks/identity_at_exit.cml
 fff71cfafcd2ae61 ok test/cases/opt/commit_checks/inline_two_reads.cml
 c029128e6dd4ab6e ok test/cases/opt/commit_checks/inplace_edit.cml
 ecee553fb5cae26b ok test/cases/opt/commit_checks/loop_body_read.cml
-b70183465aeb1378 ok test/cases/opt/commit_checks/port_type.cml
+494a267c4036237f ok test/cases/opt/commit_checks/port_type.cml
 04e06cb129f0948f ok test/cases/opt/commit_checks/sibling_arm.cml
 47100cb1a72484e9 ok test/cases/opt/commit_checks/unedited_caller.cml
 1ffe57e4cdaa4a7b ok test/cases/opt/cost/cost_choice.cml
@@ -5864,8 +5864,8 @@ d19ba2668ebc2412 ok test/cases/runtime/block_scheduler/returns_41.cml
 6d4754a896aea871 ok test/cases/runtime/edit_origin/spliced_write.cml
 1a0bc6f9b411fe57 ok test/cases/runtime/edit_record/a_program.cml
 13be3c3030c9472a ok test/cases/runtime/edit_record/rewrites.cml
-b4109c13bc924841 ok test/cases/runtime/exit_type/float_declared_array_returned.cml
-ab7185cf5f8fc212 ok test/cases/runtime/exit_type/int_declared_float_returned.cml
+b8087396d05f0c32 ok test/cases/runtime/exit_type/float_declared_array_returned.cml
+c4c9e141c964a102 ok test/cases/runtime/exit_type/int_declared_float_returned.cml
 d186e19ada9bfb49 ok test/cases/runtime/exit_type/legal_exits.cml
 711852301572bcad ok test/cases/runtime/exit_type/void_declared.cml
 7c114e161c8fde31 ok test/cases/runtime/exit_type/void_tail_print.cml
