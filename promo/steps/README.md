@@ -9,7 +9,8 @@ The promo film, drawn by one rule: everything on screen says something, and what
 - The sound keeps the rule: a value is a note, heard when it has been computed. Run line by line the program is a tune,
   and run by what it depends on it is a chord and two more.
 
-The numbers in the graph are computed, by the attention in `graph.js`, for six words with weights made up for the film.
+The numbers in the graph are computed, by the attention in `graph.js`, for two sentences of six words with weights
+made up for the film; one of them takes one side of the `if`, and the other the other.
 
 - `script.json` is the narration, scene by scene: the English that is read and the Chinese under the picture.
 - `tools/voice.py` reads it, and writes `voice.mp3` and, in `voice.js`, the time of each word. The voice is `af_heart` of
