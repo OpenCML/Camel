@@ -563,12 +563,13 @@ struct TypeChecker::Impl {
         }
     };
 
-    /// A rest/with-rest declaration body expanded at a call: the original body is walked (there is
-    /// no instance copy), for its captures only. Its records stay in the private overlay, the tree
-    /// keeps only the captured marks D5 writes, and its capture diagnostics go to the declaring
-    /// module's checker sink. The walk shares the instance recursion guard and the capture analysis
-    /// root rule: the declaration body is the lexical root, not the caller.
-    struct RestCaptureGuard {
+    /// A body walked for its captures only, in the private overlay: the original body of a
+    /// rest/with-rest declaration expanded at a call, or a rule side read where the rule is
+    /// declared even when its types are not settled. Its records stay in the private overlay, the
+    /// tree keeps only the captured marks D5 writes, and its capture diagnostics go to the
+    /// declaring module's checker sink. The walk shares the instance recursion guard and the
+    /// capture analysis root rule: the body is the lexical root, not the caller.
+    struct CaptureOnlyGuard {
         Impl &self;
         camel::core::error::diagnostics_ptr_t outerDiagnostics;
         camel::core::error::diagnostics_ptr_t outerCaptureDiagnostics;
@@ -578,7 +579,7 @@ struct TypeChecker::Impl {
         bool outerCapturePublic;
         OverlayMap savedOverlay;
         std::optional<CaptureAnalysis::Isolation> isolation;
-        explicit RestCaptureGuard(Impl &impl)
+        explicit CaptureOnlyGuard(Impl &impl)
             : self(impl), outerDiagnostics(impl.diagnostics),
               outerCaptureDiagnostics(impl.captureDiagnostics_), outerOverlay(impl.overlayDepth_),
               outerCapture(impl.captureIdentitiesToTree_), outerCaptureOnly(impl.captureOnly_),
@@ -594,7 +595,7 @@ struct TypeChecker::Impl {
             self.captureDiagnostics_ =
                 outerCaptureDiagnostics != nullptr ? outerCaptureDiagnostics : outerDiagnostics;
         }
-        ~RestCaptureGuard() {
+        ~CaptureOnlyGuard() {
             isolation.reset();
             self.diagnostics              = outerDiagnostics;
             self.captureDiagnostics_      = outerCaptureDiagnostics;
@@ -2267,7 +2268,7 @@ struct TypeChecker::Impl {
             return false;
         }
         gct::node_ptr_t function = const_cast<gct::Node *>(func);
-        RestCaptureGuard guard(*this);
+        CaptureOnlyGuard guard(*this);
         const auto outerBindings = typeBindings_;
         try {
             typeBindings_ = bindings;
@@ -6563,6 +6564,33 @@ struct TypeChecker::Impl {
         return completed != nullptr && isConcrete(completed) ? completed : funcType;
     }
 
+    static bool isRuleSideName(const std::string &name) {
+        return name.ends_with("__lhs") || name.ends_with("__rhs") || name.ends_with("__when");
+    }
+
+    /// A rule side (the declaration the front end names `__lhs`, `__rhs` or `__when`) is read for
+    /// its captures where the rule is written, even when the normal walk leaves its body to the
+    /// builder because a `with` parameter, a type parameter or a static side keeps its types open.
+    /// The write belongs to the rule body, not to a binding or a use: an unused rule reports it.
+    void walkRuleSideCaptures(const gct::node_ptr_t &node, FunctionType *funcType) {
+        if (node == nullptr || funcType == nullptr) {
+            return;
+        }
+        CaptureOnlyGuard guard(*this);
+        const auto outerBindings = typeBindings_;
+        try {
+            typeBindings_.clear();
+            Type *declaredExit = funcType->hasExitType() && isConcrete(funcType->exitType())
+                                     ? funcType->exitType()
+                                     : nullptr;
+            walkFunctionBody(node, funcType, declaredExit, false, false, node, true, nullptr);
+        } catch (...) {
+            // The body's types are the builder's while they are open; only its captures are read
+            // here, so a type this walk cannot settle is not a report of its own.
+        }
+        typeBindings_ = outerBindings;
+    }
+
     void walkFunction(const gct::node_ptr_t &node, Type *position) {
         // The declaration is read where its statement stands: from there on the name means this
         // function in the scope around it (a block's generic templates were hoisted when the block
@@ -6609,6 +6637,9 @@ struct TypeChecker::Impl {
         if (funcType == nullptr || !isConcrete(declared) || funcType->hasRest() ||
             funcType->hasConstas() || funcType->hasWithRest() ||
             gct::Tree::of(node)->headTypeParamsOf(node) != nullptr) {
+            if (isRuleSideName(node->name())) {
+                walkRuleSideCaptures(node, funcType);
+            }
             walkConditionOf(node);
             return;
         }
