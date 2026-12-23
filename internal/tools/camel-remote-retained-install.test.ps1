@@ -44,11 +44,13 @@ Check 'the kept install goes through the same lock and stamp check as any candid
 # of links); what it must do is move the run to its checkout, or change nothing the run reads.
 $block = [regex]::Match($runScript, '(?s)# >>> plan_from_kept\r?\n(.*?)# <<< plan_from_kept').Groups[1].Value.Replace('`$', '$')
 Check 'the run script carries the move to the kept install' ($block.Contains('plan_from_kept()')) 'the plan_from_kept markers are missing'
-$callAt = $runScript.IndexOf('&& plan_from_kept "')
+$callAt = $runScript.IndexOf('elif ! plan_from_kept "')
 $releaseAt = $runScript.IndexOf('release_slot 7', [Math]::Max($callAt, 0))
 $planAt = $runScript.IndexOf('$planRunStage', [Math]::Max($callAt, 0))
 Check 'the build slot goes back after that move and before the plan' ($callAt -gt $retainAt -and $releaseAt -gt $callAt -and $planAt -gt $releaseAt) "retain $retainAt, move $callAt, release $releaseAt, plan $planAt"
-Check 'only a copy this build kept is read' ($runScript.Contains('if [ -n "`$kept_now" ] && [ -z ''$checkList'' ]')) 'the move does not ask whether this build kept its install'
+Check 'only a copy this build kept is read' ($runScript.Contains('if [ -z "`$kept_now" ]; then slot_stays=')) 'the move does not ask whether this build kept its install'
+Check 'only a check that reads the build tree keeps the slot' ($runScript.Contains('elif [ -n ''$slotCheckList'' ]; then slot_stays=') -and $runScript.Contains('$slotCheckList = @($checkNames | Where-Object { -not $checkers[$_].sourcesOnly })')) 'the slot is kept by a list that is not the build-tree checks'
+Check 'the citation walk every reading carries reads sources only' ($runScript -match "(?m)^\s*'check-doc-links'\s*=.*sourcesOnly = \`$true") 'its row is not marked sourcesOnly, so every run with a plan would keep its build slot'
 
 . (Join-Path $PSScriptRoot 'git-bash.ps1')
 $bash = Get-GitBash

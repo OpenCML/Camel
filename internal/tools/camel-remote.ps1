@@ -1588,10 +1588,12 @@ if ($GcMode -and $Plan.Count -eq 0 -and -not $Changed) {
 # repository already uses, so this channel cannot drift into checking something else than the gate
 # does; `compiler = $true` marks the entry that starts the tree's own `camel` binary and therefore
 # has to be pointed at this run's install (see the header).
+# `sourcesOnly` marks a row that reads tracked sources and nothing a build made. Such a row reads the
+# same files in the run's checkout as in the slot's tree, so it does not keep the build slot.
 $checkers = [ordered]@{
     'diagnostics-catalog' = @{ script = 'scripts/diagnostics-catalog.mjs'; args = @('--check'); compiler = $false }
     'camel-for-ai'        = @{ script = 'scripts/camel-for-ai.mjs'; args = @('--check'); compiler = $false }
-    'check-doc-links'     = @{ script = 'scripts/check-doc-links.mjs'; args = @('--citations'); compiler = $false }
+    'check-doc-links'     = @{ script = 'scripts/check-doc-links.mjs'; args = @('--citations'); compiler = $false; sourcesOnly = $true }
     # The reports index is a generated page: a page added to the reports directory without it is refused by
     # the merge (scripts/generated-files.json), so a lane reads the same check before it hands back.
     'reports-index'       = @{ script = 'scripts/reports-index.mjs'; args = @('--check'); compiler = $false }
@@ -1607,7 +1609,7 @@ $checkers = [ordered]@{
     # Eight member files and two undecided ones are red on this tree, and the debt is older than this
     # rule: a wall here would redden every run until those files are fixed, which is its own work item.
     # The row still reports -- the count and the names are in the summary -- and it does not decide.
-    'headers'             = @{ script = 'scripts/headers.mjs'; args = @('--check'); compiler = $false; reportOnly = $true; reason = '8 member files carry a non-canonical header and 2 are undecided; the debt predates this rule and its own card fixes it' }
+    'headers'             = @{ script = 'scripts/headers.mjs'; args = @('--check'); compiler = $false; sourcesOnly = $true; reportOnly = $true; reason = '8 member files carry a non-canonical header and 2 are undecided; the debt predates this rule and its own card fixes it' }
     # A plan's fixtures can sit in a directory named after the plan, beside it: the short name still
     # reaches `D.plan.toml`, the full path reaches the fixtures and selects nothing. The runner
     # refuses that target now; this check keeps the pairing documented rather than discovered.
@@ -1995,6 +1997,9 @@ foreach ($checkName in $checkNames) {
     }
 }
 $checkList = $checkNames -join ' '
+# The ones that read what the build left in its tree: a run with any of them keeps its build slot to the
+# end. The citation walk rides every reading, so asking whether there is any check at all would keep it always.
+$slotCheckList = @($checkNames | Where-Object { -not $checkers[$_].sourcesOnly }) -join ' '
 
 # `-UpdateAstHashes` may not take a row out of the AST record while the file that row records is
 # still here, and a bulk re-record may not take one out at all. This is that rule as a function, so
@@ -7404,8 +7409,8 @@ build_started_s=`$(date +%s)
     fi
     # The plan reads the kept install: this run goes back to its checkout, which holds the same sources
     # the slot's tree was copied from, names the kept copy as its out/<tag> as a -NoBuild run does, and
-    # gives the build slot to the next build. The checkers and the generated-file step read the build
-    # tree itself (compile paths, products that are not kept), so a run that asked for either stays in
+    # gives the build slot to the next build. A checker that is not `sourcesOnly` and the generated-file
+    # step read the build tree itself (compile paths, products that are not kept), so a run with either stays in
     # the slot, and so does one whose copy could not be kept or locked.
     # >>> plan_from_kept
     plan_from_kept() {   # plan_from_kept <checkout> <kept install> <tag>: move this run there, or answer 1 with nothing changed
@@ -7435,11 +7440,17 @@ build_started_s=`$(date +%s)
         symlinked_install='True'
     }
     # <<< plan_from_kept
-    if [ -n "`$kept_now" ] && [ -z '$checkList' ] && [ '$Generate' != 'True' ] && plan_from_kept "`$checkout_root" "`$kept_install" '$verifyTag'; then
+    slot_stays=''
+    if [ -z "`$kept_now" ]; then slot_stays='no copy of this build was kept'
+    elif [ -n '$slotCheckList' ]; then slot_stays='these checks read the build tree: $slotCheckList'
+    elif [ '$Generate' = 'True' ]; then slot_stays='the generated-file step reads the build tree'
+    elif ! plan_from_kept "`$checkout_root" "`$kept_install" '$verifyTag'; then slot_stays="the checkout could not read `$kept_install (an install of its own in out/$verifyTag, no kept build products, or no lock)"
+    fi
+    if [ -z "`$slot_stays" ]; then
         release_slot 7
         echo "[camel-remote] build slot returned: the plan reads `$kept_install from `$R"
     else
-        echo "[camel-remote] the build slot stays with this run: what follows reads the slot's tree"
+        echo "[camel-remote] the build slot stays with this run: `$slot_stays"
     fi
 fi
 # The AST snapshot record (only with -UpdateAstHashes): before the plan, because the plan reads the
