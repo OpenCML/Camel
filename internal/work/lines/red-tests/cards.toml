@@ -77,3 +77,8 @@ done = "Windows 该行 skip 且原因明确（或带真图读数通过）；Linu
 id = "C-1216-537"
 do = "旧期望行转产品阻断：cc_backward_export.ort 旧 loop 值已正（C-498 批次 1）；缺的是数组 append 的 ONNX 导出降级（src/stdlib/onnx/exporter.cpp:4861）；与 C-1210-1076 互相引用；查根因修或立归属"
 done = "有根因与代码行；该例转绿或立归属；changed 对 338 表 new=0；guards/AST/traces"
+
+[[card]]
+id = "C-1216-538"
+do = "state::set 只写不读，却因 uses var 统一记成读改写（RMW），两次 set 之间多出同步边；过约束不算错、低优先；改成只写要连 uses var 与同键去重一起看；C-524 期望里 set^set 只断言先后"
+done = "state::set 的访问方式按只写记（或写明为何保持 RMW 及后果）；两次 set 无多余同步边；期望 set^set 不依赖边种；changed new=0；guards/AST/traces"
