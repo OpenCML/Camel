@@ -1,14 +1,4 @@
 [[card]]
-id = "C-1216-498"
-do = "334 红表 85 行旧期望/旧用例形状：A 旧 loop 值/旧解构 71、ONNX 拒绝顺序 7、旧快照/日志 7；每类先写依据的规格行再改用例，无依据的单列报决策者不改"
-done = "每类有依据并改用例；changed 对 338 红表 new=0；无依据类未改、单列报决策者"
-
-[[card]]
-id = "C-1216-519"
-do = "C-503 复查：chainsInRunOrder 顶层（region.parent < 0）也按层级排、去掉按编号的例外（可副作用的先后应由顺序边保证）；跑 prl 相关计划，报哪几条变了、变的是输出还是只是分配读数"
-done = "顶层按层级、一套次序；输出变→立 defects 卡（缺顺序边）；只读数变→统一并改期望带规格依据、规则29 表；changed new=0/guards/AST/traces"
-
-[[card]]
 id = "C-1216-511"
 do = "337 新红 2 条：runtime.exit_type 两条被规则两侧结果类型检查（0x03000252）在编译期先拒，原期望 RuntimeDiag::ExitTypeMismatch；两例改 edit 换出口、断言块错误值；并做 ExitTypeMismatch 退役（检查并入 graph_edges 普通违规、删 GraphExitTypeMismatch 与 pass.cpp 特例）"
 done = "两条红绿（edit 换出口、块错误值含图名+两类型）；改期望列 文件:条目 原文/新文/依据；ExitTypeMismatch 引用 0（代码/registry/examples/生成件），检查仍一处、旧号按退役写法不复用；changed 对 337 表 new=0；guards/AST/traces"

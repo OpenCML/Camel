@@ -1,0 +1,50 @@
+/**
+ * What an action rule's block answers is a node of the draft (graph-editing README 16.1): the
+ * matched operand `x`, a node the rewrite puts where the root stood, and `eval(m)`, a `Node?`
+ * whose node `eval` computes. Both rules are accepted and apply.
+ */
+import { eval, is_constant } from graph
+import { run } from rewrite
+
+rule to_operand(x: int) { x + 1 => edit { x } }
+
+rule to_constant(x: int) when is_constant(x) {
+    { let m = x + 1; m } => edit { eval(m) }
+}
+
+func target() => int {
+    let a = 1
+    return a + 1
+}
+
+func operandRun() => int sync {
+    let p = target
+    match p->run<[to_operand]> {
+        case error e => sync {
+            println('operand error ', e.kind)
+            1
+        }
+        case r => sync {
+            println(`operand rewrites ${r.rewrites} value ${r.result()}`)
+            0
+        }
+    }
+}
+
+func constantRun() => int sync {
+    let p = target
+    match p->run<[to_constant]> {
+        case error e => sync {
+            println('constant error ', e.kind)
+            1
+        }
+        case r => sync {
+            println(`constant rewrites ${r.rewrites} value ${r.result()}`)
+            0
+        }
+    }
+}
+
+func main() sync {
+    return operandRun() + constantRun()
+}

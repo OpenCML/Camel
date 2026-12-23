@@ -582,11 +582,32 @@ callAction(const WhenCall &call, const camel::runtime::Match &match) {
         outcome.reason = "a fact query in its block found no value";
         return outcome;
     }
-    // The block's value is the new writing, in the type the block answers it with: `eval` and
+    // The block's value is the new writing, with the one tag the engine reads over it: `eval` and
     // `fuse` answer `Node?`, so the node comes out of the tagged value, and a block whose value
-    // is `Node!` answers the tagged form an error or a node. A block that answered no node has no
-    // new writing to give, and the application is dropped.
-    Type *exit = block->graph()->funcType()->exitType();
+    // is `Node!` answers the tagged form an error or a node. That the block answers a node at all
+    // -- `Node`, `Node?` or `Node!` -- is checked where the rule is written (README 16.1), so a
+    // block whose answer type is nothing of the kind here is a defect of the compiler: the rule
+    // should have been refused at its declaration. Report it as the internal error it is
+    // (`reportPassFailure` names the pass and records `RuntimeDiag::PassInternalError`) and do
+    // not read the slot: a number read as a handle is a crash, not a report.
+    Type *exit   = block->graph()->funcType()->exitType();
+    Type *answer = exit;
+    if (auto *nullable = asNullable(answer); nullable != nullptr) {
+        answer = nullable->payloadType();
+    } else if (auto *fallible = asFallible(answer); fallible != nullptr) {
+        answer = fallible->payloadType();
+    }
+    if (!HandleType::is(answer, HandleKind::Node)) {
+        throw std::runtime_error(
+            std::format(
+                "the block of action rule '{}' answers a value of type '{}', and a block of an "
+                "action rule must answer a node (a defect of the compiler: the rule should have "
+                "been "
+                "refused where it was written)",
+                rule->name(),
+                exit != nullptr ? exit->toString() : std::string("nothing")));
+    }
+    // A block that answered no node has no new writing to give, and the application is dropped.
     if (asNullable(exit) != nullptr) {
         if (result == NullSlot) {
             outcome.reason = "its block answered no node";

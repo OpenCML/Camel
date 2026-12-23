@@ -22,3 +22,8 @@ done = "ENABLE_FASTVM_JIT=0：x64 后端与 trampoline helper 不编、空函数
 id = "C-1216-540"
 do = "C-1216-506 循环整体余切按成员拆（loop.cpp:840-893）四疑点：一状态+收集时 843 行整体当状态余切且与序号 1 读收集矛盾；收集按 carriedCount+c 从循环值取（含不求导状态）且为原值非余切类型；无状态仅收集被丢；取不到/拆不出不拒。先写三小例（浮点+收集、int+浮点+收集、仅收集）对有限差分"
 done = "四疑点各以反例或哪步先挡住落定；修法一条规则：余切元组布局（成员与余切类型）一处算，拆整体与填种子都读它；三例对有限差分绿；changed 对当时红表 new=0；guards/AST/traces"
+
+[[card]]
+id = "C-1216-541"
+do = "builder sync 链分叉：sync 块内 rest 展开体里的泛型调用（CALL）被 visitCall 链到调用者链尾，inlineRestCall 的 ExpansionState 返回时又恢复 lastSyncedNode_，主块下一句再链到同一节点 → fork（runtime 报 breaks its edge invariants）"
+done = "最小复现（func main() sync { println(0); println(total(1)) }，total(...ts) 返回 one::<int>()）通过、无 fork；相邻 sync/泛型/rest 用例不回归；changed 对当时红表 new=0；guards/AST/traces"

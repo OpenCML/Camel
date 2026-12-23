@@ -248,6 +248,7 @@ SemanticDiag::RestParameterNotLast	test/cases/compile/rest_params/rest_param_not
 SemanticDiag::RestParameterTypeNotSupported	test/cases/compile/rest_params/rest_param_typed.cml
 SemanticDiag::ReturnNeedsConversion	test/cases/compile/array_shape/err_return_shape.cml
 SemanticDiag::ReturnTypeMismatch	test/cases/compile/return_type/string_as_int.cml
+SemanticDiag::RuleActionAnswerNotNode	test/cases/modules/rules/actions/answer_literal.cml
 SemanticDiag::RuleActionUnsupported	test/cases/modules/rules/actions/unsupported_two_way.cml
 SemanticDiag::RuleConstParamNotMatched	test/cases/modules/rules/const_param_unbound.cml
 SemanticDiag::RuleLeftIsNotAnOperator	test/cases/compile/rulesets/rulesets.err_left_not_operator.cml

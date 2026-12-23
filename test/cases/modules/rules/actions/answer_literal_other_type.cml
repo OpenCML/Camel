@@ -1,0 +1,7 @@
+// The block answers a float where the matched value is an int: not a node of the graph either,
+// and refused at the literal; the type of the answer is the literal's, not the matched value's.
+rule retype(x: int) { x + 1 => edit { 2.5 } }
+
+func main() sync {
+    println(true)
+}
