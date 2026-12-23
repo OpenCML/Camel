@@ -1741,15 +1741,47 @@ void checkLoopBodyRanges(const GCGraph &graph, const ExecPlan &plan) {
 /// operator that has an in-place one. The plan asks three things of the value the update is given:
 /// that this graph *made* it (`valueMadeHere`), that nothing but this update reads it
 /// (`nothingElseReadsIt`), and that this update is the value's last use. Where all three hold the
-/// storage is handed over (StorageReuse::Input) and the node runs the in-place form. Every other
-/// update copies, including an update of a value the graph did not make and one whose value is
-/// read again after the update: whether the old value is still observed is a property of the graph,
-/// answered here by the same last-use answer the frame slots use, not by asking the array's count
-/// at run time (design principles 10.5, "都证明不了就拷贝"). An update that is already in its
-/// in-place form decides for itself at run time, from the array's own count, and the plan records
-/// nothing for it.
+/// storage is handed over (StorageReuse::Input) and the node runs the in-place form. A `var`
+/// formal (normal or `with`) that this update uses for the last time is the caller's value: the
+/// plan cannot prove it has no other holder, so it leaves the decision to the array's own count
+/// (StorageReuse::ByArrayCount), and the update copies when the caller still holds it. A captured
+/// value is not a formal: the closure owns its reference and a count of one does not prove the
+/// caller no longer holds the value, so an update of a capture is planned Copy. Every other
+/// update copies, including one of a local value the graph did not make and one whose value is
+/// read again after the update: whether the old value is still observed is a property of the
+/// graph, answered here by the same last-use answer the frame slots use (design principles 10.5,
+/// "都证明不了就拷贝"). An update that is already in its in-place form decides for itself at run
+/// time, from the array's own count, and the plan records nothing for it.
 bool forwardsItsValue(const View &graph, gc_node_ref_t at);
 std::vector<gc_node_ref_t> dataPredecessorsReadAsValues(const GCGraph &graph, gc_node_ref_t at);
+
+/// Whether `value` is a `var` formal the caller handed in and may still hold: a normal `var`
+/// parameter or a declared `var` `with` formal. Captures and non-`var` formals answer false; a
+/// capture is the closure's own reference (a count of one proves nothing about the caller), and a
+/// non-`var` formal's update is left to copy until the count readings after the loop rewrite.
+bool varFormalThatMayBeHandedOn(const GCGraph &graph, gc_node_ref_t value) {
+    if (value == kInvalidNodeRef) {
+        return false;
+    }
+    const std::optional<camel::runtime::PortPlacement> placement =
+        camel::runtime::portPlacement(graph, value);
+    if (!placement.has_value()) {
+        return false;
+    }
+    const camel::core::type::FunctionType *signature = graph.funcType();
+    switch (placement->group) {
+    case camel::graph::PortGroup::Normal:
+        return signature != nullptr && placement->index < signature->normTypesCount() &&
+               signature->normIsVarAt(placement->index);
+    case camel::graph::PortGroup::Context:
+        return signature != nullptr && placement->index < declaredWithPorts(graph) &&
+               placement->index < signature->withTypesCount() &&
+               signature->withIsVarAt(placement->index);
+    case camel::graph::PortGroup::Capture:
+        return false;
+    }
+    return false;
+}
 
 void planStorageReuse(
     const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf &calleeOf, bool isProgramRoot) {
@@ -1823,6 +1855,12 @@ void planStorageReuse(
         if (given != kInvalidNodeRef && lastUseOfValue && valueMadeHere(graph, table, given) &&
             nothingElseReadsIt(valueUses, carriersOf, users, given, at)) {
             plan.storageReuseAt[idx] = StorageReuse::Input;
+        } else if (
+            given != kInvalidNodeRef && lastUseOfValue &&
+            varFormalThatMayBeHandedOn(graph, given)) {
+            // The caller's `var` formal may still hold the array; the plan leaves the last-use
+            // update to the array's own count, which copies when the caller has not handed it on.
+            plan.storageReuseAt[idx] = StorageReuse::ByArrayCount;
         } else {
             plan.storageReuseAt[idx] = StorageReuse::Copy;
         }
