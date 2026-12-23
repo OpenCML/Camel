@@ -469,10 +469,9 @@ describeResources(const camel::core::sem::ResourceSignature &signature, const Fu
         return "pure";
     }
     std::string out = "uses ";
-    bool first      = true;
-    const auto add  = [&](bool writes, const std::string &name) {
-        out += (first ? "" : ", ") + std::string(writes ? "var " : "") + name;
-        first = false;
+    std::vector<std::string> entries;
+    const auto add = [&](bool writes, const std::string &name) {
+        entries.push_back(std::string(writes ? "var " : "") + name);
     };
     for (const auto &use : signature.params) {
         if (type != nullptr && use.index < type->argNamesCount()) {
@@ -489,6 +488,15 @@ describeResources(const camel::core::sem::ResourceSignature &signature, const Fu
     }
     if (signature.external) {
         add(false, "external");
+    }
+    if (entries.size() > 1) {
+        out += "[";
+    }
+    for (size_t i = 0; i < entries.size(); ++i) {
+        out += (i > 0 ? ", " : "") + entries[i];
+    }
+    if (entries.size() > 1) {
+        out += "]";
     }
     return out;
 }

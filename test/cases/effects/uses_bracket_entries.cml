@@ -1,0 +1,27 @@
+// `uses fs` names one resource; `uses [fs, var console]` names two and is printed as one bracket
+// list. A bare entry inside a function type ends at the comma of the enclosing parameter list:
+// `g(f: () => int uses fs, n: int)` parses as one resource, not two.
+func g(f: () => int uses fs, n: int) => int {
+    return n
+}
+
+func takes(f: () => int uses [fs, var console]) => int {
+    return 1
+}
+
+func work() => int uses [fs, var console] {
+    println("bracket")
+    return 1
+}
+
+// A single resource written in brackets is accepted and canonically printed bare.
+func single() => int uses [fs] {
+    return 1
+}
+
+func main() sync {
+    println(work())
+    println(single())
+    println(g(func () => int { 1 }, 2))
+    println(takes(work))
+}

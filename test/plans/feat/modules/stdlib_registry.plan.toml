@@ -513,3 +513,16 @@ expect_exit = 0
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
 tier = "fast"
+
+[[tests]]
+name = "registry.pass_records_with_empty_and_warm_cache"
+tier = "fast"
+desc = "Every callable pass declared in `std.cml` has an operator record whose purity is the declaration's, with an empty cache and with a warm one; a warm run that uses a pass takes the cached `std` body and does not compile its functions from source."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/std-pass-cache.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_matches = ["^std-pass-cache: \\d+ checks, 0 failed$"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000

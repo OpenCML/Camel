@@ -404,7 +404,7 @@ Draw the graph of this program and the `tooltip` of a function node is the resou
 
 ```text
             tooltip="(s: Slot&) => int uses s";
-            tooltip="() => void uses var db, var console";
+            tooltip="() => void uses [var db, var console]";
             tooltip="(var cell: int) => int uses var cell";
 ```
 

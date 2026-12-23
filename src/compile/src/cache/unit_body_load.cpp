@@ -3,6 +3,7 @@
 
 #include "camel/compile/cache/unit_body_load.h"
 
+#include "camel/core/operator_table.h"
 #include "camel/core/type/stable.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_block.h"
@@ -194,6 +195,24 @@ UnitBodyLoadResult loadUnitBodyIntoProgram(
         return static_cast<GraphId>(first + localId);
     };
 
+    // The operator table belongs to the body: a block names its operators by the table's local
+    // indices, and each URI is interned to the operator id this process has registered for it. A
+    // URI the program has no registration for refuses the load, so the unit compiles from source.
+    std::vector<std::uint32_t> operatorIds;
+    operatorIds.reserve(body.operatorTable.size());
+    for (std::size_t i = 0; i < body.operatorTable.size(); ++i) {
+        const auto id = camel::core::OperatorTable::instance().lookup(body.operatorTable[i]);
+        if (!id.has_value()) {
+            return refuse(
+                std::format(
+                    "the body's operator table entry {} names '{}', which this program has not "
+                    "registered",
+                    i + 1,
+                    body.operatorTable[i]));
+        }
+        operatorIds.push_back(*id);
+    }
+
     // The type table belongs to the body, not to a graph: intern it once, in entry order, and
     // hand every block the same local-index-to-TypeId map. Index 0 is no type and holds 0.
     std::vector<camel::core::type::TypeId> typeIds;
@@ -226,6 +245,12 @@ UnitBodyLoadResult loadUnitBodyIntoProgram(
         context.unitRoot            = unitRoot;
         context.typeTable =
             std::span<const camel::core::type::TypeId>(typeIds.data(), typeIds.size());
+        context.operatorTable =
+            std::span<const std::uint32_t>(operatorIds.data(), operatorIds.size());
+        // A body written by the builder carries an operator table exactly when its graphs name
+        // operators; a body with no such table has raw ids in its blocks (the form a bare
+        // encoder writes) and loads as before.
+        context.operatorsFromBody = !body.operatorTable.empty();
         // A body with an origin table carries origin maps for its graphs; a body written before
         // the table existed has none and keeps the graph format's origin-free load. A caller that
         // passes ids for a body with no origins still binds the empty maps.

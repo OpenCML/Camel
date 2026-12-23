@@ -482,13 +482,16 @@ void ParserImpl::parseFuncType() {
     close(m, NK::FuncType);
 }
 
-/// resourceClause : 'spelling'? ('pure' | 'panic')* ('uses' usesEntry (',' usesEntry)* | 'uses'
-/// 'only' '[' onlySelector (',' onlySelector)* ']' | 'pure')*
+/// resourceClause : 'spelling'? ('pure' | 'panic')* ('uses' usesEntry | 'uses' '[' usesEntry
+///   (',' usesEntry)* ']' | 'uses' 'only' '[' onlySelector (',' onlySelector)* ']' | 'pure')*
 /// onlySelector : 'var'? (identRef | '*' | 'handle')
 ///
 /// What a function type says about the resources a call touches (design effects plan 3.1):
 /// `pure` says none; `uses` names parameters (the values a call touches) and resources
-/// (ambient state, a module's resource, or a group of them). `spelling` is the clause's leading
+/// (ambient state, a module's resource, or a group of them). A bare `uses` names one resource;
+/// two or more are one bracket list. A comma after a bare `uses` is therefore not a second entry:
+/// it belongs to the enclosing parameter or field list, as the comma in
+/// `g(f: () => int uses fs, n: int)` does. `spelling` is the clause's leading
 /// word and says something of the same kind (design principles 9.5): the body may read the
 /// spelling of the program -- a name, a source position, creation order and creation numbers, the
 /// text a node shows -- which is a capability rather than an effect, so it is written in this
@@ -506,6 +509,7 @@ void ParserImpl::parseFuncType() {
 /// and that spelling is an entry of the list.
 void ParserImpl::parseResourceClause() {
     const size_t m = mark();
+    bareUsesComma_ = kNone;
     if (atWord(0, "spelling")) {
         bump();
     }
@@ -547,11 +551,24 @@ void ParserImpl::parseResourceClause() {
             }
             continue;
         }
-        parseUsesEntry();
-        while (cur_ == TK::Comma && (peek(1) == TK::Identifier || peek(1) == TK::KwVar) &&
-               !panic_) {
-            bump();
+        if (cur_ == TK::LBracket && !panic_) {
+            // Several resources of one clause are one bracket list, comma-separated; a single
+            // resource needs no brackets. `uses only [...]` was read above and is a different
+            // clause.
+            bump(); // `[`
             parseUsesEntry();
+            while (!panic_ && cur_ == TK::Comma) {
+                bump();
+                parseUsesEntry();
+            }
+            if (!panic_) {
+                expect(TK::RBracket);
+            }
+            continue;
+        }
+        parseUsesEntry();
+        if (!panic_ && cur_ == TK::Comma) {
+            bareUsesComma_ = pos_;
         }
     }
     close(m, NK::ResourceClause);
