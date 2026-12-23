@@ -1,6 +1,8 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
+#if JIT_TARGET_X64
+
 #include "x64_backend.h"
 
 #include "../../mir/mir.h"
@@ -2313,3 +2315,5 @@ void X64Backend::unload(JitEntryFn fn) {
 }
 
 } // namespace camel::jit
+
+#endif // JIT_TARGET_X64

@@ -7,6 +7,8 @@
  * with the dispatch is written once, in fvm/bytecode_semantics.h.
  */
 
+#if ENABLE_FASTVM_JIT
+
 #include "trampoline.h"
 
 #include "../../bytecode_semantics.h"
@@ -24,7 +26,6 @@
 
 using namespace camel::core::context;
 
-#if ENABLE_FASTVM_JIT
 #include "../../bytecode.h"
 #include "../../fastvm.h"
 #include "../../runtime_support.h"
@@ -54,11 +55,9 @@ using namespace camel::core::error;
 using namespace camel::core::rtdata;
 using namespace camel::core::type;
 using namespace camel::jit;
-#endif
 
 extern "C" {
 
-#if ENABLE_FASTVM_JIT
 namespace {
 
 constexpr size_t kInlineTailArgCount = 8;
@@ -565,20 +564,6 @@ slot_t jitHelperLoopEnd(slot_t *slots, void *ctx, size_t pc) {
     });
 }
 
-#else
-slot_t jitHelperOper(slot_t *, void *, size_t) { return {}; }
-slot_t jitHelperIndexRead(slot_t *, void *, size_t) { return {}; }
-slot_t jitHelperIndexWrite(slot_t *, void *, size_t) { return {}; }
-slot_t jitHelperDirectCall(slot_t *, void *, size_t) { return {}; }
-slot_t jitHelperTailSelf(slot_t *, void *, size_t) { return {}; }
-slot_t jitHelperIntToFloat(slot_t *, void *, size_t) { return {}; }
-slot_t jitHelperSqrt(slot_t *, void *, size_t) { return {}; }
-slot_t jitHelperBytecode(slot_t *, void *, size_t) { return {}; }
-slot_t jitHelperBranchArm(slot_t *, void *, size_t) { return {}; }
-slot_t jitHelperLoopBegin(slot_t *, void *, size_t) { return {}; }
-slot_t jitHelperLoopTest(slot_t *, void *, size_t) { return {}; }
-slot_t jitHelperLoopFilter(slot_t *, void *, size_t) { return {}; }
-slot_t jitHelperLoopEnd(slot_t *, void *, size_t) { return {}; }
-#endif
-
 } // extern "C"
+
+#endif // ENABLE_FASTVM_JIT
