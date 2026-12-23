@@ -589,15 +589,16 @@ context_ptr_t Context::create(const EntryConfig &entryConf, const DiagsConfig &d
     ctx->runtimeGraphMgr_->setFactsStore(ctx->factsStore_.get());
     // Registered under this context's address, so a second context beside this one (a language
     // server, a tool's second context, the Python binding) adds its roots instead of replacing
-    // them, and destroying either one gives back only its own. The roots are the programs whose
-    // graph hold count is above zero, read off the manager's programs at each collection: no list
-    // of holders is kept, so no holder takes a lock or a scope on the way in or out.
+    // them, and destroying either one gives back only its own. The graph-space root tracer marks
+    // the manager's rooted programs (the entry program, its detached and provisional programs, the
+    // programs an explicit holder pinned) and, by the one external-holder rule, the values held
+    // outside the graph constant pools with the closure they reach.
     camel::core::mm::autoSpace().registerExternalRootTracer(
         ctx.get(),
         "runtimeGraphRoots",
         [manager = ctx->runtimeGraphMgr_.get()](
             const camel::core::rtdata::Object::RefRelocator &relocate) {
-            manager->markHeldPrograms(relocate);
+            manager->markRootPrograms(relocate);
         });
     camel::core::mm::autoSpace().registerGraphSweeper(
         ctx.get(),

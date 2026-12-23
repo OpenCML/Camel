@@ -538,7 +538,7 @@ class GraphDraftGroup {
     /// slot until then: the slot is a static slot of the value's type `type` in `owner`'s draft,
     /// empty until encode(), and `closureType` is the layout of the value's closure (empty for a
     /// graph function value). The answer is the Data node that reads the slot, the node
-    /// materializeStaticValue would answer. encode() builds the value once its graph is bound;
+    /// materializeStaticValue would answer. encode() builds the value once its graph exists;
     /// until then the slot is Null, which the static-reference walks skip and the draft's
     /// relocation leaves alone, and nothing reads it through the draft. The group counts `graph`
     /// as a reference of `owner` where the value will stand, so the bytes, reference table and

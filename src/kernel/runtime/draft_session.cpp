@@ -38,6 +38,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstring>
+#include <exception>
 #include <format>
 #include <mutex>
 #include <optional>
@@ -278,6 +279,41 @@ slot_t cloneStaticSlot(
         return toSlot<Object *>(it->second);
     }
 
+    // A child of a value this copy is building: the value the cache already answers for belongs to
+    // another holder of the copy; a value the recursion makes here is owned by the slot the copy
+    // writes it into. The child takes the one count the copy returned, the same rule a deep copy of
+    // a function value keeps for its closure, so a pool constant nested in another (a closure
+    // capture, an array of function values) is held once by the reference the copy makes and not
+    // once more by the call that made it. The count a new child is made with is given back after
+    // the copy's slot has retained it: releasing it before the slot holds it would free the child
+    // under count mode. A child the cache already answers for is not given back -- its first
+    // holder keeps the count it took.
+    std::vector<Object *> adopted;
+    const auto cloneChild = [&](slot_t childSlot, Type *childType) -> slot_t {
+        if (!shouldTraverseStaticSlotType(childType) || childSlot == NullSlot) {
+            return childSlot;
+        }
+        Object *child = fromSlot<Object *>(childSlot);
+        if (child == nullptr) {
+            return childSlot;
+        }
+        const bool cached = objectCache.find(child) != objectCache.end();
+        const slot_t cloned =
+            cloneStaticSlot(context, childSlot, childType, program, objectCache, fresh);
+        if (!cached && cloned != childSlot) {
+            if (Object *value = fromSlot<Object *>(cloned)) {
+                adopted.push_back(value);
+            }
+        }
+        return cloned;
+    };
+    const auto releaseAdopted = [&]() {
+        for (Object *value : adopted) {
+            value->releaseCount();
+        }
+        adopted.clear();
+    };
+
     switch (type->code()) {
     case TypeCode::Function: {
         auto *func         = fromSlot<::Function *>(slot);
@@ -304,11 +340,20 @@ slot_t cloneStaticSlot(
         // constant of the program's pool and takes no graph hold of the program it names. A target
         // Count mode has swept is kept as the value names it, not dereferenced: what a commit does
         // with such a value is not this walk's to decide.
-        auto *cloned = ::Function::createConstant(
-            inProgram != nullptr ? program : func->program(),
-            inProgram != nullptr ? inProgram : func->graph(),
+        //
+        // A copy that names the same program and graph as the value it was made from keeps the
+        // table the value was bound to: the value carries its own table, and a copy that still
+        // names the source's target must answer by-name calls the way the source does. Only a
+        // copy that names the committing program's graph takes that program's table for the graph.
+        const Program *cloneProgram = inProgram != nullptr ? program : func->program();
+        GCGraph *cloneGraph         = inProgram != nullptr ? inProgram : func->graph();
+        const bool namesSource = cloneProgram == func->program() && cloneGraph == func->graph();
+        auto *cloned           = ::Function::createConstant(
+            cloneProgram,
+            cloneGraph,
             func->closureType(),
-            mm::autoSpace());
+            mm::autoSpace(),
+            namesSource ? func->envTable() : nullptr);
         objectCache.emplace(object, cloned);
 
         if (::Tuple *closure = func->tuple()) {
@@ -317,18 +362,11 @@ slot_t cloneStaticSlot(
             for (size_t i = 0; i < closureType->size(); ++i) {
                 clonedClosure->set<slot_t>(
                     i,
-                    shouldTraverseStaticSlotType(closureType->typeAt(i))
-                        ? cloneStaticSlot(
-                              context,
-                              closure->get<slot_t>(i),
-                              closureType->typeAt(i),
-                              program,
-                              objectCache,
-                              fresh)
-                        : closure->get<slot_t>(i),
+                    cloneChild(closure->get<slot_t>(i), closureType->typeAt(i)),
                     closureType);
             }
         }
+        releaseAdopted();
         return toSlot<Object *>(cloned);
     }
     case TypeCode::Tuple: {
@@ -339,16 +377,10 @@ slot_t cloneStaticSlot(
         for (size_t i = 0; i < tupleType->size(); ++i) {
             clonedTuple->set<slot_t>(
                 i,
-                shouldTraverseStaticSlotType(tupleType->typeAt(i)) ? cloneStaticSlot(
-                                                                         context,
-                                                                         tuple->get<slot_t>(i),
-                                                                         tupleType->typeAt(i),
-                                                                         program,
-                                                                         objectCache,
-                                                                         fresh)
-                                                                   : tuple->get<slot_t>(i),
+                cloneChild(tuple->get<slot_t>(i), tupleType->typeAt(i)),
                 tupleType);
         }
+        releaseAdopted();
         return toSlot<Object *>(clonedTuple);
     }
     case TypeCode::Array: {
@@ -384,16 +416,10 @@ slot_t cloneStaticSlot(
         for (uint64_t i = 0; i < array->numel(); ++i) {
             clonedArray->set<slot_t>(
                 i,
-                shouldTraverseStaticSlotType(arrayType->elemType()) ? cloneStaticSlot(
-                                                                          context,
-                                                                          array->get<slot_t>(i),
-                                                                          arrayType->elemType(),
-                                                                          program,
-                                                                          objectCache,
-                                                                          fresh)
-                                                                    : array->get<slot_t>(i),
+                cloneChild(array->get<slot_t>(i), arrayType->elemType()),
                 arrayType);
         }
+        releaseAdopted();
         return toSlot<Object *>(clonedArray);
     }
     case TypeCode::Struct: {
@@ -404,16 +430,10 @@ slot_t cloneStaticSlot(
         for (size_t i = 0; i < structType->size(); ++i) {
             clonedStruct->set<slot_t>(
                 i,
-                shouldTraverseStaticSlotType(structType->typeAt(i)) ? cloneStaticSlot(
-                                                                          context,
-                                                                          st->get<slot_t>(i),
-                                                                          structType->typeAt(i),
-                                                                          program,
-                                                                          objectCache,
-                                                                          fresh)
-                                                                    : st->get<slot_t>(i),
+                cloneChild(st->get<slot_t>(i), structType->typeAt(i)),
                 structType);
         }
+        releaseAdopted();
         return toSlot<Object *>(clonedStruct);
     }
     default:
@@ -425,16 +445,8 @@ slot_t cloneStaticSlot(
                 fromSlot<rtdata::Table *>(slot),
                 coll,
                 mm::autoSpace(),
-                [&](slot_t inner, Type *innerType) {
-                    return shouldTraverseStaticSlotType(innerType) ? cloneStaticSlot(
-                                                                         context,
-                                                                         inner,
-                                                                         innerType,
-                                                                         program,
-                                                                         objectCache,
-                                                                         fresh)
-                                                                   : inner;
-                });
+                [&](slot_t inner, Type *innerType) { return cloneChild(inner, innerType); });
+            releaseAdopted();
             objectCache.emplace(object, cloned);
             return toSlot<Object *>(cloned);
         }
@@ -671,15 +683,33 @@ uint64_t draftGraphOrigin(
     const camel::core::context::context_ptr_t &context, const RuntimeDraftIdentity &identity,
     const GraphTransaction &transaction);
 
-// Encodes `draft` into `target` (`bytes` reserved), rewriting every graph reference through
-// `rewritten`, which must cover all graphs the draft refers to. Whether the draft is the module
-// root's -- the nested graphs it holds are what the module declares, kept whether a call names them
-// or not -- is the draft's own answer (`collectDraftSubGraphs`, `GraphDraft::isModuleRoot`).
+/// The memory of a graph a session allocated and is encoding: when the encode is refused, the
+/// target is freed by the session that owns it -- a block no graph was built in, or a graph the
+/// encoder built and never got to hand to a program. `built` is set once the graph is constructed
+/// in the memory.
+struct AllocatedGraphGuard {
+    GCGraph *memory = nullptr;
+    bool built      = false;
+    ~AllocatedGraphGuard() {
+        if (memory != nullptr && std::uncaught_exceptions() > 0) {
+            GCGraphBuildAccess::discard(memory, built);
+        }
+    }
+};
+
+// Encodes `draft` into `target` (`bytes` reserved), rewriting every graph reference to a new
+// version through `fresh` (old graph -> its copy) or `freshById` (id -> the new version); the old
+// version the program already holds is the fallback. Whether the draft is the module root's -- the
+// nested graphs it holds are what the module declares, kept whether a call names them or not -- is
+// the draft's own answer (`collectDraftSubGraphs`, `GraphDraft::isModuleRoot`). The target is the
+// caller's until the caller binds it into a program; a refused encode leaves it freed.
 GCGraph *encodeDraftGraph(
     const camel::core::context::context_ptr_t &context, const RuntimeDraftIdentity &identity,
     GraphTransaction &transaction, Program *program, GCGraph *target, size_t bytes,
     bool keepValueHeldFunctions = false, std::span<const PendingStaticGraphRef> pending = {},
-    const std::unordered_map<GCGraph *, GCGraph *> *fresh = nullptr) {
+    const std::unordered_map<GCGraph *, GCGraph *> *fresh   = nullptr,
+    const std::unordered_map<GraphId, GCGraph *> *freshById = nullptr) {
+    AllocatedGraphGuard guard{target};
     const auto &draft = transaction.graph();
     // A graph built from nothing is the compiler's or a pass's own product (a macro expansion
     // builds its graphs this way), so the record of each operator's call is written here from the
@@ -803,6 +833,19 @@ GCGraph *encodeDraftGraph(
     }
 
     const auto payloadShape = describeDraftNativePayload(draft);
+    // New versions the draft names resolve to their copies before the program holds them: the
+    // commit encodes every copy before any is bound, and a group's members are all built before
+    // any is bound into the group's program.
+    std::unordered_map<GraphId, GCGraph *> freshVersions;
+    const std::unordered_map<GraphId, GCGraph *> *newVersions = freshById;
+    if (newVersions == nullptr && fresh != nullptr) {
+        for (const auto &[oldGraph, copy] : *fresh) {
+            if (oldGraph != nullptr && copy != nullptr) {
+                freshVersions.emplace(oldGraph->id(), copy);
+            }
+        }
+        newVersions = &freshVersions;
+    }
     // The node chunks are blocks of their own: the graph space can run out while they are made.
     GCGraph *encoded = nullptr;
     try {
@@ -828,7 +871,12 @@ GCGraph *encodeDraftGraph(
             payloadShape,
             [&](GCGraphPayloadArena &payload) { emitDraftNativePayload(draft, payload); },
             staticSlots,
-            [program](GraphId id) -> GCGraph * {
+            [program, newVersions](GraphId id) -> GCGraph * {
+                if (newVersions != nullptr) {
+                    if (const auto found = newVersions->find(id); found != newVersions->end()) {
+                        return found->second;
+                    }
+                }
                 return program != nullptr ? program->graph(id) : nullptr;
             });
     } catch (const mm::MemoryExhausted &e) {
@@ -845,14 +893,7 @@ GCGraph *encodeDraftGraph(
         throw std::runtime_error(
             std::format("the draft of graph '{}' cannot be encoded: {}", identity.name, e.what()));
     }
-    // The block the caller bound into the program's table (`Program::bindBlock`) is a graph from
-    // here on: the one place a new version is announced as built (`Program::noteBuilt`), so the
-    // facts store learns its identity now, before the checks below and the caller's readers can
-    // ask facts about it. A block whose encoding was refused above stays a block: it is freed
-    // without ever being a version of its identity line.
-    if (program != nullptr) {
-        program->noteBuilt(encoded);
-    }
+    guard.built = true;
     // The same four checks the frozen graph gets (camel/runtime/graph_ref_check.h), run on the
     // graph this draft produced: a draft can hold a number its own graph cannot resolve, and a
     // graph that is refused by EdgeChecker and published here would be two answers to one question.
@@ -2274,6 +2315,33 @@ void RuntimeGraphDraftSession::encodeChangedGraphs(
     // by the root naming it, so the encoding of the root must not filter them out
     // (`collectDraftSubGraphs`). The draft opened over the root is the one that answers this
     // (`GraphDraft::isModuleRoot`, set by `ensureDraft`); no caller passes it.
+    std::unordered_set<const GCGraph *> builtCopies;
+    std::unordered_set<const GCGraph *> copiesBeingEncoded;
+    std::unordered_set<const GCGraph *> boundCopies;
+    struct UnboundCopiesGuard {
+        const std::unordered_map<GCGraph *, GCGraph *> *fresh = nullptr;
+        const std::unordered_set<const GCGraph *> *built      = nullptr;
+        const std::unordered_set<const GCGraph *> *encoding   = nullptr;
+        const std::unordered_set<const GCGraph *> *bound      = nullptr;
+        ~UnboundCopiesGuard() {
+            if (fresh == nullptr || std::uncaught_exceptions() == 0) {
+                return;
+            }
+            for (const auto &[source, copy] : *fresh) {
+                (void)source;
+                if (copy == nullptr || bound->contains(copy) || encoding->contains(copy)) {
+                    continue;
+                }
+                GCGraphBuildAccess::discard(copy, built->contains(copy));
+            }
+        }
+    };
+    UnboundCopiesGuard copiesGuard{
+        &encoding.fresh,
+        &builtCopies,
+        &copiesBeingEncoded,
+        &boundCopies};
+
     const auto allocate = [&](GCGraph *graph) {
         ensureDraft(graph);
         const DraftEntry &entry = *drafts_.at(graph);
@@ -2283,26 +2351,30 @@ void RuntimeGraphDraftSession::encodeChangedGraphs(
         encoding.fresh.emplace(graph, copy);
         encoding.bytes.emplace(graph, bytes);
         encoding.order.push_back(graph);
-        // A block bound before the encoder builds the graph in it: the commit encodes these
-        // versions after binding them all, so each can resolve the new version of another by id;
-        // `encodeDraftGraph` announces the graph in the block when it is built (`noteBuilt`).
-        committed->bindBlock(graph->id(), copy);
     };
     const auto encode = [&](GCGraph *graph) {
         const DraftEntry &entry = *drafts_.at(graph);
-        auto &draft             = entry.transaction->edit();
+        GCGraph *copy           = encoding.fresh.at(graph);
+        copiesBeingEncoded.insert(copy);
         encodeDraftGraph(
             context_,
             entry.identity,
             *entry.transaction,
             committed,
-            encoding.fresh.at(graph),
+            copy,
             encoding.bytes.at(graph),
             keepValueHeldFunctions_,
             {},
             &encoding.fresh);
+        copiesBeingEncoded.erase(copy);
+        builtCopies.insert(copy);
     };
 
+    // A version is the commit's until `committed` binds it, and the commit is the one that gives
+    // it back when the commit is refused: a block the encoder has not reached yet, or a graph the
+    // encoder built and no program holds. The copy whose encode is running is the encoder's own
+    // (`AllocatedGraphGuard` in `encodeDraftGraph`), and a copy already bound belongs to the
+    // commit's program, which the session settles.
     for (auto *graph : closure) {
         // `edited_` is what the draft said: a rewrite wrote into it, or the commit's own closing of
         // it did (the loop above). A graph the draft holds as the graph it was decoded from is not
@@ -2505,31 +2577,36 @@ void RuntimeGraphDraftSession::encodeChangedGraphs(
             holders.push_back(holder);
         }
     }
-    // Every new version of this commit is bound before any graph of it is encoded. A graph's
-    // by-value reference holds the graph itself, and the encoder resolves the target through the
-    // table it encodes against: a graph encoded while the new version of a graph it names was not
-    // bound yet would hold the version the commit replaced, which the program does not keep and
-    // the back end cannot place in it. The versions a changed graph names in the closure are the
-    // held graphs, allocated above, and the holders this commit re-encoded for them; so all of the
-    // copies are bound first (a changed graph's may name a holder's, and a holder's a changed
-    // graph's), and the encodings run after. This is also true of a function value a holder
-    // carries: it names the graph the program holds, so it is made by an encode that runs after
-    // every version is bound.
+    // Every graph of this commit is encoded before any of them is bound into the program: a graph
+    // is built in graph-space memory nothing holds yet, and the encoder resolves the new version
+    // of a graph it names through `encoding.fresh` (by the graph, in `cloneStaticSlot`, and by its
+    // id, in `encodeDraftGraph`), not through the program's table. Only when every copy is built
+    // does the program's table hold them, all at once. A changed graph's copy may name a holder's
+    // and a holder's a changed graph's; binding after the encodings run covers both, and a
+    // function value a holder carries is made in an encode whose new versions resolve through
+    // `fresh` too.
     for (auto it = encoding.changed.rbegin(); it != encoding.changed.rend(); ++it) {
         encode(*it);
     }
     for (auto *holder : holders) {
         encode(holder);
     }
+    for (GCGraph *graph : encoding.order) {
+        GCGraph *copy = encoding.fresh.at(graph);
+        // In `boundCopies` before the bind: a bind that throws after noting the graph (the
+        // manager has it, the program may not) leaves memory another owner knows of, and only the
+        // copies nothing was told of are the commit's to give back.
+        boundCopies.insert(copy);
+        committed->bind(copy->id(), copy);
+    }
     // The table set of this program version names the new graph versions the commit made. It is
     // set before the function values below are bound, so a value that names a new version holds
     // the table of that version; the old program and its tables are not touched.
     rebuildCommittedEnvTables(committed, base, encoding);
     if (!encoding.fresh.empty()) {
-        // The new versions were made while the commit bound them one after another, and a graph
-        // holding a function value of a graph that got its version later was cloned while the
-        // table still held the old one. Every version is bound now: the values a new version
-        // carries are made to name the version the program holds.
+        // A graph holding a function value of a graph whose new version this commit made was
+        // cloned while the copy was not bound yet. Every version is bound now: the values a new
+        // version carries are made to name the version the program holds.
         std::vector<GCGraph *> fresh;
         fresh.reserve(encoding.fresh.size());
         for (const auto &[source, copy] : encoding.fresh) {
@@ -2557,11 +2634,17 @@ void RuntimeGraphDraftSession::rebuildCommittedEnvTables(
             fresh.emplace(oldGraph, newGraph);
         }
     }
-    std::shared_ptr<const EnvTableSet> tables = remapEnvTableGraphs(*oldTables, fresh);
+    // The rebuilt tables are objects of the graph space and the committed program carries the
+    // set only after the attach below; no collection may run in between.
+    camel::core::mm::NoCollectionScope noCollection;
+    EnvTableSet *tables = remapEnvTableGraphs(*oldTables, fresh);
     if (tables == nullptr) {
         throw std::runtime_error(
             "the committed program's environment tables could not be rebuilt from the old ones");
     }
+    // The set is the program's from here on: the program is provisional and its settlement frees
+    // what it carries, so a throw while the per-graph index is built cannot leave the set adrift.
+    committed->setEnvTables(tables);
     std::unordered_map<GraphId, const EnvTable *> graphTables;
     for (const auto &[id, oldTable] : base->graphEnvTables()) {
         if (oldTable == nullptr) {
@@ -2571,17 +2654,16 @@ void RuntimeGraphDraftSession::rebuildCommittedEnvTables(
             graphTables.emplace(id, table);
         }
     }
-    for (const std::shared_ptr<const EnvTable> &table : tables->all()) {
+    for (const EnvTable *table : tables->all()) {
         if (table == nullptr) {
             continue;
         }
         for (const EnvEntry &entry : table->entries()) {
             if (entry.graph != nullptr) {
-                graphTables[entry.graph->id()] = table.get();
+                graphTables[entry.graph->id()] = table;
             }
         }
     }
-    committed->setEnvTables(std::move(tables));
     committed->setGraphEnvTables(std::move(graphTables));
 }
 
@@ -3332,30 +3414,42 @@ void GraphDraftGroup::encode() {
         return found != pendingRefs.end() ? found->second : kNoPendingRefs;
     };
     std::unordered_map<GraphId, size_t> bytes;
-    for (GraphId id : order_) {
-        Member &m   = member(id);
-        auto &graph = m.transaction->edit();
-        if (graph.writings().empty()) {
-            graph.normalizeChainPlaces();
+    try {
+        for (GraphId id : order_) {
+            Member &m   = member(id);
+            auto &graph = m.transaction->edit();
+            if (graph.writings().empty()) {
+                graph.normalizeChainPlaces();
+            }
+            bytes.emplace(
+                id,
+                draftGraphBytesWithPending(context_, *m.transaction, nullptr, pendingOf(id)));
+            m.encoded = allocateGraph(context_, m.identity, *m.transaction, bytes.at(id));
         }
-        bytes.emplace(
-            id,
-            draftGraphBytesWithPending(context_, *m.transaction, nullptr, pendingOf(id)));
-        m.encoded = allocateGraph(context_, m.identity, *m.transaction, bytes.at(id));
+    } catch (...) {
+        // The memory allocated for the members so far is the group's, and no graph was built in
+        // any of it: the group gives it back.
+        for (GraphId id : order_) {
+            if (member(id).encoded != nullptr) {
+                GCGraphBuildAccess::discard(member(id).encoded, false);
+                member(id).encoded = nullptr;
+            }
+        }
+        throw;
     }
-    // The members form a program with the graphs of the one the group is made over. They are
-    // bound as blocks (the graph is built in each by its encode, below): each member's encode
-    // resolves the group's other members by id before they are built.
+    // The members form a program with the graphs of the one the group is made over. Their graphs
+    // are built in memory the group owns: the encoder resolves a reference to a member through
+    // `freshVersions` (id -> the member's graph) and the group's program, which holds the base's
+    // graphs. No member is bound into the program until every member is built.
+    std::unordered_map<GraphId, GCGraph *> freshVersions;
+    freshVersions.reserve(order_.size());
     for (GraphId id : order_) {
-        program_->bindOwnBlock(id, member(id).encoded);
+        freshVersions.emplace(id, member(id).encoded);
     }
-    if (!order_.empty()) {
-        program_->setRoot(member(order_.front()).encoded);
-    }
-    // A member's function value takes the graph it holds now that the graph exists and the
-    // group's program has bound it. The slot stays Null until here: the static-reference walks,
-    // the bytes of a draft and the draft's relocation all ran before this point and skipped it;
-    // the walks above counted the graph through pendingRefs, where the value now stands.
+    // A member's function value takes the graph it holds now that the graph exists. The slot
+    // stays Null until here: the static-reference walks, the bytes of a draft and the draft's
+    // relocation all ran before this point and skipped it; the walks above counted the graph
+    // through pendingRefs, where the value now stands.
     for (const PendingFunction &pending : pendingFunctions_) {
         // A constant of the graph's pool: the group's program is held by `program_` and the value
         // takes no hold of its own.
@@ -3366,20 +3460,48 @@ void GraphDraftGroup::encode() {
             mm::autoSpace());
         member(pending.owner).transaction->edit().setStaticSlot(pending.slot, toSlot(function));
     }
+    // The group's memory is its own until each member is bound: the member whose encode was
+    // refused was given back by the encoder, the members not encoded yet are blocks, and the ones
+    // already built are given back here.
+    size_t next = 0;
+    try {
+        for (; next < order_.size(); ++next) {
+            const GraphId id = order_[next];
+            const Member &m  = member(id);
+            encodeDraftGraph(
+                context_,
+                m.identity,
+                *m.transaction,
+                program_.get(),
+                member(id).encoded,
+                bytes.at(id),
+                false,
+                pendingOf(id),
+                nullptr,
+                &freshVersions);
+        }
+    } catch (...) {
+        for (size_t i = 0; i < order_.size(); ++i) {
+            if (i == next) {
+                // The encoder's own guard gave the failed member back.
+                member(order_[i]).encoded = nullptr;
+                continue;
+            }
+            GCGraphBuildAccess::discard(member(order_[i]).encoded, i < next);
+            member(order_[i]).encoded = nullptr;
+        }
+        throw;
+    }
     for (GraphId id : order_) {
-        const Member &m = member(id);
-        auto *graph     = encodeDraftGraph(
-            context_,
-            m.identity,
-            *m.transaction,
-            program_.get(),
-            member(id).encoded,
-            bytes.at(id),
-            false,
-            pendingOf(id));
+        program_->bindOwn(id, member(id).encoded);
+    }
+    if (!order_.empty()) {
+        program_->setRoot(member(order_.front()).encoded);
+    }
+    for (GraphId id : order_) {
         camel::runtime::validateGraphForEdit(
             *program_,
-            graph,
+            member(id).encoded,
             camel::runtime::GraphValidationTier::Values);
     }
     for (GraphId id : order_) {

@@ -304,7 +304,7 @@ std::string fixtureModuleKey(std::string_view name) {
 /// found by its root label and relative path rather than by assuming it is the first root.
 std::string ambientModuleKey(const EnvTableSet &set, std::string_view name) {
     const std::string suffix = "/" + std::string(name) + ".cml";
-    for (const std::shared_ptr<const EnvTable> &table : set.all()) {
+    for (const EnvTable *table : set.all()) {
         const std::string &key = table->moduleKey();
         if (key.size() > suffix.size() && key.ends_with(suffix) &&
             key.compare(0, 7, "@stdlib") == 0 &&
@@ -343,7 +343,7 @@ std::string tableSummary(const Program &program) {
         return "<no tables>";
     }
     std::string out;
-    for (const std::shared_ptr<const EnvTable> &table : set->all()) {
+    for (const EnvTable *table : set->all()) {
         out += table->moduleKey();
         out += "[";
         for (const EnvEntry &entry : table->entries()) {
@@ -413,7 +413,7 @@ void checkTableStructure(const Program &program, TableFacts &facts) {
     check(facts.main->entries().size() == 2, "main's table holds its two functions");
 
     std::vector<const GCGraph *> entryGraphs;
-    for (const std::shared_ptr<const EnvTable> &table : set->all()) {
+    for (const EnvTable *table : set->all()) {
         const bool fixture = fixtureModule(table->moduleKey());
         if (fixture) {
             ++facts.tables;
@@ -557,7 +557,7 @@ void checkMembership(const Program &program, const TableFacts &facts) {
 
     bool instanceOutsideTemplateModule = false;
     bool topLevelValueIsAnEntry = false;
-    for (const std::shared_ptr<const EnvTable> &table : facts.set->all()) {
+    for (const EnvTable *table : facts.set->all()) {
         for (const EnvEntry &entry : table->entries()) {
             if (entry.key.kind == EnvEntryKind::Instance &&
                 table->moduleKey() != fixtureModuleKey("lib")) {
@@ -647,7 +647,7 @@ void checkMembership(const Program &program, const TableFacts &facts) {
     {
         EnvTableSetBuilder builder;
         builder.addEntry(key, someGraph);
-        const std::shared_ptr<const EnvTableSet> built = builder.build();
+        EnvTableSet *built = builder.build();
         check(
             built == nullptr && !builder.error().empty(),
             "an entry for an undeclared module is refused");
@@ -657,7 +657,7 @@ void checkMembership(const Program &program, const TableFacts &facts) {
         builder.addModule("m");
         builder.addEntry(key, someGraph);
         builder.addEntry(key, someGraph);
-        const std::shared_ptr<const EnvTableSet> built = builder.build();
+        EnvTableSet *built = builder.build();
         check(
             built == nullptr && !builder.error().empty(),
             "a duplicate entry key is refused");
@@ -666,7 +666,7 @@ void checkMembership(const Program &program, const TableFacts &facts) {
         EnvTableSetBuilder builder;
         builder.addModule("m");
         builder.addEntry(key, nullptr);
-        const std::shared_ptr<const EnvTableSet> built = builder.build();
+        EnvTableSet *built = builder.build();
         check(
             built == nullptr && !builder.error().empty(),
             "an entry with no graph is refused");
@@ -675,7 +675,7 @@ void checkMembership(const Program &program, const TableFacts &facts) {
         EnvTableSetBuilder builder;
         builder.addModule("m");
         builder.addModule("m");
-        const std::shared_ptr<const EnvTableSet> built = builder.build();
+        EnvTableSet *built = builder.build();
         check(
             built == nullptr && !builder.error().empty(),
             "a module declared twice is refused");
@@ -684,7 +684,7 @@ void checkMembership(const Program &program, const TableFacts &facts) {
         EnvTableSetBuilder builder;
         builder.addModule("a");
         builder.addImport("a", "no_such_module");
-        const std::shared_ptr<const EnvTableSet> built = builder.build();
+        EnvTableSet *built = builder.build();
         check(
             built == nullptr && !builder.error().empty(),
             "an import to an undeclared module is refused");
@@ -693,7 +693,7 @@ void checkMembership(const Program &program, const TableFacts &facts) {
         EnvTableSetBuilder builder;
         builder.addModule("a");
         builder.addImport("a", "a");
-        const std::shared_ptr<const EnvTableSet> built = builder.build();
+        EnvTableSet *built = builder.build();
         check(
             built != nullptr && builder.error().empty() && built->table("a") != nullptr &&
                 built->table("a")->imports().empty(),
@@ -703,7 +703,7 @@ void checkMembership(const Program &program, const TableFacts &facts) {
         EnvTableSetBuilder builder;
         builder.addModule("m");
         builder.addEntry(key, someGraph);
-        const std::shared_ptr<const EnvTableSet> built = builder.build();
+        EnvTableSet *built = builder.build();
         check(
             built != nullptr && builder.error().empty() && built->table("m") != nullptr &&
                 built->table("m")->findOwn(camel::runtime::envEntryKey(key)) != nullptr,
@@ -716,7 +716,7 @@ void checkMembership(const Program &program, const TableFacts &facts) {
         second.overload = "1";
         builder.addEntry(key, someGraph);
         builder.addEntry(second, someGraph);
-        const std::shared_ptr<const EnvTableSet> built = builder.build();
+        EnvTableSet *built = builder.build();
         check(
             built != nullptr && builder.error().empty() && built->table("m") != nullptr &&
                 built->table("m")->entries().size() == 2,
@@ -779,9 +779,9 @@ void checkImports(const Program &program, const TableFacts &facts) {
 
     bool linksSelfOrMissing = false;
     bool linksWrongTable = false;
-    for (const std::shared_ptr<const EnvTable> &table : set.all()) {
+    for (const EnvTable *table : set.all()) {
         for (const auto &[target, targetTable] : table->imports()) {
-            if (target == table->moduleKey() || targetTable == table.get()) {
+            if (target == table->moduleKey() || targetTable == table) {
                 linksSelfOrMissing = true;
             }
             const EnvTable *expected = set.table(target);
@@ -908,7 +908,7 @@ void checkNoGraph(const Program &program, const TableFacts &facts) {
 
     std::vector<const GCGraph *> entryGraphs;
     bool allPresent = true;
-    for (const std::shared_ptr<const EnvTable> &table : facts.set->all()) {
+    for (const EnvTable *table : facts.set->all()) {
         for (const EnvEntry &entry : table->entries()) {
             if (entry.graph == nullptr) {
                 allPresent = false;
@@ -957,7 +957,7 @@ void checkNoGraph(const Program &program, const TableFacts &facts) {
     EnvEntryKey key = sample->key;
     key.module = "fresh";
     builder.addEntry(key, sample->graph);
-    const std::shared_ptr<const EnvTableSet> built = builder.build();
+    EnvTableSet *built = builder.build();
     check(
         built != nullptr && built->table("fresh") != nullptr &&
             built->table("fresh")->findOwn(camel::runtime::envEntryKey(key)) != nullptr,
@@ -1123,7 +1123,7 @@ void checkTableCalls(const Program &program, const TableFacts &facts) {
         return;
     }
     std::vector<const GCGraph *> entryGraphs;
-    for (const std::shared_ptr<const EnvTable> &table : facts.set->all()) {
+    for (const EnvTable *table : facts.set->all()) {
         if (!fixtureModule(table->moduleKey())) {
             continue;
         }
@@ -1137,7 +1137,7 @@ void checkTableCalls(const Program &program, const TableFacts &facts) {
     bool allTablesMatch = true;
     bool allCallersHaveTable = true;
     bool mainCallsImported = false;
-    for (const std::shared_ptr<const EnvTable> &table : facts.set->all()) {
+    for (const EnvTable *table : facts.set->all()) {
         if (!fixtureModule(table->moduleKey())) {
             continue;
         }
@@ -1153,14 +1153,14 @@ void checkTableCalls(const Program &program, const TableFacts &facts) {
                     continue;
                 }
                 ++namedCalls;
-                const GCGraph *target = program.calleeOf(table.get(), *caller, ref);
+                const GCGraph *target = program.calleeOf(table, *caller, ref);
                 allResolve = allResolve && target != nullptr;
                 const EnvEntry *byKey =
                     program.envTables()->findEntry(camel::core::symbolText(name));
                 allByKey = allByKey && byKey != nullptr && byKey->graph == target;
                 const EnvTable *targetTable =
                     target != nullptr ? program.tableForGraph(target) : nullptr;
-                const EnvTable *callerTable = table.get();
+                const EnvTable *callerTable = table;
                 allCallersHaveTable = allCallersHaveTable && callerTable != nullptr;
                 allTablesMatch =
                     allTablesMatch && byKey != nullptr && targetTable != nullptr &&

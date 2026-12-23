@@ -130,9 +130,9 @@ class Handle final : public rtdata::Object {
     ///   count of `draft` is taken where the handle is made and given back in `releaseReferences`.
     /// - **Tracing.** `updateRefs` traces the Program, and the draft a handle names. A transaction
     ///   itself is an ordinary C++ object outside the collector's graph and takes no part in
-    ///   tracing. A handle of a published Program also takes one graph hold of that Program when it
-    ///   is made (Program::takeGraphHold): in count mode, where a value is not traced, that hold is
-    ///   what keeps the Program alive.
+    ///   tracing. A handle of a published Program also pins that Program as an explicit root when
+    ///   it is made (`Program::pinHolder`): in count mode, where a value is not traced, that root
+    ///   is what keeps the Program alive.
     /// - **Identity.** Two handles name the same node when they name the same owner — the same
     ///   transaction pointer, or the same Program — and the same node in it.
     static Handle *createInTransactionAt(
@@ -194,17 +194,18 @@ class Handle final : public rtdata::Object {
     void print(std::ostream &os, const type::Type *type) const override;
 
     void updateRefs(const rtdata::Object::RefRelocator &relocate, const type::Type *type) override;
-    /// Gives back the graph hold of a handle of a published Program. The collector calls this once
-    /// for a swept handle and a release that reaches zero once for the last holder; the flag
-    /// `finalizeOnce` keeps the two from giving the same hold back twice.
+    /// Gives back the explicit Program root a handle of a published Program took when it was made
+    /// (`Program::unpinHolder`). The collector calls this once for a swept handle and a release
+    /// that reaches zero once for the last holder; the flag `finalizeOnce` keeps the two from
+    /// giving the same root back twice.
     void finalize() noexcept override;
     /// Gives back the holder's count of the draft value a handle names; the session lives as long
     /// as some handle holds the value that carries it.
     void releaseReferences(rtdata::ReleaseQueue *queue) noexcept override;
 
   private:
-    /// Defined in handle.cpp: taking the graph hold needs the Program complete, and this header
-    /// names it by a forward declaration only.
+    /// Defined in handle.cpp: pinning the explicit root needs the Program complete, and this
+    /// header names it by a forward declaration only.
     Handle(
         HandleKind kind, const camel::runtime::Program *program,
         const camel::runtime::GraphTransaction *transaction, rtdata::Object *draft,
@@ -213,8 +214,8 @@ class Handle final : public rtdata::Object {
 
     HandleKind kind_;
     // program-holder-exempt: heap-self-tracking -- Handle is a heap object, and its updateRefs
-    // relocates the Program it was read from (handle.cpp); a handle of a published Program holds
-    // that Program by the graph hold its constructor takes (see class comment).
+    // relocates the Program it was read from (handle.cpp); a handle of a published Program pins
+    // that Program as an explicit root in its constructor (see class comment).
     const camel::runtime::Program *program_;
     const camel::runtime::GraphTransaction *transaction_;
     /// The value that holds the session a draft handle names, or null: a handle of a published

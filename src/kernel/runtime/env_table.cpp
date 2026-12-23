@@ -2,10 +2,13 @@
 // SPDX-License-Identifier: MIT
 
 #include "camel/runtime/env_table.h"
+#include "camel/core/mm.h"
 
 #include <algorithm>
 #include <map>
+#include <new>
 #include <set>
+#include <stdexcept>
 #include <unordered_set>
 #include <utility>
 
@@ -59,6 +62,68 @@ EnvTable::EnvTable(
     : moduleKey_(std::move(moduleKey)), entries_(std::move(entries)),
       encodedKeys_(std::move(encodedKeys)) {}
 
+bool EnvTable::equals(
+    const camel::core::rtdata::Object *other, const camel::core::type::Type *type,
+    bool deep) const {
+    (void)type;
+    (void)deep;
+    return other == this;
+}
+
+camel::core::rtdata::Object *EnvTable::clone(
+    camel::core::mm::IAllocator &allocator, const camel::core::type::Type *type, bool deep) const {
+    (void)allocator;
+    (void)type;
+    (void)deep;
+    throw std::logic_error("An environment table is not cloned.");
+}
+
+void EnvTable::print(std::ostream &os, const camel::core::type::Type *type) const {
+    (void)type;
+    os << "EnvTable(module=" << moduleKey_ << ", entries=" << entries_.size() << ")";
+}
+
+void EnvTable::updateRefs(
+    const camel::core::rtdata::Object::RefRelocator &relocate,
+    const camel::core::type::Type *type) {
+    (void)type;
+    using namespace camel::core;
+    for (std::size_t i = 0; i < entries_.size(); ++i) {
+        GCGraph *graph = entries_[i].graph;
+        if (graph == nullptr || !mm::graphSpace().isAllocated(static_cast<Object *>(graph))) {
+            continue;
+        }
+        entries_[i].graph = static_cast<GCGraph *>(relocate(
+            static_cast<Object *>(graph),
+            nullptr,
+            rtdata::RefTraceInfo{
+                .owner     = this,
+                .ownerType = nullptr,
+                .slotType  = nullptr,
+                .ownerKind = "EnvTable",
+                .slotName  = "entry",
+                .slotIndex = i,
+            }));
+    }
+    for (std::size_t i = 0; i < imports_.size(); ++i) {
+        const EnvTable *target = imports_[i].second;
+        if (target == nullptr || !mm::graphSpace().isAllocated(const_cast<EnvTable *>(target))) {
+            continue;
+        }
+        imports_[i].second = static_cast<const EnvTable *>(relocate(
+            const_cast<EnvTable *>(target),
+            nullptr,
+            rtdata::RefTraceInfo{
+                .owner     = this,
+                .ownerType = nullptr,
+                .slotType  = nullptr,
+                .ownerKind = "EnvTable",
+                .slotName  = "import",
+                .slotIndex = i,
+            }));
+    }
+}
+
 const EnvEntry *EnvTable::findOwn(std::string_view encodedKey) const {
     const auto found = std::lower_bound(
         encodedKeys_.begin(),
@@ -89,19 +154,59 @@ const EnvEntry *EnvTable::lookup(std::string_view encodedKey) const {
     return nullptr;
 }
 
-EnvTableSet::EnvTableSet(std::vector<std::shared_ptr<const EnvTable>> tables)
-    : tables_(std::move(tables)) {
-    std::sort(
-        tables_.begin(),
-        tables_.end(),
-        [](const std::shared_ptr<const EnvTable> &left,
-           const std::shared_ptr<const EnvTable> &right) {
-            return left->moduleKey() < right->moduleKey();
-        });
+EnvTableSet::EnvTableSet(std::vector<const EnvTable *> tables) : tables_(std::move(tables)) {
+    std::sort(tables_.begin(), tables_.end(), [](const EnvTable *left, const EnvTable *right) {
+        return left->moduleKey() < right->moduleKey();
+    });
+}
+
+bool EnvTableSet::equals(
+    const camel::core::rtdata::Object *other, const camel::core::type::Type *type,
+    bool deep) const {
+    (void)type;
+    (void)deep;
+    return other == this;
+}
+
+camel::core::rtdata::Object *EnvTableSet::clone(
+    camel::core::mm::IAllocator &allocator, const camel::core::type::Type *type, bool deep) const {
+    (void)allocator;
+    (void)type;
+    (void)deep;
+    throw std::logic_error("An environment table set is not cloned.");
+}
+
+void EnvTableSet::print(std::ostream &os, const camel::core::type::Type *type) const {
+    (void)type;
+    os << "EnvTableSet(tables=" << tables_.size() << ")";
+}
+
+void EnvTableSet::updateRefs(
+    const camel::core::rtdata::Object::RefRelocator &relocate,
+    const camel::core::type::Type *type) {
+    (void)type;
+    using namespace camel::core;
+    for (std::size_t i = 0; i < tables_.size(); ++i) {
+        const EnvTable *table = tables_[i];
+        if (table == nullptr || !mm::graphSpace().isAllocated(const_cast<EnvTable *>(table))) {
+            continue;
+        }
+        tables_[i] = static_cast<const EnvTable *>(relocate(
+            const_cast<EnvTable *>(table),
+            nullptr,
+            rtdata::RefTraceInfo{
+                .owner     = this,
+                .ownerType = nullptr,
+                .slotType  = nullptr,
+                .ownerKind = "EnvTableSet",
+                .slotName  = "table",
+                .slotIndex = i,
+            }));
+    }
 }
 
 const EnvEntry *EnvTableSet::findEntry(std::string_view encodedKey) const {
-    for (const auto &table : tables_) {
+    for (const EnvTable *table : tables_) {
         if (const EnvEntry *entry = table->findOwn(encodedKey)) {
             return entry;
         }
@@ -110,9 +215,9 @@ const EnvEntry *EnvTableSet::findEntry(std::string_view encodedKey) const {
 }
 
 const EnvTable *EnvTableSet::tableForEntry(std::string_view encodedKey) const {
-    for (const auto &table : tables_) {
+    for (const EnvTable *table : tables_) {
         if (table->findOwn(encodedKey) != nullptr) {
-            return table.get();
+            return table;
         }
     }
     return nullptr;
@@ -130,7 +235,7 @@ const EnvTable *EnvTableSet::table(std::string_view moduleKey) const {
         }
     }
     if (low < tables_.size() && std::string_view(tables_[low]->moduleKey()) == moduleKey) {
-        return tables_[low].get();
+        return tables_[low];
     }
     return nullptr;
 }
@@ -229,7 +334,8 @@ void EnvTableSetBuilder::addImport(std::string fromModule, std::string targetMod
     impl_->pendingImports.emplace_back(std::move(fromModule), std::move(targetModule));
 }
 
-std::shared_ptr<const EnvTableSet> EnvTableSetBuilder::build() {
+EnvTableSet *EnvTableSetBuilder::build() {
+    using namespace camel::core;
     if (impl_->built) {
         impl_->fail("the environment table builder has already been built");
         return nullptr;
@@ -260,7 +366,18 @@ std::shared_ptr<const EnvTableSet> EnvTableSetBuilder::build() {
         fromModule->second.imports.insert(target);
     }
 
-    std::map<std::string, std::shared_ptr<EnvTable>> tables;
+    // The tables and the set are objects of the graph space: allocated there so the graph-space
+    // sweep frees what nothing reaches, and built in place (an EnvTable carries its own vectors
+    // and strings, so its destructor runs when the sweep gives the memory back).
+    std::map<std::string, EnvTable *> tables;
+    const auto freeTables = [&tables]() {
+        for (auto &[moduleKey, table] : tables) {
+            (void)moduleKey;
+            table->~EnvTable();
+            mm::graphSpace().freeRecorded(table);
+        }
+        tables.clear();
+    };
     for (auto &[moduleKey, module] : impl_->modules) {
         std::vector<std::pair<std::string, EnvEntry>> sorted;
         sorted.reserve(module.entries.size());
@@ -278,39 +395,54 @@ std::shared_ptr<const EnvTableSet> EnvTableSetBuilder::build() {
             encodedKeys.push_back(std::move(encoded));
             entries.push_back(std::move(entry));
         }
-        tables.emplace(
-            moduleKey,
-            std::shared_ptr<EnvTable>(
-                new EnvTable(moduleKey, std::move(entries), std::move(encodedKeys))));
+        void *mem = mm::graphSpace().alloc(sizeof(EnvTable), alignof(EnvTable));
+        if (mem == nullptr) {
+            freeTables();
+            throw std::bad_alloc();
+        }
+        try {
+            tables.emplace(
+                moduleKey,
+                new (mem) EnvTable(moduleKey, std::move(entries), std::move(encodedKeys)));
+        } catch (...) {
+            mm::graphSpace().freeRecorded(mem);
+            freeTables();
+            throw;
+        }
     }
 
     for (auto &[moduleKey, table] : tables) {
         std::vector<std::pair<std::string, const EnvTable *>> imports;
         for (const std::string &target : impl_->modules.at(moduleKey).imports) {
-            imports.emplace_back(target, tables.at(target).get());
+            imports.emplace_back(target, tables.at(target));
         }
         table->setImports(std::move(imports));
     }
 
-    std::vector<std::shared_ptr<const EnvTable>> ordered;
+    std::vector<const EnvTable *> ordered;
     ordered.reserve(tables.size());
     for (auto &[moduleKey, table] : tables) {
         (void)moduleKey;
-        ordered.push_back(std::move(table));
+        ordered.push_back(table);
     }
-    return std::shared_ptr<const EnvTableSet>(new EnvTableSet(std::move(ordered)));
+    void *mem = mm::graphSpace().alloc(sizeof(EnvTableSet), alignof(EnvTableSet));
+    if (mem == nullptr) {
+        freeTables();
+        throw std::bad_alloc();
+    }
+    return new (mem) EnvTableSet(std::move(ordered));
 }
 
-std::shared_ptr<const EnvTableSet> remapEnvTableGraphs(
+EnvTableSet *remapEnvTableGraphs(
     const EnvTableSet &tables, const std::unordered_map<const GCGraph *, GCGraph *> &fresh) {
     EnvTableSetBuilder builder;
-    for (const std::shared_ptr<const EnvTable> &table : tables.all()) {
+    for (const EnvTable *table : tables.all()) {
         if (table == nullptr) {
             continue;
         }
         builder.addModule(table->moduleKey());
     }
-    for (const std::shared_ptr<const EnvTable> &table : tables.all()) {
+    for (const EnvTable *table : tables.all()) {
         if (table == nullptr) {
             continue;
         }

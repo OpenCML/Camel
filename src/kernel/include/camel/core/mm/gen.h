@@ -221,6 +221,19 @@ class GenerationalAllocatorWithGC : public IAllocator {
     /// invalidated.
     void collectGraphSpace();
 
+    /// Visits every live value of the counted heap: the elder generation and the large-object
+    /// space, the two spaces a count-mode value lives in. The one walk the count-mismatch check
+    /// and the graph space's external-holder rule share; the caller filters in its callback (the
+    /// mismatch check skips values without a count, the root rule keeps every function value).
+    /// The caller holds the allocator lock (it runs inside the graph-space root tracer).
+    void forEachLiveValueUnlocked(const std::function<void(rtdata::Object *)> &visit) const;
+
+    /// Marks a value root and the closure it reaches, values included, during a graph-space
+    /// mark: the count-mode root rule keeps the values, graphs and tables an externally held
+    /// value reaches. Unlike the ordinary roots, the value references are traced for this root
+    /// alone; the explicit Program roots stay on their ordinary path.
+    void markValueClosure(rtdata::Object *root, const camel::core::type::Type *type);
+
     void registerExternalRootTracer(const void *owner, std::string name, ExternalRootTracer tracer);
 
     void unregisterExternalRootTracer(const void *owner);
@@ -483,7 +496,7 @@ class GenerationalAllocatorWithGC : public IAllocator {
 
     void clearMarks();
 
-    void markObject(rtdata::Object *obj, const type::Type *objType);
+    void markObject(rtdata::Object *obj, const type::Type *objType, bool includeValues);
     // --gc-check counts: names the values whose count and mark disagree, per allocation site and
     // per site directory. Runs after marking, before either value space is swept.
     void reportCountMismatchesUnlocked() const;
