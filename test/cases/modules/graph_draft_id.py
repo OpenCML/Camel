@@ -49,7 +49,7 @@ import { Graph, Node, add_constant, id } from graph
 
 func main() => int sync {
     let p = main
-    let made = edit d = p {
+    let made = edit d from p {
         let added = add_constant(d, 7)
         println(id(added))
     }
@@ -75,7 +75,7 @@ func report::<F>(published: F) => int when is_function::<F>() sync {
 
 func main() => int sync {
     let p = main
-    let published = edit d = p {
+    let published = edit d from p {
         let added = add_constant(d, 7)
     }
     return match published {

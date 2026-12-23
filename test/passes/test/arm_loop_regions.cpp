@@ -59,7 +59,12 @@ ArmLoopRegionsTestPass::apply(const camel::runtime::Program *program, std::ostre
     RuntimeGraphDraftSession session(context_, program);
     auto &draft = session.edit(found.graph).edit();
     // The same loop, with a body region in the body of the graph instead of in the arm it runs in.
-    draft.addRegion(GCRegionKind::LoopBody, 0, found.loop, 0);
+    // A control region's result is the value its owner reads from it (the LOOP reads its body's
+    // result as a With input), so the second body region carries the original body's result:
+    // where the region lies is the only thing wrong with it.
+    const uint32_t secondBody =
+        draft.addRegion(GCRegionKind::LoopBody, 0, found.loop, 0);
+    draft.setRegionResult(secondBody, found.graph->region(found.bodyRegion)->result);
     try {
         const Program *next = session.commit();
         os << "ARM_LOOP_REGIONS accepted\n";
