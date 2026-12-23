@@ -1934,14 +1934,32 @@ camel::runtime::RewriteSelection makeRewriteSelection(
                     "array, `Match<rule>` one rule).");
             }
             MetricMatchArg argument = metricMatchOf(base, candidate, matchType);
+            // The references a call is handed are the callee's (`callGraph`): it owns one reference
+            // per counted formal and gives it back at the formal's last use. A candidate's Match is
+            // one value given to every metric it names (`score`, `charge`, `key`), so each call
+            // hands over a reference of its own. The root handles keep the Match traced and do not
+            // count it, so without that reference the first metric would give the argument back,
+            // its count would reach zero, and the second metric would be given a released Match --
+            // in count mode the argument is freed there. The one reference the Match was made with
+            // is the candidate's own and comes back when the last metric has run.
+            struct MatchReference {
+                rtdata::Object *value = nullptr;
+                ~MatchReference() {
+                    if (value != nullptr) {
+                        value->releaseCount();
+                    }
+                }
+            } candidateMatch{argument.roots.back()->get()};
             const auto callMetric   = [&](::Function *function) -> slot_t {
                 if (function == nullptr) {
                     return NullSlot;
                 }
-                // The argument is a rooted value: a safepoint in the call moves it, so the slot is
-                // read from the root immediately before each call, not kept from before the last
-                // one.
-                std::vector<slot_t> args{toSlot(argument.roots.back()->get())};
+                // The argument is a rooted value: a safepoint in the call moves it, so the value
+                // is read from the root immediately before each call, not kept from before the
+                // last one.
+                rtdata::Object *value = argument.roots.back()->get();
+                value->retainCount();
+                std::vector<slot_t> args{toSlot(value)};
                 return vm->callFunction(function, args);
             };
             const auto numberOf = [](slot_t slot, Type *type, double fallback) -> double {

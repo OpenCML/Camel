@@ -1,6 +1,6 @@
 /**
  * A composite loop state whose gradient depends on a value that is computed outside the loop and
- * read only inside its body. The aggregate value of the loop is read through a projection after
+ * read only inside its body. The final state of the loop is read through a projection after
  * the loop; the projection's gradient must reach the loop's site, so the loop counts as active
  * when what its regions read from around it is active (design principles 9.9).
  *
@@ -14,7 +14,7 @@ import { grad, with_grad } from autodiff
 with <w: float>
 func pair(n: int) => float {
     let s = w * 2.0
-    let (i, acc) = loop i = 0, acc = 0.0 while i < n do (i + 1, acc + s)
+    let (i, acc) = (loop i = 0, acc = 0.0 while i < n do (i + 1, acc + s))->last
     return acc
 }
 
@@ -25,8 +25,9 @@ func table() => float {
 // (`docs/design/release/reference/repetition.cn.md` 36); the old claim here was the other one.
     // The condition can stop the loop before the first round, so the empty sequence answers
     // the initial state -- the list holding 0.0.
-    let rounds = loop xs: float[] = [0.0] while len(xs) < 3 do xs->append<a>
-    let xs = rounds->last_or<[0.0]>
+    let initial: float[] = [0.0]
+    let rounds = loop xs: float[] = initial while len(xs) < 3 do xs->append<a>
+    let xs = rounds->last_or<initial>
     return xs[1] + xs[2]
 }
 

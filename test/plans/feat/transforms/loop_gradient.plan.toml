@@ -37,7 +37,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "loop_gradient.two_states"
-desc = "Two states, `loop i = 1, s = x while i <= m do (i + 1, s * s * 0.5 + x * float(i))`, at 0, 1, 3 and 5 rounds: the per-round maps do not commute (the state is squared and offset by a per-round weight), so a derivative that swapped two rounds or read one round's counter twice would differ. The `int` counter has no tangent, so the loop's value is a tuple of an `int` and a pair, the cut carries one tangent state and the counter rides in the tape."
+desc = "Two states, `loop i = 1, s = x while i <= m do (i + 1, s * s * 0.5 + x * float(i))`, at 0, 1, 3 and 5 rounds: the per-round maps do not commute (the state is squared and offset by a per-round weight), so a derivative that swapped two rounds or read one round's counter twice would differ. The `int` counter has no tangent, so the loop's final state read with `->last` is a tuple of an `int` and a pair, the cut carries one tangent state and the counter rides in the tape."
 kind = "behavior"
 case = "../../../cases/compile/transforms/loop_two_states_gradient.cml"
 args = ["${case}", "${backend}"]

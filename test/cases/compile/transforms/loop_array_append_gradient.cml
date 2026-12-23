@@ -5,22 +5,23 @@
  * the tangent beside it, which is why the forward half runs without a tangent. The first line is the
  * gradient of the second element, w * w at 2 (value 4, derivative 4); the second reads the first
  * element of a loop of one round after a branch-free body (value 1, no dependence on w).
+ * The loops read their final state with `->last` (`docs/design/release/reference/repetition.cn.md:36`).
  */
 import { with_grad } from vjp
 
 with <w: float>
 func second(n: int) => float {
-    let (acc, j) = loop acc = [] as float[], j = 0 as int while j < n do {
+    let (acc, j) = (loop acc = [] as float[], j = 0 as int while j < n do {
         (acc->append<w * w>, j + 1)
-    }
+    })->last
     return acc[1]
 }
 
 with <w: float>
 func constant_first(n: int) => float {
-    let (acc, j) = loop acc = [] as float[], j = 0 as int while j < n do {
+    let (acc, j) = (loop acc = [] as float[], j = 0 as int while j < n do {
         (acc->append<1.0>, j + 1)
-    }
+    })->last
     return acc[0] + 0.0 * w
 }
 

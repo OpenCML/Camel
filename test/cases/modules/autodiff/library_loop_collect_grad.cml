@@ -4,7 +4,9 @@
  * the loop, so the forward half produces them as the program wrote and the backward half carries their
  * tangents as the arrays the loop collects on its own side; the reverse of the collection is a read by
  * position, each round taking the cotangent of its own element beside the residuals of that round. A state
- * of the loop whose tangent nothing reads (the array that is only appended to) is not carried.
+ * of the loop whose tangent nothing reads (the array that is only appended to) is not carried. The
+ * collected array is the loop's final state, read with `->last`
+ * (`docs/design/release/reference/repetition.cn.md:36`).
  *
  *   collect         f = l0 + 2 * l1 + l2 * l2 over the collected [x * w] for x = [1, 2, 3]
  *                   = 5w + 9w^2, so the gradient is 5 + 18w = 41 at w = 2
@@ -18,14 +20,14 @@ type P = { x: float, y: float }
 with <w: float>
 func collect() => float {
     let empty: float[] = []
-    let losses = loop acc = empty for x in [1.0, 2.0, 3.0] do acc->append<x * w>
+    let losses = (loop acc = empty for x in [1.0, 2.0, 3.0] do acc->append<x * w>)->last
     return losses[0] + 2.0 * losses[1] + losses[2] * losses[2]
 }
 
 with <w: float>
 func collect_records() => float {
     let empty: P[] = []
-    let ps = loop acc = empty for i in [1, 2] do acc->append<{ x: float(i) * w, y: 0.0 }>
+    let ps = (loop acc = empty for i in [1, 2] do acc->append<{ x: float(i) * w, y: 0.0 }>)->last
     return ps[0].x + ps[1].x
 }
 

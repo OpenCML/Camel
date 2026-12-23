@@ -10,10 +10,12 @@
  * and once around a plain forward call. `lin` is still in use after the first pair, so that pair
  * reads the residual the cut keeps. The values the plain forward call is given stay in use past
  * the control's readings too, so the second pair reads what the call's own result keeps, not the
- * inputs leaving at their last use. `churn` leaves garbage in the heap for a collection to take
- * back, so the counters have something to collect. The same reading after a plain forward call is
- * the control: its result holds nothing, so it must read 0. The call is run on each back end and
- * with the default collector.
+ * inputs leaving at their last use. The pullback closure stays in use past the control's readings
+ * too, so the forward-only delta is the call's own result and not the release of the earlier
+ * cut's tape. `churn` leaves garbage in the heap for a collection to take back, so the counters
+ * have something to collect. The same reading after a plain forward call is the control: its
+ * result holds nothing, so it must read 0. The call is run on each back end and with the default
+ * collector.
  *
  * The residual is a quantity read after a collection: a block whose owner nothing holds any more
  * leaves the count when a collection runs, so the difference of two readings is what the live
@@ -98,6 +100,10 @@ func main(n: int) => int sync {
     println(`RESIDUAL forward_only live_blocks={} bytes={}`->format<kept2Live - base2Live, kept2Bytes - base2Bytes>)
     // Read the forward call's inputs after the second reading: keeping them in use across the
     // control is what makes its delta the call result's own blocks, not their release at last use.
+    // Keep the pullback closure in use past the same readings too: its tape is not a result of the
+    // forward call, and releasing it between the pair's two readings would count its blocks in the
+    // delta instead of the forward call's own.
+    let kept = pullback(0.0)
     let inputs = len(m.wh) + len(m.wx) + len(m.b) + len(m.wo) + len(h0) + len(seq)
-    return if inputs == 0 then 1 else 0
+    return if inputs == 0 && len(kept.0.wo) > 0 then 1 else 0
 }
