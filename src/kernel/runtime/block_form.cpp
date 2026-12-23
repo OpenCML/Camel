@@ -355,7 +355,8 @@ class Walker {
             }
             case camel::graph::NodeKind::Func:
             case camel::graph::NodeKind::Call: {
-                if (GCGraph *callee = program_.calleeOf(graph, ref)) {
+                if (GCGraph *callee =
+                        program_.calleeOf(program_.tableForGraph(graph), graph, ref)) {
                     // By the callee's form and never by its name: a function's name is spelling.
                     h.u64(hashGraph(callee));
                 }

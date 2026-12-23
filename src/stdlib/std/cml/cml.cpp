@@ -783,7 +783,7 @@ class CmlPrinter {
             return;
         }
         entrySkip_.insert(ref);
-        auto *callee = program_.calleeOf(*root, ref);
+        auto *callee = program_.calleeOf(program_.tableForGraph(*root), *root, ref);
         if (callee == nullptr) {
             return;
         }
@@ -829,7 +829,8 @@ class CmlPrinter {
                         lambdaSite_.try_emplace(function->graph(), nodeView.ref);
                     }
                 } else if (node->kind == camel::runtime::GCNodeKind::Bind) {
-                    GCGraph *target = program_.calleeOf(*graph, nodeView.ref);
+                    GCGraph *target =
+                        program_.calleeOf(program_.tableForGraph(*graph), *graph, nodeView.ref);
                     if (target != nullptr && lambdaGraphs_.contains(target)) {
                         ++lambdaClosureCount_[target];
                         lambdaSite_.try_emplace(target, nodeView.ref);
@@ -1313,7 +1314,7 @@ class CmlPrinter {
                                 node->kind != camel::runtime::GCNodeKind::Call)) {
             return nullptr;
         }
-        GCGraph *callee = program_.calleeOf(*graph, ref);
+        GCGraph *callee = program_.calleeOf(program_.tableForGraph(*graph), *graph, ref);
         if (callee == nullptr || callee->funcType() == nullptr) {
             return nullptr;
         }
@@ -1781,7 +1782,10 @@ class CmlPrinter {
                         } else if (
                             node->kind == camel::runtime::GCNodeKind::Func ||
                             node->kind == camel::runtime::GCNodeKind::Call) {
-                            auto *callee = program_.calleeOf(*candidate, ref);
+                            auto *callee = program_.calleeOf(
+                                program_.tableForGraph(*candidate),
+                                *candidate,
+                                ref);
                             // A call through a function value has no graph the printer can read,
                             // so nothing here can call it pure: it counts as an effect, because
                             // dropping it is a false print (A7's
@@ -1892,7 +1896,7 @@ class CmlPrinter {
         }
         case camel::graph::NodeKind::Func:
         case camel::graph::NodeKind::Call: {
-            auto *callee = program_.calleeOf(*graph_, ref);
+            auto *callee = program_.calleeOf(program_.tableForGraph(*graph_), *graph_, ref);
             // A call through a function value: no graph to read, so it is an effect (see
             // `isEffectful` for why -- printing it away loses the write it makes).
             return callee == nullptr || isEffectful(callee);
@@ -4591,7 +4595,7 @@ class CmlPrinter {
 
     /// A closure: the lambda or function its bind names, with the captured values.
     Expr bindExpression(gc_node_ref_t ref) {
-        GCGraph *target = program_.calleeOf(*graph_, ref);
+        GCGraph *target = program_.calleeOf(program_.tableForGraph(*graph_), *graph_, ref);
         if (target == nullptr) {
             fail(ref, "a closure whose function is not a graph of the program");
         }
@@ -5420,7 +5424,7 @@ class CmlPrinter {
     }
 
     Expr callExpression(gc_node_ref_t ref) {
-        GCGraph *callee                    = program_.calleeOf(*graph_, ref);
+        GCGraph *callee = program_.calleeOf(program_.tableForGraph(*graph_), *graph_, ref);
         const camel::runtime::GCNode *node = graph_->node(ref);
         if (node->kind == camel::runtime::GCNodeKind::Call) {
             const auto with = graph_->withInputsOf(ref);

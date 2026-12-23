@@ -89,7 +89,8 @@ class JitCompilePass final : public GraphIRPass {
                 if (node == nullptr || node->kind != GCNodeKind::Func) {
                     continue;
                 }
-                const GCGraph *callee = program->calleeOf(*graph, ref);
+                const GCGraph *callee =
+                    program->calleeOf(program->tableForGraph(*graph), *graph, ref);
                 if (callee != nullptr && camel::core::tag::declaresJit(*callee)) {
                     sites.push_back(Site{id, ref});
                 }
@@ -113,7 +114,8 @@ class JitCompilePass final : public GraphIRPass {
             if (node == nullptr || node->dataType() == nullptr || !draft.alive(call)) {
                 continue;
             }
-            GCGraph *callee = session.program()->calleeOf(before, call);
+            GCGraph *callee =
+                session.program()->calleeOf(session.program()->tableForGraph(before), before, call);
             if (callee == nullptr) {
                 continue;
             }

@@ -2210,7 +2210,8 @@ bool FastVMSchedPass::callsAcrossFaultBoundary(const camel::runtime::GCGraph *gr
         return false;
     }
     for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
-        const camel::runtime::GCGraph *callee = program.calleeOf(*graph, it.ref());
+        const camel::runtime::GCGraph *callee =
+            program.calleeOf(program.tableForGraph(*graph), *graph, it.ref());
         if (callee != nullptr &&
             callee->exitBehavior() == camel::runtime::GraphExitBehavior::FaultsBecomeErrors) {
             return true;

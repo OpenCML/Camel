@@ -913,7 +913,10 @@ GraphInfo &ProgramIndex::graph(const camel::graph::GraphView *g) {
                 node.label       = std::string(body->uri());
             } break;
             case camel::graph::NodeKind::Func: {
-                auto *callee = programOfGraph->calleeOf(*gImpl, node.ref);
+                auto *callee = programOfGraph->calleeOf(
+                    programOfGraph->tableForGraph(*gImpl),
+                    *gImpl,
+                    node.ref);
                 node.label      = callee ? callee->name() : std::string("?");
                 if (callee != nullptr && !callee->nameComesFromSource()) {
                     // What is passed to a compiler-made graph names its ports (see above).

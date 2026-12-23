@@ -268,7 +268,7 @@ slot_t functionOf(TxnState &state, const Program *program, const TupleType *resu
                                              : nullptr);
     auto *function =
         static_cast<::Function *>(state.function->clone(mm::autoSpace(), committedType, false));
-    function->rebind(program, graph);
+    function->rebind(program, graph, program->tableForGraph(graph));
     return makeOkAt(std::source_location::current(), toSlot(function), resultType);
 }
 

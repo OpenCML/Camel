@@ -1648,7 +1648,8 @@ struct JvpLift {
             if (program == nullptr || !sequenceFacts.has_value()) {
                 return camel::core::SequenceUse::None;
             }
-            const rt::GCGraph *calleeGraph = program->calleeOf(function, ref);
+            const rt::GCGraph *calleeGraph =
+                program->calleeOf(program->tableForGraph(function), function, ref);
             if (calleeGraph == nullptr) {
                 return camel::core::SequenceUse::None;
             }
@@ -2319,7 +2320,8 @@ struct JvpLift {
         }
         if (const rt::GCNode *node = function.node(ref);
             node != nullptr && node->kind == rt::GCNodeKind::Func && program != nullptr) {
-            if (const rt::GCGraph *target = program->calleeOf(function, ref)) {
+            if (const rt::GCGraph *target =
+                    program->calleeOf(program->tableForGraph(function), function, ref)) {
                 return target->id();
             }
         }
@@ -6221,7 +6223,11 @@ bool liftGraph(
             camel::runtime::GraphId directCallee = camel::runtime::kInvalidGraphId;
             if (at->kind == camel::runtime::GCNodeKind::Func) {
                 const camel::runtime::GCGraph *callee =
-                    state.program != nullptr ? state.program->calleeOf(function, ref) : nullptr;
+                    state.program != nullptr ? state.program->calleeOf(
+                                                   state.program->tableForGraph(function),
+                                                   function,
+                                                   ref)
+                                             : nullptr;
                 directCallee = callee != nullptr ? callee->id() : function.calleeIdOf(ref);
             }
             if (directCallee == source) {

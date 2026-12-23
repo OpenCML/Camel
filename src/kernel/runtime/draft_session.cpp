@@ -1838,7 +1838,8 @@ std::vector<GCGraph *> RuntimeGraphDraftSession::collectCommitClosure() const {
                 if (graph->calleeNameOf(it.ref()) == camel::core::kEmptySym) {
                     continue;
                 }
-                if (GCGraph *target = work_->calleeOf(*graph, it.ref())) {
+                if (GCGraph *target =
+                        work_->calleeOf(work_->tableForGraph(*graph), *graph, it.ref())) {
                     reach(target->id(), work_->graph(target->id()));
                 }
             }
@@ -2010,8 +2011,7 @@ const Program *RuntimeGraphDraftSession::runCommit(
     // program that is still there.
     const std::unordered_set<uint32_t> keptBeforeIds = keptGraphIds(base);
 
-    encodeChangedGraphs(committed, closure, encoding);
-    rebindCommittedEnvTables(committed, base, encoding);
+    encodeChangedGraphs(committed, base, closure, encoding);
     inheritDeliveredRevisions(encoding);
 
     if (staged) {
@@ -2218,7 +2218,8 @@ bool RuntimeGraphDraftSession::holdsGraphVersion(const GCGraph *graph) const {
 }
 
 void RuntimeGraphDraftSession::encodeChangedGraphs(
-    Program *committed, const std::vector<GCGraph *> &closure, CommitEncoding &encoding) {
+    Program *committed, const Program *base, const std::vector<GCGraph *> &closure,
+    CommitEncoding &encoding) {
     // The module root's nested graphs are the module's declarations: a graph nothing calls is kept
     // by the root naming it, so the encoding of the root must not filter them out
     // (`collectDraftSubGraphs`). The draft opened over the root is the one that answers this
@@ -2374,7 +2375,8 @@ void RuntimeGraphDraftSession::encodeChangedGraphs(
                     if (name == camel::core::kEmptySym) {
                         continue;
                     }
-                    const GCGraph *target = program_->calleeOfName(name);
+                    const GCGraph *target =
+                        program_->calleeOfName(program_->tableForGraph(graph), name);
                     if (target == nullptr) {
                         addedCallers.push_back(from);
                         continue;
@@ -2456,6 +2458,10 @@ void RuntimeGraphDraftSession::encodeChangedGraphs(
             encode(holder);
         }
     }
+    // The table set of this program version names the new graph versions the commit made. It is
+    // set before the function values below are bound, so a value that names a new version holds
+    // the table of that version; the old program and its tables are not touched.
+    rebuildCommittedEnvTables(committed, base, encoding);
     if (!encoding.fresh.empty()) {
         // The new versions were made while the commit bound them one after another, and a graph
         // holding a function value of a graph that got its version later was cloned while the
@@ -2475,7 +2481,7 @@ void RuntimeGraphDraftSession::encodeChangedGraphs(
     }
 }
 
-void RuntimeGraphDraftSession::rebindCommittedEnvTables(
+void RuntimeGraphDraftSession::rebuildCommittedEnvTables(
     Program *committed, const Program *base, const CommitEncoding &encoding) {
     const EnvTableSet *oldTables = base != nullptr ? base->envTables() : nullptr;
     if (oldTables == nullptr || committed == nullptr) {
@@ -2642,7 +2648,9 @@ void RuntimeGraphDraftSession::retainNamedGraphs(
                 node != nullptr && node->kind == GCNodeKind::Func) {
                 if (const GraphId callee = graph->calleeIdOf(it.ref()); isValid(callee)) {
                     nameIds(std::span(&callee, 1));
-                } else if (const GCGraph *target = committed->calleeOf(*graph, it.ref())) {
+                } else if (
+                    const GCGraph *target =
+                        committed->calleeOf(committed->tableForGraph(*graph), *graph, it.ref())) {
                     // A direct call by name carries no graph id; the environment table of the
                     // committed program is what names the graph the delivery keeps.
                     const auto targetId = target->id();

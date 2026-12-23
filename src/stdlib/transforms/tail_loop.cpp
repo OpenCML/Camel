@@ -45,7 +45,7 @@ TailLoop tailLoopOf(
     std::vector<gc_node_ref_t> selfCalls;
     for (const camel::graph::NodeRef ref : view.nodes()) {
         if (view.kindOf(ref) == camel::graph::NodeKind::Func &&
-            program->calleeOf(function, ref) == &function) {
+            program->calleeOf(program->tableForGraph(function), function, ref) == &function) {
             selfCalls.push_back(ref);
         }
     }
@@ -298,8 +298,9 @@ TailLoop inlinedHelpersOf(
             return notRewritten("");
         }
         hasBranch = hasBranch || function.view().isBranchValue(ref);
-        hasCall   = hasCall || (face->kind == rt::GCNodeKind::Func &&
-                                program->calleeOf(function, ref) != &function);
+        hasCall = hasCall ||
+                  (face->kind == rt::GCNodeKind::Func &&
+                   program->calleeOf(program->tableForGraph(function), function, ref) != &function);
     }
     if (!hasBranch || !hasCall) {
         return notRewritten("");

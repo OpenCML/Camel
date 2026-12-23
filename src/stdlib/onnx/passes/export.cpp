@@ -112,7 +112,7 @@ const camel::runtime::Program &programOfGraph(const core::context::Context &ctx,
 const GCGraph *
 calleeGraphOf(const camel::runtime::Program &program, const GCGraph *g, gc_node_ref_t ref) {
     if (g->node(ref)->kind == GCNodeKind::Func) {
-        return program.calleeOf(*g, ref);
+        return program.calleeOf(program.tableForGraph(*g), *g, ref);
     }
     if (const auto with = g->withInputsOf(ref); !with.empty()) {
         if (const auto fn = constantOf(g, with.front());

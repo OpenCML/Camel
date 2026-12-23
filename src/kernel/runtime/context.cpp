@@ -528,8 +528,10 @@ context_ptr_t Context::create(const EntryConfig &entryConf, const DiagsConfig &d
                 if (program == nullptr) {
                     return nullptr;
                 }
-                return static_cast<const camel::graph::Graph *>(
-                    program->calleeOf(graph, static_cast<camel::runtime::gc_node_ref_t>(node)));
+                return static_cast<const camel::graph::Graph *>(program->calleeOf(
+                    program->tableForGraph(graph),
+                    graph,
+                    static_cast<camel::runtime::gc_node_ref_t>(node)));
             },
             [context = ctx.get()](const camel::graph::Graph &graph, camel::facts::NodeId node)
                 -> const camel::graph::Graph * {
@@ -573,7 +575,8 @@ context_ptr_t Context::create(const EntryConfig &entryConf, const DiagsConfig &d
                 if (!found) {
                     return nullptr;
                 }
-                return static_cast<const camel::graph::Graph *>(program->calleeOfName(*found));
+                return static_cast<const camel::graph::Graph *>(
+                    program->calleeOfName(program->tableForGraph(graph), *found));
             },
             // Whether the graph is the program's root: the owner answers, so the execution plan
             // can recognise the root's top-level values without a mark on the graph.

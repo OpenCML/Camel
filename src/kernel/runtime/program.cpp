@@ -247,9 +247,11 @@ void rebindFunctionValuesInSlot(
         }
         GCGraph *held = function->graph();
         if (held != nullptr && function->program() == &program) {
-            if (GCGraph *version = program.graph(held->id());
-                version != nullptr && version != held) {
-                function->rebind(&program, version);
+            if (GCGraph *version = program.graph(held->id()); version != nullptr) {
+                // The value holds the table of the version it names: a load that attached the
+                // tables after the values were made binds them here, and a commit that encoded a
+                // new version binds the fresh values to the new version's table.
+                function->rebind(&program, version, program.tableForGraph(version));
             }
         }
         ::Tuple *closure                   = function->tuple();

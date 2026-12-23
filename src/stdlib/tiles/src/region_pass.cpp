@@ -65,8 +65,9 @@ void writeCallTargets(const runtime::Program &program, core::OperId executor, st
             const auto kind = graph.node(node)->kind;
             if (kind != Kind::Func && kind != Kind::Call)
                 continue;
-            const auto *callee =
-                kind == Kind::Func ? program.calleeOf(graph, node) : targets.at(graph, node);
+            const auto *callee = kind == Kind::Func
+                                     ? program.calleeOf(program.tableForGraph(graph), graph, node)
+                                     : targets.at(graph, node);
             const auto found = ordinal.find(callee);
             nlohmann::json row{
                 {"caller", caller},

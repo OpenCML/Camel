@@ -128,7 +128,7 @@ ProgramIdentityTestPass::apply(const camel::runtime::Program *program, std::ostr
                 continue;
             }
             const NodeRef node       = static_cast<NodeRef>(ref);
-            const GCGraph *answered  = program->calleeOf(value, ref);
+            const GCGraph *answered  = program->calleeOf(program->tableForGraph(value), value, ref);
             const auto viewCallee    = view.calleeOf(node);
             const bool programNamed  = answered != nullptr;
             // The view answers a direct call as it is stored: by value with the graph its resolver
@@ -140,7 +140,7 @@ ProgramIdentityTestPass::apply(const camel::runtime::Program *program, std::ostr
             if (viewCallee.kind == camel::graph::CalleeRef::Kind::Value) {
                 viewAnswered = static_cast<const GCGraph *>(viewCallee.graph);
             } else if (viewCallee.kind == camel::graph::CalleeRef::Kind::Name) {
-                viewAnswered = program->calleeOfName(viewCallee.name);
+                viewAnswered = program->calleeOfName(program->tableForGraph(value), viewCallee.name);
             }
             const bool viewNamed = viewAnswered != nullptr;
             const bool sameValue =
@@ -168,7 +168,7 @@ ProgramIdentityTestPass::apply(const camel::runtime::Program *program, std::ostr
                 if (j == i || graphs[j] == nullptr || isCallSite(*graphs[j], ref)) {
                     continue;
                 }
-                const GCGraph *elsewhere = program->calleeOf(asValue(*graphs[j]), ref);
+                const GCGraph *elsewhere = program->calleeOf(program->tableForGraph(asValue(*graphs[j])), asValue(*graphs[j]), ref);
                 if (elsewhere != nullptr) {
                     ++crossed;
                     ++failures;
