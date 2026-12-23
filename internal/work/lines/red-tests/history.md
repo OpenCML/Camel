@@ -54,3 +54,6 @@ report：`D:\Temp\c1216-523\report523.md`，逐行 37 条 `classification.tsv`�
 
 ## 2026-12-24T04:40+08:00 关卡 C-1216-519（D-1224-25③，决策者看过无问题）
 C-1216-519（C-503 复查：chainsInRunOrder 顶层也按层级排、去掉按编号的例外）与 C-1216-498（334 红表 85 行旧期望/用例形状）同在 1224-6 落：批尖 `630869a26772`、落点 `147ca170559c06075057aea1c1660e09bc6b96f4`（p1 `01ff8032f331`、p2 `630869a267`）；批内 `7e76d170a0`（p2 `63f22749c2`=C-519 pin）、`61896b1475`（p2 `301945d71b`=C-498-b3 pin）、`557e3786d5`（p2 `fb3d25a111`=C-521 pin）；三 pin is-ancestor rc=0。C-498 早先 b1/b2 已落 1224-4/1224-5。两卡按 done 关。
+
+## 2026-12-24T05:00+08:00 第 340 次晋级：new red 两条 → 开卡 C-1216-543 + 卡表认领
+340（job `20261223-203637-147ca170`，tip `147ca17055`，--publish）05:57:18Z 完：9704 例、**121 红、2 new、0 new crash、0/0 超时重跑绿**；`[done] new red` → 未发布（develop 仍 `bdc37b388a`）。339（156 行）→340（121 行）：**消掉 37、新 2**；5 条按已知收下（compositions.grad_of_grad_quartic.fvm/nvm、grad_vmap_f.fvm/nvm、modules.graph view_node_count_builds）。新 2：`tools.debugger debugger.explain`、`debugger.explain_opened`（exit 1、无 signal；stdout 2.4KB/1.8KB、CPU 0.17–0.24 s、无 stderr，不像超时/负载）；339..147ca 内 `src/tools/debugger`、`test/cases/tools/debugger`、debugger plan 无改动 → 候选为编译器/记录侧变或环境。开卡 **C-1216-543**（red-tests）并在 `internal/reports/2026-12-21-promotion-reds-cards.tsv` 补两行认领（C-1216-543），推 docs 后在含认领的尖上复跑晋级。
