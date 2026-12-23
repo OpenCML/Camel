@@ -60,6 +60,21 @@ function box(x, y, w, h, fill, a = 1, r = 14) {
     c.roundRect(x, y, w, h, Math.min(r, w / 2, h / 2));
     c.fill();
 }
+// a sheet things stand on, a little above the ground
+function paper(x, y, w, h, a = 1, r = 14) {
+    if (a * A <= 0.003 || w <= 0) return;
+    const z = c.getTransform().a;
+    c.save();
+    c.shadowColor = 'rgba(38, 38, 76, 0.11)';
+    c.shadowBlur = 26 * z;
+    c.shadowOffsetY = 7 * z;
+    box(x, y, w, h, WHITE, a, r);
+    c.restore();
+}
+// what is being spoken of: light of its own colour around it
+function halo([x, y, w, h], color, a = 1, r = 14) {
+    for (const [d, alpha] of [[5, 0.3], [13, 0.12]]) outline(x - d, y - d, w + 2 * d, h + 2 * d, color, d === 5 ? 10 : 8, a * alpha, r + d);
+}
 function outline(x, y, w, h, color, width, a = 1, r = 14) {
     if (a * A <= 0.003) return;
     c.globalAlpha = a * A;
@@ -71,7 +86,8 @@ function outline(x, y, w, h, color, width, a = 1, r = 14) {
 }
 // a curve through four points: all of it faintly, and the part a value has already come along
 const point = (p, u) => [0, 1].map((i) => (1 - u) ** 3 * p[i] + 3 * (1 - u) ** 2 * u * p[2 + i] + 3 * (1 - u) * u * u * p[4 + i] + u ** 3 * p[6 + i]);
-function thread(p, color, { a = 1, did = 1, width = 4, pale = 0.22 } = {}) {
+function thread(p, color, { a = 1, did = 1, width = 4, pale = 0.22, dot = false } = {}) {
+    if (dot && a * A > 0.003) { c.globalAlpha = a * A; c.fillStyle = between(BG, color, did >= 1 ? 1 : 0.4); c.beginPath(); c.arc(p[6], p[7], width * 1.6, 0, 7); c.fill(); }
     for (const [alpha, end] of [[pale, 1], [1, did]]) {
         if (alpha * a * A <= 0.003 || end <= 0 || (alpha < 1 && did >= 1)) continue;
         c.globalAlpha = alpha * a * A;
@@ -133,7 +149,7 @@ function turning(from, to, x, y, size, m, { a = 1 } = {}) {
 
 // ---- blocks: a piece of work, as wide as it is long ----
 
-function block(value, [x, y, w, h], name, { a = 1, did = 1, size = 32, r = 14, pale = 0.16 } = {}) {
+function block(value, [x, y, w, h], name, { a = 1, did = 1, size = 32, r = 14, pale = value === 'ink' ? 0.1 : 0.16 } = {}) {
     if (a * A <= 0.003 || w <= 0) return;
     const says = (fill, weight) => name && text(name, x + w / 2, y + h / 2 + size * 0.34, { font: `${weight} ${size}px Code`, fill, align: 'center', a });
     if (did < 1) { box(x, y, w, h, paint(value, x, w), a * pale, r); says(INK, 400); }
