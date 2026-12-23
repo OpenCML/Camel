@@ -2147,6 +2147,126 @@ FunctionType *adoptCallbackClauses(
 
 } // namespace
 
+compile_graph_ptr_t Builder::chooseCollectedBody(
+    OperatorOverloads &set, std::vector<Argument> &withInputs, std::vector<Argument> &normInputs,
+    type_vec_t &withTypes, type_vec_t &normTypes, const GCT::node_ptr_t &call,
+    Type *expectedResult) {
+    // The fallback reached when the declaration the call's name first gave it refused these
+    // arguments: the name's collected bodies are asked by the arguments, as they were before the
+    // operator selection moved to the resolver. Generic selection stays this path's own until the
+    // generic call path reads the typed record too; no operator group is consulted here.
+    const std::string display =
+        camel::core::displayNameOf(set.ops != nullptr ? set.ops->name() : set.name);
+    std::vector<std::string> unmetConditions;
+    std::vector<generic_template_ptr_t> templates;
+    for (const auto &tmpl : set.templates) {
+        if (genericCandidateBinds(
+                tmpl,
+                withInputs,
+                normInputs,
+                withTypes,
+                normTypes,
+                &unmetConditions)) {
+            templates.push_back(tmpl);
+        }
+    }
+    std::vector<compile_graph_ptr_t> graphs = set.graphs;
+    const auto exactFor                     = [&](FunctionType *type) {
+        if (type == nullptr || type->withTypesCount() != 0 ||
+            type->normTypesCount() != normTypes.size()) {
+            return false;
+        }
+        for (size_t i = 0; i < normTypes.size(); ++i) {
+            if (!type->normTypeAt(i)->equals(valueTypeOf(normTypes[i]))) {
+                return false;
+            }
+        }
+        return true;
+    };
+    size_t fits = graphs.size() + templates.size();
+    if (fits > 1) {
+        // One exact overload of the program among several that fit: it wins.
+        std::vector<compile_graph_ptr_t> exact;
+        for (const auto &graph : graphs) {
+            if (exactFor(graph->funcType())) {
+                exact.push_back(graph);
+            }
+        }
+        if (exact.size() == 1) {
+            graphs    = std::move(exact);
+            templates = {};
+            fits      = 1;
+        }
+    }
+    if (fits > 0) {
+        if (fits > 1) {
+            const auto where = [&](const void *overload) {
+                const auto it = set.moduleOf.find(overload);
+                return it == set.moduleOf.end() ? std::string(" (this module)")
+                                                : std::format(" (module '{}')", it->second);
+            };
+            std::vector<std::string> overloads;
+            for (const auto &graph : graphs) {
+                overloads.push_back(
+                    std::format(
+                        "{}: {}{}",
+                        display,
+                        graph->funcType()->toString(),
+                        where(graph.get())));
+            }
+            for (const auto &tmpl : templates) {
+                overloads.push_back(
+                    std::format(
+                        "{}: {}{}",
+                        display,
+                        tmpl->funcType->toString(),
+                        where(tmpl.get())));
+            }
+            rejectAmbiguousCall(
+                display,
+                strutil::join(normTypes, ", ", [](Type *t) { return t->toString(); }),
+                overloads,
+                call->size() > 0 ? call->at(0) : call);
+        }
+        if (!templates.empty()) {
+            return resolveGenericCall(
+                templates.front(),
+                withInputs,
+                normInputs,
+                withTypes,
+                normTypes,
+                call,
+                expectedResult);
+        }
+        const compile_graph_ptr_t &chosen = graphs.front();
+        if (!chosen->funcType()->hasExitType()) {
+            if (failedBodies_.contains(chosen.get())) {
+                throw BuildAbortException(); // its body is in error, reported there
+            }
+            diags_->of(SemanticDiag::CallingIncompleteFunction)
+                .atOrigin(call->origin())
+                .commit(displayNameOf(chosen->name()), chosen->funcType()->toString());
+            throw BuildAbortException();
+        }
+        return chosen;
+    }
+    if (!unmetConditions.empty()) {
+        yieldToPipe(call);
+        std::sort(unmetConditions.begin(), unmetConditions.end());
+        unmetConditions.erase(
+            std::unique(unmetConditions.begin(), unmetConditions.end()),
+            unmetConditions.end());
+        diags_->of(SemanticDiag::WhenConditionUnmet)
+            .atOrigin(call->origin())
+            .commit(
+                display,
+                strutil::join(normTypes, ", ", [](Type *t) { return t->toString(); }),
+                strutil::join(unmetConditions, "; ", [](const std::string &s) { return s; }));
+        throw BuildAbortException();
+    }
+    return nullptr;
+}
+
 compile_graph_ptr_t Builder::resolveGenericCall(
     const generic_template_ptr_t &tmpl, std::vector<Argument> &withInputs,
     std::vector<Argument> &normInputs, type_vec_t &withTypes, type_vec_t &normTypes,
@@ -2187,9 +2307,9 @@ compile_graph_ptr_t Builder::instantiateForCall(
         // prelude's own declarations of the name, so the declaration that refused above is in it,
         // and the retry would hand it back. Measured on `(0 .. 3)->fold<keep, 0 .. 3>`: the set
         // held that one template, `genericCandidateBinds` and `instantiateForCallBinding` read the
-        // `with` arguments differently, and the retry answered itself -- `chooseOperatorOverload`
-        // chose it, `instantiateForCallBinding` refused it, `instantiateForCall` asked again --
-        // until the stack ran out (SIGSEGV, rc 139). Nothing bounded it: the depth counters
+        // `with` arguments differently, and the retry answered itself -- the set chose it,
+        // `instantiateForCallBinding` refused it, `instantiateForCall` asked again -- until the
+        // stack ran out (SIGSEGV, rc 139). Nothing bounded it: the depth counters
         // (`instantiationDepth_`, `openInstances`) are taken when an instance is built, and a
         // refused binding builds none, so both stayed at 0 through every frame. Excluding it here
         // is what makes the search progress: every other candidate of the gathered set is still
@@ -2200,14 +2320,13 @@ compile_graph_ptr_t Builder::instantiateForCall(
                 collected.templates.end());
         }
         if (!collected.graphs.empty() || !collected.templates.empty()) {
-            if (compile_graph_ptr_t chosen = chooseOperatorOverload(
+            if (compile_graph_ptr_t chosen = chooseCollectedBody(
                     collected,
                     withInputs,
                     normInputs,
                     withTypes,
                     normTypes,
                     call,
-                    [](FunctionType *, bool) { return true; },
                     expectedResult)) {
                 CAMEL_LOG_DEBUG_S(
                     "GIR Builder",

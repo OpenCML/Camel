@@ -1536,9 +1536,9 @@ bool sameOperandTypes(const type_vec_t &a, const type_vec_t &b) {
     return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin());
 }
 
-// The pure type part of Builder::enteredFormTypes: a parameter that writes `T?` / `T!` states the
-// form its payload enters, from the signatures of the operator group's rules. A position that
-// wrote a constant keeps the type it wrote, as it does in the builder.
+// The form entrance of an operator call: a parameter that writes `T?` / `T!` states the form its
+// payload enters, from the signatures of the operator group's rules. A position that wrote a
+// constant keeps the type it wrote, as it does in the builder.
 bool enterOperatorForms(
     const Resolution &resolution, const std::vector<ArgView> &args, type_vec_t &entered) {
     entered.clear();
@@ -1727,9 +1727,9 @@ Resolution resolveStage(
     // An operator group's rules are one candidate to the call: a built-in or C++ group answers
     // with one rule, and the rules of all such groups are merged into one set (Builder::
     // operatorOverloadsOf). A program overload exactly matching the arguments wins over a built-in
-    // or generic one when no built-in rule is exact, and a built-in exact rule is not displaced
-    // (Builder::chooseOperatorOverload). This only sharpens which declaration a record names; a
-    // choice the rules above leave unclear stays ambiguous or undecided.
+    // or generic one when no built-in rule is exact, and a built-in exact rule is not displaced.
+    // This is now the one operator choice; a choice the rules above leave unclear stays ambiguous
+    // or undecided.
     const auto exactForSignature = [&](const FunctionType *signature) {
         if (signature == nullptr || signature->normTypesCount() != effectiveSite.normArgs.size()) {
             return false;
@@ -1961,6 +1961,20 @@ Resolution resolveStage(
             resolution.resultType = provisionalResult;
         }
     }
+    // A program overload somewhere in the set makes the graph builder take its program-overload
+    // path: when the arguments fit only built-in rules whose conditions all failed, that path is
+    // what reports the unmet conditions (its wording names the rule, not the grouped call). The
+    // ambiguity of two conditional group rules is the one report the grouped path keeps, so it
+    // is not marked here.
+    if (resolution.status == Resolution::Status::UnmetCondition) {
+        for (const Candidate &candidate : resolution.candidates) {
+            if (candidate.form != Candidate::Form::OperatorRule &&
+                candidate.form != Candidate::Form::OperatorGroup) {
+                resolution.operatorProgram = true;
+                break;
+            }
+        }
+    }
     resolution.operatorProgram = resolution.operatorProgram || operatorProgram || unmetProgram;
     return resolution;
 }
@@ -1989,7 +2003,7 @@ bool rangeEntersArray(Type *param, Type *value, Type *rangeValue, Type *rangeArr
     return element != nullptr && element->code() == TypeCode::TypeVar;
 }
 
-type_vec_t rangeEnteredTypes(
+type_vec_t operatorRangeRetryTypes(
     const Resolution &resolution, const std::vector<ArgView> &args, Type *rangeValue,
     Type *rangeArray) {
     // The group's own rules are asked, as the graph builder's range retry asks them: a program
@@ -2138,7 +2152,12 @@ Resolution resolveOverload(const UseSite &site, const ResolveEnv &env) {
         OperandAdaptation initial = adaptOperatorOperands(site.normArgs, env, false);
         if (initial.applicable) {
             if (initial.rejected) {
-                return undecidedResolution(resolution.candidates, 0);
+                // The builder repeats the adaptation to report the literal refusal, so the
+                // record says the adaptation is this call's reading even though no candidate
+                // could be selected.
+                Resolution rejected     = undecidedResolution(resolution.candidates, 0);
+                rejected.initialAdapted = true;
+                return rejected;
             }
             if (!sameOperandTypes(initial.types, [&]() {
                     type_vec_t current;
@@ -2171,7 +2190,10 @@ Resolution resolveOverload(const UseSite &site, const ResolveEnv &env) {
     OperandAdaptation retriedLiteral = adaptOperatorOperands(literalSite.normArgs, env, true);
     if (retriedLiteral.applicable) {
         if (retriedLiteral.rejected) {
-            return undecidedResolution(resolution.candidates, 0);
+            Resolution rejected          = undecidedResolution(resolution.candidates, 0);
+            rejected.initialAdapted      = initialChanged;
+            rejected.literalRetryAdapted = true;
+            return rejected;
         }
         type_vec_t current;
         for (const ArgView &arg : literalSite.normArgs) {
@@ -2184,7 +2206,12 @@ Resolution resolveOverload(const UseSite &site, const ResolveEnv &env) {
             Resolution retried = resolveStage(literalSite, env, 0, &candidates, &plan);
             if (retried.status != Resolution::Status::NoMatch &&
                 retried.status != Resolution::Status::UnmetCondition) {
-                retried.literalRetryAdapted = true;
+                // Only a selected answer moves the builder's argument types with the retry: an
+                // ambiguity reports the arguments the call wrote, as the builder's retry did.
+                if (retried.status == Resolution::Status::Selected) {
+                    retried.literalRetryAdapted = true;
+                }
+                retried.initialAdapted = initialChanged;
                 return retried;
             }
         }
@@ -2198,7 +2225,7 @@ Resolution resolveOverload(const UseSite &site, const ResolveEnv &env) {
     Type *rangeValue = env.candidates != nullptr ? env.candidates->rangeValueType() : nullptr;
     Type *rangeArray = env.candidates != nullptr ? env.candidates->rangeArrayType() : nullptr;
     type_vec_t rangeTypes =
-        rangeEnteredTypes(resolution, workingSite.normArgs, rangeValue, rangeArray);
+        operatorRangeRetryTypes(resolution, workingSite.normArgs, rangeValue, rangeArray);
     if (!rangeTypes.empty()) {
         UseSite rangeSite = workingSite;
         for (size_t i = 0; i < rangeTypes.size(); ++i) {
@@ -2207,6 +2234,7 @@ Resolution resolveOverload(const UseSite &site, const ResolveEnv &env) {
         Resolution retried = resolveStage(rangeSite, env, 0, &candidates, &plan);
         if (retried.status != Resolution::Status::NoMatch &&
             retried.status != Resolution::Status::UnmetCondition) {
+            retried.initialAdapted = initialChanged;
             return retried;
         }
     }
@@ -2219,6 +2247,7 @@ Resolution resolveOverload(const UseSite &site, const ResolveEnv &env) {
         Resolution retried = resolveStage(formSite, env, 0, &candidates, &plan);
         if (retried.status != Resolution::Status::NoMatch &&
             retried.status != Resolution::Status::UnmetCondition) {
+            retried.initialAdapted = initialChanged;
             return retried;
         }
     }
