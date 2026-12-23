@@ -15,6 +15,8 @@
 #include "catalog.h"
 #include "support.h"
 
+#include <source_location>
+
 namespace camel::tensor::ops {
 
 using namespace camel::core::type;
@@ -93,7 +95,11 @@ slot_t eyeKernel(ArgsView &, ArgsView &norm, context::Context &) {
             Array *identity = k::eye(intArg(norm, 0), resultAllocator());
             const TypeCode element = resultElement(norm);
             if (element != identity->dtype()) {
-                identity = camel::core::convertArrayElements(identity, element, resultAllocator());
+                identity = camel::core::convertArrayElements(
+                    identity,
+                    element,
+                    resultAllocator(),
+                    std::source_location::current());
             }
             return wrap(norm.resultType(), identity);
         });
