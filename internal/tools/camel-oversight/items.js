@@ -599,19 +599,21 @@ export async function readAll(git, source, lines, now, asks = Infinity) {
     return { rows, ids, broken, listed, refs, targets }
 }
 
-/// The `lane/*` and `dm/*` branches that belong to no item and are not yet in the integration line:
-/// the name starts with no item id and no item lists it.
+/// The `lane/*` and `dm/*` branches that belong to nothing and are not yet in the integration line:
+/// the name starts with the id of no card and no item, and no item lists it.
 export async function orphanBranches(git, { ids, listed, refs }, lines) {
     const merged = new Set(
         (await git(['for-each-ref', '--merged', lines.integration, '--format=%(refname)', 'refs/heads', 'refs/remotes']).catch(() => ''))
             .split('\n')
             .filter(Boolean),
     )
+    const cards = String(await git(['grep', '-h', '-E', '^id *=', lines.integration, '--', 'internal/work/lines']).catch(() => ''))
+    const owners = [...ids, ...[...cards.matchAll(/"([^"]+)"/g)].map((m) => m[1])]
     const found = []
     for (const [short, ref] of refs) {
         if (!/^(lane|dm)\//.test(short) || merged.has(ref) || listed.has(short)) continue
         const rest = short.replace(/^(lane|dm)\//, '')
-        if (branchOwner(ids, rest) !== null) continue
+        if (branchOwner(owners, rest) !== null) continue
         found.push(short)
     }
     return found.sort()

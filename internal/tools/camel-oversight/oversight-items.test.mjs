@@ -99,6 +99,8 @@ item('merged', { stage: '合并', age: 20, branches: ['lane/gone'], history: rea
 item('unseen', { stage: '合并', age: 20, branches: ['dm/unseen'], history: readingLate('unseen') }) // branch this machine cannot see, no merge message
 item('closed', { stage: '完成', age: 100 })
 fs.writeFileSync(path.join(root, 'internal', 'work', 'README.md'), 'not an item\n')
+fs.mkdirSync(path.join(root, 'internal', 'work', 'lines', 'one'), { recursive: true })
+fs.writeFileSync(path.join(root, 'internal', 'work', 'lines', 'one', 'cards.toml'), '[[card]]\nid = "C-1-7"\n')
 sh(['add', '.'])
 sh(['commit', '-q', '-m', 'items'], hoursBefore(1))
 sh(['commit', '-q', '--allow-empty', '-m', 'Merge lane/gone into integration'], hoursBefore(1))
@@ -155,8 +157,10 @@ check('rows are ordered by stage', all.rows.map((r) => r.stage).join() === ['讨
     check('a branch deleted between listing and reading is not found, not an error', row?.branches[0]?.found === false, JSON.stringify(row?.branches))
 }
 
+sh(['branch', 'lane/C-1-7-words', 'lane/stray'])
+all.refs.set('lane/C-1-7-words', 'refs/heads/lane/C-1-7-words')
 const orphans = await items.orphanBranches(git, all, lines)
-check('branches no item claims are the orphans', orphans.join() === 'dm/stray-two,lane/stray', orphans.join())
+check('branches no card and no item claims are the orphans', orphans.join() === 'dm/stray-two,lane/stray', orphans.join())
 
 const withHands = items.attachHands(all.rows, [{ item: 'work', who: 'lane-a' }, { item: 'work', who: 'dm-b' }])
 check('hands are joined by item number', withHands.find((r) => r.id === 'work').hands.join() === 'lane-a,dm-b' && withHands.find((r) => r.id === 'design').hands.length === 0)
