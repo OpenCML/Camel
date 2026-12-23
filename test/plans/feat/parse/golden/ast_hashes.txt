@@ -4195,7 +4195,7 @@ fc3ecbb05701a234 ok test/cases/modules/autodiff/vjp_cross_module.cml
 821ab174c8b9ff12 ok test/cases/modules/autodiff/vjp_user_a.cml
 7a066e1219d66a9f ok test/cases/modules/autodiff/vjp_user_b.cml
 5c6f8fe0ebfe21a9 ok test/cases/modules/autodiff/whole_extrema_grad.cml
-fc6850555e23e978 ok test/cases/modules/autodiff/whole_extrema_tie_grad.cml
+11fc5c7118ede231 ok test/cases/modules/autodiff/whole_extrema_tie_grad.cml
 9d5e77364564484f ok test/cases/modules/autodiff/with_grad_matches_grad.cml
 ed54f2d66bafe6cb ok test/cases/modules/autodiff/with_grad_old_name.cml
 980c3f578256b099 ok test/cases/modules/autodiff/with_value_gradient_library_matches_engine.cml
