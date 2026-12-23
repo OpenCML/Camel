@@ -7,6 +7,7 @@
 #include "camel/runtime/reachable.h"
 #include "compile.h"
 #include "hosted.h"
+#include "version_state.h"
 
 #include <algorithm>
 #include <format>
@@ -171,6 +172,157 @@ findGraphByName(std::span<camel::runtime::GCGraph *const> graphs, std::string_vi
     return nullptr;
 }
 
+/// The call, loop and each facts of every chain of a graph, and the chain whose head each FORK
+/// stands at. A test reads this to say where a chain is emitted from, not how many FORKs there are.
+std::string refList(const std::vector<camel::runtime::gc_node_ref_t> &refs) {
+    std::string out;
+    for (const auto ref : refs) {
+        if (!out.empty())
+            out += ',';
+        out += std::to_string(ref);
+    }
+    return out;
+}
+
+std::unordered_map<camel::runtime::gc_node_ref_t, uint32_t>
+chainOfItemNode(const camel::runtime::ExecPlan &plan) {
+    std::unordered_map<camel::runtime::gc_node_ref_t, uint32_t> chainOf;
+    for (const auto &region : plan.regions) {
+        for (uint32_t c = 0; c < region.chainCount; ++c) {
+            const uint32_t column = region.chainBegin + c;
+            for (uint32_t k = plan.regionChainStarts[column];
+                 k < plan.regionChainStarts[column + 1];
+                 ++k) {
+                const auto ref = plan.items[plan.regionChains[k]].node;
+                if (ref != camel::runtime::kInvalidNodeRef)
+                    chainOf[ref] = column;
+            }
+        }
+    }
+    return chainOf;
+}
+
+void printChainFacts(
+    const camel::runtime::Program &program, const camel::runtime::GCGraph &graph,
+    const camel::runtime::ExecPlan &plan, std::ostream &os) {
+    if (!plan.regionsBuilt)
+        return;
+    std::unordered_map<camel::runtime::gc_node_ref_t, camel::runtime::ExecPlan::ExecItemKind>
+        itemKindOf;
+    for (const auto &item : plan.items) {
+        if (item.node != camel::runtime::kInvalidNodeRef)
+            itemKindOf[item.node] = item.kind;
+    }
+    for (const auto &region : plan.regions) {
+        for (uint32_t c = 0; c < region.chainCount; ++c) {
+            const uint32_t column = region.chainBegin + c;
+            std::vector<camel::runtime::gc_node_ref_t> nodes, calls, marks, natives, loops, eaches;
+            std::string callees;
+            for (uint32_t p = plan.regionChainHeadPlaces[column];
+                 p < plan.regionChainAfterPlaces[column];
+                 ++p) {
+                const auto ref = plan.topo[p];
+                nodes.push_back(ref);
+                if (const auto it = itemKindOf.find(ref); it != itemKindOf.end()) {
+                    using Kind = camel::runtime::ExecPlan::ExecItemKind;
+                    if (it->second == Kind::Call) {
+                        calls.push_back(ref);
+                        const auto *callee =
+                            program.calleeOf(program.tableForGraph(graph), graph, ref);
+                        if (!callees.empty())
+                            callees += ';';
+                        callees += callee != nullptr ? callee->mangledName() : "?";
+                    } else if (it->second == Kind::Mark) {
+                        marks.push_back(ref);
+                    } else if (it->second == Kind::NativeCall) {
+                        natives.push_back(ref);
+                    }
+                }
+                const auto *node = graph.node(ref);
+                if (node != nullptr) {
+                    if (static_cast<int>(node->kind) == 15)
+                        loops.push_back(ref);
+                    if (static_cast<int>(node->kind) == 16)
+                        eaches.push_back(ref);
+                }
+            }
+            os << std::format(
+                "MIRROR chain graph={} column={} nodes={} calls={} callees={} marks={} natives={} "
+                "loops={} eaches={}\n",
+                graph.mangledName(),
+                column,
+                refList(nodes),
+                refList(calls),
+                callees,
+                refList(marks),
+                refList(natives),
+                refList(loops),
+                refList(eaches));
+        }
+    }
+}
+
+void printForkFacts(
+    const camel::runtime::Program &program, FastVMHostImage &hostImage,
+    const camel::runtime::GCGraph &graph, const camel::runtime::ExecPlan &plan,
+    const BytecodeIndex &span, std::ostream &os) {
+    if (!plan.regionsBuilt)
+        return;
+    std::unordered_map<camel::runtime::gc_node_ref_t, uint32_t> chainOf;
+    for (const auto &region : plan.regions) {
+        for (uint32_t c = 0; c < region.chainCount; ++c) {
+            const uint32_t column = region.chainBegin + c;
+            for (uint32_t p = plan.regionChainHeadPlaces[column];
+                 p < plan.regionChainAfterPlaces[column];
+                 ++p) {
+                if (plan.topo[p] != camel::runtime::kInvalidNodeRef)
+                    chainOf[plan.topo[p]] = column;
+            }
+        }
+    }
+    const auto &codes = hostImage.codes();
+    for (size_t pc = span.offset; pc < span.offset + span.length; pc += codes[pc].opsize) {
+        if (codes[pc].opcode != OpCode::FORK)
+            continue;
+        uint32_t head = camel::runtime::ExecPlan::kNoChain;
+        uint32_t targetHead                    = 0;
+        camel::runtime::gc_node_ref_t nextNode = camel::runtime::kInvalidNodeRef;
+        size_t local                           = 0;
+        bool entryFound                        = false;
+        if (const auto *entry = hostImage.compileEntryAtPc(&graph, pc); entry != nullptr) {
+            entryFound = true;
+            local      = pc - entry->countedEntryPc;
+            auto next  = entry->faultNodeAtPc.end();
+            for (auto it = entry->faultNodeAtPc.begin(); it != entry->faultNodeAtPc.end(); ++it) {
+                if (it->first >= local &&
+                    (next == entry->faultNodeAtPc.end() || it->first < next->first)) {
+                    next = it;
+                }
+            }
+            if (next != entry->faultNodeAtPc.end()) {
+                nextNode = next->second;
+                if (const auto it = chainOf.find(nextNode); it != chainOf.end()) {
+                    head = it->second;
+                }
+            }
+        }
+        targetHead = static_cast<uint32_t>(codes[pc].fastop[0]);
+        os << std::format(
+            "MIRROR fork graph={} head={} target={}\n",
+            graph.mangledName(),
+            head == camel::runtime::ExecPlan::kNoChain ? std::string("?") : std::to_string(head),
+            static_cast<long long>(codes[pc].result) - 1);
+        os << std::format(
+            "MIRROR forkdebug graph={} pc={} local={} entry={} next={} targethead={}\n",
+            graph.mangledName(),
+            pc,
+            local,
+            entryFound,
+            nextNode,
+            targetHead);
+    }
+}
+
 } // namespace
 
 const camel::runtime::Program *
@@ -242,6 +394,7 @@ ForkMirrorPass::apply(const camel::runtime::Program *program, std::ostream &os) 
                         ++more;
                     }
                 }
+                printChainFacts(*program, *graph, plan, os);
             }
         }
         chainsTwo += two;
@@ -293,6 +446,15 @@ ForkMirrorPass::apply(const camel::runtime::Program *program, std::ostream &os) 
             for (size_t i = 0; i < prlLines.size(); ++i) {
                 os << std::format("MIRROR prlline {} {}\n", i, prlLines[i]);
             }
+        }
+    }
+
+    for (const auto &span : hostImage.graphs()) {
+        if (span.runtimeGraph == nullptr)
+            continue;
+        const auto heldPlan = span.runtimeGraph->execPlan();
+        if (heldPlan != nullptr && heldPlan->regionsBuilt) {
+            printForkFacts(*program, hostImage, *span.runtimeGraph, *heldPlan, span, os);
         }
     }
 
