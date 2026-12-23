@@ -79,6 +79,34 @@ ResourceSignature emptyReach() {
     return reach;
 }
 
+// A function-typed parameter whose own type writes no clause: the callee's signature cannot say
+// what the callback reaches, so the call's reading takes that from the argument and does not keep
+// the open parameter's unknown classes beside it.
+bool functionParameterIsOpen(const Type *parameter) {
+    if (parameter == nullptr || parameter->code() != TypeCode::Function) {
+        return false;
+    }
+    const auto *function = static_cast<const FunctionType *>(parameter);
+    return function != nullptr && function->resources().mode == ResourceSignature::Mode::Generic;
+}
+
+bool calleeHasOpenFunctionParameter(const FunctionType *calleeType) {
+    if (calleeType == nullptr) {
+        return false;
+    }
+    for (size_t i = 0; i < calleeType->withTypesCount(); ++i) {
+        if (functionParameterIsOpen(calleeType->withTypeAt(i))) {
+            return true;
+        }
+    }
+    for (size_t i = 0; i < calleeType->normTypesCount(); ++i) {
+        if (functionParameterIsOpen(calleeType->normTypeAt(i))) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // What a body reaches when the walk cannot place one of its nodes. Reaching *something* unknown is
 // the honest reading (a class the clause has no name for, an ambient resource that could be any),
 // and recording it is what lets the clause a declaration wrote still be judged: skipping the body
@@ -618,10 +646,8 @@ std::optional<Builder::EffectAnalysis::FunctionValueAt> Builder::EffectAnalysis:
         return std::nullopt;
     }
     FunctionValueAt out;
-    out.site = camel::core::functionValueClauseAt(
-        tt::as_ptr<FunctionType>(type),
-        where.kind,
-        size_t(where.index));
+    out.function = tt::as_ptr<FunctionType>(type);
+    out.site = camel::core::functionValueClauseAt(out.function, where.kind, size_t(where.index));
     // The body behind the value, when the program names one statically: what a call through it
     // reaches is measured from there when the type wrote no clause of its own.
     out.body = host_->functionValueGraphOf(draft.ref(operand));
@@ -1310,28 +1336,7 @@ bool Builder::EffectAnalysis::reachOfFunc(
     // resources stand for those unknowns. The callee's own direct accesses are still in its
     // signature and are read below; the callback's resources are added here, once for every
     // function-typed argument, called or not.
-    const auto hasOpenFunctionParameter = [&]() {
-        const auto open = [](Type *parameter) {
-            if (parameter == nullptr || parameter->code() != TypeCode::Function) {
-                return false;
-            }
-            const auto *function = tt::as_ptr<FunctionType>(parameter);
-            return function != nullptr &&
-                   function->resources().mode == ResourceSignature::Mode::Generic;
-        };
-        for (size_t i = 0; i < calleeType->withTypesCount(); ++i) {
-            if (open(calleeType->withTypeAt(i))) {
-                return true;
-            }
-        }
-        for (size_t i = 0; i < calleeType->normTypesCount(); ++i) {
-            if (open(calleeType->normTypeAt(i))) {
-                return true;
-            }
-        }
-        return false;
-    };
-    const bool openCallback = hasOpenFunctionParameter();
+    const bool openCallback = calleeHasOpenFunctionParameter(calleeType);
     if (openCallback) {
         walk.usedOpenCallback = true;
     }
@@ -1479,11 +1484,43 @@ bool Builder::EffectAnalysis::reachOfCall(
         readUnknownValue(walk);
         return true;
     }
+    // A call through a value reads its callee's signature the way a direct call reads one: the
+    // callback parameter's own resources are the argument's at this call, once for every
+    // function-typed argument, called or not. Without this, a value whose type writes a clause
+    // with an open callback slot reads only the clause and drops what the callback reaches.
+    const FunctionType *calleeType = at->function;
+    if (calleeType == nullptr) {
+        return false;
+    }
+    const bool openCallback = calleeHasOpenFunctionParameter(calleeType);
+    if (openCallback) {
+        walk.usedOpenCallback = true;
+    }
+    ResourceSignature signature = *at->site.clause;
+    if (openCallback) {
+        signature.anyOf.clear();
+        signature.external = false;
+    }
+    const auto with = transaction.graph().withInputsOf(id);
+    const auto norm = transaction.graph().normInputsOf(id);
+    for (size_t i = 0; i < calleeType->withTypesCount(); ++i) {
+        const size_t atIndex = size_t(i) + at->site.withArgBase;
+        if (atIndex < with.size() && calleeType->withTypeAt(i) != nullptr &&
+            calleeType->withTypeAt(i)->code() == TypeCode::Function) {
+            addFunctionArgumentReach(walk, transaction, with[atIndex], id);
+        }
+    }
+    for (size_t i = 0; i < calleeType->normTypesCount() && i < norm.size(); ++i) {
+        if (calleeType->normTypeAt(i) != nullptr &&
+            calleeType->normTypeAt(i)->code() == TypeCode::Function) {
+            addFunctionArgumentReach(walk, transaction, norm[i], id);
+        }
+    }
     return readCalleeSignature(
         walk,
         graph,
         transaction,
-        *at->site.clause,
+        signature,
         at->site.withCount,
         true,
         at->site.withArgBase,

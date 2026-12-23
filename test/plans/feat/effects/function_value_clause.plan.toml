@@ -2,7 +2,7 @@ id = "effects.function_value_clause"
 order = 991
 tier = "fast"
 tags = ["feat", "effects", "compile", "resources"]
-desc = "A function value whose type writes no resource clause enters a position that writes one: the position fixes the variable (design principles 3.3). `pure` is the position that writes nothing, and it does not fix the variable -- a value that writes a resource is refused there."
+desc = "A function value whose type writes no resource clause enters a position that writes one: the position fixes the variable (design principles 3.3). `pure` is the position that writes nothing, and it does not fix the variable -- a value that writes a resource is refused there. A name annotated with a function type is such a position as well: the name carries the clause the annotation writes, and a call through it reads its callback arguments at the callback slot."
 
 [defaults]
 kind = "behavior"
@@ -27,3 +27,39 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::NoMatchingFunction"
 expect_diagnostic_code = "0x0300000F"
 expect_output_contains = ["pure_refuses_writer.cml:21:22", "applyPure: (f: (x: int) => int pure, x: int) => int pure"]
+
+[[tests]]
+name = "function_value_clause.slot_type_carries_clause"
+desc = "A name written with a function type carries the clause the annotation writes: `run` calls its callback and writes nothing itself, the name writes `uses var console`, and the call through the name answers the console write its callback makes. The callback's own resources are read in the callback slot at that call, so the declaration is accepted and prints."
+case = "../../../cases/effects/function_value_clause/slot_type_carries_clause.cml"
+args = ["${case}", "std::nvm"]
+expect_stdout_exact = "announced\n"
+
+[[tests]]
+name = "function_value_clause.slot_type_uses_f"
+desc = "A name written `uses f` carries its callback parameter's resources at the call: `run` calls its callback and writes nothing itself, the name writes `uses f`, and the call through the name with `writer` answers the console write `writer` makes. `main` names that write, so the call is accepted and prints."
+case = "../../../cases/effects/function_value_clause/slot_type_uses_f.cml"
+args = ["${case}", "std::nvm"]
+expect_stdout_exact = "writer\n"
+
+[[tests]]
+name = "function_value_clause.err_slot_type_carries_clause"
+desc = "A name written `uses console` still reads what the callback passed at the call reaches: `writer` writes `fs` and the name's clause does not name it, so calling the name with `writer` in `main`'s `uses console` is refused for the `fs` write in the callback slot."
+case = "../../../cases/effects/function_value_clause/err_slot_type_carries_clause.cml"
+args = ["${case}"]
+kind = "negative"
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
+expect_diagnostic_code = "0x030001F1"
+expect_output_contains = ["err_slot_type_carries_clause.cml:18:1", "does not keep its resource promise: fs", "at 20:5"]
+
+[[tests]]
+name = "function_value_clause.err_slot_type_uses_f"
+desc = "A name written `uses f` reads the callback argument at its callback slot, and a `pure` caller does not name the console write the callback makes: the call through the name is refused for the `console` write `writer` reaches."
+case = "../../../cases/effects/function_value_clause/err_slot_type_uses_f.cml"
+args = ["${case}"]
+kind = "negative"
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
+expect_diagnostic_code = "0x030001F1"
+expect_output_contains = ["err_slot_type_uses_f.cml:16:1", "does not keep its resource promise: console", "at 18:5"]

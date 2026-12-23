@@ -1,0 +1,22 @@
+/**
+ * A function value named with a written resource clause carries that clause. `run` calls its
+ * callback parameter and writes nothing itself, so its own type is open; the declaration below
+ * writes `uses var console`, and the call through the name takes its resources from that position.
+ * The callback handed to it is read in the callback slot, where its own resources count too.
+ *
+ * The callback here writes only `console`, which the declaration allows: the call through the
+ * name answers what the callback prints.
+ */
+
+func run(f: () => void) => void {
+    f()
+}
+
+func announce() sync {
+    println('announced')
+}
+
+func main() uses var console sync {
+    let h: (f: () => void) => void uses var console = run
+    h(announce)
+}

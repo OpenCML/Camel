@@ -1,0 +1,19 @@
+/**
+ * A function value named with a parameter-named clause carries that clause as its type. `run`
+ * calls its callback parameter and writes nothing itself; the name writes `uses f`, which makes
+ * the call through it reach what the callback passed there reaches. The callback prints through
+ * `console`, `main` names that write, and the call answers what the callback prints.
+ */
+
+func run(f: () => void) => void {
+    f()
+}
+
+func writer() sync {
+    println('writer')
+}
+
+func main() uses var console sync {
+    let h: (f: () => void) => void uses f = run
+    h(writer)
+}
