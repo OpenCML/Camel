@@ -56,8 +56,12 @@ bool MemberWalk::nodeCallFunc(
     // what the call is applied to, and a call among them is that argument's business.
     GraphId calleeId  = function->calleeIdOf(ref);
     if (!rt::isValid(calleeId) && !isCall) {
-        if (const rt::GCGraph *named =
-                state.program != nullptr ? state.program->calleeOf(*function, ref) : nullptr)
+        if (const rt::GCGraph *named = state.program != nullptr
+                                           ? state.program->calleeOf(
+                                                 state.program->tableForGraph(*function),
+                                                 *function,
+                                                 ref)
+                                           : nullptr)
             calleeId = named->id();
     }
     size_t argumentAt = 0;

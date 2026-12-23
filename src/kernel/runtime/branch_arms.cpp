@@ -60,7 +60,7 @@ std::string describe(const Program &program, const GCGraph *graph, gc_node_ref_t
     if (node->kind == GCNodeKind::Oper) {
         text += std::format(" ({})", graph->nodeBodyAs<GCOperBody>(ref)->uri());
     } else if (node->kind == GCNodeKind::Func) {
-        if (const GCGraph *callee = program.calleeOf(*graph, ref)) {
+        if (const GCGraph *callee = program.calleeOf(program.tableForGraph(*graph), *graph, ref)) {
             text += std::format(" (calls '{}')", callee->name());
         }
     }

@@ -670,7 +670,10 @@ void refuseEffectsOf(
                         ExportError::Kind::Other);
                 }
             } else if (g->view().kindOf(ref) == camel::graph::NodeKind::Func) {
-                referenced = camel::onnx::programOf(ctx, g).calleeOf(*g, ref);
+                referenced = camel::onnx::programOf(ctx, g).calleeOf(
+                    camel::onnx::programOf(ctx, g).tableForGraph(*g),
+                    *g,
+                    ref);
             } else if (
                 g->view().contains(ref) && g->view().kindOf(ref) == camel::graph::NodeKind::Data &&
                 n->dataIndex < 0) {
@@ -1136,7 +1139,7 @@ bool callReaches(const camel::runtime::Program &program, const GCGraph *from, co
             if (*it == nullptr || g->view().kindOf(it.ref()) != camel::graph::NodeKind::Func) {
                 continue;
             }
-            const auto *callee = program.calleeOf(*g, it.ref());
+            const auto *callee = program.calleeOf(program.tableForGraph(*g), *g, it.ref());
             if (callee == to) {
                 return true;
             }
@@ -1158,7 +1161,7 @@ bool callsItself(const camel::runtime::Program &program, const GCGraph *callee) 
         if (*it == nullptr || callee->view().kindOf(it.ref()) != camel::graph::NodeKind::Func) {
             continue;
         }
-        const auto *next = program.calleeOf(*callee, it.ref());
+        const auto *next = program.calleeOf(program.tableForGraph(*callee), *callee, it.ref());
         if (next == callee || (next != nullptr && callReaches(program, next, callee))) {
             return true;
         }
@@ -1192,7 +1195,7 @@ findTreeRecursion(const camel::runtime::Program &program, const GCGraph *root) {
             if (*it == nullptr || g->view().kindOf(it.ref()) != camel::graph::NodeKind::Func) {
                 continue;
             }
-            const auto *callee = program.calleeOf(*g, it.ref());
+            const auto *callee = program.calleeOf(program.tableForGraph(*g), *g, it.ref());
             work.push_back(callee);
             if (arms.contains(it.ref())) {
                 continue;
@@ -1221,7 +1224,7 @@ findRecursiveCall(const camel::runtime::Program &program, const GCGraph *root) {
             if (*it == nullptr || g->view().kindOf(it.ref()) != camel::graph::NodeKind::Func) {
                 continue;
             }
-            const auto *callee = program.calleeOf(*g, it.ref());
+            const auto *callee = program.calleeOf(program.tableForGraph(*g), *g, it.ref());
             if (callee == g || callReaches(program, callee, g)) {
                 return std::pair{g, it.ref()};
             }
@@ -1254,7 +1257,7 @@ std::string reachableStats(const camel::runtime::Program &program, const GCGraph
             switch (g->view().kindOf(it.ref())) {
             case camel::graph::NodeKind::Func:
                 ++direct;
-                work.push_back(program.calleeOf(*g, it.ref()));
+                work.push_back(program.calleeOf(program.tableForGraph(*g), *g, it.ref()));
                 break;
             case camel::graph::NodeKind::Call:
                 ++indirect;
@@ -1766,7 +1769,7 @@ bool Evaluator::nodeReachesCall(const GCGraph *g, gc_node_ref_t ref, const GCGra
         const gc_node_ref_t node = work.back();
         work.pop_back();
         if (g->view().kindOf(node) == camel::graph::NodeKind::Func) {
-            const auto *callee = programOf(g).calleeOf(*g, node);
+            const auto *callee = programOf(g).calleeOf(programOf(g).tableForGraph(*g), *g, node);
             if (callee == target || callReaches(programOf(g), callee, target)) {
                 return true;
             }
@@ -1809,7 +1812,10 @@ Evaluator::Activation Evaluator::activationOf(GCGraph *callee, std::span<const V
 }
 
 Value Evaluator::evalCall(Activation &act, gc_node_ref_t site) {
-    auto *callee = programOf(act.graph).calleeOf(*act.graph, site);
+    auto *callee = programOf(act.graph).calleeOf(
+        programOf(act.graph).tableForGraph(*act.graph),
+        *act.graph,
+        site);
     // A callee whose exit is a fault boundary hands the failed form of its value on: the export
     // has no translation for that, and saying so is this pass's own refusal (see the method).
     refuseFaultBoundary(act, callee);
@@ -2158,7 +2164,7 @@ Evaluator::evalLoopBody(Activation &act, gc_node_ref_t ref, LoopFrame &loop) {
         return evalLoopBody(act, camel::runtime::forwardedInputOf(*g, ref), loop);
     }
     case camel::graph::NodeKind::Func: {
-        auto *callee = programOf(g).calleeOf(*g, ref);
+        auto *callee = programOf(g).calleeOf(programOf(g).tableForGraph(*g), *g, ref);
         if (callee == loop.fn) {
             // The recursive call in tail position: the next state. One argument at a time, so that
             // the one the model cannot compute can be answered for: a body that appends to the
@@ -3736,7 +3742,8 @@ Value Evaluator::translateLinear(Activation &act, GCGraph *fn, std::vector<Value
         if (*it == nullptr || fn->view().kindOf(it.ref()) != camel::graph::NodeKind::Func) {
             continue;
         }
-        const auto *callee = programOf(fn).calleeOf(*fn, it.ref());
+        const auto *callee =
+            programOf(fn).calleeOf(programOf(fn).tableForGraph(*fn), *fn, it.ref());
         if (callee == fn) {
             f.site = it.ref();
             ++calls;
@@ -5394,7 +5401,7 @@ Value Evaluator::evalBind(Activation &act, gc_node_ref_t ref) {
         std::ranges::any_of(values, [](const Value &v) { return v.isClosure(); })) {
         // A closure: the function and its captured values, kept until it is called.
         const camel::runtime::Program &program = programOf(g);
-        GCGraph *target                        = program.calleeOf(*g, ref);
+        GCGraph *target = program.calleeOf(program.tableForGraph(*g), *g, ref);
         if (target == nullptr) {
             unsupported(act, "a closure without a function body cannot be exported");
         }
@@ -6283,7 +6290,10 @@ void refuseUnendedUnrolling(
                 }
                 ++nodes;
                 if (g->view().kindOf(it.ref()) == camel::graph::NodeKind::Func) {
-                    work.push_back(programOf(ctx, g).calleeOf(*g, it.ref()));
+                    work.push_back(programOf(ctx, g).calleeOf(
+                        programOf(ctx, g).tableForGraph(*g),
+                        *g,
+                        it.ref()));
                 }
             }
         }

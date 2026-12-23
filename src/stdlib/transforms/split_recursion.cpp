@@ -37,7 +37,7 @@ callsTo(const rt::GCGraph &graph, GraphId target, const rt::Program &program) {
         if (graph.view().kindOf(ref) != camel::graph::NodeKind::Func) {
             continue;
         }
-        const rt::GCGraph *callee = program.calleeOf(graph, ref);
+        const rt::GCGraph *callee = program.calleeOf(program.tableForGraph(graph), graph, ref);
         if ((callee != nullptr ? callee->id() : graph.calleeIdOf(ref)) == target) {
             calls.push_back(ref);
         }
@@ -105,7 +105,7 @@ bool reaches(const rt::GCGraph &from, GraphId target, const rt::Program &program
             if (at->view().kindOf(ref) != camel::graph::NodeKind::Func) {
                 continue;
             }
-            const rt::GCGraph *callee = program.calleeOf(*at, ref);
+            const rt::GCGraph *callee = program.calleeOf(program.tableForGraph(*at), *at, ref);
             const GraphId calleeId    = callee != nullptr ? callee->id() : at->calleeIdOf(ref);
             if (calleeId == target) {
                 return true;
@@ -121,7 +121,7 @@ bool reaches(const rt::GCGraph &from, GraphId target, const rt::Program &program
 /// The function a call of the lifted graph `graph` means, as the user wrote it: the callee itself
 /// for a call of an ordinary graph, the graph a lifted callee was lifted from.
 GraphId meantCalleeOf(const rt::GCGraph &graph, gc_node_ref_t call, const rt::Program &program) {
-    const rt::GCGraph *callee = program.calleeOf(graph, call);
+    const rt::GCGraph *callee = program.calleeOf(program.tableForGraph(graph), graph, call);
     const GraphId calleeId    = callee != nullptr ? callee->id() : graph.calleeIdOf(call);
     return callee != nullptr && rt::isValid(callee->lineage()) ? callee->lineage() : calleeId;
 }
@@ -200,7 +200,8 @@ bool refuseRecursion(
             if (function.view().kindOf(ref) != camel::graph::NodeKind::Func) {
                 continue;
             }
-            const rt::GCGraph *callee = program.calleeOf(function, ref);
+            const rt::GCGraph *callee =
+                program.calleeOf(program.tableForGraph(function), function, ref);
             if (callee != nullptr && reaches(*callee, function.id(), program)) {
                 at        = ref;
                 construct = "mutually recursive calls";
@@ -217,7 +218,8 @@ bool refuseRecursion(
             if (function.view().kindOf(ref) != camel::graph::NodeKind::Func) {
                 continue;
             }
-            const rt::GCGraph *callee = program.calleeOf(function, ref);
+            const rt::GCGraph *callee =
+                program.calleeOf(program.tableForGraph(function), function, ref);
             if (callee != nullptr && callee != &function &&
                 reaches(*callee, callee->id(), program)) {
                 return refuseRecursion(*callee, program, os, refusal);

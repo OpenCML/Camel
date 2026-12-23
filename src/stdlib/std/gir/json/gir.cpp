@@ -466,7 +466,7 @@ std::string dumpJsonRuntimeGraph(
                      at == captureRank.end() ? port.index : static_cast<uint32_t>(at->second)}};
             }
             if (node->kind == GCNodeKind::Func || node->kind == GCNodeKind::Bind)
-                value["callee"] = graphId(program.calleeOf(*g, ref));
+                value["callee"] = graphId(program.calleeOf(program.tableForGraph(*g), *g, ref));
             if (functionValued) {
                 // What the value is, as data: the graph it stands for and the size of the closure
                 // it carries. Only a function value names a graph, so the read is one a tagged

@@ -184,7 +184,8 @@ const runtime::Program *carryRecursiveResidentInputs(
     bool changed = false;
     for (auto *graph : session.collectReachableRuntimeGraphs())
         for (auto recur : rt::liveNodesOf(*graph)) {
-            if (graph->node(recur)->kind != Kind::Func || program->calleeOf(*graph, recur) != graph)
+            if (graph->node(recur)->kind != Kind::Func ||
+                program->calleeOf(program->tableForGraph(*graph), *graph, recur) != graph)
                 continue;
             const auto parameters = graph->normPorts();
             const auto arguments  = graph->normInputsOf(recur);

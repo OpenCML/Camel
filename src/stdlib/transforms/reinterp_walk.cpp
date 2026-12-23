@@ -604,7 +604,8 @@ bool ReinterpWalk::run() {
                 case camel::graph::NodeKind::Func: {
                     Type *valueType = function->node(ref)->dataType();
                     if (valueType != nullptr && valueType->code() == TypeCode::Function) {
-                        const auto *named = program->calleeOf(*function, ref);
+                        const auto *named =
+                            program->calleeOf(program->tableForGraph(*function), *function, ref);
                         if (named == nullptr ||
                             !named->view().ports(camel::graph::PortGroup::Capture).empty()) {
                             stopAt(
@@ -627,7 +628,8 @@ bool ReinterpWalk::run() {
                     // A call of a function of the program: the rule set is asked first, by the
                     // callee's name; a call it holds nothing for is a call of the callee lifted
                     // itself.
-                    const auto *callee = program->calleeOf(*function, ref);
+                    const auto *callee =
+                        program->calleeOf(program->tableForGraph(*function), *function, ref);
                     if (callee == nullptr) {
                         ++stop.asked;
                         stopAt(ref, "a call", "a call", "the call names no graph of the program");

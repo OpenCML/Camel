@@ -138,29 +138,75 @@ class Program final : public camel::core::rtdata::Object {
     /// program does not hold -- a draft, a graph of another program -- answers nullptr rather than
     /// naming a graph by a number or by an address. This is the one place a reader hands over a
     /// graph and gets a graph back without knowing which representation either one is.
-    /// The graph a by-name callee names: looked up in this program's environment tables by the
-    /// encoded key the reference stores. A miss answers nullptr; it is never guessed from a name.
-    GCGraph *calleeOfName(camel::core::SymId name) const {
-        if (name == camel::core::kEmptySym || envTables_ == nullptr) {
+    /// The module table a graph of this program belongs to, when this program version's table set
+    /// maps it. A holder passes its own table to the resolution below; a caller that has no holder
+    /// (a reader that receives only a program and a graph) asks this index for the table and still
+    /// resolves through the table, never through the program's name lookup.
+    const EnvTable *tableForGraph(const GCGraph *graph) const {
+        if (graph == nullptr) {
             return nullptr;
         }
-        const EnvEntry *entry = envTables_->findEntry(camel::core::symbolText(name));
+        if (const EnvTable *mapped = tableForGraph(graph->id())) {
+            return mapped;
+        }
+        if (envTables_ == nullptr || !graph->hasNodePayload()) {
+            return nullptr;
+        }
+        // An entry names the graph it holds, so a graph the index missed can still find the table
+        // that owns it.
+        for (const auto &table : envTables_->all()) {
+            if (table == nullptr) {
+                continue;
+            }
+            for (const EnvEntry &entry : table->entries()) {
+                if (entry.graph == graph) {
+                    return table.get();
+                }
+            }
+        }
+        // A graph a compile or transform made after the module map was built has no index entry;
+        // the caller then has no holder and selects the owning table by the key it asks for.
+        return nullptr;
+    }
+    const EnvTable *tableForGraph(GraphId graph) const {
+        const auto found = graphTables_.find(graph);
+        return found != graphTables_.end() ? found->second : nullptr;
+    }
+    const EnvTable *tableForGraph(const camel::graph::Graph &graph) const {
+        return tableForGraph(dynamic_cast<const GCGraph *>(&graph));
+    }
+    /// The table of the program's root graph. A value made for the root and a generated graph
+    /// whose caller is the root function take this table; the holder carries it from there.
+    const EnvTable *rootTable() const { return tableForGraph(root_); }
+    /// The graph a by-name callee names: looked up in the environment table the caller holds by
+    /// the encoded key the reference stores. A miss answers nullptr; it is never guessed from a
+    /// name. The table comes from the holder function value; a caller without one -- a generated
+    /// graph the loader index did not map -- selects the table that owns the key and still answers
+    /// only through that table.
+    GCGraph *calleeOfName(const EnvTable *table, camel::core::SymId name) const {
+        if (name == camel::core::kEmptySym) {
+            return nullptr;
+        }
+        if (table == nullptr && envTables_ != nullptr) {
+            table = envTables_->tableForEntry(camel::core::symbolText(name));
+        }
+        if (table == nullptr) {
+            return nullptr;
+        }
+        const EnvEntry *entry = table->lookup(camel::core::symbolText(name));
         return entry != nullptr ? entry->graph : nullptr;
     }
-    GCGraph *calleeOf(const camel::graph::Graph &graph, gc_node_ref_t ref) const {
+    GCGraph *
+    calleeOf(const EnvTable *table, const camel::graph::Graph &graph, gc_node_ref_t ref) const {
         const GCGraph *held = heldGraphOf(graph);
         if (held == nullptr) {
             return nullptr;
         }
         // A direct call names an environment-table entry. The encoded key carries its module, so
-        // the load's table set finds it without this program guessing a module or a graph id.
+        // the caller's table finds it without this program guessing a module or a graph id.
         if (const camel::core::SymId name = held->calleeNameOf(ref);
             name != camel::core::kEmptySym) {
-            if (envTables_ == nullptr) {
-                return nullptr;
-            }
-            const EnvEntry *entry = envTables_->findEntry(camel::core::symbolText(name));
-            return entry != nullptr ? entry->graph : nullptr;
+            return calleeOfName(table, name);
         }
         return this->graph(held->calleeIdOf(ref));
     }
@@ -192,7 +238,7 @@ class Program final : public camel::core::rtdata::Object {
             if (graph.calleeNameOf(it.ref()) == camel::core::kEmptySym) {
                 continue;
             }
-            GCGraph *callee = calleeOf(graph, it.ref());
+            GCGraph *callee = calleeOf(tableForGraph(graph), graph, it.ref());
             if (callee != nullptr &&
                 std::find(resolved.begin(), resolved.end(), callee) == resolved.end()) {
                 resolved.push_back(callee);
@@ -243,7 +289,7 @@ class Program final : public camel::core::rtdata::Object {
                 if (graph.calleeNameOf(it.ref()) == camel::core::kEmptySym) {
                     continue;
                 }
-                if (GCGraph *found = calleeOf(graph, it.ref())) {
+                if (GCGraph *found = calleeOf(tableForGraph(graph), graph, it.ref())) {
                     visitor(found);
                 }
             }
@@ -281,7 +327,7 @@ class Program final : public camel::core::rtdata::Object {
             }
             if (graph->hasNodePayload()) {
                 for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
-                    if (GCGraph *callee = calleeOf(*graph, it.ref())) {
+                    if (GCGraph *callee = calleeOf(tableForGraph(*graph), *graph, it.ref())) {
                         worklist.push_back(callee);
                     }
                 }
@@ -571,8 +617,10 @@ class Program final : public camel::core::rtdata::Object {
 
     /// The environment tables of the load that made this program (env_table.h): one table per
     /// module, shared within the load, built from the compile side's rows after every unit --
-    /// including a cache hit -- is loaded. This is the authority a by-name reference resolves
-    /// through; a function value carries the table of its own module as a value.
+    /// including a cache hit -- is loaded. The program version keeps its table set as the
+    /// transition's index; a by-name reference resolves through the table its holder carries
+    /// (`Function::envTable()`), and a caller without a holder selects the table by
+    /// `tableForGraph` and still answers only through the table.
     const EnvTableSet *envTables() const { return envTables_.get(); }
     void setEnvTables(std::shared_ptr<const EnvTableSet> tables) {
         if (envTables_ != tables) {
@@ -588,17 +636,8 @@ class Program final : public camel::core::rtdata::Object {
         graphTables_ = other.graphTables_;
     }
 
-    /// The table of the module a graph belongs to. A function value carries this table as a
-    /// value, and a by-name callee of the graph resolves in the program's tables; the map is
-    /// attached with the table set so a function created before the set existed still finds the
-    /// table of its graph.
-    const EnvTable *envTableOfGraph(GraphId graph) const {
-        const auto found = graphTables_.find(graph);
-        return found != graphTables_.end() ? found->second : nullptr;
-    }
-    const EnvTable *envTableOfGraph(const GCGraph *graph) const {
-        return graph != nullptr ? envTableOfGraph(graph->id()) : nullptr;
-    }
+    /// The graph to module-table index of this program version. It selects the table a caller
+    /// without a holder function value resolves through; the lookup itself is `EnvTable::lookup`.
     const std::unordered_map<GraphId, const EnvTable *> &graphEnvTables() const {
         return graphTables_;
     }
