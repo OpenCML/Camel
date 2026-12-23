@@ -1,13 +1,13 @@
 {
   "kind": "promotion",
-  "promotion": 332,
-  "tip": "94db5e805b5b1b8f5e767c7cf9f4cb4c7b53a213",
+  "promotion": 334,
+  "tip": "9d038bdce5ad14d82eacba1e5da99a5c4e47f600",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/fvm/fastvm.cpp (fvm), src/stdlib/std/fvm/fastvm.h (fvm), src/stdlib/std/fvm/hosted.cpp (fvm), src/stdlib/std/prl/handoff.cpp (prl), src/stdlib/std/prl/handoff.h (prl) and 29 more changed)",
+    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/nvm/nodevm.h (nvm), src/stdlib/std/fvm/compile.cpp (fvm), src/stdlib/std/fvm/eachrangevm.cpp (fvm), src/stdlib/std/fvm/fastvm.cpp (fvm), src/stdlib/std/fvm/fastvm.h (fvm) and 78 more changed)",
     "note": "1329 entries of the fast layer declare more than one back end (4531 copies); the reading names all, so the other copies are not read",
     "entries_declaring_more_than_one": 1329,
     "copies": 4531,
@@ -249,6 +249,7 @@
       "test/plans/feat/linear/var_reference.plan.toml",
       "test/plans/feat/mm/blocks.plan.toml",
       "test/plans/feat/mm/complex.plan.toml",
+      "test/plans/feat/mm/gc_quarantine.plan.toml",
       "test/plans/feat/mm/host_array_access.plan.toml",
       "test/plans/feat/mm/retype.plan.toml",
       "test/plans/feat/mm/slot_contract.plan.toml",
@@ -437,6 +438,7 @@
       "test/plans/feat/para/core.plan.toml",
       "test/plans/feat/para/exec_pred.plan.toml",
       "test/plans/feat/para/fork_mirror.plan.toml",
+      "test/plans/feat/para/fork_points.plan.toml",
       "test/plans/feat/para/handoff.plan.toml",
       "test/plans/feat/para/plan_chains.plan.toml",
       "test/plans/feat/para/plan_counts.plan.toml",
@@ -536,14 +538,14 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 508,
-    "hash": "1b44ae4fd5b5c69e379e9d4467e89099fcaed1384eb1e0a7dd8c90c6354a773b"
+    "count": 510,
+    "hash": "1bb7a6d11ca73b16b346049545e3098f1cc840fa9547aa9b2a0e09aad958317e"
   },
   "jobs": 8,
-  "measured_at": "2026-12-23T00:12:30.141Z",
+  "measured_at": "2026-12-23T11:11:30.073Z",
   "readings": {
-    "total": 9614,
-    "pass": 9352,
+    "total": 9660,
+    "pass": 9399,
     "fail": 171,
     "red": 171,
     "not_run": 0,
@@ -559,7 +561,7 @@
     ]
   },
   "comparison": {
-    "against": "2026-12-23-promotion-331-reds.tsv",
+    "against": "2026-12-23-promotion-333-reds.tsv",
     "baseline_note": null,
     "new_reds": 0,
     "new_crashes": 0,
@@ -567,7 +569,7 @@
     "not_judged_twice": 0,
     "attributed_reds": 0,
     "unattributed_reds": [],
-    "vanished_reds": 1,
+    "vanished_reds": 0,
     "unread_reds": 0,
     "unread_red_names": [],
     "unread_note": null,
@@ -575,7 +577,7 @@
     "unjudgeable_red_names": [],
     "known_by_card": [],
     "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-23-promotion-332-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-23-promotion-334-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -586,19 +588,19 @@
     "green": [],
     "still_red_not_timeout": []
   },
-  "red_table": "internal/reports/2026-12-23-promotion-332-reds.tsv",
+  "red_table": "internal/reports/2026-12-23-promotion-334-reds.tsv",
   "red_table_rows": 171,
-  "durations_file": "internal/reports/2026-12-23-promotion-332-durations.tsv",
-  "durations_on": "record/promotion-332-94db5e805b5b",
-  "next_promotion_compares_against": "internal/reports/2026-12-23-promotion-332-reds.tsv",
-  "cards_read_at": "94db5e805b5b1b8f5e767c7cf9f4cb4c7b53a213",
+  "durations_file": "internal/reports/2026-12-23-promotion-334-durations.tsv",
+  "durations_on": "record/promotion-334-9d038bdce5ad",
+  "next_promotion_compares_against": "internal/reports/2026-12-23-promotion-334-reds.tsv",
+  "cards_read_at": "9d038bdce5ad14d82eacba1e5da99a5c4e47f600",
   "cards_at_publish": {
-    "read_at": "94db5e805b5b1b8f5e767c7cf9f4cb4c7b53a213",
+    "read_at": "9d038bdce5ad14d82eacba1e5da99a5c4e47f600",
     "known_by_card": [],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "b889fb1332b45e588c1dc5715712855ac20a5127",
-  "pushed_develop_sha": "94db5e805b5b1b8f5e767c7cf9f4cb4c7b53a213",
+  "develop_before": "ec26b117a0da38b8e7ca812844633bf299bba510",
+  "pushed_develop_sha": "9d038bdce5ad14d82eacba1e5da99a5c4e47f600",
   "published_by": "promote.mjs start --publish, after the measurement"
 }
