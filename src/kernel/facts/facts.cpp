@@ -289,7 +289,7 @@ void collectReachableGraphs(
             }
         }
     }
-    const graph::GraphView *view = graphs.view ? graphs.view(graph) : &graph.view();
+    const graph::GraphView *view = graphs.view ? graphs.view(graph) : runtime::graphViewOf(graph);
     if (view == nullptr) {
         return;
     }
@@ -623,7 +623,10 @@ GraphAccess frozenGraphs(
     std::function<const graph::Graph *(const graph::Graph &, std::string_view)> name,
     std::function<bool(const graph::Graph &)> isProgramRoot) {
     return GraphAccess{
-        .view = [](const graph::Graph &graph) { return &graph.view(); },
+        // The owner's view, and the owner's refusal of a block that is bound but not built: the
+        // view is a virtual call through the graph, so a block reaches the owner's check here
+        // before anything reads it (camel/runtime/graph.h, `graphViewOf`).
+        .view = [](const graph::Graph &graph) { return runtime::graphViewOf(graph); },
         .identity =
             [](const graph::Graph &graph) {
                 return std::uint64_t(runtime::toValue(runtime::graphIdentity(graph)));
@@ -668,7 +671,8 @@ GraphAccess frozenGraphs(
 
 GraphAccess draftGraphs() {
     return GraphAccess{
-        .view = [](const graph::Graph &graph) { return &graph.view(); },
+        // The owner's view; a bound block is refused here as it is for a frozen graph.
+        .view = [](const graph::Graph &graph) { return runtime::graphViewOf(graph); },
         // A draft is a graph too: its id is the identity of the version line the session is
         // editing, and the same id survives the commits a session makes.
         .identity =
@@ -2080,7 +2084,7 @@ bool nodeIsFreelyArrangeable(const graph::Graph &graph, NodeId node) {
     // not contain (`checkAnchors`), because "no such node" is a caller's mistake and not a fact.
     // The answer a placement decision gets is "not freely arrangeable", which is where a node a
     // pass cannot place belongs.
-    if (!graph.view().contains(static_cast<graph::NodeRef>(node))) {
+    if (!runtime::graphViewOf(graph)->contains(static_cast<graph::NodeRef>(node))) {
         return false;
     }
     Store *store = storeHolding(graph);
@@ -2098,7 +2102,7 @@ namespace {
 /// caller's mistake and not a fact. A graph no store was told about has no answers at all
 /// (`storeHolding`), and a reader that asked anyway would be inventing one.
 Store *storeForNode(const graph::Graph &graph, NodeId node) {
-    if (!graph.view().contains(static_cast<graph::NodeRef>(node))) {
+    if (!runtime::graphViewOf(graph)->contains(static_cast<graph::NodeRef>(node))) {
         return nullptr;
     }
     return storeHolding(graph);

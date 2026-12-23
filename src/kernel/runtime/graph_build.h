@@ -200,6 +200,11 @@ struct GCGraphBuildAccess {
         std::span<const GCGraphRef> refs, const GCGraphPayloadShape &payload,
         std::span<const slot_t> staticSlots, const FrameSlotTypes &frameSlots);
 
+    /// The reference table of the built graph holds the target graphs, not their ids: `resolveRef`
+    /// turns a by-value entry's target id into the graph it names (the program the graph is built
+    /// in, or the encoding in progress). An empty resolver or a target the builder cannot name
+    /// yet (a forward reference of a unit body's graphs) leaves the entry without a graph, for the
+    /// builder to bind once the target is bound (`bindReference`).
     static GCGraph *constructInPlace(
         void *memory, size_t bytes, GraphId id, const GCGraphDerivation &derivation,
         GCGraphDebugRecord *debugRecord, camel::core::type::FunctionType *funcType,
@@ -207,7 +212,7 @@ struct GCGraphBuildAccess {
         camel::core::type::TupleType *closureType, GraphId outerGraph,
         std::span<const GCGraphRef> refs, const GCGraphPayloadShape &payloadShape,
         const std::function<void(GCGraphPayloadArena &)> &emitPayload,
-        std::span<const slot_t> staticSlots);
+        std::span<const slot_t> staticSlots, std::function<GCGraph *(GraphId)> resolveRef = {});
 
     static GCGraph *create(
         GraphId id, const GCGraphDerivation &derivation, GCGraphDebugRecord *debugRecord,
@@ -216,7 +221,12 @@ struct GCGraphBuildAccess {
         GraphId outerGraph, std::span<const GCGraphRef> refs,
         const GCGraphPayloadShape &payloadShape,
         const std::function<void(GCGraphPayloadArena &)> &emitPayload,
-        std::span<const slot_t> staticSlots);
+        std::span<const slot_t> staticSlots, std::function<GCGraph *(GraphId)> resolveRef = {});
+
+    /// Sets the graph a by-value reference entry `index` holds, for a builder whose target was not
+    /// bound when the graph was constructed (a unit body's forward reference, bound after the
+    /// unit's graphs are all in the program). `target` must be the graph `index` names.
+    static void bindReference(GCGraph *graph, size_t index, GCGraph *target);
 
     static void inheritRevision(GCGraph *copy, const GCGraph *source, bool changed) {
         if (!changed) {

@@ -331,14 +331,14 @@ slot_t graphsKernel(ArgsView &, ArgsView &norm, Context &) {
     // A published graph answers the graphs it reaches the same way a draft does for a
     // function: its own and every graph it calls, once each, in the order of their ids.
     const Program *program = handle->program();
-    auto *root             = program != nullptr ? program->graph(handle->graph()) : nullptr;
-    if (root == nullptr) {
+    const GCGraph *reached = handle->publishedGraph();
+    if (program == nullptr || reached == nullptr) {
         err::throwRuntimeFault(
             err::RuntimeDiag::InvalidArgument,
             "graph.graphs",
             "the graph does not exist");
     }
-    auto graphs = camel::runtime::collectReachableGraphs(*program, root);
+    auto graphs = camel::runtime::collectReachableGraphs(*program, const_cast<GCGraph *>(reached));
     std::sort(graphs.begin(), graphs.end(), [](const auto *a, const auto *b) {
         return toValue(a->id()) < toValue(b->id());
     });
@@ -546,17 +546,20 @@ bool graphIsRecursive(const Program *program, const GCGraph &graph) {
         return false;
     }
     const GraphId start = graph.id();
+    // Every callee is the graph value the program holds for the call: a by-value reference holds
+    // its target, and a by-name one is answered by the program's environment table. The walk
+    // compares the callees by the id they name, the way it always has: a graph call graph that
+    // runs a different version of the start graph is a recursion of the same declaration.
     std::unordered_set<uint32_t> seen;
-    std::function<bool(GraphId)> reachesStart;
-    reachesStart = [&](GraphId current) -> bool {
-        if (current == start) {
-            return true;
-        }
-        if (!seen.insert(camel::runtime::toValue(current)).second) {
+    std::function<bool(const GCGraph *)> reachesStart;
+    reachesStart = [&](const GCGraph *at) -> bool {
+        if (at == nullptr) {
             return false;
         }
-        const GCGraph *at = program->graph(current);
-        if (at == nullptr) {
+        if (at->id() == start) {
+            return true;
+        }
+        if (!seen.insert(camel::runtime::toValue(at->id())).second) {
             return false;
         }
         for (gc_node_ref_t ref = 0; ref < at->nodeCount(); ++ref) {
@@ -564,26 +567,20 @@ bool graphIsRecursive(const Program *program, const GCGraph &graph) {
             if (node == nullptr) {
                 continue;
             }
-            GraphId callee = kInvalidGraphId;
+            const GCGraph *callee = nullptr;
             if (node->kind == GCNodeKind::Func || node->kind == GCNodeKind::Bind) {
-                if (const GCGraph *target =
-                        program->calleeOf(program->tableForGraph(*at), *at, ref)) {
-                    callee = target->id();
-                }
+                callee = program->calleeOf(program->tableForGraph(*at), *at, ref);
             } else if (node->kind == GCNodeKind::Call) {
                 const auto with = at->withInputsOf(ref);
                 if (!with.empty()) {
                     const GCNode *target = at->node(with[0]);
                     if (target != nullptr &&
                         (target->kind == GCNodeKind::Func || target->kind == GCNodeKind::Bind)) {
-                        if (const GCGraph *calleeGraph =
-                                program->calleeOf(program->tableForGraph(*at), *at, with[0])) {
-                            callee = calleeGraph->id();
-                        }
+                        callee = program->calleeOf(program->tableForGraph(*at), *at, with[0]);
                     }
                 }
             }
-            if (callee != kInvalidGraphId && reachesStart(callee)) {
+            if (callee != nullptr && reachesStart(callee)) {
                 return true;
             }
         }
@@ -596,26 +593,20 @@ bool graphIsRecursive(const Program *program, const GCGraph &graph) {
         if (node == nullptr) {
             continue;
         }
-        GraphId callee = kInvalidGraphId;
+        const GCGraph *callee = nullptr;
         if (node->kind == GCNodeKind::Func || node->kind == GCNodeKind::Bind) {
-            if (const GCGraph *target =
-                    program->calleeOf(program->tableForGraph(graph), graph, ref)) {
-                callee = target->id();
-            }
+            callee = program->calleeOf(program->tableForGraph(graph), graph, ref);
         } else if (node->kind == GCNodeKind::Call) {
             const auto with = graph.withInputsOf(ref);
             if (!with.empty()) {
                 const GCNode *target = graph.node(with[0]);
                 if (target != nullptr &&
                     (target->kind == GCNodeKind::Func || target->kind == GCNodeKind::Bind)) {
-                    if (const GCGraph *calleeGraph =
-                            program->calleeOf(program->tableForGraph(graph), graph, with[0])) {
-                        callee = calleeGraph->id();
-                    }
+                    callee = program->calleeOf(program->tableForGraph(graph), graph, with[0]);
                 }
             }
         }
-        if (callee != kInvalidGraphId && reachesStart(callee)) {
+        if (callee != nullptr && reachesStart(callee)) {
             return true;
         }
     }
@@ -953,10 +944,10 @@ slot_t typeNameKernel(ArgsView &, ArgsView &norm, Context &) {
 /// call whose function value is neither -- a parameter of function type, a closure being filled --
 /// names no graph here: which graph runs is decided when the call runs, and
 /// `staticFunctionGraphOf` refuses a half-built function for the same reason.
-GraphId calledGraphOf(const Program &program, const GCGraph &graph, gc_node_ref_t call) {
+const GCGraph *calledGraphOf(const Program &program, const GCGraph &graph, gc_node_ref_t call) {
     const std::span<const gc_node_ref_t> with = graph.withInputsOf(call);
     if (with.empty()) {
-        return kInvalidGraphId;
+        return nullptr;
     }
     const gc_node_ref_t target = with.front();
     // The view answers both halves of this read -- whether the place is a node of the graph at all
@@ -964,14 +955,11 @@ GraphId calledGraphOf(const Program &program, const GCGraph &graph, gc_node_ref_
     // itself is not read here. The eleven kinds are written out and no `default:` follows: a kind
     // added later is a compile error (`-Wswitch`) rather than a silent "not a callee".
     if (!graph.view().contains(target)) {
-        return kInvalidGraphId;
+        return nullptr;
     }
     switch (graph.view().kindOf(target)) {
     case camel::graph::NodeKind::Func:
-        if (const GCGraph *callee = program.calleeOf(program.tableForGraph(graph), graph, target)) {
-            return callee->id();
-        }
-        return kInvalidGraphId;
+        return program.calleeOf(program.tableForGraph(graph), graph, target);
     case camel::graph::NodeKind::Data:
         return graph.staticFunctionGraphOf(target).graph;
     case camel::graph::NodeKind::Port:
@@ -983,9 +971,9 @@ GraphId calledGraphOf(const Program &program, const GCGraph &graph, gc_node_ref_
     case camel::graph::NodeKind::Loop:
     case camel::graph::NodeKind::Each:
     case camel::graph::NodeKind::Join:
-        return kInvalidGraphId;
+        return nullptr;
     }
-    return kInvalidGraphId;
+    return nullptr;
 }
 
 /// The graph a CALL or FUNC node names, null for any other node. A node of the draft being
@@ -1009,22 +997,15 @@ slot_t calleeKernel(ArgsView &, ArgsView &norm, Context &) {
         if (program == nullptr) {
             return NullSlot;
         }
-        const auto &draft = node.draft();
-        const camel::runtime::EnvTable *callerTable = program->tableForGraph(draft.id());
-        const GraphId callee =
-            draft.calleeNameOf(handle->index()) != camel::core::kEmptySym
-                ? (program->calleeOfName(callerTable, draft.calleeNameOf(handle->index())) !=
-                           nullptr
-                       ? program->calleeOfName(callerTable, draft.calleeNameOf(handle->index()))
-                             ->id()
-                       : kInvalidGraphId)
-                : draft.calleeIdOf(handle->index());
-        if (!isValid(callee) || program->graph(callee) == nullptr) {
+        // The draft answers the graph the call names: its by-name entry through the program's
+        // environment table, a by-value entry through the program version the draft was read from.
+        const GCGraph *callee = node.draft().calleeGraphOf(handle->index());
+        if (callee == nullptr || !program->holds(*callee)) {
             return NullSlot;
         }
         return makeSomeAt(
             std::source_location::current(),
-            toSlot(graphHandle(program, callee)),
+            toSlot(graphHandle(program, callee->id())),
             nullableOf(HandleType::get(HandleKind::Graph)));
     }
     const GCNode &node   = nodeOfFrozen(handle, "graph.callee");
@@ -1036,20 +1017,18 @@ slot_t calleeKernel(ArgsView &, ArgsView &norm, Context &) {
     if (program == nullptr) {
         return NullSlot;
     }
-    GraphId callee = kInvalidGraphId;
+    const GCGraph *callee = nullptr;
     if (node.kind == GCNodeKind::Call) {
         callee = calledGraphOf(*program, graph, handle->index());
-    } else if (
-        const GCGraph *target =
-            program->calleeOf(program->tableForGraph(graph), graph, handle->index())) {
-        callee = target->id();
+    } else {
+        callee = program->calleeOf(program->tableForGraph(graph), graph, handle->index());
     }
-    if (!isValid(callee) || program->graph(callee) == nullptr) {
+    if (callee == nullptr || !program->holds(*callee)) {
         return NullSlot;
     }
     return makeSomeAt(
         std::source_location::current(),
-        toSlot(graphHandle(program, callee)),
+        toSlot(graphHandle(program, callee->id())),
         nullableOf(HandleType::get(HandleKind::Graph)));
 }
 

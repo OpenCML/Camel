@@ -282,7 +282,9 @@ void checkLoadedGraphs(const std::filesystem::path &root) {
                      std::string(camel::core::symbolText(selected[i]->refName(r)))});
                 continue;
             }
-            const camel::runtime::GraphId callee = selected[i]->refs()[r];
+            const camel::runtime::GCGraph *held = selected[i]->refs()[r];
+            const camel::runtime::GraphId callee =
+                held != nullptr ? held->id() : camel::runtime::kInvalidGraphId;
             std::size_t local = selected.size();
             for (std::size_t j = 0; j < selected.size(); ++j) {
                 if (selected[j]->id() == callee) {
@@ -850,8 +852,8 @@ void checkLoadedGraphs(const std::filesystem::path &root) {
                 ": the cross-unit link keeps the target root as owner");
     }
     bool callLandsOnTheOtherUnit = false;
-    for (const camel::runtime::GraphId callee : extra.graphs[1]->refs()) {
-        if (callee == local.unit.graphs[0]) {
+    for (const camel::runtime::GCGraph *held : extra.graphs[1]->refs()) {
+        if (held != nullptr && held->id() == local.unit.graphs[0]) {
             callLandsOnTheOtherUnit = true;
         }
     }

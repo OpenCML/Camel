@@ -256,8 +256,11 @@ void Builder::buildEnvTables(camel::runtime::Program &program) {
             if (graph == nullptr) {
                 continue;
             }
-            for (const camel::runtime::GraphId target : graph->refs()) {
-                const auto dead = deadRows.find(camel::runtime::toValue(target));
+            for (const camel::runtime::GCGraph *targetGraph : graph->refs()) {
+                if (targetGraph == nullptr) {
+                    continue;
+                }
+                const auto dead = deadRows.find(camel::runtime::toValue(targetGraph->id()));
                 if (dead != deadRows.end()) {
                     fail(
                         "the graph of '" + graph->name() + "' refers to " + dead->second +

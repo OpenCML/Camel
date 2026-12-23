@@ -12,8 +12,9 @@
  * top-level value and generic templates instantiated with different type and constant arguments
  * by two requesters; a module that exports only a type, whose table is empty; and an entry module.
  * It reads the tables a cold load and a cache-hit load carry, the links an importer follows, and
- * the graphs the entries name. Only counts and stable names are printed; no path, address or
- * hash is.
+ * the graphs the entries name. A second check rewrites a graph that one function calls by name and
+ * another holds as a function value, and compiles its own fixture in a subdirectory of the scratch
+ * root. Only counts and stable names are printed; no path, address or hash is.
  *
  * It writes only inside the runner's scratch directory (or the system temporary directory outside
  * the runner) and removes that directory on the way out.
@@ -29,11 +30,13 @@
 #include "camel/core/rtdata/func.h"
 #include "camel/core/symbol.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/core/type/stable.h"
 #include "camel/init.h"
 #include "camel/parse/parse.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/env_table.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/graph_block.h"
 #include "camel/runtime/install.h"
 #include "camel/runtime/program.h"
 #include "camel/utils/install_layout.h"
@@ -49,6 +52,7 @@
 #include <functional>
 #include <iostream>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -213,6 +217,36 @@ func main() sync {
         helper(1, { x: 2, y: 3 }),
         inc(0)
     )
+}
+)cml");
+}
+
+/// The content fixture for the value rewrite: `target` is called by name from one graph and held
+/// as a function value by another, which calls it through the value; `other` is a graph no
+/// reference of the fixture names. It sits in its own directory so the modules and counts of the
+/// table fixture above stay what they are.
+void writeValueFixture(const std::filesystem::path &root) {
+    writeModule(
+        root,
+        "vlib",
+        R"cml(export func target(x: int) => int { return x * 2 }
+
+export func other(x: int) => int { return x + 1 }
+)cml");
+    writeModule(
+        root,
+        "main",
+        R"cml(import { target, other } from vlib
+
+func named(x: int) => int { return target(x) }
+
+func by_value(x: int) => int {
+    let f = target
+    return f(x)
+}
+
+func main() sync {
+    println(named(1), by_value(1), other(2))
 }
 )cml");
 }
@@ -1044,9 +1078,9 @@ void checkCalleeRefs(const Program &program, const TableFacts &facts) {
                         namedRefInTable = true;
                     }
                 }
-                for (const camel::runtime::GraphId id :
+                for (const camel::runtime::GCGraph *held :
                      graph->refsWithRole(camel::runtime::kGraphRefCallee)) {
-                    if (id == hidden->graph->id()) {
+                    if (held != nullptr && held->id() == hidden->graph->id()) {
                         namedNodeLeavesNoValueCallee = false;
                     }
                 }
@@ -1055,8 +1089,9 @@ void checkCalleeRefs(const Program &program, const TableFacts &facts) {
     }
     bool rootHasValueRef = false;
     for (std::size_t i = 0; i < program.root()->refs().size(); ++i) {
-        if (!program.root()->isNamedRef(i) &&
-            camel::runtime::isValid(program.root()->refs()[i])) {
+        const camel::runtime::GCGraph *held = program.root()->refs()[i];
+        if (!program.root()->isNamedRef(i) && held != nullptr &&
+            camel::runtime::isValid(held->id())) {
             rootHasValueRef = true;
         }
     }
@@ -1311,6 +1346,247 @@ void checkRebind(
         "resolution follows the table the function value holds, not the program's table set");
 }
 
+/// A function constant of `graph`'s static area whose value names `target`, or null.
+const ::Function *staticFunctionValueNaming(const GCGraph &graph, const GCGraph *target) {
+    const camel::core::type::TupleType *types = graph.staticDataType();
+    if (types == nullptr) {
+        return nullptr;
+    }
+    const auto slots = graph.staticSlots();
+    for (std::size_t i = 1; i < slots.size() && i < types->size(); ++i) {
+        const camel::core::type::Type *type = types->typeAt(i);
+        if (type == nullptr || type->code() != camel::core::type::TypeCode::Function ||
+            slots[i] == NullSlot) {
+            continue;
+        }
+        auto *value = camel::core::rtdata::fromSlot<::Function *>(slots[i]);
+        if (value != nullptr && value->graph() == target) {
+            return value;
+        }
+    }
+    return nullptr;
+}
+
+/// The bytes `graph` freezes into, or false when the block cannot be written.
+bool encodeGraphBytes(
+    const GCGraph &graph, const GCGraph &root, camel::core::type::StableTypeTableWriter &typeWriter,
+    std::string &bytes) {
+    const std::vector<const GCGraph *> unit = {&graph};
+    camel::runtime::GraphBlockEncodeContext encodeContext;
+    encodeContext.unitGraphs = std::span<const GCGraph *const>(unit.data(), unit.size());
+    encodeContext.unitRoot   = &root;
+    encodeContext.typeTable  = &typeWriter;
+    const camel::runtime::GraphBlockEncoding encoded =
+        camel::runtime::encodeGraphBlock(graph, encodeContext);
+    if (!encoded.encoded) {
+        std::cout << "     encode of " << graph.name() << " said: " << encoded.detail << '\n';
+        bytes.clear();
+        return false;
+    }
+    bytes = encoded.bytes;
+    return true;
+}
+
+/// The content check of a by-value rewrite: a constant of `target` is changed and the commit is
+/// read for which graphs got new versions. The graph that holds a function value of `target` is
+/// the caller a new target drags along; the graphs that call `target` by name and an unrelated
+/// graph are the same objects with the same block bytes. The entry program's root is a new
+/// version too: it holds the entry function value, whose program binding names the new program.
+/// The graphs the old program keeps are the graphs the new one keeps (`Program::keptGraphs`): a
+/// compiled program also holds table entries that nothing reaches, and a commit hands on what the
+/// program keeps, not those entries.
+void checkValueRewrite(const Program &program, const context_ptr_t &context) {
+    const EnvTableSet *set  = program.envTables();
+    const EnvTable *vlib    = set != nullptr ? set->table(fixtureModuleKey("vlib")) : nullptr;
+    const EnvTable *mainTbl = set != nullptr ? set->table(fixtureModuleKey("main")) : nullptr;
+    const EnvEntry *target =
+        vlib != nullptr ? firstNamedEntry(*vlib, "target", EnvEntryKind::Plain) : nullptr;
+    const EnvEntry *other =
+        vlib != nullptr ? firstNamedEntry(*vlib, "other", EnvEntryKind::Plain) : nullptr;
+    const EnvEntry *byValue =
+        mainTbl != nullptr ? firstNamedEntry(*mainTbl, "by_value", EnvEntryKind::Plain) : nullptr;
+    const EnvEntry *named =
+        mainTbl != nullptr ? firstNamedEntry(*mainTbl, "named", EnvEntryKind::Plain) : nullptr;
+    const EnvEntry *mainFunction =
+        mainTbl != nullptr ? firstNamedEntry(*mainTbl, "main", EnvEntryKind::Plain) : nullptr;
+    check(
+        target != nullptr && other != nullptr && byValue != nullptr && named != nullptr &&
+            mainFunction != nullptr,
+        "the value fixture's tables name target, other, named, by_value and main");
+    if (target == nullptr || other == nullptr || byValue == nullptr || named == nullptr ||
+        mainFunction == nullptr) {
+        return;
+    }
+    GCGraph *targetGraph = target->graph;
+    GCGraph *otherGraph  = other->graph;
+    GCGraph *namedGraph  = named->graph;
+    GCGraph *mainGraph   = mainFunction->graph;
+    GCGraph *holderGraph = byValue->graph;
+    const camel::core::SymId targetName =
+        camel::core::internSymbol(camel::runtime::envEntryKey(target->key));
+    camel::runtime::gc_node_ref_t namedCall = camel::runtime::kInvalidNodeRef;
+    for (camel::runtime::gc_node_ref_t ref = 0; ref < namedGraph->nodeCount(); ++ref) {
+        const camel::runtime::GCNode *node = namedGraph->node(ref);
+        if (node != nullptr && node->kind == camel::runtime::GCNodeKind::Func &&
+            namedGraph->calleeNameOf(ref) == targetName) {
+            namedCall = ref;
+            break;
+        }
+    }
+    check(
+        namedCall != camel::runtime::kInvalidNodeRef &&
+            program.calleeOf(program.tableForGraph(*namedGraph), *namedGraph, namedCall) ==
+                targetGraph,
+        "the named caller calls target by name and the program resolves it to the old graph");
+    if (namedCall == camel::runtime::kInvalidNodeRef) {
+        return;
+    }
+    std::vector<GCGraph *> holders;
+    for (GCGraph *graph : program.graphs()) {
+        if (staticFunctionValueNaming(*graph, targetGraph) != nullptr) {
+            holders.push_back(graph);
+        }
+    }
+    check(
+        holders.size() == 1 && holders.front() == holderGraph,
+        "by_value is the only graph that holds target by value");
+    if (holders.size() != 1 || holders.front() != holderGraph) {
+        std::cout << "     graphs holding target by value: " << holders.size() << '\n';
+        return;
+    }
+    const ::Function *oldValue = staticFunctionValueNaming(*holderGraph, targetGraph);
+    check(
+        oldValue != nullptr && oldValue->graph() == targetGraph,
+        "the value holder's function constant names the old target graph");
+
+    camel::core::type::StableTypeTableWriter typeWriter;
+    std::string namedBefore;
+    std::string otherBefore;
+    const bool encodedBefore =
+        encodeGraphBytes(*namedGraph, *program.root(), typeWriter, namedBefore) &&
+        encodeGraphBytes(*otherGraph, *program.root(), typeWriter, otherBefore);
+    check(
+        encodedBefore,
+        "the named caller and the unrelated graph freeze into graph blocks before the commit");
+    if (!encodedBefore) {
+        return;
+    }
+
+    camel::runtime::RuntimeGraphDraftSession session(context, &program);
+    camel::runtime::GraphDraft &draft = session.edit(targetGraph).edit();
+    bool changed                      = false;
+    for (camel::runtime::gc_node_ref_t ref = 0; ref < draft.nodeSlotCount(); ++ref) {
+        if (!draft.alive(ref)) {
+            continue;
+        }
+        const camel::runtime::DraftNodeHeader *header = draft.header(ref);
+        if (header == nullptr || header->kind != camel::runtime::GCNodeKind::Data ||
+            header->dataIndex >= 0) {
+            continue;
+        }
+        const std::size_t slot = static_cast<std::size_t>(-header->dataIndex);
+        if (slot < draft.staticSlots().size() &&
+            camel::core::rtdata::fromSlot<std::int32_t>(draft.staticSlots()[slot]) == 2) {
+            draft.setStaticSlot(slot, camel::core::rtdata::toSlot<std::int32_t>(3));
+            changed = true;
+            break;
+        }
+    }
+    check(changed, "the rewritten function's constant is found in its static slots");
+    if (!changed) {
+        return;
+    }
+    const Program *next = session.commit();
+    check(next != nullptr && next != &program, "the commit produces a new program version");
+    if (next == nullptr) {
+        return;
+    }
+    GCGraph *newTarget = next->graph(targetGraph->id());
+    GCGraph *newHolder = next->graph(holderGraph->id());
+    GCGraph *newNamed  = next->graph(namedGraph->id());
+    GCGraph *newOther  = next->graph(otherGraph->id());
+    GCGraph *newMain   = next->graph(mainGraph->id());
+    GCGraph *newRoot   = next->root();
+    check(
+        newTarget != nullptr && newTarget != targetGraph,
+        "the rewritten target is a new graph version");
+    check(
+        newHolder != nullptr && newHolder != holderGraph,
+        "the graph that holds target by value gets a new version");
+    check(
+        newRoot != nullptr && newRoot != program.root() && newRoot->id() == program.root()->id(),
+        "the entry root graph gets a new version for its entry function value");
+    check(newNamed == namedGraph, "the by-name caller is taken over unchanged, same graph object");
+    check(newMain == mainGraph, "the entry function is taken over unchanged, same graph object");
+    check(newOther == otherGraph, "the unrelated graph is taken over unchanged");
+    std::vector<camel::runtime::GraphId> replaced;
+    for (const GCGraph *graph : next->graphs()) {
+        const GCGraph *before = program.graph(graph->id());
+        if (before != nullptr && before != graph) {
+            replaced.push_back(graph->id());
+        }
+    }
+    const auto idSet = [](const std::vector<GCGraph *> &graphs) {
+        std::vector<uint32_t> ids;
+        ids.reserve(graphs.size());
+        for (const GCGraph *graph : graphs) {
+            ids.push_back(camel::runtime::toValue(graph->id()));
+        }
+        std::sort(ids.begin(), ids.end());
+        return ids;
+    };
+    const std::vector<uint32_t> keptBefore = idSet(program.keptGraphs());
+    const std::vector<uint32_t> keptAfter  = idSet(next->keptGraphs());
+    check(keptBefore == keptAfter, "the new program keeps the same set of graph ids");
+    const auto replacedHas = [&](const GCGraph *graph) {
+        return std::find(replaced.begin(), replaced.end(), graph->id()) != replaced.end();
+    };
+    check(
+        replaced.size() == 3 && replacedHas(targetGraph) && replacedHas(holderGraph) &&
+            replacedHas(program.root()),
+        "only the rewritten graph, its by-value holder and the entry root get new versions");
+    if (replaced.size() != 3) {
+        std::cout << "     graphs with a new version: " << replaced.size() << '\n';
+    }
+    if (newTarget == nullptr || newHolder == nullptr) {
+        return;
+    }
+    check(
+        oldValue != nullptr && oldValue->graph() == targetGraph,
+        "the old function value still names the old target graph");
+    check(
+        next->calleeOf(next->tableForGraph(*namedGraph), *namedGraph, namedCall) == newTarget,
+        "the new program resolves the unchanged by-name caller to the new graph");
+    check(
+        program.calleeOf(program.tableForGraph(*namedGraph), *namedGraph, namedCall) ==
+                targetGraph &&
+            program.graph(targetGraph->id()) == targetGraph,
+        "the old program keeps its target and its resolution of the named call");
+    const ::Function *newValue = staticFunctionValueNaming(*newHolder, newTarget);
+    check(
+        newValue != nullptr && newValue->graph() == newTarget,
+        "the new holder's function value names the new target graph");
+    std::string namedAfter;
+    std::string otherAfter;
+    const bool encodedAfter =
+        encodeGraphBytes(*namedGraph, *next->root(), typeWriter, namedAfter) &&
+        encodeGraphBytes(*otherGraph, *next->root(), typeWriter, otherAfter);
+    check(
+        encodedAfter && namedAfter == namedBefore,
+        "the named caller's graph bytes are identical before and after the commit");
+    check(
+        encodedAfter && otherAfter == otherBefore,
+        "the unrelated graph's bytes are identical before and after the commit");
+}
+
+void printValueSummary() {
+    if (failures != 0) {
+        std::cout << "envtable value-rewrite: FAIL\n";
+        return;
+    }
+    std::cout << "envtable value-rewrite: ok\n";
+}
+
 void printSummary(
     const char *mode, const TableFacts &facts, std::size_t graphs = 0, std::size_t nodes = 0) {
     if (failures != 0) {
@@ -1453,9 +1729,19 @@ int run(const std::string &mode) {
         return failures == 0 ? 0 : 1;
     }
 
-    std::cout
-        << "usage: camel-envtable --membership | --imports | --no-graph | --callee-refs | "
-           "--table-calls | --function-tables | --rebind\n";
+    if (mode == "--value-rewrite") {
+        const std::filesystem::path valueRoot = scratch.root / "value_rewrite";
+        std::filesystem::create_directories(valueRoot);
+        writeValueFixture(valueRoot);
+        compileOnce(valueRoot, [&](const Program &program, const context_ptr_t &context) {
+            checkValueRewrite(program, context);
+        });
+        printValueSummary();
+        return failures == 0 ? 0 : 1;
+    }
+
+    std::cout << "usage: camel-envtable --membership | --imports | --no-graph | --callee-refs | "
+                 "--table-calls | --function-tables | --rebind | --value-rewrite\n";
     return 2;
 }
 

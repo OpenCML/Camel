@@ -15,6 +15,14 @@ tags = ["feat", "tools", "module-cache", "cache"]
 # graphs the entries name; the fixture's counts stop at its own five modules and the ambient tables
 # are held to the structural rules.
 #
+# A separate content check rewrites a graph that one function calls by name and another holds as a
+# function value: the rewritten graph and the graph that holds it by value get new versions (besides
+# the entry root, which is new for its entry function value), while the by-name caller, the entry
+# function and an unrelated graph stay the same objects with the same block bytes. The graphs the
+# old program keeps are the graphs the new one keeps; a compiled program's table entries that
+# nothing reaches are not kept by a commit. Its own fixture sits in a subdirectory of the scratch
+# root, so the counts above stay what they are.
+#
 # The fixture and its expected counts live in `test/tools/envtable/main.cpp`; the check writes only
 # inside its scratch directory and prints counts and stable names, never a path, address or hash.
 
@@ -105,6 +113,19 @@ case = "../../../tools/envtable/main.cpp"
 args = ["--rebind"]
 expect_exit = 0
 expect_stdout_contains = ["envtable rebind: ok", "the fixture has a function entry to rebind", "another module function calls the entry by name", "before the change the caller's named call resolves to the old graph", "an old function value names the old graph and the old table", "the called function's constant is found in its static slots", "the commit produces a new program version", "the changed function is a new graph in the new program's table", "the caller graph is taken over unchanged, not re-encoded", "the new program resolves the unchanged caller's named call to the new graph", "the new program's named lookup answers the new graph", "the old program still resolves the caller's named call to the old graph", "the new program's table is a new table", "the old program keeps its table and the caller has a table in the new program", "a new function value names the new graph and the new table", "the old function value still names the old graph and the old table"]
+expect_output_not_contains = ["FAIL"]
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 120000
+
+[[tests]]
+name = "1c.value_rewrite_two_graphs"
+desc = "Rewriting a graph that one function calls by name and another holds as a function value gives new versions to the rewritten graph, the graph that holds it by value, and the entry program's root (which holds the entry function value, whose program binding names the new program); the by-name caller, the entry function and an unrelated graph stay the same objects, their block bytes are identical before and after the commit, the old program and its function value keep the old graph, the new holder's function value names the new graph, the new program keeps the same set of graph ids, and it resolves the unchanged by-name caller to the new graph."
+kind = "behavior"
+tool = "camel-envtable"
+case = "../../../tools/envtable/main.cpp"
+args = ["--value-rewrite"]
+expect_exit = 0
+expect_stdout_contains = ["envtable value-rewrite: ok", "the value fixture's tables name target, other, named, by_value and main", "the named caller calls target by name and the program resolves it to the old graph", "by_value is the only graph that holds target by value", "the value holder's function constant names the old target graph", "the named caller and the unrelated graph freeze into graph blocks before the commit", "the rewritten function's constant is found in its static slots", "the commit produces a new program version", "the rewritten target is a new graph version", "the graph that holds target by value gets a new version", "the entry root graph gets a new version for its entry function value", "the by-name caller is taken over unchanged, same graph object", "the entry function is taken over unchanged, same graph object", "the unrelated graph is taken over unchanged", "the new program keeps the same set of graph ids", "only the rewritten graph, its by-value holder and the entry root get new versions", "the old function value still names the old target graph", "the new program resolves the unchanged by-name caller to the new graph", "the old program keeps its target and its resolution of the named call", "the new holder's function value names the new target graph", "the named caller's graph bytes are identical before and after the commit", "the unrelated graph's bytes are identical before and after the commit"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 120000

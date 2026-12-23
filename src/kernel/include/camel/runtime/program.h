@@ -208,7 +208,7 @@ class Program final : public camel::core::rtdata::Object {
             name != camel::core::kEmptySym) {
             return calleeOfName(table, name);
         }
-        return this->graph(held->calleeIdOf(ref));
+        return const_cast<GCGraph *>(held->calleeGraphOf(ref));
     }
     /// True when `graph` is one of the graphs this program holds -- by the identity it names, so a
     /// draft and a value of another program answer false whatever their addresses are. A graph
@@ -226,11 +226,11 @@ class Program final : public camel::core::rtdata::Object {
         }
         return graphs;
     }
-    /// Views of the reference table of `graph` by role (GCGraphRefRole), resolved. A direct call by
-    /// name is a callee too: its graph id is not in the reference table, so the environment table
-    /// is what turns the name into the graph, and a walk that stops at the ids would leave it out.
+    /// Views of the reference table of `graph` by role (GCGraphRefRole). A direct call by name is
+    /// a callee too: its reference entry holds no graph, so the environment table is what turns the
+    /// name into the graph, and a walk that stops at the held graphs would leave it out.
     std::vector<GCGraph *> dependencies(const GCGraph &graph) const {
-        std::vector<GCGraph *> resolved = resolve(graph.dependencies());
+        std::vector<GCGraph *> resolved = graph.dependencies();
         if (!graph.hasNodePayload()) {
             return resolved;
         }
@@ -246,16 +246,12 @@ class Program final : public camel::core::rtdata::Object {
         }
         return resolved;
     }
-    std::vector<GCGraph *> subGraphs(const GCGraph &graph) const {
-        return resolve(graph.subGraphs());
-    }
+    std::vector<GCGraph *> subGraphs(const GCGraph &graph) const { return graph.refsWithRole(0); }
     std::vector<GCGraph *> staticGraphRefs(const GCGraph &graph) const {
-        return resolve(graph.staticGraphRefs());
+        return graph.staticGraphRefs();
     }
     /// The graphs a declaration tag of `graph`'s declaration names (a derivative rule).
-    std::vector<GCGraph *> ruleGraphs(const GCGraph &graph) const {
-        return resolve(graph.ruleGraphs());
-    }
+    std::vector<GCGraph *> ruleGraphs(const GCGraph &graph) const { return graph.ruleGraphs(); }
     /// Calls `visitor` for every graph of the reference table of `graph`. The semantic body of an
     /// `#impl` function is not part of the ordinary program (design principles 10.4): a nested
     /// entry that leads to one is skipped, so an ordinary pass or a dump does not reach the
@@ -265,18 +261,19 @@ class Program final : public camel::core::rtdata::Object {
     template <typename Visitor> void traceGraphs(const GCGraph &graph, Visitor &&visitor) const {
         const auto refs = graph.refs();
         for (size_t i = 0; i < refs.size(); ++i) {
+            // A by-name reference holds no graph: the environment table is what turns its name
+            // into a graph (below). A by-value reference holds the target graph itself.
+            GCGraph *found = refs[i];
+            if (found == nullptr) {
+                continue;
+            }
             // A by-value reference with no role is a graph the graph holds as a value (a
             // lambda, a branch arm, a nested declaration): only such a reference is an ordinary
             // nested entry, and a static, callee or rule reference still reaches the body.
-            if (graph.refRoles(i) == 0) {
-                const GCGraph *target = this->graph(refs[i]);
-                if (target != nullptr && target->isImplBody()) {
-                    continue;
-                }
+            if (graph.refRoles(i) == 0 && found->isImplBody()) {
+                continue;
             }
-            if (GCGraph *found = this->graph(refs[i])) {
-                visitor(found);
-            }
+            visitor(found);
         }
         // A by-name direct call is a reference entry in the table, but it has no graph id to look
         // up: the environment table is what turns its name into a graph. A caller reaches that
@@ -317,12 +314,12 @@ class Program final : public camel::core::rtdata::Object {
                 continue;
             }
             graphs.push_back(graph);
-            for (const GraphId id : graph->refs()) {
-                if (GCGraph *next = this->graph(id)) {
+            for (GCGraph *next : graph->refs()) {
+                if (next != nullptr) {
                     worklist.push_back(next);
                 }
             }
-            for (GCGraph *rule : ruleGraphs(*graph)) {
+            for (GCGraph *rule : graph->ruleGraphs()) {
                 worklist.push_back(rule);
             }
             if (graph->hasNodePayload()) {
@@ -478,6 +475,17 @@ class Program final : public camel::core::rtdata::Object {
             made_.insert(graph);
         }
     }
+    /// `bindOwn` for a block the encoder has not built the graph in yet (`bindBlock`): a draft
+    /// group binds every member it is about to encode before it encodes any, so that each member
+    /// resolves the others' new versions by id while it is encoded.
+    void bindOwnBlock(GraphId id, GCGraph *block) {
+        satellite_ = true;
+        bindBlock(id, block);
+        markOwn(id, kOwnAddedHere);
+        if (block != nullptr) {
+            made_.insert(block);
+        }
+    }
     /// Binds `graph` as one the satellite takes in rather than inherits: a graph it adopted from
     /// another program, or one a session encoded for it. It is not a version the base had, so
     /// handing it on to a third program is as safe as handing on one it adds -- and that is what
@@ -563,6 +571,28 @@ class Program final : public camel::core::rtdata::Object {
             }
         }
         assertMadeGraphsHeld();
+    }
+    /// Binds a block the table will hold before the graph is built in it: a commit allocates every
+    /// new version of its graph, binds it, and encodes it afterwards (`draft_session.cpp`), so that
+    /// the versions it encodes can write the references to one another by id. A block is not a
+    /// graph: no reader may take it for one, and the facts store is told its identity only once it
+    /// is built (`noteBuilt`), so a commit its checks refuse leaves blocks that never were versions
+    /// of the identity line (`noteGraphBlock`, graph.h).
+    void bindBlock(GraphId id, GCGraph *block) {
+        camel::runtime::noteGraphBlock(block);
+        bind(id, block);
+    }
+    /// Announces the block the table holds at `graph`'s id as the graph the encoder built in it:
+    /// the block stops being one (`noteGraphBuilt`, graph.h) and the facts store learns the
+    /// graph's identity then, not at the bind.
+    void noteBuilt(GCGraph *graph) {
+        if (graph == nullptr) {
+            return;
+        }
+        camel::runtime::noteGraphBuilt(graph);
+        if (manager_ != nullptr) {
+            note(graph, graph->id());
+        }
     }
     void setRoot(GCGraph *root) { root_ = root; }
     /// Gives up a construction that failed half way (the encoder ran out of memory): the program
@@ -747,5 +777,17 @@ const Program *makeProgram(
 void rebindProgramFunctionValues(Program &program, std::span<GCGraph *const> graphs);
 /// The same over every graph `program` holds.
 void rebindProgramFunctionValues(Program &program);
+
+/// Makes the by-value references of every graph `program` holds name the graph `program` holds.
+///
+/// A reference table entry holds the graph itself (`GCGraph::refs`, graph.h), and the program's
+/// table can hold another version at the same id than the one the reference was made to: a graph
+/// encoded while the graph numbers of a unit read from the module cache held placeholders resolved
+/// its references to those placeholders, which the unit body then replaced, and a reference the
+/// loader bound before another unit's body was installed names what the table held then. This
+/// rebinds each by-value reference that names a graph whose id `program` holds another graph at
+/// to the graph `program` holds; a by-name entry holds no graph and is left as it is, and a
+/// reference whose graph the space no longer holds is left as it is too.
+void rebindProgramGraphRefs(Program &program);
 
 } // namespace camel::runtime
