@@ -4,7 +4,7 @@ tier = "fast"
 tags = ["feat", "trans", "nop", "pipeline"]
 desc = "A translating pass prints or exports and hands the graph on; `std::nop` is how a pipeline prints and does not run"
 
-# Design principles 9.1 (docs/design-principles.cn.md:636): a translation pass prints or exports and
+# Design principles §9.1: a translation pass prints or exports and
 # hands the original graph down, so it can be written anywhere in the pipeline; the pipeline has one
 # rule -- the passes written run in order, and when the graph is still there at the end it goes to
 # `std::run` (9.2, line 646). To look without running, write `std::nop` at the end: it is the

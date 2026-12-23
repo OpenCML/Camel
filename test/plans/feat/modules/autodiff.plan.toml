@@ -3524,7 +3524,7 @@ timeout_ms = 20000
 # and the axis form on the same tie is printed beside them, because the two forms are one rule.
 [[tests]]
 name = "whole_extrema_pullback_on_a_tie"
-desc = "grad of max and min over every element on a two-way tie: both answer 6.0 = 5 + 1, so every element equal to the extremum receives the cotangent in full and none is halved, and max_axis on the same tie answers the same 6.0 -- the whole-tensor rule and the axis rule are one rule. design-principles.cn.md:599 pins the *position* of argmax/argmin on a tie, not which elements a max/min pullback feeds; this entry makes the present answer a reading."
+desc = "grad of max and min over every element on a two-way tie: both answer 6.0 = 5 + 1, so every element equal to the extremum receives the cotangent in full and none is halved, and max_axis on the same tie answers the same 6.0 -- the whole-tensor rule and the axis rule are one rule. design-principles.cn.md §7.7 pins the *position* of argmax/argmin on a tie, not which elements a max/min pullback feeds; this entry makes the present answer a reading."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/whole_extrema_tie_grad.cml"
 args = ["${case}", "${backend}"]
