@@ -110,7 +110,7 @@ page  = ""                # 长的规格或读数放在哪一页
 
 ## 实现
 
-线与卡的读取、校验、状态计算只有一份实现，放在 `scripts/lib/work-lines.mjs`，命令行、插件、推送前检查、`coord.sh` 都调用它。插件里现有的 `items.js` 与阶段上限规则随之删除，不与新的并存。
+线与卡的读取、校验、状态计算只有一份实现，放在 `internal/tools/camel-oversight/lines.js`：插件跑的是这个目录的拷贝，引用不到目录外的文件。命令行、推送前检查从这里引用，`coord.sh` 问插件。插件里现有的 `items.js` 与阶段上限规则随之删除，不与新的并存。
 
 旧读者一并改读新文件：`scripts/backlog-open-rows.mjs`、`scripts/coverage-table.mjs`、`scripts/merge-batch.mjs`、`scripts/hooks/pre-push`、`internal/tools/red-table.mjs`、插件的 `measure.js` 与 `rules.js`。
 
