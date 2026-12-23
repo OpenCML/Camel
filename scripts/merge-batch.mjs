@@ -68,9 +68,10 @@
  *      hook asks it for is a build record (`camel-built/<sha>`), not a `Lane-Reading` line.
  *      When the push is refused because integration moved during the build, the tool fetches it and
  *      sorts what arrived since the tip it last stood on with `arrivalClass` (`scripts/lib/reading-scope.mjs`).
- *      An arrival that reaches the build stops the run at once (exit 3): nothing is pushed, the seat is
+ *      An arrival that reaches the build stops a run that built (exit 3): nothing is pushed, the seat is
  *      put back (an atomic batch resets it), and the message names the tip it moved from and to and
- *      the files. Any other arrival -- pages, internal records, generated files, cases, tools -- is
+ *      the files. A batch no build reads has no build to lose: it is merged over such an arrival too,
+ *      which came with its own build, and the link check and the guards are read on the result. Any other arrival -- pages, internal records, generated files, cases, tools -- is
  *      merged into the batch result, since a merge reads no plan and what the batch checked is its
  *      build, which such an arrival leaves standing. After that merge only what reads the arrived
  *      files runs again: the generated-file step (with every entry's check) when an arrival is a
@@ -2125,6 +2126,8 @@ function main() {
     const generatorsTouched = pagesOnly || generatorReading.files.length > 0
     // A host entry whose declared inputs the batch changed is regenerated even when the batch is not built: it runs on the install this tree was built for.
     const hostInputHit = (generatorReading.inputHits ?? []).some((one) => one.host)
+    // Nothing the build or a host entry reads: sources that arrive meanwhile leave what was checked standing.
+    const apartFromBuild = pagesOnly || (buildSkipped && !hostInputHit)
     const unreadableText = (unreadable) => unreadable.map((one) => `${one.file} (${one.reason})`).join(', ')
     if (pagesOnly) {
         process.stdout.write(`merge-batch: the batch changes only pages and internal records (${batchFiles.length} file(s)); landing it as a documentation merge -- nothing is built and no plan is read\n`)
@@ -2424,7 +2427,8 @@ function main() {
             const settleOn = () => git(['checkout', '--quiet', '--force', '--detach', arrived])
             // A merge reads no plan (the promotion reads the tip), so the only arrival that undoes what
             // the batch checked is one its build reads: the run stops, it does not run its steps again.
-            if (arrivalClass(files, generatedFiles) === 'build') {
+            const sourcesArrived = arrivalClass(files, generatedFiles) === 'build'
+            if (sourcesArrived && !apartFromBuild) {
                 const hit = files.filter((file) => arrivalClass([file], generatedFiles) === 'build')
                 const shown = hit.slice(0, 5).join(', ') + (hit.length > 5 ? `, and ${hit.length - 5} more` : '')
                 settleOn()
@@ -2452,7 +2456,9 @@ function main() {
                 break
             }
             let landed = head()
-            const landedFiles = git(['diff', '--name-only', tip, landed]).out.split('\n').filter(Boolean)
+            // Beside sources that were built where they came from, what must stay out of the build is
+            // the batch's own share of the merge; otherwise it is all that differs from the batch.
+            const landedFiles = git(['diff', '--name-only', sourcesArrived ? arrived : tip, landed]).out.split('\n').filter(Boolean)
             if (arrivalClass(landedFiles, generatedFiles) === 'build') {
                 settle()
                 process.stdout.write(`merge-batch: the merge onto ${arrived.slice(0, 12)} differs from the batch in a file the build reads; run the batch again from the new tip\n`)
@@ -2484,7 +2490,8 @@ function main() {
             const planRuns = files.some((file) => file.startsWith('test/plans/'))
             const planAdded = planRuns ? planFieldsAdded(baseSha, landedFilesNow) : null
             account(PLAN_FIELDS_CHECK, planRuns)
-            const pagesArrived = files.some((file) => file.endsWith('.md') || file.startsWith('docs/'))
+            // A page cites sources, so sources that arrive are read against the batch's pages as well.
+            const pagesArrived = sourcesArrived || files.some((file) => file.endsWith('.md') || file.startsWith('docs/'))
             const reportsArrived = files.some((file) => file.startsWith('internal/reports/'))
             const gates = []
             for (const one of readGeneratedList(landed).filter((entry) => !entry.host)) {
@@ -2506,7 +2513,7 @@ function main() {
                 if (reportsArrived) gates.push({ command: `"${process.execPath}" scripts/reports-index.mjs --check` })
             }
             process.stdout.write(
-                `merge-batch: the tip moved from ${since.slice(0, 12)} to ${arrived.slice(0, 12)}, the ${count} new commit(s) touch no build input; after the re-merge it ran: ${ran.join(', ') || 'nothing'}; skipped: ${skippedSteps.join(', ') || 'nothing'}\n`,
+                `merge-batch: the tip moved from ${since.slice(0, 12)} to ${arrived.slice(0, 12)}, the ${count} new commit(s) ${sourcesArrived ? 'touch build inputs and the batch touches none' : 'touch no build input'}; after the re-merge it ran: ${ran.join(', ') || 'nothing'}; skipped: ${skippedSteps.join(', ') || 'nothing'}\n`,
             )
             const redGate = gates.find((gate) => !quietPass(gate.command))
             const red = redGate?.command ?? (planAdded && planAdded.length > 0 ? `${PLAN_FIELDS_CHECK}: ${planAdded.length} finding(s) the batch adds` : undefined)
@@ -2539,6 +2546,19 @@ function main() {
                 settle()
                 process.stdout.write(`merge-batch: the merge onto ${arrived.slice(0, 12)} fails a cheap check (${red}); run the batch again from the new tip\n`)
                 break
+            }
+            if (sourcesArrived) {
+                // Each side stood under the guards alone; the two together are read once more.
+                git(['checkout', '--quiet', '--force', '--detach', arrived])
+                const before = guardsSnapshot({ root: seat })
+                git(['checkout', '--quiet', '--force', '--detach', landed])
+                const after = guardsSnapshot({ root: seat })
+                const { red: raised } = before.skipped || after.skipped ? { red: [] } : guardsRatchet({ before, after })
+                if (raised.length > 0 || (after.skipped && !before.skipped)) {
+                    settle()
+                    process.stdout.write(`merge-batch: the merge onto ${arrived.slice(0, 12)} does not stand under the guards (${after.skipped ?? guardsSentence({ red: raised })}); run the batch again from the new tip\n`)
+                    break
+                }
             }
             // What is pushed next is the landing, and it has to hold what integration held when it was
             // made; anything else is refused at the push and says nothing about why.

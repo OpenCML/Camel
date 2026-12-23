@@ -16,6 +16,7 @@
  *   a quiet arrival    the log says where the tip moved from and to, that the generated-file step
  *                       was skipped and the link check ran.
  *   a build arrival    the run stops at once with the files named in the message; nothing is pushed.
+ *                       A batch no build reads is merged over it and pushed: it had no build to lose.
  *   a tip that keeps   the push hook moves integration before every push; after five re-merges the
  *   moving             run stops, says how many times the tip moved, and pushes nothing.
  *
@@ -57,7 +58,7 @@ function identity(dir) {
 const top = fs.mkdtempSync(path.join(os.tmpdir(), 'merge-batch-remerge-'))
 const RECORD = 'internal/reports/2026-12-06-cards.tsv'
 
-function scenario(tag, arrivalFile, withHook = false, hookArrivals = 0, noFetchHead = false) {
+function scenario(tag, arrivalFile, withHook = false, hookArrivals = 0, noFetchHead = false, { laneFile = 'src/in.txt', hookFile = 'docs/late-N.md' } = {}) {
     const root = path.join(top, tag)
     const remote = path.join(root, 'remote.git')
     const maker = path.join(root, 'maker')
@@ -92,12 +93,14 @@ function scenario(tag, arrivalFile, withHook = false, hookArrivals = 0, noFetchH
     // What the checker imports comes with it.
     fs.copyFileSync(path.join(path.dirname(checkerFile), 'process-traces-published.mjs'), path.join(maker, 'scripts', 'process-traces-published.mjs'))
     fs.cpSync(path.join(path.dirname(checkerFile), 'lib'), path.join(maker, 'scripts', 'lib'), { recursive: true })
+    // The entry points a build runs: with them present the tool can tell a batch no build reads.
+    for (const one of ['build.js', 'collect-out.js', 'diagnostics-catalog.mjs']) write(maker, `scripts/${one}`, '')
     write(maker, 'src/in.txt', '1\n')
     write(maker, RECORD, 'from 1\n')
     write(maker, 'docs/.gitkeep', '')
     const root0 = commit(maker, 'the integration tip the lane branched from')
     git(maker, ['checkout', '--quiet', '-b', 'lane/x', root0])
-    write(maker, 'src/in.txt', '2\n')
+    write(maker, laneFile, '2\n')
     commit(maker, 'change the input')
     git(maker, ['push', '--quiet', 'origin', 'lane/x'])
     git(maker, ['checkout', '--quiet', 'integration'])
@@ -143,7 +146,7 @@ exit 0
                 `const n = fs.existsSync(${JSON.stringify(count)}) ? Number(fs.readFileSync(${JSON.stringify(count)}, 'utf8')) : 0;\n` +
                 `if (n < ${hookArrivals}) {\n  fs.writeFileSync(${JSON.stringify(count)}, String(n + 1));\n` +
                 `  const g = (a) => execFileSync('git', ['-C', ${JSON.stringify(maker)}, ...a]);\n` +
-                `  fs.writeFileSync(${JSON.stringify(path.join(maker, 'docs'))} + '/late-' + n + '.md', 'x\\n');\n` +
+                `  fs.writeFileSync(${JSON.stringify(path.join(maker, hookFile))}.replace('N', n), 'x\\n');\n` +
                 `  g(['add', '-A']); g(['commit', '--quiet', '-m', 'another lane adds a page']); g(['push', '--quiet', 'origin', 'integration']);\n}\n`,
         )
         const hook = path.join(seat, '.git', 'hooks', 'pre-push')
@@ -211,6 +214,12 @@ check(
     'an arrival that touches no input of the generated files: the step is skipped and the log says so',
     /the tip moved from [0-9a-f]{12} to [0-9a-f]{12}, the 1 new commit\(s\) touch no build input; after the re-merge it ran: [^\n]*check-doc-links\.mjs[^\n]*; skipped: [^\n]*the generated-file step/.test(clean.out),
     clean.out,
+)
+const apart = scenario('apart', null, false, 1, false, { laneFile: 'internal/tools/lane.mjs', hookFile: 'src/late-N.cpp' })
+check(
+    'an arrival the build reads, a batch no build reads: merged over it and pushed',
+    apart.status === 0 && isAncestor(apart.remote, apart.arrived, 'integration') && git(apart.remote, ['show', 'integration:internal/tools/lane.mjs']) === '2' && git(apart.remote, ['show', 'integration:src/late-0.cpp']) === 'x' && apart.out.includes('the batch touches none'),
+    apart.out,
 )
 check('a build-input arrival is not re-merged', !built.out.includes('after the re-merge'), built.out)
 
