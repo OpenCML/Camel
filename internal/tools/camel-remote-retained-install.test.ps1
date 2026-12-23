@@ -50,7 +50,8 @@ $planAt = $runScript.IndexOf('$planRunStage', [Math]::Max($callAt, 0))
 Check 'the build slot goes back after that move and before the plan' ($callAt -gt $retainAt -and $releaseAt -gt $callAt -and $planAt -gt $releaseAt) "retain $retainAt, move $callAt, release $releaseAt, plan $planAt"
 Check 'only a copy this build kept is read' ($runScript.Contains('if [ -n "`$kept_now" ] && [ -z ''$checkList'' ]')) 'the move does not ask whether this build kept its install'
 
-$bash = @("$env:ProgramFiles\Git\bin\bash.exe", '/bin/bash') | Where-Object { Test-Path $_ } | Select-Object -First 1
+. (Join-Path $PSScriptRoot 'git-bash.ps1')
+$bash = Get-GitBash
 $drive = @'
 set -u
 root=$(mktemp -d)
