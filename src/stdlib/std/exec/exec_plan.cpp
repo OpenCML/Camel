@@ -4246,8 +4246,7 @@ void applyRefEntriesForLoopRound(
     const ExecPlan &plan, camel::core::context::Frame *frame, const camel::runtime::ExecLoop &loop,
     bool parallelChains) noexcept {
     if (frame == nullptr || plan.graph == nullptr || loop.position >= plan.topo.size() ||
-        loop.join != camel::runtime::ExecLoop::Join::Loop || loop.stateComponents ||
-        loop.terminalRecord) {
+        loop.join != camel::runtime::ExecLoop::Join::Loop || loop.terminalRecord) {
         return;
     }
     // A delivering loop whose state is not owned by the round (no state, or state held in its
