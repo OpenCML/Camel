@@ -1144,12 +1144,14 @@ bool Builder::EffectAnalysis::reachOfOper(
             // A `var` cell is a value handed in and handed back, not a resource of the call: the
             // cell the body writes is the caller's, but no clause promises it and no ordering
             // conflict across calls is asked of it. The ordering of the statements on one cell is
-            // the only reader of `valueKeys`, so the access is written there, keyed the one way a
-            // handle is keyed (`handleKeyOf`: one key per box), and not into `walk.reach`. A cell
-            // a closure captured stays a capture below: it outlives the call that made it.
+            // the only reader of `valueKeys` and `valueModes`, so the access is written there,
+            // keyed the one way a handle is keyed (`handleKeyOf`: one key per box), and not into
+            // `walk.reach`. A cell a closure captured stays a capture below: it outlives the call
+            // that made it.
             std::string key;
             const bool keyed = handleKeyOf(walk, graph, transaction, operand, key);
             walk.valueKeys.push_back(keyed ? std::move(key) : std::string());
+            walk.valueModes.push_back(access.mode);
             continue;
         }
         noteValueTouch(walk, access.resource.cls, access.resource.name, access.mode, operand);
