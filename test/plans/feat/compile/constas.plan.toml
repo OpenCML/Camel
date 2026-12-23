@@ -1057,3 +1057,66 @@ expect_exit = 0
 expect_stdout_exact = "4\n14\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
+
+[[tests]]
+name = "static_for_dimension"
+desc = "A `static for` over a tuple binds each round's integer position, and a type written in its body names it as an extent: `int[i]` is `int[0]`, `int[1]`, `int[2]` and `int[i + 1]` is `int[1]`, `int[2]`, `int[3]`, each accepting the array the round reads by its key."
+kind = "behavior"
+case = "../../../cases/compile/constas/static_for_dimension.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "0\n1\n2\n1\n2\n3\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "static_for_dimension_array"
+desc = "A `static for` over a constant sequence binds the round's integer position too: over `[10, 20]` the two rounds see `int[i]` as `int[0]` and `int[1]`, and `int[i + 1]` as `int[1]` and `int[2]`."
+kind = "behavior"
+case = "../../../cases/compile/constas/static_for_dimension_array.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "true false\nfalse true\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "static_for_dimension_fields"
+desc = "A `fields` walk over a tuple binds the tuple's decimal index, a number in a dimension too: `n + 1` is `1` and `2` in the two rounds, so `int[n + 1]` matches `int[2]` only in the second."
+kind = "behavior"
+case = "../../../cases/compile/constas/static_for_dimension_fields.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "false\ntrue\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "static_for_field_dimension"
+desc = "A `static for` over a struct binds the field's name, not a number: writing it into `int[w]` is refused, and the diagnostic says the name is a field name and names the tuple-or-constant-sequence rule."
+kind = "negative"
+case = "../../../cases/compile/constas/err_static_for_field_dimension.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::StaticFieldNameInDimension"
+expect_diagnostic_code = "0x03000250"
+expect_diagnostic_line = 5
+expect_diagnostic_column = 20
+expect_output_contains = ["The name 'w' is a field name in this 'static for', not a number: a dimension expression may write the round's number only when the walk is over a tuple or a constant sequence."]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "let_dimension_not_bound"
+desc = "An ordinary `let n = 4` is a runtime value, not one of the names a dimension expression may write: `int[n]` in the body is refused as an unbound dimension name, as it was before."
+kind = "negative"
+case = "../../../cases/compile/constas/err_let_dimension.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::DimensionNameNotBound"
+expect_diagnostic_code = "0x03000141"
+expect_diagnostic_line = 6
+expect_diagnostic_column = 16
+expect_output_contains = ["The dimension name 'n' is not bound by any parameter of this signature."]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000

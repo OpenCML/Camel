@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-383 diagnostics: 358 errors, 25 warnings. 15 carry a machine-applicable edit, 368 say why they carry none.
+384 diagnostics: 359 errors, 25 warnings. 15 carry a machine-applicable edit, 369 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -323,6 +323,7 @@ prints one entry.
 | `0x0300024D` | [SemanticDiag::ByKeyNotInPattern](#bykeynotinpattern) | Error | no |
 | `0x0300024E` | [SemanticDiag::ByKeyReadsOutsidePattern](#bykeyreadsoutsidepattern) | Error | no |
 | `0x0300024F` | [SemanticDiag::CoGroupKeyNotShared](#cogroupkeynotshared) | Error | no |
+| `0x03000250` | [SemanticDiag::StaticFieldNameInDimension](#staticfieldnameindimension) | Error | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
 | `0x03100110` | [SemanticDiag::NullTestNeverNull](#nulltestnevernull) | Warn | no |
@@ -10555,6 +10556,38 @@ When an `each` walks several sequences at once, its groups hold the rounds of ev
 ```camel
 func main() {
     println(each for ((k, a), (j, b)) in ([(1, 10)], [(2, 20)]) by k do a->collect)
+}
+```
+
+### StaticFieldNameInDimension
+
+`0x03000250` · Error · `SemanticDiag::StaticFieldNameInDimension`
+
+**Fix**
+
+None: choice: the repair is a decision only the writer can make
+
+**Message**
+
+```text
+The name '{0}' is a field name in this 'static for', not a number: a dimension expression may write the round's number only when the walk is over a tuple or a constant sequence.
+```
+
+**Help**
+
+```text
+A 'static for' over a struct walks its fields and binds each round to the field's name; over an enum it binds the variant's name. Those are names, not numbers, so writing one into a type's extent is not a shape. A walk over a tuple or a constant sequence binds the round's integer position, which a dimension expression may write ('int[i]', 'int[i + 1]'); a plain 'let n = 4' is not one of these either (design principles 5.4; types.cn.md 5.2).
+```
+
+**Example** (`test/cases/compile/constas/err_static_for_field_dimension.cml`, run as `camel test/cases/compile/constas/err_static_for_field_dimension.cml`)
+
+```camel
+// A `static for` over a struct binds each round to the field's name, and a field name is not a
+// number: writing it into a dimension is an error of its own (types.cn.md 5.2).
+func main() sync {
+    static for w in fields { w: int, h: int } do {
+        let a: int[w] = []
+    }
 }
 ```
 

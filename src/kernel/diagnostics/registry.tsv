@@ -221,6 +221,11 @@ semantic	StaticIndicesNotTuple	0x000182	error	'indices' walks the positions of a
 # The key of a variant named by a compile-time key (`E::[key]`):
 semantic	EnumVariantNameNotConstant	0x000183	error	The key '{0}' of an 'E::[...]' variant is not known when the function is compiled.	The key is a compile-time string constant naming a variant: a string literal, or the 'v' of an enclosing 'static for' over the enum's fields. A run-time value (a 'var', a parameter) cannot choose a variant, because only the selected variant is built into the graph.	none: choice: the repair is a decision only the writer can make	gir
 #
+# The round key of a `static for` over a struct or an enum is a field or variant name, not a
+# number: a type in the body may name a round number as an extent only when the walk is over a
+# tuple or a constant sequence (types.cn.md 5.2).
+semantic	StaticFieldNameInDimension	0x000250	error	The name '{0}' is a field name in this 'static for', not a number: a dimension expression may write the round's number only when the walk is over a tuple or a constant sequence.	A 'static for' over a struct walks its fields and binds each round to the field's name; over an enum it binds the variant's name. Those are names, not numbers, so writing one into a type's extent is not a shape. A walk over a tuple or a constant sequence binds the round's integer position, which a dimension expression may write ('int[i]', 'int[i + 1]'); a plain 'let n = 4' is not one of these either (design principles 5.4; types.cn.md 5.2).	none: choice: the repair is a decision only the writer can make	gct
+#
 # The sequence of a `static loop` (and):
 # the head lost the parentheses it carried and takes any sequence known when the function is
 # compiled. One rule draws the line -- compile-time constants joined by operations that are

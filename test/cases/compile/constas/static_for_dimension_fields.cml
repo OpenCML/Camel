@@ -1,0 +1,13 @@
+/**
+ * A `fields` walk over a tuple binds the round to the tuple's decimal index, which is a number
+ * in a dimension expression too: `n` is `0` and `1` in the two rounds, so `int[n + 1]` is
+ * `int[1]` and `int[2]` (types.cn.md 5.2: the round key is an integer over a tuple or a constant
+ * sequence).
+ */
+import { is_same } from types
+
+func main() sync {
+    static for n in fields (int[1], int[2]) do {
+        println(is_same::<int[n + 1], int[2]>())
+    }
+}

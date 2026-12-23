@@ -2426,14 +2426,15 @@ node_ptr_t Builder::visitStaticFor(const AST::node_ptr_t &ast) {
         load->byIndices());
     setOriginFromAst(context_, forNode, ast, camel::source::OriginKind::GctNode, "gct.static.for");
 
+    Type *fieldSubject = nullptr;
     if (load->byIndices()) {
         // `indices ts` walks a tuple value: the operand is an ordinary expression whose type is
         // read when the expansion happens, so it is built as one here.
         *forNode << visitData(ast->at(0));
     } else {
         const auto &typeAst = ast->atAs<AST::TypeLoad>(0);
-        Type *subject       = visitType(typeAst);
-        node_ptr_t typeNode = tree_->makeType(subject);
+        fieldSubject        = visitType(typeAst);
+        node_ptr_t typeNode = tree_->makeType(fieldSubject);
         setOriginFromAst(
             context_,
             typeNode,
@@ -2451,7 +2452,32 @@ node_ptr_t Builder::visitStaticFor(const AST::node_ptr_t &ast) {
             Reference(load->typeName()),
             TypeVarType::create(load->typeName(), false));
     }
+    // The round key is a compile-time number when the walk is `indices` over a tuple or a constant
+    // sequence, and also when it is `fields` over a tuple (a tuple's field name is its decimal
+    // index). A type written in the body may name that number as an extent (types.cn.md 5.2: the
+    // names a dimension expression writes are the dimension names, the `constas` parameters and
+    // the `static for` round key). Over a struct or an enum the key is a field or variant name,
+    // not a number: it is recorded so a dimension that writes it gets its own message instead of
+    // reading it as a number. The names are restored after the walk; the body's declarations
+    // shadow them inside their own scope.
+    std::set<std::string> outerExtentNames = constasExtentNames_;
+    std::set<std::string> outerFieldNames  = staticForFieldNames_;
+    const std::string roundName            = load->valueName();
+    if (!roundName.empty() && roundName != "_") {
+        const bool walksTuple = !load->byIndices() && fieldSubject != nullptr &&
+                                fieldSubject->code() == TypeCode::Tuple;
+        const bool walksName =
+            !load->byIndices() && fieldSubject != nullptr &&
+            (fieldSubject->code() == TypeCode::Struct || asEnumType(fieldSubject) != nullptr);
+        if (load->byIndices() || walksTuple) {
+            constasExtentNames_.insert(roundName);
+        } else if (walksName) {
+            staticForFieldNames_.insert(roundName);
+        }
+    }
     node_ptr_t bodyNode = visitStmtBlock(ast->atAs<AST::StmtBlockLoad>(1));
+    constasExtentNames_  = std::move(outerExtentNames);
+    staticForFieldNames_ = std::move(outerFieldNames);
     popScope();
     *forNode << bodyNode;
 

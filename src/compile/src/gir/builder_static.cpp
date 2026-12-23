@@ -854,6 +854,40 @@ struct StaticAccessDepthScope {
     ~StaticAccessDepthScope() { --depth; }
 };
 
+/// The round key of a `static for` over a tuple or a constant sequence is an integer a type
+/// written in the round may name as an extent (`int[i]`, `int[i + 1]`): the round's number is
+/// substituted for it, and the binding the round found is put back after it (types.cn.md 5.2;
+/// design principles 5.4). A round that binds no number -- `fields` over a struct or an enum --
+/// passes an empty name and changes nothing.
+struct StaticExtentScope {
+    ExtentValues &values;
+    std::string name;
+    bool had    = false;
+    int64_t old = 0;
+    StaticExtentScope(ExtentValues &v, std::string n, int64_t value)
+        : values(v), name(std::move(n)) {
+        if (name.empty() || name == "_") {
+            return;
+        }
+        const auto found = values.find(name);
+        if (found != values.end()) {
+            had = true;
+            old = found->second;
+        }
+        values[name] = value;
+    }
+    ~StaticExtentScope() {
+        if (name.empty() || name == "_") {
+            return;
+        }
+        if (had) {
+            values[name] = old;
+        } else {
+            values.erase(name);
+        }
+    }
+};
+
 /// The tag a fact on a field belongs to: its attribute key is the tag's qualified name, and the
 /// declaration is where the name the program writes and the parameters its arguments were
 /// written for are read.
@@ -1055,6 +1089,17 @@ node_handle_t Builder::visitStaticForNode(
         const std::string entryName = byIndices && subject->code() == TypeCode::Array
                                           ? std::to_string(i)
                                           : staticMemberName(subject, i);
+        // A type written in the round may name the round's number as an extent when the walk is
+        // over a tuple or a constant sequence: `indices` (a tuple or an array), or `fields` over a
+        // tuple, whose field name is the decimal index. The key is the round's integer value,
+        // substituted for the name the type wrote and put back when the round is done. `fields`
+        // over a struct or an enum binds a field or variant name, which is no extent.
+        const bool extentKey =
+            byIndices || (subject != nullptr && subject->code() == TypeCode::Tuple);
+        StaticExtentScope roundExtent(
+            extentBindings_,
+            extentKey ? valueName : std::string(),
+            static_cast<int64_t>(i));
         // `F` is looked up from the front of the bindings (findTypeBinding scans from there),
         // and the fields are walked in declaration order. `indices` binds no `F`: the round's
         // position is an ordinary `int` value instead.

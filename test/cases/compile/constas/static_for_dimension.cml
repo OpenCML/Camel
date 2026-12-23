@@ -1,0 +1,18 @@
+/**
+ * The round key of a `static for` over a tuple is a compile-time integer a type written in the
+ * body may name as an extent: `int[i]` is `int[0]`, `int[1]`, `int[2]` in the three rounds below,
+ * and `int[i + 1]` is `int[1]`, `int[2]`, `int[3]`. The array the round reads by its key has the
+ * declared type, so each declaration is accepted (types.cn.md 5.2; design principles 5.4).
+ */
+func main() sync {
+    let zero: (int[0], int[1], int[2]) = ([], [1], [1, 2])
+    static for i in indices zero do {
+        let a: int[i] = zero.[i]
+        println(len(a))
+    }
+    let one: (int[1], int[2], int[3]) = ([1], [1, 2], [1, 2, 3])
+    static for i in indices one do {
+        let b: int[i + 1] = one.[i]
+        println(len(b))
+    }
+}
