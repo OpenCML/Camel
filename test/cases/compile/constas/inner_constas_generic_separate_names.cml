@@ -1,0 +1,25 @@
+// One generic function per body: each is built inside every build of the body it is written in,
+// so the two builds of `f` get their own `h`, with their own compile-time value (design
+// principles 5.4), and the `g` and `p` builds read theirs. The calls print 8, 28, 6, 8 and 10.
+func f(constas n: int, x: int) => int {
+    func h::<T>(v: T) => int { return x + n }
+    return h(1.0) + h(2.0)
+}
+
+func g(constas n: int) => int {
+    func k::<T>(v: T) => int { return n }
+    return k(1.0) + k(2.0)
+}
+
+func p(x: int) => int {
+    func m::<T>(v: T) => int { return x }
+    return m(1.0) + m(2.0)
+}
+
+func main() sync {
+    println(f(3, 1))
+    println(f(4, 10))
+    println(g(3))
+    println(g(4))
+    println(p(5))
+}

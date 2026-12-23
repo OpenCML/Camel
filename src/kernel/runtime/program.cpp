@@ -637,6 +637,225 @@ void GCGraphManager::unrootForRun(const Program *program) {
     }
 }
 
+namespace {
+
+/// Whether a value of a static area escaped the pool it is a constant of: the pool holds one count
+/// of it, so a count above one (in either of the two counted states: a shared value's count is
+/// negative, and its magnitude is the number of holders) means a frame or another value holds one
+/// too. A static constant (a compile-time value) is not counted at all and never escapes this way.
+bool escapedThePool(const Object *object) {
+    const int32_t count = object->count();
+    return count > 1 || count < -1;
+}
+
+/// Roots the graphs the escaped constant function values `slot` holds name. A function value a
+/// static area holds is a pool constant: it takes no graph hold of the program it names
+/// (`Function::createConstant` is called at four places -- the two compile-time static slots of
+/// graph_encode.cpp, which are static values of count zero, and the heap copies of
+/// draft_session.cpp's `cloneStaticSlot` and draft group, count one), and in count mode nothing
+/// else keeps that program while the holding graph's static area is not traced. One that escaped
+/// the pool into a frame is held by a holder of its own (and its count says so), and a call
+/// through it -- or a call through a function value it captures in its closure -- must still find
+/// the graph it names after this collection. That is why its target is rooted here, from the
+/// static areas of the graphs the manager owns: the value's own holding graph stays the constant's
+/// keeper (a graph in a frame in use is a root), so the value is the pool's while its holder
+/// lives, and what the pool cannot do is keep the graph named. A value can outlive the program and
+/// the graph it names: a constant of a static area keeps naming them after the collector freed
+/// them, and a target the value's own trace no longer sees as live is nothing to root. `escaped`
+/// says a value above this one already escaped the pool; `seen`/`seenEscaped` keep a value read
+/// once, a closure reaching itself and a constant in two slots among it -- a value already walked
+/// as escaped is done, and one walked with no escape yet is walked again when an escaped path
+/// reaches it.
+void rootEscapedConstantFunctionTargets(
+    const Object::RefRelocator &relocate, slot_t slot, camel::core::type::Type *type, bool escaped,
+    std::unordered_set<const Object *> &seen, std::unordered_set<const Object *> &seenEscaped) {
+    using namespace camel::core;
+    if (type == nullptr || slot == NullSlot || !shouldTraverseStaticSlotType(type)) {
+        return;
+    }
+    auto *object = rtdata::fromSlot<rtdata::Object *>(slot);
+    if (object == nullptr) {
+        return;
+    }
+    const bool isEscaped = escaped || escapedThePool(object);
+    if (isEscaped) {
+        if (!seenEscaped.insert(object).second) {
+            return;
+        }
+    } else if (seenEscaped.contains(object) || !seen.insert(object).second) {
+        return;
+    }
+    switch (type->code()) {
+    case type::TypeCode::Function: {
+        auto *function = rtdata::fromSlot<::Function *>(slot);
+        if (function == nullptr) {
+            return;
+        }
+        if (isEscaped) {
+            const Program *program = function->program();
+            GCGraph *graph         = function->graph();
+            // A value can outlive the program and the graph it names: a constant of a static area
+            // keeps naming a target the collector has already freed. The value's trace tests the
+            // same liveness (`Function::updateRefs`), and a target that is gone is nothing to
+            // root.
+            const bool programLive =
+                program != nullptr &&
+                camel::core::mm::graphSpace().isAllocated(const_cast<Program *>(program));
+            if (programLive) {
+                // A Program traces its graphs: naming the program keeps the graph the value
+                // names and the rest of the program with it.
+                relocate(
+                    const_cast<Program *>(program),
+                    nullptr,
+                    RefTraceInfo{
+                        .owner     = nullptr,
+                        .ownerType = nullptr,
+                        .slotType  = nullptr,
+                        .ownerKind = "EscapedConstant",
+                        .slotName  = "program",
+                    });
+            }
+            // A graph the value names that the program does not carry (a graph a rewrite made
+            // while the program runs) is reachable only through the value; a program graph is
+            // already traced by its program, and re-tracing it is a no-op through its mark bit.
+            if (graph != nullptr && camel::core::mm::graphSpace().isAllocated(graph)) {
+                relocate(
+                    static_cast<Object *>(graph),
+                    nullptr,
+                    RefTraceInfo{
+                        .owner     = nullptr,
+                        .ownerType = nullptr,
+                        .slotType  = nullptr,
+                        .ownerKind = "EscapedConstant",
+                        .slotName  = "graph",
+                    });
+            }
+        }
+        // What the value captured reaches through its closure: a captured function value is a
+        // constant of the same pool, and an escaped value keeps it reachable outside the pool too.
+        ::Tuple *closure                   = function->tuple();
+        const type::TupleType *closureType = function->closureType();
+        for (size_t i = 0; closure != nullptr && closureType != nullptr &&
+                           i < closureType->size() && i < closure->size();
+             ++i) {
+            rootEscapedConstantFunctionTargets(
+                relocate,
+                closure->get<slot_t>(i),
+                closureType->typeAt(i),
+                isEscaped,
+                seen,
+                seenEscaped);
+        }
+        return;
+    }
+    case type::TypeCode::Tuple: {
+        auto *tuple     = rtdata::fromSlot<::Tuple *>(slot);
+        auto *tupleType = static_cast<type::TupleType *>(type);
+        if (tuple == nullptr) {
+            return;
+        }
+        for (size_t i = 0; i < tupleType->size() && i < tuple->size(); ++i) {
+            rootEscapedConstantFunctionTargets(
+                relocate,
+                tuple->get<slot_t>(i),
+                tupleType->typeAt(i),
+                isEscaped,
+                seen,
+                seenEscaped);
+        }
+        return;
+    }
+    case type::TypeCode::Array: {
+        auto *array     = rtdata::fromSlot<::Array *>(slot);
+        auto *arrayType = static_cast<type::ArrayType *>(type);
+        if (array == nullptr) {
+            return;
+        }
+        // A compact array holds pure data (its elements are bytes, not references), so no function
+        // value is inside it. It is left alone: its element read materialises an aggregate
+        // element -- an allocation, and the collector cannot allocate while it marks. The trace
+        // of an array is the same way (`Array::updateRefs` returns on a compact array).
+        if (!array->isSlots()) {
+            return;
+        }
+        for (size_t i = 0; i < array->numel(); ++i) {
+            rootEscapedConstantFunctionTargets(
+                relocate,
+                array->get<slot_t>(i),
+                arrayType->elemType(),
+                isEscaped,
+                seen,
+                seenEscaped);
+        }
+        return;
+    }
+    case type::TypeCode::Struct: {
+        auto *st         = rtdata::fromSlot<::Struct *>(slot);
+        auto *structType = static_cast<type::StructType *>(type);
+        if (st == nullptr) {
+            return;
+        }
+        for (size_t i = 0; i < structType->size() && i < st->size(); ++i) {
+            rootEscapedConstantFunctionTargets(
+                relocate,
+                st->get<slot_t>(i),
+                structType->typeAt(i),
+                isEscaped,
+                seen,
+                seenEscaped);
+        }
+        return;
+    }
+    default:
+        if (const auto *coll = type::asCollectionType(type)) {
+            rtdata::table::forEachSlot(
+                rtdata::fromSlot<rtdata::Table *>(slot),
+                coll,
+                [&](slot_t inner, type::Type *innerType) {
+                    rootEscapedConstantFunctionTargets(
+                        relocate,
+                        inner,
+                        innerType,
+                        isEscaped,
+                        seen,
+                        seenEscaped);
+                });
+        }
+        return;
+    }
+}
+
+} // namespace
+
+/// The static areas of the graphs the manager owns. Every graph the collector considers is
+/// here: a graph a frame runs is one the manager noted when a program bound it or a rewrite
+/// made it (`noteGraph`, `noteUnbound`). The pool constants of a graph whose program the
+/// collection is about to free are read too: the value that escaped them is the one holding
+/// the target.
+void GCGraphManager::rootEscapedConstantFunctions(
+    const camel::core::rtdata::Object::RefRelocator &relocate) const {
+    std::unordered_set<const Object *> seen;
+    std::unordered_set<const Object *> seenEscaped;
+    for (GCGraph *graph : graphs_) {
+        const camel::core::type::TupleType *staticType =
+            graph != nullptr ? graph->staticDataType() : nullptr;
+        if (staticType == nullptr || graph->staticArea() == nullptr) {
+            continue;
+        }
+        const auto slots = graph->staticSlots();
+        // Slot 0 is the reserved place and is never read.
+        for (size_t i = 1; i < slots.size() && i < staticType->size(); ++i) {
+            rootEscapedConstantFunctionTargets(
+                relocate,
+                slots[i],
+                staticType->typeAt(i),
+                false,
+                seen,
+                seenEscaped);
+        }
+    }
+}
+
 void GCGraphManager::markHeldPrograms(
     const camel::core::rtdata::Object::RefRelocator &relocate) const {
     std::lock_guard lock(mutex_);
@@ -654,6 +873,10 @@ void GCGraphManager::markHeldPrograms(
                 });
         }
     }
+    // The graphs a function value the static areas hold names are not reached by the hold
+    // count: a pool constant takes no graph hold. An escaped one is a root of the graph it
+    // names.
+    rootEscapedConstantFunctions(relocate);
 }
 
 void GCGraphManager::collect() {

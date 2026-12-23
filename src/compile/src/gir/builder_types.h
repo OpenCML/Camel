@@ -146,6 +146,16 @@ struct GenericTemplate {
     // The bindings in force where the template was declared (a generic function declared
     // inside an instance of another one).
     camel::core::type::type_bindings_t outerBindings;
+    // The compile-time values the body the template is written in holds: the `constas` parameters
+    // of the functions written around it. A template of a module's top level has none. They are
+    // what an instance of a template written in a body reads as the names of its declaration.
+    std::map<std::string, data_ptr_t> localConstas;
+    // The template's declaration node, when it is written inside a body, and the key of the
+    // instance whose body that is (empty when the body is not an instance): the two fields its
+    // instances' keys add. They are read where the template is registered, when the body it is
+    // written in is what the build is in.
+    std::string localDeclaration;
+    std::string localEnclosing;
     // Where the function was declared: instances are built there, not at the call. There is
     // one instance per set of types in the whole program, whichever module calls it.
     compile_graph_ptr_t ownerGraph;

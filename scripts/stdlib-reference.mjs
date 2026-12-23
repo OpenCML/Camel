@@ -2523,13 +2523,12 @@ function partnerBracket(text, open) {
 // The index of the `=>` between a signature's parameters and its result: the first one outside
 // every group. The arrow of a function type written as a parameter is inside the parameter list's
 // parentheses; an arrow after the outer one belongs to a function type written as the result itself
-// (`(f: F) => (ct: int) => (int,)`). Taking the last top-level arrow read that result's tail as the
-// whole result and dropped the returned function's parameters.
+// (`(f: F) => (ct: int) => (int,)`). Arrows associate to the right, so the result is everything after
+// the first top-level arrow: a returned function's own parameters belong to the result.
 //
-// A result that opens with type parameters (`Gradient<F>` reads as `<...WithOf<F>>(...) => ...`)
-// is a generic function wrapper; the exception table states the derivative phrase inside it, not
-// the wrapper, so that one keeps its terminal body. A parenthesized function type is the result
-// itself and is read whole.
+// A generic binder is part of that result too: `Gradient<F>` registers as
+// `<...WithOf<F>>(...ParamsOf<F>) => ...`, a generic function type, and that whole type is the
+// result. Taking a later arrow would keep only the phrase inside the wrapper.
 function resultArrow(signature) {
     let depth = 0
     const arrows = []
@@ -2543,10 +2542,7 @@ function resultArrow(signature) {
         if ('([{<'.includes(c)) depth++
         else if (')]}>'.includes(c)) depth--
     }
-    if (arrows.length === 0) return -1
-    const first = arrows[0]
-    const result = signature.slice(first + 2).trimStart()
-    return result.startsWith('<') ? arrows[arrows.length - 1] : first
+    return arrows.length === 0 ? -1 : arrows[0]
 }
 
 // The name the parameter `spelling` writes at its head; '' when it writes none, or writes a
@@ -2680,9 +2676,9 @@ function namesStop(signature) {
 // ---- the result type, on both sides ----------------------------------------------------------
 //
 // A declaration states the type its call has, and the operator states its own in the signature it
-// registers: `inspect --ops` prints that signature, and the text after its last `=>` is the
-// operator's result (`resultDoc` for a kernel of `tensor`/`nn`, what the resolver computes for a
-// module whose rules are C++). Comparing only names, arity, parameter names and purity left the
+// registers: `inspect --ops` prints that signature, and the text after its first top-level `=>`
+// is the operator's result (`resultDoc` for a kernel of `tensor`/`nn`, what the resolver computes
+// for a module whose rules are C++). Comparing only names, arity, parameter names and purity left the
 // result free to be a lie: `one_hot` was declared `int64[...]` while its kernel, its inference and
 // every test returned `float32` rows, and nothing read the two statements against each other.
 //
@@ -2869,7 +2865,7 @@ function canonicalResult(text) {
     return { text: `${known}${dimensions}`, opaque: false, family: base === 'float' }
 }
 
-// The result an operator claims: the text after the last `=>` of the signature it registers.
+// The result an operator claims: the text after the first top-level `=>` of the signature it registers.
 function claimedResult(signature) {
     const arrow = resultArrow(signature || '')
     return arrow < 0 ? '' : signature.slice(arrow + 2)
@@ -3272,25 +3268,29 @@ const EXCEPTIONS = {
             'first_with_as_param (transforms:first_with_as_param)#result':
                 'the rule answers a function type -- the reinterpreted function, `((the first `with` parameter, then the parameters) => any)` -- and the declaration writes it `FirstWithAsParam<F>`, a type function this checker does not expand',
             'split (transforms:split)#result':
-                'the rule answers a pair whose second half is a function type, `(float, (float) => float)`; the declaration spells the same pair as text, and a function type is not compared',
+                'the rule answers the function type `(float, float) => (float, (float) => float)`; the declaration writes `(v: float, d: float) => (float, (float, float) => float)`, the returned function with named parameters and the pullback written as a function type; a function type is not compared',
             'split_transpose (transforms:split_transpose)#result':
-                'the rule answers the transposed forward half, whose call result is a pair with a function type in it, `(float, (float) => (float,))`; the declaration writes the same half as the function type `(v: float) => (float, (float) => (float,))`, and a function type is not compared',
+                'the rule answers the function type `(float) => (float, (float) => (float,))`; the declaration writes `(v: float) => (float, (float) => (float,))`; a function type is not compared',
             'transpose (transforms:transpose)#result':
                 'the rule answers the transposed function type `((ct: Tangent<ResultOf<F>>) => (...Tangent<ParamsOf<F>>,)) pure`; the declaration writes `Transpose<F>`, a type function this checker does not expand, and the transpose implementation builds that function value',
+            'grad (autodiff:grad)#result':
+                'the rule answers the generic function type `<W...>(N...) => gradient of W0`; the declaration writes `Gradient<F>`, `<...WithOf<F>>(...ParamsOf<F>) => Tangent<FirstOf<WithOf<F>>>`, and `gradientSignature` computes that wrapper from the gradient type of the first `with` parameter for the `GradResolver` rule (`src/stdlib/autodiff/pullback.cpp#gradientSignature`, `src/stdlib/autodiff/operators.cpp#GradResolver`); a generic function type is not compared',
+            'grad (autodiff:grad_noaux)#result':
+                'the rule answers the generic function type `<W...>(N...) => gradient of W0` for `has_aux: false`; the declaration writes `Gradient<F>`, `<...WithOf<F>>(...ParamsOf<F>) => Tangent<FirstOf<WithOf<F>>>`, and `gradientSignature` computes the gradient wrapper with no value and no aux for the `GradResolver` no-aux rule (`src/stdlib/autodiff/pullback.cpp#gradientSignature`, `src/stdlib/autodiff/operators.cpp#GradResolver`); a generic function type is not compared',
+            'grad (autodiff:grad_aux)#result':
+                'the rule answers the generic function type `<W...>(N...) => (gradient of W0, aux)`; the declaration writes `GradientAndAux<F>`, `<...WithOf<F>>(...ParamsOf<F>) => (Tangent<FirstOf<WithOf<F>>>, AuxOf<ResultOf<F>>)`, and `gradientSignature` puts the gradient before the auxiliary value for the `GradResolver` aux rule (`src/stdlib/autodiff/pullback.cpp#gradientSignature`, `src/stdlib/autodiff/operators.cpp#GradResolver`); a generic function type is not compared',
+            'with_grad (autodiff:with_grad)#result':
+                'the rule answers the generic function type `<W...>(N...) => (float, gradient of W0)`; the declaration writes `ValueAndGradient<F>`, `<...WithOf<F>>(...ParamsOf<F>) => (ResultOf<F>, Tangent<FirstOf<WithOf<F>>>)`, and `gradientSignature` puts the value before the gradient for the `GradResolver` value rule (`src/stdlib/autodiff/pullback.cpp#gradientSignature`, `src/stdlib/autodiff/operators.cpp#GradResolver`); a generic function type is not compared',
+            'with_grad (autodiff:with_grad_noaux)#result':
+                'the rule answers the generic function type `<W...>(N...) => (float, gradient of W0)` for `has_aux: false`; the declaration writes `ValueAndGradient<F>`, `<...WithOf<F>>(...ParamsOf<F>) => (ResultOf<F>, Tangent<FirstOf<WithOf<F>>>)`, and `gradientSignature` builds the value-and-gradient pair with a value and no aux for the `GradResolver` no-aux value rule (`src/stdlib/autodiff/pullback.cpp#gradientSignature`, `src/stdlib/autodiff/operators.cpp#GradResolver`); a generic function type is not compared',
+            'with_grad (autodiff:with_grad_aux)#result':
+                'the rule answers the generic function type `<W...>(N...) => ((float, aux), gradient of W0)`; the declaration writes `ValueAndGradientAndAux<F>`, the same generic function as `ValueAndGradient<F>` (`<...WithOf<F>>(...ParamsOf<F>) => (ResultOf<F>, Tangent<FirstOf<WithOf<F>>>)`), and `gradientSignature` puts the value-and-aux pair before the gradient for the `GradResolver` aux value rule (`src/stdlib/autodiff/pullback.cpp#gradientSignature`, `src/stdlib/autodiff/operators.cpp#GradResolver`); a generic function type is not compared',
         },
         'rule states a tuple': {
             'batch_norm_train (nn:batch_norm_train)#result':
                 'the rule answers `(Tensor, Tensor, Tensor)`; the declaration writes the same three as `f32[...]`',
             'batch_norm_train_grad (nn:batch_norm_train_grad)#result':
                 'the rule answers `(Tensor, Tensor, Tensor)`; the declaration writes the same three as `f32[...]`',
-            'grad (autodiff:grad_aux)#result':
-                'the rule answers `(gradient of W0, aux)`, a pair one half of which is a phrase; the declaration writes `GradientAndAux<F>`',
-            'with_grad (autodiff:with_grad)#result':
-                'the rule answers `(float, gradient of W0)`; the declaration writes `ValueAndGradient<F>`',
-            'with_grad (autodiff:with_grad_aux)#result':
-                'the rule answers `((float, aux), gradient of W0)`, a nested pair; the declaration writes `ValueAndGradientAndAux<F>`',
-            'with_grad (autodiff:with_grad_noaux)#result':
-                'the rule answers `(float, gradient of W0)`; the declaration writes `ValueAndGradient<F>`',
         },
         'rule states a record': {
             'effects (graph:effects)#result':
@@ -3301,10 +3301,6 @@ const EXCEPTIONS = {
         'rule states a gradient-of result': {
             'reinterp (transforms:reinterp)#result':
                 'the rule answers the function the rule set `h` makes of `f`, a phrase; the declaration writes `Lifted<F>`',
-            'grad (autodiff:grad)#result':
-                'the rule answers `gradient of W0`, a phrase about a derivative; the declaration writes `Gradient<F>`',
-            'grad (autodiff:grad_noaux)#result':
-                'the rule answers `gradient of W0`, a phrase about a derivative; the declaration writes `Gradient<F>`',
         },
         'rule states a generic application': {
         },
@@ -4449,9 +4445,9 @@ function verifyMatchType(declarationFile, probeFile) {
 // ---- main -----------------------------------------------------------------------------------
 
 // The two overload cases the pairing rule is for, and the arrow reading that says where a result
-// that is itself a function type starts: it was read from the last top-level arrow, so the
-// returned function's parameters were dropped and the tail read as the result. All three are read
-// without a compiler: the frames are the shapes `inspect --ops` prints.
+// that is itself a function type starts: it begins after the first top-level arrow, so a returned
+// function's own parameters and a generic binder belong to it. All three are read without a
+// compiler: the frames are the shapes `inspect --ops` prints.
 function selfTest() {
     let checks = 0
     const failures = []
@@ -4523,6 +4519,14 @@ function selfTest() {
     check(
         claimedResult('(f: F) => ((ct: int) => (int,)) pure').trim() === '((ct: int) => (int,)) pure',
         'a parenthesized function-typed result with a clause was not read whole',
+    )
+    // The generic-binder case: `Gradient<F>` registers as a generic function, and without a
+    // resource clause the whole generic function is the result; the autodiff exception table
+    // records that function type.
+    check(
+        claimedResult('(f: <W...>(N...) => float) => <W...>(N...) => gradient of W0').trim() ===
+            '<W...>(N...) => gradient of W0',
+        'a generic-binder function result with no resource clause was read from its terminal phrase instead of the declaration arrow',
     )
     if (failures.length > 0) {
         for (const failure of failures) console.log(`SELF-TEST: ${failure}`)

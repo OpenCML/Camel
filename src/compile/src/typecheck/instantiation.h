@@ -41,10 +41,13 @@ void instanceArgumentsOf(
 /// The full key of one instance: its canonical text and the argument texts the text was made
 /// from. `moduleIdentity` is the declaration module's identity; `qualifiedName` its template's
 /// qualified name inside the module; `funcType` its declared signature; `overload` its ordinal.
+/// `declarationIdentity` and `enclosingInstance` are the two extra fields of a template written in
+/// a body (see `encodeInstanceKey`), empty for a module's top-level template.
 InstanceKey instanceKeyOf(
     std::string_view moduleIdentity, std::string_view qualifiedName, const FunctionType *funcType,
     std::string_view overload, const type_bindings_t &outerBindings,
-    const type_bindings_t &bindings, const std::map<std::string, data_ptr_t> *constas);
+    const type_bindings_t &bindings, const std::map<std::string, data_ptr_t> *constas,
+    std::string_view declarationIdentity = {}, std::string_view enclosingInstance = {});
 
 /// Which side asked the instance table for a body. The checker may ask for a generic call's
 /// instance before walking the call; the builder's requests are the fallback for everything the

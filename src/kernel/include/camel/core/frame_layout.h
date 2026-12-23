@@ -75,6 +75,12 @@ struct FrameLayout {
     /// ordinary frames keep the base size (`ActiveFrameStore::frameBytesOf`).
     uint32_t loopOwnedSlots = 0;
     bool loopBorrowedFlags  = false;
+    /// Whether the graph hands an array in at a port (`hasArrayHandoff`, call_handoff.h): a fact of
+    /// the graph alone, settled when the graph is made so a direct call reads one flag instead of
+    /// asking the signature, the captures and the closure nodes every time. Declared in the padding
+    /// after `loopBorrowedFlags`, so the record's size and the offsets of the fields after it stay
+    /// as they were.
+    bool arrayHandoff = false;
     /// The graph's name, copied here when the graph was made: log lines and fault messages read it
     /// from this record, so they do not need the graph's definition.
     std::string name;

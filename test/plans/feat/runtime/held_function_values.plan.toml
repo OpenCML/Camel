@@ -60,3 +60,70 @@ expect_exit = 0
 expect_stdout_contains = ["r 1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+# The escaped constant: a function value a graph's static area holds is a pool constant and takes
+# no graph hold of the program its graph is in. `test::keepconst` builds a program `middle` with a
+# copy of the case's `add` in it, a program `target` of its own over `middle` (`makeProgram`: it
+# holds `middle`'s graphs and owns none of them), lets a commit replace `middle`, and makes the
+# case's static slot for `add` read a constant naming `target` and the copy of `add` (a commit
+# adopts a static value's graphs only from a program that owns them, so the copy names `target`).
+# The case reads the constant into a frame (a holder of its own, count above the pool's one), asks
+# for a collection, and calls through it. The count-mode entry is the one the rule is for: a value
+# is not traced, so the escaped constant in the static area of a graph is the only path to the
+# program `target` and the graph the copy of `add` is, and a collection that does not root the
+# target of an escaped constant frees them before the call; the mark-sweep entry is the same case
+# on the mode where the trace finds them through the value, and pins that the root changes nothing
+# there.
+[[tests]]
+name = "runtime.held_function_values.escaped_constant_count_mode"
+desc = "A constant function value a static area holds, escaped into a frame, is called after the program its graph is in has been replaced and a collection has run in between, under `--gc kind=count`, where the value is not traced: the call answers 6 and the escaped constant's graph is the one the pass made."
+kind = "behavior"
+case = "../../../cases/runtime/held_function_values/escaped_constant_holds_its_graph.cml"
+args = ["--gc", "kind=count", "${case}", "test::keepconst", "std::nvm"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_contains = ["KEEPCONST graph=test$keepconst$add", "collected", "answer= 6"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "runtime.held_function_values.escaped_constant_mark_sweep"
+desc = "The same escaped constant called after the program its graph is in has been replaced and a collection has run in between, under mark-sweep, where the trace reaches the program through the value: the call answers 6 and the escaped constant's graph is the one the pass made."
+kind = "behavior"
+case = "../../../cases/runtime/held_function_values/escaped_constant_holds_its_graph.cml"
+args = ["${case}", "test::keepconst", "std::nvm"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_contains = ["KEEPCONST graph=test$keepconst$add", "collected", "answer= 6"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+# The same scenario read between passes, without a run: `test::keepconstcheck` takes a count on the
+# constant a static area holds (the count a frame gives it, on top of the pool's one), collects,
+# and reads whether the program the constant names and the graph it names are still allocated; then
+# gives the count back, collects again and reads whether they were freed. In count mode the scan of
+# the static areas is the only root the escaped constant has: without it the first collection frees
+# them (alive=0) and the case above is left calling a freed graph. In mark-sweep mode the trace
+# reaches them through the static value on its own, so they are still kept after the count is given
+# back (freed=0).
+[[tests]]
+name = "runtime.held_function_values.escaped_constant_keeps_program_count_mode"
+desc = "An escaped constant function value a static area holds keeps the program its graph is in through a collection, and the program goes when the value is let go, under `--gc kind=count`."
+kind = "behavior"
+case = "../../../cases/runtime/held_function_values/escaped_constant_holds_its_graph.cml"
+args = ["--gc", "kind=count", "${case}", "test::keepconstcheck", "std::nop"]
+expect_exit = 0
+expect_stdout_contains = ["KEEPCONST alive=1 freed=1 graph=test$keepconst$add"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "runtime.held_function_values.escaped_constant_keeps_program"
+desc = "The same check under mark-sweep: the trace keeps the program through the static value with the escaped count gone, so the program is not freed when the value is let go."
+kind = "behavior"
+case = "../../../cases/runtime/held_function_values/escaped_constant_holds_its_graph.cml"
+args = ["${case}", "test::keepconstcheck", "std::nop"]
+expect_exit = 0
+expect_stdout_contains = ["KEEPCONST alive=1 freed=0 graph=test$keepconst$add"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
