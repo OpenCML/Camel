@@ -1197,7 +1197,12 @@ bool Builder::EffectAnalysis::reachOfFunc(
     // with no clause is not "nothing": it is the resource generic, filled with "global" where
     // nothing better is known, so it is refused the same way rather than passing unchecked.
     const auto &constraint = calleeType->resources();
-    if (constraint.onlySet || constraint.pure()) {
+    // A `pure` signature is the empty one, and an inferred empty set has the same shape: only a
+    // body that wrote no clause is in `inferredSignatures_`, so only a declared `pure` (whose
+    // empty signature is its promise) joins `uses only` in constraining the actual arguments.
+    const bool declaredPromise =
+        constraint.onlySet || (constraint.pure() && !inferredSignatures_.contains(callee.get()));
+    if (declaredPromise) {
         const auto &draft       = transaction.graph();
         bool reported           = false;
         const auto checkOperand = [&](draft_node_ref_t operand) {
