@@ -11,6 +11,7 @@
 #include "builder_support.h"
 #include "camel/core/type/typecall.h"
 
+#include "camel/compile/gct/function_condition.h"
 #include "camel/compile/gir/static_function.h"
 #include "camel/core/numeric_convert.h"
 #include "camel/core/operator_names.h"
@@ -504,18 +505,13 @@ describeResources(const camel::core::sem::ResourceSignature &signature, const Fu
 /// The parameters that are functions: one written as a function type, or one type variable the
 /// declaration's condition says is a function. Their resources are the function values' own,
 /// read from the argument at the call; the others are resources the call's operand names.
-std::set<uint8_t> functionParameterIndices(const FunctionType *type, const std::string &whenText) {
+std::set<uint8_t>
+functionParameterIndices(const FunctionType *type, const GCT::node_ptr_t &condition) {
     std::set<uint8_t> indices;
     if (type == nullptr) {
         return indices;
     }
-    std::string normalized;
-    normalized.reserve(whenText.size());
-    for (const char c : whenText) {
-        if (!std::isspace(static_cast<unsigned char>(c))) {
-            normalized.push_back(c);
-        }
-    }
+    const std::set<std::string> required = GCT::requiredFunctionTypeParams(condition);
     const size_t count = type->withTypesCount() + type->normTypesCount();
     for (size_t i = 0; i < count && i <= 255; ++i) {
         const bool isWith = i < type->withTypesCount();
@@ -527,8 +523,7 @@ std::set<uint8_t> functionParameterIndices(const FunctionType *type, const std::
         bool function = asFunctionType(param) != nullptr;
         if (!function && param->code() == TypeCode::TypeVar) {
             const auto *variable = static_cast<const TypeVarType *>(param);
-            function =
-                normalized.find("is_function::<" + variable->name() + ">") != std::string::npos;
+            function             = required.contains(variable->name());
         }
         if (function) {
             indices.insert(static_cast<uint8_t>(i));
@@ -656,7 +651,7 @@ void Builder::checkFunctionParameterUses(const FunctionType *funcType, const GCT
     }
     const auto *when = GCT::Tree::of(gct)->whenOf(gct);
     const std::set<uint8_t> functionParams =
-        functionParameterIndices(funcType, when != nullptr ? when->text : std::string());
+        functionParameterIndices(funcType, when != nullptr ? when->condition : nullptr);
     if (functionParams.empty()) {
         return;
     }
@@ -866,7 +861,7 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
     const auto *declarationWhen            = GCT::Tree::of(gct)->whenOf(gct);
     const std::set<uint8_t> functionParams = functionParameterIndices(
         funcType,
-        declarationWhen != nullptr ? declarationWhen->text : std::string());
+        declarationWhen != nullptr ? declarationWhen->condition : nullptr);
     checkFunctionParameterUses(funcType, gct);
     if (written.mode == camel::core::sem::ResourceSignature::Mode::Concrete && !passEntry) {
         // A clause on a body-less declaration is not a promise to be checked later: it is the

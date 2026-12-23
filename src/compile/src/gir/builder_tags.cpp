@@ -92,14 +92,18 @@ bool namesTypeParameter(const camel::core::tag::Decl &decl, std::string_view typ
 }
 
 /// Whether the declaration's condition says the parameter's type is a function
-/// (`when is_function::<F>()`). The condition is one text and the name is matched in it with the
-/// spaces dropped, exactly as a pass declaration's condition is (Builder::isPassDeclaration): a
-/// tag carries no instance of its own for the type parameter to be bound in, so there is no
-/// other reading of it. A condition that also says something else still selects every type
-/// parameter it names this way.
+/// (`when is_function::<F>()`). The condition is read from its expression tree: the type
+/// parameters its positive conjuncts require to be functions. A condition that also says
+/// something else still selects every type parameter it names this way; one under `!` or `||`
+/// selects none.
 bool conditionSelectsFunction(const camel::core::tag::Decl &decl, std::string_view type) {
-    return foldedType(decl.when).find("is_function::<" + foldedType(type) + ">()") !=
-           std::string::npos;
+    const std::string t = foldedType(type);
+    for (const std::string &param : decl.functionTypeParams) {
+        if (foldedType(param) == t) {
+            return true;
+        }
+    }
+    return false;
 }
 
 ArgKind kindOfDeclaredType(

@@ -8,6 +8,7 @@
 #include <exception>
 #include <set>
 
+#include "camel/compile/gct/function_condition.h"
 #include "camel/compile/semantic_recorder.h"
 #include "camel/core/data/composite/array.h"
 #include "camel/core/data/composite/struct.h"
@@ -1056,6 +1057,19 @@ void Builder::visitTagDecl(const AST::node_ptr_t &ast) {
     }
     tag.typeParams = decl->typeParams();
     tag.when       = decl->when();
+    if (decl->whenExpr() != nullptr) {
+        // The condition is read in the scope of the tag's own type parameters, as a function
+        // declaration's condition is. The tag has no instance to bind them in, but its
+        // parameters are still the names the condition asks about.
+        pushScope();
+        for (const std::string &name : decl->typeParams()) {
+            typeScope_->insert(Reference(name), TypeVarType::create(name, false));
+        }
+        const std::set<std::string> selected =
+            requiredFunctionTypeParams(visitData(decl->whenExpr()));
+        popScope();
+        tag.functionTypeParams.assign(selected.begin(), selected.end());
+    }
     for (const auto &alias : decl->aliases()) {
         tag.aliases.push_back(alias);
     }
