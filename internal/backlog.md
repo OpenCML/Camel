@@ -5893,3 +5893,15 @@ ewrite/module.cpp:1296、pass_call_operator.cpp:223）；Function::program() 消
 | C-1216-521 | C-467 计数读数 | 计数模式独有 SIGABRT 3 条：`camel_optimize.pass_word`/`default_inlines`/`pass_word_rules_empty`；`word.cml opt::optimize std::nvm` 计数下 `FreeListAllocator::alloc Reading Corrupted free block`（DraftWritings::matchFrom/rewrite） | lane-reds-448（先换底 C-467 再查） | 在做 | 12-24 02:05 | — |
 | C-1216-449 | 常驻 | C-449 复核：**不关**（Rule/Proof 无图持有、外根规则不覆盖、done 无可引读数；被撤的 2e80ec8eae 未重做） | lane-graph-fuse 常驻线 | 没人做（等前置） | 12-24 02:05 | — |
 | C-1224-1 | 日终 CI 读数（run 51384399531，develop 17691a9caa=337） | 结论 failure：linux 测试 122 红（117 在 337 表 + 5 不在：atomic.nested_through_a_function_value_faults、model_run_mlp、runner.timeout_records_the_cpu_of_a_waiting_case、selfchecks.lib_args、selfchecks.review_tools）；win 154（117 在表 + 37 不在，名单见 12-24 报点页）；macos-arm64 Build(Release) 链接失败（`_jitHelperIndexReadInline`/`_jitHelperIndexWriteInline`/`_jitHelperOperInline` 未定义，X64Backend::compileBytecodeWith 引用；`c9c169d097` 12-18 引入、337/338 内）；日志 `D:\Temp\ci-338-*.log` | — | 已读（平台红无 CI 基线、mac 构建坏待裁：建议 defects 卡） | 12-24 02:05 | — |
+
+## 12-24 02:35 追记（D-1224-10 四件与 C-493 归类）
+
+| 编号 | 来源 | 内容 | 车道 | 状态 | 更新时间 | 完成提交 |
+|---|---|---|---|---|---|---|
+| C-1216-522 | 缺陷（D-1224-10①） | mac 链接失败：关 JIT 时 x64 后端/trampoline 仍在编、空函数凑链接（trampoline.cpp:568-582）；整段不编、删空函数、不补；构建机 ENABLE_FASTVM_JIT=0 基上复现→修后链接+fvm/nvm 冒烟 | lane-jit-off（树 small-ints，枝 lane/C-1216-522-jit-off-build） | 在做 | 12-24 02:35 | — |
+| C-1216-523 | 红-tests（D-1224-10②） | Windows CI 独有 37 条只读归类（run 51384399531；日志 D:\Temp\ci-338-win.log）：rules、runtime.invariants、recursion_depth_limit、unitcache 等；按因分类每类建议卡；确与产品无关才按 12-17 口径记账 | lane-moved-witness（树 keyed-incremental，只读） | 待做（C-493 之后） | 12-24 02:35 | — |
+| C-1216-524 | 红-tests（C-493 归属） | 旧卡不在、338 表仍红 4 行：compile.ref/ref.one_box_two_names_order、compile.ref/ref.unrelated_order（ref 图读/写顺序边缺）；linear.order_edges_regions 2 行（z=5 未成携带状态，TypeNotIndexable） | — | 待派 | 12-24 02:35 | — |
+| C-1216-493 | 红-tests | 338 表 156 行归类（只读） | lane-moved-witness | 已收（交回逐条；C-1184 11 行改挂 C-1455；4 行开 C-524；C-506 不补 transforms） | 12-24 02:35 | 见 red-tests history 02:30 |
+| C-1224-2 | 日终 CI 复跑（D-1224-10③） | Linux 多出 5 条在构建机对 337 树点名跑（atomic.nested_through_a_function_value_faults、model_run_mlp、runner.timeout_records_the_cpu_of_a_waiting_case、selfchecks.lib_args、selfchecks.review_tools）；绿→记环境/负载并写因，红→开卡 | lane-stream-s3-fuse（树 s3-4-capture） | 在做 | 12-24 02:35 | — |
+| C-1210-1455 | 归类并入 | C-1210-1184 的 11 行改挂 C-1455（另 C 类 2 行，共 13 行；open-shape extents） | — | 在册（归属改挂） | 12-24 02:35 | — |
+| C-1216-500 | 红-tests | （已归 C-502 枝 3e33319374） | — | 已关 | 12-24 02:00 | 3e33319374 |
