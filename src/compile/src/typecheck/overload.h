@@ -19,6 +19,7 @@
 
 #include "camel/compile/gct/tree.h"
 #include "camel/compile/gct/typed_tree.h"
+#include "camel/core/oper_id.h"
 #include "camel/core/type/typevar.h"
 
 #include <cstddef>
@@ -141,6 +142,10 @@ struct UseSite {
     const gct::Node *expectedAt       = nullptr;
     // Operator / compound-write / subscript sites.
     bool operatorSite             = false;
+    /// The operator identity a compiler-emitted DREF carries (a `view` block lowers to
+    /// `graph_of::<F>`, whose name no row holds): the group's rules are read from this identity,
+    /// as the graph builder reads the group of an `operRef` DREF.
+    std::optional<camel::core::OperId> operatorRef;
     bool compoundWrite            = false;
     const gct::Node *assignTarget = nullptr;
     bool subscriptRead            = false;

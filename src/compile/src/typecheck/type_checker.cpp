@@ -1459,6 +1459,17 @@ struct TypeChecker::Impl {
             if (arg.type == nullptr && forwarded->value != nullptr) {
                 arg.type = forwarded->value->type();
             }
+        } else if (child->type() == gct::NodeKind::DREF) {
+            // A `let` bound to a literal is the constant the graph builder sees as this
+            // argument's static data; a rule whose type follows a constant scalar operand reads
+            // it as one. The binding stands for the name in this body, so a parameter or a
+            // written-over binding of the same name carries no constant.
+            const std::string name = moduleLevelName(child->name());
+            if (const Binding *binding = lookupValueBinding(name);
+                binding != nullptr && binding->constant.has_value() &&
+                binding->constant->known) {
+                arg.value = *binding->constant;
+            }
         }
         return arg;
     }
@@ -4586,8 +4597,17 @@ struct TypeChecker::Impl {
         // all of them by the group path, so their calls are operator use sites here too.
         std::vector<const gct::Node *> localCandidates;
         const RowView row = rowForName(name, localCandidates);
-        return row.ownNative || ((row.imported || row.builtin) && candidates != nullptr &&
-                                 candidates->isOperatorGroupName(module, moduleLevelName(name)));
+        // The prelude's native functions (`println`, `len`) are ordinary calls that the builder
+        // reaches through their written declarations; only a module's own native group and an
+        // imported operator group are operator use sites here.
+        const bool isGroup =
+            candidates != nullptr && candidates->isOperatorGroupName(module, moduleLevelName(name));
+        // A name is an operator use when the candidate source finds an operator group under it,
+        // whatever row it was read from: inside a view block or an instantiated generic the row
+        // does not carry the module-level import or built-in flags (`graphs`, `reinterp`). The
+        // prelude's native functions that are no group (`println`) stay ordinary calls, and the
+        // module's own table of body-less natives is an operator group as the builder reads it.
+        return isGroup || row.ownNative;
     }
 
     /// The variable a write target is rooted at, when the builder would rebuild that variable as
@@ -4825,6 +4845,23 @@ struct TypeChecker::Impl {
         if (!declared.empty() && declared != gct::kDiscardName) {
             Binding binding;
             binding.type   = boundType;
+            if (!isVar) {
+                for (size_t i = 0; i < node->size(); ++i) {
+                    const gct::node_ptr_t &child = node->at(i);
+                    if (child == nullptr || child->type() == gct::NodeKind::TYPE) {
+                        continue;
+                    }
+                    gct::node_ptr_t value = child;
+                    while (value != nullptr && value->type() == gct::NodeKind::CAST &&
+                           castIsIdentity(value)) {
+                        value = value->size() > 0 ? value->at(0) : nullptr;
+                    }
+                    ConstValue constant;
+                    if (literalConstant(value, constant)) {
+                        binding.constant = constant;
+                    }
+                }
+            }
             binding.record = bindingRecord(
                 isVar ? BindingRef::Kind::Variable : BindingRef::Kind::Local,
                 node,
@@ -5525,9 +5562,10 @@ struct TypeChecker::Impl {
         UseSite site;
         site.kind       = operatorCallee ? UseSiteKind::Operator
                                          : (predicate ? UseSiteKind::Predicate : UseSiteKind::Call);
-        site.node       = node;
-        site.callee     = target;
-        site.name       = name;
+        site.node        = node;
+        site.callee      = target;
+        site.operatorRef = tree.operRefOf(named);
+        site.name        = name;
         site.tree       = &tree;
         site.row        = rowForName(name, site.localCandidates);
         site.expected   = place.expected;
@@ -5573,6 +5611,14 @@ struct TypeChecker::Impl {
             (named->dataType() != nullptr && named->dataType()->code() == TypeCode::TypeVar);
         if (throughTypeVariable && resolution.status == Resolution::Status::NoMatch &&
             resolution.candidates.empty()) {
+            resolution.status = Resolution::Status::Undecided;
+        }
+        // A call through a value (`let p = len; p('abc')`, a parameter holding a function) has no
+        // declaration under the written name to choose from: its callee is a value whose building
+        // the call path does. Recording no-match here would turn a call the builder can build into
+        // a refusal; leave it undecided until the value-call path is recorded too.
+        if (site.kind == UseSiteKind::Call && resolution.status == Resolution::Status::NoMatch &&
+            resolution.candidates.empty() && lookupValueBinding(moduleLevelName(name)) != nullptr) {
             resolution.status = Resolution::Status::Undecided;
         }
         // A pipe's receiver that is a `T?`/`T!` is taken apart when no overload takes it as it is

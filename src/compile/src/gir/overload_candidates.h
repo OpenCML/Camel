@@ -40,7 +40,8 @@ class OverloadCandidates final : public camel::compile::typecheck::OverloadCandi
     std::vector<camel::compile::typecheck::Candidate> operatorCandidates(
         const camel::core::module::Module &user, const std::string &group,
         const camel::core::type::type_vec_t &withTypes,
-        const camel::core::type::type_vec_t &normTypes, bool declaringModules) override;
+        const camel::core::type::type_vec_t &normTypes, bool declaringModules,
+        std::optional<camel::core::OperId> operatorRef = std::nullopt) override;
 
     bool
     isOperatorGroupName(const camel::core::module::Module &user, const std::string &name) override;
@@ -90,6 +91,13 @@ class OverloadCandidates final : public camel::compile::typecheck::OverloadCandi
 
     void appendEntity(
         std::vector<camel::compile::typecheck::Candidate> &out, const void *entityHandle,
+        int layer) const;
+
+    /// The rules of one operator group, each as an `OperatorRule` candidate. The group is the
+    /// identity a compiler-emitted operator DREF carries (`graph:graph_of`), which no source row
+    /// spells as a declaration.
+    void appendRuleGroup(
+        std::vector<camel::compile::typecheck::Candidate> &out, const ::oper_group_ptr_t &group,
         int layer) const;
 
     /// A body-less native declaration as an ordinary function candidate: it has a written

@@ -52,7 +52,8 @@ class DeclarationCandidates final : public OverloadCandidateSource {
     std::vector<Candidate> operatorCandidates(
         const camel::core::module::Module &user, const std::string &group,
         const camel::core::type::type_vec_t &withTypes,
-        const camel::core::type::type_vec_t &normTypes, bool declaringModules) override;
+        const camel::core::type::type_vec_t &normTypes, bool declaringModules,
+        std::optional<camel::core::OperId> operatorRef = std::nullopt) override;
 
     /// A native group name (the prelude's `len`, a tensor module's `sum`) is not a row the
     /// declaration side spells; the graph builder's adapter knows the names it calls by group, so

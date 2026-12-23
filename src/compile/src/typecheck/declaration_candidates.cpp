@@ -108,11 +108,12 @@ std::vector<Candidate> DeclarationCandidates::nameCandidates(
 std::vector<Candidate> DeclarationCandidates::operatorCandidates(
     const camel::core::module::Module &user, const std::string &group,
     const camel::core::type::type_vec_t &withTypes, const camel::core::type::type_vec_t &normTypes,
-    bool declaringModules) {
+    bool declaringModules, std::optional<camel::core::OperId> operatorRef) {
     if (rest_ == nullptr) {
         return {};
     }
-    return rest_->operatorCandidates(user, group, withTypes, normTypes, declaringModules);
+    return rest_
+        ->operatorCandidates(user, group, withTypes, normTypes, declaringModules, operatorRef);
 }
 
 bool DeclarationCandidates::isOperatorGroupName(

@@ -233,6 +233,13 @@ bool literalRuleSetOf(const GCT::node_ptr_t &expr, std::vector<std::string> &nam
 
 } // namespace
 
+void Builder::reportInternalError(const GCT::node_ptr_t &origin, const std::string &message) {
+    diags_->of(InternalDiag::UnknownInternalError)
+        .atOrigin(origin != nullptr ? origin->origin() : camel::source::kInvalidOriginId)
+        .commit(message);
+    throw BuildAbortException();
+}
+
 /*
  * The rule names a call's `with` value gives when it is known at compile time. A literal rule set
  * (`[a, b]`, `a`) is read as written; a top-level constant array of rules is its constant value;
@@ -2072,17 +2079,250 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 overloadExpected = editBlockResultType(fallback);
             }
         }
-        operatorOverload = chooseOperatorOverload(
-            overloads->second,
-            withInputs,
-            normInputs,
-            withInputTypes,
-            normInputTypes,
-            gct,
-            [&accepts](FunctionType *funcType, bool entering) {
-                return accepts(funcType, entering, false);
-            },
-            overloadExpected);
+        // The resolver's record is the one choice: a program overload is the graph or template
+        // it names, a built-in rule is left to the group path below, and an ambiguity or an
+        // unmet condition is reported here with the same rendering the program path always used.
+        const GCT::TypedTree::TypedNode *typed = typedRecordOf(gct);
+        const GCT::TypedTree::ResolutionRecord *resolution =
+            typed != nullptr ? typed->resolution.get() : nullptr;
+        const OperatorOverloads &set = overloads->second;
+        if (resolution != nullptr) {
+            const std::string display =
+                camel::core::displayNameOf(set.ops != nullptr ? set.ops->name() : set.name);
+            if (resolution->status == GCT::TypedTree::ResolutionRecord::Status::Ambiguous &&
+                resolution->operatorProgram) {
+                rejectAmbiguousCall(
+                    display,
+                    strutil::join(normInputTypes, ", ", [](Type *t) { return t->toString(); }),
+                    resolution->ambiguity,
+                    gct->at(0));
+            }
+            if (resolution->status == GCT::TypedTree::ResolutionRecord::Status::UnmetCondition &&
+                resolution->operatorProgram) {
+                yieldToPipe(gct);
+                std::vector<std::string> conditions;
+                conditions.reserve(resolution->unmetConditions.size());
+                for (const auto &part : resolution->unmetConditions) {
+                    conditions.push_back(unmetConditionText(part));
+                }
+                std::sort(conditions.begin(), conditions.end());
+                conditions.erase(
+                    std::unique(conditions.begin(), conditions.end()),
+                    conditions.end());
+                diags_->of(SemanticDiag::WhenConditionUnmet)
+                    .atOrigin(gct->origin())
+                    .commit(
+                        display,
+                        strutil::join(normInputTypes, ", ", [](Type *t) { return t->toString(); }),
+                        strutil::join(conditions, "; ", [](const std::string &s) { return s; }));
+                throw BuildAbortException();
+            }
+            if (resolution->status == GCT::TypedTree::ResolutionRecord::Status::Selected) {
+                // A selected body the builder cannot find is not a reason to ask the rule group
+                // instead: the record is the choice, and a group is a different candidate set.
+                // The one exception is stated below and checked by URI: a native declaration's
+                // body is the group's rule, which the group path resolves from the same record.
+                const auto groupHolds = [&](const std::string &uri) {
+                    if (set.ops == nullptr || uri.empty()) {
+                        return false;
+                    }
+                    return std::any_of(
+                        set.ops->resolvers().begin(),
+                        set.ops->resolvers().end(),
+                        [&](const auto &rule) { return rule.first == uri; });
+                };
+                const auto selectedArguments = [&]() {
+                    return std::format(
+                        "<{}> ({})",
+                        strutil::join(withInputTypes, ", ", [](Type *t) { return t->toString(); }),
+                        strutil::join(normInputTypes, ", ", [](Type *t) { return t->toString(); }));
+                };
+                const GCT::TypedTree::SelectedDecl &selected = typed->selected;
+                if (selected.kind == GCT::TypedTree::SelectedDecl::Kind::Function &&
+                    !selected.resolvedOperator.native) {
+                    bool found = false;
+                    for (const compile_graph_ptr_t &graph : set.graphs) {
+                        if (graph->funcType() != resolution->selectedSourceSignature) {
+                            continue;
+                        }
+                        if (!graph->funcType()->hasExitType()) {
+                            if (failedBodies_.contains(graph.get())) {
+                                throw BuildAbortException();
+                            }
+                            diags_->of(SemanticDiag::CallingIncompleteFunction)
+                                .atOrigin(gct->origin())
+                                .commit(
+                                    displayNameOf(graph->name()),
+                                    graph->funcType()->toString());
+                            throw BuildAbortException();
+                        }
+                        operatorOverload = graph;
+                        found            = true;
+                        break;
+                    }
+                    if (!found && !groupHolds(selected.nativeUri)) {
+                        reportInternalError(
+                            gct,
+                            std::format(
+                                "the overload record selected function '{}' for arguments {} but "
+                                "the graph builder's overload set holds neither that graph nor a "
+                                "native rule '{}'",
+                                display,
+                                selectedArguments(),
+                                selected.nativeUri));
+                    }
+                } else if (selected.kind == GCT::TypedTree::SelectedDecl::Kind::Template) {
+                    for (const generic_template_ptr_t &tmpl : set.templates) {
+                        if (tmpl->funcType != resolution->selectedSourceSignature &&
+                            tmpl->func != resolution->selectedNode &&
+                            tmpl->decl.get() != resolution->selectedTemplate) {
+                            continue;
+                        }
+                        operatorOverload = resolveGenericCall(
+                            tmpl,
+                            withInputs,
+                            normInputs,
+                            withInputTypes,
+                            normInputTypes,
+                            gct,
+                            overloadExpected);
+                        if (operatorOverload != nullptr) {
+                            break;
+                        }
+                    }
+                    if (operatorOverload == nullptr && !groupHolds(selected.nativeUri)) {
+                        reportInternalError(
+                            gct,
+                            std::format(
+                                "the overload record selected template '{}' for arguments {} but "
+                                "the graph builder's overload set holds neither an instance of it "
+                                "nor a native rule '{}'",
+                                display,
+                                selectedArguments(),
+                                selected.nativeUri));
+                    }
+                } else if (
+                    selected.kind == GCT::TypedTree::SelectedDecl::Kind::Function &&
+                    !groupHolds(selected.nativeUri)) {
+                    reportInternalError(
+                        gct,
+                        std::format(
+                            "the overload record selected native function '{}' for arguments {} "
+                            "but the graph builder's rule group holds no rule '{}'",
+                            display,
+                            selectedArguments(),
+                            selected.nativeUri));
+                } else if (
+                    selected.kind != GCT::TypedTree::SelectedDecl::Kind::Rule &&
+                    selected.kind != GCT::TypedTree::SelectedDecl::Kind::Operator &&
+                    selected.kind != GCT::TypedTree::SelectedDecl::Kind::Function) {
+                    reportInternalError(
+                        gct,
+                        std::format(
+                            "the overload record selected no declaration for '{}' with arguments "
+                            "{}",
+                            display,
+                            selectedArguments()));
+                }
+            }
+        }
+        if (operatorOverload == nullptr &&
+            (resolution == nullptr ||
+             resolution->status == GCT::TypedTree::ResolutionRecord::Status::Undecided)) {
+            // A call the checker never walked (the plain operator a compound assignment is
+            // rewritten to, and the compiler's own operator calls) still chooses among the
+            // program's operator bodies here. A native rule whose signature and own `when` both
+            // hold keeps the call for the group path, which answers the record's Undecided or
+            // missing rule; a rule whose condition is false is not a candidate for this call.
+            bool nativeTakes = false;
+            if (set.ops != nullptr) {
+                std::vector<StaticArg> statics;
+                statics.reserve(normInputs.size());
+                for (const Argument &input : normInputs) {
+                    statics.push_back(staticArgOf(input.node));
+                }
+                // The built-in layer is asked the same question the resolver asks: the with and
+                // ordinary arguments as written, then each rule's own `when`. A group rule that
+                // takes this call owns it until a program body is the exact match.
+                if (set.ops->resolve(withInputTypes, normInputTypes, statics).has_value()) {
+                    for (const auto &[uri, resolver] : set.ops->resolvers()) {
+                        (void)uri;
+                        if (ruleVerdictForCall(
+                                resolver,
+                                set.ops->name(),
+                                withInputTypes,
+                                normInputTypes) == RuleVerdict::Applies) {
+                            nativeTakes = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            const auto exactFor = [&](FunctionType *type) {
+                if (type == nullptr || type->withTypesCount() != 0 ||
+                    type->normTypesCount() != normInputTypes.size()) {
+                    return false;
+                }
+                for (size_t i = 0; i < normInputTypes.size(); ++i) {
+                    if (!type->normTypeAt(i)->equals(valueTypeOf(normInputTypes[i]))) {
+                        return false;
+                    }
+                }
+                return true;
+            };
+            std::vector<compile_graph_ptr_t> graphs;
+            for (const compile_graph_ptr_t &graph : set.graphs) {
+                if (graph != nullptr && (accepts(graph->funcType(), false, false) ||
+                                         accepts(graph->funcType(), true, false))) {
+                    graphs.push_back(graph);
+                }
+            }
+            std::vector<generic_template_ptr_t> templates;
+            for (const generic_template_ptr_t &tmpl : set.templates) {
+                if (tmpl != nullptr && genericCandidateBinds(
+                                           tmpl,
+                                           withInputs,
+                                           normInputs,
+                                           withInputTypes,
+                                           normInputTypes,
+                                           nullptr)) {
+                    templates.push_back(tmpl);
+                }
+            }
+            // A program body exactly typed for these arguments is preferred over a native rule
+            // that takes them as a family, as the old operator choice did; otherwise a native
+            // rule that holds leaves the call to the group path.
+            if (!nativeTakes ||
+                (templates.empty() && std::ranges::any_of(graphs, [&](const auto &graph) {
+                     return exactFor(graph->funcType());
+                 }))) {
+                if (graphs.size() == 1 && templates.empty()) {
+                    const compile_graph_ptr_t &chosen = graphs.front();
+                    if (!chosen->funcType()->hasExitType()) {
+                        if (failedBodies_.contains(chosen.get())) {
+                            throw BuildAbortException(); // its body is in error, reported there
+                        }
+                        diags_->of(SemanticDiag::CallingIncompleteFunction)
+                            .atOrigin(gct->origin())
+                            .commit(displayNameOf(chosen->name()), chosen->funcType()->toString());
+                        throw BuildAbortException();
+                    }
+                    operatorOverload = chosen;
+                } else if (graphs.empty() && templates.size() == 1) {
+                    operatorOverload = resolveGenericCall(
+                        templates.front(),
+                        withInputs,
+                        normInputs,
+                        withInputTypes,
+                        normInputTypes,
+                        gct,
+                        overloadExpected);
+                    if (operatorOverload == nullptr) {
+                        throw BuildAbortException();
+                    }
+                }
+            }
+        }
     }
     if (operatorOverload != nullptr) {
         checkIndexAxis();
@@ -2601,17 +2841,50 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 withInputTypes,
                 normInputTypes,
                 gct);
+            // The resolver's record is the one choice this call reads: whether the literal
+            // adaptation ran, whether the call the failed first reading was retried with a
+            // literal in the other operand's type, and which rule answered.
+            const GCT::TypedTree::TypedNode *groupTyped = typedRecordOf(gct);
+            const GCT::TypedTree::ResolutionRecord *groupResolution =
+                groupTyped != nullptr ? groupTyped->resolution.get() : nullptr;
             // Design principles 5.1: a literal operand takes the type of the other operand
             // (`x * 2 + 1` with `x: f32`). Done before the resolvers see the arguments,
             // because a resolver matches types exactly. Only a binary arithmetic or
             // comparison operator relates its operands so: the operands of a tuple or an
             // array are independent, and a with-argument has a parameter of its own.
-            if (withInputs.empty() && normInputs.size() == 2) {
+            const bool groupUndecided =
+                groupResolution != nullptr &&
+                groupResolution->status == GCT::TypedTree::ResolutionRecord::Status::Undecided;
+            if ((groupResolution == nullptr || groupResolution->initialAdapted || groupUndecided) &&
+                withInputs.empty() && normInputs.size() == 2) {
                 adaptLiteralOperands(ops->name(), normInputs, normInputTypes, gct);
+            }
+            // A selected call that needed the failed first reading retried with the literal in
+            // the other operand's type takes the retried arguments; a call the first reading
+            // answered keeps them as written.
+            std::optional<std::vector<StaticArg>> retriedStatics;
+            if (groupResolution != nullptr && groupResolution->literalRetryAdapted &&
+                withInputs.empty() && normInputs.size() == 2) {
+                std::vector<Argument> retriedInputs = normInputs;
+                type_vec_t retriedTypes             = normInputTypes;
+                adaptLiteralOperands(ops->name(), retriedInputs, retriedTypes, gct, true);
+                if (retriedTypes != normInputTypes) {
+                    normInputs     = std::move(retriedInputs);
+                    normInputTypes = std::move(retriedTypes);
+                    std::vector<StaticArg> statics;
+                    statics.reserve(normInputs.size());
+                    for (const Argument &input : normInputs) {
+                        statics.push_back(staticArgOf(input.node));
+                    }
+                    retriedStatics = std::move(statics);
+                }
             }
             // The two lists the resolution reads besides the argument types. Taking the explicit
             // type arguments consumes them, so this is asked here, where the call resolves.
             auto resolutionInputs = takeCallResolutionInputs(targetNode, withInputs, normInputs);
+            if (retriedStatics.has_value()) {
+                resolutionInputs.statics = std::move(*retriedStatics);
+            }
             // Candidates that took the arguments but whose own `when` condition is false: if no
             // other candidate applies, the call is reported as one whose conditions are unmet
             // (design principles 4.4), not as an ordinary mismatch and never by writing order.
@@ -2653,17 +2926,134 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                     return rebound;
                 }
             }
-            auto res = resolveGroupedCall(
-                ops,
-                resolutionInputs.explicitTypes,
-                expectedResult,
-                withInputTypes,
-                normInputTypes,
-                resolutionInputs.statics,
-                unmetConditions,
-                &ambiguousConditions,
-                &withInputs,
-                gct);
+            std::optional<oper_idx_ptr_t> res;
+            const std::optional<ImplKernel> kernelOfGroup = implKernelOfGroup(ops);
+            if (groupResolution != nullptr) {
+                // A selected rule is resolved as itself. A native declaration of a module (a
+                // body-less `export func` of a C++ module, written like an ordinary call and
+                // answered by the group's rule) names its rule by the native URI: the candidate
+                // is the declaration and the group still holds the rule that takes this call.
+                const auto &selected =
+                    groupTyped != nullptr ? groupTyped->selected : GCT::TypedTree::SelectedDecl{};
+                const bool selectedRule = selected.kind == GCT::TypedTree::SelectedDecl::Kind::Rule;
+                const bool selectedNative =
+                    (selected.kind == GCT::TypedTree::SelectedDecl::Kind::Function ||
+                     selected.kind == GCT::TypedTree::SelectedDecl::Kind::Template) &&
+                    !selected.nativeUri.empty();
+                // A direct call of a non-generic `#impl` function selects the semantic body; the
+                // DREF the builder follows for that callee is the kernel group, whose one rule is
+                // the implementation the body names. That is the same call, not a second choice.
+                const bool selectedImplBody =
+                    selected.kind == GCT::TypedTree::SelectedDecl::Kind::Function &&
+                    selected.nativeUri.empty() && kernelOfGroup.has_value();
+                // A pipe's record names the rule for the receiver's payload when no overload takes
+                // the tagged receiver as it is (`visitPipeLink`): the call built with the receiver
+                // as written is not that call, and the peeled arm is the one the record answers.
+                if (selectedRule && GCT::Tree::of(gct)->isPipe(gct) && !normInputTypes.empty() &&
+                    asTagged(normInputTypes[0]) != nullptr && selected.signature != nullptr &&
+                    selected.signature->normTypesCount() > 0 &&
+                    asTagged(selected.signature->normTypeAt(0)) == nullptr) {
+                    throw PipeNoMatch();
+                }
+                if (groupResolution->status == GCT::TypedTree::ResolutionRecord::Status::Selected &&
+                    groupTyped != nullptr && !selectedRule && !selectedNative &&
+                    !selectedImplBody) {
+                    reportInternalError(
+                        gct,
+                        std::format(
+                            "the overload record selected a body of kind {} for '{}' but the "
+                            "group path holds neither a rule identity nor a native URI",
+                            static_cast<int>(selected.kind),
+                            ops->name()));
+                }
+                if (groupResolution->status == GCT::TypedTree::ResolutionRecord::Status::Selected &&
+                    groupTyped != nullptr && (selectedRule || selectedNative || selectedImplBody)) {
+                    GCT::TypedTree::ResolvedOperator operatorOfThisCall = selected.resolvedOperator;
+                    if (operatorOfThisCall.uri.empty()) {
+                        operatorOfThisCall.uri =
+                            selectedImplBody ? kernelOfGroup->uri : selected.nativeUri;
+                    }
+                    res = resolveSelectedOperatorRule(
+                        ops,
+                        resolutionInputs.explicitTypes,
+                        expectedResult,
+                        withInputTypes,
+                        normInputTypes,
+                        resolutionInputs.statics,
+                        &withInputs,
+                        gct,
+                        operatorOfThisCall);
+                } else if (
+                    groupResolution->status ==
+                        GCT::TypedTree::ResolutionRecord::Status::UnmetCondition &&
+                    !groupResolution->operatorProgram) {
+                    for (const auto &[candidate, condition] : groupResolution->unmetConditions) {
+                        unmetConditions.emplace_back(candidate, condition);
+                    }
+                } else if (
+                    groupResolution->status ==
+                        GCT::TypedTree::ResolutionRecord::Status::Ambiguous &&
+                    !groupResolution->operatorProgram) {
+                    ambiguousConditions = groupResolution->ambiguity;
+                }
+            }
+            if (!res.has_value() &&
+                (groupResolution == nullptr ||
+                 groupResolution->status == GCT::TypedTree::ResolutionRecord::Status::Undecided)) {
+                // The checker left this call without a selected body: it never walked a
+                // compiler-made call, or a candidate's type-layer condition is beyond its
+                // reading. The group's rules are the fallback until that reading reaches the
+                // checker; a record that selected, refused or found the call ambiguous is not
+                // re-answered here.
+                res = resolveUnrecordedGroupedCall(
+                    ops,
+                    resolutionInputs.explicitTypes,
+                    expectedResult,
+                    withInputTypes,
+                    normInputTypes,
+                    resolutionInputs.statics,
+                    unmetConditions,
+                    &ambiguousConditions,
+                    &withInputs,
+                    gct);
+                if (!res.has_value() && withInputs.empty() && normInputs.size() == 2) {
+                    // A call the checker left undecided still retries with a literal operand in
+                    // the other operand's type, as a call the checker never walked does (`x * 2.0`
+                    // with `x: f32` and a `*` group whose kernel rule takes a constant scalar):
+                    // the retry is the builder's, the candidate's own resolver the one that
+                    // decides. A selected record already made this retry; an undecided one could
+                    // not.
+                    std::vector<Argument> retriedInputs = normInputs;
+                    type_vec_t retriedTypes             = normInputTypes;
+                    adaptLiteralOperands(ops->name(), retriedInputs, retriedTypes, gct, true);
+                    if (retriedTypes != normInputTypes) {
+                        std::vector<StaticArg> retriedStatics;
+                        retriedStatics.reserve(retriedInputs.size());
+                        for (const Argument &input : retriedInputs) {
+                            retriedStatics.push_back(staticArgOf(input.node));
+                        }
+                        std::vector<std::pair<std::string, std::string>> retriedUnmet;
+                        std::vector<std::string> retriedAmbiguous;
+                        std::optional<oper_idx_ptr_t> retried = resolveUnrecordedGroupedCall(
+                            ops,
+                            resolutionInputs.explicitTypes,
+                            expectedResult,
+                            withInputTypes,
+                            retriedTypes,
+                            retriedStatics,
+                            retriedUnmet,
+                            &retriedAmbiguous,
+                            &withInputs,
+                            gct);
+                        if (retried.has_value()) {
+                            normInputs               = std::move(retriedInputs);
+                            normInputTypes           = std::move(retriedTypes);
+                            resolutionInputs.statics = std::move(retriedStatics);
+                            res                      = std::move(retried);
+                        }
+                    }
+                }
+            }
             if (res.has_value()) {
                 checkIndexAxis();
                 // A call that resolves in an `#impl` function's kernel group reaches the
@@ -2759,115 +3149,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                         }
                     }
                 }
-                // A literal operand takes the other operand's type in a named operator call too:
-                // `add(x, 2.0)` with an f32 tensor is the f32 sum, as `x * 2.0` already is
-                // (design principles 5.1). Tried only where the first resolution failed, so an
-                // operand of another meaning in the same position - an index, a shape - keeps its
-                // type, and a predicate that still does not fit reports as it always did. The
-                // adapted call is resolved again; when that fails too, the original report stands.
-                std::vector<Argument> retriedInputs = normInputs;
-                type_vec_t retriedTypes             = normInputTypes;
-                adaptLiteralOperands(ops->name(), retriedInputs, retriedTypes, gct, true);
-                if (retriedTypes != normInputTypes) {
-                    std::vector<StaticArg> retriedStatics;
-                    retriedStatics.reserve(retriedInputs.size());
-                    for (const Argument &input : retriedInputs) {
-                        retriedStatics.push_back(staticArgOf(input.node));
-                    }
-                    // The adapted call is tried with its own candidates and its own conditions;
-                    // its answer is dropped when it fails, because the report the call gets is
-                    // about the arguments the program wrote (the conditions below stand too).
-                    // An ambiguity it finds is not such an answer and is reported below.
-                    std::vector<std::pair<std::string, std::string>> retriedUnmet;
-                    auto retried = resolveGroupedCall(
-                        ops,
-                        resolutionInputs.explicitTypes,
-                        expectedResult,
-                        withInputTypes,
-                        retriedTypes,
-                        retriedStatics,
-                        retriedUnmet,
-                        &ambiguousConditions,
-                        &withInputs,
-                        gct);
-                    if (retried.has_value()) {
-                        normInputs     = std::move(retriedInputs);
-                        normInputTypes = std::move(retriedTypes);
-                        resolutionInputs.statics = std::move(retriedStatics);
-                        res            = retried;
-                    }
                 }
-            }
-            if (!res.has_value()) {
-                // A range in a position a declared rule writes as an array reaches that rule
-                // through the conversion the library declares (design principles 5.4): the group
-                // is asked again with the array the range converts to, `int[]`, in those positions
-                // only. The answer is the rule's; the conversion itself is made when the chosen
-                // rule's parameters are entered (enterParameters, coerceTo), as for every other
-                // entrance. Tried only where the first resolution failed, so a call that already
-                // has an answer keeps it.
-                type_vec_t enteredTypes = rangeEnteredTypes(ops, normInputTypes);
-                if (enteredTypes != normInputTypes) {
-                    // The argument nodes stay the ones written: only the types the rules are
-                    // asked about change.
-                    auto held      = normInputTypes;
-                    normInputTypes = enteredTypes;
-                    std::vector<std::pair<std::string, std::string>> enteredUnmet;
-                    std::vector<StaticArg> sameStatics = resolutionInputs.statics;
-                    auto answered                      = resolveGroupedCall(
-                        ops,
-                        resolutionInputs.explicitTypes,
-                        expectedResult,
-                        withInputTypes,
-                        normInputTypes,
-                        sameStatics,
-                        enteredUnmet,
-                        &ambiguousConditions,
-                        &withInputs,
-                        gct);
-                    if (answered.has_value()) {
-                        res = answered;
-                    } else {
-                        normInputTypes = std::move(held);
-                    }
-                }
-                // A written operand that is exactly the payload of a rule's `T?` / `T!`
-                // parameter enters that parameter (design principles 3.8): the rule is asked
-                // again with the parameter's own form in that place, and the box is made when
-                // the chosen rule's parameters are entered (`enterConvertedParameters`,
-                // `coerceTo`) -- the two steps an ordinary call takes for this position
-                // (`enteringTypes` and the conversion). Tried here, after the first resolution
-                // failed, so a call that already has an answer keeps it; the direction that
-                // enters is the one the form states, so a `T?` operand in a `T` position is not
-                // this question and a value already of the form is not put into it again. A
-                // position the call writes a constant at keeps the type it wrote, because the
-                // rule's checks read that constant as the word the type states
-                // (`enteredFormTypes`).
-                type_vec_t formTypes =
-                    enteredFormTypes(ops, normInputTypes, resolutionInputs.statics);
-                if (formTypes != normInputTypes) {
-                    auto held      = normInputTypes;
-                    normInputTypes = formTypes;
-                    std::vector<std::pair<std::string, std::string>> formUnmet;
-                    std::vector<StaticArg> sameStatics = resolutionInputs.statics;
-                    auto answered                      = resolveGroupedCall(
-                        ops,
-                        resolutionInputs.explicitTypes,
-                        expectedResult,
-                        withInputTypes,
-                        normInputTypes,
-                        sameStatics,
-                        formUnmet,
-                        &ambiguousConditions,
-                        &withInputs,
-                        gct);
-                    if (answered.has_value()) {
-                        res = answered;
-                    } else {
-                        normInputTypes = std::move(held);
-                    }
-                }
-            }
             if (!ambiguousConditions.empty()) {
                 // The candidates are listed each with the condition it wrote, sorted, so that
                 // two files holding one program with the declarations in the two orders report
@@ -2905,8 +3187,8 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                             continue;
                         }
                         listed.emplace_back(signature, text);
-                        conditions +=
-                            (conditions.empty() ? "" : "; ") + signature + " — when " + text;
+                        conditions += (conditions.empty() ? "" : "; ") +
+                                      unmetConditionText(std::pair{signature, text});
                     }
                     const std::string argTypes = std::format(
                         "<{}> ({})",
@@ -3268,8 +3550,8 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 argumentSignature != nullptr ? argumentSignature : targetFuncType,
                 withInputs);
             // A range at a position this rule writes as an array is the array here, not the range
-            // it was written as: the rule was chosen with the array the conversion makes
-            // (`rangeEnteredTypes`), and the operand the node reads is that converted value, so
+            // it was written as: the resolver chose the rule with the array the conversion makes,
+            // and the operand the node reads is that converted value, so
             // that what the node says about its inputs -- its index-semantics instance among them
             // -- is what it says when the program writes the array itself. A range at a position
             // that states no array (`f(x: T)`) keeps its own type and is passed as the value it
@@ -3659,11 +3941,11 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     // one as it enters -- and read back out when an open-rank argument enters a parameter of the
     // element type. The third is a value that enters a `T?` / `T!` parameter (design principles
     // 3.8): the operand is put into the form the parameter states, which is the type the group was
-    // asked with when the operand is that form's payload (`enteredFormTypes`). A call argument is
-    // the one entrance that is not a position's own `coerceTo`, so without this the callee would
-    // read a slot that holds the element as if it were an array, or a value where the form is
-    // expected. What the judgement reads is the type the node holds: `types[i]` may already have
-    // been written as the parameter's form by the retry that asked the rules with it, and the
+    // asked with when the operand is that form's payload (the resolver's form entrance). A call
+    // argument is the one entrance that is not a position's own `coerceTo`, so without this the
+    // callee would read a slot that holds the element as if it were an array, or a value where the
+    // form is expected. What the judgement reads is the type the node holds: `types[i]` may already
+    // have been written as the parameter's form by the retry that asked the rules with it, and the
     // conversion is about the value, not the record of it.
     const auto enterConvertedParameters = [&](FunctionType *funcType) {
         const auto enter = [&](std::vector<Argument> &inputs, type_vec_t &types, bool with) {

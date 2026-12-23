@@ -82,7 +82,8 @@ class OverloadCandidateSource {
     virtual std::vector<Candidate> operatorCandidates(
         const camel::core::module::Module &user, const std::string &group,
         const camel::core::type::type_vec_t &withTypes,
-        const camel::core::type::type_vec_t &normTypes, bool declaringModules) = 0;
+        const camel::core::type::type_vec_t &normTypes, bool declaringModules,
+        std::optional<camel::core::OperId> operatorRef = std::nullopt) = 0;
 
     /// The value type of a range and the array type it converts to, read from the prelude's own
     /// declarations; null when that layer has not stated them. The operator path asks for these

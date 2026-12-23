@@ -254,45 +254,53 @@ void OverloadCandidates::appendEntity(
         }
     }
     if (set.ops != nullptr) {
-        operatorGroups_.push_back(set.ops);
-        const auto &rules = set.ops->resolvers();
-        for (size_t i = 0; i < rules.size(); ++i) {
-            Candidate candidate;
-            candidate.form         = Candidate::Form::OperatorRule;
-            candidate.native       = true;
-            candidate.nativeEntity = set.ops.get();
-            candidate.nativeRule   = rules[i].second.get();
-            candidate.operGroup    = set.ops.get();
-            // The written declaration is the rule's signature where the rule itself has no fixed
-            // one (`DeclaredFuncTypeResolver`): without it a generic rule is never asked with its
-            // type variables bound from the arguments.
-            FunctionType *ruleSignature = rules[i].second != nullptr
-                                              ? (rules[i].second->fixedSignature() != nullptr
-                                                     ? rules[i].second->fixedSignature()
-                                                     : rules[i].second->declaredSignature())
-                                              : nullptr;
-            candidate.signature         = ruleSignature;
-            // A native rule whose written signature is generic is a generic candidate like a
-            // program template: its type variables are bound from the call's arguments. A rule
-            // whose signature the layer computes has no type variables to bind here.
-            candidate.genericTemplate =
-                ruleSignature != nullptr && camel::core::type::containsTypeVar(ruleSignature);
-            candidate.ruleIndex = i;
-            candidate.ruleUri   = rules[i].first;
-            candidate.nativeUri = rules[i].first;
-            candidate.layer     = layer;
-            // A body-less declaration's own `when` condition: the rule takes the arguments only
-            // where the condition holds, exactly as the graph builder's rule verdict asks. The
-            // condition lives in the program's rule table, beside the unit that declared it.
-            if (rules[i].second != nullptr && builder_.program_ != nullptr) {
-                const auto condition =
-                    builder_.program_->nativeRuleConditions_.find(rules[i].second.get());
-                if (condition != builder_.program_->nativeRuleConditions_.end()) {
-                    candidate.when = &condition->second.clause;
-                }
+        appendRuleGroup(out, set.ops, layer);
+    }
+}
+
+void OverloadCandidates::appendRuleGroup(
+    std::vector<Candidate> &out, const ::oper_group_ptr_t &group, int layer) const {
+    if (group == nullptr) {
+        return;
+    }
+    operatorGroups_.push_back(group);
+    const auto &rules = group->resolvers();
+    for (size_t i = 0; i < rules.size(); ++i) {
+        Candidate candidate;
+        candidate.form         = Candidate::Form::OperatorRule;
+        candidate.native       = true;
+        candidate.nativeEntity = group.get();
+        candidate.nativeRule   = rules[i].second.get();
+        candidate.operGroup    = group.get();
+        // The written declaration is the rule's signature where the rule itself has no fixed
+        // one (`DeclaredFuncTypeResolver`): without it a generic rule is never asked with its
+        // type variables bound from the arguments.
+        FunctionType *ruleSignature = rules[i].second != nullptr
+                                          ? (rules[i].second->fixedSignature() != nullptr
+                                                 ? rules[i].second->fixedSignature()
+                                                 : rules[i].second->declaredSignature())
+                                          : nullptr;
+        candidate.signature         = ruleSignature;
+        // A native rule whose written signature is generic is a generic candidate like a
+        // program template: its type variables are bound from the call's arguments. A rule
+        // whose signature the layer computes has no type variables to bind here.
+        candidate.genericTemplate =
+            ruleSignature != nullptr && camel::core::type::containsTypeVar(ruleSignature);
+        candidate.ruleIndex = i;
+        candidate.ruleUri   = rules[i].first;
+        candidate.nativeUri = rules[i].first;
+        candidate.layer     = layer;
+        // A body-less declaration's own `when` condition: the rule takes the arguments only
+        // where the condition holds, exactly as the graph builder's rule verdict asks. The
+        // condition lives in the program's rule table, beside the unit that declared it.
+        if (rules[i].second != nullptr && builder_.program_ != nullptr) {
+            const auto condition =
+                builder_.program_->nativeRuleConditions_.find(rules[i].second.get());
+            if (condition != builder_.program_->nativeRuleConditions_.end()) {
+                candidate.when = &condition->second.clause;
             }
-            out.push_back(std::move(candidate));
         }
+        out.push_back(std::move(candidate));
     }
 }
 
@@ -635,10 +643,10 @@ bool OverloadCandidates::isOperatorGroupName(
     if (name.empty()) {
         return false;
     }
-    // The caller has already read the row: only an explicitly imported name or the module's own
-    // table of body-less native declarations reaches here. The prelude's and the built-in
-    // module's native names that a user module merely sees through the prelude row stay on the
-    // ordinary call path.
+    // A name is an operator group when the candidate source finds an operator group under it,
+    // whatever row the name was read from: inside a view block or an instantiated generic the row
+    // does not carry the module-level import or built-in flags, and the graph builder still
+    // resolves the call through the group.
     const auto candidates = operatorCandidates(user, name, {}, {}, false);
     return std::any_of(candidates.begin(), candidates.end(), [](const Candidate &candidate) {
         return candidate.form == Candidate::Form::OperatorRule;
@@ -648,10 +656,36 @@ bool OverloadCandidates::isOperatorGroupName(
 std::vector<Candidate> OverloadCandidates::operatorCandidates(
     const camel::core::module::Module &user, const std::string &group,
     const camel::core::type::type_vec_t &withTypes, const camel::core::type::type_vec_t &normTypes,
-    bool declaringModules) {
+    bool declaringModules, std::optional<camel::core::OperId> operatorRef) {
     std::vector<Candidate> out;
     if (user.name().empty() || group.empty()) {
         return out;
+    }
+    // An operator DREF the compiler made (`view` lowers to `graph_of::<F>`) names a rule group
+    // by its operator identity, not by a name any row of this module holds: read the group's
+    // rules from the identity, as the graph builder's `operRef` branch reads the group itself.
+    if (operatorRef.has_value()) {
+        appendRuleGroup(out, builder_.internalOperatorGroup(*operatorRef), 2);
+    }
+    // The built-in module's group is the layer whose rules the graph builder resolves by URI.
+    // The prelude's declarations of those same operators can reach this set again as rules
+    // rebuilt from the written declarations (their signatures accept types the kernel rule
+    // refuses); a rule of the built-in group under the same URI is that rule, so an imported
+    // copy of it is not a second candidate.
+    std::vector<std::pair<std::string, const void *>> builtinRules;
+    if (builder_.context_ != nullptr) {
+        if (const auto builtins = builder_.context_->importModule(""); builtins != nullptr) {
+            if (const auto entity = builtins->getNativeEntity(Reference(group));
+                entity.has_value()) {
+                Builder::OperatorOverloads set;
+                builder_.gatherOverloads(*entity, set, false);
+                if (set.ops != nullptr) {
+                    for (const auto &[uri, resolver] : set.ops->resolvers()) {
+                        builtinRules.emplace_back(uri, resolver.get());
+                    }
+                }
+            }
+        }
     }
     {
         const Reference reference(group);
@@ -744,6 +778,18 @@ std::vector<Candidate> OverloadCandidates::operatorCandidates(
         unique.reserve(out.size());
         for (Candidate &candidate : out) {
             if (candidate.form == Candidate::Form::OperatorRule) {
+                // A rule read from an imported/prelude declaration under a URI the built-in group
+                // holds is a second candidate for that operator unless it is the built-in rule's
+                // own resolver; the built-in group's rule is the one the builder resolves.
+                if (candidate.layer >= 2 &&
+                    std::ranges::any_of(builtinRules, [&](const auto &rule) {
+                        const bool sameUri = rule.first == candidate.ruleUri;
+                        const bool sameRule =
+                            rule.second != nullptr && rule.second == candidate.nativeRule;
+                        return sameUri && !sameRule;
+                    })) {
+                    continue;
+                }
                 const bool seen =
                     std::any_of(unique.begin(), unique.end(), [&](const Candidate &kept) {
                         if (kept.form != Candidate::Form::OperatorRule) {
