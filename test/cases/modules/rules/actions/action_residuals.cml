@@ -185,17 +185,3 @@ func main() sync {
     let g = erasedRewrite()
     return a + b + c + d + e + f + g
 }
-
-// The native wait test reads this pair and this graph: the root division waits, and the block
-// answers a gate that already waits, so the root's wait has to be added to it explicitly.
-func wait_pair__lhs(x: int) => int {
-    return x / 1
-}
-
-func wait_pair__rhs(x: int) => int {
-    return x
-}
-
-func action_wait_subject(a: int) => int {
-    return a / 1
-}

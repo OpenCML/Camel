@@ -107,9 +107,10 @@ timeout_ms = 30000
 name = "rules.action_wait_inherited"
 desc = "The block answers a gate that already waits, so the engine's ordinary place-taking does not move the matched root's wait to it; the action path adds the root's wait to the new writing explicitly. The graph is read after the rewrite: the root waits once, the made gate waits once before and twice after, and one of the two is the root's wait."
 kind = "behavior"
-case = "../../../cases/modules/rules/actions/action_residuals.cml"
+case = "../../../cases/modules/rules/actions/wait_pair.cml"
 args = ["${case}", "test::rules", "std::nop"]
 expect_exit = 0
 expect_stdout_contains = ["RULES compiled=1", "ACTION wait root=1 made_before=1 made_after=2 inherited=1 applied=1"]
+expect_stdout_not_contains = ["RULES error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 30000
