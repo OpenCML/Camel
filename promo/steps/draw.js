@@ -109,7 +109,7 @@ function camera(t, stops) {
 // ---- code ----
 
 const CHAR = 1200 / 2048; // of the code font: every letter is this wide, for a size of one
-const WORDS = /^(with|func|let|return|rule|class|def|if|then|else)$/, NAMES = { q: 'q', query: 'q', k: 'k', v: 'v' };
+const WORDS = /^(with|func|let|return|rule|class|def|if|then|else)$/, NAMES = { q: 'q', query: 'q', k: 'k', v: 'v', a: 'q', b: 'k', c: 'v' };
 const tokens = (s) => [...s.matchAll(/'[^']*'|\w+|\s+|[^\w\s]/g)].filter((m) => m[0].trim()).map((m, i, all) => ({ s: m[0], at: m.index, name: NAMES[m[0]] && all[i - 1]?.[0] !== '.' ? NAMES[m[0]] : null }));
 // words of the language are quiet, and a name has the colour of its value, as far as `known` says
 function token({ s, name }, x, y, size, a, known = 1) {
