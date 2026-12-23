@@ -18,3 +18,8 @@ after = ["C-1216-485"]
 id = "C-1216-494"
 do = "mixed_loop_answer_gradient 的 prl 后端 rc=134：BytecodeHandoff ChainScope::onFork/markSlotHandedOver 后 Tuple::updateRefs 不变量（4 members vs type 2）；查 handoff/hosted 的 tuple 表示并修"
 done = "mixed_loop_answer_gradient prl 给出 12.0 与 9.0；plan 条目加 prl 后端；changed/guards/AST；不混 C-485 转置种子"
+
+[[card]]
+id = "C-1216-496"
+do = "105ae（C-488 cf478f05dd）后 modules.rules_actions rules.action_wait_inherited 新红：fold_mul/noop/replace_add_zero 报 the two sides do not have the same parameters；查 RHS 闭包改动对既有规则编译的影响并修"
+done = "rules.action_wait_inherited 绿（RULES compiled=1）；rules 与 rules_actions 两计划及 rule_rhs_closure 例全绿；changed 对 335 红表 new=0；guards/AST/traces"
