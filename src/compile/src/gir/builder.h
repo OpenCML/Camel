@@ -4835,15 +4835,17 @@ class Builder {
     // already compared by identity; a target that makes a fresh node (a `var` read, a call)
     // therefore never matches an earlier round.
     size_t staticExpansionDepth_ = 0;
-    /// How many static forms (`match type`, `static for`, `static loop`, a static comprehension)
-    /// are being built: their type operands and shapes are read here before the expansion round
-    /// itself, and the checker's ordinary walk does not answer those reads.
-    size_t staticTypeResolutionDepth_ = 0;
-    struct StaticTypeResolutionScope {
-        explicit StaticTypeResolutionScope(Builder &builder) : builder_(builder) {
-            ++builder_.staticTypeResolutionDepth_;
+    /// The static expansion rounds the graph builder is in, outermost first: each static
+    /// loop/`static for` round under its node, and each rest/with-rest expansion under its call
+    /// node. A written `typeof` read while building a round is answered from the checker's record
+    /// for this path (`TypedNode::typeofRoundTypes`), the same path the checker walked.
+    std::vector<GCT::TypedTree::TypeOfRound> typeOfRounds_;
+    struct TypeOfRoundScope {
+        TypeOfRoundScope(Builder &builder, const GCT::node_ptr_t &node, uint32_t index)
+            : builder_(builder) {
+            builder_.typeOfRounds_.push_back(GCT::TypedTree::TypeOfRound{node, index});
         }
-        ~StaticTypeResolutionScope() { --builder_.staticTypeResolutionDepth_; }
+        ~TypeOfRoundScope() { builder_.typeOfRounds_.pop_back(); }
         Builder &builder_;
     };
     /// A path assignment (design principles 3.5): `v.f = e`, `v[i] = e`, `v[i].f += e`, any

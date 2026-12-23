@@ -4238,11 +4238,13 @@ Type *Builder::resolveTypeNode(Type *type, const GCT::node_ptr_t &at) {
         const auto *variable = tt::as_ptr<TypeVarType>(held);
         return operandNamed(variable->name());
     };
-    // `typeof e`: the type of the value `e` would have, inferred without evaluating it. A
-    // build-time tuple is taken without a FILL, as `indices` and `...` take one. The type
-    // checker answers for a written type; the old inference remains for static rounds and for
-    // the two operands it cannot type yet (a pending generic call, or a call/operator with no
-    // matching overload), until those places record their own answer.
+    // `typeof e`: the type of the value `e` would have. A build-time tuple is taken without a
+    // FILL, as `indices` and `...` take one. The type checker answers for a written type, in the
+    // current static expansion round path (`typeofRoundTypes`), or outside any round from the
+    // ordinary record (`typeofTypes`). The old inference remains only for the two operands the
+    // checker cannot type yet (a pending generic call, a call/operator with no matching overload)
+    // and for a static `typeof` over the field `tags` the checker cannot see before the graph
+    // builder registers them; it never reports `TypeOfNotAValue`.
     const auto resolvePlaceholder = [&](Type *held) -> Type * {
         GCT::node_ptr_t expression = operandOf(held);
         GUARD(expression != nullptr, "typeof holds the expression it was made with.");
@@ -4252,6 +4254,31 @@ Type *Builder::resolveTypeNode(Type *type, const GCT::node_ptr_t &at) {
         Fallback fallback      = Fallback::None;
         if (const GCT::TypedTree::TypedNode *record = at != nullptr ? typedRecordOf(at) : nullptr;
             record != nullptr) {
+            // Static expansion records are keyed by the round path the checker walked; an exact
+            // path wins over a loop's `kAnyRound` record, which stands for every round of a loop
+            // the checker could not count.
+            if (const auto rounds = record->typeofRoundTypes.find(name);
+                rounds != record->typeofRoundTypes.end()) {
+                const auto &byPath = rounds->second;
+                if (const auto exact = byPath.find(typeOfRounds_); exact != byPath.end()) {
+                    return boundType(exact->second);
+                }
+                for (const auto &[path, type] : byPath) {
+                    if (path.size() != typeOfRounds_.size()) {
+                        continue;
+                    }
+                    bool matches = true;
+                    for (size_t i = 0; i < path.size(); ++i) {
+                        if (!path[i].matches(typeOfRounds_[i])) {
+                            matches = false;
+                            break;
+                        }
+                    }
+                    if (matches) {
+                        return boundType(type);
+                    }
+                }
+            }
             const auto found = record->typeofTypes.find(name);
             if (found != record->typeofTypes.end()) {
                 return boundType(found->second);
@@ -4270,15 +4297,15 @@ Type *Builder::resolveTypeNode(Type *type, const GCT::node_ptr_t &at) {
                     ") has no type: the checker recorded neither a type nor a refusal for it");
             throw BuildAbortException();
         };
-        const bool staticRound    = staticTypeResolutionDepth_ > 0;
         const bool pendingGeneric = fallback == Fallback::PendingGeneric;
         const bool noMatching     = fallback == Fallback::NoMatching;
-        if (staticRound || pendingGeneric || noMatching) {
-            // Static expansion rounds still take the operand's type from the old inference until
-            // the checker answers each round itself. Outside them the old inference answers only
-            // a pending generic call's result, or a call or operator the checker found no
-            // overload for (the graph builder reports that refusal). It never reports
-            // `TypeOfNotAValue`: the checker owns that refusal.
+        const bool staticTags     = fallback == Fallback::StaticTags;
+        if (pendingGeneric || noMatching || staticTags) {
+            // A pending generic call's result, a call or operator the checker found no overload
+            // for, and a static `typeof` whose operand reads field tags are the only places the
+            // old inference still answers. The graph builder reports the
+            // refusal for a no-matching operand; it never reports `TypeOfNotAValue` (the checker
+            // owns that refusal).
             Type *valueType = inferTypeOf(expression);
             if (valueType == nullptr || valueType->code() == TypeCode::Void) {
                 reportMissingType();

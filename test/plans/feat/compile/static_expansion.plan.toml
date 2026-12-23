@@ -1870,3 +1870,14 @@ expect_exit = 0
 expect_stdout_exact = "Circle true false false\nRect false true false\nEmpty false false true\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "typeof.static_rounds"
+desc = "A `typeof` inside a static expansion is answered for the round it is built in: a rest body expanded once per call, a rest call inside a static loop, nested `fields` loops whose outer round changes the inner count and the body's `typeof`, and a `range`/`indices` loop whose rounds the checker cannot count and records as one any-round answer. The builder reads each answer by its round path instead of inferring the operand's type again."
+kind = "behavior"
+case = "../../../cases/compile/static_expansion/typeof_static_rounds.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "6\n0\n15\n6\n2\n2\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000

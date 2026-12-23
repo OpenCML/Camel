@@ -40,59 +40,11 @@ namespace camel::compile::gir {
 
 using namespace camel::core::data;
 using namespace camel::core::type;
+using camel::compile::typecheck::loop_types::staticMemberCount;
+using camel::compile::typecheck::loop_types::staticMemberName;
+using camel::compile::typecheck::loop_types::staticMemberType;
 
 namespace {
-
-/// The enum a `static for` walks by its variants, or nullptr for any other subject. `fields T`
-/// gives the variants of an enum in declaration order; each round binds a variant's name and the
-/// type of its whole payload (design principles 5.6, structure 2.2).
-const EnumType *staticEnumSubject(Type *subject) {
-    return subject != nullptr ? asEnumType(subject) : nullptr;
-}
-
-/// The type a variant's payload has: the tuple of position types, the struct type its fields
-/// write, or the empty tuple for a variant with no data.
-Type *staticVariantPayloadType(const EnumVariant &variant) {
-    switch (variant.shape) {
-    case VariantShape::Unit:
-        return TupleType::create();
-    case VariantShape::Tuple:
-        return TupleType::create(variant.fieldTypes);
-    case VariantShape::Struct: {
-        StructTypeFactory fields;
-        for (size_t i = 0; i < variant.fieldTypes.size(); ++i) {
-            fields.add(variant.fieldNames[i], variant.fieldTypes[i]);
-        }
-        return fields.build();
-    }
-    }
-    return TupleType::create();
-}
-
-/// The number of entries a static `fields` walk has: an enum's variants, otherwise the arity a
-/// struct or tuple has.
-std::optional<size_t> staticMemberCount(Type *subject) {
-    if (const EnumType *enumType = staticEnumSubject(subject)) {
-        return enumType->variantCount();
-    }
-    return tree::arity(subject);
-}
-
-/// The name bound for one entry of a static `fields` walk.
-std::string staticMemberName(Type *subject, size_t index) {
-    if (const EnumType *enumType = staticEnumSubject(subject)) {
-        return enumType->variant(index).name;
-    }
-    return tree::childName(subject, index);
-}
-
-/// The type bound to the round's type name for one entry of a static `fields` walk.
-Type *staticMemberType(Type *subject, size_t index) {
-    if (const EnumType *enumType = staticEnumSubject(subject)) {
-        return staticVariantPayloadType(enumType->variant(index));
-    }
-    return tree::childType(subject, index);
-}
 
 /// The decimal text of an integer constant of any width: the digits a static key or a sequence
 /// element name reads (`PrimaryData::toString` is the fallback for the rest).
@@ -656,7 +608,6 @@ bool Builder::typeCaseMatches(Type *subject, const GCT::node_ptr_t &caseNode) {
 
 node_handle_t Builder::visitTypeMatchNode(const GCT::node_ptr_t &gct) {
     ENTER("TMTCH");
-    StaticTypeResolutionScope typeResolution(*this);
     GUARD(gct->size() >= 2, "A match type has a subject type and cases.");
     Type *subject = resolveTypeNode(gct->at(0)->dataType(), gct->at(0));
     if (subject == nullptr || subject->code() == TypeCode::TypeVar || containsTypeVar(subject)) {
@@ -981,7 +932,6 @@ node_handle_t Builder::staticFieldTagsNode(
 node_handle_t Builder::visitStaticForNode(
     const GCT::node_ptr_t &gct, std::vector<node_handle_t> *values, Type **shape) {
     ENTER("SFOR");
-    StaticTypeResolutionScope typeResolution(*this);
     // A `static for` written as a statement drops every round's value; written as the generator
     // of a comprehension (`values`), each round's value is one field of the result. Two
     // generators share the node: `fields T` walks a type's fields, `indices ts`.
@@ -1027,7 +977,7 @@ node_handle_t Builder::visitStaticForNode(
                 .commit(subject == nullptr ? std::string("unknown") : subject->toString());
             throw BuildAbortException();
         }
-        if (!tree::isInternal(subject) && staticEnumSubject(subject) == nullptr) {
+        if (!staticMemberCount(subject)) {
             diags_->of(SemanticDiag::StaticForNotComposite)
                 .atOrigin(gct->origin())
                 .commit(subject->toString());
@@ -1088,6 +1038,7 @@ node_handle_t Builder::visitStaticForNode(
         *shape = subject;
     }
     for (size_t i = 0; i < roundCount; ++i) {
+        TypeOfRoundScope round(*this, gct, static_cast<uint32_t>(i));
         const std::string entryName = byIndices && subject->code() == TypeCode::Array
                                           ? std::to_string(i)
                                           : staticMemberName(subject, i);
@@ -1422,7 +1373,6 @@ Builder::staticLoopIntSequenceOf(const GCT::node_ptr_t &subject) {
 
 node_handle_t Builder::visitStaticLoopNode(const GCT::node_ptr_t &gct) {
     ENTER("SLOOP");
-    StaticTypeResolutionScope typeResolution(*this);
     // `static loop s1 = a1, ..., sk = ak for i in <序列> do body`: the fold the fields of `T`
     // unroll into (`in fields T`), the positions of a tuple value (`in indices ts`), or a
     // sequence the compiler works out (`in 0..5`, `in range(0, 9, 3)`, `in [1, 2, 3]`, `in
@@ -1486,7 +1436,7 @@ node_handle_t Builder::visitStaticLoopNode(const GCT::node_ptr_t &gct) {
                 .commit(subject == nullptr ? std::string("unknown") : subject->toString());
             throw BuildAbortException();
         }
-        if (!tree::isInternal(subject) && staticEnumSubject(subject) == nullptr) {
+        if (!staticMemberCount(subject)) {
             diags_->of(SemanticDiag::StaticForNotComposite)
                 .atOrigin(gct->origin())
                 .commit(subject->toString());
@@ -1619,6 +1569,7 @@ node_handle_t Builder::visitStaticLoopNode(const GCT::node_ptr_t &gct) {
         count = *members;
     }
     for (size_t i = 0; i < count; ++i) {
+        TypeOfRoundScope round(*this, gct, static_cast<uint32_t>(i));
         // The name of the walked entry: for `fields` the field's name and for `indices` the
         // position, both as the text the compile-time value bindings carry; for a sequence of
         // values the element itself, which is what `t.[i]` reads back as the key. A compile-time
@@ -1769,7 +1720,6 @@ node_handle_t Builder::visitStaticLoopNode(const GCT::node_ptr_t &gct) {
 
 std::any Builder::visitStaticComprehensionNode(const GCT::node_ptr_t &gct) {
     ENTER("SCOMP");
-    StaticTypeResolutionScope typeResolution(*this);
     // The comprehension is its generator plus the pack: the rounds' values are the fields of a
     // struct (or the elements of a tuple) of the same shape. Nothing of it is left in the graph
     // but the straight-line code of the rounds and one FILL.
