@@ -275,7 +275,12 @@ node_ptr_t Builder::visitFuncData(const AST::node_ptr_t &ast) {
             funcNode,
             ast->atAs<AST::FuncTypeLoad>(0)->loadAs<AST::FuncTypeLoad>()->typeParamNames());
         if (whenNode != nullptr) {
-            tree_->setWhen(funcNode, {whenNode, funcData->whenText(), whenNode->origin()});
+            tree_->setWhen(
+                funcNode,
+                {whenNode,
+                 funcData->whenText(),
+                 whenNode->origin(),
+                 funcData->whenAppliesToRootFunction()});
         }
         reportUnusedHead(nullptr, whenNode);
         if (!defaults.empty()) {
@@ -421,7 +426,12 @@ node_ptr_t Builder::visitFuncData(const AST::node_ptr_t &ast) {
         ast->atAs<AST::FuncTypeLoad>(0)->loadAs<AST::FuncTypeLoad>()->typeParamNames());
     *funcNode << typeNode << stmtsNode;
     if (whenNode != nullptr) {
-        tree_->setWhen(funcNode, {whenNode, funcData->whenText(), whenNode->origin()});
+        tree_->setWhen(
+            funcNode,
+            {whenNode,
+             funcData->whenText(),
+             whenNode->origin(),
+             funcData->whenAppliesToRootFunction()});
     }
     if (!defaults.empty()) {
         tree_->setParameterDefaults(funcNode, defaults);

@@ -75,6 +75,88 @@ inline void appendSignatureParts(
     appendParameterParts(parts, funcTypeNode);
 }
 
+/// The condition under a conversion written around it: `is_function::<F>() as bool` keeps the
+/// query under an `as`. Parentheses add no node of their own; a call and a boolean operation have
+/// no such wrapper.
+const node_ptr_t &withoutConditionCast(const node_ptr_t &node) {
+    if (node == nullptr || node->type() != LoadType::Data) {
+        return node;
+    }
+    const auto data = node->loadAs<DataLoad>();
+    if (data->dataType() != DataType::ReservedExpr) {
+        return node;
+    }
+    const auto reserved = node->loadAs<ReservedExprLoad>();
+    if (reserved->op() != ReservedDataOp::As || node->size() == 0) {
+        return node;
+    }
+    return withoutConditionCast(node->at(0));
+}
+
+/// Whether the condition is one `is_function::<T>()` call with no boolean operation and no other
+/// predicate around it, on a type parameter the declaration declares at its head. `parameter`
+/// receives the spelling of that parameter. The query's call takes no value arguments and its one
+/// type argument is the parameter itself; a conjunction, a disjunction, a negation or a query on a
+/// concrete type is not the whole condition.
+bool isSingleFunctionCondition(
+    const node_ptr_t &condition, const FuncTypeLoad &signature, std::string *parameter = nullptr) {
+    const node_ptr_t &bare = withoutConditionCast(condition);
+    if (bare == nullptr || bare->type() != LoadType::Data || bare->size() != 3) {
+        return false;
+    }
+    const auto data = bare->loadAs<DataLoad>();
+    if (data->dataType() != DataType::ReservedExpr) {
+        return false;
+    }
+    const auto call = bare->loadAs<ReservedExprLoad>();
+    if (call->op() != ReservedDataOp::Call || bare->at(1)->size() != 0 ||
+        bare->at(2)->size() != 0) {
+        return false;
+    }
+    const node_ptr_t &callee = bare->at(0);
+    if (callee == nullptr || callee->type() != LoadType::Data || callee->size() != 2) {
+        return false;
+    }
+    const auto calleeData = callee->loadAs<DataLoad>();
+    if (calleeData->dataType() != DataType::ReservedExpr) {
+        return false;
+    }
+    const auto instantiate = callee->loadAs<ReservedExprLoad>();
+    if (instantiate->op() != ReservedDataOp::Instantiate) {
+        return false;
+    }
+    const node_ptr_t &base = callee->at(0);
+    if (base == nullptr || base->type() != LoadType::Data) {
+        return false;
+    }
+    const auto baseRef = std::dynamic_pointer_cast<RefDataLoad>(base->load());
+    if (baseRef == nullptr || baseRef->ref().toString() != "is_function") {
+        return false;
+    }
+    const node_ptr_t &typeArgs = callee->at(1);
+    if (typeArgs == nullptr || typeArgs->type() != LoadType::Repeated || typeArgs->size() != 1) {
+        return false;
+    }
+    const node_ptr_t &argument = typeArgs->at(0);
+    if (argument == nullptr || argument->type() != LoadType::Type) {
+        return false;
+    }
+    const auto argumentType = std::dynamic_pointer_cast<RefTypeLoad>(argument->load());
+    if (argumentType == nullptr || argumentType->anonymous()) {
+        return false;
+    }
+    const std::string name = argumentType->ref().toString();
+    for (const TypeParam &declared : signature.typeParams()) {
+        if (!declared.pack() && declared.name() == name) {
+            if (parameter != nullptr) {
+                *parameter = name;
+            }
+            return true;
+        }
+    }
+    return false;
+}
+
 } // namespace
 
 /*
@@ -372,6 +454,8 @@ Value Builder::visitFuncDecl(cst::FuncDecl context) {
     setNodeTokenRangeByContext(funcNode, context);
     unwrapNodeAs<FuncDataLoad>(funcNode)->setWhen(whenNode);
     unwrapNodeAs<FuncDataLoad>(funcNode)->setWhenText(std::move(whenText));
+    unwrapNodeAs<FuncDataLoad>(funcNode)->setWhenAppliesToRootFunction(
+        whenNode == nullptr || isSingleFunctionCondition(whenNode, *funcType));
     *funcNode << funcTypeNode;
     *funcNode << blockNode;
     // The signature as the node the function is built from knows it: the same parts the body of a

@@ -6,7 +6,6 @@
 #include "builder_support.h"
 
 #include "camel/compile/expression_depth.h"
-#include "camel/compile/gct/function_condition.h"
 #include "camel/compile/gir/static_function.h"
 #include "camel/core/error/abort.h"
 #include "camel/core/numeric_convert.h"
@@ -1002,10 +1001,12 @@ bool Builder::isPassDeclaration(const GCT::node_ptr_t &gct) {
     if (answer == nullptr || !answer->payloadType()->equals(signature->normTypeAt(0))) {
         return false;
     }
-    // A pass's whole condition is one `is_function::<F>()` call: a conjunction or disjunction,
-    // even one that names the same query, is another condition and declares an operator. A
-    // body-less declaration without that condition declares an operator, as before.
-    if (!GCT::isSingleFunctionCondition(when->condition)) {
+    // The condition's shape check recorded on the declaration whether its whole condition is the
+    // pass applicability for the program's root function: a conjunction or disjunction, even one
+    // that names the same query, is another condition and declares an operator. The pipeline's
+    // pass declaration reads the same verdict; a body-less declaration whose condition is another
+    // shape declares an operator, as before.
+    if (!when->appliesToRootFunction) {
         return false;
     }
     // A pass takes the function it is applied to and nothing else. The same condition on a

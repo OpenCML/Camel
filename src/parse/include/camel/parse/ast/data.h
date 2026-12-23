@@ -672,6 +672,12 @@ class FuncDataLoad : public DataLoad {
     void setWhen(const node_ptr_t &when) { when_ = when; }
     const std::string &whenText() const { return whenText_; }
     void setWhenText(std::string text) { whenText_ = std::move(text); }
+    /// Whether the declaration's applicability condition is one the pipeline can show to hold for
+    /// the program's root function: a single `is_function::<F>()` call on a head type parameter,
+    /// or no condition at all. The parser's shape check records this verdict once; the pass
+    /// declaration reader and the graph builder's pass check both read it.
+    bool whenAppliesToRootFunction() const { return whenAppliesToRootFunction_; }
+    void setWhenAppliesToRootFunction(bool applies) { whenAppliesToRootFunction_ = applies; }
     const std::string geneCode() const override;
 
   private:
@@ -680,6 +686,7 @@ class FuncDataLoad : public DataLoad {
     /// out, so the declaration says so here instead.
     node_ptr_t when_ = nullptr;
     std::string whenText_;
+    bool whenAppliesToRootFunction_ = true;
 };
 
 class RefDataLoad : public DataLoad {
