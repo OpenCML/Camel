@@ -567,6 +567,13 @@ std::string toString(const ResourceSignature &signature, const SignatureText &te
 /// The text form of a signature: "" for Generic, "pure", "uses fs", "uses [s, fs]".
 std::string toString(const ResourceSignature &signature);
 
+/// The text of a `uses` list: one resource is written bare and two or more as one bracket list
+/// (`uses [fs, var console]`), an empty list is the empty text. What an entry says (`var`, the
+/// name, a class) and the word `uses` stay with the caller; this is the one place the bracket
+/// rule is written, and the parser's clause printer, the signature text and the formatter all
+/// call it.
+std::string usesList(std::span<const std::string> entries);
+
 // ---- Builders for declarations --------------------------------------------------------------
 
 /// An access to the resource named by the ordinary operand `operand`, whole.

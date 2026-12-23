@@ -1087,20 +1087,30 @@ std::string toString(const ResourceSignature &signature, const SignatureText &te
     for (uint8_t capture : signature.captures) {
         add(false, std::format("capture {}", capture));
     }
-    if (entries.size() > 1) {
-        out += "[";
-    }
-    for (size_t i = 0; i < entries.size(); ++i) {
-        out += (i > 0 ? ", " : "") + entries[i];
-    }
-    if (entries.size() > 1) {
-        out += "]";
-    }
+    out += usesList(entries);
     return out;
 }
 
 std::string toString(const ResourceSignature &signature) {
     return toString(signature, SignatureText{});
+}
+
+std::string usesList(std::span<const std::string> entries) {
+    if (entries.empty()) {
+        return {};
+    }
+    if (entries.size() == 1) {
+        return entries.front();
+    }
+    std::string out = "[";
+    for (size_t i = 0; i < entries.size(); ++i) {
+        if (i > 0) {
+            out += ", ";
+        }
+        out += entries[i];
+    }
+    out += "]";
+    return out;
 }
 
 } // namespace camel::core::sem
