@@ -1395,6 +1395,33 @@ bool loopsBehindRoots(
     return loopsBehind(function, program, roots, {}, os, loops, why, 0);
 }
 
+/// The value a forward loop of this cut carries: the value states, the arrays collected, and the
+/// tape.
+Type *forwardLoopValueType(const LoopCut &cut, const LoopTape &tape) {
+    std::vector<Type *> members;
+    members.reserve(cut.states.size() + cut.collectedValueArrayType.size() + 1);
+    for (const LoopState &state : cut.states) {
+        members.push_back(state.valueType);
+    }
+    for (Type *collectedArray : cut.collectedValueArrayType) {
+        members.push_back(collectedArray);
+    }
+    members.push_back(tape.arrayType);
+    return TupleType::create(members);
+}
+
+/// A residual that is a loop's own value cannot keep the type the source loop had: the forward
+/// half builds that loop as the primal loop, whose value is its value states and tape. The
+/// backward half's capture is that forward value, so the residual is typed as the forward loop.
+void retypeLoopResidual(LoopCut &cut, const LoopTape &tape) {
+    Type *type = forwardLoopValueType(cut, tape);
+    for (Residual &residual : cut.outside) {
+        if (residual.node == cut.loop) {
+            residual.type = type;
+        }
+    }
+}
+
 bool planOuterLoops(
     const rt::GCGraph *function, const rt::Program *program,
     const std::vector<gc_node_ref_t> &roots, std::ostream &os, OuterLoopPlan &plan,
@@ -1407,6 +1434,7 @@ bool planOuterLoops(
         if (!tape.has_value()) {
             return false;
         }
+        retypeLoopResidual(cut, *tape);
         // The loop's invariants cross once, whichever loop reads them; the tape is a value of the
         // forward half that only this loop's backward loop reads, and it always crosses.
         for (const Residual &one : cut.outside) {
@@ -1446,6 +1474,17 @@ void mergeLoopResiduals(
             });
         if (!held) {
             residuals.push_back(one);
+        }
+    }
+    // A loop's value crosses as the forward loop's value, not as the source loop's: the walk
+    // that named the residuals may have met the loop before it was planned, so a residual
+    // already holding that node takes the type the forward half builds the loop with.
+    for (size_t k = 0; k < plan.cuts.size(); ++k) {
+        Type *type = forwardLoopValueType(plan.cuts[k], plan.tapes[k]);
+        for (Residual &residual : residuals) {
+            if (residual.node == plan.cuts[k].loop) {
+                residual.type = type;
+            }
         }
     }
 }
@@ -1614,15 +1653,7 @@ bool LoopSubCut::buildForward(
     // The primal loop: the same rounds, the value states alone, and one collection slot.
     rt::GCLoopBody forwardBody  = cut.body;
     forwardBody.collectionCount = static_cast<uint32_t>(cut.collected + 1);
-    std::vector<Type *> forwardLoopMembers;
-    for (const LoopState &state : cut.states) {
-        forwardLoopMembers.push_back(state.valueType);
-    }
-    for (Type *collectedArray : cut.collectedValueArrayType) {
-        forwardLoopMembers.push_back(collectedArray);
-    }
-    forwardLoopMembers.push_back(tapeType);
-    Type *forwardLoopType                     = TupleType::create(forwardLoopMembers);
+    Type *forwardLoopType                     = forwardLoopValueType(cut, tape);
     const gc_node_ref_t forwardLoop           = draft.addLoopNode(forwardBody, forwardLoopType);
     const camel::graph::GraphView &sourceView = function->view();
     // The regions of a loop are regions of where the loop sits: a loop built in another
@@ -2226,6 +2257,10 @@ SplitGraph cutLoopGraph(
     const std::optional<LoopTape> mainTape = loopTapeOf(function, cut, os);
     if (!mainTape) {
         return built;
+    }
+    retypeLoopResidual(cut, *mainTape);
+    for (size_t k = 0; k < priors.size(); ++k) {
+        retypeLoopResidual(priors[k], priorTapes[k]);
     }
     const bool countingOnly = mainTape->countingOnly;
     Type *tapeElementType   = mainTape->elementType;
