@@ -1,0 +1,9 @@
+// A rule's two sides are two writings of one value: an ordinary rule whose left side gives a bool
+// and whose right side gives a closure is refused where it is written.
+rule bool_to_closure(x: int, y: int) {
+    x == y => func (dx: int) => int { dx + x }
+}
+
+func main() sync {
+    println(true)
+}

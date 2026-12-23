@@ -10,6 +10,10 @@
 // transform's.
 import rulesets.jvp
 import { jvp } from transforms
+import { ruleset } from rewrite
+
+#ruleset
+type RuleSet = {}
 
 func my_max(a: float, b: float) => float {
     return if a >= b then a else b

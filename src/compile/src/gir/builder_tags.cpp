@@ -25,6 +25,8 @@
 
 #include "builder.h"
 
+#include "camel/compile/gir/ruleset_tag.h"
+
 #include <algorithm>
 #include <cctype>
 #include <format>
@@ -340,24 +342,10 @@ std::string positionsText(camel::core::tag::Positions positions) {
 } // namespace
 
 std::optional<camel::core::tag::TagId> Builder::tagNamed(const std::string &written) {
-    if (auto local = module_->declaredTag(written); local.has_value()) {
-        return local;
-    }
-    // The language's own tags (`reassociate`, `finite_math`, ...) are names of the core: a
-    // program writes them without importing anything, as it writes `#macro`.
-    if (written.find("::") == std::string::npos) {
-        if (auto core = camel::core::tag::find(std::string_view{}, written); core.has_value()) {
-            return core;
-        }
-    }
-    // An imported tag is reached the way an imported function is -- by name, or through the module
-    // that exports it -- and its name is its own: a function, a type or a value of that name is a
-    // different name and leaves the tag where it is (design principles 6.2).
-    const Reference ref(written);
-    if (auto entity = importedEntity(ref); entity.has_value() && entity->isTag()) {
-        return entity->tagId();
-    }
-    return std::nullopt;
+    // The one resolution the checker also asks (ruleset_tag.h): a local declaration first, then a
+    // core tag of an unqualified name, then the tag an import brings. A function, type or value of
+    // the name is not the tag (design principles 6.2).
+    return camel::compile::gir::resolveTagUse(*module_, exports(), written);
 }
 
 Type *Builder::tagTypeNamed(const std::string &written) {
@@ -559,28 +547,6 @@ TypeDeclarationSite declarationSiteOf(const Type *type) {
 }
 
 } // namespace
-
-/// Whether a declaration's facts carry the tag `ruleset` (`stdlib/rewrite.cml`): the mark a
-/// module writes to say that the type it declares is the rule set its rules are filed in.
-///
-/// The tag is resolved by the name it is written with, exactly as the declaration's own tag uses
-/// are (`addTagFacts`); the facts are the ones just attached for that declaration. A caller that
-/// read this fact later, at the index step, would have to resolve the name there too, and
-/// resolution enters the imports of a module that is still being compiled.
-bool Builder::declarationIsARuleSet(camel::core::attr::AttrSetId facts) {
-    if (facts == camel::core::attr::kNoAttrs) {
-        return false;
-    }
-    const std::optional<camel::core::tag::TagId> id = tagNamed("ruleset");
-    if (!id.has_value()) {
-        return false;
-    }
-    const camel::core::tag::Decl *declaration = camel::core::tag::get(*id);
-    if (declaration == nullptr || declaration->key == camel::core::attr::kNoKey) {
-        return false;
-    }
-    return camel::core::attr::valueOf(facts, declaration->key) != camel::core::attr::kNoValue;
-}
 
 bool Builder::typeCarriesTag(Type *type, camel::core::tag::TagId tagId) const {
     const TypeDeclarationSite site = declarationSiteOf(type);

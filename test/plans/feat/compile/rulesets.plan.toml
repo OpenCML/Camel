@@ -839,3 +839,16 @@ expect_exit = 0
 expect_stdout_contains = ["RULESET rules "]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
+
+[[tests]]
+name = "rulesets_a_rule_set_uses_its_own_generic_rule_in_its_body"
+desc = "A rule-set module's body uses one of its own generic jvp rules: the rule is a law whose sides answer the value and the tangent closure, two result types by design. The family fact is read from the module's construction tree before the body is built, so the rule registered while the body is built already knows it is part of a rule set and the use in the same body instantiates it instead of refusing it as an ordinary rule with two result types."
+kind = "behavior"
+case = "../../../cases/compile/rulesets/rulesets.uses_its_own_generic_rule.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "double tangent ok\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000

@@ -174,10 +174,11 @@ std::vector<RuleObject> ruleHeads(const std::string &module);
 /// and no verdict is a refusal: a duplicate is reported only where it can be seen to be one.
 ///
 /// Being a duplicate is not by itself a refusal: only a **family** refuses the second law of one
-/// head (`src/compile/src/gir/builder_tags.cpp#declarationIsARuleSet`), because only there an index
-/// is asked which of the two applies. A module that keeps its rules as values a transform is handed
-/// is filed like any other -- the index is also what lists a program's rules (`std::rulesets`) --
-/// and the two laws of one head it may write are two writings the engine chooses between.
+/// head (`src/compile/include/camel/compile/gir/ruleset_tag.h#moduleDeclaresRuleSet`), because only
+/// there an index is asked which of the two applies. A module that keeps its rules as values a
+/// transform is handed is filed like any other -- the index is also what lists a program's rules
+/// (`std::rulesets`) -- and the two laws of one head it may write are two writings the engine
+/// chooses between.
 std::string indexRule(const std::string &family, const RuleObject &rule);
 
 // --- the reader's side: a transform asks the index, and is handed the objects ------------------

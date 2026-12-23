@@ -68,7 +68,7 @@ import { ruleset } from rewrite
 
 /// The type of the rule set this module is, marked `#ruleset` (`stdlib/rewrite.cml`): the mark the
 /// compiler reads to know the rules below are one rule set, one law per head of a left side
-/// (`src/compile/src/gir/builder_tags.cpp#declarationIsARuleSet`).
+/// (`src/compile/include/camel/compile/gir/ruleset_tag.h#moduleDeclaresRuleSet`).
 ///
 /// Nothing here is called by a program. `transpose`'s rules are asked for by the C++ side of the
 /// transform (a family answers a name, `camel/core/forward.h#RuleFamily`), and this value is the

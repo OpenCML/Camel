@@ -326,6 +326,7 @@ prints one entry.
 | `0x0300024F` | [SemanticDiag::CoGroupKeyNotShared](#cogroupkeynotshared) | Error | no |
 | `0x03000250` | [SemanticDiag::StaticFieldNameInDimension](#staticfieldnameindimension) | Error | no |
 | `0x03000251` | [SemanticDiag::UnsupportedFunctionInUses](#unsupportedfunctioninuses) | Error | no |
+| `0x03000252` | [SemanticDiag::RuleSidesResultTypeMismatch](#rulesidesresulttypemismatch) | Error | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
 | `0x03100110` | [SemanticDiag::NullTestNeverNull](#nulltestnevernull) | Warn | no |
@@ -8779,7 +8780,7 @@ rule second_rule(x: float, w: float) { x + w => func (dx: float, dw: float) {
 // The line the second rule is written on is pinned by the plan (line 7): nothing is added above it.
 // The mark that these rules are one rule set: without it the module keeps its rules as values a
 // transform may be handed, and two laws of one head there are two writings rather than a duplicate
-// (`src/compile/src/gir/builder_tags.cpp#declarationIsARuleSet`).
+// (`src/compile/include/camel/compile/gir/ruleset_tag.h#moduleDeclaresRuleSet`).
 #ruleset
 type RuleSet = {}
 
@@ -10653,6 +10654,40 @@ func apply(f: (x: int) => int, x: int) => int uses var f sync {
 
 func main() sync {
     println(apply(func (x: int) => int { x + 1 }, 1))
+}
+```
+
+### RuleSidesResultTypeMismatch
+
+`0x03000252` · Error · `SemanticDiag::RuleSidesResultTypeMismatch`
+
+**Fix**
+
+None: choice: the two sides have to agree on the result type; which side changes, or whether the rule edits a draft, is the writer's
+
+**Message**
+
+```text
+The rule '{0}' has two sides of different result types: the left side gives '{1}' and the right side gives '{2}'.
+```
+
+**Help**
+
+```text
+A rule rewrites a value into another writing of the same value, so its two sides must have one result type. Make the right side produce the type the left side gives, or write an action rule, whose right side edits the draft instead of answering a value.
+```
+
+**Example** (`test/cases/modules/rules/err_rule_sides_result.cml`, run as `camel test/cases/modules/rules/err_rule_sides_result.cml`)
+
+```camel
+// A rule's two sides are two writings of one value: an ordinary rule whose left side gives a bool
+// and whose right side gives a closure is refused where it is written.
+rule bool_to_closure(x: int, y: int) {
+    x == y => func (dx: int) => int { dx + x }
+}
+
+func main() sync {
+    println(true)
 }
 ```
 
