@@ -14,7 +14,7 @@
  * the same `6.0` -- because both select with `strict_eq(x, extremum)` and hand the cotangent to what
  * the mask selected (a mask is not a number, 5.1, so the selection is converted and multiplied).
  *
- * What this case pins is the reading, not a promise about ties in general: `design-principles.cn.md:599`
+ * What this case pins is the reading, not a promise about ties in general: `design-principles.cn.md §7.7`
  * gives the *position* of `argmax`/`argmin` on a tie ("并列时返回第一个最值的位置"), and which elements a
  * `max`/`min` pullback feeds on a tie is a question that ruling does not answer. The four numbers
  * above make the present answer visible, and the axis form's agreement makes it one rule and not two.
