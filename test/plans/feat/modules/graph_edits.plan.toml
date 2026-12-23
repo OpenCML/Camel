@@ -74,6 +74,60 @@ expect_exit = 0
 expect_stdout_exact = "[before] handed=std:op/mul_l muls=1\n[after] anchor_alive=true old_alive=true old_users=0 handed= muls=1\n[committed] muls=1\n[run] the edited function:\nfirst\n7\n"
 timeout_ms = 20000
 
+# `replace(exit(d), v)` of a plain body: the exit is the value node itself, so the graph moves its
+# exit, output and return names to `v` and re-points the old value's other readers; a `sync` exit is
+# a gate that instead changes the value it forwards. The five cases separate the result's input
+# count, the sync and plain anchors, another reader of the result, and an exit that is a parameter.
+[[tests]]
+name = "replace_the_exit_of_a_plain_body_with_one_input"
+desc = "`replace(exit(d), v)` of a plain body whose exit is a one-input result (`-x`) moves the graph's exit, output and return names to `v` and keeps the old node. The input is not the handed value: replacing the exit makes the function give `v`, not `-v`."
+kind = "behavior"
+case = "../../../cases/modules/graph_edits/replace_exit_plain_one_input.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "[edit] old_alive=true old_users=0 old_anchor=false exit_is_new=true\n7\n"
+timeout_ms = 20000
+
+[[tests]]
+name = "replace_the_exit_of_a_sync_body_with_one_input"
+desc = "`replace(exit(d), v)` of a sync body changes the first normal input of the exit gate and keeps the gate; it must not take the return node's own input as the handed value. The function yields `v`, and the old result node stays in the graph."
+kind = "behavior"
+case = "../../../cases/modules/graph_edits/replace_exit_sync_one_input.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "[edit] gate_stays=true old_alive=true old_users=0 forwarded_is_new=true\nside\n7\n"
+timeout_ms = 20000
+
+[[tests]]
+name = "replace_the_exit_of_a_plain_body_with_two_inputs"
+desc = "`replace(exit(d), v)` of a plain body whose result has two inputs (`x * 1`) names the result node itself, not one of its inputs. The graph moves its names to `v`, the old node stays, and the function gives `v`."
+kind = "behavior"
+case = "../../../cases/modules/graph_edits/replace_exit_plain_two_inputs.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "[edit] old_alive=true old_users=0 old_anchor=false exit_is_new=true\n7\n"
+timeout_ms = 20000
+
+[[tests]]
+name = "replace_the_exit_rewires_the_result_nodes_other_readers"
+desc = "The result node is also read by an effect statement. Replacing the exit moves both that reader and the exit gate to the new value, so the statement prints it and the function returns it."
+kind = "behavior"
+case = "../../../cases/modules/graph_edits/replace_exit_sync_other_readers.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "[edit] old_readers_before=2 old_readers_after=0 forwarded_is_new=true\n7\n7\n"
+timeout_ms = 20000
+
+[[tests]]
+name = "replace_the_exit_when_the_exit_is_a_parameter"
+desc = "The exit of a function that returns a parameter is the port itself. `replace(exit(d), v)` moves the exit, output and return names off the port to `v`, the port stays, and the function gives `v`."
+kind = "behavior"
+case = "../../../cases/modules/graph_edits/replace_exit_parameter.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "[edit] old_alive=true old_users=0 old_anchor=false exit_is_new=true\n7\n"
+timeout_ms = 20000
+
 [[tests]]
 name = "erase_the_exit_is_still_refused"
 desc = "`erase` of the node the graph hands its value out of is refused with the reason it names, so the rule that a replacement may re-point an anchor did not loosen what may be deleted"

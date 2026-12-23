@@ -1,0 +1,18 @@
+// A plain body names its exit on the value node itself. Here that node has one input (`-x`), so
+// treating its input as the handed value would silently change `-x` to `-v`; the exit must instead
+// move to the new value and the old node must stay.
+
+import { exit, replace, add_constant, value_users, is_anchor, alive } from graph
+
+func subject(x: int) => int { -x }
+
+func main() sync {
+    let made = edit d from subject {
+        let old = exit(d)
+        let seven = add_constant::<int>(d, 7)
+        replace(exit(d), seven)
+        println(`[edit] old_alive=${alive(old)} old_users=${len(value_users(old))} old_anchor=${is_anchor(old)} exit_is_new=${exit(d) == seven}`)
+    }
+    let edited = made !! subject
+    println(edited(3))
+}
