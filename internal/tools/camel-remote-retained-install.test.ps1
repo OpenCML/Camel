@@ -39,5 +39,68 @@ $stampAt = $search.IndexOf('scripts/build-info.js check --install "`$cand"')
 Check 'the install search names the kept install first among its candidates' ($keptAt -ge 0 -and $loopAt -gt $keptAt) "path $keptAt, loop $loopAt"
 Check 'the kept install goes through the same lock and stamp check as any candidate' ($lockAt -gt $loopAt -and $stampAt -gt $lockAt) "loop $loopAt, lock $lockAt, stamp $stampAt"
 
+# The plan reads the kept install, so the build slot goes back before the plan. The block is run as the
+# tool writes it, on two scratch trees, with the lock tool and `ln` stood in for (Git bash makes copies
+# of links); what it must do is move the run to its checkout, or change nothing the run reads.
+$block = [regex]::Match($runScript, '(?s)# >>> plan_from_kept\r?\n(.*?)# <<< plan_from_kept').Groups[1].Value.Replace('`$', '$')
+Check 'the run script carries the move to the kept install' ($block.Contains('plan_from_kept()')) 'the plan_from_kept markers are missing'
+$callAt = $runScript.IndexOf('&& plan_from_kept "')
+$releaseAt = $runScript.IndexOf('release_slot 7', [Math]::Max($callAt, 0))
+$planAt = $runScript.IndexOf('$planRunStage', [Math]::Max($callAt, 0))
+Check 'the build slot goes back after that move and before the plan' ($callAt -gt $retainAt -and $releaseAt -gt $callAt -and $planAt -gt $releaseAt) "retain $retainAt, move $callAt, release $releaseAt, plan $planAt"
+Check 'only a copy this build kept is read' ($runScript.Contains('if [ -n "`$kept_now" ] && [ -z ''$checkList'' ]')) 'the move does not ask whether this build kept its install'
+
+. (Join-Path $PSScriptRoot 'git-bash.ps1')
+$bash = Get-GitBash
+$drive = @'
+set -u
+root=$(mktemp -d)
+cat > "$root/tool.sh" <<'TOOL'
+case "$1" in
+    install-lock-path) echo "$TOOL_ROOT/kept.lock" ;;
+    install-lock) [ ! -e "$TOOL_ROOT/refuse-lock" ] ;;
+esac
+TOOL
+export TOOL_ROOT="$root"
+install_lock_tool="$root/tool.sh"
+ln() { mkdir -p "$3" && echo "$2" > "$3/link"; }
+fresh() {
+    rm -rf "$root/at" "$root/kept" "$root/kept.buildtree" "$root/slot"
+    mkdir -p "$root/at/build" "$root/kept" "$root/kept.buildtree/test-modules" "$root/slot"
+    echo '{}' > "$root/kept/build-info.json"
+    echo new > "$root/kept.buildtree/compile_commands.json"
+    echo old > "$root/at/build/compile_commands.json"
+    R="$root/slot"; install_found=''; symlinked_install=''
+    cd "$R"
+}
+where() { [ "$R" = "$root/$1" ] && [ "$(pwd -P)" = "$(cd "$root/$1" && pwd -P)" ]; }
+say() { if [ "$1" = 0 ]; then echo "$2=yes"; else echo "$2=no"; fi; }
+fresh
+plan_from_kept "$root/at" "$root/kept" latest; say $? MOVED
+where at; say $? AT_CHECKOUT
+[ "$(cat "$root/at/out/latest/link")" = "$root/kept" ] && [ "$CAMEL_PLAN_INSTALL" = "$root/kept" ]; say $? READS_KEPT
+[ "$(cat "$root/at/build/compile_commands.json")" = new ] && [ -d "$root/at/build/test-modules" ]; say $? PRODUCTS
+fresh; mkdir -p "$root/at/out/latest"; echo real > "$root/at/out/latest/file"
+plan_from_kept "$root/at" "$root/kept" latest; [ $? = 1 ] && where slot && [ -f "$root/at/out/latest/file" ]; say $? REAL_INSTALL_LEFT
+fresh; rm -rf "$root/kept.buildtree"
+plan_from_kept "$root/at" "$root/kept" latest; [ $? = 1 ] && where slot; say $? INCOMPLETE_STAYS
+fresh; touch "$root/refuse-lock"
+plan_from_kept "$root/at" "$root/kept" latest; [ $? = 1 ] && where slot; say $? UNLOCKED_STAYS
+cd /; rm -rf "$root"
+'@
+$file = [System.IO.Path]::GetTempFileName()
+[System.IO.File]::WriteAllText($file, (($block + "`n" + $drive) -replace "`r`n", "`n"), (New-Object System.Text.UTF8Encoding($false)))
+$ErrorActionPreference = 'Continue'
+$out = (& $bash $file.Replace('\', '/') 2>&1 | Out-String)
+Remove-Item -LiteralPath $file -Force
+foreach ($one in @(
+        @('MOVED', 'a kept install moves the run'), @('AT_CHECKOUT', 'the run continues in its checkout'),
+        @('READS_KEPT', 'out/<tag> and the plan name the kept install'), @('PRODUCTS', 'the kept build products replace older ones'),
+        @('REAL_INSTALL_LEFT', 'an install that is really in the checkout is left, and the run stays in the slot'),
+        @('INCOMPLETE_STAYS', 'a copy without its build products leaves the run in the slot'),
+        @('UNLOCKED_STAYS', 'a copy that cannot be locked leaves the run in the slot'))) {
+    Check $one[1] ($out -match "(?m)^$($one[0])=yes") $out
+}
+
 Write-Host "$checks checks, $failed failed"
 exit ([int]([bool]$failed))
