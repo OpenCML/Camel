@@ -14,7 +14,7 @@
  *
  *   ref                     allocates one handle (`state::Ref`), result fresh
  *   get(r)                  reads the resource the handle value names
- *   set(r, v)               read-modify-write of it (the handle itself is not replaced: the box is)
+ *   set(r, v)               write of it (the handle itself is not replaced: the box is)
  *   fetch_add(r, n)         read-modify-write of it, one access
  *   set_if_null(r, v)       read-modify-write of it, one access
  *   compare_and_set(r, e, v) read-modify-write of it, one access
@@ -187,10 +187,9 @@ class StateModule final : public BuiltinModule {
                 .kind    = camel::core::sem::ResultAlias::Kind::MayAlias,
                 .operand = 0};
 
-            // `set` answers the value it was handed: its own operand.
+            // `set` answers the value it was handed: its own operand, a write of the box alone.
             ResourceSpec writes;
-            writes.accesses = {
-                operandAccess(ResourceClass::Handle, 0, AccessMode::ReadModifyWrite, name)};
+            writes.accesses = {operandAccess(ResourceClass::Handle, 0, AccessMode::Write, name)};
             writes.result = camel::core::sem::ResultAlias{
                 .kind    = camel::core::sem::ResultAlias::Kind::Same,
                 .operand = 1};

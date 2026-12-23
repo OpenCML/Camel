@@ -563,7 +563,7 @@ verify_script = '''
 
 [[tests]]
 name = "ref.unrelated_order"
-desc = "Two references made in one body are two resources: `camel inspect --gir` shows no ORDER or SYNC edge in graph `apart` (the operations on `a` and on `b` are unrelated). In graph `same` the two writes to one reference keep their written order -- the earlier write is before the later one, of whichever edge kind the pass gives two writes while `set` is a read-modify-write -- and the read has exactly one SYNC predecessor, the later of those writes. The body is not `sync`, so the edges are the resource's and not the block's."
+desc = "Two references made in one body are two resources: `camel inspect --gir` shows no ORDER or SYNC edge in graph `apart` (the operations on `a` and on `b` are unrelated). In graph `same` the two writes to one reference keep their written order -- the earlier write is before the later one -- and the read has exactly one SYNC predecessor, the later of those writes. The body is not `sync`, so the edges are the resource's and not the block's."
 kind = "behavior"
 case = "../../../cases/compile/ref/refs_unrelated.cml"
 args = ["${inspect_gir}", "${case}"]
@@ -618,6 +618,27 @@ verify_script = '''
   assert(read !== undefined && read.from === second.id,
     'the read waits by SYNC on the later of the two writes before it: ' + seen + ' ' +
     JSON.stringify(same.edges))
+}
+'''
+
+[[tests]]
+name = "ref.state_set_is_a_write"
+desc = "`camel inspect --ops` gives `state:set` one access to the reference it writes and declares it a write: replacing the box's content reads none of it, so the record does not carry the read-modify-write that would make two writes synchronize. The order of two writes follows from this record, and `ref.unrelated_order` reads the same reference with it."
+kind = "behavior"
+case = "../../../cases/compile/ref/refs_unrelated.cml"
+args = ["inspect", "--ops", "${case}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 20000
+verify_script = '''
+({ input, assert }) => {
+  const ops = input.normalized.stdout.split('\n').filter((l) => l.startsWith('OPERATOR ')).map((l) => JSON.parse(l.slice(9)))
+  const set = ops.find((o) => o.uri === 'state:set')
+  assert(set !== undefined, 'inspect --ops lists state:set')
+  const resources = set.semantics && set.semantics.resources
+  assert(typeof resources === 'string', 'state:set has a resource record: ' + JSON.stringify(set.semantics))
+  assert(/^write handle state:{1,2}Ref\b/.test(resources),
+    'state:set is one write of its reference, not a read-modify-write: ' + resources)
 }
 '''
 
