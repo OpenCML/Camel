@@ -176,9 +176,12 @@ slot_t castLikeKernel(ArgsView &, ArgsView &norm, context::Context &) {
         const Array *like = likeArg(norm, 1);
         if (g->dtype() != like->dtype()) {
             g->requireHostElements(norm.oper());
-            g = k::cast(g, like->dtype(), resultAllocator()).take();
+            // `cast` makes the answer; the returned owner becomes the result's count.
+            return wrap(norm.resultType(), k::cast(g, like->dtype(), resultAllocator()));
         }
-        return wrap(norm.resultType(), Tensor(g));
+        // `g` is the operand the normalizer lent us: answering it as the result is a second
+        // holder of its count, not an adoption of the borrowed one.
+        return wrap(norm.resultType(), Tensor::share(g));
     });
 }
 
