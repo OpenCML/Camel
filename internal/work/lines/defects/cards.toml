@@ -15,5 +15,5 @@ done = "该例编译期报类型不符（具名、位置在答案）；运行期
 
 [[card]]
 id = "C-1216-517"
-do = "函数槽换类型时资源丢了：run(f)=>f() 的强转为 `let h: (f: () => void) => void uses console = run` 后回调槽的 fs 未被目标类型同位置带着、也未在赋值处拒；调用处成 any ambient 保守未知（uses console 与 pure 的 main 都报 UsesPromiseViolated，直接 run(writer) 报 fs）"
+do = "函数槽换类型时资源丢了：run(f)=>f() 转成 `let h: (f: () => void) => void uses console = run` 后回调槽的 fs 未由目标类型同位置带着、也未在赋值处拒；调用处成 any ambient 未知（uses console 与 pure 的 main 都报 UsesPromiseViolated，直接 run(writer) 报 fs）"
 done = "槽换类型时由目标类型同一位置带着资源，或在赋值处拒；`uses f`/资源集/类型层读成一致；探针两例（h(writer) 报 fs 或按声明通过）具名读数；用例留下；changed 对当时红表 new=0；guards/AST/traces"
