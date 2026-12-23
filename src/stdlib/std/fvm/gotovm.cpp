@@ -280,7 +280,11 @@ template <typename T> inline void fastFrameSet(Frame *frame, data_idx_t index, T
 
 inline void fastFrameSetSlot(Frame *frame, data_idx_t index, slot_t value) {
     if (LIKELY(index > 0)) {
-        frame->slotBase()[static_cast<size_t>(index)] = value;
+        const size_t at = static_cast<size_t>(index);
+        if (UNLIKELY(frame->holdsCounts()) && frame->slotBase()[at] != value) {
+            frame->settleReplacedCountedValue(at, frame->slotBase()[at], value);
+        }
+        frame->slotBase()[at] = value;
         return;
     }
     frame->set(index, value);

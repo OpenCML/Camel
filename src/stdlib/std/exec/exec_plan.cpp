@@ -1361,6 +1361,28 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
             }
             plan.elidedAt[elidedTopo] = 1;
         }
+        // Who returns the own reference of the round's result: the table's one answer
+        // (`ExecLoop::RoundReturn`, read by the handover, the round rows and the loop-owned state
+        // table), taken here where the loop's shape is complete.
+        if (loop.join != camel::runtime::ExecLoop::Join::Loop) {
+            loop.roundReturn = camel::runtime::ExecLoop::RoundReturn::Each;
+        } else if (loop.terminalRecord) {
+            loop.roundReturn = camel::runtime::ExecLoop::RoundReturn::TerminalRecord;
+        } else if (loop.delivers && (loop.stateCount == 0 || loop.collectionCount != 0)) {
+            // The rows at the loop position wait for the run's reader. The handover returns the
+            // round result where it runs (`takeLoopRound`: a collecting loop that does not hand
+            // out a run); a delivering loop whose value the round sets as its own leaves it to
+            // the reader of the run (`Delivered`).
+            loop.roundReturn = loop.collectionCount != 0 && !loop.handsOutARun
+                                   ? camel::runtime::ExecLoop::RoundReturn::Handover
+                                   : camel::runtime::ExecLoop::RoundReturn::Delivered;
+        } else if (loop.stateComponents) {
+            loop.roundReturn = camel::runtime::ExecLoop::RoundReturn::StateComponents;
+        } else if (loop.collectionCount == 0 && loop.stateCount > 0) {
+            loop.roundReturn = camel::runtime::ExecLoop::RoundReturn::FrameState;
+        } else {
+            loop.roundReturn = camel::runtime::ExecLoop::RoundReturn::Rows;
+        }
         // A filter runs after the condition and the element pull and before the body. The condition
         // range `[begin, condEnd)` therefore includes the filter, and `condEnd` is still the body's
         // start: the analyses that read a round's body off that range keep reading it. The test
@@ -3847,6 +3869,7 @@ bool valueOwnsBase(const ExecPlan &plan, gc_node_ref_t value) noexcept {
 /// slot until the frame ends. The walk is compiled for each answer: a linear back end's rows carry
 /// no hold question at all, and a chain scheduler's ask it per row of a value the plan records as
 /// shared (`ExecPlan::forkShared`). The fact is the argument, not a reader of plan or thread state.
+
 template <bool ParallelChains>
 void applyRefActionsImpl(
     camel::core::context::Frame *frame, std::span<const ExecPlan::RefAction> actions,
@@ -3881,7 +3904,7 @@ void applyRefActionsImpl(
             // and running them at the end of every round releases the state the next round reads.
             // Only positions before the loop node are the round's own values.
             const uint32_t valuePosition = action.value < valuePlan->topoIndexByRef.size()
-                                               ? valuePlan->topoIndexByRef[action.value]
+                                               ? rowPlan->topoIndexByRef[action.value]
                                                : ExecPlan::kNotInPlan;
             if (outsideOnly) {
                 // A delivering loop's region runs the values made outside it as captured
@@ -3996,6 +4019,21 @@ void applyRefActionsImpl(
         }
         if (holdsCounts && frameSlot) {
             if (action.kind == ExecPlan::RefEntryKind::Retain) {
+                // A value the position just made is not in its slot yet: a bytecode back end
+                // publishes it after the rows run, so the slot still holds the value this node's
+                // result replaces. Settle that replaced value here, where its copies are the
+                // slot's own and the copies this row is about to take are not yet in the tail:
+                // put the made value in its slot first, then take the holds (the back end's later
+                // store of the same value is then no replacement at all). Without this the
+                // replaced value's `Frame::set` settled it with the new value's copies charged to
+                // it, and a loop's state component was given back three references too many.
+                if (action.usesProduced) {
+                    const auto *slotType = frame->typeAt<camel::core::type::Type>(action.slot);
+                    // Rows that run with no made value at this position do not replace the old one.
+                    if (camel::core::rtdata::slotFitsType(produced, slotType)) {
+                        frame->set(action.slot, produced);
+                    }
+                }
                 frame->retainUnreturnedCopies(action.slot, action.count);
             } else if (!action.returnsBase) {
                 frame->consumeUnreturnedCopies(action.slot, action.count);
@@ -4027,6 +4065,21 @@ void applyRefActionsImpl(
             action.releasesSlot) {
             if (camel::execute::ExecutionObserver *observer = camel::execute::executionObserver()) {
                 observer->slotReturned(frame, action.slot, useNode);
+            }
+            // The slot the row empties still holds the frame's copies of the value that is not
+            // back yet: once the slot is empty the frame's end has no object to give them to.
+            // They are the emptied value's, so they come back here with it.
+            uint32_t leftCopies = frame->takeUnreturnedCopies(action.slot);
+            // A handoff row the plan marks as returning the base moves the slot's own reference to
+            // the callee. A further holder has no base of its own: the slot's own reference is one
+            // of the copies this frame took, and that copy is the one handed off, not an extra copy
+            // to give back. The handoff leaves the count where the move leaves it.
+            if (action.kind == ExecPlan::RefEntryKind::Handoff && action.returnsBase &&
+                rowPlan != nullptr && !valueOwnsBase(*rowPlan, action.value) && leftCopies != 0) {
+                --leftCopies;
+            }
+            for (uint32_t left = 0; left < leftCopies && object != nullptr; ++left) {
+                camel::core::rtdata::giveBackTracedCount(object);
             }
             frame->set(action.slot, NullSlot);
         }
@@ -4281,15 +4334,17 @@ void applyRefEntriesForLoopExit(
 void applyRefEntriesForLoopRound(
     const ExecPlan &plan, camel::core::context::Frame *frame, const camel::runtime::ExecLoop &loop,
     bool parallelChains) noexcept {
-    if (frame == nullptr || plan.graph == nullptr || loop.position >= plan.topo.size() ||
-        loop.join != camel::runtime::ExecLoop::Join::Loop || loop.terminalRecord) {
+    if (frame == nullptr || plan.graph == nullptr || loop.position >= plan.topo.size()) {
         return;
     }
-    // A delivering loop whose state is not owned by the round (no state, or state held in its
-    // collection slots) hands its round value to the consumer as the run. Its rows at the loop
-    // position release that value, so they must not run before the run is consumed; the loop keeps
-    // its round tuple until the back end has delivered it, as it did before the state handover.
-    if (loop.delivers && (loop.stateCount == 0 || loop.collectionCount != 0)) {
+    // The plan's one answer to who returns the round result (`ExecLoop::RoundReturn`, decided where
+    // the plan is built). The rows at the loop position run for a loop that returns the round
+    // result itself (`Rows`), for a writing loop whose state the loop-owned table returns
+    // (`FrameState`), and for a loop whose state is its components (`StateComponents`): the rows
+    // are what returns the other values the round made. For a delivering loop whose rows wait for
+    // the run's reader (`Handover`, `Delivered`), for an EACH (`Each`) and for a terminal record
+    // (`TerminalRecord`) they do not run here.
+    if (!ExecLoop::rowsReturnTheRoundResult(loop.roundReturn)) {
         return;
     }
     // A collecting loop has always run its round's rows here. A non-collecting or delivering loop
