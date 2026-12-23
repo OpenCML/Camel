@@ -15,11 +15,6 @@ do = "rules.action_wait_inherited 新红：wrong_type 的 edit 块右边被 C-48
 done = "该条绿（compiled=1 且无 RULES error）；wait_pair 新例全绿；bool 左/闭包右规则声明处被拒并有一例；changed 对 335 红表 new=0；guards/AST/traces"
 
 [[card]]
-id = "C-1216-497"
-do = "C-1210-1151：提交后根可达图绑定/丢弃不可达副本未生效，9 条 opt.* 红（camel_optimize 节点数、cse 11、dce golden、inline_figure1、two_call_sites、pass_dump removed 集）同源；找回提交后收图处并修"
-done = "9 条 opt.* 红回绿（golden 不重录）；opt 计划 changed 对 335 红表 new=0；guards/AST/traces"
-
-[[card]]
 id = "C-1216-498"
 do = "334 红表 85 行旧期望/旧用例形状：A 旧 loop 值/旧解构 71、ONNX 拒绝顺序 7、旧快照/日志 7；每类先写依据的规格行再改用例，无依据的单列报决策者不改"
 done = "每类有依据并改用例；changed 对 335 红表 new=0；无依据类未改、单列报决策者"
@@ -34,16 +29,6 @@ done = "该例绿或按规格具名拒绝；autodiff 计划 changed 对 335 表 
 id = "C-1216-500"
 do = "modules.graph.draft_id_is_refused_and_the_published_id_is_a_position 的 fixture 仍写旧语法 edit d = p；按图编辑设计（graph-editing/README.cn.md:17/298）的 edit d from p 改用例并对齐期望"
 done = "用例用 edit d from p、断言与设计一致；changed 对 335 表 new=0；guards/AST/traces"
-
-[[card]]
-id = "C-1216-501"
-do = "linear.jit_framed…compiled.inline 期望 8+3 loops、实测 1 行 12 loops：查旧期望还是真回归，按规格改用例或修"
-done = "定性并改/修到绿；changed 对 335 表 new=0；guards/AST/traces"
-
-[[card]]
-id = "C-1216-502"
-do = "linear.loops_in_arms.regions 拒绝句变为 region 4 whose result is not a node：核正确拒绝（改期望）还是回归（修），或并入/重开 C-1216-103"
-done = "定性并改/修到绿；changed 对 335 表 new=0；guards/AST/traces"
 
 [[card]]
 id = "C-1216-503"

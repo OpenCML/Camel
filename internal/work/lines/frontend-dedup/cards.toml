@@ -9,26 +9,14 @@ do = "规则的左边、右边、条件由语法树上的标记认，不再看�
 done = "检查器、建图器、rewrite、rulesets 里没有按 __lhs、__rhs、__when 后缀认的代码；用户自己起这种名字的函数不受影响"
 
 [[card]]
-id = "C-1216-495"
-do = "pass_declarations.cpp:257-272 按去空格的 when 源码再判一次 is_function：改由遍的形状检查把“是否适用于根函数”记进声明，这里只读结论；两个 node 脚本不动"
-done = "pass_declarations 不再读 when 文本、只读声明里记的适用结论；isPassDeclaration 同一结论；changed/guards/traces"
-after = ["C-1216-487"]
-
-[[card]]
-id = "C-1216-507"
-do = "uses 从句的打印有五份一样的拼接（parse/resource_clause.cpp、core/resource_semantics.cpp、gir/builder_modules.cpp、core/type/text.cpp、tools/format/fmt.cpp）：一项裸、多项方括号；收成 core 一个函数，五处都调它"
-done = "五处同一函数；打印输出不变；图与诊断逐例比快照、changed/guards/AST；旧路没有"
-after = ["C-1216-487"]
-
-[[card]]
 id = "C-1216-510"
 do = "建图器不再自己推表达式的类型：普通函数、泛型实例、字面量三段的 inferTypeOf/defaultTypeOf 改读检查器记下的类型；静态展开轮次的 inferTypeOf 留给后继卡 C-1216-512"
-done = "gir/ 里 defaultTypeOf 与普通/实例/字面量三段的 inferTypeOf 没有，也没有为求类型而建的丢弃图（静态展开轮次除外）；TypeOfNotAValue 只在检查器里报一次（含泛型实例体内不消失）；typeof 的图与诊断逐例比快照，不同的逐条归因；changed 对当前红表 new=0"
+done = "gir/ 里 defaultTypeOf 与普通/实例/字面量三段 inferTypeOf 归零；TypeOfNotAValue 只由检查器报一次（含实例内、静态轮）；窄回退只两情形（结果型未定泛型调用、NoMatchingFunction 暂给型），其余无类型报内部错误写明 typeof，不许段错／无诊断中止；typeof 图/诊断逐例快照、不同逐条归因；changed 对红表 new=0"
 
 [[card]]
 id = "C-1216-512"
 do = "静态展开轮次（含 rest 展开每次调用）的 typeof 类型由检查器记录：按 节点＋轮次（嵌套为一串轮次）记、建图器带当前轮次读；字段标签的结构类型抽成共用函数两边都调；删静态轮次的 inferTypeOf；先核标签事实是否已登记，没有先报"
-done = "静态展开里 typeof 的图与诊断逐例比快照，不同的逐条归因；inferTypeOf 在 gir/ 归零；changed 对当前红表 new=0；测试含嵌套轮次与 rest 展开"
+done = "静态展开里 typeof 的图与诊断逐例比快照，不同的逐条归因；inferTypeOf 在 gir/ 归零；changed 对当前红表 new=0；测试含嵌套轮次与 rest 展开；与 C-1216-515 都做完才删 inferTypeOf，谁后落地谁删"
 after = ["C-1216-510"]
 
 [[card]]
