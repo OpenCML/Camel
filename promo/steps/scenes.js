@@ -29,19 +29,17 @@ const FIELD = [L, 330, R - L, 560], thousands = (n) => n.toLocaleString('en-US')
 
 // ---- one core, and thousands ----
 
-// Pieces of work one after another on one core: each shorter than the last, until they get no shorter. The years are
-// evenly apart, so ever more pieces fit into one of them.
-const YEAR = 38, SHRINK = Array.from({ length: 19 }, (_, i) => 190 * 0.8395 ** i), LEAST = 7, FLAT = SHRINK.reduce((a, b) => a + b, 0);
+// Pieces of work one after another on one core. The years are evenly apart. Up to 2005 each piece is a good deal shorter
+// than the last; from then on it still is, but only by a little.
+const YEAR = 28, FLAT = 30 * YEAR, NOW = 51 * YEAR, LEAST = 5;
+const SHRINK = (() => { const w = Array.from({ length: 16 }, (_, i) => 0.832 ** i), sum = w.reduce((a, b) => a + b); return w.map((v) => (v * FLAT) / sum); })();
+const WORKED = (() => { const all = []; let x = 0; for (const w of SHRINK) { all.push([x, w]); x += w; } while (x < NOW) { const w = mix(SHRINK.at(-1), LEAST, (x - FLAT) / (NOW - FLAT)); all.push([x, w]); x += w; } return all; })();
 function* pieces(from, to) {
-    let i = 0, x = 0;
-    if (from > FLAT) { i = SHRINK.length; x = FLAT + Math.floor((from - FLAT) / LEAST) * LEAST; }
-    for (; x < to; i++) {
-        const w = SHRINK[i] ?? LEAST;
-        if (x + w > from) yield [x, w];
-        x += w;
-    }
+    for (const [x, w] of WORKED) if (x < to && x + w > from) yield [x, w];
+    const end = WORKED.at(-1)[0] + WORKED.at(-1)[1];
+    for (let x = end + Math.max(0, Math.floor((from - end) / LEAST)) * LEAST; x < to; x += LEAST) yield [x, LEAST];
 }
-// the years go by faster and faster, up to the one in which that stops
+// the years go by faster and faster, up to the one in which that is over
 const YEARS = (p) => 0.5 * p + 0.5 * p ** 2.6;
 const CORE = 0.84; // of the height of a row, the rest is the space to the next
 const CORES = 6; // the height of a row of the wall
@@ -57,31 +55,33 @@ function idle(top, bottom, pitch, [left, right], a) {
 // what is below the wall goes on, out of the picture
 const fade = (from, to) => { const g = c.createLinearGradient(0, from, 0, to); g.addColorStop(0, `${BG}00`); g.addColorStop(1, BG); c.globalAlpha = 1; c.fillStyle = g; c.fillRect(0, from, 1920, 1080 - from); };
 // A row is a core, from left to right is time, and a block is a piece of work: that is the whole picture.
-// The pieces got shorter until they could not, then there were more rows; and a program comes a step at a time.
+// The pieces got shorter until they hardly could, and from then on there are more and more rows, each from the year it is
+// there; and a program comes a step at a time.
 function hardware(t) {
     const begin = 0.35, stop = heard('wall', 1, '2005') - 0.1, more = heard('wall', 2, 'more') - 0.5, all = heard('wall', 2, 'thousands'), dry = heard('wall', 3, 'but') - 0.1, comes = heard('wall', 3, 'gives') - 0.9, close = heard('wall', 3, 'which') - 0.1;
     // the work done so far, where on the picture that is, and how wide a unit of it is
-    const coast = (from, far, slow) => (t > from ? far * (1 - Math.exp((from - t) / slow)) : 0), pan = glide(ramp(t, more, more + 1.7)), S = mix(1, 6, pan), h = FLAT * YEARS(ramp(t, begin, stop)) + coast(stop, 110, 0.4) + 14 * Math.max(0, Math.min(t, more + 0.8) - stop) + coast(more, 90, 0.5) + LEAST * pace(Math.max(0, (t - all + 0.6) / (2 * BEAT)));
-    const head = mix(L + h, 1640, pan), gone = 2300 * ramp(t, dry, dry + 1.2) ** 3, X = (w) => head + (w - h) * S - gone;
+    const slow = (u) => 34 * (1 - Math.exp(-Math.max(0, u - stop) / 0.4)) + 9 * Math.max(0, u - stop), h0 = FLAT + slow(more), grown = glide(ramp(t, more, all + 0.2));
+    const h = t < more ? FLAT * YEARS(ramp(t, begin, stop)) + slow(t) : mix(h0, NOW, grown) + LEAST * pace(Math.max(0, (t - all + 0.6) / (2 * BEAT)));
+    const pan = glide(ramp(t, all - 0.5, all + 0.9)), S = mix(1, 7.5, pan), head = mix(L + h, 1640, pan), gone = 2300 * ramp(t, dry, dry + 1.2) ** 3, X = (w) => head + (w - h) * S - gone;
     // as many rows as the number says, until there is no room for more of them
-    const count = 2 ** (12 * glide(ramp(t, more, all + 0.4))), near = E(t, close, 1.2), dot = c.getTransform().a, whole = (p) => (p * dot < 16 ? Math.max(2, Math.round(p * dot)) / dot : p);
-    const pitch = whole(Math.max(CORES, Math.min(178, 620 / count))), top = Math.round(mix(mix(470, 310, ramp(Math.log2(count), 0, 1.8)), 700, near) * dot) / dot, sides = [mix(L, 0, pan), mix(R, 1920, pan)];
+    const LOG = 12, count = 2 ** (LOG * grown), from = (r) => (r ? mix(h0, NOW, Math.log2(r + 1) / LOG) : 0), near = E(t, close, 1.2), dot = c.getTransform().a, whole = (p) => (p * dot < 16 ? Math.max(2, Math.round(p * dot)) / dot : p);
+    const pitch = whole(Math.max(CORES, Math.min(178, 620 / count))), top = Math.round(mix(mix(470, 310, ramp(Math.log2(count), 0, 1.8)), 700, near) * dot) / dot, left = mix(L, 0, pan), right = mix(R, 1920, pan);
     const tall = pitch * dot < 16 ? Math.max(1 / dot, Math.min(pitch - 1 / dot, Math.round(pitch * CORE * dot) / dot)) : pitch * CORE;
     for (let r = 0, y = top; y < 940 && r < count; r++, y = top + r * pitch) {
-        const a = r ? clamp(count - r) : 1;
-        idle(y, y + tall, pitch, sides, a * E(t, 0, 0.4));
+        const a = r ? clamp((count - r) * 2) : 1, x1 = Math.max(left, gone > 0 ? left : X(from(r)));
+        idle(y, y + tall, pitch, [x1, right], a * E(t, 0, 0.4));
         if (gone >= 2300) continue;
         c.globalAlpha = a * A;
         c.fillStyle = INK;
         c.beginPath();
-        for (const [x, w] of pieces(h - (head - gone) / S, h)) {
+        for (const [x, w] of pieces(Math.max(from(r), h - (head - gone) / S), h)) {
             const x0 = X(x), wide = w * S;
             c.roundRect(x0, y, Math.max(0.5, Math.min(wide - Math.min(7, Math.max(1.4, wide * 0.16)), X(h) - x0)), tall, Math.min(8, tall * 0.1, wide * 0.2));
         }
         c.fill();
     }
     // the years go by with the work
-    for (let year = 1975; year <= 2005; year += 10) { const at = (year - 1975) * YEAR; label(year, X(at), 676, ramp(h, at, at + 40) * (1 - ramp(t, more - 0.2, more + 0.3)) * ramp(X(at), L - 90, L), { fill: year === 2005 ? INK : DIM }); }
+    for (let year = 1975; year <= 2025; year += 10) { const at = (year - 1975) * YEAR; label(year, X(at), top - 24, ramp(h, at, at + 24) * (1 - ramp(pan, 0, 0.3)), { fill: year === 2005 ? INK : DIM }); }
     // the five lines of the next scene: each keeps some of the cores busy, and the next one waits for it
     WORK.forEach(([v, name], i) => block(v, queue(i, top), near > 0.5 ? name : '', { a: E(t, comes + i * 0.06, 0.3), did: work(ramp(t, comes + 0.5 + i * 0.5, comes + 1 + i * 0.5)) }));
     if (count > 3) fade(860, 940);
