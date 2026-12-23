@@ -120,6 +120,8 @@ function pass() {
                 seen[name] = last
                 continue
             }
+            // Said before the work: one that changes what every host run goes through takes many minutes.
+            writeState({ at: Date.now(), seat, branches: { ...state.branches, ...seen }, landing: `${name}@${sha.slice(0, 10)}` })
             // The tool that merges is integration's own, as the merge tool itself demands.
             git(['checkout', '--quiet', '--detach', integration])
             const args = [opt['merge-tool'] ?? path.join(seat, 'scripts/merge-batch.mjs'), '--seat', seat, '--remote', opt.remote, '--lane', `${name}@${sha}`, '--records-branch', name, '--no-build', '--atomic', '--push']
