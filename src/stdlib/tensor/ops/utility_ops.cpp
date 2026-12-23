@@ -226,9 +226,10 @@ slot_t loadNpyKernel(ArgsView &, ArgsView &norm, context::Context &) {
         const TensorFacts declared = tensorFactsOf(norm.resultType());
         return wrap(
             norm.resultType(),
-            loadNpy(
-                camel::utils::pathFromUtf8(stringArg(norm, 0)), resultAllocator(),
-                declared.dtype));
+            Tensor(loadNpy(
+                camel::utils::pathFromUtf8(stringArg(norm, 0)),
+                resultAllocator(),
+                declared.dtype)));
     });
 }
 

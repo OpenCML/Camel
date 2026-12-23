@@ -32,6 +32,7 @@
 #include <cstring>
 #include <memory>
 #include <numbers>
+#include <source_location>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -626,7 +627,7 @@ Shape broadcastShapes(std::span<const int64_t> lhs, std::span<const int64_t> rhs
     return makePlan(shapes).outShape;
 }
 
-Array *unary(UnaryOp op, const Array *input, mm::IAllocator &allocator) {
+Tensor unary(UnaryOp op, const Array *input, mm::IAllocator &allocator) {
     // A bf16 or f16 input keeps its element type: the operator is computed by the f32 loops
     // below and each result is rounded once when it is stored, the one arithmetic path of a
     // reduced element type (dtype.h). Widening it to f32 here would change the type the program
@@ -641,7 +642,7 @@ Array *unary(UnaryOp op, const Array *input, mm::IAllocator &allocator) {
     const auto count       = static_cast<int64_t>(input->numel());
     if (reduced) {
         if (count == 0) {
-            return out;
+            return Tensor(out);
         }
         dispatchDType(outType, [&]<typename T>() {
             const T *src = static_cast<const T *>(in.data);
@@ -655,27 +656,27 @@ Array *unary(UnaryOp op, const Array *input, mm::IAllocator &allocator) {
                 dst[i] = T(wide[static_cast<size_t>(i)]);
             }
         });
-        return out;
+        return Tensor(out);
     }
     if (outType == TypeCode::Float32) {
         runUnaryF32(op, static_cast<const float *>(in.data), out->dataAs<float>(), count);
-        return out;
+        return Tensor(out);
     }
     if (outType == TypeCode::Float64) {
         runUnaryF64(op, static_cast<const double *>(in.data), out->dataAs<double>(), count);
-        return out;
+        return Tensor(out);
     }
     dispatchDType(outType, [&]<typename T>() {
         runUnaryInt<T>(op, static_cast<const T *>(in.data), out->dataAs<T>(), count);
     });
-    return out;
+    return Tensor(out);
 }
 
 void unaryF32(UnaryOp op, const float *src, float *dst, int64_t count) {
     runUnaryF32(op, src, dst, count);
 }
 
-Array *binary(BinaryOp op, Operand lhs, Operand rhs, mm::IAllocator &allocator) {
+Tensor binary(BinaryOp op, Operand lhs, Operand rhs, mm::IAllocator &allocator) {
     const TypeCode outType = binaryResultType(op, lhs, rhs);
     const std::span<const int64_t> shapes[] = {lhs.shape, rhs.shape};
     const BroadcastPlan plan                = makePlan(shapes);
@@ -710,10 +711,10 @@ Array *binary(BinaryOp op, Operand lhs, Operand rhs, mm::IAllocator &allocator) 
             static_cast<const T *>(b.data),
             out->dataAs<T>());
     });
-    return out;
+    return Tensor(out);
 }
 
-Array *compare(CompareOp op, Operand lhs, Operand rhs, mm::IAllocator &allocator) {
+Tensor compare(CompareOp op, Operand lhs, Operand rhs, mm::IAllocator &allocator) {
     const TypeCode computeType              = operandType(lhs, rhs);
     const std::span<const int64_t> shapes[] = {lhs.shape, rhs.shape};
     const BroadcastPlan plan                = makePlan(shapes);
@@ -741,10 +742,10 @@ Array *compare(CompareOp op, Operand lhs, Operand rhs, mm::IAllocator &allocator
                 }
             });
     });
-    return out;
+    return Tensor(out);
 }
 
-Array *where(Operand cond, Operand lhs, Operand rhs, mm::IAllocator &allocator) {
+Tensor where(Operand cond, Operand lhs, Operand rhs, mm::IAllocator &allocator) {
     const TypeCode outType                  = operandType(lhs, rhs);
     const std::span<const int64_t> shapes[] = {lhs.shape, rhs.shape, cond.shape};
     const BroadcastPlan plan                = makePlan(shapes);
@@ -771,18 +772,23 @@ Array *where(Operand cond, Operand lhs, Operand rhs, mm::IAllocator &allocator) 
                 }
             });
     });
-    return out;
+    return Tensor(out);
 }
 
-Array *cast(const Array *input, TypeCode dtype, mm::IAllocator &allocator) {
+Tensor cast(const Array *input, TypeCode dtype, mm::IAllocator &allocator) {
     if (!isSupportedTensorScalar(dtype)) {
         throw std::invalid_argument(noTensorElement(dtype, ElementSubject::Gap));
     }
     // The conversion of a type name applied to an array is the core's (camel/core/array_convert.h).
-    return camel::core::convertArrayElements(input, dtype, allocator);
+    return Tensor(
+        camel::core::convertArrayElements(
+            input,
+            dtype,
+            allocator,
+            std::source_location::current()));
 }
 
-Array *
+Tensor
 full(TypeCode dtype, std::span<const int64_t> shape, double value, mm::IAllocator &allocator) {
     Array *out = createTensor(dtype, shape, allocator);
     dispatchDType(out->dtype(), [&]<typename T>() {
@@ -794,7 +800,7 @@ full(TypeCode dtype, std::span<const int64_t> shape, double value, mm::IAllocato
         }
         std::fill_n(out->dataAs<T>(), out->numel(), converted);
     });
-    return out;
+    return Tensor(out);
 }
 
 } // namespace camel::tensor::kernels

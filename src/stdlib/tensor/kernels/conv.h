@@ -41,22 +41,22 @@ Shape conv2dShape(
     int64_t padding);
 
 /// y = conv2d(x, w) + b. `bias` may be null.
-Array *conv2d(
+Tensor conv2d(
     const Array *input, const Array *kernel, const Array *bias, int64_t stride, int64_t padding,
     mm::IAllocator &allocator);
 
 /// dL/dx given dL/dy.
-Array *conv2dInputGrad(
+Tensor conv2dInputGrad(
     const Array *input, const Array *kernel, const Array *dy, int64_t stride, int64_t padding,
     mm::IAllocator &allocator);
 
 /// dL/dw given dL/dy.
-Array *conv2dKernelGrad(
+Tensor conv2dKernelGrad(
     const Array *input, const Array *kernel, const Array *dy, int64_t stride, int64_t padding,
     mm::IAllocator &allocator);
 
 /// dL/db given dL/dy: sum over N, OH, OW.
-Array *conv2dBiasGrad(const Array *dy, mm::IAllocator &allocator);
+Tensor conv2dBiasGrad(const Array *dy, mm::IAllocator &allocator);
 
 /// The three gradients with the missing operand's extents **derived** from the operands the
 /// gradient reads. `conv2dInputGradIn` and `conv2dKernelGradIn` never read the values of the
@@ -71,51 +71,63 @@ Array *conv2dBiasGrad(const Array *dy, mm::IAllocator &allocator);
 /// value of it (`src/stdlib/rulesets/transpose.cml#conv2d_t`), and the derived extents are checked
 /// against `dy` by the same `geometry` + `requireDy` the unstated entry points run, so a derivation
 /// that disagrees with the tensors throws instead of answering a wrong-shaped gradient.
-Array *conv2dInputGradShaped(
+Tensor conv2dInputGradShaped(
     const Array *kernel, const Array *dy, int64_t stride, int64_t padding,
     mm::IAllocator &allocator);
 
-Array *conv2dKernelGradShaped(
+Tensor conv2dKernelGradShaped(
     const Array *input, const Array *dy, int64_t stride, int64_t padding,
     mm::IAllocator &allocator);
 
 /// `conv2dBiasGrad`, whose answer `[O]` is the channels of `dy` alone: named beside the two above
 /// so that a rule answers its three cotangents in one spelling.
-Array *conv2dBiasGradShaped(const Array *dy, mm::IAllocator &allocator);
+Tensor conv2dBiasGradShaped(const Array *dy, mm::IAllocator &allocator);
 
 enum class PoolKind { Max, Average };
 
 /// Output shape [N, C, OH, OW] of pooling.
 Shape pool2dShape(std::span<const int64_t> input, const Window2d &window);
 
-Array *pool2d(PoolKind kind, const Array *input, const Window2d &window, mm::IAllocator &allocator);
+Tensor pool2d(PoolKind kind, const Array *input, const Window2d &window, mm::IAllocator &allocator);
 
 /// dL/dx for pooling. Max routes each gradient to the first maximal element of its window.
-Array *pool2dGrad(
+Tensor pool2dGrad(
     PoolKind kind, const Array *input, const Array *dy, const Window2d &window,
     mm::IAllocator &allocator);
 
 /// y = gamma * (x - mean) / sqrt(var + eps) + beta per channel (axis 1).
-Array *batchNorm(
+Tensor batchNorm(
     const Array *input, const Array *mean, const Array *var, const Array *gamma, const Array *beta,
     double eps, mm::IAllocator &allocator);
+
+/// The three results of training-mode batch normalization, in the order the forward pass writes
+/// them: the normalized output and the updated running statistics.
+struct BatchNormTrainResult {
+    Tensor y;
+    Tensor runningMean;
+    Tensor runningVar;
+};
 
 /// Training-mode batch normalization: the batch statistics are computed per channel over the
 /// batch and the trailing (spatial) axes. The normalize uses the BIASED batch variance; the
 /// running statistics move toward the batch statistics by `momentum`, the variance toward the
-/// UNBIASED batch variance (M/(M-1) correction) — PyTorch's training-mode semantics. Writes y,
-/// the new running mean and the new running variance (all freshly allocated).
-void batchNormTrain(
+/// UNBIASED batch variance (M/(M-1) correction) — PyTorch's training-mode semantics.
+BatchNormTrainResult batchNormTrain(
     const Array *input, const Array *gamma, const Array *beta, const Array *runningMean,
-    const Array *runningVar, double momentum, double eps, Array **outY, Array **outRunningMean,
-    Array **outRunningVar, mm::IAllocator &allocator);
+    const Array *runningVar, double momentum, double eps, mm::IAllocator &allocator);
+
+/// The three gradients of training-mode batch normalization: input, gamma and beta.
+struct BatchNormTrainGradResult {
+    Tensor dx;
+    Tensor dgamma;
+    Tensor dbeta;
+};
 
 /// Gradients of batchNormTrain wrt the input and the affine parameters:
 /// dbeta = sum(dy), dgamma = sum(dy*xhat), dx = gamma*inv*(dy - mean(dy) - xhat*mean(dy*xhat))
 /// per channel over the batch and spatial axes (xhat the normalized input, inv = 1/sqrt(var+eps)
-/// with the biased batch variance). Writes dx, dgamma, dbeta (freshly allocated).
-void batchNormTrainGrad(
-    const Array *input, const Array *gamma, const Array *dy, double eps, Array **outDx,
-    Array **outDgamma, Array **outDbeta, mm::IAllocator &allocator);
+/// with the biased batch variance).
+BatchNormTrainGradResult batchNormTrainGrad(
+    const Array *input, const Array *gamma, const Array *dy, double eps, mm::IAllocator &allocator);
 
 } // namespace camel::tensor::kernels

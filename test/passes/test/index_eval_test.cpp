@@ -362,7 +362,7 @@ struct Arg {
         case Kind::Tensor:
             // The value is read by the type this same entry reports in `type()`: a rank-0 tensor
             // argument is the element, and the kernel boxes it back (support.cpp's tensorArg).
-            return ops::wrap(type(), tensorOf(data));
+            return ops::wrap(type(), Tensor(tensorOf(data)));
         case Kind::Number:
             // One float width in the whole tool: the slot is an f32 value because `type()` says
             // the argument is f32, and the kernel reads the slot by the type it is given.

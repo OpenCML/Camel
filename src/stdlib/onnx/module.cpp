@@ -652,7 +652,7 @@ slot_t runKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         if (result->isCountedAllocation())
             result->releaseCount();
     } else {
-        value = camel::tensor::ops::wrap(nullptr, result);
+        value = camel::tensor::ops::wrap(nullptr, camel::tensor::Tensor(result));
     }
     // The call declares what it reads back: a fallible result arrives as a tuple of the value and
     // its error, so the one value travels in a two-element tuple; a call that declares only the

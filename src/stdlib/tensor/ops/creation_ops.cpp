@@ -15,6 +15,8 @@
 #include "catalog.h"
 #include "support.h"
 
+#include <source_location>
+
 namespace camel::tensor::ops {
 
 using namespace camel::core::type;
@@ -59,8 +61,9 @@ InferFn shapedInferFromCall() {
 
 slot_t zerosKernel(ArgsView &, ArgsView &norm, context::Context &) {
     return runKernel("zeros", [&] {
-        return wrap(norm.resultType(),
-            createTensor(resultElement(norm), shapeArg(norm, 0), resultAllocator(), true));
+        return wrap(
+            norm.resultType(),
+            Tensor(createTensor(resultElement(norm), shapeArg(norm, 0), resultAllocator(), true)));
     });
 }
 
@@ -90,12 +93,16 @@ slot_t eyeKernel(ArgsView &, ArgsView &norm, context::Context &) {
     return runKernel(
         "eye",
         [&] {
-            Array *identity = k::eye(intArg(norm, 0), resultAllocator());
+            Array *identity        = k::eye(intArg(norm, 0), resultAllocator()).take();
             const TypeCode element = resultElement(norm);
             if (element != identity->dtype()) {
-                identity = camel::core::convertArrayElements(identity, element, resultAllocator());
+                identity = camel::core::convertArrayElements(
+                    identity,
+                    element,
+                    resultAllocator(),
+                    std::source_location::current());
             }
-            return wrap(norm.resultType(), identity);
+            return wrap(norm.resultType(), Tensor(identity));
         });
 }
 

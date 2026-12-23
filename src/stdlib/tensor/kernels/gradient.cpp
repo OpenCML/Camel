@@ -335,26 +335,25 @@ void requireSuffixTarget(
 /// this is one of them), and the width is named by the declaration rather than read at run time:
 /// `sumToArm<Float32>` is instantiated as the f32 arm and `sumToArm<Float64>` as the f64 arm, and
 /// no code inside either one asks what the element type is.
-Array *
-sumTo(const Array *g, std::span<const int64_t> shape, mm::IAllocator &allocator) {
+Tensor sumTo(const Array *g, std::span<const int64_t> shape, mm::IAllocator &allocator) {
     const auto big = g->shapeSpan();
     if (big.size() == shape.size() && std::equal(shape.begin(), shape.end(), big.begin())) {
         // Equal shapes: no leading axis to remove and no extent-1 lane, so the input is the answer
-        // (the kernel the gradient path relies on to stay bit-for-bit).
-        return const_cast<Array *>(g);
+        // (the kernel the gradient path relies on to stay bit-for-bit). It is a new owner of the
+        // same array, not a borrowed pointer.
+        return Tensor(g);
     }
     requireSuffixTarget(shape, big, "sum_to");
     const Array *src = asFloat(g, allocator);
     if (src->dtype() == TypeCode::Float64) {
-        return sumToArm<TypeCode::Float64>(src, shape, allocator);
+        return Tensor(sumToArm<TypeCode::Float64>(src, shape, allocator));
     }
-    return sumToArm<TypeCode::Float32>(src, shape, allocator);
+    return Tensor(sumToArm<TypeCode::Float32>(src, shape, allocator));
 }
 
 /// A pure layout op: every element type is copied as it is, so a bool or int64 tensor broadcasts
 /// without being converted (the element it is written with is the element it keeps).
-Array *
-broadcastTo(const Array *t, std::span<const int64_t> shape, mm::IAllocator &allocator) {
+Tensor broadcastTo(const Array *t, std::span<const int64_t> shape, mm::IAllocator &allocator) {
     const auto strides = broadcastStrides(t->shapeSpan(), shape, "broadcast");
     Array *out         = createTensor(t->dtype(), shape, allocator);
     dispatchDType(t->dtype(), [&]<typename T>() {
@@ -399,14 +398,15 @@ broadcastTo(const Array *t, std::span<const int64_t> shape, mm::IAllocator &allo
         }
         forEachBroadcast(shape, strides, [&](uint64_t i, int64_t j) { dst[i] = in[j]; });
     });
-    return out;
+    return Tensor(out);
 }
 
-Array *fill(double value, TypeCode dtype, std::span<const int64_t> shape, mm::IAllocator &allocator) {
+Tensor
+fill(double value, TypeCode dtype, std::span<const int64_t> shape, mm::IAllocator &allocator) {
     return full(dtype, shape, value, allocator);
 }
 
-Array *expandAxis(
+Tensor expandAxis(
     const Array *g, std::span<const int64_t> shape, int64_t axis, bool keepDims,
     mm::IAllocator &allocator) {
     const auto rank = static_cast<size_t>(shape.size());
@@ -417,7 +417,7 @@ Array *expandAxis(
         camel::core::rtdata::axisInputShape(shape));
     Shape reduced(shape.begin(), shape.end());
     reduced[static_cast<size_t>(a)] = 1;
-    const Array *kept        = keepDims ? g : reshape(g, reduced, allocator);
+    const Array *kept               = keepDims ? g : reshape(g, reduced, allocator).take();
     return broadcastTo(kept, shape, allocator);
 }
 
@@ -507,7 +507,7 @@ Array *erfGradArm(const Array *xs, const Array *gs, mm::IAllocator &allocator) {
 
 } // namespace
 
-Array *geluGrad(const Array *x, const Array *dy, mm::IAllocator &allocator) {
+Tensor geluGrad(const Array *x, const Array *dy, mm::IAllocator &allocator) {
     const Array *xs = asFloat(x, allocator);
     const Array *gs = asFloat(dy, allocator);
     if (!xs->sameShape(gs)) {
@@ -523,11 +523,12 @@ Array *geluGrad(const Array *x, const Array *dy, mm::IAllocator &allocator) {
     if (gs->dtype() != xs->dtype()) {
         refuseTensorElementType("gelu gradient", gs, {xs->dtype()});
     }
-    return xs->dtype() == TypeCode::Float64 ? geluGradArm<TypeCode::Float64>(xs, gs, allocator)
-                                            : geluGradArm<TypeCode::Float32>(xs, gs, allocator);
+    return Tensor(
+        xs->dtype() == TypeCode::Float64 ? geluGradArm<TypeCode::Float64>(xs, gs, allocator)
+                                         : geluGradArm<TypeCode::Float32>(xs, gs, allocator));
 }
 
-Array *erfGrad(const Array *x, const Array *dy, mm::IAllocator &allocator) {
+Tensor erfGrad(const Array *x, const Array *dy, mm::IAllocator &allocator) {
     const Array *xs = asFloat(x, allocator);
     const Array *gs = asFloat(dy, allocator);
     if (!xs->sameShape(gs)) {
@@ -536,8 +537,9 @@ Array *erfGrad(const Array *x, const Array *dy, mm::IAllocator &allocator) {
     if (gs->dtype() != xs->dtype()) {
         refuseTensorElementType("erf gradient", gs, {xs->dtype()});
     }
-    return xs->dtype() == TypeCode::Float64 ? erfGradArm<TypeCode::Float64>(xs, gs, allocator)
-                                            : erfGradArm<TypeCode::Float32>(xs, gs, allocator);
+    return Tensor(
+        xs->dtype() == TypeCode::Float64 ? erfGradArm<TypeCode::Float64>(xs, gs, allocator)
+                                         : erfGradArm<TypeCode::Float32>(xs, gs, allocator));
 }
 
 namespace {
@@ -631,9 +633,9 @@ Array *layerNormGradArm(
 
 } // namespace
 
-Array *layerNormGrad(
-    const Array *x, const Array *gamma, const Array *dy, double eps,
-    LayerNormGrad which, mm::IAllocator &allocator) {
+Tensor layerNormGrad(
+    const Array *x, const Array *gamma, const Array *dy, double eps, LayerNormGrad which,
+    mm::IAllocator &allocator) {
     const Array *xs = asFloat(x, allocator);
     const Array *ws = asFloat(gamma, allocator);
     const Array *gs = asFloat(dy, allocator);
@@ -654,9 +656,10 @@ Array *layerNormGrad(
     if (ws->dtype() != xs->dtype()) {
         refuseTensorElementType("layer_norm gradient", ws, {xs->dtype()});
     }
-    return xs->dtype() == TypeCode::Float64
-               ? layerNormGradArm<TypeCode::Float64>(xs, ws, gs, eps, which, allocator)
-               : layerNormGradArm<TypeCode::Float32>(xs, ws, gs, eps, which, allocator);
+    return Tensor(
+        xs->dtype() == TypeCode::Float64
+            ? layerNormGradArm<TypeCode::Float64>(xs, ws, gs, eps, which, allocator)
+            : layerNormGradArm<TypeCode::Float32>(xs, ws, gs, eps, which, allocator));
 }
 
 namespace {
@@ -675,14 +678,14 @@ MatmulView matrixView(
     MatmulView view{asFloat(lhs, allocator), asFloat(rhs, allocator), asFloat(dy, allocator)};
     Shape dyShape = view.dy->shapeVector();
     if (lhs->rank() == 1) {
-        view.lhs = reshape(view.lhs, Shape{1, lhs->dim(0)}, allocator);
+        view.lhs = reshape(view.lhs, Shape{1, lhs->dim(0)}, allocator).take();
         dyShape.insert(dyShape.end() - (rhs->rank() == 1 ? 0 : 1), 1);
     }
     if (rhs->rank() == 1) {
-        view.rhs = reshape(view.rhs, Shape{rhs->dim(0), 1}, allocator);
+        view.rhs = reshape(view.rhs, Shape{rhs->dim(0), 1}, allocator).take();
         dyShape.push_back(1);
     }
-    view.dy = reshape(view.dy, dyShape, allocator);
+    view.dy = reshape(view.dy, dyShape, allocator).take();
     return view;
 }
 
@@ -770,28 +773,28 @@ Array *matmulGradGemm(
 
 } // namespace
 
-Array *matmulGradLhs(
+Tensor matmulGradLhs(
     const Array *dy, const Array *lhs, const Array *rhs, bool useLibrary,
     mm::IAllocator &allocator) {
     if (Array *g = matmulGradGemm(MatmulOperand::Lhs, dy, lhs, rhs, useLibrary, allocator)) {
-        return g;
+        return Tensor(g);
     }
     const MatmulView v = matrixView(dy, lhs, rhs, allocator);
-    Array *g    = matmul(v.dy, transposeLast2(v.rhs, allocator), allocator);
-    g                  = sumTo(g, v.lhs->shapeSpan(), allocator);
-    return reshape(g, lhs->shapeSpan(), allocator);
+    Array *g           = matmul(v.dy, transposeLast2(v.rhs, allocator).take(), allocator).take();
+    Tensor sum         = sumTo(g, v.lhs->shapeSpan(), allocator);
+    return reshape(sum.get(), lhs->shapeSpan(), allocator);
 }
 
-Array *matmulGradRhs(
+Tensor matmulGradRhs(
     const Array *dy, const Array *lhs, const Array *rhs, bool useLibrary,
     mm::IAllocator &allocator) {
     if (Array *g = matmulGradGemm(MatmulOperand::Rhs, dy, lhs, rhs, useLibrary, allocator)) {
-        return g;
+        return Tensor(g);
     }
     const MatmulView v = matrixView(dy, lhs, rhs, allocator);
-    Array *g    = matmul(transposeLast2(v.lhs, allocator), v.dy, allocator);
-    g                  = sumTo(g, v.rhs->shapeSpan(), allocator);
-    return reshape(g, rhs->shapeSpan(), allocator);
+    Array *g           = matmul(transposeLast2(v.lhs, allocator).take(), v.dy, allocator).take();
+    Tensor sum         = sumTo(g, v.rhs->shapeSpan(), allocator);
+    return reshape(sum.get(), rhs->shapeSpan(), allocator);
 }
 
 } // namespace camel::tensor::kernels

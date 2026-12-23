@@ -403,6 +403,23 @@ class SideReader {
             }
             return patCall(std::move(args), node->dataType(), node->hasFlag(kGCNodeFlagStaticCall));
         }
+        case camel::graph::NodeKind::Bind: {
+            // A closure: the function graph it closes over and its captures, in the order the
+            // closure type names. A right side builds the same closure over the values it matched
+            // or the constants the rule holds; a left side does not match one by its body.
+            if (!right_) {
+                fail("matches a function value on the left side, which a pattern does not read");
+            }
+            const GraphId target = graph_.calleeIdOf(ref);
+            if (!isValid(target)) {
+                fail("has a closure over no function");
+            }
+            std::vector<Pattern> captures;
+            for (gc_node_ref_t in : graph_.withInputsOf(ref)) {
+                captures.push_back(term(in));
+            }
+            return patBind(target, source_.program, std::move(captures), node->dataType());
+        }
         default:
             fail("has a term that is not an operator, a constant or a parameter");
         }
@@ -475,6 +492,16 @@ bool samePattern(const Pattern &a, const Pattern &b) {
         return true;
     case Pattern::Kind::Call:
         if (a.staticCall != b.staticCall || a.args.size() != b.args.size()) {
+            return false;
+        }
+        for (size_t i = 0; i < a.args.size(); ++i) {
+            if (!samePattern(a.args[i], b.args[i])) {
+                return false;
+            }
+        }
+        return true;
+    case Pattern::Kind::Bind:
+        if (a.bindTarget != b.bindTarget || a.args.size() != b.args.size()) {
             return false;
         }
         for (size_t i = 0; i < a.args.size(); ++i) {

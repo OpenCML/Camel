@@ -277,9 +277,10 @@ Array *runChain(
 
     // The general broadcast/scalar path: the operators' own kernels in the operators' order, so
     // the result is what running the three nodes gives (no fast path, no different bits).
-    Array *quotient = k::binary(k::BinaryOp::Div, dy, rhs, ops::resultAllocator());
-    Array *scaled = k::binary(k::BinaryOp::Mul, k::Operand::of(quotient), y, ops::resultAllocator());
-    return k::unary(k::UnaryOp::Neg, scaled, ops::resultAllocator());
+    Array *quotient = k::binary(k::BinaryOp::Div, dy, rhs, ops::resultAllocator()).take();
+    Array *scaled =
+        k::binary(k::BinaryOp::Mul, k::Operand::of(quotient), y, ops::resultAllocator()).take();
+    return k::unary(k::UnaryOp::Neg, scaled, ops::resultAllocator()).take();
 }
 
 /// One pass over `lhs`, `y` and the tail's buffer: `out[i] = -(lhs[i] * y[i])`. The multiply is
@@ -321,8 +322,8 @@ Array *runPair(const FusionGroupView &view, gc_node_ref_t middle) {
 
     // The general path: the operators' own kernels in the operators' order, so the result is what
     // running the two nodes gives (no fast path, no different bits).
-    Array *product = k::binary(k::BinaryOp::Mul, lhs, y, ops::resultAllocator());
-    return k::unary(k::UnaryOp::Neg, product, ops::resultAllocator());
+    Array *product = k::binary(k::BinaryOp::Mul, lhs, y, ops::resultAllocator()).take();
+    return k::unary(k::UnaryOp::Neg, product, ops::resultAllocator()).take();
 }
 
 /// Recognizes `multiply -> neg` from the multiply: its first input is the divide whose value the
@@ -393,7 +394,7 @@ FusionGroupAction multiplyNegKernel(
         return FusionGroupAction::None;
     }
     Array *result = runPair(view, middle);
-    view.setValueOf(node, ops::wrap(view.typeOf(node), result));
+    view.setValueOf(node, ops::wrap(view.typeOf(node), Tensor(result)));
     return FusionGroupAction::Ran;
 }
 
@@ -447,7 +448,7 @@ FusionGroupAction divideMulNegKernel(
     members.push_back(middle);
     group.tail = node;
     Array *result = runChain(view, head, middle, node);
-    view.setValueOf(node, ops::wrap(view.typeOf(node), result));
+    view.setValueOf(node, ops::wrap(view.typeOf(node), Tensor(result)));
     return FusionGroupAction::Ran;
 }
 
@@ -620,24 +621,31 @@ Array *runLinear(const FusionGroupView &view, const LinearSite &site) {
         bias->requireHostElements("tensor:add");
     if (bias != nullptr && bias->rank() == 1 && bias->dtype() == site.w->dtype() &&
         bias->dim(0) == site.w->dim(1)) {
-        Array *result = k::linear(site.x, site.w, bias, ops::resultAllocator());
+        Array *result = k::linear(site.x, site.w, bias, ops::resultAllocator()).take();
         if (site.relu != camel::runtime::kInvalidNodeRef) {
-            result = k::unary(k::UnaryOp::Relu, result, ops::resultAllocator());
+            result = k::unary(k::UnaryOp::Relu, result, ops::resultAllocator()).take();
         }
         return result;
     }
     Array *product = k::matmul(
-        site.x, site.w, ops::resultAllocator(),
-        usesLibraryGemm(view.graph().nodeAttrs(site.matmul)));
+                         site.x,
+                         site.w,
+                         ops::resultAllocator(),
+                         usesLibraryGemm(view.graph().nodeAttrs(site.matmul)))
+                         .take();
     if (bias == nullptr) {
         return site.relu != camel::runtime::kInvalidNodeRef
-                   ? k::unary(k::UnaryOp::Relu, product, ops::resultAllocator())
+                   ? k::unary(k::UnaryOp::Relu, product, ops::resultAllocator()).take()
                    : product;
     }
     Array *sum = k::binary(
-        k::BinaryOp::Add, k::Operand::of(product), k::Operand::of(bias), ops::resultAllocator());
+                     k::BinaryOp::Add,
+                     k::Operand::of(product),
+                     k::Operand::of(bias),
+                     ops::resultAllocator())
+                     .take();
     return site.relu != camel::runtime::kInvalidNodeRef
-               ? k::unary(k::UnaryOp::Relu, sum, ops::resultAllocator())
+               ? k::unary(k::UnaryOp::Relu, sum, ops::resultAllocator()).take()
                : sum;
 }
 
@@ -712,7 +720,7 @@ FusionGroupAction linearKernel(
         members.push_back(site.add);
     }
     group.tail = node;
-    view.setValueOf(node, ops::wrap(view.typeOf(node), result));
+    view.setValueOf(node, ops::wrap(view.typeOf(node), Tensor(result)));
     return FusionGroupAction::Ran;
 }
 

@@ -325,6 +325,7 @@ std::vector<GraphId> collectDraftSubGraphs(
 /// reserved.
 size_t draftGraphBytes(
     const std::shared_ptr<camel::core::context::Context> &context,
-    const GraphTransaction &transaction, const GCGraph *fallback);
+    const GraphTransaction &transaction, const GCGraph *fallback,
+    bool keepValueHeldFunctions = false);
 
 } // namespace camel::runtime
