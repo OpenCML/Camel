@@ -162,6 +162,26 @@ export function problems(lines, closed = new Set()) {
     return found
 }
 
+// ---- the log ------------------------------------------------------------------------------------
+
+/// The cards a log.md closes: `## <time> 关卡 <id>（<commit>）：<result>` or `## <time> 不做 <id>：<why>`.
+export function closings(log) {
+    const found = []
+    for (const row of log.split(/\r?\n/)) {
+        const m = /^##\s+(\S+)\s+(关卡|不做)\s+([A-Z]-[\d-]+)(?:（([0-9a-f]+)）)?：(.+)$/.exec(row)
+        if (m && !Number.isNaN(Date.parse(m[1]))) found.push({ at: Date.parse(m[1]), dropped: m[2] === '不做', id: m[3], commit: m[4] ?? null, text: m[5].trim() })
+    }
+    return found
+}
+
+/// The last commit handed back for each branch: rows `- 交回：<branch>@<commit> …`. A branch counts as
+/// handed back only while its tip is that commit.
+export function handbacks(log) {
+    const last = new Map()
+    for (const m of log.matchAll(/^- 交回：(\S+)@([0-9a-f]{7,40})(?![0-9a-f])/gm)) last.set(m[1], m[2])
+    return last
+}
+
 // ---- cards, branches and states -----------------------------------------------------------------
 
 export function findCard(lines, id) {
