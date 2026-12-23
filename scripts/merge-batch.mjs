@@ -1001,6 +1001,19 @@ function docLinksCommand() {
     return `${script} && ${script} --citations`
 }
 
+/** Reads the doc links of the tree at `sha` and refuses the batch when one is broken. */
+function judgeDocLinks(sha, what) {
+    const linksCommand = docLinksCommand()
+    if (!linksCommand) return
+    git(['checkout', '--quiet', '--force', '--detach', sha])
+    const links = spawnSync(linksCommand, { cwd: seat, shell: true, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
+    if (links.status === 0) return
+    const lines = `${links.stdout || ''}${links.stderr || ''}`.trim()
+    splitOrFail(2, `the doc-links check fails on ${what} (exit ${links.status ?? -1}): ${linksCommand}
+${lines}
+nothing was pushed`)
+}
+
 /** Drop what a probe wrote: tracked files go with the next forced checkout, the entries' own files are cleaned here. */
 function forgetProbe(files) {
     for (const file of [files].flat()) if (file) git(['clean', '-fdq', '--', file], { allowFailure: true })
@@ -2091,6 +2104,9 @@ function main() {
     // The ratchet the push will be judged by, asked of the merged sources before the build, so a guard
     // the batch raised or cannot be read refuses it without a build spent first.
     if (merged.length > 0 && !guardsBefore.skipped) judgeGuards(merged[merged.length - 1].sha, guardsBefore, merged)
+    // The doc links too: a page the batch or the tip under it broke is known from the sources, and found
+    // after the build it costs the build. They are read again on the tree the push sends.
+    if (merged.length > 0) judgeDocLinks(merged[merged.length - 1].sha, 'the merged tree, before the build')
     stopIfAsked('the build')
     // Formatting is part of making the tree the batch measures: a source file the batch left unformatted
     // is one the build reads in a shape nobody committed to, and a formatting commit written after the
@@ -2235,17 +2251,7 @@ function main() {
           if (tip !== guarded) carryRecords(guarded, tip)
         // The doc links are read on the tree the push sends: a batch of code can break a citation in
         // a page it did not touch, and the pushed tip would stay stale until someone ran the checker.
-        const linksCommand = docLinksCommand()
-        if (linksCommand) {
-            git(['checkout', '--quiet', '--force', '--detach', tip])
-            const links = spawnSync(linksCommand, { cwd: seat, shell: true, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
-            if (links.status !== 0) {
-                const lines = `${links.stdout || ''}${links.stderr || ''}`.trim()
-                splitOrFail(2, `the doc-links check fails on the tree that would be pushed (exit ${links.status ?? -1}): ${linksCommand}
-${lines}
-nothing was pushed`)
-            }
-        }
+        judgeDocLinks(tip, 'the tree that would be pushed')
     }
 
     stopIfAsked('the push')
