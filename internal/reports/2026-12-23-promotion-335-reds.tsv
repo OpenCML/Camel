@@ -1,4 +1,4 @@
-# 176 failed in this layer; 5 taken in as known; 171 left in this table
+# 173 failed in this layer; 5 taken in as known; 168 left in this table
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
 compile.literal_context	context.loop_state.fvm	exit	expected exit 0, got exit 1
@@ -33,7 +33,6 @@ consistency.function_value_sites	function_value_sites.callees_built_at_run_time.
 feat.modules.onnx_cc_backward	cc_backward_export.ort	exit	expected exit 0, got exit 1
 feat.modules.onnx_cc_backward	cc_backward_residuals.nvm	exit	expected exit 0, got exit 1
 feat.tools.cpu_report_termination	runner.timeout_records_the_cpu_of_a_busy_case	exit	expected exit 0, got exit 1
-feat.tools.selftest	selftest.hook_checker_contract	exit	expected exit 0, got exit 1
 floatgate	floatgate.f32_loop_state_cotangent_port.nvm	exit	expected exit 0, got exit 1
 gpu.block_residency	adam_three_rounds_cuda	assertion	verification exited 1
 gpu.tiles	resident_loop_declares_its_blocks	exit	expected exit 0, got exit 1
@@ -56,8 +55,6 @@ loop_gradient	loop_gradient.for_while.fvm	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.for_while.nvm	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.loop_array_append_gradient.fvm	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.loop_array_append_gradient.nvm	exit	expected exit 0, got exit 1
-loop_gradient	loop_gradient.mixed_loop_answer_gradient.fvm	assertion	output does not contain '(12.0, 12.0)'
-loop_gradient	loop_gradient.mixed_loop_answer_gradient.nvm	assertion	output does not contain '(12.0, 12.0)'
 loop_gradient	loop_gradient.struct_weight.fvm	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.struct_weight.nvm	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.two_states.fvm	exit	expected exit 0, got exit 1
