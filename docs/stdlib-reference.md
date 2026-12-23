@@ -4364,13 +4364,14 @@ The whole account of the library GEMM's source, as a reading writes its `gemm=` 
 #### `fuse`
 
 ```camel
-fuse: <safe_fp: bool = false> (f: F) => F! when is_function::<F>()
+fuse: <safe_fp: bool = false> (f: F) => F! pure when is_function::<F>()
 ```
 
 Writes the implementation choices of the tensor operators as node attributes, changing no
 operator (design principles 9.3). `safe_fp` keeps a matmul on the canonical algorithm (design
 principles 7.4); the default lets a matmul the 7.3 rule permits use the library GEMM.
 
+- Pure.
 - Example: `fuse(func (x: int) => int { x + 1 })` gives `the pass, as a function a pipeline can name`
 
 ### The reductions along an axis, computed rather than declared
@@ -9468,7 +9469,7 @@ gradients. `#strict` and an explicit `tensor.kernel=canonical` select that order
 #### `census`
 
 ```camel
-census: (f: F) => F! when is_function::<F>()
+census: (f: F) => F! uses var console when is_function::<F>()
 ```
 
 Prints a `TILES_CENSUS` count and lists the distinct `tensor` and `nn` operators before handing
@@ -9478,6 +9479,7 @@ from operand shapes during specialization. The summary includes `static=` when t
 queries, and `ops=` counts all three groups. A device recipe can require particular types and
 shapes at a call site. Run `std::macro` first to count the operators in derived graphs.
 
+- With effects: uses var console.
 - Example: `census(func (x: int) => int { x + 1 })` gives `the pass, as a function a pipeline can name`
 
 <a id="jit"></a>
@@ -9511,7 +9513,7 @@ purity live in `src/stdlib/jit/`, and the declaration is the one source of the s
 #### `exec`
 
 ```camel
-exec: <f: F> (args: A) => ResultOf<F>! when is_function::<F>()
+exec: <f: F> (args: A) => ResultOf<F>! uses f when is_function::<F>()
 ```
 
 Runs the machine code of the function value it is given, on the arguments the call was written
@@ -9522,6 +9524,7 @@ the arguments as the function's parameter list (the rule `onnx::run` follows).
 The result type is the function's own (`ResultOf<F>!`). What the call reads and writes is what
 the function reads and writes: the effect is the callee's, not this operator's.
 
+- With effects: uses f.
 - Failure: error value `JitExecHasNoKernel` when this build has no code generator for an operator: the pass and the graph are there, the machine code is not, and the function is not replayed on the interpreter.
 - Example: `let v = exec<f: func (x: int) => int { x * x }>(7)`
 
@@ -10989,7 +10992,7 @@ module and never touches the file system or the ONNX runtime.
 #### `export_model`
 
 ```camel
-export_model: <out: string = '', target: string = '', trace: bool = false, dump: bool = false, prep_stats: bool = false> (f: F) => F! when is_function::<F>()
+export_model: <out: string = '', target: string = '', trace: bool = false, dump: bool = false, prep_stats: bool = false> (f: F) => F! uses var fs, var console when is_function::<F>()
 ```
 
 Writes the model of the program's entry function (`main`) as an ONNX file. The pass translates
@@ -11002,6 +11005,7 @@ lowered call with the facts of its arguments, `dump` the prepared graph that is 
 `std::rgir` does), `prep_stats` the size of the graph when the export receives it and after
 its preparation.
 
+- With effects: uses var fs, var console.
 - Example: `(func (x: int) => int { x + 1 })->export_model<'model.onnx'>`
 
 #### `save`

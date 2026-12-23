@@ -1056,6 +1056,10 @@ class Builder {
     // (`isPassDeclaration`), and an operator as well when the module implements one for it
     // (`declarationHasOperator`).
     void declareNativeOperator(const GCT::node_ptr_t &gct);
+    // Refuses the function-parameter uses a resource clause cannot state here: `var` written on
+    // a function parameter, or a second function parameter beside the first. A clause naming one
+    // function parameter (`uses f`) is kept; the function value's resources are read at the call.
+    void checkFunctionParameterUses(const FunctionType *funcType, const GCT::node_ptr_t &gct);
     // Whether a body-less declaration declares a pass (design principles 9.3): its applicability
     // condition is `is_function::<T>()`, the same condition the pipeline reads from the module's
     // `.cml` file. A pass is a function the pipeline applies to the program; nothing of it is

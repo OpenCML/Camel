@@ -336,6 +336,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `ByKeyNotInPattern` | The name '{0}' after 'by' is not bound by the head pattern. |
 | `ByKeyReadsOutsidePattern` | The key expression reads '{0}', which is not a pattern name the key may read. |
 | `CoGroupKeyNotShared` | The grouped 'each' cannot use '{0}' as its key: a paired space groups every source by the same key, and this name is not bound by every head pattern. |
+| `UnsupportedFunctionInUses` | The function parameter '{0}' is named in a resource clause in a form this build does not support: {1}. |
 
 **Semantic — warnings** (`SemanticDiag`) — 17
 

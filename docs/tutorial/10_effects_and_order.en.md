@@ -379,7 +379,7 @@ What may follow `uses`: the grammar is `resourceClause` in
 
 - **A resource the module declares**: `resource db`. A module may declare its own resources, and may group several of
   them: `resource io = [db, console]`.
-- **A resource every program has**: `console`, `clock`, `env`, `fs`.
+- **A resource every program has**: `console`, `clock`, `env`, `fs`, `heap`.
 - **A handle parameter**: `uses s`. This says "the call touches the value you hand it" -- handle-style: operations on one
   handle keep the written order, different handles do not constrain each other. A `var` parameter is not written this
   way: it is a variable, see the next entry.
