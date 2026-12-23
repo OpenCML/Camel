@@ -30,28 +30,28 @@ let input = 0; // which of the two sentences the graph is given
 // Each node is one operation of the graph the compiler makes of the program (promo/graph/attention.cml): its numbers,
 // their colour, the middle of its card, the size of a cell; the name above it and the work below it, each found in the
 // line of the program it is written on. What does not change from run to run, a weight or a 4.0, is named on the
-// operation that uses it. The `if` is a node like any other: it is given the test
-// and the values of its two sides, and only the side it takes is worked out. The nodes with a word in place of numbers give one number, or none.
+// operation that uses it. The `if` is a node that holds its two sides, of which one runs. The nodes with a word in place of numbers give one number, or none.
 const NODES = {
     x: { value: 'ink', at: [111, 470], cell: 10, name: ['x', 1, 'x:'] },
     q: { value: 'q', at: [360, 215], cell: 13, name: ['q', 2, 'q ='], work: ['x @ wq', 2] },
     k: { value: 'k', at: [360, 470], cell: 13, name: ['k', 3, 'k ='], work: ['x @ wk', 3] },
     v: { value: 'v', at: [360, 745], cell: 13, name: ['v', 4, 'v ='], work: ['x @ wv', 4] },
     kt: { value: 'k', at: [566, 470], cell: 11, work: ['transpose(k)', 5] },
-    prod: { value: 'score', at: [722, 345], cell: 20, work: ['q @', 5] },
-    raw: { value: 'score', at: [887, 345], cell: 20, name: ['raw', 5], work: ['/ 4.0', 5] },
-    top: { value: 'ink', at: [1095, 205], size: [124, 56], says: ['max(raw)', 6] },
-    test: { value: 'ink', at: [1250, 205], size: [96, 56], says: ['> 4.0', 6] },
-    half: { value: 'score', at: [1095, 345], size: [132, 56], says: ['raw / 2.0', 6] },
-    if: { value: 'score', at: [1250, 345], size: [64, 56], says: ['if', 6] },
-    score: { value: 'score', at: [1391, 345], cell: 20, name: ['score', 6, 'score ='] },
+    prod: { value: 'score', at: [708, 345], cell: 20, work: ['q @', 5] },
+    raw: { value: 'score', at: [877, 345], cell: 20, name: ['raw', 5], work: ['/ 4.0', 5] },
+    top: { value: 'ink', at: [1052, 150], size: [112, 56], says: ['max(raw)', 6] },
+    test: { value: 'ink', at: [1190, 150], size: [92, 56], says: ['> 4.0', 6] },
+    if: { value: 'score', at: [1190, 345], size: [220, 240], word: ['if', 6], holds: true },
+    half: { value: 'score', at: [1190, 300], size: [130, 54], says: ['raw / 2.0', 6], word: ['then', 6] },
+    same: { value: 'score', at: [1190, 412], size: [130, 54], says: ['raw', 6, 'raw', 2], word: ['else', 6] },
+    score: { value: 'score', at: [1411, 345], cell: 20, name: ['score', 6, 'score ='] },
     most: { value: 'ink', at: [1588, 150], size: [140, 56], says: ['max(score)', 7] },
     print: { value: 'ink', at: [1736, 150], size: [104, 56], says: ['println', 7] },
-    soft: { value: 'score', at: [1568, 345], cell: 20, work: ['softmax(score)', 8] },
+    soft: { value: 'score', at: [1580, 345], cell: 20, work: ['softmax(score)', 8] },
     out: { value: 'out', at: [1791, 560], cell: 10, name: ['return', 8], work: ['@ v', 8] },
 };
 for (const [id, n] of Object.entries(NODES)) {
-    for (const part of [n.name, n.work, n.says]) if (part) {
+    for (const part of [n.name, n.work, n.says, n.word]) if (part) {
         let col = -1;
         for (let i = 0; i <= (part[3] || 0); i++) col = SOURCE[part[1]].indexOf(part[2] || part[0], col + 1);
         part[2] = col;
@@ -65,7 +65,7 @@ const PAD = 11;
 // from, to, and where in the program the value is named and where it is used
 const place = (line, s, n = 0) => { let col = -1; for (let i = 0; i <= n; i++) col = SOURCE[line].indexOf(s, col + 1); return [line, col, s.length]; };
 const EDGES = [['x', 'q', place(1, 'x'), place(2, 'x')], ['x', 'k', place(1, 'x'), place(3, 'x')], ['x', 'v', place(1, 'x'), place(4, 'x')], ['q', 'prod', place(2, 'q'), place(5, 'q')], ['k', 'kt', place(3, 'k'), place(5, 'k')], ['kt', 'prod'], ['prod', 'raw'],
-    ['raw', 'top', place(5, 'raw'), place(6, 'raw')], ['top', 'test'], ['test', 'if'], ['raw', 'half', place(5, 'raw'), place(6, 'raw', 1)], ['raw', 'if', place(5, 'raw'), place(6, 'raw', 2)], ['half', 'if'], ['if', 'score'],
+    ['raw', 'top', place(5, 'raw'), place(6, 'raw')], ['top', 'test'], ['test', 'if'], ['raw', 'half', place(5, 'raw'), place(6, 'raw', 1)], ['raw', 'same', place(5, 'raw'), place(6, 'raw', 2)], ['half', 'if'], ['same', 'if'], ['if', 'score'],
     ['score', 'most', place(6, 'score'), place(7, 'score')], ['most', 'print'], ['score', 'soft', place(6, 'score'), place(8, 'score')], ['soft', 'out'], ['v', 'out', place(4, 'v'), [8, 28, 1]]];
 const PAGE = { x: L, y: 190, pitch: 70, size: 42 };
 const spot = (page, line, col) => [page.x + col * page.size * CHAR, page.y + line * page.pitch];
@@ -73,15 +73,17 @@ const spot = (page, line, col) => [page.x + col * page.size * CHAR, page.y + lin
 const side = (id, right) => { const { at, w } = NODES[id]; return [at[0] + (right ? 1 : -1) * (w / 2 + PAD), at[1]]; };
 // where the value of one node comes into another: each input has its own place, the highest first
 const into = (from, to) => { const all = EDGES.filter(([, t]) => t === to).map(([f]) => f).sort((a, b) => NODES[a].at[1] - NODES[b].at[1]), [x, y] = side(to, false); return [x, y + (all.indexOf(from) - (all.length - 1) / 2) * Math.min(34, NODES[to].h / all.length)]; };
-const rect = (id) => { const { at: [x, y], w, h } = NODES[id]; return [x - w / 2 - PAD, y - h / 2 - PAD, w + 2 * PAD, h + 2 * PAD]; };
-// the way of a value from one node to another: the test comes to the `if` from above, and the side with nothing to
-// work out goes past the other
+// the way of a value from one node to another: the test stands over the `if` and comes to it from above, and either side
+// ends where the value of the `if` leaves
 function way(from, to) {
-    const [x, y, w, h] = rect(to);
-    if (from === 'test') return down([x + w / 2, NODES.test.at[1] + rect('test')[3] / 2], [x + w / 2, y]);
-    if (to === 'if') return from === 'raw' ? bow(side('raw', true), [x + w / 2, y + h]) : across(side(from, true), [x, y + h / 2]);
+    if (from === 'test') { const [x, y, w, h] = rect(from); return down([x + w / 2, y + h], [x + w / 2, rect(to)[1]]); }
+    if (to === 'if') return across(side(from, true), side(to, true));
     return across(side(from, true), into(from, to));
 }
+// where the word of a node stands: over its left end
+const over = (id) => { const { at: [x, y], w, h, word } = NODES[id]; return [x - w / 2 - PAD + 4 + (word[0].length * 20 * CHAR) / 2, y - h / 2 - PAD - 10]; };
+const rect = (id) => { const { at: [x, y], w, h } = NODES[id]; return [x - w / 2 - PAD, y - h / 2 - PAD, w + 2 * PAD, h + 2 * PAD]; };
+const holder = (a) => paper(...rect('if'), a, 18);
 // where a value goes on the page: from under its name, along between the lines, and down to the place it is used
 function written(page, [l0, c0, n0 = 1], [l1, c1, n1 = 1]) {
     const w = page.size * CHAR, a = spot(page, l0, c0 + n0 / 2), b = spot(page, l1, c1 + n1 / 2);
@@ -112,8 +114,8 @@ function cells(id, did, { a = 1, move = 0 } = {}) {
     }
 }
 // a card grown by `on`, with its numbers
-function card(id, on, did, { a = 1, move = 0, lit = 0, named = true } = {}) {
-    const { at: [cx, cy], w, h, value, says } = NODES[id], e = settle(on), W = (w + 2 * PAD) * e, H = (h + 2 * PAD) * e;
+function card(id, on, did, { a = 1, move = 0, lit = 0, named = true, told = 1 } = {}) {
+    const { at: [cx, cy], w, h, value, says, word } = NODES[id], e = settle(on), W = (w + 2 * PAD) * e, H = (h + 2 * PAD) * e;
     if (on <= 0) return;
     if (says) {
         const r = [cx - W / 2, cy - H / 2, W, H], shown = a * Math.min(1, on * 3);
@@ -121,6 +123,7 @@ function card(id, on, did, { a = 1, move = 0, lit = 0, named = true } = {}) {
         block(value, r, '', { a: shown, did, r: 12 });
         if (!named) return;
         const full = did > 0.5;
+        if (word) text(word[0], ...over(id), { font: '400 20px Code', fill: DIM, align: 'center', a: shown * told });
         text(says[0], cx, cy + 7, { font: `${full ? 700 : 400} 20px Code`, fill: full ? WHITE : INK, align: 'center', a: shown });
         return;
     }
@@ -130,10 +133,13 @@ function card(id, on, did, { a = 1, move = 0, lit = 0, named = true } = {}) {
 }
 // `did` of a node or an edge is asked of the scene. `names` is how much of the names is there: the graph has none.
 function graph(did, { a = 1, names = 1, works = 1, move = 0, on = 1, lit = () => 0, edges = 1 } = {}) {
-    for (const [from, to] of EDGES) thread(way(from, to), hue(NODES[from].value), { a: a * edges, did: did(from, to), dot: true });
+    if (lit('if') > 0) halo(rect('if'), hue('score'), a * lit('if'), 18);
+    holder(a);
+    for (const [from, to] of EDGES) thread(way(from, to), hue(NODES[from].value), { a: a * edges, did: did(from, to), dot: to !== 'if' || from === 'test' });
     for (const id of Object.keys(NODES)) {
-        const { at: [cx, cy], h, value, name, work } = NODES[id];
-        card(id, on, did(id), { a, move: typeof move === 'function' ? move(id) : move, lit: lit(id), named: works > 0.5 });
+        const { at: [cx, cy], h, value, name, work, word, holds } = NODES[id];
+        if (holds) text(word[0], ...over(id), { font: '400 20px Code', fill: DIM, align: 'center', a: a * works });
+        if (!holds) card(id, on, did(id), { a, move: typeof move === 'function' ? move(id) : move, lit: lit(id), named: works > 0.5 });
         if (name) text(name[0], cx, cy - h / 2 - PAD - 14, { font: '700 32px Code', fill: hue(value, 0.72), align: 'center', a: a * names });
         if (work) text(work[0], cx, cy + h / 2 + PAD + 28, { font: '400 21px Code', fill: DIM, align: 'center', a: a * works });
     }
@@ -142,21 +148,22 @@ function graph(did, { a = 1, names = 1, works = 1, move = 0, on = 1, lit = () =>
 // writing is left behind. m from 0, all words, to 1, the graph.
 function lifted(m) {
     const w = PAGE.size * CHAR, moved = new Set();
-    const ORDER = { out: 0, soft: 0.5, print: 0.9, most: 1.2, score: 1.6, if: 1.8, half: 2, test: 2.3, top: 2.5, raw: 2.9, prod: 3.2, kt: 3.5, v: 3.9, k: 4.3, q: 4.7, x: 5.2 }; // the last first: each leaves room for the next
+    const ORDER = { out: 0, soft: 0.5, print: 0.9, most: 1.2, score: 1.6, if: 1.8, same: 1.9, half: 2, test: 2.3, top: 2.5, raw: 2.9, prod: 3.2, kt: 3.5, v: 3.9, k: 4.3, q: 4.7, x: 5.2 }; // the last first: each leaves room for the next
     // all of it goes together, the right a little ahead, so that no word runs into another
     const goes = (id) => { const late = 0.12 * (1 - NODES[id].at[0] / 1880), g = both(ramp(m, 0.08 + late, 0.58 + late)); return [g, g]; };
+    holder(ramp(m, 0.6, 0.8));
     for (const [from, to, def, use] of EDGES) {
         const target = way(from, to), g = goes(from), h = goes(to);
-        if (!def) { thread(target, hue(NODES[from].value), { a: ramp(m, 0.8, 0.95), did: 0, dot: true }); continue; }
+        if (!def) { thread(target, hue(NODES[from].value), { a: ramp(m, 0.8, 0.95), did: 0, dot: to !== 'if' || from === 'test' }); continue; }
         const start = written(PAGE, def, use), p = start.map((v, i) => mix(v, target[i], (i < 4 ? g : h)[i % 2]));
         thread(p, hue(NODES[from].value), { a: from === 'x' ? ramp(m, 0.62, 0.85) : 1, did: 1 - ramp(m, 0.85, 1), dot: m > 0.85 });
     }
     for (const id of Object.keys(NODES)) {
-        const { at: [cx, cy], h, value, name, work, says } = NODES[id], [g, up] = goes(id);
-        card(id, ramp(m, 0.6 + 0.035 * ORDER[id], 0.8 + 0.035 * ORDER[id]), 0, { named: false });
-        for (const [part, y, size, bold] of [[name, cy - h / 2 - PAD - 14, 32, true], [work, cy + h / 2 + PAD + 28, 21, false], [says, cy + 7, 20, false]]) {
+        const { at: [cx, cy], h, value, name, work, says, word, holds } = NODES[id], [g, up] = goes(id);
+        if (!holds) card(id, ramp(m, 0.6 + 0.035 * ORDER[id], 0.8 + 0.035 * ORDER[id]), 0, { named: false });
+        for (const [part, y, size, bold, to = cx] of [[word, word && over(id)[1], 20, false, word && over(id)[0]], [name, cy - h / 2 - PAD - 14, 32, true], [work, cy + h / 2 + PAD + 28, 21, false], [says, cy + 7, 20, false]]) {
             if (!part) continue;
-            const [s, line, col] = part, [x0, y0] = spot(PAGE, line, col), x1 = cx - (s.length * size * CHAR) / 2, z = mix(PAGE.size, size, g);
+            const [s, line, col] = part, [x0, y0] = spot(PAGE, line, col), x1 = to - (s.length * size * CHAR) / 2, z = mix(PAGE.size, size, g);
             for (let i = 0; i < s.length; i++) moved.add(`${line} ${col + i}`);
             // a name that has words to pass goes round them
             const round = !bold ? 0 : id === 'out' ? 110 * Math.sin(Math.PI * g) : 0;

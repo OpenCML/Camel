@@ -9,8 +9,8 @@ The promo film, drawn by one rule: everything on screen says something, and what
   done all of a sudden, on its note, and between two things that move there is a moment in which nothing does.
 - What is spoken of has light of its own colour around it, and no line is drawn round it. A sheet stands a little above
   the ground, and a thread ends in a dot where its value comes in.
-- An `if` is a node of the size of any other. The test comes to it from above, and of the ways to it only the one
-  taken fills.
+- An `if` is a frame with its two sides in it. The test comes to it from above, the side it takes fills, and one value
+  leaves.
 - The graph stays while it runs, and values go through it.
 - The sound keeps the rule: a value is a note, heard when it has been computed. Run line by line the program is a tune,
   and run by what it depends on it is a chord and two more.
