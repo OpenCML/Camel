@@ -1,5 +1,5 @@
 [[card]]
 id = "C-1216-198"
-do = "按 S1 到 S6 把函数值换成图、捕获加环境表；顶层被调只答名字"
+do = "按 S1 到 S6 把函数值换成图、捕获加环境表；顶层被调只答名字；规则右值闭包按图编号+规则所在程序定位，被改程序已有同编号另一版本时指向规则那一份（module.cpp 三处钩子收成一个函数）"
 done = "每一段落进集成分支并过对应验收；最后 func.h 里没有 Program 指针和图编号"
 page = "docs/design/module-cache/environment-table.cn.md"
