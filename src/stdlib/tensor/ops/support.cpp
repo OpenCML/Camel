@@ -182,7 +182,7 @@ void checkStatedExtents(
     }
 }
 
-slot_t wrap(type::Type *declared, Array *tensor) {
+slot_t wrap(type::Type *declared, Tensor tensor) {
     // A result with no dimension is the element itself (the rule) — where the type
     // the result is read by says the element. When that type is an array, declared or with a rank
     // the compiler could not fix (`Tensor`, `f32[..]`), an array is what its readers take the
@@ -191,11 +191,14 @@ slot_t wrap(type::Type *declared, Array *tensor) {
     // consumer reading the element finds the element.
     const bool element =
         declared != nullptr && declared->code() != camel::core::type::TypeCode::Array;
-    if (element && tensor != nullptr && tensor->rank() == 0 && tensor->numel() == 1) {
-        tensor->requireHostElements("tensor scalar result");
-        return tensor->getSlot(0);
+    if (element && tensor.get() != nullptr && tensor.get()->rank() == 0 &&
+        tensor.get()->numel() == 1) {
+        tensor.get()->requireHostElements("tensor scalar result");
+        return tensor.get()->getSlot(0);
     }
-    return camel::core::rtdata::toSlot(static_cast<camel::core::rtdata::Object *>(tensor));
+    // The array path hands this owner's count to the executor; the element path lets the owner
+    // release its count, since only the element crossed the boundary.
+    return camel::core::rtdata::toSlot(static_cast<camel::core::rtdata::Object *>(tensor.take()));
 }
 
 mm::IAllocator &resultAllocator() { return mm::autoSpace(); }

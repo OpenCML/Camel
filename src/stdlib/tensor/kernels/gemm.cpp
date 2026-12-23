@@ -389,8 +389,7 @@ Shape matmulShape(std::span<const int64_t> lhs, std::span<const int64_t> rhs) {
     return planMatmul(lhs, rhs).outShape;
 }
 
-Array *matmul(
-    const Array *lhs, const Array *rhs, mm::IAllocator &allocator, bool library) {
+Tensor matmul(const Array *lhs, const Array *rhs, mm::IAllocator &allocator, bool library) {
     const auto gemm = library ? &sgemmLibrary : &sgemm;
     const MatmulPlan plan  = planMatmul(lhs->shapeSpan(), rhs->shapeSpan());
     // The product of two arrays is computed in the one element type they state: matmul refuses a
@@ -410,15 +409,17 @@ Array *matmul(
     // the elementwise operators (dtype.h), with f32 as the accumulator the declaration states.
     // The result type stays the element type the program wrote.
     if (outType == TypeCode::BFloat16 || outType == TypeCode::Float16) {
-        Array *wideLhs = lhs->dtype() == TypeCode::Float32 ? const_cast<Array *>(lhs)
-                                                           : cast(lhs, TypeCode::Float32, allocator);
-        Array *wideRhs = rhs->dtype() == TypeCode::Float32 ? const_cast<Array *>(rhs)
-                                                           : cast(rhs, TypeCode::Float32, allocator);
-        return cast(matmul(wideLhs, wideRhs, allocator, library), outType, allocator);
+        Array *wideLhs = lhs->dtype() == TypeCode::Float32
+                             ? const_cast<Array *>(lhs)
+                             : cast(lhs, TypeCode::Float32, allocator).take();
+        Array *wideRhs = rhs->dtype() == TypeCode::Float32
+                             ? const_cast<Array *>(rhs)
+                             : cast(rhs, TypeCode::Float32, allocator).take();
+        return cast(matmul(wideLhs, wideRhs, allocator, library).take(), outType, allocator);
     }
     const TypeCode compute = outType == TypeCode::Bool ? TypeCode::Int64 : outType;
-    const Array *a  = lhs->dtype() == compute ? lhs : cast(lhs, compute, allocator);
-    const Array *b  = rhs->dtype() == compute ? rhs : cast(rhs, compute, allocator);
+    const Array *a         = lhs->dtype() == compute ? lhs : cast(lhs, compute, allocator).take();
+    const Array *b         = rhs->dtype() == compute ? rhs : cast(rhs, compute, allocator).take();
     Array *out      = createTensor(compute, plan.outShape, allocator);
 
     const int64_t batches = static_cast<int64_t>(numelOf(plan.batchShape));
@@ -490,12 +491,10 @@ Array *matmul(
     if (compute != outType) {
         return cast(out, outType, allocator);
     }
-    return out;
+    return Tensor(out);
 }
 
-Array *linear(
-    const Array *x, const Array *weight, const Array *bias,
-    mm::IAllocator &allocator) {
+Tensor linear(const Array *x, const Array *weight, const Array *bias, mm::IAllocator &allocator) {
     if (weight->rank() != 2) {
         throw std::invalid_argument("linear expects a rank-2 weight [in, out]");
     }
@@ -509,9 +508,9 @@ Array *linear(
     const bool allFloat = x->dtype() == TypeCode::Float32 && weight->dtype() == TypeCode::Float32 &&
                           (!bias || bias->dtype() == TypeCode::Float32);
     if (!allFloat) {
-        Array *product = matmul(x, weight, allocator);
+        Array *product = matmul(x, weight, allocator).take();
         return bias ? binary(BinaryOp::Add, Operand::of(product), Operand::of(bias), allocator)
-                    : product;
+                    : Tensor(product);
     }
     const int64_t in = weight->dim(0);
     const int64_t M  = static_cast<int64_t>(x->numel()) / std::max<int64_t>(in, 1);
@@ -541,7 +540,7 @@ Array *linear(
         beta,
         dst,
         out);
-    return y;
+    return Tensor(y);
 }
 
 } // namespace camel::tensor::kernels

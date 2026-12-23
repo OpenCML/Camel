@@ -80,10 +80,9 @@ Shape resolveReshape(std::span<const int64_t> input, std::span<const int64_t> ta
     return result;
 }
 
-Array *
-reshape(const Array *input, std::span<const int64_t> target, mm::IAllocator &allocator) {
+Tensor reshape(const Array *input, std::span<const int64_t> target, mm::IAllocator &allocator) {
     // Tensors are immutable, so the result shares the input's buffer.
-    return viewTensor(input, resolveReshape(input->shapeSpan(), target), allocator);
+    return Tensor(viewTensor(input, resolveReshape(input->shapeSpan(), target), allocator));
 }
 
 Shape permuteShape(std::span<const int64_t> input, std::span<const int64_t> perm) {
@@ -103,17 +102,16 @@ Shape permuteShape(std::span<const int64_t> input, std::span<const int64_t> perm
     return out;
 }
 
-Array *
-permute(const Array *input, std::span<const int64_t> perm, mm::IAllocator &allocator) {
+Tensor permute(const Array *input, std::span<const int64_t> perm, mm::IAllocator &allocator) {
     const Shape outShape = permuteShape(input->shapeSpan(), perm);
     Array *out    = createTensor(input->dtype(), outShape, allocator);
     const size_t rank    = outShape.size();
     if (out->numel() == 0) {
-        return out;
+        return Tensor(out);
     }
     if (rank == 0) {
         std::memcpy(out->rawData(), input->rawData(), input->byteSize());
-        return out;
+        return Tensor(out);
     }
     const auto inStrides = contiguousStrides(input->shapeSpan());
     // gather stride of each output dimension in the input
@@ -186,10 +184,10 @@ permute(const Array *input, std::span<const int64_t> perm, mm::IAllocator &alloc
                 }
             });
     });
-    return out;
+    return Tensor(out);
 }
 
-Array *transposeLast2(const Array *input, mm::IAllocator &allocator) {
+Tensor transposeLast2(const Array *input, mm::IAllocator &allocator) {
     if (input->rank() < 2) {
         throw std::invalid_argument("transpose requires a tensor of rank >= 2");
     }
@@ -227,8 +225,7 @@ Shape concatShape(std::span<const std::span<const int64_t>> inputs, int64_t axis
     return out;
 }
 
-Array *
-concat(std::span<const Array *const> inputs, int64_t axisArg, mm::IAllocator &allocator) {
+Tensor concat(std::span<const Array *const> inputs, int64_t axisArg, mm::IAllocator &allocator) {
     std::vector<std::span<const int64_t>> shapes;
     for (const Array *t : inputs) {
         if (t->dtype() != inputs[0]->dtype()) {
@@ -256,11 +253,10 @@ concat(std::span<const Array *const> inputs, int64_t axisArg, mm::IAllocator &al
             dst += chunk * itemSize;
         }
     }
-    return out;
+    return Tensor(out);
 }
 
-Array *
-take(const Array *input, std::span<const int64_t> indices, mm::IAllocator &allocator) {
+Tensor take(const Array *input, std::span<const int64_t> indices, mm::IAllocator &allocator) {
     if (input->rank() < 1) {
         throw std::invalid_argument("take expects a tensor with at least one dimension");
     }
@@ -268,7 +264,7 @@ take(const Array *input, std::span<const int64_t> indices, mm::IAllocator &alloc
     outShape.insert(outShape.end(), input->shape() + 1, input->shape() + input->rank());
     Array *out = createTensor(input->dtype(), outShape, allocator, false);
     if (indices.empty()) {
-        return out;
+        return Tensor(out);
     }
     const int64_t extent = input->dim(0);
     const size_t rowBytes =
@@ -285,10 +281,10 @@ take(const Array *input, std::span<const int64_t> indices, mm::IAllocator &alloc
             src + static_cast<size_t>(index) * rowBytes,
             rowBytes);
     }
-    return out;
+    return Tensor(out);
 }
 
-Array *takeGrad(
+Tensor takeGrad(
     const Array *input, std::span<const int64_t> indices, const Array *dy,
     mm::IAllocator &allocator) {
     if (input->rank() < 1) {
@@ -306,7 +302,7 @@ Array *takeGrad(
     }
     Array *out = createTensor(input->dtype(), input->shapeSpan(), allocator, true);
     if (indices.empty()) {
-        return out;
+        return Tensor(out);
     }
     const int64_t extent = input->dim(0);
     const size_t rowBytes =
@@ -368,11 +364,10 @@ Array *takeGrad(
             throw std::invalid_argument("take_grad does not support this tensor dtype");
         }
     }
-    return out;
+    return Tensor(out);
 }
 
-Array *rowAddAt(
-    const Array *acc, int64_t index, const Array *row, mm::IAllocator &allocator) {
+Tensor rowAddAt(const Array *acc, int64_t index, const Array *row, mm::IAllocator &allocator) {
     if (acc->rank() < 1) {
         throw std::invalid_argument("row_add_at expects a tensor with at least one dimension");
     }
@@ -445,11 +440,10 @@ Array *rowAddAt(
     default:
         throw std::invalid_argument("row_add_at does not support this tensor dtype");
     }
-    return out;
+    return Tensor(out);
 }
 
-Array *
-oneHot(std::span<const int64_t> labels, int64_t classes, mm::IAllocator &allocator) {
+Tensor oneHot(std::span<const int64_t> labels, int64_t classes, mm::IAllocator &allocator) {
     if (classes < 0) {
         throw std::invalid_argument("one_hot classes must be non-negative");
     }
@@ -466,10 +460,10 @@ oneHot(std::span<const int64_t> labels, int64_t classes, mm::IAllocator &allocat
         }
         values[i * static_cast<size_t>(classes) + static_cast<size_t>(label)] = 1.0f;
     }
-    return out;
+    return Tensor(out);
 }
 
-Array *arange(int64_t start, int64_t stop, int64_t step, mm::IAllocator &allocator) {
+Tensor arange(int64_t start, int64_t stop, int64_t step, mm::IAllocator &allocator) {
     if (step == 0) {
         throw std::invalid_argument("range step cannot be zero");
     }
@@ -485,10 +479,10 @@ Array *arange(int64_t start, int64_t stop, int64_t step, mm::IAllocator &allocat
     for (int64_t i = 0; i < count; ++i) {
         values[i] = start + i * step;
     }
-    return out;
+    return Tensor(out);
 }
 
-Array *eye(int64_t size, mm::IAllocator &allocator) {
+Tensor eye(int64_t size, mm::IAllocator &allocator) {
     if (size < 0) {
         throw std::invalid_argument("eye size cannot be negative");
     }
@@ -498,7 +492,7 @@ Array *eye(int64_t size, mm::IAllocator &allocator) {
     for (int64_t i = 0; i < size; ++i) {
         values[i * size + i] = 1.0f;
     }
-    return out;
+    return Tensor(out);
 }
 
 } // namespace camel::tensor::kernels

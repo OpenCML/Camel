@@ -344,7 +344,7 @@ slot_t __rand_uniform_array__(ArgsView &with, ArgsView &norm, Context &ctx) {
             [&]<typename T>(uint64_t i) {
                 return uniformBits<T>(blockOf(foldKey(key, i), 0));
             });
-        return tn::ops::wrap(norm.resultType(), out);
+        return tn::ops::wrap(norm.resultType(), tn::Tensor(out));
     });
 }
 
@@ -358,7 +358,7 @@ slot_t __rand_normal_array__(ArgsView &with, ArgsView &norm, Context &ctx) {
             shape,
             "rand.normal_array",
             [&]<typename T>(uint64_t i) { return normalOf(foldKey(key, i)); });
-        return tn::ops::wrap(norm.resultType(), out);
+        return tn::ops::wrap(norm.resultType(), tn::Tensor(out));
     });
 }
 

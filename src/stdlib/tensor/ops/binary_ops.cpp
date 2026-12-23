@@ -44,11 +44,13 @@ Type *resultType(TypeCode dtype, const InferContext &ctx) {
 template <TypeCode DType> slot_t fromBytesKernel(ArgsView &, ArgsView &norm, context::Context &) {
     return runKernel("from_bytes", [&] {
         const auto shape = shapeArg(norm, 1);
-        return wrap(norm.resultType(), tensorFromLittleEndian(
-            norm.get<core::rtdata::BytesObject *>(0)->view(),
-            DType,
-            shape,
-            resultAllocator()));
+        return wrap(
+            norm.resultType(),
+            Tensor(tensorFromLittleEndian(
+                norm.get<core::rtdata::BytesObject *>(0)->view(),
+                DType,
+                shape,
+                resultAllocator())));
     });
 }
 
@@ -62,7 +64,7 @@ slot_t fromBytesAggregateKernel(ArgsView &, ArgsView &norm, context::Context &) 
         const auto shape = shapeArg(norm, 1);
         Array *result    = plainSequenceFromLittleEndian(
             norm.get<core::rtdata::BytesObject *>(0)->view(), arrayType, shape, resultAllocator());
-        return wrap(norm.resultType(), result);
+        return wrap(norm.resultType(), Tensor(result));
     });
 }
 

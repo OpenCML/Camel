@@ -118,9 +118,8 @@ Shape reducedShape(std::span<const int64_t> shape, size_t axis, bool keepDims) {
     return out;
 }
 
-Array *reduceAxis(
-    ReduceOp op, const Array *input, int64_t axisArg, bool keepDims,
-    mm::IAllocator &allocator) {
+Tensor reduceAxis(
+    ReduceOp op, const Array *input, int64_t axisArg, bool keepDims, mm::IAllocator &allocator) {
     // The axis is checked here rather than only inside `normalizeAxis`, because a refusal that says
     // "axis 2 is out of range" leaves the reader to find which reduction made the call: the six axis
     // reductions are one operator each, and the message names the one that was refused.
@@ -295,7 +294,7 @@ Array *reduceAxis(
             }
         });
     });
-    return out;
+    return Tensor(out);
 }
 
 double sumAll(const Array *input) {
@@ -463,22 +462,22 @@ Array *softmaxImpl(
 
 } // namespace
 
-Array *softmax(const Array *input, int64_t axis, mm::IAllocator &allocator) {
+Tensor softmax(const Array *input, int64_t axis, mm::IAllocator &allocator) {
     if (input->dtype() == TypeCode::Float64) {
-        return softmaxImpl<double>(SoftmaxKind::Softmax, input, axis, allocator);
+        return Tensor(softmaxImpl<double>(SoftmaxKind::Softmax, input, axis, allocator));
     }
     if (input->dtype() == TypeCode::Float32) {
-        return softmaxImpl<float>(SoftmaxKind::Softmax, input, axis, allocator);
+        return Tensor(softmaxImpl<float>(SoftmaxKind::Softmax, input, axis, allocator));
     }
     refuseTensorElementType("softmax", input, {TypeCode::Float32, TypeCode::Float64});
 }
 
-Array *logSoftmax(const Array *input, int64_t axis, mm::IAllocator &allocator) {
+Tensor logSoftmax(const Array *input, int64_t axis, mm::IAllocator &allocator) {
     if (input->dtype() == TypeCode::Float64) {
-        return softmaxImpl<double>(SoftmaxKind::LogSoftmax, input, axis, allocator);
+        return Tensor(softmaxImpl<double>(SoftmaxKind::LogSoftmax, input, axis, allocator));
     }
     if (input->dtype() == TypeCode::Float32) {
-        return softmaxImpl<float>(SoftmaxKind::LogSoftmax, input, axis, allocator);
+        return Tensor(softmaxImpl<float>(SoftmaxKind::LogSoftmax, input, axis, allocator));
     }
     refuseTensorElementType("log_softmax", input, {TypeCode::Float32, TypeCode::Float64});
 }
@@ -505,9 +504,8 @@ Array *softmaxGradImpl(
     return out;
 }
 
-Array *softmaxGrad(
-    const Array *output, const Array *dy, int64_t axisArg,
-    mm::IAllocator &allocator) {
+Tensor
+softmaxGrad(const Array *output, const Array *dy, int64_t axisArg, mm::IAllocator &allocator) {
     if (!output->sameShape(dy)) {
         throw ShapeError("softmax_grad requires output and dy shapes to match");
     }
@@ -518,10 +516,10 @@ Array *softmaxGrad(
     const size_t axis     = normalizeAxis(axisArg, output->rank());
     const AxisSplit split = splitAt(output->shapeSpan(), axis);
     if (output->dtype() == TypeCode::Float64) {
-        return softmaxGradImpl<double>(output, dy, split, allocator);
+        return Tensor(softmaxGradImpl<double>(output, dy, split, allocator));
     }
     if (output->dtype() == TypeCode::Float32) {
-        return softmaxGradImpl<float>(output, dy, split, allocator);
+        return Tensor(softmaxGradImpl<float>(output, dy, split, allocator));
     }
     refuseTensorElementType("softmax_grad", output, {TypeCode::Float32, TypeCode::Float64});
 }
@@ -567,7 +565,7 @@ Array *layerNormImpl(
     return out;
 }
 
-Array *layerNorm(
+Tensor layerNorm(
     const Array *input, const Array *gamma, const Array *beta, double eps,
     mm::IAllocator &allocator) {
     checkLayerNormShape(input->shapeSpan(), gamma->shapeSpan(), beta->shapeSpan());
@@ -576,10 +574,10 @@ Array *layerNorm(
             "layer_norm requires the input, gamma and beta to have the same element type");
     }
     if (input->dtype() == TypeCode::Float64) {
-        return layerNormImpl<double>(input, gamma, beta, eps, allocator);
+        return Tensor(layerNormImpl<double>(input, gamma, beta, eps, allocator));
     }
     if (input->dtype() == TypeCode::Float32) {
-        return layerNormImpl<float>(input, gamma, beta, eps, allocator);
+        return Tensor(layerNormImpl<float>(input, gamma, beta, eps, allocator));
     }
     refuseTensorElementType("layer_norm", input, {TypeCode::Float32, TypeCode::Float64});
 }

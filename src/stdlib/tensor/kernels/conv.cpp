@@ -479,7 +479,7 @@ Shape conv2dShape(
     return {g.N, g.O, g.OH, g.OW};
 }
 
-Array *conv2d(
+Tensor conv2d(
     const Array *input, const Array *kernel, const Array *bias, int64_t stride, int64_t padding,
     mm::IAllocator &allocator) {
     const ConvGeometry g = geometry(input->shapeSpan(), kernel->shapeSpan(), stride, padding);
@@ -489,31 +489,31 @@ Array *conv2d(
             dims(bias->shapeSpan()));
     }
     const TypeCode code = computableElementType("conv2d", {input, kernel, bias});
-    return forElementType(code, [&]<typename T>() {
+    return Tensor(forElementType(code, [&]<typename T>() {
         return conv2dIn<T>(g, input, kernel, bias, allocator);
-    });
+    }));
 }
 
-Array *conv2dInputGrad(
+Tensor conv2dInputGrad(
     const Array *input, const Array *kernel, const Array *dy, int64_t stride, int64_t padding,
     mm::IAllocator &allocator) {
     const ConvGeometry g = geometry(input->shapeSpan(), kernel->shapeSpan(), stride, padding);
     requireDy(g, dy);
     const TypeCode code = computableElementType("conv2d_input_grad", {kernel, dy});
-    return forElementType(code, [&]<typename T>() {
+    return Tensor(forElementType(code, [&]<typename T>() {
         return conv2dInputGradIn<T>(g, input->shapeSpan(), kernel, dy, allocator);
-    });
+    }));
 }
 
-Array *conv2dKernelGrad(
+Tensor conv2dKernelGrad(
     const Array *input, const Array *kernel, const Array *dy, int64_t stride, int64_t padding,
     mm::IAllocator &allocator) {
     const ConvGeometry g = geometry(input->shapeSpan(), kernel->shapeSpan(), stride, padding);
     requireDy(g, dy);
     const TypeCode code = computableElementType("conv2d_kernel_grad", {input, dy});
-    return forElementType(code, [&]<typename T>() {
+    return Tensor(forElementType(code, [&]<typename T>() {
         return conv2dKernelGradIn<T>(g, input, kernel->shapeSpan(), dy, allocator);
-    });
+    }));
 }
 
 // The two gradients with the answered operand's extents derived from the operands they do read. The
@@ -524,7 +524,7 @@ Array *conv2dKernelGrad(
 // operand's extents (a tangent states none, design principles 5.4). The derivation is the
 // definition of the output shape read backwards, and `requireDy` checks it: a derivation that
 // disagrees with `dy` throws here rather than answering a gradient of the wrong shape.
-Array *conv2dInputGradShaped(
+Tensor conv2dInputGradShaped(
     const Array *kernel, const Array *dy, int64_t stride, int64_t padding,
     mm::IAllocator &allocator) {
     if (kernel->rank() != 4 || dy->rank() != 4) {
@@ -541,12 +541,12 @@ Array *conv2dInputGradShaped(
     const ConvGeometry g = geometry(inputExtents, kernel->shapeSpan(), stride, padding);
     requireDy(g, dy);
     const TypeCode code = computableElementType("conv2d_input_grad_shaped", {kernel, dy});
-    return forElementType(code, [&]<typename T>() {
+    return Tensor(forElementType(code, [&]<typename T>() {
         return conv2dInputGradIn<T>(g, inputExtents, kernel, dy, allocator);
-    });
+    }));
 }
 
-Array *conv2dKernelGradShaped(
+Tensor conv2dKernelGradShaped(
     const Array *input, const Array *dy, int64_t stride, int64_t padding,
     mm::IAllocator &allocator) {
     if (input->rank() != 4 || dy->rank() != 4) {
@@ -563,21 +563,22 @@ Array *conv2dKernelGradShaped(
     const ConvGeometry g = geometry(input->shapeSpan(), kernelExtents, stride, padding);
     requireDy(g, dy);
     const TypeCode code = computableElementType("conv2d_kernel_grad_shaped", {input, dy});
-    return forElementType(code, [&]<typename T>() {
+    return Tensor(forElementType(code, [&]<typename T>() {
         return conv2dKernelGradIn<T>(g, input, kernelExtents, dy, allocator);
-    });
+    }));
 }
 
-Array *conv2dBiasGradShaped(const Array *dy, mm::IAllocator &allocator) {
+Tensor conv2dBiasGradShaped(const Array *dy, mm::IAllocator &allocator) {
     return conv2dBiasGrad(dy, allocator);
 }
 
-Array *conv2dBiasGrad(const Array *dy, mm::IAllocator &allocator) {
+Tensor conv2dBiasGrad(const Array *dy, mm::IAllocator &allocator) {
     if (dy->rank() != 4) {
         throw ShapeError("conv2d bias gradient expects a rank-4 dy, got " + dims(dy->shapeSpan()));
     }
     const TypeCode code = computableElementType("conv2d_bias_grad", {dy});
-    return forElementType(code, [&]<typename T>() { return conv2dBiasGradIn<T>(dy, allocator); });
+    return Tensor(
+        forElementType(code, [&]<typename T>() { return conv2dBiasGradIn<T>(dy, allocator); }));
 }
 
 Shape pool2dShape(std::span<const int64_t> input, const Window2d &window) {
@@ -596,17 +597,17 @@ Shape pool2dShape(std::span<const int64_t> input, const Window2d &window) {
     return {input[0], input[1], window.outH(input[2]), window.outW(input[3])};
 }
 
-Array *
+Tensor
 pool2d(PoolKind kind, const Array *input, const Window2d &window, mm::IAllocator &allocator) {
     const Shape outShape = pool2dShape(input->shapeSpan(), window);
     const char *op       = kind == PoolKind::Max ? "max_pool2d" : "avg_pool2d";
     const TypeCode code  = computableElementType(op, {input});
-    return forElementType(code, [&]<typename T>() {
+    return Tensor(forElementType(code, [&]<typename T>() {
         return pool2dIn<T>(kind, input, window, outShape, allocator);
-    });
+    }));
 }
 
-Array *pool2dGrad(
+Tensor pool2dGrad(
     PoolKind kind, const Array *input, const Array *dy, const Window2d &window,
     mm::IAllocator &allocator) {
     const Shape outShape = pool2dShape(input->shapeSpan(), window);
@@ -617,12 +618,12 @@ Array *pool2dGrad(
     }
     const char *op      = kind == PoolKind::Max ? "max_pool2d_grad" : "avg_pool2d_grad";
     const TypeCode code = computableElementType(op, {input, dy});
-    return forElementType(code, [&]<typename T>() {
+    return Tensor(forElementType(code, [&]<typename T>() {
         return pool2dGradIn<T>(kind, input, dy, window, outShape, allocator);
-    });
+    }));
 }
 
-Array *batchNorm(
+Tensor batchNorm(
     const Array *input, const Array *mean, const Array *var, const Array *gamma, const Array *beta,
     double eps, mm::IAllocator &allocator) {
     if (input->rank() < 2) {
@@ -658,9 +659,9 @@ Array *batchNorm(
         }
     }
     const TypeCode code = computableElementType("batch_norm", {input, mean, var, gamma, beta});
-    return forElementType(code, [&]<typename T>() {
+    return Tensor(forElementType(code, [&]<typename T>() {
         return batchNormIn<T>(input, mean, var, gamma, beta, eps, allocator);
-    });
+    }));
 }
 
 namespace {
@@ -846,15 +847,15 @@ void batchNormTrainGradIn(
 
 } // namespace
 
-void batchNormTrain(
+BatchNormTrainResult batchNormTrain(
     const Array *input, const Array *gamma, const Array *beta, const Array *runningMean,
-    const Array *runningVar, double momentum, double eps, Array **outY, Array **outRunningMean,
-    Array **outRunningVar, mm::IAllocator &allocator) {
+    const Array *runningVar, double momentum, double eps, mm::IAllocator &allocator) {
     const BnTrainGeometry g =
         bnTrainGeometry(input, {gamma, beta, runningMean, runningVar}, "batch_norm_train");
     const TypeCode code =
         computableElementType("batch_norm_train", {input, gamma, beta, runningMean, runningVar});
-    return forElementType(code, [&]<typename T>() {
+    Array *y = nullptr, *runningMeanOut = nullptr, *runningVarOut = nullptr;
+    forElementType(code, [&]<typename T>() {
         batchNormTrainIn<T>(
             g,
             input,
@@ -864,16 +865,17 @@ void batchNormTrain(
             runningVar,
             momentum,
             eps,
-            outY,
-            outRunningMean,
-            outRunningVar,
+            &y,
+            &runningMeanOut,
+            &runningVarOut,
             allocator);
     });
+    return BatchNormTrainResult{Tensor(y), Tensor(runningMeanOut), Tensor(runningVarOut)};
 }
 
-void batchNormTrainGrad(
-    const Array *input, const Array *gamma, const Array *dy, double eps, Array **outDx,
-    Array **outDgamma, Array **outDbeta, mm::IAllocator &allocator) {
+BatchNormTrainGradResult batchNormTrainGrad(
+    const Array *input, const Array *gamma, const Array *dy, double eps,
+    mm::IAllocator &allocator) {
     const BnTrainGeometry g = bnTrainGeometry(input, {gamma}, "batch_norm_train_grad");
     if (!dy->sameShape(input)) {
         throw ShapeError(
@@ -881,9 +883,11 @@ void batchNormTrainGrad(
             " vs " + dims(input->shapeSpan()));
     }
     const TypeCode code = computableElementType("batch_norm_train_grad", {input, gamma, dy});
-    return forElementType(code, [&]<typename T>() {
-        batchNormTrainGradIn<T>(g, input, gamma, dy, eps, outDx, outDgamma, outDbeta, allocator);
+    Array *dx = nullptr, *dgamma = nullptr, *dbeta = nullptr;
+    forElementType(code, [&]<typename T>() {
+        batchNormTrainGradIn<T>(g, input, gamma, dy, eps, &dx, &dgamma, &dbeta, allocator);
     });
+    return BatchNormTrainGradResult{Tensor(dx), Tensor(dgamma), Tensor(dbeta)};
 }
 
 } // namespace camel::tensor::kernels
