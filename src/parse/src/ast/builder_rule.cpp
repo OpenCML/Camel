@@ -768,6 +768,7 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
         return list;
     };
     const auto side = [&](const std::string &suffix,
+                          RuleSide sideKind,
                           syn::Node expr,
                           bool statementBlock,
                           bool action,
@@ -806,6 +807,7 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
         *funcNode << sideBody;
 
         node_ptr_t funcDeclNode = createNodeAs<FuncDeclLoad>(sideRef);
+        unwrapNodeAs<FuncDeclLoad>(funcDeclNode)->setRuleSide(sideKind);
         *funcDeclNode << funcNode;
         setNodeTokenRangeByContext(funcDeclNode, context);
         return funcDeclNode;
@@ -839,9 +841,14 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
             imports_.push_back(graphImport);
         }
     }
-    node_ptr_t lhsFunc = side("__lhs", sides[0], leftStatements, false, false);
-    node_ptr_t rhsFunc =
-        side("__rhs", sides[1], rightStatements, actionRhs, !rhsBoundNames.empty());
+    node_ptr_t lhsFunc = side("__lhs", RuleSide::Left, sides[0], leftStatements, false, false);
+    node_ptr_t rhsFunc = side(
+        "__rhs",
+        RuleSide::Right,
+        sides[1],
+        rightStatements,
+        actionRhs,
+        !rhsBoundNames.empty());
 
     // A condition is a fourth function of the same parameters: `func name__when(params) => expr`.
     // A parameter that is not `const` is a node of the draft being rewritten (`graph::Node`); a
@@ -958,6 +965,7 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
         ruleWhenNodeParams_.clear();
         ruleWhenName_.clear();
         whenFunc = createNodeAs<FuncDeclLoad>(whenRef);
+        unwrapNodeAs<FuncDeclLoad>(whenFunc)->setRuleSide(RuleSide::Condition);
         setNodeTokenRangeByContext(whenFunc, when);
         *whenFunc << whenData;
     }

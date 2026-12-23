@@ -529,6 +529,22 @@ class GraphDraft : public camel::graph::Graph {
             ((static_cast<uint8_t>(behavior) << camel::runtime::kGraphFlagExitBehaviorShift) &
              camel::runtime::kGraphFlagExitBehaviorMask));
     }
+    /// The part of a rule declaration this graph is (kGraphFlagRuleSideMask), kept in the draft's
+    /// flags beside kGraphFlagHasWritings and kGraphFlagImplBody so that it travels with the graph
+    /// through encoding and decoding.
+    GraphRuleSide ruleSide() const {
+        return static_cast<GraphRuleSide>(
+            (flags_ & camel::runtime::kGraphFlagRuleSideMask) >>
+            camel::runtime::kGraphFlagRuleSideShift);
+    }
+    void setRuleSide(GraphRuleSide side) {
+        noteGraphWideEdit();
+        ++mutations_;
+        flags_ = static_cast<uint8_t>(
+            (flags_ & static_cast<uint8_t>(~camel::runtime::kGraphFlagRuleSideMask)) |
+            ((static_cast<uint8_t>(side) << camel::runtime::kGraphFlagRuleSideShift) &
+             camel::runtime::kGraphFlagRuleSideMask));
+    }
     /// The kernel the semantic body of an `#impl` function implements (kGraphFlagImplBody):
     /// the operator URI its direct calls are compiled to, or empty for every other graph. The
     /// builder sets it when it tags the body (design principles 10.4); it is the link a

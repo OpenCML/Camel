@@ -133,11 +133,9 @@ void printSignature(const camel::runtime::GCGraph &graph, std::ostream &os) {
     }
 }
 
-// A rule's right side is the graph the front end named `<rule>__rhs` (`builder_generics.cpp`).
+// A rule's right side is the graph the rule declaration marked as its right side.
 bool isRhsGraph(const camel::runtime::GCGraph &graph) {
-    const std::string &name = graph.name();
-    const size_t side       = name.rfind("__");
-    return side != std::string::npos && name.compare(side, std::string::npos, "__rhs") == 0;
+    return graph.ruleSide() == camel::runtime::GraphRuleSide::Right;
 }
 } // namespace
 

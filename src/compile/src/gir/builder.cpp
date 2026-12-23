@@ -1790,14 +1790,24 @@ void Builder::buildFuncBody(
     const ConstasValues *bodyConstas) {
     // A rule's right side is expanded where the rule is applied: while the pattern is built its
     // `static` calls stay marked calls (design principles 6.5). A lambda written in the right side
-    // is part of it; a function it calls is a body of its own and is built as one.
+    // is part of it; a function it calls is a body of its own and is built as one. The rule
+    // declaration marked the function's syntax and the mark travelled to its construction node;
+    // the graph carries it on so that the rewrite engines and rulesets read the graph, not its
+    // name.
+    const GCT::RuleSide ruleSide = gct != nullptr && gct->type() == GCT::NodeKind::FUNC
+                                       ? gct->ruleSide()
+                                       : GCT::RuleSide::None;
+    if (ruleSide != GCT::RuleSide::None) {
+        graph->edit().setRuleSide(static_cast<camel::runtime::GraphRuleSide>(ruleSide));
+    }
     const bool outerRuleRightSide = buildingRuleRightSide_;
     struct RuleRightSideRestore {
         bool &flag;
         bool outer;
         ~RuleRightSideRestore() { flag = outer; }
     } ruleRightSideRestore{buildingRuleRightSide_, outerRuleRightSide};
-    buildingRuleRightSide_ = isRuleRightSideName(name) || (name.empty() && outerRuleRightSide);
+    buildingRuleRightSide_ =
+        ruleSide == GCT::RuleSide::Right || (name.empty() && outerRuleRightSide);
     // A body built on the way of an expanded `static` call (an instance the call asks for, a
     // lambda written in its body) is a body of its own: the values the marked call bound are not
     // the values its own computations read (design principles 6.5). Entering the scope explicitly

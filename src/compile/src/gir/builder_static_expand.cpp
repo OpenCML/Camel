@@ -39,18 +39,6 @@ bool declaresFunction(const GCT::node_ptr_t &node) {
 }
 } // namespace
 
-bool Builder::isRuleRightSideName(const std::string &name) {
-    // `name__rhs` and its instances `name__rhs<T>`, whichever module names it.
-    std::string base = name;
-    if (const auto instance = base.find('<'); instance != std::string::npos) {
-        base.erase(instance);
-    }
-    if (const auto scope = base.rfind("::"); scope != std::string::npos) {
-        base.erase(0, scope + 2);
-    }
-    return base.size() > 5 && base.compare(base.size() - 5, 5, "__rhs") == 0;
-}
-
 void Builder::rememberStaticBody(const compile_graph_ptr_t &graph, const GCT::node_ptr_t &func) {
     if (graph == nullptr || func == nullptr) {
         return;

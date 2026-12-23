@@ -2183,7 +2183,7 @@ e9d9a62005c51f94 ok test/cases/compile/rulesets/rulesets.exported_group_name.cml
 3d3c1ab7f6346454 ok test/cases/compile/rulesets/rulesets.two_types_one_spelling.cml
 0f08a0ac68817eaa ok test/cases/compile/rulesets/rulesets_lookup.cml
 a2edbe6fbfb9ba17 ok test/cases/compile/rulesets/rulesets_missing.cml
-64e99b802b2d56c2 ok test/cases/compile/rulesets/rulesets_signature_interned.cml
+8b6e88062d662e66 ok test/cases/compile/rulesets/rulesets_signature_interned.cml
 27e458e0faaf5e04 ok test/cases/compile/rulesets/vmap_array_product.cml
 e575a82be54debd9 ok test/cases/compile/rulesets/vmap_row_element.cml
 351ae67ab3ca23ba ok test/cases/compile/rulesets/vmap_ruleset.cml
@@ -4812,6 +4812,7 @@ de957aab625aafeb ok test/cases/modules/rules/requires_nd_target.cml
 7e448a1bfdfb8414 ok test/cases/modules/rules/requires_target.cml
 26ab0a5e4eda8453 ok test/cases/modules/rules/rule_both_heads.cml
 17d4403705a149c7 ok test/cases/modules/rules/rule_rhs_closure.cml
+f62ca5dfa42b6826 ok test/cases/modules/rules/rule_side_marks.cml
 d6e75643f0181322 ok test/cases/modules/rules/rule_side_reads_param.cml
 1b3c4d53f1445cc8 ok test/cases/modules/rules/rule_with_compile_time_args.cml
 cefc9ab19e1dd0bf ok test/cases/modules/rules/rules_static_array.cml

@@ -18,6 +18,11 @@ namespace camel::parse::ast {
 // the numbering of the others does not change.
 enum class StmtType { Name, Data, Type, Func, Expr, Exit, Block, UsingNamespace, Tag, Resource };
 
+/// Which part of a rule declaration a function is: the syntax tree writes the three parts as
+/// functions, and the rule's own binding function is a fourth declaration. A function the user
+/// writes is not a rule side even when its name ends the way a side's name does.
+enum class RuleSide : uint8_t { None, Left, Right, Condition };
+
 /// Where a tag may be written (design principles 6.2). The bits are those of
 /// camel::core::tag::Position: the AST builder converts them with a cast.
 enum class TagPosition : uint8_t {
@@ -100,6 +105,11 @@ class FuncDeclLoad : public StmtLoad {
     bool ruleBinding() const { return ruleBinding_; }
     void setRuleBinding() { ruleBinding_ = true; }
 
+    /// Which part of a rule this declaration is, when the rule declaration made it. A function
+    /// written by the program is `None` whatever its name.
+    RuleSide ruleSide() const { return ruleSide_; }
+    void setRuleSide(RuleSide side) { ruleSide_ = side; }
+
     /// The implementation a `native` declaration names, `from 'module:name'` after its signature
     /// (design principles 6.4): the operator of a C++ module, which is what the declaration means
     /// when it has no Camel body. Empty when the declaration names none: a declaration with a
@@ -119,6 +129,7 @@ class FuncDeclLoad : public StmtLoad {
     std::string operatorSymbol_;
     std::vector<std::string> declaredIn_;
     bool ruleBinding_ = false;
+    RuleSide ruleSide_ = RuleSide::None;
     std::string nativeFrom_;
 };
 

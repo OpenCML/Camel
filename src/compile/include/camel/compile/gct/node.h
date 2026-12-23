@@ -81,6 +81,11 @@ using origin_id_t = camel::source::origin_id_t;
 using data_ptr_t  = camel::core::data::data_ptr_t;
 using Type        = camel::core::type::Type;
 
+/// Which part of a rule declaration a function is. The syntax tree marks the functions the rule
+/// declaration makes; the graph builder and the checker read that mark instead of the function's
+/// name. A user-written function is `None` whatever its name ends with.
+enum class RuleSide : uint8_t { None, Left, Right, Condition };
+
 class Node {
   public:
     Node(const Node &)            = delete;
@@ -214,6 +219,20 @@ class Node {
     void setRuleBinding() {
         check(NodeKind::FUNC);
         flags_ |= kFlagC;
+    }
+
+    /// FUNC: the part of a rule declaration this function is. The declaration the rule was
+    /// written as marks its left side, right side and condition; the graph builder reads the mark
+    /// to know a rule side, and the checker reads it for the captures a side's body holds.
+    RuleSide ruleSide() const {
+        check(NodeKind::FUNC);
+        return static_cast<RuleSide>((flags_ & kFlagRuleSideMask) >> kFlagRuleSideShift);
+    }
+    void setRuleSide(RuleSide side) {
+        check(NodeKind::FUNC);
+        flags_ = static_cast<uint8_t>(
+            (flags_ & static_cast<uint8_t>(~kFlagRuleSideMask)) |
+            ((static_cast<uint8_t>(side) << kFlagRuleSideShift) & kFlagRuleSideMask));
     }
 
     /// DECL: whether a function is declared (else a type).
@@ -816,6 +835,8 @@ class Node {
     static constexpr uint8_t kFlagA    = 1 << 0;
     static constexpr uint8_t kFlagB    = 1 << 1;
     static constexpr uint8_t kFlagC    = 1 << 2;
+    static constexpr uint8_t kFlagRuleSideShift = 3;
+    static constexpr uint8_t kFlagRuleSideMask  = 3 << kFlagRuleSideShift;
     static constexpr uint8_t kAttached = 1 << 7; // the node is the child of a node
 
     explicit Node(NodeKind kind) : kind_(kind) { payload_.number = 0; }

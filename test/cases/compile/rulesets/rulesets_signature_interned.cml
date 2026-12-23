@@ -7,8 +7,17 @@
  * the signature's result type is a closure type, and a closure type built on a path that interns
  * only itself leaves its own result out of the table: `typeId() == 0`. The plan asserts that every
  * component of every `__rhs` signature is in the table, one component at a time.
+ *
+ * A function the program writes, named `foo__rhs` and called here, is not a rule's right side: the
+ * pass reads the mark the rule declaration put on its side graphs, so no signature is printed for
+ * it.
  */
 import rulesets.jvp
 
+func foo__rhs(x: int) => int {
+    return x + 1
+}
+
 func main() sync {
+    println(foo__rhs(1))
 }

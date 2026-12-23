@@ -1221,8 +1221,19 @@ std::vector<Builder::RuleCondition> Builder::ruleConditionsIn(
             action = flag.has_value() &&
                      camel::core::rtdata::fromSlot<camel::core::rtdata::Bool>(*flag) != 0;
         }
-        // The condition is the argument that is one of the rule's functions: the front end names
-        // it `<rule>__when`, and the other two are `<rule>__lhs` and `<rule>__rhs`. A rule value
+        // The rule's name is the maker's first argument.
+        std::string ruleName;
+        if (!arguments.empty()) {
+            const std::optional<slot_t> value = staticValueOf(draft.ref(arguments.front()));
+            if (value.has_value()) {
+                if (const auto *text = camel::core::rtdata::fromSlot<const ::String *>(*value)) {
+                    ruleName = std::string(text->view());
+                }
+            }
+        }
+        // The condition and the action block are the arguments that are the rule's functions. The
+        // rule declaration marked them in the syntax tree, and the mark travelled to their graphs;
+        // a function the program wrote is not one of them whatever its name ends with. A rule value
         // is a constant, so its sides are static function values (a direct call of the side, or
         // the value the call passes).
         const auto conditionOf = [&](node_handle_t argument) -> compile_graph_ptr_t {
@@ -1252,13 +1263,14 @@ std::vector<Builder::RuleCondition> Builder::ruleConditionsIn(
             if (condition == nullptr) {
                 continue;
             }
-            const std::string_view name = condition->name();
-            if (name.ends_with("__when")) {
-                conditions.push_back(RuleCondition{condition, where, nullptr, nullptr});
-            } else if (action && name.ends_with("__rhs")) {
+            const std::string name = ruleName.empty() ? condition->name() : ruleName;
+            if (condition->view().ruleSide() == camel::runtime::GraphRuleSide::Condition) {
+                conditions.push_back(RuleCondition{condition, where, nullptr, nullptr, name});
+            } else if (
+                action && condition->view().ruleSide() == camel::runtime::GraphRuleSide::Right) {
                 // An action rule's right side is the block: its effect type is checked the way the
                 // condition's is, with the draft it edits let through.
-                conditions.push_back(RuleCondition{nullptr, where, nullptr, condition});
+                conditions.push_back(RuleCondition{nullptr, where, nullptr, condition, name});
             }
         }
     }
@@ -1513,21 +1525,6 @@ void Builder::reportEffectfulConditions() {
     roots.push_back(program_->rootGraph_);
     auto sourceContext = context_ ? context_->sourceContext() : nullptr;
     std::unordered_set<const void *> searched;
-    // The name the rule is written with: a condition is `<rule>__when` and an action block is
-    // `<rule>__rhs`, possibly qualified by the module it is written in.
-    const auto ruleNameOf = [](const std::string &sideName) {
-        std::string rule = sideName;
-        if (const size_t scope = rule.rfind("::"); scope != std::string::npos) {
-            rule = rule.substr(scope + 2);
-        }
-        for (const char *side : {"__when", "__rhs"}) {
-            if (const size_t at = rule.rfind(side); at != std::string::npos) {
-                rule.resize(at);
-                break;
-            }
-        }
-        return rule;
-    };
     const auto report = [&](const std::string &subject,
                             const std::string &rule,
                             camel::source::origin_id_t origin,
@@ -1583,7 +1580,7 @@ void Builder::reportEffectfulConditions() {
                         resources != nullptr
                             ? describeActionEffect(*resources)
                             : "it calls something whose effects reach outside the draft",
-                        ruleNameOf(actionGraph->name()),
+                        condition.ruleName.empty() ? actionGraph->name() : condition.ruleName,
                         condition.where);
                 }
                 continue;
@@ -1605,7 +1602,7 @@ void Builder::reportEffectfulConditions() {
             }
             report(
                 describeEffect(inside, effect, inside != conditionGraph),
-                ruleNameOf(conditionGraph->name()),
+                condition.ruleName.empty() ? conditionGraph->name() : condition.ruleName,
                 origin,
                 condition.where);
         }
