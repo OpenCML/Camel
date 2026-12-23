@@ -6,6 +6,7 @@
 #include "builder_support.h"
 
 #include "camel/compile/expression_depth.h"
+#include "camel/compile/gct/function_condition.h"
 #include "camel/compile/gir/static_function.h"
 #include "camel/core/error/abort.h"
 #include "camel/core/numeric_convert.h"
@@ -1001,18 +1002,10 @@ bool Builder::isPassDeclaration(const GCT::node_ptr_t &gct) {
     if (answer == nullptr || !answer->payloadType()->equals(signature->normTypeAt(0))) {
         return false;
     }
-    // The text the pipeline reads, normalized the same way: `is_function::<T>()` with any
-    // identifier for the type parameter (pass_declarations.cpp, passDeclarationApplies). A
+    // A pass's whole condition is one `is_function::<F>()` call: a conjunction or disjunction,
+    // even one that names the same query, is another condition and declares an operator. A
     // body-less declaration without that condition declares an operator, as before.
-    std::string text;
-    for (const char c : when->text) {
-        if (!std::isspace(static_cast<unsigned char>(c))) {
-            text += c;
-        }
-    }
-    const std::string prefix = "is_function::<";
-    if (text.rfind(prefix, 0) != 0 || text.size() <= prefix.size() + 3 ||
-        text.compare(text.size() - 3, 3, ">()") != 0) {
+    if (!GCT::isSingleFunctionCondition(when->condition)) {
         return false;
     }
     // A pass takes the function it is applied to and nothing else. The same condition on a
@@ -1021,10 +1014,7 @@ bool Builder::isPassDeclaration(const GCT::node_ptr_t &gct) {
         declared != nullptr && declared->normTypesCount() != 1) {
         return false;
     }
-    const std::string parameter = text.substr(prefix.size(), text.size() - prefix.size() - 3);
-    return !parameter.empty() && std::all_of(parameter.begin(), parameter.end(), [](char c) {
-        return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
-    });
+    return true;
 }
 
 /// Whether the module implements the operator this body-less declaration names (`from`, or the

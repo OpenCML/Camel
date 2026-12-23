@@ -3270,7 +3270,7 @@ bool judgeImplBodyEffects(const Program &program, const core::context::context_p
         const core::sem::ResourceSpec &declared = *facts->resources;
         // An operator whose effect is the function handed to it says what the promise is at the
         // operand, not here: the body's own accesses are then not the whole answer.
-        if (declared.functionOperand) {
+        if (!declared.functionSlots.empty()) {
             continue;
         }
         const GraphFootprint footprint = footprintOf(*judged, body);

@@ -26,9 +26,9 @@
 #include <utility>
 
 namespace camel::runtime::effectwalk::detail {
-/// What a higher-order operator's function operand amounts to, when its declaration takes the
-/// accesses from there (design principles 3.3): the clause of the function value
-/// that arrives in `with` operand `functionOperand` -- the rule a call through a value follows. The
+/// What a higher-order operator's function slot amounts to, when its declaration takes the
+/// accesses from there (design principles 3.3): the clauses of the function values
+/// that arrive in the slots `functionSlots` names -- the rule a call through a value follows. The
 /// conservative answer is the default, and it is what an absent or unreadable value gets: the walk
 /// must never report "touches nothing" because it could not read something.
 struct OperandClause {
@@ -79,16 +79,24 @@ inline bool declaresExternalAccess(
     return core::sem::declaresOutside(*facts->resources);
 }
 
-inline OperandClause functionOperandClause(const GCGraph &graph, gc_node_ref_t ref) {
+inline OperandClause functionSlotClause(const GCGraph &graph, gc_node_ref_t ref) {
     const auto &table       = camel::core::OperatorTable::instance();
     const core::OperId oper = graph.nodeBodyAs<GCOperBody>(ref)->oper;
     const auto *facts       = table.semantics(oper);
-    if (facts == nullptr || !facts->resources || !facts->resources->functionOperand) {
+    if (facts == nullptr || !facts->resources || facts->resources->functionSlots.empty()) {
         return OperandClause{};
     }
     // The operand lookup, the gates and the base are the runtime footprint's own reading
     // (`clauseOfOperand`), so this summary and the check it feeds cannot disagree.
-    return clauseReach(clauseOfOperand(graph, ref, *facts->resources->functionOperand).clause);
+    OperandClause out;
+    out.external        = false;
+    out.writesVariables = false;
+    for (const camel::core::sem::ResourceBinding &slot : facts->resources->functionSlots) {
+        const OperandClause part = clauseReach(clauseOfOperand(graph, ref, slot).clause);
+        out.external             = out.external || part.external;
+        out.writesVariables      = out.writesVariables || part.writesVariables;
+    }
+    return out;
 }
 
 /// The same reading for a call through a function value: the callee is `with` input 0, and its
@@ -162,7 +170,7 @@ struct NodeOperandReader {
     using Graph = GCGraph;
     using Node  = gc_node_ref_t;
     OperandClause operandClause(const Graph *graph, gc_node_ref_t ref) const {
-        return functionOperandClause(*graph, ref);
+        return functionSlotClause(*graph, ref);
     }
 };
 
@@ -207,7 +215,7 @@ struct ProgramReader {
     /// What a higher-order operator's function operand amounts to at this node: the clause of the
     /// value that arrives in the operand the declaration names.
     OperandClause operandClause(const Graph *graph, gc_node_ref_t ref) const {
-        return functionOperandClause(*graph, ref);
+        return functionSlotClause(*graph, ref);
     }
     /// The graph a `Func` node stands for: the callee's body, which is a graph of the program.
     const GCGraph *calleeOf(const Graph &graph, gc_node_ref_t ref) const {

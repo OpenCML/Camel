@@ -94,13 +94,13 @@ void registerRegionTestOperators() {
     core::OperatorTable::instance().declareResources(
         "tiles:test_compiled_call",
         core::sem::ResourceSpec{
-            .functionOperand =
-                core::sem::ResourceBinding{.kind = core::sem::ResourceBinding::Kind::With}});
+            .functionSlots = {
+                core::sem::ResourceBinding{.kind = core::sem::ResourceBinding::Kind::With}}});
     core::OperatorTable::instance().set("tiles:test_call", {.pure = false, .callsGraphs = true});
     core::OperatorTable::instance().declareResources(
         "tiles:test_call",
         core::sem::ResourceSpec{
-            .functionOperand =
-                core::sem::ResourceBinding{.kind = core::sem::ResourceBinding::Kind::With}});
+            .functionSlots = {
+                core::sem::ResourceBinding{.kind = core::sem::ResourceBinding::Kind::With}}});
 }
 } // namespace camel::tiles

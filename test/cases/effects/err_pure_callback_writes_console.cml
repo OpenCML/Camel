@@ -1,0 +1,17 @@
+/**
+ * `pure` is `uses only *`: it allows a callback that reads, and refuses one that writes. The
+ * argument is known where it fills the callback parameter, so the call is refused there and the
+ * report names the resource the callback writes.
+ */
+
+func guarded(f: () => void) => void pure {
+    f()
+}
+
+func noisy() sync {
+    println("noisy")
+}
+
+func main() sync {
+    guarded(noisy)
+}

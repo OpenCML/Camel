@@ -1,0 +1,17 @@
+/**
+ * A function parameter is a port of its function's footprint whether or not the clause names it:
+ * `run` calls its callback, so what `run` reaches through that callback is the argument's. The
+ * graph reading (`test::resources`) keeps the port and the call site fills it with `writer`.
+ */
+
+func run(f: () => void) => void {
+    f()
+}
+
+func writer() sync {
+    println("writer")
+}
+
+func main() sync {
+    run(writer)
+}

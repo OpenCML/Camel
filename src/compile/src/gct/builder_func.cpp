@@ -5,7 +5,9 @@
 
 #include "builder.h"
 #include <exception>
+#include <set>
 
+#include "camel/compile/gct/function_condition.h"
 #include "camel/compile/semantic_recorder.h"
 #include "camel/core/data/composite/array.h"
 #include "camel/core/data/composite/struct.h"
@@ -192,7 +194,6 @@ node_ptr_t Builder::visitFuncData(const AST::node_ptr_t &ast) {
             }
         }
     }
-    node_ptr_t typeNode = tree_->makeType(funcType);
     // The applicability condition is built in the scope of the signature: it sees the type
     // parameters declared at the head and the `with` parameters (design principles 4.4). It is
     // not evaluated here -- instantiation is where its type parameters have types -- so it is
@@ -201,6 +202,51 @@ node_ptr_t Builder::visitFuncData(const AST::node_ptr_t &ast) {
     if (funcData->when() != nullptr) {
         whenNode = visitData(funcData->when());
     }
+    // A parameter whose type is a function -- written as one, or a type variable the condition
+    // says is one -- holds a function value's resources in the clause (`uses f`). The marker is
+    // on the parameter use itself, the one reading the type text, the comparisons and the runtime
+    // all follow. `var` on such a parameter has no resource of its own to write.
+    if (funcType != nullptr &&
+        funcType->resources().mode == camel::core::sem::ResourceSignature::Mode::Concrete) {
+        camel::core::sem::ResourceSignature written = funcType->resources();
+        const std::set<std::string> required        = requiredFunctionTypeParams(whenNode);
+        size_t runtimeIndex                         = 0;
+        for (size_t i = 0; i < funcType->withTypesCount() + funcType->normTypesCount(); ++i) {
+            const bool isWith = i < funcType->withTypesCount();
+            if (isWith ? funcType->withIsConstasAt(i)
+                       : funcType->normIsConstasAt(i - funcType->withTypesCount())) {
+                continue;
+            }
+            Type *param   = isWith ? funcType->withTypeAt(i)
+                                   : funcType->normTypeAt(i - funcType->withTypesCount());
+            bool function = param != nullptr && param->code() == TypeCode::Function;
+            if (!function && param != nullptr && param->code() == TypeCode::TypeVar) {
+                const auto *variable = static_cast<const TypeVarType *>(param);
+                function             = required.contains(variable->name());
+            }
+            if (function) {
+                for (auto &use : written.params) {
+                    if (use.index != runtimeIndex) {
+                        continue;
+                    }
+                    use.kind = camel::core::sem::ResourceSignature::ParamKind::Function;
+                    if (camel::core::sem::writes(use.mode)) {
+                        const std::string name =
+                            runtimeIndex < funcType->argNamesCount()
+                                ? std::string(funcType->argNameAt(runtimeIndex))
+                                : std::format("#{}", runtimeIndex);
+                        diags_->of(SemanticDiag::FunctionInUsesWritable)
+                            .at(ast->atAs<AST::FuncTypeLoad>(0)->load()->tokenRange())
+                            .commit(name);
+                        throw BuildAbortException();
+                    }
+                }
+            }
+            ++runtimeIndex;
+        }
+        funcType = funcType->withResources(written);
+    }
+    node_ptr_t typeNode = tree_->makeType(funcType);
     // A declaration without a body declares an operator of a C++ module (design principles 6.4):
     // it has a signature and nothing to build, so the FUNC carries its type alone and is marked
     // as a declaration. The graph builder turns it into an operator group instead of a graph
@@ -412,55 +458,5 @@ node_ptr_t Builder::visitFuncData(const AST::node_ptr_t &ast) {
     LEAVE("FuncData");
     return funcNode;
 }
-
-namespace {
-
-/// The reference `node` makes to the name `name`, or null where it makes none, reported on the
-/// name itself: the error stands on the name and not on the statement around it.
-AST::node_ptr_t nameUseIn(const AST::node_ptr_t &node, const std::string &name) {
-    if (node == nullptr) {
-        return nullptr;
-    }
-    if (node->type() == AST::LoadType::Stmt) {
-        const auto &load = node->loadAs<AST::StmtLoad>();
-        if (load->stmtType() == AST::StmtType::Func) {
-            return nullptr;
-        }
-        if (load->stmtType() == AST::StmtType::Data) {
-            bool declares = false;
-            for (const Reference &ref : node->loadAs<AST::DataDeclLoad>()->refs()) {
-                if (ref.toString() == name) {
-                    declares = true;
-                }
-            }
-            if (declares) {
-                for (size_t i = 1; i < node->size(); ++i) {
-                    if (AST::node_ptr_t use = nameUseIn(node->at(i), name); use != nullptr) {
-                        return use;
-                    }
-                }
-                return nullptr;
-            }
-        }
-    }
-    if (node->type() == AST::LoadType::Data) {
-        const auto &load = node->loadAs<AST::DataLoad>();
-        if (load->dataType() == AST::DataType::Ref &&
-            node->loadAs<AST::RefDataLoad>()->ref().toString() == name) {
-            return node;
-        }
-        if (load->dataType() == AST::DataType::Func) {
-            return nullptr;
-        }
-    }
-    for (size_t i = 0; i < node->size(); ++i) {
-        if (AST::node_ptr_t use = nameUseIn(node->at(i), name); use != nullptr) {
-            return use;
-        }
-    }
-    return nullptr;
-}
-
-} // namespace
 
 } // namespace camel::compile::gct

@@ -568,8 +568,8 @@ enum class SemanticDiag : uint32_t {
     ByKeyReadsOutsidePattern = 0x00024E,
     /// A grouped `each` over several sources must name a key every source's pattern binds.
     CoGroupKeyNotShared = 0x00024F,
-    /// A function parameter's resources are the function value's own: one is named as `uses f`, without `var` and not beside a second function parameter.
-    UnsupportedFunctionInUses = 0x000251,
+    /// A function parameter's resources are the function value's own, so `var` on the name has no meaning.
+    FunctionInUsesWritable = 0x000251,
 
     // Warnings
     // 0x90 and up, clear of the warnings above.

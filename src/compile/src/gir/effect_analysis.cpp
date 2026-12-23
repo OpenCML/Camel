@@ -1064,7 +1064,7 @@ bool Builder::EffectAnalysis::reachOfOper(
             effect == sem::Effect::Pure,
             effect == sem::Effect::Effectful || effect == sem::Effect::Undeclared);
     }
-    if (spec.functionOperand) {
+    for (const sem::ResourceBinding &slot : spec.functionSlots) {
         // The accesses are the function operand's (design principles 3.3), so
         // they are read off that value's type -- the same reading `reachOfCall` makes for a call
         // through a value, with the value standing where the call's value does. A value that is
@@ -1074,7 +1074,7 @@ bool Builder::EffectAnalysis::reachOfOper(
         // The operator's own accesses are read below as well: a node's effect is the union of the
         // two statements, and an operator that touches a driver itself *and* runs the function it
         // is handed reaches both (design principles 3.3).
-        switch (readFunctionOperandReach(walk, graph, transaction, id, *spec.functionOperand)) {
+        switch (readFunctionOperandReach(walk, graph, transaction, id, slot)) {
         case OperandReach::Placed:
             break;
         case OperandReach::Unreadable:
@@ -1082,7 +1082,7 @@ bool Builder::EffectAnalysis::reachOfOper(
             break;
         case OperandReach::CannotPlace:
             // A use this walk cannot place is not a use that is not there: the runtime records the
-            // operand it cannot read as "some resource" (`Resolver::fromFunctionOperand` does the
+            // operand it cannot read as "some resource" (`Resolver::fromFunctionSlots` does the
             // same), so the builder records the same value rather than measuring the body as if the
             // callback touched nothing.
             readUnknownValue(walk);
@@ -1189,14 +1189,20 @@ bool Builder::EffectAnalysis::reachOfFunc(
     if (calleeType == nullptr) {
         return false;
     }
-    // `uses only [...]` is a check at instantiation as well as at the declaration: an open
-    // function-typed parameter is narrowed by the argument's actual resources, and the argument's
-    // resources must fall under the callee's selectors. The declaration check leaves an open
-    // parameter alone (its body does not know what will be passed); this is where the caller's
-    // value is known. Only an open parameter is compared here -- a parameter that wrote its own
-    // clause was already checked when the argument was coerced into its type.
-    if (calleeType->resources().onlySet) {
-        const auto &only        = calleeType->resources();
+    // `uses only [...]` and `pure` are checked at instantiation as well as at the declaration: an
+    // open function-typed parameter is narrowed by the argument's actual resources, and the
+    // argument's resources must fall under the callee's selectors (under `pure`, which is
+    // `uses only *`, no write does). The declaration check leaves an open parameter alone (its
+    // body does not know what will be passed); this is where the caller's value is known. A value
+    // with no clause is not "nothing": it is the resource generic, filled with "global" where
+    // nothing better is known, so it is refused the same way rather than passing unchecked.
+    const auto &constraint = calleeType->resources();
+    // A `pure` signature is the empty one, and an inferred empty set has the same shape: only a
+    // body that wrote no clause is in `inferredSignatures_`, so only a declared `pure` (whose
+    // empty signature is its promise) joins `uses only` in constraining the actual arguments.
+    const bool declaredPromise =
+        constraint.onlySet || (constraint.pure() && !inferredSignatures_.contains(callee.get()));
+    if (declaredPromise) {
         const auto &draft       = transaction.graph();
         bool reported           = false;
         const auto checkOperand = [&](draft_node_ref_t operand) {
@@ -1208,21 +1214,32 @@ bool Builder::EffectAnalysis::reachOfFunc(
                 return;
             }
             const auto *source = tt::as_ptr<FunctionType>(type);
-            if (source == nullptr ||
-                source->resources().mode != ResourceSignature::Mode::Concrete) {
+            if (source == nullptr) {
                 return;
             }
-            if (sem::covers(only, source->resources())) {
+            const auto &actual = source->resources();
+            if (actual.mode == ResourceSignature::Mode::Concrete &&
+                sem::covers(constraint, actual)) {
                 return;
             }
             std::string resource;
             bool write = false;
-            for (const auto &use : source->resources().ambient) {
-                if (use.modifiers.observed) {
+            const bool purePromise = constraint.pure();
+            if (actual.mode != ResourceSignature::Mode::Concrete) {
+                // Nothing is known about this function value's resources: the conservative
+                // reading is the global resource, not a pass.
+                resource = "global";
+                write    = true;
+            }
+            for (const auto &use : actual.ambient) {
+                if (write || use.modifiers.observed) {
+                    break;
+                }
+                if (purePromise && !sem::writes(use.mode)) {
                     continue;
                 }
                 if (!sem::onlyAllowsAccess(
-                        only,
+                        constraint,
                         sem::writes(use.mode),
                         sem::ResourceClass::Ambient,
                         use.name)) {
@@ -1232,9 +1249,12 @@ bool Builder::EffectAnalysis::reachOfFunc(
                 }
             }
             if (resource.empty()) {
-                for (const auto &use : source->resources().params) {
+                for (const auto &use : actual.params) {
+                    if (purePromise && !sem::writes(use.mode)) {
+                        continue;
+                    }
                     if (use.cls == sem::ResourceClass::Handle && !sem::onlyAllowsAccess(
-                                                                     only,
+                                                                     constraint,
                                                                      sem::writes(use.mode),
                                                                      sem::ResourceClass::Handle,
                                                                      use.name)) {
@@ -1245,20 +1265,33 @@ bool Builder::EffectAnalysis::reachOfFunc(
                 }
             }
             if (resource.empty()) {
-                for (sem::ResourceClass cls : source->resources().anyOf) {
-                    if (!sem::onlyAllowsAccess(only, false, cls, {})) {
+                for (sem::ResourceClass cls : actual.anyOf) {
+                    if (!sem::onlyAllowsAccess(constraint, false, cls, {})) {
                         resource = std::format("any {}", sem::resourceClassName(cls));
                         break;
                     }
                 }
             }
+            if (purePromise && resource.empty()) {
+                // A `pure` refusal is always a write; when no named resource explains it, the
+                // write is the unknown external one.
+                resource = "global";
+                write    = true;
+            }
             reported = true;
+            std::vector<std::string_view> names;
+            names.reserve(calleeType->argNamesCount());
+            for (size_t i = 0; i < calleeType->argNamesCount(); ++i) {
+                names.push_back(calleeType->argNameAt(i));
+            }
+            sem::SignatureText text;
+            text.argNames = names;
             host_->diags_->of(SemanticDiag::UsesOnlyViolated)
                 .atOrigin(draft.nodeOrigin(id))
                 .commit(
                     write ? "a write to" : "a read of",
                     resource.empty() ? std::string("a resource") : resource,
-                    sem::toString(only));
+                    sem::toString(constraint, text));
         };
         const auto with = draft.withInputsOf(id);
         const auto norm = draft.normInputsOf(id);
@@ -2131,13 +2164,15 @@ void Builder::EffectAnalysis::buildCallGraph() {
                     break;
                 }
                 const auto *facts = table.semantics(*opId);
-                if (facts == nullptr || !facts->resources || !facts->resources->functionOperand) {
+                if (facts == nullptr || !facts->resources ||
+                    facts->resources->functionSlots.empty()) {
                     break;
                 }
-                const auto value =
-                    functionValueAt(transaction, id, *facts->resources->functionOperand);
-                if (value.has_value() && value->body != nullptr) {
-                    targets.push_back(value->body.get());
+                for (const sem::ResourceBinding &slot : facts->resources->functionSlots) {
+                    const auto value = functionValueAt(transaction, id, slot);
+                    if (value.has_value() && value->body != nullptr) {
+                        targets.push_back(value->body.get());
+                    }
                 }
                 break;
             }
@@ -2297,19 +2332,25 @@ bool Builder::EffectAnalysis::isEffectNode(DraftGraphBuilder *graph, node_handle
         const auto id     = table.lookup((*op)->uri());
         if (id.has_value()) {
             if (const auto *facts = table.semantics(*id);
-                facts != nullptr && facts->resources && facts->resources->functionOperand) {
+                facts != nullptr && facts->resources && !facts->resources->functionSlots.empty()) {
                 // The clause at the operand the declaration names, read through the builder's one
                 // lookup (`functionValueAt`): the same lookup, and the same function, the Call case
                 // below makes for a call's value. What the operator declares for itself is the
                 // other half of this node's effect, and the two are united (design principles
                 // 3.3): a `map` over a pure function is not an effect unless the operator itself
                 // reaches outside the program.
-                const auto at = functionValueAt(
-                    graph->transaction(),
-                    nodeIdOf(node),
-                    *facts->resources->functionOperand);
-                if (at.has_value() && at->site.clause.has_value()) {
-                    return !at->site.clause->pure() || sem::declaresOutside(*facts->resources);
+                bool allKnown  = true;
+                bool anyEffect = sem::declaresOutside(*facts->resources);
+                for (const sem::ResourceBinding &slot : facts->resources->functionSlots) {
+                    const auto at = functionValueAt(graph->transaction(), nodeIdOf(node), slot);
+                    if (!at.has_value() || !at->site.clause.has_value()) {
+                        allKnown = false;
+                        break;
+                    }
+                    anyEffect = anyEffect || !at->site.clause->pure();
+                }
+                if (allKnown) {
+                    return anyEffect;
                 }
             }
         }
@@ -2488,17 +2529,18 @@ bool Builder::EffectAnalysis::writesOutsideAtLoad(DraftGraphBuilder *graph, node
             // (`functionValueAt`), the same reading the effect summary makes of the same value.
             // What the operator declares for itself is the other half, and a write on either side
             // is a write.
-            if (facts->resources && facts->resources->functionOperand) {
-                const auto at = functionValueAt(
-                    graph->transaction(),
-                    nodeIdOf(node),
-                    *facts->resources->functionOperand);
-                if (at.has_value() && at->site.clause.has_value()) {
-                    return sem::writesForTheRegion(*at->site.clause) || facts->writesForTheRegion();
+            if (facts->resources && !facts->resources->functionSlots.empty()) {
+                bool anyWrites = facts->writesForTheRegion();
+                for (const sem::ResourceBinding &slot : facts->resources->functionSlots) {
+                    const auto at = functionValueAt(graph->transaction(), nodeIdOf(node), slot);
+                    if (!at.has_value() || !at->site.clause.has_value()) {
+                        // A value that writes no clause promises nothing: the conservative answer
+                        // is a write, as it is for the effect summary.
+                        return true;
+                    }
+                    anyWrites = anyWrites || sem::writesForTheRegion(*at->site.clause);
                 }
-                // A value that writes no clause promises nothing: the conservative answer is a
-                // write, as it is for the effect summary.
-                return true;
+                return anyWrites;
             }
             return facts->writesForTheRegion();
         }
