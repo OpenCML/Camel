@@ -7,7 +7,7 @@
 
 const PLAIN = ['def attention(x):', '    q = x @ wq', '    k = x @ wk', '    v = x @ wv', '    score = q @ k.T / 4', '    return softmax(score) @ v'];
 const PYTHON = [...PLAIN.slice(0, 5), '    if score.max() > 4:', '        score = score / 2', '    print(score.max())', PLAIN[5]];
-const SOURCE = ['with <wq: Tensor, wk: Tensor, wv: Tensor>', 'func attention(x: Tensor) => Tensor {', '    let q = x @ wq', '    let k = x @ wk', '    let v = x @ wv',
+const SOURCE = ['with <wq: f32[...], wk: f32[...], wv: f32[...]>', 'func attention(x: f32[...]) => f32[...] {', '    let q = x @ wq', '    let k = x @ wk', '    let v = x @ wv',
     '    let raw = q @ transpose(k) / 4.0', '    let score = if max(raw) > 4.0 then raw / 2.0 else raw', '    println(max(score))', '    return softmax(score) @ v', '}'];
 const SENTENCE = ['the', 'camel', 'carries', 'its', 'own', 'water'], WIDE = 16;
 const RUNS = (() => {
@@ -21,27 +21,32 @@ const RUNS = (() => {
     return inputs.map((x) => {
         const q = mul(x, wq), k = mul(x, wk), v = mul(x, wv), raw = mul(q, k[0].map((_, j) => k.map((r) => r[j]))).map((r) => r.map((e) => e / 4)), top = Math.max(...raw.flat());
         const score = raw.map((r) => r.map((e) => (top > 4 ? e / 2 : e))), soft = score.map((r) => { const e = r.map(Math.exp), s = e.reduce((a, b) => a + b); return e.map((n) => n / s); });
-        return { x, q, k, v, raw, score, soft, out: mul(soft, v), top, half: top > 4, prints: Math.max(...score.flat()).toFixed(2) };
+        const kt = k[0].map((_, j) => k.map((r) => r[j])), prod = raw.map((r) => r.map((e) => e * 4));
+        return { x, q, k, v, kt, prod, raw, score, soft, out: mul(soft, v), top, half: top > 4, prints: Math.max(...score.flat()).toFixed(2) };
     });
 })();
 let input = 0; // which of the two sentences the graph is given
 
-// Each node: its numbers, their colour, the middle of its card, the size of a cell; the name above it and the work
-// below it, each found in the line of the program it is written on. The nodes without numbers are a test, the two
-// sides it picks from, and the print.
+// Each node is one operation of the graph the compiler makes of the program (promo/graph/attention.cml): its numbers,
+// their colour, the middle of its card, the size of a cell; the name above it and the work below it, each found in the
+// line of the program it is written on. What does not change from run to run, a weight or a 4.0, is named on the
+// operation that uses it. The nodes with a word in place of numbers give one number, or none.
 const NODES = {
-    x: { value: 'ink', at: [180, 470], cell: 10, name: ['x', 1, 'x:'] },
-    q: { value: 'q', at: [440, 215], cell: 13, name: ['q', 2, 'q ='], work: ['x @ wq', 2] },
-    k: { value: 'k', at: [440, 470], cell: 13, name: ['k', 3, 'k ='], work: ['x @ wk', 3] },
-    v: { value: 'v', at: [440, 725], cell: 13, name: ['v', 4, 'v ='], work: ['x @ wv', 4] },
-    raw: { value: 'score', at: [680, 345], cell: 24, name: ['raw', 5], work: ['q @ transpose(k) / 4.0', 5], aside: 52 },
-    test: { value: 'ink', at: [880, 345], size: [176, 76], says: ['max(raw) > 4.0', 6] },
-    half: { value: 'score', at: [1080, 240], size: [130, 76], says: ['raw / 2.0', 6] },
-    keep: { value: 'score', at: [1080, 450], size: [130, 76], says: ['raw', 6, 'raw', 2] },
-    score: { value: 'score', at: [1280, 345], cell: 24, name: ['score', 6, 'score ='] },
-    print: { value: 'ink', at: [1570, 140], size: [240, 60], says: ['println(max(score))', 7] },
-    soft: { value: 'score', at: [1500, 345], cell: 24, work: ['softmax(score)', 8] },
-    out: { value: 'out', at: [1712, 560], cell: 10, name: ['return', 8], work: ['@ v', 8] },
+    x: { value: 'ink', at: [111, 470], cell: 10, name: ['x', 1, 'x:'] },
+    q: { value: 'q', at: [360, 215], cell: 13, name: ['q', 2, 'q ='], work: ['x @ wq', 2] },
+    k: { value: 'k', at: [360, 470], cell: 13, name: ['k', 3, 'k ='], work: ['x @ wk', 3] },
+    v: { value: 'v', at: [360, 745], cell: 13, name: ['v', 4, 'v ='], work: ['x @ wv', 4] },
+    kt: { value: 'k', at: [566, 470], cell: 11, work: ['transpose(k)', 5] },
+    prod: { value: 'score', at: [736, 345], cell: 20, work: ['q @', 5] },
+    raw: { value: 'score', at: [921, 345], cell: 20, name: ['raw', 5], work: ['/ 4.0', 5] },
+    top: { value: 'ink', at: [1090, 205], size: [112, 56], says: ['max(raw)', 6] },
+    test: { value: 'ink', at: [1220, 205], size: [84, 56], says: ['> 4.0', 6] },
+    half: { value: 'score', at: [1150, 485], size: [130, 56], says: ['raw / 2.0', 6] },
+    score: { value: 'score', at: [1371, 345], cell: 20, name: ['score', 6, 'score ='], work: ['if', 6] },
+    most: { value: 'ink', at: [1548, 150], size: [140, 56], says: ['max(score)', 7] },
+    print: { value: 'ink', at: [1706, 150], size: [104, 56], says: ['println', 7] },
+    soft: { value: 'score', at: [1560, 345], cell: 20, work: ['softmax(score)', 8] },
+    out: { value: 'out', at: [1791, 560], cell: 10, name: ['return', 8], work: ['@ v', 8] },
 };
 for (const [id, n] of Object.entries(NODES)) {
     for (const part of [n.name, n.work, n.says]) if (part) {
@@ -57,12 +62,15 @@ for (const [id, n] of Object.entries(NODES)) {
 const PAD = 11;
 // from, to, and where in the program the value is named and where it is used
 const place = (line, s, n = 0) => { let col = -1; for (let i = 0; i <= n; i++) col = SOURCE[line].indexOf(s, col + 1); return [line, col, s.length]; };
-const EDGES = [['x', 'q', place(1, 'x'), place(2, 'x')], ['x', 'k', place(1, 'x'), place(3, 'x')], ['x', 'v', place(1, 'x'), place(4, 'x')], ['q', 'raw', place(2, 'q'), place(5, 'q')], ['k', 'raw', place(3, 'k'), [5, 28, 1]],
-    ['raw', 'test', place(5, 'raw'), place(6, 'raw')], ['test', 'half'], ['test', 'keep'], ['half', 'score'], ['keep', 'score'], ['score', 'print', place(6, 'score'), place(7, 'score')], ['score', 'soft', place(6, 'score'), place(8, 'score')], ['soft', 'out'], ['v', 'out', place(4, 'v'), [8, 28, 1]]];
+const EDGES = [['x', 'q', place(1, 'x'), place(2, 'x')], ['x', 'k', place(1, 'x'), place(3, 'x')], ['x', 'v', place(1, 'x'), place(4, 'x')], ['q', 'prod', place(2, 'q'), place(5, 'q')], ['k', 'kt', place(3, 'k'), place(5, 'k')], ['kt', 'prod'], ['prod', 'raw'],
+    ['raw', 'top', place(5, 'raw'), place(6, 'raw')], ['top', 'test'], ['raw', 'half', place(5, 'raw'), place(6, 'raw', 1)], ['test', 'score'], ['raw', 'score', place(5, 'raw'), place(6, 'raw', 2)], ['half', 'score'],
+    ['score', 'most', place(6, 'score'), place(7, 'score')], ['most', 'print'], ['score', 'soft', place(6, 'score'), place(8, 'score')], ['soft', 'out'], ['v', 'out', place(4, 'v'), [8, 28, 1]]];
 const PAGE = { x: L, y: 190, pitch: 70, size: 42 };
 const spot = (page, line, col) => [page.x + col * page.size * CHAR, page.y + line * page.pitch];
 
 const side = (id, right) => { const { at, w } = NODES[id]; return [at[0] + (right ? 1 : -1) * (w / 2 + PAD), at[1]]; };
+// where the value of one node comes into another: each input has its own place, the highest first
+const into = (from, to) => { const all = EDGES.filter(([, t]) => t === to).map(([f]) => f).sort((a, b) => NODES[a].at[1] - NODES[b].at[1]), [x, y] = side(to, false); return [x, y + (all.indexOf(from) - (all.length - 1) / 2) * Math.min(34, NODES[to].h / all.length)]; };
 // where a value goes on the page: from under its name, along between the lines, and down to the place it is used
 function written(page, [l0, c0, n0 = 1], [l1, c1, n1 = 1]) {
     const w = page.size * CHAR, a = spot(page, l0, c0 + n0 / 2), b = spot(page, l1, c1 + n1 / 2);
@@ -72,7 +80,7 @@ function written(page, [l0, c0, n0 = 1], [l1, c1, n1 = 1]) {
 
 // the numbers of a node; `did` is how much is computed, `move` shifts them to stand for other input
 function cells(id, did, { a = 1, move = 0 } = {}) {
-    const n = NODES[id], m = RUNS[input][id], [cx, cy] = n.at, rows = m.length, cols = m[0].length, s = n.cell, x0 = cx - n.w / 2, y0 = cy - n.h / 2, gap = s * 0.14, byCell = id === 'raw' || id === 'soft';
+    const n = NODES[id], m = RUNS[input][id], [cx, cy] = n.at, rows = m.length, cols = m[0].length, s = n.cell, x0 = cx - n.w / 2, y0 = cy - n.h / 2, gap = s * 0.14, byCell = id === 'prod' || id === 'soft';
     if (a * A <= 0.003) return;
     c.fillStyle = FAINT;
     c.globalAlpha = 0.55 * a * A;
@@ -107,21 +115,21 @@ function card(id, on, did, { a = 1, move = 0, lit = 0, named = true } = {}) {
 }
 // `did` of a node or an edge is asked of the scene. `names` is how much of the names is there: the graph has none.
 function graph(did, { a = 1, names = 1, works = 1, move = 0, on = 1, lit = () => 0, edges = 1 } = {}) {
-    for (const [from, to] of EDGES) thread(across(side(from, true), side(to, false)), hue(NODES[from].value), { a: a * edges, did: did(from, to) });
+    for (const [from, to] of EDGES) thread(across(side(from, true), into(from, to)), hue(NODES[from].value), { a: a * edges, did: did(from, to) });
     for (const id of Object.keys(NODES)) {
         const { at: [cx, cy], h, value, name, work } = NODES[id];
         card(id, on, did(id), { a, move: typeof move === 'function' ? move(id) : move, lit: lit(id), named: works > 0.5 });
         if (name) text(name[0], cx, cy - h / 2 - PAD - 14, { font: '700 32px Code', fill: hue(value, 0.72), align: 'center', a: a * names });
-        if (work) text(work[0], cx + (NODES[id].aside || 0), cy + h / 2 + PAD + 28, { font: '400 21px Code', fill: DIM, align: 'center', a: a * works });
+        if (work) text(work[0], cx, cy + h / 2 + PAD + 28, { font: '400 21px Code', fill: DIM, align: 'center', a: a * works });
     }
 }
 // The program taken off the page. Each word goes to the node it is, the threads between them stay, and the rest of the
 // writing is left behind. m from 0, all words, to 1, the graph.
 function lifted(m) {
     const w = PAGE.size * CHAR, moved = new Set();
-    const go = (order) => ease(ramp(m, 0.12 + 0.05 * order, 0.62 + 0.05 * order)), ORDER = { out: 0, soft: 0.5, print: 1, score: 1.5, keep: 1.9, half: 2.2, test: 2.5, raw: 3, v: 3.6, k: 4.1, q: 4.6, x: 5.2 }; // the last first: each leaves room for the next
+    const go = (order) => ease(ramp(m, 0.12 + 0.05 * order, 0.62 + 0.05 * order)), ORDER = { out: 0, soft: 0.5, print: 0.9, most: 1.2, score: 1.6, half: 2, test: 2.3, top: 2.5, raw: 2.9, prod: 3.2, kt: 3.5, v: 3.9, k: 4.3, q: 4.7, x: 5.2 }; // the last first: each leaves room for the next
     for (const [from, to, def, use] of EDGES) {
-        const target = across(side(from, true), side(to, false)), g = Math.min(go(ORDER[from]), 1), h = go(ORDER[to]);
+        const target = across(side(from, true), into(from, to)), g = Math.min(go(ORDER[from]), 1), h = go(ORDER[to]);
         if (!def) { thread(target, hue(NODES[from].value), { a: ramp(m, 0.8, 0.95), did: 0 }); continue; }
         const start = written(PAGE, def, use), p = start.map((v, i) => mix(v, target[i], i < 4 ? g : h));
         thread(p, hue(NODES[from].value), { a: from === 'x' ? ramp(m, 0.62, 0.85) : 1, did: 1 - ramp(m, 0.85, 1) });
@@ -131,7 +139,7 @@ function lifted(m) {
         card(id, ramp(m, 0.55 + 0.04 * ORDER[id], 0.78 + 0.04 * ORDER[id]), 0, { named: false });
         for (const [part, y, size, bold] of [[name, cy - h / 2 - PAD - 14, 32, true], [work, cy + h / 2 + PAD + 28, 21, false], [says, cy + 7, 20, false]]) {
             if (!part) continue;
-            const [s, line, col] = part, [x0, y0] = spot(PAGE, line, col), x1 = cx + (part === work && NODES[id].aside || 0) - (s.length * size * CHAR) / 2, z = mix(PAGE.size, size, g);
+            const [s, line, col] = part, [x0, y0] = spot(PAGE, line, col), x1 = cx - (s.length * size * CHAR) / 2, z = mix(PAGE.size, size, g);
             for (let i = 0; i < s.length; i++) moved.add(`${line} ${col + i}`);
             // a name that has words to pass goes round them
             const round = !bold ? 0 : id === 'out' ? 110 * Math.sin(Math.PI * g) : 0;
