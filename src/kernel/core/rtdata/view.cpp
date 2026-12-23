@@ -153,9 +153,8 @@ slot_t pureViewOf(
                            : newTupleView({bytes, layout, type, stride}));
 }
 
-
-slot_t materializeIfView(slot_t value, const type::Type *type) {
-    return materializeIfViewAt(std::source_location{}, value, type);
+slot_t materializeIfView(slot_t value, const type::Type *type, const std::source_location &site) {
+    return materializeIfViewAt(site, value, type);
 }
 
 slot_t materializeIfViewAt(const std::source_location &site, slot_t value, const type::Type *type) {
@@ -203,12 +202,9 @@ slot_t readPureComplexAt(
     return toSlot(Complex::createAt(site, real, imaginary, code, allocator));
 }
 
-slot_t readPureComplex(const std::byte *bytes, type::TypeCode code) {
-    return readPureComplexAt(
-        std::source_location{},
-        bytes,
-        code,
-        camel::rt::detail::valueAllocator());
+slot_t
+readPureComplex(const std::byte *bytes, type::TypeCode code, const std::source_location &site) {
+    return readPureComplexAt(site, bytes, code, camel::rt::detail::valueAllocator());
 }
 
 bool isViewSlot(slot_t slot, const type::Type *type) {

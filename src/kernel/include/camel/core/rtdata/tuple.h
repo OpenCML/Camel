@@ -98,8 +98,10 @@ class Tuple : public rtdata::Object {
     size_t allocatedSize() const noexcept { return allocSize(size()); }
 
     /// Create a Tuple instance.
-    static Tuple *create(size_t slotCount, camel::core::mm::IAllocator &allocator) {
-        return createAt(std::source_location{}, slotCount, allocator);
+    static Tuple *create(
+        size_t slotCount, camel::core::mm::IAllocator &allocator,
+        const std::source_location &site = std::source_location::current()) {
+        return createAt(site, slotCount, allocator);
     }
 
     /// The sized factory with the caller's site; the slot area and its null fill stay here.

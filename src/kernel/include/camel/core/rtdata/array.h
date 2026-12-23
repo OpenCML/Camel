@@ -79,8 +79,10 @@ class FixedArray : public rtdata::Object {
     /// The bytes this value was allocated with.
     size_t allocatedSize() const noexcept { return allocSize(size()); }
 
-    static FixedArray *create(size_t size, camel::core::mm::IAllocator &allocator) {
-        return createAt(std::source_location{}, size, allocator);
+    static FixedArray *create(
+        size_t size, camel::core::mm::IAllocator &allocator,
+        const std::source_location &site = std::source_location::current()) {
+        return createAt(site, size, allocator);
     }
 
     /// The backing store of a slot array; the array hands it the same site.
@@ -180,7 +182,7 @@ class FixedArray : public rtdata::Object {
     virtual rtdata::Object *clone(
         camel::core::mm::IAllocator &allocator, const type::Type *type,
         bool deep = false) const override {
-        return cloneAt(std::source_location{}, allocator, type, deep);
+        return cloneAt(std::source_location::current(), allocator, type, deep);
     }
 
     /// The clone with a site for the new backing store; a deep copy's children keep their own
@@ -305,7 +307,9 @@ class Array : public rtdata::Object {
 
     /// A slot array with room for `initSize` elements. The factory for arrays whose element
     /// type is not numeric, or is not known yet (array literals, argument lists).
-    static Array *create(camel::core::mm::IAllocator &allocator, size_t initSize = 0);
+    static Array *create(
+        camel::core::mm::IAllocator &allocator, size_t initSize = 0,
+        const std::source_location &site = std::source_location::current());
 
     /// The slot-array factory with the caller's site; storage shape and capacity stay here.
     static Array *createAt(
@@ -316,7 +320,8 @@ class Array : public rtdata::Object {
     /// (type::arrayStorageFor). `zeroInit` clears compact data; slot arrays are null-filled.
     static Array *create(
         camel::core::mm::IAllocator &allocator, const type::ArrayType *arrayType,
-        std::span<const int64_t> extents, bool zeroInit = false);
+        std::span<const int64_t> extents, bool zeroInit = false,
+        const std::source_location &site = std::source_location::current());
 
     /// The typed array factory with the caller's site. A slot array hands the same site to its
     /// backing FixedArray; a compact array keeps its inline/block rule and zero fill.
@@ -327,7 +332,7 @@ class Array : public rtdata::Object {
     /// The rank-1 convenience.
     static Array *create(
         camel::core::mm::IAllocator &allocator, const type::ArrayType *arrayType, size_t size,
-        bool zeroInit = false);
+        bool zeroInit = false, const std::source_location &site = std::source_location::current());
 
     /// The rank-1 convenience with the caller's site.
     static Array *createAt(
@@ -340,7 +345,8 @@ class Array : public rtdata::Object {
     /// this shape is what a `T[..]` slot holds when the program gives it the element: the compiler
     /// wraps it there, so that the slot has a rank the run can read.
     static Array *createRankZero(
-        camel::core::mm::IAllocator &allocator, const type::ArrayType *arrayType, slot_t value);
+        camel::core::mm::IAllocator &allocator, const type::ArrayType *arrayType, slot_t value,
+        const std::source_location &site = std::source_location::current());
 
     /// The rank-zero factory with the caller's site.
     static Array *createRankZeroAt(
@@ -363,8 +369,8 @@ class Array : public rtdata::Object {
     /// block; `byteOffset` is in bytes and `view` marks the storage as not owned for growth.
     static Array *wrap(
         camel::core::mm::IAllocator &allocator, const type::ArrayType *arrayType,
-        std::span<const int64_t> extents, Block *block, size_t byteOffset = 0,
-        bool view = false);
+        std::span<const int64_t> extents, Block *block, size_t byteOffset = 0, bool view = false,
+        const std::source_location &site = std::source_location::current());
 
     /// The wrapping factory with the caller's site; block retention and view marking stay here.
     static Array *wrapAt(

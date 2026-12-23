@@ -11,7 +11,7 @@ tags = ["feat", "mm", "value-allocation"]
 
 [[tests]]
 name = "allocation.count"
-desc = "Every value class records the caller's site in Debug and none in Release; allocation size and alignment are honoured, too-small sizes and non-null targets are rejected before allocation, throwing or null construction frees the raw memory, and Count-mode release returns every value and block to zero; the tagged and view-materialisation seams forward the caller's site while the old entries record none, and an array second name is one more holder of the same value, never a copy."
+desc = "Every value class records the caller's site in Debug and none in Release; allocation size and alignment are honoured, too-small sizes and non-null targets are rejected before allocation, throwing or null construction frees the raw memory, and Count-mode release returns every value and block to zero; the tagged and view-materialisation seams forward the caller's site, the default-site entries record the line of their call, and an array second name is one more holder of the same value, never a copy."
 kind = "behavior"
 tool = "camel-value-allocation-test"
 case = "../../../tools/value-allocation/test_allocation.cpp"

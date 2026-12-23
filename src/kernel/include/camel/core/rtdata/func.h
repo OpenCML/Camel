@@ -77,7 +77,8 @@ class Function : public rtdata::Object {
     static Function *create(
         const camel::runtime::Program *program, camel::runtime::GCGraph *graph,
         const type::Type *tupleType, camel::core::mm::IAllocator &allocator,
-        const camel::runtime::EnvTable *envTable = nullptr);
+        const camel::runtime::EnvTable *envTable = nullptr,
+        const std::source_location &site         = std::source_location::current());
 
     /// The function factory with the caller's site for the function and its inline closure.
     static Function *createAt(
@@ -93,7 +94,8 @@ class Function : public rtdata::Object {
     static Function *createConstant(
         const camel::runtime::Program *program, camel::runtime::GCGraph *graph,
         const type::Type *tupleType, camel::core::mm::IAllocator &allocator,
-        const camel::runtime::EnvTable *envTable = nullptr);
+        const camel::runtime::EnvTable *envTable = nullptr,
+        const std::source_location &site         = std::source_location::current());
 
     /// The constant factory with the caller's site for the function and its inline closure.
     static Function *createConstantAt(
@@ -105,7 +107,8 @@ class Function : public rtdata::Object {
     /// counts. A native value has no program or graph to name, so neither is required or checked.
     static Function *createNative(
         const NativeFunctionTarget &target, const type::Type *tupleType,
-        camel::core::mm::IAllocator &allocator);
+        camel::core::mm::IAllocator &allocator,
+        const std::source_location &site = std::source_location::current());
 
     FunctionTargetKind targetKind() const { return target_->kind; }
     const FunctionTarget &target() const { return *target_; }

@@ -217,8 +217,8 @@ const type::TupleType *Function::tupleType() const {
 Function *Function::create(
     const camel::runtime::Program *program, camel::runtime::GCGraph *graph,
     const type::Type *tupleType, camel::core::mm::IAllocator &allocator,
-    const camel::runtime::EnvTable *envTable) {
-    return createAt(std::source_location{}, program, graph, tupleType, allocator, envTable);
+    const camel::runtime::EnvTable *envTable, const std::source_location &site) {
+    return createAt(site, program, graph, tupleType, allocator, envTable);
 }
 
 Function *Function::createAt(
@@ -231,8 +231,8 @@ Function *Function::createAt(
 Function *Function::createConstant(
     const camel::runtime::Program *program, camel::runtime::GCGraph *graph,
     const type::Type *tupleType, camel::core::mm::IAllocator &allocator,
-    const camel::runtime::EnvTable *envTable) {
-    return createConstantAt(std::source_location{}, program, graph, tupleType, allocator, envTable);
+    const camel::runtime::EnvTable *envTable, const std::source_location &site) {
+    return createConstantAt(site, program, graph, tupleType, allocator, envTable);
 }
 
 Function *Function::createConstantAt(
@@ -288,7 +288,7 @@ Function *Function::createImpl(
 
 Function *Function::createNative(
     const NativeFunctionTarget &target, const type::Type *tupleType,
-    camel::core::mm::IAllocator &allocator) {
+    camel::core::mm::IAllocator &allocator, const std::source_location &site) {
     GUARD(
         target.entry != nullptr,
         "Runtime native Function target must have an entry: a native function value with no "
@@ -302,7 +302,7 @@ Function *Function::createNative(
     full.kind   = FunctionTargetKind::Native;
     full.native = target;
     return camel::rt::makeSizedAt<Function>(
-        std::source_location{},
+        site,
         sizeof(Function) + sizeof(FunctionTarget) + Tuple::allocSize(tt->size()),
         alignof(Function),
         [&](void *memory, camel::core::rtdata::MemorySource source) -> Function * {

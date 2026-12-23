@@ -42,8 +42,10 @@ class Struct : public rtdata::Object {
     /// The bytes this value was allocated with.
     size_t allocatedSize() const noexcept { return allocSize(size()); }
 
-    static Struct *create(size_t fieldCount, camel::core::mm::IAllocator &allocator) {
-        return createAt(std::source_location{}, fieldCount, allocator);
+    static Struct *create(
+        size_t fieldCount, camel::core::mm::IAllocator &allocator,
+        const std::source_location &site = std::source_location::current()) {
+        return createAt(site, fieldCount, allocator);
     }
 
     /// The sized factory with the caller's site; the slot area and its null fill stay here.

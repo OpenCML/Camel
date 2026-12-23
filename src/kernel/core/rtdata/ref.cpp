@@ -35,8 +35,8 @@ RefBox *RefBox::createAt(
 
 RefBox *RefBox::create(
     camel::core::mm::IAllocator &allocator, const camel::core::type::Type *contentType,
-    slot_t value) {
-    return createAt(std::source_location{}, allocator, contentType, value);
+    slot_t value, const std::source_location &site) {
+    return createAt(site, allocator, contentType, value);
 }
 
 RefBox::RefBox(

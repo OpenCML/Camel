@@ -89,7 +89,9 @@ class JsonValue : public rtdata::Object {
     /// caller's site.
     static JsonValue *createAt(
         const std::source_location &site, Kind kind, slot_t payload, mm::IAllocator &allocator);
-    static JsonValue *create(Kind kind, slot_t payload, mm::IAllocator &allocator);
+    static JsonValue *create(
+        Kind kind, slot_t payload, mm::IAllocator &allocator,
+        const std::source_location &site = std::source_location::current());
     /// The value a parsed JSON document describes, built in the auto space. An integer that
     /// does not fit an `int` becomes a Float.
     static JsonValue *fromJson(const nlohmann::json &document);
