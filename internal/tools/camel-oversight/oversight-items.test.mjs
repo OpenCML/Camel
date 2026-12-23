@@ -414,6 +414,23 @@ const rule = (id) => RULES.find((r) => r.id === id)
         refused.branches[0].inIntegration === true,
         JSON.stringify(refused.branches[0]),
     )
+    // A reading that may ask nothing anew keeps what it knows and says the rest could not be told.
+    let asked = 0
+    const counting = async (args) => {
+        if (args[0] === 'merge-tree') asked += 1
+        return run(args)
+    }
+    const none = async (now, asks) => {
+        asked = 0
+        return (await items.readAll(counting, items.gitSource(counting, 'origin/integration'), oldLines, now, asks)).rows.find((row) => row.id === 'carried').branches[0].inIntegration
+    }
+    check('an answer that is known costs nothing', (await none(NOW, 0)) === true && asked === 0, String(asked))
+    run(['checkout', '-q', 'lane/carried'])
+    fs.writeFileSync(path.join(repo, 'more.txt'), 'more\n')
+    run(['add', '.'])
+    run(['commit', '-q', '-m', 'more'])
+    check('a new tip that may not be asked about reads as unknown', (await none(NOW, 0)) === null && asked === 0, String(asked))
+    check('one question is spent and no more', (await none(NOW, 1)) === false && asked === 1, String(asked))
     fs.rmSync(repo, { recursive: true, force: true })
 }
 

@@ -133,29 +133,34 @@ export function historyEntries(history) {
 
 // ---- where the files are read from ------------------------------------------------------------
 
-/// Items as a git ref holds them: every file is read with `git show <ref>:internal/work/...`.
-/// A git that fails is not "no item": a ref that cannot be read, or a `show` that failed for another
-/// reason than the file not being there, throws, and the caller reports the reading as unreadable.
-/// Only a ref that exists and does not have the directory (or the file) reads as empty (or null).
+/// Items as a git ref holds them. The directory is listed once for a source, and a file's text is kept by
+/// its blob: of the hundred files the table reads, a reading fetches the few that changed.
+/// A git that fails is not "no item": a ref that cannot be read, or a file that cannot, throws, and the
+/// caller reports the reading as unreadable. Only a ref that exists and does not have the directory (or
+/// the file) reads as empty (or null).
+const heldTexts = new Map() // blob -> text
 export function gitSource(git, ref) {
-    // Whether `path` is in the ref's tree: asked of the tree, so a failure of git itself is an error
-    // and an absent path is an empty answer.
-    const holds = async (path) => (await git(['ls-tree', '--name-only', ref, '--', path])).trim() !== ''
+    let listing = null
+    const files = () =>
+        (listing ??= git(['ls-tree', '-r', '--full-tree', ref, '--', `${WORK_DIR}/`]).then((out) => {
+            const found = new Map()
+            for (const line of out.split('\n').filter(Boolean)) {
+                const [entry, where] = line.split('\t')
+                found.set(where.slice(WORK_DIR.length + 1), entry.split(' ')[2])
+            }
+            return found
+        }))
     return {
         label: ref,
         async ids() {
-            if (!(await holds(WORK_DIR))) return []
-            const out = await git(['ls-tree', '-d', '--name-only', `${ref}:${WORK_DIR}/`])
-            return out.split('\n').filter(Boolean).sort()
+            const dirs = [...(await files()).keys()].filter((name) => name.includes('/')).map((name) => name.split('/')[0])
+            return [...new Set(dirs)].sort()
         },
         async read(id, file) {
-            const where = `${WORK_DIR}/${id}/${file}`
-            try {
-                return await git(['show', `${ref}:${where}`])
-            } catch (error) {
-                if (!(await holds(where))) return null
-                throw error
-            }
+            const blob = (await files()).get(`${id}/${file}`)
+            if (!blob) return null
+            if (!heldTexts.has(blob)) heldTexts.set(blob, await git(['cat-file', 'blob', blob]))
+            return heldTexts.get(blob)
         },
     }
 }
@@ -206,16 +211,17 @@ export async function readItem(source, id) {
 
 /// Every local and remote branch by short name -> ref: the one whose tip was committed last, so a
 /// local branch that fell behind its remote (a tree that has not pulled) is not read as the branch.
-/// On a tie a local one wins over `origin`'s, which wins over any other remote's.
+/// On a tie a local one wins over `origin`'s, which wins over any other remote's. `tips` on the answer
+/// holds each one's commit and its time, so that no branch is asked for them again.
 export async function loadRefs(git) {
     const names = new Map()
     const rank = new Map()
     const when = new Map()
-    const out = await git(['for-each-ref', '--format=%(refname) %(committerdate:unix)', 'refs/heads', 'refs/remotes'])
+    const tips = new Map()
+    const out = await git(['for-each-ref', '--format=%(refname) %(committerdate:unix) %(objectname)', 'refs/heads', 'refs/remotes'])
     for (const line of out.split('\n').filter(Boolean)) {
-        const space = line.lastIndexOf(' ')
-        const ref = space > 0 ? line.slice(0, space) : line
-        const at = space > 0 ? Number(line.slice(space + 1)) || 0 : 0
+        const [ref, time, tip] = line.split(' ')
+        const at = Number(time) || 0
         let short
         let score
         if (ref.startsWith('refs/heads/')) {
@@ -233,8 +239,10 @@ export async function loadRefs(git) {
             names.set(short, ref)
             rank.set(short, score)
             when.set(short, at)
+            tips.set(short, { tip, committed: at * 1000 })
         }
     }
+    names.tips = tips
     return names
 }
 
@@ -249,7 +257,9 @@ async function targetInfo(git, ref) {
     try {
         const tip = await git(['rev-parse', '--verify', '-q', `${ref}^{commit}`])
         const tree = await git(['rev-parse', `${ref}^{tree}`])
-        return { ref, tip, tree }
+        // Every branch the line holds as it stands, in one walk instead of a question for each.
+        const held = await git(['for-each-ref', `--merged=${tip}`, '--format=%(objectname)', 'refs/heads', 'refs/remotes'])
+        return { ref, tip, tree, merged: new Set(held.split('\n').filter(Boolean)) }
     } catch {
         return null
     }
@@ -275,16 +285,22 @@ export async function loadTargets(git, lines) {
 // The two questions after the first cost a second or more each, and one is asked of every branch at
 // every beat, so an answer is kept: that a line holds a tip stays true, and that it does not is asked
 // again when the line has moved -- for a branch nobody has touched in a week, at most every six hours,
-// and without the patch ids, which have to walk everything the line gained since.
+// and without the patch ids, which have to walk everything the line gained since. The line moves every
+// few minutes and there are hundreds of branches, so one reading of the table asks again for a few
+// only (`asks`), the rest keeping the answer they had: a branch asked about an hour ago waits for those
+// asked about longer ago, and one never answered reads as "could not tell".
 const WEEK = 7 * 24 * 3600_000
 const heldAnswers = new Map() // "<ref> <tip>" -> { yes, target, at }
+let asksLeft = Infinity
 async function contained(git, tip, target, idleMs, now) {
     if (!target) return null
-    if (await git(['merge-base', '--is-ancestor', tip, target.tip]).then(() => true, () => false)) return true
+    if (target.merged.has(tip)) return true
     const key = `${target.ref} ${tip}`
     const old = idleMs > WEEK
     const last = heldAnswers.get(key)
     if (last && (last.yes || last.target === target.tip || (old && now - last.at < 6 * 3600_000))) return last.yes
+    if (asksLeft !== Infinity && ((last && now - last.at < 3600_000) || asksLeft <= 0)) return last ? last.yes : null
+    asksLeft -= 1
     const yes = await carriedBy(git, tip, target, old)
     if (yes !== null) heldAnswers.set(key, { yes, target: target.tip, at: now })
     return yes
@@ -324,17 +340,29 @@ async function mergedByMessage(git, name, integration) {
     return mergeSubjects.by.get(`Merge ${name} into integration`) ?? null
 }
 
+// How far behind the line a branch is. A branch the line holds is not counted again when it moves on.
+const heldCounts = new Map() // tip -> { line, count }
+async function behindOf(git, tip, line) {
+    if (!line) return null
+    const last = heldCounts.get(tip)
+    if (last && (last.line === line.tip || line.merged.has(tip))) return last.count
+    const count = Number(await git(['rev-list', '--count', `${tip}..${line.tip}`]))
+    heldCounts.set(tip, { line: line.tip, count })
+    return count
+}
+
 async function branchState(git, name, refs, targets, now) {
     // A name listed a moment ago can be gone by the time it is read (a branch deleted in between), and
     // is then the same as a name never listed: not found, looked for by its merge message.
     const ref = refs.get(name)
-    const tip = ref ? await git(['rev-parse', '--verify', '-q', `${ref}^{commit}`]).catch(() => '') : ''
+    const listed = refs.tips?.get(name)
+    const tip = listed?.tip ?? (ref ? await git(['rev-parse', '--verify', '-q', `${ref}^{commit}`]).catch(() => '') : '')
     if (!tip) {
         const sha = await mergedByMessage(git, name, targets.integration)
         return sha ? { name, found: false, mergedByMessage: sha } : { name, found: false }
     }
-    const committed = Number(await git(['log', '-1', '--format=%ct', tip])) * 1000
-    const behind = targets.integration ? Number(await git(['rev-list', '--count', `${tip}..${targets.integration.tip}`])) : null
+    const committed = listed?.committed ?? Number(await git(['log', '-1', '--format=%ct', tip])) * 1000
+    const behind = await behindOf(git, tip, targets.integration)
     return {
         name,
         found: true,
@@ -528,8 +556,10 @@ export async function evaluate(git, item, refs, targets, now, ids = [item.id]) {
 }
 
 /// Every open item (stage not 完成 or 作废) from the source, with its branch states and overruns.
-/// `lines` names the refs of the two merge lines: `{ integration, develop }`.
-export async function readAll(git, source, lines, now) {
+/// `lines` names the refs of the two merge lines: `{ integration, develop }`. `asks` bounds how many
+/// branches are asked anew whether a line carries them under other commits; a reading taken once asks all.
+export async function readAll(git, source, lines, now, asks = Infinity) {
+    asksLeft = asks
     const refs = await loadRefs(git)
     const targets = await loadTargets(git, lines)
     const rows = []

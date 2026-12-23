@@ -311,7 +311,7 @@ async function itemsOf(git, items, now) {
     const lines = { integration: 'origin/integration', develop: 'origin/develop' }
     const hasIntegration = await git(['rev-parse', '--verify', '--quiet', lines.integration]).then(() => true, () => false)
     const source = items.gitSource(git, hasIntegration ? lines.integration : lines.develop)
-    const all = await items.readAll(git, source, lines, now)
+    const all = await items.readAll(git, source, lines, now, 30)
     return { ref: source.label, rows: all.rows, orphans: await items.orphanBranches(git, all, lines), ids: all.ids }
 }
 
