@@ -1447,6 +1447,9 @@ any Formatter::visitPattern(cst::Pattern context) {
         // `error e`: the bound name is part of the pattern. A variant path may carry the
         // field patterns of the variant: `Shape::Circle(r)`, `Shape::Rect { w, h }`.
         string result = any_cast<string>(visitIdentRef(context->get<cst::IdentRef>()));
+        if (const auto key = context->get<cst::EnumVariantKey>()) {
+            result += any_cast<string>(visitEnumVariantKey(key));
+        }
         if (const auto tuple = context->get<cst::EnumTuplePattern>()) {
             return result + any_cast<string>(visitEnumTuplePattern(tuple));
         }
@@ -2387,6 +2390,15 @@ any Formatter::visitEnumStructPattern(cst::EnumStructPattern context) {
 }
 
 /*
+enumVariantKey
+    : '::' '[' dataExpr ']'
+    ;
+*/
+any Formatter::visitEnumVariantKey(cst::EnumVariantKey context) {
+    return "::[" + any_cast<string>(visitExpr(context->expr())) + "]";
+}
+
+/*
 typeList
     : typeExpr (',' typeExpr)*
     ;
@@ -2681,6 +2693,7 @@ any Formatter::dispatch(syn::Node context) {
         CAMEL_FORMAT(EnumField)
         CAMEL_FORMAT(EnumTuplePattern)
         CAMEL_FORMAT(EnumStructPattern)
+        CAMEL_FORMAT(EnumVariantKey)
         CAMEL_FORMAT(TupleType)
         CAMEL_FORMAT(FuncType)
         CAMEL_FORMAT(TypeArguments)
