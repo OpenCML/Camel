@@ -9,6 +9,11 @@ do = "查证 replace(exit) 在普通函数体被拒是否漏形状：txn.cpp:335
 done = "结论与证据（三处输入数/交出值记录处）；漏形状：修 replace + 新用例绿 + changed new=0；规格不支持：注释与 graph.cml 说明改齐并引规格行；guards/AST/traces"
 
 [[card]]
+id = "C-1216-516"
+do = "动作规则的 edit 块答非节点字面量（`rule retype(x: int) { x + 1 => edit { 5 } }`）编译接受、运行 SIGSEGV（exit 139，DraftWritings::rewrite）；查设计定该报什么（规则动作答案须为节点），检查器或 rewrite 处报诊断不许崩，加最小例"
+done = "该类程序按设计报具名诊断或丢弃、不崩（最小例与改后期望在案）；机制只一处；changed 对当时红表 new=0；guards/AST/traces"
+
+[[card]]
 id = "C-1216-514"
 do = "查 RuntimeDiag::ExitTypeMismatch 现在有没有合法程序能走到：先试带类型参数的规则（规则检查只比两侧都具体的，实例化后两侧不同可能漏）。漏→报规则检查缺口（另立卡：实例化处报 RuleSidesResultTypeMismatch）；走不到→把证据与结论交回。examples.tsv 里它的例子不动"
 done = "结论与证据（最小例、输出原文/编译或运行诊断）；漏→缺口另立卡；走不到→回报交决策者定去留；examples.tsv 不动"
