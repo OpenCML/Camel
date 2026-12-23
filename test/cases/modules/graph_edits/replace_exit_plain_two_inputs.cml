@@ -1,0 +1,17 @@
+// A plain body whose result has two inputs (`x * 1`) names the result node itself, not one of its
+// inputs. The exit, output and return names move to the new value and the old node stays.
+
+import { exit, replace, add_constant, value_users, is_anchor, alive } from graph
+
+func subject(x: int) => int { x * 1 }
+
+func main() sync {
+    let made = edit d from subject {
+        let old = exit(d)
+        let seven = add_constant::<int>(d, 7)
+        replace(exit(d), seven)
+        println(`[edit] old_alive=${alive(old)} old_users=${len(value_users(old))} old_anchor=${is_anchor(old)} exit_is_new=${exit(d) == seven}`)
+    }
+    let edited = made !! subject
+    println(edited(3))
+}

@@ -1,0 +1,17 @@
+// The exit of a function that returns its parameter is the port itself. The graph's three names
+// move off the port to the new value, the port stays, and the function gives the new value.
+
+import { exit, replace, add_constant, value_users, is_anchor, alive } from graph
+
+func subject(x: int) => int { x }
+
+func main() sync {
+    let made = edit d from subject {
+        let old = exit(d)
+        let seven = add_constant::<int>(d, 7)
+        replace(exit(d), seven)
+        println(`[edit] old_alive=${alive(old)} old_users=${len(value_users(old))} old_anchor=${is_anchor(old)} exit_is_new=${exit(d) == seven}`)
+    }
+    let edited = made !! subject
+    println(edited(3))
+}
