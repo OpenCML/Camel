@@ -163,7 +163,7 @@ handedBackPlaceIn(const GCGraph &graph, gc_node_ref_t value, const CalleeOf &cal
 std::optional<gc_node_ref_t>
 handedBackPlaceOf(const Program &program, const GCGraph &graph, gc_node_ref_t value) {
     return handedBackPlaceIn(graph, value, [&program](const GCGraph &from, gc_node_ref_t call) {
-        return program.calleeOf(from, call);
+        return program.calleeOf(program.tableForGraph(from), from, call);
     });
 }
 
@@ -687,7 +687,7 @@ ClosureAt closureOfValue(const Program &program, const GCGraph &graph, gc_node_r
     }
     // A bind names its target graph, not a function value: the one the callee side reads is the
     // function a call of the target would run.
-    const GCGraph *target = program.calleeOf(graph, value);
+    const GCGraph *target = program.calleeOf(program.tableForGraph(graph), graph, value);
     if (target == nullptr) {
         return ClosureAt{};
     }
@@ -740,7 +740,7 @@ NodeResources Resolver::accessesOf(const GCGraph &graph, gc_node_ref_t ref) cons
         return oper(graph, ref);
     case camel::graph::NodeKind::Func: {
         const auto norm    = graph.normInputsOf(ref);
-        const auto *callee = program_.calleeOf(graph, ref);
+        const auto *callee     = program_.calleeOf(program_.tableForGraph(graph), graph, ref);
         const auto *calleeType = callee != nullptr ? callee->funcType() : nullptr;
         NodeResources r;
         if (callee != nullptr && callee->funcType() != nullptr &&
@@ -2184,7 +2184,7 @@ std::string unnamedReasonOf(const Program &program, const GCGraph &graph, gc_nod
         // function node for `with` 0 answers a value that never was a function, and the reading
         // then says the graph has no function type where the fault is the question.
         // `declaredClauseAt` reads the same two places.
-        const auto *callee                   = program.calleeOf(graph, ref);
+        const auto *callee = program.calleeOf(program.tableForGraph(graph), graph, ref);
         const core::type::FunctionType *type = nullptr;
         if (kind == camel::graph::NodeKind::Func) {
             if (callee == nullptr || callee->funcType() == nullptr) {
@@ -2259,7 +2259,7 @@ CallSite declaredClauseAt(const Program &program, const GCGraph &graph, gc_node_
     CallSite site;
     const camel::graph::NodeKind kind = graph.view().kindOf(ref);
     if (kind == camel::graph::NodeKind::Func) {
-        site.callee = program.calleeOf(graph, ref);
+        site.callee = program.calleeOf(program.tableForGraph(graph), graph, ref);
         if (site.callee == nullptr || site.callee->funcType() == nullptr) {
             return {};
         }
@@ -2465,7 +2465,7 @@ std::string namedNode(const Program &program, const GCGraph &graph, gc_node_ref_
     if (node != nullptr) {
         if (graph.view().kindOf(ref) == camel::graph::NodeKind::Func ||
             graph.view().kindOf(ref) == camel::graph::NodeKind::Call) {
-            const auto *callee = program.calleeOf(graph, ref);
+            const auto *callee = program.calleeOf(program.tableForGraph(graph), graph, ref);
             what = callee == nullptr ? std::string("a call") : "a call of '" + callee->name() + "'";
         } else if (graph.view().kindOf(ref) == camel::graph::NodeKind::Oper) {
             if (const auto *body = graph.nodeBodyAs<GCOperBody>(ref)) {
@@ -3017,7 +3017,7 @@ const GCGraph *calleeGraphOf(const Program &program, const GCGraph &graph, gc_no
     if (node == nullptr || graph.view().kindOf(ref) != camel::graph::NodeKind::Func) {
         return nullptr;
     }
-    return program.calleeOf(graph, ref);
+    return program.calleeOf(program.tableForGraph(graph), graph, ref);
 }
 
 /// Where the edit that made `node` was written, read off the draft's record: the position of the

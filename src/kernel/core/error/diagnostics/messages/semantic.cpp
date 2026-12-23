@@ -966,6 +966,14 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
+            SemanticDiag::EnumVariantNameNotConstant,
+            {
+                "EnumVariantNameNotConstant",
+                "The key '{0}' of an 'E::[...]' variant is not known when the function is compiled.",
+                "The key is a compile-time string constant naming a variant: a string literal, or the 'v' of an enclosing 'static for' over the enum's fields. A run-time value (a 'var', a parameter) cannot choose a variant, because only the selected variant is built into the graph.",
+            },
+        },
+        {
             SemanticDiag::StaticLoopSequenceNotKnown,
             {
                 "StaticLoopSequenceNotKnown",

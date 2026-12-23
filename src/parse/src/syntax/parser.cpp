@@ -1595,7 +1595,10 @@ void ParserImpl::parseIdentRef(NK kind) {
     }
     const size_t m = mark();
     bump();
-    while (cur_ == TK::ColonColon && peek(1) != TK::Lt && peek(1) != TK::LAngle) {
+    // `::<` is a type application, `::[` the key of a variant named by a compile-time key
+    // (`E::[v]`): neither continues the name.
+    while (cur_ == TK::ColonColon && peek(1) != TK::Lt && peek(1) != TK::LAngle &&
+           peek(1) != TK::LBracket) {
         bump();
         if (cur_ != TK::Identifier) {
             if (isKeyword(cur_)) {

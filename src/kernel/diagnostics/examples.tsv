@@ -132,6 +132,7 @@ SemanticDiag::EnumPatternMismatch	test/cases/compile/enum/err_unknown_variant.cm
 SemanticDiag::EnumTypeArgumentNotInferred	test/cases/compile/enum/type_argument_not_inferred.cml
 SemanticDiag::EnumVariantCaseRepeated	test/cases/compile/enum/warn_duplicate_case.cml
 SemanticDiag::EnumVariantFieldCount	test/cases/compile/enum/err_field_count.cml
+SemanticDiag::EnumVariantNameNotConstant	test/cases/compile/enum/err_value_key_not_constant.cml
 SemanticDiag::EnumWrittenWhereATypeIsExpected	test/cases/compile/semantic/enum_where_type_expected.cml
 SemanticDiag::ExclusiveResourceModifier	test/cases/effects/err_resource_exclusive.cml
 SemanticDiag::ExitInUnusedBranch	test/cases/compile/diag_json/warning_with_error.cml

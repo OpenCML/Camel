@@ -90,7 +90,10 @@ uint64_t ownContentHash(const Program &program, const GCGraph &graph) {
                 break;
             }
             case camel::graph::NodeKind::Func:
-                h.str(program.calleeOf(graph, ref) ? program.calleeOf(graph, ref)->name() : "");
+                h.str(
+                    program.calleeOf(program.tableForGraph(graph), graph, ref)
+                        ? program.calleeOf(program.tableForGraph(graph), graph, ref)->name()
+                        : "");
                 break;
             case camel::graph::NodeKind::Loop: {
                 // All three fields of the payload are the loop: its form, where its elements come

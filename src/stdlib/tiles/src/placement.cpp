@@ -198,7 +198,7 @@ const runtime::GCGraph *calleeGraphOf(
         return nullptr;
     }
     if (graph.node(id)->kind == runtime::GCNodeKind::Func) {
-        return program.calleeOf(graph, id);
+        return program.calleeOf(program.tableForGraph(graph), graph, id);
     }
     // The call reads its callee as a value: `std::macro` replaces the grad operator at the call
     // site with the function constant of the derived graph (docs/design/gpu/README.cn.md 2.6), and
@@ -417,8 +417,9 @@ static const runtime::Program *specializePlacementCalls(
             const auto kind = graph.node(n)->kind;
             if (kind != runtime::GCNodeKind::Func && kind != runtime::GCNodeKind::Call)
                 continue;
-            const auto *target = kind == runtime::GCNodeKind::Func ? program.calleeOf(graph, n)
-                                                                   : targets.at(graph, n);
+            const auto *target = kind == runtime::GCNodeKind::Func
+                                     ? program.calleeOf(program.tableForGraph(graph), graph, n)
+                                     : targets.at(graph, n);
             if (!target)
                 continue;
             const auto place = placementOf(graph.view(), n);

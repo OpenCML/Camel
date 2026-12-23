@@ -339,6 +339,20 @@ node_ptr_t Tree::caseGuardOf(const Node *caseNode) const {
     return it == caseGuards_.end() ? nullptr : it->second;
 }
 
+void Tree::setCaseKey(const Node *caseNode, node_ptr_t key) {
+    if (caseNode != nullptr && key != nullptr) {
+        caseKeys_[caseNode] = std::move(key);
+    }
+}
+
+node_ptr_t Tree::caseKeyOf(const Node *caseNode) const {
+    if (caseNode == nullptr) {
+        return nullptr;
+    }
+    const auto it = caseKeys_.find(caseNode);
+    return it == caseKeys_.end() ? nullptr : it->second;
+}
+
 void Tree::setHeadTypeParams(const Node *func, std::vector<std::string> names) {
     if (func != nullptr && !names.empty()) {
         headTypeParams_[func] = std::move(names);
@@ -708,6 +722,12 @@ node_ptr_t Tree::makeStaticLoop(
 
 node_ptr_t Tree::makeStaticAccess() { return makeNode(NodeKind::SACC); }
 
+node_ptr_t Tree::makeEnumVariantValue(const std::string &typeName) {
+    Node *node          = makeNode(NodeKind::EVAR);
+    node->payload_.name = intern(typeName);
+    return node;
+}
+
 node_ptr_t Tree::makeSpreadArg() { return makeNode(NodeKind::SPRD); }
 
 node_ptr_t Tree::makeComprehension(bool isStruct) {
@@ -1035,6 +1055,9 @@ Tree::cloneInto(const Node *node, std::unordered_map<const Node *, const Node *>
     if (const auto *guard = Tree::of(node)->caseGuardOf(node)) {
         caseGuards_[copy] = cloneInto(guard, copiedNodes);
     }
+    if (const auto *key = Tree::of(node)->caseKeyOf(node)) {
+        caseKeys_[copy] = cloneInto(key, copiedNodes);
+    }
     if (Type *native = Tree::of(node)->nativeValueTypeOf(node)) {
         nativeValues_[copy] = native;
     }
@@ -1179,6 +1202,9 @@ std::string Node::toString() const {
         case CaseType::Enum: {
             const EnumCase &pattern = enumCase();
             std::string text        = "CASE: (" + *pattern.label;
+            if (const node_ptr_t key = Tree::of(this)->caseKeyOf(this)) {
+                text += "::[" + key->toString() + "]";
+            }
             text += enumStructPattern() ? " { " : "(";
             for (size_t i = 0; i < pattern.count; ++i) {
                 if (i > 0) {
@@ -1211,6 +1237,8 @@ std::string Node::toString() const {
     }
     case NodeKind::SACC:
         return "SACC";
+    case NodeKind::EVAR:
+        return "EVAR: " + enumVariantValueTypeName();
     case NodeKind::SPRD:
         return "SPRD";
     case NodeKind::SCOMP: {

@@ -1099,8 +1099,12 @@ bool buildTransposeMember(
                 return made;
             }
             if (node->kind == rt::GCNodeKind::Bind) {
-                const rt::GCGraph *named =
-                    state.program != nullptr ? state.program->calleeOf(*function, ref) : nullptr;
+                const rt::GCGraph *named = state.program != nullptr
+                                               ? state.program->calleeOf(
+                                                     state.program->tableForGraph(*function),
+                                                     *function,
+                                                     ref)
+                                               : nullptr;
                 const GraphId target = named != nullptr ? named->id() : function->calleeIdOf(ref);
                 if (!rt::isValid(target)) {
                     complete = false;
@@ -1128,8 +1132,12 @@ bool buildTransposeMember(
                 // tangent, so the second rule needs the first rule's number -- is computed forward
                 // as it stands: the same callee graph, its arguments computed forward. It is
                 // transposed as well, where its own cotangent arrives; this is only the number.
-                const rt::GCGraph *named =
-                    state.program != nullptr ? state.program->calleeOf(*function, ref) : nullptr;
+                const rt::GCGraph *named = state.program != nullptr
+                                               ? state.program->calleeOf(
+                                                     state.program->tableForGraph(*function),
+                                                     *function,
+                                                     ref)
+                                               : nullptr;
                 const GraphId calleeId = named != nullptr ? named->id() : function->calleeIdOf(ref);
                 if (!rt::isValid(calleeId)) {
                     complete = false;
@@ -1413,7 +1421,10 @@ bool buildTransposeMember(
                     // main walk fills), and the call site passes what that member takes: the
                     // arguments as the arm has them, then this node's cotangent.
                     auto *callee = state.program != nullptr
-                                       ? state.program->calleeOf(*function, ref)
+                                       ? state.program->calleeOf(
+                                             state.program->tableForGraph(*function),
+                                             *function,
+                                             ref)
                                        : nullptr;
                     const GraphId calleeId =
                         callee != nullptr ? callee->id() : function->calleeIdOf(ref);

@@ -265,7 +265,8 @@ constantCaptureSlot(const camel::runtime::Program &program, CapturePort capture,
             }
             const camel::graph::NodeKind kind = owner->view().kindOf(it.ref());
             if (kind == camel::graph::NodeKind::Bind || kind == camel::graph::NodeKind::Func) {
-                if (const camel::runtime::GCGraph *target = program.calleeOf(*owner, it.ref())) {
+                if (const camel::runtime::GCGraph *target =
+                        program.calleeOf(program.tableForGraph(*owner), *owner, it.ref())) {
                     callers[target->id()].push_back({owner, it.ref()});
                 }
             }
@@ -612,7 +613,8 @@ calleeNameOf(const camel::runtime::Program &program, const GCGraph *graph, gc_no
     }
     switch (graph->view().kindOf(nodeRef)) {
     case camel::graph::NodeKind::Func:
-        if (const GCGraph *callee = program.calleeOf(*graph, nodeRef)) {
+        if (const GCGraph *callee =
+                program.calleeOf(program.tableForGraph(*graph), *graph, nodeRef)) {
             return callee->name();
         }
         break;
@@ -812,7 +814,8 @@ MacroEvaluator::tryExecuteDirectFunc(GCGraph *ownerGraph, gc_node_ref_t nodeRef,
     if (!node || ownerGraph->view().kindOf(nodeRef) != camel::graph::NodeKind::Func) {
         return std::nullopt;
     }
-    auto *calleeGraph = program_->calleeOf(*ownerGraph, nodeRef);
+    auto *calleeGraph =
+        program_->calleeOf(program_->tableForGraph(*ownerGraph), *ownerGraph, nodeRef);
     if (calleeGraph == nullptr || !calleeGraph->isMacro()) {
         return std::nullopt;
     }
@@ -1304,7 +1307,10 @@ struct MacroEvaluator::NodePolicy {
     }
 
     CAMEL_ALWAYS_INLINE NodeOutcome onFunc() {
-        auto *calleeRuntimeGraph = owner.program_->calleeOf(runtimeGraph, runtimeNodeIndex);
+        auto *calleeRuntimeGraph = owner.program_->calleeOf(
+            owner.program_->tableForGraph(runtimeGraph),
+            runtimeGraph,
+            runtimeNodeIndex);
         GUARD(
             calleeRuntimeGraph != nullptr,
             "Runtime FUNC node must have a direct runtime callee graph.");

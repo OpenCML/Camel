@@ -438,7 +438,7 @@ calleeGraphOf(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_
     const auto resolve = [&](gc_node_ref_t node) -> const rt::GCGraph * {
         if (const camel::core::SymId name = graph.calleeNameOf(node);
             name != camel::core::kEmptySym) {
-            return program->calleeOfName(name);
+            return program->calleeOfName(program->rootTable(), name);
         }
         const GraphId id = graph.calleeIdOf(node);
         return rt::isValid(id) ? program->graph(id) : nullptr;

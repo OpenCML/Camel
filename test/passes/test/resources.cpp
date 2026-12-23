@@ -73,7 +73,7 @@ std::string label(const rt::Program &program, const rt::GCGraph &graph, rt::gc_n
     case rt::GCNodeKind::Oper:
         return std::string(graph.nodeBodyAs<rt::GCOperBody>(ref)->uri());
     case rt::GCNodeKind::Func:
-        return "FUNC " + program.calleeOf(graph, ref)->name();
+        return "FUNC " + program.calleeOf(program.tableForGraph(graph), graph, ref)->name();
     case rt::GCNodeKind::Call:
         return "CALL";
     case rt::GCNodeKind::Loop:
@@ -395,7 +395,7 @@ void syntheticGraphs(std::ostream &os, const rt::Program &base) {
             if (graph->node(ref)->kind != rt::GCNodeKind::Func) {
                 continue;
             }
-            const auto *callee        = synthetic.calleeOf(*graph, ref);
+            const auto *callee        = synthetic.calleeOf(synthetic.tableForGraph(*graph), *graph, ref);
             os << "RESOURCES synth node " << name << " " << ref << " FUNC "
                << (callee != nullptr ? callee->name() : std::string("<unresolved>")) << ": "
                << rt::toString(rt::resourcesOf(synthetic, *graph, ref)) << "\n";
