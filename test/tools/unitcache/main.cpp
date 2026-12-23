@@ -1129,6 +1129,10 @@ int checkBody() {
             decoded.segmentCount == body.segmentCount && decoded.graphs.size() == 2,
         "the unit's name, its interface, its segments and its two graphs came back");
     check(
+        decoded.graphs.size() == 2 && decoded.graphs[0].block == first.block &&
+            decoded.graphs[1].block == second.block,
+        "the unit's graph blocks came back byte for byte");
+    check(
         decoded.typeTable == body.typeTable,
         "the unit's type table came back in the order it was written");
     check(
@@ -1288,6 +1292,14 @@ int checkBody() {
         sameIdentity,
         "the two orders name the same graph for every callee, and a different program number for "
         "each");
+    const camel::compile::cache::UnitBodyEncoding afterFirstOrder =
+        camel::compile::cache::encodeUnitBody(decoded);
+    const camel::compile::cache::UnitBodyEncoding afterSecondOrder =
+        camel::compile::cache::encodeUnitBody(decoded);
+    check(
+        afterFirstOrder.encoded && afterSecondOrder.encoded &&
+            afterFirstOrder.bytes == once.bytes && afterSecondOrder.bytes == once.bytes,
+        "the unit's body bytes are the same after both numbering orders");
 
     // A container that carries the body: what a compiler with a unit to write would leave beside the
     // source. The read answers `Hit` because this build can load the body, and the body bytes are
