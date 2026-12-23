@@ -5,12 +5,6 @@ done = "等设计页定下图编辑里怎么把一段节点变成函数再写"
 hold = "等图编辑的设计定下"
 
 [[card]]
-id = "C-1216-487"
-do = "uses f 在类型层与资源集读成一致；uses var f 报诊断；is_function 条件按语法树读、两处共用"
-done = "普通函数与模板的 uses f、uses [f, g] 各有用例；pure/uses only 正反例；旧 UnsupportedFunctionInUses 与 functionOperand 字段全仓为 0"
-after = ["C-1216-491"]
-
-[[card]]
 id = "C-1216-509"
 do = "规则两侧结果类型不等时打印的两个函数类型可能字面全同（差在资源结果别名 Fresh/Unknown 不打印）：诊断要显示差别，或统一写出与推断类型里结果别名的身份口径"
 done = "两侧字面不同，或诊断点明差异；原 case 说明与期望同步；changed 对当时表无新红"

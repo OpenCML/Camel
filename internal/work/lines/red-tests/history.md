@@ -4,3 +4,11 @@
 ## 2026-12-23T23:22+08:00 关卡 C-1216-448（a33cee6cd8）：基上已收：C-364 的 5612325ecd 无条件入口 clone 已由 a33cee6cd8 修；rq3 点名 8/8 全绿，对 335 new=0，对 331 gone=8；零提交、不占合批位
 
 ## 2026-12-24T00:15+08:00 更正旧交回 D 类一句、记导出器修复查证（pin d6cc6dcef5，未合待批）：原 D 类说 ort_library_gradient 红不是导出器错、是原生 grad(loss) 类型不匹配——不成立：splitKernel 新 forward 类型正确，exportBound 选中的 newest 是只继承 __g_822__ 的 satellite（newestOwns=0），cloneStaticSlot 按 graph id 把捕获的 forward 换成旧版本，devirt 后 node 8 类型对不上；改为只收 newest->owns(...) 的程序（exporter.cpp +8/−3）后图边不变量消失。该例仍红但已是具名拒绝 ExportUnsupported: std:struct/is_empty_arr has no ONNX lowering at opset 17（mean 反向 extent_product→fold→last_or），归 C-1210-1076 族 B（设计未覆盖、维持具名拒绝）；点名 11 条 9 绿 2 红均在 335 表，new=0 gone=0。
+
+## 2026-12-24T01:12+08:00 关卡 C-1216-497（3084d16294）：C-497：接收后可达性剪枝（C-1210-1151）；生成物冲突取集成侧重生成（unlisted=0）；落 1223-3
+
+## 2026-12-24T01:12+08:00 关卡 C-1216-501（3084d16294）：C-501：linear.jit_framed loops 期望/读数（按规格改用例）；落 1223-3
+
+## 2026-12-24T01:12+08:00 关卡 C-1216-502（3084d16294）：C-502：linear.loops_in_arms.regions 拒绝句/期望（按规格改用例）；落 1223-3
+
+## 2026-12-24T01:16+08:00 关卡 C-1216-499（d296cd4913）：C-499：导出器 exportBound 只认 owns 程序（d6cc6dcef5，exporter.cpp +8/−3）；changed 82 总 2 红在 335 表 new=0；余红为 is_empty_arr ONNX 拒绝归 C-1210-1076；落 1224-1 d296cd4913

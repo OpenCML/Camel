@@ -8,3 +8,5 @@
 ## 2026-12-23T20:12+08:00 关卡 C-1216-491（4cf29715d0）：uses [a, b] 语法/打印/57 处 stdlib clause/金样/生成页/诊断 UsesListNeedsBrackets；fast 732/611/13/107 全在 333 表、slow 9 与 base 同名、verify_ops 0 problems、docs.ai_reference 绿；落批 1223-1
 
 ## 2026-12-23T20:12+08:00 关卡 C-1216-468（4cf29715d0）：B：UnitBody v8 算子 URI 表、声明顺序改问 OperatorTable::lookup/passKernelOf；32/28/4 skip/0 fail、暖跑 cache.hit std；规则 29 三条；落批 1223-1
+
+## 2026-12-24T01:12+08:00 关卡 C-1216-487（3084d16294）：C-487：uses f 类型层/资源集一致、uses var f 诊断、is_function 条件读语法树两处共用；9 提交 54 文件，changed 10066/6093/105/3867 对 336 new=0 gone=63，点名 320/268/0/52；落 1223-3 3084d16294
