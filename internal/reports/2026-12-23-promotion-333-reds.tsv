@@ -1,4 +1,4 @@
-# 177 failed in this layer; 5 taken in as known; 172 left in this table
+# 176 failed in this layer; 5 taken in as known; 171 left in this table
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
 compile.literal_context	context.loop_state.fvm	exit	expected exit 0, got exit 1
@@ -118,7 +118,6 @@ modules.onnx_loop_collect	loop_collect_for_scan_output_shape	exit	expected exit 
 modules.onnx_loop_collect	loop_collect_for_while_stops_early	exit	expected exit 0, got exit 1
 modules.onnx_loop_collect	loop_collect_forward_main.export	exit	expected exit 0, got exit 1
 modules.onnx_loop_collect	loop_collect_while_scan_output	exit	expected exit 0, got exit 1
-modules.stdlib_registry	registry.verify_ops	exit	expected exit 0, got exit 1
 modules.tiles	gpu_scope.inspect_segments	exit	expected exit 0, got exit 1
 modules.tiles	gpu_scope.placement_facts	exit	expected exit 0, got exit 1
 modules.tiles	gpu_scope.placement_without_a_device	exit	expected exit 0, got exit 1
