@@ -15,13 +15,15 @@ function hits() {
     const five = (scene, at, step, force) => ['q', 'k', 'v', 'score', 'out'].forEach((v, i) => put(scene, at + i * step, v, force, 1.2));
     const three = (scene, at, step, force) => { together(scene, at, ['q', 'k', 'v'], force); put(scene, at + step, 'score', force, 1.2); put(scene, at + 2 * step, 'out', force, 1.6); };
 
-    // each thing after the last, and sooner; then each doubling of the wall a step up, and all of them in one moment
-    const begin = heard('wall', 0, 'decades'), last = heard('wall', 0, 'quickly') + 0.5;
-    for (let x = 0, w = 262; x < R - L - 40; x += w, w = Math.max(3, w * 0.842)) put('wall', mix(begin, last, x / (R - L)), 45, 0.4, 0.5);
-    const grow = heard('wall', 1, 'get'), grown = heard('wall', 1, 'time'), look = heard('wall', 3, 'has') - 0.3;
-    for (let i = 0; i <= 12; i++) put('wall', mix(grow, grown, i / 12), 45 + [0, 5, 7, 12, 17, 19, 24, 29, 31, 36, 41, 43, 48][i], 0.42 - i * 0.018);
-    for (let at = grown + 0.3, n = 0; at < look; at += 2 * BEAT, n++) together('wall', at, n % 2 ? [45, 'k', 'v'] : [38, 'q', 'k', 'v'], 0.34);
-    for (let at = look + 1.1; at < start('need') - start('wall') - 0.2; at += BEAT) put('wall', at, 'low', 0.3, 0.5);
+    // each piece of work after the last, and sooner, until it is no sooner; then core after core, and all of them at once
+    const begin = 0.35, stop = heard('wall', 1, '2005') - 0.1, more = heard('wall', 2, 'more') - 0.5, all_ = heard('wall', 2, 'thousands'), dry = heard('wall', 3, 'but') - 0.1, comes = heard('wall', 3, 'something') - 0.2;
+    let at = begin;
+    for (const w of SHRINK) { put('wall', at, 45, 0.45, 0.5); at += (w / FLAT) * (stop - begin); }
+    for (const each = (LEAST / FLAT) * (stop - begin); at < more; at += 2 * each) put('wall', at, 45, 0.24, 0.4);
+    for (let i = 0; i <= 12; i++) put('wall', mix(more + 0.3, all_ + 0.2, i / 12), 45 + [0, 5, 7, 12, 17, 19, 24, 29, 31, 36, 41, 43, 48][i], 0.42 - i * 0.018);
+    for (let n = 0, u = all_ + 0.4; u < dry; u += 2 * BEAT, n++) together('wall', u, n % 2 ? [45, 'k', 'v'] : [38, 'q', 'k', 'v'], 0.36);
+    // and the program: five notes, one after another, on their own
+    five('wall', comes + 0.5, 0.45, 0.45);
 
     five('need', heard('need', 1, 'run') + 0.5, 0.5, 0.45);
     three('need', heard('need', 2, 'could') + 0.7, 0.35, 0.5);
