@@ -15,7 +15,7 @@
 - **函数值 = `{Program*, 图, 闭包}`（当前树；早先的改动已把 `{GraphId}` 换成图）**。`Function` 的图目标是 `GraphFunctionTarget{program, graph, envTable}`（`src/kernel/include/camel/core/rtdata/func.h#Function`），`Function::graph()` 直接返回 `target_->graph.graph`（`src/kernel/core/rtdata/func.cpp#Function::graph`）；`program` 成员和 `envTable` 的 Program 回退还在。目标只剩 `{图, 捕获, 表}`，`Program` 成员在 S5/S6 删。
 - **`Program` 仍是"`GraphId` → 该图当前版本"的表**：遍历不修改它，换表的入口是整表赋值（`adoptMissing` 已随语义层删）；它仍是流水线在遍之间传的东西、上下文里装着的那一个；**函数值找自己的图已经不走它，但按名字、按值引用（`refs_` 仍是 `GraphId`）与 `calleeOf` 仍走它**（当前树；`src/kernel/include/camel/runtime/program.h#Program`）。
 - **名字按程序一份**。`ProgramExports` 的注释写明"一个程序一张导出表；同一个模块可以同时参与几个程序"，量词落在**程序**上（`src/kernel/include/camel/core/module/module.h#ProgramExports`）；运行期这套表今天是 `Program::envTables_`/`Program::envTableOfGraph`，还不是函数值的东西。
-- **程序换代时函数值仍会被就地重绑**。提交交出新程序（`src/kernel/runtime/draft_session.cpp#runCommit`），并在新程序的图上跑 `rebindProgramFunctionValues`（`src/kernel/runtime/program.cpp` 的 walker），把静态槽里的函数值重指到新图；旧程序/旧函数值仍执行旧图。`Function::rebind` 的调用点还有 `src/stdlib/graph/txn.cpp`、`src/stdlib/rewrite/module.cpp`、`src/stdlib/std/exec/pass_call_operator.cpp`，`rebindCommittedEnvTables`（`draft_session.cpp:2519`）在 Program 上换表。目标/S2–S5：提交产出带新表的新函数值，旧值不变，`Function::rebind` 与 `rebindProgramFunctionValues` 一并删除。
+- **程序换代时函数值仍会被就地重绑**。提交交出新程序（`src/kernel/runtime/draft_session.cpp#runCommit`），并在新程序的图上跑 `rebindProgramFunctionValues`（`src/kernel/runtime/program.cpp` 的 walker），把静态槽里的函数值重指到新图；旧程序/旧函数值仍执行旧图。`Function::rebind` 的调用点还有 `src/stdlib/graph/txn.cpp`、`src/stdlib/rewrite/module.cpp`、`src/stdlib/std/exec/pass_call_operator.cpp`，`rebindCommittedEnvTables`（`draft_session.cpp#RuntimeGraphDraftSession::rebindCommittedEnvTables`）在 Program 上换表。目标/S2–S5：提交产出带新表的新函数值，旧值不变，`Function::rebind` 与 `rebindProgramFunctionValues` 一并删除。
 
 ### 1.2 为什么换（三笔代价，都是模块缓存先撞上的）
 
@@ -117,10 +117,10 @@
 ### 6.1 先核对：哪些已经做掉
 
 - **函数值直接持图：已做一半。** 早先的改动把函数值从 `{Program*, GraphId}` 改成直接持图；`Function::graph()` 现在返回 `target_->graph.graph`，没有 `graphId_`（`func.h` 的 `GraphFunctionTarget`）。旧 §1.1 第一条、旧 §6 S1 的前半句（“直接持有图”）已成立；**Program 成员和 `Function::rebind` 还在**，后半句还不成立。
-- **函数值上已经有表的位置：字段有了，权威还没有。** `Function` 的图目标带 `EnvTable*`，`Function::envTable()` 先读它、再回退到 `target_->graph.program->envTableOfGraph(...)`（`func.cpp:11-23`）；按名字解析的生产路径仍走 `Program::calleeOfName`/`calleeOf` 与 `Program::envTables_`。目标“表跟函数值走”因此差“把字段变成唯一来源”，但这一步要连提交与创建函数值的路径一起改。
+- **函数值上已经有表的位置：字段有了，权威还没有。** `Function` 的图目标带 `EnvTable*`，`Function::envTable()` 先读它、再回退到 `target_->graph.program->envTableOfGraph(...)`（`func.cpp#Function::envTable`）；按名字解析的生产路径仍走 `Program::calleeOfName`/`calleeOf` 与 `Program::envTables_`。目标“表跟函数值走”因此差“把字段变成唯一来源”，但这一步要连提交与创建函数值的路径一起改。
 - **按名字直接调用：路径已存在。** 早先的改动让直接调用按名字经环境表解析；表已经有“键 + `GCGraph*`”形状（`env_table.h` 的 `EnvEntry`），但表集合挂在 `Program` 上，由 `Program::envTableOfGraph` 按图取；提交后用 `rebindCommittedEnvTables` 换表。目标只需要把这套表从“程序的表集合”改成“函数值持有的表”。
-- **草稿引用与 made 记录：值已经换成图值，所有者还在 Program。** 早先的改动让 draft 的引用解析到图值、让 made 记录按图值记（`draft_session.h:371`）。`Program::madeGraphs` 仍是 Program 的成员，commit 仍通过 `recordMadeGraphs(Program&, ...)` 写回；目标要把它移出 Program（S5/S6）。
-- **语义层那一半（旧 S0）：已删。** `installRuntimeProgram`、`installRuntimeProgramIfCurrent`、`currentRuntimeProgram`、`Program::adoptMissing`、`retargetFunctions` 在当前树上都是 0 个名字；`Context` 上已没有 runtimeProgram 一族。留下的 `Context::settleRuntimeGraphs` 是图空间根的旧入口（`context.cpp:1386`），属于 S4 要换掉的 GC 根，不是“当前程序”那一半。旧 §4 第 78 行列的名字因此是已完成项，不是待办。
+- **草稿引用与 made 记录：值已经换成图值，所有者还在 Program。** 早先的改动让 draft 的引用解析到图值、让 made 记录按图值记（`draft_session.h#RuntimeGraphDraftSession::recordMadeGraphs`）。`Program::madeGraphs` 仍是 Program 的成员，commit 仍通过 `recordMadeGraphs(Program&, ...)` 写回；目标要把它移出 Program（S5/S6）。
+- **语义层那一半（旧 S0）：已删。** `installRuntimeProgram`、`installRuntimeProgramIfCurrent`、`currentRuntimeProgram`、`Program::adoptMissing`、`retargetFunctions` 在当前树上都是 0 个名字；`Context` 上已没有 runtimeProgram 一族。留下的 `Context::settleRuntimeGraphs` 是图空间根的旧入口（`context.cpp#Context::settleRuntimeGraphs`），属于 S4 要换掉的 GC 根，不是“当前程序”那一半。旧 §4 第 78 行列的名字因此是已完成项，不是待办。
 - **编译期盒装函数值（`FunctionData`）是另一笔独立清理。** 它只有测试/转换用途，没有生产调用者；1b 的两条 case 共 5 条 boxed 检查/expect。它不改变函数值/表的形状，不并入下面的步骤。
 - **读数（供估工，不是判据；当前树，FunctionData 删除另计）：** `GraphId` 在 `src/` 133 个文件、1031 处；`Program` 在 `src/kernel/` 107 个文件、1173 处；`function/fn/func/callee/value->program()` 在 `src/` 56 行、58 次。旧 §6 的 117/832/90 是更早的读数，不要拿它当判据。
 
@@ -136,7 +136,7 @@
 - 判据：`git grep -n FunctionData` 在代码中为 0（只剩不相关注释）；`envtable` 计划 7/7；`Function::graph()` 直接返回图；`git grep -n -e 'program_->graph' -e 'program()->graph' -- src` 为空（函数值取自己的图这一半）。类型/计数读数另记，不替代行为测试。
 
 **S2 图引用改成图值，删 `GraphId` 的按图取法。**
-- 现在：图的 `refs_` 是 `GraphId*`（`graph.h:1300`），`refs()` 返回 `GraphId` 区间；`Function::rebind` 靠 `(program, graphId)` 改值；`txn` 的 `Handle` 存 `(program, GraphId)`。图之间没有按值的图指针。
+- 现在：图的 `refs_` 是 `GraphId*`（`graph.h#GCGraph::refs_`），`refs()` 返回 `GraphId` 区间；`Function::rebind` 靠 `(program, graphId)` 改值；`txn` 的 `Handle` 存 `(program, GraphId)`。图之间没有按值的图指针。
 - 改/删：按名字项仍留名字、仍由表回答；按值项改成图值并由图持有；`GCGraph::refs()`/引用表不再存 `GraphId`；`ruleOf`、`graphIsRecursive`、`txn::Handle` 的调用点改用图值；提交对按值引用构造新版本、对按名字引用保留原图（S3 后才完全由表回答）；旧值不改。`Function::rebind` 与 `rebindProgramFunctionValues`/`rebindFunctionValuesInSlot` 这一套“按 program 把值重新指到同 id 的新图”**不在 S2 删**：S2 仍要借它给新程序的静态槽定位新图；等 S5 把函数值改成“图 + 表”、提交直接造新值之后，**`Program*` 从函数值里去掉、按编号取图的调用方归零之后，`rebindProgramFunctionValues` 这次重绑一并删除**，`Function::rebind` 同时删除。
 - 判据（计数）：`git grep -n -e 'GraphId \*refs_' -e 'std::span<const GraphId> refs' -- src/kernel/include/camel/runtime/graph.h` 0；规则/读/事务三处 `program->graph(` 0；`git grep -n 'GraphId' -- src/kernel/include/camel/runtime/graph.h` 只剩编译/诊断/契约名（施工时逐行登记，不拿一个总数当判据）。判据（行为）：`txn` 回滚/提交、改写后旧值仍执行旧图、`1b.rebind_direct_call` 仍绿且不改期望；`std::jgir canonical=true` 输出不变。判据（内容）：按值引用的改写只换可达的两张图，按名字 caller 图逐字节不变。
 
@@ -146,7 +146,7 @@
 - 判据（行为）：`1b.rebind_direct_call` 原样通过（不新增/不改 expect）：`newCaller == caller`、旧 root 解析旧图、新 root 解析新图、旧函数值仍带旧表；同图配两张表是两个版本（调用解析与执行计划按“图 + 用到的表项”分别算）；`Function::envTable()` 不再走到 Program；旧函数值提交后不变。判据（计数）：`git grep -n 'rebindCommittedEnvTables\|envTableOfGraph' -- src` 0；`calleeOfName`/`calleeOf` 的入口改成表（或函数值）而不是 Program。判据（内容）：`envtable` 1a/1b 全绿；同图同表的两份表内容指纹相同（D1/D2 的实现选择另定，不在这里拍）。
 
 **S4 追踪回收：函数值为根，图与环境表都在图空间，删 `graphHold`。**
-- 现在：`Function` 靠 `holdsTarget_` 对 Program 做 `takeGraphHold`（`func.cpp:27-47`）；`GCGraphManager::markHeldPrograms` 按 `Program::graphHolds()>0` 把整个 Program 当根（`program.cpp:626`）；`GCGraph::updateRefs` 只 trace `staticArea_`（`graph.cpp:4512`），不 trace 引用表，因为引用表还是 `GraphId`；计数模式靠 hold 活。目标：图→按值持有的图、常量池里的函数值；函数值→图与环境表；环境表→各项的图；根是流水线/会话/执行中的函数值；标记清除，递归环可收。
+- 现在：`Function` 靠 `holdsTarget_` 对 Program 做 `takeGraphHold`（`func.cpp#Function::holdTarget`、`func.cpp#Function::releaseTarget`）；`GCGraphManager::markHeldPrograms` 按 `Program::graphHolds()>0` 把整个 Program 当根（`program.cpp#GCGraphManager::markHeldPrograms`）；`GCGraph::updateRefs` 只 trace `staticArea_`（`graph.cpp#GCGraph::updateRefs`），不 trace 引用表，因为引用表还是 `GraphId`；计数模式靠 hold 活。目标：图→按值持有的图、常量池里的函数值；函数值→图与环境表；环境表→各项的图；根是流水线/会话/执行中的函数值；标记清除，递归环可收。
 - 改/删：图空间改全量追踪，根从 Program 改为函数值/会话/调用；删除 `takeGraphHold`/`returnGraphHold`/`graphHolds_`/`holdsTarget_`/`markHeldPrograms`；删除 `settleRuntimeGraphs` 的 Program 根用法（改成图空间按函数值根的扫描）；`RunScope` 的 Program 根在 S5 换成函数值根；图空间一整套引用计数退场（普通堆的计数模式不在本步范围）。`Function::rebind` 里的 `releaseTarget`/`holdTarget` 计数路径在本步删；`rebind` 方法本身留到 S5 与 walker 一起删（本步后它只改 program/graph，不再计数）。
 - 判据（行为）：互相递归的两张图（函数值常量成环）在没有外部根时被回收；只持有一个函数值时，其所属程序的兄弟图/表不被它拖住；`graph_space` 的释放用例仍绿；`two_commits_keep_made_graph` 类用例仍绿。判据（计数）：`git grep -n -e 'graphHold' -e 'holdsTarget_' -- src` 0；`git grep -n 'markHeldPrograms' -- src` 0。判据（内容）：`storage.cn.md` §7 的根/追踪路径逐条能对上；图空间不再有“引用计数决定图存活”的路径。
 
