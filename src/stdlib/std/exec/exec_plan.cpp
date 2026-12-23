@@ -4149,6 +4149,42 @@ void applyRefIncomingFormals(const ExecPlan &plan, camel::core::context::Frame *
     }
 }
 
+void applyBorrowedIncomingFormals(
+    const ExecPlan &plan, camel::core::context::Frame *frame) noexcept {
+    if (frame == nullptr || plan.graph == nullptr || frame->graph() != plan.graph) {
+        return;
+    }
+    // The entry's caller keeps its own references (a native operator's arguments are borrowed,
+    // `values-and-memory` 6): the callee takes one reference per counted formal for the base it
+    // owns, and the formal's entry rows then find that reference where they expect it -- the
+    // prefetched copies of a formal read more than once and the give-back of one never read. The
+    // rows count one base per formal whichever entry brought it, so no row changes here.
+    for (const uint32_t position : plan.refIncomingPositions) {
+        if (position >= plan.topo.size()) {
+            continue;
+        }
+        const gc_node_ref_t port = plan.topo[position];
+        if (port >= plan.dataIndexByRef.size()) {
+            continue;
+        }
+        const gc_data_idx_t slot = plan.dataIndexByRef[port];
+        if (!isCountedType(frame->typeAt<camel::core::type::Type>(slot))) {
+            continue;
+        }
+        auto *object =
+            camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(frame->get<slot_t>(slot));
+        if (object == nullptr) {
+            continue;
+        }
+        if (frame->holdsCounts()) {
+            camel::core::rtdata::retainTracedCount(object);
+        } else {
+            camel::core::rtdata::retainCountNow(object);
+        }
+    }
+    applyRefIncomingFormals(plan, frame);
+}
+
 void releaseUnselectedArmRefs(
     const ExecPlan &plan, camel::core::context::Frame *frame, const ExecBranch &branch,
     size_t chosen, bool parallelChains) noexcept {

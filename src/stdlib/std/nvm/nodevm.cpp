@@ -167,6 +167,10 @@ void bindMarkedFunctionFrame(
                 camel::runtime::formalSlotValue(port->dataType()->code(), closure->get<slot_t>(i)));
         }
     }
+    // The operator's arguments are borrowed (`values-and-memory` 6): the callee takes the
+    // references it owns for its formals and runs their entry rows here, where every other entry
+    // into a graph does, so the walk that starts at the first node reads a formal the plan counts.
+    camel::runtime::applyBorrowedIncomingFormals(*graph->execPlan(), frame);
 }
 
 inline gc_data_idx_t planDataIndex(const camel::runtime::ExecPlan &plan, gc_node_ref_t nodeRef) {

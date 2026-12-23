@@ -344,6 +344,11 @@ void putRecipeCapturesBack(
             frame.markSlotBorrowed(slot);
         }
     }
+    // The marks keep the recipe's base out of the base give-back rows; the formal's own entry rows
+    // still run: a formal read more than once takes its prefetched copies at the port and each copy
+    // comes back at the use that holds it. The walk starts at the construct's first node and never
+    // visits a port position, so they run here.
+    camel::runtime::applyRefIncomingFormals(plan, &frame);
 }
 
 void writeJoinRecipe(
@@ -435,6 +440,11 @@ void putRecipeCapturesBack(
             frame.markSlotBorrowed(slot);
         }
     }
+    // The marks keep the recipe's base out of the base give-back rows; the formal's own entry rows
+    // still run: a formal read more than once takes its prefetched copies at the port and each copy
+    // comes back at the use that holds it. The walk starts at the construct's first node and never
+    // visits a port position, so they run here.
+    camel::runtime::applyRefIncomingFormals(plan, &frame);
 }
 
 } // namespace camel::execute
