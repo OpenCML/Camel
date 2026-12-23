@@ -160,7 +160,7 @@ function CountOf([string]$pattern) { return ([regex]::Matches($tool, $pattern)).
 Check 'the fragment is put into both generated scripts (the run and the plan child)' ((CountOf '(?m)^\$waitNoticeSh\s*$') -eq 2)
 foreach ($site in @(
         @{ name = 'the checkout lock';             begin = 'wait_notice_begin "the checkout lock of';        end = 'wait_notice_end\s*\r?\nfi' },
-        @{ name = 'a build slot';                  begin = 'wait_notice_begin "a free `\$slot_kind slot"';   end = 'wait_notice_end\r?\n\s+echo "\[camel-remote\] `\$slot_kind slot' },
+        @{ name = 'a build slot';                  begin = 'wait_notice_begin "a free `\$slot_kind slot"';   end = 'wait_notice_end\r?\n\s+if ! slot_holder_write "`\$slot_kind"' },
         @{ name = 'a test slot';                   begin = "wait_notice_begin 'a free test slot'";           end = 'wait_notice_end\r?\n\s+CAMEL_SLOT_INDEX' },
         @{ name = 'the host git fetch';            begin = "wait_notice_begin ""the host checkout's git fetch""";    end = 'wait_notice_end\r?\n\s+if \[ -n "`\$fetch_failed" \]' },
         @{ name = 'the host git checkout';         begin = "wait_notice_begin ""the host checkout's git checkout"""; end = 'wait_notice_end\r?\n\s+if \[ -n "`\$checkout_failed" \]' },
