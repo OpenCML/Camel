@@ -1,19 +1,4 @@
 [[card]]
-id = "C-1216-493"
-do = "把 338 红表剩下 156 条按原因归类（只读，不修）：先看求导四计划 modules.autodiff 19、autodiff_library_reverse 18、transforms 17、loop_gradient 14（共 68），先扣 C-506/C-467 会修好的；再看 onnx、tiles、consistency"
-done = "每条有原因（失败输出+代码行）与归属（已有卡号或建议新卡）；同因合类、按一处能修好几条从多到少排；前五类给修法要点；期望过时单列并写依据规则"
-
-[[card]]
-id = "C-1216-494"
-do = "mixed_loop_answer_gradient 的 prl 后端 rc=134：BytecodeHandoff ChainScope::onFork/markSlotHandedOver 后 Tuple::updateRefs 不变量（4 members vs type 2）；查 handoff/hosted 的 tuple 表示并修"
-done = "mixed_loop_answer_gradient prl 给出 12.0 与 9.0；plan 条目加 prl 后端；changed/guards/AST；不混 C-485 转置种子"
-
-[[card]]
-id = "C-1216-496"
-do = "rules.action_wait_inherited 新红：wrong_type 的 edit 块右边被 C-488 的 Bind 读法按普通规则编过（compiled 1→2）；把 wait_pair/action_wait_subject 移到自己的用例并指过去；核两侧结果类型不同的规则在声明处被拒"
-done = "该条绿（compiled=1 且无 RULES error）；wait_pair 新例全绿；bool 左/闭包右规则声明处被拒并有一例；changed 对 335 红表 new=0；guards/AST/traces"
-
-[[card]]
 id = "C-1216-498"
 do = "334 红表 85 行旧期望/旧用例形状：A 旧 loop 值/旧解构 71、ONNX 拒绝顺序 7、旧快照/日志 7；每类先写依据的规格行再改用例，无依据的单列报决策者不改"
 done = "每类有依据并改用例；changed 对 338 红表 new=0；无依据类未改、单列报决策者"
