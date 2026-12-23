@@ -1570,6 +1570,7 @@ Value Builder::visitAnnoExpr(cst::AnnoExpr context) {
                     std::dynamic_pointer_cast<RefDataLoad>(lhsNode->load())->ref().toString()));
                 setNodeTokenRangeBetween(exprNode, context->expr(), key);
                 node_ptr_t keyNode = any2node(visitExpr(key->expr()));
+                exprNode->loadAs<EnumVariantValueLoad>()->setKey(keyNode);
                 *exprNode << keyNode;
                 registerAstSemanticBundle(
                     exprNode,
@@ -1824,13 +1825,15 @@ Value Builder::visitEnumPattern(cst::Pattern context, cst::IdentRef ref) {
     node_ptr_t node =
         createNodeAs<EnumPatternLoad>(Reference(ref->text()), static_cast<bool>(structPattern));
     setNodeTokenRangeByContext(node, context);
+    auto &pattern = *node->loadAs<EnumPatternLoad>();
     if (const auto key = context->get<cst::EnumVariantKey>()) {
         // A variant named by a compile-time key: the key is the pattern's child 0, and `ref_`
         // is the enum path it names.
         node_ptr_t keyNode = any2node(visitExpr(key->expr()));
+        pattern.setKey(keyNode);
         *node << keyNode;
     }
-    auto &fields    = node->loadAs<EnumPatternLoad>()->fields();
+    auto &fields    = pattern.fields();
     const auto bind = [&](cst::Pattern pattern, const std::string &name) {
         std::string binding;
         if (pattern->text() != "_") {

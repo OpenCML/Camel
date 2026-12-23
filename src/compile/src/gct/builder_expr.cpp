@@ -2182,11 +2182,11 @@ node_ptr_t Builder::visitMatchExpr(const AST::node_ptr_t &ast) {
                 fields,
                 bindings,
                 pattern->structShape());
-            if (pattern->size() > 0) {
+            if (pattern->key() != nullptr) {
                 // A variant named by a compile-time key (`case E::[v](p)`, `case E::[v]`): the
                 // key stays beside the case for the graph builder, which resolves the variant
                 // against the enum matched.
-                tree_->setCaseKey(gCaseNode, visitData(pattern->at(0)));
+                tree_->setCaseKey(gCaseNode, visitData(pattern->key()));
             }
             enterArmOf(ast, valueUnused);
             node_ptr_t caseExprNode = visitStmtBlock(aCaseNode->atAs<AST::StmtBlockLoad>(1));
@@ -2600,8 +2600,9 @@ node_ptr_t Builder::visitEnumVariantValue(const AST::node_ptr_t &ast) {
         ast,
         camel::source::OriginKind::GctNode,
         "gct.enum.variant");
-    node_ptr_t keyNode = visitData(ast->at(0));
-    *valueNode << keyNode;
+    if (value->key() != nullptr) {
+        *valueNode << visitData(value->key());
+    }
     LEAVE("EnumVariantValue");
     return valueNode;
 }

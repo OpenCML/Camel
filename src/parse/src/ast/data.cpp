@@ -279,10 +279,10 @@ const std::string SliceLoad::geneCode() const { return ":"; }
 
 const std::string EnumPatternLoad::geneCode() const {
     std::string result = ref_.toString();
-    if (size() > 0) {
+    if (key_ != nullptr) {
         // A variant named by its compile-time key: the key is the written form in the label.
         result += "::[";
-        result += at(0)->geneCode();
+        result += key_->load()->geneCode();
         result += "]";
     }
     result += structShape_ ? "{" : "(";
@@ -306,8 +306,8 @@ const std::string EnumPatternLoad::geneCode() const {
 const std::string EnumVariantValueLoad::geneCode() const {
     std::string result = ref_.toString();
     result += "::[";
-    if (size() > 0) {
-        result += at(0)->geneCode();
+    if (key_ != nullptr) {
+        result += key_->load()->geneCode();
     }
     result += "]";
     return result;

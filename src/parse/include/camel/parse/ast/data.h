@@ -381,12 +381,17 @@ class EnumVariantValueLoad : public DataLoad {
         : DataLoad(DataType::EnumVariantValue), ref_(ref) {}
 
     const Reference &ref() const { return ref_; }
+    /// The key expression, which is also child [0] of the node; held here so `geneCode` can
+    /// write the label back.
+    const node_ptr_t &key() const { return key_; }
+    void setKey(node_ptr_t key) { key_ = std::move(key); }
 
     const std::string toString() const override { return "EnumVariantValue: " + ref_.toString(); }
     const std::string geneCode() const override;
 
   private:
     Reference ref_;
+    node_ptr_t key_ = nullptr;
 };
 
 /// One arm of a `match`: `case pattern ('|' pattern)* when guard? => arm`.
@@ -738,6 +743,11 @@ class EnumPatternLoad : public DataLoad {
     bool structShape() const { return structShape_; }
     std::vector<EnumPatternField> &fields() { return fields_; }
     const std::vector<EnumPatternField> &fields() const { return fields_; }
+    /// The compile-time key of a variant written `E::[key]`, which is also child [0] of the
+    /// pattern node; nullptr for a pattern written by name. Held here so `geneCode` can write
+    /// the label back.
+    const node_ptr_t &key() const { return key_; }
+    void setKey(node_ptr_t key) { key_ = std::move(key); }
 
     const std::string toString() const override { return "EnumPattern: " + ref_.toString(); }
     const std::string geneCode() const override;
@@ -746,6 +756,7 @@ class EnumPatternLoad : public DataLoad {
     Reference ref_;
     bool structShape_ = false;
     std::vector<EnumPatternField> fields_;
+    node_ptr_t key_ = nullptr;
 };
 
 } // namespace camel::parse::ast
