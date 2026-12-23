@@ -501,7 +501,7 @@ bool reachesOutside(ResourceClass cls);
 /// Whether the declaration itself says the operator reaches outside the program: an
 /// `externalEffect` that itemizes nothing, or an access whose resource class is outside it. This is
 /// the half of a node's effect that belongs to the declaration; the other half is the function
-/// operand's value (`ResourceSpec::functionOperand`), and a node's effect is the union of the two
+/// slots' values (`ResourceSpec::functionSlots`), and a node's effect is the union of the two
 /// (design principles 3.3). Asked wherever a reader must not mistake "the operator states no
 /// external effect" for "the operator has none".
 bool declaresOutside(const ResourceSpec &spec);
@@ -602,9 +602,9 @@ conservativeResources(size_t normCount, size_t withCount, bool pure, bool extern
 /// Foreign or Ambient resource has a name and the others have none; an ambient access is bound
 /// to no operand and every other access is; an Unknown class is not declared (it is the
 /// conservative reading, not a declaration); a Same or View result names an operand; and no access
-/// is bound to the operand that carries a function operand (`functionOperand`), because a function
-/// value is not a resource. Stating accesses beside a function operand is allowed and means the
-/// union (design principles 3.3).
+/// is bound to an operand a function slot (`functionSlots`) names, because a function value is not
+/// a resource. Stating accesses beside a function slot is allowed and means the union (design
+/// principles 3.3).
 std::optional<std::string> checkResources(const ResourceSpec &spec);
 
 /// Whether the spec writes the resource that the ordinary (or with) operand `index` names.

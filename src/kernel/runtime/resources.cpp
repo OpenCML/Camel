@@ -497,7 +497,7 @@ class Resolver {
     /// (`sem::ResourceSpec::functionSlots`): the clause of the function value that arrives in the
     /// operand the declaration names. Never "touches nothing" -- an unreadable value keeps the
     /// conservative answer, because the operator runs code this graph does not hold.
-    NodeResources fromFunctionOperand(
+    NodeResources fromFunctionSlots(
         const GCGraph &graph, gc_node_ref_t ref, const sem::ResourceSpec &spec,
         const sem::ResourceBinding &where, const sem::OperatorSemantics *facts) const;
 
@@ -836,7 +836,7 @@ NodeResources Resolver::oper(const GCGraph &graph, gc_node_ref_t ref) const {
         // empty access list here is what made such a node "touches nothing" while it ran code.
         bool first = true;
         for (const sem::ResourceBinding &slot : spec.functionSlots) {
-            const NodeResources fromValue = fromFunctionOperand(graph, ref, spec, slot, s);
+            const NodeResources fromValue = fromFunctionSlots(graph, ref, spec, slot, s);
             r.accesses.insert(
                 r.accesses.end(),
                 fromValue.accesses.begin(),
@@ -876,7 +876,7 @@ NodeResources Resolver::oper(const GCGraph &graph, gc_node_ref_t ref) const {
     return r;
 }
 
-NodeResources Resolver::fromFunctionOperand(
+NodeResources Resolver::fromFunctionSlots(
     const GCGraph &graph, gc_node_ref_t ref, const sem::ResourceSpec &spec,
     const sem::ResourceBinding &where, const sem::OperatorSemantics *facts) const {
     // What the operator runs is the value in the operand the declaration names, or nothing this

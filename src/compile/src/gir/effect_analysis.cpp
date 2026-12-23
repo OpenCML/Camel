@@ -1082,7 +1082,7 @@ bool Builder::EffectAnalysis::reachOfOper(
             break;
         case OperandReach::CannotPlace:
             // A use this walk cannot place is not a use that is not there: the runtime records the
-            // operand it cannot read as "some resource" (`Resolver::fromFunctionOperand` does the
+            // operand it cannot read as "some resource" (`Resolver::fromFunctionSlots` does the
             // same), so the builder records the same value rather than measuring the body as if the
             // callback touched nothing.
             readUnknownValue(walk);

@@ -314,7 +314,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `ExpressionNestedTooDeep` | The expression nests deeper than the compiler's limit of {0} layers. |
 | `ExclusiveResourceModifier` | The resource '{0}' is declared 'exclusive'; writes that must not interleave are written with `do atomic`. |
 | `ObservedResourceRead` | This call reads the 'observed' resource '{0}'. |
-| `UsesOnlyViolated` | This call touches {0} '{1}', which is not in the 'uses only' list of '{2}'. |
+| `UsesOnlyViolated` | This call touches {0} '{1}', which is not allowed by the promise '{2}'. |
 | `AtomicNested` | An 'atomic' block cannot be written inside another 'atomic' block. |
 | `AtomicUnknownFootprint` | What this 'atomic' block touches cannot be told: {0}. |
 | `AtomicEntryNotAResource` | '{0}' in the list of this 'atomic' block is not a resource. |
@@ -338,7 +338,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `ByKeyNotInPattern` | The name '{0}' after 'by' is not bound by the head pattern. |
 | `ByKeyReadsOutsidePattern` | The key expression reads '{0}', which is not a pattern name the key may read. |
 | `CoGroupKeyNotShared` | The grouped 'each' cannot use '{0}' as its key: a paired space groups every source by the same key, and this name is not bound by every head pattern. |
-| `UnsupportedFunctionInUses` | The function parameter '{0}' is named in a resource clause in a form this build does not support: {1}. |
+| `FunctionInUsesWritable` | The function parameter '{0}' is named in a resource clause with 'var'. |
 
 **Semantic — warnings** (`SemanticDiag`) — 17
 
