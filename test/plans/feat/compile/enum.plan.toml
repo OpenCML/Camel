@@ -386,6 +386,17 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
+name = "value_key_any_enum"
+desc = "A function written once for any enum walks the variants of its type parameter with `static for`: each round names the variant by its compile-time key in a keyed arm and builds it back from the whole payload (`E::[v](p)`), so a tuple, a struct and a unit variant each round-trip."
+kind = "behavior"
+case = "../../../cases/compile/enum/value_key_any_enum.cml"
+args = ["--diag-format", "short", "${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "Circle true\nRect true\nEmpty true\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
 name = "err_value_key_not_constant"
 desc = "A key that is not known when the function is compiled is refused by its own diagnostic, at the key, and names it the way `t.[...]` does."
 kind = "negative"

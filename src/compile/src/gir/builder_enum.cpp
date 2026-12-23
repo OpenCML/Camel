@@ -93,6 +93,18 @@ EnumType *Builder::enumTypeOfName(const Reference &name) {
     return nullptr;
 }
 
+EnumType *Builder::enumTypeOfPrefix(const std::string &written) {
+    if (EnumType *named = enumTypeOfName(Reference(written))) {
+        return named;
+    }
+    // A type parameter of the instance's template: its binding is the type this build sees in
+    // place of the written name.
+    if (Type *bound = camel::core::type::findTypeBinding(typeBindings_, written)) {
+        return asEnumType(bound);
+    }
+    return nullptr;
+}
+
 bool Builder::enumVariantOfName(
     const std::string &written, const GCT::node_ptr_t &origin, EnumType *&type, size_t &tag) {
     const auto [prefix, name] = splitQualifiedName(written);
@@ -352,7 +364,7 @@ node_handle_t Builder::visitEnumVariantValue(const GCT::node_ptr_t &gct) {
     }
 
     const std::string display = enumPath + "::[" + *keyText + "]";
-    EnumType *found           = enumTypeOfName(Reference(enumPath));
+    EnumType *found           = enumTypeOfPrefix(enumPath);
     if (found == nullptr) {
         diags_->of(SemanticDiag::UnresolvedReference).atOrigin(labelNode->origin()).commit(display);
         throw BuildAbortException();
@@ -610,14 +622,19 @@ Builder::visitEnumMatch(const GCT::node_ptr_t &gct, node_handle_t scrutinee, Enu
                                                                  : std::string("expression"));
                 throw BuildAbortException();
             }
-            variantName              = *keyText;
-            display                  = *pattern.label + "::[" + variantName + "]";
-            const std::string prefix = splitQualifiedName(*pattern.label).first;
-            if (!prefix.empty() && lastSegmentOf(prefix) != lastSegmentOf(type->decl()->name())) {
-                diags_->of(SemanticDiag::EnumPatternMismatch)
-                    .atOrigin(caseNode->origin())
-                    .commit(display, type->toString(), "it is a variant of another enum");
-                throw BuildAbortException();
+            variantName = *keyText;
+            display     = *pattern.label + "::[" + variantName + "]";
+            // The label's path names the enum itself: a name written as the matched enum's, or
+            // a type parameter the instance bound to it (`case E::[v]` in `func f::<E>`).
+            const std::string &labelPath = *pattern.label;
+            if (lastSegmentOf(labelPath) != lastSegmentOf(type->decl()->name())) {
+                EnumType *named = enumTypeOfPrefix(labelPath);
+                if (named == nullptr || named->decl() != type->decl()) {
+                    diags_->of(SemanticDiag::EnumPatternMismatch)
+                        .atOrigin(caseNode->origin())
+                        .commit(display, type->toString(), "it is a variant of another enum");
+                    throw BuildAbortException();
+                }
             }
         } else {
             const auto [prefix, name] = splitQualifiedName(*pattern.label);

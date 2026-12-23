@@ -4456,6 +4456,10 @@ class Builder {
     /// The enum type a type name denotes: the declaration's own instance when the name is
     /// written without arguments. nullptr when the name denotes no enum.
     camel::core::type::EnumType *enumTypeOfName(const Reference &name);
+    /// The enum type a written prefix names: a type the unit declares, or a type parameter of
+    /// the generic instance being built, which its instantiation bound to an enum
+    /// (`E::[v]` and `case E::[v]` in `func f::<E>(e: E)`).
+    camel::core::type::EnumType *enumTypeOfPrefix(const std::string &written);
     /// The declaration, variant and tag that the written variant `Shape::Rect` names. False
     /// when the name is not a qualified name at all; an enum name whose variant does not
     /// exist is reported here.
