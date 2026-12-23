@@ -22,6 +22,7 @@
 
 #include <cstdint>
 #include <cstring>
+#include <source_location>
 #include <stdexcept>
 #include <type_traits>
 
@@ -83,10 +84,12 @@ void convertElements(const From *in, To *out, uint64_t count, bool boolTarget = 
 }
 
 /// A new compact array of `target` elements with the input's extents and converted elements.
+/// `site` is the call site recorded on the new array.
 inline Array *convertArrayElements(
-    const Array *input, type::TypeCode target, camel::core::mm::IAllocator &allocator) {
+    const Array *input, type::TypeCode target, camel::core::mm::IAllocator &allocator,
+    const std::source_location &site) {
     const type::ArrayType *arrayType = type::ArrayType::create(type::Type::create(target));
-    Array *out = Array::create(allocator, arrayType, input->shapeSpan(), false);
+    Array *out = Array::createAt(site, allocator, arrayType, input->shapeSpan(), false);
     if (target == input->dtype()) {
         if (input->byteSize() > 0) {
             std::memcpy(out->rawData(), input->rawData(), input->byteSize());

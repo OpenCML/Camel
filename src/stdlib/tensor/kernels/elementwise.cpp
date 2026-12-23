@@ -32,6 +32,7 @@
 #include <cstring>
 #include <memory>
 #include <numbers>
+#include <source_location>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -779,7 +780,11 @@ Array *cast(const Array *input, TypeCode dtype, mm::IAllocator &allocator) {
         throw std::invalid_argument(noTensorElement(dtype, ElementSubject::Gap));
     }
     // The conversion of a type name applied to an array is the core's (camel/core/array_convert.h).
-    return camel::core::convertArrayElements(input, dtype, allocator);
+    return camel::core::convertArrayElements(
+        input,
+        dtype,
+        allocator,
+        std::source_location::current());
 }
 
 Array *
