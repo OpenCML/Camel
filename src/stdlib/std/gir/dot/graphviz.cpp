@@ -401,7 +401,7 @@ std::string GraphVizDumpPass::dumpGraph(camel::runtime::GCGraph *graph) {
         }
     }
 
-    program_->traceGraphs(*graph, [&](camel::runtime::GCGraph *dep) {
+    camel::runtime::forEachRunTarget(*program_, *graph, [&](camel::runtime::GCGraph *dep) {
         if (!dep) {
             return;
         }

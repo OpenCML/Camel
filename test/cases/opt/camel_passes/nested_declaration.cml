@@ -1,0 +1,13 @@
+// A function declared inside another function and never used is part of the program's module
+// declarations, but no live node of the outer function calls it or holds it as a value. The
+// readable closure must therefore not print its graph, while the outer function itself does run.
+func outer(x: int) => int {
+    func nested_unused(y: int) => int {
+        return y + 1
+    }
+    return x + 2
+}
+
+func main() {
+    println(outer(1))
+}

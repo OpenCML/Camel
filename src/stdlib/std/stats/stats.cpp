@@ -10,6 +10,7 @@
 #include "camel/execute/node_step.h"
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/cycle.h"
+#include "camel/runtime/graph_walk.h"
 #include "camel/runtime/reachable.h"
 
 #include <format>
@@ -105,7 +106,7 @@ GraphStats collectGraphStats(const camel::runtime::Program &program, GCGraph *ro
     if (!root) {
         return stats;
     }
-    for (auto *graph : camel::runtime::collectReachableGraphs(program, root)) {
+    for (auto *graph : camel::runtime::runGraphs(program, root)) {
         ++stats.graphs;
         // The graph the walk already holds, and its own derived answer: `isMacro` is a fact of the
         // GCGraph (camel/runtime/graph.h#GCGraph::isMacro), not of a view or of a flag kept beside

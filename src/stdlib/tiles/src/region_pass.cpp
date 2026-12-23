@@ -10,6 +10,7 @@
 #include "camel/execute/pass/registration.h"
 #include "camel/passes/opt/generic.h"
 #include "camel/runtime/canonical.h"
+#include "camel/runtime/graph_walk.h"
 #include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"
 #include "tiles/internal/adam_decomposition.h"
@@ -38,7 +39,7 @@ void writeCallTargets(const runtime::Program &program, core::OperId executor, st
     if (!root)
         return;
     // Use the same frozen graph order and node numbering as the standard JGIR dump.
-    const auto graphs = rt::collectReachableGraphs(program, root);
+    const auto graphs = rt::runGraphs(program, root);
     const rt::CanonicalProgram canonical(program, *root);
     const ClosureTargets targets(program, *root);
     std::unordered_map<const rt::GCGraph *, size_t> ordinal;
