@@ -140,7 +140,7 @@ function pass() {
             const landed = run(['merge-base', '--is-ancestor', sha, integration]).status === 0
             const outcome = landed ? 'landed' : out.status === NEEDS_BUILD ? 'needs-build' : git(['rev-parse', integration]) !== base ? 'overtaken' : 'failed'
             const row = { sha, outcome, at: Date.now(), since: same ? last.since : Date.now() }
-            if (outcome === 'failed') row.why = said.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('MERGE_BATCH')).slice(-6).join(' / ').slice(0, 800)
+            if (outcome === 'failed') row.why = said.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('MERGE_BATCH')).slice(-6).join(' / ').slice(-800)
             seen[name] = row
             say(`${name}@${sha.slice(0, 10)}: ${outcome}${row.why ? `: ${row.why}` : ''}`)
         }
