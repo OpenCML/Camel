@@ -21,6 +21,6 @@ after = ["C-1216-510"]
 
 [[card]]
 id = "C-1216-515"
-do = "checker 报 operand 的 NoMatchingFunction 并留记录（非静态轮 GIR 不再靠 inferTypeOf 的 scratch 报）；pending 泛型调用的结果型（含 typeof 退出型）在实例化时定下并进记录；随后删 resolvePlaceholder 的窄回退（pending 泛型/未定型两情形）"
-done = "两例（typeof.reported_once、typeof.same_number_in_two_modules.fvm）不改期望而绿；resolvePlaceholder 的 inferTypeOf 回退 0 调用；旧路/重复诊断 0；changed 对当时红表逐名 new=0；guards/AST/traces"
+do = "checker 报 operand 的 NoMatchingFunction 并留记录（非静态轮 GIR 不再靠 inferTypeOf 的 scratch 报）；pending 泛型调用的结果型（含 typeof 退出型）在实例化时定下并进记录；随后删 resolvePlaceholder 的窄回退（只两情形：结果型未定泛型调用；检查器判 NoMatchingFunction 暂由建图器给型）"
+done = "两例（typeof.reported_once、typeof.same_number_in_two_modules.fvm）不改期望而绿；resolvePlaceholder 的 inferTypeOf 回退 0 调用；旧路/重复诊断 0；changed 对当时红表逐名 new=0；guards/AST/traces；与 C-1216-512 都做完才删 inferTypeOf，谁后落地谁删"
 after = ["C-1216-510"]
