@@ -197,56 +197,45 @@ expect_output_not_contains = ["compile skipped", "Segmentation fault", "dumped c
 [[tests]]
 name = "framed.loops.regions.lowered"
 tier = "slow"
-desc = "Which rounds of a compiled loop are native code and which go through the loop helpers, from the compile line of `-vv`, which reports the lowering of every loop of the graph: a `while` loop whose state is several components the body writes in place is native (the test a compare and branch, the back edge a jump, no round count kept), and every shape that cannot be lowered says so and why. The line of every graph of this program is pinned whole -- the reasons, the count each carries, and the end of the line -- so a graph that gains a reason or a loop, or a reason that starts naming a position, is a red. No loop of this program that takes the helpers is reported native."
+desc = "The reasons the compile line of `-vv` gives for the rounds of every loop of this program. Every loop is a `for` or a `for ... while` over a sequence, so every round takes the next element and `helper: the round takes the next element of a sequence` is the reason named; no graph is reported as native or as collecting values. The line of every graph here is pinned whole -- the reason, the count it carries, and the end of the line -- so a graph that gains a reason or a loop, or a reason that starts naming a position, is a red; `native` and `collects` are forbidden by name below."
 # Every needle below is the whole line of that graph, reasons included, ending with the newline
 # that terminates it. `expect_output_contains` finds a needle anywhere in the output, so a needle
 # that stopped at the last reason -- or at `helper:`, which says only that the rounds take the
-# helpers -- also matched a longer line: a graph that grew a second reason, a round count or (on
-# the inlined run's `main`, below) a fifth loop would have passed it. The reason's wording names
-# the instruction kind (`the round contains OPER`), not where an instruction sits, which is the
-# backend's own rule for a reason, so `at pc=<n>` in a reason is a red here rather than a rename
-# nobody notices. `expect_output_not_contains` below still forbids the other path -- `native` --
-# by name for every graph of the case.
+# helpers -- also matched a longer line: a graph that grew a second reason or a round count would
+# have passed it. The reason's wording names the instruction kind (`the round contains OPER`), not
+# where an instruction sits, which is the backend's own rule for a reason, so `at pc=<n>` in a
+# reason is a red here rather than a rename nobody notices. Every loop of this case is a `for` or
+# a `for ... while`, so the round takes the next element of its sequence and the lowerer names
+# that reason before reading the state or the collected values.
 case = "../../../cases/linear/loops/compiled.cml"
 backends = false
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 sweep = false
 args = ["-vv", "${case}", "std::jit hot_threshold=0"]
 expect_exit = 0
-expect_output_contains = ["compiled & cached graph 'countdown' as framed code; loop rounds: native rounds\n", "compiled & cached graph 'sum_to' as framed code; loop rounds: native rounds\n", "compiled & cached graph 'sum_squares' as framed code; loop rounds: helper: the round takes the next element of a sequence\n", "compiled & cached graph 'until_above' as framed code; loop rounds: helper: the round takes the next element of a sequence\n", "compiled & cached graph 'nested' as framed code; loop rounds: helper: the round takes the next element of a sequence (2 loops)\n", "compiled & cached graph 'collects' as framed code; loop rounds: helper: the round collects the values it produces\n", "compiled & cached graph 'ticks' as framed code; loop rounds: helper: the round makes the state tuple anew every round\n"]
-expect_output_not_contains = ["'countdown' as framed code; loop rounds: helper", "'sum_to' as framed code; loop rounds: helper", "'sum_squares' as framed code; loop rounds: native", "'until_above' as framed code; loop rounds: native", "'nested' as framed code; loop rounds: native", "'collects' as framed code; loop rounds: native", "'ticks' as framed code; loop rounds: native", "compile skipped", "Segmentation fault", "dumped core"]
+expect_output_contains = ["compiled & cached graph 'countdown' as framed code; loop rounds: helper: the round takes the next element of a sequence\n", "compiled & cached graph 'sum_to' as framed code; loop rounds: helper: the round takes the next element of a sequence\n", "compiled & cached graph 'sum_squares' as framed code; loop rounds: helper: the round takes the next element of a sequence\n", "compiled & cached graph 'until_above' as framed code; loop rounds: helper: the round takes the next element of a sequence\n", "compiled & cached graph 'nested' as framed code; loop rounds: helper: the round takes the next element of a sequence (2 loops)\n", "compiled & cached graph 'collects' as framed code; loop rounds: helper: the round takes the next element of a sequence\n", "compiled & cached graph 'ticks' as framed code; loop rounds: helper: the round takes the next element of a sequence\n"]
+expect_output_not_contains = ["'countdown' as framed code; loop rounds: native", "'sum_to' as framed code; loop rounds: native", "'sum_squares' as framed code; loop rounds: native", "'until_above' as framed code; loop rounds: native", "'nested' as framed code; loop rounds: native", "'collects' as framed code; loop rounds: native", "'ticks' as framed code; loop rounds: native", "'countdown' as framed code; loop rounds: helper: the round collects", "'sum_to' as framed code; loop rounds: helper: the round collects", "'sum_squares' as framed code; loop rounds: helper: the round collects", "'until_above' as framed code; loop rounds: helper: the round collects", "'nested' as framed code; loop rounds: helper: the round collects", "'collects' as framed code; loop rounds: helper: the round collects", "'ticks' as framed code; loop rounds: helper: the round collects", "compile skipped", "Segmentation fault", "dumped core"]
 
 [[tests]]
 name = "framed.loops.regions.compiled.inline"
-desc = "The same program after std::cxx::inline: every function is inlined into main, so the graph compiled as framed code is main, with all the loops of the program in it -- and the compile line names, for that one graph, every reason its loops keep the helpers: the sequence rounds (8 of them), the three rounds whose value is collected and the one native round. The values the program prints did not move with the shape of a repetition's value; the grouping on this line did, because the value a loop hands out is read now, so three rounds are named as collecting where one was, and one stays native where two were."
+desc = "The same program after std::cxx::inline: every function is inlined into main, so the graph compiled as framed code is main, with all the loops of the program in it -- and the compile line names, for that one graph, every reason its loops keep the helpers: every loop is a `for` or a `for ... while` over a sequence, so the twelve rounds take the next element of a sequence and none is named as collecting or native. The values the program prints are those of the case; a compile line that names another reason, or a different count, is a red."
 # The whole line is pinned, not its prefix: it carries no node id, no address and no time, so one
 # build prints it the same way every run, and the reasons it lists are the lowering's own -- a
-# lowering that moves it is a change this entry is meant to notice. The reading behind that, run by
-# run, is kept in this repository's history.
-# What makes the needle the whole line is the newline it ends with: `expect_output_contains` finds
-# a needle anywhere in the output, so a needle that stopped at the last reason also matched a longer
-# line, and one did -- the install (d2b27967) printed this same summary as
-# `..., helper: the round contains OPER at pc=291`, the position the reason carried before
-# 9e48ccfc0 dropped it, and a needle ending at `OPER` matched that line too. With the newline,
-# anything after the last reason is a red: a field on the reason's own text, and a fifth reason --
-# a copy of this case whose `main` (test/cases/linear/loops/compiled.cml#main) took one more loop read
-# `..., helper: the round contains OPER, helper: the state is a single value, ...`, which the entry
-# above passed. The comma needle below stays for the message it gives: the line ends at
-# `native rounds`, which carries no count, so a comma after it names a further reason and
-# not the count of a fourth.
-# A reason can also be exchanged for another one of the lowering's own without a graph gaining a
-# loop or a reason: `ticks` reports `helper: the round makes the state tuple anew every round`
-# where it reported `helper: the round contains OPER`, both true of that round (its body builds the
-# next state tuple and prints) and both the helper path -- the three `tick` lines still print. The
-# reason printed is the first the lowerer finds in the round, so the order the round's instructions
-# are laid out in decides which one it is, and a statement's place in its block's chain is what
-# that order comes from now (docs/design/effects/edges.cn.md 4.6). The needles below were recorded
-# from the run that changed it; nothing else on the line moved.
+# lowering that moves it is a change this entry is meant to notice.
+# The newline makes the needle the whole line: `expect_output_contains` finds a needle anywhere in
+# the output, so a needle that stopped at the last reason would match a longer line. With the
+# newline, anything after the last reason is a red: a field on the reason's own text or a further
+# reason. Every loop of this case is a `for` or a `for ... while` over a sequence, and such a loop
+# takes the next element of its sequence every round (docs/design/release/reference/repetition.cn.md,
+# 2.2); that is the reason the lowerer reads first for a loop that iterates
+# (`src/stdlib/std/fvm/jit/backend/x64/x64_backend.cpp#loopRoundsOf`), before the state or the
+# collected values. The comma needle below names the further-reason case after the sequence count;
+# a line that names a collecting or a native round again is a red.
 case = "../../../cases/linear/loops/compiled.cml"
 backends = false
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 sweep = false
 args = ["-vv", "${case}", "${run_inline_jit_hot_threshold0}"]
 expect_exit = 0
-expect_output_contains = ["compiled & cached graph 'main' as framed code", "OnDemand: compiled & cached graph 'main' as framed code; loop rounds: helper: the round takes the next element of a sequence (8 loops), helper: the round collects the values it produces (3 loops), native rounds\n", "30", "21", "29"]
-expect_output_not_contains = ["OnDemand: compiled & cached graph 'main' as framed code; loop rounds: helper: the round takes the next element of a sequence (8 loops), helper: the round collects the values it produces (3 loops), native rounds,", "compile skipped", "Segmentation fault", "dumped core", "GC invariant violated"]
+expect_output_contains = ["compiled & cached graph 'main' as framed code", "OnDemand: compiled & cached graph 'main' as framed code; loop rounds: helper: the round takes the next element of a sequence (12 loops)\n", "30", "21", "29"]
+expect_output_not_contains = ["OnDemand: compiled & cached graph 'main' as framed code; loop rounds: helper: the round takes the next element of a sequence (8 loops)", "OnDemand: compiled & cached graph 'main' as framed code; loop rounds: helper: the round takes the next element of a sequence (12 loops),", "OnDemand: compiled & cached graph 'main' as framed code; loop rounds: helper: the round collects the values it produces", "OnDemand: compiled & cached graph 'main' as framed code; loop rounds: native rounds", "compile skipped", "Segmentation fault", "dumped core", "GC invariant violated"]
