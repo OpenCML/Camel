@@ -63,6 +63,18 @@ try {
     assert.match(lines('check').text, /0 open card\(s\), 2 closed/)
     assert.match(lines().text, /two places became one/, 'a dropped card is not a result')
 
+    const text = (...cards) => cards.map(([id, what]) => `[[card]]\nid = "${id}"\ndo = "${what}"\ndone = "d"\n`).join('\n')
+    const merge = (...sides) => {
+        const files = sides.map((side, i) => path.join(root, `side${i}`))
+        sides.forEach((side, i) => fs.writeFileSync(files[i], text(...side)))
+        return { rc: lines('merge', ...files).rc, text: fs.readFileSync(files[1], 'utf8') }
+    }
+    const [one, two, three] = [['C-8-1', 'a'], ['C-8-2', 'b'], ['C-8-3', 'c']]
+    assert.deepEqual(merge([one], [one, two], [one, three]), { rc: 0, text: text(one, two, three) }, 'each side opened a card')
+    assert.deepEqual(merge([one, two], [two], [one, ['C-8-2', 'new']]), { rc: 0, text: text(['C-8-2', 'new']) }, 'one side closed, the other changed another card')
+    assert.equal(merge([one], [['C-8-1', 'x']], [['C-8-1', 'y']]).rc, 1, 'one card changed two ways')
+    assert.match(merge([one], [], [['C-8-1', 'y']]).text, /<<<<<<</, 'closed here and changed there')
+
     fs.appendFileSync(file('line.toml'), 'stage = "x"\n')
     assert.equal(lines('check').rc, 1)
     console.log('lines.mjs: all checks passed')

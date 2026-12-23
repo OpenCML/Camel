@@ -509,8 +509,11 @@ function parseArgs(argv) {
 
 let seat = ''
 
+// The merge driver .gitattributes names for a line's cards.toml: it merges card by card (lines.mjs).
+const CARDS_DRIVER = `merge.cards.driver=node "${fileURLToPath(new URL('./lines.mjs', import.meta.url)).replaceAll('\\', '/')}" merge %O %A %B`
+
 function git(args, { allowFailure = false } = {}) {
-    const run = spawnSync('git', ['-C', seat, ...args], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
+    const run = spawnSync('git', ['-C', seat, '-c', CARDS_DRIVER, ...args], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
     if (run.status !== 0 && !allowFailure) {
         fail(2, `git ${args.join(' ')} failed in ${seat}: ${(run.stderr || run.stdout || '').trim()}`)
     }
