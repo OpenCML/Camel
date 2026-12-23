@@ -20,7 +20,8 @@
  * reads it and speaks up when passes stop or a branch fails. A branch that needs a build or failed is
  * tried again when its tip moves, and a failed one also once an hour. A branch that did not land while
  * integration moved under it is `overtaken`: that run says nothing about the branch, so the next pass
- * tries it again.
+ * tries it again. One whose tip moved or went away meanwhile is dropped the same way. Branches that change
+ * a tool go last: their checks may take many minutes, and a page does not wait for them.
  *
  * Options: `--remote <name>` (default origin), `--every <seconds>` (default 120), `--host-check <command>`
  * is handed on to merge-batch, `--merge-tool <file>` names another copy of it (the self-check's).
@@ -95,10 +96,12 @@ function lock() {
     return false
 }
 
-/** The branches to look at, with their tips: the ones always looked at, and the ones that say so. */
+/** The branches to look at, with their tips: the ones always looked at, and the ones that say so; pages before tools. */
 function candidates() {
     const rows = git(['for-each-ref', `--format=%(refname:lstrip=3)%09%(objectname)%09%(contents:trailers:key=Fast-Lane,valueonly,separator=%2C)`, `refs/remotes/${opt.remote}`])
-    return rows.split('\n').filter(Boolean).map((row) => row.split('\t')).filter(([name, , trailer]) => ALWAYS.includes(name) || trailer?.trim() === 'yes')
+    const all = rows.split('\n').filter(Boolean).map((row) => row.split('\t')).filter(([name, , trailer]) => ALWAYS.includes(name) || trailer?.trim() === 'yes')
+    const tools = new Set(all.filter(([, sha]) => run(['diff', '--quiet', `${integration}...${sha}`, '--', 'scripts', 'internal/tools']).status !== 0).map(([name]) => name))
+    return [...all.filter(([name]) => !tools.has(name)), ...all.filter(([name]) => tools.has(name))]
 }
 
 function pass() {
@@ -111,7 +114,10 @@ function pass() {
         git(['fetch', '--quiet', '--prune', opt.remote])
         if (git(['status', '--porcelain', '--untracked-files=no'])) throw new Error(`the seat ${seat} has uncommitted changes`)
         const seen = {}
+        const stands = (name, sha) => run(['rev-parse', '-q', '--verify', `refs/remotes/${opt.remote}/${name}`]).stdout?.trim() === sha
         for (const [name, sha] of candidates()) {
+            // An earlier branch of this pass may have taken minutes.
+            if (!stands(name, sha)) continue
             if (run(['merge-base', '--is-ancestor', sha, integration]).status === 0) {
                 if (state.branches[name]?.sha === sha) seen[name] = { ...state.branches[name], outcome: 'landed' }
                 continue
@@ -136,9 +142,9 @@ function pass() {
             if (opt['host-check']) args.push('--host-check', opt['host-check'])
             const out = spawnSync(process.execPath, args, { cwd: seat, encoding: 'utf8', maxBuffer: 1 << 28 })
             const said = `${out.stdout ?? ''}${out.stderr ?? ''}`
-            git(['fetch', '--quiet', opt.remote])
+            git(['fetch', '--quiet', '--prune', opt.remote])
             const landed = run(['merge-base', '--is-ancestor', sha, integration]).status === 0
-            const outcome = landed ? 'landed' : out.status === NEEDS_BUILD ? 'needs-build' : git(['rev-parse', integration]) !== base ? 'overtaken' : 'failed'
+            const outcome = landed ? 'landed' : out.status === NEEDS_BUILD ? 'needs-build' : git(['rev-parse', integration]) !== base || !stands(name, sha) ? 'overtaken' : 'failed'
             const row = { sha, outcome, at: Date.now(), since: same ? last.since : Date.now() }
             if (outcome === 'failed') row.why = said.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('MERGE_BATCH')).slice(-6).join(' / ').slice(-800)
             seen[name] = row

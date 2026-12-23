@@ -112,6 +112,13 @@ try {
     now = pass()
     check('a change to the watch lands without a host run', holds(plugin) && !fs.existsSync(hostRan), now.text)
 
+    const last = branch('aa/tool', { 'internal/tools/camel-remote.ps1': '# replaced while it is checked\n' }, 'a host tool\n\nFast-Lane: yes')
+    const first = branch('zz/page', { 'docs/late.md': 'x\n' }, 'a page\n\nFast-Lane: yes')
+    now = pass('RUN_EXIT=1', `import { execFileSync } from 'node:child_process'\nexecFileSync('git', ['-C', ${JSON.stringify(maker)}, 'push', '--quiet', 'origin', ':aa/tool'])`)
+    check('a page lands before a tool is checked', holds(first) && now.text.indexOf('zz/page') < now.text.indexOf('aa/tool'), now.text)
+    check('a branch taken away meanwhile is not called failed', !holds(last) && now.row('aa/tool').outcome === 'overtaken', now.text)
+
+    git(maker, 'checkout', '--quiet', 'fsh-dev')
     git(maker, 'merge', '--quiet', '--no-ff', '-m', 'the tip comes in', 'origin/integration')
     git(maker, 'commit', '--quiet', '--allow-empty', '-m', 'nothing new')
     git(maker, 'push', '--quiet', 'origin', 'fsh-dev')
