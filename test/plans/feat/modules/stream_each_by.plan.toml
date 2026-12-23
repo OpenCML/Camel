@@ -136,7 +136,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "each_by.cogroup_zip"
-desc = "A co-group body that zips its two group substreams as a tuple space: a round pairs one element of each substream, each substream keeping its own order, once both elements have arrived, and a side that runs out ends its group's pairing. Pinned for array sources and stream sources, a `loop` written directly in the body, the zip inside an ordinary function call, sides of different lengths with a key present on one side only, and a body that reads one substream only."
+desc = "A co-group body that zips its two group substreams as a tuple space: a round pairs one element of each substream, each substream keeping its own order, once both elements have arrived, and a side that runs out ends its group's pairing. Groups interleave by input order: a pair is delivered where the last input element it uses sits, so one group's later pair can come between another group's pairs; the `[17, 8, 41]` expectation pins that (streams.cn.md section 5). Pinned for array sources and stream sources, a `loop` written directly in the body, the zip inside an ordinary function call, sides of different lengths with a key present on one side only, and a body that reads one substream only."
 kind = "behavior"
 case = "../../../cases/modules/stream/each_by_cogroup_zip.cml"
 args = ["${case}", "${backend}"]
