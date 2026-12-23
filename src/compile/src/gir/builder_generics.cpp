@@ -2307,8 +2307,27 @@ compile_graph_ptr_t Builder::instantiateForCall(
             "<{}> ({})",
             strutil::join(withTypes, ", ", [](Type *t) { return t->toString(); }),
             strutil::join(normTypes, ", ", [](Type *t) { return t->toString(); }));
+        // A pack binding is a `TypeCall`; only a type variable left with no binding (`make<T>()`'s
+        // result-only `T`) leaves the selected body unresolvable here. Such a call belongs to the
+        // generic path, whose mismatch report names the undetermined parameter.
+        const auto unboundTemplate = [&]() {
+            if (typed == nullptr ||
+                typed->selected.kind != GCT::TypedTree::SelectedDecl::Kind::Template) {
+                return false;
+            }
+            if (resolution != nullptr && !resolution->typeBindings.empty()) {
+                return std::any_of(
+                    resolution->typeBindings.begin(),
+                    resolution->typeBindings.end(),
+                    [](Type *bound) { return bound == nullptr || containsTypeVar(bound); });
+            }
+            return typed->selected.signature != nullptr &&
+                   containsTypeVar(const_cast<FunctionType *>(typed->selected.signature));
+        };
+        const bool pendingTemplate = unboundTemplate();
         if (resolution != nullptr &&
-            resolution->status == GCT::TypedTree::ResolutionRecord::Status::Selected) {
+            resolution->status == GCT::TypedTree::ResolutionRecord::Status::Selected &&
+            !pendingTemplate) {
             // The record names the body the checker selected; take that one. The
             // declaration-side template and the graph builder's template are paired by the
             // function node they were declared as (template.h), and a graph by its signature.

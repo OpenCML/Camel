@@ -1217,7 +1217,38 @@ std::optional<oper_idx_ptr_t> Builder::resolveSelectedOperatorRule(
     // other rules under the same URI (a native name's overloads share the implementation URI).
     // A selected native declaration carries no group identity: its rule is the one of that URI
     // whose parameters take this call, and every rule under the URI is tried.
-    const bool ruleIdentity = selected.group != nullptr || selected.oper != 0;
+    // `a != b` resolves in `==`'s group (the checker reads the equality group for the written
+    // inequality and negates the one result), while the DREF this call follows still names the
+    // written group. A candidate from a declaring-module overlay also records the group copy the
+    // checker gathered it from, which need not be the group this call's DREF holds the rule in.
+    // Use the recorded group when it actually holds the selected rule; otherwise the group the
+    // call follows answers for it, as it did before the record.
+    const auto holdsRule = [&](const OperatorGroup *group) {
+        if (group == nullptr || selected.uri.empty()) {
+            return false;
+        }
+        const auto &rules = group->resolvers();
+        if (selected.ruleEntity != nullptr) {
+            return std::any_of(rules.begin(), rules.end(), [&](const auto &entry) {
+                return entry.first == selected.uri &&
+                       static_cast<const void *>(entry.second.get()) == selected.ruleEntity;
+            });
+        }
+        if (selected.ruleIndex < rules.size() && rules[selected.ruleIndex].first == selected.uri) {
+            return true;
+        }
+        return std::any_of(rules.begin(), rules.end(), [&](const auto &entry) {
+            return entry.first == selected.uri;
+        });
+    };
+    const OperatorGroup *ruleGroup = ops.get();
+    if (holdsRule(selected.group)) {
+        ruleGroup = selected.group;
+    } else if (!holdsRule(ops.get()) && selected.group != nullptr) {
+        ruleGroup = selected.group;
+    }
+    const auto &ruleResolvers = ruleGroup->resolvers();
+    const bool ruleIdentity   = selected.group != nullptr || selected.oper != 0;
     if (!selected.uri.empty()) {
         // A candidate gathered from another copy of the group (an exported overload set and the
         // target's own set are different group objects) keeps the rule entity, not an index into
@@ -1225,8 +1256,8 @@ std::optional<oper_idx_ptr_t> Builder::resolveSelectedOperatorRule(
         // here does the record's index apply, and only if the index names the same URI.
         std::optional<size_t> identityIndex;
         if (selected.ruleEntity != nullptr) {
-            for (size_t i = 0; i < ops->resolvers().size(); ++i) {
-                if (static_cast<const void *>(ops->resolvers()[i].second.get()) ==
+            for (size_t i = 0; i < ruleResolvers.size(); ++i) {
+                if (static_cast<const void *>(ruleResolvers[i].second.get()) ==
                     selected.ruleEntity) {
                     identityIndex = i;
                     break;
@@ -1234,13 +1265,13 @@ std::optional<oper_idx_ptr_t> Builder::resolveSelectedOperatorRule(
             }
         }
         if (!identityIndex.has_value() && ruleIdentity &&
-            selected.ruleIndex < ops->resolvers().size() &&
-            ops->resolvers()[selected.ruleIndex].first == selected.uri) {
+            selected.ruleIndex < ruleResolvers.size() &&
+            ruleResolvers[selected.ruleIndex].first == selected.uri) {
             identityIndex = selected.ruleIndex;
         }
-        for (size_t i = 0; i < ops->resolvers().size(); ++i) {
-            const std::string &uri               = ops->resolvers()[i].first;
-            const type::resolver_ptr_t &resolver = ops->resolvers()[i].second;
+        for (size_t i = 0; i < ruleResolvers.size(); ++i) {
+            const std::string &uri               = ruleResolvers[i].first;
+            const type::resolver_ptr_t &resolver = ruleResolvers[i].second;
             if (uri != selected.uri || (identityIndex.has_value() && i != *identityIndex)) {
                 continue;
             }
@@ -1306,7 +1337,11 @@ std::optional<oper_idx_ptr_t> Builder::resolveSelectedOperatorRule(
                 }
             }
             if (result.has_value()) {
-                return std::make_shared<OperatorIndex>(ops->name(), *result, uri, ops->operAt(i));
+                return std::make_shared<OperatorIndex>(
+                    ops->name(),
+                    *result,
+                    uri,
+                    ruleGroup->operAt(i));
             }
         }
     }
@@ -1314,7 +1349,7 @@ std::optional<oper_idx_ptr_t> Builder::resolveSelectedOperatorRule(
     // answer refused this call (a static index check, a shape check, a type rule that declines
     // these arguments). The call's report is that refusal, asked of the group's rules by the
     // caller; it is not a missing rule, and the selected signature is not used in its place.
-    if (std::any_of(ops->resolvers().begin(), ops->resolvers().end(), [&](const auto &entry) {
+    if (std::any_of(ruleResolvers.begin(), ruleResolvers.end(), [&](const auto &entry) {
             return entry.first == selected.uri;
         })) {
         return std::nullopt;

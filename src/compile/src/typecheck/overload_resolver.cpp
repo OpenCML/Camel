@@ -50,6 +50,62 @@ const camel::compile::gct::Node *explicitTypeWrittenAt(const UseSite &site, size
                                                        : site.callee;
 }
 
+/// The type states an open shape somewhere: an open rank (`T[...]`), an unknown extent
+/// (`T[?]`), or a composite over one. A native rule whose declared result is open can name a
+/// more precise shape once its own resolver sees the concrete arguments (`tensor:exp` on
+/// `f32[3]` gives `f32[3]`, not `f32[...]`), so its resolver is asked even when the written
+/// form already fits, while a rule whose result is concrete (`>` of two ints) is not.
+bool hasOpenShape(const camel::core::type::Type *type) {
+    if (type == nullptr) {
+        return false;
+    }
+    switch (type->code()) {
+    case camel::core::type::TypeCode::Array: {
+        const auto *array = static_cast<const camel::core::type::ArrayType *>(type);
+        if (array->anyRank()) {
+            return true;
+        }
+        for (const camel::core::type::ExtentForm &extent : array->extents()) {
+            if (!extent.isConstant()) {
+                return true;
+            }
+        }
+        return hasOpenShape(array->elemType());
+    }
+    case camel::core::type::TypeCode::Stream: {
+        const auto *stream = static_cast<const camel::core::type::StreamType *>(type);
+        return hasOpenShape(stream->elemType()) || hasOpenShape(stream->terminalType());
+    }
+    case camel::core::type::TypeCode::Tuple: {
+        const auto *tuple = static_cast<const camel::core::type::TupleType *>(type);
+        return std::any_of(tuple->types().begin(), tuple->types().end(), [](auto *part) {
+            return hasOpenShape(part);
+        });
+    }
+    case camel::core::type::TypeCode::Struct: {
+        const auto *record = static_cast<const camel::core::type::StructType *>(type);
+        const auto parts   = record->named() ? record->typeArgs() : record->types();
+        return std::any_of(parts.begin(), parts.end(), [](auto *part) {
+            return hasOpenShape(part);
+        });
+    }
+    case camel::core::type::TypeCode::Function: {
+        const auto *func = static_cast<const camel::core::type::FunctionType *>(type);
+        return std::any_of(
+                   func->withTypesSpan().begin(),
+                   func->withTypesSpan().end(),
+                   [](auto *part) { return hasOpenShape(part); }) ||
+               std::any_of(
+                   func->normTypesSpan().begin(),
+                   func->normTypesSpan().end(),
+                   [](auto *part) { return hasOpenShape(part); }) ||
+               hasOpenShape(func->exitType());
+    }
+    default:
+        return false;
+    }
+}
+
 // Whether two function types stand for the same call shape: parameter counts, rest/constas
 // flags and parameter types, ignoring parameter names and the written purity (a declaration and
 // the group rule implementing it spell those differently).
@@ -775,6 +831,27 @@ bool argumentFitsParameter(
 Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &env) {
     Fit fit;
     fit.generic = candidate.isGeneric();
+    // An operator's written arguments can be untyped while the checker walks a generic or
+    // lambda body: a receiver parameter (`y + 1`, `v * 2`) has no type until the call supplies
+    // it, and the graph builder reads the call with the concrete types. A `void` operand is not
+    // a type the call wrote: this fit cannot decide, so the builder's own reading answers it.
+    if (site.kind == UseSiteKind::Operator) {
+        const auto untyped = [](Type *type) {
+            return type == nullptr || type->code() == TypeCode::Void;
+        };
+        for (const ArgView &arg : site.normArgs) {
+            if (!arg.fromDefault && untyped(arg.type)) {
+                fit.state = Fit::State::Undecided;
+                return fit;
+            }
+        }
+        for (const ArgView &arg : site.withArgs) {
+            if (!arg.fromDefault && untyped(arg.type)) {
+                fit.state = Fit::State::Undecided;
+                return fit;
+            }
+        }
+    }
     if (candidate.decorated || candidate.form == Candidate::Form::OperatorGroup ||
         (candidate.form == Candidate::Form::OperatorRule && site.kind != UseSiteKind::Operator &&
          !site.operatorSite)) {
@@ -793,9 +870,17 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
                parameter->code() == TypeCode::Array && actual->code() == TypeCode::Array &&
                isUntypedArrayType(actual);
     };
+    // A `var` argument is a variable cell; a parameter reads the value the cell holds
+    // (`valueTypeOf`), as the rule resolvers and the builder's generic path do. Binding a
+    // type variable to the cell instead (`T` = `int[3]&` for `commit(r: T&, v: T)`) makes the
+    // ordinary position of the same call fail to match the same `T`.
+    const auto valueOfArg    = [](const ArgView &arg) { return valueTypeOf(arg.type); };
     const auto fitsParameter = [&](Type *parameter, Type *actual) {
         return (parameter != nullptr && parameter->assignableFrom(actual)) ||
                untypedArrayFits(parameter, actual);
+    };
+    const auto fitsArg = [&](Type *parameter, const ArgView &arg) {
+        return fitsParameter(parameter, valueOfArg(arg));
     };
     const auto argumentForCheck = [&](Type *parameter, Type *actual) -> Type * {
         return untypedArrayFits(parameter, actual) ? parameter : actual;
@@ -898,7 +983,7 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
                     return true;
                 }
                 const auto before = fit.bindings;
-                if (!bindTypeVars(pattern, arg.type, fit.bindings)) {
+                if (!bindTypeVars(pattern, valueOfArg(arg), fit.bindings)) {
                     if (writtenPass) {
                         fit.bindings = before;
                         return true;
@@ -953,16 +1038,14 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
     }
     for (size_t i = 0; i < fixedWith; ++i) {
         const ArgView &arg = *orderedWith[i];
-        if (!arg.fromDefault && !isConcrete(arg.type) &&
-            !fitsParameter(signature->withTypeAt(i), arg.type)) {
+        if (!arg.fromDefault && !isConcrete(arg.type) && !fitsArg(signature->withTypeAt(i), arg)) {
             fit.state = Fit::State::Undecided;
             return fit;
         }
     }
     for (size_t i = 0; i < fixedNorm; ++i) {
         const ArgView &arg = site.normArgs[i];
-        if (!arg.fromDefault && !isConcrete(arg.type) &&
-            !fitsParameter(signature->normTypeAt(i), arg.type)) {
+        if (!arg.fromDefault && !isConcrete(arg.type) && !fitsArg(signature->normTypeAt(i), arg)) {
             fit.state = Fit::State::Undecided;
             return fit;
         }
@@ -1012,7 +1095,7 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
                     return fit;
                 }
             }
-            if (!fitsParameter(parameter, arg.type)) {
+            if (!fitsArg(parameter, arg)) {
                 return fit;
             }
         }
@@ -1028,7 +1111,7 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
                     return fit;
                 }
             }
-            if (!fitsParameter(parameter, arg.type)) {
+            if (!fitsArg(parameter, arg)) {
                 return fit;
             }
         }
@@ -1039,8 +1122,7 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
                 if (arg.fromDefault) {
                     continue;
                 }
-                if (!fitsParameter(element, arg.type) &&
-                    !argumentFitsParameter(element, arg, env, true)) {
+                if (!fitsArg(element, arg) && !argumentFitsParameter(element, arg, env, true)) {
                     return fit;
                 }
             }
@@ -1058,7 +1140,7 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
                     return fit;
                 }
             }
-            if (!fitsParameter(parameter, arg.type) && !valueFitsParameter(parameter, arg.type)) {
+            if (!fitsArg(parameter, arg) && !valueFitsParameter(parameter, arg.type)) {
                 return fit;
             }
         }
@@ -1074,7 +1156,7 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
                     return fit;
                 }
             }
-            if (!fitsParameter(parameter, arg.type) && !valueFitsParameter(parameter, arg.type)) {
+            if (!fitsArg(parameter, arg) && !valueFitsParameter(parameter, arg.type)) {
                 return fit;
             }
         }
@@ -1263,12 +1345,14 @@ Fit fitOperator(const UseSite &site, const Candidate &candidate, const ResolveEn
     const auto askRuleResolver = [&](Fit &target,
                                      const Fit *written = nullptr) -> std::optional<bool> {
         for (const ArgView &arg : site.normArgs) {
-            if (arg.name.has_value() || arg.left || arg.missing || !isConcrete(arg.type)) {
+            if (arg.name.has_value() || arg.left || arg.missing || !isConcrete(arg.type) ||
+                (arg.type != nullptr && arg.type->code() == TypeCode::Void)) {
                 return std::nullopt;
             }
         }
         for (const ArgView &arg : site.withArgs) {
-            if (arg.name.has_value() || arg.left || arg.missing || !isConcrete(arg.type)) {
+            if (arg.name.has_value() || arg.left || arg.missing || !isConcrete(arg.type) ||
+                (arg.type != nullptr && arg.type->code() == TypeCode::Void)) {
                 return std::nullopt;
             }
         }
@@ -1349,8 +1433,41 @@ Fit fitOperator(const UseSite &site, const Candidate &candidate, const ResolveEn
     };
     if (signatureOf(candidate) != nullptr) {
         Fit bySignature = fitCall(site, candidate, env);
+        if (candidate.nativeRule != nullptr && bySignature.state == Fit::State::No) {
+            // The written form refused the candidate outright (a cell argument to `T&`'s rule,
+            // a `Draft` argument to a native graph rule, an open shape the written parameter is
+            // wider than). The rule's own resolver reads the concrete arguments the builder
+            // will hand it; ask it before refusing. A candidate the written form left
+            // undecided is not asked here: that answer belongs to the builder's own reading,
+            // and asking every undecided native rule would re-decide calls the rule sets
+            // already answer (`>` over numbers).
+            const std::optional<bool> accepted = askRuleResolver(bySignature, &bySignature);
+            if (accepted.has_value()) {
+                if (!*accepted) {
+                    return Fit{};
+                }
+                const ConditionAnswer answer = checkWhen(
+                    candidate,
+                    env,
+                    knownFor(candidate, bySignature, site, env),
+                    bySignature);
+                if (answer == ConditionAnswer::Fails) {
+                    return Fit{};
+                }
+                if (answer == ConditionAnswer::Unknown) {
+                    bySignature.state = Fit::State::Undecided;
+                    return bySignature;
+                }
+                bySignature.state = Fit::State::Yes;
+                return bySignature;
+            }
+        }
         if (bySignature.state != Fit::State::No) {
-            if (bySignature.state == Fit::State::Yes && candidate.genericTemplate) {
+            const bool openNativeResult =
+                candidate.nativeRule != nullptr && candidate.signature != nullptr &&
+                candidate.signature->hasExitType() && hasOpenShape(candidate.signature->exitType());
+            if (bySignature.state == Fit::State::Yes &&
+                (candidate.genericTemplate || openNativeResult)) {
                 // The written form binds a generic rule's variables; whether the rule itself
                 // takes these concrete arguments is the rule's answer, and a rule that refuses
                 // them is not a candidate even when its written form fits.

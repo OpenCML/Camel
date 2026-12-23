@@ -2117,7 +2117,31 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                         strutil::join(conditions, "; ", [](const std::string &s) { return s; }));
                 throw BuildAbortException();
             }
-            if (resolution->status == GCT::TypedTree::ResolutionRecord::Status::Selected) {
+            // A generic template whose type variables are not all bound (or whose result type
+            // the checker cannot state yet) is not a complete answer: the generic call path
+            // still chooses it and reports the undetermined type parameter, as it did before
+            // the operator record. Only a complete selection names the body here.
+            // A type pack binding is a `TypeCall`, not a type variable: a generic whose only
+            // non-concrete binding is a pack (`fill<a, b>`, rest arguments) still has a body
+            // here. Pending means a type variable with no binding at all (`make<T>()`'s result-only
+            // `T`), which only the generic call path can report as undetermined.
+            const auto unboundTemplate = [&]() {
+                if (typed == nullptr ||
+                    typed->selected.kind != GCT::TypedTree::SelectedDecl::Kind::Template) {
+                    return false;
+                }
+                if (!resolution->typeBindings.empty()) {
+                    return std::any_of(
+                        resolution->typeBindings.begin(),
+                        resolution->typeBindings.end(),
+                        [](Type *bound) { return bound == nullptr || containsTypeVar(bound); });
+                }
+                return typed->selected.signature != nullptr &&
+                       containsTypeVar(const_cast<FunctionType *>(typed->selected.signature));
+            };
+            const bool pendingTemplate = unboundTemplate();
+            if (resolution->status == GCT::TypedTree::ResolutionRecord::Status::Selected &&
+                !pendingTemplate) {
                 // A selected body the builder cannot find is not a reason to ask the rule group
                 // instead: the record is the choice, and a group is a different candidate set.
                 // The one exception is stated below and checked by URI: a native declaration's
@@ -2794,11 +2818,14 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             // own name, unchanged.
             const char *negatedWhole       = negatedWholeOf(writtenGroup);
             const std::string &reportGroup = negatedWhole != nullptr ? writtenGroup : ops->name();
-            // `a != b` over the built-in `==`: the group resolved here is `==`'s (operatorDrefOf),
-            // and what that gives is negated at the end of this call, over this one result
-            // (`negateResult`, below). Its single reader is there, so the built-in path needs
-            // no entry in negatedEqualities_.
-            if (negatedWhole != nullptr && camel::core::isEqualityOperatorGroup(ops->name())) {
+            // `a != b` over `==`: whether the group resolved here is `==`'s (operatorDrefOf names
+            // it directly when no program overload is present) or the written `!=` group carrying
+            // the program's equality overloads, what the equality rule gives is negated at the
+            // end of this call, over this one result (`negateResult`, below). A program equality
+            // chosen as a body leaves through the body branch above, which reads
+            // negatedEqualities_; an applicable native equality reached here still needs the
+            // negation even when a program equality exists for another type.
+            if (negatedWhole != nullptr) {
                 negateResult = true;
             }
             if (auto expanded = explicitOperatorTypes_.contains(targetNode)
