@@ -36,6 +36,6 @@ func apply(f: (x: int) => int, x: int) => int {
 }
 
 func main() spelling sync {
-    let total = loop sum = 0 for k in 0..300 do sum + apply(if k % 2 == 0 then fresh(three) else fresh(five), k)
+    let total = (loop sum = 0 for k in 0..300 do sum + apply(if k % 2 == 0 then fresh(three) else fresh(five), k))->last
     println(total)
 }

@@ -1,9 +1,4 @@
 [[card]]
-id = "C-1216-463"
-do = "program_form 在计数模式崩溃（round 结果元组多还一次；与 C-467 同一处，并入 C-467 修）"
-done = "program_form 在计数模式下通过，消毒构建无报告"
-
-[[card]]
 id = "C-1216-471"
 do = "查清 gpu_scope 静态聚合参数的偶发崩溃并修好"
 done = "同一二进制连跑 20 次全过"
@@ -28,11 +23,6 @@ done = "消毒构建下 tuple_state 与 box_of_a_round 无报告"
 id = "C-1216-345"
 do = "多线程任务池路径上，交出的值补记已交出"
 done = "para.core 的 3 条快层与 2 条慢层红灯转绿"
-
-[[card]]
-id = "C-1216-467"
-do = "loop_element_tangent 计数模式红：round 结果元组被多还一次（并 C-463 同一处）"
-done = "d467 两例 nvm/fvm 过、ASan 无报告；计数核对多还/漏还 0；program_form Count 绿"
 
 [[card]]
 id = "C-1216-464"

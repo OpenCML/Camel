@@ -14,11 +14,6 @@ do = "337 新红 2 条：runtime.exit_type 两条被规则两侧结果类型检�
 done = "两条红绿（edit 换出口、块错误值含图名+两类型）；改期望列 文件:条目 原文/新文/依据；ExitTypeMismatch 引用 0（代码/registry/examples/生成件），检查仍一处、旧号按退役写法不复用；changed 对 337 表 new=0；guards/AST/traces"
 
 [[card]]
-id = "C-1216-523"
-do = "Windows CI 独有 37 条只读归类（run 51384399531；名单在 12-24 报点页/backlog C-1224-1）：rules、runtime.invariants、recursion_depth_limit、unitcache 等；按原因分（栈深/路径分隔符/换行/超时等），每类一条建议卡"
-done = "37 条每条有原因与证据（日志原文+代码行）；归成类、每类一条建议卡；确与产品无关的才按 12-17 口径只记账；只读不改码；排红测试线之后"
-
-[[card]]
 id = "C-1216-524"
 do = "旧卡不在、338 表仍红 4 行：compile.ref/ref.one_box_two_names_order、compile.ref/ref.unrelated_order（ref 图读/写顺序边缺，edges=[]）；linear.order_edges_regions.interp/.nvm（z=5 未成携带状态，final.0 TypeNotIndexable）；查根因修或写清归谁"
 done = "4 行有根因与代码行；修或立归属；changed 对 338 表 new=0；guards/AST/traces"
@@ -77,3 +72,18 @@ done = "Windows Release rules.from_functions 绿；Linux 552/920、Debug 568/936
 id = "C-1216-536"
 do = "test/tools/staticcheck/CMakeLists.txt 只在 UNIX AND NOT APPLE 生成 camel-staticcheck.map，用例却在 Windows 无条件读：给 Windows 真 map/工具链，或在该宿主 skip 并写因，别报假绿"
 done = "Windows 该行 skip 且原因明确（或带真图读数通过）；Linux 读数不变；不把 ld -r/nm/ar 硬套 Windows"
+
+[[card]]
+id = "C-1216-537"
+do = "旧期望行转产品阻断：cc_backward_export.ort 旧 loop 值已正（C-498 批次 1）；缺的是数组 append 的 ONNX 导出降级（src/stdlib/onnx/exporter.cpp:4861）；与 C-1210-1076 互相引用；查根因修或立归属"
+done = "有根因与代码行；该例转绿或立归属；changed 对 338 表 new=0；guards/AST/traces"
+
+[[card]]
+id = "C-1216-538"
+do = "state::set 只写不读，却因 uses var 统一记成读改写（RMW），两次 set 之间多出同步边；过约束不算错、低优先；改成只写要连 uses var 与同键去重一起看；C-524 期望里 set^set 只断言先后"
+done = "state::set 的访问方式按只写记（或写明为何保持 RMW 及后果）；两次 set 无多余同步边；期望 set^set 不依赖边种；changed new=0；guards/AST/traces"
+
+[[card]]
+id = "C-1216-539"
+do = "核 C-467 的计数行条件在默认模式是否也挡了内联指令：fannkuch、排序、循环里反复取数组长度三例，改前 vs 改后字节码内联指令少了几条；少了就把条件收窄到真会执行这些行的情形"
+done = "三例改前/改后字节码内联指令数逐例对比；若少了→条件收窄后默认模式内联指令数与改前相同、计数模式不变；changed 对 338 表 new=0；guards/AST/traces"

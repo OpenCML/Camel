@@ -173,12 +173,11 @@ bool MemberWalk::nodeCallFunc(
                                   : nullptr;
         // The answer of a call through a value read a member at a time has its
         // cotangent in the members' slots: the join writes it as one value, the shape
-        // the transposed function takes.
-        if (cotangent[ref] == rt::kInvalidNodeRef) {
-            if (const auto slots = memberCotangents.find(ref);
-                slots != memberCotangents.end() && !joinMemberRead(ref, slots->second)) {
-                return false;
-            }
+        // the transposed function takes, and adds any whole cotangent the answer also
+        // carries.
+        if (const auto slots = memberCotangents.find(ref);
+            slots != memberCotangents.end() && !joinMemberRead(ref, slots->second)) {
+            return false;
         }
         const gc_node_ref_t cotangentOfCall = cotangent[ref];
         if (transposedType != nullptr && transposedType->exitType() != nullptr &&
@@ -443,26 +442,26 @@ bool MemberWalk::nodeCallFunc(
         return true;
     }
     // The cotangent this call's answer carries, before it is named below. A call whose
-    // answer the body read **one member at a time** (`p.0`, `p.1`) has no whole
-    // cotangent anywhere: the component reads filed their cotangents in
+    // answer the body read **one member at a time** (`p.0`, `p.1`) has its cotangent in
+    // the component reads' slots: the component reads filed their cotangents in
     // `memberCotangents` and marked the call answered, and the member this step builds
     // is handed the whole of what the call answered. So the parts are joined back into
     // that whole here -- the same join a parameter read by member gets
-    // (`joinMemberRead`) -- rather than left as the hole an unassembled aggregate would
-    // put in the member's argument list.
-    if (cotangent[ref] == rt::kInvalidNodeRef) {
-        const auto answerSlots = memberCotangents.find(ref);
-        if (answerSlots == memberCotangents.end()) {
-            // Nothing read the answer: no cotangent reaches the member, and a call with
-            // a missing argument is not a shape the encoder has. Named, not built.
-            refuse(TransposeRefusalCause::Component);
-            os << " node=" << ref << " callee=" << callee->name()
-               << " why=no-cotangent-for-the-answer\n";
-            return false;
-        }
+    // (`joinMemberRead`), with any whole cotangent the answer also carries added to it --
+    // rather than left as the hole an unassembled aggregate would put in the member's
+    // argument list.
+    const auto answerSlots = memberCotangents.find(ref);
+    if (answerSlots != memberCotangents.end()) {
         if (!joinMemberRead(ref, answerSlots->second)) {
             return false;
         }
+    } else if (cotangent[ref] == rt::kInvalidNodeRef) {
+        // Nothing read the answer: no cotangent reaches the member, and a call with
+        // a missing argument is not a shape the encoder has. Named, not built.
+        refuse(TransposeRefusalCause::Component);
+        os << " node=" << ref << " callee=" << callee->name()
+           << " why=no-cotangent-for-the-answer\n";
+        return false;
     }
     // The member, built as the shape the participating set names -- the same build the
     // arm path asks for, one graph per callee. It is built **before** the signature is

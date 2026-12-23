@@ -41,9 +41,9 @@ bool MemberWalk::nodePick(gc_node_ref_t ref, const camel::runtime::GCNode *node)
     // joined, not added: only one of them ran.
     // A join whose tuple was read member by member (a branch that yields the tangents
     // of several members) is answered by the members' cotangents, joined as the other
-    // aggregates are.
+    // aggregates are. A join also used whole keeps that cotangent in the same sum.
     if (const auto memberSlots = memberCotangents.find(ref);
-        memberSlots != memberCotangents.end() && cotangent[ref] == rt::kInvalidNodeRef) {
+        memberSlots != memberCotangents.end()) {
         if (!joinMemberRead(ref, memberSlots->second)) {
             return false;
         }

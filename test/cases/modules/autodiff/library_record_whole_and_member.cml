@@ -1,0 +1,195 @@
+/**
+ * Aggregates used whole and by member at once, under the library's reverse transform, the engine's
+ * gradient and a central difference. A whole use hands the aggregate a whole cotangent; a member
+ * read hands it a slot; the library must add the two instead of keeping only one:
+ *
+ *   read_both          `ps[1]` through `sumP` and by `p.x`              at w = 2: value 15, gradient 6
+ *   branch_both        a branch join through `sumT` and by `t.0`        at w = 2: value 7, gradient 3
+ *   branch_callee_both a callee answer used whole and by member         at w = 2: value 7, gradient 3
+ *   branch_return_both a branch returned in an aggregate and read by y  at w = 2: value 7, gradient 3
+ *   fill_both          a tuple construction used whole and by member    at w = 2: value 8, gradient 4
+ *   fill_return_both   a construction returned in an aggregate          at w = 2: value 10, gradient 5
+ *   record_fill_both   a record construction used whole and by member   at w = 2: value 10, gradient 5
+ *
+ * The negative branch arm is also read at w = -2, where the value is -9 and the gradient is 6. The
+ * array read is an operator, the joins are picks, the returned aggregates pass through call
+ * answers, and the constructions are fills, so each place that holds an aggregate is covered.
+ */
+import { grad as engine_grad } from autodiff
+import { grad } from vjp
+
+type P = { x: float, y: float }
+
+/// The record's sum: the parameter is used whole.
+func sumP(p: P) => float {
+    return p.x + p.y
+}
+
+/// The tuple's sum: the parameter is used whole.
+func sumT(t: (float, float)) => float {
+    return t.0 + t.1
+}
+
+/// The array's second record, used whole through `sumP` and by one member.
+with <w: float>
+func read_both() => float {
+    let ps = [{ x: w, y: 1.0 }, { x: 2.0 * w, y: 3.0 }]
+    let p = ps[1]
+    return sumP(p) + p.x * 2.0
+}
+
+/// A branch join producing a tuple, used whole through `sumT` and by one member.
+with <w: float>
+func branch_both() => float {
+    let t = if w > 0.0 then (w, 1.0) else (2.0 * w, 3.0)
+    return sumT(t) + t.0 * 2.0
+}
+
+/// A branch join in a callee whose answer the caller uses whole and by one member.
+func choose(w: float) => (float, float) {
+    return if w > 0.0 then (w, 1.0) else (2.0 * w, 3.0)
+}
+
+with <w: float>
+func branch_callee_both() => float {
+    let t = choose(w)
+    return sumT(t) + t.0 * 2.0
+}
+
+/// A branch join returned as one component of an aggregate and also read by one member.
+func choose_pair(w: float) => ((float, float), float) {
+    let t = if w > 0.0 then (w, 1.0) else (2.0 * w, 3.0)
+    let y = t.0 * 2.0
+    return (t, y)
+}
+
+with <w: float>
+func branch_return_both() => float {
+    let (t, y) = choose_pair(w)
+    return sumT(t) + y
+}
+
+/// A tuple construction used whole through `sumT` and by one member.
+with <w: float>
+func fill_both() => float {
+    let t = (w, 2.0 * w)
+    return sumT(t) + t.0
+}
+
+/// A record construction used whole through `sumP` and by one member.
+with <w: float>
+func record_fill_both() => float {
+    let q = { x: w, y: 2.0 * w }
+    return sumP(q) + q.x * 2.0
+}
+
+/// A tuple construction returned as one component of an aggregate and also read by one member.
+func fill_pair(w: float) => ((float, float), float) {
+    let t = (w, 2.0 * w)
+    let y = t.0 * 2.0
+    return (t, y)
+}
+
+with <w: float>
+func fill_return_both() => float {
+    let (t, y) = fill_pair(w)
+    return sumT(t) + y
+}
+
+func read_both_at(w: float) => float {
+    return read_both<w>()
+}
+
+func branch_both_at(w: float) => float {
+    return branch_both<w>()
+}
+
+func branch_callee_both_at(w: float) => float {
+    return branch_callee_both<w>()
+}
+
+func branch_return_both_at(w: float) => float {
+    return branch_return_both<w>()
+}
+
+func fill_both_at(w: float) => float {
+    return fill_both<w>()
+}
+
+func fill_return_both_at(w: float) => float {
+    return fill_return_both<w>()
+}
+
+func record_fill_both_at(w: float) => float {
+    return record_fill_both<w>()
+}
+
+func close(a: float, b: float) => bool {
+    let d = if a > b then a - b else b - a
+    let m = if b > 1.0 then b else if b < -1.0 then 0.0 - b else 1.0
+    return d <= 0.000001 * m
+}
+
+func main() sync {
+    let h = 0.000001
+    let rv = read_both_at(2.0)
+    let re = engine_grad(read_both)<2.0>()
+    let rl = grad(read_both)<2.0>()
+    let rf = (read_both_at(2.0 + h) - read_both_at(2.0 - h)) / (2.0 * h)
+    'record_whole read value={} engine={} fd={} fd_agrees={}'->format<rv, re, rf, close(rf, re)>->println
+    'record_whole read library={} library_agrees={}'->format<rl, close(rl, re)>->println
+    let bv = branch_both_at(2.0)
+    let be = engine_grad(branch_both)<2.0>()
+    let bl = grad(branch_both)<2.0>()
+    let bf = (branch_both_at(2.0 + h) - branch_both_at(2.0 - h)) / (2.0 * h)
+    'record_whole branch value={} engine={} fd={} fd_agrees={}'->format<bv, be, bf, close(bf, be)>->println
+    'record_whole branch library={} library_agrees={}'->format<bl, close(bl, be)>->println
+    let nv = branch_both_at(-2.0)
+    let ne = engine_grad(branch_both)<-2.0>()
+    let nl = grad(branch_both)<-2.0>()
+    let nf = (branch_both_at(-2.0 + h) - branch_both_at(-2.0 - h)) / (2.0 * h)
+    'record_whole branch_neg value={} engine={} fd={} fd_agrees={}'->format<nv, ne, nf, close(nf, ne)>->println
+    'record_whole branch_neg library={} library_agrees={}'->format<nl, close(nl, ne)>->println
+    let cv = branch_callee_both_at(2.0)
+    let ce = engine_grad(branch_callee_both)<2.0>()
+    let cl = grad(branch_callee_both)<2.0>()
+    let cf = (branch_callee_both_at(2.0 + h) - branch_callee_both_at(2.0 - h)) / (2.0 * h)
+    'record_whole callee value={} engine={} fd={} fd_agrees={}'->format<cv, ce, cf, close(cf, ce)>->println
+    'record_whole callee library={} library_agrees={}'->format<cl, close(cl, ce)>->println
+    let cnv = branch_callee_both_at(-2.0)
+    let cne = engine_grad(branch_callee_both)<-2.0>()
+    let cnl = grad(branch_callee_both)<-2.0>()
+    let cnf = (branch_callee_both_at(-2.0 + h) - branch_callee_both_at(-2.0 - h)) / (2.0 * h)
+    'record_whole callee_neg value={} engine={} fd={} fd_agrees={}'->format<cnv, cne, cnf, close(cnf, cne)>->println
+    'record_whole callee_neg library={} library_agrees={}'->format<cnl, close(cnl, cne)>->println
+    let rv2 = branch_return_both_at(2.0)
+    let re2 = engine_grad(branch_return_both)<2.0>()
+    let rl2 = grad(branch_return_both)<2.0>()
+    let rf2 = (branch_return_both_at(2.0 + h) - branch_return_both_at(2.0 - h)) / (2.0 * h)
+    'record_whole returned value={} engine={} fd={} fd_agrees={}'->format<rv2, re2, rf2, close(rf2, re2)>->println
+    'record_whole returned library={} library_agrees={}'->format<rl2, close(rl2, re2)>->println
+    let rnv = branch_return_both_at(-2.0)
+    let rne = engine_grad(branch_return_both)<-2.0>()
+    let rnl = grad(branch_return_both)<-2.0>()
+    let rnf = (branch_return_both_at(-2.0 + h) - branch_return_both_at(-2.0 - h)) / (2.0 * h)
+    'record_whole returned_neg value={} engine={} fd={} fd_agrees={}'->format<rnv, rne, rnf, close(rnf, rne)>->println
+    'record_whole returned_neg library={} library_agrees={}'->format<rnl, close(rnl, rne)>->println
+    let fv = fill_both_at(2.0)
+    let fe = engine_grad(fill_both)<2.0>()
+    let fl = grad(fill_both)<2.0>()
+    let ff = (fill_both_at(2.0 + h) - fill_both_at(2.0 - h)) / (2.0 * h)
+    'record_whole fill value={} engine={} fd={} fd_agrees={}'->format<fv, fe, ff, close(ff, fe)>->println
+    'record_whole fill library={} library_agrees={}'->format<fl, close(fl, fe)>->println
+    let grv = fill_return_both_at(2.0)
+    let gre = engine_grad(fill_return_both)<2.0>()
+    let grl = grad(fill_return_both)<2.0>()
+    let grf = (fill_return_both_at(2.0 + h) - fill_return_both_at(2.0 - h)) / (2.0 * h)
+    'record_whole fill_returned value={} engine={} fd={} fd_agrees={}'->format<grv, gre, grf, close(grf, gre)>->println
+    'record_whole fill_returned library={} library_agrees={}'->format<grl, close(grl, gre)>->println
+    let qv = record_fill_both_at(2.0)
+    let qe = engine_grad(record_fill_both)<2.0>()
+    let ql = grad(record_fill_both)<2.0>()
+    let qf = (record_fill_both_at(2.0 + h) - record_fill_both_at(2.0 - h)) / (2.0 * h)
+    'record_whole record_fill value={} engine={} fd={} fd_agrees={}'->format<qv, qe, qf, close(qf, qe)>->println
+    'record_whole record_fill library={} library_agrees={}'->format<ql, close(ql, qe)>->println
+}

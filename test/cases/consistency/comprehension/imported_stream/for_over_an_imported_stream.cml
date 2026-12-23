@@ -4,7 +4,9 @@
  * reaches the type's own `operator for` exactly as it does when the type is written here: the rounds
  * are 2, 3 and 4, and a second loop starts the stream over and counts all three again.
  *
- * A loop over a stream leaves the state its last round left.
+ * A loop over a stream hands the stream of the states its rounds leave (design/release reference
+ * `repetition` :36, :104-106); a reader that wants the state the last round left reads it with
+ * `->last`.
  *
  * An EACH over the same value is the other half of the space and is not asserted yet: it walks a
  * stream too (docs/design-principles-log.cn.md, the undecided list's item 27), and that form lands
@@ -16,7 +18,7 @@ import { Counter } from lib
 
 func main() sync {
     let c: Counter = { lo: 2, hi: 5 }
-    // The value each loop leaves is the state its own last round left.
-    println(loop acc = 0 for i in c do acc * 10 + i)
-    println(loop n = 0 for i in c do n + 1)
+    // Each loop hands the stream of its states; `->last` is the state its own last round left.
+    println((loop acc = 0 for i in c do acc * 10 + i)->last)
+    println((loop n = 0 for i in c do n + 1)->last)
 }

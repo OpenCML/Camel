@@ -77,16 +77,16 @@ class Program;
 /// and that value is a sentinel, not an id -- every such type answers it. Naming one of those by
 /// `kNoTypeId` therefore names all of them, and one entry would then rewrite every un-interned type
 /// in the program, including types in graphs this substitution was never asked about. So an entry
-/// whose `from` is not in the table is kept as the *object* it was given (`sameObject_`) and matched
-/// by address: a substitution reaches exactly the objects it was handed, and nothing else.
+/// whose `from` is not in the table is kept as the *object* it was given (`sameObject_`) and
+/// matched by address: a substitution reaches exactly the objects it was handed, and nothing else.
 ///
 /// Such a case is not hypothetical. A rule's right side that is a closure leaves the rule's
 /// `name__rhs` graph with a signature result the table does not hold (`stdlib/rulesets/jvp.cml`,
 /// `stdlib/rulesets/transpose.cml`: `pow_d(x, y) => (dx, dy) => ...`), and `std::defunctionalize`
 /// collects every object equal to a value's type in order to retype all of them
 /// (`defunctionalize.cpp`, the `equivalents` table). Before this was kept by address, a program
-/// importing those rulesets was refused by `std::defunctionalize` with `RuntimeDiag::ExitTypeMismatch`
-/// on `rulesets.jvp::jvp_pow_d__rhs`: the signature result had been rewritten to an unrelated
+/// importing those rulesets was refused by `std::defunctionalize` on
+/// `rulesets.jvp::jvp_pow_d__rhs`: the signature result had been rewritten to an unrelated
 /// family's enum, which is `apply` answering a pair whose key was `kNoTypeId`.
 class GraphTypeSubstitution {
   public:

@@ -36,7 +36,6 @@
 #include "camel/runtime/control_regions.h"
 #include "camel/runtime/cycle.h"
 #include "camel/runtime/graph.h"
-#include "camel/runtime/graph_exit_type.h"
 #include "camel/runtime/graph_ref_check.h"
 #include "camel/runtime/node_operator.h"
 #include "camel/runtime/program.h"
@@ -119,16 +118,6 @@ class EdgeChecker {
         return std::move(violations_);
     }
 
-    /// The one violation that is the program's error rather than a graph written by mistake: the
-    /// value the graph hands on is not of the type its own signature declares (see
-    /// `checkReturnValueType`). It is kept out of `violations_` because the two are reported as
-    /// different diagnostics -- a graph that breaks a structural invariant is a defect of whatever
-    /// wrote it, and `validateRuntimeGraphEdges` says so, while this one is the program's own
-    /// rewrite having written a value of the wrong type, and the run says that instead. A graph can
-    /// have at most one exit, so at most one of these.
-    std::optional<camel::runtime::GraphExitTypeMismatch> takeExitTypeMismatch() {
-        return std::move(exitTypeMismatch_);
-    }
 
     /// The violations of `checkPortTypes` alone: a graph's ports are the parameters its own
     /// signature declares. Asked of every graph a commit encodes, beside the seal
@@ -420,19 +409,16 @@ class EdgeChecker {
             declared->equals(camel::execute::faultIsolationResultType(actual))) {
             return;
         }
-        const std::string_view name = graph_.nodeName(returned);
-        std::string where           = std::format("node {}", returned);
-        if (!name.empty()) {
-            where += std::format(", the value '{}'", name);
-        }
-        // The program's own error, with the facts its report needs (see GraphExitTypeMismatch):
-        // the graph, the value, both types and the value's origin when the node records one.
-        exitTypeMismatch_.emplace(
-            std::string(graph_.name()),
-            std::move(where),
+        std::string what = std::format(
+            "the value the graph '{}' hands on has type '{}', and the graph declares '{}'",
+            graph_.name(),
             actual->toString(),
-            declared->toString(),
-            graph_.nodeOrigin(returned));
+            declared->toString());
+        const std::string_view name = graph_.nodeName(returned);
+        if (!name.empty()) {
+            what += std::format(", the value '{}'", name);
+        }
+        report(returned, what);
     }
 
     /// A type that is still being decided: a name whose target is not filled in, or a type
@@ -1258,8 +1244,6 @@ class EdgeChecker {
     const GCGraph &graph_;
     const GraphState state_;
     std::vector<std::string> violations_;
-    /// See `takeExitTypeMismatch`.
-    std::optional<camel::runtime::GraphExitTypeMismatch> exitTypeMismatch_;
 };
 
 } // namespace
@@ -1282,15 +1266,6 @@ void validateRuntimeGraphEdges(const Program &program, const GCGraph *graph, Gra
     EdgeChecker checker(program, *graph, state);
     const std::vector<std::string> violations = checker.run();
     if (violations.empty()) {
-        // Nothing structural is broken. What can be left is the one violation that is the
-        // program's error rather than the graph's: the value the exit hands on is not of the type
-        // the signature declares. It travels as its own exception, so the pass boundary reports it
-        // as `RuntimeDiag::ExitTypeMismatch` and says what the program has to change, instead of
-        // `PassInternalError`, which is what a broken graph answers. A graph with a structural
-        // violation as well is reported as that: a defect first.
-        if (auto mismatch = checker.takeExitTypeMismatch()) {
-            throw std::move(*mismatch);
-        }
         return;
     }
     std::string text = std::format(
