@@ -291,6 +291,19 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
 [[tests]]
+name = "loop_gradient.whole_and_member_gradient"
+desc = "A loop's last state tuple read both whole and by member in the same function: after three rounds it is `(acc, j, total)`, passed whole to `sum_states` and also read by its `total` member. The reverse loop must add the whole cotangent and the member use; the library and a central difference both answer 27.0 at w = 2, and the value is 33.0."
+kind = "behavior"
+case = "../../../cases/compile/transforms/loop_whole_and_member_gradient.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 0
+expect_output_contains = ["loop_whole_and_member value=33.0", "loop_whole_and_member library=27.0 library_agrees=true"]
+expect_output_not_contains = ["fd_agrees=false", "library_agrees=false"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
 name = "loop_gradient.vector_matrix_product_gradient"
 desc = "A vector times a matrix and a matrix times a vector: the transpose puts the outer product on the matrix side; every number is the dedicated engine's."
 kind = "behavior"

@@ -168,83 +168,52 @@ bool MemberWalk::nodeFill(gc_node_ref_t ref, const camel::runtime::GCNode *) {
     // The value that holds a tuple hands each slot to the component it belongs to. The
     // slots nobody read are zeros, not holes: a component that is not asked for pulls
     // back nothing, and saying so with a zero is the same statement a parameter no
-    // cotangent reached makes below.
-    const auto found = memberCotangents.find(ref);
-    if (found == memberCotangents.end()) {
-        // The cotangent arrived at the construction itself: the member-wise projection is
-        // `projectFillCotangent`, the same rule a seeded arm walk calls. A construction that
-        // cannot place its members is refused by name, never dropped.
-        const FillProjection projection = projectFillCotangent(
-            walkCtx,
-            ref,
-            cotangent[ref],
-            [this](gc_node_ref_t target, gc_node_ref_t member) { addCotangent(target, member); });
-        if (projection.failure != FillProjectionFailure::None) {
-            refuse(TransposeRefusalCause::Kind);
-            switch (projection.failure) {
-            case FillProjectionFailure::None:
-                break;
-            case FillProjectionFailure::NoPayload:
-                os << " node=" << ref << " kind=fill no-payload\n";
-                break;
-            case FillProjectionFailure::NoWholeCotangent:
-                // The two numbers the guard compared, so the line says *which* fact failed:
-                // `members=-` is a type that states no member count at all (the repair is a
-                // declaration), and a number that is not `parts=` is a construction whose
-                // operands are not its members. A line without them says only that some
-                // count disagreed, which is not a reading.
-                os << " node=" << ref << " kind=fill whole-cotangent node=" << ref << " type="
-                   << (projection.wholeType != nullptr ? projection.wholeType->toString()
-                                                       : std::string("?"))
-                   << " members=";
-                if (projection.memberCountByLayout || projection.membersByIndex) {
-                    os << projection.memberCount;
-                } else {
-                    os << '-';
-                }
-                os << " parts=" << projection.parts << '\n';
-                break;
-            case FillProjectionFailure::UnreadableMember:
-                os << " node=" << ref << " kind=fill member-type node=" << ref << '\n';
-                break;
-            }
-            return false;
-        }
-        return true;
-    }
-    const auto memberFill = fillPayloadOf(*function, ref);
-    if (!memberFill) {
-        refuse(TransposeRefusalCause::Kind);
-        os << " node=" << ref << " kind=fill no-payload\n";
+    // cotangent reached makes below. A construction used both whole and by member has
+    // the two uses summed first (`joinMemberRead`), so no whole cotangent is dropped when
+    // member slots exist; the projection then hands each member its part of that sum.
+    if (const auto found = memberCotangents.find(ref);
+        found != memberCotangents.end() && !joinMemberRead(ref, found->second)) {
         return false;
     }
-    const std::vector<gc_node_ref_t> &parts = memberFill->values;
-    for (size_t i = 0; i < parts.size(); ++i) {
-        if (isConstant(parts[i])) {
-            continue;
-        }
-        const gc_node_ref_t part =
-            i < found->second.size() ? found->second[i] : rt::kInvalidNodeRef;
-        if (part != rt::kInvalidNodeRef) {
-            addCotangent(parts[i], part);
-            continue;
-        }
-        // The zero of a slot nobody read is the zero of that component's own cotangent
-        // space, read from the component's type (`Tangent<f32>` is `f32`) and built by
-        // that space's own zero (`zeroOfSpaceOf`): a component with no cotangent space
-        // has no zero to write, so the slot is refused rather than handed a `float`.
-        Type *const componentType = cotangentTypeOf(parts[i]);
-        const gc_node_ref_t zero  = zeroOfSpaceOf(
-            draft,
-            componentType,
-            parts[i] < forwardOf.size() ? forwardOf[parts[i]] : rt::kInvalidNodeRef);
-        if (componentType == nullptr || zero == rt::kInvalidNodeRef) {
-            os << "TRANSPOSE function=" << function->name() << " component-zero node=" << parts[i]
-               << " slot=" << i << " no-cotangent-zero\n";
-            complete = false;
+    // The cotangent arrived at the construction itself or was joined from the slots
+    // above: the member-wise projection is `projectFillCotangent`, the same rule a seeded
+    // arm walk calls. A construction that cannot place its members is refused by name,
+    // never dropped.
+    const FillProjection projection = projectFillCotangent(
+        walkCtx,
+        ref,
+        cotangent[ref],
+        [this](gc_node_ref_t target, gc_node_ref_t member) { addCotangent(target, member); });
+    if (projection.failure != FillProjectionFailure::None) {
+        refuse(TransposeRefusalCause::Kind);
+        switch (projection.failure) {
+        case FillProjectionFailure::None:
+            break;
+        case FillProjectionFailure::NoPayload:
+            os << " node=" << ref << " kind=fill no-payload\n";
+            break;
+        case FillProjectionFailure::NoWholeCotangent:
+            // The two numbers the guard compared, so the line says *which* fact failed:
+            // `members=-` is a type that states no member count at all (the repair is a
+            // declaration), and a number that is not `parts=` is a construction whose
+            // operands are not its members. A line without them says only that some
+            // count disagreed, which is not a reading.
+            os << " node=" << ref << " kind=fill whole-cotangent node=" << ref << " type="
+               << (projection.wholeType != nullptr ? projection.wholeType->toString()
+                                                   : std::string("?"))
+               << " members=";
+            if (projection.memberCountByLayout || projection.membersByIndex) {
+                os << projection.memberCount;
+            } else {
+                os << '-';
+            }
+            os << " parts=" << projection.parts << '\n';
+            break;
+        case FillProjectionFailure::UnreadableMember:
+            os << " node=" << ref << " kind=fill member-type node=" << ref << '\n';
             break;
         }
-        addCotangent(parts[i], zero);
+        return false;
     }
     return true;
 }

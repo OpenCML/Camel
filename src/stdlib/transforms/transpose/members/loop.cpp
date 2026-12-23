@@ -15,6 +15,7 @@
 
 #include "camel/core/operator_names.h"
 #include "camel/core/operator_table.h"
+#include "camel/core/type/tree.h"
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -831,41 +832,62 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
     // A cotangent can arrive at the loop whole when the loop is the exit of the linear
     // function itself: the backward half of a loop answers the loop's value, and the
     // transposition then hands the loop the cotangent of that answer. Its members are
-    // the state cotangents in state order. The loop's own member reads never appear in
-    // that case, so no member slot is filed; the whole cotangent is split here rather
-    // than leaving the states at the zero their seeds default to. A state with no
-    // cotangent space is carried unchanged and takes no member. The reads are built in
-    // the loop's own region: they are norm inputs of the reverse loop.
-    if (collections == 0 && (stateCount != 1 || carriedCount != 1) &&
-        ctLoop != rt::kInvalidNodeRef && carriedCount > 0) {
-        if (const auto slotsNow = memberCotangents.find(ref);
-            slotsNow == memberCotangents.end() ||
-            std::all_of(slotsNow->second.begin(), slotsNow->second.end(), [](gc_node_ref_t slot) {
-                return slot == rt::kInvalidNodeRef;
-            })) {
-            std::vector<gc_node_ref_t> fromWhole(carriedCount, rt::kInvalidNodeRef);
-            if (carriedCount == 1) {
-                fromWhole[0] = ctLoop;
-            } else if (carriedCount > 1) {
-                for (size_t c = 0; c < carriedCount; ++c) {
-                    const gc_node_ref_t read = draft.addMemberReadNode(stateCotangentTypes[c], c);
-                    const std::array<gc_node_ref_t, 1> source{ctLoop};
-                    draft.setNormInputs(read, std::span<const gc_node_ref_t>(source.data(), 1));
-                    fromWhole[c] = read;
-                }
+    // the state cotangents in carried-state order, followed by one array cotangent per
+    // collected value. A loop value read both whole and by member has the two uses
+    // summed: the whole's members are added to the slots already filed, with the
+    // cotangent space's own addition. The reads are built in the loop's own region: they
+    // are norm inputs of the reverse loop.
+    if (ctLoop != rt::kInvalidNodeRef && carriedCount > 0) {
+        std::vector<gc_node_ref_t> fromWhole(carriedCount, rt::kInvalidNodeRef);
+        if (carriedCount == 1) {
+            fromWhole[0] = ctLoop;
+        } else {
+            for (size_t c = 0; c < carriedCount; ++c) {
+                const gc_node_ref_t read = draft.addMemberReadNode(stateCotangentTypes[c], c);
+                const std::array<gc_node_ref_t, 1> source{ctLoop};
+                draft.setNormInputs(read, std::span<const gc_node_ref_t>(source.data(), 1));
+                fromWhole[c] = read;
             }
-            if (std::all_of(fromWhole.begin(), fromWhole.end(), [](gc_node_ref_t seed) {
-                    return seed != rt::kInvalidNodeRef;
-                })) {
-                std::vector<gc_node_ref_t> &slots = memberCotangents[ref];
-                if (slots.size() < stateCount) {
-                    slots.resize(stateCount, rt::kInvalidNodeRef);
+        }
+        std::vector<gc_node_ref_t> fromCollection(collections, rt::kInvalidNodeRef);
+        std::vector<Type *> collectionSpaces(collections, nullptr);
+        const Type *const loopValueType =
+            function->node(ref) != nullptr ? function->node(ref)->dataType() : nullptr;
+        for (size_t c = 0; c < collections && loopValueType != nullptr; ++c) {
+            Type *const space = camel::core::type::tree::childType(
+                const_cast<Type *>(loopValueType),
+                carriedCount + c);
+            if (space == nullptr) {
+                break;
+            }
+            const size_t member      = carriedCount + c;
+            const gc_node_ref_t read = draft.addMemberReadNode(space, member);
+            const std::array<gc_node_ref_t, 1> source{ctLoop};
+            draft.setNormInputs(read, std::span<const gc_node_ref_t>(source.data(), 1));
+            fromCollection[c]   = read;
+            collectionSpaces[c] = space;
+        }
+        if (std::all_of(fromWhole.begin(), fromWhole.end(), [](gc_node_ref_t seed) {
+                return seed != rt::kInvalidNodeRef;
+            })) {
+            std::vector<gc_node_ref_t> &slots = memberCotangents[ref];
+            if (slots.size() < stateCount + collections) {
+                slots.resize(stateCount + collections, rt::kInvalidNodeRef);
+            }
+            for (size_t c = 0; c < carriedCount; ++c) {
+                gc_node_ref_t &slot = slots[carriedStates[c]];
+                slot = slot == rt::kInvalidNodeRef
+                           ? fromWhole[c]
+                           : sumOfCotangents(walkCtx, stateCotangentTypes[c], slot, fromWhole[c]);
+            }
+            for (size_t c = 0; c < collections; ++c) {
+                if (fromCollection[c] == rt::kInvalidNodeRef || collectionSpaces[c] == nullptr) {
+                    continue;
                 }
-                for (size_t c = 0; c < carriedCount; ++c) {
-                    if (slots[carriedStates[c]] == rt::kInvalidNodeRef) {
-                        slots[carriedStates[c]] = fromWhole[c];
-                    }
-                }
+                gc_node_ref_t &slot = slots[stateCount + c];
+                slot = slot == rt::kInvalidNodeRef
+                           ? fromCollection[c]
+                           : sumOfCotangents(walkCtx, collectionSpaces[c], slot, fromCollection[c]);
             }
         }
     }
@@ -879,8 +901,13 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
             continue;
         }
         if (stateCount == 1 && collections == 0) {
-            loopNorm.push_back(enterStateType(ctLoop, stateCotangentTypes[i]));
-            continue;
+            const auto slots   = memberCotangents.find(ref);
+            const bool hasSlot = slots != memberCotangents.end() && i < slots->second.size() &&
+                                 slots->second[i] != rt::kInvalidNodeRef;
+            if (!hasSlot) {
+                loopNorm.push_back(enterStateType(ctLoop, stateCotangentTypes[i]));
+                continue;
+            }
         }
         const auto slots         = memberCotangents.find(ref);
         const gc_node_ref_t slot = slots != memberCotangents.end() && i < slots->second.size()
