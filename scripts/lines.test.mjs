@@ -45,7 +45,7 @@ try {
     const state = path.join(root, 'state.json')
     fs.writeFileSync(state, JSON.stringify({ lanes: { lanes: [{ name: 'x', lane: 'lane/C-9-1-work' }] } }))
     assert.match(lines('cards', '--state', state).text, /C-9-1 {2}在做/)
-    fs.writeFileSync(file('log.md'), `- 交回：lane/C-9-1-work@${side.slice(0, 7)} 时刻 x\n`)
+    fs.writeFileSync(file('history.md'), `- 交回：lane/C-9-1-work@${side.slice(0, 7)} 时刻 x\n`)
     assert.match(lines('cards', '--state', state).text, /C-9-1 {2}已交回/)
     fs.writeFileSync(state, JSON.stringify({ lanes: { lanes: [{ id: 'x', lane: 'lane/C-9-1-work' }] }, lines: { halted: [['front', 'no commit']], gates: [{ line: 'front', verdict: 'forced' }] } }))
     assert.match(lines('--state', state).text, /停着：no commit.*强行通过 1 次/)

@@ -238,6 +238,13 @@ export async function loadRefs(git) {
     return names
 }
 
+/// Whether this git can merge trees: where it can, a merge that failed is one that conflicts.
+let mergesTrees = null
+async function treesMerge(git, target) {
+    mergesTrees ??= await git(['merge-tree', '--write-tree', target.ref, target.tip]).then(() => true, () => false)
+    return mergesTrees
+}
+
 async function targetInfo(git, ref) {
     try {
         const tip = await git(['rev-parse', '--verify', '-q', `${ref}^{commit}`])
@@ -264,11 +271,29 @@ export async function loadTargets(git, lines) {
 // as distance behind the line. The same question is asked of the patch ids `git cherry` compares: a
 // `-` line is a commit the line carries under another id, a `+` line is one it does not, so a branch
 // whose every commit is a `-` is carried whole. Null stays the one answer for "could not tell".
-async function contained(git, tip, target) {
+//
+// The two questions after the first cost a second or more each, and one is asked of every branch at
+// every beat, so an answer is kept: that a line holds a tip stays true, and that it does not is asked
+// again when the line has moved -- for a branch nobody has touched in a week, at most every six hours,
+// and without the patch ids, which have to walk everything the line gained since.
+const WEEK = 7 * 24 * 3600_000
+const heldAnswers = new Map() // "<ref> <tip>" -> { yes, target, at }
+async function contained(git, tip, target, idleMs, now) {
     if (!target) return null
     if (await git(['merge-base', '--is-ancestor', tip, target.tip]).then(() => true, () => false)) return true
+    const key = `${target.ref} ${tip}`
+    const old = idleMs > WEEK
+    const last = heldAnswers.get(key)
+    if (last && (last.yes || last.target === target.tip || (old && now - last.at < 6 * 3600_000))) return last.yes
+    const yes = await carriedBy(git, tip, target, old)
+    if (yes !== null) heldAnswers.set(key, { yes, target: target.tip, at: now })
+    return yes
+}
+
+async function carriedBy(git, tip, target, old) {
     const merged = await git(['merge-tree', '--write-tree', target.ref, tip]).catch(() => null)
     if (merged !== null) return merged.split('\n')[0] === target.tree
+    if (old && (await treesMerge(git, target))) return false
     const carried = await git(['cherry', target.ref, tip]).catch(() => null)
     if (carried === null) return null
     return carried
@@ -281,15 +306,22 @@ async function contained(git, tip, target) {
 // `Merge <branch> into integration`, as the subject of a first-parent commit of the line. A decision
 // maker's `dm/` branches stay on its own machine, and a branch deleted after it landed leaves nothing
 // else behind. Null when no such commit is found.
+//
+// The line's merges are read in one walk and kept until it moves: a walk per branch is most of a beat.
+let mergeSubjects = { tip: null, by: new Map() }
 async function mergedByMessage(git, name, integration) {
     if (!integration) return null
-    const subject = `Merge ${name} into integration`
-    const out = await git(['log', '--first-parent', '--fixed-strings', `--grep=${subject}`, '--format=%H%x09%s', integration.tip]).catch(() => '')
-    for (const line of out.split('\n')) {
-        const [sha, text] = line.split('\t')
-        if (sha && text === subject) return sha
+    if (mergeSubjects.tip !== integration.tip) {
+        const out = await git(['log', '--first-parent', '--fixed-strings', '--grep=Merge ', '--format=%H%x09%s', integration.tip]).catch(() => null)
+        if (out === null) return null
+        const by = new Map()
+        for (const line of out.split('\n')) {
+            const [sha, text] = line.split('\t')
+            if (sha && text && !by.has(text)) by.set(text, sha)
+        }
+        mergeSubjects = { tip: integration.tip, by }
     }
-    return null
+    return mergeSubjects.by.get(`Merge ${name} into integration`) ?? null
 }
 
 async function branchState(git, name, refs, targets, now) {
@@ -311,8 +343,8 @@ async function branchState(git, name, refs, targets, now) {
         lastCommitMs: committed,
         idleMs: now - committed,
         behind,
-        inIntegration: await contained(git, tip, targets.integration),
-        inDevelop: await contained(git, tip, targets.develop),
+        inIntegration: await contained(git, tip, targets.integration, now - committed, now),
+        inDevelop: await contained(git, tip, targets.develop, now - committed, now),
     }
 }
 

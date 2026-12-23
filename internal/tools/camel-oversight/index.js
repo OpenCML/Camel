@@ -217,7 +217,8 @@ const DEFAULTS = {
     repo: '',
     watchSeconds: 300,
     // How long one measurement may take before the beat gives it up and the next one starts afresh.
-    measureSeconds: 600,
+    // A slow host makes a measurement take many minutes; this is for one that never ends.
+    measureSeconds: 1800,
     stateDir: '',
     buildHost: '',
     // The third line is how many runs hold a test slot, read from the host's own admission script:
@@ -1209,6 +1210,8 @@ export function apply(ctx, rawConfig) {
                 : value(reading.backlog),
             panel: value(reading.panel),
             host: value(reading.host),
+            // Where the time of the measurement went, in milliseconds.
+            took: { all: reading.tookMs, ...reading.took },
         }
     }
     const alertsNow = () =>

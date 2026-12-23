@@ -166,7 +166,7 @@ check('a gate that watches lets through what a gate that refuses stops, and a re
     assert.deepEqual(judgeSay({ mode: 'refuse', lines }, halted, { about: 'front' }), { verdict: 'pass', why: '', line: 'front' })
 })
 {
-    const files = { 'policy.toml': 'mode = "refuse"\n', 'front/line.toml': head('standing', 'seats = 1\n'), 'front/cards.toml': card('C-1-1'), 'front/log.md': '## 2026-01-01T00:00+08:00 关卡 C-1-2（abcdef1234）：r\n' }
+    const files = { 'policy.toml': 'mode = "refuse"\n', 'front/line.toml': head('standing', 'seats = 1\n'), 'front/cards.toml': card('C-1-1'), 'front/history.md': '## 2026-01-01T00:00+08:00 关卡 C-1-2（abcdef1234）：r\n' }
     const git = async (args) => args[0] === 'ls-tree' ? Object.keys(files).map((f) => `internal/work/lines/${f}`).join('\n') : files[args[1].split(':internal/work/lines/')[1]]
     const data = await loadLines(git, 'x')
     const absent = await loadLines(async () => '', 'x')

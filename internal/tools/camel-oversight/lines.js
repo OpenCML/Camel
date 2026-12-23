@@ -115,7 +115,7 @@ function fieldProblems(where, data, keys, required) {
 
 const tooLong = (where, key, value) => {
     const length = typeof value === 'string' ? [...value].length : 0
-    return length > LIMITS[key] ? [`${where}: ${key} 有 ${length} 字，上限 ${LIMITS[key]}；过程与读数写进 log.md`] : []
+    return length > LIMITS[key] ? [`${where}: ${key} 有 ${length} 字，上限 ${LIMITS[key]}；过程与读数写进 history.md`] : []
 }
 
 /// Everything wrong with the lines as written, as texts; empty when they may be pushed. `closed` holds
@@ -165,7 +165,7 @@ export function problems(lines, closed = new Set()) {
 
 // ---- the log ------------------------------------------------------------------------------------
 
-/// The cards a log.md closes: `## <time> 关卡 <id>（<commit>）：<result>` or `## <time> 不做 <id>：<why>`.
+/// The cards a history.md closes: `## <time> 关卡 <id>（<commit>）：<result>` or `## <time> 不做 <id>：<why>`.
 export function closings(log) {
     const found = []
     for (const row of log.split(/\r?\n/)) {
@@ -233,7 +233,7 @@ export async function loadLines(git, ref) {
         const m = /^internal\/work\/lines\/([^/]+)\/line\.toml$/.exec(file)
         if (!m) continue
         const at = `${LINES_DIR}/${m[1]}`
-        addLine(data, readLine(m[1], await read(file), await read(`${at}/cards.toml`)), await read(`${at}/log.md`))
+        addLine(data, readLine(m[1], await read(file), await read(`${at}/cards.toml`)), await read(`${at}/history.md`))
     }
     return data
 }

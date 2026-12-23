@@ -62,7 +62,7 @@ function load() {
         if (!entry.isDirectory()) continue
         const at = path.join(dir, entry.name)
         try {
-            addLine(data, readLine(entry.name, fs.readFileSync(path.join(at, 'line.toml'), 'utf8'), read(path.join(at, 'cards.toml'))), read(path.join(at, 'log.md')))
+            addLine(data, readLine(entry.name, fs.readFileSync(path.join(at, 'line.toml'), 'utf8'), read(path.join(at, 'cards.toml'))), read(path.join(at, 'history.md')))
         } catch (error) {
             console.error(`lines: ${error.message}`)
             process.exit(1)
@@ -144,7 +144,7 @@ if (command === 'report') {
         entry = `关卡 ${rest[0]}（${sha.slice(0, 10)}）：${row(opt.result)}`
     }
     at.line.cards = at.line.cards.filter((card) => card !== at.card)
-    fs.appendFileSync(path.join(dir, at.line.id, 'log.md'), `\n## ${stamp()} ${entry}\n`)
+    fs.appendFileSync(path.join(dir, at.line.id, 'history.md'), `\n## ${stamp()} ${entry}\n`)
     save(at.line)
     console.log(`closed ${rest[0]} on ${at.line.id}`)
 } else fail(`unknown command '${command}'`)
