@@ -3,9 +3,9 @@
  * `fib(n - 1)` and `fib(n - 2)` do not depend on each other and neither is the other's join, so
  * every activation of `fib` whose argument is above one holds a scope with two items and no path
  * between them: the thread that reaches one of them has the other to run, and the run says whether a
- * worker was free for it when the question reached it (the rule is stated in
- * stdlib/std/prl/prl_sched.cpp, `runScope`; the filename is old and kept so the plan's paths and the
- * case's name stay as they were).
+ * worker was free for it when the question reached it (the rule is stated in the Granularity
+ * section of stdlib/std/prl/prl_sched.h; the filename is old and kept so the case's name stays as
+ * it was, while the case now lives under `handoff`).
  *
  * `mix` is the other half: one call, whose body is a single chain, so nothing of it is work the
  * rule could hand out. When the rule read a call's cost, `fib` (which reaches itself) and `mix`

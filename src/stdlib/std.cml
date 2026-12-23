@@ -382,6 +382,10 @@ with <
     /// the line saying they are not recorded. Off: nothing is written, so every other run's
     /// output stays as it was.
     wait_stats: bool = false,
+    /// One line per repetition of the graph's plan, on stderr, when the plan is built: the chains
+    /// the rounds' body cuts into and whether the rounds may be arranged freely. Off: nothing is
+    /// written, so every other run's output stays as it was.
+    plan_print: bool = false,
     /// A blocking operator leaves its GC region for the wait, so that a worker inside a sleep or
     /// a device synchronise does not stop the world while it waits. Off: the wait holds the
     /// region, a collection that finds it gives up after 500 ms, and the gate reports the
