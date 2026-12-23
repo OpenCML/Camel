@@ -151,7 +151,7 @@ timeout_ms = 20000
 # program above never reaches `split` after `std::opt`. The pass's `std::defunctionalize` step
 # rewrites the rule graph's signature result through a type substitution that names a type the table
 # does not hold by `kNoTypeId` -- the sentinel *every* such type answers -- so the closure graph is
-# re-encoded with an unrelated family's enum and the run stops at `RuntimeDiag::ExitTypeMismatch` on
+# re-encoded with an unrelated family's enum and the run stops at the graph's exit-type check on
 # `rulesets.jvp::jvp_pow_d__rhs` (its own function-value type against the declared one)
 # before any transform runs. That is a defect of the substitution, not of an order, and 
 # fixes it (an entry matched by object rather than by the sentinel).
@@ -797,7 +797,7 @@ timeout_ms = 20000
 # of a function type to one variant of an enum. A program that imports `vjp` carries the rule graphs
 # of `stdlib/rulesets/jvp.cml` and `stdlib/rulesets/transpose.cml`, whose right sides are closures
 # (`pow_d(x, y) => (dx, dy) => ...`), so it has far more families than it looks like it has -- and
-# until this entry, `std::opt` refused it with `RuntimeDiag::ExitTypeMismatch` on
+# until this entry, `std::opt` refused it at the graph's exit-type check on
 # `rulesets.jvp::jvp_pow_d__rhs` (exit 1, before the program ran at all). The readings below are the
 # four lines the entry above pins, whole: `std::opt` changes which writings the graph has, never the
 # number a program computes (`vjp_gradient.cml` has no `std::nvm`-visible difference between the two
