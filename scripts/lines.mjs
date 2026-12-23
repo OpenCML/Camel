@@ -10,6 +10,11 @@
  *   node scripts/lines.mjs add <line> <card> --do "<text>" --done "<text>" [--after <card>,<card>]
  *   node scripts/lines.mjs close <card> --commit <commit> --result "<text>"
  *   node scripts/lines.mjs close <card> --drop "<why>"
+ *   node scripts/lines.mjs merge <base> <ours> <theirs>
+ *
+ * `merge` is git's merge driver for a cards.toml (.gitattributes, `merge=cards`): it merges card by card
+ * and writes <ours>, so two branches that each open or close a card do not conflict. One card changed two
+ * ways is a conflict: the file is left as git's own text merge writes it, and the exit code is 1.
  *
  * Options: `--root <dir>` another checkout; `--remote <name>` the remote-tracking refs to read (default
  * `gh` when it is there, else `origin`; nothing is fetched here); `--state <file>` the channel's state
@@ -23,7 +28,7 @@ import { parseArgs } from 'node:util'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from './lib/child-process.mjs'
 import {
-    HOUR, addLine, findCard, handsOf, haltedLines, problems, readLine, readRefs, readTrees, report, viewOf, writeCards,
+    HOUR, addLine, findCard, handsOf, haltedLines, mergeCards, problems, readLine, readRefs, readTrees, report, viewOf, writeCards,
 } from '../internal/tools/camel-oversight/lines.js'
 
 const fail = (message) => {
@@ -107,6 +112,19 @@ const stamp = () => `${new Date(now + 8 * HOUR).toISOString().slice(0, 16)}+08:0
 const save = (line) => fs.writeFileSync(path.join(dir, line.id, 'cards.toml'), writeCards(line.cards))
 
 const [command = 'report', ...rest] = positionals
+if (command === 'merge') {
+    const [base, ours, theirs] = rest
+    if (!theirs) fail('merge needs <base> <ours> <theirs>')
+    let merged = null
+    try {
+        merged = mergeCards(...rest.map((file) => readLine('merge', '', fs.readFileSync(file, 'utf8')).cards))
+    } catch (error) {
+        console.error(`lines: ${error.message}`)
+    }
+    if (merged) fs.writeFileSync(ours, writeCards(merged))
+    else spawnSync('git', ['merge-file', ours, base, theirs])
+    process.exit(merged ? 0 : 1)
+}
 const all = load()
 if (command === 'report') {
     if (!opt.state) console.log('没有给 --state：谁在做没有读，「在做」与「停着」不可信')

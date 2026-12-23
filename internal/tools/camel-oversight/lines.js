@@ -89,6 +89,22 @@ export function writeCards(cards) {
         .join('\n')
 }
 
+/// The three-way merge of a line's cards, by id: a card one side opened, changed or closed is taken from
+/// that side. Null when both sides changed one card differently, or one closed what the other changed.
+export function mergeCards(base, ours, theirs) {
+    const textOf = (cards) => new Map(cards.map((card) => [card.id, writeCards([card])]))
+    const [was, here, there] = [base, ours, theirs].map(textOf)
+    const merged = []
+    for (const card of [...ours, ...theirs.filter((one) => !here.has(one.id))]) {
+        const [old, mine, other] = [was, here, there].map((side) => side.get(card.id))
+        if (mine !== other && mine !== old && other !== old) return null
+        const taken = mine === old ? theirs : ours
+        const kept = taken.find((one) => one.id === card.id)
+        if (kept) merged.push(kept)
+    }
+    return merged
+}
+
 /// A line from its two files. `id` is the directory's name.
 export function readLine(id, lineText, cardsText) {
     const { top, cards: stray } = parseToml(lineText, `${id}/line.toml`)
