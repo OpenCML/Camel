@@ -287,6 +287,7 @@ class WorkPool {
     Counters &countersFor(unsigned id) noexcept;
     void parkSelf(unsigned id);
     void unparkSelf(unsigned id);
+    void wakeThread(Worker &worker);
     void wakeSlot(unsigned id);
     void wakeOne();
     bool ensureJoinWaiter(JoinGroup &group, unsigned id);
