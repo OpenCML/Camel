@@ -22,3 +22,58 @@ done = "37 条每条有原因与证据（日志原文+代码行）；归成类�
 id = "C-1216-524"
 do = "旧卡不在、338 表仍红 4 行：compile.ref/ref.one_box_two_names_order、compile.ref/ref.unrelated_order（ref 图读/写顺序边缺，edges=[]）；linear.order_edges_regions.interp/.nvm（z=5 未成携带状态，final.0 TypeNotIndexable）；查根因修或写清归谁"
 done = "4 行有根因与代码行；修或立归属；changed 对 338 表 new=0；guards/AST/traces"
+
+[[card]]
+id = "C-1216-526"
+do = "Windows 原生栈保留/栈大小：核 src/kernel/execute/limits.cpp#stackReserve 的 15/16 与 src/tools/libcamel_tool.cmake 的 32MiB /STACK，只剩约 2MiB；给同时容纳 1000 递归、长表达式与 SEH 展开余量的值，不改语言上限；与 C-1216-300 互相引用"
+done = "Windows Release：recursion_depth_limit.nvm 报 1000、static_call_recursion 报 128、var_chain_200、var_chain_448_terms、rules 与 python 长表达式全绿；Linux 的 1000 与 448 不变"
+
+[[card]]
+id = "C-1216-527"
+do = "扩 C-1216-312：test/tools/child-cpu.mjs 的 spawnSync stderr 默认 1MiB buffer 改临时文件/流，保留原 stderr 字节与退出语义；覆盖 child-cpu 不只 run-tests 库预检（Windows 3 条见 C-523 交回）"
+done = "Windows 这 3 条全绿；>1MiB stderr 不再 ENOBUFS；C-1216-312 记录扩到 child-cpu"
+
+[[card]]
+id = "C-1216-528"
+do = "Windows C++ 测试编译参数：test/tools/cppexec/run.py 只在非 Windows 加 -ldl -lpthread；test/cases/modules/install_diag/plain_entry_loads.mjs 按编译器家族选：g++/clang++ 用 -shared -fPIC，cl/clang-cl 才用 /nologo /LD"
+done = "rc19_seed70_builds_after_specialize、debug.format_failure_cpp_agrees、install_diag.plain_entry_loads 在 Windows 全绿；Linux 参数不变"
+
+[[card]]
+id = "C-1216-529"
+do = "Windows 自检工具延迟加载 0xC06D007E：camel-facts、camel-unitcache、camel-oprecord 的 main 在触碰 libcamel 前调用 camel::initialize()（与 camel-cli 同规则）；三个 main 现在都没有"
+done = "facts.self_check、两个 tools.unitcache.*、op_record.cpp_registration_states_panic 在 Windows 输出完整并 exit 0、无 0xC06D007E；Linux 不变"
+
+[[card]]
+id = "C-1216-530"
+do = "Windows camel-db --dap/--run-worker 都在 camel::initialize() 前启动，重跑 adapter 以 0xC06D007E 退出；先复现修启动；debugger.index_lookup 用默认 fast/120s、launch 自身 60s，测余量后设 tier=slow/timeout_ms"
+done = "Windows debugger.index_lookup 三次会话完成 exit 0、无 60s launch 超时与 0xC06D007E；其余 debugger 用例仍绿"
+
+[[card]]
+id = "C-1216-531"
+do = "Windows tiles:run_compiled 在 --devices cpu、两平台 GPU none 下报 DeviceNotSelected（Linux 同传绿 ~113ms）：对比 runCompiledKernel、no-CUDA execute 与测试 pass 注册，修 Windows 差异，不改期望"
+done = "Windows 4 条 tiles 无 CUDA、--devices cpu 下全绿且无设备被点名；Linux 仍绿；未放宽断言"
+
+[[card]]
+id = "C-1216-532"
+do = "Windows 中止语义：runtime.invariants 退 3、dup_protocol 退 0xC0000409；测试 runner 把这两种 abort 退出映射为 SIGABRT（保留信号/stderr 判据），或让产品两路统一一个中止码；Linux 判据不变"
+done = "三条负例在 Windows 仍验中止与 stderr、不再误报 expected signal SIGABRT；不改成 expect_exit"
+
+[[card]]
+id = "C-1216-533"
+do = "按 D-1127-173 把 exp/tanh/erfc 的精确小数串改成平台 ULP 容差或分平台值（autodiff.tuple_state_while_write.fvm、benchmarks.rq3 两条、math_scalar_gradient_through_the_library.nvm）；保留 fd_agrees/matches=true"
+done = "四条 Windows 通过且都在声明 ULP 内；Linux 数值不变；+,-,*,/,sqrt 与其他算术仍逐位比"
+
+[[card]]
+id = "C-1216-534"
+do = "test/tools/native_from.mjs 的 comparable() 在 Windows 未归一化 DOT 转义路径（只删 path.join 的单反斜杠，DOT 打双反斜杠）：按转义形式归一化或删 srcfile 字段，保留 URI 字符级断言"
+done = "native.from_uri_builds_the_same_graph Windows 通过；plain/native 图一致，URI 不一致仍红"
+
+[[card]]
+id = "C-1216-535"
+do = "扩 C-1216-308：rules.from_functions Windows Release 实读 560/928、pin 552/920（+8/+8）；先查多出 8 字节属哪个对象/填充，再改平台感知期望或断言稳定量；不改语义、不弱化其他断言"
+done = "Windows Release rules.from_functions 绿；Linux 552/920、Debug 568/936 不变；C-1216-308 记录平台依据"
+
+[[card]]
+id = "C-1216-536"
+do = "test/tools/staticcheck/CMakeLists.txt 只在 UNIX AND NOT APPLE 生成 camel-staticcheck.map，用例却在 Windows 无条件读：给 Windows 真 map/工具链，或在该宿主 skip 并写因，别报假绿"
+done = "Windows 该行 skip 且原因明确（或带真图读数通过）；Linux 读数不变；不把 ld -r/nm/ar 硬套 Windows"
