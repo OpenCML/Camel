@@ -1,0 +1,835 @@
+{
+  "canonical": true,
+  "decls": [],
+  "entry": "g1",
+  "format": "camel.gir",
+  "graphs": [
+    {
+      "capturePorts": [],
+      "contextPorts": [],
+      "exit": "n1",
+      "id": "g0",
+      "nodes": [
+        {
+          "callee": "g1",
+          "id": "n0",
+          "inputs": [],
+          "kind": "DATA",
+          "type": 3,
+          "value": {
+            "graph": "g1",
+            "k": "func"
+          }
+        },
+        {
+          "id": "n1",
+          "inputs": [
+            {
+              "kind": "context",
+              "slot": 0,
+              "source": "n0"
+            }
+          ],
+          "kind": "CALL",
+          "payload": {
+            "call": "indirect"
+          },
+          "type": 8
+        }
+      ],
+      "normalPorts": [],
+      "regions": [],
+      "root": true,
+      "signature": 3
+    },
+    {
+      "capturePorts": [],
+      "contextPorts": [],
+      "exit": "n13",
+      "id": "g1",
+      "nodes": [
+        {
+          "id": "n0",
+          "inputs": [],
+          "kind": "DATA",
+          "type": 1,
+          "value": {
+            "elems": [
+              {
+                "bits": "0x000000003f800000",
+                "k": "f32"
+              },
+              {
+                "bits": "0x0000000000000000",
+                "k": "f32"
+              },
+              {
+                "bits": "0x000000003f000000",
+                "k": "f32"
+              },
+              {
+                "bits": "0x000000003f800000",
+                "k": "f32"
+              }
+            ],
+            "k": "array"
+          }
+        },
+        {
+          "id": "n1",
+          "inputs": [],
+          "kind": "DATA",
+          "type": 2,
+          "value": {
+            "elems": [
+              {
+                "k": "i64",
+                "v": 2
+              },
+              {
+                "k": "i64",
+                "v": 2
+              }
+            ],
+            "k": "array"
+          }
+        },
+        {
+          "id": "n2",
+          "inputs": [],
+          "kind": "DATA",
+          "type": 1,
+          "value": {
+            "elems": [
+              {
+                "bits": "0x0000000040c00000",
+                "k": "f32"
+              },
+              {
+                "bits": "0x000000003f800000",
+                "k": "f32"
+              },
+              {
+                "bits": "0x0000000040000000",
+                "k": "f32"
+              },
+              {
+                "bits": "0x0000000040a00000",
+                "k": "f32"
+              }
+            ],
+            "k": "array"
+          }
+        },
+        {
+          "id": "n3",
+          "inputs": [],
+          "kind": "DATA",
+          "type": 2,
+          "value": {
+            "elems": [
+              {
+                "k": "i64",
+                "v": 2
+              },
+              {
+                "k": "i64",
+                "v": 2
+              }
+            ],
+            "k": "array"
+          }
+        },
+        {
+          "id": "n4",
+          "inputs": [],
+          "kind": "DATA",
+          "type": 1,
+          "value": {
+            "elems": [
+              {
+                "bits": "0x000000003f800000",
+                "k": "f32"
+              },
+              {
+                "bits": "0x000000003f000000",
+                "k": "f32"
+              },
+              {
+                "bits": "0x000000003e800000",
+                "k": "f32"
+              },
+              {
+                "bits": "0x000000003f800000",
+                "k": "f32"
+              }
+            ],
+            "k": "array"
+          }
+        },
+        {
+          "id": "n5",
+          "inputs": [],
+          "kind": "DATA",
+          "type": 2,
+          "value": {
+            "elems": [
+              {
+                "k": "i64",
+                "v": 2
+              },
+              {
+                "k": "i64",
+                "v": 2
+              }
+            ],
+            "k": "array"
+          }
+        },
+        {
+          "id": "n6",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n4"
+            },
+            {
+              "kind": "context",
+              "slot": 0,
+              "source": "n5"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": "tensor:reshape@1.1"
+          },
+          "type": 1
+        },
+        {
+          "id": "n7",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n2"
+            },
+            {
+              "kind": "context",
+              "slot": 0,
+              "source": "n3"
+            },
+            {
+              "kind": "sync",
+              "slot": 0,
+              "source": "n6"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": "tensor:reshape@1.1"
+          },
+          "type": 1
+        },
+        {
+          "id": "n8",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n0"
+            },
+            {
+              "kind": "context",
+              "slot": 0,
+              "source": "n1"
+            },
+            {
+              "kind": "sync",
+              "slot": 0,
+              "source": "n7"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": "tensor:reshape@1.1"
+          },
+          "type": 1
+        },
+        {
+          "callee": "g2",
+          "id": "n9",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n7"
+            },
+            {
+              "kind": "context",
+              "slot": 0,
+              "source": "n6"
+            },
+            {
+              "kind": "context",
+              "slot": 1,
+              "source": "n6"
+            },
+            {
+              "kind": "context",
+              "slot": 2,
+              "source": "n6"
+            },
+            {
+              "kind": "sync",
+              "slot": 0,
+              "source": "n8"
+            }
+          ],
+          "kind": "FUNC",
+          "type": 1
+        },
+        {
+          "id": "n10",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n9"
+            },
+            {
+              "kind": "sync",
+              "slot": 0,
+              "source": "n9"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": "std:io/println@1.0"
+          },
+          "type": 8
+        },
+        {
+          "callee": "g2",
+          "id": "n11",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n8"
+            },
+            {
+              "kind": "context",
+              "slot": 0,
+              "source": "n6"
+            },
+            {
+              "kind": "context",
+              "slot": 1,
+              "source": "n6"
+            },
+            {
+              "kind": "context",
+              "slot": 2,
+              "source": "n6"
+            },
+            {
+              "kind": "sync",
+              "slot": 0,
+              "source": "n10"
+            },
+            {
+              "kind": "order",
+              "slot": 0,
+              "source": "n10"
+            }
+          ],
+          "kind": "FUNC",
+          "type": 1
+        },
+        {
+          "id": "n12",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n11"
+            },
+            {
+              "kind": "sync",
+              "slot": 0,
+              "source": "n11"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": "std:io/println@1.0"
+          },
+          "type": 8
+        },
+        {
+          "id": "n13",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n12"
+            },
+            {
+              "kind": "sync",
+              "slot": 0,
+              "source": "n12"
+            }
+          ],
+          "kind": "GATE",
+          "type": 8
+        }
+      ],
+      "normalPorts": [],
+      "regions": [],
+      "signature": 3
+    },
+    {
+      "capturePorts": [],
+      "contextPorts": [
+        "n1",
+        "n3",
+        "n16"
+      ],
+      "exit": "n21",
+      "id": "g2",
+      "nodes": [
+        {
+          "id": "n0",
+          "inputs": [],
+          "kind": "PORT",
+          "param": {
+            "index": 0,
+            "kind": "normal"
+          },
+          "type": 1
+        },
+        {
+          "id": "n1",
+          "inputs": [],
+          "kind": "PORT",
+          "param": {
+            "index": 0,
+            "kind": "with"
+          },
+          "type": 1
+        },
+        {
+          "id": "n2",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n0"
+            },
+            {
+              "kind": "normal",
+              "slot": 1,
+              "source": "n1"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": "tensor:matmul@1.2"
+          },
+          "type": 1
+        },
+        {
+          "id": "n3",
+          "inputs": [],
+          "kind": "PORT",
+          "param": {
+            "index": 1,
+            "kind": "with"
+          },
+          "type": 1
+        },
+        {
+          "id": "n4",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n0"
+            },
+            {
+              "kind": "normal",
+              "slot": 1,
+              "source": "n3"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": "tensor:matmul@1.2"
+          },
+          "type": 1
+        },
+        {
+          "id": "n5",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n4"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": "tensor:transpose@1.1"
+          },
+          "type": 1
+        },
+        {
+          "id": "n6",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n2"
+            },
+            {
+              "kind": "normal",
+              "slot": 1,
+              "source": "n5"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": "tensor:matmul@1.2"
+          },
+          "type": 1
+        },
+        {
+          "id": "n7",
+          "inputs": [],
+          "kind": "DATA",
+          "type": 6,
+          "value": {
+            "bits": "0x0000000040800000",
+            "k": "f32"
+          }
+        },
+        {
+          "id": "n8",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n6"
+            },
+            {
+              "kind": "normal",
+              "slot": 1,
+              "source": "n7"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": "tensor:divide@1.1"
+          },
+          "type": 1
+        },
+        {
+          "id": "n9",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n8"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": "array:max_f"
+          },
+          "type": 6
+        },
+        {
+          "id": "n10",
+          "inputs": [],
+          "kind": "DATA",
+          "type": 6,
+          "value": {
+            "bits": "0x0000000040800000",
+            "k": "f32"
+          }
+        },
+        {
+          "id": "n11",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n9"
+            },
+            {
+              "kind": "normal",
+              "slot": 1,
+              "source": "n10"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": "std:op/gt_f@1.0"
+          },
+          "type": 5
+        },
+        {
+          "id": "n12",
+          "inputs": [],
+          "kind": "DATA",
+          "type": 6,
+          "value": {
+            "bits": "0x0000000040000000",
+            "k": "f32"
+          }
+        },
+        {
+          "id": "n13",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n8"
+            },
+            {
+              "kind": "normal",
+              "slot": 1,
+              "source": "n12"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": "tensor:divide@1.1"
+          },
+          "region": 1,
+          "type": 1
+        },
+        {
+          "id": "n14",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n11"
+            },
+            {
+              "kind": "normal",
+              "slot": 1,
+              "source": "n13"
+            },
+            {
+              "kind": "normal",
+              "slot": 2,
+              "source": "n8"
+            }
+          ],
+          "kind": "PICK",
+          "payload": {
+            "arms": 2
+          },
+          "type": 1
+        },
+        {
+          "id": "n15",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n14"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": "tensor:softmax@1.0"
+          },
+          "type": 1
+        },
+        {
+          "id": "n16",
+          "inputs": [],
+          "kind": "PORT",
+          "param": {
+            "index": 2,
+            "kind": "with"
+          },
+          "type": 1
+        },
+        {
+          "id": "n17",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n0"
+            },
+            {
+              "kind": "normal",
+              "slot": 1,
+              "source": "n16"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": "tensor:matmul@1.2"
+          },
+          "type": 1
+        },
+        {
+          "id": "n18",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n15"
+            },
+            {
+              "kind": "normal",
+              "slot": 1,
+              "source": "n17"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": "tensor:matmul@1.2"
+          },
+          "type": 1
+        },
+        {
+          "id": "n19",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n14"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": "array:max_f"
+          },
+          "type": 6
+        },
+        {
+          "id": "n20",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n19"
+            }
+          ],
+          "kind": "OPER",
+          "payload": {
+            "op": "std:io/println@1.0"
+          },
+          "type": 8
+        },
+        {
+          "id": "n21",
+          "inputs": [
+            {
+              "kind": "normal",
+              "slot": 0,
+              "source": "n18"
+            },
+            {
+              "kind": "sync",
+              "slot": 0,
+              "source": "n20"
+            }
+          ],
+          "kind": "GATE",
+          "type": 1
+        }
+      ],
+      "normalPorts": [
+        "n0"
+      ],
+      "regions": [
+        {
+          "id": 1,
+          "index": 0,
+          "kind": "arm",
+          "owner": "n14",
+          "parent": 0,
+          "result": "n13"
+        },
+        {
+          "id": 2,
+          "index": 1,
+          "kind": "arm",
+          "owner": "n14",
+          "parent": 0,
+          "result": "n8"
+        }
+      ],
+      "signature": 4
+    }
+  ],
+  "root": "g0",
+  "tags": [],
+  "types": [
+    {
+      "k": "none"
+    },
+    {
+      "elem": 6,
+      "k": "array"
+    },
+    {
+      "elem": 7,
+      "k": "array"
+    },
+    {
+      "exit": 8,
+      "k": "func",
+      "norm": [],
+      "rest": false,
+      "with": []
+    },
+    {
+      "exit": 1,
+      "k": "func",
+      "norm": [
+        {
+          "type": 1,
+          "var": false
+        }
+      ],
+      "rest": false,
+      "with": [
+        {
+          "type": 1,
+          "var": false
+        },
+        {
+          "type": 1,
+          "var": false
+        },
+        {
+          "type": 1,
+          "var": false
+        }
+      ]
+    },
+    {
+      "k": "bool"
+    },
+    {
+      "k": "f32"
+    },
+    {
+      "k": "int"
+    },
+    {
+      "k": "void"
+    }
+  ],
+  "version": 2
+}
