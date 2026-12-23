@@ -56,3 +56,10 @@
 1. **归因算 C-464 前置**：`gen.cpp#reportCountMismatchesUnlocked` 的计数报告不再截断到 64；`Array::view` 调用点带上来处。归因先单独一枝先合，基为 fetch 到的 integration 尖；只在该枝改归因与报告。
 2. **非数组四点同卡、用同一条 `ValueHandle` 规则**：不新造通用 owner；四点按 `ValueHandle` 的 adopt/move/release 规则处理。
 3. **`sumTo` 等形消费型重载先不加**：先看 A/B 读数，再议。
+## 6. 归因枝读数（`lane/C-1216-464-attribution` @ `91b65cdde4`，基 `T_docs` b2cb）
+
+- changed（release，`--changed`，run `20261223_080637_54208_hovl`）：1698 total / 1653 pass / 37 fail / 8 skip，11 backends；37 红逐名对 330 表全在表内、0 新、0 崩、0 超时。
+- 同 20 条 Debug counts（`-GcMode counts`，make: 4 plan、tier all、jobs 4；run `20261223_082145_40552_fq6k`）：20/20 pass；`[gc-attribution]` tests=20 reports=571 clean=142 nonzero=429 **site-truncated-reports=0**；目录 max_leak：`tensor/kernels 218`、`tensor/ops 16`、`tensor 2`、`nn 88`、`tiles/src 49`、`builtin/operators 9`、`rewrite 1`；unknown-directory/unknown-site=311。
+- **unknown 311 是基线缺口，不是归因枝留下的**：integration 上 C-450 其余站点迁移未合——`nn/optim.cpp#newAggregate`（Struct/Tuple create，79/81）及 optim.cpp 的 Array/Tuple create、`tiles/src/graph_values.cpp:83-84`、`tiles/src/module.cpp` 多处 Tuple/Struct、`region_outline.cpp:1115`、`tree_transfer.cpp:102`、`compiler.cpp:759`、`tensor/interop.cpp:226`、`tensor/binary.cpp:198`、`tensor/ops/layout_ops.cpp:77` 等旧 `::create`。本页前文的 124（unknown）/64（截断）与 ca88 基线里的 `tensor/kernels 218`、`nn 99`、`tiles/src 200` 等是带 C-450 其它改动的读数，非同基 A/B。
+- 归因效果：截断消除（`elementwise.cpp:704` 64→171、`:640` 3→11、`:787` 8→22、`gemm.cpp:422` 4→22、`gradient.cpp:210` 4→5、`:726` 11→14）；`Array::view`（`layout.cpp:86` 6 条）与 `createTensor` 调用点（`creation_ops.cpp:63` 16、`tree_transfer.cpp:164` 49、`optim.cpp:233` 88、`interop.cpp:238` 2）已从 unknown 落到调用点，tensor/kernels 全部可落到调用点。
+- 检查：`git diff --check` 净；guards 0 above/0 over；ast-hashes exit 0；traces 1 commit/0 trace；规则 29 无既有期望改动。
