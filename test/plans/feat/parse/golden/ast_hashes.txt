@@ -4608,7 +4608,7 @@ b888350986af4d10 ok test/cases/modules/onnx/ort_time_axis.cml
 18fc33a46b7dcd0b ok test/cases/modules/onnx/pass_diagnostics.cml
 5fa6ccf7cf73a787 ok test/cases/modules/onnx/refuse_each_arrived.cml
 77e94273ec9b568d ok test/cases/modules/onnx/refuse_each_string_element.cml
-342ea8c7c1fe942e ok test/cases/modules/onnx/cc/backward_collect.cml
+05cd2a1da7cc3b4d ok test/cases/modules/onnx/cc/backward_collect.cml
 c2cb88d456da9840 ok test/cases/modules/onnx/cc/model_absent_runtime.cml
 f5bde4dcfbdcb00f ok test/cases/modules/onnx/cc/model_and_run.cml
 cec52632dcb20ad5 ok test/cases/modules/onnx/cc/model_unsupported.cml
