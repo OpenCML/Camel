@@ -4088,6 +4088,13 @@ class Builder {
     node_handle_t fillStaticValues(
         Type *type, const std::vector<node_handle_t> &values, const GCT::node_ptr_t &origin,
         const char *originKind);
+    /// The compile-time key expression of `t.[key]` or `E::[key]`: the data it evaluates to,
+    /// when the compiler knows it then (a literal, a `static for` binding, a constant name, a
+    /// folded call). Nothing when it is not that kind of constant.
+    std::optional<data_ptr_t> compileTimeKeyData(const GCT::node_ptr_t &keyNode);
+    /// The text a compile-time key is compared by: a string's content or an integer's digits.
+    /// Nothing for any other constant.
+    std::optional<std::string> keyTextOfData(const data_ptr_t &data);
     /// `t.[key]`: the field or tuple element is chosen at compile time.
     node_handle_t visitStaticAccessNode(const GCT::node_ptr_t &gct);
     /// Whether the case `caseNode` selects `subject`: its shapes, the tags its declaration carries,
@@ -4458,6 +4465,17 @@ class Builder {
     /// `Shape::Circle(1.0)`, `Shape::Rect { w: 1.0, h: 2.0 }`, `Shape::Empty`.
     node_handle_t visitEnumConstruction(
         const GCT::node_ptr_t &gct, camel::core::type::EnumType *type, size_t tag);
+    /// `E::[key](p)`, `E::[key]()` and `E::[key]`: the variant is named by a compile-time key,
+    /// and its payload is given whole. The enum path is `E`; the key is child 0 of the value
+    /// (`E::[key]`), or of the call's callee (`E::[key](p)`).
+    node_handle_t visitEnumVariantValue(const GCT::node_ptr_t &gct);
+    /// The tail every variant construction shares, once its payload's fields are known: the
+    /// instance type, the field types checked against the variant's, and the `oper::EnumMake`
+    /// call. `display` is the variant as written, for the field-type diagnostic.
+    node_handle_t finishEnumConstruction(
+        const GCT::node_ptr_t &gct, camel::core::type::EnumType *type, size_t tag,
+        const std::string &display, std::vector<node_handle_t> fields,
+        std::vector<camel::core::type::Type *> fieldTypes);
     /// `match e { case Shape::Circle(r) => ... }`.
     node_handle_t visitEnumMatch(
         const GCT::node_ptr_t &gct, node_handle_t scrutinee, camel::core::type::EnumType *type);

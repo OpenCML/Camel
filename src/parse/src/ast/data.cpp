@@ -30,6 +30,8 @@ std::string to_string(DataType type) {
         return "StaticLoop";
     case DataType::StaticAccess:
         return "StaticAccess";
+    case DataType::EnumVariantValue:
+        return "EnumVariantValue";
     case DataType::LoopExpr:
         return "LoopExpr";
     case DataType::EachExpr:
@@ -277,6 +279,12 @@ const std::string SliceLoad::geneCode() const { return ":"; }
 
 const std::string EnumPatternLoad::geneCode() const {
     std::string result = ref_.toString();
+    if (size() > 0) {
+        // A variant named by its compile-time key: the key is the written form in the label.
+        result += "::[";
+        result += at(0)->geneCode();
+        result += "]";
+    }
     result += structShape_ ? "{" : "(";
     for (size_t i = 0; i < fields_.size(); ++i) {
         if (i > 0) {
@@ -292,6 +300,16 @@ const std::string EnumPatternLoad::geneCode() const {
         }
     }
     result += structShape_ ? "}" : ")";
+    return result;
+}
+
+const std::string EnumVariantValueLoad::geneCode() const {
+    std::string result = ref_.toString();
+    result += "::[";
+    if (size() > 0) {
+        result += at(0)->geneCode();
+    }
+    result += "]";
     return result;
 }
 

@@ -165,10 +165,13 @@ Value Builder::visitPattern(cst::Pattern context) {
         // `T!` can be taken apart (design principles 3.8). The parser reads the second
         // word of a pattern only after `error` (`parsePattern`), so the name here is the error's.
         if (context->get<cst::EnumTuplePattern>() || context->get<cst::EnumStructPattern>() ||
+            context->get<cst::EnumVariantKey>() ||
             context->get<cst::IdentRef>()->text().find("::") != std::string::npos) {
             // A variant without fields is written by its qualified name (`case Shape::Empty`):
             // a plain name would be a binding, and what an identifier pattern binds over a
-            // value that is not `T?` / `T!` has not been decided.
+            // value that is not `T?` / `T!` has not been decided. A variant named by a
+            // compile-time key (`case Shape::[v]`) is a variant pattern even though the path
+            // before the key carries no `::` of its own.
             res = any2node(visitEnumPattern(context, context->get<cst::IdentRef>()));
             LEAVE("Pattern");
             return res;
@@ -1554,6 +1557,29 @@ Value Builder::visitAnnoExpr(cst::AnnoExpr context) {
                             0,
                             "payload"),
                     });
+            } else if (child.node().is(NK::EnumVariantKey)) {
+                // `E::[key]`: the variant named by a compile-time key. The path before it names
+                // the enum and is kept in the node; the key is child 0, and the graph builder
+                // resolves the variant where the value is built.
+                ASSERT(
+                    lhsNode != nullptr &&
+                        std::dynamic_pointer_cast<RefDataLoad>(lhsNode->load()) != nullptr,
+                    "A variant key follows a name path");
+                const cst::EnumVariantKey key = cst::EnumVariantKey(child.node());
+                exprNode                      = createNodeAs<EnumVariantValueLoad>(Reference(
+                    std::dynamic_pointer_cast<RefDataLoad>(lhsNode->load())->ref().toString()));
+                setNodeTokenRangeBetween(exprNode, context->expr(), key);
+                node_ptr_t keyNode = any2node(visitExpr(key->expr()));
+                *exprNode << keyNode;
+                registerAstSemanticBundle(
+                    exprNode,
+                    {
+                        semanticPart(
+                            camel::source::SemanticRole::IndexExpr,
+                            nodeOrigin(keyNode),
+                            -1,
+                            "key"),
+                    });
             } else if (child.node().is(NK::TypeArguments)) {
                 exprNode = createNodeAs<ReservedExprLoad>(ReservedDataOp::Instantiate);
                 setNodeTokenRangeByContext(exprNode, cst::TypeArguments(child.node()));
@@ -1798,6 +1824,12 @@ Value Builder::visitEnumPattern(cst::Pattern context, cst::IdentRef ref) {
     node_ptr_t node =
         createNodeAs<EnumPatternLoad>(Reference(ref->text()), static_cast<bool>(structPattern));
     setNodeTokenRangeByContext(node, context);
+    if (const auto key = context->get<cst::EnumVariantKey>()) {
+        // A variant named by a compile-time key: the key is the pattern's child 0, and `ref_`
+        // is the enum path it names.
+        node_ptr_t keyNode = any2node(visitExpr(key->expr()));
+        *node << keyNode;
+    }
     auto &fields    = node->loadAs<EnumPatternLoad>()->fields();
     const auto bind = [&](cst::Pattern pattern, const std::string &name) {
         std::string binding;

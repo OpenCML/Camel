@@ -364,6 +364,18 @@ class ParserImpl {
         }
         return false;
     }
+    /// The last closed node is a `RefData`: the name written before `::[key]` is the enum path
+    /// of a variant named by a compile-time key (`E::[v]`).
+    bool lastNodeIsRefData() const {
+        if (stack_.empty()) {
+            return false;
+        }
+        const uint32_t word = stack_.back();
+        if ((word & Tree::kTokenBit) != 0) {
+            return false;
+        }
+        return tree_.nodes_[word].kind == NK::RefData;
+    }
     void parseExpr(bool allowAssignment = false);
     void parseAssign(bool allowAssignment = false);
     void parseLogicalOr();
@@ -402,6 +414,8 @@ class ParserImpl {
     void parseTypeCasePattern();
     void parseEnumTuplePattern();
     void parseEnumStructPattern();
+    /// `::[key]` after an enum path: the variant named by a compile-time key.
+    void parseEnumVariantKey();
     /// `fieldPosition` reads a `fieldPattern` (`identRef | '_'`) instead of a whole `pattern`.
     void parsePattern(bool fieldPosition = false);
     /// An `each` head pattern: a name, or a tuple/struct pattern whose fields are whole patterns

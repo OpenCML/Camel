@@ -453,7 +453,7 @@ void ParserImpl::parseNeg(bool underMinus) {
 }
 
 /// annoExpr : accessExpr (indices | parentArgues | structData | angledValues | typeArguments
-///  | memberAccess | '!')*
+///  | enumVariantKey | memberAccess | '!')*
 /// memberAccess : '.' (IDENTIFIER | INTEGER | REAL | '[' dataExpr ']')
 /// Rule 1: an index, a call, an
 /// angle-bracket argument list and a member access touch the expression before them. For `<` the
@@ -484,6 +484,17 @@ void ParserImpl::parseAnno() {
             }
             if (cur_ == TK::ColonColon && (peek(1) == TK::Lt || peek(1) == TK::LAngle)) {
                 parseTypeArguments();
+                any = true;
+                continue;
+            }
+            if (cur_ == TK::ColonColon && peek(1) == TK::LBracket) {
+                // `E::[key]`: the variant named by a compile-time key. The key follows the
+                // enum's path and nothing else: a name that is not a path is no variant label.
+                if (!lastNodeIsRefData()) {
+                    unexpected({});
+                    break;
+                }
+                parseEnumVariantKey();
                 any = true;
                 continue;
             }
@@ -538,6 +549,20 @@ void ParserImpl::parseAnno() {
     if (any) {
         close(m, NK::AnnoExpr);
     }
+}
+
+/// enumVariantKey : '::' '[' dataExpr ']'
+/// The variant a compile-time key names, written after the enum's path (`E::[v]`): the key is
+/// the name of the variant as a string, or the `v` of an enclosing `static for`.
+void ParserImpl::parseEnumVariantKey() {
+    const size_t m = mark();
+    bump(); // ::
+    bump(); // [
+    parseExpr();
+    if (!panic_) {
+        expectListEnd(TK::RBracket);
+    }
+    close(m, NK::EnumVariantKey);
 }
 
 /// accessExpr : primaryData ('.' (IDENTIFIER | INTEGER | REAL | '[' dataExpr ']'))*
@@ -1566,7 +1591,7 @@ void ParserImpl::parseMatchCase() {
 }
 
 /// pattern : 'error' identDef?
-///         | identRef (enumTuplePattern | enumStructPattern)?
+///         | identRef (enumVariantKey? (enumTuplePattern | enumStructPattern)?)
 ///         | literal
 ///         | '_'
 /// fieldPattern : identRef | '_'
@@ -1601,11 +1626,22 @@ void ParserImpl::parsePattern(bool fieldPosition) {
     case TK::Identifier: {
         const bool isError = atWord(0, "error");
         parseIdentRef(NK::IdentRef);
+        bool keyed = false;
+        if (cur_ == TK::ColonColon && peek(1) == TK::LBracket) {
+            parseEnumVariantKey();
+            keyed = true;
+        }
         if (cur_ == TK::LParen) {
             parseEnumTuplePattern();
         } else if (cur_ == TK::LBrace) {
-            parseEnumStructPattern();
-        } else if (isError && cur_ == TK::Identifier && !atWord(0, "when")) {
+            if (keyed) {
+                // A variant named by a key binds its whole payload: the fields of this variant
+                // are not named by the pattern, so `case E::[v] { ... }` is no form of it.
+                unexpected({});
+            } else {
+                parseEnumStructPattern();
+            }
+        } else if (!keyed && isError && cur_ == TK::Identifier && !atWord(0, "when")) {
             // The second word of `case error e` is the name the error is bound to, and it is a
             // name like any other: `error` is the keyword here, so writing it again asks for a
             // name that is the keyword (`case error error`), which is refused as such. The

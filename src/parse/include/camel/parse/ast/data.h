@@ -21,6 +21,9 @@ enum class DataType {
     StaticFor,
     StaticLoop,
     StaticAccess,
+    // `E::[key]`: a variant of an enum named by a compile-time key; the graph builder resolves
+    // the variant, and where it is built, against the enum the path names.
+    EnumVariantValue,
     LoopExpr,
     EachExpr,
     Literal,
@@ -368,6 +371,24 @@ class StaticAccessLoad : public DataLoad {
     const std::string geneCode() const override { return ".[]"; }
 };
 
+/// `E::[key]`: a variant of an enum named by a compile-time key. Child [0] is the key
+/// expression; the path of the enum is held in `ref_`. The key must be a compile-time string
+/// constant (a literal or the `v` of an enclosing `static for`); the graph builder resolves
+/// the variant where the value is built.
+class EnumVariantValueLoad : public DataLoad {
+  public:
+    explicit EnumVariantValueLoad(const Reference &ref)
+        : DataLoad(DataType::EnumVariantValue), ref_(ref) {}
+
+    const Reference &ref() const { return ref_; }
+
+    const std::string toString() const override { return "EnumVariantValue: " + ref_.toString(); }
+    const std::string geneCode() const override;
+
+  private:
+    Reference ref_;
+};
+
 /// One arm of a `match`: `case pattern ('|' pattern)* when guard? => arm`.
 ///
 /// A case with `|` becomes one arm per pattern (the graph builder's branch has one value per
@@ -704,7 +725,9 @@ struct EnumPatternField {
 };
 
 /// A pattern over an enum variant, `Shape::Circle(r)` or `Shape::Rect { w, h: height }`: the
-/// variant it names and what it binds out of the fields.
+/// variant it names and what it binds out of the fields. A variant named by a compile-time key
+/// (`case Shape::[v](p)` or `case Shape::[v]`) holds the key expression as child [0], and `ref_`
+/// is the enum path it names.
 class EnumPatternLoad : public DataLoad {
   public:
     EnumPatternLoad(const Reference &ref, bool structShape)

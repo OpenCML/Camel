@@ -57,6 +57,18 @@ std::string lastSegmentOf(const std::string &path) {
     return last == std::string::npos ? path : path.substr(last + 2);
 }
 
+/// The variants a declaration writes, in order, as a message lists them ("A, B, C").
+std::string variantListOf(const EnumDecl *decl) {
+    std::string list;
+    for (const EnumVariant &each : decl->variants()) {
+        if (!list.empty()) {
+            list += ", ";
+        }
+        list += each.name;
+    }
+    return list;
+}
+
 } // namespace
 
 EnumType *Builder::enumTypeOfName(const Reference &name) {
@@ -241,6 +253,21 @@ Builder::visitEnumConstruction(const GCT::node_ptr_t &gct, EnumType *type, size_
         }
     }
 
+    return finishEnumConstruction(
+        gct,
+        type,
+        tag,
+        decl->shortName() + "::" + variant.name,
+        std::move(fields),
+        std::move(fieldTypes));
+}
+
+node_handle_t Builder::finishEnumConstruction(
+    const GCT::node_ptr_t &gct, EnumType *type, size_t tag, const std::string &display,
+    std::vector<node_handle_t> fields, std::vector<Type *> fieldTypes) {
+    const EnumDecl *decl       = type->decl();
+    const EnumVariant &variant = decl->variants()[tag];
+
     // The instance: the declaration's own when it is not generic, otherwise the arguments the
     // fields give (a field left open takes what the position expects, as `let x: Option<int>
     // = Option::None` does).
@@ -283,7 +310,7 @@ Builder::visitEnumConstruction(const GCT::node_ptr_t &gct, EnumType *type, size_
                 .commit(
                     variant.shape == VariantShape::Struct ? "'" + variant.fieldNames[i] + "'"
                                                           : std::to_string(i),
-                    decl->shortName() + "::" + variant.name,
+                    display,
                     wanted->toString(),
                     fieldTypes[i]->toString());
             throw BuildAbortException();
@@ -291,6 +318,201 @@ Builder::visitEnumConstruction(const GCT::node_ptr_t &gct, EnumType *type, size_
         operands.push_back(tree_->makeDRef(bindTemporary(coerced)));
     }
     return applyInternalOperator(camel::core::oper::EnumMake, instance, operands, gct);
+}
+
+node_handle_t Builder::visitEnumVariantValue(const GCT::node_ptr_t &gct) {
+    ENTER("EVAR");
+    const bool called               = gct->type() == GCT::NodeKind::LINK;
+    const GCT::node_ptr_t labelNode = called ? gct->at(0) : gct;
+    const std::string &enumPath     = labelNode->enumVariantValueTypeName();
+    const GCT::node_ptr_t keyNode   = labelNode->enumVariantValueKey();
+    const size_t argumentCount      = called ? gct->size() - 1 : 0;
+    const GCT::node_ptr_t argument  = called && argumentCount == 1 ? gct->at(1) : gct;
+
+    // The key names the variant: the `v` of an enclosing `static for` over the enum's fields is
+    // the variant's name, a string. Another constant is keyed by its own text, so that it is
+    // reported as a variant the enum does not have rather than as a key that is not known.
+    std::optional<std::string> keyText;
+    if (const std::optional<data_ptr_t> keyData = compileTimeKeyData(keyNode);
+        keyData.has_value()) {
+        if (std::optional<std::string> text = keyTextOfData(*keyData); text.has_value()) {
+            keyText = std::move(*text);
+        } else {
+            keyText = (*keyData)->toString();
+        }
+    }
+    if (!keyText.has_value()) {
+        diags_->of(SemanticDiag::EnumVariantNameNotConstant)
+            .atOrigin(keyNode->origin())
+            .commit(
+                keyNode->type() == GCT::NodeKind::LINK   ? writtenCallName(keyNode)
+                : keyNode->type() == GCT::NodeKind::DREF ? keyNode->name()
+                                                         : std::string("expression"));
+        throw BuildAbortException();
+    }
+
+    const std::string display = enumPath + "::[" + *keyText + "]";
+    EnumType *found           = enumTypeOfName(Reference(enumPath));
+    if (found == nullptr) {
+        diags_->of(SemanticDiag::UnresolvedReference).atOrigin(labelNode->origin()).commit(display);
+        throw BuildAbortException();
+    }
+    const EnumDecl *decl = found->decl();
+    const auto variantAt = decl->findVariant(*keyText);
+    if (!variantAt.has_value()) {
+        diags_->of(SemanticDiag::EnumPatternMismatch)
+            .atOrigin(labelNode->origin())
+            .commit(
+                display,
+                found->toString(),
+                "'" + *keyText + "' is not one of its variants (" + decl->name() + " declares " +
+                    variantListOf(decl) + ")");
+        throw BuildAbortException();
+    }
+    const size_t tag           = *variantAt;
+    const EnumVariant &variant = decl->variants()[tag];
+
+    // The payload's type, for the messages: the variant's fields as this enum instance has
+    // them, as a tuple in order or as a struct by name.
+    const auto payloadTypeOf = [&]() -> Type * {
+        if (variant.shape == VariantShape::Unit) {
+            return TupleType::create();
+        }
+        if (variant.shape == VariantShape::Struct) {
+            StructTypeFactory factory;
+            for (size_t i = 0; i < variant.fieldCount(); ++i) {
+                factory.add(variant.fieldNames[i], found->fieldType(tag, i));
+            }
+            return factory.build();
+        }
+        std::vector<Type *> fieldTypes;
+        for (size_t i = 0; i < variant.fieldCount(); ++i) {
+            fieldTypes.push_back(found->fieldType(tag, i));
+        }
+        return TupleType::create(std::move(fieldTypes));
+    };
+
+    std::vector<node_handle_t> fields;
+    std::vector<Type *> fieldTypes;
+    if (variant.shape == VariantShape::Unit) {
+        if (argumentCount > 1) {
+            diags_->of(SemanticDiag::EnumConstructionMismatch)
+                .atOrigin(gct->origin())
+                .commit(
+                    display,
+                    decl->name(),
+                    "the variant has no fields: write '" + display + "' or '" + display + "()'");
+            throw BuildAbortException();
+        }
+        if (argumentCount == 1) {
+            // The whole payload of a variant without fields is the empty tuple: `E::[v]()` and
+            // `E::[v](p)` with `p: ()` are the same construction.
+            node_handle_t literal = visitOperand(argument, gct);
+            Type *literalType     = valueTypeOf(nodeTypeOf(literal));
+            if (checkValue(literal, TupleType::create(), gct) == nullptr) {
+                diags_->of(SemanticDiag::EnumConstructionMismatch)
+                    .atOrigin(argument->origin())
+                    .commit(
+                        display,
+                        decl->name(),
+                        "the value has type '" + literalType->toString() +
+                            "', and the payload of a variant without fields is the empty tuple "
+                            "'()'");
+                throw BuildAbortException();
+            }
+        }
+    } else if (argumentCount != 1) {
+        diags_->of(SemanticDiag::EnumConstructionMismatch)
+            .atOrigin(labelNode->origin())
+            .commit(
+                display,
+                decl->name(),
+                "the variant has fields: pass its whole payload as one value, '" + display +
+                    "(p)'");
+        throw BuildAbortException();
+    } else {
+        // The payload is one value: a tuple for a tuple variant, a struct for a struct variant.
+        node_handle_t literal = visitOperand(argument, gct);
+        Type *literalType     = valueTypeOf(nodeTypeOf(literal));
+        Type *wanted          = payloadTypeOf();
+        if (variant.shape == VariantShape::Struct) {
+            if (literalType->code() != TypeCode::Struct) {
+                diags_->of(SemanticDiag::EnumConstructionMismatch)
+                    .atOrigin(argument->origin())
+                    .commit(
+                        display,
+                        decl->name(),
+                        "the value has type '" + literalType->toString() +
+                            "', and the payload of this variant has type '" + wanted->toString() +
+                            "'");
+                throw BuildAbortException();
+            }
+            StructType *literalStruct = tt::as_ptr<StructType>(literalType);
+            for (size_t i = 0; i < variant.fieldCount(); ++i) {
+                const std::string &fieldName = variant.fieldNames[i];
+                const auto position          = literalStruct->findField(fieldName);
+                if (!position.has_value()) {
+                    diags_->of(SemanticDiag::EnumConstructionMismatch)
+                        .atOrigin(argument->origin())
+                        .commit(
+                            display,
+                            decl->name(),
+                            "the value has no field '" + fieldName + "'");
+                    throw BuildAbortException();
+                }
+                Type *fieldType         = literalStruct->typeAt(*position);
+                node_handle_t fieldNode = memberReadNodeOf(literal, fieldType, fieldName, argument);
+                registerNodeOrigin(context_, fieldNode, argument, "gir.accs");
+                fields.push_back(fieldNode);
+                fieldTypes.push_back(fieldType);
+            }
+            if (literalStruct->size() != variant.fieldCount()) {
+                diags_->of(SemanticDiag::EnumConstructionMismatch)
+                    .atOrigin(argument->origin())
+                    .commit(
+                        display,
+                        decl->name(),
+                        "the value has fields the variant does not: a struct variant takes "
+                        "exactly the fields its declaration writes");
+                throw BuildAbortException();
+            }
+        } else {
+            if (literalType->code() != TypeCode::Tuple) {
+                diags_->of(SemanticDiag::EnumConstructionMismatch)
+                    .atOrigin(argument->origin())
+                    .commit(
+                        display,
+                        decl->name(),
+                        "the value has type '" + literalType->toString() +
+                            "', and the payload of this variant has type '" + wanted->toString() +
+                            "'");
+                throw BuildAbortException();
+            }
+            TupleType *literalTuple = tt::as_ptr<TupleType>(literalType);
+            if (literalTuple->size() != variant.fieldCount()) {
+                diags_->of(SemanticDiag::EnumConstructionMismatch)
+                    .atOrigin(argument->origin())
+                    .commit(
+                        display,
+                        decl->name(),
+                        "the value has type '" + literalType->toString() +
+                            "', and the payload of this variant has type '" + wanted->toString() +
+                            "'");
+                throw BuildAbortException();
+            }
+            for (size_t i = 0; i < literalTuple->size(); ++i) {
+                Type *fieldType         = literalTuple->typeAt(i);
+                node_handle_t fieldNode = memberReadNodeOf(literal, fieldType, i, argument);
+                registerNodeOrigin(context_, fieldNode, argument, "gir.accs");
+                fields.push_back(fieldNode);
+                fieldTypes.push_back(fieldType);
+            }
+        }
+    }
+    node_handle_t result =
+        finishEnumConstruction(gct, found, tag, display, std::move(fields), std::move(fieldTypes));
+    LEAVE("EVAR");
+    return result;
 }
 
 node_handle_t
@@ -301,6 +523,12 @@ Builder::visitEnumMatch(const GCT::node_ptr_t &gct, node_handle_t scrutinee, Enu
         size_t tag = 0;
         // The position of the field in the variant, and the name the arm binds it to.
         std::vector<std::pair<size_t, std::string>> bindings;
+        // A variant named by a compile-time key (`case E::[v](p)`, `case E::[v]`): the label as
+        // written (`E::[v]`), and the one name the whole payload is bound to, when the pattern
+        // gives one.
+        bool valueKey = false;
+        std::string display;
+        std::string wholeBinding;
     };
 
     const std::string name      = bindTemporary(scrutinee);
@@ -357,104 +585,195 @@ Builder::visitEnumMatch(const GCT::node_ptr_t &gct, node_handle_t scrutinee, Enu
             throw BuildAbortException();
         }
         const GCT::Node::EnumCase &pattern = caseNode->enumCase();
-        const auto [prefix, variantName]   = splitQualifiedName(*pattern.label);
-        if (!prefix.empty() && lastSegmentOf(prefix) != lastSegmentOf(type->decl()->name())) {
-            diags_->of(SemanticDiag::EnumPatternMismatch)
-                .atOrigin(caseNode->origin())
-                .commit(*pattern.label, type->toString(), "it is a variant of another enum");
-            throw BuildAbortException();
+        const GCT::node_ptr_t keyNode      = tree_->caseKeyOf(caseNode);
+        const bool valueKey                = keyNode != nullptr;
+        std::string variantName;
+        std::string display = *pattern.label;
+        if (valueKey) {
+            // A variant named by a compile-time key (`case E::[v](p)`, `case E::[v]`): the key
+            // names the variant, the path before it the enum.
+            std::optional<std::string> keyText;
+            if (const std::optional<data_ptr_t> keyData = compileTimeKeyData(keyNode);
+                keyData.has_value()) {
+                if (std::optional<std::string> text = keyTextOfData(*keyData); text.has_value()) {
+                    keyText = std::move(*text);
+                } else {
+                    keyText = (*keyData)->toString();
+                }
+            }
+            if (!keyText.has_value()) {
+                diags_->of(SemanticDiag::EnumVariantNameNotConstant)
+                    .atOrigin(keyNode->origin())
+                    .commit(
+                        keyNode->type() == GCT::NodeKind::LINK   ? writtenCallName(keyNode)
+                        : keyNode->type() == GCT::NodeKind::DREF ? keyNode->name()
+                                                                 : std::string("expression"));
+                throw BuildAbortException();
+            }
+            variantName              = *keyText;
+            display                  = *pattern.label + "::[" + variantName + "]";
+            const std::string prefix = splitQualifiedName(*pattern.label).first;
+            if (!prefix.empty() && lastSegmentOf(prefix) != lastSegmentOf(type->decl()->name())) {
+                diags_->of(SemanticDiag::EnumPatternMismatch)
+                    .atOrigin(caseNode->origin())
+                    .commit(display, type->toString(), "it is a variant of another enum");
+                throw BuildAbortException();
+            }
+        } else {
+            const auto [prefix, name] = splitQualifiedName(*pattern.label);
+            if (!prefix.empty() && lastSegmentOf(prefix) != lastSegmentOf(type->decl()->name())) {
+                diags_->of(SemanticDiag::EnumPatternMismatch)
+                    .atOrigin(caseNode->origin())
+                    .commit(*pattern.label, type->toString(), "it is a variant of another enum");
+                throw BuildAbortException();
+            }
+            variantName = name;
         }
         const auto tag = type->decl()->findVariant(variantName);
         if (!tag.has_value()) {
             diags_->of(SemanticDiag::EnumPatternMismatch)
                 .atOrigin(caseNode->origin())
                 .commit(
-                    *pattern.label,
+                    display,
                     type->toString(),
-                    "'" + variantName + "' is not one of its variants");
+                    "'" + variantName + "' is not one of its variants" +
+                        (valueKey ? " (" + type->decl()->name() + " declares " +
+                                        variantListOf(type->decl()) + ")"
+                                  : std::string()));
             throw BuildAbortException();
         }
         const EnumVariant &variant = type->decl()->variants()[*tag];
         const bool structPattern   = caseNode->enumStructPattern();
-        if (structPattern != (variant.shape == VariantShape::Struct)) {
-            diags_->of(SemanticDiag::EnumPatternMismatch)
-                .atOrigin(caseNode->origin())
-                .commit(
-                    *pattern.label,
-                    type->toString(),
-                    variant.shape == VariantShape::Struct
-                        ? "this variant's fields are named: write 'case " + variantName + " { " +
-                              [&] {
-                                  std::string list;
-                                  for (const std::string &field : variant.fieldNames) {
-                                      if (!list.empty()) {
-                                          list += ", ";
-                                      }
-                                      list += field;
-                                  }
-                                  return list;
-                              }() +
-                              " }'"
-                        : "this variant's fields are in order: write 'case " + variantName + "(" +
-                              [&] {
-                                  std::string list;
-                                  for (size_t f = 0; f < variant.fieldCount(); ++f) {
-                                      if (!list.empty()) {
-                                          list += ", ";
-                                      }
-                                      list += "_";
-                                  }
-                                  return list;
-                              }() +
-                              ")'");
-            throw BuildAbortException();
-        }
         Arm arm{caseNode, *tag, {}};
-        if (structPattern) {
-            for (size_t f = 0; f < pattern.count; ++f) {
-                const std::string &fieldName = *pattern.fields[f];
-                const auto position          = variant.findField(fieldName);
-                if (!position.has_value()) {
+        if (valueKey) {
+            // A keyed pattern takes the whole payload as one value: it names no field, so the
+            // struct shape and the per-field counts do not apply. A variant without fields
+            // takes no payload or the empty tuple; a variant with fields takes one name for the
+            // whole payload.
+            arm.valueKey = true;
+            arm.display  = display;
+            if (variant.shape == VariantShape::Unit) {
+                if (pattern.count > 1) {
                     diags_->of(SemanticDiag::EnumPatternMismatch)
                         .atOrigin(caseNode->origin())
                         .commit(
-                            *pattern.label,
+                            display,
                             type->toString(),
-                            "the variant has no field '" + fieldName + "'");
+                            "the variant has no fields: write 'case " + display + "' or 'case " +
+                                display + "()'");
                     throw BuildAbortException();
                 }
-                arm.bindings.emplace_back(*position, *pattern.bindings[f]);
-            }
-            // A field written twice binds one position twice: the later binding was read
-            // first, silently.
-            for (size_t a = 0; a < arm.bindings.size(); ++a) {
-                for (size_t b = a + 1; b < arm.bindings.size(); ++b) {
-                    if (arm.bindings[a].first == arm.bindings[b].first) {
-                        diags_->of(SemanticDiag::EnumPatternMismatch)
-                            .atOrigin(caseNode->origin())
-                            .commit(
-                                *pattern.label,
-                                type->toString(),
-                                "the field '" + variant.fieldNames[arm.bindings[a].first] +
-                                    "' is written twice");
-                        throw BuildAbortException();
-                    }
+                if (pattern.count == 1 && !pattern.bindings[0]->empty()) {
+                    arm.wholeBinding = *pattern.bindings[0];
+                }
+            } else {
+                if (pattern.count == 0) {
+                    diags_->of(SemanticDiag::EnumPatternMismatch)
+                        .atOrigin(caseNode->origin())
+                        .commit(
+                            display,
+                            type->toString(),
+                            "the variant has " + std::to_string(variant.fieldCount()) +
+                                " field(s): write 'case " + display +
+                                "(p)' to bind its whole payload");
+                    throw BuildAbortException();
+                }
+                if (pattern.count != 1) {
+                    diags_->of(SemanticDiag::EnumPatternMismatch)
+                        .atOrigin(caseNode->origin())
+                        .commit(
+                            display,
+                            type->toString(),
+                            "bind the whole payload with one name: write 'case " + display +
+                                "(p)'");
+                    throw BuildAbortException();
+                }
+                if (!pattern.bindings[0]->empty()) {
+                    arm.wholeBinding = *pattern.bindings[0];
                 }
             }
         } else {
-            if (pattern.count != variant.fieldCount()) {
+            if (structPattern != (variant.shape == VariantShape::Struct)) {
                 diags_->of(SemanticDiag::EnumPatternMismatch)
                     .atOrigin(caseNode->origin())
                     .commit(
                         *pattern.label,
                         type->toString(),
-                        "the variant has " + std::to_string(variant.fieldCount()) +
-                            " field(s) and the pattern gives " + std::to_string(pattern.count) +
-                            "; write each position, '_' for the one not bound");
+                        variant.shape == VariantShape::Struct
+                            ? "this variant's fields are named: write 'case " + variantName +
+                                  " { " +
+                                  [&] {
+                                      std::string list;
+                                      for (const std::string &field : variant.fieldNames) {
+                                          if (!list.empty()) {
+                                              list += ", ";
+                                          }
+                                          list += field;
+                                      }
+                                      return list;
+                                  }() +
+                                  " }'"
+                            : "this variant's fields are in order: write 'case " + variantName +
+                                  "(" +
+                                  [&] {
+                                      std::string list;
+                                      for (size_t f = 0; f < variant.fieldCount(); ++f) {
+                                          if (!list.empty()) {
+                                              list += ", ";
+                                          }
+                                          list += "_";
+                                      }
+                                      return list;
+                                  }() +
+                                  ")'");
                 throw BuildAbortException();
             }
-            for (size_t f = 0; f < pattern.count; ++f) {
-                arm.bindings.emplace_back(f, *pattern.bindings[f]);
+            if (structPattern) {
+                for (size_t f = 0; f < pattern.count; ++f) {
+                    const std::string &fieldName = *pattern.fields[f];
+                    const auto position          = variant.findField(fieldName);
+                    if (!position.has_value()) {
+                        diags_->of(SemanticDiag::EnumPatternMismatch)
+                            .atOrigin(caseNode->origin())
+                            .commit(
+                                *pattern.label,
+                                type->toString(),
+                                "the variant has no field '" + fieldName + "'");
+                        throw BuildAbortException();
+                    }
+                    arm.bindings.emplace_back(*position, *pattern.bindings[f]);
+                }
+                // A field written twice binds one position twice: the later binding was read
+                // first, silently.
+                for (size_t a = 0; a < arm.bindings.size(); ++a) {
+                    for (size_t b = a + 1; b < arm.bindings.size(); ++b) {
+                        if (arm.bindings[a].first == arm.bindings[b].first) {
+                            diags_->of(SemanticDiag::EnumPatternMismatch)
+                                .atOrigin(caseNode->origin())
+                                .commit(
+                                    *pattern.label,
+                                    type->toString(),
+                                    "the field '" + variant.fieldNames[arm.bindings[a].first] +
+                                        "' is written twice");
+                            throw BuildAbortException();
+                        }
+                    }
+                }
+            } else {
+                if (pattern.count != variant.fieldCount()) {
+                    diags_->of(SemanticDiag::EnumPatternMismatch)
+                        .atOrigin(caseNode->origin())
+                        .commit(
+                            *pattern.label,
+                            type->toString(),
+                            "the variant has " + std::to_string(variant.fieldCount()) +
+                                " field(s) and the pattern gives " + std::to_string(pattern.count) +
+                                "; write each position, '_' for the one not bound");
+                    throw BuildAbortException();
+                }
+                for (size_t f = 0; f < pattern.count; ++f) {
+                    arm.bindings.emplace_back(f, *pattern.bindings[f]);
+                }
             }
         }
         // A case with a guard covers nothing on its own: the value its guard refuses falls to
@@ -515,6 +834,47 @@ Builder::visitEnumMatch(const GCT::node_ptr_t &gct, node_handle_t scrutinee, Enu
     // The fields the case binds, each taken out of the value by the position of the variant the
     // case names: the variant is known here, so the type of each field is known too.
     const auto bindFields = [&](const Arm &arm) {
+        if (arm.valueKey) {
+            if (arm.wholeBinding.empty()) {
+                return;
+            }
+            // The whole payload as one value: its fields are taken out by position, and packed
+            // back into the payload type the variant's shape gives.
+            const EnumVariant &variant = type->decl()->variants()[arm.tag];
+            std::vector<node_handle_t> parts;
+            Type *payload = nullptr;
+            if (variant.shape == VariantShape::Unit) {
+                payload = TupleType::create();
+            } else if (variant.shape == VariantShape::Struct) {
+                StructTypeFactory factory;
+                for (size_t i = 0; i < variant.fieldCount(); ++i) {
+                    Type *fieldType = type->fieldType(arm.tag, i);
+                    parts.push_back(applyInternalOperator(
+                        camel::core::oper::EnumField,
+                        nullptr,
+                        {indexData(arm.tag), indexData(i), tree_->makeDRef(name)},
+                        arm.caseNode));
+                    factory.add(variant.fieldNames[i], fieldType);
+                }
+                payload = factory.build();
+            } else {
+                std::vector<Type *> fieldTypes;
+                for (size_t i = 0; i < variant.fieldCount(); ++i) {
+                    Type *fieldType = type->fieldType(arm.tag, i);
+                    parts.push_back(applyInternalOperator(
+                        camel::core::oper::EnumField,
+                        nullptr,
+                        {indexData(arm.tag), indexData(i), tree_->makeDRef(name)},
+                        arm.caseNode));
+                    fieldTypes.push_back(fieldType);
+                }
+                payload = TupleType::create(std::move(fieldTypes));
+            }
+            node_handle_t whole =
+                fillStaticValues(payload, parts, arm.caseNode, "gir.enum.payload");
+            insertNode(arm.wholeBinding, whole);
+            return;
+        }
         for (const auto &[index, binding] : arm.bindings) {
             if (binding.empty()) {
                 continue;

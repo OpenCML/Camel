@@ -792,6 +792,9 @@ node_ptr_t Builder::visitData(const AST::node_ptr_t &ast) {
     case AST::DataType::StaticAccess:
         dataNode = visitStaticAccess(ast);
         break;
+    case AST::DataType::EnumVariantValue:
+        dataNode = visitEnumVariantValue(ast);
+        break;
     case AST::DataType::LoopExpr:
         dataNode = visitLoopExpr(ast);
         break;
@@ -2179,6 +2182,12 @@ node_ptr_t Builder::visitMatchExpr(const AST::node_ptr_t &ast) {
                 fields,
                 bindings,
                 pattern->structShape());
+            if (pattern->size() > 0) {
+                // A variant named by a compile-time key (`case E::[v](p)`, `case E::[v]`): the
+                // key stays beside the case for the graph builder, which resolves the variant
+                // against the enum matched.
+                tree_->setCaseKey(gCaseNode, visitData(pattern->at(0)));
+            }
             enterArmOf(ast, valueUnused);
             node_ptr_t caseExprNode = visitStmtBlock(aCaseNode->atAs<AST::StmtBlockLoad>(1));
             *gCaseNode << caseExprNode;
@@ -2578,6 +2587,23 @@ node_ptr_t Builder::visitStaticAccess(const AST::node_ptr_t &ast) {
     *accessNode << targetNode << keyNode;
     LEAVE("StaticAccess");
     return accessNode;
+}
+
+node_ptr_t Builder::visitEnumVariantValue(const AST::node_ptr_t &ast) {
+    ENTER("EnumVariantValue");
+    GUARD(ast->type() == AST::LoadType::Data, "Expected DataLoad type for EnumVariantValue");
+    const auto &value    = ast->loadAs<AST::EnumVariantValueLoad>();
+    node_ptr_t valueNode = tree_->makeEnumVariantValue(value->ref().toString());
+    setOriginFromAst(
+        context_,
+        valueNode,
+        ast,
+        camel::source::OriginKind::GctNode,
+        "gct.enum.variant");
+    node_ptr_t keyNode = visitData(ast->at(0));
+    *valueNode << keyNode;
+    LEAVE("EnumVariantValue");
+    return valueNode;
 }
 
 /*

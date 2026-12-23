@@ -184,8 +184,9 @@ linkExpr           : annoExpr ('->' annoExpr)*
 negExpr            : ('-' | '!' | '~') negPower | linkExpr
 negPower           : ('-' | '!' | '~') negPower | linkExpr ('^' negPower)?
 annoExpr           : accessExpr (indices | parentArgues | structData | angledValues | typeArguments
-                     | memberAccess | '!')*
+                     | enumVariantKey | memberAccess | '!')*
 memberAccess       : '.' (IDENTIFIER | INTEGER | REAL | '[' dataExpr ']')
+enumVariantKey     : '::' '[' dataExpr ']'
 accessExpr         : primaryData ('.' (IDENTIFIER | INTEGER | REAL | '[' dataExpr ']'))*
 shapeComp          : typeExpr '{' staticForExpr '}'
 primaryData        : identRef | constasData | literal | arrayData | structData | tupleData
@@ -226,7 +227,7 @@ typeCasePattern    : ('struct' | 'tuple' | 'func' | 'array' | 'nullable' | 'fall
                      | 'set') | '#' identRef | '_' | typeExpr
 matchCase          : 'case' pattern ('|' pattern)* whenClause? '=>' blockExpr
 pattern            : 'error' identDef?
-                     | identRef (enumTuplePattern | enumStructPattern)?
+                     | identRef (enumVariantKey? (enumTuplePattern | enumStructPattern)?)
                      | literal
                      | '_'
 fieldPattern       : identRef | '_'
