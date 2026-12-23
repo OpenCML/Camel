@@ -476,7 +476,7 @@ one_hot: (labels: int64[...] | number[], classes: int) => f32[...] pure
 shape: (t: T) => ShapeOf<T> pure
 numel: (t: T[...]) => int pure when is_numeric::<T>()
 dim: <axis: int> (t: T[...]) => int pure when is_numeric::<T>()
-dim: <axis: i32> (t: T[...]) => int when is_numeric::<T>()
+dim: <axis: i32> (t: T[...]) => int pure when is_numeric::<T>()
 pick_at: (t: T[...], position: int, length: int) => T pure
 sum: (t: T[...]) => T pure
 sum: <axis: int, keepdims: bool = false> (t: T[...]) => T[...] pure
@@ -818,40 +818,40 @@ decode: (text: string) => Json! pure
 kind: (j: Json) => string pure panic
 is_null: (j: Json) => bool
 get: <key: string> (j: Json) => Json? pure
-get: <key: string> (j: Json?) => Json?
-get: <key: string> (j: Json!) => Json?!
-get: <key: string> (j: Json?!) => Json?!
+get: <key: string> (j: Json?) => Json? pure
+get: <key: string> (j: Json!) => Json?! pure
+get: <key: string> (j: Json?!) => Json?! pure
 get: <key: int> (j: Json) => Json? pure
-get: <key: int> (j: Json?) => Json?
-get: <key: int> (j: Json!) => Json?!
-get: <key: int> (j: Json?!) => Json?!
+get: <key: int> (j: Json?) => Json? pure
+get: <key: int> (j: Json!) => Json?! pure
+get: <key: int> (j: Json?!) => Json?! pure
 as_bool: (j: Json) => bool? pure
-as_bool: (j: Json?) => bool?
-as_bool: (j: Json!) => bool?!
-as_bool: (j: Json?!) => bool?!
+as_bool: (j: Json?) => bool? pure
+as_bool: (j: Json!) => bool?! pure
+as_bool: (j: Json?!) => bool?! pure
 as_int: (j: Json) => int? pure
-as_int: (j: Json?) => int?
-as_int: (j: Json!) => int?!
-as_int: (j: Json?!) => int?!
+as_int: (j: Json?) => int? pure
+as_int: (j: Json!) => int?! pure
+as_int: (j: Json?!) => int?! pure
 as_float: (j: Json) => float? pure
-as_float: (j: Json?) => float?
-as_float: (j: Json!) => float?!
-as_float: (j: Json?!) => float?!
+as_float: (j: Json?) => float? pure
+as_float: (j: Json!) => float?! pure
+as_float: (j: Json?!) => float?! pure
 as_string: (j: Json) => string? pure
-as_string: (j: Json?) => string?
-as_string: (j: Json!) => string?!
-as_string: (j: Json?!) => string?!
+as_string: (j: Json?) => string? pure
+as_string: (j: Json!) => string?! pure
+as_string: (j: Json?!) => string?! pure
 as_array: (j: Json) => Json[]? pure
-as_array: (j: Json?) => Json[]?
-as_array: (j: Json!) => Json[]?!
-as_array: (j: Json?!) => Json[]?!
+as_array: (j: Json?) => Json[]? pure
+as_array: (j: Json!) => Json[]?! pure
+as_array: (j: Json?!) => Json[]?! pure
 as_object: (j: Json) => Map<string, Json>? pure
-as_object: (j: Json?) => Map<string, Json>?
-as_object: (j: Json!) => Map<string, Json>?!
-as_object: (j: Json?!) => Map<string, Json>?!
+as_object: (j: Json?) => Map<string, Json>? pure
+as_object: (j: Json!) => Map<string, Json>?! pure
+as_object: (j: Json?!) => Map<string, Json>?! pure
 encode: <indent: int? = null> (value: T) => string pure panic when has_json_form::<T>()
 decode_as: (source: string) => T! pure panic when has_json_form::<T>()
-decode_as: (source: Json) => T! panic when has_json_form::<T>()
+decode_as: (source: Json) => T! pure panic when has_json_form::<T>()
 ```
 
 **`hash`** — import { ... } from hash — 2 name(s)
@@ -891,10 +891,10 @@ split: <pattern: string> (text: string) => string[]
 rendezvous: (parties: int, timeout: float) => int panic
 thread_count: () => int panic uses process
 cpu_seconds: () => float panic uses process
-with_probe: <base: int, step: int = 10, mode: int = 0> (x: T) => int
-with_probe: <base: int, step: int = 10, mode: int = 0> (xs: int[]) => int
-arity_probe: <tag: int, extra: int[] = []> (f: F, example: E) => int when is_function::<F>()
-device_array: () => int[]
+with_probe: <base: int, step: int = 10, mode: int = 0> (x: T) => int pure
+with_probe: <base: int, step: int = 10, mode: int = 0> (xs: int[]) => int pure
+arity_probe: <tag: int, extra: int[] = []> (f: F, example: E) => int pure when is_function::<F>()
+device_array: () => int[] pure
 impl_ordinary: (a: int, b: int) => int
 impl_agreement: (a: int, b: int) => int
 impl_differential: (a: int, b: int) => int
@@ -905,7 +905,7 @@ impl_kernel_arms_add: (a: T, b: T) => T
 impl_kernel_arms_sub: (a: T, b: T) => T
 impl_kernel_arms_plain: (a: int, b: int) => int
 impl_kernel_arms_agreement: (a: T, b: T) => T
-at: (a: T, b: T) => T panic
+at: (a: T, b: T) => T pure panic
 second: (a: T, b: T) => T
 second_private: (a: T, b: T) => T
 impl_generic_fixed: (a: T, b: T) => T
@@ -923,7 +923,7 @@ impl_grad_body_library: (a: float, b: float) => float
 impl_body_within: (a: f64, b: f64) => f64
 opt_keeps_body: (a: f64, b: f64) => f64
 held_graphs_add: (a: T, b: T) => T
-overload_set: (a: int, b: int) => int
+overload_set: (a: int, b: int) => int pure
 overload_set: (s: string) => string
 ```
 
@@ -1054,13 +1054,13 @@ rule_consts: (r: Rule) => int pure
 **`tiles`** — import { ... } from tiles — 14 name(s)
 
 ```text
-upload: (value: f32[...]) => f32[...]
-download: (value: f32[...]) => f32[...]
+upload: (value: f32[...]) => f32[...] pure
+download: (value: f32[...]) => f32[...] pure
 run_preferred_resident: <fn: (a: f32, b: f32) => f32> (inputs: (f32, f32)) => f32 uses var driver
 source: <fn: (a: f32, b: f32) => f32> (inputs: (f32, f32)) => string uses driver
 inspect: <fn: (a: f32, b: f32) => f32> (inputs: (f32, f32)) => string uses driver
 benchmark: <fn: (a: f32, b: f32) => f32> (inputs: (f32, f32)) => string uses var driver
-regions: <fn: (a: f32, b: f32) => f32> () => string
+regions: <fn: (a: f32, b: f32) => f32> () => string pure
 gpu: (i: int) => Place
 available: () => bool uses var driver
 device: () => string! uses var driver
@@ -1125,9 +1125,9 @@ batch_norm_train_grad: (input: f32[...], gamma: f32[...], dy: f32[...], eps?: nu
 embedding: (table: f32[...], indices: f32[...]) => f32[...] pure
 embedding_table_grad: (table: f32[...], indices: f32[...], dy: f32[...]) => f32[...] pure
 softmax_cross_entropy: (logits: f32[...], target: f32[...]) => float pure
-softmax_cross_entropy: (logits: f32[...], target: f32[...] | number[]) => float
+softmax_cross_entropy: (logits: f32[...], target: f32[...] | number[]) => float pure
 softmax_cross_entropy_grad: (logits: f32[...], target: f32[...], dy: number) => f32[...] pure
-softmax_cross_entropy_grad: (logits: f32[...], target: f32[...] | number[], dy: number) => f32[...]
+softmax_cross_entropy_grad: (logits: f32[...], target: f32[...] | number[], dy: number) => f32[...] pure
 sgd: (params: P, grads: P, lr: float) => P pure
 adam_state: (params: P) => OptimizerState pure
 adam: (params: P, grads: P, state: OptimizerState, lr: float, beta1?: number, beta2?: number, eps?: number) => (P, OptimizerState) pure
@@ -1167,12 +1167,12 @@ update: (opt: Adam, params: P, grads: G, state: AdamState<P>) => (P, AdamState<P
 **`autodiff`** — import { ... } from autodiff — 6 name(s)
 
 ```text
-grad: (f: F) => Gradient<F> when is_function::<F>()
-grad: (f: F, constas has_aux: bool) => GradientAndAux<F> when is_function::<F>()
-grad: (f: F, constas has_aux: bool = false) => Gradient<F> when is_function::<F>()
-with_grad: (f: F) => ValueAndGradient<F> when is_function::<F>()
-with_grad: (f: F, constas has_aux: bool) => ValueAndGradientAndAux<F> when is_function::<F>()
-with_grad: (f: F, constas has_aux: bool) => ValueAndGradient<F> when is_function::<F>()
+grad: (f: F) => Gradient<F> pure when is_function::<F>()
+grad: (f: F, constas has_aux: bool) => GradientAndAux<F> pure when is_function::<F>()
+grad: (f: F, constas has_aux: bool = false) => Gradient<F> pure when is_function::<F>()
+with_grad: (f: F) => ValueAndGradient<F> pure when is_function::<F>()
+with_grad: (f: F, constas has_aux: bool) => ValueAndGradientAndAux<F> pure when is_function::<F>()
+with_grad: (f: F, constas has_aux: bool) => ValueAndGradient<F> pure when is_function::<F>()
 ```
 
 **`laws`** — import { ... } from laws — 24 name(s)
@@ -1223,7 +1223,7 @@ asian_call_price: (paths: int, steps: int, seed: int) => float pure panic
 supported_operators: () => string[] pure
 export_model: <out: string = '', target: string = '', trace: bool = false, dump: bool = false, prep_stats: bool = false> (f: F) => F! when is_function::<F>()
 save: <out: string> (m: Model<F>) => void! uses var fs
-model: <dynamic_axes: int[] = [], target: string = 'onnxruntime-cpu'> (fn: F, example: E) => Model<F>! when is_function::<F>()
+model: <dynamic_axes: int[] = [], target: string = 'onnxruntime-cpu'> (fn: F, example: E) => Model<F>! pure when is_function::<F>()
 run: <model: Model<F>> (args: A) => ResultOf<F>! uses var fs when is_function::<F>()
 ```
 <!-- camel-for-ai end: stdlib-signatures -->
