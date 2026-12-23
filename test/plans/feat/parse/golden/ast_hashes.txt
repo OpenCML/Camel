@@ -670,6 +670,7 @@ c7fb7f85517cd1e8 ok examples/text/csv_parse.cml
 54a2296361fc7f0e ok examples/text/word_frequency.cml
 6da1587380648832 ok examples/tty/snake.cml
 7655db9d4cd21893 ok examples/wordcount/step5.cml
+bab23ad835ef71a9 ok promo/graph/attention.cml
 68a1363883ec01a0 ok promo/graph/fit.cml
 9bbd1d50073d8579 ok promo/graph/loss.cml
 f2c58744215199eb ok showcase/c1-linear-logistic/train.cml
@@ -4870,11 +4871,12 @@ e43dcadffb9cca05 ok test/cases/modules/rules/when_values.cml
 f52909a489f295b8 ok test/cases/modules/rules/with_generic_target.cml
 f8fb164b56029731 ok test/cases/modules/rules/with_rules.cml
 82339d17c0739cd6 ok test/cases/modules/rules/with_target.cml
-6d61bd320f7df550 ok test/cases/modules/rules/actions/action_residuals.cml
+086e0a2b7a852983 ok test/cases/modules/rules/actions/action_residuals.cml
 2628a452ff8393b4 ok test/cases/modules/rules/actions/effect_denied.cml
 7f7431da56ee7393 ok test/cases/modules/rules/actions/fold_mul.cml
 cdc3b54cfcd58d1b ok test/cases/modules/rules/actions/saturate_add_void.cml
 6dcbc36af17f363b no test/cases/modules/rules/actions/unsupported_two_way.cml
+25dbc02c73d4dbb7 ok test/cases/modules/rules/actions/wait_pair.cml
 648a82e3ae9ff6cc ok test/cases/modules/rules/blocks/bad_effect.cml
 3259d5a04b3ebcde ok test/cases/modules/rules/blocks/bad_effect_target.cml
 ee36feefea762163 ok test/cases/modules/rules/blocks/bad_order.cml

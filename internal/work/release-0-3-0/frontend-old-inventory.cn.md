@@ -1,54 +1,54 @@
-# 前端去旧清单（第一版）：`gir/` 里仍在作第二次判定的函数
+# 前端去旧清单（第二版）：`gir/` 里仍在作第二次判定的函数
 
 这份清单看的是 `gir/` 里**还在自己作类型推断、重载选择、查名字、报语言诊断**的函数。目的不是统计删多少行，而是找出**同一件事被两边各判一次**的位置，按"两边最容易不一致"的程度排先后。行数只作参考，不是排序依据，也不是验收指标。
 
-文中的 `file:line` 与行数以 T_v **`a629989a06`** 为准。`captures.cpp` 的两处旧捕获报点在 T_v 上存在；C-1216-483 在 C-321 的同一车道枝上补上三形的检查器捕获 walk 后已删除（尚未并入 integration），审计、三形与未覆盖形见 §7。
+文中的 `file:line` 与行数以基准 **`4cf29715d0`** 为准。第一版（`a629989a06`）的读数已被本版取代；C-321/C-483 的捕获旧报点删除、C-482 的 `selected.signature` 与本版的行号刷新均已计入。排序口径不变：A 重载选择 → B 查名字 → C 重复诊断 → D 类型推断。
 
 ## 0. 口径与结论
 
 ### 0.1 什么算"第二处"
 
 - **只算第二次判定**：checker 已经说过（或 checker 的记录已经能回答）的事情，`gir/` 又自己选一次、推一次、报一次。
-- **不算共享底座**：`gir` 的候选源、名字表、构造树同时是 checker 的输入。`module_source.cpp:200-216` 把 `gir::OverloadCandidates`、`nameTables()` 传给 checker；checker 的候选与名字就来自这里。这些不是"第二份真相"，不删（见 §5）。
+- **不算共享底座**：`gir` 的候选源、名字表、构造树同时是 checker 的输入。`module_source.cpp:201-214` 把 `gir::OverloadCandidates`、`nameTables()` 传给 checker；checker 的候选与名字就来自这里。这些不是"第二份真相"，不删（见 §5）。
 - **不算图的构造**：把已定的类型/规则做成图、把声明映射到图节点，是 `gir` 的本职，保留。
 
 ### 0.2 checker 记录现在能回答什么
 
-一条 use site 的记录在 `src/compile/include/camel/compile/gct/typed_tree.h:202`：
+一条 use site 的记录在 `src/compile/include/camel/compile/gct/typed_tree.h:206`：
 
 | 记录 | 位置 | 现有 `gir` 读者 |
 |---|---|---|
-| `.type` / `.expected` | `typed_tree.h:204/206` | `typedTypeOf` / `typedExpectedOf`（`gir/builder_literal.cpp:843/848`） |
-| `.selected` | `typed_tree.h:208`，结构 `:67` | 只在 `builder_when` 经 `const_eval.cpp:87` 读 `resolvedOperator`；其余字段无读者 |
-| `.binding` | `typed_tree.h:211`，结构 `:88` | 未见读者 |
-| `.pending` | `typed_tree.h:214` | 未见读者 |
-| `.loop` / `.each` / `.unpack` / `.narrowing` | `typed_tree.h:216-219` | `LoopFacts` 在 `builder_control.cpp:4086`，`EachFacts` 在 `:3070`、`:3926`，`NarrowingFacts.reopened` 在 `:1531`；`unpack` 未见读者 |
+| `.type` / `.expected` | `typed_tree.h:208/210` | `typedTypeOf` / `typedExpectedOf`（`gir/builder_literal.cpp:843/848`） |
+| `.selected` | `typed_tree.h:212`，结构 `:67` | `selected.signature` 在 `builder_call.cpp:1412` 读（普通调用位置的 `with` 参数，C-482）；`resolvedOperator` 经 `const_eval.cpp:87` 读；其余字段无读者 |
+| `.binding` | `typed_tree.h:215`，结构 `:92` | 未见读者 |
+| `.pending` | `typed_tree.h:218` | 未见读者 |
+| `.loop` / `.each` / `.unpack` / `.narrowing` | `typed_tree.h:220-223` | `LoopFacts` 在 `builder_control.cpp:4087`，`EachFacts` 在 `:3071`、`:3927`，`NarrowingFacts.reopened` 在 `:1531`；`unpack` 未见读者 |
 
-更完整的判定只在 checker 内部：`typecheck/overload.h:207` 的 `Resolution`（`status`、`candidates`、`selected`、`selectedCandidate`、`resultType`、`instanceBindings`、`instanceConstas`、`resolvedOperator`、`unmetConditions`）与 `typecheck/overload_binding.h:25/36` 的 `BoundArguments` / `BindingPlan`。它们**今天没有落到树上的读取面**。`BindingPlan` 注释 `overload_binding.h:56` 明说：`unresolved` 记 `Undecided`，**让旧 builder 继续报**。
+更完整的判定只在 checker 内部：`typecheck/overload.h:207` 的 `Resolution`（`status`、`candidates`、`selected`、`selectedCandidate`、`resultType`、`instanceBindings`、`instanceConstas`、`resolvedOperator`、`unmetConditions`，以及 C-482 加的 `selectedSignature` `:243`）与 `typecheck/overload_binding.h:25/36` 的 `BoundArguments` / `BindingPlan`。它们**今天没有整份落到树上的读取面**。`BindingPlan` 注释 `overload_binding.h:56` 明说：`unresolved` 记 `Undecided`，**让旧 builder 继续报**。C-482 只把选中的签名放进 `.selected.signature` 并让普通调用位置的 `with` 参数改读它；它不是整份 `Resolution`，泛型析取路径仍自己选（见 A 表 `genericWithParameterAt`）。
 
 checker 现在真正报的语言诊断只有三个键：
 
 - `StreamCaptured`：`typecheck/capture_analysis.cpp:158`；
-- `ClosureAssignsCapturedName`：`typecheck/capture_analysis.cpp:214`；
+- `ClosureAssignsCapturedName`：`typecheck/capture_analysis.cpp:212`；
 - `TupleUnpackingCountMismatch`：`typecheck/type_checker.cpp` 5 处。
 
-其余键的旧报点都还在 `gir/`（或 GCT）。所以本表的"报告类"绝大多数**不是现在能删**：要么把检查/报点移到 checker，要么先补记录。捕获两个键的 checker 侧已经能报；守卫声明、嵌套模板三形由 C-1216-483 让 builder 请求实例时带回检查器捕获 walk 后，`captures.cpp` 两处旧报点已删（§7）。其他 checker 不走的实例形（③/④、函数参数、`constas`、head/open-rank）没有专门捕获用例，见 §7.4，本表不替它们声称覆盖。
+其余键的旧报点都还在 `gir/`（或 GCT）。所以本表的"报告类"绝大多数**不是现在能删**：要么把检查/报点移到 checker，要么先补记录。捕获两个键的 checker 侧已经能报；守卫声明、嵌套模板三形由 C-1216-483 让 builder 请求实例时带回检查器捕获 walk 后，`captures.cpp` 两处旧报点已删并已随 C-321/C-483 并入本页基准（§7）。其他 checker 不走的实例形（③/④、函数参数、`constas`、head/open-rank）没有专门捕获用例，见 §7.1，本表不替它们声称覆盖。
 
 ### 0.3 排序与读数
 
 排序按"两边最容易不一致"：**A 重载选择 → B 查名字 → C 重复诊断 → D 类型推断**。同类内也按这个顺序排，不按行数。
 
-- A 重载选择：19 个函数，3,398 行
+- A 重载选择：20 项（19 个顶层函数 + `visitLinkNode` 内的 `genericWithParameterAt` lambda），3,471 行
 - B 查名字：14 个函数，1,099 行
-- C 重复诊断：15 个函数，8,221 行
+- C 重复诊断：13 个函数，8,010 行
 - D 类型推断：15 个函数，1,309 行
-- **主表合计：63 个函数，14,027 行**
+- **主表合计：62 项（61 个顶层函数 + 1 个 lambda），13,889 行**
 
-"行数"是函数体起止行（含括号）的跨度，只作参考。`visitLinkNode`、`visitLoopNode` 这类大访客包含多个报点，**不是一个删除单位**；表里把它们标出来，是为了不把整函数当一行评估。
+"行数"是函数体起止行（含括号）的跨度，只作参考。`visitLinkNode`、`visitLoopNode` 这类大访客包含多个报点，**不是一个删除单位**；表里把它们标出来，是为了不把整函数当一行评估。C 类少了 C-321/C-483 已删除的两处捕获旧报点；它们现在只保留建图拒绝，见 §7。
 
 ## A. 重载选择（最易不一致）
 
-判据的关键不是"候选从哪来"（候选集由 `OverloadCandidates` 共享），而是**在候选里选哪一个、怎样绑定实参、`when` 成立不成立**，checker 和 `gir` 各算一次。checker 的 `SelectedDecl` 只留了声明身份、`resolvedOperator`、`nativeUri`，没有留完整 `Resolution`；`BindingPlan`/`BoundArguments` 也没有落树。
+判据的关键不是"候选从哪来"（候选集由 `OverloadCandidates` 共享），而是**在候选里选哪一个、怎样绑定实参、`when` 成立不成立**，checker 和 `gir` 各算一次。checker 的 `SelectedDecl` 留了声明身份、`resolvedOperator`、`nativeUri` 与 `signature`（C-482），没有留完整 `Resolution`；`BindingPlan`/`BoundArguments` 也没有落树。C-482 只让普通调用位置的 `with` 参数改读 `selected.signature`；泛型 dref 仍走 `genericWithParameterAt`，不能把 C-482 当作已经收口。
 
 | 函数 | `file:line` | 行数 | 旧路在做什么 | 可答的 checker 记录 / 缺什么 | 处置建议 |
 |---|---|---:|---|---|---|
@@ -61,11 +61,12 @@ checker 现在真正报的语言诊断只有三个键：
 | `instantiateForCall` | `builder_generics.cpp:2164-2225` | 62 | `instantiateForCallBinding` 的入口包装 | 同上 | 小，随上一行一起收 |
 | `settleGenericOperatorArguments` | `builder_generics.cpp:2966-3309` | 344 | 泛型算子实参试配、试体、结果定型；`quiet` 在 `:3167` | `Resolution.selected`/`instanceBindings`；缺试配过程中的候选 fit | C-482；`quiet` 归 ④（§7） |
 | `genericValueFor` | `builder_generics.cpp:1302-1425` | 124 | 泛型函数作值/`constas` 绑定；报 `ConstasFunctionNeedsCall`、`RestFunctionNeedsExpansion` | `selected`（`Kind::Template`）；缺值位置的 `Resolution` | 读 `selected`；constas/rest 报点等目标层 |
+| `genericWithParameterAt`（lambda，在 `visitLinkNode` 内） | `builder_call.cpp:1292-1364` | 73 | 泛型 dref 的 `with` 形参仍逐个模板按 `genericCandidateBinds` 试配，选中模板给形参类型；必须与 `chooseGenericOverload` 选同一个 | checker 已把选中的 `selected.signature` 落树；普通调用位置已读（`:1412`），泛型 dref 路径未读；缺该路径的 `Resolution`/`instanceBindings` 可读面 | C-482 留口：泛型析取路径也改读 `selected.signature`，删这里的候选重算；建图保留 |
 | `genericOverloadsOf` | `builder_generics.cpp:1605-1612` | 8 | 从名字表取泛型候选 | checker 的候选源只覆盖 name/operator 的声明与实体；泛型候选是否同源需对 `OverloadCandidates::appendTemplate` 核 | 先核候选是否同源；不同源则保留到 C-482 统一候选源 |
 | `pickPredicateOverload` | `builder_when.cpp:731-766` | 36 | 在多个 `when` 谓词中按类型/arity 选一个 | 谓词 use 的 `selected`（`recordResolution` 对 `Predicate` 只记选择，且在私有 overlay）+ `ConditionOracle`；缺可读的谓词选择记录 | C-482；需先把谓词选择落树 |
 | `whenOfPredicateCall` | `builder_when.cpp:768-904` | 137 | 调谓词、求 `when` 的结果 | `ConditionOracle`（`condition_oracle.h:36`，`Holds/Fails/Unknown`）只是查询，不是记录 | 用 checker 的判定记录；现在不能删 |
 | `whenOfPredicateInstance` | `builder_when.cpp:924-994` | 71 | 实例体里谓词的 `when` 求值 | 同上，加 `Resolution` 的谓词选择 | 同上；归 ④ |
-| `ruleVerdictForCall` | `builder_modules.cpp:1136-1208` | 73 | 规则调用的 `when` 裁决，报 `WhenConditionUnmet` | `Resolution.status`（`UnmetCondition`/`unmetConditions`）+ `selected`（`Kind::Rule`）/`resolvedOperator`；缺规则条件体判定记录 | 读 `Resolution`；规则/事实体归 ④-2 |
+| `ruleVerdictForCall` | `builder_modules.cpp:1307-1379` | 73 | 规则调用的 `when` 裁决：建图器 `evaluateWhenCondition` 返回 `Applies`/`ConditionUnmet`/`NotThisRule`；调用方报 `WhenConditionUnmet`，条件未知时报 `reportWhenProblem` | `Resolution.status`（`UnmetCondition`/`unmetConditions`）+ `selected`（`Kind::Rule`）/`resolvedOperator`；缺规则条件体判定记录 | 读 `Resolution`；规则/事实体归 ④-2 |
 | `ruleConditionVerdict` | `builder_generics.cpp:1224-1299` | 76 | 实例化条件模板求值；`quiet` 在 `:1262` | `Resolution` 的规则选择 + `ConditionOracle`；条件体实例不落树 | ④；`quiet` 归 ④（§7） |
 | `bindArguments` | `builder_calls.cpp:1670-1837` | 168 | 按位置绑定普通/with 实参，补默认；报 `ParamArgument*`、`WithArgument*` | `BindingPlan`（`overload_binding.h:36`）+ `BoundArguments`（`:25`）+ `Resolution.selectedCandidate`；缺落树 | 把 binding plan 改由 checker 报并留记录；图实参构造保留 |
 | `bindNamedArgumentsToDeclarations` | `builder_calls.cpp:1433-1579` | 147 | 命名实参绑定、重名/缺名/未知名诊断 | 同上；`BindingPlan.unresolved` 现在故意 `Undecided`，让旧 builder 报（`overload_binding.h:56`） | 同上；C-482 的绑定层落定后删报点 |
@@ -86,8 +87,8 @@ checker 现在真正报的语言诊断只有三个键：
 | `declaredLocally` | `names.cpp:44-61` | 18 | 在当前模块/局部作用域查声明 | 共享 `ModuleNames`；GIR 局部作用域与图节点绑定需本地判断 | 保留；若只用于值名，可改读 `.binding` |
 | `declaredAtTopLevel` | `names.cpp:63-69` | 7 | 判断声明是否模块顶层 | 共享 `ModuleNames`；checker `.binding.kind` 也区分 Local/Variable/Parameter | 可改读 `.binding`；短，随 `moduleLevelName` 收 |
 | `preludeEntity` | `names.cpp:91-114` | 24 | 在 prelude 表里按名字找实体 | 共享 `ModuleNames`/`exports`；checker 候选源也用 | 保留（共享） |
-| `enumTypeOfName` | `builder_enum.cpp:62-82` | 21 | 枚举名→枚举类型/声明 | 无树记录；`UseSite.enumDeclNode`（`overload.h:144`）只在 checker 局部；`TypedNode.type` 可用但需先解析名字 | 缺"类型/枚举名→声明"记录；补名前保留 |
-| `enumVariantOfName` | `builder_enum.cpp:84-119` | 36 | 变体名→枚举/字段；报 `EnumPatternMismatch` | 同上；`selected` 对枚举构造不是重载选择（`overload.h:142` 注释） | 缺枚举绑定记录；报点归枚举/名字目标 |
+| `enumTypeOfName` | `builder_enum.cpp:74-94` | 21 | 枚举名→枚举类型/声明 | 无树记录；`UseSite.enumDeclNode`（`overload.h:144`）只在 checker 局部；`TypedNode.type` 可用但需先解析名字 | 缺"类型/枚举名→声明"记录；补名前保留 |
+| `enumVariantOfName` | `builder_enum.cpp:108-143` | 36 | 变体名→枚举/字段；报 `EnumPatternMismatch` | 同上；`selected` 对枚举构造不是重载选择（`overload.h:142` 注释） | 缺枚举绑定记录；报点归枚举/名字目标 |
 | `tagNamed` | `builder_tags.cpp:342-361` | 20 | 标签名→标签值/声明 | 无树记录（标签不在 `Binding`/`SelectedDecl` 的 value/function 类） | 缺标签名绑定记录；保留 |
 | `tagTypeNamed` | `builder_tags.cpp:363-470` | 108 | 标签/类型名→带标签的类型 | 无树记录；`TypedNode.type` 只给结果类型，不给声明身份 | 缺标签类型绑定记录；保留 |
 | `importedOperatorGroupNamed` | `builder_operator_writes.cpp:130-140` | 11 | 导入模块里的算子组按名字取 | 共享 `ModuleNames`/`exports`；checker 候选源经 `OverloadCandidates` 也取 | 保留（共享候选/名字表） |
@@ -95,18 +96,18 @@ checker 现在真正报的语言诊断只有三个键：
 
 ## C. 重复诊断（同一条件两边都说）
 
-这里按"一个报点/一个键"来看，不按整个访客函数。重复的来源有三类：**checker 已报**（捕获两键、`TupleUnpackingCountMismatch`）、**GCT 与 GIR 各报**（D4 20 条）、**GIR 内部多个检查路径同键**（如 `When*`、`Literal*`）。"现在不删"不是永久不删；每一行都写出目标层或前置记录。
+这里按"一个报点/一个键"来看，不按整个访客函数。重复的来源有三类：**checker 已报**（`TupleUnpackingCountMismatch`；捕获两键的旧报点已删，见 §7）、**GCT 与 GIR 各报**（D4 20 条）、**GIR 内部多个检查路径同键**（如 `When*`、`Literal*`）。"现在不删"不是永久不删；每一行都写出目标层或前置记录。
+
+C-321/C-483 已把 `captureInto` 的 `StreamCaptured` 与 `requireCapturedNameWritable` 的 `ClosureAssignsCapturedName` 两处旧报点删除；这两个函数不再入表，只保留建图拒绝/端口构造，见 §7。
 
 | 函数 / 报点 | `file:line` | 行数 | 旧路报什么 | checker 记录 / 缺什么 | 处置建议 |
 |---|---|---:|---|---|---|
-| `captureInto`（旧捕获流报点） | `captures.cpp:67-212` | 146 | `StreamCaptured`（T_v `:208`） | 覆盖形由 4c 落：`capture_analysis.cpp:158` 报，`:161-165` 注册 `CaptureCoverage`；guarded/nested 三形由 C-483 补 checker walk；③/④ 等仍是未覆盖形 | **C-483 删除旧报点**；命中 coverage 时 builder 只加相关位置；未覆盖形见 §7.4 |
-| `requireCapturedNameWritable`（旧写捕获报点） | `captures.cpp:358-384` | 27 | `ClosureAssignsCapturedName`（T_v `:382`） | `capture_analysis.cpp:214` 报；guarded/nested 三形由 C-483 补 checker walk；其余未覆盖形见 §7.4 | **C-483 删除旧报点**与写 coverage；函数只保留拒绝 |
-| `visitLinkNode`（报点容器） | `builder_call.cpp:781-4243` | 3463 | 36 个直接报点，含 `ConstasValueNotConstant`、`DimensionMismatch`、`OperatorOverloadInvalid`、`RestArgumentNotLast`、`ArgumentsRejected` 等 | 调用选择/绑定看 `Resolution`/`BindingPlan`；各键目标层见 D4（#2/#3/#7/#10/#13 等） | **不可整函数删**；按报点拆，逐个等目标层接住；图构造保留 |
-| `buildFuncBody` | `builder.cpp:1784-2259` | 476 | `TupleUnpackingCountMismatch` 在 `:2081`；另有 `BodyGivesNoValue` 等 | #17：checker 已有 5 处 `TupleUnpacking`；D4 #17 不删；`BodyGivesNoValue` 目标在类型检查 | 只读解包记录，不删报点；D4 #17 保持 |
-| `visitEachNode` | `builder_control.cpp:3368-4025` | 658 | `TupleUnpackingCountMismatch` 在 `:3558`、`:3672`；另有 `LoopNameRepeated`、`ReturnTypeMismatch` 等 | `EachFacts` 已读（`:3926`）；#17 保持 | 不删 #17；类型/循环名声报点按目标层走 |
-| `visitLoopNode` | `builder_control.cpp:4076-5787` | 1712 | `TupleUnpackingCountMismatch` 在 `:4725`；另有 `LoopState*`、`ConditionNotBool` 等 | `LoopFacts` 已读（`:4086`）；#17 保持 | 不删 #17；循环状态事实继续从 `LoopFacts` 读 |
+| `visitLinkNode`（报点容器） | `builder_call.cpp:719-4143` | 3425 | 多个直接报点，含 `ConstasValueNotConstant`、`DimensionMismatch`、`OperatorOverloadInvalid`、`RestArgumentNotLast`、`ArgumentsRejected` 等 | 调用选择/绑定看 `Resolution`/`BindingPlan`；C-482 后普通调用的 `with` 参数已读 `selected.signature`；各键目标层见 D4（#2/#3/#7/#10/#13 等） | **不可整函数删**；按报点拆，逐个等目标层接住；图构造保留 |
+| `buildFuncBody` | `builder.cpp:1798-2273` | 476 | `TupleUnpackingCountMismatch` 在 `:2095`；另有 `BodyGivesNoValue` 等 | #17：checker 已有 5 处 `TupleUnpacking`；D4 #17 不删；`BodyGivesNoValue` 目标在类型检查 | 只读解包记录，不删报点；D4 #17 保持 |
+| `visitEachNode` | `builder_control.cpp:3368-4025` | 658 | `TupleUnpackingCountMismatch` 在 `:3558`、`:3672`；另有 `LoopNameRepeated`、`ReturnTypeMismatch` 等 | `EachFacts` 已读（`:3927`）；#17 保持 | 不删 #17；类型/循环名声报点按目标层走 |
+| `visitLoopNode` | `builder_control.cpp:4076-5787` | 1712 | `TupleUnpackingCountMismatch` 在 `:4725`；另有 `LoopState*`、`ConditionNotBool` 等 | `LoopFacts` 已读（`:4087`）；#17 保持 | 不删 #17；循环状态事实继续从 `LoopFacts` 读 |
 | `visitAccsNode` | `builder_with.cpp:324-508` | 185 | `TupleUnpackingCountMismatch` 在 `:397`；另有 `TypeNotIndexable`、`EnumFieldAccess` 等 | #17 保持；索引/字段访问目标在类型检查 | 不删 #17；访问图构造保留 |
-| `completeLambdaSignature` | `builder.cpp:1447-1700` | 254 | 推断未写类型的 lambda 参数；报 `LambdaParameterWithoutType`（`:1476/1483/1498`） | `.expected`/函数类型可答参数类型；D4 #8（GCT+GIR→类型检查）；缺 lambda 绑定记录 | 推断先读 `.expected`；报点搬 checker 后再删（D4 #8） |
+| `completeLambdaSignature` | `builder.cpp:1461-1714` | 254 | 推断未写类型的 lambda 参数；报 `LambdaParameterWithoutType`（`:1490/1497/1512`） | `.expected`/函数类型可答参数类型；D4 #8（GCT+GIR→类型检查）；缺 lambda 绑定记录 | 推断先读 `.expected`；报点搬 checker 后再删（D4 #8） |
 | `inlineRestCall` | `builder_rest.cpp:751-1260` | 510 | rest/with-rest 展开；报 `DuplicateParameter`（`:1188/1197`）、`PackExpansionNeedsOnePack`（`:1055`） | D4 #4/#11；名字层/类型检查的展开后记录；缺展开后参数名记录 | 展开保留；报点等名字层/②后删，不先删 |
 | `takeConstasValues` | `builder_generics.cpp:1427-1549` | 123 | 取/校验 `constas` 实参；报 `ConstasValueNotConstant`（`:1472/1479`） | `Resolution.instanceConstas`（`overload.h:226`）+ `BindingPlan`；D4 #2 目标在类型检查 | 读实例记录；报点等 checker 接住；rule/fact 留 ④-2 |
 | `rejectInvalidCollectionKey` | `builder_generics.cpp:3311-3327` | 17 | map/set 键类型检查；报 `CollectionKeyNotAllowed` | D4 #1；目标类型检查（含实例化）；缺实例后键类型的记录 | 报点搬类型检查后删；调用点保留 |
@@ -121,8 +122,8 @@ checker 现在真正报的语言诊断只有三个键：
 
 | 函数 | `file:line` | 行数 | 旧路在做什么 | 可答的 checker 记录 / 缺什么 | 处置建议 |
 |---|---|---:|---|---|---|
-| `inferTypeOf` | `builder_generics.cpp:4017-4156` | 140 | 为 `typeof e` 建一张丢弃的图来推 `e` 的类型；报 `TypeOfNotAValue` | 操作数的 `.type`（checker 在 `type_checker.cpp:2595` 已求）；若 void/无值仍需报 | 先读 `.type` 删丢弃图；`TypeOfNotAValue` 待搬；不要建第二张图 |
-| `resolveTypeNode` | `builder_generics.cpp:4158-4326` | 169 | 解析书写类型：`constas` 应用、类型函数、`typeof`；报 `TypeFunctionNotApplicable`（`:4320`）、`TypeOfNotAValue`、`TypeOfNotWholeType` | `typeof` 用操作数 `.type`；类型函数结果不落树（D4 #18）；缺类型函数求值记录 | `typeof` 先读 `.type`；类型函数/③/④ 保留；报点随 D4 #18 目标层 |
+| `inferTypeOf` | `builder_generics.cpp:4028-4167` | 140 | 为 `typeof e` 建一张丢弃的图来推 `e` 的类型；若 `e` 只在 `typeof` 里写，把丢弃图的第一条错误（可能是 `TypeOfNotAValue`）转报给调用方 | 操作数的 `.type`（checker 在 `type_checker.cpp:2534` 的 `typeOfExpression` 已求）；若 void/无值仍需报 | 先读 `.type` 删丢弃图；`TypeOfNotAValue` 待搬；不要建第二张图 |
+| `resolveTypeNode` | `builder_generics.cpp:4169-4337` | 169 | 解析书写类型：`constas` 应用、类型函数、`typeof`；报 `TypeFunctionNotApplicable`（`:4331`）、`TypeOfNotAValue`（`:4203`）、`TypeOfNotWholeType`（`:4309`） | `typeof` 用操作数 `.type`；类型函数结果不落树（D4 #18）；缺类型函数求值记录 | `typeof` 先读 `.type`；类型函数/③/④ 保留；报点随 D4 #18 目标层 |
 | `callExitTypeOf` | `builder_calls.cpp:192-235` | 44 | 从被叫图的 `loweredExitType` 求调用出口（结果+`var` 终值） | `Resolution.resultType`（`overload.h:230`）+ `FunctionType`；图上的 lowered 形态仍需 `gir` | 类型部分读 `Resolution`；图出口构造保留 |
 | `coerceTo` | `builder_literal.cpp:594-786` | 193 | 把已造的节点转到目标类型；报 `UsesOnlyViolated`、`LiteralNotRepresentable` | `.expected`/目标类型；缺转换记录（D4 #9/#20）；checker 的 `Resolution.resultType` 可给结果型 | 读 `.expected` 删纯检查；转换/资源报点等 checker 记录 |
 | `convertStructValue` | `builder_literal.cpp:71-148` | 78 | 结构字面量按目标类型转换 | `.expected`/字段类型记录；缺逐字段转换记录 | 读 `.expected`；图构造保留 |
@@ -130,7 +131,7 @@ checker 现在真正报的语言诊断只有三个键：
 | `literalElementInType` | `builder_literal.cpp:1338-1406` | 69 | 字面量元素按目标类型适配 | `.type`/`.expected`；无转换记录 | 可删纯适配；节点构造保留 |
 | `literalInType` | `builder_literals.cpp:91-109` | 19 | 字面量进目标类型；不可表示时 `rejectLiteralValue`（D4 #9） | `.type`/`.expected`；D4 #9 缺转换记录 | 可读 `.type`；`LiteralNotRepresentable` 等目标层 |
 | `defaultTypeOf` | `builder_literals.cpp:77-89` | 13 | 字面量无上下文时的默认类型（int/float/c128） | `.type`（checker 对字面量已填） | 可直接删（用 `.type`） |
-| `rangeEnteredTypes` | `builder_literal.cpp:272-325` | 54 | range 在算子实参位置的数组入口类型 | `Resolution.stage`/`initialAdapted`（`overload.h:232/237`）；缺每实参入口类型记录 | C-482；先等入口记录，不能直接删 |
+| `rangeEnteredTypes` | `builder_literal.cpp:272-325` | 54 | range 在算子实参位置的数组入口类型 | `Resolution.stage`/`initialAdapted`（`overload.h:234/237`）；缺每实参入口类型记录 | C-482；先等入口记录，不能直接删 |
 | `enteredFormTypes` | `builder_literal.cpp:327-378` | 52 | `T?`/`T!` 形参位置的进入类型 | 同上；缺逐位置进入记录 | 同上 |
 | `readRangeConversion` | `builder_literal.cpp:150-224` | 75 | 读 prelude 的 `to_array(Range)` 声明签名 | 共享名字表；checker `Resolution` 对 `to_array` 的选择；缺预置转换声明身份记录 | 保留（读共享表）；不要按旧推断删 |
 | `resolveDependentSignature` | `builder_call.cpp:308-367` | 60 | 依 `constas` 值求依赖参数类型 | `Resolution.instanceBindings/instanceConstas`；4d 已传 constas；缺依赖签名记录 | 读实例记录；类型替换保留 |
@@ -143,7 +144,7 @@ checker 现在真正报的语言诊断只有三个键：
 
 | 函数 / 表 | `file:line` | 行数 | 为什么保留 |
 |---|---|---:|---|
-| `OverloadCandidates` 适配器 | `overload_candidates.cpp:66-568` | 503 | `module_source.cpp:200-209` 把它交给 checker；`candidate_source.h:10` 明说它交出声明级候选、不交图 |
+| `OverloadCandidates` 适配器 | `overload_candidates.cpp:66-568` | 503 | `module_source.cpp:201-214` 把它交给 checker；`candidate_source.h:10` 明说它交出声明级候选、不交图 |
 | `operatorOverloadsOf` | `builder_operators.cpp:69-155` | 87 | 算子候选/名字层的共享组装；checker 的 `OverloadCandidates` 通过 `gatherOverloads`/`preludeOperatorOverloadsOf` 使用 |
 | `mergedOverloadsNamed` | `builder_operators.cpp:157-257` | 101 | 按名合并层的候选；`gatherOverloads`/值查找共用 |
 | `overloadsOfLayer` | `builder_operators.cpp:260-288` | 29 | 单层候选，`gatherOverloads` 的底层 |
@@ -153,29 +154,28 @@ checker 现在真正报的语言诊断只有三个键：
 | `addDeclaringModuleOverloads` | `builder_operators.cpp:584-636` | 53 | 声明模块的算子候选，供选择/候选共用 |
 | `hasProgramOperatorOverloads` | `builder_operators.cpp:678-694` | 17 | 程序内是否有该算子组（字面量/转换判断）；共享表查询 |
 | `typedRecordOf` / `typedTypeOf` / `typedExpectedOf` | `builder_literal.cpp:801/843/848` | 41/4/4 | 读 checker 记录的桥，保留并扩大使用面 |
-| `pushCaptureCheckerOrigins` / `popCaptureCheckerOrigins` / `captureCheckerOriginOf` | `captures.cpp:214/219/221` | 4/5/30 | 捕获 coverage 的 origin 映射；保留（§7） |
+| `pushCaptureCheckerOrigins` / `popCaptureCheckerOrigins` / `captureCheckerOriginOf` | `captures.cpp:210/215/221` | 4/5/30 | 捕获 coverage 的 origin 映射；保留（§7） |
 | `generics()` / `typedInstanceFunction` | `builder_generics.cpp:3371/3463` | 10/26 | checker 的实例表（`GenericsState`）与 GIR 的实例体请求桥；4d 已用；C-483 在三形的请求上带 Checker origin（§7.1） |
 
 注意：本节不计入 A–D 小计。`moduleLevelName`、`declaredLocally`、`preludeEntity`、`importedOperatorGroupNamed`、`builtinOperatorGroupNamed` 在 B 表里，也是共享表上的查询；标"保留"。
 
 ## 6. 还没逐行评估的候选（机器索引）
 
-下面这些是脚本按"函数名/直接报点"抓出的其余候选（已去掉主表和 §5 的名字），**没有逐行判断**，只给位置和直接出现的诊断键，供下一版接着评估。它们不是"可删名单"；其中不少是共享底座或纯图构造。抓取口径：`gir/*.cpp` 内函数体含 `diags_->of`/`report*`/`SemanticDiag::*`，或名字含 select/choose/resolve/type/name/infer 等词；同一函数名的重载按文件位置各列一行。
+下面这些是脚本按"函数名/直接报点"抓出的其余候选（已去掉主表和 §5 的名字），**没有逐行判断**，只给位置和直接出现的诊断键，供下一版接着评估。它们不是"可删名单"；其中不少是共享底座或纯图构造。抓取口径：`gir/*.cpp` 内函数体含 `diags_->of`/`report*`/`SemanticDiag::*`，或名字含 select/choose/resolve/type/name/infer 等词；同一函数名的重载按文件位置各列一行。本版的起点与行数按 `4cf29715d0` 重算，并补入 C-482 之后新增的报点函数；`callCandidateSignatures` 已随 C-482 删除，不再列出。
 
 | `buildEntryCall` | `builder.cpp:112` | 151 | EntryModuleMissingMain |
 | `rejectRedeclaredFunction` | `builder.cpp:399` | 206 | Redeclaration,WhenDeclarationOverlap |
 | `visit` | `builder.cpp:845` | 44 | ExpressionNestedTooDeep |
-| `visitDeclNode` | `builder.cpp:1063` | 98 | NativeDeclarationNotLoaded |
-| `visitFuncNode` | `builder.cpp:1240` | 206 | BodyGivesNoValue |
-| `visitExecNode` | `builder.cpp:2272` | 355 | StatementAfterReturn |
+| `visitDeclNode` | `builder.cpp:1071` | 104 | NativeDeclarationNotLoaded |
+| `visitFuncNode` | `builder.cpp:1254` | 206 | BodyGivesNoValue |
+| `visitExecNode` | `builder.cpp:2286` | 355 | StatementAfterReturn |
 | `buildDecoratedGraph` | `builder_annotated_blocks.cpp:67` | 79 | ArgumentsRejected |
 | `overloadsOfDecorated` | `builder_annotated_blocks.cpp:266` | 13 | — |
 | `lowerDecoratedGraphValue` | `builder_annotated_blocks.cpp:280` | 18 | ArgumentsMismatch |
-| `reportCacheBodyLoadFailure` | `builder_cache.cpp:1608` | 5 | CacheBodyLoadFailed |
+| `reportCacheBodyLoadFailure` | `builder_cache.cpp:1633` | 5 | CacheBodyLoadFailed |
 | `containsDeferredMatch` | `builder_call.cpp:99` | 42 | — |
 | `checkReferenceWriteSource` | `builder_call.cpp:455` | 25 | ReferenceWriteRootNotReference |
-| `callCandidateSignatures` | `builder_call.cpp:536` | 60 | — |
-| `visitFollowedBy` | `builder_call.cpp:597` | 182 | ArgumentsMismatch,ArgumentsRejected |
+| `visitFollowedBy` | `builder_call.cpp:535` | 182 | ArgumentsMismatch,ArgumentsRejected |
 | `valueNodeOf` | `builder_calls.cpp:60` | 20 | StaticTupleEscapes |
 | `ruleBindingValueOf` | `builder_calls.cpp:753` | 105 | RuleWithArgumentNotConstant,RuleWithParameterUnbound |
 | `buildCompositionWith` | `builder_composition.cpp:138` | 84 | CompOperandGenericWithoutType,CompOperandMismatch,CompOperandNotUnary |
@@ -214,8 +214,10 @@ checker 现在真正报的语言诊断只有三个键：
 | `rejectLiteralData` | `builder_diagnostics.cpp:2458` | 49 | DeclaredTypeMismatch,LiteralNotRepresentable |
 | `reportConversionGaps` | `builder_diagnostics.cpp:2532` | 86 | ArgumentNeedsConversion |
 | `checkDeclaredReturn` | `builder_diagnostics.cpp:2619` | 64 | BodyGivesNoValue,ReturnNeedsConversion,ReturnTypeMismatch |
-| `visitEnumConstruction` | `builder_enum.cpp:154` | 141 | EnumConstructionMismatch,EnumFieldTypeMismatch,EnumTypeArgumentNotInferred,EnumVariantFieldCount |
-| `visitEnumMatch` | `builder_enum.cpp:297` | 321 | EnumMatchNotExhaustive,EnumPatternMismatch,EnumVariantCaseRepeated,MatchWildcardRedundant |
+| `visitEnumConstruction` | `builder_enum.cpp:178` | 98 | EnumConstructionMismatch,EnumFieldTypeMismatch,EnumTypeArgumentNotInferred,EnumVariantFieldCount |
+| `finishEnumConstruction` | `builder_enum.cpp:277` | 58 | EnumFieldTypeMismatch,EnumTypeArgumentNotInferred |
+| `visitEnumVariantValue` | `builder_enum.cpp:335` | 196 | EnumConstructionMismatch,EnumPatternMismatch,EnumVariantNameNotConstant,UnresolvedReference |
+| `visitEnumMatch` | `builder_enum.cpp:531` | 464 | EnumMatchNotExhaustive,EnumPatternMismatch,EnumVariantCaseRepeated,MatchWildcardRedundant |
 | `visitDataNode` | `builder_expr.cpp:160` | 314 | ElementTypeMismatch |
 | `nativeValueNode` | `builder_expr.cpp:475` | 34 | NativeValueMismatch,NativeValueNotLoaded |
 | `visitCastNode` | `builder_expr.cpp:1386` | 311 | DeclaredTypeMismatch,DynamicCastForbidden |
@@ -228,14 +230,15 @@ checker 现在真正报的语言诊断只有三个键：
 | `describeGenericCandidate` | `builder_generics.cpp:1614` | 7 | — |
 | `resolveGenericCall` | `builder_generics.cpp:2150` | 13 | — |
 | `resolveConstasValueApplications` | `builder_generics.cpp:3329` | 20 | — |
-| `instantiateGeneric` | `builder_generics.cpp:3490` | 526 | GenericInstantiationCycle,GenericInstantiationTooDeep,GenericTypeArgumentGrows,TaggedTypeNesting |
+| `instantiateGeneric` | `builder_generics.cpp:3501` | 526 | GenericInstantiationCycle,GenericInstantiationTooDeep,GenericTypeArgumentGrows,TaggedTypeNesting |
 | `checkHandleScopes` | `builder_handles.cpp:146` | 89 | EditNeedsEditBlock,HandleLeavesBlock,HandleOutsideBlock |
-| `reportImportNameConflicts` | `builder_modules.cpp:238` | 161 | ImportNameConflict |
-| `declareNativeOperator` | `builder_modules.cpp:539` | 417 | InvalidOperatorURI,NativeDeclarationForeignOperator,NativeDeclarationNotLoaded,NativeDeclarationOverlap,NativeResourceMismatch,Redeclaration,WhenDe... |
-| `exportNativeOperators` | `builder_modules.cpp:957` | 70 | NativeDeclarationNotLoaded,Redeclaration |
-| `checkNondeterministicImplementation` | `builder_modules.cpp:1066` | 26 | NondeterministicImplementationNotGranted |
-| `resolveImplDeclarations` | `builder_modules.cpp:1319` | 273 | ImplKernelForeign,ImplKernelNotBodyless,ImplKernelUnknown,ImplOnBodylessDeclaration,ImplSignatureMismatch |
-| `exportDeclarations` | `builder_modules.cpp:1609` | 158 | UnresolvedReference |
+| `reportImportNameConflicts` | `builder_modules.cpp:239` | 161 | ImportNameConflict |
+| `checkFunctionParameterUses` | `builder_modules.cpp:653` | 39 | UnsupportedFunctionInUses |
+| `declareNativeOperator` | `builder_modules.cpp:692` | 435 | InvalidOperatorURI,NativeDeclarationForeignOperator,NativeDeclarationNotLoaded,NativeDeclarationOverlap,NativeResourceMismatch,Redeclaration,WhenDe... |
+| `exportNativeOperators` | `builder_modules.cpp:1128` | 70 | NativeDeclarationNotLoaded,Redeclaration |
+| `checkNondeterministicImplementation` | `builder_modules.cpp:1237` | 26 | NondeterministicImplementationNotGranted |
+| `resolveImplDeclarations` | `builder_modules.cpp:1490` | 273 | ImplKernelForeign,ImplKernelNotBodyless,ImplKernelUnknown,ImplOnBodylessDeclaration,ImplSignatureMismatch |
+| `exportDeclarations` | `builder_modules.cpp:1780` | 158 | UnresolvedReference |
 | `ssaAssignmentOf` | `builder_operator_writes.cpp:380` | 75 | NoMatchingFunction |
 | `rejectOperatorConflict` | `builder_operators.cpp:963` | 63 | OperatorOverloadConflict |
 | `exportOperatorOverloads` | `builder_operators.cpp:1027` | 46 | UnresolvedReference |
@@ -248,12 +251,12 @@ checker 现在真正报的语言诊断只有三个键：
 | `resolveGenericTemplateNames` | `builder_static.cpp:237` | 49 | — |
 | `walkStaticBodyNames` | `builder_static.cpp:325` | 258 | UnresolvedReference |
 | `typeCaseMatches` | `builder_static.cpp:584` | 72 | — |
-| `staticFieldTagsNode` | `builder_static.cpp:900` | 45 | TagFieldNameAmbiguous |
-| `visitStaticForNode` | `builder_static.cpp:946` | 196 | StaticComprehensionVoidElement,StaticForNotComposite,StaticIndicesNotTuple,StaticTypeNotConcrete |
-| `staticLoopSequenceOf` | `builder_static.cpp:1144` | 206 | RangeStepZero |
-| `visitStaticLoopNode` | `builder_static.cpp:1376` | 345 | LoopBodyTypeMismatch,LoopNameRepeated,LoopStateTypeMismatch,LoopStateTypesPartial,LoopStateWithoutType,StaticForNotComposite,StaticIndicesNotTuple,... |
-| `visitStaticComprehensionNode` | `builder_static.cpp:1722` | 97 | SameShapeComprehensionMismatch,SameShapeComprehensionNotComposite,StaticTypeNotConcrete,StructComprehensionWithoutFields |
-| `visitStaticAccessNode` | `builder_static.cpp:1874` | 161 | StaticAccessIndexOutOfRange,StaticAccessNotConstant,StaticAccessNotInternal,StaticAccessUnknownField |
+| `staticFieldTagsNode` | `builder_static.cpp:934` | 45 | TagFieldNameAmbiguous |
+| `visitStaticForNode` | `builder_static.cpp:980` | 207 | StaticComprehensionVoidElement,StaticForNotComposite,StaticIndicesNotTuple,StaticTypeNotConcrete |
+| `staticLoopSequenceOf` | `builder_static.cpp:1189` | 206 | RangeStepZero |
+| `visitStaticLoopNode` | `builder_static.cpp:1421` | 345 | LoopBodyTypeMismatch,LoopNameRepeated,LoopStateTypeMismatch,LoopStateTypesPartial,LoopStateWithoutType,StaticForNotComposite,StaticIndicesNotTuple,... |
+| `visitStaticComprehensionNode` | `builder_static.cpp:1767` | 97 | SameShapeComprehensionMismatch,SameShapeComprehensionNotComposite,StaticTypeNotConcrete,StructComprehensionWithoutFields |
+| `visitStaticAccessNode` | `builder_static.cpp:1978` | 116 | StaticAccessIndexOutOfRange,StaticAccessNotConstant,StaticAccessNotInternal,StaticAccessUnknownField |
 | `expandStaticCall` | `builder_static_expand.cpp:87` | 428 | DuplicateParameter,ReturnTypeMismatch |
 | `namesTypeParameter` | `builder_tags.cpp:82` | 9 | — |
 | `conditionSelectsFunction` | `builder_tags.cpp:98` | 4 | — |
@@ -279,51 +282,20 @@ checker 现在真正报的语言诊断只有三个键：
 | `dataOfMatchedConstant` | `rule_templates.cpp:935` | 3 | — |
 | `expandTreeCall` | `tree.cpp:30` | 68 | ArgumentsRejected |
 
-## 7. 捕获旧报点审计与 C-1216-483 的收口（基于 T_v）
+## 7. 捕获旧报点的当前状态（C-321/C-483 后）
 
-这张表回答：`gir/` 里两处捕获旧报点分别被 4c/4d 覆盖到什么程度，哪些形**没有 checker 路**、C-321 与 C-1216-483 最后怎样处置。T_v 上两处旧报点都在；**C-1216-483 在 C-321 同一车道枝上补上三形的检查器捕获 walk 后，把两处旧报点删掉（尚未并入 integration）**。下表的位置与旧文按 T_v 记；删除后的行为见 §7.1–§7.4。
+`captures.cpp` 的两处旧报点已删，C-321 与 C-483 已并入本页基准 `4cf29715d0`。在 `src/compile/src/gir/` 里已搜不到这两个键的报点（只剩 `builder_calls.cpp:529` 一句说明文字）；因此它们不再是 C 类重复诊断，只保留建图行为。
 
-| T_v 位置 | 旧路是什么 | 4c/4d 覆盖 / 记录 | C-483 后的处置 | 未覆盖的归属 / 说明 |
-|---|---|---|---|---|
-| `captures.cpp:208` | `captureInto` 在 coverage 未命中时补报 `StreamCaptured` | 4c：`capture_analysis.cpp:158` 报，`:161-165` 注册 `CaptureCoverage`（`capture_coverage.h:20`） | **旧报点删除**。命中时仍由 builder 加“捕获值在这里”的相关位置并抛出；未命中不再补报 | guarded 声明、嵌套模板由 C-483 补 checker walk；③/④ 等其余形见 §7.4 |
-| `captures.cpp:382` | `requireCapturedNameWritable` 兜底报 `ClosureAssignsCapturedName` | 4c：`capture_analysis.cpp:214` 报；写位置就是 checker 的 `at`，不需要相关位置 | **旧报点删除**；写 coverage 查找与写入随 C-483 一并删；函数只保留“闭包不能写捕获名”的拒绝 | 三形有测试钉住（§7.1）；未覆盖形见 §7.4 |
-| `captures.cpp:147` | `CaptureAfterRecursiveCall` | `gir` 内部不变量（checker 不产生此报点） | **保留**；不属于旧报点删除 | 不是语言诊断，不迁 checker |
-| `captures.cpp:204`、`:379` | `captureCoverageSuppressed_ = true` 两处写入 | 无读者：字段 `builder.h:5762`、别名 `:5876`，删除前全仓只有这两处写 | **删除**字段、别名与赋值 | 死开关，不承担任何判定 |
-| `builder_diagnostics.cpp:2745` | `SpeculativeInstantiation::holdsCaptureError()` | 无调用点（声明 `builder.h:2357`）；只按错误名查两个捕获键 | **删除**声明与定义 | 旧兜底删除后更无使用 |
-| `builder_static_expand.cpp:252`、`builder_generics.cpp:1174`、`:1262`、`:3167` | ③ 静态展开的 `captureInto` 调用；④ 规则/条件/泛型算子试体的 `SpeculativeInstantiation quiet` | 不是报点；前者只建捕获端口，后者只收住试体的诊断 | **不改调用** | ③/④ 不是独立旧报点；它们的旧兜底随 `captures.cpp` 两处一起消失，见 §7.4 |
-| `builder.h:1483`、`builder_operator_writes.cpp:412`、`builder_with.cpp:68` | `requireCapturedNameWritable` 的签名与两个调用点 | 旧报点删除后，签名去掉 `name`/`at`，调用点只传 cell | **随 C-483 改签名** | 写规则判定仍在 `closureCapturedName` |
-| `capture_coverage.h:39-50`、`capture_analysis.cpp:213-219`、`type_checker.cpp:4005` | 写 coverage 的 `registerWrite`/`findWrite`、`noteWrite` 的 `reportPublic` | 旧兜底删除后不再需要“哪次写已报过” | **删除**写 coverage 与 `reportPublic` | 捕获写位置即诊断点，流捕获才需要相关位置 |
-| `builder.cpp:2081`、`builder_control.cpp:3558/3672/4725`、`builder_with.cpp:397` | `TupleUnpackingCountMismatch` 的 5 个 GIR 报点 | #17 / D4：checker 已有 5 处报点（`type_checker.cpp:915/5500/5507/5528/5538`） | **不碰** | D4 #17 保持；不能按“C-321 删报点”顺手删 |
-| D4 20 条（除上面捕获外）与其它键 | GCT/GIR 的旧报点 | 4c/4d 只接了捕获两键；D4 20 条是“现在不删、非终态” | **不碰** | 按 D4 表的目标层（类型检查/名字层/③/FE-5/模块装载）逐条走；C-321 不扩大范围 |
+| 旧报点 | T_v 位置 | 现在 | checker 侧 |
+|---|---|---|---|
+| `captureInto` 的 `StreamCaptured` | `captures.cpp:208` | 删除；命中 `CaptureCoverage` 时只加“捕获值在这里”的相关位置并继续 | `capture_analysis.cpp:158` 报，`:161-165` 注册 coverage |
+| `requireCapturedNameWritable` 的 `ClosureAssignsCapturedName` | `captures.cpp:382` | 删除；函数只保留“闭包不能写捕获名”的拒绝（`captures.cpp:354-371`） | `capture_analysis.cpp:212` 报 |
 
-### 7.1 C-483 补报的三形与期望（规则 29）
+保留的 GIR 行为不是第二条诊断：`closureCapturedName` 的判定、`captureInto` 的端口构造、递归捕获 `CaptureAfterRecursiveCall`；写拒绝是建图前置条件（`captures.cpp:354-371`）。
 
-三形在 T_v 上是**明确保留项，保留至 C-1216-483**：检查器自己的 pass 不决定 `when`，也不为体内模板请求实例，所以 T_v 上只能由 `gir` 旧报点兜住。C-483 在本枝让 builder 在它**已经决定实例存在**时，把 `typedInstanceFunction` 的请求标成检查器的，由检查器现有捕获 walk 报出；补报后删两处旧报点。这样不要求 checker 先猜 `when`，也不改变 `guard_false`（假守卫不建实例，仍只报 `WhenConditionUnmet`）。三形期望的**诊断名、位置、code 与实例说明全部未改**，只改说明文字；卡号 **C-1216-483**。
+### 7.1 覆盖边界
 
-| 形（卡 C-1216-483） | 期望条目 / 源文件 | T_v 旧报点原文（保留至 C-483） | 为何 T_v 只能保留（checker 没路） | 为何 C-483 后能删 / 期望与说明 |
-|---|---|---|---|---|
-| guarded 声明（直呼） | `capture_forms.head_guarded`；`test/plans/feat/compile/capture_forms.plan.toml:150-162`；`head_guarded.cml:6` | `'total' is assigned inside a closure, and a closure holds the value the name had when it was made, not the name.`；写点 6:9；builder 实例说明 `in the instance ... instantiated by the call`（`builder_generics.cpp:3714` 构造，`:3806` 附到错误上） | 守卫 `when is_integer::<T>()` 在 `ConditionOracle` 只能给 `Unknown`；checker 不选/不 walk 这个 body，`CaptureAnalysis::noteWrite` 不会运行 | builder 只在它决定守卫成立后才请求这个实例；请求带 Checker origin，检查器捕获 walk 在同一个 `at` 报，coverage 命中后旧兜底不再被用到。求值/覆盖都只一份，故可删。期望字段不变（6:9、`0x03000213`、`instantiated by the call` 全保留）；说明由“stays with the graph builder, which reports...”改为“builder 的实例请求走检查器的捕获 walk，实例说明仍在旁边” |
-| guarded 声明（值位置） | `capture_forms.overload_value_guarded`；`capture_forms.plan.toml:135-147`；`overload_value_guarded.cml:6` | 同上，写点 6:9；本条不要求实例说明，但同样由 builder 的实例走报出 | 值位置的两个 guarded 重载，checker 不决定 `when`，不 walk 入选实例的 body | 同上一行：guard 选中的实例由 builder 请求，检查器捕获 walk 报出，coverage 命中；旧兜底删。期望字段不变（6:9、`0x03000213`）；说明补上“through the checker's capture walk” |
-| 嵌套模板 | `capture_forms.nested_template`；`capture_forms.plan.toml:178-190`；`nested_template.cml:5` | 同上，写点 5:13；另有 `inner<int>` 与 `outer<int>` 两句实例说明（`builder_generics.cpp:3714/3806`） | 写在另一个泛型实例体内的模板（`inner` in `outer`）；4c/4d 没有把这种体内模板的 body 纳入 checker 捕获 walk | builder 请求内层实例（`localDeclaration` 非空）时带 Checker origin；检查器捕获 walk 报出，coverage 命中；旧兜底删。期望字段不变（5:13、`0x03000213`、`inner<int>`、`outer<int>` 全保留）；说明改为“builder 请求内层实例时由检查器捕获 walk 报出” |
-
-依据行：`test/plans/feat/compile/capture_forms.plan.toml:5`（总说明，改为“检查器 walk 由 builder 请求时运行”）、`:7-11`（说明块，改为“检查器自己留给 builder 的 guarded/nested，由 builder 的请求带回检查器捕获 walk”）、`:136`、`:151`、`:179`（三条条目说明）。三形各自的期望位置/说明行未改；`guard_false` 条目（`:167-175`）未改。
-
-### 7.2 测试证据（含删除尝试）
-
-- **基（T_v `a629989a06`）**：full fast run `20261223_103231_45136_y20i`，`[SUMMARY] total 9628 / pass 9367 / fail 171 / skip 85`；171 红逐名等于 `internal/reports/2026-12-23-promotion-333-reds.tsv`；`capture_forms` 14 条全在 pass 中。
-- **全删尝试（`b8cf3b2d38`，仅作证）**：只删 `captures.cpp` 两处旧报点、未补 checker walk；定向 `capture_forms` run `20261223_105331_43164_pn7c`，14 例中 11 PASS、**3 FAIL**：`overload_value_guarded`、`head_guarded`、`nested_template`；三条都是 **SIGABRT**，原文 `Location ../src/compile/src/gir/graph_encode.cpp(389) ... Guarantee: difference.empty() ... node slots: draft has 2/3, frozen has 0`。原因不是“少一条 stderr”：没有诊断让编译停下，半成品 draft 继续进编码，编码期不变量 abort。
-- **C-483 补报后（`151fa572e7`，换底前）**：定向 `capture_forms` run `20261223_111733_20640_qljs`，`[SUMMARY] total 14 / pass 14 / fail 0`；三例不再 abort，`guard_false` 仍只报 `WhenConditionUnmet`，不出现捕获键；`head_guarded` / `nested_template` 的实例说明仍在输出中。
-- **C-483 枝尖 full fast（换底后）**：读数见 C-321 交回（同一枝 pin）；`capture_forms` 14/14 与 171 红逐名对比均在交回里。
-
-### 7.3 C-321 + C-483 的验收结论
-
-1. **两处变一处**：**在本枝成立（捕获两键；full fast 读数见交回）**。T_v 的两处捕获旧报点在 `captures.cpp` 已删除；覆盖形与 C-483 三形都由检查器报，builder 只在流捕获命中 coverage 时补相关位置，并继续拒绝写捕获名/建捕获端口。旧诊断原文不再从 `gir/` 发出（`git grep StreamCaptured|ClosureAssignsCapturedName -- src/compile/src/gir` 只剩一条说明文字）。
-2. **旧路真无**：捕获旧报点已无；保留的是建图拒绝（`closureCapturedName`、`captureInto` 的端口构造、递归捕获 `CaptureAfterRecursiveCall`），不是第二条诊断。
-3. **逐例比**：基 171 红逐名=333 表；C-483 枝尖 full fast 见 §7.2；`capture_forms` 三例期望未改、期望字段未放宽；全删尝试的 3 条 SIGABRT 已逐条归到 guarded 声明（直呼 + 值位置）与嵌套模板两种形。
-4. **不计代码大小**：本页与 C-483 都不以行数、净增删作验收；健康度只看“捕获规则只在检查器报，旧报点消失”，以及各形各自的行为。
-
-### 7.4 C-483 没收的形与后续
-
-- **③ 静态展开体、④ 规则/事实/泛型算子试体**不是独立旧报点：它们原先共用 `captures.cpp` 的同一个兜底。兜底删除后，checker 捕获 walk 没有覆盖到的形（③/④，以及函数参数、`constas`、head/open-rank 等 checker 留给 builder 的实例形）不再有 builder 捕获诊断；C-483 卡只收三形，未新增这些形的捕获用例。全快层是否因此新增红以 C-321 交回为准；若出现这些形的新增红，同一枝把检查器 walk/origin 补到这些形，不把旧兜底留下。这些形没有专门用例，不声称已覆盖。
-- `TupleUnpackingCountMismatch`（#17）与 D4 20 条不在此票；页面 §C 中标出的位置只是给后续删除用的坐标。
-- 编译期求值（`fold*` / `reportFoldRefusal` / `reportWhenProblem`）不在本票；`When*` 由 C-482 的条件判定收口，`fold*` 归编译期求值器那一项。
+- 覆盖形与 guarded/nested 三形由 C-483 的 checker 捕获 walk 报（builder 决定实例存在时，请求带 checker origin）；`test/plans/feat/compile/capture_forms.plan.toml` 有这三条用例。
+- checker 捕获 walk 没有覆盖的形——③ 静态展开体、④ 规则/事实/泛型算子试体，以及函数参数、`constas`、head/open-rank 等 builder 实例形——没有专门捕获用例；不声称已覆盖。旧兜底删除后这些形不再有 builder 捕获诊断，按各自目标层走；本页不把它们列为待删重复报点。
+- `TupleUnpackingCountMismatch`（#17）与 D4 20 条不在 C-321/C-483 范围；C 表中的位置只作后续删除坐标。
+- 编译期求值（`fold*` / `reportFoldRefusal` / `reportWhenProblem`）不在本票；`When*` 归 C-482 的条件判定，`fold*` 归编译期求值器那一项。
