@@ -20,6 +20,7 @@
 #include "camel/graph/graph.h"
 
 #include "camel/graph/graph_view.h"
+#include "camel/init.h"
 
 #include <algorithm>
 #include <array>
@@ -807,6 +808,7 @@ int runSelfCheck() {
 } // namespace
 
 int main(int argc, char **argv) {
+    camel::initialize();
     for (int i = 1; i < argc; ++i) {
         if (std::string_view(argv[i]) == "--self-check") {
             try {

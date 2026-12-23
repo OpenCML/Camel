@@ -24,6 +24,7 @@
  */
 
 #include "camel/core/operator_semantics.h"
+#include "camel/init.h"
 #include "camel/ops/operator_record.h"
 
 #include <exception>
@@ -230,6 +231,7 @@ int table() {
 } // namespace
 
 int main(int argc, char **argv) {
+    camel::initialize();
     try {
         for (int i = 1; i < argc; ++i) {
             const std::string_view argument = argv[i];
