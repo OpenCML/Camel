@@ -1,0 +1,51 @@
+/**
+ * A static access key has four forms: a literal, a constant name, a pure function call, and a
+ * nested static fold. Each form is used in a generic function whose result is the `typeof` of the
+ * accessed member. Every function is called with its type argument implicit and explicit; both
+ * calls give the member's value and the same type. The checker settles the result for the literal
+ * and constant-name forms; the call and fold forms exercise the one key that waits for the graph
+ * builder.
+ */
+import { is_same } from types
+
+type Box = { a: int, b: string }
+
+func literal_key::<T>(t: T) => typeof(t.['a']) {
+    return t.['a']
+}
+
+func name_key::<T>(t: T, constas k: string) => typeof(t.[k]) {
+    return t.[k]
+}
+
+func first_field::<T>() => string {
+    return (static for n, _ in fields T do n).[0]
+}
+
+func call_key::<T>(t: T) => typeof(t.[first_field::<T>()]) {
+    return t.[first_field::<T>()]
+}
+
+func fold_key::<T>(t: T) => typeof(t.[(static for n, _ in fields T do (static for m, _ in fields T do n)[0])[0]]) {
+    return t.[(static for n, _ in fields T do (static for m, _ in fields T do n)[0])[0]]
+}
+
+func main() sync {
+    let box: Box = { a: 1, b: 'x' }
+    println(literal_key(box), literal_key::<Box>(box))
+    println(name_key(box, 'a'), name_key::<Box>(box, 'a'))
+    println(call_key(box), call_key::<Box>(box))
+    println(fold_key(box), fold_key::<Box>(box))
+    println(
+        is_same::<typeof(literal_key(box)), int>(),
+        is_same::<typeof(literal_key::<Box>(box)), int>())
+    println(
+        is_same::<typeof(name_key(box, 'a')), int>(),
+        is_same::<typeof(name_key::<Box>(box, 'a')), int>())
+    println(
+        is_same::<typeof(call_key(box)), int>(),
+        is_same::<typeof(call_key::<Box>(box)), int>())
+    println(
+        is_same::<typeof(fold_key(box)), int>(),
+        is_same::<typeof(fold_key::<Box>(box)), int>())
+}

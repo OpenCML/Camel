@@ -1,0 +1,12 @@
+/**
+ * A static access key that is a runtime parameter is not a constant. Even when the access is
+ * written only inside a `typeof`, the checker records no type and reports nothing for the key;
+ * the graph builder reports `StaticAccessNotConstant` once, where the access stands.
+ */
+func key::<T>(t: T, k: string) => typeof(t.[k]) {
+    return t.[k]
+}
+
+func main() sync {
+    println(key({ a: 1 }, 'a'))
+}
