@@ -4,11 +4,6 @@ do = "选重载只在检查器里做，建图器读它的记录，删掉自己�
 done = "建图器里没有选重载的函数；图与诊断逐例比快照，不同的逐条归因"
 
 [[card]]
-id = "C-1216-490"
-do = "规则的左边、右边、条件由语法树上的标记认，不再看函数名后缀"
-done = "检查器、建图器、rewrite、rulesets 里没有按 __lhs、__rhs、__when 后缀认的代码；用户自己起这种名字的函数不受影响"
-
-[[card]]
 id = "C-1216-510"
 do = "建图器不再自己推表达式的类型：普通函数、泛型实例、字面量三段的 inferTypeOf/defaultTypeOf 改读检查器记下的类型；静态展开轮次的 inferTypeOf 留给后继卡 C-1216-512"
 done = "gir/ 里 defaultTypeOf 与普通/实例/字面量三段 inferTypeOf 归零；TypeOfNotAValue 只由检查器报一次（含实例内、静态轮）；窄回退只两情形（结果型未定泛型调用、NoMatchingFunction 暂给型），其余无类型报内部错误写明 typeof，不许段错／无诊断中止；typeof 图/诊断逐例快照、不同逐条归因；changed 对红表 new=0"

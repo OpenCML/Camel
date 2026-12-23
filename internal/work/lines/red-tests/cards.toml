@@ -4,16 +4,6 @@ do = "把 338 红表剩下 156 条按原因归类（只读，不修）：先看�
 done = "每条有原因（失败输出+代码行）与归属（已有卡号或建议新卡）；同因合类、按一处能修好几条从多到少排；前五类给修法要点；期望过时单列并写依据规则"
 
 [[card]]
-id = "C-1216-494"
-do = "mixed_loop_answer_gradient 的 prl 后端 rc=134：BytecodeHandoff ChainScope::onFork/markSlotHandedOver 后 Tuple::updateRefs 不变量（4 members vs type 2）；查 handoff/hosted 的 tuple 表示并修"
-done = "mixed_loop_answer_gradient prl 给出 12.0 与 9.0；plan 条目加 prl 后端；changed/guards/AST；不混 C-485 转置种子"
-
-[[card]]
-id = "C-1216-496"
-do = "rules.action_wait_inherited 新红：wrong_type 的 edit 块右边被 C-488 的 Bind 读法按普通规则编过（compiled 1→2）；把 wait_pair/action_wait_subject 移到自己的用例并指过去；核两侧结果类型不同的规则在声明处被拒"
-done = "该条绿（compiled=1 且无 RULES error）；wait_pair 新例全绿；bool 左/闭包右规则声明处被拒并有一例；changed 对 335 红表 new=0；guards/AST/traces"
-
-[[card]]
 id = "C-1216-498"
 do = "334 红表 85 行旧期望/旧用例形状：A 旧 loop 值/旧解构 71、ONNX 拒绝顺序 7、旧快照/日志 7；每类先写依据的规格行再改用例，无依据的单列报决策者不改"
 done = "每类有依据并改用例；changed 对 338 红表 new=0；无依据类未改、单列报决策者"
@@ -32,3 +22,8 @@ done = "两条红绿（edit 换出口、块错误值含图名+两类型）；改
 id = "C-1216-523"
 do = "Windows CI 独有 37 条只读归类（run 51384399531；名单在 12-24 报点页/backlog C-1224-1）：rules、runtime.invariants、recursion_depth_limit、unitcache 等；按原因分（栈深/路径分隔符/换行/超时等），每类一条建议卡"
 done = "37 条每条有原因与证据（日志原文+代码行）；归成类、每类一条建议卡；确与产品无关的才按 12-17 口径只记账；只读不改码；排红测试线之后"
+
+[[card]]
+id = "C-1216-524"
+do = "旧卡不在、338 表仍红 4 行：compile.ref/ref.one_box_two_names_order、compile.ref/ref.unrelated_order（ref 图读/写顺序边缺，edges=[]）；linear.order_edges_regions.interp/.nvm（z=5 未成携带状态，final.0 TypeNotIndexable）；查根因修或写清归谁"
+done = "4 行有根因与代码行；修或立归属；changed 对 338 表 new=0；guards/AST/traces"
