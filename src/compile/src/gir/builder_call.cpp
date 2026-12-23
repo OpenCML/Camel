@@ -532,68 +532,6 @@ Builder::CallResolutionInputs Builder::takeCallResolutionInputs(
     return inputs;
 }
 
-std::vector<camel::core::type::FunctionType *>
-Builder::callCandidateSignatures(node_handle_t target) const {
-    // The order of this list is the order a call reads its entries in, and it is a rule rather
-    // than whatever a container happens to hold: the group's rules first, in the order the group
-    // registers them, then the functions the built-in layer declares with a body, then its
-    // generic templates, each in the order they were gathered. `operatorOverloads_` is an
-    // unordered map, but it is indexed by the call's node and is never walked to order
-    // candidates.
-    std::vector<camel::core::type::FunctionType *> entries;
-    if (target == nullptr || !isDrefNode(target)) {
-        return entries;
-    }
-    // The rules of a group, each as the signature it declares: a rule that is declared has its
-    // parameters whether or not the call's arguments have fixed them yet, and that is what a
-    // position reads.
-    const auto takeGroup = [&](const oper_group_ptr_t &group) {
-        if (group == nullptr) {
-            return;
-        }
-        for (const auto &[uri, resolver] : group->resolvers()) {
-            (void)uri;
-            if (resolver == nullptr) {
-                continue;
-            }
-            camel::core::type::FunctionType *fixed = resolver->fixedSignature();
-            if (fixed == nullptr) {
-                fixed = resolver->declaredSignature();
-            }
-            if (fixed == nullptr) {
-                fixed = resolver->graftedSignature();
-            }
-            if (fixed != nullptr) {
-                entries.push_back(fixed);
-            }
-        }
-    };
-    // The entries of the set this call is resolved against: the rules of the name's operator group
-    // and the functions the built-in layer declares under the same spelling, which
-    // `operatorOverloads_` keeps as one set for this name. `foreach` over a `Range` is the
-    // prelude's function beside the array's rule, and the group alone does not hold it.
-    const auto set = operatorOverloads_.find(target);
-    if (set != operatorOverloads_.end()) {
-        takeGroup(set->second.ops);
-        for (const auto &graph : set->second.graphs) {
-            if (graph != nullptr && graph->funcType() != nullptr) {
-                entries.push_back(graph->funcType());
-            }
-        }
-        for (const auto &tmpl : set->second.templates) {
-            if (tmpl != nullptr && tmpl->funcType != nullptr) {
-                entries.push_back(tmpl->funcType);
-            }
-        }
-        return entries;
-    }
-    const auto &selected = nodeGraphOf(target)->drefTarget(target);
-    if (std::holds_alternative<oper_group_ptr_t>(selected)) {
-        takeGroup(std::get<oper_group_ptr_t>(selected));
-    }
-    return entries;
-}
-
 node_handle_t Builder::visitFollowedBy(const GCT::node_ptr_t &gct, const GCT::node_ptr_t &callee) {
     const GCT::node_ptr_t &receiver = gct->at(1);
     const GCT::node_ptr_t &fExpr    = callee->at(1);
@@ -1455,64 +1393,20 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                        ? argumentSignature->withTypeAt(i)
                        : nullptr;
         };
-        // A callee that is a set of declarations hands its arguments one signature only when its
-        // entries agree (`signatureForArgumentContext`), and the entry a call reaches can be one
-        // whose `with` parameter is concrete while the signature the arguments were typed by is
-        // another entry's and names a type variable the ordinary arguments cannot bind. `foreach`
-        // over a `Range` is that case: the range entry declares `with <f: (item: int) => void>`,
-        // and the signature the arguments got is the array entry's `with <f: (item: T) => void>`,
-        // whose `T` a `Range` says nothing about, so the lambda's parameter had no type to take.
-        // The ordinary arguments are typed by now, so the entries they fit are known: read this
-        // position's `with` parameter from each of them and keep it as the one reading when they
-        // agree. A set whose fitting entries disagree selects nothing, and nothing is what this
-        // position then gets (design principles 5.9). The group's resolution cannot answer this
-        // here: for a name the built-in layer also declares (`foreach` over a `Range`), the entry
-        // that fits is one of those declarations, and the group does not hold it.
-        const auto withParameterOfSelectedEntry = [&](size_t index) -> Type * {
+        // The entry the call reaches decides this position's `with` parameter. The checker
+        // resolved the call and left the selected signature on the node's record; read the
+        // parameter from that signature and never fit entries here. A callee the builder still
+        // resolves as a set of generic templates (`genericWithParameterAt`) keeps its own
+        // selection until the generic call path reads that record too.
+        const auto withParameterFromRecord = [&](size_t index) -> Type * {
             if (genericDrefs_.contains(targetNode)) {
                 return genericWithParameterAt(index);
             }
-            // The entries this call reaches -- the group's rules and the built-in layer's
-            // declarations of the same spelling -- gathered in the one place that gathers them.
-            const std::vector<FunctionType *> entries = callCandidateSignatures(targetNode);
-            Type *found = nullptr;
-            for (FunctionType *fixed : entries) {
-                if (fixed == nullptr || fixed->hasRest() || fixed->hasWithRest()) {
-                    continue;
-                }
-                if (fixed->normTypesCount() != normInputTypes.size() ||
-                    fixed->withTypesCount() <= index) {
-                    continue;
-                }
-                bool fits = true;
-                for (size_t at = 0; at < normInputTypes.size() && fits; ++at) {
-                    Type *parameter = fixed->normTypeAt(at);
-                    fits            = parameter != nullptr && normInputTypes[at] != nullptr &&
-                                      parameter->assignableFrom(normInputTypes[at]);
-                }
-                if (!fits) {
-                    continue;
-                }
-                Type *candidate = fixed->withTypeAt(index);
-                // The parameter is usable as a position when the types it is built from are known
-                // (`usableExpected`): a function type whose parameters are written and whose
-                // result is still a variable is one of those, because the lambda's body is what
-                // decides the result (`completeLambdaSignature`). `map::<U>(r: Range)` declares
-                // exactly that, `with <f: (item: int) => U>`; refusing it left the position open
-                // for a name whose own entry types the parameter.
-                if (candidate == nullptr ||
-                    !usableExpected(substituteTypeVars(candidate, bindings))) {
-                    // A parameter the entry still leaves open says nothing this position can be
-                    // built with; the signature's own reading is the one that stands.
-                    continue;
-                }
-                candidate = substituteTypeVars(candidate, bindings);
-                if (found != nullptr && !found->equals(candidate)) {
-                    return nullptr; // the entries the call fits disagree: nothing to give
-                }
-                found = candidate;
-            }
-            return found;
+            const GCT::TypedTree::TypedNode *record = typedRecordOf(gct);
+            const FunctionType *selected = record != nullptr ? record->selected.signature : nullptr;
+            return selected != nullptr && index < selected->withTypesCount()
+                       ? selected->withTypeAt(index)
+                       : nullptr;
         };
         // A value that is not a function (the initial value of a reduction, a shape literal)
         // can be built before the function is: its own type binds the variables the signature
@@ -1528,8 +1422,8 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 Type *wanted = pattern != nullptr ? substituteTypeVars(pattern, bindings) : nullptr;
                 if (!usableExpected(wanted)) {
                     // The signature's own answer names a variable nothing here binds: the entry
-                    // the ordinary arguments select may still declare this parameter concretely.
-                    if (Type *selected = withParameterOfSelectedEntry(i); selected != nullptr) {
+                    // the checker selected may still declare this parameter concretely.
+                    if (Type *selected = withParameterFromRecord(i); selected != nullptr) {
                         Type *substituted = substituteTypeVars(selected, bindings);
                         if (usableExpected(substituted)) {
                             pattern = selected;

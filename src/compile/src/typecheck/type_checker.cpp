@@ -1458,6 +1458,7 @@ struct TypeChecker::Impl {
             if (kind == UseSiteKind::Operator) {
                 selected.resolvedOperator = resolution.resolvedOperator;
             }
+            selected.signature = resolution.selectedSignature;
             selected.nativeUri = candidate->nativeUri;
             recordSelected(node, selected);
             recordPending(node, resolution.pending);
