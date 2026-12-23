@@ -29,6 +29,7 @@
 
 #include <cstddef>
 #include <iosfwd>
+#include <source_location>
 #include <span>
 #include <string>
 #include <vector>
@@ -77,7 +78,9 @@ class ModelValue : public rtdata::Object {
     ModelValue &operator=(const ModelValue &) = delete;
 
     /// A model of the given bytes, copied.
-    static ModelValue *create(std::span<const std::byte> bytes, mm::IAllocator &allocator);
+    static ModelValue *createAt(
+        const std::source_location &site, std::span<const std::byte> bytes,
+        mm::IAllocator &allocator);
 
     std::span<const std::byte> bytes() const { return bytes_; }
 
@@ -88,10 +91,13 @@ class ModelValue : public rtdata::Object {
     void print(std::ostream &os, const type::Type *type) const override;
 
     void updateRefs(const rtdata::Object::RefRelocator &relocate, const type::Type *type) override;
+    void releaseExternal() noexcept override;
 
   private:
-    explicit ModelValue(std::span<const std::byte> bytes)
-        : Object(camel::core::rtdata::ValueKind::Model, static_cast<uint32_t>(sizeof(ModelValue))),
+    ModelValue(rtdata::MemorySource source, std::span<const std::byte> bytes)
+        : Object(
+              camel::core::rtdata::ValueKind::Model, static_cast<uint32_t>(sizeof(ModelValue)),
+              source),
           bytes_(bytes.begin(), bytes.end()) {}
 
     std::vector<std::byte> bytes_;

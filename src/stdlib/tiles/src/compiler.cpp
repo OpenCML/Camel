@@ -57,6 +57,7 @@
 #include <format>
 #include <initializer_list>
 #include <limits>
+#include <source_location>
 #include <stdexcept>
 #include <unordered_map>
 #include <unordered_set>
@@ -283,6 +284,9 @@ struct IntegerArrayInput {
     std::shared_ptr<const DeviceValue> resident;
     size_t node   = SIZE_MAX;
     bool embedded = true;
+    /// The host slot is a temporary this input owns, not a graph value it borrows. It is shared so
+    /// that constructing and copying the input hands the temporary's one reference back once.
+    std::shared_ptr<::Array> ownedHost;
 };
 struct Value {
     ty::Type *type = nullptr;
@@ -756,7 +760,8 @@ class Compiler {
     // The core instantiator reads its temporary slot under extraction's no-GC scope;
     // neither the slot nor the array escapes into the owned Program.
     Value integerArray(const std::vector<int64_t> &values) {
-        auto *array = ::Array::create(
+        auto *array = ::Array::createAt(
+            std::source_location::current(),
             tensor::ops::resultAllocator(),
             ty::ArrayType::create(ty::Type::Int64()),
             values.size());
@@ -767,8 +772,10 @@ class Compiler {
             .type = tensor::ops::tensorOf(
                 ty::TypeCode::Int64,
                 tensor::knownShape({static_cast<int64_t>(values.size())})),
-            .integerArrayInput =
-                std::make_shared<IntegerArrayInput>(IntegerArrayInput{.hostSlot = slot})};
+            .integerArrayInput = std::make_shared<IntegerArrayInput>(IntegerArrayInput{
+                .hostSlot = slot,
+                .ownedHost =
+                    std::shared_ptr<::Array>(array, [](::Array *held) { held->releaseCount(); })})};
     }
     static Value residentIntegers(ty::Type *type, std::shared_ptr<const DeviceValue> resident) {
         return {

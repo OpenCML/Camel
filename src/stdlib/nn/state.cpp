@@ -8,6 +8,7 @@
 #include "state.h"
 
 #include "camel/core/mm.h"
+#include "camel/core/rt/make.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/intern.h"
@@ -63,14 +64,17 @@ OtherType *OptimizerStateType::cloneWithParams(std::span<Type *const> params) co
     return static_cast<OtherType *>(Default());
 }
 
-OptimizerStateObject *OptimizerStateObject::create(
-    ::Tuple *trees, TupleType *treesType, int64_t step, mm::IAllocator &allocator, Array *clock) {
-    void *mem = allocator.alloc(sizeof(OptimizerStateObject), alignof(OptimizerStateObject));
-    if (!mem) {
-        throw std::bad_alloc();
-    }
-    auto *state = new (mem) OptimizerStateObject(trees, treesType, step, clock);
-    return state;
+OptimizerStateObject *OptimizerStateObject::createAt(
+    const std::source_location &site, ::Tuple *trees, TupleType *treesType, int64_t step,
+    mm::IAllocator &allocator, Array *clock) {
+    return camel::rt::makeSizedAt<OptimizerStateObject>(
+        site,
+        sizeof(OptimizerStateObject),
+        alignof(OptimizerStateObject),
+        [&](void *memory, rtdata::MemorySource source) {
+            return new (memory) OptimizerStateObject(source, trees, treesType, step, clock);
+        },
+        allocator);
 }
 
 ArrayType *OptimizerStateObject::clockType() {
@@ -92,7 +96,7 @@ OptimizerStateObject::clone(mm::IAllocator &allocator, const Type *type, bool de
     auto *trees = static_cast<::Tuple *>(trees_->clone(allocator, treesType_, deep));
     // The replica can always be re-created from the host step. A clone has
     // no need to keep a block from the allocator's source device alive.
-    return create(trees, treesType_, step_, allocator);
+    return createAt(std::source_location::current(), trees, treesType_, step_, allocator);
 }
 
 void OptimizerStateObject::print(std::ostream &os, const Type *type) const {
@@ -127,6 +131,13 @@ void OptimizerStateObject::updateRefs(
                 .ownerKind = "OptimizerStateObject",
                 .slotName  = "clock",
                 .slotIndex = rtdata::RefTraceInfo::npos}));
+}
+
+void OptimizerStateObject::releaseReferences(rtdata::ReleaseQueue *queue) noexcept {
+    rtdata::dropCountedReference(trees_, queue);
+    trees_ = nullptr;
+    rtdata::dropCountedReference(clock_, queue);
+    clock_ = nullptr;
 }
 
 } // namespace camel::nn

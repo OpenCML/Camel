@@ -1,0 +1,13 @@
+with <constas k: int>
+func write(x: int) => int {
+    var total: int = x
+    let bump = func () {
+        total = total + k
+    }
+    bump()
+    return total
+}
+
+func main() sync {
+    println(write<2>(5))
+}

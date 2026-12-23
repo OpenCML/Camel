@@ -256,6 +256,19 @@ Emitter::Emitter(int64_t opset, const CapabilityTable *capabilities, std::string
     scopes_.emplace_back();
 }
 
+Emitter::~Emitter() {
+    std::vector<rtdata::Object *> counted;
+    counted.reserve(roots_.size());
+    for (const core::mm::RootHandle &root : roots_) {
+        auto *object = root.get();
+        if (object != nullptr && object->isCountedAllocation())
+            counted.push_back(object);
+    }
+    roots_.clear();
+    for (auto *object : counted)
+        object->releaseCount();
+}
+
 void Emitter::addInput(ValueInfo info) {
     elemTypes_[info.name] = info.type;
     graph().inputs.push_back(std::move(info));
@@ -513,6 +526,7 @@ std::string Emitter::constantOperand(const Value &value, std::optional<TypeCode>
         type::Type *tensorTy =
             dims.empty() ? elem : type::ArrayType::create(elem, dims);
         retain(t, tensorTy);
+        t->releaseCount();
         Value asTensor = Value::constant(rtdata::toSlot(t), tensorTy);
         asTensor.label = value.label;
         return constantOperand(asTensor, dtype);
@@ -639,6 +653,12 @@ void Emitter::finishZeroChainStats() {
 
 void Emitter::retain(rtdata::Object *object, const type::Type *type) {
     if (object) {
+        // A counted value the exporter reads past the call that produced it keeps a count of its
+        // own; an argument's value is borrowed and gets one for the export, a fresh value keeps
+        // the one its producer gave and the producer hands that over. The destructor drops every
+        // count taken here; a static or region value is pinned only and keeps no count.
+        if (object->isCountedAllocation())
+            object->retainCount();
         roots_.emplace_back(core::mm::autoSpace(), object, type, "onnx::export");
     }
 }

@@ -22,6 +22,7 @@
 #include <algorithm>
 #include <cstring>
 #include <optional>
+#include <source_location>
 #include <unordered_map>
 #include <utility>
 
@@ -99,7 +100,8 @@ slot_t wrapDevice(std::shared_ptr<DeviceValue> value) {
     td::ForeignResourceDescriptor descriptor;
     descriptor.kind    = "tiles.Device";
     descriptor.deleter = [](void *p) { delete static_cast<std::shared_ptr<DeviceValue> *>(p); };
-    auto *wrapper      = td::ForeignResourceObject::create(
+    auto *wrapper      = td::ForeignResourceObject::createAt(
+        std::source_location::current(),
         core::mm::autoSpace(),
         std::move(descriptor),
         owner.get());
@@ -176,6 +178,7 @@ struct Leaf {
     std::optional<slot_t> scalar;
     std::optional<size_t> alias;
     bool statePayload = false;
+    bool fresh        = false;
     slot_t restored{};
 };
 template <class F> slot_t walk(Type *type, slot_t value, F &leaf) {
@@ -197,14 +200,20 @@ template <class F> slot_t walk(Type *type, slot_t value, F &leaf) {
 template <class F> slot_t rebuild(Type *type, F &leaf) {
     if (type->code() == TypeCode::Tuple) {
         auto *tuple = static_cast<TupleType *>(type);
-        auto *out   = ::Tuple::create(tuple->size(), core::mm::autoSpace());
+        auto *out   = ::Tuple::createAt(
+            std::source_location::current(),
+            tuple->size(),
+            core::mm::autoSpace());
         for (size_t i = 0; i < tuple->size(); ++i)
             out->set(i, rebuild(tuple->typeAt(i), leaf), tuple);
         return td::toSlot(out);
     }
     if (type->code() == TypeCode::Struct) {
         auto *record = static_cast<StructType *>(type);
-        auto *out    = ::Struct::create(record->size(), core::mm::autoSpace());
+        auto *out    = ::Struct::createAt(
+            std::source_location::current(),
+            record->size(),
+            core::mm::autoSpace());
         for (size_t i = 0; i < record->size(); ++i)
             out->set(i, rebuild(record->typeAt(i), leaf), record);
         return td::toSlot(out);
@@ -379,15 +388,30 @@ slot_t transfer(
             const auto *state = leaf.original->getAs<nn::OptimizerStateObject>();
             auto read         = [&](Type *part) { return self(self, part); };
             auto *trees       = td::fromSlot<::Tuple *>(rebuild(state->treesType(), read));
+            const size_t clockLeaf = index;
             auto *clock = state->clock()
                               ? td::fromSlot<Array *>(read(nn::OptimizerStateObject::clockType()))
                               : nullptr;
-            auto *host  = nn::OptimizerStateObject::create(
+            // The new state adopts its trees and clock instead of retaining them. The clock
+            // leaf's count therefore belongs to the state and is not the rebuild's to release.
+            if (state->clock()) {
+                size_t adopted = clockLeaf;
+                while (leaves[adopted].alias)
+                    adopted = *leaves[adopted].alias;
+                leaves[adopted].fresh = false;
+            }
+            // The clock may be the input state's own host array, which this state borrows: take
+            // the count the new state keeps. A downloaded clock is fresh and gives its count.
+            if (clock != nullptr && clock == state->clock())
+                clock->retainCount();
+            auto *host = nn::OptimizerStateObject::createAt(
+                std::source_location::current(),
                 trees,
                 state->treesType(),
                 state->step(),
                 core::mm::autoSpace(),
                 clock);
+            leaf.fresh           = true;
             return leaf.restored = td::toSlot(host);
         }
         if (leaf.original)
@@ -396,14 +420,32 @@ slot_t transfer(
             return *leaf.scalar;
         if (upload) {
             if (ordinary && deviceArrayType(type))
-                return residentArrayValue(type, leaf.device);
-            return wrapDevice(std::move(leaf.device));
+                leaf.restored = residentArrayValue(type, leaf.device);
+            else
+                leaf.restored = wrapDevice(std::move(leaf.device));
+            leaf.fresh = true;
+            return leaf.restored;
         }
         // The readback of one leaf, in the same function a resident leaf reaches without a device.
-        return leaf.restored = hostLeafValue(type, leaf.shape, leaf.dtype, leaf.bytes);
+        leaf.restored = hostLeafValue(type, leaf.shape, leaf.dtype, leaf.bytes);
+        leaf.fresh    = deviceArrayType(type);
+        return leaf.restored;
     };
     auto materialize = [&](Type *type) { return restore(restore, type); };
-    return rebuild(outputType, materialize);
+    const bool rootIsLeaf =
+        outputType->code() != TypeCode::Tuple && outputType->code() != TypeCode::Struct;
+    const auto result = rebuild(outputType, materialize);
+    // A fresh leaf entered the rebuilt tree through a retaining set; the creator's count is
+    // therefore the rebuild's to give back. A fresh root leaf is returned with that count.
+    for (size_t i = 0; i < leaves.size(); ++i) {
+        Leaf &leaf = leaves[i];
+        if (!leaf.fresh || (rootIsLeaf && i == 0))
+            continue;
+        if (auto *object = td::fromSlot<td::Object *>(leaf.restored);
+            object != nullptr && object->isCountedAllocation())
+            object->releaseCount();
+    }
+    return result;
 }
 } // namespace
 

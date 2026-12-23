@@ -1,0 +1,24 @@
+func count(n: int) => int.. {
+    return loop i = 0 while i < n do i + 1
+}
+
+func sumOf(s: int..) => int {
+    return (loop acc = 0 for x in s do acc + x)->last_or<0>
+}
+
+let source: int.. = count(3)
+
+func read::<T>(x: T) => int {
+    let g = func () {
+        sumOf(source)
+    }
+    return 0
+}
+
+func atRunTime(x: int) => int {
+    return static read::<int>(x)
+}
+
+func main() sync {
+    println(atRunTime(1))
+}
