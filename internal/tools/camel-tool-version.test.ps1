@@ -65,6 +65,33 @@ try {
         Check "own tool file, origin changed $($case[0])" ($o.Ok -eq $case[1] -and ($o.Ok -or $o.Refusal -like '*1 tool file differ*')) "$($o.Refusal)"
     }
 
+    # a stale checkout with no tool change of its own runs integration's copy, on the same arguments
+    $old = New-Scratch 'internal/tools/other.ps1'; $made += $old.Dir
+    $tools = Join-Path $old.Dir 'internal/tools'
+    $g = @('-C', $old.Dir, '-c', 'user.name=t', '-c', 'user.email=t@t')
+    & git @g checkout -q --detach $old.Origin
+    Set-Content -Path (Join-Path $tools 'tool.ps1') -Value 'param([string]$Path, [string[]]$Plan, [switch]$NoBuild) "new $Path $($Plan -join "+") $NoBuild"; exit 7'
+    foreach ($dir in @('scripts', 'test/tools')) { New-Item -ItemType Directory -Path (Join-Path $old.Dir $dir) -Force | Out-Null; Set-Content -Path (Join-Path $old.Dir "$dir/one.mjs") -Value '1' }
+    Set-Content -Path (Join-Path $old.Dir 'package.json') -Value '{}'
+    & git @g add -A
+    & git @g commit -q -m third
+    & git @g update-ref refs/remotes/origin/integration HEAD
+    & git @g checkout -q --detach $old.Head
+    Set-Content -Path (Join-Path $tools 'camel-gate.local.json') -Value 'here'
+    $copies = Join-Path ([IO.Path]::GetTempPath()) ("tool-copies-" + [Guid]::NewGuid().ToString('N').Substring(0, 8)); $made += $copies
+    $copy = Get-CurrentToolCopy -ScriptDir $tools -CopyRoot $copies
+    Check 'a stale checkout is given a copy of integration''s tools' ($copy -and (Test-Path (Join-Path $copy 'other.ps1'))) "$copy"
+    $bound = @{ Path = 'a b'; Plan = @('x', 'y'); NoBuild = $true }
+    $said = & (Join-Path $copy 'tool.ps1') @bound
+    Check 'the copy runs on the same arguments and gives its own exit code' ($said -eq 'new a b x+y True' -and $LASTEXITCODE -eq 7) "$said / $LASTEXITCODE"
+    Check 'the copy has this machine''s settings' ((Get-Content (Join-Path $copy 'camel-gate.local.json')) -eq 'here')
+    Check 'the copy itself is not stale' ((Read-ToolVersion -ScriptDir $copy).Ok)
+    Check 'a second run uses the same copy' ((Get-CurrentToolCopy -ScriptDir $tools -CopyRoot $copies) -eq $copy -and @(Get-ChildItem $copies).Count -eq 1)
+    Check 'the override runs this version' ($null -eq (Get-CurrentToolCopy -ScriptDir $tools -CopyRoot $copies -Allow))
+    Set-Content -Path (Join-Path $tools 'tool.ps1') -Value 'mine'
+    Check 'a checkout with a tool change of its own is not handed over' ($null -eq (Get-CurrentToolCopy -ScriptDir $tools -CopyRoot $copies))
+    Check 'a current checkout is not handed over' ($null -eq (Get-CurrentToolCopy -ScriptDir (Join-Path $docs.Dir 'internal/tools') -CopyRoot $copies))
+
     $none = New-Scratch ''; $made += $none.Dir
     $n = Read-ToolVersion -ScriptDir (Join-Path $none.Dir 'internal/tools')
     Check 'no origin/integration: proceeds with a warning' ($n.Ok -and ($n.Lines -join "`n") -like '*warning: this checkout has no origin/integration*')

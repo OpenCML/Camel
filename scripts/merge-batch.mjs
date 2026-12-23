@@ -127,6 +127,11 @@
  *                                   on it is not refused for a dirty tree. Without it a
  *                                   failure that names no lane is retried one lane at a time (a split),
  *                                   and the run says so, naming the lanes, before the first retry.
+ *        [--no-build]               land the batch only if a build reads none of it, and exit 10 with
+ *                                   nothing pushed when one does. In place of the build, the self-tests
+ *                                   of the changed tools run on the merged tree, and a batch that changes
+ *                                   what every host run goes through also makes one host run there
+ *        [--host-check <command>]   that run; {seat} is replaced by the seat path
  *        [--allow-revert]           merge a lane whose files are behind the tip's on purpose (see
  *                                   "A lane that would revert a file" below); without it such a lane
  *                                   is skipped and named, because landing it undoes a later decision
@@ -191,7 +196,8 @@
  * job (bad arguments, dirty seat, a git command that failed, a build that gave no verdict), 3 the
  * push was refused, 4 the seat's checkout was held by another run (the code camel-remote gives for
  * it), 9 the stop file was found and the run stopped before the push (nothing pushed), 6 the batch this one stacks on did not land (nothing pushed), 7 the integration tip itself
- * does not build (nothing dropped, nothing pushed; fix the tip first), 8 the batch landed on
+ * does not build (nothing dropped, nothing pushed; fix the tip first), 10 `--no-build` was given and a
+ * build reads the batch (nothing pushed), 8 the batch landed on
  * integration but the host staging could not be brought to it (the mirror, described above; every
  * reading through it will refuse until it is). Exit 2 also covers a seat that would push with no
  * hook, refused before anything is fetched. One code, one meaning.
@@ -218,6 +224,12 @@ const MAX_REMERGES = 2
 
 const DEFAULT_BUILD =
     'pwsh -NoProfile -File "{seat}/internal/tools/camel-remote.ps1" -Path "{seat}" -Reserved -Kind merge -Build {buildConfig}'
+
+// The host run a `--no-build` batch makes when it changes the tools every host run goes through.
+const DEFAULT_HOST_CHECK =
+    'pwsh -NoProfile -File "{seat}/internal/tools/camel-remote.ps1" -Path "{seat}" -Reserved -Kind merge -Build release -RunCamel "test/cases/modules/graph_pass/typed_target.cml"'
+const HOST_CHAIN = /^(?:internal\/tools\/(?:camel-|host|run-registry)|scripts\/host-)/
+const SELF_TEST = /\.test\.(?:mjs|ps1)$/
 
 // The configurations `--build-config` accepts, and the CMake name each one is: the file has to say
 // which configuration the batch built, and `profile` is the default (see the usage above for why).
@@ -411,6 +423,8 @@ function parseArgs(argv) {
         fetch: true,
         push: false,
         allowRevert: false,
+        noBuild: false,
+        hostCheck: DEFAULT_HOST_CHECK,
         atomic: false,
         recordsBranches: [],
         stackOn: null,
@@ -449,6 +463,8 @@ function parseArgs(argv) {
         else if (name === '--push') out.push = true
             else if (name === '--allow-revert') out.allowRevert = true
         else if (name === '--atomic') out.atomic = true
+        else if (name === '--no-build') out.noBuild = true
+        else if (name === '--host-check') out.hostCheck = value()
         else if (name === ALLOW_STALE_TOOL_FLAG) continue
         else fail(2, `unknown argument '${name}'`)
     }
@@ -1617,6 +1633,37 @@ function runBuild(command, label) {
     return { code: run.code ?? -1, seconds, timedOut: run.timedOut, stalled: run.stalled, lastProgress: run.lastProgress }
 }
 
+/**
+ * What a batch that is not built is asked instead: the self-tests of the tools it changes (the changed
+ * tests, and the test that carries a changed tool's name), and one host run when it changes what every
+ * host run goes through. The merged tree is in the seat. Returns why it may not land, or ''.
+ */
+function checkChangedTools(files, hostCheck) {
+    const tools = files.filter((file) => /^(?:scripts|internal\/tools|test\/tools)\//.test(file))
+    const tests = new Set()
+    for (const file of tools) {
+        const stem = file.replace(/(?:\.test)?\.[^./]+$/, '')
+        for (const at of [stem, `test/tools/${path.posix.basename(stem)}`]) {
+            for (const test of [`${at}.test.mjs`, `${at}.test.ps1`]) if (fs.existsSync(path.join(seat, test))) tests.add(test)
+        }
+        if (SELF_TEST.test(file) && fs.existsSync(path.join(seat, file))) tests.add(file)
+    }
+    const shell = process.platform === 'win32' ? 'powershell' : 'pwsh'
+    const tail = (out) => `${out.stdout ?? ''}${out.stderr ?? ''}`.trim().split('\n').slice(-8).join('\n  ')
+    for (const test of [...tests].sort()) {
+        const command = test.endsWith('.ps1') ? [shell, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', test]] : [process.execPath, [test]]
+        const out = spawnSync(command[0], command[1], { cwd: seat, encoding: 'utf8', timeout: 600_000, maxBuffer: 1 << 26 })
+        process.stdout.write(`merge-batch: self-test ${test}: exit ${out.status}\n`)
+        if (out.status !== 0) return `the self-test ${test} fails on the merged tree:\n  ${tail(out)}`
+    }
+    if (!tools.some((file) => HOST_CHAIN.test(file) && !SELF_TEST.test(file))) return ''
+    const out = spawnSync(hostCheck.split('{seat}').join(seat), { cwd: seat, shell: true, encoding: 'utf8', timeout: 2400_000, maxBuffer: 1 << 28 })
+    // The tool's own code does not carry the program's, so the program's is read from what the run printed.
+    const ended = /^(?:\[camel-remote\] )?RUN_EXIT=0\s*$/m.test(out.stdout ?? '')
+    process.stdout.write(`merge-batch: host run on the merged tree: exit ${out.status}, the program ${ended ? 'ended with 0' : 'did not report 0'}\n`)
+    return out.status === 0 && ended ? '' : `the host run on the merged tree did not pass:\n  ${tail(out)}`
+}
+
 /** Why a build gave no verdict: it was cut off at its limit, or it exited with something other than 0 and the red code. */
 function noVerdict(run, redExit) {
     if (run.stalled) {
@@ -2087,6 +2134,10 @@ function main() {
         }
     }
 
+    if (args.noBuild && merged.length > 0 && !pagesOnly && !buildSkipped) {
+        fail(10, `a build reads this batch, so it does not land without one: ${buildHits.slice(0, 4).map((one) => one.file).join(', ') || 'the scope of the build could not be read'}`)
+    }
+
     let buildSeconds = 0
     let builds = 0
     let baseBuilds = false // the integration tip is known to build once this is true
@@ -2230,6 +2281,12 @@ function main() {
                 splitOrFail(2, `the plan-field check found ${added.length} entr${added.length === 1 ? 'y' : 'ies'} the batch adds (the tip's own are not counted):\n  ${added.slice(0, 8).join('\n  ')}\nnothing was read or pushed`, found)
             }
         }
+    }
+    if (args.noBuild && merged.length > 0) {
+        const why = checkChangedTools(batchFiles, args.hostCheck)
+        if (why) fail(2, `${why}\nnothing was pushed`)
+        // A self-test or the host run may leave files behind; what is pushed is the committed tree.
+        git(['checkout', '--quiet', '--force', '--detach', tip])
     }
     // A merge is not read here, and nothing about a reading is written on it: the seat's work is to
     // merge the batch, build it once, run the cheap checks and push, and the push asks the merge for a
