@@ -1219,6 +1219,7 @@ bool Builder::EffectAnalysis::reachOfFunc(
             }
             std::string resource;
             bool write = false;
+            const bool purePromise = constraint.pure();
             if (actual.mode != ResourceSignature::Mode::Concrete) {
                 // Nothing is known about this function value's resources: the conservative
                 // reading is the global resource, not a pass.
@@ -1228,6 +1229,9 @@ bool Builder::EffectAnalysis::reachOfFunc(
             for (const auto &use : actual.ambient) {
                 if (write || use.modifiers.observed) {
                     break;
+                }
+                if (purePromise && !sem::writes(use.mode)) {
+                    continue;
                 }
                 if (!sem::onlyAllowsAccess(
                         constraint,
@@ -1241,6 +1245,9 @@ bool Builder::EffectAnalysis::reachOfFunc(
             }
             if (resource.empty()) {
                 for (const auto &use : actual.params) {
+                    if (purePromise && !sem::writes(use.mode)) {
+                        continue;
+                    }
                     if (use.cls == sem::ResourceClass::Handle && !sem::onlyAllowsAccess(
                                                                      constraint,
                                                                      sem::writes(use.mode),
@@ -1259,6 +1266,12 @@ bool Builder::EffectAnalysis::reachOfFunc(
                         break;
                     }
                 }
+            }
+            if (purePromise && resource.empty()) {
+                // A `pure` refusal is always a write; when no named resource explains it, the
+                // write is the unknown external one.
+                resource = "global";
+                write    = true;
             }
             reported = true;
             std::vector<std::string_view> names;

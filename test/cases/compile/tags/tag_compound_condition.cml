@@ -1,10 +1,10 @@
 /// A tag condition that requires a function parameter and another true predicate: the positive
 /// conjunctive atom selects the type parameter, so the tag may carry a function name.
 ///
-/// The condition's second conjunct is a concrete predicate (`is_bool::<bool>()`); the function
-/// conjunct is still read from the syntax tree wherever it sits.
+/// The function conjunct is the second one here (`is_numeric::<int>() && is_function::<F>()`);
+/// it is still read from the syntax tree wherever it sits.
 
-tag both::<F>(f: F) on field when is_function::<F>() && is_bool::<bool>()
+tag both::<F>(f: F) on field when is_numeric::<int>() && is_function::<F>()
 
 func twice(x: int) => int {
     return x + x

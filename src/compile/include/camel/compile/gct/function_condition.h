@@ -18,7 +18,7 @@ namespace camel::compile::gct {
 
 namespace detail {
 
-inline const node_ptr_t &withoutConditionWrappers(const node_ptr_t &node) {
+inline node_ptr_t withoutConditionWrappers(const node_ptr_t &node) {
     if (node == nullptr) {
         return node;
     }
@@ -36,11 +36,11 @@ inline const node_ptr_t &withoutConditionWrappers(const node_ptr_t &node) {
 
 /// The type parameter name of a call `is_function::<T>()`, when the node is one.
 inline bool functionPredicateTypeParam(const node_ptr_t &node, std::string &name) {
-    const node_ptr_t &bare = withoutConditionWrappers(node);
+    const node_ptr_t bare = withoutConditionWrappers(node);
     if (bare == nullptr || bare->type() != NodeKind::LINK) {
         return false;
     }
-    const node_ptr_t &callee = bare->at(0);
+    const node_ptr_t callee = bare->at(0);
     if (callee == nullptr || callee->type() != NodeKind::TAPP || callee->size() != 2 ||
         callee->at(0) == nullptr || callee->at(0)->type() != NodeKind::DREF ||
         callee->at(0)->name() != "is_function") {
@@ -50,7 +50,7 @@ inline bool functionPredicateTypeParam(const node_ptr_t &node, std::string &name
     if (bare->size() != 1) {
         return false;
     }
-    const node_ptr_t &argument = callee->at(1);
+    const node_ptr_t argument = callee->at(1);
     if (argument == nullptr || argument->type() != NodeKind::TYPE) {
         return false;
     }
@@ -62,10 +62,10 @@ inline bool functionPredicateTypeParam(const node_ptr_t &node, std::string &name
     return !name.empty();
 }
 
-inline const node_ptr_t &trueArmValue(const node_ptr_t &pick) {
+inline node_ptr_t trueArmValue(const node_ptr_t &pick) {
     // A logical branch carries its right side as the `True` arm of an `&&` (`False` of an `||`),
     // whose single child is an EXEC with the expression. The decided arm is a literal.
-    const node_ptr_t &arm = pick->at(1);
+    const node_ptr_t arm = pick->at(1);
     if (arm == nullptr || arm->type() != NodeKind::CASE || arm->caseType() != CaseType::True ||
         arm->size() != 1 || arm->at(0) == nullptr || arm->at(0)->type() != NodeKind::EXEC ||
         arm->at(0)->size() != 1) {
@@ -75,7 +75,7 @@ inline const node_ptr_t &trueArmValue(const node_ptr_t &pick) {
 }
 
 inline void collectRequiredFunctionTypeParams(const node_ptr_t &node, std::set<std::string> &out) {
-    const node_ptr_t &bare = withoutConditionWrappers(node);
+    const node_ptr_t bare = withoutConditionWrappers(node);
     if (bare == nullptr) {
         return;
     }
@@ -108,7 +108,7 @@ inline std::set<std::string> requiredFunctionTypeParams(const node_ptr_t &condit
 /// requires of a type parameter when it holds.
 inline bool
 isSingleFunctionCondition(const node_ptr_t &condition, std::string *parameter = nullptr) {
-    const node_ptr_t &bare = detail::withoutConditionWrappers(condition);
+    const node_ptr_t bare = detail::withoutConditionWrappers(condition);
     std::string name;
     if (!detail::functionPredicateTypeParam(bare, name)) {
         return false;

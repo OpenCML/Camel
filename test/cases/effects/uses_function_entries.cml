@@ -5,6 +5,13 @@
  * the callback's resources are read from each argument where it is passed.
  */
 
+func is_function::<T>() => bool {
+    return match type T {
+        case func => true
+        case _ => false
+    }
+}
+
 func apply(f: (x: int) => int, x: int) => int uses f {
     return f(x)
 }

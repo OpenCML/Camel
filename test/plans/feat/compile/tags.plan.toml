@@ -221,7 +221,7 @@ expect_stdout_exact = "42\n5\n"
 
 [[tests]]
 name = "func_compound_condition"
-desc = "The function selection is read from the condition's syntax tree as a positive conjunctive atom: `is_function::<F>() && is_bool::<bool>()` selects F wherever the atom sits, and a tag with that condition may carry a function name."
+desc = "The function selection is read from the condition's syntax tree as a positive conjunctive atom: `is_numeric::<int>() && is_function::<F>()` selects F in the second conjunct, and a tag with that condition may carry a function name."
 kind = "behavior"
 case = "../../../cases/compile/tags/tag_compound_condition.cml"
 args = ["${case}"]
