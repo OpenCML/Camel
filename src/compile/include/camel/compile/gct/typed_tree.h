@@ -75,6 +75,10 @@ class TypedTree {
         Kind kind               = Kind::None;
         const void *declaration = nullptr;
         ResolvedOperator resolvedOperator{};
+        /// The selected declaration's signature with a generic candidate's type variables bound:
+        /// the types its call positions were resolved with. The graph builder reads a call's
+        /// `with` parameter types from it; null when the selection states no signature.
+        const camel::core::type::FunctionType *signature = nullptr;
         /// The native implementation URI the selected native declaration or operator rule names
         /// (`std:struct/append_arr`), empty when the selection has none.
         std::string nativeUri;
