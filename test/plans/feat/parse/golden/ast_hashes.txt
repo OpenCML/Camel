@@ -1059,6 +1059,9 @@ f86bb495977adbb6 ok test/cases/compile/constas/err_constas_with_call_effect.cml
 8c318935d78fb073 ok test/cases/compile/constas/err_inner_dim_body_mismatch.cml
 75a55f77a00dcb30 ok test/cases/compile/constas/inner_constas_function_argument.cml
 a2f707fd28ed89cd ok test/cases/compile/constas/inner_constas_function_value.cml
+a0d4ea4422a1ad2c ok test/cases/compile/constas/inner_constas_generic_recursion.cml
+c434838be79ad61b ok test/cases/compile/constas/inner_constas_generic_same_name.cml
+aca799130212e4c5 ok test/cases/compile/constas/inner_constas_generic_separate_names.cml
 568d8c3f1cb14e60 ok test/cases/compile/constas/inner_constas_lambda_argument.cml
 017bbd83ca18d604 ok test/cases/compile/constas/inner_constas_lambda_value.cml
 c07a19e22cb01b7b ok test/cases/compile/constas/inner_constas_shadow_param.cml

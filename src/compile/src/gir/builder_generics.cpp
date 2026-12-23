@@ -369,6 +369,22 @@ void Builder::registerGenericTemplates(const GCT::node_ptr_t &exec) {
         tmpl->outerBindings = typeBindings_;
         tmpl->ownerGraph    = currGraph_;
         tmpl->module        = module_;
+        // A generic function written in a body: its instances are told apart by where it is
+        // written, and its body reads the compile-time values of the bodies written around it.
+        if (const GCT::Tree *declTree = GCT::Tree::of(child);
+            declTree != nullptr && declTree->enclosingFunctionOf(child) != nullptr) {
+            tmpl->localDeclaration = std::to_string(declTree->idOf(child));
+            if (const camel::compile::typecheck::InstanceEntry *entry =
+                    camel::compile::typecheck::currentInstance();
+                entry != nullptr && entry->record != nullptr) {
+                tmpl->localEnclosing = entry->record->key.text;
+            }
+            for (const auto &[constasName, constasValue] : constasBindings_) {
+                if (constasValue.data != nullptr) {
+                    tmpl->localConstas[constasName] = constasValue.data;
+                }
+            }
+        }
         // The tags written before the declaration belong to it, as they do for a function that is
         // not generic (a generic pass names the tags it reads).
         if (!isOperator) {
@@ -550,6 +566,20 @@ node_handle_t Builder::anonymousTemplateOf(const GCT::node_ptr_t &func) {
     tmpl->func             = func;
     tmpl->funcType         = asFunctionType(boundType(type));
     tmpl->outerBindings    = typeBindings_;
+    if (const GCT::Tree *declTree = GCT::Tree::of(func);
+        declTree != nullptr && declTree->enclosingFunctionOf(func) != nullptr) {
+        tmpl->localDeclaration = std::to_string(declTree->idOf(func));
+        if (const camel::compile::typecheck::InstanceEntry *entry =
+                camel::compile::typecheck::currentInstance();
+            entry != nullptr && entry->record != nullptr) {
+            tmpl->localEnclosing = entry->record->key.text;
+        }
+        for (const auto &[constasName, constasValue] : constasBindings_) {
+            if (constasValue.data != nullptr) {
+                tmpl->localConstas[constasName] = constasValue.data;
+            }
+        }
+    }
     tmpl->ownerGraph       = currGraph_;
     tmpl->module           = module_;
     tmpl->nodeScope        = nodeScope_;
@@ -3414,6 +3444,9 @@ std::string Builder::instanceKeyOf(
             : (declaring != nullptr ? declaring->name() : std::string());
     const std::string qualifiedName =
         tmpl->decl != nullptr ? tmpl->decl->qualifiedName : templateQualifiedNameOf(*tmpl);
+    // A template written in a body: the key adds the declaration node's identity and the key of
+    // the instance whose body that is (empty when the body is not an instance). They are read
+    // where the template was registered, in the build of the body it is written in.
     return camel::compile::typecheck::instanceKeyOf(
                moduleIdentity,
                qualifiedName,
@@ -3421,7 +3454,9 @@ std::string Builder::instanceKeyOf(
                tmpl->overload,
                tmpl->outerBindings,
                bindings,
-               constas != nullptr ? &values : nullptr)
+               constas != nullptr ? &values : nullptr,
+               tmpl->localDeclaration,
+               tmpl->localEnclosing)
         .text;
 }
 
@@ -3440,12 +3475,15 @@ GCT::node_ptr_t Builder::typedInstanceFunction(
         return tmpl->func;
     }
     const std::map<std::string, camel::core::data::data_ptr_t> values = constasDataOf(constas);
-    gct::node_ptr_t checked                                           = source->instanceFunction(
+    // The compile-time values of the body the template is written in, for the on-demand check
+    // of its body: the checker's own walk is not active here, so the request names them.
+    gct::node_ptr_t checked = source->instanceFunction(
         tmpl->func,
         instanceType,
         bindings,
         key,
-        constas != nullptr ? &values : nullptr);
+        constas != nullptr ? &values : nullptr,
+        &tmpl->localConstas);
     return checked != nullptr ? checked : tmpl->func;
 }
 

@@ -1757,8 +1757,28 @@ bool Builder::writtenInOpenBody(const GCT::Node *func) const {
     if (enclosing == nullptr) {
         return false;
     }
-    return std::find(openFunctions_.begin(), openFunctions_.end(), enclosing) !=
-           openFunctions_.end();
+    for (const GCT::Node *open : openFunctions_) {
+        if (open == enclosing) {
+            return true;
+        }
+        // An instance copy stands for the declaration it was made from: a body open on the copy
+        // is the body that declaration is written in. The record of the copy names the template,
+        // and the template names the declaration it copied.
+        if (open == nullptr || program_ == nullptr || !program_->generics_) {
+            continue;
+        }
+        const GCT::Tree *openTree = GCT::Tree::of(open);
+        if (openTree == nullptr) {
+            continue;
+        }
+        const camel::compile::typecheck::InstanceRecord *record =
+            program_->generics_->table.findByBody(openTree, openTree->idOf(open));
+        if (record != nullptr && record->body == open && record->tmpl != nullptr &&
+            record->tmpl->func == enclosing) {
+            return true;
+        }
+    }
+    return false;
 }
 
 void Builder::buildFuncBody(
