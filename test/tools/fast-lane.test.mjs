@@ -102,6 +102,9 @@ try {
     const again = branch('fsh-dev', { 'internal/tools/camel-remote.ps1': '# a host tool, mended\n' }, 'a host tool')
     now = pass()
     check('it lands after a host run that passed', holds(again) && fs.existsSync(hostRan), now.text)
+    const plugin = branch('fsh-dev', { 'internal/tools/camel-oversight/note.js': '// the watch, not a host tool\n' }, 'the watch')
+    now = pass()
+    check('a change to the watch lands without a host run', holds(plugin) && !fs.existsSync(hostRan), now.text)
 
     fs.writeFileSync(path.join(seat, '.git/camel-fast-lane.lock'), '999999999')
     const late = branch('fsh-dev', { 'docs/page.md': 'three\n' }, 'a page')

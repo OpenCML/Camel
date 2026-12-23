@@ -228,7 +228,8 @@ const DEFAULT_BUILD =
 // The host run a `--no-build` batch makes when it changes the tools every host run goes through.
 const DEFAULT_HOST_CHECK =
     'pwsh -NoProfile -File "{seat}/internal/tools/camel-remote.ps1" -Path "{seat}" -Reserved -Kind merge -Build release -RunCamel "test/cases/modules/graph_pass/typed_target.cml"'
-const HOST_CHAIN = /^(?:internal\/tools\/(?:camel-|host|run-registry)|scripts\/host-)/
+// The oversight plugin beside them runs nothing on the host.
+const HOST_CHAIN = /^(?:internal\/tools\/(?:camel-(?!oversight\/)|host|run-registry)|scripts\/host-)/
 const SELF_TEST = /\.test\.(?:mjs|ps1)$/
 
 // The configurations `--build-config` accepts, and the CMake name each one is: the file has to say
