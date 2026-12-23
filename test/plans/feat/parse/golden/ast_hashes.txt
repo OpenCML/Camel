@@ -2373,6 +2373,7 @@ a0f60762483c81d3 ok test/cases/compile/static_expansion/typeof_same_number.cml
 90f438e143047538 ok test/cases/compile/static_expansion/typeof_same_number_second.cml
 2b0160c957bfa0af ok test/cases/compile/static_expansion/typeof_type.cml
 789c39c15402c759 ok test/cases/compile/static_expansion/typeof_void.cml
+5712a52221f4e216 ok test/cases/compile/static_expansion/typeof_void_instance.cml
 c51c96594ef3125b ok test/cases/compile/stream/arm_error_keeps_its_diagnosis.cml
 7ccbde5d6c5aec95 ok test/cases/compile/stream/arms_consume_once.cml
 333d98bc9d0336e8 ok test/cases/compile/stream/array_in_stream_positions.cml
