@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 330,
-  "tip": "dc642723dae949d428b9734c02899969df5d419a",
+  "promotion": 332,
+  "tip": "94db5e805b5b1b8f5e767c7cf9f4cb4c7b53a213",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/fvm/fastvm.h (fvm), src/stdlib/std/fvm/gotovm.cpp (fvm), src/stdlib/std/fvm/hosted.cpp (fvm), src/stdlib/std/prl/handoff.cpp (prl), src/stdlib/std/prl/handoff.h (prl), src/stdlib/std/prl/taskflow.cpp (prl) and 5 more changed)",
-    "note": "1320 entries of the fast layer declare more than one back end (4509 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1320,
-    "copies": 4509,
+    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/fvm/fastvm.cpp (fvm), src/stdlib/std/fvm/fastvm.h (fvm), src/stdlib/std/fvm/hosted.cpp (fvm), src/stdlib/std/prl/handoff.cpp (prl), src/stdlib/std/prl/handoff.h (prl) and 29 more changed)",
+    "note": "1329 entries of the fast layer declare more than one back end (4531 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1329,
+    "copies": 4531,
     "names": [
       "fvm",
       "inline_fvm",
@@ -21,8 +21,7 @@
       "jit_hot_threshold0",
       "nvm",
       "prl",
-      "prl_fanout_all",
-      "prl_no_bytecode"
+      "prl_fanout_all"
     ]
   },
   "plans": {
@@ -438,7 +437,6 @@
       "test/plans/feat/para/core.plan.toml",
       "test/plans/feat/para/exec_pred.plan.toml",
       "test/plans/feat/para/fork_mirror.plan.toml",
-      "test/plans/feat/para/fork_points.plan.toml",
       "test/plans/feat/para/handoff.plan.toml",
       "test/plans/feat/para/plan_chains.plan.toml",
       "test/plans/feat/para/plan_counts.plan.toml",
@@ -472,6 +470,7 @@
       "test/plans/feat/runtime/exit_type.plan.toml",
       "test/plans/feat/runtime/fastvm_invoke.plan.toml",
       "test/plans/feat/runtime/graph_draft_ledger.plan.toml",
+      "test/plans/feat/runtime/held_function_values.plan.toml",
       "test/plans/feat/runtime/held_graphs.plan.toml",
       "test/plans/feat/runtime/invariants.plan.toml",
       "test/plans/feat/runtime/jit_refusal.plan.toml",
@@ -538,15 +537,15 @@
       "test/plans/smoke/core.plan.toml"
     ],
     "count": 508,
-    "hash": "601a21986cec9b37a7554e97bf7f79e80d3d4e1e56bd9c9490104620e45e0d25"
+    "hash": "1b44ae4fd5b5c69e379e9d4467e89099fcaed1384eb1e0a7dd8c90c6354a773b"
   },
   "jobs": 8,
-  "measured_at": "2026-12-22T11:26:28.662Z",
+  "measured_at": "2026-12-23T00:12:30.141Z",
   "readings": {
-    "total": 9585,
-    "pass": 9313,
-    "fail": 182,
-    "red": 182,
+    "total": 9614,
+    "pass": 9352,
+    "fail": 171,
+    "red": 171,
     "not_run": 0,
     "skip": 85,
     "known": 5,
@@ -560,21 +559,15 @@
     ]
   },
   "comparison": {
-    "against": "2026-12-22-promotion-329-reds.tsv",
+    "against": "2026-12-23-promotion-331-reds.tsv",
     "baseline_note": null,
-    "new_reds": 5,
+    "new_reds": 0,
     "new_crashes": 0,
     "new_crash_names": [],
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [
-      "modules.stream_library stream_library.segments.fvm",
-      "modules.stream_library stream_library.segments.jit",
-      "modules.stream_library stream_library.segments.nvm",
-      "modules.stream_library stream_library.segments.prl",
-      "tools.debugger debugger.explain_returned"
-    ],
-    "vanished_reds": 12,
+    "unattributed_reds": [],
+    "vanished_reds": 1,
     "unread_reds": 0,
     "unread_red_names": [],
     "unread_note": null,
@@ -582,7 +575,7 @@
     "unjudgeable_red_names": [],
     "known_by_card": [],
     "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-22-promotion-330-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-23-promotion-332-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -593,54 +586,19 @@
     "green": [],
     "still_red_not_timeout": []
   },
-  "red_table": "internal/reports/2026-12-22-promotion-330-reds.tsv",
-  "red_table_rows": 182,
-  "durations_file": "internal/reports/2026-12-22-promotion-330-durations.tsv",
-  "durations_on": "record/promotion-330-dc642723dae9",
-  "next_promotion_compares_against": "internal/reports/2026-12-22-promotion-330-reds.tsv",
-  "new_red_names": [
-    "modules.stream_library stream_library.segments.fvm",
-    "modules.stream_library stream_library.segments.jit",
-    "modules.stream_library stream_library.segments.nvm",
-    "modules.stream_library stream_library.segments.prl",
-    "tools.debugger debugger.explain_returned"
-  ],
-  "merges_in_range": [
-    "dc642723da Merge the batch built at 976ae977c87d: lane/C-1216-413-floor-div, lane/C-1216-408-stdlib-reference, lane/C-1216-417-python-rank-extents, lane/C-1216-424-each-one-source, lane/C-1216-426-grad-branch-cotangent, lane/C-1216-367-2, lane/C-1216-366-prl-p5",
-    "01d4045c0e 合入工作事项分支清单的修正：一处重复引号与在跑枝名",
-    "2e49f44cfe 合入报点页晚段续记与记录：槽检查收紧与回退的裁定、热路径归因、文档更正、各车道交回与下一批名单；backlog、item.toml、history",
-    "d0be111aae Merge record/promotion-329-9d78a43134f7 into integration",
-    "ce1c0f1953 Merge lane/C-1216-431-ai-reference into integration"
-  ],
-  "cards_read_at": "9f915d88db7c16f80abe7699650f991d7c4764ee",
+  "red_table": "internal/reports/2026-12-23-promotion-332-reds.tsv",
+  "red_table_rows": 171,
+  "durations_file": "internal/reports/2026-12-23-promotion-332-durations.tsv",
+  "durations_on": "record/promotion-332-94db5e805b5b",
+  "next_promotion_compares_against": "internal/reports/2026-12-23-promotion-332-reds.tsv",
+  "cards_read_at": "94db5e805b5b1b8f5e767c7cf9f4cb4c7b53a213",
   "cards_at_publish": {
-    "read_at": "9f915d88db7c16f80abe7699650f991d7c4764ee",
-    "known_by_card": [
-      {
-        "case": "modules.stream_library stream_library.segments.fvm",
-        "card": "C-1216-440"
-      },
-      {
-        "case": "modules.stream_library stream_library.segments.jit",
-        "card": "C-1216-440"
-      },
-      {
-        "case": "modules.stream_library stream_library.segments.nvm",
-        "card": "C-1216-440"
-      },
-      {
-        "case": "modules.stream_library stream_library.segments.prl",
-        "card": "C-1216-440"
-      },
-      {
-        "case": "tools.debugger debugger.explain_returned",
-        "card": "C-1216-441"
-      }
-    ],
+    "read_at": "94db5e805b5b1b8f5e767c7cf9f4cb4c7b53a213",
+    "known_by_card": [],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "9d78a43134f7e79f50a1a18d236803cd737af7c6",
-  "pushed_develop_sha": "dc642723dae949d428b9734c02899969df5d419a",
-  "published_by": "promote.mjs publish, after the measurement"
+  "develop_before": "b889fb1332b45e588c1dc5715712855ac20a5127",
+  "pushed_develop_sha": "94db5e805b5b1b8f5e767c7cf9f4cb4c7b53a213",
+  "published_by": "promote.mjs start --publish, after the measurement"
 }
