@@ -90,6 +90,8 @@ Copy-Item $script (Join-Path $installDir 'host-slots.sh')
 $digestRun = (Get-FileHash (Join-Path $installDir 'camel-run') -Algorithm SHA256).Hash.ToLower()
 $digestSlots = (Get-FileHash (Join-Path $installDir 'host-slots.sh') -Algorithm SHA256).Hash.ToLower()
 Set-Content -LiteralPath (Join-Path $installDir 'camel-run.sha') -Value "0123456789abcdef $digestRun $digestSlots" -Encoding ascii
+# A native command's stderr is an answer here, not an error: `status` says so there when the host has no flock.
+$ErrorActionPreference = 'Continue'
 $statusOut = ((& $bashExe -c "CAMEL_RUN_HOME='$installDir' bash '$installDir/camel-run' status" 2>&1 | Out-String)).Trim()
 Remove-Item -LiteralPath $installDir -Recurse -Force -ErrorAction SilentlyContinue
 Check "status looks for the slot script where the install puts it" ($statusOut -notmatch 'no host-slots\.sh beside' -and ($statusOut -match 'build:' -or $statusOut -match 'flock is not on this host')) $statusOut
