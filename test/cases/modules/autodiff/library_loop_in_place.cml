@@ -22,8 +22,9 @@ func growLiteral() => float {
 // (`docs/design/release/reference/repetition.cn.md` 36); the old claim here was the other one.
     // The condition can stop the loop before the first round, so the empty sequence answers
     // the initial state -- the list holding 0.0.
-    let rounds = loop xs: float[] = [0.0] while len(xs) < 3 do xs->append<w>
-    let xs = rounds->last_or<[0.0]>
+    let initial: float[] = [0.0]
+    let rounds = loop xs: float[] = initial while len(xs) < 3 do xs->append<w>
+    let xs = rounds->last_or<initial>
     return xs[1] + xs[2]
 }
 

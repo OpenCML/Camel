@@ -6,18 +6,19 @@
 // `a` and `b` is read twice -- once by each tangent. The tape therefore holds several members per
 // round (`a`, `b`), and a derivative that read the wrong round's member, or swapped the two
 // cotangents, is wrong at m = 2 and m = 3. The function is read at 0, 1, 2 and 3 rounds at
-// x = 0.4 (the products stay below 10, so the central difference is accurate to 1e-6).
+// x = 0.4 (the products stay below 10, so the central difference is accurate to 1e-6). The loop's
+// final state is read with `->last` (`docs/design/release/reference/repetition.cn.md:36`).
 import { with_grad } from autodiff
 import { grad } from vjp
 
 with <x: float>
 func f(m: int) => float {
-    let (i, a, b) = loop i = 1, a = x, b = 2.0 * x while i <= m do (i + 1, a * b, b + a)
+    let (i, a, b) = (loop i = 1, a = x, b = 2.0 * x while i <= m do (i + 1, a * b, b + a))->last
     return a + b
 }
 
 func f_plain(x: float, m: int) => float {
-    let (i, a, b) = loop i = 1, a = x, b = 2.0 * x while i <= m do (i + 1, a * b, b + a)
+    let (i, a, b) = (loop i = 1, a = x, b = 2.0 * x while i <= m do (i + 1, a * b, b + a))->last
     return a + b
 }
 
