@@ -3212,6 +3212,42 @@ GCEachBody GraphDraft::eachBodyOf(gc_node_ref_t id) const {
     return GCEachBody{.join = ref->join, .spaceForm = ref->spaceForm};
 }
 
+std::vector<GCGraphRef> GraphDraft::referenceTable() const {
+    std::vector<GCGraphRef> namedRefs;
+    namedRefs.reserve(payloadRefNames_.size());
+    for (const camel::core::SymId name : payloadRefNames_) {
+        if (name != camel::core::kEmptySym) {
+            namedRefs.push_back(
+                GCGraphRef{.id = kInvalidGraphId, .name = name, .roles = kGraphRefCallee});
+        }
+    }
+    return mergeGraphRefs(
+        dependencies_,
+        subGraphs_,
+        staticGraphRefs_,
+        ruleGraphs_,
+        namedRefs,
+        base_);
+}
+
+void GraphDraft::bindForwardReferences(GCGraph *graph, const Program &program) const {
+    ASSERT(graph != nullptr, "Binding the forward references of a draft requires a graph.");
+    const std::vector<GCGraphRef> refs = referenceTable();
+    for (size_t i = 0; i < refs.size() && i < graph->refs().size(); ++i) {
+        const GCGraphRef &entry = refs[i];
+        // A by-name entry holds no graph of its own (`GCGraphRef::byName`); it is not a forward
+        // reference. A by-value entry the encoder resolved already holds the graph it names.
+        if (entry.name != camel::core::kEmptySym || !isValid(entry.id) ||
+            graph->refs()[i] != nullptr) {
+            continue;
+        }
+        GCGraph *target = program.graph(entry.id);
+        if (target != nullptr) {
+            GCGraphBuildAccess::bindReference(graph, i, target);
+        }
+    }
+}
+
 GCGraph *GraphDraft::encode(
     const std::string &mangledName, const std::string &name, const Program *resolveIn) const {
     auto *debugRecord = createGraphDebugRecord(mangledName, name, nameComesFromSource_);
@@ -3223,26 +3259,11 @@ GCGraph *GraphDraft::encode(
     const auto payloadShape = describeDraftNativePayload(*this);
 
     ASSERT(isValid(id_), "Encoding a graph draft requires its GraphId.");
-    std::vector<GCGraphRef> namedRefs;
-    for (size_t i = 0; i < payloadRefNames_.size(); ++i) {
-        if (payloadRefNames_[i] != camel::core::kEmptySym) {
-            namedRefs.push_back(
-                GCGraphRef{
-                    .id    = kInvalidGraphId,
-                    .name  = payloadRefNames_[i],
-                    .roles = kGraphRefCallee});
-        }
-    }
-    const std::vector<GCGraphRef> refs = mergeGraphRefs(
-        dependencies_,
-        subGraphs_,
-        staticGraphRefs_,
-        ruleGraphs_,
-        namedRefs,
-        base_);
+    const std::vector<GCGraphRef> refs = referenceTable();
     // The by-value entries become the graphs they name. A draft decoded from a program resolves
     // them in that program; a draft no program was named for takes the program the caller names
-    // (the one whose graph table the draft's ids come from).
+    // (the one whose graph table the draft's ids come from). A target the program does not hold
+    // yet leaves its entry empty; `bindForwardReferences` binds it once the target is there.
     const Program *const resolveInProgram = resolveIn != nullptr ? resolveIn : program_;
     const auto resolveRef                 = [resolveInProgram](GraphId target) {
         return resolveInProgram != nullptr ? resolveInProgram->graph(target) : nullptr;
