@@ -246,14 +246,14 @@
 | 32 | 数值许可／`#strict`／`refine_accuracy` | 全 | `numeric_permissions.plan.toml`；`docs/design-principles.cn.md` | — |
 | 33 | 可复现与 `nondeterministic` 实际约束 | 全 | `tag_permissions.plan.toml`；`rules.plan.toml` `rules.requires_nondeterministic` | 无独立“可复现”专项，确定性由无该许可保证 |
 | 34 | `Range` 是值、`range(a,b,s)` 返回 `Range`、开放区间 | 部 | `prelude.cml:1359` `type Range`、`:1377` `range`、`:1424` `range_count`、`:1444` `is_empty`、`:1608` `len`；`static_expansion/static_loop_sequence.cml`；`rulings.open_interval_*`；`comprehension.plan.toml` | `each.range_rounds_are_walked.{nvm,fvm,prl}`（`consistency.comprehension`）与 `range_rounds.values.{nvm,fvm}`（`runtime.range_rounds`）在 333 表仍有 5 条红（Range 值经 `each`/`loop` 走未全通）；12-21 所写 `len`/`is_empty` 经 `to_array` 在 e43 已不成立，改正；未开卡 |
-| 35 | 运算符重载；`===` 可重载 | 部 | `src/kernel/core/operator_names.cpp:182` 明确 `===` 不可重载（数组逐元素比较） | `===` 不可重载，与原则 4.2“重载 `===` 即得到 `!==`”不符；未开卡 |
+| 35 | 运算符重载；`===` 可重载 | 部 | `src/kernel/core/operator_names.cpp:182` 明确 `===` 不可重载（数组逐元素比较） | `===` 不可重载，与原则 4.2“重载 `===` 即得到 `!==`”不符；原则优先，现状是缺陷、未修；未开新卡 |
 | 36 | `==`/`===`/逐元素比较 | 全 | `int_compare.plan.toml`；基线全 | — |
 | 37 | 字符串原始串／转义／插值／UTF-8 | 全 | `fstring.plan.toml`、`utf8_strings.plan.toml`、`escapes.plan.toml` | — |
 | 38 | 空格紧贴、续行、注释与 `///` | 全 | `test/plans/feat/parse`（lexical/golden） | — |
 | 39 | `with` 参数、部分应用、默认值、具名实参与类型实参 | 全 | `generics.plan.toml`、`when.plan.toml` | — |
 | 40 | 管道带额外实参、`<>` 组合 | 全 | `stream.plan.toml`（composition） | — |
 | 41 | 标签 `#`、`tag … on`；命名空间块标签 | 全 | `namespace_tags.cml`、`on_namespace.cml`；`parser.cpp`；`c81e726adb` | 模块本身不是标签位置（设计如此） |
-| 42 | 装饰器 `@` | 全 | `decorators.plan.toml`（`blocks`、`type_decorator`、`block_type_decorator`、`type_decorator_args`、`type_decorator_generic` 等）；`src/compile/src/gir/builder.cpp:1427`；`docs/design-principles.cn.md:541–543` | D-1221-58 补记：装饰器仍是语言特性；类型装饰器本次未核（**C-1216-343**，plan 与实现已在尖） |
+| 42 | 装饰器 `@` | 全 | `decorators.plan.toml`（`blocks`、`type_decorator`、`block_type_decorator`、`type_decorator_args`、`type_decorator_generic` 等）；`src/compile/src/gir/builder.cpp:1427`；`docs/design-principles.cn.md:541–543` | D-1221-58 补记：装饰器仍是语言特性；**C-1216-343 已落**（T_u `fd32ef79bd`/`8a6f82b5b3`）；`decorators.plan.toml` 有 `type_decorator`、`block_type_decorator`、`type_decorator_args`、`type_decorator_generic` 等类型装饰器用例；本次只读核未跑这些用例。 |
 | 43 | `#impl` | 全 | `impl.plan.toml`；`#impl` 记号／算子表 | — |
 | 44 | 模块、导入、互导、命名空间、名字优先级 | 全 | `namespace_rules.plan.toml`、`module_imports.plan.toml` | — |
 | 45 | 编译单位是模块、`.cmc` 默认开、并行编译 | 部 | `module_cache_readback.plan.toml`；`unit_cache.h/.cpp`；`cache_options.h` | **并行编译未做**（仍按拓扑顺序）；未开卡 |
@@ -279,17 +279,17 @@
 | 65 | “解冻—局部资源—冻结”推广成通用构造 | 全（模式成立，无新语法） | `docs/design/release/evaluation/state.cn.md`；`edit` 句柄出块不可逃 | 不是新增构造；已收成统一设计模式 |
 | 66 | `std::cpp` 独立部署、发射函数值 | 全 | `trans/cpp.plan.toml`；`test/tools/cppexec/bridged.txt` 仅 `re:test` 声明例外；`63a63dd52d` | 独立部署只剩 regex 桥例外（设计声明）；函数值槽入口只覆盖标量／纯聚合 |
 | 67 | 编译期求值器合一 | 全 | `src/compile/src/const_eval.h:5–17`；`fold_calls.plan.toml`；`when.plan.toml` | 旧三套已收为 `ConstantEvaluator` |
-| 68 | 原则第 15 节未决问题 | 部 | `docs/design-principles-log.cn.md:884–886` 已裁类型运算、`typeof`、`pipeline`；`docs/design-principles.cn.md:963–982` 仍列旧问；`:979` 内建算子实参自动装入仍开放，`:969` 类型函数求值失败未见裁定 | 部分问题已裁但原则 §15 未清；自动装入／类型函数失败等仍无定论；日志与文档正文矛盾；未开卡 |
+| 68 | 原则第 15 节未决问题 | 部 | `docs/design-principles-log.cn.md:883–886` 已裁他人声明补贴标签、类型运算、`typeof`、`pipeline`；`docs/design-principles.cn.md:963–978` 已标“已裁（12-05）”，未移出 §15；`:975` 内建算子实参自动装入仍开放，`:969` 类型函数求值失败未见裁定 | 已裁旧问已对齐；自动装入／类型函数失败等仍无定论；开放项仍开放；未开卡 |
 
-**未开卡缺口（10 项，本次不另开卡）**：#11、#23、#34、#35、#45、#49、#53、#54、#60、#68。
+**未开卡缺口（10 项；本批不开新能力卡）**：#11、#23、#34、#35、#45、#49、#53、#54、#60、#68。
 
-**建议开卡**：#11 有界循环／已知纯且终止的函数值调用的效应精化；#23 `static error`；#34 `range_rounds` 的 5 条红；#35 `===` 重载与原则 4.2 对齐；#45 并行编译；#49 多根／高阶规则模式；#53 规则与事实的匿名表达式写法；#54 图原生优化器语言 API 验收；#60 `vmap` 过循环与 `remat`；#68 原则第 15 节清理。
+**建议开卡（本批不开新能力卡）**：#11 有界循环／已知纯且终止的函数值调用的效应精化；#23 `static error`；#34 `range_rounds` 的 5 条红；#35 `===` 重载与原则 4.2 对齐；#45 并行编译；#49 多根／高阶规则模式；#53 规则与事实的匿名表达式写法；#54 图原生优化器语言 API 验收；#60 `vmap` 过循环与 `remat`；#68 原则第 15 节清理。
 
-**矛盾与改正（只读核，未改其他页）**
+**矛盾与改正（收尾核）**
 
-- **#63 设计对代码**：`docs/design/release/execution/resident.cn.md:11` 与 `docs/design/release/reference/streams.cn.md:120` 写 `std::prl` 对涉及流的图用驻留执行（段间有界队列）；当前 prl 目录没有流路径，`prl_sched.cpp:450–471` 只对 JOIN/keyed each 回落，流由 FVM 单线程拉取。`C-1216-366` 仍“在做”，P7/P8（含驻留执行一例）未达。
-- **#35 设计对代码**：`docs/design-principles.cn.md:341` 说“重载 `===` 即得到 `!==`”；`src/kernel/core/operator_names.cpp:182` 明确 `===` 不可重载。未开卡。
-- **#68 日志对正文**：`docs/design-principles-log.cn.md:884–886` 已裁 `pipeline`／类型运算／`typeof`；`docs/design-principles.cn.md:963–982` 仍列旧问，`:979` 的内建算子实参自动装入仍开放，`:969` 的类型函数求值失败未见裁定。未开卡。
-- **#8 卡判据对尖**：`C-1216-346` 的“`/// @pure` 注释 0 处”未达——`src/stdlib` 仍余 1 处（`src/stdlib/state.cml:36`）；另有 58 条 pass 声明缺 `pure`（`C-1216-468`）。
+- **#63 驻留执行（现状已补注）**：`docs/design/release/execution/resident.cn.md:11` 与 `docs/design/release/reference/streams.cn.md:120` 的目标仍是 `std::prl` 对涉及流的图用驻留执行（段间有界队列）；两页已补 **现状**：流上的驻留执行尚未接上，当前 `std::prl` 只对 JOIN/keyed each 回落 `NodeVM`，prl 目录没有流路径，流由 FVM 单线程拉取；`C-1216-366` 仍“在做”，P7/P8（含“驻留执行一例”）未达。
+- **#35 运算符重载（原则优先，记缺陷）**：`docs/design-principles.cn.md:341` 说“重载 `===` 即得到 `!==`”；`src/kernel/core/operator_names.cpp:182` 仍明确 `===` 不可重载。按规范原则优先，现状是实现缺陷、未修；未开新卡。
+- **#68 原则 §15（已对齐 12-05）**：`docs/design-principles-log.cn.md:883–886` 已裁他人声明补贴标签、`pipeline`、类型运算、`typeof`；`docs/design-principles.cn.md:963–978` 已按 12-05 标注“已裁”，并去重“并行 `map` 故障后小下标是否仍执行”一问；开放项：`:969` 类型函数求值失败或不终止的处理、`:975` 内建算子实参自动装入等；未移出 §15、不改原则本身；未开卡。
+- **#8 卡判据对尖**：`C-1216-346` 的“`/// @pure` 注释 0 处”未达——`src/stdlib` 仍余 1 处（`src/stdlib/state.cml:36`）；`C-1216-468` 的 58 条 pass 声明缺 `pure` 仍未清；`C-1216-446` 已补普通无体声明。未开新卡。
 - **#21、#34 的 12-21 说明已过期**：#21 的“实例查找仍是线性比对”在尖上不成立（`InstanceTable` 已是 `unordered_map`）；#34 的“`len`/`is_empty` 仍经 `to_array`”在 e43 已不成立，现缺口是 333 表里的 `range_rounds` 红。
-- **#42 的 D-1221-58 补记未更新**：其中“类型装饰器未核实”相对 `C-1216-343` 已落（plan 有 `type_decorator`、`block_type_decorator` 等）滞后；本次未跑这些用例，状态按负责人定 **全**。
+- **#42 装饰器（D-1221-58 补记滞后）**：`C-1216-343` 已落（T_u `fd32ef79bd`/`8a6f82b5b3`）；`decorators.plan.toml` 有 `type_decorator`、`block_type_decorator`、`type_decorator_args`、`type_decorator_generic` 等类型装饰器用例；本次只读核未跑这些用例，状态记 **全**。D-1221-58 的“类型装饰器未核实”是旧补记，待其记录更新；本页 12-21 的补记保留为历史。
