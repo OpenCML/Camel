@@ -850,6 +850,8 @@ class Formatter {
 
     std::any visitEnumStructPattern(cst::EnumStructPattern context);
 
+    std::any visitEnumVariantKey(cst::EnumVariantKey context);
+
     std::any visitTypeList(cst::TypeList context);
 
     std::any visitTypeArguments(cst::TypeArguments context);

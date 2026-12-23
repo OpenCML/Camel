@@ -1763,52 +1763,14 @@ NodeVMSchedPass::WalkOutcome NodeVMSchedPass::runKeyedProducer(NodeWalk &walk) {
                 "A delivering keyed EACH names no stream type, so its body streams have no "
                 "element type. This is a defect of the compiler, not an error of the program.");
         }
-        if (loop.keyedIncremental) {
-            keyedInitIncremental(walk, loop, *state);
-        } else {
-            keyedGroupSources(walk, loop, *state);
-            setRegionOpener(&openRegionOnReferenceExecutor);
-            for (size_t g = 0; g < state->groups.size(); ++g) {
-                const slot_t recipe = keyedBodyResult(walk, loop, *state, g);
-                auto *stream        = dynamic_cast<Stream *>(fromSlot<Object *>(recipe));
-                if (stream == nullptr) {
-                    throw camel::core::error::RuntimeFault(
-                        camel::core::error::RuntimeDiag::RuntimeError,
-                        {"a keyed EACH body that delivers a stream did not make a stream recipe "
-                         "for one of its groups"});
-                }
-                std::unique_ptr<camel::core::exec::StreamActivity> activity =
-                    camel::execute::openStreamActivity(*stream);
-                if (activity == nullptr) {
-                    throw camel::core::error::RuntimeFault(
-                        camel::core::error::RuntimeDiag::RuntimeError,
-                        {"a keyed EACH body stream has no consumption in this run"});
-                }
-                state->streams.push_back(std::move(activity));
-            }
-        }
+        keyedInitIncremental(walk, loop, *state);
         state->initialized = true;
     }
     KeyedEachRunState &state = *walk.keyedRun;
     const auto *streamType   = dynamic_cast<const StreamType *>(loop.keyedResultType);
     const Type *elementType  = streamType != nullptr ? streamType->elemType() : nullptr;
-    if (!state.incremental) {
-        while (state.currentGroup < state.streams.size()) {
-            slot_t element = NullSlot;
-            const KeyedPull pulled =
-                pullKeyedActivity(state.streams[state.currentGroup], elementType, element);
-            if (pulled == KeyedPull::Element) {
-                return WalkOutcome{WalkAnswer::Yielded, element};
-            }
-            if (pulled == KeyedPull::Pending) {
-                return WalkOutcome{WalkAnswer::Blocked, NullSlot};
-            }
-            ++state.currentGroup;
-        }
-        return WalkOutcome{WalkAnswer::Done, NullSlot};
-    }
 
-    // Incremental grouping (streams spec 2.9): resume the group consumptions first; when every
+    // Grouping (streams spec 2.9): resume the group consumptions first; when every
     // active group waits on its substreams, pull one element from a source, compute its key and
     // enqueue it for that key. On source End close the queues and let the waiting bodies finish.
     const size_t sourceCount = state.sources.size();

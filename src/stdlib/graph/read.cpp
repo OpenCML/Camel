@@ -566,7 +566,8 @@ bool graphIsRecursive(const Program *program, const GCGraph &graph) {
             }
             GraphId callee = kInvalidGraphId;
             if (node->kind == GCNodeKind::Func || node->kind == GCNodeKind::Bind) {
-                if (const GCGraph *target = program->calleeOf(*at, ref)) {
+                if (const GCGraph *target =
+                        program->calleeOf(program->tableForGraph(*at), *at, ref)) {
                     callee = target->id();
                 }
             } else if (node->kind == GCNodeKind::Call) {
@@ -575,7 +576,8 @@ bool graphIsRecursive(const Program *program, const GCGraph &graph) {
                     const GCNode *target = at->node(with[0]);
                     if (target != nullptr &&
                         (target->kind == GCNodeKind::Func || target->kind == GCNodeKind::Bind)) {
-                        if (const GCGraph *calleeGraph = program->calleeOf(*at, with[0])) {
+                        if (const GCGraph *calleeGraph =
+                                program->calleeOf(program->tableForGraph(*at), *at, with[0])) {
                             callee = calleeGraph->id();
                         }
                     }
@@ -596,7 +598,8 @@ bool graphIsRecursive(const Program *program, const GCGraph &graph) {
         }
         GraphId callee = kInvalidGraphId;
         if (node->kind == GCNodeKind::Func || node->kind == GCNodeKind::Bind) {
-            if (const GCGraph *target = program->calleeOf(graph, ref)) {
+            if (const GCGraph *target =
+                    program->calleeOf(program->tableForGraph(graph), graph, ref)) {
                 callee = target->id();
             }
         } else if (node->kind == GCNodeKind::Call) {
@@ -605,7 +608,8 @@ bool graphIsRecursive(const Program *program, const GCGraph &graph) {
                 const GCNode *target = graph.node(with[0]);
                 if (target != nullptr &&
                     (target->kind == GCNodeKind::Func || target->kind == GCNodeKind::Bind)) {
-                    if (const GCGraph *calleeGraph = program->calleeOf(graph, with[0])) {
+                    if (const GCGraph *calleeGraph =
+                            program->calleeOf(program->tableForGraph(graph), graph, with[0])) {
                         callee = calleeGraph->id();
                     }
                 }
@@ -964,7 +968,7 @@ GraphId calledGraphOf(const Program &program, const GCGraph &graph, gc_node_ref_
     }
     switch (graph.view().kindOf(target)) {
     case camel::graph::NodeKind::Func:
-        if (const GCGraph *callee = program.calleeOf(graph, target)) {
+        if (const GCGraph *callee = program.calleeOf(program.tableForGraph(graph), graph, target)) {
             return callee->id();
         }
         return kInvalidGraphId;
@@ -1006,10 +1010,13 @@ slot_t calleeKernel(ArgsView &, ArgsView &norm, Context &) {
             return NullSlot;
         }
         const auto &draft = node.draft();
+        const camel::runtime::EnvTable *callerTable = program->tableForGraph(draft.id());
         const GraphId callee =
             draft.calleeNameOf(handle->index()) != camel::core::kEmptySym
-                ? (program->calleeOfName(draft.calleeNameOf(handle->index())) != nullptr
-                       ? program->calleeOfName(draft.calleeNameOf(handle->index()))->id()
+                ? (program->calleeOfName(callerTable, draft.calleeNameOf(handle->index())) !=
+                           nullptr
+                       ? program->calleeOfName(callerTable, draft.calleeNameOf(handle->index()))
+                             ->id()
                        : kInvalidGraphId)
                 : draft.calleeIdOf(handle->index());
         if (!isValid(callee) || program->graph(callee) == nullptr) {
@@ -1032,7 +1039,9 @@ slot_t calleeKernel(ArgsView &, ArgsView &norm, Context &) {
     GraphId callee = kInvalidGraphId;
     if (node.kind == GCNodeKind::Call) {
         callee = calledGraphOf(*program, graph, handle->index());
-    } else if (const GCGraph *target = program->calleeOf(graph, handle->index())) {
+    } else if (
+        const GCGraph *target =
+            program->calleeOf(program->tableForGraph(graph), graph, handle->index())) {
         callee = target->id();
     }
     if (!isValid(callee) || program->graph(callee) == nullptr) {

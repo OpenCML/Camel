@@ -1,0 +1,16 @@
+// A key label in a pattern binds its whole payload, never by field name: the braces are a syntax error.
+type Shape = enum {
+    Rect { w: float, h: float },
+    Empty
+}
+
+func f(s: Shape) => float {
+    return match s {
+        case Shape::['Rect'] { w, h } => w * h
+        case _ => 0.0
+    }
+}
+
+func main() => void sync {
+    println(f(Shape::Rect { w: 2.0, h: 3.0 }))
+}

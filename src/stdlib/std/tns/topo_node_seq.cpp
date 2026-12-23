@@ -100,7 +100,10 @@ TopoNodeSeqDumpPass::apply(const camel::runtime::Program *program, std::ostream 
             // question -- a removed place prints 255 there exactly as it did.
             switch (nodeView.kind) {
             case camel::graph::NodeKind::Func: {
-                auto *callee = program->calleeOf(*runtimeGraph, nodeView.ref);
+                auto *callee = program->calleeOf(
+                    program->tableForGraph(*runtimeGraph),
+                    *runtimeGraph,
+                    nodeView.ref);
                 string name  = callee ? callee->name() : "<null>";
                 string res   = format("CALL: {} slot={}", name, node.dataIndex);
                 appendInputs(res, nodeView);

@@ -194,6 +194,9 @@ enum class SemanticDiag : uint32_t {
     // this one takes the next free code after them.
     StaticIndicesNotTuple = 0x000182,
 
+    // The key of a variant named by a compile-time key (`E::[key]`):
+    EnumVariantNameNotConstant = 0x000183,
+
     // The sequence of a `static loop` (and):
     // the head lost the parentheses it carried and takes any sequence known when the function is
     // compiled. One rule draws the line -- compile-time constants joined by operations that are

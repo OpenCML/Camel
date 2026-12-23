@@ -36,7 +36,7 @@ bool everyDirectCall(const rt::Program &program, const rt::GCGraph &target, Chec
         for (auto id : rt::liveNodesOf(*graph)) {
             const auto kind = graph->node(id)->kind;
             if ((kind != Kind::Func && kind != Kind::Bind) ||
-                program.calleeOf(*graph, id) != &target)
+                program.calleeOf(program.tableForGraph(*graph), *graph, id) != &target)
                 continue;
             if (kind != Kind::Func || !check(*graph, id))
                 return false;

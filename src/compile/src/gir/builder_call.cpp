@@ -848,6 +848,12 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         LEAVE("LINK");
         return result;
     }
+    if (gct->size() >= 1 && gct->at(0)->type() == GCT::NodeKind::EVAR) {
+        // `E::[key](p)`: a variant named by a compile-time key, built from its whole payload.
+        node_handle_t built = visitEnumVariantValue(gct);
+        LEAVE("LINK");
+        return built;
+    }
     if (gct->size() >= 1 && gct->at(0)->type() == GCT::NodeKind::DREF &&
         gct->at(0)->name().find("::") != std::string::npos) {
         // `Shape::Circle(1.0)`: the variant is built from its fields, not called (design

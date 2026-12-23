@@ -211,7 +211,7 @@ struct ProgramReader {
     }
     /// The graph a `Func` node stands for: the callee's body, which is a graph of the program.
     const GCGraph *calleeOf(const Graph &graph, gc_node_ref_t ref) const {
-        return program.calleeOf(graph, ref);
+        return program.calleeOf(program.tableForGraph(graph), graph, ref);
     }
     OperandClause callClauseOf(const Graph &graph, gc_node_ref_t ref) const {
         return callClause(graph, ref);

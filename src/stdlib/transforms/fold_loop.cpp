@@ -42,7 +42,8 @@ FoldLoop foldLoopOf(
         if (node == nullptr || node->kind != rt::GCNodeKind::Func) {
             continue;
         }
-        const rt::GCGraph *named = program->calleeOf(function, ref);
+        const rt::GCGraph *named =
+            program->calleeOf(program->tableForGraph(function), function, ref);
         if (named != nullptr && named->name().rfind(kFoldInstancePrefix, 0) == 0) {
             fold = ref;
             break;

@@ -144,7 +144,7 @@ shapeMetadata(const rt::Program &program, const rt::GCGraph &graph, const GpuSco
                 continue;
             }
             const auto *source = graph.node(*input)->kind == rt::GCNodeKind::Func
-                                     ? program.calleeOf(graph, *input)
+                                     ? program.calleeOf(program.tableForGraph(graph), graph, *input)
                                      : nullptr;
             if (source && planRange(program, *source)) {
                 result.inputs.push_back(*input);

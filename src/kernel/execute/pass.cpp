@@ -2156,7 +2156,8 @@ std::string describeNodeOf(
     if (node != nullptr) {
         if (node->kind == camel::runtime::GCNodeKind::Func ||
             node->kind == camel::runtime::GCNodeKind::Call) {
-            const camel::runtime::GCGraph *callee = program.calleeOf(graph, ref);
+            const camel::runtime::GCGraph *callee =
+                program.calleeOf(program.tableForGraph(graph), graph, ref);
             what = callee == nullptr ? std::string("a call") : "a call of '" + callee->name() + "'";
         } else if (node->kind == camel::runtime::GCNodeKind::Oper) {
             if (const auto *body = graph.nodeBodyAs<camel::runtime::GCOperBody>(ref)) {

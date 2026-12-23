@@ -1,0 +1,10 @@
+// A key label takes its payload in parentheses only: the named-field braces are a syntax error.
+type Shape = enum {
+    Rect { w: float, h: float },
+    Empty
+}
+
+func main() => void sync {
+    let s = Shape::['Rect'] { w: 1.0, h: 2.0 }
+    println(s)
+}

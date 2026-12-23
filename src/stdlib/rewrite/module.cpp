@@ -1293,7 +1293,10 @@ uint64_t sampleStreamOf(uint64_t seed, std::string_view identity) {
     auto *function =
         static_cast<::Function *>(subject->clone(mm::autoSpace(), norm.type(index), false));
     auto *target = committed->graph(id);
-    function->rebind(committed, target != nullptr ? target : committed->root());
+    if (target == nullptr) {
+        target = committed->root();
+    }
+    function->rebind(committed, target, committed->tableForGraph(target));
     return function;
 }
 
@@ -1602,7 +1605,8 @@ MetricMatchArg matchValueOf(
             const camel::core::SymId name = draft.calleeNameOf(node);
             if (name != camel::core::kEmptySym) {
                 if (base != nullptr) {
-                    if (const camel::runtime::GCGraph *target = base->calleeOfName(name)) {
+                    if (const camel::runtime::GCGraph *target =
+                            base->calleeOfName(base->tableForGraph(draft.id()), name)) {
                         callee = target->id();
                     }
                 }
@@ -1762,7 +1766,8 @@ MetricMatchArg matchValueOf(
                     const camel::core::SymId name = draft.calleeNameOf(bound);
                     if (name != camel::core::kEmptySym) {
                         if (base != nullptr) {
-                            if (const camel::runtime::GCGraph *target = base->calleeOfName(name)) {
+                            if (const camel::runtime::GCGraph *target =
+                                    base->calleeOfName(base->tableForGraph(draft.id()), name)) {
                                 callee = target->id();
                             }
                         }

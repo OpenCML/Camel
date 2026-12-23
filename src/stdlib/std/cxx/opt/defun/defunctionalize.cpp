@@ -729,7 +729,8 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
             }
             TypePlan &plan = planOf(plans, type);
             if (node.kind == GCNodeKind::Bind) {
-                const auto *target = program->calleeOf(*graph, it.ref());
+                const auto *target =
+                    program->calleeOf(program->tableForGraph(*graph), *graph, it.ref());
                 if (target == nullptr) {
                     refuseIfUnsaid(plan, "a value holds a function the program does not have");
                     continue;
@@ -772,7 +773,8 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
             // with captures there is nothing here to carry them, and that is another shape (a
             // closure written as a direct reference), not this pass's to guess at.
             if (node.kind == GCNodeKind::Func) {
-                const auto *target = program->calleeOf(*graph, it.ref());
+                const auto *target =
+                    program->calleeOf(program->tableForGraph(*graph), *graph, it.ref());
                 if (target == nullptr) {
                     refuseIfUnsaid(plan, "a value holds a function the program does not have");
                     continue;
@@ -857,7 +859,10 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
                         site.known   = true;
                     }
                 } else if (callee->kind == GCNodeKind::Bind) {
-                    if (const auto *bound = program->calleeOf(*graph, withs.front())) {
+                    if (const auto *bound = program->calleeOf(
+                            program->tableForGraph(*graph),
+                            *graph,
+                            withs.front())) {
                         site.variant = bound->id();
                         site.known   = true;
                     }
@@ -941,7 +946,10 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
                                 signature = static_cast<const ty::FunctionType *>(calleeType);
                             }
                         } else if (node.kind == GCNodeKind::Func) {
-                            if (const auto *callee = program->calleeOf(*graph, ref)) {
+                            if (const auto *callee = program->calleeOf(
+                                    program->tableForGraph(*graph),
+                                    *graph,
+                                    ref)) {
                                 signature = callee->funcType();
                             }
                         }
@@ -1025,7 +1033,8 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
             if ((**it).kind != GCNodeKind::Func) {
                 continue;
             }
-            if (const auto *callee = program->calleeOf(*graph, it.ref())) {
+            if (const auto *callee =
+                    program->calleeOf(program->tableForGraph(*graph), *graph, it.ref())) {
                 directlyCalled.insert(callee->id());
             }
         }
@@ -1645,7 +1654,8 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
                 GraphId variant      = GraphId::Invalid;
                 std::vector<gc_node_ref_t> captures;
                 if (isClosure) {
-                    const auto *bound = program->calleeOf(*graph, ref);
+                    const auto *bound =
+                        program->calleeOf(program->tableForGraph(*graph), *graph, ref);
                     if (bound == nullptr) {
                         continue;
                     }
@@ -1657,7 +1667,8 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
                     // A function the program names as a value: the node *is* the value, and its
                     // graph is the variant. It has no captures, so nothing is taken from the node.
                     if (plain != nullptr && plain->kind == GCNodeKind::Func) {
-                        const auto *named = program->calleeOf(*graph, ref);
+                        const auto *named =
+                            program->calleeOf(program->tableForGraph(*graph), *graph, ref);
                         if (named == nullptr) {
                             continue;
                         }

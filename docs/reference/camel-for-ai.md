@@ -439,6 +439,6 @@ unaryExpr          : negExpr ('as' typeExpr)?
 linkExpr           : annoExpr ('->' annoExpr)*
 negExpr            : ('-' | '!' | '~') negPower | linkExpr
 negPower           : ('-' | '!' | '~') negPower | linkExpr ('^' negPower)?
-annoExpr           : accessExpr (indices | parentArgues | structData | angledValues | typeArguments | memberAccess | '!')*
+annoExpr           : accessExpr (indices | parentArgues | structData | angledValues | typeArguments | enumVariantKey | memberAccess | '!')*
 ```
 <!-- camel-for-ai end: precedence -->

@@ -939,7 +939,7 @@ class CanonicalWalk {
         if (node == nullptr || (node->kind != GCNodeKind::Func && node->kind != GCNodeKind::Bind)) {
             return nullptr;
         }
-        return program_.calleeOf(graph_, ref);
+        return program_.calleeOf(program_.tableForGraph(graph_), graph_, ref);
     }
 
     /// The numbers of a graph this one binds, when the program has numbered it already.

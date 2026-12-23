@@ -12,15 +12,16 @@ camel::runtime::GCGraph *Function::graph() const {
 }
 
 const camel::runtime::EnvTable *Function::envTable() const {
+    return target_->kind == FunctionTargetKind::Native ? target_->native.envTable
+                                                       : target_->graph.envTable;
+}
+
+void Function::bindEnvTable(const camel::runtime::EnvTable *table) {
     if (target_->kind == FunctionTargetKind::Native) {
-        return target_->native.envTable;
+        target_->native.envTable = table;
+        return;
     }
-    if (target_->graph.envTable != nullptr) {
-        return target_->graph.envTable;
-    }
-    return target_->graph.program != nullptr
-               ? target_->graph.program->envTableOfGraph(target_->graph.graph)
-               : nullptr;
+    target_->graph.envTable = table;
 }
 
 void Function::holdTarget() noexcept {
@@ -46,7 +47,9 @@ void Function::releaseTarget() noexcept {
     }
 }
 
-void Function::rebind(const camel::runtime::Program *program, camel::runtime::GCGraph *graph) {
+void Function::rebind(
+    const camel::runtime::Program *program, camel::runtime::GCGraph *graph,
+    const camel::runtime::EnvTable *envTable) {
     GUARD(
         target_->kind == FunctionTargetKind::Graph,
         "Runtime Function native target has no graph to rebind: a native function value names its "
@@ -72,8 +75,8 @@ void Function::rebind(const camel::runtime::Program *program, camel::runtime::GC
     if (retarget && held) {
         holdTarget();
     }
-    if (const camel::runtime::EnvTable *table = program->envTableOfGraph(graph)) {
-        target_->graph.envTable = table;
+    if (envTable != nullptr) {
+        target_->graph.envTable = envTable;
     }
 }
 
@@ -274,7 +277,10 @@ Function *Function::createImpl(
     target.kind           = FunctionTargetKind::Graph;
     target.graph.program  = program;
     target.graph.graph    = graph;
-    target.graph.envTable = envTable != nullptr ? envTable : program->envTableOfGraph(graph);
+    // The value holds its table from the moment it is made; a caller that has the table passes
+    // it, and a factory called before the load attached the tables takes the module table once
+    // from the program version's graph index and keeps it.
+    target.graph.envTable = envTable != nullptr ? envTable : program->tableForGraph(graph);
     return camel::rt::makeSizedAt<Function>(
         site,
         sizeof(Function) + sizeof(FunctionTarget) + Tuple::allocSize(tt->size()),

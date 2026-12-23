@@ -425,15 +425,7 @@ struct ExecLoop {
     uint32_t keyedBodyEnd                          = 0; // exclusive
     const camel::core::type::Type *keyedKeyType    = nullptr;
     const camel::core::type::Type *keyedResultType = nullptr;
-    /// Whether a keyed EACH whose body delivers a stream reads its group substreams incrementally,
-    /// while a source is still producing, rather than only after every source ends. A stream body
-    /// is read this way when at least one source is a stream, whatever produces the body's value
-    /// (a call, a branch, a repetition or a composition of them). A repetition written directly in
-    /// the body region is read this way whatever its sources are, since its loops can suspend in
-    /// place and pull their group substreams through the router (streams spec 2.9). Filled once,
-    /// after every repetition record is in the plan.
-    bool keyedIncremental = false;
-    uint64_t origin      = 0;
+    uint64_t origin                                = 0;
 };
 
 /// What the memory plan decided about an update node's storage: an "returns a new value" update

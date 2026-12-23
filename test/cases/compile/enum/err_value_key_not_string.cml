@@ -1,0 +1,13 @@
+// Only a string names a variant: an integer key is reported as not being one of them.
+type E = enum {
+    A(int, int),
+    B
+}
+
+func make() => E {
+    return E::[3]((1, 2))
+}
+
+func main() => void sync {
+    println(make())
+}

@@ -283,6 +283,8 @@ class Tree {
         bool bySequence = false);
     /// `t.[key]` (children: the target, the key expression).
     node_ptr_t makeStaticAccess();
+    /// `E::[key]` (child: the key expression; payload: the enum path).
+    node_ptr_t makeEnumVariantValue(const std::string &typeName);
     /// `..e` (child: the operand): the elements of the compile-time tuple are the arguments.
     node_ptr_t makeSpreadArg();
     /// A comprehension (child: the `static for` that generates it): `isStruct` for
@@ -451,6 +453,12 @@ class Tree {
     /// is taken at all. Null when the case has none.
     void setCaseGuard(const Node *caseNode, node_ptr_t guard);
     node_ptr_t caseGuardOf(const Node *caseNode) const;
+
+    /// The compile-time key of an enum case written by key (`case E::[v](p)`): not a child of
+    /// the CASE, for the same reason the guard is not. Null when the case names its variant by
+    /// its constant name instead.
+    void setCaseKey(const Node *caseNode, node_ptr_t key);
+    node_ptr_t caseKeyOf(const Node *caseNode) const;
 
     /// The type parameters a declaration put at its head (`func f::<T, U>`), in order. They
     /// make the declaration generic even when its signature writes none of them: a predicate
@@ -637,6 +645,7 @@ class Tree {
     // that turns the faults arising in them into error values.
     std::unordered_set<const Node *> tryBlocks_;
     std::unordered_map<const Node *, node_ptr_t> caseGuards_;
+    std::unordered_map<const Node *, node_ptr_t> caseKeys_;
     // The function (by node id) whose body each function's declaration is written in
     // (setEnclosingFunctionOfBody). A node id, not an origin: see `enclosingFunctionOf`.
     std::unordered_map<const Node *, NodeId> enclosingFunctions_;

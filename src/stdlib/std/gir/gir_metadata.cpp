@@ -133,7 +133,7 @@ string recordLabel(
     case camel::graph::NodeKind::Call:
         return "CALL";
     case camel::graph::NodeKind::Func: {
-        auto *callee = program.calleeOf(*graph, nodeRef);
+        auto *callee = program.calleeOf(program.tableForGraph(*graph), *graph, nodeRef);
         return callee ? callee->name() : "FUNC";
     }
     case camel::graph::NodeKind::Oper:

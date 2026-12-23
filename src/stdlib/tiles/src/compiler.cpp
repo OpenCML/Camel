@@ -1242,7 +1242,10 @@ class Compiler {
                     with.push_back(eval(f, in));
                 for (auto in : ins)
                     norm.push_back(eval(f, in));
-                out = call(runtimeProgram->calleeOf(*g, id), with, norm);
+                out = call(
+                    runtimeProgram->calleeOf(runtimeProgram->tableForGraph(*g), *g, id),
+                    with,
+                    norm);
                 break;
             }
             case rt::GCNodeKind::Bind: {
