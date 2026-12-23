@@ -70,14 +70,14 @@ function hits() {
     together('run', second + 0.8, ['q', 'k', 'v'], 0.45); put('run', second + 1.4, 'score', 0.45); put('run', second + 1.9, 64, 0.45); put('run', second + 2.65, 'tick', 0.3, 0.6); put('run', second + 3.1, 'out', 0.5, 1.6);
 
 
-    put('value', heard('value', 1, 'value'), 'v', 0.35);
-    ['out', 'score', 'k', 'q'].forEach((v, i) => put('value', heard('value', 2, 'returns') + 0.4 + i * 0.42, v, 0.32));
-    together('value', heard('value', 3, 'returns') + 0.6, [50, 'q', 'k', 'v'], 0.4);
-    put('value', heard('value', 3, 'many') + 0.2, 'q', 0.35);
-    [57, 62, 69].forEach((v, i) => put('value', heard('value', 6, 'combined') - 0.4 + i * 0.3, v, 0.35, 1.2));
-    [62, 66, 69].forEach((v, i) => put('value', heard('value', 7, 'functions') + i * 0.12, v, 0.3)); together('value', heard('value', 8, 'program'), [50, 57, 62, 66], 0.35);
-    put('value', heard('value', 5, 'everywhere') + 0.4, 'low', 0.45, 1.5); together('value', heard('value', 5, 'everywhere') + 0.6, ['q', 'v'], 0.35);
-    [50, 57, 62, 69].forEach((v, i) => put('value', heard('value', 6) + 0.3 + i * 0.62, v, 0.4, 1.2));
+    put('value', heard('value', 1, 'value'), 'v', 0.35); put('value', heard('value', 2, 'loss'), 'low', 0.35); together('value', heard('value', 4, 'use') + 0.3, ['q', 'k', 'v'], 0.3);
+    ['out', 'score', 'k', 'q'].forEach((v, i) => put('value', heard('value', 3, 'returns') + 0.4 + i * 0.42, v, 0.32));
+    together('value', heard('value', 5, 'returns') + 0.6, [50, 'q', 'k', 'v'], 0.4);
+    put('value', heard('value', 5, 'many') + 0.2, 'q', 0.35);
+    [57, 62, 69].forEach((v, i) => put('value', heard('value', 8, 'combined') - 0.4 + i * 0.3, v, 0.35, 1.2));
+    [62, 66, 69].forEach((v, i) => put('value', heard('value', 9, 'functions') + i * 0.12, v, 0.3)); together('value', heard('value', 10, 'program'), [50, 57, 62, 66], 0.35);
+    put('value', heard('value', 7, 'everywhere') + 0.4, 'low', 0.45, 1.5); together('value', heard('value', 7, 'everywhere') + 0.6, ['q', 'v'], 0.35);
+    [50, 57, 62, 69].forEach((v, i) => put('value', heard('value', 8) + 0.3 + i * 0.62, v, 0.4, 1.2));
 
     together('home', heard('home', 1, 'cpu'), [45, 'q'], 0.35); together('home', heard('home', 1, 'gpu'), [45, 'q', 'k', 'v'], 0.4);
     together('home', heard('home', 2, 'changed'), [38, 45, 'q', 'k', 'v'], 0.45);
@@ -92,7 +92,7 @@ function hits() {
     under(start('need') + 0.6, start('need') + heard('need', 1, 'run'), 0.4);
     under(start('record') + 0.5, start('record') + run, 0.4);
     under(start('record') + heard('record', 3), start('record') + heard('record', 5), 0.4);
-    under(start('value') + 0.4, start('value') + heard('value', 6), 0.4, true);
+    under(start('value') + 0.4, start('value') + heard('value', 8), 0.4, true);
     under(start('home') + 0.4, start('home') + heard('home', 2) - 0.3, 0.3, true);
     return all;
 }

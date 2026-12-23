@@ -18,6 +18,9 @@ The promo film, drawn by one rule: everything on screen says something, and what
 The numbers in the graph are computed, by the attention in `graph.js`, for two sentences of six words with weights
 made up for the film; one of them takes one side of the `if`, and the other the other.
 
+The way back in the last question is that of `0.5 * sum((out - y) ** 2)` for `wq`, worked out by hand from the lines
+shown: seven steps in `scenes.js` at `BACK`, and at `READS` what each needs from the way there.
+
 - `script.json` is the narration, scene by scene: the English that is read and the Chinese under the picture.
 - `tools/voice.py` reads it, and writes `voice.mp3` and, in `voice.js`, the time of each word. The voice is `af_heart` of
   [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0), run offline from a folder that holds the model.
