@@ -950,7 +950,6 @@ These are all misreadings that have actually happened; check against them before
 When you meet any of the following, ask the language author:
 
 - How to handle a type function whose evaluation fails or does not terminate.
-- The behaviour when one mutable object is written through references in several places outside a synchronous block.
 - **Whether the arguments of built-in operators are entered automatically** (`entering-operator-args`): `xs->append<5>` (`xs: (int?)[]`).
   Current implementation: not entered; the former needs `5 as int?`, and the `[]` of the latter has no element type and gives no error; because the parameter types of built-in operators are computed from the arguments by C++ type rules, and before the call there is no target type.
   Candidate: let the type rules report "the type I accept", making built-in operators consistent with user functions.
