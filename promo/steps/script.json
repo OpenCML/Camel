@@ -20,8 +20,8 @@
     "gap": 0.8
    },
    {
-    "en": "But they only help if they have something to do at the same time. So which parts of a program can run together?",
-    "zh": "但只有同时有活可干，它们才派得上用场。那么，一个程序的哪些部分可以一起运行？"
+    "en": "But a program written line by line gives them one step at a time. Which of those steps could run together?",
+    "zh": "但一行一行写出来的程序，一次只给它们一步。这些步骤里，哪些可以一起运行？"
    }
   ]
  },
@@ -167,7 +167,7 @@
     "gap": 0.9
    },
    {
-    "en": "The print waits for the value it prints, and nothing waits for the print.",
+    "en": "The print waits for the value it prints, and no other operation waits for it.",
     "zh": "print 等它要打印的值，而没有别的运算要等 print。"
    }
   ]

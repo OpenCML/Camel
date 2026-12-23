@@ -16,14 +16,14 @@ function hits() {
     const three = (scene, at, step, force) => { together(scene, at, ['q', 'k', 'v'], force); put(scene, at + step, 'score', force, 1.2); put(scene, at + 2 * step, 'out', force, 1.6); };
 
     // each piece of work after the last, and sooner, until it is no sooner; then core after core, and all of them at once
-    const begin = 0.35, stop = heard('wall', 1, '2005') - 0.1, more = heard('wall', 2, 'more') - 0.5, all_ = heard('wall', 2, 'thousands'), dry = heard('wall', 3, 'but') - 0.1, comes = heard('wall', 3, 'something') - 0.2;
+    const begin = 0.35, stop = heard('wall', 1, '2005') - 0.1, more = heard('wall', 2, 'more') - 0.5, all_ = heard('wall', 2, 'thousands'), dry = heard('wall', 3, 'but') - 0.1, comes = heard('wall', 3, 'gives') - 0.9;
     let at = begin;
     for (const w of SHRINK) { put('wall', at, 45, 0.45, 0.5); at += (w / FLAT) * (stop - begin); }
-    for (const each = (LEAST / FLAT) * (stop - begin); at < more; at += 2 * each) put('wall', at, 45, 0.24, 0.4);
+    for (const each = (LEAST / FLAT) * (stop - begin); at < more; at += 5 * each) put('wall', at, 45, 0.24, 0.4);
     for (let i = 0; i <= 12; i++) put('wall', mix(more + 0.3, all_ + 0.2, i / 12), 45 + [0, 5, 7, 12, 17, 19, 24, 29, 31, 36, 41, 43, 48][i], 0.42 - i * 0.018);
     for (let n = 0, u = all_ + 0.4; u < dry; u += 2 * BEAT, n++) together('wall', u, n % 2 ? [45, 'k', 'v'] : [38, 'q', 'k', 'v'], 0.36);
     // and the program: five notes, one after another, on their own
-    five('wall', comes + 0.5, 0.45, 0.45);
+    five('wall', comes + 0.5, 0.5, 0.45);
 
     five('need', heard('need', 1, 'run') + 0.5, 0.5, 0.45);
     three('need', heard('need', 2, 'could') + 0.7, 0.35, 0.5);
@@ -32,9 +32,9 @@ function hits() {
 
     const run = heard('record', 1, 'runs');
     ['q', 'k', 'v', 'score', 'out'].forEach((v, i) => put('record', run + 0.7 + i * 0.62, v, 0.35, 0.8));
-    three('record', heard('record', 2, 'runs') + 0.5, 0.5, 0.4);
+    three('record', heard('record', 2, 'runs') + 0.26, 0.78, 0.4);
     put('record', heard('record', 5, 'runs') + 0.3, 'tick', 0.35, 0.6);
-    three('record', heard('record', 5, 'graph', 1) + 0.4, 0.5, 0.3);
+    three('record', heard('record', 5, 'graph', 1) + 0.16, 0.78, 0.3);
     // two programs are two notes that do not agree
     put('record', heard('record', 6, 'wrote'), 57, 0.45); put('record', heard('record', 6, 'runs'), 58, 0.45); put('record', heard('record', 7, 'not'), 57, 0.4); put('record', heard('record', 7, 'not'), 58, 0.4);
 
@@ -43,9 +43,9 @@ function hits() {
     together('camel', heard('camel', 4, 'both'), ['q', 'v'], 0.3); put('camel', heard('camel', 4, 'print'), 'tick', 0.3, 0.6);
 
     together('run', heard('run', 1, 'start') + 1.2, ['q', 'k', 'v'], 0.6);
-    put('run', heard('run', 2, 'wait') + 2, 'score', 0.6, 1.8);
+    put('run', heard('run', 2, 'wait') + 1.5, 'score', 0.6, 1.8);
     put('run', heard('run', 3, 'side'), 'low', 0.45); put('run', heard('run', 3, 'side') + 1.1, 72, 0.45);
-    const value = heard('run', 4, 'value'), out = heard('run', 4, 'nothing') + 1.4, second = ended('run', 4) + 0.6;
+    const value = heard('run', 4, 'value'), out = heard('run', 4, 'no') + 1.4, second = ended('run', 4) + 0.6;
     put('run', value + 1, 'tick', 0.35, 0.6); put('run', value + 1.4, 67, 0.4); put('run', out, 'out', 0.6, 1.8); put('run', out, 45, 0.45, 1.8);
     // the second input takes the other side, and another note for it
     together('run', second + 0.8, ['q', 'k', 'v'], 0.45); put('run', second + 1.4, 'score', 0.45); put('run', second + 1.9, 64, 0.45); put('run', second + 2.65, 'tick', 0.3, 0.6); put('run', second + 3.1, 'out', 0.5, 1.6);
