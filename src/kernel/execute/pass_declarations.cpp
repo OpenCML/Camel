@@ -9,8 +9,6 @@
 #include "camel/core/source/manager.h"
 #include "camel/utils/path.h"
 
-#include <algorithm>
-#include <cctype>
 #include <filesystem>
 #include <format>
 #include <map>
@@ -178,34 +176,11 @@ const DeclarationFile *declarationFileOf(
     return result;
 }
 
-namespace {
-
-} // namespace
-
 const std::vector<PassDeclaration> &declarationsOf(
     const std::string &module, const camel::core::context::context_ptr_t &ctx) {
     static const std::vector<PassDeclaration> none;
     const DeclarationFile *read = declarationFileOf(module, ctx);
     return read == nullptr ? none : read->declarations;
-}
-
-bool isIdentifierText(const std::string &text) {
-    if (text.empty()) {
-        return false;
-    }
-    return std::all_of(text.begin(), text.end(), [](char c) {
-        return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
-    });
-}
-
-std::string withoutSpaces(const std::string &text) {
-    std::string out;
-    for (const char c : text) {
-        if (!std::isspace(static_cast<unsigned char>(c))) {
-            out += c;
-        }
-    }
-    return out;
 }
 
 } // namespace
@@ -251,20 +226,14 @@ const PassDeclaration *findPassDeclaration(
 }
 
 bool passDeclarationApplies(const PassDeclaration &declaration, std::string &why) {
-    if (declaration.when.empty()) {
-        return true;
-    }
     // The pipeline applies a pass to the program's root function, so `is_function::<F>()` holds
-    // there for the declaration's type parameter. Any other condition is refused rather than
-    // treated as true: a declaration whose applicability the pipeline cannot show is not a pass.
-    const std::string text = withoutSpaces(declaration.when);
-    const std::string prefix = "is_function::<";
-    if (text.rfind(prefix, 0) == 0 && text.size() > prefix.size() + 3 &&
-        text.compare(text.size() - 3, 3, ">()") == 0) {
-        const std::string parameter = text.substr(prefix.size(), text.size() - prefix.size() - 3);
-        if (isIdentifierText(parameter)) {
-            return true;
-        }
+    // there for the declaration's type parameter. The syntax shape check recorded on the
+    // declaration whether its condition is one the pipeline can show to hold there; the pipeline
+    // reads that verdict and does not read the condition again. Any other condition is refused
+    // rather than treated as true: a declaration whose applicability the pipeline cannot show is
+    // not a pass. The written condition stays for this report.
+    if (declaration.appliesToRootFunction) {
+        return true;
     }
     why = std::format(
         "its applicability condition `when {}` is not one the pipeline can show to hold for the "
