@@ -270,11 +270,17 @@ function choosing(t) {
     code('let score = if max(raw) > 4.0 then raw / 2.0 else raw', L, 230, S, { a: E(t, 0.3, 0.5) * first });
     // once, one side was taken; the graph has the two of them
     const one = E(t, heard('choice', 0, 'happened') - 0.2, 0.7), a = E(t, there + 0.3, 0.6) * first, seen = E(t, heard('choice', 0, 'if') - 0.2, 0.6);
-    if (a > 0) view([1140, 345, 1.55], () => {
-        const show = ['raw', 'top', 'test', 'half', 'score'], hidden = (id) => (id === 'half' ? seen : 1);
-        for (const [p, q] of EDGES) if (show.includes(p) && show.includes(q)) { const other = p === 'half' || q === 'half'; thread(across(side(p, true), into(p, q)), hue(NODES[p].value), { a: a * (other ? seen : 1), did: q === 'score' && p === 'raw' ? Math.max(one * (1 - seen), taken) : other ? taken : 0 }); }
-        for (const id of show) { const { at: [cx, cy], h, value, name, work: does } = NODES[id]; card(id, 1, 0, { a: a * hidden(id), lit: id === 'half' ? taken : 0 }); if (name) text(name[0], cx, cy - h / 2 - PAD - 14, { font: '700 32px Code', fill: hue(value, 0.72), align: 'center', a }); if (does && id === 'score') text(does[0], cx, cy + h / 2 + PAD + 28, { font: '400 21px Code', fill: DIM, align: 'center', a }); }
-    }, [960, 580]);
+    if (a > 0) view([1146, 290, 1.6], () => {
+        const late = new Set(['if', 'half']), there = (id) => a * (late.has(id) ? seen : 1), ran = one * (1 - seen);
+        holder(a * seen);
+        for (const [p, q] of EDGES) if (NODES[p].at[0] > 900 && NODES[q].at[0] < 1400 && p !== 'score') { const kept = p === 'half' || q === 'half' || p === 'test'; thread(way(p, q), hue(NODES[p].value), { a: a * (kept ? seen : 1), did: [p, q].includes('same') || p === 'if' ? ran : 0 }); }
+        for (const id of ['raw', 'top', 'test', 'half', 'same', 'if', 'score']) {
+            const { at: [cx, cy], h, value, name, word, holds } = NODES[id];
+            if (!holds) card(id, 1, id === 'same' ? ran : 0, { a: there(id), lit: id === 'half' || id === 'same' ? taken : 0 });
+            if (word) text(word[0], ...over(id), { font: '400 21px Code', fill: DIM, align: 'center', a: a * seen });
+            if (name) text(name[0], cx, cy - h / 2 - PAD - 14, { font: '700 32px Code', fill: hue(value, 0.72), align: 'center', a });
+        }
+    }, [960, 600]);
     // rounds: each after the last, and then all of them together
     const b = E(t, round, 0.5), m = (i) => ease(ramp(t, write + 0.3 + i * 0.05, write + 1.2 + i * 0.05)), N = 6;
     turning('let out = loop s = start for x in xs do step(s, x)', 'let out = each for x in xs do attention(x)', L, 230, S, ramp(t, write, write + 0.8), { a: b });
@@ -302,15 +308,15 @@ function written_twice(t) {
 
 const key = (a, b) => (b ? `${a} ${b}` : a);
 // how much of the graph is there once it has run on the input it is given: one side of the if has no work done
-const finished = (a, b) => (RUNS[input].half ? a === 'raw' && b === 'score' : a === 'half' || b === 'half') ? 0 : 1;
-const FAST = { x: [0, 0.01], q: [0.3, 0.8], k: [0.3, 0.8], v: [0.3, 0.8], kt: [0.9, 1.05], prod: [1.15, 1.45], raw: [1.5, 1.6], top: [1.68, 1.74], test: [1.8, 1.86], score: [2, 2.25], most: [2.35, 2.42], soft: [2.35, 2.65], print: [2.48, 2.65], out: [2.75, 3.1] };
+const finished = (a, b) => [a, b].includes(RUNS[input].half ? 'same' : 'half') ? 0 : 1;
+const FAST = { x: [0, 0.01], q: [0.3, 0.8], k: [0.3, 0.8], v: [0.3, 0.8], kt: [0.9, 1.05], prod: [1.15, 1.45], raw: [1.5, 1.6], top: [1.68, 1.74], test: [1.8, 1.86], same: [1.92, 1.96], if: [1.98, 1.99], score: [2, 2.25], most: [2.35, 2.42], soft: [2.35, 2.65], print: [2.48, 2.65], out: [2.75, 3.1] };
 // A thing starts when what it needs is there, and for no other reason. The numbers are the real ones.
 function running(t) {
     const ready = heard('run', 0, 'ready'), go = heard('run', 1, 'start') - 0.1, wait = heard('run', 2, 'wait'), pick = heard('run', 3, 'picks'), side1 = heard('run', 3, 'side'), prints = heard('run', 4, 'print'), value = heard('run', 4, 'value'), nothing = heard('run', 4, 'no'), second = ended('run', 4) + 0.5;
     const at = {
         x: [heard('run', 0, 'runs'), heard('run', 0, 'runs') + 0.9], 'x q': [ready - 0.6, ready], 'x k': [ready - 0.6, ready], 'x v': [ready - 0.6, ready], q: [go, go + 1.3], k: [go, go + 1.3], v: [go, go + 1.3], 'v out': [go + 1.3, go + 2.8],
         'k kt': [go + 1.3, go + 1.5], kt: [go + 1.5, go + 2], 'q prod': [wait - 0.5, wait], 'kt prod': [wait - 0.5, wait], prod: [wait + 0.2, wait + 1.5], 'prod raw': [wait + 1.5, wait + 1.65], raw: [wait + 1.65, wait + 2],
-        'raw top': [pick - 0.9, pick - 0.7], top: [pick - 0.7, pick - 0.5], 'top test': [pick - 0.5, pick - 0.35], test: [pick - 0.35, side1 - 0.1], 'test score': [side1 - 0.1, side1 + 0.2], 'raw half': [side1 + 0.2, side1 + 0.5], half: [side1 + 0.5, side1 + 1], 'half score': [side1 + 1, side1 + 1.2], score: [side1 + 1.3, side1 + 1.9],
+        'raw top': [pick - 0.9, pick - 0.7], top: [pick - 0.7, pick - 0.5], 'top test': [pick - 0.5, pick - 0.35], test: [pick - 0.35, side1 - 0.1], 'test if': [side1 - 0.1, side1 + 0.2], 'raw half': [side1 + 0.2, side1 + 0.5], half: [side1 + 0.5, side1 + 1], 'half if': [side1 + 1, side1 + 1.15], if: [side1 + 1.1, side1 + 1.15], 'if score': [side1 + 1.15, side1 + 1.3], score: [side1 + 1.3, side1 + 1.9],
         'score most': [prints, prints + 0.3], 'score soft': [prints, prints + 0.3], most: [prints + 0.3, value], 'most print': [value, value + 0.2], print: [value + 0.2, value + 1], soft: [value + 0.2, value + 1.4], 'soft out': [nothing, nothing + 0.4], out: [nothing + 0.4, nothing + 1.4],
     };
     const later = t > second, u = t - second - 0.1;
@@ -318,9 +324,9 @@ function running(t) {
     const did = (a, b) => {
         if (!finished(a, b)) return 0;
         if (!later) return (b ? ease : work)(ramp(t, ...at[key(a, b)]));
-        return b ? ease(ramp(u, FAST[a][1], FAST[b][0])) : work(ramp(u, ...FAST[a]));
+        return b ? ease(ramp(u, FAST[b === 'same' ? 'test' : a][1], FAST[b][0])) : work(ramp(u, ...FAST[a]));
     };
-    const cam = camera(t, [[0, STAY], [go - 1.1, [400, 480, 1.35], 1.1], [wait - 0.9, [560, 385, 1.5], 1], [pick - 0.9, [1150, 345, 1.55], 1.1], [prints - 0.6, [1590, 270, 1.4], 1.1], [nothing + 0.7, STAY, 1.1]]);
+    const cam = camera(t, [[0, STAY], [go - 1.1, [400, 480, 1.35], 1.1], [wait - 0.9, [560, 385, 1.5], 1], [pick - 0.9, [1150, 300, 1.55], 1.1], [prints - 0.6, [1590, 270, 1.4], 1.1], [nothing + 0.7, STAY, 1.1]]);
     view(cam, () => {
         graph(did, { lit: (id) => (id !== 'x' && did(id) > 0 && did(id) < 1 ? (NODES[id].says ? 0 : 1) : 0) });
         // a score is a row of the one against a column of the other
@@ -356,11 +362,18 @@ function shape([cx, cy, zoom], { a = 1, back = 0, room = back, many = 0, inputs 
     c.translate(-(start + wide - 10), -450);
     const rect = (id, there) => { const { at: [x, y], w, h } = NODES[id], W = w + 2 * PAD, H = h + 2 * PAD; return [(there ? far(x) - 150 * (1 - open(id)) : x) - W / 2, y - H / 2, W, H]; };
     const end = (id, there, right) => { const [x, y, w, h] = rect(id, there); return [x + (right ? w : 0), y + h / 2]; };
+    const way = (from, to) => {
+        if (from === 'test') { const [x, y, w, h] = rect('test'); return down([x + w / 2, y + h], [x + w / 2, rect('if')[1]]); }
+        return across(end(from, false, true), end(to, false, to === 'if'));
+    };
+    const holds = (there, on) => { box(...rect('if', there), WHITE, on, 18); outline(...rect('if', there), '#c4c4cc', 5, on, 18); };
+    if (back > 0) holds(true, a * ramp(open('if'), 0, 0.3));
+    holds(false, a);
     for (let layer = Math.max(many, inputs) > 0 ? 3 : 0; layer >= 0; layer--) {
         const b = (id, there) => (layer ? 0.34 * lots(id, there) : 1), moved = (id, there) => { const [x, y, w, h] = rect(id, there), by = layer * 13 * lots(id, there); return [x + by, y - by, w, h]; };
         if (back > 0) {
-            for (const [from, to] of EDGES) if (!FORTH.has(from) && !FORTH.has(to) && !layer) thread(across(end(to, true, true), end(from, true, false)), hue(NODES[to].value), { a: a * ramp(Math.min(open(from), open(to)), 0.75, 1), did: went(from, true) > 0 ? 1 : 0, width: 5, pale: 0.3 });
-            for (const id of Object.keys(NODES)) if (!FORTH.has(id)) {
+            for (const [from, to] of EDGES) if (!FORTH.has(from) && !FORTH.has(to) && !layer) thread(across(end(to, true, to !== 'if'), end(from, true, false)), hue(NODES[to].value), { a: a * ramp(Math.min(open(from), open(to)), 0.75, 1), did: went(from, true) > 0 ? 1 : 0, width: 5, pale: 0.3 });
+            for (const id of Object.keys(NODES)) if (!FORTH.has(id) && id !== 'if') {
                 const r = moved(id, true), { value } = NODES[id];
                 if (!layer) box(...r, WHITE, a * ramp(open(id), 0, 0.2), 14);
                 box(...r, paint(value, r[0], r[2]), a * b(id, true) * ramp(open(id), 0, 0.3) * mix(0.16, 0.5, went(id, true)), 14);
@@ -368,8 +381,8 @@ function shape([cx, cy, zoom], { a = 1, back = 0, room = back, many = 0, inputs 
             }
             if (!layer) thread(across(end('out', false, true), end('out', true, false)), hue('out', 0.9), { a: a * ramp(open('out'), 0.6, 1), width: 5 });
         }
-        if (!layer) for (const [from, to] of EDGES) thread(across(end(from, false, true), end(to, false, false)), hue(NODES[from].value), { a, did: went(to) > 0 ? 1 : 0, width: 5 });
-        for (const id of Object.keys(NODES)) {
+        if (!layer) for (const [from, to] of EDGES) thread(way(from, to), hue(NODES[from].value), { a, did: went(to) > 0 ? 1 : 0, width: 5 });
+        for (const id of Object.keys(NODES)) if (id !== 'if') {
             const r = moved(id, false), { value } = NODES[id];
             if (!layer) box(...r, WHITE, a, 14);
             box(...r, paint(value, r[0], r[2]), a * b(id) * mix(0.2, 1, went(id)), 14);
