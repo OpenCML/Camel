@@ -317,30 +317,28 @@ struct ResourceSpec {
     /// separate component of the spec rather than an access, and it is declared the same way: by
     /// the operator, once, here.
     bool spelling = false;
-    /// The accesses are the function value's that arrives in the operand `functionOperand` names
-    /// (design principles 3.3): what a higher-order operator touches is what
-    /// the function the program hands it touches -- `map(f, xs)` over a pure `f` touches nothing,
-    /// over an `f` that prints it writes `console` -- so the declaration names the operand and not
-    /// a resource. The function is the first `with` operand for the array shapes and the first
+    /// The operands that carry a function value whose own resources are part of the operator's
+    /// effect (design principles 3.3): what a higher-order operator touches is what the function
+    /// the program hands it touches -- `map(f, xs)` over a pure `f` touches nothing, over an `f`
+    /// that prints it writes `console` -- so the declaration names the operands and not a
+    /// resource. The function is the first `with` operand for the array shapes and the first
     /// ordinary operand for `:mark/isolate` (operator_semantics.h, `ElementCalls`). A reader that
     /// has the value (`Builder::reachOfOper`, `EffectWalk::ofNodes`) reads that value's function
     /// type, which is the rule a call through a function value already follows
-    /// (`Builder::reachOfCall`); a reader that has only the table reads it conservatively
-    /// (`signatureOf` reports an external effect that itemizes nothing), because a static answer
-    /// cannot be narrower than "unknown function".
+    /// (`Builder::reachOfCall`).
     ///
     /// `accesses` may be stated beside it, and a node's effect is then the union of the two (design
     /// principles 3.3): the driver an operator touches itself, and the accesses of the function it
-    /// runs. Neither replaces the other, and `checkResources` refuses only an access bound to the
-    /// operand that carries the function, which names a value and not a resource.
-    std::optional<ResourceBinding> functionOperand;
+    /// runs. Neither replaces the other, and `checkResources` refuses only an access bound to an
+    /// operand that carries a function value, which names a value and not a resource.
+    std::vector<ResourceBinding> functionSlots;
 
-    /// Touches no resource: no access, nothing allocated, no external effect, no function operand
+    /// Touches no resource: no access, nothing allocated, no external effect, no function value
     /// to take the accesses from (how the result relates to the operands' resources is not a
     /// touch). Reading the spelling is not a touch of a resource either: `none()` answers what the
     /// order edges ask.
     bool none() const {
-        return accesses.empty() && !allocates && !externalEffect && !functionOperand;
+        return accesses.empty() && !allocates && !externalEffect && functionSlots.empty();
     }
     bool operator==(const ResourceSpec &) const = default;
 };
@@ -361,6 +359,11 @@ struct ResourceSpec {
 struct ResourceSignature {
     enum class Mode : uint8_t { Generic, Concrete };
 
+    /// What a parameter carries in the signature: a resource the call touches, or a function
+    /// value whose own resources are the call's (`uses f`). The two are different questions about
+    /// the same parameter position and never collapse into one reading.
+    enum class ParamKind : uint8_t { Value, Function };
+
     struct ParamUse {
         /// The parameter, with parameters first and ordinary ones after them (0..withCount-1,
         /// then withCount..).
@@ -369,6 +372,7 @@ struct ResourceSignature {
         /// The name a Handle or Foreign resource carries (the declaration's qualified name).
         std::string name;
         AccessMode mode = AccessMode::ReadModifyWrite;
+        ParamKind kind  = ParamKind::Value;
 
         bool operator==(const ParamUse &) const = default;
     };
@@ -547,6 +551,18 @@ bool isHandleType(const type::Type *type);
 /// The resource name a handle of `type` carries: the declaration's qualified name
 /// (`module::Type`), empty when `type` is not a handle type.
 std::string handleResourceName(const type::Type *type);
+
+/// The one printing of a signature's human form (type text, diagnostics and `sem::toString`):
+/// `argNames` names the parameter positions the caller knows; `external` adds the `external`
+/// entry a report prints; `spelling` prints the `spelling` word the written type carries; and
+/// `genericAsNothing` turns the empty Generic text into the report's "nothing about its resources".
+struct SignatureText {
+    std::span<const std::string_view> argNames{};
+    bool external         = false;
+    bool spelling         = true;
+    bool genericAsNothing = false;
+};
+std::string toString(const ResourceSignature &signature, const SignatureText &text);
 
 /// The text form of a signature: "" for Generic, "pure", "uses fs", "uses [s, fs]".
 std::string toString(const ResourceSignature &signature);

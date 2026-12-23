@@ -94,7 +94,7 @@ bool Record::external() const {
     if (uses.value.externalEffect) {
         return true;
     }
-    if (uses.value.functionOperand) {
+    if (!uses.value.functionSlots.empty()) {
         // The accesses are a function value's, so an answer taken from the table cannot be
         // narrower than "may reach outside the program": the reader that has the value reads the
         // value's type (design principles 3.3).

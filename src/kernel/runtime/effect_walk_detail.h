@@ -83,12 +83,20 @@ inline OperandClause functionOperandClause(const GCGraph &graph, gc_node_ref_t r
     const auto &table       = camel::core::OperatorTable::instance();
     const core::OperId oper = graph.nodeBodyAs<GCOperBody>(ref)->oper;
     const auto *facts       = table.semantics(oper);
-    if (facts == nullptr || !facts->resources || !facts->resources->functionOperand) {
+    if (facts == nullptr || !facts->resources || facts->resources->functionSlots.empty()) {
         return OperandClause{};
     }
     // The operand lookup, the gates and the base are the runtime footprint's own reading
     // (`clauseOfOperand`), so this summary and the check it feeds cannot disagree.
-    return clauseReach(clauseOfOperand(graph, ref, *facts->resources->functionOperand).clause);
+    OperandClause out;
+    out.external        = false;
+    out.writesVariables = false;
+    for (const camel::core::sem::ResourceBinding &slot : facts->resources->functionSlots) {
+        const OperandClause part = clauseReach(clauseOfOperand(graph, ref, slot).clause);
+        out.external             = out.external || part.external;
+        out.writesVariables      = out.writesVariables || part.writesVariables;
+    }
+    return out;
 }
 
 /// The same reading for a call through a function value: the callee is `with` input 0, and its

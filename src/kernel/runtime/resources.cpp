@@ -494,12 +494,12 @@ class Resolver {
     NodeResources streamConsumer(const GCGraph &graph, gc_node_ref_t ref) const;
 
     /// The resources of an operator that runs a function the program hands it
-    /// (`sem::ResourceSpec::functionOperand`): the clause of the function value that arrives in the
+    /// (`sem::ResourceSpec::functionSlots`): the clause of the function value that arrives in the
     /// operand the declaration names. Never "touches nothing" -- an unreadable value keeps the
     /// conservative answer, because the operator runs code this graph does not hold.
     NodeResources fromFunctionOperand(
         const GCGraph &graph, gc_node_ref_t ref, const sem::ResourceSpec &spec,
-        const sem::OperatorSemantics *facts) const;
+        const sem::ResourceBinding &where, const sem::OperatorSemantics *facts) const;
 
     /// The footprint `fp` of a graph run by node `ref`, with each binding resolved to an input
     /// of the node by `bind` (kInvalidNodeRef: the resource cannot be told).
@@ -828,16 +828,23 @@ NodeResources Resolver::oper(const GCGraph &graph, gc_node_ref_t ref) const {
     r.result    = spec.result;
     r.allocates = spec.allocates;
     r.external  = spec.externalEffect;
-    if (spec.functionOperand) {
+    if (!spec.functionSlots.empty()) {
         // An operator that runs a function the program hands it has that function's accesses *as
         // well as* the ones it declares for itself (design principles 3.3): a node's effect is the
         // union of the two, and neither replaces the other. The value's half is read off the value
         // the declaration names, where a call through a value reads its callee; reading the spec's
         // empty access list here is what made such a node "touches nothing" while it ran code.
-        const NodeResources fromValue = fromFunctionOperand(graph, ref, spec, s);
-        r.accesses.assign(fromValue.accesses.begin(), fromValue.accesses.end());
-        r.external = r.external || fromValue.external;
-        r.declared = fromValue.declared;
+        bool first = true;
+        for (const sem::ResourceBinding &slot : spec.functionSlots) {
+            const NodeResources fromValue = fromFunctionOperand(graph, ref, spec, slot, s);
+            r.accesses.insert(
+                r.accesses.end(),
+                fromValue.accesses.begin(),
+                fromValue.accesses.end());
+            r.external = r.external || fromValue.external;
+            r.declared = first ? fromValue.declared : (r.declared && fromValue.declared);
+            first      = false;
+        }
     }
     for (const sem::ResourceAccess &access : spec.accesses) {
         NodeAccess a{
@@ -871,8 +878,7 @@ NodeResources Resolver::oper(const GCGraph &graph, gc_node_ref_t ref) const {
 
 NodeResources Resolver::fromFunctionOperand(
     const GCGraph &graph, gc_node_ref_t ref, const sem::ResourceSpec &spec,
-    const sem::OperatorSemantics *facts) const {
-    const sem::ResourceBinding &where = *spec.functionOperand;
+    const sem::ResourceBinding &where, const sem::OperatorSemantics *facts) const {
     // What the operator runs is the value in the operand the declaration names, or nothing this
     // reading can see: an absent operand and a value that is not a function are the same answer as
     // an unreadable callee gets in `call`. A type that writes no clause (`Generic`) is not that

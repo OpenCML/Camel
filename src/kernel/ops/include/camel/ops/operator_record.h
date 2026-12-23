@@ -511,7 +511,7 @@ struct Record {
     /// writes is pure, which is the difference from `uses.value.none()` -- "no access at all" is a
     /// different question, and the one the footprint answers.
     bool pure() const {
-        return uses.stated() && !uses.value.externalEffect && !uses.value.functionOperand &&
+        return uses.stated() && !uses.value.externalEffect && uses.value.functionSlots.empty() &&
                !uses.value.allocates && !declaresWrite();
     }
 

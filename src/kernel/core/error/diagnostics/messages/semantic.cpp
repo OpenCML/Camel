@@ -2017,8 +2017,8 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             SemanticDiag::UsesOnlyViolated,
             {
                 "UsesOnlyViolated",
-                "This call touches {0} '{1}', which is not in the 'uses only' list of '{2}'.",
-                "`uses only [...]` limits every resource a call may touch, including what a function parameter brings in. A selector without `var` allows only reads; with `var` it allows reads and writes. Add a selector that covers this resource, or remove the call from the constrained function.",
+                "This call touches {0} '{1}', which is not allowed by the promise '{2}'.",
+                "`uses only [...]` limits every resource a call may touch, including what a function parameter brings in; `pure` allows no write at all. A selector without `var` allows only reads; with `var` it allows reads and writes. Add a selector that covers this resource, or remove the call from the constrained function.",
             },
         },
         {
@@ -2206,11 +2206,11 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
-            SemanticDiag::UnsupportedFunctionInUses,
+            SemanticDiag::FunctionInUsesWritable,
             {
-                "UnsupportedFunctionInUses",
-                "The function parameter '{0}' is named in a resource clause in a form this build does not support: {1}.",
-                "A function value's resources are the ones its argument carries, read at the call: name one function parameter, without 'var' (`uses f`). 'var' says a call writes a resource the function is handed, which a function value is not; and a resource clause records one function operand, so a second function parameter beside the first has no form here. Name one function parameter, or state the other resources directly.",
+                "FunctionInUsesWritable",
+                "The function parameter '{0}' is named in a resource clause with 'var'.",
+                "A function value's resources are the ones its argument carries, and its reads and writes come from that argument: writing `uses f` names the function the call hands in. A function value has no resource of its own for `var` to write, so drop the word and write `uses f`.",
             },
         },
         {

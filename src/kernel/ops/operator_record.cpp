@@ -85,9 +85,10 @@ CppRegistration &CppRegistration::usesFunctionIn(bool isWith, size_t which) {
     if (record_.uses.stated()) {
         refuseSecondStatement(record_.key.uri(), "uses");
     }
-    record_.uses.value.functionOperand = sem::ResourceBinding{
-        isWith ? sem::ResourceBinding::Kind::With : sem::ResourceBinding::Kind::Norm,
-        static_cast<uint8_t>(which)};
+    record_.uses.value.functionSlots.push_back(
+        sem::ResourceBinding{
+            isWith ? sem::ResourceBinding::Kind::With : sem::ResourceBinding::Kind::Norm,
+            static_cast<uint8_t>(which)});
     record_.uses.byCpp = true;
     return *this;
 }

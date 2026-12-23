@@ -1579,45 +1579,11 @@ Builder::resourceSignatureOf(const AST::node_ptr_t &funcTypeAst, const FunctionT
         if (a.cls != b.cls) {
             return static_cast<int>(a.cls) < static_cast<int>(b.cls);
         }
+        if (a.kind != b.kind) {
+            return static_cast<int>(a.kind) < static_cast<int>(b.kind);
+        }
         return a.name < b.name;
     });
-    // A function parameter is not a resource of the call: its resources are the function value's
-    // own. One function parameter may be named (`uses f`); `var` on it and a second function
-    // parameter have no form the signature here can state, so they are refused where written.
-    {
-        std::set<uint8_t> functionParams;
-        for (const Parameter &param : parameters) {
-            if (asFunctionType(param.type) != nullptr) {
-                functionParams.insert(param.index);
-            }
-        }
-        bool seen = false;
-        for (const auto &use : signature.params) {
-            if (functionParams.find(use.index) == functionParams.end()) {
-                continue;
-            }
-            const char *reason = nullptr;
-            if (sem::writes(use.mode)) {
-                reason = "`var` is written on the function parameter";
-            } else if (seen) {
-                reason = "a second function parameter is named";
-            }
-            if (reason == nullptr) {
-                seen = true;
-                continue;
-            }
-            const auto found =
-                std::find_if(parameters.begin(), parameters.end(), [&](const Parameter &param) {
-                    return param.index == use.index;
-                });
-            diags_->of(SemanticDiag::UnsupportedFunctionInUses)
-                .at(clause->tokenRange())
-                .commit(
-                    found != parameters.end() ? found->name : std::format("#{}", use.index),
-                    reason);
-            throw BuildAbortException();
-        }
-    }
     // The resources the clause wrote are what it promises, and a resource the program does not own
     // brings its effect on the world with it (design principles 3.3): a clause that names one
     // covers the body that reaches it, and one that leaves it out does not.

@@ -1,0 +1,17 @@
+/**
+ * A function parameter counts in a caller's resources even when the declaration does not name it
+ * in `uses f`: `run` writes whatever its callback writes, and its body calls the argument. A
+ * `pure` caller that hands it `writer` therefore reaches the console.
+ */
+
+func run(f: () => void) => void {
+    f()
+}
+
+func writer() sync {
+    println("writer")
+}
+
+func main() pure {
+    run(writer)
+}

@@ -293,8 +293,9 @@ std::string resourceClause(const sem::ResourceSignature &sig, const FunctionType
                "A" + std::to_string(sig.ambient.size()) + "Y" + std::to_string(sig.anyOf.size());
         for (const auto &use : sig.params) {
             out += std::format(
-                "p{}{}{}{}{}",
+                "p{}{}{}{}{}{}",
                 use.index,
+                static_cast<int>(use.kind),
                 static_cast<int>(use.cls),
                 static_cast<int>(use.mode),
                 use.name.size(),
@@ -328,85 +329,19 @@ std::string resourceClause(const sem::ResourceSignature &sig, const FunctionType
         }
         return out;
     }
-    // `spelling` is a word of the clause like `pure`, and it prints before the list of resources so
-    // that two signatures that differ only in it print differently (design principles 9.5).
-    if (sig.spelling) {
-        out = "spelling";
-        if (sig.pure()) {
-            return out;
+    // The human form is the one printer every reader uses (`sem::toString`); only the parameter
+    // names the type carries are added here. `external` and `spelling` are type text as written.
+    std::vector<std::string_view> names;
+    if (fn != nullptr && fn->hasArgNames()) {
+        const size_t count = fn->withTypesCount() + fn->normTypesCount();
+        names.reserve(count);
+        for (size_t i = 0; i < count; ++i) {
+            names.push_back(fn->argNameAt(i));
         }
-    } else if (sig.pure()) {
-        return "pure";
-    } else {
-        out = std::string();
     }
-    if (sig.onlySet) {
-        out += (out.empty() ? "" : " ") + std::string("uses only [");
-        for (size_t i = 0; i < sig.onlySelectors.size(); ++i) {
-            out += (i > 0 ? ", " : "") + sig.onlySelectors[i].toString();
-        }
-        out += "]";
-        return out;
-    }
-    out += (out.empty() ? "uses " : " uses ");
-    std::vector<std::string> entries;
-    // An entry prints the way it is written (design principles 3.3): a resource the call writes
-    // carries `var`, and one it only reads does not. Without the word a reader of the type could
-    // not tell the two clauses apart, and the two are different promises.
-    //
-    // A parameter that carries more than one resource -- a `var` parameter names the place it was
-    // handed and, through it, what the place holds, so it can be read as a cell and as a handle --
-    // prints the class of each of its entries: two entries named `r` would otherwise read as one
-    // resource promised twice, and the two are different promises.
-    const auto repeated = [&](uint8_t index) {
-        size_t count = 0;
-        for (const auto &use : sig.params) {
-            count += use.index == index ? 1 : 0;
-        }
-        return count > 1;
-    };
-    const auto add = [&](bool writes, const std::string &name) {
-        entries.push_back(std::string(writes ? "var " : "") + name);
-    };
-    for (const auto &use : sig.params) {
-        if (use.cls == sem::ResourceClass::Variable) {
-            // The cell a `var` parameter names is the value it was handed, handed back: a value
-            // moving is not an effect, and `var` is not a resource (design principles 3.3), so a
-            // type lists no cell of a parameter's own. The entry stays in the signature the check
-            // reads and is not printed.
-            continue;
-        }
-        std::string name = fn != nullptr && fn->hasArgNames() &&
-                                   use.index < fn->withTypesCount() + fn->normTypesCount()
-                               ? std::string(fn->argNameAt(use.index))
-                               : std::format("#{}", use.index);
-        if (repeated(use.index)) {
-            name += std::format(" {}", sem::resourceClassName(use.cls));
-            if (!use.name.empty()) {
-                name += " " + sem::resourceDisplayName(use.name);
-            }
-        }
-        add(sem::writes(use.mode), name);
-    }
-    for (const auto &use : sig.ambient) {
-        add(sem::writes(use.mode), sem::resourceDisplayName(use.name));
-    }
-    for (sem::ResourceClass cls : sig.anyOf) {
-        add(false, std::format("any {}", sem::resourceClassName(cls)));
-    }
-    for (uint8_t capture : sig.captures) {
-        add(false, std::format("capture {}", capture));
-    }
-    if (entries.size() > 1) {
-        out += "[";
-    }
-    for (size_t i = 0; i < entries.size(); ++i) {
-        out += (i > 0 ? ", " : "") + entries[i];
-    }
-    if (entries.size() > 1) {
-        out += "]";
-    }
-    return out;
+    sem::SignatureText text;
+    text.argNames = names;
+    return sem::toString(sig, text);
 }
 
 std::string resourceClause(const FunctionType *fn, bool mangle) {

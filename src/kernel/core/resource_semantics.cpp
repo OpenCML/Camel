@@ -243,7 +243,7 @@ std::optional<std::string> checkResources(const ResourceSpec &spec) {
         spec.result.operand == 0xFF) {
         return std::format("a result that is {} names its operand", resultAliasName(k));
     }
-    if (spec.functionOperand) {
+    for (const ResourceBinding &at : spec.functionSlots) {
         // A node's effect is the union of two sources (design principles 3.3): the accesses the
         // operator declares for itself and the accesses of the function value the named operand
         // carries -- `map` over a function that prints reaches `console`, and an operator that runs
@@ -254,7 +254,6 @@ std::optional<std::string> checkResources(const ResourceSpec &spec) {
         // What no declaration can mean is an access to the very operand that carries the function:
         // a function value has no identity (design principles 5.2), so it is not a resource, and
         // an access bound to that operand would say the operand is one.
-        const ResourceBinding &at = *spec.functionOperand;
         for (const ResourceAccess &access : spec.accesses) {
             if (access.binding.kind == at.kind && access.binding.index == at.index) {
                 return std::format(
@@ -490,10 +489,9 @@ std::string toString(const ResourceSpec &spec) {
     if (spec.externalEffect) {
         part("external");
     }
-    if (spec.functionOperand) {
+    for (const ResourceBinding &at : spec.functionSlots) {
         // The accesses are not itemized here: they are the function's that the operand carries.
         // Said in words, because "none" would be a different statement.
-        const ResourceBinding &at = *spec.functionOperand;
         part(
             std::format(
                 "accesses of the function in {} {}",
@@ -508,12 +506,8 @@ ResourceSignature signatureOf(const ResourceSpec &spec, size_t withCount) {
     sig.mode      = ResourceSignature::Mode::Concrete;
     sig.result    = spec.result;
     sig.allocates = spec.allocates;
-    // An operator whose accesses are a function operand's is one that may reach outside the
-    // program and says nothing about where: the signature a reader that has only the table can
-    // honestly publish is "an effect it does not itemize" (design principles 3.3). The reader that
-    // has the value narrows it -- that is what `functionOperand` is for.
-    sig.external = spec.externalEffect || spec.functionOperand.has_value();
-    sig.spelling = spec.spelling;
+    sig.external  = spec.externalEffect;
+    sig.spelling  = spec.spelling;
     for (const ResourceAccess &access : spec.accesses) {
         // An `observed` resource is only written, and in the semantics the write is nothing at all
         // (design principles 3.1, "程序输出与调试观察分开"): it does not enter the signature -- not
@@ -577,6 +571,22 @@ ResourceSignature signatureOf(const ResourceSpec &spec, size_t withCount) {
             break;
         }
     }
+    for (const ResourceBinding &slot : spec.functionSlots) {
+        if (slot.kind != ResourceBinding::Kind::Norm && slot.kind != ResourceBinding::Kind::With) {
+            continue;
+        }
+        const size_t index =
+            size_t(slot.index) + (slot.kind == ResourceBinding::Kind::With ? 0 : withCount);
+        if (index > 0xFF) {
+            continue;
+        }
+        sig.params.push_back(
+            ResourceSignature::ParamUse{
+                .index = static_cast<uint8_t>(index),
+                .cls   = ResourceClass::Object,
+                .mode  = AccessMode::Read,
+                .kind  = ResourceSignature::ParamKind::Function});
+    }
     // One order for every signature, and it is the one `ResourceSignature::params` documents
     // (`resource_semantics.h`): a signature's identity is a memberwise comparison -- what a type's
     // intern key and its mangled form read -- so two spellings of one signature have to be one
@@ -586,6 +596,9 @@ ResourceSignature signatureOf(const ResourceSpec &spec, size_t withCount) {
     std::sort(sig.params.begin(), sig.params.end(), [](const auto &a, const auto &b) {
         if (a.index != b.index) {
             return a.index < b.index;
+        }
+        if (a.kind != b.kind) {
+            return static_cast<int>(a.kind) < static_cast<int>(b.kind);
         }
         if (a.cls != b.cls) {
             return static_cast<int>(a.cls) < static_cast<int>(b.cls);
@@ -603,6 +616,12 @@ ResourceSignature signatureOf(const ResourceSpec &spec, size_t withCount) {
 
 bool writesSomething(const ResourceSignature &signature) {
     for (const ResourceSignature::ParamUse &use : signature.params) {
+        // A function slot is not a promise about what the function does: it is filled by an
+        // argument, and the check against `pure` or `uses only` happens where the argument fills
+        // it. Reading the slot conservatively here would refuse a callback that is pure.
+        if (use.kind == ResourceSignature::ParamKind::Function) {
+            continue;
+        }
         if (writes(use.mode)) {
             return true;
         }
@@ -686,6 +705,11 @@ bool onlyAllows(const ResourceSignature &target, const ResourceSignature &source
         }
     }
     for (const auto &use : source.params) {
+        if (use.kind == ResourceSignature::ParamKind::Function) {
+            // The callback is filled by an argument; what it touches is checked there, against
+            // `pure` or `uses only`, not guessed here.
+            continue;
+        }
         if (use.cls == ResourceClass::Handle &&
             !allows(writes(use.mode), ResourceClass::Handle, use.name)) {
             return false;
@@ -739,10 +763,15 @@ bool covers(const ResourceSignature &target, const ResourceSignature &source) {
         return targetMode == AccessMode::ReadModifyWrite || targetMode == sourceMode;
     };
     for (const auto &use : source.params) {
+        if (use.kind == ResourceSignature::ParamKind::Function) {
+            // An unfilled function slot is not judged at signature comparison; the value that
+            // fills it is checked where it is passed (`pure`/`uses only`).
+            continue;
+        }
         const bool covered =
             std::any_of(target.params.begin(), target.params.end(), [&](const auto &t) {
-                return t.index == use.index && t.cls == use.cls && t.name == use.name &&
-                       coversMode(t.mode, use.mode);
+                return t.kind == ResourceSignature::ParamKind::Value && t.index == use.index &&
+                       t.cls == use.cls && t.name == use.name && coversMode(t.mode, use.mode);
             });
         const bool any = std::any_of(target.anyOf.begin(), target.anyOf.end(), [&](auto cls) {
             return cls == use.cls || cls == ResourceClass::Unknown;
@@ -803,7 +832,8 @@ ResourceSignature both(const ResourceSignature &left, const ResourceSignature &r
     united.anyOf    = left.anyOf;
     for (const ResourceSignature::ParamUse &use : right.params) {
         auto found = std::find_if(united.params.begin(), united.params.end(), [&](const auto &own) {
-            return own.index == use.index && own.cls == use.cls && own.name == use.name;
+            return own.index == use.index && own.kind == use.kind && own.cls == use.cls &&
+                   own.name == use.name;
         });
         if (found == united.params.end()) {
             united.params.push_back(use);
@@ -837,6 +867,9 @@ ResourceSignature both(const ResourceSignature &left, const ResourceSignature &r
     std::sort(united.params.begin(), united.params.end(), [](const auto &a, const auto &b) {
         if (a.index != b.index) {
             return a.index < b.index;
+        }
+        if (a.kind != b.kind) {
+            return static_cast<int>(a.kind) < static_cast<int>(b.kind);
         }
         if (a.cls != b.cls) {
             return static_cast<int>(a.cls) < static_cast<int>(b.cls);
@@ -980,30 +1013,35 @@ std::string handleResourceName(const type::Type *type) {
     return static_cast<const type::OtherType *>(type)->resourceHandleName();
 }
 
-std::string toString(const ResourceSignature &signature) {
+std::string toString(const ResourceSignature &signature, const SignatureText &text) {
     if (signature.mode == ResourceSignature::Mode::Generic) {
-        return {};
+        return text.genericAsNothing ? "nothing about its resources" : std::string();
+    }
+    std::string out;
+    if (text.spelling && signature.spelling) {
+        out = "spelling";
     }
     if (signature.pure()) {
-        return "pure";
+        return out.empty() ? std::string("pure") : out;
     }
     if (signature.onlySet) {
         // `uses only [...]` keeps the source form; the actual set it constrains is measured from
         // the body and is what a caller counts, so it is not printed in the type.
-        std::string out = "uses only [";
+        out += out.empty() ? "uses only [" : " uses only [";
         for (size_t i = 0; i < signature.onlySelectors.size(); ++i) {
             out += (i > 0 ? ", " : "") + signature.onlySelectors[i].toString();
         }
         out += "]";
         return out;
     }
-    std::string out = "uses ";
+    out += out.empty() ? "uses " : " uses ";
     std::vector<std::string> entries;
     // An entry is named the way it is written (design principles 3.3): a resource the call writes
     // carries `var`, and one it only reads does not, so a reader of the signature can tell the
     // two promises apart. A parameter that carries more than one resource -- a `var` parameter is
     // read both as its cell and as what the cell holds -- would print as one entry twice, so the
-    // entries of such a parameter print the class each of them names.
+    // entries of such a parameter print the class each of them names. A function slot is the
+    // function parameter's own name (`uses f`), never `var`: its resources are its argument's.
     const auto repeated = [&](uint8_t index) {
         size_t count = 0;
         for (const auto &use : signature.params) {
@@ -1022,20 +1060,29 @@ std::string toString(const ResourceSignature &signature) {
             // check reads -- a body's reach has to be covered -- but it is not printed.
             continue;
         }
-        std::string name = std::format("#{}", use.index);
-        if (repeated(use.index)) {
+        const bool function = use.kind == ResourceSignature::ParamKind::Function;
+        std::string name;
+        if (use.index < text.argNames.size() && !text.argNames[use.index].empty()) {
+            name = std::string(text.argNames[use.index]);
+        } else {
+            name = std::format("#{}", use.index);
+        }
+        if (!function && repeated(use.index)) {
             name += std::format(" {}", resourceClassName(use.cls));
             if (!use.name.empty()) {
                 name += " " + resourceDisplayName(use.name);
             }
         }
-        add(writes(use.mode), name);
+        add(function ? false : writes(use.mode), name);
     }
     for (const auto &use : signature.ambient) {
         add(writes(use.mode), resourceDisplayName(use.name));
     }
     for (ResourceClass cls : signature.anyOf) {
         add(false, std::format("any {}", resourceClassName(cls)));
+    }
+    if (text.external && signature.external) {
+        add(false, "external");
     }
     for (uint8_t capture : signature.captures) {
         add(false, std::format("capture {}", capture));
@@ -1050,6 +1097,10 @@ std::string toString(const ResourceSignature &signature) {
         out += "]";
     }
     return out;
+}
+
+std::string toString(const ResourceSignature &signature) {
+    return toString(signature, SignatureText{});
 }
 
 } // namespace camel::core::sem

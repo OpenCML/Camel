@@ -79,9 +79,9 @@ class JitModule final : public BuiltinModule {
         camel::core::OperatorTable::instance().declareResources(
             "jit:exec",
             camel::core::sem::ResourceSpec{
-                .functionOperand = camel::core::sem::ResourceBinding{
+                .functionSlots = {camel::core::sem::ResourceBinding{
                     .kind  = camel::core::sem::ResourceBinding::Kind::With,
-                    .index = 0}});
+                    .index = 0}}});
         camel::core::OperatorTable::instance().set(
             "jit:exec",
             {.pure = false, .callsGraphs = true, .readsGraphs = true});

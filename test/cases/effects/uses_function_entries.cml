@@ -1,0 +1,32 @@
+/**
+ * A function parameter's resources are the function value's own. `uses f` names one function
+ * parameter, `uses [f, g]` names two, and the template form names a parameter its condition
+ * selects with `is_function::<F>()`. The clause is a promise about the function's own accesses;
+ * the callback's resources are read from each argument where it is passed.
+ */
+
+func apply(f: (x: int) => int, x: int) => int uses f {
+    return f(x)
+}
+
+func both(f: (x: int) => int, g: (x: int) => int, x: int) => int uses [f, g] {
+    return f(g(x))
+}
+
+func apply_t::<F>(f: F, x: int) => int uses f when is_function::<F>() {
+    return f(x)
+}
+
+func inc(x: int) => int {
+    return x + 1
+}
+
+func double(x: int) => int {
+    return x * 2
+}
+
+func main() sync {
+    println(apply(inc, 1))
+    println(both(inc, double, 2))
+    println(apply_t(inc, 3))
+}

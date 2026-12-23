@@ -683,18 +683,18 @@ expect_output_contains = ["err_variable_in_clause.cml:7:", "The variable 'acc'",
 
 [[tests]]
 name = "clause.function_parameter_var_refused"
-desc = "A function parameter carries the function value's resources; 'var' says a call writes a resource the function is handed and does not apply to it. One diagnostic (`SemanticDiag::UnsupportedFunctionInUses`, 0x03000251) at the clause, naming the parameter and why the form is refused."
+desc = "A function parameter carries the function value's resources, and its reads and writes come from the argument; `var` says the call writes a resource the function is handed, so `uses var f` has no meaning. One diagnostic (`SemanticDiag::FunctionInUsesWritable`, 0x03000251) at the function declaration, naming the parameter."
 kind = "negative"
 case = "../../../cases/effects/err_uses_var_function.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::UnsupportedFunctionInUses"
+expect_diagnostic_name = "SemanticDiag::FunctionInUsesWritable"
 expect_diagnostic_code = "0x03000251"
-expect_output_contains = ["err_uses_var_function.cml:7:", "The function parameter 'f'", "var"]
+expect_output_contains = ["err_uses_var_function.cml:7:", "The function parameter 'f'", "with 'var'"]
 
 [[tests]]
-name = "clause.two_function_parameters_refused"
-desc = "A clause with several resources writes one bracket list; a bare `uses` names one resource and a comma after it belongs to the enclosing parameter list. The old comma form of two function parameters is therefore the syntax negative of `UsesListNeedsBrackets` (0x02000019), reported at the comma and asking for `uses [a, b]`."
+name = "clause.function_entries_comma_refused"
+desc = "A clause with several resources writes one bracket list; `uses f, g` is a bare entry followed by a comma, which belongs to the enclosing parameter list. The two-function-parameter clause is the syntax negative of `UsesListNeedsBrackets` (0x02000019), reported at the comma and asking for `uses [a, b]`."
 kind = "negative"
 case = "../../../cases/effects/err_uses_two_functions.cml"
 args = ["${case}"]
@@ -1230,6 +1230,47 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
 expect_output_contains = ["does not keep its resource promise: fs"]
+
+[[tests]]
+name = "uses.function_entries"
+desc = "A function parameter's resources are the function value's own: an ordinary function names one with `uses f`, two with `uses [f, g]`, and a template names the parameter its condition selects with `is_function::<F>()`. Each call runs and the callback arguments' own bodies decide what the function reaches."
+kind = "behavior"
+case = "../../../cases/effects/uses_function_entries.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "2\n5\n4\n"
+timeout_ms = 10000
+
+[[tests]]
+name = "uses.pure_callback_writes_console"
+desc = "`pure` is `uses only *`: a callback that reads fits it, a callback that writes `console` does not. The argument is known where it fills the callback parameter, and the refusal names the resource and the promise the function wrote."
+kind = "negative"
+case = "../../../cases/effects/err_pure_callback_writes_console.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::UsesOnlyViolated"
+expect_diagnostic_code = "0x03000249"
+expect_output_contains = ["'console'", "pure", "a write to"]
+
+[[tests]]
+name = "uses.callback_read_passes"
+desc = "The same read-only callback fits both promises: `pure` allows every read and forbids writes, and `uses only [fs]` without `var` allows the read of `fs`; both calls run and answer true."
+kind = "behavior"
+case = "../../../cases/effects/callback_resource_checks_pass.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "true\ntrue\n"
+timeout_ms = 10000
+
+[[tests]]
+name = "uses.unnamed_function_param_counted"
+desc = "A function parameter counts in a caller's resources whether or not the declaration names it: `run` writes whatever its callback writes through the unnamed parameter, and a `pure` caller that hands it `writer` is refused for reaching the console."
+kind = "negative"
+case = "../../../cases/effects/err_unnamed_function_param_counted.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
+expect_output_contains = ["does not keep its resource promise: console"]
 
 [[tests]]
 name = "uses.at_least_allows_callback_arg"

@@ -1092,11 +1092,11 @@ std::string checkSemantics(
             // reads a pure target that way, "a pure target promises no write, not an empty set"),
             // and 750 says a read of a read-only resource does not take purity away.
             if (traits->pure && (sem::writesSomething(sem::signatureOf(r, 0)) || r.allocates ||
-                                 r.externalEffect || r.functionOperand)) {
+                                 r.externalEffect || !r.functionSlots.empty())) {
                 return "resources: a pure operator writes a resource";
             }
             if (!traits->pure && r.accesses.empty() && !r.allocates && !r.externalEffect &&
-                !r.functionOperand) {
+                r.functionSlots.empty()) {
                 return "resources: an operator that is not pure touches, allocates or affects "
                        "something (declare it pure instead)";
             }
