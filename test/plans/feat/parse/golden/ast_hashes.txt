@@ -2578,6 +2578,7 @@ e2fad70045a4cc0c ok test/cases/compile/tags/err_position.cml
 b55e59fea29d4d1f ok test/cases/compile/tags/err_tag_argument.cml
 be0c741d96c48efb ok test/cases/compile/tags/err_tag_as_value.cml
 62358a7d443c8665 ok test/cases/compile/tags/err_tag_called.cml
+609b0c2b43810112 ok test/cases/compile/tags/err_tag_negated_condition.cml
 f6db35311afdfd67 ok test/cases/compile/tags/err_tag_shadows_permission.cml
 5d2838b6520ff565 ok test/cases/compile/tags/err_type.cml
 355c4d8adca5de9d ok test/cases/compile/tags/err_type_argument.cml
@@ -2609,6 +2610,7 @@ fe0d74ae6630988f ok test/cases/compile/tags/tag_arg_field_tags.cml
 6d0460db253af6e8 ok test/cases/compile/tags/tag_arg_place.cml
 b3111fc3bdcda56a ok test/cases/compile/tags/tag_arg_tuple.cml
 a054316f3df77a1a no test/cases/compile/tags/tag_argument_named.cml
+da57ee69cde2453a ok test/cases/compile/tags/tag_compound_condition.cml
 082cc83ac7797b73 ok test/cases/compile/tags/tag_export_order_func_export_first.cml
 347196638f5f8e81 ok test/cases/compile/tags/tag_export_order_func_tags_first.cml
 0f98fbacbe0db5ab ok test/cases/compile/tags/tag_export_order_type_export_first.cml
@@ -3528,6 +3530,7 @@ afd673f675b1aa3f ok test/cases/effects/atomic_literal_entry.cml
 11fc592f1b67a055 ok test/cases/effects/atomic_normal_resource.cml
 e41fda8d106c27b4 ok test/cases/effects/atomic_resource_list_narrows.cml
 13b91afe1ae29b41 ok test/cases/effects/callback_captured_handle_opt.cml
+d18f4e95304d35a4 ok test/cases/effects/callback_resource_checks_pass.cml
 632203cbe7bdfb9b ok test/cases/effects/callback_write_through_parameter.cml
 76384a0d6c192567 ok test/cases/effects/clock_clause_is_a_write.cml
 13104b7d2ab804fa ok test/cases/effects/clock_clause_read_is_refused.cml
@@ -3554,6 +3557,7 @@ b4ee24a25f3bd56d ok test/cases/effects/err_promise_note.cml
 c3e45caab17f3300 ok test/cases/effects/err_pure_and_uses.cml
 ee5e9da09babefeb ok test/cases/effects/err_pure_body.cml
 71e6a4b0a946e657 ok test/cases/effects/err_pure_body2.cml
+577c41f2160b3947 ok test/cases/effects/err_pure_callback_writes_console.cml
 e3bdd0faaabb42da ok test/cases/effects/err_pure_parameter_write.cml
 66e3b843522d385e ok test/cases/effects/err_pure_recursive.cml
 0208dc22c9668bbb ok test/cases/effects/err_read_entry_writes.cml
@@ -3564,6 +3568,7 @@ e3bdd0faaabb42da ok test/cases/effects/err_pure_parameter_write.cml
 0faea2ba43342ebe ok test/cases/effects/err_resource_readonly_write_word.cml
 c58a560a82717709 ok test/cases/effects/err_resource_unordered_overwriting.cml
 dda71cef19fa88a0 ok test/cases/effects/err_unknown_resource.cml
+d8caa530630cdb5a ok test/cases/effects/err_unnamed_function_param_counted.cml
 f435a419ca3845cd ok test/cases/effects/err_uses_live.cml
 043ba439719cbdd5 ok test/cases/effects/err_uses_only_callback_counted.cml
 2a2206a2711a3ae8 ok test/cases/effects/err_uses_only_callback_writes_console.cml
@@ -3607,6 +3612,7 @@ fa6fc7ef7a8bff68 ok test/cases/effects/sleep_is_held_not_spun.cml
 7487ff4a210d5657 ok test/cases/effects/two_calls_through_values_keep_both_writes.cml
 40b1739151a76efc ok test/cases/effects/two_references_write_one_object.cml
 8364fdfa9a7449dc ok test/cases/effects/two_references_write_one_object_unsynced.cml
+54afe0a92474c32b ok test/cases/effects/unnamed_function_param_resources.cml
 b9d227c9d743c6db ok test/cases/effects/until_nan_is_invalid_argument.cml
 7b5e48fe81297336 ok test/cases/effects/until_waits_for_the_clock.cml
 82f38deba51aeb75 ok test/cases/effects/unused_wait_at_exit_does_not_wait.cml
@@ -3616,6 +3622,7 @@ a62acb77ba3095e4 ok test/cases/effects/used_wait_is_silent.cml
 abea5b513fea3561 ok test/cases/effects/uses_ambient_covers_body.cml
 5417a337c44898b0 ok test/cases/effects/uses_at_least_with_console_arg.cml
 c431ae2cfd02949e ok test/cases/effects/uses_bracket_entries.cml
+da91f8af882205fa ok test/cases/effects/uses_function_entries.cml
 55fb0a67396d43bb ok test/cases/effects/uses_only_fs.cml
 76ebb75f82d1f322 ok test/cases/effects/uses_only_selectors.cml
 24044b8ebf15b760 ok test/cases/effects/var_parameter_write_outside_sync.cml
