@@ -316,7 +316,7 @@ merge-batch: regenerate on the host took 23.5 s (exit 0)
 2. **枝的账**：`lane/pass-as-function-r2` **已被取代**（其补丁与 `lane/builder-call-comment` 上的 `474cf87318` **逐字节相同**）⇒ 存档后删、腾一格闸位。真正的活是 `lane/pass-entry-from-tip @ 2b692b0187`（1 ahead / 62 behind、独一份、自带用例）。
 3. **病灶**：解析层通、类型层通（`applyPassToFunctionValue`，`pass_call_operator.cpp:129` + 算子表），**只有"执行遍当值"断在调度层**——`pass.cpp:2425 applyRegisteredPass` 总是从程序入口 `__root__` 跑，程序里写 `f->std::fvm` 就变成重跑整个程序直到递归上限；尖上**零覆盖**（`git grep '->std::fvm\|std::nvm\|std::prl\|std::jit' -- test/cases` = 0 命中）。
 4. **最小可交付**：换底并落那 1 笔（`applyRegisteredPass` 多收 entry 图、调度遍走 `applyFrom`，默认 `apply` ⇒ 流水线路径逐字节不变；`PassRunResult` 加"执行遍成功无程序可交回"的合法答案；NodeVM 子执行不调 `captureProcessExitCode`）。
-5. **属实现、不需新裁定**：设计明文 `design-principles.cn.md:19/:652/:675`，裁定齐（`D-1126-194`/`-196`/`D-1201-076 ②③`）。
+5. **属实现、不需新裁定**：设计明文 `design-principles.cn.md §1/§9.1/§9.3`，裁定齐（`D-1126-194`/`-196`/`D-1201-076 ②③`）。
 
 **当晚实测**：换底后枝面 `-AsMerge` = `total 5162 / pass 5154 / fail 2 / skip 6`，红 = 一条基线红 + **`fvm_in_program`** ⇒ **只走通一半**（`->run` 已真出 `ok`，trace 在）。**处置：不换底、不落，记"未交付、冻结后接着修"**；崩点已夹到"子跑回来、把答案存进调用者帧之后的紧随一条指令"，`applyFrom` 真进 `entryGraph_` 的两份 trace（6640/6644 行）存档。
 
