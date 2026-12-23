@@ -320,7 +320,7 @@ SemanticDiag::UnknownResource	test/cases/effects/err_unknown_resource.cml
 SemanticDiag::UnorderedOverwritingResource	test/cases/effects/err_resource_unordered_overwriting.cml
 SemanticDiag::UnresolvedReference	test/cases/compile/check/semantic_error.cml
 SemanticDiag::UnresolvedTypeReference	test/cases/compile/array_alias/bare_tensor.cml
-SemanticDiag::UnsupportedFunctionInUses	test/cases/effects/err_uses_var_function.cml
+SemanticDiag::FunctionInUsesWritable	test/cases/effects/err_uses_var_function.cml
 SemanticDiag::UnusedAssignedValue	test/cases/compile/var/unused_assigned_value.cml
 SemanticDiag::UnusedFallibleValue	test/cases/compile/unused_values/fallible_sync.cml
 SemanticDiag::UnusedPureResult	test/cases/compile/var_closure/err_discarded_result_of_a_captured_name.cml

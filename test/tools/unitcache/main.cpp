@@ -27,11 +27,13 @@
  *
  * `--body` is the unit's own bytes (`unit_body.h`), version 8, with its type table and interface
  * (`unit_interface.h`) and its source-origin table (`unit_origins.h`): one body encoded, decoded
- * and encoded again; its type table read back unchanged; its interface with two overloads of one
- * qualified name decoded and encoded again; a body of version 1 and a body whose interface names
- * another module, a graph outside its own graphs or one signature twice refused; a body whose type
- * table is missing or whose entry is not a stable description refused by a load, naming the table
- * or the entry; its
+ * and encoded again; its type table read back unchanged; its operator URI table named by its
+ * blocks' operator's URI and read back unchanged, and a body whose operator table is empty while
+ * its blocks name an operator refused by a load and the operator named; its interface with two
+ * overloads of one qualified name decoded and encoded again; a body of version 1 and a body whose
+ * interface names another module, a graph outside its own graphs or one signature twice refused; a
+ * body whose type table is missing or whose entry is not a stable description refused by a load,
+ * naming the table or the entry; its
  * callee table resolved under two numberings of the same program, where the units are named in
  * another order and so get other program numbers; and a container written with the body and read
  * back, which answers `Hit` while a container carrying a version 1 body answers `Unreadable`.
@@ -57,6 +59,7 @@
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/module/module.h"
 #include "camel/core/module/userdef.h"
+#include "camel/core/operator_table.h"
 #include "camel/core/source/manager.h"
 #include "camel/core/symbol.h"
 #include "camel/core/type/stable.h"
@@ -82,6 +85,7 @@
 #include <iostream>
 #include <iterator>
 #include <memory>
+#include <optional>
 #include <span>
 #include <sstream>
 #include <string>
@@ -244,6 +248,30 @@ void checkLoadedGraphs(const std::filesystem::path &root) {
     encodeContext.unitRoot  = source->root();
     encodeContext.typeTable = &typeWriter;
 
+    // The blocks are frozen the way the writer freezes a unit's: every operator a block names is an
+    // entry of the body's operator table, named there by URI, and the block carries the entry's
+    // local index.
+    std::vector<std::string> operatorUris;
+    std::unordered_map<camel::core::OperId, std::uint32_t> operatorIndices;
+    const auto &operators = camel::core::OperatorTable::instance();
+    encodeContext.operatorIndex = [&](const std::uint32_t id) -> std::optional<std::uint32_t> {
+        if (id >= operators.size()) {
+            return std::nullopt;
+        }
+        const auto found = operatorIndices.find(id);
+        if (found != operatorIndices.end()) {
+            return found->second;
+        }
+        const std::string_view uri = operators.uri(id);
+        if (uri.empty()) {
+            return std::nullopt;
+        }
+        const auto local = static_cast<std::uint32_t>(operatorUris.size());
+        operatorUris.emplace_back(uri);
+        operatorIndices.emplace(id, local);
+        return local;
+    };
+
     std::vector<std::string> blocks;
     bool encodedAll = true;
     for (camel::runtime::GCGraph *graph : selected) {
@@ -263,10 +291,32 @@ void checkLoadedGraphs(const std::filesystem::path &root) {
         return;
     }
 
+    // The same two graphs frozen as bare blocks: their operators are the writing process's own ids,
+    // as an encoder with no `operatorIndex` writes them. The negative load below pairs these blocks
+    // with an empty operator table and reads the refusal.
+    std::vector<std::string> bareBlocks;
+    {
+        camel::core::type::StableTypeTableWriter bareTypeWriter;
+        camel::runtime::GraphBlockEncodeContext bareContext = encodeContext;
+        bareContext.typeTable     = &bareTypeWriter;
+        bareContext.operatorIndex = nullptr;
+        for (camel::runtime::GCGraph *graph : selected) {
+            const camel::runtime::GraphBlockEncoding encoded =
+                camel::runtime::encodeGraphBlock(*graph, bareContext);
+            if (!encoded.encoded) {
+                std::cout << "     bare encode of " << graph->name() << " said: " << encoded.detail
+                          << '\n';
+                return;
+            }
+            bareBlocks.push_back(encoded.bytes);
+        }
+    }
+
     camel::compile::cache::UnitBody body;
-    body.unit         = "unitload_lib";
-    body.segmentCount = 1;
-    body.typeTable    = typeWriter.entries();
+    body.unit          = "unitload_lib";
+    body.segmentCount  = 1;
+    body.typeTable     = typeWriter.entries();
+    body.operatorTable = operatorUris;
     bool allCalleesLocal = true;
     for (std::size_t i = 0; i < selected.size(); ++i) {
         camel::compile::cache::UnitBodyGraph unitGraph;
@@ -481,6 +531,38 @@ void checkLoadedGraphs(const std::filesystem::path &root) {
             !badEntryLoad.loaded &&
                 badEntryLoad.detail.find("type table entry") != std::string::npos,
             "a body with an unreadable type table entry is refused and the entry is named");
+    }
+
+    // The body's operator table comes back with the body, naming the operator its blocks use.
+    check(
+        bodyRead.operatorTable.size() == operatorUris.size() && !bodyRead.operatorTable.empty() &&
+            std::equal(
+                bodyRead.operatorTable.begin(),
+                bodyRead.operatorTable.end(),
+                operatorUris.begin()),
+        "the body's operator table comes back unchanged, naming the operator its blocks use");
+
+    // A body with no operator table whose blocks name operator nodes is one no writer writes: the
+    // writer always writes the table beside the blocks. The loader reads a body's blocks by their
+    // local operator indices whatever the table holds, so an empty table holds no operator and the
+    // block is refused -- the cache's trial load answers a miss, and the unit compiles from source.
+    // A bare block keeps the ids its writer wrote, by the entry that loads it.
+    {
+        camel::compile::cache::UnitBody noOperatorTable = bodyRead;
+        noOperatorTable.operatorTable.clear();
+        for (std::size_t i = 0; i < noOperatorTable.graphs.size() && i < bareBlocks.size(); ++i) {
+            noOperatorTable.graphs[i].block = bareBlocks[i];
+        }
+        camel::runtime::Program &bareScratch = *context->reserveProgram();
+        const camel::compile::cache::UnitBodyLoadResult refused =
+            camel::compile::cache::loadUnitBodyIntoProgram(
+                noOperatorTable, camel::runtime::GraphId{1}, bareScratch);
+        std::cout << "     a body with no operator table said: " << refused.detail << '\n';
+        check(
+            !refused.loaded &&
+                refused.detail.find("outside the body's operator table") != std::string::npos,
+            "a body without its operator table is refused when a block names an operator, and the "
+            "operator is named");
     }
 
     // A load without a root: the graph arrives with no owner. This is the form a caller uses while

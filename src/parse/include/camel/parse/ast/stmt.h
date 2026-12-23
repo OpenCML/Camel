@@ -330,6 +330,11 @@ class TagDeclLoad : public StmtLoad {
     /// declaration carries none.
     void setWhen(std::string text) { when_ = std::move(text); }
     const std::string &when() const { return when_; }
+    /// The condition as an expression, kept beside its source text the way a function
+    /// declaration keeps its own: the compiler reads the condition's structure to decide which
+    /// type parameters a function argument must satisfy.
+    void setWhenExpr(const node_ptr_t &when) { whenExpr_ = when; }
+    const node_ptr_t &whenExpr() const { return whenExpr_; }
 
     void addPosition(TagPosition position) {
         on_ = static_cast<uint8_t>(on_) | static_cast<uint8_t>(position);
@@ -354,6 +359,7 @@ class TagDeclLoad : public StmtLoad {
     std::vector<Param> params_;
     std::vector<std::string> typeParams_;
     std::string when_;
+    node_ptr_t whenExpr_ = nullptr;
     uint8_t on_ = 0;
     std::vector<Reference> aliases_;
 };

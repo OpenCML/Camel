@@ -1,0 +1,17 @@
+/// A negated `is_function` does not select a function parameter: `!is_function::<F>()` says the
+/// type is not a function, so a function name is not a value such a tag parameter can carry.
+/// The reader looks at positive conjunctive atoms only; `!` never counts.
+
+tag notfn::<F>(f: F) on func when !is_function::<F>()
+
+func twice(x: int) => int {
+    return x + x
+}
+
+#notfn(twice)
+func label(x: int) => int {
+    return twice(x)
+}
+
+func main() sync {
+}

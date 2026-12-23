@@ -11,10 +11,10 @@ tags = ["feat", "compile", "effects", "hof", "higher_order"]
 
 # The two sources of a node's effect, and the union they make (design principles 3.3; author
 # 2026-11-19): what a higher-order operator touches is what the function the program hands it
-# touches, read off the value's type at the operand the declaration names
-# (`sem::ResourceSpec::functionOperand`), *plus* whatever the operator declares for itself.
-# `checkResources` allows the two beside each other -- it refuses only an access bound to the
-# operand that carries the function -- and every reader states the union: the builder's ordering
+# touches, read off the values' types at the operands the declaration names
+# (`sem::ResourceSpec::functionSlots`), *plus* whatever the operator declares for itself.
+# `checkResources` allows the two beside each other -- it refuses only an access bound to an
+# operand that carries a function -- and every reader states the union: the builder's ordering
 # (`Builder::reachOfOper`, `Builder::isEffectNode`), the effect summary (`EffectWalk::ofNodes`) and
 # the runtime's resource footprint (`Resolver::oper`). The node-role registry does not state it a
 # fourth time: it reads the footprint fact for the node (`core.resources`,

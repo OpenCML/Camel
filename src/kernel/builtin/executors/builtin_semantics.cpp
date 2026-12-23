@@ -1083,6 +1083,6 @@ void declareBuiltinOperatorResources(std::span<const std::string_view> names) {
     table.declareResources(
         "std:mark/isolate",
         ResourceSpec{
-            .result          = ResultAlias{.kind = ResultAlias::Kind::Unknown},
-            .functionOperand = ResourceBinding{.kind = ResourceBinding::Kind::Norm}});
+            .result        = ResultAlias{.kind = ResultAlias::Kind::Unknown},
+            .functionSlots = {ResourceBinding{.kind = ResourceBinding::Kind::Norm}}});
 }

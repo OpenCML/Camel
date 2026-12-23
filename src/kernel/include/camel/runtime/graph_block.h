@@ -20,7 +20,9 @@
  * as zero. The call signature and every other payload field are written as they are. An operator
  * id is written as it is for a bare block; a unit body's blocks write the operator's local index
  * in the body's operator URI table, so the block carries no process-local id (the writer and reader
- * get that assignment from `operatorIndex` and `operatorTable`).
+ * get that assignment from `operatorIndex` and `operatorTable`). The body's reader always reads
+ * that local index: an empty table carries no operator, so a body whose block names one is refused
+ * rather than read as a bare block.
  *
  * References
  * ----------
@@ -150,11 +152,12 @@ struct GraphBlockLoadContext {
     std::span<const camel::core::type::TypeId> typeTable;
     /// The unit body's operator table interned in this process: local index i maps to the operator
     /// id this process gave that URI. When `operatorsFromBody` is true, an operator node names a
-    /// local index and it must be one of these entries.
+    /// local index and it must be one of these entries; an empty table therefore holds no operator
+    /// and refuses any block that names an operator node.
     std::span<const std::uint32_t> operatorTable;
     /// True when operator nodes in the block name local operator indices rather than ids of this
-    /// process. A unit body with an operator table writes every block that way; a body without one
-    /// keeps the ids a bare block carries.
+    /// process. The loader of a unit body sets it for every body, table or no table; only a caller
+    /// that loads a bare block, whose ids are those its writer wrote, leaves it false.
     bool operatorsFromBody = false;
     /// Decode and check the block, but create and bind no graph. The target program is read only
     /// for the id-collision check; the load's `id`, `refs`, `resolveLocal` and `unitRoot` must

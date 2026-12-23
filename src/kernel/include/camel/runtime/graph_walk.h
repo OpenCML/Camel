@@ -18,6 +18,8 @@
 #include "camel/runtime/graph.h"
 #include "camel/runtime/reachable.h"
 
+#include <cstdint>
+#include <unordered_set>
 #include <vector>
 
 namespace camel::runtime {
@@ -25,11 +27,63 @@ namespace camel::runtime {
 using camel::graph::forEachNode;
 using camel::graph::NodeView;
 
+/// The graph a function value of `node` names statically (a function constant, a BIND closure, a
+/// GATE over one): a function value the graph holds and runs. Defined in runtime/resources.cpp.
+const camel::graph::Graph *
+functionValueTarget(const Program &program, const camel::graph::Graph &graph, std::uint32_t node);
+
 /// Every graph reachable from `root`, in the order the program's graphs are printed. The step from
 /// a runtime program to its graphs is the runtime's (`runtime/reachable.h`), and this is where a
 /// printer asks it.
 inline std::vector<GCGraph *> reachableGraphs(const Program &program, GCGraph *root) {
     return collectReachableGraphs(program, root);
+}
+
+/// Calls `visitor` for every graph a live node of `graph` uses: a call's callee (direct or through
+/// a function value) and the graph a function value the node holds names (a function constant, a
+/// BIND closure, a GATE over one). A reference table entry no live node uses is a declaration the
+/// graph or its module keeps but does not run, and it is not visited. A live node is a node of
+/// `GCGraph::nodes()` (a Dead node is not one). The `#impl` rule is `Program::traceGraphs`': a
+/// nested role-0 entry is not a node use; a call to the body or a function value naming it is.
+template <class Visit>
+void forEachRunTarget(const Program &program, const GCGraph &graph, Visit &&visitor) {
+    const EnvTable *table = program.tableForGraph(graph);
+    std::unordered_set<const GCGraph *> seen;
+    const auto note = [&](const GCGraph *target) {
+        if (target == nullptr || target == &graph || !seen.insert(target).second) {
+            return;
+        }
+        visitor(const_cast<GCGraph *>(target));
+    };
+    for (auto it = graph.nodes().begin(); it != graph.nodes().end(); ++it) {
+        const gc_node_ref_t ref = it.ref();
+        note(program.calleeOf(table, graph, ref));
+        note(
+            dynamic_cast<const GCGraph *>(
+                functionValueTarget(program, graph, static_cast<std::uint32_t>(ref))));
+    }
+}
+
+/// Every graph the entry of `program` runs, from `root`: `root`, then each graph a live node of a
+/// graph already in the walk uses, in the order they are first used (`forEachRunTarget`). This is
+/// the read-only view of a program as it runs, for counts and dumps; a program still keeps its
+/// declarations (`Program::keptGraphs`) even when no node uses them.
+inline std::vector<GCGraph *> runGraphs(const Program &program, GCGraph *root) {
+    std::vector<GCGraph *> graphs;
+    if (!root) {
+        return graphs;
+    }
+    std::unordered_set<GCGraph *> visited;
+    graphs.push_back(root);
+    visited.insert(root);
+    for (size_t i = 0; i < graphs.size(); ++i) {
+        forEachRunTarget(program, *graphs[i], [&](GCGraph *next) {
+            if (visited.insert(next).second) {
+                graphs.push_back(next);
+            }
+        });
+    }
+    return graphs;
 }
 
 /// Visit a graph's nodes in the execution order the plan gave it. A unit that prints what runs

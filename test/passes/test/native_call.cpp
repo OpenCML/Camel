@@ -34,8 +34,8 @@ NativeCallbackTestPass::apply(const camel::runtime::Program *program, std::ostre
     camel::core::OperatorTable::instance().declareResources(
         uri,
         camel::core::sem::ResourceSpec{
-            .functionOperand = camel::core::sem::ResourceBinding{
-                .kind = camel::core::sem::ResourceBinding::Kind::Norm}});
+            .functionSlots = {camel::core::sem::ResourceBinding{
+                .kind = camel::core::sem::ResourceBinding::Kind::Norm}}});
     // Schedulers resolve the URI through the executor manager, independently of the function
     // pointer retained in the graph payload; the protocol's factory is this module's table's
     // (`CAMEL_EXECUTOR_FACTORY` at the end of this file), installed when the module loads.

@@ -3763,7 +3763,8 @@ class Builder {
     // `noteOrigin` names.
     void reportResourceViolation(
         const compile_graph_ptr_t &graph, const camel::core::sem::ResourceSignature &promised,
-        const camel::core::sem::ResourceSignature &measured, camel::source::origin_id_t noteOrigin);
+        const camel::core::sem::ResourceSignature &measured, camel::source::origin_id_t noteOrigin,
+        const FunctionType *type);
     // The report of one body that reads the spelling of the program while its type does not write
     // `spelling` (design principles 9.5): anchored at the declaration, naming the type it wrote.
     void reportSpellingNotDeclared(const compile_graph_ptr_t &graph);

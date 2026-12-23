@@ -71,7 +71,7 @@ class JitModule final : public BuiltinModule {
         ::camel::registrations::jit::installExecutorFactories(context_);
         // The effect of `jit:exec` is the effect of the function it was given (design
         // principles 3.3,
-        // `ResourceSpec::functionOperand`): a call of a pure function touches nothing, a call of
+        // `ResourceSpec::functionSlots`): a call of a pure function touches nothing, a call of
         // one that prints writes `console`, and the declaration names the operand the function
         // arrives in -- its `with` 0 -- rather than any resource. Without that, every operand reads
         // conservatively and a graph whose type declares its own `uses` clause would be refused at
@@ -79,9 +79,9 @@ class JitModule final : public BuiltinModule {
         camel::core::OperatorTable::instance().declareResources(
             "jit:exec",
             camel::core::sem::ResourceSpec{
-                .functionOperand = camel::core::sem::ResourceBinding{
+                .functionSlots = {camel::core::sem::ResourceBinding{
                     .kind  = camel::core::sem::ResourceBinding::Kind::With,
-                    .index = 0}});
+                    .index = 0}}});
         camel::core::OperatorTable::instance().set(
             "jit:exec",
             {.pure = false, .callsGraphs = true, .readsGraphs = true});

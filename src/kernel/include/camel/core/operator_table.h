@@ -1362,11 +1362,11 @@ struct FunctionValueClause {
  * One rule, read wherever a call stands (design principles 3.3): a call through a function value
  * takes its accesses from the value's type (`Builder::reachOfCall`, `Builder::isEffectNode`'s
  * `Call` case, `Resolver::call`), and a higher-order operator's call is that same reading with the
- * value at the operand its declaration names (`sem::ResourceSpec::functionOperand`) -- the
+ * value at the operands its declaration names (`sem::ResourceSpec::functionSlots`) -- the
  * builder's ordering
  * (`Builder::reachOfOper`) and effect check (`Builder::isEffectNode`'s operator case), both through
  * `Builder::functionValueAt`; the node-role registry; the effect summary (`EffectWalk::ofNodes`);
- * and `Resolver::fromFunctionOperand`. The clause itself is read once (`functionValueClause`,
+ * and `Resolver::fromFunctionSlots`. The clause itself is read once (`functionValueClause`,
  * above), and every one of those readers asks this reading for it -- through
  * `functionValueClauseAt` here, or the clause alone where the base and the count are not needed --
  * rather than reading the type's `resources()` itself. The one reader that does read the signature

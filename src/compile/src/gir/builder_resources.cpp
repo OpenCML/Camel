@@ -636,7 +636,8 @@ void Builder::checkInferredResources() {
             graph,
             promised,
             accessed,
-            firstUnpromisedEffectOrigin(graph, promised));
+            firstUnpromisedEffectOrigin(graph, promised),
+            type);
     }
     // A place where one type variable was asked for two function types that write different
     // resources (recordResourceConflict). Every body has settled by now, so the question has one

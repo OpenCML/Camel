@@ -445,7 +445,8 @@ void Builder::layRegionWriteEdges() {
 
 void Builder::reportResourceViolation(
     const compile_graph_ptr_t &graph, const camel::core::sem::ResourceSignature &promised,
-    const camel::core::sem::ResourceSignature &measured, camel::source::origin_id_t noteOrigin) {
+    const camel::core::sem::ResourceSignature &measured, camel::source::origin_id_t noteOrigin,
+    const FunctionType *type) {
     // What the clause does not promise, said in the terms the clause is written in: the caller of
     // this function can see only the clause, so the report names the resources the body reaches
     // that the clause leaves out.
@@ -505,10 +506,21 @@ void Builder::reportResourceViolation(
                 "the body reaches past the `uses only` list from here on: this is the first use "
                 "the selectors do not cover");
         }
+        // The report names a function slot the way its type spells it (`uses f`), through the one
+        // signature printer the type text also uses.
+        std::vector<std::string_view> names;
+        if (type != nullptr) {
+            names.reserve(type->argNamesCount());
+            for (size_t i = 0; i < type->argNamesCount(); ++i) {
+                names.push_back(type->argNameAt(i));
+            }
+        }
+        camel::core::sem::SignatureText text;
+        text.argNames = names;
         builder.commit(
             write ? "a write to" : "a read of",
             resource.empty() ? std::string("a resource") : resource,
-            sem::toString(promised));
+            sem::toString(promised, text));
         return;
     }
     // A `pure` clause promises no write (design principles 3.3), so what broke it is a write and
@@ -1324,7 +1336,7 @@ bool Builder::operatorGroupWrites(const std::string &name) const {
         }
         if (const auto id = table.lookup(uri); id.has_value()) {
             if (const auto *facts = table.semantics(*id);
-                facts != nullptr && facts->resources && facts->resources->functionOperand) {
+                facts != nullptr && facts->resources && !facts->resources->functionSlots.empty()) {
                 return true;
             }
         }

@@ -255,9 +255,9 @@ void dumpOperators(const std::vector<module_ptr_t> &modules, std::ostream &os) {
             // The operand a function the operator runs is handed in: the declaration's `uses f`
             // names that function parameter, so the reference checker needs the binding itself.
             if (d.semantics != nullptr && d.semantics->resources &&
-                d.semantics->resources->functionOperand) {
+                !d.semantics->resources->functionSlots.empty()) {
                 os << ",\"function_operand\":"
-                   << jsonString(bindingText(*d.semantics->resources->functionOperand));
+                   << jsonString(bindingText(d.semantics->resources->functionSlots.front()));
             }
             // The access list and the two facts derived from it and from the fault table: what the
             // operator touches (each item with its read or write mode) and whether that reaches

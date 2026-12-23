@@ -220,6 +220,27 @@ expect_exit = 0
 expect_stdout_exact = "42\n5\n"
 
 [[tests]]
+name = "func_compound_condition"
+desc = "The function selection is read from the condition's syntax tree as a positive conjunctive atom: `is_numeric::<int>() && is_function::<F>()` selects F in the second conjunct, and a tag with that condition may carry a function name."
+kind = "behavior"
+case = "../../../cases/compile/tags/tag_compound_condition.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "5\n"
+
+[[tests]]
+name = "func_negated_condition"
+desc = "A negated `is_function` is not a positive conjunctive atom: `!is_function::<F>()` selects no type parameter as a function, so a tag whose parameter is declared `F` under that condition cannot carry a function name and is refused at the tag. The old text search would have selected it."
+kind = "negative"
+case = "../../../cases/compile/tags/err_tag_negated_condition.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::TagParameterType"
+expect_diagnostic_line = 11
+expect_diagnostic_column = 2
+expect_output_contains = ["The parameter 'f' of the tag 'notfn' is declared 'F'"]
+
+[[tests]]
 name = "func_signature"
 desc = "A tag parameter may declare a concrete function type instead (`f: (x: int) => int`), which fixes the signature a type parameter with `is_function` cannot: the tag is pasted with a function that has it, and the program runs as if the tag were not there."
 kind = "behavior"
