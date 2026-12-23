@@ -1,4 +1,4 @@
 [[card]]
-id = "C-1216-492"
-do = "GrowableFreeListAllocator::freeRecorded 只调 segment->freeRecorded、不 noteFreed：图块/图记录 usedBytes_ 不降 → 收集阈值失真、graph_space 3 条慢红"
-done = "freeRecorded 与 noteFreed 对齐、usedBytes_ 回落；grad_in_a_loop、encoded_graph_is_released、library_gradients_do_not_pile_up 转绿；changed/guards/AST"
+id = "C-1216-506"
+do = "C-485 复查：整份 cotangent 与成员槽同时存在时梯度被静默丢/取零（loop.cpp 只在成员槽全空才拆、collections!=0 不拆；oper.cpp:46、pick.cpp:45 有整份不看成员槽）；先写两例对照数值差分再修"
+done = "取聚合值梯度一条规则一处：整份拆到成员并与成员槽相加，循环/运算/PICK 都调它；或指出规范化保证行并改用断言拒绝；两例与数值差分绿、changed/guards/AST"

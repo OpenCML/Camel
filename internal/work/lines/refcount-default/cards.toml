@@ -44,3 +44,9 @@ id = "C-1216-364"
 do = "默认改成引用计数，删掉旧回收器、根句柄、安全点等"
 done = "默认模式整层没有新增红灯；旧回收器代码为 0"
 after = ["C-1216-463", "C-1216-471", "C-1216-285", "C-1216-449", "C-1216-317", "C-1216-450", "C-1216-345", "C-1216-466", "C-1216-467"]
+
+[[card]]
+id = "C-1216-505"
+do = "counts/stress 既有未归还：cast.cpp:572 enter-cast Result 元组、rewrite/module.cpp:3535 Ok 元组、struct.cpp:920 __concat_arr__ 数组持续 premature，stdlib 少量暂态 leak（creation_ops:63 等）；查多还/漏还并修"
+done = "这些 site 在 --gc-stress safepoint=1 的 counts 报告不再 premature、真例 leak 0；changed/guards/AST"
+after = ["C-1216-467"]
