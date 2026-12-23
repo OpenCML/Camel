@@ -114,6 +114,11 @@ function pass() {
                 if (state.branches[name]?.sha === sha) seen[name] = { ...state.branches[name], outcome: 'landed' }
                 continue
             }
+            // Commits that bring nothing, like a merge of integration into the branch, leave nothing to land.
+            if (run(['merge-tree', '--write-tree', integration, sha]).stdout?.trim() === git(['rev-parse', `${integration}^{tree}`])) {
+                seen[name] = { sha, outcome: 'landed', at: Date.now(), since: Date.now() }
+                continue
+            }
             const last = state.branches[name]
             const same = last?.sha === sha
             if (same && (last.outcome === 'needs-build' || (last.outcome === 'failed' && Date.now() - last.at < RETRY_FAILED))) {
