@@ -87,8 +87,9 @@ $installDir = (Join-Path ([System.IO.Path]::GetTempPath()) ('camel-install-' + [
 New-Item -ItemType Directory -Path $installDir -Force | Out-Null
 Copy-Item (Join-Path $PSScriptRoot 'host/camel-run.sh') (Join-Path $installDir 'camel-run')
 Copy-Item $script (Join-Path $installDir 'host-slots.sh')
-$digestRun = (Get-FileHash (Join-Path $installDir 'camel-run') -Algorithm SHA256).Hash.ToLower()
-$digestSlots = (Get-FileHash (Join-Path $installDir 'host-slots.sh') -Algorithm SHA256).Hash.ToLower()
+function Digest([string]$name) { ((& $bashExe -c "sha256sum < '$installDir/$name'" | Out-String).Trim() -split ' ')[0] }
+$digestRun = Digest 'camel-run'
+$digestSlots = Digest 'host-slots.sh'
 Set-Content -LiteralPath (Join-Path $installDir 'camel-run.sha') -Value "0123456789abcdef $digestRun $digestSlots" -Encoding ascii
 # A native command's stderr is an answer here, not an error: `status` says so there when the host has no flock.
 $ErrorActionPreference = 'Continue'

@@ -1654,10 +1654,13 @@ function checkChangedTools(files, hostCheck) {
         if (SELF_TEST.test(file) && fs.existsSync(path.join(seat, file))) tests.add(file)
     }
     const shell = process.platform === 'win32' ? 'powershell' : 'pwsh'
+    // Windows PowerShell started below pwsh inherits pwsh's module path and finds modules it cannot load
+    // (`Get-FileHash` is then no command). Without the variable it builds its own.
+    const testEnv = Object.fromEntries(Object.entries(process.env).filter(([name]) => name.toUpperCase() !== 'PSMODULEPATH'))
     const tail = (out) => `${out.stdout ?? ''}${out.stderr ?? ''}`.trim().split('\n').slice(-8).join('\n  ')
     for (const test of [...tests].sort()) {
         const command = test.endsWith('.ps1') ? [shell, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', test]] : [process.execPath, [test]]
-        const out = spawnSync(command[0], command[1], { cwd: seat, encoding: 'utf8', timeout: 600_000, maxBuffer: 1 << 26 })
+        const out = spawnSync(command[0], command[1], { cwd: seat, env: testEnv, encoding: 'utf8', timeout: 600_000, maxBuffer: 1 << 26 })
         process.stdout.write(`merge-batch: self-test ${test}: exit ${out.status}\n`)
         if (out.status !== 0) return `the self-test ${test} fails on the merged tree:\n  ${tail(out)}`
     }
