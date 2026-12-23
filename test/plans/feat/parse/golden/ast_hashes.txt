@@ -4811,6 +4811,7 @@ b9a93bfb1ef08b52 ok test/cases/modules/rules/requires_nd.cml
 de957aab625aafeb ok test/cases/modules/rules/requires_nd_target.cml
 7e448a1bfdfb8414 ok test/cases/modules/rules/requires_target.cml
 26ab0a5e4eda8453 ok test/cases/modules/rules/rule_both_heads.cml
+17d4403705a149c7 ok test/cases/modules/rules/rule_rhs_closure.cml
 d6e75643f0181322 ok test/cases/modules/rules/rule_side_reads_param.cml
 1b3c4d53f1445cc8 ok test/cases/modules/rules/rule_with_compile_time_args.cml
 cefc9ab19e1dd0bf ok test/cases/modules/rules/rules_static_array.cml

@@ -1698,6 +1698,17 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 20000
 
 [[tests]]
+name = "rules.right_side_builds_a_closure"
+desc = "A rule's right side builds a closure: `call_with_k` writes `func (dx) { dx + k }` over its `with` parameter and `call_two_with_x` writes `func (dx) { dx + x }` over a pattern variable. Under the first rule `higher` returns a closure adding 7 (17, where the program as written prints 13); under the second `higher_two` returns a closure adding the matched 3 (13, where the program as written prints 17)."
+kind = "behavior"
+case = "../../../cases/modules/rules/rule_rhs_closure.cml"
+args = ["${case}", "rule_rhs_closure::apply", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["17\n13\n"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
 name = "rules.type_and_with_parameters_are_one_channel"
 desc = "A rule may declare type parameters and `with` parameters together: the same declaration is generic in `::<T>` (instantiated at the type of the matched constant) and a function of `tile` (bound by `scaled_zero<7>`), and the two are one instance whose key is the pair. The rule fires at `7`, which the printed value shows."
 kind = "behavior"

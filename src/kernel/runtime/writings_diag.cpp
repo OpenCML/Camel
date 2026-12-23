@@ -191,6 +191,8 @@ RuleMiss DraftWritings::whyNot(const Rule &rule, gc_node_ref_t node) {
             return std::format(
                 "{} is a computed constant, which only a right side may write",
                 where);
+        case Pattern::Kind::Bind:
+            return std::format("{} is a closure, which only a right side may write", where);
         case Pattern::Kind::Segment:
             return std::format("{} is a statement block, not a value", where);
         case Pattern::Kind::Var: {

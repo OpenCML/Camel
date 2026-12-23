@@ -1,0 +1,49 @@
+/**
+ * A rule's right side builds a closure that reads what the rule matched.
+ *
+ * `call_with_k` matches a call through a function parameter and writes a closure that adds the
+ * bound `with` value; the closure reads `k` and nothing else. `higher` calls `f(x)`, so under
+ * `call_with_k<7>` the closure it returns adds 7: the program prints 17 where it prints 13
+ * without the rule.
+ *
+ * `call_two_with_x` matches a two-argument call and writes a closure that adds the matched `x`:
+ * the closure captures the pattern variable. `higher_two` calls `f(x, y)`, so under the rule the
+ * closure it returns adds 3: the program prints 13 where it prints 17 without the rule.
+ */
+import { rewrite } from rewrite
+
+with <k: int = 1>
+rule call_with_k(f: (x: int) => (dx: int) => int, x: int) when k > 0 {
+    f(x) => func (dx: int) => int { dx + k }
+}
+
+rule call_two_with_x(f: (x: int, y: int) => (dx: int) => int, x: int, y: int) {
+    f(x, y) => func (dx: int) => int { dx + x }
+}
+
+export func apply::<F>(p: F) => F! {
+    return p->rewrite<[call_with_k<7>, call_two_with_x]>
+}
+
+func make(x: int) => (dx: int) => int {
+    return func (dx: int) => int { x + dx }
+}
+
+func higher(f: (x: int) => (dx: int) => int, x: int) => (dx: int) => int {
+    return f(x)
+}
+
+func make_two(x: int, y: int) => (dx: int) => int {
+    return func (dx: int) => int { x + y + dx }
+}
+
+func higher_two(f: (x: int, y: int) => (dx: int) => int, x: int, y: int) => (dx: int) => int {
+    return f(x, y)
+}
+
+func main() sync {
+    let h = higher(make, 3)
+    println(h(10))
+    let h2 = higher_two(make_two, 3, 4)
+    println(h2(10))
+}

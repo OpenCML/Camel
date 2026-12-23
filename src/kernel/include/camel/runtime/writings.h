@@ -162,7 +162,7 @@ struct PatternAccess {
 };
 
 struct Pattern {
-    enum class Kind : uint8_t { Var, Constant, Op, Compute, Segment, Call };
+    enum class Kind : uint8_t { Var, Constant, Op, Compute, Segment, Call, Bind };
     Kind kind                = Kind::Var;
     uint32_t var             = 0;
     bool constOnly           = false;
@@ -170,6 +170,12 @@ struct Pattern {
     /// a function value; the rest are its arguments. `staticCall` says the call is expanded when
     /// the right side is built.
     bool staticCall          = false;
+    /// Bind (a right side building a closure or a partial application): the function graph the
+    /// value closes over, and as `args` the captures in the order that graph's captured ports take.
+    GraphId bindTarget       = kInvalidGraphId;
+    /// The program `bindTarget` names: an instance's graphs live in the program the rule was
+    /// published in, which is not always the program the rewrite edits.
+    const Program *bindProgram = nullptr;
     camel::core::OperId oper = camel::core::kNoOper;
     // Constant: the bits and the type; Var, Op, Compute: the type of the value (null: any type).
     // `value` is mutable because the patterns of a rule are compiled once and a collection during
@@ -198,6 +204,9 @@ Pattern patCompute(
     camel::core::type::Type *type, std::function<slot_t(std::span<const slot_t>)> compute,
     std::vector<Pattern> args);
 Pattern patCall(std::vector<Pattern> args, camel::core::type::Type *type, bool staticCall = false);
+Pattern patBind(
+    GraphId target, const Program *program, std::vector<Pattern> captures,
+    camel::core::type::Type *type);
 
 class DraftWritings;
 
@@ -669,6 +678,12 @@ class DraftWritings : private WritingObserver {
     void setStaticCallExpander(StaticCallExpander expander) {
         staticCallExpander_ = std::move(expander);
     }
+    /// Says a graph the right side builds a closure over is one the edit makes in the program it
+    /// edits. A rule's function graph lives in the program the rule instance was published in; a
+    /// right side that closes over it brings it into the edited program, and the commit must know
+    /// that graph as the edit's own rather than as one it was given.
+    using MadeGraphHook = std::function<void(GCGraph *)>;
+    void setMadeGraphHook(MadeGraphHook hook) { madeGraphHook_ = std::move(hook); }
     /// Applies the rules to the writings, adding writings, until nothing new is found or the
     /// budget is used up. The same rules, graph and budget give the same writings.
     ///
@@ -918,6 +933,7 @@ class DraftWritings : private WritingObserver {
     bool greedy_ = false; // rewrite(): nodes are replaced, so nothing is looked up by key
     camel::core::sem::NumericPolicy policy_;
     StaticCallExpander staticCallExpander_;
+    MadeGraphHook madeGraphHook_;
     /// The `static` call nodes the current application's right side deferred; the application
     /// expands them once it has placed and cleaned up its replacement (a saturation expands as it
     /// builds). The list is empty between applications, and an application mark restores it.
