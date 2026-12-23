@@ -1037,7 +1037,13 @@ bool Builder::declarationHasOperator(const GCT::node_ptr_t &gct) {
     if (tagged.has_value()) {
         uri = *tagged;
     }
-    if (!camel::core::OperatorTable::instance().find(uri).has_value()) {
+    // The operator is registered or has a pass kernel, whether or not its record is installed
+    // yet: a pass declaration's record is made from the declaration itself, so asking for the
+    // record here would make the declaration look like no operator and defer that record until
+    // after a cached body has already been tried.
+    const bool registered = camel::core::OperatorTable::instance().lookup(uri).has_value();
+    const bool passKernel = context_ != nullptr && context_->execMgr().passKernelOf(uri) != nullptr;
+    if (!registered && !passKernel) {
         return false;
     }
     if (tagged.has_value()) {
@@ -1105,6 +1111,11 @@ void_ptr_t Builder::visitDeclNode(const GCT::node_ptr_t &gct) {
         // else -- the value reaches it as one of the call's `with` slots, as a `with` parameter's
         // value always does.
         declareNativeOperator(gct);
+        if (isPassDeclaration(gct)) {
+            // The declaration itself made the operator and its record; the export list must not
+            // make them a second time when it reaches the pass.
+            currentUnit()->passOperatorDeclarations.insert(gct->name());
+        }
         LEAVE("DECL");
         return nullptr;
     }

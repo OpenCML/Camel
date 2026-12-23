@@ -114,6 +114,16 @@ bool checkUnit(const UnitBody &body, std::string &detail) {
             return false;
         }
     }
+    if (body.operatorTable.size() > kCountCeiling) {
+        detail = "the body holds more operators than this format counts";
+        return false;
+    }
+    for (std::size_t index = 0; index < body.operatorTable.size(); ++index) {
+        if (body.operatorTable[index].empty()) {
+            detail = "operator table entry " + std::to_string(index + 1) + " is empty";
+            return false;
+        }
+    }
     if (body.origins.size() > kCountCeiling) {
         detail = "the body holds more source origins than this format counts";
         return false;
@@ -318,6 +328,10 @@ UnitBodyEncoding encodeUnitBody(const UnitBody &body) {
         }
         putU32(bytes, graph.graphOrigin);
     }
+    putU32(bytes, static_cast<std::uint32_t>(body.operatorTable.size()));
+    for (const std::string &uri : body.operatorTable) {
+        putString(bytes, uri);
+    }
     answer.encoded = true;
     return answer;
 }
@@ -495,6 +509,22 @@ bool decodeUnitBody(std::string_view bytes, UnitBody &body, std::string &detail)
         }
         if (!cursor.u32(graph.graphOrigin)) {
             detail = "the body ends before graph " + std::to_string(index) + "'s graph origin";
+            return false;
+        }
+    }
+    std::uint32_t operatorCount = 0;
+    if (!cursor.u32(operatorCount)) {
+        detail = "the body ends before its operator table count";
+        return false;
+    }
+    if (operatorCount > kCountCeiling) {
+        detail = "the body counts " + std::to_string(operatorCount) + " operators";
+        return false;
+    }
+    body.operatorTable.resize(operatorCount);
+    for (std::uint32_t index = 0; index < operatorCount; ++index) {
+        if (!cursor.text(body.operatorTable[index]) || body.operatorTable[index].empty()) {
+            detail = "the body ends inside operator table entry " + std::to_string(index + 1);
             return false;
         }
     }
