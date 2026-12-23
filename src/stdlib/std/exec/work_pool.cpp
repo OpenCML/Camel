@@ -271,7 +271,8 @@ struct alignas(64) WorkPool::Worker {
     WorkPool *pool = nullptr;
     unsigned id    = 0;
     /// This participant's own parking spot: 1 means parked, 0 awake/wake requested. The worker
-    /// sets it before its bit in `parked_`; a waker clears the bit, then stores 0 and notifies.
+    /// sets it before its bit in `parked_`; a waker clears the bit, then writes 0 and notifies
+    /// through wakeThread (that write is seq_cst; the reason is there).
     std::atomic<std::uint32_t> wake{0};
     /// The participant that last took one of this worker's tokens: the queue a join looks at first.
     std::atomic<unsigned> lastThief{WorkPool::kNotAWorker};
@@ -557,19 +558,25 @@ void WorkPool::unparkSelf(unsigned id) {
     workers_[id]->wake.store(0, std::memory_order_release);
 }
 
+void WorkPool::wakeThread(Worker &worker) {
+    // libstdc++'s atomic wait notifier checks its waiter count before deciding whether to enter
+    // the kernel (`std::__detail::__notify_impl`; the header-only implementation in older libstdc++
+    // calls it `_M_notify`), and a release store of 0 on x86 can still sit in the store buffer
+    // when that check runs, so the notifier can see no waiter, skip the wake, and the waiter can
+    // then sleep on the old 1. The exchange with seq_cst orders the 0 before that check: a waiter
+    // that has already counted itself in is seen and woken, and one that counts itself in later
+    // reads the 0 and does not wait. Keep this the one place that writes a parking word to 0 and
+    // notifies it.
+    worker.wake.exchange(0, std::memory_order_seq_cst);
+    worker.wake.notify_one();
+}
+
 void WorkPool::wakeSlot(unsigned id) {
     if (id >= workers_.size()) {
         return;
     }
-    const std::uint64_t old =
-        parked_[id >> 6].fetch_and(~(1ull << (id & 63u)), std::memory_order_seq_cst);
-    Worker &worker = *workers_[id];
-    worker.wake.store(0, std::memory_order_release);
-    // Only a thread whose parked bit was set can be in the system wait (its wait loop tests the
-    // same bit); waking one that is running or looking costs a futex call for nothing.
-    if ((old & (1ull << (id & 63u))) != 0) {
-        worker.wake.notify_one();
-    }
+    parked_[id >> 6].fetch_and(~(1ull << (id & 63u)), std::memory_order_seq_cst);
+    wakeThread(*workers_[id]);
 }
 
 void WorkPool::wakeOne() {
@@ -582,9 +589,7 @@ void WorkPool::wakeOne() {
             if ((old & mask) != 0) {
                 const unsigned id = word * 64u + bit;
                 if (id < workers_.size()) {
-                    Worker &worker = *workers_[id];
-                    worker.wake.store(0, std::memory_order_release);
-                    worker.wake.notify_one();
+                    wakeThread(*workers_[id]);
                 }
                 return;
             }
