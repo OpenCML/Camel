@@ -2,9 +2,9 @@
 // takes a `float` and hands on an `int` -- so a draft that republishes `takes_int` under
 // `takes_float`'s signature writes a signature whose *parameter* type is another one and whose exit
 // type is the same. That is what keeps the two halves of the promise apart: the value a graph hands
-// on is already checked against the signature (`EdgeChecker::checkReturnValueType`, whose refusal is
-// `RuntimeDiag::ExitTypeMismatch`), so a signature with another exit type would be refused for that
-// reason and the port would never be the question. Here only the port can be.
+// on is already checked against the signature (`EdgeChecker::checkReturnValueType`), so a signature
+// with another exit type would be refused for that reason and the port would never be the question.
+// Here only the port can be.
 //
 // `mirror_int`'s signature has the same parameter types, so the same replacement under it is the
 // positive half: a signature replacement that has nothing to disagree about.

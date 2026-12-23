@@ -360,7 +360,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `StreamConsumedTwice` | The stream written here has more than one consumer, including {0} and {1}: its writes happen once per consumption. |
 | `StreamWritesUnread` | The stream written here is never read, so the writes its elements would do never happen. |
 
-**Run time and passes — errors** (`RuntimeDiag`) — 57
+**Run time and passes — errors** (`RuntimeDiag`) — 56
 
 | `RuntimeError` | An error has occurred: {0}. |
 | `DivisionByZero` | Attempted division by zero. |
@@ -373,7 +373,6 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `PassInternalError` | Pass '{0}' failed with an internal error: {1}. |
 | `PassBoundaryResources` | Pass '{0}' changed the ambient resources the program touches: before {1}, after {2}. |
 | `PassBoundaryNodes` | Pass '{0}' returned a program whose {1} has no {2}. |
-| `ExitTypeMismatch` | The value the graph '{0}' hands on has type '{1}', and the graph declares '{2}'; the value is {3}. |
 | `PassBoundaryPorts` | Pass '{0}' returned a program whose operator node {1} no longer matches its declaration: {2}. |
 | `PassEffectContainment` | Pass '{0}' returned a program whose call site reaches past the type it declares: {1} |
 | `PassEffectBeyondType` | '{0}' committed a graph that reaches past the effect its own type declares: {1} |
