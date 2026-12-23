@@ -27,38 +27,60 @@ function wall(k, [x, y, w, h], work, a = 1) {
 const measure = (s, size) => { c.font = `700 ${size}px Head`; c.letterSpacing = `${-0.046 * size}px`; return c.measureText(s).width; };
 const FIELD = [L, 330, R - L, 560], thousands = (n) => n.toLocaleString('en-US'), phase = (t) => (t / BEAT) % 1;
 
-// The wall from close by: rows of cores that go on past the picture, `cell` wide, of which only core `now` works.
-function near(y, h, cell, now, did, a = 1) {
-    if (a * A <= 0.003) return;
-    for (let r = 0; r * cell < h; r++) for (let q = 0; L + q * cell < 1920; q++) {
-        const i = r * 128 + q, s = Math.min(cell * 0.86, h - r * cell);
-        box(L + q * cell, y + r * cell, cell * 0.86, s, FAINT, a, 0);
-        if (i <= now) box(L + q * cell, y + r * cell, cell * 0.86 * (i < now ? 1 : clamp(did)), s, i < now ? '#a1a1a6' : INK, a, 0);
+// ---- one core, and thousands ----
+
+// Pieces of work one after another on one core: each shorter than the last, until they get no shorter.
+const SHRINK = Array.from({ length: 14 }, (_, i) => 190 * 0.86 ** i), LEAST = 23, FLAT = SHRINK.reduce((a, b) => a + b, 0);
+const YEARS = [['1975', 0], ['1985', 4], ['1995', 9], ['2005', 14]].map(([y, i]) => [y, SHRINK.slice(0, i).reduce((a, b) => a + b, 0)]);
+// what the other cores do: pieces of many lengths, not the same on any two
+const MANY = Array.from({ length: 41 }, (_, i) => 14 + ((i * 29) % 41) * 0.62), ROUND = MANY.reduce((a, b) => a + b, 0);
+function* pieces(core, from, to) {
+    let x = 0, i = 0;
+    if (core) { x = Math.floor(from / ROUND) * ROUND - ((core * 0.618034) % 1) * ROUND; i = 0; }
+    for (; x < to; i++) {
+        const w = core ? MANY[(i + core * 7) % 41] : SHRINK[i] ?? LEAST;
+        if (x + w > from) yield [x, w];
+        x += w;
     }
 }
-// Doing one thing after another got faster because each thing got shorter; now many are done in the same moment.
-// And a wall of cores with nobody to say what may go together is as good as one core.
+const CORE = 0.84; // of the height of a row, the rest is the space to the next
+// A row is a core, from left to right is time, and a block is a piece of work: that is the whole picture.
+// The pieces got shorter until they could not, then there were more rows; and a program comes with work for one row.
 function hardware(t) {
-    const today = heard('wall', 1), grow = heard('wall', 1, 'get'), k = 12 * ramp(t, grow, heard('wall', 1, 'time')), n = 2 ** Math.round(k), busy = heard('wall', 1, 'time') - 0.2, look = heard('wall', 3, 'has') - 0.3;
-    const first = 1 - E(t, today - 0.1, 0.5), begin = heard('wall', 0, 'decades'), done = (R - L) * ramp(t, begin, heard('wall', 0, 'quickly') + 0.5);
-    // from left to right is time, and each thing takes less of it than the last
-    for (let i = 0, x = 0, w = 262; x < R - L - 2; i++) {
-        const wide = Math.min(w, R - L - x);
-        block('ink', [L + x, 470, Math.max(1.5, wide - Math.min(8, wide * 0.2)), 150], '', { a: first * E(t, 0.1, 0.4), did: clamp((done - x) / wide), pale: 0.08, r: 8 });
-        x += w;
-        w = Math.max(3, w * 0.842);
+    const begin = 0.35, stop = heard('wall', 1, '2005') - 0.1, more = heard('wall', 2, 'more') - 0.5, all = heard('wall', 2, 'thousands'), dry = heard('wall', 3, 'but') - 0.1, comes = heard('wall', 3, 'something') - 0.2, close = heard('wall', 3, 'which') - 0.1;
+    // the work done so far, where on the picture that is, and how wide a unit of it is
+    const V = FLAT / (stop - begin), pan = E(t, more, 1.6), S = mix(1, 3, pan), h = V * (Math.max(begin, Math.min(t, more)) - begin) + (V / 3) * Math.max(0, t - more);
+    const head = mix(t < stop ? L + h : L + FLAT + 190 * (1 - Math.exp((-(t - stop) * V) / 190)), 1640, pan), gone = 2300 * ramp(t, dry, dry + 1.3) ** 2, X = (w) => head + (w - h) * S - gone;
+    const out = E(t, more, all - more + 0.4), back = E(t, dry + 0.9, 1.3), near = E(t, close, 1.5);
+    // rows only a few dots high are kept a whole number of dots apart, or their gaps would make a pattern of their own
+    const dot = c.getTransform().a, whole = (p) => (p * dot < 16 ? Math.max(2, Math.round(p * dot)) / dot : p);
+    const pitch = whole(Math.exp(mix(mix(mix(Math.log(178), Math.log(6), out), Math.log(34), back), Math.log(78 / CORE), near))), top = mix(mix(470, 310, out), 700, near);
+    const even = (v) => Math.round(v * dot) / dot, still = pitch * dot < 16, tracks = 1 - E(t, ended('wall', 3) - 0.35, 0.6), count = 2 ** (12 * out);
+    const left = mix(L, 0, pan), right = mix(R, 1920, pan);
+    for (let r = 0, y = top; y < 1000 && r < count; r++, y = top + r * pitch) {
+        const a = r ? clamp(count - r) : 1, tall = still ? Math.max(1 / dot, Math.min(pitch - 1 / dot, even(pitch * CORE))) : pitch * CORE, at = still ? even(top) + r * pitch : y;
+        box(left, at, right - left, tall, FAINT, a * 0.5 * tracks * E(t, 0, 0.4), Math.min(8, tall * 0.1));
+        if (gone >= 2300) continue;
+        c.globalAlpha = a * A;
+        c.fillStyle = INK;
+        c.beginPath();
+        for (const [x, w] of pieces(r, h - (head - gone) / S, h)) {
+            const x0 = X(x), wide = w * S, gap = Math.min(7, wide * 0.16);
+            c.roundRect(x0, at, Math.max(0.5, Math.min(wide - gap, X(h) - x0)), tall, Math.min(8, tall * 0.1, wide * 0.2));
+        }
+        c.fill();
     }
-    label('Time', L, 670, first * E(t, 0.1, 0.4));
-    const close = E(t, look, 1.1), start = look + 1.1, single = Math.floor((t - start) / BEAT), there = E(t, today, 0.5);
-    if (close < 1) wall(k, [L, 330, FIELD[2], FIELD[3]].map((v, i) => (i > 1 ? v * Math.exp(close * Math.log(5.5)) : v)), (q, r) => {
-        const from = busy + 0.5 * (q / 128);
-        if (t >= busy) return [ramp(t, from, from + 0.2) * (0.35 + 0.65 * phase(t - busy + BEAT * 0.5)) * (1 - ramp(t, look - 0.1, look + 0.2))];
-        return [k < 12 ? phase(t) : 0];
-    }, there);
-    else near(330, 560, 66, single, phase(t - start));
-    // nothing below the wall but the narration
-    box(0, 890, 1920, 190, BG, close > 0 ? 1 : 0, 0);
-    big(`${thousands(t >= start - 0.4 ? 1 : n)} at a time`, L - 6, 230, E(t, 0.1, 0.4) * (1 - ramp(t, look, look + 0.2) + ramp(t, start - 0.4, start - 0.2)));
+    // the years go by with the work
+    YEARS.forEach(([year, at]) => label(year, X(at), 676, ramp(h, at, at + 40) * (1 - ramp(t, more - 0.2, more + 0.3)) * ramp(X(at), L - 90, L), { fill: year === '2005' ? INK : DIM }));
+    // the five lines of the next scene, still without their names while the row is thin
+    WORK.forEach(([v, name], i) => {
+        const [x, , w] = queue(i, 0), say = ramp(pitch, 60, 90);
+        block(v, [x, top, w, pitch * CORE], say > 0.5 ? name : '', { a: E(t, comes + i * 0.06, 0.3), did: ramp(t, comes + 0.5 + i * 0.45, comes + 0.95 + i * 0.45), r: Math.min(14, pitch * 0.15) });
+    });
+    box(0, 930, 1920, 150, BG, 1, 0);
+    const n = Math.min(4096, Math.ceil(count - 0.5)), title = `${thousands(n)}\u2005core${n > 1 ? 's' : ''}`, shown = E(t, 0.1, 0.4) * (1 - ramp(near, 0, 0.35));
+    big(title, L - 6, 230, shown);
+    big('1\u2005busy', L - 6 + measure(title, 124) + 48, 230, shown * E(t, comes + 0.5, 0.4), { fill: DIM });
 }
 
 // ---- what the lines say, and what they need ----
@@ -93,7 +115,7 @@ function need(t) {
         WORK.forEach(([v, name], i) => {
             const g = ease(ramp(t, split + 0.1, split + 0.9)), rest = lanes(i, 640 + 60 * (1 - g)), to = [...at(i), ...size], put = E(t, from + 0.05 * i, 0.6);
             if (put > 0) block(v, tween(lanes(i, 700), to, put), name, { a: ramp(put, 0, 0.3) * q });
-            if (!n && put <= 0.3) { const did = ramp(t, top + i * took, top + (i + 1) * took); if (did > 0) block(v, tween(drop(queue(i, 700), lanes(i, 700), same), rest, 0), name, { did, pale: 0, a: (1 - 0.8 * wants * (1 - m)) * (1 - ramp(put, 0, 0.3)) }); }
+            if (!n && put <= 0.3) { const did = ramp(t, top + i * took, top + (i + 1) * took), before = 1 - E(t, 0.1, 0.6); if (before > 0) block(v, queue(i, 700), name, { a: before }); if (did < 1) block(v, queue(i, 700), name, { did: 0, a: 1 - before }); if (did > 0) block(v, tween(drop(queue(i, 700), lanes(i, 700), same), rest, 0), name, { did, pale: 0, a: (1 - 0.8 * wants * (1 - m)) * (1 - ramp(put, 0, 0.3)) }); }
             if (!n) text(String(i + 1), x + 82, 318 + i * 88 + 45, { font: '700 32px Code', fill: DIM, align: 'center', a: a * q });
         });
     });
@@ -347,7 +369,7 @@ function home(t) {
 // ---- the film ----
 
 // `joined` scenes go on from the last picture of the one before; the others come in over a moment.
-const PLAN = { wall: [hardware], need: [need], record: [record], camel: [camel], run: [running, true], count: [counting, true], value: [handed], home: [home] };
+const PLAN = { wall: [hardware], need: [need, true], record: [record], camel: [camel], run: [running, true], count: [counting, true], value: [handed], home: [home] };
 const SCENES = VOICE.map((s) => ({ ...s, draw: PLAN[s.name][0], joined: PLAN[s.name][1] })), LENGTH = SCENES.at(-1).at + SCENES.at(-1).length;
 SCENES.forEach((s, i) => { s.held = SCENES[i + 1]?.joined; });
 const SAID = SCENES.flatMap((s) => s.lines.map((l) => ({ from: s.at + l.at, to: s.at + l.end, zh: l.zh })));
