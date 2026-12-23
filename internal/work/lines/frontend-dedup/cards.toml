@@ -19,3 +19,8 @@ id = "C-1216-507"
 do = "uses 从句的打印有五份一样的拼接（parse/resource_clause.cpp、core/resource_semantics.cpp、gir/builder_modules.cpp、core/type/text.cpp、tools/format/fmt.cpp）：一项裸、多项方括号；收成 core 一个函数，五处都调它"
 done = "五处同一函数；打印输出不变；图与诊断逐例比快照、changed/guards/AST；旧路没有"
 after = ["C-1216-487"]
+
+[[card]]
+id = "C-1216-510"
+do = "建图器不再自己推表达式的类型。inferTypeOf（builder_generics.cpp，为 typeof 另建一张丢弃的图）改读检查器给操作数记下的类型；defaultTypeOf 改读检查器给字面量记下的类型"
+done = "gir/ 里没有这两个函数，也没有为求类型而建的丢弃图；TypeOfNotAValue 只在检查器里报一次；typeof 的图与诊断逐例比快照，不同的逐条归因；changed 对当前红表 new=0"
