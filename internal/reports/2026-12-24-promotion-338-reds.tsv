@@ -1,4 +1,4 @@
-# 172 failed in this layer; 5 taken in as known; 168 left in this table, 1 not read here and carried from the baseline
+# 161 failed in this layer; 5 taken in as known; 156 left in this table
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
 compile.literal_context	context.loop_state.fvm	exit	expected exit 0, got exit 1
@@ -34,9 +34,8 @@ feat.modules.onnx_cc_backward	cc_backward_export.ort	exit	expected exit 0, got e
 feat.modules.onnx_cc_backward	cc_backward_residuals.nvm	exit	expected exit 0, got exit 1
 feat.tools.cpu_report_termination	runner.timeout_records_the_cpu_of_a_busy_case	exit	expected exit 0, got exit 1
 floatgate	floatgate.f32_loop_state_cotangent_port.nvm	exit	expected exit 0, got exit 1
-gpu.block_residency	adam_three_rounds_cuda	unread	the baseline held this as a red; this reading did not read it, so it stays a red until a reading finds it green
+gpu.block_residency	adam_three_rounds_cuda	assertion	verification exited 1
 gpu.tiles	resident_loop_declares_its_blocks	exit	expected exit 0, got exit 1
-linear.jit_framed	framed.loops.regions.compiled.inline	assertion	output does not contain 'OnDemand: compiled & cached graph 'main' as framed code; loop rounds: helper: the round takes the next element of a sequence (8 loops), helper: the round collects the values it produces (3 loops), native rounds\n'
 linear.loop_collect	loops.collect.shapes.fvm	exit	expected exit 0, got exit 1
 linear.loop_collect	loops.collect.shapes.jit	exit	expected exit 0, got exit 1
 linear.loop_collect	loops.collect.shapes.nvm	exit	expected exit 0, got exit 1
@@ -46,7 +45,6 @@ linear.loops	loops.grad_loop_collect	exit	expected exit 0, got exit 1
 linear.loops	loops.hof_compact_element_view.fvm	assertion	expect_stdout_exact differs: first difference at offset 25 (expected 29 chars, got 29 chars): expected "10000 1 5000 1\\n100000000 0 0\\n", got "10000 1 5000 1\\n100000000 1 0\\n"
 linear.loops	loops.hof_compact_element_view.jit	assertion	expect_stdout_exact differs: first difference at offset 25 (expected 29 chars, got 29 chars): expected "10000 1 5000 1\\n100000000 0 0\\n", got "10000 1 5000 1\\n100000000 1 0\\n"
 linear.loops	loops.hof_compact_element_view.nvm	assertion	expect_stdout_exact differs: first difference at offset 25 (expected 29 chars, got 29 chars): expected "10000 1 5000 1\\n100000000 0 0\\n", got "10000 1 5000 1\\n100000000 1 0\\n"
-linear.loops_in_arms	loops_in_arms.regions	assertion	stdout does not contain 'breaks the branch-arm invariant'
 linear.order_edges_regions	order_edges_regions.interp	assertion	verification exited 1
 linear.order_edges_regions	order_edges_regions.nvm	assertion	verification exited 1
 loop_gradient	loop_gradient.body_effect_runs_once_per_round.fvm	exit	expected exit 0, got exit 1
@@ -100,7 +98,6 @@ modules.autodiff_library_reverse	autodiff.struct_loop_state.fvm	exit	expected ex
 modules.autodiff_library_reverse	autodiff.struct_loop_state.nvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.two_loops.fvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.two_loops.nvm	exit	expected exit 0, got exit 1
-modules.graph	draft_id_is_refused_and_the_published_id_is_a_position	exit	expected exit 0, got exit 1
 modules.graph_inline	a_function_nodes_refusal_reads_the_clause_of_the_body_it_names	assertion	stdout does not contain '[commit] refused:'
 modules.index_semantics	declaration_evaluator	assertion	verification exited 1
 modules.onnx	export_array_fold	exit	expected exit 0, got exit 1
@@ -123,18 +120,8 @@ modules.tiles	loop_structure_jit	exit	expected exit 0, got exit 1
 modules.tiles	loop_structure_nvm	exit	expected exit 0, got exit 1
 modules.tiles	loop_structure_prl	exit	expected exit 0, got exit 1
 opt.camel_inline_order_edge	camel_inline.fs_copies_order	exit	expected exit 0, got exit 1
-opt.camel_inline_order_edge	camel_inline.two_call_sites.order_edge_and_boundary	assertion	verification exited 1
-opt.camel_optimize	camel_optimize.rounds.by_camel	assertion	stdout does not contain '"nodes":14,'
-opt.camel_optimize	camel_optimize.rounds.by_cpp	assertion	stdout does not contain '"nodes":12,'
-opt.camel_optimize	camel_optimize.rounds.max_rounds	assertion	stdout does not contain '"nodes":18,'
-opt.camel_optimize	camel_optimize.rounds.one_round_is_not_enough	assertion	stdout does not contain '"nodes":18,'
-opt.camel_passes	camel_passes.cse.after_inline.by_cpp	assertion	stdout does not contain '"nodes":11'
-opt.camel_passes	camel_passes.dce.by_cpp	assertion	snapshot differs from golden
 opt.commit_refusal	commit_refusal.loop_body_read	exit	expected exit 0, got exit 1
-opt.cxx_isolation	cxx_isolation.inline_figure1.by_cpp	assertion	verification exited 1
-opt.inline_cycle	inline_cycle.within_call_fold_then_inline	assertion	verification exited 1
 opt.inline_cycle	inline_cycle.within_call_no_pass	assertion	verification exited 1
-para.core	merge_sort_small.prl	assertion	verification exited 1
 regress.extract_cycle_wait_closure	extract.cycle_wait_closure.default_cost	exit	expected exit 0, got exit 1
 regress.extract_cycle_wait_closure	extract.cycle_wait_closure.nodes	exit	expected exit 0, got exit 1
 regress.extract_cycle_wait_closure	extract.cycle_wait_closure.plain	exit	expected exit 0, got exit 1
@@ -143,13 +130,14 @@ runtime.block_body	runtime.block_body.the_body_is_a_program_of_its_own	exit	expe
 runtime.block_body	runtime.block_body.the_cpp_export_refuses_a_block_operator	assertion	output does not contain 'calls the block operator 'block:'
 runtime.block_identity	runtime.block_identity.a_body_names_its_content	exit	expected exit 0, got exit 1
 runtime.block_scheduler	runtime.block_scheduler.the_block_answers_through_a_scheduler	exit	expected exit 0, got exit 1
+runtime.exit_type	runtime.exit_type.float_declared_array_returned	assertion	output does not contain 'The value the graph 'target' hands on has type 'float[2]', and the graph declares 'float''
+runtime.exit_type	runtime.exit_type.int_declared_float_returned	assertion	output does not contain 'The value the graph 'target' hands on has type 'float', and the graph declares 'int''
 runtime.graph_draft_ledger	runtime.graph_draft_ledger.never_rises	exit	expected exit 0, got exit 1
 runtime.held_graphs	runtime.held_graphs.the_commit_retracts_no_body_the_program_holds	assertion	verification exited 1
 runtime.held_graphs	runtime.held_graphs.the_four_bodies_the_program_holds	assertion	verification exited 1
 runtime.range_rounds	range_rounds.values.fvm	exit	expected exit 0, got exit 1
 runtime.range_rounds	range_rounds.values.nvm	exit	expected exit 0, got exit 1
 trans.cpp	narrow_argmax	exit	expected exit 0, got exit 1
-trans.pass_dump	dump_after_each_pass	exit	expected exit 0, got exit 1
 trans.topo_node_seq	closure.tns	assertion	snapshot differs from golden
 transforms	open_shape_loop_round_counts.fvm	exit	expected exit 0, got exit 1
 transforms	open_shape_loop_round_counts.nvm	exit	expected exit 0, got exit 1
