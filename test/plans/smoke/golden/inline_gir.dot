@@ -4,7 +4,7 @@ digraph GraphIR {
     edge [minlen=2];
     subgraph cluster_F01 {
         label="main";
-        tooltip="() => string uses var clock, var console";
+        tooltip="() => string uses [var clock, var console]";
         subgraph cluster_F02 {
             label="fib";
             tooltip="(n: int) => int pure";
@@ -74,7 +74,7 @@ digraph GraphIR {
         N15 -> N16 [label="SYNC", type="SYNC", style=solid, arrowhead=diamond];
     }
     O00 [label="EXIT", type="EXIT", style=dashed, shape=circle];
-    N17 [label="Functio\nn(gr...", type="DATA", shape=circle, style=solid, value_type="() => string uses var clock, var console", origin=8609, span="10:0-17:1", srcfile="<ROOT>/test/cases/parse/fib10_pipeline.cml", tooltip="Function(graph=main, tupleSlots=0)\n__root__::node#-1"];
+    N17 [label="Functio\nn(gr...", type="DATA", shape=circle, style=solid, value_type="() => string uses [var clock, var console]", origin=8609, span="10:0-17:1", srcfile="<ROOT>/test/cases/parse/fib10_pipeline.cml", tooltip="Function(graph=main, tupleSlots=0)\n__root__::node#-1"];
     N18 [label="CALL", type="CALL", shape=diamond, style=solid, value_type="string", tooltip="CALL\n__root__::node#1"];
     N18 -> O00 [label="0", type="EXIT", style=solid];
     N17 -> N18 [label="0|0", type="WITH", style=dashed];

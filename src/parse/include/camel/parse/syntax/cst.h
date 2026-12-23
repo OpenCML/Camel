@@ -88,6 +88,7 @@ struct SyntaxError {
         FuncTypeNeedsNames, // `(float, float) => float`: a function type whose parameters have no
                             // names
         NativeNeedsFrom,    // a declaration with no body and no `from`: it names no implementation
+        UsesListNeedsBrackets, // `uses a, b`: several resources of one clause belong in `[a, b]`
     };
     /// Members of `expected` that are not token kinds.
     enum Pseudo : uint8_t {

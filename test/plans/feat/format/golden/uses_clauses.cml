@@ -1,0 +1,7 @@
+func one() => int uses fs {
+    return 1
+}
+
+func several() => int uses [fs, var console] {
+    return 2
+}

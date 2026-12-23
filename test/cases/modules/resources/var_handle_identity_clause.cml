@@ -1,7 +1,7 @@
 // The resources a `var` handle parameter can name are the handle the place holds and what the
 // clause names: the cell the place itself is is a value handed in and handed back, not a resource.
 // A body that reads the parameter both ways therefore reaches the handle and the console, which
-// its caller's clause `uses r, var console` promises, and the call runs.
+// its caller's clause `uses [r, var console]` promises, and the call runs.
 
 import state
 
@@ -18,7 +18,7 @@ func both(var r: int&) => int {
 }
 
 /// Names the handle and the console; the cell needs no naming.
-func caller(var r: int&) => int uses r, var console {
+func caller(var r: int&) => int uses [r, var console] {
     return both(r)
 }
 

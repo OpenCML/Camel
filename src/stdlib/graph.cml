@@ -99,7 +99,7 @@ native func graph_of::<F>(f: F) => Graph when is_function::<F>() from 'graph:gra
 /// commit replaces them -- so a draft answers its own order, and `id` of one of its nodes is
 /// refused rather than answered with a number that says nothing.
 /// @example view d = (func (x: int) => int { x + 1 }) { len(nodes(d)) }
-export native func nodes(d: Graph) => Node[] uses d, graph from 'graph:nodes'
+export native func nodes(d: Graph) => Node[] uses [d, graph] from 'graph:nodes'
 
 /// The nodes the graph the draft was opened on had, in that graph's canonical order, as nodes of
 /// the draft: what a pass reads to pair neighbours by the order the program has, before its own
@@ -109,19 +109,19 @@ export native func nodes(d: Graph) => Node[] uses d, graph from 'graph:nodes'
 /// removed is refused rather than skipped, because half of that order is not an order a pairing
 /// reads from. Read before the first edit, the answer is the whole order.
 /// @example edit d from (func (x: int) => int { x + 1 }) { let n = len(nodes_before_edits(d)) }
-export native func nodes_before_edits(d: Graph) => Node[] uses d, graph from 'graph:nodes_before_edits'
+export native func nodes_before_edits(d: Graph) => Node[] uses [d, graph] from 'graph:nodes_before_edits'
 
 /// The graphs of the draft, `d` included: every graph the function of `d` calls, directly or not,
 /// each once, in the order of their ids. Each is the draft of that graph, so a node read through
 /// one of them is a node an edit changes.
 /// @example view d = (func (x: int) => int { x + 1 }) { len(graphs(d)) }
-export native func graphs(d: Graph) => Graph[] uses d, graph from 'graph:graphs'
+export native func graphs(d: Graph) => Graph[] uses [d, graph] from 'graph:graphs'
 
 /// The parameter ports of the graph, in the order the declaration states them: the nodes the body
 /// takes its parameters as. A port is where an edit adds a parameter (`add_param`), and it is the
 /// node a caller's argument is read into.
 /// @example view d = (func (x: int) => int { x + 1 }) { len(params(d)) }
-export native func params(d: Graph) => Node[] uses d, graph from 'graph:params'
+export native func params(d: Graph) => Node[] uses [d, graph] from 'graph:params'
 
 /// The node the graph hands its value out of: the node a graph returns, the port of a function that
 /// returns a parameter, or the branch node a body's value comes from. It is the one anchor an edit that
@@ -130,36 +130,36 @@ export native func params(d: Graph) => Node[] uses d, graph from 'graph:params'
 /// nothing out (a function of `void`) has no node to put anything in the place of, so `exit` is a
 /// fault there: there is no result to read.
 /// @example view d = (func (x: int) => int { x + 1 }) { is_anchor(exit(d)) }
-export native func exit(d: Graph) => Node uses d, graph from 'graph:exit'
+export native func exit(d: Graph) => Node uses [d, graph] from 'graph:exit'
 
 // ---- reading nodes ----
 
 /// The nodes whose values `n` takes as ordinary inputs, in order.
 /// @example-fragment n is a node of the surrounding pass
 /// @example inputs(n)
-export native func inputs(n: Node) => Node[] uses n, graph from 'graph:inputs'
+export native func inputs(n: Node) => Node[] uses [n, graph] from 'graph:inputs'
 
 /// The nodes whose values `n` takes as with inputs.
 /// @example-fragment n is a node of the surrounding pass
 /// @example with_inputs(n)
-export native func with_inputs(n: Node) => Node[] uses n, graph from 'graph:with_inputs'
+export native func with_inputs(n: Node) => Node[] uses [n, graph] from 'graph:with_inputs'
 
 /// The nodes that must run before `n` when both run, because a sync block puts them in one chain
 /// (the sync edges of design principles 3.1).
 /// @example-fragment n is a node of the surrounding pass
 /// @example sync_inputs(n)
-export native func sync_inputs(n: Node) => Node[] uses n, graph from 'graph:sync_inputs'
+export native func sync_inputs(n: Node) => Node[] uses [n, graph] from 'graph:sync_inputs'
 
 /// The nodes that must run before `n` when both run, because they use the same resource (the
 /// order edges of design principles 3.1); an order edge never makes a node run.
 /// @example-fragment n is a node of the surrounding pass
 /// @example order_inputs(n)
-export native func order_inputs(n: Node) => Node[] uses n, graph from 'graph:order_inputs'
+export native func order_inputs(n: Node) => Node[] uses [n, graph] from 'graph:order_inputs'
 
 /// The nodes that read `n` as an input of any kind, once each, in NodeId order.
 /// @example-fragment n is a node of the surrounding pass
 /// @example users(n)
-export native func users(n: Node) => Node[] uses n, graph from 'graph:users'
+export native func users(n: Node) => Node[] uses [n, graph] from 'graph:users'
 
 /// Whether `n` is still in its graph. A draft that replaces or erases a node takes it out, and every
 /// other question about it is refused (`kind(n)`, `inputs(n)`, `users(n)` all diagnose "the node is
@@ -167,32 +167,32 @@ export native func users(n: Node) => Node[] uses n, graph from 'graph:users'
 /// own replacements can ask whether each one still stands. A published graph is frozen: its nodes do.
 /// @example-fragment n is a node of the surrounding pass
 /// @example alive(n)
-export native func alive(n: Node) => bool uses n, graph from 'graph:alive'
+export native func alive(n: Node) => bool uses [n, graph] from 'graph:alive'
 
 /// The nodes that read the value of `n` (ordinary or with input), once each.
 /// @example-fragment n is a node of the surrounding pass
 /// @example len(value_users(n)) == 0
-export native func value_users(n: Node) => Node[] uses n, graph from 'graph:value_users'
+export native func value_users(n: Node) => Node[] uses [n, graph] from 'graph:value_users'
 
 /// The kind of the node.
 /// @example-fragment n is a node of the surrounding pass
 /// @example kind(n) == NodeKind::Oper
-export native func kind(n: Node) => NodeKind uses n, graph from 'graph:kind'
+export native func kind(n: Node) => NodeKind uses [n, graph] from 'graph:kind'
 
 /// The operator of an operation node, null for any other node.
 /// @example-fragment n is a node of the surrounding pass
 /// @example op(n)
-export native func op(n: Node) => Op? uses n, graph from 'graph:op'
+export native func op(n: Node) => Op? uses [n, graph] from 'graph:op'
 
 /// The URI of the operator, such as `:op/add_l`.
 /// @example-fragment `o` is an operator taken from a node of the surrounding pass
 /// @example op_name(o)
-export native func op_name(o: Op) => string uses o, graph from 'graph:op_name'
+export native func op_name(o: Op) => string uses [o, graph] from 'graph:op_name'
 
 /// Whether the node is an operation whose operator is declared pure.
 /// @example-fragment n is a node of the surrounding pass
 /// @example is_pure(n)
-export native func is_pure(n: Node) => bool uses n, graph from 'graph:is_pure'
+export native func is_pure(n: Node) => bool uses [n, graph] from 'graph:is_pure'
 
 /// Whether a pass may compute the node's value itself and treat it as a value: its operator is
 /// pure *and* foldable, so folding it, merging it with an identical call or dropping it when
@@ -202,7 +202,7 @@ export native func is_pure(n: Node) => bool uses n, graph from 'graph:is_pure'
 /// the call may also be *moved* or dropped asks `may_fault` as well.
 /// @example-fragment n is a node of the surrounding pass
 /// @example may_be_recomputed(n)
-export native func may_be_recomputed(n: Node) => bool uses n, graph from 'graph:may_be_recomputed'
+export native func may_be_recomputed(n: Node) => bool uses [n, graph] from 'graph:may_be_recomputed'
 
 /// Whether the node's operator hands its result to its holder alone, as storage the program may
 /// write (`OperatorTraits::freshResult`; `:struct/copy_arr` is the private copy a loop state starts
@@ -214,7 +214,7 @@ export native func may_be_recomputed(n: Node) => bool uses n, graph from 'graph:
 /// operator by name.
 /// @example-fragment n is a node of the surrounding pass
 /// @example fresh_result(n)
-export native func fresh_result(n: Node) => bool uses n, graph from 'graph:fresh_result'
+export native func fresh_result(n: Node) => bool uses [n, graph] from 'graph:fresh_result'
 
 /// Whether running the node can raise a fault where the program writes it (a division by zero, an
 /// index out of range, a conversion whose value does not fit). It is the operator table's own fact
@@ -224,7 +224,7 @@ export native func fresh_result(n: Node) => bool uses n, graph from 'graph:fresh
 /// pass may drop, move or merge away, whatever the purity of its operator.
 /// @example-fragment n is a node of the surrounding pass
 /// @example may_fault(n)
-export native func may_fault(n: Node) => bool uses n, graph from 'graph:may_fault'
+export native func may_fault(n: Node) => bool uses [n, graph] from 'graph:may_fault'
 
 /// Whether a pass may arrange the node anywhere: drop it, move it, merge it with an identical
 /// call, or leave it with no order edge after an inline. The node must be pure *and* unable to
@@ -236,20 +236,20 @@ export native func may_fault(n: Node) => bool uses n, graph from 'graph:may_faul
 /// `is_pure(n) && may_be_recomputed(n) && !may_fault(n)`: the two writings drift apart.
 /// @example-fragment n is a node of the surrounding pass
 /// @example may_be_rearranged(n)
-export native func may_be_rearranged(n: Node) => bool uses n, graph from 'graph:may_be_rearranged'
+export native func may_be_rearranged(n: Node) => bool uses [n, graph] from 'graph:may_be_rearranged'
 
 /// Whether the node anchors its graph (its exit, output or return, or the end of a branch arm); a
 /// transaction does not replace or erase it.
 /// @example-fragment n is a node of the surrounding pass
 /// @example is_anchor(n)
-export native func is_anchor(n: Node) => bool uses n, graph from 'graph:is_anchor'
+export native func is_anchor(n: Node) => bool uses [n, graph] from 'graph:is_anchor'
 
 /// Whether the value of the node may be written in place: it is passed to a `var` parameter or to
 /// an operator that changes its operand, directly or through gates. A rewrite must not treat such
 /// a node as one value.
 /// @example-fragment n is a node of the surrounding pass
 /// @example is_written_slot(n)
-export native func is_written_slot(n: Node) => bool uses n, graph from 'graph:is_written_slot'
+export native func is_written_slot(n: Node) => bool uses [n, graph] from 'graph:is_written_slot'
 
 /// Whether reading the node twice may read two values: one of its inputs is a value a write may
 /// land in (the array an in-place update changes). It is what makes two equal expressions two
@@ -307,7 +307,7 @@ export native func attributes_merge(a: Node, b: Node) => bool uses graph from 'g
 /// Whether the node is a constant of the graph.
 /// @example-fragment n is a node of the surrounding pass
 /// @example is_constant(n)
-export native func is_constant(n: Node) => bool uses n, graph from 'graph:is_constant'
+export native func is_constant(n: Node) => bool uses [n, graph] from 'graph:is_constant'
 
 /// The bytes the node's constant value occupies: the measure `std::opt` and `std::cxx::fold` clamp with
 /// `constant_budget`, so that a pass written in Camel can ask the same question the native pass asks. The
@@ -315,7 +315,7 @@ export native func is_constant(n: Node) => bool uses n, graph from 'graph:is_con
 /// node that is no constant costs 0.
 /// @example-fragment n is a node of the surrounding pass
 /// @example constant_bytes(n)
-export native func constant_bytes(n: Node) => int uses n, graph from 'graph:constant_bytes'
+export native func constant_bytes(n: Node) => int uses [n, graph] from 'graph:constant_bytes'
 /// The bit pattern of a scalar float constant, as an integer: `f64` read as its 64 bits, `f32` as
 /// its 32, `f16` and `bf16` as their 16. The pattern is the value the graph holds, so two
 /// constants of one type with one pattern are one value whatever their spelling (`1.0` and `1e0`
@@ -326,7 +326,7 @@ export native func constant_bytes(n: Node) => int uses n, graph from 'graph:cons
 /// one has to say which part of it it means.
 /// @example-fragment n is a node of the surrounding pass
 /// @example bit_pattern(n)
-export native func bit_pattern(n: Node) => int? uses n, graph from 'graph:bit_pattern'
+export native func bit_pattern(n: Node) => int? uses [n, graph] from 'graph:bit_pattern'
 
 /// Whether an operator node is a computation a pass may replace by a constant: pure and foldable,
 /// not one whose result is its holder's private storage, and not an anchor or a value written in
@@ -351,12 +351,12 @@ export func recursive(n: Node) => bool {
 /// The type of the node's value, null when it has none.
 /// @example-fragment n is a node of the surrounding pass
 /// @example type_of(n)
-export native func type_of(n: Node) => TypeRef? uses n, graph from 'graph:type_of'
+export native func type_of(n: Node) => TypeRef? uses [n, graph] from 'graph:type_of'
 
 /// The type as a program writes it.
 /// @example-fragment t is the type of a node of the surrounding pass
 /// @example type_name(t)    // 'int'
-export native func type_name(t: TypeRef) => string uses t, graph from 'graph:type_name'
+export native func type_name(t: TypeRef) => string uses [t, graph] from 'graph:type_name'
 
 /// The graph a call or function node names, null for any other node, and null for a call whose
 /// function value names no graph -- a parameter of function type, a closure being assembled: which
@@ -366,14 +366,14 @@ export native func type_name(t: TypeRef) => string uses t, graph from 'graph:typ
 /// pass reaches the body it is there to rewrite without naming a graph (design principles 9.5).
 /// @example-fragment n is a node of the surrounding pass
 /// @example callee(n)
-export native func callee(n: Node) => Graph? uses n, graph from 'graph:callee'
+export native func callee(n: Node) => Graph? uses [n, graph] from 'graph:callee'
 
 /// The attributes of the node, one text per attribute in name order, the text a tag writes:
 /// `name`, or `name=value` for a tag that takes an argument. An empty array when the node has
 /// none.
 /// @example-fragment n is a node of the surrounding pass
 /// @example tags(n)
-export native func tags(n: Node) => string[] uses n, graph from 'graph:tags'
+export native func tags(n: Node) => string[] uses [n, graph] from 'graph:tags'
 
 // ---- the tags a declaration writes ----
 // A tag whose argument is a function (`#jvp(rule)`, `#transpose(rule)`, `#vjp(rule)`) is a fact
@@ -385,7 +385,7 @@ export native func tags(n: Node) => string[] uses n, graph from 'graph:tags'
 /// for a declaration that writes none. The declaration's facts travel with the graph, so a pass
 /// reads them without the module that declares the function.
 /// @example view d = (func (x: int) => int { x + 1 }) { len(declaration_tags(d)) }
-export native func declaration_tags(g: Graph) => Tag[] uses g, graph from 'graph:declaration_tags'
+export native func declaration_tags(g: Graph) => Tag[] uses [g, graph] from 'graph:declaration_tags'
 
 /// The names of every tag written on the declaration of the function of this graph, with or
 /// without an argument, in the order of their names; empty for a graph that is no declaration (a
@@ -411,19 +411,19 @@ export func declaration_tags(n: Node) => Tag[] {
 /// not declared.
 /// @example-fragment t is a tag read from a declaration
 /// @example tag_name(t)    // 'jvp'
-export native func tag_name(t: Tag) => string uses t, graph from 'graph:tag_name'
+export native func tag_name(t: Tag) => string uses [t, graph] from 'graph:tag_name'
 
 /// The graphs the tag's arguments name, in the order written: `#jvp(mul_jvp)` names one.
 /// @example-fragment t is a tag read from a declaration
 /// @example tag_graphs(t)
-export native func tag_graphs(t: Tag) => Graph[] uses t, graph from 'graph:tag_graphs'
+export native func tag_graphs(t: Tag) => Graph[] uses [t, graph] from 'graph:tag_graphs'
 
 /// The rule the declaration of `g` writes for the transformation `name`: `jvp` is forward mode,
 /// `transpose` the rule of a linear function, and `vjp` the rule that gives the pullback directly.
 /// Null when the declaration writes none, when it writes that tag twice, and when what the tag
 /// names is not a function. The name is the one the program writes, or its qualified spelling.
 /// @example view d = (func (x: int) => int { x + 1 }) { rule_of(d, 'vjp') == null }
-export native func rule_of(g: Graph, name: string) => Graph? uses g, graph from 'graph:rule_of'
+export native func rule_of(g: Graph, name: string) => Graph? uses [g, graph] from 'graph:rule_of'
 
 // ---- reading spelling ----
 // The reads of 15.2 whose answer is *spelling*: the name the source wrote for a graph, where a node
@@ -450,7 +450,7 @@ export native func origin(n: Node) => int spelling from 'graph:origin'
 /// The value of a constant node as the type T (a number, a bool or a string), null for a node
 /// that is no constant of that type. T is written (`constant::<int>(n)`).
 /// @example view d = (func (x: int) => int { 7 }) { constant::<int>(nodes(d)[0]) }    // 7: the root is that constant
-export native func constant::<T>(n: Node) => T? uses n, graph when is_ordered::<T>() from 'graph:constant'
+export native func constant::<T>(n: Node) => T? uses [n, graph] when is_ordered::<T>() from 'graph:constant'
 
 // ---- regions ----
 
@@ -458,18 +458,18 @@ export native func constant::<T>(n: Node) => T? uses n, graph when is_ordered::<
 /// graph whose region table is empty.
 /// @example-fragment n is a node of the surrounding pass
 /// @example region_of(n)
-export native func region_of(n: Node) => Region uses n, graph from 'graph:region_of'
+export native func region_of(n: Node) => Region uses [n, graph] from 'graph:region_of'
 
 /// The kind of the region: `Root` (the function body, region 0), `Arm`, `LoopCond`, `LoopBody`,
 /// `Inline`, `Block` or `Dead`.
 /// @example-fragment r is a region of the surrounding pass
 /// @example region_kind(r) == RegionKind::Inline
-export native func region_kind(r: Region) => RegionKind uses r, graph from 'graph:region_kind'
+export native func region_kind(r: Region) => RegionKind uses [r, graph] from 'graph:region_kind'
 
 /// The region the region is in; null for the body (region 0).
 /// @example-fragment r is a region of the surrounding pass
 /// @example region_parent(r)
-export native func region_parent(r: Region) => Region? uses r, graph from 'graph:region_parent'
+export native func region_parent(r: Region) => Region? uses [r, graph] from 'graph:region_parent'
 
 /// The node on one line: its id, kind, operator and type. The text is *spelling*: it shows the
 /// number the node was created with, so reading it needs a declaration that writes `spelling` in
@@ -489,7 +489,7 @@ export native func show(n: Node) => string spelling from 'graph:show'
 /// read `creation_id` (which declares `spelling`) for the draft's own order.
 /// @example-fragment n is a node of the surrounding pass
 /// @example id(n)
-export native func id(h: Node) => int uses h, graph from 'graph:id'
+export native func id(h: Node) => int uses [h, graph] from 'graph:id'
 
 /// The number a graph, a node or an operator was created with inside its program: the GraphId, the
 /// NodeId or the OperId. It is stable for the program, and it is *spelling*: it says the order the
@@ -527,7 +527,7 @@ export native func recursive::<F>(f: F) => bool uses graph when is_function::<F>
 /// `may_fault`, `may_not_terminate`. A function value is read outside a block and answers the
 /// same summary.
 /// @example effects(func (x: int) => int { x + 1 }).external
-export native func effects(g: Graph) => Effects uses g, graph from 'graph:effects'
+export native func effects(g: Graph) => Effects uses [g, graph] from 'graph:effects'
 // The handle form of `effects` reads the draft it is handed, so it stays before the commit. A
 // function value has no draft, so its read is an operator of its own naming only the graph.
 export native func effects::<F>(f: F) => Effects uses graph when is_function::<F>() from 'graph:effects_function'
@@ -535,7 +535,7 @@ export native func effects::<F>(f: F) => Effects uses graph when is_function::<F
 /// The shape of the node's value as text, null when its value is no array of known element type.
 /// @example-fragment n is a node of the surrounding pass
 /// @example shape_text(n)    // 'f32 [2, 3]'
-export native func shape_text(n: Node) => string? uses n, graph from 'graph:shape_text'
+export native func shape_text(n: Node) => string? uses [n, graph] from 'graph:shape_text'
 
 /// The numeric extents of the node's value, one per dimension; an entry is null when that extent
 /// is unknown, and the whole result is null when the value is not a tensor or its rank is unknown.
@@ -543,23 +543,23 @@ export native func shape_text(n: Node) => string? uses n, graph from 'graph:shap
 /// operator's price formula read (`relative_cost`); `shape_text` is for display only.
 /// @example-fragment n is a node of the surrounding pass
 /// @example shape_dims(n)    // [2, 3]
-export native func shape_dims(n: Node) => (int?)[]? uses n, graph from 'graph:shape_dims'
+export native func shape_dims(n: Node) => (int?)[]? uses [n, graph] from 'graph:shape_dims'
 
 /// The numeric permissions the program granted the node, as a bit set (0 for none).
 /// @example-fragment n is a node of the surrounding pass
 /// @example permissions(n)
-export native func permissions(n: Node) => int uses n, graph from 'graph:permissions'
+export native func permissions(n: Node) => int uses [n, graph] from 'graph:permissions'
 
 /// The range of the integers a node's scalar value can take, in its own type: the bounds the
 /// program's value facts give the node, or the range of the elements a `Range` value names. A
 /// query with no value answers no value, which a rule's `when` reads as a false condition.
 /// @example-fragment n is a node of the surrounding pass
 /// @example range::<int>(n)
-export native func range::<T>(n: Node<T>) => Interval<T> uses n, graph when is_same::<T, i32>() || is_same::<T, int>() || is_same::<T, f32>() || is_same::<T, float>() from 'graph:range'
+export native func range::<T>(n: Node<T>) => Interval<T> uses [n, graph] when is_same::<T, i32>() || is_same::<T, int>() || is_same::<T, f32>() || is_same::<T, float>() from 'graph:range'
 
 /// The interval of the integers a `Range` value names: the element domain of the value, not the
 /// bounds of the record's fields.
-export native func range(n: Node<Range>) => Interval<int> uses n, graph from 'graph:range'
+export native func range(n: Node<Range>) => Interval<int> uses [n, graph] from 'graph:range'
 
 /// How dear one run of the node is -- the node's price alone, not the total of what it reads -- as
 /// its operator states it in the operator's record: a division states more than a multiplication
@@ -571,7 +571,7 @@ export native func range(n: Node<Range>) => Interval<int> uses n, graph from 'gr
 /// selected nodes, each once.
 /// @example-fragment n is a node of the surrounding pass
 /// @example relative_cost(n)
-export native func relative_cost(n: Node) => float uses n, graph from 'graph:relative_cost'
+export native func relative_cost(n: Node) => float uses [n, graph] from 'graph:relative_cost'
 
 // ---- the draft ----
 // The edits of the table of docs/design/graph-editing/README.cn.md 15.3, in its own spellings: the
@@ -610,7 +610,7 @@ export native func erase(n: Node) => void uses var n from 'graph:erase'
 /// @fails fault `InvalidArgument` when either node is of a published graph, when the two are not of the same draft, or when the draft is over
 /// @example-fragment kept and n are nodes of the surrounding draft
 /// @example merge_attributes(kept, n)
-export native func merge_attributes(kept: Node, other: Node) => bool uses var kept, var other from 'graph:merge_attributes'
+export native func merge_attributes(kept: Node, other: Node) => bool uses [var kept, var other] from 'graph:merge_attributes'
 
 /// Evaluates the pure operator of the node over its constant operands and gives the node holding
 /// the result, null when there is no value to compute (an operand is no constant of the graph, the
@@ -631,7 +631,7 @@ export native func eval(n: Node) => Node? uses var n from 'graph:eval'
 /// @fails fault `InvalidArgument` when the two nodes are not of one graph, when either is gone, when either is of a published graph, or when the edge would form a cycle
 /// @example-fragment a and b are nodes of the surrounding draft
 /// @example order(a, b)
-export native func order(before: Node, after: Node) => void uses var before, var after from 'graph:order'
+export native func order(before: Node, after: Node) => void uses [var before, var after] from 'graph:order'
 
 /// Splices the body of the function value `fn` into the region `at` is in and gives the node that
 /// holds the body's value. `at` decides the place as well: a statement of its block's chain (a
@@ -682,7 +682,7 @@ export native func inline_call(at: Node) => Node uses var at from 'graph:inline_
 /// read does not refuse a second time.
 /// @example-fragment n is a call of the surrounding draft
 /// @example callee_is_self(n)
-export native func callee_is_self(at: Node) => bool uses at, graph from 'graph:callee_is_self'
+export native func callee_is_self(at: Node) => bool uses [at, graph] from 'graph:callee_is_self'
 
 /// Collects a group of the graph's nodes into a function of its own and puts a call of it where the
 /// value the group handed on was read: `inline`'s reverse (design 7 and 15.3). The nodes the group

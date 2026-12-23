@@ -1,0 +1,5 @@
+// A bracket list names at least one resource: `uses []` has no entry to name, and a clause with no
+// entry is refused where the list is written.
+func nothing() => int uses [] {
+    return 1
+}

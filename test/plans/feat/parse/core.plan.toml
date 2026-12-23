@@ -546,3 +546,30 @@ expect_diagnostic_code = "0x02000006"
 expect_output_contains = ["'error' is a keyword and cannot be used as a name."]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
+
+[[tests]]
+name = "syntax.uses_list_needs_brackets"
+desc = "Several resources of one `uses` clause are one bracket list. A comma after a bare entry ends the clause and belongs to the enclosing parameter or field list, so `uses fs, console` is refused at the comma with `UsesListNeedsBrackets` (0x02000019) and the message names the bracket form."
+kind = "negative"
+case = "../../../cases/parse/syntax/uses_list_needs_brackets.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SyntaxDiag::UsesListNeedsBrackets"
+expect_diagnostic_code = "0x02000019"
+expect_diagnostic_line = 4
+expect_diagnostic_column = 27
+expect_output_contains = ["write 'uses [a, b]'"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
+name = "syntax.uses_empty_list_refused"
+desc = "A bracket list names at least one resource: `uses []` has no entry and is a syntax error at the closing bracket."
+kind = "negative"
+case = "../../../cases/parse/syntax/uses_empty_list.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SyntaxDiag::UnexpectedToken"
+expect_diagnostic_code = "0x0200000A"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000

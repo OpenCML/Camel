@@ -998,7 +998,7 @@ std::string toString(const ResourceSignature &signature) {
         return out;
     }
     std::string out = "uses ";
-    bool first      = true;
+    std::vector<std::string> entries;
     // An entry is named the way it is written (design principles 3.3): a resource the call writes
     // carries `var`, and one it only reads does not, so a reader of the signature can tell the
     // two promises apart. A parameter that carries more than one resource -- a `var` parameter is
@@ -1012,8 +1012,7 @@ std::string toString(const ResourceSignature &signature) {
         return count > 1;
     };
     const auto add = [&](bool writes, const std::string &name) {
-        out += (first ? "" : ", ") + std::string(writes ? "var " : "") + name;
-        first = false;
+        entries.push_back(std::string(writes ? "var " : "") + name);
     };
     for (const auto &use : signature.params) {
         if (use.cls == ResourceClass::Variable) {
@@ -1040,6 +1039,15 @@ std::string toString(const ResourceSignature &signature) {
     }
     for (uint8_t capture : signature.captures) {
         add(false, std::format("capture {}", capture));
+    }
+    if (entries.size() > 1) {
+        out += "[";
+    }
+    for (size_t i = 0; i < entries.size(); ++i) {
+        out += (i > 0 ? ", " : "") + entries[i];
+    }
+    if (entries.size() > 1) {
+        out += "]";
     }
     return out;
 }

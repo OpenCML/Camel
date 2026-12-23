@@ -1486,9 +1486,9 @@ Builder::resourceSignatureOf(const AST::node_ptr_t &funcTypeAst, const FunctionT
             }
             // A resource of a parameter is named by the parameter's number, its class and its name:
             // two writings of one clause name the same resource exactly when all three agree, and
-            // the promise is the wider access (`uses c, var c` says the call read-modify-writes the
-            // handle, not that it reads it). A writing of another class is another resource of the
-            // same parameter, and the parameter list keeps it as another entry.
+            // the promise is the wider access (`uses [c, var c]` says the call read-modify-writes
+            // the handle, not that it reads it). A writing of another class is another resource of
+            // the same parameter, and the parameter list keeps it as another entry.
             const auto known = std::find_if(
                 signature.params.begin(),
                 signature.params.end(),
@@ -1536,7 +1536,7 @@ Builder::resourceSignatureOf(const AST::node_ptr_t &funcTypeAst, const FunctionT
                     return other.name == entry.key;
                 });
             if (known != ambientUses.end()) {
-                // One ambient resource is one use: `uses fs, var fs` says nothing twice.
+                // One ambient resource is one use: `uses [fs, var fs]` says nothing twice.
                 known->mode = sem::uniteAccess(
                     known->mode,
                     use.write ? sem::AccessMode::ReadModifyWrite : sem::AccessMode::Read);

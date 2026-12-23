@@ -70,7 +70,7 @@ ClauseReading readResourceClause(
     const ast::ResourceClauseLoad *written, std::span<const std::string_view> parameters);
 
 /// The clause's text, from the same representation: nothing for an open clause, `pure`, or
-/// `uses a, var b`. A `parameter` key is written with the name `parameters` gives it. An `only`
+/// `uses [a, var b]`. A `parameter` key is written with the name `parameters` gives it. An `only`
 /// clause is written with the representation's own spellings of its selectors (`only [*]`), which
 /// is the form the grammar reads back once it grows to the selector list.
 std::string spellResourceClause(

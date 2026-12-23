@@ -277,10 +277,10 @@ std::vector<TextItem> structParts(const StructType *record, bool mangle) {
     return parts;
 }
 
-/// The resource clause of a type, as written: "pure" or "uses s, var fs". `fn` supplies the
-/// parameter names a function type carries; a stream passes nullptr and its entries print by index
-/// (`#0`), which is how a parameter that is not a named position prints. `mangle` writes the stable
-/// encoding that takes part in the mangled name instead.
+/// The resource clause of a type, as written: "pure", "uses fs" or "uses [s, var fs]". `fn`
+/// supplies the parameter names a function type carries; a stream passes nullptr and its entries
+/// print by index (`#0`), which is how a parameter that is not a named position prints. `mangle`
+/// writes the stable encoding that takes part in the mangled name instead.
 std::string resourceClause(const sem::ResourceSignature &sig, const FunctionType *fn, bool mangle) {
     if (sig.mode == sem::ResourceSignature::Mode::Generic) {
         return {};
@@ -349,7 +349,7 @@ std::string resourceClause(const sem::ResourceSignature &sig, const FunctionType
         return out;
     }
     out += (out.empty() ? "uses " : " uses ");
-    bool first = true;
+    std::vector<std::string> entries;
     // An entry prints the way it is written (design principles 3.3): a resource the call writes
     // carries `var`, and one it only reads does not. Without the word a reader of the type could
     // not tell the two clauses apart, and the two are different promises.
@@ -366,8 +366,7 @@ std::string resourceClause(const sem::ResourceSignature &sig, const FunctionType
         return count > 1;
     };
     const auto add = [&](bool writes, const std::string &name) {
-        out += (first ? "" : ", ") + std::string(writes ? "var " : "") + name;
-        first = false;
+        entries.push_back(std::string(writes ? "var " : "") + name);
     };
     for (const auto &use : sig.params) {
         if (use.cls == sem::ResourceClass::Variable) {
@@ -397,6 +396,15 @@ std::string resourceClause(const sem::ResourceSignature &sig, const FunctionType
     }
     for (uint8_t capture : sig.captures) {
         add(false, std::format("capture {}", capture));
+    }
+    if (entries.size() > 1) {
+        out += "[";
+    }
+    for (size_t i = 0; i < entries.size(); ++i) {
+        out += (i > 0 ? ", " : "") + entries[i];
+    }
+    if (entries.size() > 1) {
+        out += "]";
     }
     return out;
 }

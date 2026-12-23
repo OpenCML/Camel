@@ -117,9 +117,15 @@ const std::string ResourceClauseLoad::toString() const {
         }
         return result;
     }
+    if (uses_.size() > 1) {
+        result += "[";
+    }
     for (size_t i = 0; i < uses_.size(); ++i) {
         result += (i > 0 ? ", " : "") + std::string(uses_[i].write ? "var " : "") +
                   uses_[i].resource.toString();
+    }
+    if (uses_.size() > 1) {
+        result += "]";
     }
     // `panic` is written last, after the resources it is declared beside (3.9): `uses fs panic`
     // reads as the clause it is, and a clause that writes only `panic` is that word alone.
@@ -130,7 +136,7 @@ const std::string ResourceClauseLoad::toString() const {
 }
 
 const std::string ResourceClauseLoad::geneCode() const {
-    // The clause as it is written: the reading spells the resources, and the two words that are not
+    // The clause's canonical text: the reading spells the resources, and the two words that are not
     // resources -- `spelling` first, `panic` last, after what they are declared beside -- are the
     // reading's own flags rather than part of the resource set.
     const ClauseReading reading = readResourceClause(this, {});

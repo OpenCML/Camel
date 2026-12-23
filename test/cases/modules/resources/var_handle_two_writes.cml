@@ -1,4 +1,4 @@
-// One parameter named twice in one clause: `uses c, var c` is the same resource said twice, once as
+// One parameter named twice in one clause: `uses [c, var c]` is the same resource said twice, once as
 // a read and once as a write, so the declaration promises the wider access -- a read-modify-write --
 // and says it once. The second writing is not a second resource: it is the same parameter, the same
 // class and the same name.
@@ -8,7 +8,7 @@
 
 import state
 
-func twice(var c: int&) => int uses c, var c {
+func twice(var c: int&) => int uses [c, var c] {
     return 0
 }
 

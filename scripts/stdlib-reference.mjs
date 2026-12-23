@@ -1147,7 +1147,10 @@ native: !declarationBody(after, lines, i),
                 const accesses = declaredAccesses(entry.result)
                 if (accesses !== null) {
                     entry.purity = 'effect'
-                    entry.effect = `uses ${accesses.map((one) => `${one.write ? 'var ' : ''}${one.name}`).join(', ')}`
+                    // The page renders the same canonical clause the language writes: one
+                    // resource bare, several as one bracket list.
+                    const items = accesses.map((one) => `${one.write ? 'var ' : ''}${one.name}`)
+                    entry.effect = items.length > 1 ? `uses [${items.join(', ')}]` : `uses ${items.join(', ')}`
                 }
             }
             // A native entry names its operator like a C++ module's declaration does.
@@ -2380,8 +2383,29 @@ function declaredAccesses(text) {
     let rest = text.slice(at + 'uses'.length)
     const when = topLevelIndex(rest, 'when')
     if (when >= 0) rest = rest.slice(0, when)
+    rest = rest.trim()
+    // Several resources of one clause are one bracket list (`uses [a, b]`); one resource is
+    // written bare (`uses a`). The list is still split into the resources the operator names,
+    // not read as one name that happens to contain the brackets.
+    let list = rest
+    if (list.startsWith('[')) {
+        let depth = 0
+        let close = -1
+        for (let i = 0; i < list.length; i++) {
+            if (list[i] === '[') depth++
+            else if (list[i] === ']') {
+                depth--
+                if (depth === 0) {
+                    close = i
+                    break
+                }
+            }
+        }
+        if (close < 0) return []
+        list = list.slice(1, close)
+    }
     const items = []
-    for (const part of splitTopLevel(rest) || []) {
+    for (const part of splitTopLevel(list) || []) {
         const trimmed = part.trim()
         if (trimmed === '') continue
         const write = /^var\s+/.test(trimmed)

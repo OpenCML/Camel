@@ -660,6 +660,16 @@ void reportSyntaxErrors(const Tree &tree, Diagnostics &diagnostics) {
             continue;
         }
 
+        // 7c. `uses a, b`: several resources of one clause are one bracket list. A comma after a
+        //     bare entry that no enclosing list takes is the missing brackets, not a token that
+        //     happens to fit nothing; a comma the enclosing list takes was already consumed.
+        if (error.kind == SyntaxError::Kind::UsesListNeedsBrackets) {
+            if (once(SyntaxDiag::UsesListNeedsBrackets, offending)) {
+                diagnostics.of(SyntaxDiag::UsesListNeedsBrackets).at(at(offending)).commit();
+            }
+            continue;
+        }
+
         // 8. A '(' or '[' still open where a statement starts, a block ends or the file ends;
         // 6b. `x as int..5`: the interval reading of `...` written where a type stands. The type
         //     of an `as` ends at the stream mark, and what follows reads as the far end of an

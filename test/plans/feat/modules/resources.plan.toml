@@ -394,7 +394,7 @@ verify_script = """
   const said = out.split('\n').filter((l) => l.includes('int&') && l.includes('uses'))
   assert(said.length === 2, `two signatures were printed: ${said.join(' | ')}`)
   for (const line of said) {
-    assert(line.endsWith('uses r, var console'), `the handle the parameter names and the console: ${line}`)
+    assert(line.endsWith('uses [r, var console]'), `the handle the parameter names and the console: ${line}`)
     assert(!line.includes('variable'), `no cell of a parameter's own is printed: ${line}`)
   }
 }
@@ -402,7 +402,7 @@ verify_script = """
 
 [[tests]]
 name = "var_handle_identity_promise"
-desc = "A `var` parameter hands back the value it was given, and writing that cell is a value moving, not an effect (design principles 3.3: `var` is not a resource, and `uses` lists external resources and handle parameters), so a body that reaches its `var` handle parameter as a cell and as the handle it holds keeps the promise its clause makes: `uses r, var console` names the handle and the console, the cell needs no naming, and the call is accepted."
+desc = "A `var` parameter hands back the value it was given, and writing that cell is a value moving, not an effect (design principles 3.3: `var` is not a resource, and `uses` lists external resources and handle parameters), so a body that reaches its `var` handle parameter as a cell and as the handle it holds keeps the promise its clause makes: `uses [r, var console]` names the handle and the console, the cell needs no naming, and the call is accepted."
 kind = "behavior"
 case = "../../../cases/modules/resources/var_handle_identity_clause.cml"
 args = ["${case}"]
@@ -446,7 +446,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "var_handle_two_writes_widen"
-desc = "One parameter written and read in one clause: `uses c, var c` is one resource said twice, and the promise is the wider access. A declaration that keeps the first writing and drops the second would read as `uses c` -- a read of a place the clause writes -- which is a weaker promise than the clause makes. The cell a `var` parameter hands back is not a resource, so the handle is the one entry and it carries the write."
+desc = "One parameter written and read in one clause: `uses [c, var c]` is one resource said twice, and the promise is the wider access. A declaration that keeps the first writing and drops the second would read as `uses c` -- a read of a place the clause writes -- which is a weaker promise than the clause makes. The cell a `var` parameter hands back is not a resource, so the handle is the one entry and it carries the write."
 kind = "behavior"
 case = "../../../cases/modules/resources/var_handle_two_writes.cml"
 args = ["${case}"]
