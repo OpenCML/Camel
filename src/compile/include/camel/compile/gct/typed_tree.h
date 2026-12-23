@@ -259,9 +259,12 @@ class TypedTree {
         /// cannot count contributes one record with `kAnyRound` in that round's place.
         std::map<std::string, std::map<TypeOfRoundPath, Type *>> typeofRoundTypes;
         /// Why a written `typeof` has no operand type, by the placeholder's name: a call or
-        /// operator the checker found no overload for and reported. A reported refusal is not a
-        /// fallback to infer: the builder aborts silently.
-        enum class TypeOfFallback : uint8_t { None, ReportedNoMatching };
+        /// operator the checker found no overload for and reported; or a `typeof` whose operand's
+        /// type waits on a static access key that needs a call, an operator or a static sequence
+        /// to compute its value. A reported refusal is not a fallback to infer: the builder aborts
+        /// silently. The static-key case lets the builder infer the operand's type until a shared
+        /// compile-time evaluator reaches this stage.
+        enum class TypeOfFallback : uint8_t { None, ReportedNoMatching, StaticKeyNeedsEvaluation };
         std::map<std::string, TypeOfFallback> typeofFallbacks;
     };
 

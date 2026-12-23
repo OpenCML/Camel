@@ -462,6 +462,12 @@ struct TypeChecker::Impl {
     /// walked for a rest/with-rest call) are open: a `typeof` resolved inside one is recorded in
     /// `typeofRoundTypes`, not in the ordinary `typeofTypes`.
     size_t staticTypeWalk_ = 0;
+    /// Static accesses whose key needs a call, an operator or a static sequence to compute its
+    /// value. The checker records no type and reports nothing for them; the graph builder settles
+    /// them. The calls whose checked instance is undecided for that reason are kept separately so
+    /// a `typeof` over the call can name the one fallback that still lets the builder infer.
+    std::unordered_set<const gct::Node *> staticKeyNeedsEvaluation_;
+    std::unordered_set<const gct::Node *> staticKeyCalls_;
     /// While a static round asks for the type of a `typeof` operand again, its walk writes the
     /// current round's types over any older record: the operand's nodes can have one type in one
     /// round and another in the next.
@@ -2155,12 +2161,21 @@ struct TypeChecker::Impl {
         // on the call so the rest of this walk -- a binding's type, a `typeof` of the call or of
         // the name bound to it -- reads one answer instead of inferring one.
         if (site.kind == UseSiteKind::Call || site.kind == UseSiteKind::Operator) {
-            if (const InstanceRecord *settled = table.find(key.text);
-                settled != nullptr && settled->state == InstanceRecord::State::Checked &&
+            const InstanceRecord *settled = table.find(key.text);
+            if (settled != nullptr && settled->state == InstanceRecord::State::Checked &&
                 settled->body != nullptr && settled->resultType != nullptr &&
                 isConcrete(settled->resultType)) {
                 recordType(site.node, settled->resultType);
                 recordPending(site.node, false);
+            } else if (
+                site.node != nullptr && settled != nullptr &&
+                settled->state == InstanceRecord::State::Checked &&
+                settled->staticKeyNeedsEvaluation &&
+                (settled->resultType == nullptr || !isConcrete(settled->resultType))) {
+                // The call's result waits on a static key this stage did not evaluate. The
+                // builder settles the call; a `typeof` over it keeps the one fallback left,
+                // which goes when the checker shares the compile-time evaluator.
+                staticKeyCalls_.insert(site.node);
             }
         }
     }
@@ -2569,6 +2584,7 @@ struct TypeChecker::Impl {
         record->instanceType = funcType;
         record->state        = InstanceRecord::State::Checking;
         record->resultType   = nullptr;
+        record->staticKeyNeedsEvaluation = false;
         record->failure.clear();
         camel::utils::phase::count(std::string("typecheck.instance.started.") + side, 1);
         const auto recordCounts = [&]() {
@@ -2728,6 +2744,17 @@ struct TypeChecker::Impl {
         record->bodyId    = copyBegin;
         record->bodyBegin = copyBegin;
         record->bodyEnd   = copyEnd;
+        record->staticKeyNeedsEvaluation = false;
+        for (const gct::Node *keyed : staticKeyNeedsEvaluation_) {
+            if (keyed == nullptr || gct::Tree::of(keyed) != &tree) {
+                continue;
+            }
+            const gct::Tree::NodeId id = tree.idOf(keyed);
+            if (id >= copyBegin && id < copyEnd) {
+                record->staticKeyNeedsEvaluation = true;
+                break;
+            }
+        }
         record->state     = InstanceRecord::State::Checked;
         return copy;
     }
@@ -3002,8 +3029,16 @@ struct TypeChecker::Impl {
                     using Fallback      = gct::TypedTree::TypedNode::TypeOfFallback;
                     const bool reported = operandNoMatchingReports_ != reportsBefore ||
                                           reportedNoMatching_.contains(operand);
+                    const bool waitsOnStaticKey = staticKeyCalls_.contains(operand) ||
+                                                  staticKeyNeedsEvaluation_.contains(operand);
                     if (reported) {
                         recordTypeOfFallback(writtenAt, name, Fallback::ReportedNoMatching);
+                    } else if (waitsOnStaticKey) {
+                        // A static access key that needs a call, an operator or a static sequence
+                        // is not decided by this stage: no type, no report, no guess. The graph
+                        // builder settles the operand; this fallback goes when the evaluator is
+                        // shared with the checker.
+                        recordTypeOfFallback(writtenAt, name, Fallback::StaticKeyNeedsEvaluation);
                     }
                     return nullptr;
                 }
@@ -4302,7 +4337,9 @@ struct TypeChecker::Impl {
 
     /// A static access `t.[key]`: its target and key are read as ordinary expressions, and its
     /// type is the member the key names. Nothing is recorded when the target or the key is not
-    /// yet known; the graph builder reads the access in the round it is built in.
+    /// yet known; the graph builder reads the access in the round it is built in. A key that
+    /// needs a call, an operator or a static sequence is such a case, and is noted so a `typeof`
+    /// over the result lets the builder settle it until the evaluator is shared.
     void walkStaticAccess(const gct::node_ptr_t &node, const Place &place) {
         if (place.expected != nullptr) {
             recordExpected(node, place.expected);
@@ -4321,6 +4358,11 @@ struct TypeChecker::Impl {
         }
         const std::optional<std::string> keyText = staticAccessKeyText(key);
         if (!keyText.has_value()) {
+            // The checker does not decide the key's value here: it records no type, reports
+            // nothing and does not guess. The graph builder settles the access and the call whose
+            // result depends on it. This is the one fallback left until the compile-time evaluator
+            // is shared with this stage.
+            staticKeyNeedsEvaluation_.insert(node);
             return;
         }
         Type *member = nullptr;

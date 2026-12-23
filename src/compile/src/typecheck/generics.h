@@ -67,6 +67,11 @@ struct InstanceRecord {
     /// for a signature that leaves its result open -- the type the checked body's direct return
     /// states, including the arm a value `match type` selected.
     camel::core::type::Type *resultType = nullptr;
+    /// A static access key in this copy needs a call, an operator or a static sequence to compute
+    /// its value. The checker records no type and reports nothing for that access; the graph
+    /// builder settles the result of a `typeof` over it. This is the one fallback left; it goes
+    /// when the checker shares the compile-time evaluator with the builder.
+    bool staticKeyNeedsEvaluation = false;
     /// The checked copy's root and the declaration tree it was cloned in.
     gct::node_ptr_t body      = nullptr;
     const gct::Tree *bodyTree = nullptr;
@@ -97,6 +102,7 @@ class InstanceTable {
     InstanceRecord &request(const InstanceKey &key, const camel::compile::Template *tmpl);
     /// The record whose copy covers `(tree, id)`, when a copy does.
     const InstanceRecord *findByBody(const gct::Tree *tree, gct::Tree::NodeId id) const;
+    InstanceRecord *findByBody(const gct::Tree *tree, gct::Tree::NodeId id);
     std::size_t size() const { return records_.size(); }
 
     void noteClone();

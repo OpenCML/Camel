@@ -87,6 +87,19 @@ const InstanceRecord *InstanceTable::findByBody(const gct::Tree *tree, gct::Tree
     return nullptr;
 }
 
+InstanceRecord *InstanceTable::findByBody(const gct::Tree *tree, gct::Tree::NodeId id) {
+    if (tree == nullptr || id == gct::Tree::kInvalidNodeId) {
+        return nullptr;
+    }
+    for (auto &[text, record] : records_) {
+        (void)text;
+        if (record.covers(tree, id)) {
+            return &record;
+        }
+    }
+    return nullptr;
+}
+
 void InstanceTable::noteClone() { camel::utils::phase::count("typecheck.instance.clone", 1); }
 
 void InstanceTable::noteCacheHit() {

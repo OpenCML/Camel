@@ -4244,9 +4244,11 @@ Type *Builder::resolveTypeNode(Type *type, const GCT::node_ptr_t &at) {
     // `typeof e`: the type of the value `e` would have. A build-time tuple is taken without a
     // FILL, as `indices` and `...` take one. The type checker answers for a written type, in the
     // current static expansion round path (`typeofRoundTypes`), or outside any round from the
-    // ordinary record (`typeofTypes`). It no longer falls back to the old inference: a refusal
-    // the checker reported aborts silently, and any other missing operand type is the builder's
-    // internal error. It never reports `TypeOfNotAValue`.
+    // ordinary record (`typeofTypes`). The old inference remains for one case: an operand whose
+    // type waits on a static access key that needs a call, an operator or a static sequence; that
+    // one goes when the evaluator is shared. It never reports `TypeOfNotAValue`. A call or
+    // operator the checker reported as no matching overload aborts silently; any other missing
+    // operand type is the builder's internal error.
     const auto resolvePlaceholder = [&](Type *held) -> Type * {
         GCT::node_ptr_t expression = operandOf(held);
         GUARD(expression != nullptr, "typeof holds the expression it was made with.");
@@ -4303,6 +4305,17 @@ Type *Builder::resolveTypeNode(Type *type, const GCT::node_ptr_t &at) {
             // The checker reported this call or operator's refusal at the operand; the build
             // aborts without a second report and without inferring a type for it.
             throw BuildAbortException();
+        }
+        if (fallback == Fallback::StaticKeyNeedsEvaluation) {
+            // The checker recorded no type and reported nothing for a static key it cannot
+            // evaluate (a call, an operator or a static sequence computes it). The builder
+            // settles the operand here; this is the one fallback left until the compile-time
+            // evaluator is shared with the checker.
+            Type *valueType = inferTypeOf(expression);
+            if (valueType == nullptr || valueType->code() == TypeCode::Void) {
+                reportMissingType();
+            }
+            return boundType(valueType);
         }
         reportMissingType();
         return nullptr;
