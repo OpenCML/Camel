@@ -373,17 +373,18 @@ which the removal takes again.
 
 ## The host's slots: build and test, three of each
 
-`internal/tools/host-slots.sh` is the whole admission. A build or a plan run takes one of three slots
+`camel-remote.ps1` takes the slots, and `internal/tools/host-slots.sh status` says who holds them. A
+build or a plan run takes one of three slots
 of its kind and keeps it until it ends; a slot is a plain file under `$CAMEL_SLOT_DIR`
 (`$HOME/camel-slots`) held with `flock`, so the kernel releases it when the last process holding the
 descriptor dies -- a killed run gives its slot back with no lease, no expiry and no reaper. There is no
-daemon, no ticket, no queue file, and nothing to recover after a crash.
+daemon, and nothing to recover after a crash.
 
 Slot 0 of each kind is kept for the work that must not wait behind a lane: the merge seat, a
-promotion, a bisect step, a revert. Those ask for it with `-Reserved` (the script's `--reserved`);
+promotion, a bisect step, a revert. Those ask for it with `-Reserved`;
 a lane asks without and is offered slots 1 and 2 only, so a lane run can never sit in front of the
 work everyone else waits on. When every slot a caller may take is held, the caller waits, first come
-first served, and is served when one is let go (`CAMEL_SLOT_POLL`, 5 s).
+first served, and is served when one is let go.
 
 `camel-remote.ps1` holds a build slot before the build and a test slot before the plan. The plan's
 cases are children of that one command and take nothing of their own. `CAMEL_SLOT_KIND`,

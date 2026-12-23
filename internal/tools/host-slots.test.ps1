@@ -1,4 +1,4 @@
-# The slots a build or a test run may take, checked against a real `flock`.
+# The slot files as `status` reads them and the locks on an install, checked against a real `flock`.
 #
 # `host-slots.sh` is bash and this runs on the workstation, where bash and `flock`
 # may or may not be reachable: where they are not, every case is skipped with that
@@ -102,30 +102,16 @@ if (-not ($flock -match 'yes')) { Write-Host "$checks checks, $failed failed"; e
 
 $slotDir = (Join-Path ([System.IO.Path]::GetTempPath()) ('camel-slots-' + [guid]::NewGuid().ToString('n').Substring(0, 8))).Replace('\', '/')
 New-Item -ItemType Directory -Path $slotDir -Force | Out-Null
-$prelude = "export CAMEL_SLOT_DIR='$slotDir'; export CAMEL_SLOT_POLL=1; "
+$prelude = "export CAMEL_SLOT_DIR='$slotDir'; "
 
 function Bash([string]$code) { ((& $bashExe -c ($prelude + $code) 2>&1 | Out-String)).Trim() }
 
-# A lane takes slot 1; slot 0 is reserved for the merge seat and is not offered.
-$take = Bash "bash $scriptUnix take build --print-fd"
-Check 'a lane build takes slot 1 and not the reserved 0' ($take -match 'CAMEL_SLOT_INDEX=1') $take
-Check 'the take names the descriptor the holder keeps' ($take -match 'CAMEL_SLOT_FD=9') $take
-
 # A killed holder gives its slot back, with no lease and no reaper.
-$killCase = "bash $scriptUnix hold build >/dev/null 2>&1 & H=`$!; sleep 0.4; kill -9 `$H; sleep 0.5; bash $scriptUnix take build | sed -n 's/^CAMEL_SLOT_INDEX=//p'"
-$after = Bash $killCase
-Check 'a slot held by a killed process is free again' ($after -match '(^|\s)1$') $after
-
-# Three slots, four askers: the fourth waits, and is served when one lets go.
-$race = "bash $scriptUnix hold build >/dev/null 2>&1 & A=`$!; sleep 0.3; " +
-        "bash $scriptUnix hold build >/dev/null 2>&1 & B=`$!; sleep 0.3; " +
-        "( bash $scriptUnix take build >/dev/null 2>&1; echo SERVED ) & C=`$!; sleep 1.2; " +
-        "if kill -0 `$C 2>/dev/null; then echo THIRD_WAITING; else echo THIRD_NOT_WAITING; fi; " +
-        "kill `$A 2>/dev/null; sleep 1.2; " +
-        "if kill -0 `$C 2>/dev/null; then echo THIRD_STILL_WAITING; else echo THIRD_SERVED; fi; " +
-        "kill `$B `$C 2>/dev/null"
-$raceOut = Bash $race
-Check 'the fourth asker waits while three hold' ($raceOut -match 'THIRD_WAITING') $raceOut
+$held = "( exec 9>'$slotDir/build-1.lock'; flock -n 9; exec sleep 30 ) >/dev/null 2>&1 & H=`$!; sleep 0.4; " +
+        "echo HELD=`$(bash $scriptUnix status build | cut -d' ' -f1); kill -9 `$H; sleep 0.5; echo AFTER=`$(bash $scriptUnix status build | cut -d' ' -f1)."
+$heldOut = Bash $held
+Check 'status names a held slot' ($heldOut -match 'HELD=1') $heldOut
+Check 'a slot held by a killed process is free again' ($heldOut -match 'AFTER=\.') $heldOut
 
 # The lock on an install: a run that reads an install holds it shared, a build that writes it waits.
 # The reader is a process of its own that opens the lock file and asks this tool to lock the descriptor;
