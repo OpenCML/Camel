@@ -2,3 +2,8 @@
 id = "C-1216-506"
 do = "C-485 复查：整份 cotangent 与成员槽同时存在时梯度被静默丢/取零（loop.cpp 只在成员槽全空才拆、collections!=0 不拆；oper.cpp:46、pick.cpp:45 有整份不看成员槽）；先写两例对照数值差分再修"
 done = "取聚合值梯度一条规则一处：整份拆到成员并与成员槽相加，循环/运算/PICK 都调它；或指出规范化保证行并改用断言拒绝；两例与数值差分绿、changed/guards/AST"
+
+[[card]]
+id = "C-1216-513"
+do = "查证 replace(exit) 在普通函数体被拒是否漏形状：txn.cpp:335-355 注释称普通函数体由 return/output/锚点命名出口；核三处各有几个输入、交出值记在哪。漏形状则修 replace 并加一例；规格不支持则改注释与 graph.cml 的 replace 说明"
+done = "结论与证据（三处输入数/交出值记录处）；漏形状：修 replace + 新用例绿 + changed new=0；规格不支持：注释与 graph.cml 说明改齐并引规格行；guards/AST/traces"
