@@ -98,9 +98,13 @@ struct Decl {
     /// is a function when `when` says so.
     std::vector<std::string> typeParams;
     /// The condition of the declaration (`when is_function::<F>()`), as written and without the
-    /// `when` word; empty when the declaration carries none. Read as text, the way a pass
-    /// declaration's condition is.
+    /// `when` word; empty when the declaration carries none. Kept for the declaration's text; the
+    /// question it answers is read from its expression tree.
     std::string when;
+    /// The type parameters the condition requires to be functions: the positive `is_function`
+    /// conjuncts of its expression tree. A parameter whose declared type is one of these is a
+    /// function argument; a condition under `!` or `||` selects none.
+    std::vector<std::string> functionTypeParams;
     /// An alias group (`tag finite_math = [no_nans, ...]`): the member tags, qualified. A use
     /// of the group is a use of each member. Empty for an ordinary tag.
     std::vector<Reference> aliases;

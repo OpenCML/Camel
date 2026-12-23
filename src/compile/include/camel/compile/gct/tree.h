@@ -443,6 +443,10 @@ class Tree {
         node_ptr_t condition = nullptr;
         std::string text;
         camel::source::origin_id_t origin = camel::source::kInvalidOriginId;
+        /// Whether the condition is the pass applicability the pipeline can show to hold for the
+        /// program's root function. Recorded by the syntax shape check and read by the graph
+        /// builder's pass check; the declaration's condition is not read again to decide it.
+        bool appliesToRootFunction = true;
     };
     void setWhen(const Node *func, WhenClause clause);
     const WhenClause *whenOf(const Node *func) const;

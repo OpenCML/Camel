@@ -223,6 +223,7 @@ FunctionType *FunctionType::intern(const Parts &unfrozen) {
     key.push_back(parts.resources.params.size());
     for (const auto &use : parts.resources.params) {
         key.push_back(use.index);
+        key.push_back(static_cast<uintptr_t>(use.kind));
         key.push_back(static_cast<uintptr_t>(use.cls));
         key.push_back(static_cast<uintptr_t>(use.mode));
         key.push_back(internSymbol(use.name));

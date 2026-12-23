@@ -1,0 +1,24 @@
+/**
+ * The same callback is checked against `pure` and against `uses only [fs]` at the call: `reader`
+ * only reads `fs`, so it fits both promises. `pure` allows reads and forbids writes, while the
+ * `uses only` selector without `var` allows a read of the resource it names.
+ */
+
+import fs
+
+func pure_call(f: (path: string) => bool) => bool pure {
+    return f(".")
+}
+
+func only_call(f: (path: string) => bool) => bool uses only [fs] {
+    return f(".")
+}
+
+func reader(path: string) => bool uses fs {
+    return fs::exists(path)
+}
+
+func main() sync {
+    println(pure_call(reader))
+    println(only_call(reader))
+}

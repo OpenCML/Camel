@@ -103,7 +103,7 @@ std::string egraphClassId(const std::string &graphId, gc_node_ref_t root) {
 /// library's judgement and the kernel has no cost of its own to report.
 std::string dumpEgraphRuntimeGraph(
     const Program &program, GCGraph *root, const camel::core::context::context_ptr_t &ctx) {
-    const auto graphs = walk::reachableGraphs(program, root);
+    const auto graphs = walk::runGraphs(program, root);
     std::unordered_map<const GCGraph *, std::string> ids;
     std::unordered_map<const GCGraph *, GraphWritings> classes;
     for (size_t i = 0; i < graphs.size(); ++i) {
@@ -170,7 +170,7 @@ std::string dumpJsonRuntimeGraph(
         return dumpEgraphRuntimeGraph(program, root, ctx);
     if (options.canonical)
         return dumpCanonicalRuntimeGraph(program, root);
-    const auto graphs = walk::reachableGraphs(program, root);
+    const auto graphs = walk::runGraphs(program, root);
     std::unordered_map<const GCGraph *, std::string> ids;
     for (size_t i = 0; i < graphs.size(); ++i)
         ids[graphs[i]] = std::format("g{}", i);
@@ -272,7 +272,7 @@ std::string dumpJsonRuntimeGraph(
             {"contextPorts", json::array()},
             {"capturePorts", json::array()},
             {"exit", exitId(g)}};
-        program.traceGraphs(*g, [&](GCGraph *dep) {
+        walk::forEachRunTarget(program, *g, [&](GCGraph *dep) {
             if (ids.contains(dep))
                 graph["dependencies"].push_back(ids.at(dep));
         });

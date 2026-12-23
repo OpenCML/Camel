@@ -122,8 +122,9 @@ void collectDeclarations(
             if (const std::string prefix = module + "::"; declaration.name.rfind(prefix, 0) == 0) {
                 declaration.name = declaration.name.substr(prefix.size());
             }
-            declaration.doc  = stmt->doc();
-            declaration.when = data->whenText();
+            declaration.doc                   = stmt->doc();
+            declaration.when                  = data->whenText();
+            declaration.appliesToRootFunction = data->whenAppliesToRootFunction();
             // `from 'module:name'`: the URI of the operator this declaration stands for, when the
             // name written here is not that URI (design principles 6.2). The declaration is where
             // a source name and an operator meet; the pipeline reads both from this record.

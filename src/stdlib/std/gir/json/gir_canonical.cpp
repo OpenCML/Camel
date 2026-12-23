@@ -60,6 +60,7 @@
 #include "camel/runtime/control.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/graph_txn.h"
+#include "camel/runtime/graph_walk.h"
 #include "camel/runtime/reachable.h"
 
 #include <algorithm>
@@ -133,7 +134,7 @@ std::string regionKindName(GCRegionKind kind) {
 class CanonicalDocument {
   public:
     CanonicalDocument(const Program &program, GCGraph *root)
-        : program_(program), root_(root), graphs_(collectReachableGraphs(program, root)),
+        : program_(program), root_(root), graphs_(camel::runtime::runGraphs(program, root)),
           numbering_(program, *root) {
 
         typeEntries_.push_back(json{{"k", "none"}});

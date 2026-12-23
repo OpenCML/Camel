@@ -2232,10 +2232,17 @@ bool Builder::foldCheckPurity(const FunctionType &signature, FoldedCall &result)
     const auto &resources = signature.resources();
     if (resources.mode == camel::core::sem::ResourceSignature::Mode::Concrete &&
         !resources.pure()) {
+        std::vector<std::string_view> names;
+        names.reserve(signature.argNamesCount());
+        for (size_t i = 0; i < signature.argNamesCount(); ++i) {
+            names.push_back(signature.argNameAt(i));
+        }
+        camel::core::sem::SignatureText text;
+        text.argNames = names;
         return refuseFold(
             result,
             FoldRefusal::HasEffects,
-            "it declares effects: " + camel::core::sem::toString(resources));
+            "it declares effects: " + camel::core::sem::toString(resources, text));
     }
     return true;
 }

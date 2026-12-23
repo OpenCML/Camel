@@ -6,6 +6,8 @@
 #include <cctype>
 #include <regex>
 
+#include "camel/core/resource_semantics.h"
+
 using namespace std;
 
 Formatter::Formatter(const syn::Tree &tree) : Formatter(tree, Options{}) {}
@@ -1029,20 +1031,16 @@ any Formatter::visitResourceClause(cst::ResourceClause context) {
         if (!result.empty()) {
             result += " ";
         }
-        result += "uses ";
-        // One resource is written bare; two or more are one bracket list. Printing the
-        // canonical form means `uses [a]` is written back as `uses a`.
-        const bool bracketed = entries.size() > 1;
-        if (bracketed) {
-            result += "[";
-        }
+        // One resource is written bare; two or more are one bracket list. Printing the canonical
+        // form means `uses [a]` is written back as `uses a`; the rule is the shared printer's.
+        vector<string> names;
+        names.reserve(entries.size());
         for (size_t i = 0; i < entries.size(); ++i) {
-            result += (i > 0 ? ", " : "") + (entries[i]->has(TK::KwVar) ? string("var ") : "") +
-                      any_cast<string>(visitIdentRef(entries[i]->get<cst::IdentRef>()));
+            names.push_back(
+                (entries[i]->has(TK::KwVar) ? string("var ") : "") +
+                any_cast<string>(visitIdentRef(entries[i]->get<cst::IdentRef>())));
         }
-        if (bracketed) {
-            result += "]";
-        }
+        result += "uses " + camel::core::sem::usesList(names);
     }
     if (onlyList || !onlySelectors.empty()) {
         if (!result.empty()) {

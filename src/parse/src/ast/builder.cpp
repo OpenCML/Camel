@@ -511,10 +511,10 @@ Value Builder::visitTagDecl(cst::TagDecl context) {
         }
 
         if (const auto when = context->get<cst::WhenClause>()) {
-            // The condition is kept as written, without the `when` word: a tag carries no
-            // instance of its own for the type parameters to be bound in, so what the condition
-            // says (`is_function::<F>()`) is read as the text it is, the same way a pass
-            // declaration's condition is read.
+            // The condition is kept both as an expression and as written, without the `when`
+            // word. The expression is what the compiler reads to learn which type parameters a
+            // function argument must satisfy; the text stays for the declaration's dump.
+            decl->setWhenExpr(any2node(visitExpr(when->expr())));
             decl->setWhen(std::string(when->expr().sourceText()));
         }
     }

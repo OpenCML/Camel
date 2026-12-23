@@ -34,8 +34,14 @@ struct PassDeclaration {
     /// The `///` text above the declaration.
     std::string doc;
     std::vector<PassParam> params;
-    /// The condition after `when`, as written; empty when the declaration has none.
+    /// The condition after `when`, as written; empty when the declaration has none. Kept for the
+    /// declaration's text and the report; whether it applies to the root function is the recorded
+    /// verdict below, not read from this text again.
     std::string when;
+    /// Whether the declaration's applicability condition is one the pipeline can show to hold for
+    /// the program's root function. The syntax shape check records this verdict on the
+    /// declaration; the pipeline reads it here and does not read the condition again.
+    bool appliesToRootFunction = true;
     /// The operator this declaration stands for, when it writes `from 'module:name'` (design
     /// principles 6.2): the name the pipeline and a program write is not always the URI the
     /// operator table holds, and only the declaration says which URI that name stands for. Absent

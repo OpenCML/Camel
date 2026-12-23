@@ -150,6 +150,7 @@ bool encodeResourceBytes(
     }
     for (const auto &use : resources.params) {
         appendByte(out, use.index);
+        appendByte(out, static_cast<std::uint8_t>(use.kind));
         appendByte(out, static_cast<std::uint8_t>(use.cls));
         if (!appendText(out, use.name, detail)) {
             return false;
@@ -231,14 +232,18 @@ bool decodeResourceBytes(
     }
     for (std::uint32_t index = 0; index < count; ++index) {
         ResourceSignature::ParamUse use;
+        std::uint8_t kind   = 0;
         std::uint8_t cls    = 0;
         std::uint8_t access = 0;
-        if (!takeByte(in, use.index) || !takeByte(in, cls) || !takeText(in, use.name, detail) ||
-            !takeByte(in, access) || cls > static_cast<std::uint8_t>(ResourceClass::Handle) ||
+        if (!takeByte(in, use.index) || !takeByte(in, kind) || !takeByte(in, cls) ||
+            !takeText(in, use.name, detail) || !takeByte(in, access) ||
+            kind > static_cast<std::uint8_t>(ResourceSignature::ParamKind::Function) ||
+            cls > static_cast<std::uint8_t>(ResourceClass::Handle) ||
             access > static_cast<std::uint8_t>(AccessMode::AtomicUpdate)) {
             detail = "a parameter use is not one this encoding writes";
             return false;
         }
+        use.kind = static_cast<ResourceSignature::ParamKind>(kind);
         use.cls  = static_cast<ResourceClass>(cls);
         use.mode = static_cast<AccessMode>(access);
         resources.params.push_back(std::move(use));

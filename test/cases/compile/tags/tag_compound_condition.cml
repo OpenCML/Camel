@@ -1,0 +1,20 @@
+/// A tag condition that requires a function parameter and another true predicate: the positive
+/// conjunctive atom selects the type parameter, so the tag may carry a function name.
+///
+/// The function conjunct is the second one here (`is_numeric::<int>() && is_function::<F>()`);
+/// it is still read from the syntax tree wherever it sits.
+
+tag both::<F>(f: F) on field when is_numeric::<int>() && is_function::<F>()
+
+func twice(x: int) => int {
+    return x + x
+}
+
+type Box = {
+    #both(twice) scaled: int,
+    plain: int
+}
+
+func main() sync {
+    println({ scaled: 3, plain: 5 }.plain)
+}

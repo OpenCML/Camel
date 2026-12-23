@@ -280,13 +280,13 @@ timeout_ms = 120000
 
 [[tests]]
 name = "camel_inline.err_pure_instance_runs_parameter"
-desc = "A `pure` template runs the function it is given, and that function prints. A promise of no write takes no set beside it, so the instance is refused rather than having its clause widened to what the call brings: the declaration is held to the clause it wrote."
+desc = "A `pure` template runs the function it is given, and that function prints. `pure` is `uses only *`: the argument's declared write is refused where it fills the callback parameter, naming `console` and the promise, so the declaration keeps its no-write promise instead of having its clause widened to what the call brings."
 kind = "negative"
 case = "../../../cases/opt/camel_inline/err_pure_instance_runs_parameter.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
-expect_diagnostic_code = "0x030001F1"
-expect_output_contains = ["does not keep its resource promise"]
+expect_diagnostic_name = "SemanticDiag::UsesOnlyViolated"
+expect_diagnostic_code = "0x03000249"
+expect_output_contains = ["'console'", "pure", "a write to"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 120000

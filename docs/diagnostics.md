@@ -325,7 +325,7 @@ prints one entry.
 | `0x0300024E` | [SemanticDiag::ByKeyReadsOutsidePattern](#bykeyreadsoutsidepattern) | Error | no |
 | `0x0300024F` | [SemanticDiag::CoGroupKeyNotShared](#cogroupkeynotshared) | Error | no |
 | `0x03000250` | [SemanticDiag::StaticFieldNameInDimension](#staticfieldnameindimension) | Error | no |
-| `0x03000251` | [SemanticDiag::UnsupportedFunctionInUses](#unsupportedfunctioninuses) | Error | no |
+| `0x03000251` | [SemanticDiag::FunctionInUsesWritable](#functioninuseswritable) | Error | no |
 | `0x03000252` | [SemanticDiag::RuleSidesResultTypeMismatch](#rulesidesresulttypemismatch) | Error | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
@@ -10398,13 +10398,13 @@ None: choice: which selector to widen or which call to move is the writer's
 **Message**
 
 ```text
-This call touches {0} '{1}', which is not in the 'uses only' list of '{2}'.
+This call touches {0} '{1}', which is not allowed by the promise '{2}'.
 ```
 
 **Help**
 
 ```text
-`uses only [...]` limits every resource a call may touch, including what a function parameter brings in. A selector without `var` allows only reads; with `var` it allows reads and writes. Add a selector that covers this resource, or remove the call from the constrained function.
+`uses only [...]` limits every resource a call may touch, including what a function parameter brings in; `pure` allows no write at all. A selector without `var` allows only reads; with `var` it allows reads and writes. Add a selector that covers this resource, or remove the call from the constrained function.
 ```
 
 **Example** (`test/cases/effects/err_uses_only_console.cml`, run as `camel test/cases/effects/err_uses_only_console.cml`)
@@ -10625,24 +10625,24 @@ func main() sync {
 }
 ```
 
-### UnsupportedFunctionInUses
+### FunctionInUsesWritable
 
-`0x03000251` · Error · `SemanticDiag::UnsupportedFunctionInUses`
+`0x03000251` · Error · `SemanticDiag::FunctionInUsesWritable`
 
 **Fix**
 
-None: choice: which one function parameter the clause names, and whether it names one at all, is the writer's
+None: choice: which function parameters the clause names is the writer's
 
 **Message**
 
 ```text
-The function parameter '{0}' is named in a resource clause in a form this build does not support: {1}.
+The function parameter '{0}' is named in a resource clause with 'var'.
 ```
 
 **Help**
 
 ```text
-A function value's resources are the ones its argument carries, read at the call: name one function parameter, without 'var' (`uses f`). 'var' says a call writes a resource the function is handed, which a function value is not; and a resource clause records one function operand, so a second function parameter beside the first has no form here. Name one function parameter, or state the other resources directly.
+A function value's resources are the ones its argument carries, and its reads and writes come from that argument: writing `uses f` names the function the call hands in. A function value has no resource of its own for `var` to write, so drop the word and write `uses f`.
 ```
 
 **Example** (`test/cases/effects/err_uses_var_function.cml`, run as `camel test/cases/effects/err_uses_var_function.cml`)
