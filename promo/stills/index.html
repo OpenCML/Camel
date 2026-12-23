@@ -5,68 +5,90 @@
 <meta name="viewport" content="width=device-width">
 <title>Camel: three stills</title>
 <style>
-@font-face { font-family: Text; src: url(../attention/fonts/label.ttf); }
-@font-face { font-family: Code; src: url(../attention/fonts/mono.ttf); }
-@font-face { font-family: Code; src: url(../attention/fonts/mono-bold.ttf); font-weight: 600; }
-:root { --paper: #f7f8f8; --ink: #15181c; --quiet: #8b9198; --faint: #c3c8cd; --wait: #1746d1; }
+@font-face { font-family: Head; src: url(fonts/inter.ttf); font-weight: 100 900; }
+@font-face { font-family: Code; src: url(../attention/fonts/mono.ttf); font-weight: 400; }
+@font-face { font-family: Code; src: url(../attention/fonts/mono-bold.ttf); font-weight: 700; }
+:root { --q: #0a7cff; --k: #8a3ffc; --v: #ff7a1a; --ink: #1d1d1f; --soft: #86868b; }
 * { margin: 0; box-sizing: border-box; }
-body { background: #dfe2e4; }
-.frame { position: relative; width: min(100%, 1920px); aspect-ratio: 16 / 9; background: var(--paper); color: var(--ink); overflow: hidden; margin: 0 auto 48px; }
-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-text { font-family: Code, Consolas, monospace; font-size: 40px; fill: var(--ink); white-space: pre; }
-.k { fill: var(--quiet); }
-.n { font-size: 40px; fill: var(--quiet); text-anchor: end; }
-.n.on { fill: var(--wait); font-weight: 600; }
-.e { fill: none; stroke: var(--wait); stroke-width: 2; }
-.name { fill: var(--wait); }
-.say { font-family: Text, "Segoe UI", sans-serif; font-size: 42px; letter-spacing: -.012em; }
-.zh { font-family: "Microsoft YaHei UI", "Noto Sans SC", sans-serif; font-size: 24px; fill: var(--quiet); }
+body { background: #fff; overflow-x: hidden; }
+.slot { width: 100%; max-width: 1920px; margin: 0 auto 28px; aspect-ratio: 16 / 9; overflow: hidden; }
+.f { position: relative; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden; color: var(--ink);
+    background: radial-gradient(120% 90% at 50% 0, #fff 0, #f5f5f7 46%, #e3e4e8 100%); }
+h1 { font: 700 132px/1.02 Head, sans-serif; letter-spacing: -.048em; font-optical-sizing: auto; }
+.zh { font: 500 34px/1.4 "PingFang SC", "Microsoft YaHei UI", sans-serif; color: var(--soft); margin-top: 22px; }
+.code { font-family: Code, monospace; white-space: pre; }
+.abs { position: absolute; }
+/* one */
+#a h1, #a .zh { text-align: center; }
+#a .head { left: 0; right: 0; top: 92px; }
+#a .room { left: 0; right: 0; top: 372px; height: 900px; perspective: 2200px; perspective-origin: 50% 0; }
+.win { width: 1290px; height: 640px; margin: 0 auto; border-radius: 30px; background: linear-gradient(180deg, #fff, #fbfbfd); transform: rotateX(13deg); transform-origin: 50% 0;
+    box-shadow: 0 0 0 1px rgba(0,0,0,.055), inset 0 1px 0 #fff, 0 2px 4px rgba(20,24,40,.05), 0 24px 48px rgba(20,24,40,.10), 0 90px 150px rgba(20,24,40,.20); }
+.bar { height: 70px; display: flex; gap: 14px; align-items: center; padding-left: 30px; border-bottom: 1px solid rgba(0,0,0,.06); }
+.bar i { width: 17px; height: 17px; border-radius: 50%; background: #d9dade; }
+.bar b { font: 600 21px Head; color: var(--soft); margin: 0 auto; transform: translateX(-54px); }
+.win .code { font-size: 36px; line-height: 70px; padding: 30px 62px; }
+.kw { color: #ad3da4; font-weight: 700; } .ty { color: #4b21b0; } .fn { color: #0f68a0; }
+/* two */
+#b .head { left: 128px; top: 104px; }
+#b .room { inset: 0; perspective: 2600px; perspective-origin: 60% 40%; }
+#b .plane { inset: 0; transform-style: preserve-3d; transform: translate3d(40px, 130px, 0) rotateX(24deg) rotateY(-15deg) rotateZ(4deg); }
+.card { position: absolute; height: 118px; border-radius: 34px; color: #fff; font-size: 35px; font-weight: 700; display: flex; align-items: center; justify-content: center; text-shadow: 0 1px 2px rgba(0,0,0,.14);
+    box-shadow: inset 0 1.5px 1px rgba(255,255,255,.45), inset 0 -2px 3px rgba(0,0,0,.08), 0 3px 6px rgba(20,24,60,.10), 0 38px 60px rgba(20,24,60,.22); }
+/* three */
+#c .head { left: 128px; top: 104px; }
+#c .room { inset: 0; perspective: 3000px; perspective-origin: 50% 30%; }
+#chip { left: 1010px; top: 285px; width: 640px; height: 640px; transform-style: preserve-3d; transform: rotateX(54deg) rotateZ(-41deg); }
+#chip > div { position: absolute; border-radius: 46px; }
+.core { position: absolute; border-radius: 24px; display: flex; align-items: center; justify-content: center; font: 700 92px Code; color: #fff; }
 </style>
-<div class="frame" id="f1"><svg viewBox="0 0 1920 1080"></svg></div>
-<div class="frame" id="f2"><svg viewBox="0 0 1920 1080"></svg></div>
-<div class="frame" id="f3"><svg viewBox="0 0 1920 1080"></svg></div>
+<div class="slot"><div class="f" id="a">
+    <div class="abs head"><h1>Attention. Five lines.</h1><p class="zh">注意力机制，只要五行。</p></div>
+    <div class="abs room"><div class="win"><div class="bar"><i></i><i></i><i></i><b>attention.cml</b></div><div class="code" id="src"></div></div></div>
+</div></div>
+<div class="slot"><div class="f" id="b">
+    <div class="abs room"><div class="abs plane" id="plane"></div></div>
+    <div class="abs head"><h1>Never<br>a list.</h1><p class="zh">它从来就不是一张清单。</p></div>
+</div></div>
+<div class="slot"><div class="f" id="c">
+    <div class="abs room"><div class="abs" id="chip"></div></div>
+    <div class="abs head"><h1>Three lines.<br>One moment.</h1><p class="zh">三行代码，同一瞬间。</p></div>
+</div></div>
 <script>
-// The attention program, and the only picture there is of it: its own words, where they stand and what they wait for.
-const CODE = [
-    ['func attention(x: Tensor) => Tensor {', 0],
-    ['    let q = x @ m.wq', 1],
-    ['    let k = x @ m.wk', 1],
-    ['    let v = x @ m.wv', 1],
-    ['    let score = q @ transpose(k) / m.scale', 2],
-    ['    return softmax(score) @ v', 3],
-    ['}', 0],
-];
-const W = 23.44, LEFT = 480, TOP = 262, LEAD = 78;
-const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const ink = (s) => esc(s).replace(/\b(func|let|return)\b/g, '<tspan class="k">$1</tspan>');
-const put = (id, body) => (document.querySelector(id + ' svg').innerHTML = body);
-const say = (en, zh) => `<text class="say" x="${LEFT}" y="920">${en}</text><text class="zh" x="${LEFT}" y="972">${zh}</text>`;
+const SRC = ['func attention(x: Tensor) => Tensor {', '    let q = x @ m.wq', '    let k = x @ m.wk', '    let v = x @ m.wv',
+    '    let score = q @ transpose(k) / m.scale', '    return softmax(score) @ v', '}'];
+const mark = (s) => s.replace(/=>/g, '=&gt;').replace(/\b(func|let|return)\b|\b(Tensor)\b|\b(attention|transpose|softmax)\b/g,
+    (m, a, b) => `<span class="${a ? 'kw' : b ? 'ty' : 'fn'}">${m}</span>`);
+document.getElementById('src').innerHTML = SRC.map(mark).join('\n');
 
-// one: the page, numbered the way an editor numbers it
-const page = (number, on) => CODE.map(([s, step], i) => {
-    const y = TOP + i * LEAD;
-    const n = number(i, step);
-    return (n ? `<text class="n ${on(step) ? 'on' : ''}" x="${LEFT - 70}" y="${y}">${n}</text>` : '') + `<text x="${LEFT}" y="${y}">${ink(s)}</text>`;
-}).join('');
-put('#f1', page((i, step) => (step ? i : 0), () => false)
-    + say('Five lines, one after another.', '五行，一行接着一行。'));
-
-// two: the same words, each line standing under what it waits for
-const col = (n) => 340 + n * W;
-const PART = { q: ['q = x @ m.wq', col(5), 270], k: ['k = x @ m.wk', col(23), 270], v: ['v = x @ m.wv', col(41), 270],
-    s: ['score = q @ transpose(k) / m.scale', col(0), 486], r: ['softmax(score) @ v', col(16), 702] };
-const at = (p, n) => PART[p][1] + (n + 0.5) * W;
-const edge = (a, ca, b, cb) => {
-    const x0 = at(a, ca), y0 = PART[a][2] + 16, x1 = at(b, cb), y1 = PART[b][2] - 40, m = (y0 + y1) / 2;
-    return `<path class="e" d="M${x0} ${y0}C${x0} ${m} ${x1} ${m} ${x1} ${y1}"/>`;
+// Two: each line is a tile, and a tile has the colours of what went into it.
+const Q = '#0a7cff', K = '#8a3ffc', V = '#ff7a1a';
+const TILE = {
+    q: [560, 60, 330, Q, Q, 'q = x @ m.wq'], k: [960, 60, 330, K, K, 'k = x @ m.wk'], v: [1360, 60, 330, V, V, 'v = x @ m.wv'],
+    s: [470, 330, 900, Q, K, 'score = q @ transpose(k) / m.scale'], r: [810, 600, 640, Q, V, 'softmax(score) @ v'],
 };
-const named = (s) => esc(s).replace(/\b(q|k|v|score)\b/g, '<tspan class="name">$1</tspan>');
-put('#f2', Object.values(PART).map(([s, x, y]) => `<text x="${x}" y="${y}">${named(s)}</text>`).join('')
-    + edge('q', 0, 's', 8) + edge('k', 0, 's', 22) + edge('s', 2, 'r', 10) + edge('v', 0, 'r', 17)
-    + `<text class="say" x="340" y="920">Keep only what each line waits for.</text><text class="zh" x="340" y="972">只留下每一行真正在等的东西。</text>`);
+const flow = (id, x0, y0, x1, y1, a, b) => `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${x0}" y1="${y0}" x2="${x1 + .1}" y2="${y1}"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>
+    <path d="M${x0} ${y0}C${x0} ${(y0 + y1) / 2} ${x1} ${(y0 + y1) / 2} ${x1} ${y1}" fill="none" stroke="url(#${id})" stroke-width="16" stroke-linecap="round"/>`;
+plane.innerHTML = `<svg class="abs" width="1920" height="1080" style="overflow:visible;filter:drop-shadow(0 20px 18px rgba(20,24,60,.2))">
+    ${flow('e1', 725, 170, 725, 340, Q, Q)}${flow('e2', 1125, 170, 1125, 340, K, K)}${flow('e3', 925, 440, 980, 610, '#4a5efe', '#4a5efe')}${flow('e4', 1525, 170, 1330, 610, V, V)}</svg>`
+    + Object.entries(TILE).map(([n, [x, y, w, a, b, t]]) => `<div class="card code" style="left:${x}px;top:${y}px;width:${w}px;transform:translateZ(26px);background:linear-gradient(90deg, ${a}, ${n === 'r' ? K + ' 42%, #ff4d8d 74%, ' : ''}${b})">${t}</div>`).join('');
 
-// three: the page again, numbered by what can start
-put('#f3', page((i, step) => step, (step) => step === 1)
-    + say('Three of them never had to wait.', '有三行，从来不用等。'));
+// Three: a processor, and the three lines that can start are on three of its cores.
+const slab = (x, y, w, h, z0, z1, side, r) => { let s = ''; for (let z = z0; z < z1; z += 1.5) s += `<div style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;border-radius:${r}px;transform:translateZ(${z}px);background:${side}"></div>`; return s; };
+let chipHtml = `<div style="inset:-6px;transform:translateZ(-60px) translate(-60px, 74px);background:rgba(28,32,60,.30);filter:blur(64px)"></div>`
+    + slab(0, 0, 640, 640, 0, 30, '#b9bcc4', 46)
+    + `<div style="inset:0;transform:translateZ(31px);background:linear-gradient(135deg,#fdfdfe,#d9dbe1 62%,#eff0f3);box-shadow:inset 0 0 0 2px rgba(255,255,255,.9)"></div>`
+    + slab(62, 62, 516, 516, 31, 46, '#2b2c31', 34)
+    + `<div style="left:62px;top:62px;width:516px;height:516px;border-radius:34px;transform:translateZ(47px);background:linear-gradient(135deg,#4a4b52,#1e1f23 55%,#33343a);box-shadow:inset 0 0 0 2px rgba(255,255,255,.16)">`;
+const ON = { 0: ['q', '#3aa0ff', Q], 1: ['k', '#b07cff', K], 3: ['v', '#ffab5e', V] };
+for (let i = 0; i < 9; i++) {
+    const on = ON[i], x = 24 + (i % 3) * 160, y = 24 + Math.floor(i / 3) * 160;
+    chipHtml += `<div class="core" style="left:${x}px;top:${y}px;width:148px;height:148px;background:${on ? `linear-gradient(135deg, ${on[1]}, ${on[2]})` : 'linear-gradient(135deg,#55565d,#393a40)'};box-shadow:${on ? 'inset 0 2px 2px rgba(255,255,255,.6)' : 'inset 0 1px 1px rgba(255,255,255,.18)'}">${on ? `<span style="transform:rotate(41deg)">${on[0]}</span>` : ''}</div>`;
+}
+chip.innerHTML = chipHtml + '</div>';
+
+const fit = () => document.querySelectorAll('.f').forEach((f) => (f.style.transform = `scale(${f.parentNode.clientWidth / 1920})`));
+addEventListener('resize', fit);
+fit();
 </script>
 </html>
