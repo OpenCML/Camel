@@ -132,7 +132,9 @@ if (command === 'report') {
 } else if (command === 'close') {
     const at = findCard(all.lines, rest[0])
     if (!at) fail(`no open card '${rest[0] ?? ''}'`)
-    const row = (text) => text.trim().replace(/\s*\n\s*/g, ' ')
+    // One line whatever was typed: a carriage return a shell made of `\r` would cut the heading in two,
+    // and the card would no longer read as closed.
+    const row = (text) => text.replace(/[\s\p{Cc}]+/gu, ' ').trim()
     let entry
     if (opt.drop?.trim()) entry = `不做 ${rest[0]}：${row(opt.drop)}`
     else {

@@ -430,12 +430,14 @@ check(
     `the checker exited ${calls.map((entry) => entry.status).join(', ') || '(never started)'}` +
         `: ${`${readings.hookOutput}`.trim()}`,
 );
+// The messages and the lines of a push are judged in two calls. Each has to have read something of
+// its own kind, and the lines have to be read by one of them.
+const amount = (entry, what) => Number((String(entry.stdout ?? '').match(new RegExp(`scanned (\\d+) ${what}`)) ?? [])[1]) || 0;
+const messagesOnly = (entry) => (entry.argv ?? []).includes('--messages-only');
 check(
     'the checker read the tree it was told about',
-    calls.length > 0 &&
-        calls.every(
-            (entry) => Number((String(entry.stdout ?? '').match(/scanned (\d+) files/) ?? [])[1]) > 0,
-        ),
+    calls.some((entry) => !messagesOnly(entry)) &&
+        calls.every((entry) => amount(entry, messagesOnly(entry) ? 'commit message' : 'files') > 0),
     `the checker's reading: ` +
         `${calls.map((entry) => `${entry.stdout ?? ''}${entry.stderr ?? ''}`).join(' ')}`.trim(),
 );

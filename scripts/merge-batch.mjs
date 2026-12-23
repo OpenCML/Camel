@@ -2318,6 +2318,7 @@ function main() {
     stopIfAsked('the push')
     let pushed = false
     let pushCode = 0
+    let pushSaid = ''
     // The integration tip the last refused push was seen against ('' when it could not be read).
     let refusedAt = ''
     // Why the push loop ended without a push and without a refusal to read: the fetch of integration's tip failed.
@@ -2366,6 +2367,7 @@ function main() {
             process.stdout.write(`${run.stdout || ''}${run.stderr || ''}`)
             pushCode = run.status ?? -1
             pushed = pushCode === 0
+            pushSaid = pushed ? '' : (run.stderr || '').split('\n').map((one) => one.trim()).filter((one) => one && !/^(error: failed to push|To |!)/.test(one)).slice(-4).join(' / ')
             if (pushed) {
                 // The exit code says the branch moved, not that it moved to this commit. The tree that
                 // was checked is the one that must be on integration afterwards: when the branch is
@@ -2574,7 +2576,7 @@ function main() {
         fail(3, `stopped: ${stoppedReason}; the push was refused (exit ${pushCode}) and the batch's base is ${baseSha}`)
     }
     if (args.push && merged.length > 0 && !pushed) {
-        fail(3, `the push was refused: ${args.integration} is at ${refusedAt || '(not readable)'} and the batch's base is ${baseSha} (${refusedAt && refusedAt !== baseSha ? 'the tip moved' : 'the tip did not move, so a hook refused it'}); run the batch again from the new tip`)
+        fail(3, `the push was refused: ${args.integration} is at ${refusedAt || '(not readable)'} and the batch's base is ${baseSha} (${refusedAt && refusedAt !== baseSha ? 'the tip moved' : `the tip did not move, so a hook refused it${pushSaid ? `, saying: ${pushSaid}` : ''}`}); run the batch again from the new tip`)
     }
     if (args.push && merged.length > 0 && pushed && mirrorProblem) {
         fail(8, `${mirrorProblem}; the batch is on integration, but every reading through that mirror will refuse until it is brought forward (camel-remote does that before a run)`)
