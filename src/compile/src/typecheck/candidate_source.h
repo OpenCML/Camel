@@ -56,8 +56,21 @@ class OverloadCandidateSource {
     /// rules, the imported operator overloads, and the built-in / prelude layer, in that layer
     /// order. The source returns declarations, entities and rules only; the ordinary call, value
     /// and predicate paths do not ask it.
-    virtual std::vector<Candidate>
-    operatorCandidates(const camel::core::module::Module &user, const std::string &group) = 0;
+    ///
+    /// `withTypes` and `normTypes` are the arguments the use site was written with. When
+    /// `declaringModules` is true (a use inside a generic instance's body), the operator
+    /// overloads of the modules that declare the argument types are added after the ordinary
+    /// layers, as the graph builder's own operator lookup does for those bodies.
+    virtual std::vector<Candidate> operatorCandidates(
+        const camel::core::module::Module &user, const std::string &group,
+        const camel::core::type::type_vec_t &withTypes,
+        const camel::core::type::type_vec_t &normTypes, bool declaringModules) = 0;
+
+    /// The value type of a range and the array type it converts to, read from the prelude's own
+    /// declarations; null when that layer has not stated them. The operator path asks for these
+    /// to try the range entrance after a written-type no-match.
+    virtual camel::core::type::Type *rangeValueType() const { return nullptr; }
+    virtual camel::core::type::Type *rangeArrayType() const { return nullptr; }
 };
 
 } // namespace camel::compile::typecheck

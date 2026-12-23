@@ -37,8 +37,13 @@ class OverloadCandidates final : public camel::compile::typecheck::OverloadCandi
         const camel::core::module::Module &user, const std::string &name, bool imported,
         bool builtin) override;
 
-    std::vector<camel::compile::typecheck::Candidate>
-    operatorCandidates(const camel::core::module::Module &user, const std::string &group) override;
+    std::vector<camel::compile::typecheck::Candidate> operatorCandidates(
+        const camel::core::module::Module &user, const std::string &group,
+        const camel::core::type::type_vec_t &withTypes,
+        const camel::core::type::type_vec_t &normTypes, bool declaringModules) override;
+
+    camel::core::type::Type *rangeValueType() const override;
+    camel::core::type::Type *rangeArrayType() const override;
 
     /// The declaration side's template candidates: when installed and enabled, an entity's generic
     /// templates are gathered by the provider in the entity's candidate position instead of from

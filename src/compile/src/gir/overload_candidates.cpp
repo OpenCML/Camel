@@ -4,6 +4,7 @@
 #include "overload_candidates.h"
 
 #include "builder.h"
+#include "builder_helpers.h"
 #include "name_table.h"
 
 #include "camel/compile/gct/tree.h"
@@ -260,6 +261,16 @@ void OverloadCandidates::appendEntity(
             candidate.ruleUri   = rules[i].first;
             candidate.nativeUri = rules[i].first;
             candidate.layer     = layer;
+            // A body-less declaration's own `when` condition: the rule takes the arguments only
+            // where the condition holds, exactly as the graph builder's rule verdict asks. The
+            // condition lives in the program's rule table, beside the unit that declared it.
+            if (rules[i].second != nullptr && builder_.program_ != nullptr) {
+                const auto condition =
+                    builder_.program_->nativeRuleConditions_.find(rules[i].second.get());
+                if (condition != builder_.program_->nativeRuleConditions_.end()) {
+                    candidate.when = &condition->second.clause;
+                }
+            }
             out.push_back(std::move(candidate));
         }
     }
@@ -540,55 +551,100 @@ bool OverloadCandidates::appendDeclaration(
 }
 
 std::vector<Candidate> OverloadCandidates::operatorCandidates(
-    const camel::core::module::Module &user, const std::string &group) {
+    const camel::core::module::Module &user, const std::string &group,
+    const camel::core::type::type_vec_t &withTypes, const camel::core::type::type_vec_t &normTypes,
+    bool declaringModules) {
     std::vector<Candidate> out;
     if (user.name().empty() || group.empty()) {
         return out;
     }
-    if (const auto cached = operatorCache_.find(group); cached != operatorCache_.end()) {
-        return cached->second;
-    }
-    const Reference reference(group);
-    // This module's own operator declarations (functions and generic templates). Local operator
-    // declarations come to the checker as local candidates and are added by the resolver.
-    if (const ModuleNames *names = builder_.nameTables().find(&user); names != nullptr) {
-        if (const auto found = names->functions.find(group); found != names->functions.end()) {
-            for (const Declaration *declaration : found->second) {
-                if (declaration != nullptr) {
-                    appendDeclaration(out, *declaration, 0);
+    const auto cached = operatorCache_.find(group);
+    if (cached != operatorCache_.end()) {
+        out = cached->second;
+    } else {
+        const Reference reference(group);
+        // This module's own operator declarations (functions and generic templates). Local operator
+        // declarations come to the checker as local candidates and are added by the resolver.
+        if (const ModuleNames *names = builder_.nameTables().find(&user); names != nullptr) {
+            if (const auto found = names->functions.find(group); found != names->functions.end()) {
+                for (const Declaration *declaration : found->second) {
+                    if (declaration != nullptr) {
+                        appendDeclaration(out, *declaration, 0);
+                    }
+                }
+            }
+            if (const auto found = names->generics.find(group); found != names->generics.end()) {
+                for (const Declaration *declaration : found->second) {
+                    if (declaration != nullptr) {
+                        appendDeclaration(out, *declaration, 0);
+                    }
                 }
             }
         }
-        if (const auto found = names->generics.find(group); found != names->generics.end()) {
-            for (const Declaration *declaration : found->second) {
-                if (declaration != nullptr) {
-                    appendDeclaration(out, *declaration, 0);
+        // This module's own native rules (a C++ module's operator group, or a body-less declaration
+        // the module itself carries).
+        if (const auto entity = user.getNativeEntity(reference); entity.has_value()) {
+            appendEntity(out, &*entity, 0);
+        }
+        // Operator overloads every import brings, the built-in module's group among them.
+        for (const auto &overload : builder_.exports().importedOperatorOverloads(user, group)) {
+            const int layer = overload.mod != nullptr ? layerOf(overload.mod.get()) : 2;
+            appendEntity(out, &overload.overloads, layer);
+        }
+        // The prelude's own operator functions, which no import names.
+        if (builder_.context_ != nullptr) {
+            if (const auto prelude = builder_.context_->preludeModule();
+                prelude != nullptr && prelude.get() != &user) {
+                for (const auto &overload :
+                     builder_.exports().exportedOperatorOverloads(*prelude, group)) {
+                    appendEntity(out, &overload.overloads, 3);
                 }
             }
         }
+        operatorCache_.emplace(group, out);
     }
-    // This module's own native rules (a C++ module's operator group, or a body-less declaration
-    // the module itself carries).
-    if (const auto entity = user.getNativeEntity(reference); entity.has_value()) {
-        appendEntity(out, &*entity, 0);
-    }
-    // Operator overloads every import brings, the built-in module's group among them.
-    for (const auto &overload : builder_.exports().importedOperatorOverloads(user, group)) {
-        const int layer = overload.mod != nullptr ? layerOf(overload.mod.get()) : 2;
-        appendEntity(out, &overload.overloads, layer);
-    }
-    // The prelude's own operator functions, which no import names.
-    if (builder_.context_ != nullptr) {
-        if (const auto prelude = builder_.context_->preludeModule();
-            prelude != nullptr && prelude.get() != &user) {
+    if (declaringModules) {
+        // A use inside a generic instance's body asks the modules that declare its argument
+        // types for their operator overloads too: the body is built in the caller's module, and
+        // what the type's own module declares for the operator is not in the caller's import
+        // rows. The graph builder's operator lookup performs the same overlay at those bodies
+        // (Builder::addDeclaringModuleOverloads), adding overloads only, not the group's rules.
+        const std::string wanted = camel::core::isInequalityOperatorGroup(group)
+                                       ? std::string(camel::core::equalityOperatorGroup())
+                                       : group;
+        for (const auto &[module, ignored] : builder_.declaringModulesOf(withTypes, normTypes)) {
+            (void)ignored;
+            if (module == nullptr) {
+                continue;
+            }
+            const int layer = layerOf(module);
             for (const auto &overload :
-                 builder_.exports().exportedOperatorOverloads(*prelude, group)) {
-                appendEntity(out, &overload.overloads, 3);
+                 builder_.exports().exportedOperatorOverloads(*module, wanted)) {
+                const camel::core::module::Entity &exported = overload.overloads;
+                if (camel::core::module::detail::EntityAccess::isGraphSet(exported)) {
+                    for (const auto &graphHandle :
+                         *camel::core::module::detail::EntityAccess::graphSet(exported)) {
+                        const compile_graph_ptr_t graph = asCompileGraph(graphHandle);
+                        appendGraph(out, graph.get(), layer);
+                    }
+                } else if (camel::core::module::detail::EntityAccess::isGenericTemplate(exported)) {
+                    for (const generic_template_ptr_t &tmpl :
+                         builder_.girTemplatesOfEntity(exported)) {
+                        appendTemplate(out, tmpl.get(), layer, true);
+                    }
+                }
             }
         }
     }
-    operatorCache_.emplace(group, out);
     return out;
+}
+
+camel::core::type::Type *OverloadCandidates::rangeValueType() const {
+    return builder_.rangeValueType();
+}
+
+camel::core::type::Type *OverloadCandidates::rangeArrayType() const {
+    return builder_.rangeArrayType();
 }
 
 } // namespace camel::compile::gir

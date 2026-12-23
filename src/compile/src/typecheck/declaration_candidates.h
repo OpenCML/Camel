@@ -49,8 +49,13 @@ class DeclarationCandidates final : public OverloadCandidateSource {
         const camel::core::module::Module &user, const std::string &name, bool imported,
         bool builtin) override;
 
-    std::vector<Candidate>
-    operatorCandidates(const camel::core::module::Module &user, const std::string &group) override;
+    std::vector<Candidate> operatorCandidates(
+        const camel::core::module::Module &user, const std::string &group,
+        const camel::core::type::type_vec_t &withTypes,
+        const camel::core::type::type_vec_t &normTypes, bool declaringModules) override;
+
+    camel::core::type::Type *rangeValueType() const override;
+    camel::core::type::Type *rangeArrayType() const override;
 
   private:
     const camel::core::context::Context &context_;

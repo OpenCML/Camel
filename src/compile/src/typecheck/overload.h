@@ -235,6 +235,13 @@ struct Resolution {
     /// The operator's initial literal adaptation changed the operand types this resolution was
     /// made with.
     bool initialAdapted = false;
+    /// The operator's failed-call literal retry changed the operand types this resolution was
+    /// made with.
+    bool literalRetryAdapted = false;
+    /// The operator report belongs to the builder's program-overload path: a program candidate
+    /// (a function or template in `operatorOverloads_`) took part in the ambiguity, or a program
+    /// `when` condition is among the unmet ones.
+    bool operatorProgram = false;
     /// The selected operator rule's identity and resolved signature (empty for non-operators).
     gct::TypedTree::ResolvedOperator resolvedOperator{};
     /// The selected candidate's signature as this resolution used it, a generic candidate's type

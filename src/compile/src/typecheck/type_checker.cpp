@@ -323,6 +323,10 @@ struct TypeChecker::Impl {
     /// The type variables an instance binds or a static fold's `F` names, used where a written
     /// type is read (a generic body is checked only in an instance's context, never as written).
     camel::core::type::type_bindings_t typeBindings_;
+    /// How many generic instance bodies enclose the current walk. A use inside one asks the
+    /// argument types' declaring modules for their operator overloads (Builder's
+    /// addDeclaringModuleOverloads does the same for the graph builder's operator lookup).
+    int instanceDepth_ = 0;
     /// The program's generic instances: the checked copies of generic bodies live in its table,
     /// one record per canonical key (null for a checker built without the program's state).
     GenericsState *generics = nullptr;
@@ -527,6 +531,7 @@ struct TypeChecker::Impl {
         camel::core::error::diagnostics_ptr_t outerDiagnostics;
         camel::core::error::diagnostics_ptr_t outerCaptureDiagnostics;
         int outerOverlay;
+        int outerInstanceDepth;
         bool outerCapture;
         bool outerCaptureOnly;
         bool outerCapturePublic;
@@ -534,8 +539,9 @@ struct TypeChecker::Impl {
         InstanceGuard(Impl &impl, bool checker)
             : self(impl), outerDiagnostics(impl.diagnostics),
               outerCaptureDiagnostics(impl.captureDiagnostics_), outerOverlay(impl.overlayDepth_),
-              outerCapture(impl.captureIdentitiesToTree_), outerCaptureOnly(impl.captureOnly_),
-              outerCapturePublic(impl.capturePublic_) {
+              outerInstanceDepth(impl.instanceDepth_), outerCapture(impl.captureIdentitiesToTree_),
+              outerCaptureOnly(impl.captureOnly_), outerCapturePublic(impl.capturePublic_) {
+            self.instanceDepth_           = outerInstanceDepth + 1;
             self.overlayDepth_            = 0;
             self.captureIdentitiesToTree_ = false;
             self.captureOnly_             = false;
@@ -557,6 +563,7 @@ struct TypeChecker::Impl {
             self.captureIdentitiesToTree_ = outerCapture;
             self.captureOnly_             = outerCaptureOnly;
             self.overlayDepth_            = outerOverlay;
+            self.instanceDepth_           = outerInstanceDepth;
         }
     };
 
@@ -1360,6 +1367,7 @@ struct TypeChecker::Impl {
             return nullptr;
         };
         env.templateContext = this;
+        env.declaringModules = instanceDepth_ > 0;
         if (!site.localCandidates.empty()) {
             ++resolverLocalRow_;
         } else if (site.row.own) {
@@ -1469,6 +1477,46 @@ struct TypeChecker::Impl {
         // call records its selection only, in the private overlay.
         if (kind != UseSiteKind::Predicate && resolution.resultType != nullptr) {
             recordType(node, resolution.resultType);
+        }
+        // The resolution's shape, beside the selected declaration and signature: the graph
+        // builder reads the status, ambiguity/unmet wording, stage, literal adaptation and the
+        // generic instance's bindings from this record instead of resolving the site again.
+        if (kind != UseSiteKind::Predicate) {
+            auto facts = std::make_shared<gct::TypedTree::ResolutionRecord>();
+            switch (resolution.status) {
+            case Resolution::Status::NoMatch:
+                facts->status = gct::TypedTree::ResolutionRecord::Status::NoMatch;
+                break;
+            case Resolution::Status::Selected:
+                facts->status = gct::TypedTree::ResolutionRecord::Status::Selected;
+                break;
+            case Resolution::Status::Ambiguous:
+                facts->status = gct::TypedTree::ResolutionRecord::Status::Ambiguous;
+                break;
+            case Resolution::Status::UnmetCondition:
+                facts->status = gct::TypedTree::ResolutionRecord::Status::UnmetCondition;
+                break;
+            case Resolution::Status::Undecided:
+                facts->status = gct::TypedTree::ResolutionRecord::Status::Undecided;
+                break;
+            }
+            facts->stage               = resolution.stage;
+            facts->initialAdapted      = resolution.initialAdapted;
+            facts->literalRetryAdapted = resolution.literalRetryAdapted;
+            facts->operatorProgram     = resolution.operatorProgram;
+            facts->ambiguity           = resolution.ambiguity;
+            facts->unmetConditions     = resolution.unmetConditions;
+            facts->bindings            = resolution.instanceBindings;
+            facts->typeBindings        = resolution.typeBindings;
+            if (const Candidate *selectedCandidate = resolution.selectedCandidate();
+                selectedCandidate != nullptr) {
+                facts->selectedNode            = selectedCandidate->node;
+                facts->selectedTemplate        = selectedCandidate->templateDecl;
+                facts->selectedSourceSignature = selectedCandidate->signature;
+            }
+            if (gct::TypedTree::TypedNode *record = writableRecord(node); record != nullptr) {
+                record->resolution = std::move(facts);
+            }
         }
         if (kind == UseSiteKind::Operator && resolution.selectedCandidate() != nullptr) {
             operatorIdentities_[node] = resolution.resolvedOperator;

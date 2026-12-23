@@ -103,11 +103,21 @@ std::vector<Candidate> DeclarationCandidates::nameCandidates(
 }
 
 std::vector<Candidate> DeclarationCandidates::operatorCandidates(
-    const camel::core::module::Module &user, const std::string &group) {
+    const camel::core::module::Module &user, const std::string &group,
+    const camel::core::type::type_vec_t &withTypes, const camel::core::type::type_vec_t &normTypes,
+    bool declaringModules) {
     if (rest_ == nullptr) {
         return {};
     }
-    return rest_->operatorCandidates(user, group);
+    return rest_->operatorCandidates(user, group, withTypes, normTypes, declaringModules);
+}
+
+camel::core::type::Type *DeclarationCandidates::rangeValueType() const {
+    return rest_ != nullptr ? rest_->rangeValueType() : nullptr;
+}
+
+camel::core::type::Type *DeclarationCandidates::rangeArrayType() const {
+    return rest_ != nullptr ? rest_->rangeArrayType() : nullptr;
 }
 
 } // namespace camel::compile::typecheck
