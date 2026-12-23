@@ -6210,11 +6210,16 @@ Model exportBound(
     {
         // A function value names the program it was made in. The graph may since have been taken
         // over by a newer program whose tables resolve the names the function calls; the export
-        // reads the function as the newest program that holds this graph, so an export of a value
-        // that outlived a commit resolves the same callees the running program does.
+        // reads the function as the newest program that owns this graph, so an export of a value
+        // that outlived a commit resolves the same callees the running program does. A program
+        // that merely inherited the graph -- a satellite a transform built over an earlier
+        // program -- holds the versions the transform read before it staged its result, so its
+        // table would resolve the function's captured function values to those stale versions;
+        // only the program that owns the graph (the load that made it, or the commit that
+        // produced this version) is the program the running value names.
         const camel::runtime::Program *program = fn->program();
         if (const camel::runtime::Program *newest = ctx.programOfRuntimeGraph(*graph);
-            newest != nullptr && newest->graph(graph->id()) == graph) {
+            newest != nullptr && newest->owns(graph->id()) && newest->graph(graph->id()) == graph) {
             program = newest;
         }
         camel::runtime::RuntimeGraphDraftSession session(context, program, graph);
