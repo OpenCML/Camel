@@ -1258,12 +1258,10 @@ std::vector<uint32_t> chainsInRunOrder(const ExecPlan &plan, const ExecPlan::Exe
     std::vector<uint32_t> order;
     order.reserve(chains);
     std::vector<uint32_t> level(chains, 0);
-    // A top-level region keeps the plan's own chain order: that order is what reads the
-    // top-level program's effects and its allocation readings, and the two calls of a recursion
-    // that need to meet are cut in the branch arm that selects them, not here. Within an arm the
-    // chain one precedence behind the call is laid before the call, so the second call of the arm
-    // is ready when the thread reaches the first one.
-    const bool byLevel = region.parent >= 0;
+    // A chain one precedence behind the call is laid before the call, so the setup of a second
+    // call is already behind the first call when the first call starts and the second call can be
+    // offered at that head. Which chain a program may take first is a question of the order edges
+    // alone; the chain's number is not an ordering of its effects.
     std::priority_queue<
         std::pair<uint32_t, uint32_t>,
         std::vector<std::pair<uint32_t, uint32_t>>,
@@ -1279,9 +1277,7 @@ std::vector<uint32_t> chainsInRunOrder(const ExecPlan &plan, const ExecPlan::Exe
         ready.pop();
         order.push_back(chain);
         for (const uint32_t after : successors[chain]) {
-            if (byLevel) {
-                level[after] = std::max(level[after], chainLevel + 1);
-            }
+            level[after] = std::max(level[after], chainLevel + 1);
             if (--waiting[after] == 0) {
                 ready.emplace(level[after], after);
             }
