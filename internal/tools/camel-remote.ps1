@@ -884,8 +884,14 @@ if ($BuildJobs -ge 1 -and $BuildJobs -le 3) {
 # `integration` or `develop` is the work every other run is waiting on, so a reading that is
 # waiting when a merge batch arrives yields the slot to it and takes its turn again after.
 #
-# The rule is a mark, not a queue: the queue is still `flock -n` and a 5 s poll, and nothing
-# here counts capacity or reorders two readings against each other.
+# Two readings are served in the order they began to wait. Each leaves a ticket in the queue of the
+# kind of slot it waits for, and only the first live ticket may try the locks: with polling alone a
+# freed slot went to whichever run looked first, and an early one could be passed again and again.
+#   * A ticket is named by its arrival, its process's start and its pid. One whose process is gone, or
+#     whose pid now belongs to another process, is removed by the next run that reads the queue.
+#   * A run whose own ticket is missing puts it back under the same name, so it keeps its place.
+#
+# A merge batch goes in front of that queue by a mark:
 #   * A run started with `-Reserved` (a merge batch, a promotion, a bisect step, a revert) marks
 #     itself while it WAITS for a slot of one kind -- `priority-<pid>` beside the slot files,
 #     placed before the first poll of that wait -- and clears the mark the moment it has that
@@ -909,16 +915,52 @@ if ($BuildJobs -ge 1 -and $BuildJobs -le 3) {
 # This is one single-quoted here-string so that the same text is what the generated shell runs
 # and what `camel-remote-check-tail.test.ps1` extracts and drives: nothing here is interpolated.
 $slotPrioritySh = @'
-slot_priority_mark() {   # place this run's mark, before the first poll of one wait
-    [ "${reserved_slot:-0}" = 1 ] || return 0
-    [ -n "${slot_dir:-}" ] || return 0
-    prio_said=0
-    : > "$slot_dir/priority-$$" 2>/dev/null || true
+slot_started() {   # the start time of a process, which tells two processes of one pid apart
+    local stat
+    stat=$(cat "/proc/$1/stat" 2>/dev/null) || return 0
+    stat=${stat##*) }
+    # shellcheck disable=SC2086
+    set -- $stat
+    printf '%s' "${20:-}"
 }
-slot_priority_clear() {   # remove it: the caller clears it as it takes the slot it waited for
-    [ "${reserved_slot:-0}" = 1 ] || return 0
+slot_priority_mark() {   # slot_priority_mark <kind>: take a place, before the first poll of one wait
+    [ -n "${slot_dir:-}" ] || return 0
+    slot_said=
+    if [ "${reserved_slot:-0}" = 1 ]; then
+        : > "$slot_dir/priority-$$" 2>/dev/null || true
+        return 0
+    fi
+    slot_queue="$slot_dir/queue-$1-lane"
+    mkdir -p "$slot_queue" 2>/dev/null || true
+    slot_ticket="$(printf '%020d' "$(date +%s%N)")-$(slot_started "$$")-$$"
+    : > "$slot_queue/$slot_ticket" 2>/dev/null || true
+}
+slot_priority_clear() {   # give the place up: the caller clears it as it takes the slot it waited for
     [ -n "${slot_dir:-}" ] || return 0
     rm -f "$slot_dir/priority-$$" 2>/dev/null || true
+    if [ -n "${slot_ticket:-}" ]; then
+        rm -f "$slot_queue/$slot_ticket" 2>/dev/null || true
+    fi
+    slot_ticket=
+}
+slot_queue_ahead() {   # how many live runs began to wait for this kind of slot before this one
+    local f name pid rest n=0
+    if [ ! -e "$slot_queue/$slot_ticket" ]; then
+        : > "$slot_queue/$slot_ticket" 2>/dev/null || true
+    fi
+    for f in "$slot_queue"/*; do   # the names sort by arrival
+        name=${f##*/}
+        [ "$name" = "$slot_ticket" ] && break
+        [ -e "$f" ] || continue
+        pid=${name##*-}
+        rest=${name%-*}
+        if kill -0 "$pid" 2>/dev/null && [ "${rest##*-}" = "$(slot_started "$pid")" ]; then
+            n=$(( n + 1 ))
+        else
+            rm -f "$f" 2>/dev/null
+        fi
+    done
+    echo "$n"
 }
 slot_priority_waiting() {   # 0 when a live merge batch or a promotion is waiting for a slot
     local f pid live=1
@@ -943,20 +985,30 @@ slot_priority_waiting() {   # 0 when a live merge batch or a promotion is waitin
     return "$live"
 }
 slot_may_take() {   # 0 when this run may try the locks now
+    slot_behind=
     if [ "${reserved_slot:-0}" = 1 ]; then
         return 0
     fi
     if slot_priority_waiting; then
+        slot_behind='a merge batch or a promotion is waiting for a slot'
         return 1
+    fi
+    if [ -n "${slot_ticket:-}" ]; then
+        local ahead
+        ahead=$(slot_queue_ahead)
+        if [ "$ahead" != 0 ]; then
+            slot_behind="$ahead run(s) began to wait for this slot earlier"
+            return 1
+        fi
     fi
     return 0
 }
-slot_say_priority() {   # the one line a waiting run prints about it
-    if [ "${prio_said:-0}" = 1 ]; then
+slot_say_priority() {   # what a waiting run stands behind, said when it changes
+    if [ "${slot_said:-}" = "$slot_behind" ]; then
         return 0
     fi
-    echo "[camel-remote] a merge batch or a promotion is waiting for a slot"
-    prio_said=1
+    echo "[camel-remote] $slot_behind"
+    slot_said=$slot_behind
 }
 '@
 
@@ -4323,7 +4375,7 @@ slot_first=1
 # The mark is placed before the first poll (see `slot_priority_mark`): the plan child is its own
 # process, so it places its own mark and clears it as it takes the test slot -- and again from its
 # own EXIT trap if the wait ends any other way.
-slot_priority_mark
+slot_priority_mark test
 while :; do
     slot_taken=0
     if slot_may_take; then
@@ -6393,7 +6445,7 @@ take_slot() {   # take_slot <kind> <fd>: hold one slot of that kind, waiting for
     # a merger waiting; one that was already waiting sees it on its next round. It says "I am
     # waiting for one of these", and comes off the moment this run has one (`slot_priority_clear`
     # below): a merger that holds the slot is not in a reading's way.
-    slot_priority_mark
+    slot_priority_mark "`$slot_kind"
     while :; do
         if slot_may_take; then
             i=`$first

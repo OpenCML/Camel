@@ -313,7 +313,7 @@ slot_may_take; echo "lane_next_attempt=$?"
     Check 'the mark clears when its owner goes, and the reading then takes the slot' (
         $out -contains 'mark_after_merge_done=no' -and $out -contains 'lane_next_attempt=0') ($out -join ' / ')
 
-    # 8b. Two readings and no mark: both are served in arrival order, and neither is told to wait.
+    # 8b. Two readings that are not waiting and no mark: neither is told to wait.
     $scene = New-Scene 'slot-two-readings'
     $scenes += $scene
     $body = @'
@@ -324,7 +324,7 @@ slot_may_take; echo "first_reading=$?"
 slot_may_take; echo "second_reading=$?"
 '@.Replace('__DIR__', (ToPosix $scene))
     $out = Invoke-SlotShape $scene 'two-readings' $slotSh $body
-    Check 'two readings keep arrival order and neither is held back' (
+    Check 'with nobody waiting, neither of two readings is held back' (
         $out -contains 'first_reading=0' -and $out -contains 'second_reading=0') ($out -join ' / ')
     Check 'with no mark, a reading says nothing about a merge batch' (
         @($out | Where-Object { $_ -match 'a merge batch or a promotion is waiting for a slot' }).Count -eq 0) ($out -join ' / ')
@@ -398,6 +398,72 @@ wait
         $out -contains 'reading_while_merge_waits_again=1') ($out -join ' / ')
     Check 'and it stops holding the reading back when that slot is taken too' (
         $out -contains 'reading_after_second_take=0') ($out -join ' / ')
+
+    # 8e. Two readings wait for one kind of slot: the later one is held back until the earlier one has
+    #     its slot, however often it looks. A reading killed outright leaves its ticket behind, and
+    #     neither that ticket nor one whose pid now belongs to another process holds the queue. A
+    #     ticket that went missing comes back in its old place. The handshakes are files.
+    $scene = New-Scene 'slot-arrival-order'
+    $scenes += $scene
+    $early = @'
+slot_dir="__DIR__"
+. "$slot_dir/priority.sh"
+reserved_slot=0
+slot_priority_mark build
+: > "$slot_dir/e1"
+while [ ! -e "$slot_dir/e2" ]; do sleep 0.05; done
+rm -f "$slot_queue/$slot_ticket"
+slot_may_take; echo "early_after_losing_its_ticket=$?"
+: > "$slot_dir/e3"
+while [ ! -e "$slot_dir/e4" ]; do sleep 0.05; done
+slot_priority_clear
+slot_priority_mark build
+: > "$slot_dir/e5"
+while :; do sleep 0.05; done
+'@.Replace('__DIR__', (ToPosix $scene))
+    $body = @'
+slot_dir="__DIR__"
+. "$slot_dir/priority.sh"
+reserved_slot=0
+wait_for() { while [ ! -e "$slot_dir/$1" ]; do sleep 0.05; done; }
+bash "$slot_dir/early.sh" &
+early=$!
+wait_for e1
+slot_priority_mark test
+slot_may_take; echo "another_kind=$?"
+slot_priority_clear
+slot_priority_mark build
+slot_may_take; echo "late_behind_early=$?"
+slot_say_priority
+slot_say_priority
+: > "$slot_dir/e2"
+wait_for e3
+slot_may_take; echo "late_behind_restored=$?"
+: > "$slot_dir/e4"
+wait_for e5
+slot_may_take; echo "late_once_early_has_its_slot=$?"
+slot_priority_clear
+slot_priority_mark build
+slot_may_take; echo "late_behind_the_new_wait=$?"
+kill -9 "$early"
+wait "$early" 2>/dev/null
+slot_may_take; echo "late_once_early_is_killed=$?"
+: > "$slot_queue/00000000000000000001-1-$$"
+slot_may_take; echo "a_reused_pid=$?"
+slot_priority_clear
+echo "tickets_left=$(ls "$slot_queue" | wc -l | tr -d ' ')"
+'@.Replace('__DIR__', (ToPosix $scene))
+    $out = Invoke-SlotShape $scene 'arrival-order' $slotSh $body @{ 'early.sh' = $early }
+    foreach ($line in @(
+            'another_kind=0', 'late_behind_early=1', 'early_after_losing_its_ticket=0', 'late_behind_restored=1',
+            'late_once_early_has_its_slot=0', 'late_behind_the_new_wait=1', 'late_once_early_is_killed=0',
+            'a_reused_pid=0', 'tickets_left=0')) {
+        Check "readings are served in the order they began to wait: $line" ($out -contains $line) ($out -join ' / ')
+    }
+    Check 'a reading says once what it stands behind' (
+        @($out | Where-Object { $_ -match '1 run\(s\) began to wait for this slot earlier' }).Count -eq 1) ($out -join ' / ')
+    Check 'both blocks take a place in the queue of their own kind' (
+        $testSlotBlock.Contains('slot_priority_mark test') -and $buildSlotBlock.Contains('slot_priority_mark "`$slot_kind"'))
 } finally {
     foreach ($dir in $scenes) { Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue }
 }
