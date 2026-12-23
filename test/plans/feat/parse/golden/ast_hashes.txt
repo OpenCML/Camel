@@ -504,7 +504,7 @@ a4b81e7cb3b165f2 ok benchmarks/rq3/autodiff/early_stop_train.cml
 e057771e7d838725 ok benchmarks/rq3/autodiff/loop_output_times_weight.cml
 94e8395c31504707 ok benchmarks/rq3/autodiff/nested_if_recursion.cml
 44fe6ead0a782182 ok benchmarks/rq3/autodiff/or_in_stop_condition.cml
-c186045c0f05641d ok benchmarks/rq3/autodiff/rnn_residual.cml
+b2efe84fe4019371 ok benchmarks/rq3/autodiff/rnn_residual.cml
 18bcce82de0289f4 ok benchmarks/rq3/autodiff/rnn_varlen.cml
 6e1f0bffd5133ddb ok benchmarks/rq3/autodiff/tuple_state_while_loop.cml
 02fb2443ee409730 ok benchmarks/rq3/autodiff/known_defects/effect_dropped_with_loop.cml
