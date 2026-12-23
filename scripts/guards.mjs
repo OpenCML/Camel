@@ -279,7 +279,7 @@ function main(argv) {
             if (standing === 'over') overCap.push(name)
             const note =
                 standing === 'over'
-                    ? `OVER THE CAP ${cap} by ${count - cap}: clean up per internal/collab/dead-tree-criteria.md -- a finished backlog entry after seven days, a finished history.md entry to the archive repository with a pointer left here, a dated report after fourteen days. Raising the cap is not the cleanup`
+                    ? `OVER THE CAP ${cap} by ${count - cap}: clean up per internal/collab/references/dead-and-live-trees.md -- a finished backlog entry after seven days, a finished history.md entry to the archive repository with a pointer left here, a dated report after fourteen days. Raising the cap is not the cleanup`
                     : standing === 'at'
                       ? `at the cap ${cap}: the next line the internal tree gains passes it`
                       : `under the cap ${cap} by ${cap - count}, a fixed ceiling (a reading does not move it)`
@@ -339,7 +339,7 @@ function main(argv) {
         if (capsNotWritten.length > 0) {
             console.log(
                 `${NAME}: ${capsNotWritten.join(', ')} is a cap, not a baseline: a reading does not move it, ` +
-                    'so it was not written -- reaching it lowers the tree (internal/collab/dead-tree-criteria.md), never the number',
+                    'so it was not written -- reaching it lowers the tree (internal/collab/references/dead-and-live-trees.md), never the number',
             )
         }
     }

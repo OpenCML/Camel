@@ -202,7 +202,7 @@ try {
     )
     check(
         'the refusal carries the retention cleanup the guard names',
-        /clean up per internal\/collab\/dead-tree-criteria\.md/.test(refusedFiles.out) &&
+        /clean up per internal\/collab\/references\/dead-and-live-trees\.md/.test(refusedFiles.out) &&
             /Raising the cap is not the cleanup/.test(refusedFiles.out),
         refusedFiles.out,
     )
