@@ -1,0 +1,16 @@
+// A value-key arm covers its variant like any other arm; the missing variants are still named.
+type Shape = enum {
+    Circle(float),
+    Rect { w: float, h: float },
+    Empty
+}
+
+func f(s: Shape) => float {
+    return match s {
+        case Shape::['Circle'](_) => 1.0
+    }
+}
+
+func main() => void sync {
+    println(f(Shape::Circle(1.0)))
+}

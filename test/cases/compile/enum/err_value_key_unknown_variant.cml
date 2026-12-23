@@ -1,0 +1,13 @@
+// A key that names no variant of the enum is a pattern mismatch.
+type E = enum {
+    A(int, int),
+    B
+}
+
+func make() => E {
+    return E::['Nope']((1, 2))
+}
+
+func main() => void sync {
+    println(make())
+}

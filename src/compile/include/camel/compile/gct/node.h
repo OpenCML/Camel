@@ -42,6 +42,7 @@
  *                       the name of its type (empty for `indices`); flag A: `indices`
  *     SCOMP             tag: 0 for `{ ... }`, 1 for `( ... )`, 2 for `T { ... }` (then child 1
  *                       is the type node naming `T`)
+ *     EVAR              payload: the enum path text; child 0: the key expression
  *     VARI, ANNO, SACC  nothing
  *
  * Ownership and lifetime. Nodes are made by a Tree (tree.h) in its arena and are never freed
@@ -610,6 +611,17 @@ class Node {
     node_ptr_t staticAccessKey() const {
         check(NodeKind::SACC);
         return at(1);
+    }
+
+    /// EVAR: the enum path written before the key (`E` in `E::[key]`).
+    const std::string &enumVariantValueTypeName() const {
+        check(NodeKind::EVAR);
+        return *payload_.name;
+    }
+    /// EVAR: the compile-time key (child 0).
+    node_ptr_t enumVariantValueKey() const {
+        check(NodeKind::EVAR);
+        return at(0);
     }
 
     /// SCOMP: a struct comprehension (`{ ... }`) rather than a tuple one (`( ... )`).

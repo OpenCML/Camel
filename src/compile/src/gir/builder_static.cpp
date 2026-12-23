@@ -1871,59 +1871,73 @@ node_handle_t Builder::fillStaticValues(
     return out;
 }
 
-node_handle_t Builder::visitStaticAccessNode(const GCT::node_ptr_t &gct) {
-    ENTER("SACC");
-    const GCT::node_ptr_t keyNode = gct->staticAccessKey();
+std::optional<std::string> Builder::keyTextOfData(const data_ptr_t &data) {
+    if (auto text = std::dynamic_pointer_cast<StringData>(data)) {
+        return text->data();
+    }
+    if (data->type() != nullptr && camel::core::type::isIntegerScalar(data->type()->code())) {
+        return integerTextOf(data);
+    }
+    return std::nullopt;
+}
 
+std::optional<data_ptr_t> Builder::compileTimeKeyData(const GCT::node_ptr_t &keyNode) {
     // The key is a compile-time constant: a literal, the `n` of an enclosing `static for`, a
     // name bound once to a constant (`let first = ( static for ... ).[0]`), or an expression
     // whose value is known at build time (`( static for n, F in fields S => n ).[0]` in the
     // library is such an expression: a comprehension over the field names, indexed at 0).
-    const auto keyOfData = [](const data_ptr_t &data) -> std::optional<std::string> {
-        if (auto text = std::dynamic_pointer_cast<StringData>(data)) {
-            return text->data();
-        }
-        if (data->type() != nullptr && camel::core::type::isIntegerScalar(data->type()->code())) {
-            return integerTextOf(data);
-        }
+    if (keyNode == nullptr) {
         return std::nullopt;
-    };
-    std::optional<std::string> key;
+    }
     if (keyNode->type() == GCT::NodeKind::DATA) {
-        key = keyOfData(keyNode->data());
-    } else if (keyNode->type() == GCT::NodeKind::DREF) {
+        return keyNode->data();
+    }
+    if (keyNode->type() == GCT::NodeKind::DREF) {
         const auto bound = nodeAt(keyNode->name());
         if (!bound.has_value()) {
-            key = staticValueNamed(keyNode->name());
+            if (const auto value = staticValueNamed(keyNode->name()); value.has_value()) {
+                return std::make_shared<StringData>(*value);
+            }
         } else if (!nameIsSsa(keyNode->name())) {
             // A `let` bound to a value the compiler knows is a constant too: the binding is
             // immutable, and `first_leaf` in the library names the first field once this way.
             // A `var` is not: it can be assigned another key before the access, and one built as
             // a value reads the same way the cell did.
             if (data_ptr_t data = constantOfNode(*bound)) {
-                key = keyOfData(data);
+                return data;
             }
+        }
+        return std::nullopt;
+    }
+    // A call of a pure function with constant arguments is a constant; a place that needs
+    // one refuses by the call's name when it does not reduce to one.
+    const FoldedCall folded = foldConstantCall(keyNode);
+    if (folded.data != nullptr) {
+        return folded.data;
+    }
+    if (folded.refusal != FoldRefusal::NotAProgramCall) {
+        reportFoldRefusal(folded, keyNode);
+        return std::nullopt;
+    }
+    // A key written as an expression: build it where the access is and take its
+    // constant. A value that is not constant is still refused by the caller.
+    const std::any keyRes = visit(keyNode);
+    if (node_handle_t keyValue = valueNodeOf(keyRes)) {
+        if (data_ptr_t data = constantOfNode(keyValue)) {
+            return data;
         }
     }
-    if (!key.has_value() && keyNode->type() != GCT::NodeKind::DATA &&
-        keyNode->type() != GCT::NodeKind::DREF) {
-        // A call of a pure function with constant arguments is a constant; a place that needs
-        // one refuses by the call's name when it does not reduce to one.
-        const FoldedCall folded = foldConstantCall(keyNode);
-        if (folded.data != nullptr) {
-            key = keyOfData(folded.data);
-        } else if (folded.refusal != FoldRefusal::NotAProgramCall) {
-            reportFoldRefusal(folded, keyNode);
-        } else {
-            // A key written as an expression: build it where the access is and take its
-            // constant. A value that is not constant is still refused below.
-            const std::any keyRes = visit(keyNode);
-            if (node_handle_t keyValue = valueNodeOf(keyRes)) {
-                if (data_ptr_t data = constantOfNode(keyValue)) {
-                    key = keyOfData(data);
-                }
-            }
-        }
+    return std::nullopt;
+}
+
+node_handle_t Builder::visitStaticAccessNode(const GCT::node_ptr_t &gct) {
+    ENTER("SACC");
+    const GCT::node_ptr_t keyNode = gct->staticAccessKey();
+
+    std::optional<std::string> key;
+    if (const std::optional<data_ptr_t> keyData = compileTimeKeyData(keyNode);
+        keyData.has_value()) {
+        key = keyTextOfData(*keyData);
     }
     if (!key.has_value()) {
         diags_->of(SemanticDiag::StaticAccessNotConstant)

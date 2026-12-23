@@ -218,6 +218,9 @@ semantic	StaticComprehensionVoidElement	0x00017A	error	The block for the field '
 # this one takes the next free code after them.
 semantic	StaticIndicesNotTuple	0x000182	error	'indices' walks the positions of a tuple, but '{0}' has type '{1}'.	'indices ts' walks the positions of an ordinary tuple: it needs a value of tuple type (a tuple variable or a tuple literal). A struct has named fields; walk it with 'fields T'. A 'T?' or 'T!' and a mutable cell are leaves (design principles 13.5).	none: choice: the repair is a decision only the writer can make	gir
 #
+# The key of a variant named by a compile-time key (`E::[key]`):
+semantic	EnumVariantNameNotConstant	0x000183	error	The key '{0}' of an 'E::[...]' variant is not known when the function is compiled.	The key is a compile-time string constant naming a variant: a string literal, or the 'v' of an enclosing 'static for' over the enum's fields. A run-time value (a 'var', a parameter) cannot choose a variant, because only the selected variant is built into the graph.	none: choice: the repair is a decision only the writer can make	gir
+#
 # The sequence of a `static loop` (and):
 # the head lost the parentheses it carried and takes any sequence known when the function is
 # compiled. One rule draws the line -- compile-time constants joined by operations that are
