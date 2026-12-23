@@ -10,9 +10,15 @@ done = "gir/ 里 defaultTypeOf 与普通/实例/字面量三段 inferTypeOf 归�
 
 [[card]]
 id = "C-1216-512"
-do = "静态展开轮次（含 rest 展开每次调用）的 typeof 类型由检查器记录：按 节点＋轮次（嵌套为一串轮次）记、建图器带当前轮次读；字段标签的结构类型抽成共用函数两边都调；删静态轮次的 inferTypeOf；先核标签事实是否已登记，没有先报"
+do = "静态展开轮次（含 rest 展开每次调用）的 typeof 类型由检查器记录：按 节点＋轮次（嵌套为一串轮次）记、建图器带当前轮次读；先核字段标签事实（检查器期不可读→tags 另立 C-1216-525）；删静态轮次的 inferTypeOf"
 done = "静态展开里 typeof 的图与诊断逐例比快照，不同的逐条归因；inferTypeOf 在 gir/ 归零；changed 对当前红表 new=0；测试含嵌套轮次与 rest 展开；与 C-1216-515 都做完才删 inferTypeOf，谁后落地谁删"
 after = ["C-1216-510"]
+
+[[card]]
+id = "C-1216-525"
+do = "C-512 核出：字段标签事实在检查器期未登记（module.fieldTags 只在 GIR visitDeclNode 登；tag 求值读已声明的图，前移会动声明顺序）→ static loop for fields T 的 tags 型检查器读不到；出登记时机方案报决策者，一处登记、检查器与 GIR 共用结构类型函数"
+done = "方案报文；tags 事实一处登记、结构类型一处函数两边都调；tags_* 与 static_loop_head_tags 绿；同名函数标签用例不回退；changed 对当时红表 new=0；guards/AST/traces"
+after = ["C-1216-512"]
 
 [[card]]
 id = "C-1216-515"
