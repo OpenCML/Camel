@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "camel/core/resource_semantics.h"
 #include "camel/parse/ast/type.h"
 
 namespace camel::parse {
@@ -141,7 +142,6 @@ std::string spellResourceClause(
         if (clause.required().empty()) {
             return {};
         }
-        std::string text = "uses ";
         std::vector<std::string> entries;
         for (const core::sem::resource::Access &access : clause.required().accesses()) {
             std::string entry;
@@ -151,19 +151,7 @@ std::string spellResourceClause(
             entry += spelledKey(access.key, parameters);
             entries.push_back(std::move(entry));
         }
-        if (entries.size() > 1) {
-            text += "[";
-        }
-        for (size_t i = 0; i < entries.size(); ++i) {
-            if (i > 0) {
-                text += ", ";
-            }
-            text += entries[i];
-        }
-        if (entries.size() > 1) {
-            text += "]";
-        }
-        return text;
+        return "uses " + core::sem::usesList(entries);
     }
     case core::sem::resource::ClauseForm::Only:
         // `pure` is the shorthand and spells as itself; an explicit list spells as the source form
