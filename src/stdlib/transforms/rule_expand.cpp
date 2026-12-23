@@ -1473,8 +1473,12 @@ gc_node_ref_t expandRuleRightSide(
                     discardBranches();
                     return rt::kInvalidNodeRef;
                 }
-                const rt::GCGraph *named =
-                    group.program() != nullptr ? group.program()->calleeOf(*body, ref) : nullptr;
+                const rt::GCGraph *named = group.program() != nullptr
+                                               ? group.program()->calleeOf(
+                                                     group.program()->tableForGraph(*body),
+                                                     *body,
+                                                     ref)
+                                               : nullptr;
                 const GraphId callee = named != nullptr ? named->id() : body->calleeIdOf(ref);
                 if (!rt::isValid(callee)) {
                     why = "the rule's right side calls a function it does not name";

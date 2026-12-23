@@ -3141,7 +3141,9 @@ GraphId GraphDraft::namedGraphOf(gc_node_ref_t id) const {
 
 GCGraph *GraphDraft::calleeGraphOf(gc_node_ref_t id) const {
     if (const camel::core::SymId name = calleeNameOf(id); name != camel::core::kEmptySym) {
-        return program_ != nullptr ? program_->calleeOfName(name) : nullptr;
+        return program_ != nullptr
+                   ? program_->calleeOfName(program_->tableForGraph(this->id()), name)
+                   : nullptr;
     }
     const GraphId callee = calleeIdOf(id);
     return program_ != nullptr && isValid(callee) ? program_->graph(callee) : nullptr;

@@ -1,0 +1,22 @@
+// A function written once for any enum: `static for` over its variants names each one by its
+// compile-time key, in the keyed arm and in the keyed construction, for every payload shape.
+type Shape = enum {
+    Circle(float),
+    Rect { w: float, h: float },
+    Empty
+}
+
+func roundtrip::<E>(x: E) => void sync {
+    static for v, P in fields E do {
+        match x {
+            case E::[v](p) => println(v, E::[v](p) == x)
+            case _ => ()
+        }
+    }
+}
+
+func main() => void sync {
+    roundtrip(Shape::Circle(1.0))
+    roundtrip(Shape::Rect { w: 2.0, h: 3.0 })
+    roundtrip(Shape::Empty)
+}

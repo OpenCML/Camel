@@ -1,0 +1,13 @@
+// A run-time value cannot name a variant: only the selected variant is built into the graph.
+type E = enum {
+    A(int, int),
+    B
+}
+
+func make(k: string) => E {
+    return E::[k]((1, 2))
+}
+
+func main() => void sync {
+    println(make('A'))
+}

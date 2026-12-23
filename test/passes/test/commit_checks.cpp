@@ -132,7 +132,7 @@ SameShapePair findSameShapePair(const Program &program) {
             if (node == nullptr || node->kind != GCNodeKind::Func) {
                 continue;
             }
-            const auto *callee    = program.calleeOf(*graph, ref);
+            const auto *callee    = program.calleeOf(program.tableForGraph(*graph), *graph, ref);
             if (callee == nullptr || callee == graph) {
                 continue;
             }
@@ -583,7 +583,7 @@ SignatureTrio findSignatureTrio(const Program &program) {
             if (node == nullptr || node->kind != GCNodeKind::Func) {
                 continue;
             }
-            const auto *callee    = program.calleeOf(*graph, ref);
+            const auto *callee    = program.calleeOf(program.tableForGraph(*graph), *graph, ref);
             if (callee == nullptr || callee == graph) {
                 continue;
             }

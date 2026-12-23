@@ -362,3 +362,153 @@ expect_diagnostic_column = 13
 expect_output_contains = ["Cannot infer the type argument 'T' of enum 'Option' from the fields of 'None'."]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
+
+[[tests]]
+name = "value_key_shapes"
+desc = "A `static for` over an enum's variants names each one by its compile-time key: a tuple, a struct and a unit variant are built from the whole payload and matched back into one binding of that payload (`E::[v](p)`, `case E::[v](p)`), and each round-trips through equality."
+kind = "behavior"
+case = "../../../cases/compile/enum/value_key_shapes.cml"
+args = ["--diag-format", "short", "${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "true\ntrue\ntrue\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "value_key_unit"
+desc = "A variant without data takes the bare key label and the whole payload `()` in construction (`E::[v]`, `E::[v]()`, `E::[v](p)` with `p: ()`) and the bare form or the whole payload in a pattern."
+kind = "behavior"
+case = "../../../cases/compile/enum/value_key_unit.cml"
+args = ["--diag-format", "short", "${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "true true true\ntrue true true\ntrue\ntrue\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "value_key_any_enum"
+desc = "A function written once for any enum walks the variants of its type parameter with `static for`: each round names the variant by its compile-time key in a keyed arm and builds it back from the whole payload (`E::[v](p)`), so a tuple, a struct and a unit variant each round-trip."
+kind = "behavior"
+case = "../../../cases/compile/enum/value_key_any_enum.cml"
+args = ["--diag-format", "short", "${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "Circle true\nRect true\nEmpty true\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "err_value_key_not_constant"
+desc = "A key that is not known when the function is compiled is refused by its own diagnostic, at the key, and names it the way `t.[...]` does."
+kind = "negative"
+case = "../../../cases/compile/enum/err_value_key_not_constant.cml"
+args = ["--diag-format", "short", "${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::EnumVariantNameNotConstant"
+expect_diagnostic_code = "0x03000183"
+expect_diagnostic_line = 8
+expect_diagnostic_column = 16
+expect_output_contains = ["The key 'k' of an 'E::[...]' variant is not known when the function is compiled."]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "err_value_key_unknown_variant"
+desc = "A key that names no variant of the enum is a pattern mismatch whose first quote is the label in source form (`E::[Nope]`) and whose reason lists the variants the enum declares."
+kind = "negative"
+case = "../../../cases/compile/enum/err_value_key_unknown_variant.cml"
+args = ["--diag-format", "short", "${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::EnumPatternMismatch"
+expect_diagnostic_code = "0x03000134"
+expect_diagnostic_line = 8
+expect_diagnostic_column = 12
+expect_output_contains = ["The pattern 'E::[Nope]' does not match a value of type 'E': 'Nope' is not one of its variants (E declares A, B)."]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "err_value_key_not_string"
+desc = "A constant key that is not a string is reported as a pattern mismatch by its own text (`E::[3]`), not as a key that is not constant."
+kind = "negative"
+case = "../../../cases/compile/enum/err_value_key_not_string.cml"
+args = ["--diag-format", "short", "${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::EnumPatternMismatch"
+expect_diagnostic_code = "0x03000134"
+expect_diagnostic_line = 8
+expect_diagnostic_column = 12
+expect_output_contains = ["The pattern 'E::[3]' does not match a value of type 'E': '3' is not one of its variants (E declares A, B)."]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "err_value_key_prefix"
+desc = "A key label whose prefix names no type is the unresolved name it is (`UnresolvedReference`), the existing diagnostic and no new code."
+kind = "negative"
+case = "../../../cases/compile/enum/err_value_key_prefix.cml"
+args = ["--diag-format", "short", "${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::UnresolvedReference"
+expect_diagnostic_code = "0x0300000B"
+expect_diagnostic_line = 8
+expect_diagnostic_column = 12
+expect_output_contains = ["Unresolved reference: 'Nope::[A]'."]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "warn_value_key_repeated"
+desc = "A variant matched twice through its key warns at the later case like any other repeated case; the first arm still answers."
+kind = "behavior"
+case = "../../../cases/compile/enum/warn_value_key_repeated.cml"
+args = ["--diag-format", "short", "${case}"]
+expect_exit = 0
+expect_stdout_exact = "1.0\n0.0\n"
+expect_diagnostic_name = "SemanticDiag::EnumVariantCaseRepeated"
+expect_diagnostic_code = "0x03100130"
+expect_diagnostic_line = 10
+expect_diagnostic_column = 9
+expect_stderr_contains = ["[Warn]: The variant 'Circle' is matched more than once; the later case is never taken."]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "err_value_key_not_exhaustive"
+desc = "A value-key arm covers its variant by tag alone: the variants no case names are still listed in declaration order and the match still demands `case _`."
+kind = "negative"
+case = "../../../cases/compile/enum/err_value_key_not_exhaustive.cml"
+args = ["--diag-format", "short", "${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::EnumMatchNotExhaustive"
+expect_diagnostic_code = "0x03000135"
+expect_diagnostic_line = 9
+expect_diagnostic_column = 12
+expect_output_contains = ["The match over 'Shape' has no case for 'Rect', 'Empty', and no 'case _'."]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "err_value_key_brace"
+desc = "A key label in construction takes its payload in parentheses only: the named-field braces `E::[v] { ... }` are refused as a syntax error."
+kind = "negative"
+case = "../../../cases/compile/enum/err_value_key_brace.cml"
+args = ["--diag-format", "short", "${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SyntaxDiag::UnexpectedToken"
+expect_diagnostic_line = 8
+expect_diagnostic_column = 29
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "err_value_key_brace_pattern"
+desc = "A key label in a pattern binds its whole payload and takes no named-field braces: `case E::[v] { ... }` is refused as a syntax error."
+kind = "negative"
+case = "../../../cases/compile/enum/err_value_key_brace_pattern.cml"
+args = ["--diag-format", "short", "${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SyntaxDiag::UnexpectedToken"
+expect_diagnostic_line = 9
+expect_diagnostic_column = 30
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000

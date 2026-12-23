@@ -356,13 +356,16 @@ class RuntimeGraphDraftSession {
     bool holdsGraphVersion(const GCGraph *graph) const;
     /// A version for every graph this commit changed, in the order they were allocated, and for
     /// every graph that reaches one: a function value names the program it resolves in, which must
-    /// hold that version too.
+    /// hold that version too. The new program's environment tables are built here as well, before
+    /// the function values are bound, so every value that names a new graph version holds the
+    /// table of that version and the old program's values keep the old tables.
     void encodeChangedGraphs(
-        Program *committed, const std::vector<GCGraph *> &closure, CommitEncoding &encoding);
+        Program *committed, const Program *base, const std::vector<GCGraph *> &closure,
+        CommitEncoding &encoding);
     /// Builds the new program's environment tables from the old program's, with every entry whose
     /// graph this commit encoded naming the new version. The old program and its tables stay as
     /// they were.
-    void rebindCommittedEnvTables(
+    void rebuildCommittedEnvTables(
         Program *committed, const Program *base, const CommitEncoding &encoding);
     /// The revision a copy carries: the one of the graph it was encoded from, or a new one when the
     /// content changed.

@@ -109,6 +109,15 @@ const EnvEntry *EnvTableSet::findEntry(std::string_view encodedKey) const {
     return nullptr;
 }
 
+const EnvTable *EnvTableSet::tableForEntry(std::string_view encodedKey) const {
+    for (const auto &table : tables_) {
+        if (table->findOwn(encodedKey) != nullptr) {
+            return table.get();
+        }
+    }
+    return nullptr;
+}
+
 const EnvTable *EnvTableSet::table(std::string_view moduleKey) const {
     std::size_t low  = 0;
     std::size_t high = tables_.size();

@@ -1411,44 +1411,6 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
     if (plan.loops.empty()) {
         return;
     }
-    // A keyed EACH whose body delivers a stream reads its group substreams incrementally, while a
-    // source is still producing, when at least one source is a stream. The body's value type is
-    // what decides that, not the node that produces it: a call, a branch, a repetition or a
-    // composition of them all deliver the same stream recipe over the group's substream. With
-    // array sources alone the materialized route is kept, so a finite body still runs after its
-    // sources end.
-    // A stream body produced directly by a repetition in the body region is read incrementally
-    // whatever the sources are: the body's result slot is that repetition's own value and its end
-    // stands inside the body, so its loops can suspend in place and answer Pending when a
-    // substream is empty and still open (streams spec 2.9, repetition 6.3).
-    for (ExecLoop &loop : plan.loops) {
-        if (!loop.keyed || !loop.delivers) {
-            continue;
-        }
-        for (const ExecLoop &inner : plan.loops) {
-            if (&inner == &loop || !inner.delivers || inner.position < loop.keyedBodyBegin ||
-                inner.position >= loop.keyedBodyEnd) {
-                continue;
-            }
-            if (inner.stateSlot == loop.bodyResultSlot) {
-                loop.keyedIncremental = true;
-                break;
-            }
-        }
-        if (loop.keyedIncremental || loop.bodyResultNode == kInvalidNodeRef) {
-            continue;
-        }
-        const auto *bodyType = graph.view().typeOf(loop.bodyResultNode);
-        if (bodyType == nullptr || bodyType->code() != camel::core::type::TypeCode::Stream) {
-            continue;
-        }
-        for (const ExecEachKeyedSource &source : loop.keyedSources) {
-            if (source.stream) {
-                loop.keyedIncremental = true;
-                break;
-            }
-        }
-    }
     for (ExecLoop &loop : plan.loops) {
         loop.slots = plan.loopSlots.data() + loop.slotsOffset;
         if (loop.stateComponents) {

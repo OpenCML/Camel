@@ -253,7 +253,10 @@ bool bodyNeedsOrder(
             }
             break;
         case camel::graph::NodeKind::Func:
-            if (bodyNeedsOrder(program, program.calleeOf(*graph, it.ref()), seen)) {
+            if (bodyNeedsOrder(
+                    program,
+                    program.calleeOf(program.tableForGraph(*graph), *graph, it.ref()),
+                    seen)) {
                 return true;
             }
             break;
@@ -332,7 +335,8 @@ directCallees(const camel::runtime::RuntimeGraphDraftSession &session, const GCG
         return callees;
     }
     for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
-        if (auto *callee = session.work().calleeOf(*graph, it.ref())) {
+        if (auto *callee =
+                session.work().calleeOf(session.work().tableForGraph(*graph), *graph, it.ref())) {
             callees.push_back(callee);
         }
     }
@@ -429,7 +433,7 @@ GCGraph *functionConstantGraph(
     using camel::core::type::TypeCode;
     const auto *node = graph->node(ref);
     if (node->kind == GCNodeKind::Bind) {
-        return program.calleeOf(*graph, ref);
+        return program.calleeOf(program.tableForGraph(*graph), *graph, ref);
     }
     if (node->kind != GCNodeKind::Data || node->dataIndex >= 0 || !node->dataType() ||
         node->dataType()->code() != TypeCode::Function) {
@@ -523,7 +527,8 @@ MacroOperandGraphs collectMacroOperandGraphs(
             if (!*it) {
                 continue;
             }
-            auto *target = session.work().calleeOf(*graph, it.ref());
+            auto *target =
+                session.work().calleeOf(session.work().tableForGraph(*graph), *graph, it.ref());
             if (!target) {
                 target = functionConstantGraph(session.work(), graph, it.ref());
             }
@@ -569,7 +574,8 @@ RuntimeCallGraphSccInfo analyzeRuntimeCallGraphScc(
         for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
             // A FUNC node calls its callee the way a function called from a loop body calls the
             // function the loop is in; the loop itself names no graph (design principles 3.10).
-            for (auto *callee : {program.calleeOf(*graph, it.ref())}) {
+            for (auto *callee :
+                 {program.calleeOf(program.tableForGraph(*graph), *graph, it.ref())}) {
                 if (!callee) {
                     continue;
                 }
@@ -990,7 +996,10 @@ const camel::runtime::Program *applyRuntimeOptimizeRewrite(
                         if (!node || node->kind != GCNodeKind::Func) {
                             continue;
                         }
-                        auto *callee = session.work().calleeOf(*runtimeGraph, it.ref());
+                        auto *callee = session.work().calleeOf(
+                            session.work().tableForGraph(*runtimeGraph),
+                            *runtimeGraph,
+                            it.ref());
                         if (!callee) {
                             continue;
                         }

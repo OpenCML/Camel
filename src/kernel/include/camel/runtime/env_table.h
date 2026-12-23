@@ -133,6 +133,9 @@ class EnvTableSet final {
     /// The entry some module table owns for the encoded key `encodedKey`, or nullptr. The key
     /// already carries its module, so the set finds the declaring table without a module argument.
     const EnvEntry *findEntry(std::string_view encodedKey) const;
+    /// The table that owns the entry for `encodedKey`, or nullptr. The set only names the table;
+    /// the caller resolves the key through that table.
+    const EnvTable *tableForEntry(std::string_view encodedKey) const;
 
   private:
     friend class EnvTableSetBuilder;

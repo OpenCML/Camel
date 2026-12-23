@@ -1,0 +1,21 @@
+// A variant named by a compile-time key: the whole payload goes in and comes back out.
+type Shape = enum {
+    Circle(float),
+    Rect { w: float, h: float },
+    Empty
+}
+
+func roundtrip(x: Shape) => void sync {
+    static for v, P in fields Shape do {
+        match x {
+            case Shape::[v](p) => println(Shape::[v](p) == x)
+            case _ => ()
+        }
+    }
+}
+
+func main() => void sync {
+    roundtrip(Shape::Circle(1.0))
+    roundtrip(Shape::Rect { w: 2.0, h: 3.0 })
+    roundtrip(Shape::Empty)
+}

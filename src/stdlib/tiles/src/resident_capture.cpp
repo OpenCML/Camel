@@ -296,8 +296,9 @@ bool mayWriteCapturedObjects(
             const auto kind = graph->node(node)->kind;
             if (kind != Kind::Call && kind != Kind::Func)
                 return true;
-            const auto *callee =
-                kind == Kind::Func ? program.calleeOf(*graph, node) : targets.at(*graph, node);
+            const auto *callee = kind == Kind::Func
+                                     ? program.calleeOf(program.tableForGraph(*graph), *graph, node)
+                                     : targets.at(*graph, node);
             if (!callee || callee->returnNodeRef() == rt::kInvalidNodeRef)
                 return true;
             pending.push_back(callee);

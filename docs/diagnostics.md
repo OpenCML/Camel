@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-382 diagnostics: 357 errors, 25 warnings. 15 carry a machine-applicable edit, 367 say why they carry none.
+383 diagnostics: 358 errors, 25 warnings. 15 carry a machine-applicable edit, 368 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -165,6 +165,7 @@ prints one entry.
 | `0x03000180` | [SemanticDiag::NativeDeclarationOverlap](#nativedeclarationoverlap) | Error | no |
 | `0x03000181` | [SemanticDiag::NativeDeclarationForeignOperator](#nativedeclarationforeignoperator) | Error | no |
 | `0x03000182` | [SemanticDiag::StaticIndicesNotTuple](#staticindicesnottuple) | Error | no |
+| `0x03000183` | [SemanticDiag::EnumVariantNameNotConstant](#enumvariantnamenotconstant) | Error | no |
 | `0x0300018A` | [SemanticDiag::RestParameterNotLast](#restparameternotlast) | Error | no |
 | `0x0300018B` | [SemanticDiag::RestParameterTypeNotSupported](#restparametertypenotsupported) | Error | no |
 | `0x0300018D` | [SemanticDiag::RestArgumentNotLast](#restargumentnotlast) | Error | no |
@@ -5122,6 +5123,44 @@ func bad(t: { a: int, b: int }) => int {
 
 func main() {
     bad({ a: 1, b: 2 })
+}
+```
+
+### EnumVariantNameNotConstant
+
+`0x03000183` · Error · `SemanticDiag::EnumVariantNameNotConstant`
+
+**Fix**
+
+None: choice: the repair is a decision only the writer can make
+
+**Message**
+
+```text
+The key '{0}' of an 'E::[...]' variant is not known when the function is compiled.
+```
+
+**Help**
+
+```text
+The key is a compile-time string constant naming a variant: a string literal, or the 'v' of an enclosing 'static for' over the enum's fields. A run-time value (a 'var', a parameter) cannot choose a variant, because only the selected variant is built into the graph.
+```
+
+**Example** (`test/cases/compile/enum/err_value_key_not_constant.cml`, run as `camel --diag-format short test/cases/compile/enum/err_value_key_not_constant.cml`)
+
+```camel
+// A run-time value cannot name a variant: only the selected variant is built into the graph.
+type E = enum {
+    A(int, int),
+    B
+}
+
+func make(k: string) => E {
+    return E::[k]((1, 2))
+}
+
+func main() => void sync {
+    println(make('A'))
 }
 ```
 

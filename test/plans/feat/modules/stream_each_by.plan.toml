@@ -32,14 +32,14 @@ timeout_ms = 20000
 
 [[tests]]
 name = "each_by.running_total"
-desc = "A stream body over a group's amount substream: a `loop` written directly in the body reads the substream incrementally, so the finite input collects to [10, 5, 30] on the four schedulers; `scan` and an ordinary function taking the substream run after the finite sources end and collect to [10, 30, 5]. The direct-loop infinite form is the next test and the callee infinite forms are `each_by.call_infinite` and `each_by.call_scan_infinite`. The order between groups is not pinned."
+desc = "A stream body over a group's amount substream: whether written directly as a `loop`, through `scan`, or through an ordinary function call, it yields its elements as the source elements arrive, so the finite input collects to [10, 5, 30] on the four schedulers. The order between groups is the input order: a group's result is placed where the last input element it uses sits (repetition.cn.md section 6.3); `each arrived ... by` is the form for completion order. The direct-loop infinite form is the next test and the callee infinite forms are `each_by.call_infinite` and `each_by.call_scan_infinite`."
 kind = "behavior"
 case = "../../../cases/modules/stream/each_by_running_total.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "[10, 5, 30]\n[10, 30, 5]\n[10, 30, 5]\n"
+expect_stdout_exact = "[10, 5, 30]\n[10, 5, 30]\n[10, 5, 30]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -136,7 +136,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "each_by.cogroup_zip"
-desc = "A co-group body that zips its two group substreams as a tuple space: a round pairs one element of each substream, each substream keeping its own order, once both elements have arrived, and a side that runs out ends its group's pairing. Pinned for array sources and stream sources, a `loop` written directly in the body, the zip inside an ordinary function call, sides of different lengths with a key present on one side only, and a body that reads one substream only."
+desc = "A co-group body that zips its two group substreams as a tuple space: a round pairs one element of each substream, each substream keeping its own order, once both elements have arrived, and a side that runs out ends its group's pairing. Groups interleave by input order: a pair is delivered where the last input element it uses sits, so one group's later pair can come between another group's pairs; the `[17, 8, 41]` expectation pins that (streams.cn.md section 5). Pinned for array sources and stream sources, a `loop` written directly in the body, the zip inside an ordinary function call, sides of different lengths with a key present on one side only, and a body that reads one substream only."
 kind = "behavior"
 case = "../../../cases/modules/stream/each_by_cogroup_zip.cml"
 args = ["${case}", "${backend}"]

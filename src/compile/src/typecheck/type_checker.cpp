@@ -6465,6 +6465,11 @@ struct TypeChecker::Impl {
     void walkMatchCase(
         const gct::node_ptr_t &caseNode, Type *subjectType, Type *position, const Place &place) {
         ScopeGuard scope(*this);
+        if (const gct::node_ptr_t key = tree.caseKeyOf(caseNode); key != nullptr) {
+            // The compile-time key of a keyed pattern (`case E::[v]`): read for the names it
+            // uses, as the guard is; the graph builder resolves the variant from it.
+            walk(key, Place{});
+        }
         bindCasePattern(caseNode, subjectType);
         if (const gct::node_ptr_t guard = tree.caseGuardOf(caseNode); guard != nullptr) {
             recordExpected(guard, Type::Bool());
@@ -7314,6 +7319,7 @@ struct TypeChecker::Impl {
         // instance or a static form), so a normal function's ordinary walk keeps its answers.
         case gct::NodeKind::SPRD:
         case gct::NodeKind::SACC:
+        case gct::NodeKind::EVAR:
         case gct::NodeKind::ANNO:
             if (overlayDepth_ > 0) {
                 for (size_t i = 0; i < node->size(); ++i) {

@@ -115,13 +115,18 @@ class Function : public rtdata::Object {
         return target_->kind == FunctionTargetKind::Graph ? target_->graph.program : nullptr;
     }
     /// The environment table of the module the function belongs to: the table a by-name callee
-    /// of its graph resolves in. A value made before the load attached its tables finds the
-    /// table through the program it names.
+    /// of its graph resolves in. The value holds it; asking never falls back to the program.
     const camel::runtime::EnvTable *envTable() const;
+    /// Records the table the value's by-name calls resolve through. The table is immutable and
+    /// shared; a value that already carries one keeps the old table until this is called.
+    void bindEnvTable(const camel::runtime::EnvTable *table);
     /// Makes the function value one of the graph `graph` of `program`. A value that holds its
     /// program moves the hold from the program it named to `program`; a pool constant holds none
-    /// and only names the new target.
-    void rebind(const camel::runtime::Program *program, camel::runtime::GCGraph *graph);
+    /// and only names the new target. When `envTable` is given, the value's table becomes that
+    /// table; without one it keeps the table it already carries.
+    void rebind(
+        const camel::runtime::Program *program, camel::runtime::GCGraph *graph,
+        const camel::runtime::EnvTable *envTable = nullptr);
     Tuple *tuple() { return closure_; }
     const Tuple *tuple() const { return closure_; }
 

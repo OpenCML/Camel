@@ -220,7 +220,10 @@ applyPassToFunctionValue(ArgsView &with, ArgsView &norm, camel::core::context::C
     auto *result =
         static_cast<::Function *>(held->clone(camel::core::mm::autoSpace(), norm.type(0), false));
     auto *subjectGraph = run.program->graph(subjectId);
-    result->rebind(run.program, subjectGraph != nullptr ? subjectGraph : run.program->root());
+    if (subjectGraph == nullptr) {
+        subjectGraph = run.program->root();
+    }
+    result->rebind(run.program, subjectGraph, run.program->tableForGraph(subjectGraph));
     // The call's own answer is fallible (`(f: F) => F!`): an Ok carrying the function value, on the
     // type the call was written with, which is where `makeOk` reads the tag it sets. Handing the
     // bare function value back instead crashes in `materializeAggregate`: an `F!` result is a
