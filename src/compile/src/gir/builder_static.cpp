@@ -656,6 +656,7 @@ bool Builder::typeCaseMatches(Type *subject, const GCT::node_ptr_t &caseNode) {
 
 node_handle_t Builder::visitTypeMatchNode(const GCT::node_ptr_t &gct) {
     ENTER("TMTCH");
+    StaticTypeResolutionScope typeResolution(*this);
     GUARD(gct->size() >= 2, "A match type has a subject type and cases.");
     Type *subject = resolveTypeNode(gct->at(0)->dataType(), gct->at(0));
     if (subject == nullptr || subject->code() == TypeCode::TypeVar || containsTypeVar(subject)) {
@@ -980,6 +981,7 @@ node_handle_t Builder::staticFieldTagsNode(
 node_handle_t Builder::visitStaticForNode(
     const GCT::node_ptr_t &gct, std::vector<node_handle_t> *values, Type **shape) {
     ENTER("SFOR");
+    StaticTypeResolutionScope typeResolution(*this);
     // A `static for` written as a statement drops every round's value; written as the generator
     // of a comprehension (`values`), each round's value is one field of the result. Two
     // generators share the node: `fields T` walks a type's fields, `indices ts`.
@@ -1420,6 +1422,7 @@ Builder::staticLoopIntSequenceOf(const GCT::node_ptr_t &subject) {
 
 node_handle_t Builder::visitStaticLoopNode(const GCT::node_ptr_t &gct) {
     ENTER("SLOOP");
+    StaticTypeResolutionScope typeResolution(*this);
     // `static loop s1 = a1, ..., sk = ak for i in <序列> do body`: the fold the fields of `T`
     // unroll into (`in fields T`), the positions of a tuple value (`in indices ts`), or a
     // sequence the compiler works out (`in 0..5`, `in range(0, 9, 3)`, `in [1, 2, 3]`, `in
@@ -1766,6 +1769,7 @@ node_handle_t Builder::visitStaticLoopNode(const GCT::node_ptr_t &gct) {
 
 std::any Builder::visitStaticComprehensionNode(const GCT::node_ptr_t &gct) {
     ENTER("SCOMP");
+    StaticTypeResolutionScope typeResolution(*this);
     // The comprehension is its generator plus the pack: the rounds' values are the fields of a
     // struct (or the elements of a tuple) of the same shape. Nothing of it is left in the graph
     // but the straight-line code of the rounds and one FILL.

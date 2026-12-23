@@ -72,22 +72,6 @@ std::optional<literal::Value> Builder::literalValueOfExpr(const GCT::node_ptr_t 
     return std::nullopt;
 }
 
-// The default type of a literal of this kind: `int` for an integer, `float` for a decimal or
-// exponent form (design principles 5.1, 02_lexical).
-Type *Builder::defaultTypeOf(const literal::Value &value) {
-    switch (value.kind()) {
-    case literal::Kind::Integer:
-        return Type::Int();
-    case literal::Kind::Float:
-        return Type::Float();
-    case literal::Kind::Imaginary:
-    case literal::Kind::Complex:
-        // Design principles 5.1: an imaginary literal with no context is a c128.
-        return Type::Complex128();
-    }
-    return Type::Float();
-}
-
 node_handle_t Builder::literalInType(
     const literal::Value &value, Type *type, const GCT::node_ptr_t &origin, bool report) {
     if (type == nullptr || !literal::kindEnters(value, type)) {
@@ -138,10 +122,15 @@ node_handle_t Builder::foldLiteralCall(const GCT::node_ptr_t &gct, Type *expecte
         return visitDataNode(literal);
     }
     const literal::Value &value = std::get<literal::Value>(*folded);
-    // The expected type decides, and only then the default type of the kind (design
-    // principles 5.1). A value the expected type cannot hold is an error at the expression.
-    Type *type = expected != nullptr && literal::kindEnters(value, expected) ? expected
-                                                                             : defaultTypeOf(value);
+    // The expected type decides, and only then the type the checker recorded for the folded
+    // expression (design principles 5.1). A value the expected type cannot hold is an error at
+    // the expression. No kind rejudgement here: a record the checker did not leave lets the
+    // ordinary operator path handle the expression.
+    Type *type =
+        expected != nullptr && literal::kindEnters(value, expected) ? expected : typedTypeOf(gct);
+    if (type == nullptr) {
+        return nullptr;
+    }
     return makeLiteralNode(value, type, gct);
 }
 

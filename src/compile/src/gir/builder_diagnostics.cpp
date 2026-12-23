@@ -2263,58 +2263,7 @@ std::string Builder::describeTypeForReport(
 
 std::string Builder::sourceTextOf(const GCT::node_ptr_t &expr) const {
     const auto *sourceContext = context_ ? context_->sourceContext().get() : nullptr;
-    if (sourceContext == nullptr || expr == nullptr) {
-        return {};
-    }
-    // The span of a node covers what the node itself was made from (the argument list of a
-    // call, the operator of an expression): the expression is the union with its operands.
-    camel::source::source_file_id_t fileId = camel::source::kInvalidSourceFileId;
-    size_t start = 0, end = 0;
-    bool consistent                                         = true;
-    std::function<void(const GCT::node_ptr_t &, int)> cover = [&](const GCT::node_ptr_t &node,
-                                                                  int depth) {
-        if (node == nullptr || depth > 32) {
-            return;
-        }
-        const auto *record = sourceContext->origin(node->origin());
-        const auto *span   = record ? sourceContext->span(record->primarySpan) : nullptr;
-        if (span != nullptr && span->valid() && span->endOffset > span->startOffset) {
-            if (fileId == camel::source::kInvalidSourceFileId) {
-                fileId = span->fileId;
-                start  = span->startOffset;
-                end    = span->endOffset;
-            } else if (fileId != span->fileId) {
-                consistent = false;
-            } else {
-                start = std::min(start, span->startOffset);
-                end   = std::max(end, span->endOffset);
-            }
-        }
-        for (size_t i = 0; i < node->size(); ++i) {
-            cover(node->at(i), depth + 1);
-        }
-    };
-    cover(expr, 0);
-    const auto *file =
-        fileId != camel::source::kInvalidSourceFileId ? sourceContext->sourceFile(fileId) : nullptr;
-    if (!consistent || file == nullptr || end > file->content.size() || end - start > 60) {
-        return {};
-    }
-    const std::string text = file->content.substr(start, end - start);
-    // Quoted only when it is certainly one expression on one line.
-    int depth = 0;
-    for (const char c : text) {
-        if (c == '\r' || c == '\n') {
-            return {};
-        }
-        depth += (c == '(' || c == '[' || c == '{')   ? 1
-                 : (c == ')' || c == ']' || c == '}') ? -1
-                                                      : 0;
-        if (depth < 0) {
-            return {};
-        }
-    }
-    return depth == 0 ? text : std::string();
+    return GCT::sourceTextOf(sourceContext, expr);
 }
 
 camel::source::origin_id_t Builder::expressionPositionOf(const GCT::node_ptr_t &expr) const {

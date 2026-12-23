@@ -273,6 +273,10 @@ struct TypeChecker::Impl {
         const gct::Tree *, std::unordered_map<gct::Tree::NodeId, gct::TypedTree::TypedNode>>;
     gct::Tree &tree;
     camel::core::error::diagnostics_ptr_t diagnostics;
+    /// The module's own checker sink, outside every private body or instance guard: the
+    /// `typeof` refusal is a type rule of the written form, so it is reported here even where
+    /// the rest of a private walk's answer stays private.
+    camel::core::error::diagnostics_ptr_t rootDiagnostics_;
     const camel::core::module::Module &module;
     const camel::compile::name::NameTable &names;
     gct::TypedTree *typed = nullptr;
@@ -405,6 +409,9 @@ struct TypeChecker::Impl {
     size_t typeofResolved_     = 0;
     size_t typeofUnknown_      = 0;
     size_t typeofOverlayWalks_ = 0;
+    /// The `(node, placeholder)` pairs `TypeOfNotAValue` has reported for: one report per
+    /// written `typeof`, however often its type is asked for.
+    std::unordered_map<const gct::Node *, std::unordered_set<std::string>> typeofReported_;
 
     /// Where a node stands: the graph builder's expected-type channel (`expectedValueType_`), the
     /// block it is written in, and whether anything takes its value.
@@ -680,8 +687,9 @@ struct TypeChecker::Impl {
         gct::Tree &treeIn, camel::core::error::diagnostics_ptr_t diagnosticsIn,
         const camel::core::module::Module &moduleIn, const camel::compile::name::NameTable &namesIn,
         OverloadCandidateSource *candidatesIn, GenericsState *genericsIn)
-        : tree(treeIn), diagnostics(std::move(diagnosticsIn)), module(moduleIn), names(namesIn),
-          typed(&treeIn.typed()), candidates(candidatesIn), generics(genericsIn) {
+        : tree(treeIn), diagnostics(std::move(diagnosticsIn)), rootDiagnostics_(diagnostics),
+          module(moduleIn), names(namesIn), typed(&treeIn.typed()), candidates(candidatesIn),
+          generics(genericsIn) {
         if (generics != nullptr) {
             capture_.setCoverage(&generics->captureCoverage);
         }
@@ -862,6 +870,27 @@ struct TypeChecker::Impl {
         if (gct::TypedTree::TypedNode *record = writableRecord(node); record != nullptr) {
             record->pending = pending;
         }
+    }
+
+    void recordNoMatching(const gct::node_ptr_t &node, bool noMatching) {
+        if (gct::TypedTree::TypedNode *record = writableRecord(node); record != nullptr) {
+            record->noMatching = noMatching;
+        }
+    }
+
+    /// Whether a use's local binding waits on a generic call whose result is not settled yet.
+    bool bindingWaitsOnResult(const Binding &binding) const {
+        if (binding.record.kind != BindingRef::Kind::Local &&
+            binding.record.kind != BindingRef::Kind::Variable) {
+            return false;
+        }
+        const auto *declared = static_cast<const gct::Node *>(binding.record.declaration);
+        if (declared == nullptr) {
+            return false;
+        }
+        gct::node_ptr_t declaration             = const_cast<gct::Node *>(declared);
+        const gct::TypedTree::TypedNode *record = findRecord(declaration);
+        return record != nullptr && record->pending;
     }
 
     /// Records a loop's or a static loop's facts once. The counters are events of a record, not of
@@ -1182,6 +1211,7 @@ struct TypeChecker::Impl {
             }
             if (child->type() == gct::NodeKind::TYPE) {
                 out.types.push_back(child->dataType());
+                out.writtenAt.push_back(child);
             } else {
                 out.named = true;
             }
@@ -1473,6 +1503,11 @@ struct TypeChecker::Impl {
             recordPending(node, resolution.pending);
         } else if (resolution.pending) {
             recordPending(node, true);
+        }
+        if (resolution.status == Resolution::Status::NoMatch &&
+            (kind == UseSiteKind::Call || kind == UseSiteKind::Operator ||
+             kind == UseSiteKind::Predicate || kind == UseSiteKind::ExplicitTypeApplication)) {
+            recordNoMatching(node, true);
         }
         // A selected call records the result type this stage can state; a condition's predicate
         // call records its selection only, in the private overlay.
@@ -2381,6 +2416,18 @@ struct TypeChecker::Impl {
             Type *declaredExit = funcType->hasExitType() && isConcrete(funcType->exitType())
                                      ? funcType->exitType()
                                      : nullptr;
+            if (funcType->hasExitType() && gct::hasTypeOfPlaceholder(funcType->exitType())) {
+                // A result type may name a parameter (`=> Tangent<Pair<P, typeof(q)>>`): the
+                // operand resolves with the instance's parameters bound, on the checked copy,
+                // and the map is written on the copy's function node for the builder.
+                ScopeGuard resultScope(*this);
+                bindParameters(funcType, copy);
+                bindTupleParameters(copy, funcType);
+                if (Type *resolvedExit = resolveTypeOf(funcType->exitType(), copy);
+                    resolvedExit != nullptr && isConcrete(resolvedExit)) {
+                    declaredExit = resolvedExit;
+                }
+            }
             walkFunctionBody(
                 copy,
                 funcType,
@@ -2570,6 +2617,56 @@ struct TypeChecker::Impl {
         return nullptr;
     }
 
+    /// The record a written `typeof` answers on: the node the type was written at.
+    void recordTypeOfOperand(const gct::Node *writtenAt, const std::string &name, Type *resolved) {
+        if (writtenAt == nullptr || resolved == nullptr) {
+            return;
+        }
+        if (gct::TypedTree::TypedNode *record = writableRecord(const_cast<gct::Node *>(writtenAt));
+            record != nullptr) {
+            record->typeofTypes[name] = resolved;
+        }
+    }
+
+    /// Says why a written `typeof` has no operand type yet, on the node the type was written at:
+    /// the graph builder reads it to decide whether its old inference may still answer.
+    void recordTypeOfFallback(
+        const gct::Node *writtenAt, const std::string &name,
+        gct::TypedTree::TypedNode::TypeOfFallback reason) {
+        if (writtenAt == nullptr || reason == gct::TypedTree::TypedNode::TypeOfFallback::None) {
+            return;
+        }
+        gct::Tree *owner = gct::Tree::of(writtenAt);
+        if (owner == nullptr) {
+            return;
+        }
+        const gct::Tree::NodeId id = owner->idOf(writtenAt);
+        if (id == gct::Tree::kInvalidNodeId) {
+            return;
+        }
+        owner->typed().entry(id).typeofFallbacks[name] = reason;
+    }
+
+    /// Report `TypeOfNotAValue` once for a written `typeof` at its operand's source position.
+    /// The message and source text are the graph builder's, so the stage that answers the type
+    /// is the one that reports it. The module's own sink is used even in a private instance,
+    /// static or rest walk: this refusal is the rule's one answer, and it must not vanish there.
+    void reportTypeOfNotAValue(
+        const gct::Node *writtenAt, const std::string &name, const gct::node_ptr_t &operand,
+        const char *why) {
+        if (operand == nullptr) {
+            return;
+        }
+        if (writtenAt != nullptr && !typeofReported_[writtenAt].insert(name).second) {
+            return;
+        }
+        const auto *context =
+            module.context() != nullptr ? module.context()->sourceContext().get() : nullptr;
+        rootDiagnostics_->of(SemanticDiag::TypeOfNotAValue)
+            .atOrigin(operand->origin())
+            .commit(gct::sourceTextOf(context, operand), why);
+    }
+
     /// `type` with a `typeof` placeholder resolved from its operand's type and a pure type-level
     /// application evaluated; null when a part cannot be stated.
     Type *resolveTypeOf(Type *type, const gct::Node *writtenAt) {
@@ -2606,10 +2703,37 @@ struct TypeChecker::Impl {
                     return nullptr;
                 }
                 Type *resolved = typeOfExpression(operand);
+                if (resolved == nullptr) {
+                    // The operand did not type here. Two cases still go to the graph builder's
+                    // old inference: a generic call whose result is pending, and a call or
+                    // operator with no matching overload (its refusal is the builder's report).
+                    // Nothing else may fall through as if it were one of these.
+                    using Fallback  = gct::TypedTree::TypedNode::TypeOfFallback;
+                    Fallback reason = Fallback::None;
+                    if (const gct::TypedTree::TypedNode *operandRecord = findRecord(operand);
+                        operandRecord != nullptr) {
+                        if (operandRecord->pending) {
+                            reason = Fallback::PendingGeneric;
+                        } else if (operandRecord->noMatching) {
+                            reason = Fallback::NoMatching;
+                        }
+                    }
+                    if (reason != Fallback::None) {
+                        recordTypeOfFallback(writtenAt, name, reason);
+                    }
+                    return nullptr;
+                }
                 if (!isConcrete(resolved)) {
                     return nullptr;
                 }
+                if (resolved->code() == TypeCode::Void) {
+                    reportTypeOfNotAValue(writtenAt, name, operand, "void");
+                    return nullptr;
+                }
                 bindings.emplace_back(name, resolved);
+                if (overlayDepth_ == 0) {
+                    recordTypeOfOperand(writtenAt, name, resolved);
+                }
             }
             if (bindings.empty()) {
                 return nullptr;
@@ -3724,7 +3848,8 @@ struct TypeChecker::Impl {
         // to a type written with a type variable (`let zero: T = 0`) from a concrete one, and a
         // resolved record would take that writing for a concrete target.
         Type *target = written;
-        if (written != nullptr && !typeBindings_.empty() && !isConcrete(written)) {
+        if (written != nullptr && !isConcrete(written) &&
+            (!typeBindings_.empty() || gct::hasTypeOfPlaceholder(written))) {
             if (Type *resolved = resolveTypeOf(written, node); resolved != nullptr) {
                 target = resolved;
                 if (unwrittenLambda) {
@@ -4166,6 +4291,12 @@ struct TypeChecker::Impl {
                 if (!isConcrete(boundType)) {
                     boundType = nullptr;
                 }
+            } else if (
+                const gct::TypedTree::TypedNode *initializer = findRecord(node->at(0));
+                initializer != nullptr && initializer->pending) {
+                // The name stands for a value whose generic result is not settled yet; a `typeof`
+                // of the name follows that call, not a second inference of its own.
+                recordPending(node, true);
             }
         }
         const std::string &declared = node->name();
@@ -5171,6 +5302,11 @@ struct TypeChecker::Impl {
         }
         if (const Binding *binding = lookupValueBinding(written); binding != nullptr) {
             recordBinding(node, binding->record);
+            if (!isConcrete(binding->type) && bindingWaitsOnResult(*binding)) {
+                // The name reads a binding whose generic call has not settled its result; the
+                // use waits with it, so a `typeof` of the name follows that call.
+                recordPending(node, true);
+            }
             if (captureNormal_) {
                 const std::string bindingName = moduleLevelName(written);
                 Type *useType                 = lookupValueType(written);
@@ -6784,9 +6920,25 @@ struct TypeChecker::Impl {
         Type *declared = node->at(0) != nullptr ? node->at(0)->dataType() : nullptr;
         // An instance or static fold binds the type variables the signature writes (T in a
         // generic body's lambda annotation); read the declared type with those bindings.
-        if (declared != nullptr && !typeBindings_.empty()) {
+        if (declared != nullptr &&
+            (!typeBindings_.empty() || gct::hasTypeOfPlaceholder(declared))) {
             if (Type *resolved = resolveTypeOf(declared, node); resolved != nullptr) {
                 declared = resolved;
+            }
+        }
+        if (declared != nullptr && gct::hasTypeOfPlaceholder(declared) && !isConcrete(declared)) {
+            // A result type may name a parameter (`=> typeof(q)`): resolve it with the
+            // function's parameters in scope, the same scope its body will be walked in.
+            Type *shapeType = typeBindings_.empty()
+                                  ? declared
+                                  : camel::core::type::substituteTypeVars(declared, typeBindings_);
+            if (auto *shape = camel::core::type::asFunctionType(shapeType); shape != nullptr) {
+                ScopeGuard resultScope(*this);
+                bindParameters(shape, node);
+                bindTupleParameters(node, shape);
+                if (Type *resolved = resolveTypeOf(shape, node); resolved != nullptr) {
+                    declared = resolved;
+                }
             }
         }
         auto *funcType = camel::core::type::asFunctionType(declared);

@@ -4835,6 +4835,17 @@ class Builder {
     // already compared by identity; a target that makes a fresh node (a `var` read, a call)
     // therefore never matches an earlier round.
     size_t staticExpansionDepth_ = 0;
+    /// How many static forms (`match type`, `static for`, `static loop`, a static comprehension)
+    /// are being built: their type operands and shapes are read here before the expansion round
+    /// itself, and the checker's ordinary walk does not answer those reads.
+    size_t staticTypeResolutionDepth_ = 0;
+    struct StaticTypeResolutionScope {
+        explicit StaticTypeResolutionScope(Builder &builder) : builder_(builder) {
+            ++builder_.staticTypeResolutionDepth_;
+        }
+        ~StaticTypeResolutionScope() { --builder_.staticTypeResolutionDepth_; }
+        Builder &builder_;
+    };
     /// A path assignment (design principles 3.5): `v.f = e`, `v[i] = e`, `v[i].f += e`, any
     /// combination of fields and indices starting at a variable `v`. The whole value of `v` is
     /// rebound to a `set` chain:
@@ -5179,17 +5190,14 @@ class Builder {
     node_handle_t literalInType(
         const camel::compile::literal::Value &value, camel::core::type::Type *type,
         const GCT::node_ptr_t &origin, bool report);
-    /// The type a literal of this kind has when its context does not say: `int` for an
-    /// integer, `float` for a decimal or exponent form (design principles 5.1).
-    static camel::core::type::Type *defaultTypeOf(const camel::compile::literal::Value &value);
     /// The value of a literal-only operator expression, computed exactly; nothing when `gct`
     /// is not one (a name, a call of a function, an operator the program overloads, a
     /// division by zero, a string). Used to fold an expression and to know what an operand is
     /// worth before the operator picks its types.
     std::optional<camel::compile::literal::Value> foldedLiteralValue(const GCT::node_ptr_t &gct);
     /// The constant a literal-only operator expression computes to, or nullptr when `gct` is
-    /// not one. The value takes the expected type when it is numeric, and otherwise the
-    /// default type of its kind (design principles 5.1). A value the type cannot hold is
+    /// not one. The value takes the expected type when it is numeric, and otherwise the type
+    /// the checker recorded for `gct` (design principles 5.1). A value the type cannot hold is
     /// reported at `gct` and aborts.
     node_handle_t foldLiteralCall(const GCT::node_ptr_t &gct, camel::core::type::Type *expected);
     /// The design principles 5.1 resolution order for the operands of an operator: a literal
