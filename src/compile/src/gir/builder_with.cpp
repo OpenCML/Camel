@@ -133,7 +133,7 @@ node_handle_t Builder::visitWithNode(const GCT::node_ptr_t &gct) {
     const bool parameterTypesFollowCall = inCall && argumentSignature != nullptr;
     // A callee that is several generic functions of one name has no one signature to take a
     // lambda's types from; the entry the ordinary arguments select does, and the call reads it
-    // (`withParameterOfSelectedEntry`), so a lambda that leaves a parameter type unwritten waits
+    // (`genericWithParameterAt`), so a lambda that leaves a parameter type unwritten waits
     // for the call there too.
     const bool overloadedGenericCallee = inCall && argumentSignature == nullptr &&
                                          genericDrefs_.contains(targetNode) &&

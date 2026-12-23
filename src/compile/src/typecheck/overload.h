@@ -237,6 +237,10 @@ struct Resolution {
     bool initialAdapted = false;
     /// The selected operator rule's identity and resolved signature (empty for non-operators).
     gct::TypedTree::ResolvedOperator resolvedOperator{};
+    /// The selected candidate's signature as this resolution used it, a generic candidate's type
+    /// variables already bound. The graph builder reads a call's `with` parameter types from it;
+    /// null when nothing is selected.
+    const camel::core::type::FunctionType *selectedSignature = nullptr;
 
     const Candidate *selectedCandidate() const {
         return selected >= 0 && static_cast<std::size_t>(selected) < candidates.size()
