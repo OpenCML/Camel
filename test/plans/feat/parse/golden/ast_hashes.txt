@@ -4274,6 +4274,11 @@ a3d372c4bd6d36c5 ok test/cases/modules/dpack/dpack_dots_ok.cml
 8927fe1d274101df no test/cases/modules/dpack5/dpack3_rank.cml
 e37ac86646c39740 no test/cases/modules/dpack5/dpack4_functype.cml
 1385b42962df72ce ok test/cases/modules/dpack5/dpack5_spread_by_signature.cml
+733d4f1e021ad187 ok test/cases/modules/graph_edits/replace_exit_parameter.cml
+4e6a5a234357aac2 ok test/cases/modules/graph_edits/replace_exit_plain_one_input.cml
+a5757b665efe7ae6 ok test/cases/modules/graph_edits/replace_exit_plain_two_inputs.cml
+985dbbc7bbad7d37 ok test/cases/modules/graph_edits/replace_exit_sync_one_input.cml
+1b926491700e8a74 ok test/cases/modules/graph_edits/replace_exit_sync_other_readers.cml
 a2e36a9e6da0309b ok test/cases/modules/graph_facts/draft_effects_refused.cml
 b0dbb1d9960598f2 ok test/cases/modules/graph_facts/draft_facts.cml
 9c19ebb795186dd5 ok test/cases/modules/graph_function/block_helper_order.cml
