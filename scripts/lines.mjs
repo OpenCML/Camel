@@ -94,7 +94,7 @@ function readGit(handed) {
     return { integration, open, landed }
 }
 
-// The children of the coordinator with the card each is bound to: a row names its card, or its branch
+// The live lanes with the card each is bound to: a row names its card, or its branch
 // does.
 function readHands(ids) {
     if (!opt.state) return null
