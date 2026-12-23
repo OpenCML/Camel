@@ -836,24 +836,62 @@ void GCGraphManager::reportLiveVersionHolders() const {
         }
     }
     line("held", held);
-    // The function values held outside the graph constant pools: the same rule the root tracer
-    // applies (collectExternalValueRoots), reported by the programs their trace roots.
-    const std::vector<ExternalRoot> externalRoots = collectExternalValueRoots();
-    std::vector<const Program *> externalPrograms;
-    std::unordered_set<const Program *> externalSeen;
-    for (const ExternalRoot &root : externalRoots) {
-        const Program *program = nullptr;
-        if (root.object != nullptr &&
-            root.object->kind() == camel::core::rtdata::ValueKind::Function) {
-            program = static_cast<const ::Function *>(root.object)->program();
+    // The function values held outside the graph constant pools are roots only in count mode:
+    // the same rule markRootPrograms applies (collectExternalValueRoots). Under mark-sweep the
+    // heap trace reaches every value a frame, a root handle or a heap container holds, and the
+    // counts cannot tell a holder inside a heap container from a root; listing those candidates
+    // as external roots would report heap-held values as roots and attribute their graphs and
+    // bindings to external holders. The report therefore counts external roots where the root
+    // rule counts them, and nowhere else.
+    std::vector<ExternalRoot> externalRoots;
+    if (camel::core::mm::collectorMode() == camel::core::mm::CollectorMode::Count) {
+        externalRoots = collectExternalValueRoots();
+    }
+    // A counted root is reported by what it keeps: the function value, the graph it names, and
+    // the table binding it carries (with the graphs that binding names). The report does not ask
+    // which Program the value names; S5 removes that member.
+    std::vector<const ::Function *> externalFunctions;
+    std::unordered_set<const GCGraph *> externalGraphs;
+    std::unordered_set<const EnvTable *> externalTables;
+    std::vector<const EnvTable *> pendingTables;
+    const auto noteTable = [&](const EnvTable *table) {
+        if (table == nullptr ||
+            !camel::core::mm::graphSpace().isAllocated(const_cast<EnvTable *>(table)) ||
+            !externalTables.insert(table).second) {
+            return;
         }
-        if (program != nullptr &&
-            camel::core::mm::graphSpace().isAllocated(const_cast<Program *>(program)) &&
-            externalSeen.insert(program).second) {
-            externalPrograms.push_back(program);
+        pendingTables.push_back(table);
+    };
+    for (const ExternalRoot &root : externalRoots) {
+        if (root.object == nullptr ||
+            root.object->kind() != camel::core::rtdata::ValueKind::Function) {
+            continue;
+        }
+        const auto *function = static_cast<const ::Function *>(root.object);
+        externalFunctions.push_back(function);
+        if (GCGraph *graph = function->graph();
+            graph != nullptr && camel::core::mm::graphSpace().isAllocated(graph)) {
+            externalGraphs.insert(graph);
+        }
+        noteTable(function->envTable());
+    }
+    while (!pendingTables.empty()) {
+        const EnvTable *table = pendingTables.back();
+        pendingTables.pop_back();
+        for (const EnvEntry &entry : table->entries()) {
+            if (entry.graph != nullptr && camel::core::mm::graphSpace().isAllocated(entry.graph)) {
+                externalGraphs.insert(entry.graph);
+            }
+        }
+        for (const auto &[key, imported] : table->imports()) {
+            (void)key;
+            noteTable(imported);
         }
     }
-    line("external", externalPrograms);
+    rooted.insert(externalGraphs.begin(), externalGraphs.end());
+    std::cerr << " external_functions=" << externalFunctions.size()
+              << " external_graphs=" << externalGraphs.size()
+              << " external_tables=" << externalTables.size();
     size_t markedGraphs               = 0;
     size_t markedProgramsOutsideRoots = 0;
     size_t heldByHeapOnly             = 0;
@@ -867,7 +905,6 @@ void GCGraphManager::reportLiveVersionHolders() const {
     }
     std::unordered_set<const Program *> rootedPrograms = listed;
     rootedPrograms.insert(held.begin(), held.end());
-    rootedPrograms.insert(externalPrograms.begin(), externalPrograms.end());
     for (const Program *program : programs_) {
         if (marked(program) && !rootedPrograms.contains(program)) {
             ++markedProgramsOutsideRoots;
