@@ -25,3 +25,9 @@ id = "C-1216-495"
 do = "pass_declarations.cpp:257-272 按去空格的 when 源码再判一次 is_function：改由遍的形状检查把“是否适用于根函数”记进声明，这里只读结论；两个 node 脚本不动"
 done = "pass_declarations 不再读 when 文本、只读声明里记的适用结论；isPassDeclaration 同一结论；changed/guards/traces"
 after = ["C-1216-487"]
+
+[[card]]
+id = "C-1216-507"
+do = "uses 从句的打印有三份一样的拼接（parse/resource_clause.cpp、core/resource_semantics.cpp、gir/builder_modules.cpp）：一项不加方括号、多项加；收成 core 里一个函数，三处都调它"
+done = "三处同一函数；打印输出不变；图与诊断逐例比快照、changed/guards/AST；旧路没有"
+after = ["C-1216-487"]
