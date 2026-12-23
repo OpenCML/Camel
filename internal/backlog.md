@@ -5853,3 +5853,29 @@ ewrite/module.cpp:1296、pass_call_operator.cpp:223）；Function::program() 消
 | C-1216-487 | D-1223-101（C-468 的 a/b 余项；12-23 15:38） | **`uses f` 类型层精确化**：普通函数/模板的 `uses f` 在类型层（ParamUse、covers/both、text、resources 等）与资源集一致；`uses var f`、`uses f,g` 的写法诊断/支持同卡看 | 待派 | 待做 | 12-23 15:38 | — ；读点见 `D:\Temp\c1216-468\design-2.md` §6；先只读列读点与风险、报决策者定形状，不先改 builder |
 | C-1216-488 | D-1223-105（C-484 对照例；12-23 16:06） | **规则右边闭包运行期报 `PassInternalError`（实现缺口）**：规格允许规则 RHS 构造 lambda（`rewrite/v2.cn.md:84`、`:86-87` 例、`:70-72` `f<w>` 绑定例；`program-transforms/README.cn.md:50`；`language/en/09_rules_and_facts.md:16` 只写 replacement writing、`:119` 两边带 with 参数）→ 让规则 RHS 闭包按规格可用，或给正式诊断 | 待派 | 待做（规格已核：允许→实现缺口） | 12-23 16:08 | — ；对照例：`with` 规则 RHS 闭包只读时运行期 `RuntimeDiag::PassInternalError: the right side has a term that is not an operator, a constant or a parameter`；来源 lane-fmt 规格查证（D-1223-105 二）；不挡 C-484 |
 | C-1216-489 | 晋级 334 新红（D-1223-104 二；12-23 16:20） | **`consistency.values value.tail_value.prl` 超时（打印完 4 行不退出；nvm/fvm/jit/bytecode 绿；2× 限重跑仍超时；cpu/wall 0.10=hung）**：定位 105z 三笔哪笔带来并修到 prl 绿 | lane-stream-s3-fuse（12-23 16:22） | 在做（12-23 16:47 归属更正：早有的 `WorkPool::stop()` 唤醒/退出竞争，非 C-478；c9a4 也偶发挂；20×2 点数与栈定位中） | 12-23 16:47 | — ；案 `test/cases/consistency/values/tail_value.cml`（100 万轮函数值尾递归）；命令 `camel --diag-format short -t 4 --cache-dir … test/cases/consistency/values/tail_value.cml std::prl`；stdout `7 11 17 12345`、cpu_ms 3145.88/wall 30027；334 表 9647/9385/172、1 new、0 new crash、0 moved；卡表 186 条无 tail_value 行；**12-23 16:47 归属更正（D-1223-106）**：c9a4 长限单跑 `164011_34640_hczc` 120.05 s 仍挂（CPU 5593 ms、14 bytes）→ c9a4 既有偶发挂；gdb 全线程栈：main `pthread_clockjoin_ex ← WorkPool::stop ← ~WorkPool ← PrlSchedPass::apply`，唯一残留 worker `syscall ← __platform_wait ← atomic::wait ← WorkPool::runWorker`（`worker.wake.wait(1)`）；`3f9480438b` 在 333 内、早于 c9a4 → 非 105z 三笔；修在 `WorkPool::stop`/parking 协议（一处、旧路去），C-478 语义不动、`tail_value.prl` 绿；lane 正做 c9a4 临时打印 wake/bit/searching_、c9a4/5ad 各 20 次、修 |
+
+## 12-24 02:00 清账（C-490 起；此前的行见上表，已落卡不再重复行）
+
+已收/已关（落点与卡关见 `internal/work/lines/*/cards.toml` 与 12-24 报点页）：C-1216-490（1223-2 `e66f397ad1`）、C-1216-494（`4eb47f9c99`）、C-1216-496（`b27d6121ec`）、C-1216-487/C-495/C-507/C-497/C-501/C-502/C-508（1223-3 `3084d16294`，七卡关）、C-1216-499/C-503/C-504（1224-1 `d296cd4913`，三卡关）、C-1216-514（只读结，D-1224-8 退役并入 C-511，卡关）、C-1216-463/C-285/C-317/C-464（此前已合）。
+
+| 编号 | 来源 | 内容 | 车道 | 状态 | 更新时间 | 完成提交 |
+|---|---|---|---|---|---|---|
+| C-1216-198 | S5 函数值/环境表 | 报告小片已落 1224-1（`72a27f64a9`→`24998f5f5b`）；函数值基座片（21 图类+基座，过渡桥 `function->program()` 列清单） | lane-rule-engine-b（树 rules-actions，枝 `lane/C-1216-198-s5-function-base`） | 在做 | 12-24 01:50 | — |
+| C-1216-467 | 计数模式红 | loop_element_tangent 瞬态 premature（帧槽 3 旧 state 数组），`1c581998df` 换底 `fd4adce35a`，终读中 | lane-reds-448（树 fn-values-r2） | 在做 | 12-24 01:50 | — |
+| C-1216-482 | 常驻·乙 | 前端删旧乙：重载选择只在检查器，建图器读记录；pin `5c7779b0e5`，changed 对 336 已报，待终读交回 | lane-kernel-tidy（树 debug-assertions） | 在做 | 12-24 01:50 | — |
+| C-1216-505 | 既有未归还 | counts/stress 既有未归还（cast.cpp:572 等） | 待派 | 等前面的 | 12-24 01:50 | — |
+| C-1216-506 | C-485 复查 | 整份 cotangent 与成员槽同存时梯度丢/取零；改 `joinMemberRead` 一条规则；两例+五控制组；`28ca84e8fa` 换底重跑中 | lane-prl-each（树 prl-each） | 在做 | 12-24 01:50 | — |
+| C-1216-509 | 规则两侧类型打印 | 两侧结果类型不等而打印的两个函数类型字面全同（别名 Fresh/Unknown 不打印） | 待派 | 待做 | 12-24 01:50 | — |
+| C-1216-510 | 前端去重 | 建图器不自己推类型（三段归零）；D-1224-6：窄回退只两情形、其余无类型内部错误、静态轮同；C-512/C-515 都完才删 `inferTypeOf` | lane-fmt（树 fn-values） | 在做 | 12-24 01:50 | — |
+| C-1216-511 | 337 两新红 | 两例改 `edit` 换出口、断言块错误值（图名+两类型）；D-1224-8 `ExitTypeMismatch` 退役：检查并入 `graph_edges` 普通违规、删异常与 pass.cpp 特例→`PassInternalError`、registry/examples/生成件删净、号不复用 | lane-frontend-typing（先做 C-487 函数槽探针，等 C-513 落点） | 在做 | 12-24 01:50 | — |
+| C-1216-512 | 前端去重·后片 | 静态展开轮次 typeof 类型由检查器记（节点+轮次）；删静态轮 inferTypeOf | lane-fmt | 等前面的（C-510 后） | 12-24 01:50 | — |
+| C-1216-513 | 缺陷（D-1224-5） | `replace(exit)` 普通函数体静默改错（实得 `-7`）；按 §7/§15 修（删 `named_place`、GATE 改值输入、非 GATE 改指名接值读者、old 留图）+ 5 例；`4d7356d423` 读数齐 | lane-moved-witness（树 keyed-incremental） | 在做（交回中） | 12-24 01:56 | — |
+| C-1216-515 | 前端去重·后继 | checker 报 operand `NoMatchingFunction` 并记；pending 泛型结果型实例化时定并记；删窄回退（两情形） | lane-fmt | 等前面的（C-510 后） | 12-24 01:50 | — |
+| C-1216-516 | C-514 附带缺陷 | 动作规则 `edit` 答非节点字面量 SIGSEGV；答案须为节点=块结果类型，检查器声明处按类型不符报在答案、运行期守卫内部错误；规格 §16 已核一致 | lane-fact-layer（树 free-recorded，枝 `lane/C-1216-516-action-answer-node`） | 在做 | 12-24 01:50 | — |
+| C-1216-449 | 常驻 | V6b（rewrite/transforms/autodiff 图持有）已收；常驻线下一件盘点中 | lane-graph-fuse | 待下一件 | 12-24 01:50 | — |
+| C-1216-493 | 红表归类 | 334 红表余 171 条按原因归类（只读） | 待派 | 待做 | 12-24 01:50 | — |
+| C-1216-498 | 旧期望/旧用例形状 | 85 行旧期望/旧用例形状（先写规格依据再改；无依据单列报） | 待派 | 等前面的 | 12-24 01:50 | — |
+| C-1216-500 | graph 夹具旧语法 | draft fixture 仍写 `edit d = p` → `edit d from p` | 待派 | 待做 | 12-24 01:50 | — |
+| C-1216-471 | 常驻 | gpu_scope 静态聚合参数偶发崩溃查修 | 待派 | 等前面的 | 12-24 01:50 | — |
+| C-1216-345 | 常驻 | 多线程任务池交出值补记已交出 | 待派 | 待做 | 12-24 01:50 | — |
+| C-1216-364 | 常驻 | 默认改引用计数、删旧回收器/根句柄/安全点 | 待派 | 等前面的 | 12-24 01:50 | — |
