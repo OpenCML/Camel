@@ -6576,7 +6576,7 @@ core_lib_names() {
                 shape = on(cmake) || on(env) ? "component" : "full";
             }
         } catch {}
-        const names = shape === "full" ? [m.libName] : shape === "component" ? m.componentLibNames : legacy;
+        const names = shape === "full" ? [m.libName] : shape === "component" ? [m.componentLibNames].flatMap((n) => (typeof n === "function" ? n() : n)) : legacy;
         for (const name of names) console.log(name);
     })' "`$R" "`$1"
 }

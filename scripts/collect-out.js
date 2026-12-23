@@ -605,7 +605,7 @@ function collect(config, tag) {
     // The core: shape (b) is one `libcamel` on every platform; shape (c) is the three component
     // libraries. The static libraries of the three blocks are built in both shapes and installed
     // beside the shared ones, so a consumer can link a closed program against them.
-    const coreLibraries = componentSharedEnabled() ? componentLibNames : [libName]
+    const coreLibraries = componentSharedEnabled() ? componentLibNames() : [libName]
     let copiedCore = 0
     for (const coreLib of coreLibraries) {
         const builtPath = coreLib === libName ? findBuiltLibcamel(config) : findBuiltSharedLibrary(coreLib, config)
@@ -634,7 +634,7 @@ function collect(config, tag) {
         logWarn(`No core library found under build/ for ${config} (looked for ${coreLibraries.join(', ')})`)
     }
     let copiedStatic = 0
-    for (const staticLib of componentStaticLibNames) {
+    for (const staticLib of componentStaticLibNames()) {
         const builtPath = findBuiltSharedLibrary(staticLib, config)
         if (!builtPath) {
             logWarn(`No static component library found under build/ for ${config}: ${staticLib}`)
@@ -643,8 +643,8 @@ function collect(config, tag) {
         replaceFile(builtPath, path.join(libsDir, staticLib))
         copiedStatic += 1
     }
-    if (copiedStatic !== componentStaticLibNames.length) {
-        logWarn(`Copied ${copiedStatic} of ${componentStaticLibNames.length} static component libraries`)
+    if (copiedStatic !== componentStaticLibNames().length) {
+        logWarn(`Copied ${copiedStatic} of ${componentStaticLibNames().length} static component libraries`)
     }
 
     // Module static libraries are collected from the manifest the configure wrote, in the same way
