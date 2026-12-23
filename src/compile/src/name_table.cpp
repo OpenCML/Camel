@@ -475,7 +475,13 @@ std::unique_ptr<camel::compile::name::ModuleNames> Builder::buildModuleNames(
         if (context == nullptr || !context->execMgr().findWithoutImport(uri).has_value()) {
             return false;
         }
-        return camel::core::OperatorTable::instance().find(uri).has_value();
+        // An operator's record is made from its declaration for a pass, and a registered operator
+        // can still be waiting for one: the group question is whether the operator exists, not
+        // whether its record is already installed.
+        if (camel::core::OperatorTable::instance().lookup(uri).has_value()) {
+            return true;
+        }
+        return context->execMgr().passKernelOf(uri) != nullptr;
     };
     for (size_t i = 0; i < root->size(); ++i) {
         const gct::node_ptr_t &child = root->at(i);

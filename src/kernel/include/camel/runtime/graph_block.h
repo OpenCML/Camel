@@ -17,8 +17,10 @@
  * single byte string whose length the table states; counts are checked against the section before
  * anything is allocated. A section is not a C++ object: no pointer is written. The one cached
  * operator pointer a GCOperBody can hold is a scheduler cache, not part of the node, and is written
- * as zero. The operator id, the call signature and every other payload field are written as they
- * are.
+ * as zero. The call signature and every other payload field are written as they are. An operator
+ * id is written as it is for a bare block; a unit body's blocks write the operator's local index
+ * in the body's operator URI table, so the block carries no process-local id (the writer and reader
+ * get that assignment from `operatorIndex` and `operatorTable`).
  *
  * References
  * ----------
@@ -65,6 +67,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -82,9 +85,10 @@ inline constexpr std::string_view kGraphBlockMagic = "\x89"
 
 /// The block format this build writes and reads. Version 3.1 is the frozen current-column block
 /// described above; it is not the target block of the graph model's section 4.1. It names types by
-/// local index in its unit body's type table and captures as text; version 3.0 wrote captures as
-/// process-local symbol ids, version 2 wrote the tangent-argument mask, and version 1 wrote raw
-/// process TypeIds.
+/// local index in its unit body's type table and captures as text. A block written for a unit body
+/// also names its operators by local index in the body's operator URI table; a bare block keeps
+/// the process-local operator id. Version 3.0 wrote captures as process-local symbol ids, version
+/// 2 wrote the tangent-argument mask, and version 1 wrote raw process TypeIds.
 inline constexpr std::uint16_t kGraphBlockMajorVersion = 3;
 inline constexpr std::uint16_t kGraphBlockMinorVersion = 1;
 
@@ -106,6 +110,10 @@ struct GraphBlockEncodeContext {
     /// from here; an id the writer's table does not hold and a type the stable description cannot
     /// state refuse the encoding.
     camel::core::type::StableTypeTableWriter *typeTable = nullptr;
+    /// Assigns each operator the block names its local index in the unit body's operator table.
+    /// When empty, the block stores the operator id itself; when set, the block stores the index
+    /// and an operator the assignment refuses makes the encoding fail.
+    std::function<std::optional<std::uint32_t>(std::uint32_t)> operatorIndex;
 };
 
 /// A block, or the reason one cannot be written.
@@ -140,6 +148,14 @@ struct GraphBlockLoadContext {
     /// The unit body's type table interned in this process: local index 1..n maps to the TypeId
     /// now; index 0 means no type. Every local index a block names must be one of these entries.
     std::span<const camel::core::type::TypeId> typeTable;
+    /// The unit body's operator table interned in this process: local index i maps to the operator
+    /// id this process gave that URI. When `operatorsFromBody` is true, an operator node names a
+    /// local index and it must be one of these entries.
+    std::span<const std::uint32_t> operatorTable;
+    /// True when operator nodes in the block name local operator indices rather than ids of this
+    /// process. A unit body with an operator table writes every block that way; a body without one
+    /// keeps the ids a bare block carries.
+    bool operatorsFromBody = false;
     /// Decode and check the block, but create and bind no graph. The target program is read only
     /// for the id-collision check; the load's `id`, `refs`, `resolveLocal` and `unitRoot` must
     /// still be shaped like the real load's.

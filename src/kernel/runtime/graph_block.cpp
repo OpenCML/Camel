@@ -531,6 +531,16 @@ std::string encodeNodes(
                 if (body->oper >= OperatorTable::instance().size()) {
                     fail("an operator node names an operator id outside the operator table");
                 }
+                if (context.operatorIndex) {
+                    const std::optional<std::uint32_t> local = context.operatorIndex(body->oper);
+                    if (!local.has_value()) {
+                        fail("an operator node names an operator the body's table cannot hold");
+                    }
+                    std::memcpy(
+                        reinterpret_cast<std::byte *>(words.data()) + offsetof(GCOperBody, oper),
+                        &*local,
+                        sizeof(*local));
+                }
                 if (body->signature != 0 && !types.holds(body->signature)) {
                     fail("an operator node names a signature type outside the type table");
                 }
@@ -1624,6 +1634,17 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
             }
             GCOperBody body{};
             std::memcpy(&body, &decoded.payloadWords[payloadAt], sizeof(GCOperBody));
+            if (context.operatorsFromBody) {
+                if (body.oper >= context.operatorTable.size()) {
+                    fail("an operator node names an operator outside the body's operator table");
+                }
+                body.oper = context.operatorTable[body.oper];
+                std::memcpy(
+                    reinterpret_cast<std::byte *>(&decoded.payloadWords[payloadAt]) +
+                        offsetof(GCOperBody, oper),
+                    &body.oper,
+                    sizeof(body.oper));
+            }
             if (body.oper >= OperatorTable::instance().size()) {
                 fail("an operator node names an operator id outside the operator table");
             }
