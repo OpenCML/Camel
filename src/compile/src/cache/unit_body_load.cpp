@@ -247,10 +247,12 @@ UnitBodyLoadResult loadUnitBodyIntoProgram(
             std::span<const camel::core::type::TypeId>(typeIds.data(), typeIds.size());
         context.operatorTable =
             std::span<const std::uint32_t>(operatorIds.data(), operatorIds.size());
-        // A body written by the builder carries an operator table exactly when its graphs name
-        // operators; a body with no such table has raw ids in its blocks (the form a bare
-        // encoder writes) and loads as before.
-        context.operatorsFromBody = !body.operatorTable.empty();
+        // A unit body's blocks name operators by their local indices in the body's operator table,
+        // and the loader reads them that way whatever the table holds. An empty table holds no
+        // operator, so a block that names an operator node is refused: the writer always writes the
+        // table beside the blocks that use it. A bare block, whose ids are its writer's own, is
+        // loaded by the entry that owns them and leaves `operatorsFromBody` false.
+        context.operatorsFromBody = true;
         // A body with an origin table carries origin maps for its graphs; a body written before
         // the table existed has none and keeps the graph format's origin-free load. A caller that
         // passes ids for a body with no origins still binds the empty maps.
