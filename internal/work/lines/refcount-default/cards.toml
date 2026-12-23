@@ -53,5 +53,10 @@ after = ["C-1216-467"]
 
 [[card]]
 id = "C-1216-518"
-do = "旧回收器退场 S1：默认/唯一 Count。删 MarkSweep 模式与 --gc kind=mark-sweep；gen.cpp 图空间只 markPhase(false)+sweepers、去值侧 markPhase(true)；release 常真；program.cpp 外根无条件；--gc-mode 迁走；--gc-check counts 改挂默认 Count 保留；旧 trace/sweep 体先留"
-done = "CollectorMode::MarkSweep|collectorMode()|kind=mark-sweep|--gc-mode 双模式在 src/test/tools 迁移后为 0；默认跑即 Count；--gc-check counts 在 Count 下可用（写明 C-505 怎么用）；gc-mode/value_allocation/graph_space 点名绿；default 层无新增红；guards/AST/traces；规则 29 清单"
+do = "旧回收器退场 S1：默认/唯一 Count。删 MarkSweep 模式与 --gc kind=mark-sweep；gen.cpp 图空间只 markPhase(false)+sweepers、去值侧 markPhase(true)；release 常真；program.cpp 外根无条件；--gc-mode 迁走；--gc-check counts 保留可用"
+done = "MarkSweep 模式/collectorMode()/kind=mark-sweep/--gc-mode 双模式在 src、test/tools 为 0；默认即 Count；--gc-check counts 在 Count 下可用；gc-mode、value_allocation、graph_space 点名绿；default 层无新增红；guards/AST/traces"
+
+[[card]]
+id = "C-1216-521"
+do = "计数独有 SIGABRT 3 条：camel_optimize.pass_word/default_inlines/pass_word_rules_empty（named 绿；计模式下 word.cml opt::optimize std::nvm → FreeListAllocator::alloc Reading Corrupted free block）；定根因并修"
+done = "3 条计数模式绿、named 不回退；根因写明（还/取错配点）；跨机制则停下报归谁；changed 对 338 表 new=0；guards/AST/traces"
