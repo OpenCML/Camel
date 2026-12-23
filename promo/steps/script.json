@@ -10,14 +10,12 @@
     "gap": 0.4
    },
    {
-    "en": "Around 2005, that stopped. Chips were getting too hot to run any faster.",
-    "zh": "到 2005 年前后，这条路走到了头：芯片太热，没法再提速了。",
-    "gap": 0.6
+    "en": "Around 2005, that slowed down. Chips were getting too hot to run at much higher speeds.",
+    "zh": "2005 年前后，这条路慢了下来：芯片太热，主频很难再往上提。"
    },
    {
-    "en": "So instead of faster cores, we got more of them. A GPU today has thousands.",
-    "zh": "于是核不再变快，而是变多。今天一块 GPU 有几千个核。",
-    "gap": 0.8
+    "en": "So instead of much faster cores, we got more of them. Today, a GPU has thousands.",
+    "zh": "于是核没有快很多，而是变多了。今天一块 GPU 有几千个核。"
    },
    {
     "en": "But a program written line by line gives them one step at a time. Which of those steps could run together?",

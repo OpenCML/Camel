@@ -19,10 +19,10 @@ function hits() {
     const begin = 0.35, stop = heard('wall', 1, '2005') - 0.1, more = heard('wall', 2, 'more') - 0.5, all_ = heard('wall', 2, 'thousands'), dry = heard('wall', 3, 'but') - 0.1, comes = heard('wall', 3, 'gives') - 0.9;
     let w0 = 0;
     for (const w of SHRINK) { put('wall', reaches(YEARS, w0 / FLAT, begin, stop), 45, 0.45, 0.5); w0 += w; }
-    // it comes to a stop
+    // it slows down
     put('wall', stop, 33, 0.6, 1.8);
     for (let at = stop + 0.5; at < more; at += 0.5) put('wall', at, 45, 0.16, 0.4);
-    for (let i = 0; i <= 12; i++) put('wall', reaches(glide, i / 12, more, all_ + 0.4), 45 + [0, 5, 7, 12, 17, 19, 24, 29, 31, 36, 41, 43, 48][i], 0.42 - i * 0.018);
+    for (let i = 0; i <= 12; i++) put('wall', reaches(glide, i / 12, more, all_ + 0.2), 45 + [0, 5, 7, 12, 17, 19, 24, 29, 31, 36, 41, 43, 48][i], 0.42 - i * 0.018);
     for (let n = 0, u = all_ + 0.4; u < dry; u += 2 * BEAT, n++) together('wall', u, n % 2 ? [45, 'k', 'v'] : [38, 'q', 'k', 'v'], 0.36);
     // and the program: five notes, one after another, on their own
     five('wall', comes + 0.95, 0.5, 0.45);
