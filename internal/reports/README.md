@@ -14,8 +14,8 @@
 | 2026-12-22 | [`2026-12-22-coordinator.cn`](2026-12-22-coordinator.cn.md) — 2026-12-22 协调者报点（00:00 落笔；10:00、14:00、18:00 续写） |
 | 2026-12-21 | [`2026-12-21-coordinator.cn`](2026-12-21-coordinator.cn.md) — 2026-12-21 协调者报点（06:00 落笔、10:00、14:00、18:00 续写；覆盖 00:00 之后：312–321 发布、批 57–74 与 fsh-dev 工具批、C-296/301/302/303/306/307/282/310/311/300/315/316/317/318/319/320/322/323/324/325/326/327/329/330–333、V6/V8 值表示） |
 | 2026-12-21 | [`2026-12-21-count-mode-release-baseline.cn`](2026-12-21-count-mode-release-baseline.cn.md) — 计数模式整层基线：Release count 989 红 / Debug counts 46 红 |
-| 2026-12-16 | [`2026-12-16-test-corpus-audit.cn`](2026-12-16-test-corpus-audit.cn.md) — 测试语料审计（2026-12-16） |
-| 2026-12-12 | [`2026-12-12-loop-value-shapes.cn`](2026-12-12-loop-value-shapes.cn.md) — `loop` 的值：形状四格，与 204 红表对账 |
+| 2026-12-16 | `2026-12-16-test-corpus-audit.cn` — 测试语料审计（2026-12-16）；已归档（`Camel-Archive` `internal/reports/2026-12-16-test-corpus-audit.cn.md`） |
+| 2026-12-12 | `2026-12-12-loop-value-shapes.cn` — `loop` 的值：形状四格，与 204 红表对账；已归档（`Camel-Archive` `internal/reports/2026-12-12-loop-value-shapes.cn.md`） |
 
 ## 格式不合：0 页
 
