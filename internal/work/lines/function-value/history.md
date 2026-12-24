@@ -16,3 +16,7 @@ lane-nvm-residual 交回 `lane/C-1216-198-s5b` @ **`8dbe803e03`**（基 `bc37444
 
 ## 2026-12-24T13:08+08:00 C-1216-198-s5c C 完整版绿（lane-nvm-residual）
 枝 `e9c37ba69c`（amend 后；`Program::rootTable()` 根图无表项时取 `subGraphs(*root_)` 模块表；ONNX 特例撤；`createImpl` 回退恢复）。run `20261224_130803_42584_w571`（Release/fast，7 份计划 12 红）：`export_transform_refused_by_name` 绿（ONNX 特例撤证明 gfn envTable 非空/闭包完整，C 覆盖 ONNX）；`modules.graph::txn_replace_and_commit`、`neutral_elements_by_a_camel_pass` 绿（C 覆盖 graph）；`compile.equality` 无红。12 红=ONNX 8（343 表内）+ held 4（尖上 `20261224_125528_53296_nkmy` 同名同红；C-570 修后应绿）；相对尖新增=0。在跑 changed/guards/AST/traces/交回（规则 29：顶层函数值 used bindings 补表，7 计划内无期望改动、equality 无红，单列说明）。
+
+### 2026-12-24T20:20 C-623 卡扩至 17 行；退枝已备（只备不合）
+- 347 离线比对（见 defects/history 同时点）：`compile.rulesets` vmap 8 案 + `vmap_rows/vmap_rows.row_reduction.nvm`，nvm 9 条 SIGABRT；**C-623 补 `vmap_rows/vmap_rows.row_reduction.nvm` 行、卡文改 17 条**（卡表 17 行）。
+- 退枝 `lane/C-1216-623-revert-c566` 基 8250 尖 `dbc60ce40d`（3 笔 revert：e4e3e4a67b←9253a05bcb、2ddd696b85←18e02a7a1f、dbc60ce40d←e11199950c；13 文件 +111/−199）；merge-tree 对 8250 rc=0（tree 084f2ac85b）、对现尖 6c09 rc=0（tree 7302ccd44f）、对 C-565 真实尖 0a7ce24c0d rc=0（tree b8c83cca11）；C-565 文件重叠 0、无 API 依赖、e111 行为风险。只备不合，等“合退枝”；时限 ≈20:38。

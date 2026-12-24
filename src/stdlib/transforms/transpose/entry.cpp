@@ -132,14 +132,10 @@ TransposeGraph buildTransposeGraph(
 TransposeGraph buildTransposeGraph(
     const camel::core::context::context_ptr_t &context, const ::Function *function,
     std::ostream &os, const camel::core::RuleFamily &family, bool promisedToTheOperator) {
-    if (function == nullptr || function->graph() == nullptr) {
-        return TransposeGraph{};
-    }
-    camel::runtime::GraphDraftGroup closure(context, function);
     return buildTransposeGraph(
         context,
-        closure.program(),
-        function->graph(),
+        function != nullptr ? function->program() : nullptr,
+        function != nullptr ? function->graph() : nullptr,
         os,
         family,
         promisedToTheOperator);
