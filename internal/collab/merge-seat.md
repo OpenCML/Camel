@@ -214,9 +214,6 @@ integration 侧已把四行 `lane-grad-form` 换成 `(nested-b)`；老枝的树�
    既不带枝名、也不带日期和页码。
 2. **只改注释与描述文本**，别动断言与判定含义；改完再跑一次 `--list` 证明零痕。
 3. **提交后再验**：`--range` 读的是范围内**提交的树**，工作区里改完还没提交时，检查器仍在旧内容上报红。
-4. **`coverage-table --check` 现在在 integration 上本来就是红的**（`test/selection/coverage-table.json`
-   里记的 `files` 输入与现树生成值不一致），所以它红**不能**当作"我擦坏了什么"的证据；该表是否重新生成
-   （`node scripts/coverage-table.mjs --tier fast`）由排批的人决定。
 ## 2026-12-08：一夜两次"枝没错、注释触发钩子"
 
 同一晚两条枝被同一条钩子挡住，**内容都没问题**，只是新加的注释里写了沿革：
