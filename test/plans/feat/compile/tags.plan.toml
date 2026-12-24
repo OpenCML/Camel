@@ -1006,3 +1006,17 @@ assert(lines.join('|') === '2|7', JSON.stringify(lines))
 }
 """
 
+[[tests]]
+name = "declared_type_source"
+desc = "A tag parameter's type is resolved where the tag is declared: a module that declares its own type of the same name still reads the declaring module's type, both when the tag is checked and when its fact is built."
+kind = "behavior"
+case = "../../../cases/compile/tags/tag_declared_type.cml"
+args = ["${case}"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stdout.trim().split('\n').map((l) => l.trim())
+assert(lines.join('|') === '5', JSON.stringify(lines))
+}
+"""
+

@@ -317,6 +317,9 @@ class TagDeclLoad : public StmtLoad {
         std::string name;
         /// The type as written, for the report; empty when the parser recovered.
         std::string type;
+        /// The type as written, as a syntax node the compiler resolves: the type its declaration
+        /// names is read from here, not from the text. Null when the parser recovered.
+        node_ptr_t typeNode = nullptr;
     };
     void addParam(Param param) { params_.push_back(std::move(param)); }
     const std::vector<Param> &params() const { return params_; }
