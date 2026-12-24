@@ -30,6 +30,7 @@ import path from 'node:path';
 import { execFileSync, spawnSync } from '../../scripts/lib/child-process.mjs';
 import { fileURLToPath } from 'node:url';
 import { isRedStatus } from './run-tests.mjs';
+import { sectionsOf } from './sections.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const tool = path.resolve(here, '..', '..', 'scripts', 'merge-batch.mjs');
@@ -41,6 +42,8 @@ const tool = path.resolve(here, '..', '..', 'scripts', 'merge-batch.mjs');
 // caller's environment instead of for the tool. Removed once, here, so what the children see is the
 // base this file makes.
 delete process.env.CAMEL_TEST_BASE;
+
+const want = await sectionsOf('merge-batch', import.meta.url);
 
 const checks = [];
 
@@ -79,10 +82,8 @@ function commit(dir, note) {
 }
 
 function identity(dir) {
-    git(dir, ['config', 'user.name', 'merge-batch test']);
-    git(dir, ['config', 'user.email', 'merge-batch@example.invalid']);
-    git(dir, ['config', 'core.autocrlf', 'false']);
-    git(dir, ['config', 'commit.gpgsign', 'false']);
+    const file = git(dir, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
+    fs.appendFileSync(path.join(file, 'config'), '[user]\n\tname = merge-batch test\n\temail = merge-batch@example.invalid\n[core]\n\tautocrlf = false\n[commit]\n\tgpgsign = false\n');
 }
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'merge-batch-'));
@@ -100,6 +101,7 @@ fs.writeFileSync(
         `process.exit(fs.existsSync('BROKEN') ? 1 : 0);\n`,
 );
 
+if (want('batch')) {
 execFileSync('git', ['init', '--quiet', '--bare', '--initial-branch=integration', remote]);
 // The host staging: the bare every host checkout reads `integration` through. `integration`'s truth is
 // the remote above; the tool moves this mirror in the same step as its push, because a mirror left
@@ -459,6 +461,8 @@ check(
 );
 check('a red base costs the batch build and one build of the base (2 builds)', redBase.builds === 2, `${redBase.builds} builds`);
 
+}
+
 // --- the files a lane adds must reach the merged result -----------------------------
 // Each scenario is its own remote. Reverting a lane's merge on integration and merging the lane's
 // newer tip leaves the files the first merge added deleted; the tool must stop and name them, and
@@ -501,6 +505,7 @@ function laneOn(work, name, from, files, note) {
     return commit(work, note);
 }
 
+if (want('added')) {
 const addedPlain = addedScenario('plain', (work) => {
     laneOn(work, 'lane/adds', 'integration', { 'new.txt': 'new\n' }, 'add new.txt');
     git(work, ['checkout', '--quiet', 'integration']);
@@ -543,6 +548,9 @@ check(
     addedDeleted.out,
 );
 
+}
+
+if (want('pace')) {
 // --- the build is watched for working, not bounded on its total -------------------
 // Working is two facts: a step finished (the `[k/n]` line the generator prints) or the tree's compilers
 // spending CPU. The first stub prints step lines and waits between them; the second prints nothing at all
@@ -604,6 +612,9 @@ check(
     stuck.out,
 );
 
+}
+
+if (want('format')) {
 // --- formatting: the batch formats its own paths, before the build and in the landing commit ---
 // The formatter here is a stand-in with the same interface (`--files-from <NUL list>`, and `--base <commit>`,
 // without which a committed tree has no changed line to format): it rewrites every
@@ -707,6 +718,8 @@ check(
     `tree: ${JSON.stringify(fmtDropTree)}`,
 );
 
+}
+
 // --- generated files: the integration side on conflict, regenerated once at the end ---
 // The fake generator writes generated.txt as "files: <names of inputs/*>"; every lane regenerates it from
 // its own tree, so two lanes that both add a source conflict on it. The generator logs each call
@@ -740,6 +753,7 @@ function generatedScenario(tag, prepare) {
     return { ...outcome, calls, seatDir: path.join(root, `added-${tag}`, 'seat') };
 }
 
+if (want('generated')) {
 const genTwo = generatedScenario('gen-two', (work) => {
     generatedLane(work, 'lane/a');
     git(work, ['checkout', '--quiet', 'integration']);
@@ -848,6 +862,9 @@ check(
     `${genStuck.out}\nmerges on the remote: ${stuckMerges}`,
 );
 
+}
+
+if (want('records')) {
 // A lane's own commit that changes only generated files is carried: the batch regenerates those files
 // on the merged tree anyway. One that changes only records in the reports or work-item directories
 // stops the lane before the build, with the commit's hash and title.
@@ -954,6 +971,9 @@ check(
     noiseDocs.out,
 );
 
+}
+
+if (want('seat')) {
 // --- the seat is read as a committed tree, or the batch does not start ------
 // A batch names a commit and reads that commit: a path no commit holds is read by the build and the
 // plan run while the push carries only the commits. The readings below are the guard's contract -- a
@@ -1086,6 +1106,8 @@ check(
     noHookAllowed.out.includes('CAMEL_ALLOW_NO_HOOKS=1') && noHookAllowed.out.includes('nothing this batch pushes will be checked'),
     noHookAllowed.out,
 );
+
+}
 
 if (!process.env.KEEP_TMP) fs.rmSync(root, { recursive: true, force: true });
 

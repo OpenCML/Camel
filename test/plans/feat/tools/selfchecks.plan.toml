@@ -757,7 +757,7 @@ timeout_ms = 150000
 # ends in a timeout prints the check it stopped inside instead of ending in silence.
 [[tests]]
 name = "selfchecks.promote.worker"
-desc = "`test/tools/promote.test.mjs --sections worker`: `scripts/promote.mjs` `start` returns at once and leaves a running worker, `status` follows the phases to the verdict (a case the runner re-ran after a timeout is not red when the re-run passed and is when it timed out again), a child past its time limit ends the job in its phase with no process left, a process whose start time was never recorded is not killed, the trees come from the tree-maker with the hooks only where something is pushed from, a start does not wait for a dead holder of the lock, a worker that stops beating is dead while its process is alive, and what a dead worker leaves is ended by the recorded pids."
+desc = "`test/tools/promote.test.mjs --sections worker`: `scripts/promote.mjs` `start` returns at once and leaves a running worker, `status` follows the phases to the verdict (a case the runner re-ran after a timeout is not red when the re-run passed and is when it timed out again), a child past its time limit ends the job in its phase with no process left, a process whose start time was never recorded is not killed, the trees come from the tree-maker, each with its push hooks, a start does not wait for a dead holder of the lock, a worker that stops beating is dead while its process is alive, and what a dead worker leaves is ended by the recorded pids."
 kind = "behavior"
 tier = "slow"
 tool = "node"

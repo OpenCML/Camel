@@ -32,7 +32,8 @@ import { execFileSync, spawn, spawnSync } from '../../scripts/lib/child-process.
 import { cardsByCase, knownByCardOf, standingCards } from '../../scripts/lib/promotion-cards.mjs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-import { acquireLock, killJobProcesses, pidExists, startTimeOf } from '../../scripts/lib/job.mjs'
+import { acquireLock, Children, createJob, killJobProcesses, pidExists, readJob, startTimeOf, updateJob } from '../../scripts/lib/job.mjs'
+import { sectionsOf } from './sections.mjs'
 import { killProcessTree } from './kill-tree.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -41,48 +42,8 @@ const IS_WINDOWS = process.platform === 'win32'
 
 const checks = []
 
-// The file is one long run of independent scenarios, and a plan entry that splits it names the
-// sections it runs (`--sections worker,compare`); naming none runs them all, which is what a
-// person running the file by hand gets. A name no section carries is a typo the entry is refused
-// for, not an entry that runs nothing.
-const SECTIONS = (() => {
-    const at = process.argv.indexOf('--sections')
-    if (at < 0) return null
-    const named = (process.argv[at + 1] ?? '').split(',').map((s) => s.trim()).filter(Boolean)
-    if (named.length === 0) {
-        console.error('promote: --sections needs the sections to run, e.g. --sections worker')
-        process.exit(2)
-    }
-    return new Set(named)
-})()
-const want = (name) => SECTIONS.has(name)
-
-// Naming none runs each section as a process of its own, three at a time: a scenario is mostly waiting
-// for processes, and one after another they take longer than a caller waits for one self-test.
-if (SECTIONS === null) {
-    const self = fileURLToPath(import.meta.url)
-    const left = [...new Set([...fs.readFileSync(self, 'utf8').matchAll(/^if \(want\('([a-z-]+)'\)\)/gm)].map((found) => found[1]))]
-    let count = 0
-    let failed = 0
-    const next = async () => {
-        for (let name = left.shift(); name; name = left.shift()) {
-            const out = await new Promise((resolve) => {
-                const child = spawn(process.execPath, [self, '--sections', name], { stdio: ['ignore', 'pipe', 'inherit'], windowsHide: true })
-                let text = ''
-                child.stdout.on('data', (chunk) => (text += chunk))
-                child.on('close', (code) => resolve({ code, text }))
-            })
-            process.stdout.write(`== ${name}\n${out.text}`)
-            const said = /^promote: (\d+) checks, (\d+) failed$/m.exec(out.text)
-            count += Number(said?.[1] ?? 0)
-            // A section that ended without its last line, or red without a red check, is a failure too.
-            failed += said ? Number(said[2]) || Number(out.code !== 0) : 1
-        }
-    }
-    await Promise.all([next(), next(), next()])
-    console.log(`promote: ${count} checks, ${failed} failed in all sections`)
-    process.exit(failed === 0 ? 0 : 1)
-}
+// The sections it runs (`--sections worker,compare`); naming none runs them all.
+const want = await sectionsOf('promote', import.meta.url)
 
 // A run that has to say where its time went: with `CAMEL_SELFCHECK_TRACE=1` each check is printed as
 // it is recorded, with the seconds since the previous one, so a run that ends in a timeout names the
@@ -395,7 +356,7 @@ function scenario(overrides) {
     counter += 1
     const dir = path.join(root, `scenario-${counter}`)
     fs.mkdirSync(dir, { recursive: true })
-    const doc = { layerMs: 1500, rows: BASE_ROWS, pids: slash(path.join(dir, 'pids.jsonl')), trees: slash(path.join(dir, 'trees.jsonl')), ...overrides }
+    const doc = { layerMs: 50, rows: BASE_ROWS, pids: slash(path.join(dir, 'pids.jsonl')), trees: slash(path.join(dir, 'trees.jsonl')), ...overrides }
     write(path.join(dir, 'scenario.json'), JSON.stringify(doc))
     const q = (p) => `"${slash(p)}"`
     const args = [
@@ -407,7 +368,7 @@ function scenario(overrides) {
         // The layer the stub reads is the fast layer, and it says so: `promote.mjs` refuses a layer
         // command that names no tier, because a plan run with no tier reads the plan file's own default.
         '--layer', `node ${q(path.join(stubs, 'layer.mjs'))} "{worktree}" ${q(path.join(dir, 'scenario.json'))} --tier fast`,
-        '--tree-maker', `node ${q(path.join(stubs, 'treemaker.mjs'))} "{repo}" "{tree}" {sha} ${q(path.join(dir, 'scenario.json'))} {hooks}`,
+        '--tree-maker', `node ${q(path.join(stubs, 'treemaker.mjs'))} "{repo}" "{tree}" {sha} ${q(path.join(dir, 'scenario.json'))}`,
         '--cleanup', `node ${q(path.join(stubs, 'cleanup.mjs'))} ${q(path.join(dir, 'cleanup.log'))}`,
         '--compile-command', `node ${q(path.join(stubs, 'compile.mjs'))} "{tree}" ${q(path.join(dir, 'scenario.json'))}`,
         '--publish-command', `node ${q(path.join(stubs, 'publish.mjs'))} {sha} "{worktree}" ${q(path.join(dir, 'published.json'))} ${q(originRemote)}`,
@@ -455,9 +416,10 @@ function refusalOf(run) {
 
 /** The newest job's record as it lies on disk, or null while there is none to read. */
 function recorded(s) {
+    const jobs = path.join(s.state, 'promotion')
     try {
-        const newest = fs.readdirSync(s.state).filter((name) => fs.existsSync(path.join(s.state, name, 'job.json'))).sort().pop()
-        return newest ? JSON.parse(fs.readFileSync(path.join(s.state, newest, 'job.json'), 'utf8')) : null
+        const newest = fs.readdirSync(jobs).filter((name) => fs.existsSync(path.join(jobs, name, 'job.json'))).sort().pop()
+        return newest ? JSON.parse(fs.readFileSync(path.join(jobs, newest, 'job.json'), 'utf8')) : null
     } catch {
         return null
     }
@@ -467,7 +429,7 @@ function recorded(s) {
 // is asked when the record says what is waited for, when the worker is gone, and every three seconds.
 async function until(s, wanted, ms = 60000) {
     const seen = []
-    let asked = 0
+    let asked = recorded(s) ? Date.now() : 0
     const stop = Date.now() + ms
     let job = null
     let missing = 0
@@ -491,6 +453,77 @@ async function until(s, wanted, ms = 60000) {
         await sleep(300)
     }
     return { job, seen }
+}
+
+// What a promotion says about a finished measurement, asked of `judgeAndRecord` itself: the scenario's rows
+// as the layer's summary, the scenario's repository, and no process of the promotion's own. A scenario that
+// is about the comparison or the record uses this (`publishes` is whether a publish would follow); one about the start, the worker, a cancel, the lock or a
+// publish runs the tool. The tree is the same for every scenario of one commit and is made once.
+const measured = new Map()
+async function judged(s, extra = []) {
+    const words = [...s.args, ...extra]
+    const said = (name) => (words.includes(name) ? words[words.lastIndexOf(name) + 1] : null)
+    const at = { repo: path.resolve(said('--repo')), tip: said('--tip'), remote: said('--remote') ?? 'origin', develop: 'develop' }
+    const { judgeAndRecord, layerBackends, layerPlans } = await import('../../scripts/promote.mjs')
+    const work = path.join(s.state, 'promotion')
+    const id = 'judged'
+    const dir = path.join(work, id)
+    const key = `${at.repo} ${at.tip}`
+    fs.mkdirSync(dir, { recursive: true })
+    if (!measured.has(key)) {
+        const tree = path.join(root, `measured-${measured.size + 1}`)
+        git(at.repo, ['worktree', 'add', '--quiet', '--detach', tree, at.tip])
+        measured.set(key, { tree, reading: await layerBackends({ ...at, tree, dir }), plans: await layerPlans(tree) })
+    }
+    const { tree, reading, plans } = measured.get(key)
+    fs.rmSync(path.join(tree, 'test/results'), { recursive: true, force: true })
+    const doc = JSON.parse(fs.readFileSync(s.file('scenario.json'), 'utf8'))
+    const summaryFile = path.join(dir, 'summary.json')
+    const config = {
+        ...at,
+        publish: words.includes('--publish'),
+        reports: 'internal/reports',
+        reportsRef: said('--reports-ref'),
+        listCasesCommand: said('--list-cases-command'),
+        rerunAlone: said('--rerun-alone-command'),
+        reread: said('--reread-command'),
+        layerTimeout: 60,
+        shortTimeout: 60,
+        jobs: 8,
+        compile: said('--compile-command'),
+        cleanup: said('--cleanup'),
+        publishCommand: said('--publish-command'),
+        publishWorktree: said('--publish-worktree'),
+        treeMaker: said('--tree-maker'),
+        fetch: !words.includes('--no-fetch'),
+    }
+    createJob(work, id, { kind: 'promotion', tip: at.tip, phase: 'measure', worker: null, children: [], config, paths: { root: work, dir, tree, compileTree: path.join(work, 'tree-debug-info') }, compile: { exit: 0, seconds: 0 } })
+    write(summaryFile, JSON.stringify({ tier: doc.tier ?? 'fast', build: doc.build ?? 'release', test_timings: doc.rows, ...(doc.record ? { reading_record: doc.record } : {}) }))
+    let publishes = false
+    try {
+        const answer = await judgeAndRecord({
+            config,
+            repo: at.repo,
+            tree,
+            dir,
+            tip: at.tip,
+            children: new Children(dir),
+            values: { worktree: tree, tip: at.tip, jobs: 8, repo: at.repo, remote: at.remote, develop: at.develop, sha: at.tip, backends: reading.text },
+            setPhase: (phase) => updateJob(dir, { phase }),
+            reading,
+            backendsRead: { read: reading.text, why: reading.why, note: reading.note },
+            layerPlanList: plans,
+            layer: { code: doc.layerExit ?? (doc.rows.some((one) => one.status === 'fail') ? 1 : 0) },
+            summaryFile,
+            hostName: null,
+            compiled: (needed) => (needed ? { exit: 0, seconds: 0 } : null),
+        })
+        publishes = answer.willPublish
+        updateJob(dir, { phase: 'done' })
+    } catch (error) {
+        updateJob(dir, { phase: 'failed', failedPhase: readJob(dir).phase, error: error.message })
+    }
+    return { job: readJob(dir), publishes }
 }
 
 const ended = (job) => ['done', 'failed', 'cancelled', 'dead'].includes(job.phase)
@@ -664,7 +697,7 @@ if (want('worker')) {
     const { job } = await until(s, ended)
     const made = fs.existsSync(s.file('trees.jsonl')) ? fs.readFileSync(s.file('trees.jsonl'), 'utf8').split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l)) : []
     check('a layer that needs the settings file in its tree runs, because the tree-maker wrote it', job.phase === 'done' && job.verdict === 'no new red', `${job.phase} ${job.verdict} ${job.error ?? ''}`)
-    check('the measuring and compile trees are made without hooks and the publish tree with them, all at the tip', made.length === 3 && made.slice(0, 2).every((m) => m.hooks.join() === '-NoHusky') && made[2].hooks.length === 0 && made.every((m) => m.sha === tip), JSON.stringify(made))
+    check('the measuring, compile and publish trees are made with their hooks, all at the tip', made.length === 3 && made.every((m) => m.hooks.length === 0) && made.every((m) => m.sha === tip), JSON.stringify(made))
 }
 {
     const s = scenario({ treeFails: "the local settings file has no 'sshHost'" })
@@ -679,8 +712,7 @@ if (want('worker')) {
 if (want('compare')) {
 {
     const s = scenario({ rows: [...TWICE, row('p', 'brand_new', 'fail')] })
-    promote('start', s.args)
-    const { job } = await until(s, ended)
+    const { job } = await judged(s)
     check('a case that timed out twice (the runner re-ran it) and a plain new red are both new reds', job.verdict === 'new red' && job.newReds.includes('p brand_new') && job.newReds.includes('q slow'), `${job.verdict} ${JSON.stringify(job.newReds)} ${job.error ?? ''}`)
     check('new reds list the merges in range for bisecting', (job.mergesInRange || []).some((line) => line.includes('merge feature')), JSON.stringify(job.mergesInRange))
     const files = reportsOf(job)
@@ -694,8 +726,7 @@ if (want('compare')) {
 // than the previous promotion's is not compared against it
 {
     const s = scenario({ tier: 'all' })
-    promote('start', s.args)
-    const { job } = await until(s, ended)
+    const { job } = await judged(s)
     check('a reading of the all tier against a fast promotion is refused, naming both tiers', job.phase === 'failed' && /measured the all tier and promotion 4 the fast tier/.test(job.error || ''), `${job.phase} ${job.error ?? ''}`)
 }
 // A layer run may hold more layers than the promotion before it (a merge reading of `fast,slow` after
@@ -707,8 +738,7 @@ if (want('compare')) {
         tier: 'fast,slow',
         rows: [...BASE_ROWS, row('q', 'only_read_now', 'fail', { tier: 'slow' })],
     })
-    promote('start', s.args)
-    const { job } = await until(s, ended)
+    const { job } = await judged(s)
     check('a reading that adds a layer is compared over the layers both readings hold, not refused', job.phase === 'done' && job.verdict === 'no new red', `${job.phase} ${job.verdict} ${job.error ?? ''}`)
     const files = reportsOf(job)
     const record = files['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-5.record.json'], 'utf8')) : { comparison: {} }
@@ -730,8 +760,7 @@ if (want('compare')) {
         tier: 'fast,slow',
         rows: [...BASE_ROWS, row('q', 'only_read_now', 'fail', { tier: 'slow' }), row('p', 'brand_new', 'fail')],
     })
-    promote('start', s.args)
-    const { job } = await until(s, ended)
+    const { job } = await judged(s)
     check(
         'in a reading that adds a layer, a red of a layer both readings hold is still new',
         job.verdict === 'new red' && job.newReds?.join() === 'p brand_new' && !job.newReds.includes('q only_read_now'),
@@ -740,8 +769,7 @@ if (want('compare')) {
 }
 {
     const s = scenario({})
-    promote('start', s.args)
-    const { job } = await until(s, ended)
+    const { job } = await judged(s)
     const files = reportsOf(job)
     const record = files['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-5.record.json'], 'utf8')) : {}
     check('the record names the tier its summary measured', record.tier === 'fast', JSON.stringify(record.tier))
@@ -781,8 +809,7 @@ const byCard = (job, files) => {
             row('modules.autodiff_library_reverse', 'autodiff.scalar_weight_in_tensor_loop.nvm', 'fail'),
         ],
     })
-    promote('start', s.args)
-    const { job } = await until(s, ended)
+    const { job } = await judged(s)
     const { known } = byCard(job, reportsOf(job))
     check(
         'one card row, without a back end, answers for every copy of its case',
@@ -797,8 +824,7 @@ const byCard = (job, files) => {
     // The same reading with no card anywhere: the copy the table does not hold is a new red, and so is
     // any copy of a case no card names -- the rule is not "a plan with one known red is exempt".
     const s = scenario({ rows: CARD_READING_ROWS })
-    promote('start', s.args)
-    const { job } = await until(s, ended)
+    const { job } = await judged(s)
     const { known } = byCard(job, reportsOf(job))
     check(
         'without a card the other back end copy is still a new red',
@@ -811,8 +837,7 @@ const byCard = (job, files) => {
 {
     // The card table names a card for a case no other statement covers.
     const s = scenario({ repo: tableRepo, tip: tableTip, rows: CARD_READING_ROWS })
-    promote('start', s.args)
-    const { job } = await until(s, ended)
+    const { job } = await judged(s)
     const files = reportsOf(job)
     const record = files['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-5.record.json'], 'utf8')) : { comparison: {} }
     const known = record.comparison?.known_by_card || []
@@ -833,8 +858,7 @@ const byCard = (job, files) => {
             row('modules.autodiff_library_reverse', 'autodiff.scalar_weight_in_tensor_loop.fvm', 'fail'),
         ],
     })
-    promote('start', s.args)
-    const { job } = await until(s, ended)
+    const { job } = await judged(s)
     const { record } = byCard(job, reportsOf(job))
     const turned = record.comparison?.turned_red_with_card
     check(
@@ -851,8 +875,7 @@ const byCard = (job, files) => {
 }
 {
     const s = scenario({})
-    promote('start', s.args)
-    const { job } = await until(s, ended)
+    const { job } = await judged(s)
     const { record } = byCard(job, reportsOf(job))
     check(
         'turned_red_with_card is always present, an empty list when nothing turned red under a card',
@@ -871,13 +894,11 @@ const byCard = (job, files) => {
 // table.
 {
     const plain = scenario({ rows: BASE_ROWS })
-    promote('start', plain.args)
-    const { job: plainJob } = await until(plain, ended)
+    const { job: plainJob } = await judged(plain)
     const plainFiles = reportsOf(plainJob)
     const plainReds = plainFiles['promotion-5-reds.tsv'] ? fs.readFileSync(plainFiles['promotion-5-reds.tsv'], 'utf8') : ''
     const s = scenario({ rows: BASE_ROWS, record: gpuReadingRecord(GPU_CASE_NAMES) })
-    promote('start', s.args)
-    const { job } = await until(s, ended)
+    const { job } = await judged(s)
     const files = reportsOf(job)
     const record = files['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-5.record.json'], 'utf8')) : { comparison: {} }
     const reds = files['promotion-5-reds.tsv'] ? fs.readFileSync(files['promotion-5-reds.tsv'], 'utf8') : ''
@@ -907,8 +928,7 @@ const byCard = (job, files) => {
     // A gpu red beside a layer red in one reading: the observation's row is skipped and the layer's red
     // is still refused -- skipping one is not a wider door for the other.
     const s = scenario({ rows: [...BASE_ROWS, row('p', 'brand_new', 'fail')], record: gpuReadingRecord(GPU_CASE_NAMES) })
-    promote('start', s.args)
-    const { job } = await until(s, ended)
+    const { job } = await judged(s)
     const files = reportsOf(job)
     const reds = files['promotion-5-reds.tsv'] ? fs.readFileSync(files['promotion-5-reds.tsv'], 'utf8') : ''
     check(
@@ -928,8 +948,7 @@ const byCard = (job, files) => {
         rows: BASE_ROWS,
         record: gpuReadingRecord([...GPU_CASE_NAMES, 'gpu_case_g']),
     })
-    promote('start', s.args)
-    const { job } = await until(s, ended)
+    const { job } = await judged(s)
     const files = reportsOf(job)
     const record = files['promotion-6.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-6.record.json'], 'utf8')) : { comparison: {} }
     check(
@@ -1081,8 +1100,7 @@ if (want('worker')) {
 if (want('compare-reads')) {
 {
     const s = scenario({ rows: [...BASE_ROWS, row('p', 'odd', 'error'), row('p', 'crashed', 'crash')] })
-    promote('start', s.args)
-    const { job } = await until(s, ended)
+    const { job } = await judged(s)
     check('a status other than pass, skip and known counts as red', job.verdict === 'new red' && job.newReds.includes('p odd') && job.newReds.includes('p crashed'), `${job.verdict} ${JSON.stringify(job.newReds)} ${job.error ?? ''}`)
 }
 
@@ -1102,18 +1120,16 @@ if (want('compare-reads')) {
     // The layer exits 11: the plan run finished, and a check that decides came back red. The reading
     // is complete -- which check is red is in that run's `checks` rows -- so 11 is not "cut short".
     const s = scenario({ layerExit: 11 })
-    promote('start', [...s.args, '--publish'])
-    const { job } = await until(s, ended)
+    const { job } = await judged(s, ['--publish'])
     check('a layer that exits 11 for a red deciding check is a finished run, not a cut-short one', job.phase === 'done' && !/cut short/.test(job.error || ''), `${job.phase} ${job.error}`)
 }
 {
     // The layer exits 0 or 1 like a finished run, but a case of the previous reading is not in it.
     const s = scenario({ rows: BASE_ROWS.filter((r) => r.test !== 'skipped') })
-    promote('start', [...s.args, '--publish'])
-    const { job } = await until(s, ended)
+    const { job, publishes } = await judged(s, ['--publish'])
     const files = reportsOf(job)
     const record = files['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-5.record.json'], 'utf8')) : {}
-    check('a finished layer whose reading lacks a case of the previous reading is recorded and published, and the record names the case', job.phase === 'done' && (record.missing_cases || []).join() === 'q/skipped' && fs.existsSync(s.file('published.json')), `${job.phase} ${job.error}`)
+    check('a finished layer whose reading lacks a case of the previous reading is recorded and may be published, and the record names the case', job.phase === 'done' && (record.missing_cases || []).join() === 'q/skipped' && publishes, `${job.phase} ${job.error}`)
     check('and the log lists the missing case by name', fs.readFileSync(path.join(s.state, 'promotion', job.id, 'worker.log'), 'utf8').includes('[absent] missing: q/skipped'), job.id)
 }
 
@@ -1132,34 +1148,28 @@ if (want('compare-reads')) {
     }
     // 1. a case the moved-entries table maps to a name the reading holds is not absent
     const a = scenario({ rows: [...without('slow'), row('q', 'slow_renamed', 'pass')] })
-    promote('start', a.args)
-    const renamed = await until(a, ended)
+    const renamed = await judged(a)
     check('a case that moved to a name this reading holds is not absent, and the record names the move', renamed.job.phase === 'done' && read(renamed.job).renamed_cases?.join() === 'q/slow -> q/slow_renamed', `${renamed.job.phase} ${renamed.job.error}`)
     // 2. a case still in the plan tree under another tier has left the layer: listed, not judged
     const b = scenario({ rows: without('skipped'), treeCases: [{ name: 'q/skipped', tier: 'slow' }] })
-    promote('start', b.args)
-    const left = await until(b, ended)
+    const left = await judged(b)
     const leftRecord = read(left.job)
     check('a case the plan tree still holds under another tier left the layer: the job is not failed and the record lists it', left.job.phase === 'done' && leftRecord.left_this_layer_cases?.length === 1 && leftRecord.left_this_layer_cases[0].case === 'q/skipped' && leftRecord.left_this_layer_cases[0].tier === 'slow' && !leftRecord.accepted_missing_cases, `${left.job.phase} ${left.job.error} ${JSON.stringify(leftRecord.left_this_layer_cases)}`)
     // 3. a case the tree no longer has and nothing maps is gone: recorded as missing, not refused
     const c = scenario({ rows: without('known'), treeCases: [{ name: 'q/skipped', tier: 'slow' }] })
-    promote('start', c.args)
-    const gone = await until(c, ended)
+    const gone = await judged(c)
     check('a case neither mapped nor in the plan tree is gone: the job is recorded and the record names it', gone.job.phase === 'done' && read(gone.job).missing_cases?.join() === 'p/known', `${gone.job.phase} ${gone.job.error}`)
     // all three at once: only the third is listed as missing
     const d = scenario({ rows: [...without('slow', 'skipped', 'known'), row('q', 'slow_renamed', 'pass')], treeCases: [{ name: 'q/skipped', tier: 'perf' }] })
-    promote('start', d.args)
-    const mixed = await until(d, ended)
+    const mixed = await judged(d)
     check('with the three kinds together only the lost case is listed as missing', mixed.job.phase === 'done' && read(mixed.job).missing_cases?.join() === 'p/known' && read(mixed.job).renamed_cases?.length === 1 && read(mixed.job).left_this_layer_cases?.length === 1, `${mixed.job.phase} ${mixed.job.error}`)
     const e = scenario({ rows: [...without('slow', 'skipped'), row('q', 'slow_renamed', 'pass')], treeCases: [{ name: 'q/skipped', tier: 'perf' }] })
-    promote('start', e.args)
-    const mixedOk = await until(e, ended)
+    const mixedOk = await judged(e)
     const mixedRecord = read(mixedOk.job)
     check('and without the lost case the mixed reading is recorded with both lists and no missing case', mixedOk.job.phase === 'done' && mixedRecord.renamed_cases?.length === 1 && mixedRecord.left_this_layer_cases?.length === 1 && !mixedRecord.missing_cases, `${mixedOk.job.phase} ${mixedOk.job.error}`)
     // a listing that fails leaves the cases absent and the log says why
     const f = scenario({ rows: without('skipped'), listFails: true })
-    promote('start', f.args)
-    const unlisted = await until(f, ended)
+    const unlisted = await judged(f)
     check('when the plan tree cannot be listed the case stays missing and the log says so', unlisted.job.phase === 'done' && read(unlisted.job).missing_cases?.join() === 'q/skipped' && /could not be listed/.test(logOf(f, unlisted.job)), `${unlisted.job.phase} ${unlisted.job.error}`)
 }
 
@@ -1182,8 +1192,7 @@ if (want('compare-reads')) {
     )
     const declaringTip = commitAll(declaring, 'declare an entry removed')
     const s = scenario({ repo: declaring, tip: declaringTip, rows: BASE_ROWS.filter((r) => r.test !== 'skipped') })
-    promote('start', s.args)
-    const { job } = await until(s, ended)
+    const { job } = await judged(s)
     const declaredFiles = reportsOf(job)
     const declaredRecord = declaredFiles['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(declaredFiles['promotion-5.record.json'], 'utf8')) : {}
     const declaredList = declaredRecord.declared_removed_cases || []
@@ -1200,8 +1209,7 @@ if (want('compare-reads')) {
     // The other half of the pair: the same reading against a tree that declares nothing is recorded
     // with the case listed as missing.
     const plain = scenario({ rows: BASE_ROWS.filter((r) => r.test !== 'skipped') })
-    promote('start', plain.args)
-    const listedPlain = await until(plain, ended)
+    const listedPlain = await judged(plain)
     const plainFiles = reportsOf(listedPlain.job)
     const plainRecord = plainFiles['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(plainFiles['promotion-5.record.json'], 'utf8')) : {}
     check(
@@ -1242,8 +1250,7 @@ if (want('compare-reads')) {
         row('r', 'plain', 'fail', { red_reason: 'exit', first_failure: 'exited exit 1, and this entry says nothing about the exit code: an entry expects the ordinary end of a process unless it writes `expect_exit`' }),
     ]
     const s = scenario({ rows })
-    promote('start', s.args)
-    const { job } = await until(s, ended)
+    const { job } = await judged(s)
     const files = reportsOf(job)
     const table = files['promotion-5-reds.tsv'] ? fs.readFileSync(files['promotion-5-reds.tsv'], 'utf8').split('\n') : []
     // plan/case -> { class, evidence }: the two cells, in the order the table writes them. The
@@ -1380,9 +1387,7 @@ if (want('compare-reads')) {
     const refusedTip = commitAll(repo, 'a refused promotion filed in the tree')
     git(repo, ['checkout', '--quiet', 'main'])
     const s = scenario({})
-    const refusedArgs = s.args.map((a, i, all) => (all[i - 1] === '--tip' ? refusedTip : a))
-    promote('start', refusedArgs)
-    const { job } = await until(s, ended)
+    const { job } = await judged(s, ['--tip', refusedTip])
     check(
         'a promotion that did not publish is not the baseline: the comparison is with the last one develop holds, and the number after the refused one is used',
         job.phase === 'done' && /promotion-4-reds\.tsv$/.test(job.comparedWith || '') && job.promotion === 6,
@@ -1395,8 +1400,7 @@ if (want('compare-reads')) {
 {
     // This reading reads every back end. Promotion 5 read fvm alone, so the baseline is promotion 4, which read all.
     const s = scenario({ repo: coveredRepo.dir, tip: coveredRepo.tip })
-    promote('start', s.args)
-    const { job } = await until(s, ended)
+    const { job } = await judged(s)
     const recordFile = reportsOf(job)['promotion-6.record.json']
     const record = recordFile ? JSON.parse(fs.readFileSync(recordFile, 'utf8')) : { comparison: {} }
     check(
@@ -1408,8 +1412,7 @@ if (want('compare-reads')) {
 {
     // Neither earlier promotion read every back end: the newest is used, and the note says what it lacks.
     const s = scenario({ repo: narrowRepo.dir, tip: narrowRepo.tip })
-    promote('start', s.args)
-    const { job } = await until(s, ended)
+    const { job } = await judged(s)
     check(
         'with no promotion reading every back end, the newest is the baseline and the note says what it lacks',
         job.phase === 'done' && /promotion-5-reds\.tsv$/.test(job.comparedWith || '') && /baseline only read fvm, which does not cover every back end it did not read/.test(job.baselineNote || ''),
@@ -1435,8 +1438,7 @@ if (want('publish')) {
 {
     const finished = async (overrides = {}, extra = []) => {
         const s = scenario(overrides)
-        promote('start', [...s.args, ...extra])
-        const { job } = await until(s, ended)
+        const { job } = await judged(s, extra)
         return { s, job }
     }
     const publishJob = (s, job, extra = []) => promote('publish', ['--repo', repo, '--state-dir', s.state, '--job', job.id, ...extra])
@@ -1456,7 +1458,9 @@ if (want('publish')) {
     })()
 
     {
-        const { s, job } = await finished()
+        const s = scenario()
+        promote('start', s.args)
+        const { job } = await until(s, ended)
         check('a job started without --publish published nothing', job.phase === 'done' && !fs.existsSync(s.file('published.json')) && !job.published, `${job.phase}`)
         // The job says which plans the whole fast layer holds (`list`, `count`, `hash`) and whether that
         // count agreed with what the run itself printed. The stub tree has no plan tree, so the honest
@@ -1510,7 +1514,7 @@ if (want('publish')) {
         check('status says the measurement is complete and the publish failed, with the reason', /publish failed at .*128/.test(shown.out), shown.out)
         fs.rmSync(s.file('published.json.down'))
         const run = publishJob(s, job)
-        const after = status(s)
+        const after = recorded(s)
         check('publish --job then publishes that job, and the recorded failure is cleared', run.code === 0 && after.phase === 'done' && after.published?.sha === tip && !after.publishError && fs.existsSync(s.file('published.json')), `${run.code} ${run.out}${run.err} ${JSON.stringify(after.publishError)}`)
         fs.rmSync(s.file('published.json'))
         const again = publishJob(s, after)
@@ -1524,8 +1528,7 @@ if (want('publish')) {
         // pushed through, and the check would be measuring the fixture rather than the tool.
         const s = scenario()
         git(originRemote, ['update-ref', 'refs/heads/develop', first])
-        promote('start', s.args)
-        const { job } = await until(s, ended)
+        const { job } = await judged(s)
         write(s.file('published.json.stay'), '')
         const refused = publishJob(s, job)
         const stayed = git(repo, ['ls-remote', 'origin', 'refs/heads/develop']).split(/\s+/)[0]
@@ -1542,7 +1545,7 @@ if (want('publish')) {
         )
         fs.rmSync(s.file('published.json.stay'))
         const run = publishJob(s, job)
-        const after = status(s)
+        const after = recorded(s)
         check(
             'and once the publish moves develop, the same job publishes: the refusal was the read-back',
             run.code === 0 && after.phase === 'done' && after.published?.sha === tip && !after.publishError,
@@ -1552,13 +1555,12 @@ if (want('publish')) {
     {
         // A job recorded the old way (failed in the publish, no publishError) is accepted too.
         const s = scenario()
-        promote('start', s.args)
-        const { job } = await until(s, ended)
+        const { job } = await judged(s)
         const file = path.join(s.state, 'promotion', job.id, 'job.json')
         const old = JSON.parse(fs.readFileSync(file, 'utf8'))
         fs.writeFileSync(file, JSON.stringify({ ...old, phase: 'failed', failedPhase: 'publish', error: 'git exited 128' }, null, 2))
         const run = publishJob(s, job)
-        const after = status(s)
+        const after = recorded(s)
         check('a job recorded as failed in its publish, with a complete reading, is published by publish --job and becomes done', run.code === 0 && after.phase === 'done' && !after.error && !after.failedPhase && after.published?.sha === tip, `${run.code} ${run.out}${run.err} ${after.phase}`)
     }
     {
@@ -1622,8 +1624,7 @@ if (want('publish')) {
         const side = commitAll(repo, 'a commit that is not in the tip')
         git(repo, ['checkout', '--quiet', 'main'])
         git(repo, ['push', '--quiet', '--force', 'up', `${side}:refs/heads/develop`])
-        promote('start', [...real(t), '--remote', 'up'])
-        const second = await until(t, ended)
+        const second = await judged({ ...t, args: real(t) }, ['--remote', 'up'])
         const refused = publishJob(t, second.job)
         const unmoved = git(repo, ['ls-remote', 'up', 'refs/heads/develop']).split(/\s+/)[0]
         check('a develop that is not an ancestor of the measured commit is refused, and the remote is left alone', refusedWith(refused, /not an ancestor/) && unmoved === side && lockFree(t), `${refused.err} remote=${unmoved}`)
@@ -1814,8 +1815,7 @@ if (want('durations')) {
         return file && fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''
     }
     const s = scenario({})
-    promote('start', [...s.args, '--reports-ref', 'no-times'])
-    const { job } = await until(s, ended)
+    const { job } = await judged(s, ['--reports-ref', 'no-times'])
     check(
         "the previous promotion's times are read from its record branch when the tree does not hold them",
         job.phase === 'done' && job.verdict === 'no new red' && String(job.comparedWith || '').includes('promotion-4-reds.tsv'),
@@ -1830,8 +1830,7 @@ if (want('durations')) {
     // case list -- not refused, and not called a promotion with no case went missing.
     git(repo, ['branch', '-D', branch4])
     const s2 = scenario({})
-    promote('start', [...s2.args, '--reports-ref', 'no-times'])
-    const { job: job2 } = await until(s2, ended)
+    const { job: job2 } = await judged(s2, ['--reports-ref', 'no-times'])
     const log2 = workerLogOf(s2, job2)
     check(
         'a promotion whose times are on no branch is said once and judged without them, not refused',
@@ -1943,8 +1942,7 @@ fs.writeFileSync(
     )
     const s2 = scenario({ rows })
     const rereadArgs = ['--reread-command', `node "${slash(path.join(stubs, 'reread.mjs'))}" "{worktree}"`]
-    promote('start', [...s2.args, ...rereadArgs, '--reports-ref', reportsTip])
-    const { job: job2 } = await until(s2, ended)
+    const { job: job2 } = await judged(s2, [...rereadArgs, '--reports-ref', reportsTip])
     const files2 = reportsOf(job2)
     const record2 = files2['promotion-6.record.json'] ? JSON.parse(fs.readFileSync(files2['promotion-6.record.json'], 'utf8')) : {}
     const log2 = logOf(s2, job2)
@@ -1988,8 +1986,7 @@ if (want('compare-reads')) {
     ]
     {
         const s = scenario({ rows: hostRows })
-        promote('start', s.args)
-        const { job } = await until(s, ended)
+        const { job } = await judged(s)
         const files = reportsOf(job)
         const record = files['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-5.record.json'], 'utf8')) : {}
         const log = logOf(s, job)
@@ -2057,12 +2054,7 @@ fs.writeFileSync(
     )
     {
         const s = scenario({ rows: [...BASE_ROWS, row('r', 'waiting', 'fail', { timed_out: true, child_ms: 40000, cpu_ms: 12 })] })
-        promote('start', [
-            ...s.args,
-            '--rerun-alone-command',
-            `node "${slash(path.join(stubs, 'rerun-alone.mjs'))}" "{worktree}" "{entries}"`,
-        ])
-        const { job } = await until(s, ended)
+        const { job } = await judged(s, ['--rerun-alone-command', `node "${slash(path.join(stubs, 'rerun-alone.mjs'))}" "{worktree}" "{entries}"`])
         const files = reportsOf(job)
         const record = files['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-5.record.json'], 'utf8')) : {}
         const fate = record.host_fate || {}
@@ -2101,12 +2093,7 @@ fs.writeFileSync(
     )
     {
         const s = scenario({ rows: [...BASE_ROWS, row('r', 'waiting', 'fail', { timed_out: true, child_ms: 40000, cpu_ms: 38000 })] })
-        promote('start', [
-            ...s.args,
-            '--rerun-alone-command',
-            `node "${slash(path.join(stubs, 'rerun-hung.mjs'))}" "{worktree}" "{entries}"`,
-        ])
-        const { job } = await until(s, ended)
+        const { job } = await judged(s, ['--rerun-alone-command', `node "${slash(path.join(stubs, 'rerun-hung.mjs'))}" "{worktree}" "{entries}"`])
         const files = reportsOf(job)
         const record = files['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-5.record.json'], 'utf8')) : {}
         const fate = record.host_fate || {}
@@ -2161,10 +2148,9 @@ if (want('publish')) {
     const newRedRows = [...BASE_ROWS, row('p', 'brand_new', 'fail')]
     const publishOf = async (overrides) => {
         const s = scenario({ ...overrides, repo: cardsRepo })
-        promote('start', s.args)
-        const { job } = await until(s, ended)
+        const { job } = await judged(s)
         const run = promote('publish', ['--repo', cardsRepo, '--state-dir', s.state, '--job', job.id])
-        const after = status(s)
+        const after = recorded(s)
         const record = fs.existsSync(reportsOf(after)['promotion-5.record.json'])
             ? JSON.parse(fs.readFileSync(reportsOf(after)['promotion-5.record.json'], 'utf8'))
             : null
@@ -2390,14 +2376,13 @@ if (want('compare-reads')) {
         row('p', 'was_signal', 'fail', { signal: 'SIGSEGV' }),
     ]
     const s = scenario({ repo: crashRepo, tip: crashTip, rows })
-    promote('start', [...s.args, '--publish'])
-    const { job } = await until(s, ended)
+    const { job, publishes } = await judged(s, ['--publish'])
     check(
         'a red that was an exit in the previous table and is a signal now is a new crash, and the verdict says so',
         job.verdict === 'new crash' && (job.newCrashes || []).join() === 'p was_exit' && (job.newReds || []).length === 0,
         `${job.verdict} ${JSON.stringify(job.newCrashes)} ${JSON.stringify(job.newReds)} ${job.error ?? ''}`,
     )
-    check('a new crash publishes nothing', !fs.existsSync(s.file('published.json')))
+    check('a new crash publishes nothing', !publishes)
     const files = reportsOf(job)
     const recordName = Object.keys(files).find((name) => /^promotion-\d+\.record\.json$/.test(name))
     const record = recordName ? JSON.parse(fs.readFileSync(files[recordName], 'utf8')) : { comparison: {} }
@@ -2415,11 +2400,10 @@ if (want('compare-reads')) {
     const cardTip = commitAll(dir, 'a card for the case that turns into a crash')
     const rows = [...BASE_ROWS.slice(0, 4), row('q', 'slow', 'pass'), row('p', 'old_red', 'fail'), row('p', 'was_exit', 'fail', { signal: 'SIGSEGV' }), row('p', 'was_signal', 'fail', { signal: 'SIGSEGV' })]
     const s = scenario({ repo: dir, tip: cardTip, rows })
-    promote('start', [...s.args, '--publish'])
-    const { job } = await until(s, ended)
+    const { job, publishes } = await judged(s, ['--publish'])
     check(
         'a card that owns the name does not answer for the crash',
-        job.verdict === 'new crash' && (job.newCrashes || []).join() === 'p was_exit' && !fs.existsSync(s.file('published.json')),
+        job.verdict === 'new crash' && (job.newCrashes || []).join() === 'p was_exit' && !publishes,
         `${job.verdict} ${JSON.stringify(job.newCrashes)} ${job.error ?? ''}`,
     )
 }
@@ -2433,8 +2417,7 @@ if (want('compare-reads')) {
         row('p', 'was_signal', 'fail', { signal: 'SIGSEGV' }),
     ]
     const s = scenario({ repo: crashRepo, tip: crashTip, rows })
-    promote('start', s.args)
-    const { job } = await until(s, ended)
+    const { job } = await judged(s)
     check(
         'a row that was a signal and is a signal again is not a new crash',
         job.verdict === 'no new red' && (job.newCrashes || []).length === 0,
