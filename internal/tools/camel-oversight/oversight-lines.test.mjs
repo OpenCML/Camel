@@ -89,7 +89,8 @@ check('defects stay within their seats unless they hold something up', () => {
     assert.match(bindProblem(lines, rows, { agent: 'd', card: 'C-1216-51' }), /名额已满/)
     assert.equal(bindProblem(lines, rows, { agent: 'd', card: 'C-1216-51', blocks: '发布' }), null)
     assert.equal(bindProblem(lines, rows, { agent: 'c', card: 'C-1216-51' }), null)
-    assert.match(bindProblem(lines, rows, { agent: 'd', card: 'C-9-9' }), /没有这张卡/)
+    assert.match(bindProblem(lines, rows, { agent: 'd', card: 'C-9-9' }), /没有这张卡.*快车道/)
+    assert.match(bindProblem(lines, rows, { agent: 'd', card: 'internal/work/lines/lang/cards.toml' }), /填卡号/)
 })
 check('a standing line stops when it is short of hands or without a commit', () => {
     const now = 100 * HOUR

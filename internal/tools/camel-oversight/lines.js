@@ -333,7 +333,10 @@ const LAND = '；刚开的卡先走快车道合进集成分支'
 /// hand from a normal line, so it never lifts the refusal that protects a standing line.
 export function bindProblem(lines, rows, { agent, card, blocks = '' }) {
     const to = card === null ? null : findCard(lines, card)
-    if (card !== null && !to) return `没有这张卡：${card ?? '（没写卡号）'}${LAND}`
+    if (card !== null && !to) {
+        const hint = /[\\/]/.test(card ?? '') ? '；card 填卡号，如 C-1216-542，不填文件路径或分支' : LAND
+        return `没有这张卡：${card ?? '（没写卡号）'}${hint}`
+    }
     const others = rows.filter((row) => row.agent !== agent)
     const held = rows.find((row) => row.agent === agent)
     const from = held ? findCard(lines, held.card)?.line : null
@@ -422,7 +425,7 @@ function verdict(data, why, force) {
 /// or an unbinding (slot null), only gives one up.
 export function judgeBind(data, hands, request) {
     const working = request.slot === 'dev' || request.slot === 'misc'
-    if (working && !request.card) return { ...verdict(data, '绑定要写卡号（card）', request.force), line: null }
+    if (working && !request.card) return { ...verdict(data, '绑定要写卡号：参数 card，如 C-1216-542', request.force), line: null }
     const why = bindProblem(data.lines, hands, { agent: request.agent, card: working ? request.card : null, blocks: request.blocks })
     const held = hands.find((row) => row.agent === request.agent)
     return { ...verdict(data, why, request.force), line: findCard(data.lines, working ? request.card : held?.card)?.line.id ?? null }

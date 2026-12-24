@@ -90,21 +90,16 @@ src/passes/sched/fastvm/jit/
 
 ```cpp
 struct CompilationUnit {
-    GIR::Graph *graph;             // 当前编译的图（== 函数）
-    FrameMeta *frameMeta;          // 包含 frameSize、runtimeDataType、staticArea
-    std::span<const Bytecode> bytecodes;  // 字节码序列
-    size_t entryPc;                // 入口 PC
-    void *trampolineFunc;          // FUNC trampoline 地址（字段在，编译出的代码不调用，见第 8 节）
-    void *trampolineTail;          // TAIL trampoline 地址（同上）
-    void *trampolineOper;          // OPER trampoline 地址（同上）
-    void *trampolineCast;          // CAST trampoline 地址（同上）
-    void *trampolineBytecode;      // 慢路径字节码 trampoline（同上）
-    void *poolTopAddr;             // &FramePool::top_（帧管理用）
-    void *directSelfFuncInvokeAddr; // 同图调用慢路径回退函数
+    camel::runtime::GCGraph *runtimeGraph; // 当前编译的图（== 函数）
+    std::span<const Bytecode> bytecodes;   // 字节码序列
+    size_t entryPc;                        // 入口 PC
+    size_t graphLength;                    // 这张图在 bytecodes 里的长度
+    const void *safepointFlagAddr;         // 收集器等安全点时非零的那个字节（有帧代码在解释器轮询的同一处轮询）
+    const CompilationDebugOptions *debug;  // 可选：汇编/MIR 转储与 debug trace
 };
 ```
 
-这七个字段与 `src/stdlib/std/fvm/jit/backend/backend.h#CompilationUnit` 的 `CompilationUnit` 一致（那里的图是 `camel::runtime::GCGraph *runtimeGraph`，另有 `graphLength`、`safepointFlagAddr`、`debug`）；`fastvm.cpp#FastVMSchedPass::jitUnitFor` 把 `trampolineFunc/Tail/Oper/Cast/Bytecode` 的地址填进去，而编码器给调用类字节码发的是 `CallHelper`（`jitHelper*`，第 8 节）。
+字段与 `src/stdlib/std/fvm/jit/backend/backend.h#CompilationUnit` 一致；`fastvm.cpp#FastVMSchedPass::jitUnitFor` 填这些字段，而编码器给调用类字节码发的是 `CallHelper`（`jitHelper*`，第 8 节）。帧池 top 的地址**不在**编译单元里：入口包装器从 `rsi` 的 `JitContext` 取运行线程的 `poolTop`（第 3.1 节），同一份机器码在哪个线程上跑就用哪个线程的帧池。
 
 ### 2.3 各阶段详解
 
@@ -137,7 +132,7 @@ struct CompilationUnit {
 
 `linearScanVReg(mirBuf, &vregAlloc, &reason)` 对 MIR 中所有 `V*` 指令做线性扫描分配：
 
-- **可分配寄存器**：6 个（rax, rcx, rdx, r8, r9, r10）。rbx 保留（`&FramePool::top_`），**r11 保留给编码器当临时寄存器**（idiv 的除数、浮点比较的第二个标志、调用时搭建帧）。
+- **可分配寄存器**：6 个（rax, rcx, rdx, r8, r9, r10）。rbx 保留（运行线程的 `&FramePool::top_`，包装器从上下文的 `poolTop` 取），**r11 保留给编码器当临时寄存器**（idiv 的除数、浮点比较的第二个标志、调用时搭建帧）。
 - **虚拟寄存器编号是 16 位**（`Mir::r0/r1`）。
 - **编码器没有溢出代码**，所以每个被使用的值在整个活跃区间内都必须有寄存器。分配在下列情况**失败并给出原因**，而不是留下没有寄存器的值：同时活跃的值多于寄存器数；某个值要跨过一次调用（调用会破坏全部可分配寄存器）；值在定义之前被使用。
 - **失败后的第二次下降**：`X64Backend::compileBytecode` 先带着"值跨字节码留在寄存器里"的优化（只读 slot 缓存、store→load 转发）下降一次；分配失败就关掉这两项再下降一次，此时每个值的寿命都在单条字节码的下降之内（最多 4 个临时值），必然放得下。`-vv` 日志里的 `is lowered again without values kept in registers` 就是这条路径。两次都失败才把图留给解释器。
@@ -211,7 +206,7 @@ struct CompilationUnit {
 │  Win64: push rdi, rsi, rbx, r12, r14, r15     │
 │         mov rdi, rcx; mov rsi, rdx            │
 │         mov r15, [rsi+24]                     │
-│  共同:  mov rbx, imm64  ; &FramePool::top_    │
+│  共同:  mov rbx,[rsi+64] ; 运行线程的帧池 top_ │
 │         mov r12, imm64  ; 当前 Graph*          │
 │         mov r14, rsp    ; 故障出口要恢复的栈顶  │
 │         call body                             │
@@ -247,7 +242,7 @@ struct CompilationUnit {
 |--------|------|
 | **rdi** | 当前帧 slot 基址，所有 frame 访问通过 `[rdi + disp]`；自调用前后 push/pop |
 | **rsi** | `JitContext*`。SysV 下 rsi 是调用者保存的，稳定副本在 **r13**；编码器访问 JitContext 时 SysV 用 r13、Win64 用 rsi |
-| **rbx** | `&FramePool::top_`（保留；当前可达路径不使用帧池） |
+| **rbx** | 运行线程的 `&FramePool::top_`，由包装器从 JitContext 的 `poolTop` 取（保留；当前可达路径不使用帧池） |
 | **r12** | 当前 `Graph*`（同上） |
 | **r14** | 包装器保存的 RSP，故障出口用它一步退回包装器（第 16 节） |
 | **r15** | 递归深度余量：每次原生自调用减 1，返回加 1，减到负数即故障（第 16 节） |
@@ -419,7 +414,7 @@ extra 字段布局如下：
 | 0 | rax | 可分配 / 返回值 |
 | 1 | rcx | 可分配 |
 | 2 | rdx | 可分配 |
-| 3 | **rbx** | **保留**：`&FramePool::top_` |
+| 3 | **rbx** | **保留**：运行线程的 `&FramePool::top_`（从上下文的 `poolTop` 取） |
 | 4 | r8 | 可分配 |
 | 5 | r9 | 可分配 |
 | 6 | r10 | 可分配 |
