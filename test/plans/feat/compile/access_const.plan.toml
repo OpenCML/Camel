@@ -40,4 +40,5 @@ desc = "The control: a literal position is a compile-time value, so the member r
 kind = "behavior"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
+expect_stdout_contains = ["20\n0"]
 case = "../../../cases/compile/access_const/literal.cml"

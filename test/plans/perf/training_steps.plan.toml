@@ -64,6 +64,7 @@ kind = "benchmark"
 case = "../../cases/modules/autodiff/dependency_chain.cml"
 args = ["${timeit_nvm_10}", "${case}", "--arg", "rounds=500", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_contains = ["\"kind\": \"timeit\"", "\"iterations\": 10", "\"pass\": \"std::nvm\"", "\"mean_ms\":"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 180000
 
@@ -74,6 +75,7 @@ kind = "benchmark"
 case = "../../cases/modules/autodiff/dependency_chain.cml"
 args = ["${timeit_fvm_10}", "${case}", "--arg", "rounds=500", "${run_fvm}"]
 expect_exit = 0
+expect_stdout_contains = ["\"kind\": \"timeit\"", "\"iterations\": 10", "\"pass\": \"std::fvm\"", "\"mean_ms\":"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 180000
 
@@ -84,6 +86,7 @@ kind = "benchmark"
 case = "../../cases/modules/autodiff/mlp_step.cml"
 args = ["${timeit_nvm_10}", "${case}", "--arg", "steps=50", "--arg", "batch=32", "--arg", "lr=0.001", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_contains = ["\"kind\": \"timeit\"", "\"iterations\": 10", "\"pass\": \"std::nvm\"", "\"mean_ms\":"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 300000
 
@@ -107,6 +110,7 @@ kind = "benchmark"
 case = "../../cases/modules/autodiff/transformer_step.cml"
 args = ["${timeit_nvm_10}", "${case}", "--arg", "steps=50", "--arg", "lr=0.01", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_contains = ["\"kind\": \"timeit\"", "\"iterations\": 10", "\"pass\": \"std::nvm\"", "\"mean_ms\":"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 300000
 

@@ -148,6 +148,7 @@ tier = "slow"
 desc = "The corpus with no pass, the run `same_values` is held to."
 case = "../../../cases/opt/algebra_rules/agreement.cml"
 args = ["${case}", "std::nvm"]
+expect_stdout_contains = ["3\n0\n4\n0\n5\n0\n6\n0\n7\n0\n8\n0\n9\n0\n10\n0\n11\n0\n12\n0"]
 
 [[tests]]
 name = "algebra_rules.agreement.same_values"
@@ -243,6 +244,7 @@ tier = "slow"
 desc = "The corpus with no pass, the run `same_values` is held to."
 case = "../../../cases/opt/algebra_rules/library_only.cml"
 args = ["${case}", "std::nvm"]
+expect_stdout_contains = ["0\n0\n0\n0\n0\n0\n6\n0\n7\n0\n0\n0\n0\n0\n16\n0\n12\n0\n4\n0\n1.5\n0.0\n1.5\n0.0\n1.5\n0.0\n1.5\n0.0\n1.5\n0.0\n12.0\n0.0\n9.0\n0.0\n3.0\n0.0"]
 
 [[tests]]
 name = "algebra_rules.library_only.same_values"
@@ -278,6 +280,7 @@ tier = "slow"
 desc = "The corpus with no pass, the run `same_values` is held to."
 case = "../../../cases/opt/algebra_rules/tensor_forms.cml"
 args = ["${case}", "std::nvm"]
+expect_stdout_contains = ["[8.0, 16.0, 24.0]\n[1.0, 2.0, 3.0]\n[6.0, 12.0, 18.0]\n[1.0, 2.0, 3.0]\n[2.0, 4.0, 6.0]\n[1.0, 2.0, 3.0]\n[0.0, 0.0, 0.0]\n[1.0, 2.0, 3.0]"]
 
 [[tests]]
 name = "algebra_rules.tensor.same_values"

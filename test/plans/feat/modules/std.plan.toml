@@ -10,6 +10,7 @@ kind = "behavior"
 case = "../../../cases/modules/std/array/sort_basic.cml"
 args = ["${case}"]
 expect_exit = 0
+expect_stdout_contains = ["  sort([3,1,2]) -> [1, 2, 3] unchanged: [3, 1, 2]", "  sort(concat([1,3,5], [2,4,6])) -> [1, 2, 3, 4, 5, 6]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -31,6 +32,7 @@ kind = "behavior"
 case = "../../../cases/modules/std/hash/basic.cml"
 args = ["${case}"]
 expect_exit = 0
+expect_stdout_contains = ["  digest = ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "  deterministic = true", "  differs from sha256 = true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -41,6 +43,7 @@ kind = "behavior"
 case = "../../../cases/modules/std/env/basic.cml"
 args = ["${case}"]
 expect_exit = 0
+expect_stdout_matches = ["^=== Env Module Basic Tests ===$", "^  get_env OK, PATH len = \\d+$", "^  cwd = .+$", "^=== Env tests completed ===$"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -110,6 +113,7 @@ kind = "behavior"
 case = "../../../cases/modules/std/io/basic.cml"
 args = ["${case}"]
 expect_exit = 0
+expect_stdout_contains = ["=== IO Module Basic Tests ===", "[1] print(1 + 2)", "3", "[2] println('hello')", "hello", "=== IO tests completed ==="]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -120,6 +124,7 @@ kind = "behavior"
 case = "../../../cases/modules/std/json/decode.cml"
 args = ["${case}"]
 expect_exit = 0
+expect_stdout_contains = ["  decode('42') = 42", "  decode('[1,2,3]') = [1, 2, 3]", "  .a = 1 , .b = x", "  decode(...).id = 1 , .name = test , .vals = [10, 20]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -130,6 +135,7 @@ kind = "behavior"
 case = "../../../cases/modules/std/json/encode.cml"
 args = ["${case}"]
 expect_exit = 0
+expect_stdout_contains = ["  encode(42) = 42", "  encode(3.14) = 3.14", "  encode(true) = true", "  encode('hello') = \"hello\"", "  encode([1,2,3]) = [1,2,3]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -140,6 +146,7 @@ kind = "behavior"
 case = "../../../cases/modules/std/math/basic.cml"
 args = ["${case}"]
 expect_exit = 0
+expect_stdout_matches = ["^\\[1\\] sqrt\\(4\\.0\\) = 2(\\.0+)?$", "^\\[2\\] abs\\(-3\\) = 3$", "^\\[3\\] round\\(3\\.7\\) = 4(\\.0+)?$", "^\\[4\\] ceil\\(3\\.2\\) = 4(\\.0+)?$", "^\\[5\\] floor\\(3\\.8\\) = 3(\\.0+)?$", "^\\[6\\] exp\\(0\\.0\\) = 1(\\.0+)?$"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -150,6 +157,7 @@ kind = "behavior"
 case = "../../../cases/modules/std/process/basic.cml"
 args = ["${case}"]
 expect_exit = 0
+expect_stdout_matches = ["^  user = .+$", "^  logical cpu count = \\d+$"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -160,6 +168,7 @@ kind = "behavior"
 case = "../../../cases/modules/std/pyplot/simple.cml"
 args = ["${case}"]
 expect_exit = 0
+expect_stdout_contains = ["pyplot.plot OK"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
@@ -170,6 +179,7 @@ kind = "behavior"
 case = "../../../cases/modules/std/python/basic.cml"
 args = ["${case}"]
 expect_exit = 0
+expect_stdout_contains = ["  1 + 2 = 3", "  text-of-object"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -180,6 +190,7 @@ kind = "behavior"
 case = "../../../cases/modules/std/python/main.cml"
 args = ["${case}"]
 expect_exit = 0
+expect_stdout_contains = ["Exec: Hello from exec!", "Hello from Python script!", "Script executed successfully.", "Hi, World!", "4.0", "hello world"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -223,6 +234,7 @@ kind = "behavior"
 case = "../../../cases/modules/std/random/basic.cml"
 args = ["${case}"]
 expect_exit = 0
+expect_stdout_matches = ["^=== Random Module Basic Tests ===$", "^  rand\\(\\) = -?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$", "^  randn\\(\\) = -?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$", "^  randint<0, 11> = \\d+$", "^  choice = [123]$", "^  shuffle = \\[[1-5](, [1-5]){4}\\]$", "^=== Random tests completed ===$"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -233,6 +245,7 @@ kind = "behavior"
 case = "../../../cases/modules/std/re/basic.cml"
 args = ["${case}"]
 expect_exit = 0
+expect_stdout_matches = ["^=== RE Module Basic Tests ===$", "^  match = true$", "^  match = false$", "^=== RE tests completed ===$"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -243,6 +256,7 @@ kind = "behavior"
 case = "../../../cases/modules/std/sim/basic.cml"
 args = ["${case}"]
 expect_exit = 0
+expect_stdout_contains = ["  hits = 7863", "  same seed same result = true", "  price = 5.894325529519635"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -253,6 +267,7 @@ kind = "behavior"
 case = "../../../cases/modules/std/statistics/basic.cml"
 args = ["${case}"]
 expect_exit = 0
+expect_stdout_matches = ["^  mean = 3(\\.0+)?$", "^  stdev = 1\\.5811388300841898$"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -263,6 +278,7 @@ kind = "behavior"
 case = "../../../cases/modules/std/this/basic.cml"
 args = ["${case}"]
 expect_exit = 0
+expect_stdout_contains = ["The Zen of Camel", "Let the graph speak."]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -273,6 +289,7 @@ kind = "behavior"
 case = "../../../cases/modules/std/time/basic.cml"
 args = ["${case}"]
 expect_exit = 0
+expect_stdout_matches = ["^=== Time Module Basic Tests ===$", "^  now = \\d+(\\.\\d+)?([eE][+-]?\\d+)?$", "^  fmt = \\d{4}-\\d{2}-\\d{2}$", "^=== Time tests completed ===$"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 

@@ -10,6 +10,7 @@ kind = "behavior"
 case = "../../../cases/trans/macro/basic.cml"
 args = ["${case}", "std::macro"]
 expect_exit = 0
+expect_stdout_contains = ["42"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -20,6 +21,7 @@ kind = "behavior"
 case = "../../../cases/trans/macro/branch_chain.cml"
 args = ["${case}", "std::macro"]
 expect_exit = 0
+expect_stdout_contains = ["83"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -42,6 +44,7 @@ kind = "behavior"
 case = "../../../cases/trans/macro/chain.cml"
 args = ["${case}", "std::macro"]
 expect_exit = 0
+expect_stdout_contains = ["42"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -52,6 +55,7 @@ kind = "behavior"
 case = "../../../cases/trans/macro/deep_chain.cml"
 args = ["${case}", "std::macro"]
 expect_exit = 0
+expect_stdout_contains = ["42"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -62,6 +66,7 @@ kind = "behavior"
 case = "../../../cases/trans/macro/function_arg.cml"
 args = ["${case}", "std::macro"]
 expect_exit = 0
+expect_stdout_contains = ["20"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -135,6 +140,7 @@ kind = "behavior"
 case = "../../../cases/trans/macro/functor.cml"
 args = ["${case}", "std::macro"]
 expect_exit = 0
+expect_stdout_contains = ["42"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -145,6 +151,7 @@ kind = "behavior"
 case = "../../../cases/trans/macro/pipeline.cml"
 args = ["${case}", "std::macro"]
 expect_exit = 0
+expect_stdout_contains = ["43"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -485,6 +492,7 @@ kind = "behavior"
 case = "../../../cases/trans/macro/ordinary_function_graph.cml"
 args = ["${case}", "std::cml", "std::nop"]
 expect_exit = 0
+expect_stdout_contains = ["func square(x: float) => float {", "    return x * x", "    print(square(3.0))"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 

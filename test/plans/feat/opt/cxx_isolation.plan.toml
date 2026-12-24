@@ -541,6 +541,7 @@ kind = "behavior"
 case = "../../../cases/compile/closure/bound_closures.cml"
 args = ["${case}", "std::cxx::inline", "std::jgir canonical=true", "std::nop"]
 expect_exit = 0
+expect_stdout_contains = ["\"canonical\": true", "\"format\": \"camel.gir\"", "\"op\": \"std:str/format\"", "\"op\": \"std:io/println@1.0\"", "\"op\": \"std:op/mul_d@1.0\""]
 timeout_ms = 20000
 
 [[tests]]
@@ -617,6 +618,7 @@ kind = "behavior"
 case = "../../../cases/opt/cxx_isolation/inline_closure.cml"
 args = ["${case}", "std::cxx::inline", "std::jgir canonical=true", "std::nop"]
 expect_exit = 0
+expect_stdout_contains = ["\"op\": \"std:op/add_l@1.0\"", "\"op\": \"std:op/mul_l@1.0\"", "\"kind\": \"CALL\""]
 timeout_ms = 20000
 
 [[tests]]
@@ -637,6 +639,7 @@ kind = "behavior"
 case = "../../../cases/opt/cxx_isolation/paper_figure1.cml"
 args = ["${case}", "std::cxx::inline", "std::jgir canonical=true", "std::nop"]
 expect_exit = 0
+expect_stdout_contains = ["\"op\": \"std:op/mul_l@1.0\"", "\"op\": \"std:io/println@1.0\"", "\"kind\": \"GATE\""]
 timeout_ms = 20000
 
 [[tests]]

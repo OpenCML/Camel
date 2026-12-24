@@ -10,6 +10,7 @@ kind = "behavior"
 case = "../../../cases/linear/nvm/acc.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_matches = ["^Start computing arithmetic_sum\\(n=100000, a=1, d=3\\)\\.\\.\\.$", "^Sum of arithmetic series = 14999950000 \\(computed in [0-9.]+ seconds\\)$"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -20,6 +21,7 @@ kind = "behavior"
 case = "../../../cases/linear/nvm/fib.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_matches = ["^Start computing fibonacci\\(5\\)\\.\\.\\.$", "^Fibonacci\\(5\\) = 5 \\(computed in [0-9.]+ seconds\\)$"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -30,6 +32,7 @@ kind = "behavior"
 case = "../../../cases/linear/nvm/fib1.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_matches = ["^Start computing fibonacci\\(10\\)\\.\\.\\.$", "^Total calls made: 177$", "^Fibonacci\\(10\\) = 55 \\(computed in [0-9.]+ seconds\\)$"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -40,6 +43,7 @@ kind = "behavior"
 case = "../../../cases/linear/nvm/fib2.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_matches = ["^Start computing fibonacci\\(10\\)\\.\\.\\.$", "^Total calls made: 177$", "^Fibonacci\\(10\\) = 55 \\(computed in [0-9.]+ seconds\\)$"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -50,6 +54,7 @@ kind = "behavior"
 case = "../../../cases/linear/nvm/mutual_tail.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_contains = ["mutual_tail(50000, 1, 0)"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 

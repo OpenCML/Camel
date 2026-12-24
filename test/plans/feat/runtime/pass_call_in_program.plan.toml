@@ -25,6 +25,8 @@ args = ["${case}"]
 # The call is a failure, and the failure is the run's: the pass reported it and the program stops,
 # where an execution pass that merely leaves no program hands a value back and exits 0.
 expect_exit = 1
+expect_stdout_exact = ""
+expect_stderr_contains = ["Pass 'std::nop' failed with an internal error", "RuntimeDiag::PassInternalError"]
 [[tests]]
 name = "runtime.pass_call.fvm_in_program"
 desc = "`f->fvm` from inside a program is refused by name: the run does not return into the caller, so the call stops with a diagnostic instead of the process dying."

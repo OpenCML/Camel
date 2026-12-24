@@ -360,6 +360,7 @@ kind = "behavior"
 case = "../../../cases/compile/check/clean.cml"
 args = ["--time-phases=test/results/phases.txt", "${case}", "std::nop"]
 expect_exit = 0
+expect_stdout_exact = ""
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
 
@@ -374,6 +375,7 @@ kind = "behavior"
 case = "../../../cases/compile/check/clean.cml"
 args = ["docs"]
 expect_exit = 0
+expect_stdout_contains = ["Not implemented yet"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
@@ -397,6 +399,7 @@ kind = "behavior"
 case = "../../../cases/compile/check/clean.cml"
 args = ["zen"]
 expect_exit = 0
+expect_stdout_contains = ["The Zen of Camel", "Let the graph speak.", "Order emerges from dependencies, not from syntax."]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 

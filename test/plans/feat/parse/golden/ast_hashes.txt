@@ -4245,7 +4245,7 @@ d628b46935262c3e ok test/cases/modules/autodiff/second_order_array_append_init_b
 49f6c8e683fe8de0 ok test/cases/modules/autodiff/second_order_array_zeros.cml
 866f52109236139e ok test/cases/modules/autodiff/second_order_nest.cml
 0906d457a08094cd ok test/cases/modules/autodiff/second_order_refused_captured.cml
-ca21ce1b7216974c ok test/cases/modules/autodiff/second_order_refused_vjp.cml
+dd0719dc8b2ecaa0 ok test/cases/modules/autodiff/second_order_refused_vjp.cml
 bb227055a8a2e03c ok test/cases/modules/autodiff/slice_grad.cml
 16b1027f3bda1e90 ok test/cases/modules/autodiff/slice_grad_negative_step.cml
 b6175dc3be3ac67d ok test/cases/modules/autodiff/slice_open_end.cml

@@ -94,6 +94,7 @@ kind = "behavior"
 case = "../../../cases/parse/rules/parameters.cml"
 args = ["${case}", "std::opt"]
 expect_exit = 0
+expect_stdout_exact = ""
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 

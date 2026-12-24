@@ -10,6 +10,7 @@ kind = "behavior"
 case = "../../../cases/linear/nvm/decorator_single.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_exact = ""
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -20,6 +21,7 @@ kind = "behavior"
 case = "../../../cases/linear/nvm/decorator_multi.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_exact = ""
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -30,6 +32,7 @@ kind = "behavior"
 case = "../../../cases/linear/nvm/decorator_value_pass.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_exact = ""
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -40,6 +43,7 @@ kind = "behavior"
 case = "../../../cases/linear/nvm/lambda.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_contains = ["..........\n..........\n..........\n..........\n..........\n.....O....\n.....O....\n.....O....\n..........\n.........."]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -276,6 +280,7 @@ kind = "behavior"
 case = "../../../cases/linear/nvm/decorator_bare.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_exact = ""
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -286,6 +291,7 @@ kind = "behavior"
 case = "../../../cases/linear/nvm/decorator_bare.cml"
 args = ["${case}", "std::macro", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_exact = ""
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 

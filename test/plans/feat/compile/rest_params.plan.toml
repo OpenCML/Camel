@@ -144,6 +144,7 @@ kind = "behavior"
 case = "../../../cases/compile/rest_params/lambda_rest_annotated.cml"
 args = ["${case}", "std::fvm"]
 expect_exit = 0
+expect_stdout_exact = ""
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 [[tests]]

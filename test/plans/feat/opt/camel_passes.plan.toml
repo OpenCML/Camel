@@ -246,6 +246,7 @@ desc = "The reference as one document: `std::cxx::fold`, then `std::jgir canonic
 kind = "behavior"
 case = "../../../cases/opt/camel_passes/fold_subject.cml"
 args = ["${case}", "std::cxx::fold", "std::jgir canonical=true", "std::nop"]
+expect_stdout_contains = ["\"canonical\": true", "\"v\": 20", "\"v\": 6", "\"op\": \"std:io/println@1.0\""]
 
 [[tests]]
 name = "camel_passes.fold.by_camel_jgir"
@@ -327,6 +328,8 @@ desc = "The reference as one document: `std::cxx::fold` on the corpus that can o
 kind = "behavior"
 case = "../../../cases/opt/camel_passes/fold_fault.cml"
 args = ["${case}", "std::cxx::fold", "std::jgir canonical=true", "std::nop"]
+expect_stdout_contains = ["\"canonical\": true", "\"op\": \"std:op/div_l@1.0\"", "\"op\": \"std:io/println@1.0\""]
+expect_stderr_contains = ["ConstantExpressionFaults", "not folded"]
 
 [[tests]]
 name = "camel_passes.fold_fault.by_camel_jgir"
@@ -353,6 +356,8 @@ desc = "The corpus with no pass at all: `main` returns `1 / 0`, so the run repor
 case = "../../../cases/opt/camel_passes/fold_fault.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 1
+expect_stdout_exact = ""
+expect_stderr_contains = ["Attempted division by zero", "RuntimeDiag::DivisionByZero"]
 
 [[tests]]
 name = "camel_passes.fold_fault.same_run"
@@ -423,6 +428,7 @@ desc = "The reference as one document: `std::cxx::inline` then `std::cxx::cse`, 
 kind = "behavior"
 case = "../../../cases/opt/camel_passes/cse_after_inline.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::cse", "std::jgir canonical=true", "std::nop"]
+expect_stdout_contains = ["\"canonical\": true", "\"op\": \"std:op/add_l@1.0\"", "\"op\": \"std:op/mul_l@1.0\"", "\"op\": \"std:io/println@1.0\""]
 
 [[tests]]
 name = "camel_passes.cse.after_inline.by_camel_jgir"

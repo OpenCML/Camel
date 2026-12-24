@@ -65,6 +65,7 @@ kind = "behavior"
 case = "../../../cases/para/core/each_smoke.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_exact = ""
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -75,6 +76,7 @@ kind = "behavior"
 case = "../../../cases/para/core/each_smoke.cml"
 args = ["${case}", "${run_fvm}"]
 expect_exit = 0
+expect_stdout_exact = ""
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -86,6 +88,7 @@ kind = "behavior"
 case = "../../../cases/para/core/each_smoke.cml"
 args = ["${case}", "${run_prl}"]
 expect_exit = 0
+expect_stdout_exact = ""
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -98,6 +101,7 @@ kind = "behavior"
 case = "../../../cases/para/core/each_timing.cml"
 args = ["${case}", "${run_prl}"]
 expect_exit = 0
+expect_stdout_matches = ["^each duration = [0-9.]+s$"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -108,6 +112,7 @@ kind = "behavior"
 case = "../../../cases/para/core/pairwise_fold_sum.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_contains = ["sum = 136\nexpected = 136"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -118,6 +123,7 @@ kind = "behavior"
 case = "../../../cases/para/core/pairwise_fold_sum.cml"
 args = ["${case}", "${run_fvm}"]
 expect_exit = 0
+expect_stdout_contains = ["sum = 136\nexpected = 136"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -129,6 +135,7 @@ kind = "behavior"
 case = "../../../cases/para/core/pairwise_fold_sum.cml"
 args = ["${case}", "${run_prl}"]
 expect_exit = 0
+expect_stdout_contains = ["sum = 136\nexpected = 136"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
