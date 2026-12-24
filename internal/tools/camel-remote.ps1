@@ -853,6 +853,11 @@ param(
     # holder (pid, when it took the lock, its run id, its command line); waiting is what a caller
     # asks for, with this switch, and then it says once a minute how far it has got.
     [switch]$QueueOnTreeLock,
+    # Start even when a run of the same worktree and branch is still in the registry. Without it that
+    # old run is ended first, by `-Cancel -CancelRun`, and the line names which one; a lane is one run
+    # at a time, and a second run on the same checkout would otherwise wait behind the same tree lock
+    # (or, without -QueueOnTreeLock, stop as noslot) while the panel showed two live rows.
+    [switch]$AllowParallel,
     # How long the *closing* of a finished run waits, in seconds.
     #
     # After the plan's own last line ([SPLIT], the runner's summary) the run is over; what is left is
@@ -1156,6 +1161,7 @@ if ($Sanitize) { $switchWords += "Sanitize=$Sanitize" }
 if ($DiagnosticStackTrace) { $switchWords += 'StackTrace=' }
 if ($NoBuild) { $switchWords += 'NoBuild=' }
 if ($AllowStale) { $switchWords += 'AllowStale=' }
+if ($AllowParallel) { $switchWords += 'AllowParallel=' }
 if ($Kind) { $switchWords += "Kind=$Kind" }
 if ($GcMode) { $switchWords += "GcMode=$GcMode" }
 if (@($Entry).Count -gt 0) { $switchWords += "Entry=$(@($Entry) -join ',')" }
@@ -1366,6 +1372,51 @@ if ($FromThisRun) {
 # The run registry's writer, shared with the local helpers so the append-and-compact rule exists
 # once (`internal/tools/run-registry.ps1`).
 . (Join-Path $PSScriptRoot 'run-registry.ps1')
+
+# Whether the process a registry row names is still there, for closing a row whose run is gone. A
+# row carrying no pid (older rows) is kept: not knowing is not the same as knowing it died. The
+# current pid is not a live old row -- this run has not published yet -- and is treated as gone so a
+# pid the operating system reused from a killed run does not keep that row alive.
+#
+# Liveness is decided by the pid alone, not by the command line. A run started through a wrapper
+# script that calls `& camel-remote.ps1` in its own process has the wrapper's command line and is as
+# live as one started with `-File`.
+function Test-CamelRunRowHasProcess {
+    param($Row)
+    if ($null -eq $Row -or $null -eq $Row.PSObject.Properties['pid'] -or $null -eq $Row.pid -or "$($Row.pid)" -eq '') { return $true }
+    $processId = 0
+    if (-not [int]::TryParse("$($Row.pid)", [ref]$processId)) { return $true }
+    if ($processId -eq $PID) { return $false }
+    return ($null -ne (Get-Process -Id $processId -ErrorAction SilentlyContinue))
+}
+
+# Whether a row is a host run still alive on the same workstation, which is the kind this script may
+# try to end. The same pid reading as above: a local helper row is not a host run, and a row with a
+# live pid is not something to start beside. Whether the old run can be ended is `-Cancel`'s question.
+function Test-CamelRunRowIsLiveLaneRun {
+    param($Row)
+    if ($null -eq $Row -or $null -eq $Row.PSObject.Properties['pid'] -or $null -eq $Row.pid -or "$($Row.pid)" -eq '') { return $false }
+    $processId = 0
+    if (-not [int]::TryParse("$($Row.pid)", [ref]$processId)) { return $false }
+    if ($processId -eq $PID) { return $false }
+    $local = $null -ne $Row.PSObject.Properties['local'] -and [bool]$Row.local
+    $remote = if ($null -ne $Row.PSObject.Properties['remote']) { "$($Row.remote)" } else { '' }
+    if ($local -or $remote -eq 'local') { return $false }
+    return ($null -ne (Get-Process -Id $processId -ErrorAction SilentlyContinue))
+}
+
+# Close the rows in `Rows` whose run is gone. `Rows` is what the caller has already chosen to look at
+# (all rows at a start, one checkout's rows at -Cancel); this function only applies the liveness rule
+# and the writer, and returns the rows it closed so the caller can name them.
+function Close-CamelDeadRegistryRows {
+    param(
+        [Parameter(Mandatory = $true)][string]$RegistryPath,
+        [Parameter(Mandatory = $true)][System.Threading.Mutex]$Mutex,
+        [AllowEmptyCollection()][object[]]$Rows = @()
+    )
+    return @(Close-RunRegistryDeadRows -Path $RegistryPath -Mutex $Mutex -Rows $Rows `
+        -IsAlive { param($row) Test-CamelRunRowHasProcess -Row $row })
+}
 
 # The base a change is read against is not decided here: `Get-CamelChangedBase` asks the runner's own
 # resolver (`scripts/lib/changed-base.mjs`), a checkout it cannot answer for passes none on, and a base
@@ -2951,6 +3002,22 @@ if ($Cancel) {
     $registryPath = Join-Path $cfg.stateDir 'run-registry.jsonl'
     $ended = 0
     $targets = @()
+    $cancelPathFull = if ($cancelPath -ne '') {
+        try { [IO.Path]::GetFullPath($cancelPath) } catch { $cancelPath }
+    } else { '' }
+    $sameCancelTree = {
+        param($row)
+        if ($cancelPathFull -ne '') {
+            if ($null -eq $row.path) { return $false }
+            try {
+                return [string]::Equals([IO.Path]::GetFullPath([string]$row.path), $cancelPathFull,
+                                        [StringComparison]::OrdinalIgnoreCase)
+            } catch {
+                return $false
+            }
+        }
+        return ($null -ne $row.worktree -and $row.worktree -eq $cancelCheckout)
+    }
     if (Test-Path $registryPath) {
         # One line per snapshot and several per run, so the last line per pid is the row to read.
         $rows = @{}
@@ -2962,14 +3029,7 @@ if ($Cancel) {
         }
         foreach ($row in $rows.Values) {
             if ($row.pid -eq $PID) { continue }
-            $sameTree = if ($cancelPath -ne '') {
-                $null -ne $row.path -and
-                [string]::Equals([IO.Path]::GetFullPath([string]$row.path), $cancelPath,
-                                 [StringComparison]::OrdinalIgnoreCase)
-            } else {
-                $null -ne $row.worktree -and $row.worktree -eq $cancelCheckout
-            }
-            if (-not $sameTree) { continue }
+            if (-not (& $sameCancelTree $row)) { continue }
             if ($CancelRun -ne '' -and "$($row.runId)" -ne $CancelRun) { continue }
             if (-not (Get-Process -Id $row.pid -ErrorAction SilentlyContinue)) { continue }
             $proc = Get-CimInstance Win32_Process -Filter "ProcessId = $($row.pid)" -ErrorAction SilentlyContinue
@@ -2979,6 +3039,32 @@ if ($Cancel) {
                 continue
             }
             $targets += $row
+        }
+    }
+
+    # A row whose process is already gone is not a target -- nothing can be asked to stop -- but it is
+    # still what the panel and the status page see as `starting`. `-Cancel` is the action a person takes
+    # after a run was withdrawn, so close those rows for this checkout here, by appending the finish
+    # they never wrote. A row of a live target is skipped by the same liveness rule.
+    $closureRows = @()
+    if (Test-Path -LiteralPath $registryPath) {
+        foreach ($row in @(Get-RunRegistryLatestRows -Path $registryPath)) {
+            if ($row.pid -eq $PID) { continue }
+            if (-not (& $sameCancelTree $row)) { continue }
+            if ($CancelRun -ne '' -and "$($row.runId)" -ne $CancelRun) { continue }
+            $closureRows += $row
+        }
+    }
+    if ($closureRows.Count -gt 0) {
+        $closeMutex = New-Object System.Threading.Mutex($false, 'Global\CamelRunRegistry')
+        $closedRows = @()
+        try {
+            $closedRows = @(Close-CamelDeadRegistryRows -RegistryPath $registryPath -Mutex $closeMutex -Rows $closureRows)
+        } finally {
+            $closeMutex.Dispose()
+        }
+        foreach ($one in $closedRows) {
+            Write-Host ("[camel-remote] -Cancel: run {0} of this checkout has no live process; marked abandoned, so the panel and status page stop listing it as starting" -f $one.runId)
         }
     }
 
@@ -3191,15 +3277,104 @@ $testStateMutex = New-Object System.Threading.Mutex($false, 'Global\CamelTestSta
 # The build/test state files hold ONE holder, so with several host runs going at once the panel
 # showed whichever one wrote last and had no way to show the others, the slot wait, or the fact
 # that two runs were compiling while the rest queued. This file is the missing list: one compact
-# JSON line per run snapshot, keyed by runId, and the panel keeps the last line per run. Nothing
-# here is read back by this script, and every write is best-effort: a locked or unwritable file
-# must never fail a build or a plan.
+# JSON line per run snapshot, keyed by runId, and the panel keeps the last line per run. Every write
+# is best-effort: a locked or unwritable file must never fail a build or a plan. The reading below,
+# before this run publishes its own row, is the one exception for a different reason: it ends an old
+# run of the same lane first, which is the rule this block exists to keep.
 #
 # The registry is also where the slots are read: `slots` and `slotsInUse` in these rows are the run's
 # own reading of the host's slots (see the `HOST_SLOTS` handlers below), and a row that has no
 # `slots` field says the host never reported them -- it does not say no slot was held.
 $runRegistryPath = Join-Path $cfg.stateDir 'run-registry.jsonl'
 $runRegistryMutex = New-Object System.Threading.Mutex($false, 'Global\CamelRunRegistry')
+
+# --- one run per lane -------------------------------------------------------
+# A lane is one worktree and the branch checked out in it. Two host runs of the same lane are not two
+# readings: the second waits behind the same checkout lock (or stops as noslot), while the panel shows
+# two live rows and the lane looks twice as busy and twice as stuck. So before this run publishes its
+# row, a live run of the same path and branch is ended through the one supported way to end a run --
+# `-Cancel -CancelRun <id>` in a child of this script, with the host watchdog's own shutdown -- and the
+# line says which run was ended. `-AllowParallel` is the explicit exception for a caller that really
+# wants both at once; without it, an old run that cannot be ended stops this one before it starts.
+#
+# The same read closes rows whose process is already gone: a withdrawn run leaves its last snapshot
+# saying `phase=starting` until a reader ages it out, and that is what makes an idle lane look stuck
+# for twenty minutes. Closing it writes the finish it never wrote, with `phase=abandoned`, so the panel
+# and the status page drop it at their next read -- they need no knowledge of pids.
+$oneRunAtATime = -not ($DryRun -or $CleanupOnly -or $InstallHostBareGuard)
+if ($oneRunAtATime) {
+    $lanePath = if (Test-Path -LiteralPath $Path) { (Resolve-Path -LiteralPath $Path).Path } else { $Path }
+    $laneRows = @(Get-RunRegistryLatestRows -Path $runRegistryPath)
+    if ($laneRows.Count -gt 0) {
+        $closedBeforeStart = @(Close-CamelDeadRegistryRows -RegistryPath $runRegistryPath -Mutex $runRegistryMutex -Rows $laneRows)
+        foreach ($closedOne in $closedBeforeStart) {
+            Write-Host ("[camel-remote] registry: run {0} (pid {1}, worktree {2}, phase {3}) has no live process; marked abandoned, so the panel and status page stop listing it as starting" -f $closedOne.runId, $closedOne.pid, $closedOne.worktree, $closedOne.phase)
+        }
+    }
+    if (-not $AllowParallel) {
+        $oldLaneRuns = @(Get-RunRegistryLaneRows -Rows $laneRows -Path $lanePath -Worktree $name -Branch $branch -CurrentPid $PID `
+            -IsAlive { param($row) Test-CamelRunRowIsLiveLaneRun -Row $row })
+        foreach ($oldRun in $oldLaneRuns) {
+            Write-Host ("[camel-remote] same lane: run {0} (pid {1}, worktree {2}, branch {3}) is still running; ending it first with -CancelRun {0}" -f $oldRun.runId, $oldRun.pid, $oldRun.worktree, $oldRun.branch)
+            $cancelExe = (Get-Process -Id $PID -ErrorAction SilentlyContinue).Path
+            if ([string]::IsNullOrWhiteSpace($cancelExe)) { $cancelExe = Join-Path $PSHOME 'pwsh.exe' }
+            $cancelStamp = [guid]::NewGuid().ToString('N')
+            $cancelOut = Join-Path ([IO.Path]::GetTempPath()) ("camel-remote-cancel-$PID-$cancelStamp.out")
+            $cancelErr = "$cancelOut.err"
+            $cancelArgs = @('-NoProfile', '-File', "`"$PSCommandPath`"", '-Path', "`"$Path`"", '-Cancel', '-CancelRun', "$($oldRun.runId)", '-AllowStaleTool')
+            if ($LocalConfig -ne '') { $cancelArgs += @('-LocalConfig', "`"$LocalConfig`"") }
+            if ($StateDir -ne '') { $cancelArgs += @('-StateDir', "`"$StateDir`"") }
+            try {
+                $cancelProc = Start-HostProcess -Exe $cancelExe -Arguments $cancelArgs -OutFile $cancelOut -ErrFile $cancelErr
+                if (-not $cancelProc.WaitForExit(120000)) {
+                    Stop-HostProcess $cancelProc
+                    Write-Host ("[camel-remote] same lane: -CancelRun {0} did not return in 120 s; stopping that cancel and not starting a second run" -f $oldRun.runId)
+                    exit 2
+                }
+                $cancelCode = $cancelProc.ExitCode
+                foreach ($cancelFile in @($cancelOut, $cancelErr)) {
+                    if (Test-Path -LiteralPath $cancelFile) {
+                        foreach ($cancelLine in @(Get-Content -LiteralPath $cancelFile)) {
+                            if ($cancelLine -ne '') { Write-Host $cancelLine }
+                        }
+                    }
+                }
+                if ($cancelCode -ne 0) {
+                    Write-Host ("[camel-remote] same lane: -CancelRun {0} exited {1}; not starting a second run" -f $oldRun.runId, $cancelCode)
+                    exit 2
+                }
+            } catch {
+                Write-Host ("[camel-remote] same lane: could not run -CancelRun {0} ({1}); not starting a second run" -f $oldRun.runId, $_)
+                exit 2
+            } finally {
+                foreach ($cancelFile in @($cancelOut, $cancelErr)) {
+                    try { if (Test-Path -LiteralPath $cancelFile) { Remove-Item -LiteralPath $cancelFile -Force } } catch { }
+                }
+            }
+        }
+        if ($oldLaneRuns.Count -gt 0) {
+            # The old run may have answered and written its finish, or it may have died without one.
+            $afterCancelRows = @(Get-RunRegistryLatestRows -Path $runRegistryPath)
+            $closedAfterCancel = @(Close-CamelDeadRegistryRows -RegistryPath $runRegistryPath -Mutex $runRegistryMutex -Rows $afterCancelRows)
+            foreach ($closedOne in $closedAfterCancel) {
+                Write-Host ("[camel-remote] registry: run {0} (pid {1}) has no live process; marked abandoned, so the panel and status page stop listing it as starting" -f $closedOne.runId, $closedOne.pid)
+            }
+            $stillLive = @(Get-RunRegistryLaneRows -Rows $afterCancelRows -Path $lanePath -Worktree $name -Branch $branch -CurrentPid $PID `
+                -IsAlive { param($row) Test-CamelRunRowIsLiveLaneRun -Row $row })
+            if ($stillLive.Count -gt 0) {
+                Write-Host ("[camel-remote] same lane: {0} is still live after -CancelRun; not starting a second run (give -AllowParallel to start one anyway)" -f (($stillLive | ForEach-Object { "$($_.runId)" }) -join ', '))
+                exit 2
+            }
+            Write-Host '[camel-remote] same lane: the old run is ended; this run continues'
+        }
+    } else {
+        $parallelOldRuns = @(Get-RunRegistryLaneRows -Rows $laneRows -Path $lanePath -Worktree $name -Branch $branch -CurrentPid $PID `
+            -IsAlive { param($row) Test-CamelRunRowIsLiveLaneRun -Row $row })
+        foreach ($parallelOld in $parallelOldRuns) {
+            Write-Host ("[camel-remote] -AllowParallel: run {0} (pid {1}) is live on this worktree and branch; leaving it running and starting this second run" -f $parallelOld.runId, $parallelOld.pid)
+        }
+    }
+}
 
 # ANSI colours: scripts/common.js always emits them, and over ssh (no console) they arrive verbatim.
 # camel-build.ps1 matches plain console text, so strip the escapes before applying its patterns.
