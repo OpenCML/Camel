@@ -25,6 +25,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { execFileSync, spawnSync } from '../../scripts/lib/child-process.mjs'
 import { fileURLToPath } from 'node:url';
+import { tempDir } from '../../scripts/lib/temp-dir.mjs'
+import { tempDirExitProbe } from '../../scripts/lib/temp-dir-probe.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const tool = path.resolve(here, '..', '..', 'scripts', 'promotion-record.mjs');
@@ -39,7 +41,7 @@ function git(dir, args) {
 }
 
 function repoTip() {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'promotion-record-'))
+    const dir = tempDir('promotion-record-')
     git(dir, ['init', '--quiet', '-b', 'develop'])
     git(dir, ['config', 'user.email', 'record@example.invalid'])
     git(dir, ['config', 'user.name', 'record test'])
@@ -113,6 +115,9 @@ check(
 )
 
 for (const one of [allAnswered, oneMissing, saysNothing]) fs.rmSync(one.dir, { recursive: true, force: true })
+
+const exitProbe = tempDirExitProbe({ fail: 'throw' })
+check('a failing child removes its temporary directory', exitProbe.status === 1 && exitProbe.removed, exitProbe.out)
 
 let failed = 0
 for (const one of checks) {

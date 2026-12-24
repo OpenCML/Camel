@@ -585,6 +585,12 @@ param(
     # slot, and not while another run holds it), print which directory was removed and its size, and
     # stop. The branch itself lives in the bare repository and locally; only the compiled output is lost.
     [switch]$Clean,
+    # Run the host's existing checkout, staging-ref, scratch and readings sweeps and stop, without
+    # taking a checkout lock or a build/test slot and without building or measuring. This is
+    # the build-host half of the scheduled cleanup: the workstation's `camel-auto-cleanup.mjs` asks
+    # for it on an apply pass, and a person can ask for it on its own. It is an action of its own:
+    # naming it with a run option is refused like `-Clean` beside a plan.
+    [switch]$CleanupOnly,
     # The disk guard's reclaim as a reading instead of a removal: when the host is under the threshold,
     # say which checkouts it would remove and how much that is, remove nothing, and stop before the build.
     # What it names is what the automatic pass itself would pick, because it is the same pass -- the switch
@@ -2690,8 +2696,8 @@ orphan_begin "$PPID"
 # the checkout and that slot's `build/` away when a task is finished; the stale ones are reclaimed at the start of a run, but only those
 # that carry a creation record (`~/camel-work/.records/`) and that no run is inside -- a checkout
 # whose local worktree is gone is only disk, and "looks only like disk" is not a reading.
-if ($DryRun -and ($Clean -or $Cancel)) {
-    Write-Host '[camel-remote] -DryRun reports what the disk guard would reclaim, so it cannot be combined with -Clean or -Cancel, which are removals of their own'
+if ($DryRun -and ($Clean -or $Cancel -or $CleanupOnly)) {
+    Write-Host '[camel-remote] -DryRun reports what the disk guard would reclaim, so it cannot be combined with -Clean, -Cancel or -CleanupOnly, which are removals of their own'
     exit 2
 }
 
@@ -2706,11 +2712,26 @@ if ($Clean -or $Cancel -or $CancelCheckout) {
     $cleanAlsoGiven = @(
         'Build', 'Plan', 'Entry', 'Check', 'ChangedArg', 'Tier', 'Generate', 'DryRun', 'UpdateGolden',
         'UpdateAstHashes', 'ListKnown', 'AsMerge', 'FetchFileArg', 'FromThisRunArg', 'NoBuild', 'Jobs',
-        'BuildJobs', 'Config', 'Kind', 'ApprovedBy', 'Backends', 'RunCamel', 'RunCamelTimeoutSeconds', 'GcMode', 'KeepOutput'
+        'BuildJobs', 'Config', 'Kind', 'ApprovedBy', 'Backends', 'RunCamel', 'RunCamelTimeoutSeconds', 'GcMode', 'KeepOutput', 'CleanupOnly'
     ) | Where-Object { $PSBoundParameters.ContainsKey($_) }
     if (@($cleanAlsoGiven).Count -gt 0) {
         $cleanNamed = (@($cleanAlsoGiven) | ForEach-Object { if ($_ -eq 'ChangedArg') { '-Changed' } else { "-$_" } }) -join ', '
         Write-Host "[camel-remote] $cleanAction removes the checkout and exits, building and measuring nothing, so it is an action of its own: it cannot be given beside $cleanNamed. Run $cleanAction first, then start a second run that asks for $cleanNamed."
+        exit 2
+    }
+}
+if ($CleanupOnly) {
+    # The scheduled cleanup's host half: sweeps and exits, taking no checkout lock, build slot or test
+    # slot and asking for no plan. It is an action of its own for the same reason -Clean is.
+    $cleanupAlsoGiven = @(
+        'Build', 'Plan', 'Entry', 'Check', 'ChangedArg', 'Tier', 'Generate', 'DryRun', 'UpdateGolden',
+        'UpdateAstHashes', 'ListKnown', 'AsMerge', 'FetchFileArg', 'FromThisRunArg', 'NoBuild', 'Jobs',
+        'BuildJobs', 'Config', 'Kind', 'ApprovedBy', 'Backends', 'RunCamel', 'RunCamelTimeoutSeconds',
+        'GcMode', 'KeepOutput', 'Clean', 'Cancel', 'CancelCheckout', 'InstallHostBareGuard'
+    ) | Where-Object { $PSBoundParameters.ContainsKey($_) }
+    if (@($cleanupAlsoGiven).Count -gt 0) {
+        $cleanupNamed = (@($cleanupAlsoGiven) | ForEach-Object { if ($_ -eq 'ChangedArg') { '-Changed' } else { "-$_" } }) -join ', '
+        Write-Host "[camel-remote] -CleanupOnly runs the host sweeps and exits, building and measuring nothing, so it is an action of its own: it cannot be given beside $cleanupNamed. Run -CleanupOnly on its own."
         exit 2
     }
 }
@@ -2724,7 +2745,7 @@ if ($InstallHostBareGuard) {
         'Build', 'Plan', 'Entry', 'Check', 'ChangedArg', 'Tier', 'Generate', 'DryRun', 'UpdateGolden',
         'UpdateAstHashes', 'ListKnown', 'AsMerge', 'FetchFileArg', 'FromThisRunArg', 'NoBuild', 'Jobs',
         'BuildJobs', 'Config', 'Kind', 'ApprovedBy', 'Backends', 'RunCamel', 'RunCamelTimeoutSeconds',
-        'Clean', 'Cancel', 'CancelCheckout', 'GcMode', 'KeepOutput'
+        'Clean', 'Cancel', 'CancelCheckout', 'CleanupOnly', 'GcMode', 'KeepOutput'
     ) | Where-Object { $PSBoundParameters.ContainsKey($_) }
     if (@($guardAlsoGiven).Count -gt 0) {
         $guardNamed = (@($guardAlsoGiven) | ForEach-Object { if ($_ -eq 'ChangedArg') { '-Changed' } else { "-$_" } }) -join ', '
@@ -3741,7 +3762,7 @@ $run = @{
     # Seconds the current stage has been running; the number a heartbeat row can change every time.
     stageSeconds    = $null
 }
-Publish-Run
+if (-not $CleanupOnly) { Publish-Run }
 
 # -AllowStale has to be loud even when the guard then finds nothing: the caller asked for a run that
 # may not describe the tree (H149). Without -NoBuild there is no guard to override.
@@ -3752,20 +3773,23 @@ if ($AllowStale -and $NoBuild) {
 }
 
 try {
-    # Published before the push: the push is already work the panel should show.
-    Set-Holder $buildStatePath $buildStateMutex ([pscustomobject]@{
-        worktree  = $name
-        config    = $Config
-        path      = $Path
-        pid       = $PID
-        queuedAt  = $queuedAt.ToString('o')
-        startedAt = $startedAt.ToString('o')
-        done      = 0
-        total     = 0
-        phase     = 'starting'
-        lastLine  = "[camel-remote] pushing $branch to $sshHost"
-        remote    = $remoteName
-    })
+    # Published before the push: the push is already work the panel should show. -CleanupOnly is not a
+    # run: it holds no host lock or slot, so it must not replace the holder a live run published.
+    if (-not $CleanupOnly) {
+        Set-Holder $buildStatePath $buildStateMutex ([pscustomobject]@{
+            worktree  = $name
+            config    = $Config
+            path      = $Path
+            pid       = $PID
+            queuedAt  = $queuedAt.ToString('o')
+            startedAt = $startedAt.ToString('o')
+            done      = 0
+            total     = 0
+            phase     = 'starting'
+            lastLine  = "[camel-remote] pushing $branch to $sshHost"
+            remote    = $remoteName
+        })
+    }
 
     # The workstation half of the scratch. Its name carries this run's id, so the delete below can
     # only reach a directory that a run with this exact id left behind -- the creation record, not
@@ -5790,6 +5814,55 @@ backfill_records() {
 
 # --- end host cleanup guard ---
 '@
+    if ($CleanupOnly) {
+        # The scheduled cleanup's host half: the same sweeps a run performs, run on their own. No
+        # checkout lock, build slot or test slot is taken, and nothing is built or measured.
+        $cleanupRunId = "cleanup-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+        $cleanupOnlyScript = @'
+: "${HOME:=$(getent passwd "$(id -un)" | cut -d: -f6)}"
+__CLEANUP_GUARD__
+backfill_records "$HOME/__WORKROOT__"
+cleanup_host_checkouts "$HOME/__WORKROOT__" '__LIVE_NAMES__' '__LIVE_TRUSTED__' '__BARE_LEAF__'
+cleanup_staging_refs "$HOME/__BARE_REPO__" '__STAGING_KEEP__' '__STAGING_FLAG__' '360'
+cleanup_camel_scratch "$HOME/__BARE_REPO__" '1440' '__CLEANUP_ID__'
+reclaim_readings "$HOME/__WORKROOT__/.readings" '__READINGS_REFS__' '__READINGS_TRUSTED__' '2' 'False' "$HOME/__WORKROOT__/.records"
+echo "[camel-remote] cleanup-only: host sweeps finished"
+'@
+        $cleanupOnlyScript = $cleanupOnlyScript.Replace('__CLEANUP_GUARD__', $cleanupGuard).
+            Replace('__WORKROOT__', $cfg.hostWorkRoot).
+            Replace('__BARE_REPO__', $cfg.hostBareRepo).
+            Replace('__BARE_LEAF__', $bareLeaf).
+            Replace('__LIVE_NAMES__', ($liveNames -join ' ')).
+            Replace('__LIVE_TRUSTED__', $liveTrustedFlag).
+            Replace('__STAGING_KEEP__', ($stagingKeep -join ' ')).
+            Replace('__STAGING_FLAG__', $stagingKeepFlag).
+            Replace('__CLEANUP_ID__', $cleanupRunId).
+            Replace('__READINGS_REFS__', ($readingsRefNames -join ' ')).
+            Replace('__READINGS_TRUSTED__', $readingsRefTrustedFlag).
+            Replace('__NAME__', $name)
+        $cleanupOnlyScript = $cleanupOnlyScript -replace "`r`n", "`n"
+        # The script is too long for one Windows command line, and a PowerShell pipeline into ssh does not
+        # close stdin while ssh waits for it: send it as a file and run that file, then remove it.
+        $cleanupScriptFile = Join-Path $scratch 'cleanup-only.sh'
+        Set-Content -LiteralPath $cleanupScriptFile -Value $cleanupOnlyScript -Encoding utf8 -NoNewline
+        $remoteCleanup = "/tmp/camel-remote-$name-$($run.runId)-cleanup.sh"
+        $cleanupCopied = @(& $scpExe -q -o ConnectTimeout=20 $cleanupScriptFile "${sshHost}:$remoteCleanup" 2>&1)
+        if ($LASTEXITCODE -ne 0) {
+            foreach ($cleanupLine in $cleanupCopied) { if ("$cleanupLine".Trim()) { Write-Host "[camel-remote] $cleanupLine" } }
+            Write-Host '[camel-remote] the cleanup script could not be copied to the host'
+            exit 2
+        }
+        $cleanupWait = Start-CamelWait -What "the host cleanup pass (ssh)" -Where "the host's checkouts and readings on $sshHost"
+        try {
+            $cleanupOut = @(& $sshExe -o ConnectTimeout=20 $sshHost "bash '$remoteCleanup'" 2>&1 | ForEach-Object { "$_" })
+        } finally {
+            & $sshExe -o ConnectTimeout=20 $sshHost "rm -f '$remoteCleanup'" 2>&1 | Out-Null
+            Stop-CamelWait $cleanupWait
+        }
+        $cleanupExit = $LASTEXITCODE
+        foreach ($cleanupLine in $cleanupOut) { Write-Host "[camel-remote] $cleanupLine" }
+        exit $cleanupExit
+    }
     # The run's end when its reader is gone, and a host-side copy of what the run said. Single-quoted
     # so the fragment is bash exactly as written; internal/tools/camel-remote-orphan.test.ps1 extracts
     # and runs it. `orphan_dir` is set by the line before it in the remote script.
@@ -7758,8 +7831,9 @@ printf '%s\t%s\t%s\t%s\n' '$($run.runId)' '$name' "`$(uname -n)" "`$(date -Is)" 
 # The scratch directory goes with the run: doing it here saves a connection. The path carries this
 # run's id (``/tmp/camel-remote-<name>-<stamp>``, made above by ``scp -r``), so this is the one
 # 'rm -rf' here that removes a directory this run created -- a run that dies before this line
-# leaves its own directory behind, and a later run names it instead of deleting it.
-cd /tmp && rm -rf '$remoteScratch'
+# leaves its own directory behind, and a later run names it instead of deleting it. The phases
+# directory is the host copy of the staging push record; the record itself stays on the workstation.
+cd /tmp && rm -rf '$remoteScratch' '$remoteScratch-phases'
 # The exit code travels in-band, on its own line, as the run's last output.
 #
 # Why: the caller reads ```$LASTEXITCODE`` on the line after the ssh pipeline, so a session that never
