@@ -46,3 +46,5 @@
 - C-608 已落 520f2949eaef（merge 93195c49f9a9；0 编译 0 计划读）。C-630（快层瘦身 + cores 声明按实测，D-149 一/二）s3-fuse 先做；C-609 随后。
 
 ## 2026-12-25T00:44+08:00 关卡 C-1216-630（1949e243cd）：快车道落 1949e243cd：快层瘦身；race 11 条缩到 ≤1s 验同一语义且改坏仍红；改前/后 CPU 秒与仍超 1s 名单在 history；-Changed 对 346 无新红；guards/AST/traces 0
+
+## 2026-12-25T05:13+08:00 关卡 C-1216-609（c1c58870fa）：handback e02385db96: no compile (42 files); named 136/136 PASS; -Changed 1354/1032/15/305 = 14 old reds all in 348 table + NEW=1 node_kinds (C-698 base drift, cleared once C-698 landed); compile/rulesets+smoke 125/73/0/52; known_fail 3->2; 126 assertions unchanged; rules 29/30 evidenced

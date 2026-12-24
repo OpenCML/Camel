@@ -9,11 +9,6 @@ do = "C-569 后两段：删编译 walk 只留一份。先补四类视图输入�
 done = "四类输入经 GraphView 可读；段二/段三段各一枝、旧路真删；草稿与冻结图同视图同读数；changed 对当时红表 new=0；guards/AST/traces；规则 29/30。"
 
 [[card]]
-id = "C-1216-676"
-do = "resident_capture 镜像去留按证据：在 shareHostCaptureReads 改图处临时计数，跑 modules/tiles、GPU 全部计划、MNIST 示例各一遍；全程 0 次就删整套（含头文件、region_pass.cpp 调用、报告字段），删后同组下载次数逐例相同；有一处开火就留并写成用例。GPU 观测段空时做，不抢晋级。"
-done = "三组计数证据；0→删净且同组下载数逐例相同；有火→留并有用例；对 348 基 new=0；guards/AST/traces。"
-
-[[card]]
 id = "C-1216-690"
 do = "同读数：opt.writings opt.writings.greedy_fusion_reads_no_writing：profile 构建下 `greedy::fuse` 拒 `its library 'greedy' does not compile`（用例其余步骤 PASS）。查 profile 构建（RelWithDebInfo）下 greedy 库为何编不过。"
 done = "该例 profile 下 PASS；greedy 库在 profile 下编译通过（或按规则 29 写明期望依据）；-Changed NEW=0；guards/AST/traces。"

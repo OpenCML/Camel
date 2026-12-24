@@ -8,3 +8,14 @@
 ## 2026-12-25T04:39+08:00 关卡 C-1216-686（6ffa2cc867）：main refused, collect compiled (runtime helper); FVM region_opens=2; profile point 2/2 PASS; -Changed 162/128/0/34 NEW=0; named 125/73/0/52; guards/AST/traces/doc-links 0; rule 29: stream.plan.toml expectations and description say main/count declined and collect is the compiled consumer; rule 30 no implementation change
 
 ## 2026-12-25T04:39+08:00 关卡 C-1216-687（6ffa2cc867）：pulls 5 = inner 2 + outer 3 (last learns end); region_opens 2 (two consumer constructs); profile point 2/2 PASS; -Changed NEW=0; guards/AST/traces 0; rule 29 verified and stated; rule 30 no implementation change
+
+## 2026-12-25T05:13+08:00 关卡 C-1216-676（c1c58870fa）：keep the mirror set: lane-fact-layer C-639 probe shows shareHostCaptureReads triggers (closure graph 852), not zero runs; D-1225-62 二 closed on evidence
+
+## 2026-12-25T06:15+08:00 D-1225-62/63/64 落实：C-569 交 exec-unify（旧枝续）；C-676 按证据关；C-681 补两处；C-692 三样；C-688 规范行先给 DM
+- **C-569 归属查明**：枝 `lane/C-1216-569-resource-reach-one-copy`@`48da1ceea6`（"resources: read function arguments one way in both effect passes"）是 **lane-frontend-typing** 的旧枝（未落、01:25，它现做 C-693）；**不在 lane-kernel-tidy 手上**（它在 C-624 `lane/C-1216-624-generic-call-record`@`1f63771a21`，debug-assertions）。C-691 交回空出的 **lane-exec-unify** 接 C-569，已绑 `dev/architecture/C-1216-569`，从 48da1ceea6 续（换底现尖）；先看 C-624 是否改 `effect_analysis.cpp`（是→只动运行期侧、等 C-624 落再收编译侧）。frontend-typing 不再提交 569 枝。C-666 之后 C-569 的两类用例核 C-557/C-509。
+- **C-676 关**（按 D-1225-62 二）：C-639 打点证 `shareHostCaptureReads` 触发（闭包图 852），非 0 次 → 留镜像整套。
+- **C-681 待补**（D-1225-63）：lane-rule-engine-b 在 681 枝补 ①豁免同时放行 `-Reserved -Kind merge` 的两种活：`-Build release -RunCamel …` 与 `-NoBuild -Check host-slots`（各试一次）；②拒绝语写明“用自己的工作树”；新 sha 后 1224-43 快车道，推前最小运行。
+- **C-692**（D-1225-64）：换底现尖（含 C-548 与 fsh-dev `9aebb304ad`）、`-Changed` 对 349 表 NEW=0、四 entry_capture 用例重跑、点名 `feat/modules/module_resolution` 的 `camel_home_that_names_nothing_is_an_error` 看 PASS 且树净；然后 1224-46（C-690/C-691 后）；之后 C-675。
+- **C-688**：改 append 期望前先把规范行（原文/新文/依据/是否放宽）发 DM 看，等点头再改；C-689 照常。**C-694**：先证 3967 give 行是哪个值（pre-guard），别名则列全行再按 D-1225-58 以证据改。**C-548 抽查收**。
+- **C-609 关**（1224-42 落 `d60246a2d4`）：no compile（42 文件）；点名 136/136 PASS；`-Changed`（对 348 表）14 旧红 + NEW=1 node_kinds（C-698 基漂移，落点后清）；compile/rulesets+smoke 125/73/0/52；known_fail 3→2；126 断言未改；规则 29/30 齐。C-691 交回（`5efbc20c7d`，1 文件 plan toml）排 1224-45；**C-704 新开**（opt::cse 后程序内图版本仍带 writings，C-691 观察）。**C-685 do 修到 200 字**（加 C-704 时被卡面长度挡）。
+- **351 起批条件（D-1225-62 四）**：350 已过（promotion 349），**等 C-700、C-694、C-633 落两件再起 351**（现尖上）；C-548/C-609 已落，C-690 在 C-681 后。

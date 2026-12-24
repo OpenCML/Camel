@@ -30,10 +30,15 @@ done = "上述 4 条按各自 known_fail_ends_when 转绿、known_fail 摘除即
 
 [[card]]
 id = "C-1216-685"
-do = "被求导的流值 loop，两段各自交：①诊断——rewriteCall/反向 visit 遇流参数调用不得按常量跳过，流元素可带梯度且够得到被求导值时点名该调用；②流切向——T.. 切向=各位置切向数组，computeTangent/carriesGradient 加支，stream 回传原样；EACH 恒等体、fold 走 rewriteLoop 数组规则（不加规则/native/#vjp，D-1225-61）；按轮收状态。不动 builder。"
+do = "被求导的流 loop 两段交（D-1225-47）：①rewriteCall/反向 visit 遇流参调用不得按常量跳过、够得到被求导值时点名；②T.. 切向=各位置切向数组，computeTangent/carriesGradient 加支，stream 原样；EACH 恒等体、fold 走 rewriteLoop 数组规则（不加规则/native/#vjp）；按轮收状态。不动 builder。"
 done = "①流参数调用不静默跳过、点名诊断；②loop_residual 三绿；三读法（->last/fold/ending）0/1/3 轮逐位同手算；零轮 ->last 空序列故障（last_or 给默认）；N/4N 分配成比例；-Changed 对 349 表 NEW=0；guards/AST/traces；规则 29/30。"
 
 [[card]]
 id = "C-1216-696"
 do = "循环体里直接走流参数的函数（reader 不是 last/fold，用户自己写）：这次不做；由 C-685 第一段诊断点名拒绝；后续给这类调用补流切向/规则，让梯度能过。"
 done = "列清这类调用（形态+例子）；C-685 第一段诊断覆盖拒绝；补规则后梯度可过且读数齐。"
+
+[[card]]
+id = "C-1216-704"
+do = "opt::cse 后程序内图版本仍带 writings：同程序 opt::cse std::stats 拒、opt::cse std::jgir 仅 10 graphs 无 classes、去掉 opt::cse 通过（C-691 观察）；查 cse 抽取是否未覆盖程序内图版本。"
+done = "定因；cse 后 writings 清或按规范说明；带用例读数；-Changed NEW=0；guards/AST/traces；规则 29/30。"
