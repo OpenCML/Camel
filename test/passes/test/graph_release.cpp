@@ -78,11 +78,18 @@ GraphReleaseTestPass::apply(const camel::runtime::Program *program, std::ostream
         }
         session.noteMadeGraph(made);
         const Program *first = session.commit();
-        const GCGraph *copy =
-            first != nullptr && first->hasMadeGraphs() && first->madeGraphs().size() == 1
-                ? *first->madeGraphs().begin()
-                : nullptr;
-        const bool namesCopy = copy != nullptr && session.madeGraphs().size() == 1 &&
+        const GCGraph *copy  = nullptr;
+        size_t madeCount     = 0;
+        if (first != nullptr && first->hasMadeRecord()) {
+            for (const GCGraph *graph : first->graphs()) {
+                if (graph != nullptr && graph->madeByPass()) {
+                    copy = graph;
+                    ++madeCount;
+                }
+            }
+        }
+        const bool namesCopy = copy != nullptr && madeCount == 1 &&
+                               session.madeGraphs().size() == 1 &&
                                session.madeGraphs().front() == copy;
         context_->settleRuntimeGraphs(first);
         context_->collectRuntimeGraphs();
@@ -90,7 +97,14 @@ GraphReleaseTestPass::apply(const camel::runtime::Program *program, std::ostream
         bool kept = false;
         if (copy != nullptr && namesCopy) {
             const Program *second = session.commit();
-            kept = second != nullptr && second->madeGraphs().contains(copy);
+            if (second != nullptr && second->hasMadeRecord()) {
+                for (const GCGraph *graph : second->graphs()) {
+                    if (graph == copy && graph->madeByPass()) {
+                        kept = true;
+                        break;
+                    }
+                }
+            }
         }
         // The settle above holds the program it kept until the pass ends; settle the pass's
         // original program here so the scenario leaves no copy behind in the graph space.

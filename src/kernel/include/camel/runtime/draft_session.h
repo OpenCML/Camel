@@ -153,11 +153,12 @@ class RuntimeGraphDraftSession {
     /// and what the session added to it (the graphs of function values of other programs it
     /// met, the specializations it made). Not a published program.
     const Program &work() const { return *work_; }
-    /// Makes the graphs of `program` that `work()` lacks, and `graph`, visible to the drafts.
-    void adoptProgram(const Program &program) const;
     /// Makes every graph the function value reaches through its graph and environment table
-    /// visible to the drafts when `work()` lacks it. The source program's record of made graphs is
-    /// carried along for the graphs it names, as the program adoption does.
+    /// visible to the drafts when `work()` lacks it: the graph itself, the graphs the tables'
+    /// entries and imports name, and every graph the references and by-name calls of those graphs
+    /// reach. A graph the value's program made carries that record on itself
+    /// (`GCGraph::madeByPass`), so it stays the pass's own edit here; an inherited graph brings
+    /// none.
     void adoptProgram(const Function &function) const;
     void adoptGraph(GCGraph *graph) const;
     /// A graph this transaction **made**, not one of the program's edited: the function value
@@ -376,12 +377,6 @@ class RuntimeGraphDraftSession {
     /// The revision a copy carries: the one of the graph it was encoded from, or a new one when the
     /// content changed.
     void inheritDeliveredRevisions(const CommitEncoding &encoding) const;
-    /// The record of the graphs this session made, carried onto the program a commit hands back
-    /// (`Program::madeGraphs`). The base's made graphs and this session's are named by graph value;
-    /// a graph the commit encoded becomes its copy (`encoding.fresh`), and only graphs the
-    /// committed table holds are recorded.
-    void
-    recordMadeGraphs(Program &program, const Program *base, const CommitEncoding &encoding) const;
     /// The three questions every encoded graph answers: its payload, its calls, and the port types
     /// its own signature declares.
     void validateEncodedGraphs(Program *committed, const CommitEncoding &encoding);
@@ -462,11 +457,6 @@ class RuntimeGraphDraftSession {
         std::vector<gc_node_ref_t> nodeSources;
     };
     std::unordered_map<uint32_t, Derivation> derivations_;
-    /// The graphs this session encoded for itself (`adoptGraph`), by graph value: the record a
-    /// commit carries to the program it hands back. Mutable because `adoptGraph` is a const
-    /// operation on the work table and this is the book it keeps of it. Cleared by the commit,
-    /// which records the graphs it delivered on the program and carries them through that record.
-    mutable std::unordered_set<const GCGraph *> madeGraphValues_;
     struct DraftRefs {
         uint64_t revision = 0;
         uint64_t table    = 0;

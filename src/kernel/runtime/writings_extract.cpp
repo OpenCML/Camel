@@ -11,6 +11,7 @@
 #include "camel/core/context/context.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/operator_table.h"
+#include "camel/core/rtdata/func.h"
 #include "camel/core/source/manager.h"
 #include "camel/core/tags.h"
 #include "camel/core/type/intern.h"
@@ -611,13 +612,13 @@ GraphWritings graphWritings(
     return classes;
 }
 
-std::optional<SeveralWritings> severalWritingsOf(
-    const Program &program, const GCGraph *root, camel::core::context::Context *context) {
-    if (root == nullptr) {
-        return std::nullopt;
-    }
+namespace {
+
+std::optional<SeveralWritings> severalWritingsIn(
+    const Program &program, const std::vector<GCGraph *> &graphs,
+    camel::core::context::Context *context) {
     SeveralWritings found;
-    for (GCGraph *graph : collectReachableGraphs(program, const_cast<GCGraph *>(root))) {
+    for (GCGraph *graph : graphs) {
         if (graph == nullptr || graph->executable()) {
             continue;
         }
@@ -653,6 +654,27 @@ std::optional<SeveralWritings> severalWritingsOf(
     return found;
 }
 
+} // namespace
+
+std::optional<SeveralWritings> severalWritingsOf(
+    const Program &program, const GCGraph *root, camel::core::context::Context *context) {
+    if (root == nullptr) {
+        return std::nullopt;
+    }
+    return severalWritingsIn(
+        program,
+        collectReachableGraphs(program, const_cast<GCGraph *>(root)),
+        context);
+}
+
+std::optional<SeveralWritings>
+severalWritingsOf(const Function &function, camel::core::context::Context *context) {
+    if (function.graph() == nullptr || function.program() == nullptr) {
+        return std::nullopt;
+    }
+    return severalWritingsIn(*function.program(), collectUsedGraphs(function), context);
+}
+
 void raiseSeveralWritings(const SeveralWritings &found, std::string_view reader) {
     camel::core::error::ExecutionSiteHint hint;
     hint.cachedOrigin  = found.origin;
@@ -669,6 +691,13 @@ void requireSingleWriting(
     const Program &program, const GCGraph *root, camel::core::context::Context &context,
     std::string_view reader) {
     if (const auto found = severalWritingsOf(program, root, &context)) {
+        raiseSeveralWritings(*found, reader);
+    }
+}
+
+void requireSingleWriting(
+    const Function &function, camel::core::context::Context &context, std::string_view reader) {
+    if (const auto found = severalWritingsOf(function, &context)) {
         raiseSeveralWritings(*found, reader);
     }
 }

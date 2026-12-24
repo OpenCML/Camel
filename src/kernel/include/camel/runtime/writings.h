@@ -43,6 +43,8 @@ namespace camel::core::context {
 class Context;
 }
 
+class Function;
+
 namespace camel::runtime {
 
 class GraphTransaction;
@@ -573,6 +575,12 @@ struct SeveralWritings {
 std::optional<SeveralWritings> severalWritingsOf(
     const Program &program, const GCGraph *root, camel::core::context::Context *context = nullptr);
 
+/// The same read for a function value: the graphs its calls use, with each name resolved in the
+/// table that owns the graph or in the table the value carried. A graph an environment table names
+/// but no call of the value reaches is not read.
+std::optional<SeveralWritings>
+severalWritingsOf(const Function &function, camel::core::context::Context *context = nullptr);
+
 /// The entry check of a program transform: `reader` (the transform's name, for the sentence)
 /// reads only a single-writing function. Does nothing when `root` is null or the closure is
 /// single-writing; otherwise raises `RuntimeDiag::SeveralWritings` with the count, the first
@@ -582,6 +590,11 @@ std::optional<SeveralWritings> severalWritingsOf(
 void requireSingleWriting(
     const Program &program, const GCGraph *root, camel::core::context::Context &context,
     std::string_view reader);
+
+/// The same check for a function value: the graphs its calls use are the ones `severalWritingsOf`
+/// reads, so a graph the value does not reach does not decide whether the transform may read it.
+void requireSingleWriting(
+    const Function &function, camel::core::context::Context &context, std::string_view reader);
 
 /// The program with one writing per value in every graph that has several, chosen by `model`
 /// (the program itself when it has none). The commit returns the program to the caller; it does

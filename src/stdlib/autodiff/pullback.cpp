@@ -3131,12 +3131,14 @@ void ForwardRewrite::rewriteClosureCall(
         }
         const GradientGraph gradient =
             buildGradientGraph(engine_.context(), function, withValue, hasAux);
-        // The gradient reads the same captured values as f.
+        // The gradient reads the same captured values as f and keeps its table: the names its calls
+        // use are the ones the value it was made from resolved them in.
         result = ::Function::create(
             gradient.program,
             gradient.graph,
             function->tupleType(),
-            mm::autoSpace());
+            mm::autoSpace(),
+            function->envTable());
         if (::Tuple *closure = function->tuple()) {
             for (size_t i = 0; i < closure->size(); ++i) {
                 result->tuple()->set<slot_t>(i, closure->get<slot_t>(i), function->tupleType());
