@@ -69,3 +69,8 @@ A1（inline `faultSkipAtPc` 快路）、B2（`FramePool::acquireImpl` 的 `activ
 - 墙钟/CPU（pin 0-15、runs=7、正反序、同机；load 正序 8.67/10.12/6.74、反序 8.14/7.05/6.67，均“不可比”）：t2 起墙钟两序降；t16 CPU fib −50%/−47%、map −51%/−57%；t1 不变慢（fib −1.7%/−2.3%、map +0.1%/+1.0%，CPU 在噪声内）；t2/t1 CPU fib 1.19/1.23、map 1.39/1.33；fvm 对照基本不动；等价 fib=same、map=same。
 - 检查：guards 0/0；AST exit 0；traces 0；规则 29 无改；规则 30 `activityTable` 仍单点发布。TSan/changed 不另跑（落点后晋级整层核）。A1 `41718ea69b` 留档不进批（指令数 fib −17,341 −0.00019%、map +91,318 +0.00051%，无稳定下降）；onFork 不批。
 ## 2026-12-24T16:38+08:00 关卡 C-1216-581（b442d8c08b）：lane/C-1216-581-stream-segments @ b442d8c08b；changed 20261224_135234_17872_o37x（基 4db9，-Tier fast -Backends all）1605/1566/14/25，11/14 表内、3 表外有卡（C-578/C-390）、P8a 新红 0；规则 29 未改期望；guards/traces 0
+
+## 2026-12-24T17:50+08:00 C-579 TSan 归因 → C-1216-585（para 组 TSan 24 红）
+- 枝 \ca108cdb55\ run \20261224_162030_58476_stvb\ 与基 e11 run \20261224_172350_57896_jmz9\：各 148 例 108/24/16/1 超时，两侧各 24 红；对称差=基 \prl.nested_depth_three\、枝 \para.handoff/fault_after_caught.prl\。
+- 站点（按含该站点的用例数）：applyRefActions(exec_plan.cpp) 22、giveBackTracedCount(rtdata::Object) 18–19、retainTracedCount(rtdata::Object) 15–16、markSlotHandedOver/handed_over 1–2；均不在 C-579 13 文件内。
+- 最可能来源=refcount 持有者规则改动 \6e1f32a7ab\（12-24 05:17），线索、非定论；C-579 其余判据（changed new=0、7 份 jit 35/0/2、指令数 −0.2949%/−0.0272%、guards/doc-links/traces 0）全达。
