@@ -102,6 +102,18 @@ class TypedTree {
             Undecided,
         };
         Status status = Status::NoMatch;
+        /// How many candidates the resolver collected for the site. A NoMatch with none is a
+        /// site whose candidate source (not its fit) left it unanswered: the body-less native
+        /// group rules (`graph::name`, `graph::exit`) are read from the name layer of a declaring
+        /// module, which the checker's export row does not carry at checking time. The graph
+        /// builder answers exactly that row from its gathered group set; a NoMatch with
+        /// candidates is the checker's refusal and is not re-answered.
+        std::uint32_t candidateCount = 0;
+        /// Every collected candidate was a native rule (no program function or generic was
+        /// collected). A NoMatch on such a row is the checker fitting native rules alone; the
+        /// builder's group path, which holds the same rules with their full signatures, answers
+        /// that row as it did before the checker took the selection.
+        bool candidatesAllNative = false;
         /// The entering stage that produced the resolution: 0 for the written types, 1 for
         /// arguments entering their parameter form, 2 for the stream entrance.
         uint8_t stage = 0;

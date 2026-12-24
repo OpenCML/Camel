@@ -2963,10 +2963,17 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 const auto &selected =
                     groupTyped != nullptr ? groupTyped->selected : GCT::TypedTree::SelectedDecl{};
                 const bool selectedRule = selected.kind == GCT::TypedTree::SelectedDecl::Kind::Rule;
+                // A body-less native declaration selected as a Function/Template may carry its
+                // URI only on the declaration node, not in the record (`mean`, `relu`, `sigmoid`):
+                // recover it from the node the record names, as the candidate source does.
+                // The record names the rule/body by its native URI. The declaration identity is
+                // not a node (a native module function records its declaration), so the URI is
+                // read from the record's own field, never recovered by casting that identity.
+                std::string selectedUri = selected.nativeUri;
                 const bool selectedNative =
                     (selected.kind == GCT::TypedTree::SelectedDecl::Kind::Function ||
                      selected.kind == GCT::TypedTree::SelectedDecl::Kind::Template) &&
-                    !selected.nativeUri.empty();
+                    !selectedUri.empty();
                 // A direct call of a non-generic `#impl` function selects the semantic body; the
                 // DREF the builder follows for that callee is the kernel group, whose one rule is
                 // the implementation the body names. That is the same call, not a second choice.
@@ -2998,7 +3005,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                     GCT::TypedTree::ResolvedOperator operatorOfThisCall = selected.resolvedOperator;
                     if (operatorOfThisCall.uri.empty()) {
                         operatorOfThisCall.uri =
-                            selectedImplBody ? kernelOfGroup->uri : selected.nativeUri;
+                            selectedImplBody ? kernelOfGroup->uri : selectedUri;
                     }
                     res = resolveSelectedOperatorRule(
                         ops,
@@ -3026,12 +3033,17 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             }
             if (!res.has_value() &&
                 (groupResolution == nullptr ||
-                 groupResolution->status == GCT::TypedTree::ResolutionRecord::Status::Undecided)) {
+                 groupResolution->status == GCT::TypedTree::ResolutionRecord::Status::Undecided ||
+                 (groupResolution->status == GCT::TypedTree::ResolutionRecord::Status::NoMatch &&
+                  (groupResolution->candidateCount == 0 ||
+                   groupResolution->candidatesAllNative)))) {
                 // The checker left this call without a selected body: it never walked a
-                // compiler-made call, or a candidate's type-layer condition is beyond its
-                // reading. The group's rules are the fallback until that reading reaches the
-                // checker; a record that selected, refused or found the call ambiguous is not
-                // re-answered here.
+                // compiler-made call, a candidate's type-layer condition is beyond its reading,
+                // or its candidate source had nothing at all (a body-less native group rule such
+                // as `graph::name`/`graph::exit`, whose name layer the checker's export row does
+                // not carry). The group's rules are the fallback until that reading reaches the
+                // checker; a record that selected, refused a collected candidate or found the
+                // call ambiguous is not re-answered here.
                 res = resolveUnrecordedGroupedCall(
                     ops,
                     resolutionInputs.explicitTypes,
@@ -3082,6 +3094,41 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 }
             }
             if (res.has_value()) {
+                // The chosen rule may name ordinary parameters the call left to a default
+                // (`slice`'s `step`, `debug::print`'s `place`, `error`'s `message`). The
+                // resolution above appended their types and static slots for the chosen URI;
+                // the call now gets the declaration's static node for each, at the parameter
+                // position the default fills. A heterogeneous group has no single declaration
+                // for `defaultsOfCallee`, so this is where its short call becomes complete.
+                if (FunctionType *chosenSignature = (*res)->funcType();
+                    chosenSignature != nullptr) {
+                    const size_t count = chosenSignature->normTypesCount();
+                    const size_t fixed =
+                        chosenSignature->hasRest() && count > 0 ? count - 1 : count;
+                    if (normInputTypes.size() < fixed) {
+                        const auto native = nativeDefaults_.find((*res)->uri());
+                        bool complete     = native != nativeDefaults_.end();
+                        if (complete) {
+                            for (size_t i = normInputTypes.size(); i < fixed; ++i) {
+                                if (i >= native->second.norm.size() ||
+                                    !native->second.norm[i].has_value() ||
+                                    native->second.norm[i]->data == nullptr) {
+                                    complete = false;
+                                    break;
+                                }
+                            }
+                        }
+                        if (complete) {
+                            for (size_t i = normInputTypes.size(); i < fixed; ++i) {
+                                const auto &value  = *native->second.norm[i];
+                                node_handle_t node = defaultArgumentNode(value);
+                                normInputs.push_back(Argument{node, value.expr, std::nullopt});
+                                normInputTypes.push_back(value.data->type());
+                                resolutionInputs.statics.push_back(staticArgOf(node));
+                            }
+                        }
+                    }
+                }
                 checkIndexAxis();
                 // A call that resolves in an `#impl` function's kernel group reaches the
                 // implementation: what its declaration grants is used here, so it is asked here

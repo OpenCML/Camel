@@ -1699,6 +1699,13 @@ struct TypeChecker::Impl {
                 facts->status = gct::TypedTree::ResolutionRecord::Status::Undecided;
                 break;
             }
+            facts->candidateCount = static_cast<std::uint32_t>(resolution.candidates.size());
+            facts->candidatesAllNative =
+                !resolution.candidates.empty() &&
+                std::all_of(
+                    resolution.candidates.begin(),
+                    resolution.candidates.end(),
+                    [](const Candidate &candidate) { return candidate.native; });
             facts->stage               = resolution.stage;
             facts->initialAdapted      = resolution.initialAdapted;
             facts->literalRetryAdapted = resolution.literalRetryAdapted;

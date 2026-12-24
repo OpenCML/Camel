@@ -85,6 +85,19 @@ class OverloadCandidateSource {
         const camel::core::type::type_vec_t &normTypes, bool declaringModules,
         std::optional<camel::core::OperId> operatorRef = std::nullopt) = 0;
 
+    /// The own name candidates of the modules that declare the argument types. A native module
+    /// function (`graph::name`, `graph::exit`) is read from the declaring module's own name layer,
+    /// which the imports and prelude layers of the call's module need not carry at checking time;
+    /// the layers of the call itself are not added again.
+    virtual std::vector<Candidate> declaringModuleNameCandidates(
+        const std::string &name, const camel::core::type::type_vec_t &withTypes,
+        const camel::core::type::type_vec_t &normTypes) {
+        (void)name;
+        (void)withTypes;
+        (void)normTypes;
+        return {};
+    }
+
     /// The value type of a range and the array type it converts to, read from the prelude's own
     /// declarations; null when that layer has not stated them. The operator path asks for these
     /// to try the range entrance after a written-type no-match.

@@ -840,6 +840,63 @@ std::vector<Candidate> OverloadCandidates::operatorCandidates(
                     }
                 }
             }
+            // A module's body-less native function is also a rule of the group under its name
+            // (`graph::name`, `graph::exit`): the module's name layer, not its operator overload
+            // table, holds it. Ask the declaring module itself for the name, as the builder's
+            // group lookup does when it reads that module's rules.
+            for (const Candidate &nativeCandidate : nameCandidates(*module, group, false, false)) {
+                const bool known = std::any_of(out.begin(), out.end(), [&](const Candidate &kept) {
+                    if (kept.form != nativeCandidate.form) {
+                        return false;
+                    }
+                    if (nativeCandidate.nativeRule != nullptr || kept.nativeRule != nullptr) {
+                        return kept.nativeRule == nativeCandidate.nativeRule;
+                    }
+                    return kept.node == nativeCandidate.node &&
+                           kept.ruleUri == nativeCandidate.ruleUri;
+                });
+                if (!known) {
+                    out.push_back(nativeCandidate);
+                }
+            }
+        }
+    }
+    return out;
+}
+
+std::vector<Candidate> OverloadCandidates::declaringModuleNameCandidates(
+    const std::string &name, const camel::core::type::type_vec_t &withTypes,
+    const camel::core::type::type_vec_t &normTypes) {
+    std::vector<Candidate> out;
+    (void)withTypes;
+    (void)normTypes;
+    if (name.empty()) {
+        return out;
+    }
+    if (builder_.program_ == nullptr) {
+        return out;
+    }
+    for (const auto &[owner, unit] : builder_.program_->units_) {
+        (void)unit;
+        if (owner == nullptr) {
+            continue;
+        }
+        const int layer = layerOf(owner);
+        for (const Candidate &candidate : nameCandidates(*owner, name, false, false)) {
+            const bool known = std::any_of(out.begin(), out.end(), [&](const Candidate &kept) {
+                if (kept.form != candidate.form) {
+                    return false;
+                }
+                if (candidate.nativeRule != nullptr || kept.nativeRule != nullptr) {
+                    return kept.nativeRule == candidate.nativeRule;
+                }
+                return kept.node == candidate.node && kept.ruleUri == candidate.ruleUri;
+            });
+            if (!known) {
+                Candidate added = candidate;
+                added.layer     = layer;
+                out.push_back(std::move(added));
+            }
         }
     }
     return out;

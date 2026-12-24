@@ -303,7 +303,8 @@ std::vector<Candidate> collectCandidates(const UseSite &site, const ResolveEnv &
             (candidate.form == Candidate::Form::OperatorRule ||
              candidate.form == Candidate::Form::OperatorGroup)) {
             // Operator candidates are the Operator use site's business; the ordinary paths never
-            // take one.
+            // take one. A native module function whose declaration layer is empty is added as a
+            // rule by the one overlay below, after the ordinary row has been built.
             return;
         }
         if (candidate.node == nullptr && candidate.declaration == nullptr &&
@@ -512,6 +513,44 @@ std::vector<Candidate> collectCandidates(const UseSite &site, const ResolveEnv &
                  env.candidates->nameCandidates(*env.user, site.name, askImported, askBuiltin)) {
                 add(std::move(candidate));
             }
+        }
+    }
+    // The ordinary row found nothing, and a native module function (`graph::name` on the Graph of
+    // a view, `graph::exit` on a Draft) is read from the name layer of the module that declares
+    // its argument types. At checking time the call's own imports/prelude rows need not carry
+    // that module's native layer (the graph builder reaches it later from its gathered operator
+    // set), so add those declaring modules' own name candidates here. Only when the ordinary row
+    // is empty, and only those modules' own layer: adding them beside a row that already answered
+    // (`println` in the prelude) made the call ambiguous.
+    if (out.empty() && site.kind == UseSiteKind::Call && !site.operatorSite &&
+        env.candidates != nullptr && env.user != nullptr && site.name != "") {
+        camel::core::type::type_vec_t withTypes;
+        withTypes.reserve(site.withArgs.size());
+        for (const ArgView &arg : site.withArgs) {
+            withTypes.push_back(arg.type);
+        }
+        camel::core::type::type_vec_t normTypes;
+        normTypes.reserve(site.normArgs.size());
+        for (const ArgView &arg : site.normArgs) {
+            normTypes.push_back(arg.type);
+        }
+        // The row is empty: this overlay is the one place that turns to the declaring modules'
+        // own name layer. A module whose name layer states a declaration keeps it; a body-less
+        // native rule (`graph::name`, `graph::exit`) joins only when no declaration answered,
+        // which is why an ordinary `println` (its declaration row is not empty) never sees the
+        // group rule beside it. `add` still rejects operator rules for ordinary sites.
+        std::vector<Candidate> declared =
+            env.candidates->declaringModuleNameCandidates(site.name, withTypes, normTypes);
+        const bool hasOrdinary =
+            std::any_of(declared.begin(), declared.end(), [](const Candidate &c) {
+                return c.form != Candidate::Form::OperatorRule;
+            });
+        for (Candidate &candidate : declared) {
+            if (candidate.form == Candidate::Form::OperatorGroup ||
+                (hasOrdinary && candidate.form == Candidate::Form::OperatorRule)) {
+                continue;
+            }
+            out.push_back(std::move(candidate));
         }
     }
     return out;
@@ -799,11 +838,15 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
     if (candidate.decorated || candidate.form == Candidate::Form::OperatorGroup ||
         (candidate.form == Candidate::Form::OperatorRule && site.kind != UseSiteKind::Operator &&
          !site.operatorSite)) {
-        // A group reached by an ordinary call whose written arguments leave a default to the
-        // builder (`debug::print(5)`'s `place`, `error(kind)`'s `message`, `slice`'s `end` and
-        // `step`) is not refused here: the builder completes the call and reads the group. A
-        // group with no default to fill is still not a candidate of an ordinary call.
-        if (candidate.form == Candidate::Form::OperatorRule && candidate.defaults != nullptr) {
+        // A group reached by an ordinary call may take parameters the call leaves to a default
+        // the builder completes (`debug::print(5)`'s `place`, `error(kind)`'s `message`,
+        // `slice(...)`'s `step`). A native rule's defaults are known only to the builder's rule
+        // table, not to `candidate.defaults`; leave a short native call undecided instead of
+        // refusing it here. A program rule's defaults are in the tree. A group with no default
+        // to fill is still not a candidate of an ordinary call.
+        if (candidate.form == Candidate::Form::OperatorRule &&
+            (candidate.defaults != nullptr || candidate.nativeRule != nullptr ||
+             candidate.native)) {
             if (const FunctionType *asked = signatureOf(candidate); asked != nullptr) {
                 const size_t normCount = asked->normTypesCount();
                 const size_t fixedNorm =
@@ -903,15 +946,17 @@ Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &e
     }
     if (!hasRest && !withPack) {
         if (site.normArgs.size() != normCount) {
-            if (site.normArgs.size() < normCount && candidate.defaults != nullptr &&
-                !candidate.defaults->norm.empty()) {
+            if (site.normArgs.size() < normCount &&
+                ((candidate.defaults != nullptr && !candidate.defaults->norm.empty()) ||
+                 candidate.nativeRule != nullptr || candidate.native)) {
                 fit.state = Fit::State::Undecided;
             }
             return fit;
         }
     } else {
         if (site.normArgs.size() < fixedNorm) {
-            if (candidate.defaults != nullptr && !candidate.defaults->norm.empty()) {
+            if ((candidate.defaults != nullptr && !candidate.defaults->norm.empty()) ||
+                candidate.nativeRule != nullptr || candidate.native) {
                 fit.state = Fit::State::Undecided;
             }
             return fit;
@@ -1312,8 +1357,10 @@ Fit fitOperator(const UseSite &site, const Candidate &candidate, const ResolveEn
         // `end`/`step`): a rule asked with the written arguments alone refuses, and a refusal
         // recorded here would stop the builder from making the call the default completes. Leave
         // such a candidate undecided; the builder's own reading answers it.
-        if (candidate.defaults != nullptr) {
-            if (const FunctionType *asked = signatureOf(candidate); asked != nullptr) {
+        if (candidate.defaults != nullptr || candidate.native) {
+            const FunctionType *asked =
+                candidate.signature != nullptr ? candidate.signature : signatureOf(candidate);
+            if (asked != nullptr) {
                 const size_t withCount = asked->withTypesCount();
                 const size_t normCount = asked->normTypesCount();
                 const size_t fixedWith =
@@ -1322,6 +1369,20 @@ Fit fitOperator(const UseSite &site, const Candidate &candidate, const ResolveEn
                     asked->hasRest() && normCount > 0 ? normCount - 1 : normCount;
                 if (site.withArgs.size() < fixedWith || site.normArgs.size() < fixedNorm) {
                     return std::nullopt;
+                }
+            } else if (candidate.defaults != nullptr) {
+                // A native resolver that computes its signature has no written parameter list
+                // here, so the declaration's own default table is the only statement of which
+                // arguments the call may leave out (`error(kind)`'s message).
+                for (size_t i = site.withArgs.size(); i < candidate.defaults->with.size(); ++i) {
+                    if (candidate.defaults->with[i].expr != nullptr) {
+                        return std::nullopt;
+                    }
+                }
+                for (size_t i = site.normArgs.size(); i < candidate.defaults->norm.size(); ++i) {
+                    if (candidate.defaults->norm[i].expr != nullptr) {
+                        return std::nullopt;
+                    }
                 }
             }
         }
@@ -1414,6 +1475,12 @@ Fit fitOperator(const UseSite &site, const Candidate &candidate, const ResolveEn
     };
     if (signatureOf(candidate) != nullptr) {
         Fit bySignature = fitCall(site, candidate, env);
+        if (bySignature.conditionFailed || bySignature.conditionUnknown) {
+            // The written signature fit and the rule's `when` decided the call; a resolver that
+            // would refuse the concrete arguments after the condition already failed must not
+            // turn the unmet condition into a plain no-match (`edit d from 5`).
+            return bySignature;
+        }
         if (bySignature.state != Fit::State::No) {
             if (bySignature.state == Fit::State::Yes && candidate.genericTemplate) {
                 // The written form binds a generic rule's variables; whether the rule itself
@@ -2133,7 +2200,14 @@ Resolution resolveStage(
                 // yet, and completion does not place a call it cannot state the result of; its
                 // parameters still fit, so it keeps the written site like a rule. Only a
                 // signature that places the call but fails to complete it is a binding refusal.
-                if (candidate.signature == nullptr || !candidate.signature->hasExitType()) {
+                // The binding plan only places arguments the call wrote. A rule whose ordinary
+                // defaults live with its declaration (a native rule's, kept by the builder under
+                // its URI, not in the tree) cannot be completed here: the fit below must read the
+                // written call and leave the short call to the builder, not reject it as a
+                // mismatch. A candidate with no signature to bind keeps its site for the same
+                // reason (the fit reads names and arity as it did before binding).
+                if (candidate.signature == nullptr || !candidate.signature->hasExitType() ||
+                    candidate.native || candidate.defaults != nullptr) {
                     // Keep the original site for this candidate.
                 } else {
                     fits.push_back(Fit{});
@@ -2157,7 +2231,12 @@ Resolution resolveStage(
             fit = fitTypeApplication(effectiveSite, candidate, env);
         } else if (effectiveSite.kind == UseSiteKind::Predicate) {
             fit = fitPredicate(effectiveSite, candidate, env);
-        } else if (effectiveSite.kind == UseSiteKind::Operator) {
+        } else if (
+            effectiveSite.kind == UseSiteKind::Operator || effectiveSite.operatorSite ||
+            (candidate.form == Candidate::Form::OperatorRule && candidate.native)) {
+            // A native module function declared as its module's operator group (`graph::exit`,
+            // `graph::name`, `array::append_arr`) is an ordinary call as well as a group rule;
+            // the rule's own resolver answers it, as the builder's group path always did.
             fit = fitOperator(candidateSite, candidate, env);
         } else {
             fit = fitCall(candidateSite, candidate, env);

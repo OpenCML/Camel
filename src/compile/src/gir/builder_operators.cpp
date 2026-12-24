@@ -1141,8 +1141,18 @@ std::optional<oper_idx_ptr_t> Builder::resolveUnrecordedGroupedCall(
                 ruleWith = *completed;
             }
         }
+        // A heterogeneous group (`slice_sub`/`slice_str`/`slice_bytes`, `debug::print`'s two
+        // forms, `error`) has no single declaration for `defaultsOfCallee` to read; its rule
+        // URI does name the declaration whose ordinary defaults the call leaves out.
+        type_vec_t ruleNorm = normTypes;
+        std::vector<camel::core::type::StaticArg> ruleStatics(
+            normStatics.begin(),
+            normStatics.end());
+        if (declared != nullptr) {
+            completeNormDefaultsForUri(uri, declared, ruleNorm, ruleStatics);
+        }
         auto result =
-            active->resolveForCall(explicitTypes, expectedResult, ruleWith, normTypes, normStatics);
+            active->resolveForCall(explicitTypes, expectedResult, ruleWith, ruleNorm, ruleStatics);
         if (!result && declared != nullptr) {
             type_vec_t entered = ruleWith;
             bool changed       = false;
@@ -1163,8 +1173,8 @@ std::optional<oper_idx_ptr_t> Builder::resolveUnrecordedGroupedCall(
                     explicitTypes,
                     expectedResult,
                     ruleWith,
-                    normTypes,
-                    normStatics);
+                    ruleNorm,
+                    ruleStatics);
             }
         }
         if (!result) {
@@ -1174,14 +1184,14 @@ std::optional<oper_idx_ptr_t> Builder::resolveUnrecordedGroupedCall(
         type_vec_t verdictTypes = explicitTypes;
         if (explicitTypes.empty()) {
             if (const auto *entered = dynamic_cast<const DeclaredFuncTypeResolver *>(active.get());
-                entered != nullptr && !entered->resolve(ruleWith, normTypes).has_value()) {
+                entered != nullptr && !entered->resolve(ruleWith, ruleNorm).has_value()) {
                 if (auto fromExpected = entered->typesFromExpected(expectedResult)) {
                     verdictTypes = std::move(*fromExpected);
                 }
             }
         }
         const RuleVerdict verdict =
-            ruleVerdictForCall(active, ops->name(), ruleWith, normTypes, &condition, verdictTypes);
+            ruleVerdictForCall(active, ops->name(), ruleWith, ruleNorm, &condition, verdictTypes);
         if (verdict == RuleVerdict::ConditionUnmet) {
             unmet.emplace_back(active->signature(), std::move(condition));
             continue;
@@ -1304,12 +1314,19 @@ std::optional<oper_idx_ptr_t> Builder::resolveSelectedOperatorRule(
                     ruleWith = *completed;
                 }
             }
+            type_vec_t ruleNorm = normTypes;
+            std::vector<camel::core::type::StaticArg> ruleStatics(
+                normStatics.begin(),
+                normStatics.end());
+            if (declared != nullptr) {
+                completeNormDefaultsForUri(uri, declared, ruleNorm, ruleStatics);
+            }
             auto result = active->resolveForCall(
                 explicitTypes,
                 expectedResult,
                 ruleWith,
-                normTypes,
-                normStatics);
+                ruleNorm,
+                ruleStatics);
             if (!result && declared != nullptr) {
                 // The payload of a `T?` / `T!` parameter enters the form; the call's own
                 // arguments decide it, as for every selected rule.
@@ -1332,8 +1349,8 @@ std::optional<oper_idx_ptr_t> Builder::resolveSelectedOperatorRule(
                         explicitTypes,
                         expectedResult,
                         ruleWith,
-                        normTypes,
-                        normStatics);
+                        ruleNorm,
+                        ruleStatics);
                 }
             }
             if (result.has_value()) {
@@ -1361,6 +1378,35 @@ std::optional<oper_idx_ptr_t> Builder::resolveSelectedOperatorRule(
             "group holds no rule under that URI; the selected signature is not used as a fallback",
             ops->name(),
             selected.uri));
+}
+
+bool Builder::completeNormDefaultsForUri(
+    const std::string &uri, FunctionType *signature, type_vec_t &normTypes,
+    std::vector<camel::core::type::StaticArg> &statics) const {
+    if (signature == nullptr) {
+        return false;
+    }
+    const size_t count = signature->normTypesCount();
+    const size_t fixed = signature->hasRest() && count > 0 ? count - 1 : count;
+    if (normTypes.size() >= fixed) {
+        return false;
+    }
+    const auto native = nativeDefaults_.find(uri);
+    if (native == nativeDefaults_.end()) {
+        return false;
+    }
+    for (size_t i = normTypes.size(); i < fixed; ++i) {
+        if (i >= native->second.norm.size() || !native->second.norm[i].has_value() ||
+            native->second.norm[i]->data == nullptr) {
+            return false;
+        }
+    }
+    for (size_t i = normTypes.size(); i < fixed; ++i) {
+        const auto &value = *native->second.norm[i];
+        normTypes.push_back(value.data->type());
+        statics.emplace_back();
+    }
+    return true;
 }
 
 std::optional<type_vec_t> Builder::withTypesCompletedFor(

@@ -1594,6 +1594,16 @@ class Builder {
     /// of a generic declaration. Null for a function value, an operator, or an overload set.
     const std::vector<std::optional<ParameterDefaultValue>> *
     defaultsOfCallee(node_handle_t callee, bool isWith) const;
+    /// The static node one declaration default is carried by (shared by every call in the graph).
+    node_handle_t defaultArgumentNode(const ParameterDefaultValue &value);
+    /// Append the native rule's ordinary (norm) defaults to a call that leaves them out. A
+    /// heterogeneous operator group has no single declaration for `defaultsOfCallee` to read;
+    /// once the rule's URI is known (a selected record or the fallback's own choice) its
+    /// defaults are under that URI. Types and (empty) static slots are appended; the caller
+    /// appends the argument nodes once the chosen URI is known.
+    bool completeNormDefaultsForUri(
+        const std::string &uri, FunctionType *signature, camel::core::type::type_vec_t &normTypes,
+        std::vector<camel::core::type::StaticArg> &statics) const;
     /// One declaration a name stands for: the names of its parameters -- `with` ones first, then
     /// the ordinary ones -- and the owner its parameter defaults are kept under (a graph, a
     /// generic template, or the URI of a native rule).
