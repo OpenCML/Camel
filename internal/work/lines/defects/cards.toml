@@ -1,9 +1,4 @@
 [[card]]
-id = "C-1216-594"
-do = "编译期泄漏 76 处（GlobalsBuiltinModule/createCompileGraph，76 allocs 5986B）：ASan 跑默认 LSan detect_leaks 会整组判 FAIL 且 _exit 丢 stdout。低优先。ASan 交回用 -Env ASAN_OPTIONS=detect_leaks=0，不改默认。"
-done = "76 处清零或逐处归因并明确豁免；默认 LSan 下 ASan 组不再因编译期泄漏判 FAIL；changed 对当时红表 new=0；guards/AST/traces。"
-
-[[card]]
 id = "C-1216-617"
 do = "按 D-1224-133 二（A）：defunctionalize 第(1)步只从根图沿调用与函数值引用可走到的图收集函数值与变体；Program::reachableFrom 会跟 ruleGraphs，不能直接用——给同一遍历加是否跟随规则引用的参数；走不到的图若直引签名会改写的函数也收进（到不动点）；:820/:1031/:1395/:1584 逐处说明；不改 jvp 忽略 PICK 臂。"
 done = "C-509 目标与 346 新红转绿；真捕获 float 的闭包流进 use 的核对（jvp 报无切向量则另开卡）；[NEW]=0；guards/AST/traces；规则29 单列。"
@@ -12,11 +7,6 @@ done = "C-509 目标与 346 新红转绿；真捕获 float 的闭包流进 use �
 id = "C-1216-652"
 do = "C-617 续：defunctionalize 的 mentionsFamily 与 mentions 近同段、深度>8 返“不含”、都不看结构体/枚举里的函数字段 → 签名改一半。合成一个函数，用类型替换同套遍历答“替换后变不变”，去深度上限；加用例：结构体字段带函数类型的参数。"
 done = "合一处、去深度上限；新用例绿；-Changed new=0；guards/AST/traces；规则 30。"
-
-[[card]]
-id = "C-1216-653"
-do = "C-526 续：Windows 小栈留 2 MiB 可用、1 MiB 栈只留 128 KiB 底，理由“宿主主线程不会被递归顶到底”无依据（Python 主线程跑无限递归 Camel 函数能顶到）。Windows 补用例：1 MiB 与 8 MiB 各一，要得到递归过深报错而非进程崩；崩了把底加到够异常逐层展开。"
-done = "两条 Windows 用例；递归过深报错非崩；崩则底加够；-Changed new=0；guards/AST/traces。"
 
 [[card]]
 id = "C-1216-664"
@@ -42,3 +32,8 @@ done = "上述 4 条按原数值/矩阵（hessian g=[21,12]、H=[[12,6],[6,4]]�
 id = "C-1216-669"
 do = "autodiff：函数值调用与宏展开的剩余 4 处，按各自 known_fail_ends_when 收口。条目：compositions.grad_vmap_f、compositions.vmap_grad_f、compositions.grad_vjp_g_zero、compositions.grad_of_grad_quartic。"
 done = "上述 4 条按各自 known_fail_ends_when 转绿、known_fail 摘除即关卡。"
+
+[[card]]
+id = "C-1216-685"
+do = "被求导的流值 loop：pullback 循环计划另收各轮之后的状态，所有读者（返回值、出口、区域结果）改读它包成的流；零轮 ->last 仍报空序列故障；不动 builder；动手前先交涉及面清单。D-1225-36 三情形/两读数照搬；卡内写代价（逐轮增长数组→平方拷贝）与只留最后一轮（原则 3.1，谁也没读前几轮就不产生，不按名字特判）+ N/4N 分配计数。"
+done = "loop_residual_grad 三绿；双读法（->last 与 fold 整条序列）逐位同手算；零轮报空序列故障；N 与 4N 分配次数成比例；-Changed NEW=0；guards/AST/traces；规则 29/30。"

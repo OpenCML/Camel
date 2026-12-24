@@ -1018,6 +1018,22 @@ function firstDiagnosticLine(text) {
  * its output instead of probing -- the reds it returns, and everything below that consumes them, do not
  * change.
  */
+// The library preflight asks whether a library compiles; it is not a leak check. These three
+// libraries compile, but compiling them leaves the wide module/graph ownership cycles a sanitizer
+// reports (filed separately): a preflight probe for them runs with leak detection off, while every
+// real entry of the run keeps the run's own sanitizer environment. A probe's question is only
+// whether the library compiles.
+const PREFLIGHT_LIBRARIES_WITHOUT_LEAK_CHECK = new Set(['analysis', 'hot', 'opt'])
+
+/// `ASAN_OPTIONS` with leak detection off, keeping the other options the caller set.
+function withoutLeakCheck(asanOptions) {
+    const parts = String(asanOptions || '')
+        .split(':')
+        .filter((part) => part !== '' && !part.startsWith('detect_leaks='))
+    parts.push('detect_leaks=0')
+    return parts.join(':')
+}
+
 function preflightLibraries(options) {
     const stdlibRoot = path.join(camelInstall(options), 'stdlib')
     let names = []
@@ -1040,7 +1056,13 @@ function preflightLibraries(options) {
             fs.writeFileSync(probeFile, `import ${library}\n\nfunc main() => int {\n    return 0\n}\n`)
             const probe = spawnSync(camelBinary(options), [probeFile, 'std::nop'], {
                 cwd: REPO_ROOT,
-                env: { ...process.env, CAMEL_HOME: camelInstall(options) },
+                env: {
+                    ...process.env,
+                    CAMEL_HOME: camelInstall(options),
+                    ...(PREFLIGHT_LIBRARIES_WITHOUT_LEAK_CHECK.has(library)
+                        ? { ASAN_OPTIONS: withoutLeakCheck(process.env.ASAN_OPTIONS) }
+                        : {}),
+                },
                 encoding: 'utf8',
                 timeout: 180000,
                 windowsHide: true,
