@@ -233,17 +233,53 @@ void Program::holdClosureOf(const Function &function) {
     if (tables != nullptr) {
         setEnvTables(tables);
     }
+    const Program *owner = function.program();
+    const auto versionOf = [&](GCGraph *graph) -> GCGraph * {
+        if (graph == root || owner == nullptr) {
+            return graph;
+        }
+        if (GCGraph *held = owner->graph(graph->id()); held != nullptr) {
+            return held;
+        }
+        return graph;
+    };
+    const auto bindVersion = [&](GCGraph *version, const EnvTable *home) {
+        bind(version->id(), version);
+        if (tables == nullptr) {
+            return;
+        }
+        const EnvTable *table = home;
+        if (owner != nullptr) {
+            const auto &ownerTables = owner->graphEnvTables();
+            if (const auto found = ownerTables.find(version->id());
+                found != ownerTables.end() && found->second != nullptr) {
+                table = found->second;
+            }
+        }
+        if (const EnvTable *mapped =
+                table != nullptr ? tables->table(table->moduleKey()) : nullptr) {
+            graphTables_[version->id()] = mapped;
+        } else if (home != nullptr && home != table) {
+            if (const EnvTable *mappedHome = tables->table(home->moduleKey())) {
+                graphTables_[version->id()] = mappedHome;
+            }
+        }
+    };
+    const EnvTable *rootHome = nullptr;
     for (const auto &[graph, home] : reachable) {
         if (graph == nullptr) {
             continue;
         }
-        bind(graph->id(), graph);
-        if (tables != nullptr && home != nullptr) {
-            if (const EnvTable *mapped = tables->table(home->moduleKey())) {
-                graphTables_[graph->id()] = mapped;
-            }
+        if (graph == root) {
+            rootHome = home;
+            continue;
         }
+        bindVersion(versionOf(graph), home);
     }
+    // The root's version wins under its own id: a whole-program closure can reach an older version
+    // of the root's graph through a table entry (a function a commit made keeps the id of the
+    // function it was opened on), and a reader of this closure must see the value's own graph.
+    bindVersion(root, rootHome);
     setRoot(root);
 }
 

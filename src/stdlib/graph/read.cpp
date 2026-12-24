@@ -100,24 +100,34 @@ namespace err = camel::core::error;
 // of this module resolve the same handles, and one resolution is what keeps a draft node from
 // being read as a published one in one file and correctly in the other.
 
-Handle *graphHandle(const Program *program, GraphId graph) {
-    return Handle::create(HandleKind::Graph, program, graph, 0, nullptr, mm::autoSpace());
+Handle *graphHandle(const ::Function *function, const Program *closure, GraphId graph) {
+    return Handle::create(HandleKind::Graph, function, closure, graph, 0, nullptr, mm::autoSpace());
 }
 
-Handle *nodeHandle(const Program *program, GraphId graph, uint32_t node) {
-    return Handle::create(HandleKind::Node, program, graph, node, nullptr, mm::autoSpace());
+Handle *
+nodeHandle(const ::Function *function, const Program *closure, GraphId graph, uint32_t node) {
+    return Handle::create(
+        HandleKind::Node,
+        function,
+        closure,
+        graph,
+        node,
+        nullptr,
+        mm::autoSpace());
 }
 
 /// The handle of a node read from `from`: the same draft when `from` names one, otherwise the
-/// same program and graph. A draft is named by the transaction that owns it, and the value that
-/// holds the session is carried along, so an edit reaches the draft through the node it is given.
+/// same function value and closure and graph. A draft is named by the transaction that owns it,
+/// and the value that holds the session is carried along, so an edit reaches the draft through
+/// the node it is given.
 Handle *nodeHandle(const Handle *from, gc_node_ref_t node) {
     if (const auto *transaction = from->transaction()) {
         return Handle::createInTransaction(*transaction, node, from->draft(), mm::autoSpace());
     }
     return Handle::create(
         HandleKind::Node,
-        from->program(),
+        from->function(),
+        from->closure(),
         from->graph(),
         node,
         nullptr,
@@ -204,7 +214,7 @@ class CanonicalSolve {
 /// that returned the whole graph's table would copy it n^2 times and turn the pass quadratic on a
 /// cost the answer never needed.
 uint32_t canonicalNumberOf(const Handle *handle) {
-    const Program *program = handle->program();
+    const Program *program = handle->closure();
     const GCGraph &graph   = graphOf(handle, "graph.id");
     const uint32_t ref     = handle->index();
     const auto pick        = [ref](const std::vector<uint32_t> &numbers) {
@@ -262,7 +272,7 @@ slot_t nodesKernel(ArgsView &, ArgsView &norm, Context &) {
     // -- two statements swapped, a variable renamed -- give one order here, so a pass that pairs
     // neighbours in it gives one answer for both.
     for (uint32_t ref : canonicalNodeRefs(handle)) {
-        items.push_back(nodeHandle(handle->program(), handle->graph(), ref));
+        items.push_back(nodeHandle(handle->function(), handle->closure(), handle->graph(), ref));
     }
     return handleArray(HandleKind::Node, items);
 }
@@ -330,7 +340,7 @@ slot_t graphsKernel(ArgsView &, ArgsView &norm, Context &) {
     }
     // A published graph answers the graphs it reaches the same way a draft does for a
     // function: its own and every graph it calls, once each, in the order of their ids.
-    const Program *program = handle->program();
+    const Program *program = handle->closure();
     const GCGraph *reached = handle->publishedGraph();
     if (program == nullptr || reached == nullptr) {
         err::throwRuntimeFault(
@@ -344,7 +354,7 @@ slot_t graphsKernel(ArgsView &, ArgsView &norm, Context &) {
     });
     std::vector<Handle *> items;
     for (const auto *graph : graphs) {
-        items.push_back(graphHandle(program, graph->id()));
+        items.push_back(graphHandle(handle->function(), program, graph->id()));
     }
     return handleArray(HandleKind::Graph, items);
 }
@@ -396,7 +406,7 @@ slot_t exitKernel(ArgsView &, ArgsView &norm, Context &) {
     }
     return makeSomeAt(
         std::source_location::current(),
-        toSlot(nodeHandle(handle->program(), handle->graph(), out)),
+        toSlot(nodeHandle(handle->function(), handle->closure(), handle->graph(), out)),
         TupleType::nullable(HandleType::get(HandleKind::Node)));
 }
 
@@ -646,7 +656,7 @@ bool graphIsRecursive(const Function &function, const GCGraph &graph) {
 
 slot_t recursiveGraphKernel(ArgsView &, ArgsView &norm, Context &) {
     const auto *handle = norm.get<Handle *>(0);
-    return toSlot<Bool>(graphIsRecursive(handle->program(), graphOf(handle, "graph.recursive")));
+    return toSlot<Bool>(graphIsRecursive(handle->closure(), graphOf(handle, "graph.recursive")));
 }
 
 /// `recursive` of a function value, asked without making the graph a handle.
@@ -765,8 +775,14 @@ slot_t opKernel(ArgsView &, ArgsView &norm, Context &) {
     } else {
         oper = graphOf(handle, "graph.op").nodeBodyAs<GCOperBody>(handle->index())->oper;
     }
-    Handle *op =
-        Handle::create(HandleKind::Op, nullptr, GraphId::Invalid, oper, nullptr, mm::autoSpace());
+    Handle *op = Handle::create(
+        HandleKind::Op,
+        nullptr,
+        nullptr,
+        GraphId::Invalid,
+        oper,
+        nullptr,
+        mm::autoSpace());
     return makeSomeAt(
         std::source_location::current(),
         toSlot(op),
@@ -870,7 +886,7 @@ slot_t isPureKernel(ArgsView &, ArgsView &norm, Context &ctx) {
             const camel::runtime::GCGraph &graph = graphOf(handle, "graph.is_pure");
             pure                                 = camel::runtime::fact::operatorEffectsOf(
                                                        ctx.factsStore(),
-                                                       *handle->program(),
+                                                       *handle->closure(),
                                                        graph,
                                                        handle->index())
                                                        .pure();
@@ -955,8 +971,14 @@ slot_t typeOfKernel(ArgsView &, ArgsView &norm, Context &) {
     if (type == nullptr) {
         return NullSlot;
     }
-    Handle *ref =
-        Handle::create(HandleKind::TypeRef, nullptr, GraphId::Invalid, 0, type, mm::autoSpace());
+    Handle *ref = Handle::create(
+        HandleKind::TypeRef,
+        nullptr,
+        nullptr,
+        GraphId::Invalid,
+        0,
+        type,
+        mm::autoSpace());
     return makeSomeAt(
         std::source_location::current(),
         toSlot(ref),
@@ -1035,7 +1057,7 @@ slot_t calleeKernel(ArgsView &, ArgsView &norm, Context &) {
         }
         return makeSomeAt(
             std::source_location::current(),
-            toSlot(graphHandle(program, callee->id())),
+            toSlot(graphHandle(handle->function(), program, callee->id())),
             nullableOf(HandleType::get(HandleKind::Graph)));
     }
     const GCNode &node   = nodeOfFrozen(handle, "graph.callee");
@@ -1043,7 +1065,7 @@ slot_t calleeKernel(ArgsView &, ArgsView &norm, Context &) {
     if (node.kind != GCNodeKind::Call && node.kind != GCNodeKind::Func) {
         return NullSlot;
     }
-    const Program *program = handle->program();
+    const Program *program = handle->closure();
     if (program == nullptr) {
         return NullSlot;
     }
@@ -1058,7 +1080,7 @@ slot_t calleeKernel(ArgsView &, ArgsView &norm, Context &) {
     }
     return makeSomeAt(
         std::source_location::current(),
-        toSlot(graphHandle(program, callee->id())),
+        toSlot(graphHandle(handle->function(), program, callee->id())),
         nullableOf(HandleType::get(HandleKind::Graph)));
 }
 
@@ -1162,7 +1184,8 @@ slot_t declarationTagsKernel(ArgsView &, ArgsView &norm, Context &) {
         tags.push_back(
             Handle::create(
                 HandleKind::Tag,
-                handle->program(),
+                handle->function(),
+                handle->closure(),
                 handle->graph(),
                 static_cast<uint32_t>(i),
                 nullptr,
@@ -1201,10 +1224,10 @@ slot_t tagGraphsKernel(ArgsView &, ArgsView &norm, Context &) {
     const auto *handle = norm.get<Handle *>(0);
     const auto fact    = factOf(handle, "graph.tag_graphs");
     std::vector<Handle *> graphs;
-    if (fact.has_value() && handle->program() != nullptr) {
+    if (fact.has_value() && handle->closure() != nullptr) {
         for (const GraphId id : graphsOf(fact->value)) {
-            if (handle->program()->graph(id) != nullptr) {
-                graphs.push_back(graphHandle(handle->program(), id));
+            if (handle->closure()->graph(id) != nullptr) {
+                graphs.push_back(graphHandle(handle->function(), handle->closure(), id));
             }
         }
     }
@@ -1220,13 +1243,13 @@ slot_t ruleOfKernel(ArgsView &, ArgsView &norm, Context &) {
     const auto *name     = norm.get<String *>(1);
     const GCGraph &graph = graphOf(handle, "graph.rule_of");
     const std::optional<GraphId> found = graph.declaredRule(name->view());
-    if (!found.has_value() || handle->program() == nullptr ||
-        handle->program()->graph(*found) == nullptr) {
+    if (!found.has_value() || handle->closure() == nullptr ||
+        handle->closure()->graph(*found) == nullptr) {
         return NullSlot;
     }
     return makeSomeAt(
         std::source_location::current(),
-        toSlot(graphHandle(handle->program(), *found)),
+        toSlot(graphHandle(handle->function(), handle->closure(), *found)),
         nullableOf(HandleType::get(HandleKind::Graph)));
 }
 
@@ -1274,7 +1297,7 @@ writtenSlotsOf(const Handle *handle, const NodeView &node, const char *site) {
         }
         // The copy is opened by a transaction, which is the only owner a draft has; it is never
         // committed, because the answer is computed from the copy and nothing is handed back.
-        const auto copy = camel::runtime::GraphTransaction::decode(*handle->program(), &graph);
+        const auto copy = camel::runtime::GraphTransaction::decode(*handle->closure(), &graph);
         found =
             cache.emplace(key, std::make_shared<const camel::runtime::WrittenSlots>(*copy)).first;
     }
@@ -1379,7 +1402,7 @@ slot_t ungatedKernel(ArgsView &, ArgsView &norm, Context &) {
         }
         ref = inputs.front();
     }
-    return toSlot(nodeHandle(handle->program(), handle->graph(), ref));
+    return toSlot(nodeHandle(handle->function(), handle->closure(), handle->graph(), ref));
 }
 
 /// Whether the second node is computed from the first: a path runs from the first to the second
@@ -1547,7 +1570,8 @@ slot_t regionOfKernel(ArgsView &, ArgsView &norm, Context &) {
     const GCGraph &graph = graphOf(handle, "graph.region_of");
     Handle *region       = Handle::create(
         HandleKind::Region,
-        handle->program(),
+        handle->function(),
+        handle->closure(),
         handle->graph(),
         graph.nodeRegion(handle->index()),
         nullptr,
@@ -1636,7 +1660,8 @@ slot_t regionParentKernel(ArgsView &, ArgsView &norm, Context &) {
     }
     Handle *parent = Handle::create(
         HandleKind::Region,
-        handle->program(),
+        handle->function(),
+        handle->closure(),
         handle->graph(),
         region.parent,
         nullptr,
@@ -1759,7 +1784,7 @@ uint32_t nodeCanonicalNumber(const Handle *handle) {
 }
 
 std::vector<uint32_t> canonicalNodeRefs(const Handle *handle) {
-    const Program *program = handle->program();
+    const Program *program = handle->closure();
     const GCGraph &graph   = graphOf(handle, "graph.nodes");
     std::vector<uint32_t> refs;
     const auto take = [&](const std::vector<gc_node_ref_t> &order) {

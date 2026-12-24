@@ -178,6 +178,9 @@ struct Source {
     // program-holder-exempt: borrow-or-foreign-type -- one query's source names the program its
     // caller holds for the length of the call.
     const Program *program          = nullptr;
+    /// The function value the query names, when the caller has one: a handle made from the source
+    /// carries it, while the closure program carries its graph and tables.
+    const ::Function *function      = nullptr;
     const GCGraph *graph            = nullptr;
     camel::runtime::GraphId graphId = camel::runtime::GraphId::Invalid;
 
@@ -474,6 +477,7 @@ slot_t evaluate(Frame &frame, gc_node_ref_t ref) {
                                                         mm::autoSpace())
                                                   : camel::graphmod::Handle::create(
                                                         camel::graphmod::HandleKind::Node,
+                                                        frame.source.function,
                                                         frame.source.program,
                                                         frame.source.graphId,
                                                         refs[i],
@@ -988,16 +992,17 @@ slot_t factKernel(ArgsView &, ArgsView &norm, camel::core::context::Context &ctx
     // draft is reached through it, and the handle keeps no draft pointer of its own.
     const auto *transaction = first->transaction();
     const bool fromDraft    = transaction != nullptr;
-    const Program *program  = fromDraft ? nullptr : first->program();
+    const Program *program  = fromDraft ? nullptr : first->closure();
     const camel::runtime::GraphId graphId =
         fromDraft ? camel::runtime::GraphId::Invalid : first->graph();
     Source source;
     if (fromDraft) {
         source.transaction = transaction;
     } else {
-        source.program = program;
-        source.graphId = graphId;
-        source.graph   = program->graph(graphId);
+        source.program  = program;
+        source.function = first->function();
+        source.graphId  = graphId;
+        source.graph    = program->graph(graphId);
     }
     const bool sameSource =
         currentFrame != nullptr && (fromDraft ? currentFrame->source.transaction == transaction

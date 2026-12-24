@@ -627,8 +627,10 @@ class Program final : public camel::core::rtdata::Object {
     /// its names resolve in are rebuilt from the value's table as a table set of this program's
     /// own (`copyEnvTableClosure`) and indexed by graph. A graph the value reaches through a
     /// by-name call resolves in the table that owns it as an entry, else in the table it was
-    /// reached with. The graphs are the versions held by the value's own program; this program
-    /// holds them and takes none in. The value's program is neither read nor held.
+    /// reached with. The graphs are the versions held by the value's own program: its program is
+    /// read for the version of a graph its id names and for the table that version resolves in,
+    /// and is neither held nor pinned by this program; this program holds those versions and takes
+    /// none in.
     void holdClosureOf(const Function &function);
 
     /// The graph to module-table index of this program version. It selects the table a caller

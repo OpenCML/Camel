@@ -314,6 +314,13 @@ bool checkPassBoundary(
     const camel::core::context::context_ptr_t &ctx, const std::string &spec,
     const camel::runtime::Program &before, const camel::runtime::Program &after);
 
+/// The boundary check for a caller that holds the two function values: the closure of each value
+/// (its graph and tables, `Program::holdClosureOf`) is what the effects are read from, not the
+/// program the value happens to live in.
+bool checkPassBoundary(
+    const camel::core::context::context_ptr_t &ctx, const std::string &spec, const Function &before,
+    const Function &after);
+
 /// Whether the two commit checks of the effect analysis (docs/design/effects/analysis.cn.md 4.1)
 /// are asked of a pass whose rewriting interface is the graph module alone -- the exemption of
 /// `GraphIRPass::rewritesThroughTheGraphModuleOnly`, which every pass written in Camel answers with

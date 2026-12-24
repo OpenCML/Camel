@@ -1579,12 +1579,19 @@ slot_t commitKernel(ArgsView &, ArgsView &norm, Context &ctx) {
         "<graph::commit>");
 }
 
-slot_t graphOfKernel(ArgsView &, ArgsView &norm, Context &) {
+slot_t graphOfKernel(ArgsView &, ArgsView &norm, Context &ctx) {
     auto *function = norm.get<::Function *>(0);
+    // The handle reads one whole-program closure of the value: its graph and the tables that
+    // resolve the names its calls carry. The handle pins the closure for its own lifetime, so
+    // the hold ends with this call while the handle keeps the program rooted.
+    camel::runtime::ProgramHold closure(ctx, ctx.reserveProgram());
+    closure->holdClosureOf(*function);
+    closure->setContext(ctx.handle());
     return toSlot(
         Handle::create(
             HandleKind::Graph,
-            function->program(),
+            function,
+            closure.get(),
             function->graph() != nullptr ? function->graph()->id()
                                          : camel::runtime::kInvalidGraphId,
             0,
@@ -1604,7 +1611,7 @@ slot_t addConstantKernel(ArgsView &, ArgsView &norm, Context &) {
     const auto *handle      = norm.get<Handle *>(0);
     TxnState &state         = openState(handle, site);
     Type *type              = norm.type(1);
-    if (handle->kind() != HandleKind::Graph || handle->program() != state.base) {
+    if (handle->kind() != HandleKind::Graph || handle->closure() != state.base) {
         err::throwRuntimeFault(
             err::RuntimeDiag::InvalidArgument,
             site,

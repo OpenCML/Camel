@@ -101,8 +101,8 @@ slot_t creationIdKernel(ArgsView &, ArgsView &norm, Context &) {
 /// Explicitly selected pass preservation comparison. Generic invocation does not infer it
 /// from a function-to-function type. Structural and effect-credential admission remain active.
 slot_t checkPassBoundaryKernel(ArgsView &, ArgsView &norm, Context &ctx) {
-    const auto *before = norm.get<::Function *>(0)->program();
-    const auto *after  = norm.get<::Function *>(1)->program();
+    const auto *before = norm.get<::Function *>(0);
+    const auto *after  = norm.get<::Function *>(1);
     if (checkPassBoundary(
             ctx.shared_from_this(),
             "graph::check_pass_boundary (selected)",

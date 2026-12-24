@@ -341,20 +341,21 @@ slot_t cloneStaticSlot(
         // Count mode has swept is kept as the value names it, not dereferenced: what a commit does
         // with such a value is not this walk's to decide.
         //
-        // A copy that names the same program and graph as the value it was made from keeps the
-        // table the value was bound to: the value carries its own table, and a copy that still
-        // names the source's target must answer by-name calls the way the source does. A copy
-        // that names the committing program's graph takes that program's table for the graph; a
-        // graph the program has no table entry for yet (a graph the value brought with it) keeps
-        // the source table until the commit binds the version and rebinds the value's table.
+        // A copy that still names the graph the value named keeps the table the value was bound to:
+        // the value carries its own table, and a copy that names the same graph must answer by-name
+        // calls the way the source does. A copy that names another version of the graph takes the
+        // committing program's table for that graph; a graph the program has no table entry for yet
+        // (a graph the value brought with it) keeps the source table until the commit binds the
+        // version and rebinds the value's table. The source and target tables are explicit here;
+        // what decides between them is the graph value, not the program the source names.
+        const EnvTable *sourceTable = func->envTable();
+        const EnvTable *targetTable =
+            inProgram != nullptr ? program->tableForGraph(inProgram) : nullptr;
+        const bool sameGraph = inProgram == nullptr || inProgram == held;
+        const EnvTable *cloneTable =
+            sameGraph || targetTable == nullptr ? sourceTable : targetTable;
         const Program *cloneProgram = inProgram != nullptr ? program : func->program();
         GCGraph *cloneGraph         = inProgram != nullptr ? inProgram : func->graph();
-        const bool namesSource = cloneProgram == func->program() && cloneGraph == func->graph();
-        const EnvTable *cloneTable =
-            namesSource ? func->envTable() : program->tableForGraph(cloneGraph);
-        if (cloneTable == nullptr) {
-            cloneTable = func->envTable();
-        }
         auto *cloned = ::Function::createConstant(
             cloneProgram,
             cloneGraph,

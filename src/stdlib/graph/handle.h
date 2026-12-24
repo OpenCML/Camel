@@ -6,9 +6,10 @@
  *
  * A Program is the runtime Program itself: an immutable snapshot, compared by identity. Every
  * other handle (a graph, a node, a region, a type, an operator, a tag, a transaction) is a
- * Handle: a kind and the numbers that name the thing inside one Program. A handle holds the
- * Program it was read from, so reading through it always sees the snapshot it came from, and
- * two handles are equal when they name the same thing of the same Program.
+ * Handle: a kind and the numbers that name the thing inside one whole-program closure. A handle
+ * of a function value carries that value and the closure program built from its graph and tables
+ * (`Program::holdClosureOf`), so reading through it always sees the closure it came from, and two
+ * handles are equal when they name the same thing of the same value or closure.
  */
 
 #pragma once
@@ -22,6 +23,8 @@
 #include <cstdint>
 #include <source_location>
 #include <string>
+
+class Function;
 
 namespace camel::runtime {
 class Program;
@@ -107,16 +110,18 @@ class Handle final : public rtdata::Object {
     Handle(const Handle &)            = delete;
     Handle &operator=(const Handle &) = delete;
 
-    /// A handle of `kind` into `program`. `graph` and `index` name the thing: a graph
-    /// (`graph`), a node (`graph`, `index`), an operator (`index` is its OperId), a type
-    /// (`typeRef`). What a kind does not use is zero. The factory entry with the caller's site.
+    /// A handle of `kind` into the closure `closure` of `function` (or of a Program value when
+    /// `function` is null). `graph` and `index` name the thing: a graph (`graph`), a node
+    /// (`graph`, `index`), an operator (`index` is its OperId), a type (`typeRef`). What a kind
+    /// does not use is zero. The factory entry with the caller's site.
     static Handle *createAt(
-        const std::source_location &site, HandleKind kind, const camel::runtime::Program *program,
-        camel::runtime::GraphId graph, uint32_t index, type::Type *typeRef,
-        mm::IAllocator &allocator);
+        const std::source_location &site, HandleKind kind, const ::Function *function,
+        const camel::runtime::Program *closure, camel::runtime::GraphId graph, uint32_t index,
+        type::Type *typeRef, mm::IAllocator &allocator);
     static Handle *create(
-        HandleKind kind, const camel::runtime::Program *program, camel::runtime::GraphId graph,
-        uint32_t index, type::Type *typeRef, mm::IAllocator &allocator,
+        HandleKind kind, const ::Function *function, const camel::runtime::Program *closure,
+        camel::runtime::GraphId graph, uint32_t index, type::Type *typeRef,
+        mm::IAllocator &allocator,
         const std::source_location &site = std::source_location::current());
 
     /// A Node handle that names a node of the graph one transaction owns. The owner is named, so
@@ -124,18 +129,20 @@ class Handle final : public rtdata::Object {
     ///
     /// Ownership, tracing and identity, in that order:
     /// - **Who holds it.** `draft` is the value `open` answered -- the one that holds the session
-    ///   the transaction belongs to -- and the handle holds it the way it holds the Program it was
-    ///   read from, so a handle keeps its session alive for as long as the handle is alive. A node
-    ///   read through a draft therefore carries the draft, and an edit reaches the session through
-    ///   the node it is given (design 15.2, 15.3: the draft is no argument). The handle's holder
-    ///   count of `draft` is taken where the handle is made and given back in `releaseReferences`.
-    /// - **Tracing.** `updateRefs` traces the Program, and the draft a handle names. A transaction
-    ///   itself is an ordinary C++ object outside the collector's graph and takes no part in
-    ///   tracing. A handle of a published Program also pins that Program as an explicit root when
-    ///   it is made (`Program::pinHolder`): in count mode, where a value is not traced, that root
-    ///   is what keeps the Program alive.
+    ///   the transaction belongs to -- and the handle holds it the way it holds the closure and
+    ///   function value it was read from, so a handle keeps its session alive for as long as the
+    ///   handle is alive. A node read through a draft therefore carries the draft, and an edit
+    ///   reaches the session through the node it is given (design 15.2, 15.3: the draft is no
+    ///   argument). The handle's holder count of `draft` is taken where the handle is made and
+    ///   given back in `releaseReferences`.
+    /// - **Tracing.** `updateRefs` traces the closure, the function value it was built from, and
+    /// the
+    ///   draft a handle names. A transaction itself is an ordinary C++ object outside the
+    ///   collector's graph and takes no part in tracing. A handle of a published closure also pins
+    ///   that closure as an explicit root when it is made (`Program::pinHolder`): in count mode,
+    ///   where a value is not traced, that root is what keeps the closure alive.
     /// - **Identity.** Two handles name the same node when they name the same owner — the same
-    ///   transaction pointer, or the same Program — and the same node in it.
+    ///   transaction pointer, or the same function value / closure — and the same node in it.
     static Handle *createInTransactionAt(
         const std::source_location &site, const camel::runtime::GraphTransaction &transaction,
         camel::runtime::gc_node_ref_t node, rtdata::Object *draft, mm::IAllocator &allocator);
@@ -145,17 +152,17 @@ class Handle final : public rtdata::Object {
         const std::source_location &site = std::source_location::current());
 
     /// A Graph handle naming a graph a transaction is editing: the draft, and the graph it is a
-    /// draft of. `program` is the Program the transaction was opened on, and `draft` the value
-    /// that holds the session (`TxnState`), which is what `commit` and `abort` are given. A
+    /// draft of. `closure` is the closure program the transaction was opened on, and `draft` the
+    /// value that holds the session (`TxnState`), which is what `commit` and `abort` are given. A
     /// handle that names a draft is the one thing `edit`'s `d` is (design 15.1): the root query
     /// reads it and every edit op reaches the transaction through the nodes it names.
     static Handle *createDraftAt(
         const std::source_location &site, const camel::runtime::GraphTransaction &transaction,
-        rtdata::Object *draft, const camel::runtime::Program *program,
+        rtdata::Object *draft, const camel::runtime::Program *closure,
         camel::runtime::GraphId graph, mm::IAllocator &allocator);
     static Handle *createDraft(
         const camel::runtime::GraphTransaction &transaction, rtdata::Object *draft,
-        const camel::runtime::Program *program, camel::runtime::GraphId graph,
+        const camel::runtime::Program *closure, camel::runtime::GraphId graph,
         mm::IAllocator &allocator,
         const std::source_location &site = std::source_location::current());
 
@@ -173,7 +180,13 @@ class Handle final : public rtdata::Object {
         const std::source_location &site = std::source_location::current());
 
     HandleKind kind() const { return kind_; }
-    const camel::runtime::Program *program() const { return program_; }
+    /// The function value whose graph and tables the handle reads, or null for a handle of a
+    /// Program value or a draft.
+    const ::Function *function() const { return function_; }
+    /// The whole-program closure the handle reads: built from `function_` by
+    /// `Program::holdClosureOf` when the handle names a function value, or the closure program
+    /// the read came from.
+    const camel::runtime::Program *closure() const { return closure_; }
     /// The transaction this handle names a node of, or null for a handle of a published Program.
     const camel::runtime::GraphTransaction *transaction() const { return transaction_; }
     /// The transaction as the kernels write through it: a handle is the only way to reach a
@@ -183,9 +196,9 @@ class Handle final : public rtdata::Object {
     }
     /// The value holding the session the transaction belongs to, on a handle that names a draft.
     rtdata::Object *draft() const { return draft_; }
-    /// The graph this handle names of the Program it was read from, resolved when the handle was
-    /// made: the Program is immutable, so the graph it held under the id then is the graph it holds
-    /// now. A handle whose id names no graph of its Program answers null.
+    /// The graph this handle names of the closure it was read from, resolved when the handle was
+    /// made: the closure is immutable, so the graph it held under the id then is the graph it holds
+    /// now. A handle whose id names no graph of its closure answers null.
     const camel::runtime::GCGraph *publishedGraph() const { return published_; }
     camel::runtime::GraphId graph() const { return graph_; }
     uint32_t index() const { return index_; }
@@ -198,35 +211,42 @@ class Handle final : public rtdata::Object {
     void print(std::ostream &os, const type::Type *type) const override;
 
     void updateRefs(const rtdata::Object::RefRelocator &relocate, const type::Type *type) override;
-    /// Gives back the explicit Program root a handle of a published Program took when it was made
+    /// Gives back the explicit closure root a handle of a published closure took when it was made
     /// (`Program::unpinHolder`). The collector calls this once for a swept handle and a release
     /// that reaches zero once for the last holder; the flag `finalizeOnce` keeps the two from
     /// giving the same root back twice.
     void finalize() noexcept override;
-    /// Gives back the holder's count of the draft value a handle names; the session lives as long
-    /// as some handle holds the value that carries it.
+    /// Gives back the holder's count of the function value and of the draft value a handle names;
+    /// the session lives as long as some handle holds the value that carries it.
     void releaseReferences(rtdata::ReleaseQueue *queue) noexcept override;
 
   private:
     /// Defined in handle.cpp: pinning the explicit root needs the Program complete, and this
     /// header names it by a forward declaration only.
     Handle(
-        HandleKind kind, const camel::runtime::Program *program,
+        HandleKind kind, const ::Function *function, const camel::runtime::Program *closure,
         const camel::runtime::GraphTransaction *transaction, rtdata::Object *draft,
         const camel::runtime::GCGraph *published, camel::runtime::GraphId graph, uint32_t index,
         type::Type *typeRef);
 
     HandleKind kind_;
     // program-holder-exempt: heap-self-tracking -- Handle is a heap object, and its updateRefs
-    // relocates the Program it was read from (handle.cpp); a handle of a published Program pins
-    // that Program as an explicit root in its constructor (see class comment).
-    const camel::runtime::Program *program_;
+    // relocates the closure program and the function value it was read from (handle.cpp); a handle
+    // of a published closure pins that closure as an explicit root in its constructor (see class
+    // comment).
+    /// The function value a handle reads, or null for a Program value or a draft.
+    const ::Function *function_;
+    // program-holder-exempt: heap-self-tracking -- Handle is a heap object, and its updateRefs
+    // relocates the closure program it reads (handle.cpp); a handle of a published closure pins
+    // that closure as an explicit root in its constructor (see class comment).
+    /// The whole-program closure the handle reads.
+    const camel::runtime::Program *closure_;
     const camel::runtime::GraphTransaction *transaction_;
     /// The value that holds the session a draft handle names, or null: a handle of a published
     /// Program and a node of a draft hold nothing of the session, which lives as long as the
     /// resource `open` made.
     rtdata::Object *draft_;
-    /// The graph `graph_` names in `program_`, read once where the handle is made. A graph lives in
+    /// The graph `graph_` names in `closure_`, read once where the handle is made. A graph lives in
     /// the graph space and is not moved, so a reader of a published graph holds the graph itself.
     const camel::runtime::GCGraph *published_;
     camel::runtime::GraphId graph_;
