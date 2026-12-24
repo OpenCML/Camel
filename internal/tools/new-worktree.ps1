@@ -149,6 +149,19 @@ function Copy-GateSettings {
 # leaves the next promotion measuring a whole layer and then refusing to publish, because the publish
 # commits its records in that tree. The listing marks one of these `reserved` and the take refuses it,
 # so the pool cannot hand it out.
+#
+# The seat of scripts/fast-lane.mjs is reserved the same way. It is detached and clean between two
+# passes, and each pass checks integration out in it: a lane there stops the passes while its work is
+# uncommitted, and loses its branch from under it once the work is committed. The seat is the one the
+# last pass wrote down.
+function Get-FastLaneSeat {
+    $common = "$(& git -C $repoRoot rev-parse --path-format=absolute --git-common-dir 2>$null)".Trim()
+    if (-not $common) { return '' }
+    $file = Join-Path $common 'camel-fast-lane.json'
+    if (-not (Test-Path -LiteralPath $file)) { return '' }
+    try { ([System.IO.Path]::GetFullPath("$((Get-Content -Raw -LiteralPath $file | ConvertFrom-Json).seat)")).TrimEnd('\', '/') } catch { '' }
+}
+$fastLaneSeat = Get-FastLaneSeat
 function Get-ReservedTrees {
     $file = Join-Path $repoRoot 'internal/tools/camel-gate.local.json'
     if (-not (Test-Path -LiteralPath $file)) { return @() }
@@ -164,7 +177,12 @@ $reservedTrees = @(Get-ReservedTrees)
 function Test-ReservedTree {
     param([string] $Given)
     $full = ([System.IO.Path]::GetFullPath($Given)).TrimEnd('\', '/')
-    @($reservedTrees | Where-Object { $_ -ieq $full }).Count -gt 0
+    ($fastLaneSeat -and $fastLaneSeat -ieq $full) -or (@($reservedTrees | Where-Object { $_ -ieq $full }).Count -gt 0)
+}
+function Get-ReservedUse {
+    param([string] $Given)
+    $full = ([System.IO.Path]::GetFullPath($Given)).TrimEnd('\', '/')
+    if ($fastLaneSeat -and $fastLaneSeat -ieq $full) { "the fast lane's seat" } else { "the promotion's publish tree" }
 }
 
 # The claim "husky exited 0" is about a directory; this claim is about a push. Exits 1 when the guard
@@ -466,7 +484,7 @@ if ($Pool) {
     $slots = @($inPool | Where-Object { -not (Test-ReservedTree $_.Path) })
     Write-Host "pool $($poolFull.TrimEnd('\')): $($slots.Count) worktrees, merged into $Integration at $($integrationSha.Substring(0, 9))"
     foreach ($tree in $reservedHere) {
-        Write-Host ("{0,-16} reserved  (the promotion's publish tree; never a slot, whatever its state)" -f (Split-Path -Leaf $tree.Path))
+        Write-Host ("{0,-16} reserved  ({1}; never a slot, whatever its state)" -f (Split-Path -Leaf $tree.Path), (Get-ReservedUse $tree.Path))
     }
     $free = 0
     foreach ($slot in ($slots | Sort-Object Path)) {
@@ -536,6 +554,11 @@ if ($Reuse) {
         Write-Stop "no -Branch and no -Detach" @('Give the branch the slot switches to, or -Detach <ref>. Nothing was changed.')
     }
     $slotPath = Resolve-SlotOrStop $Reuse
+    if ($fastLaneSeat -and (Get-ReservedUse $slotPath) -eq "the fast lane's seat") {
+        Write-Stop "$slotPath is the fast lane's seat, not a slot" @(
+            'scripts/fast-lane.mjs checks integration out in it at every pass, under whatever is there.',
+            'Take a slot the pool lists as free instead. Nothing was changed.')
+    }
     if (Test-ReservedTree $slotPath) {
         Write-Stop "$slotPath is the promotion's publish tree, not a slot" @(
             'It is the settings'' mergeWorktree: the tree scripts/promote.mjs checks out the measured',
