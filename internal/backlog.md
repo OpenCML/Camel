@@ -5938,3 +5938,17 @@ ewrite/module.cpp:1296、pass_call_operator.cpp:223）；Function::program() 消
 | C-1216-555 | 红-tests | `attempt.macro.marked_call` debug 读未初始化槽（`Frame::get(idx=2)`） | lane-stream-s3-fuse | 已落 `df2e8cdd10`（1224-16；`84436e9b09`；6 条 debug-only JIT 红另开 C-1216-561） | 12-24 10:00 | — |
 | C-1216-527/528/534 | defects | Windows 红类 N2/N10/... 工具修复 | lane-exec-unify | 本地提交（527 `ca5a2ca5b2`、528 `dd0321b764`+`bd6cbdb2a8`、534 `9a36e8d711`），等落点换底验 | 12-24 10:00 | — |
 | C-1216-562 | 前端去重 | 参数类型来历合一：`tagParameterType`、`tagTypeNamed`、`restoredKindOf` 标量表三处逐字解析删为一处（类型随声明走、checker 与 builder 读同一份；按声明模块解析、诊断仍在用点）；`walkOne` 坏缩进只在 C-525 枝尖（合入树无）与格式化一步为何漏过 | lane-fmt | 已落 1224-19（`ead41a3a25`；卡已关） | 12-24 10:45 | — |
+| C-1216-579 | prl | spec P7a：机器码从执行线程上下文寄存器取帧池（不写死地址）；编译一把进程锁串行；入口/额外字原子发布；调用计数宽松原子加 | lane-reds-448 | 在做（枝 `ca108cdb55`；`-Changed` 763/735/9 new=0（2 超时假红）；7 份 jit 计划 35/0/2；perf/TSan 中） | 12-24 14:10 | — |
+| C-1216-580 | prl | spec P7b：`std::prl` 打开 `jit=true`；含分叉指令的图只编带帧代码；P>1 在分叉处退到驱动；`jit:exec` 在 `std::prl` 上可用（after C-1216-579） | 待派 | open | 12-24 14:10 | — |
+| C-1216-581 | prl | spec P8a：涉及流的图切段、段间有界队列（4）、单线程逐元素推进、不加线程（`stream_runtime`、`exec_plan` 生产者先跑事实、`prl/resident_stream`） | lane-p6-audit | 已交回 `b442d8c08b`（`-t1` 238/238；changed 1605/1566/14/25、P8a 新红 0；1224-20 候选） | 12-24 14:10 | — |
+| C-1216-582 | prl | spec P8b：段交给空闲线程，只有可自由安排的生产者先跑（after C-1216-581） | 待派 | open | 12-24 14:10 | — |
+| C-1216-583 | prl | spec P8c：纯流被两消费者共享生产者每元素一次；落后超限消费者脱离结果仍对；带效应流两消费者执行两遍（after C-1216-582） | 待派 | open | 12-24 14:10 | — |
+| C-1216-584 | prl | P4/P5 速度：工作站统一读（L426 全表、fib -t16≥6、merge_sort≥2、mc_pi≥2.23、asian_mc≥4.05、map_heavy 等；after C-1216-461） | 待派 | open（after C-1216-461） | 12-24 14:10 | — |
+| C-1216-585 | prl | P4 L429b TSan：`para` 一组与 `std::prl` 在 TSan 构建下无报告 | 待派 | open | 12-24 14:10 | — |
+| C-1216-586 | prl | P4 L430：每线程报自己/帮别人/停着的时间与 CPU；`-t16` merge_sort CPU ≤1.1×owner（after C-1216-461） | 待派 | open（after C-1216-461） | 12-24 14:10 | — |
+| C-1216-587 | prl | P4 L429a：`para` 一组 -t16 连跑 20 次输出相同 | 待派 | open | 12-24 14:10 | — |
+| C-1216-588 | prl | P5 L442：EACH 四汇合、早停、最小故障下标 -t16 全绿；`prl-map-fault-order` -t4 连跑 20 同最小下标 | 待派 | open | 12-24 14:10 | — |
+| C-1216-589 | prl | P5 L443：可切 LOOP 执行用例（结果按下标、运行期被拿走次数非零；现只有 `fork_points_loop_bodies` 的 plan_print 断言） | 待派 | open | 12-24 14:10 | — |
+| C-1216-590 | defects | `modules.graph node_kinds_match_the_graph` 红：C-556 effect 变化应然（`kinds` 推断集含 anyOf）；期望改动搁置（D-1224-96 二）；anyOf/open 回调实例键/名分不开是缺口待 C-509/C-557 复看 | lane-rule-engine-b（停） | 带卡放行（不挡 346） | 12-24 14:10 | — |
+| C-1216-591 | language | `graph::exit` 返回 `Node?`（void 图 null 不报故障）、调用处解包、参考页/设计页/库注释一致 | 待派 | open（D-1224-95） | 12-24 14:10 | — |
+| C-1216-592 | 红-tests | `compile.var` 4 条新红（345 起、343 绿）：C-1216-559 `63118d3275` 变好（循环内原地写：1 次/16384 字节）→ 按规则 29 改期望 + 反例核（已有 `var.append_after_the_copy`） | lane-moved-witness | 已交回 `b3a195ad75`（target 57/57、changed 53/53 new=0；1224-20 候选） | 12-24 14:10 | — |
