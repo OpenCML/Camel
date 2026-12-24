@@ -6,7 +6,9 @@
 #include "tiles/internal/resident_flow.h"
 
 #include "camel/core/operator_table.h"
+#include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/func.h"
+#include "camel/core/type/composite/stream.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/graph/graph_view.h"
@@ -31,6 +33,7 @@
 #include <tuple>
 #include <unordered_map>
 #include <unordered_set>
+#include <vector>
 
 namespace camel::tiles {
 namespace {
@@ -78,6 +81,18 @@ void arrayLeaves(ty::Type *type, Path path, std::set<Path> &out) {
             out);
         path.pop_back();
     }
+}
+
+// A sequence a host value holds as a sequence of elements: a stream, or an array that is not
+// one tensor block of its own. A fact path of such a value names the element.
+ty::Type *elementTypeOf(ty::Type *type) {
+    if (!type)
+        return nullptr;
+    if (type->code() == ty::TypeCode::Stream)
+        return static_cast<ty::StreamType *>(type)->elemType();
+    if (type->code() == ty::TypeCode::Array && !deviceArrayType(type))
+        return static_cast<ty::ArrayType *>(type)->elemType();
+    return nullptr;
 }
 
 Field memberIndex(const rt::GCGraph &graph, const transforms::MemberRead &read) {
@@ -169,7 +184,6 @@ class Analysis {
     std::unordered_map<const rt::GCGraph *, std::vector<Facts>> facts_;
     std::vector<Edge> edges_;
     std::vector<BlockObservation> observers_;
-    std::vector<Value> collected_;
     std::vector<const rt::GCGraph *> observedCallees_;
     bool bounded_ = true;
 };
@@ -302,25 +316,67 @@ bool Analysis::addCall(const rt::GCGraph &graph, Node id) {
 
 void Analysis::addLoop(const rt::GCGraph &graph, Node id) {
     const rt::LoopView loop(graph, id);
-    if (const auto iterable = loop.iterable())
-        observe({&graph, *iterable}, id, rt::PortRole::Normal);
+    if (const auto iterable = loop.iterable()) {
+        // A round takes the element of the sequence it iterates, and the element of a sequence
+        // value is what the sequence's facts name. An array that is one tensor block is a device
+        // value of its own: iterating it on the host reads the block back.
+        const auto element = loop.bodyElementParam();
+        if (element && elementTypeOf(graph.node(*iterable)->dataType()))
+            edge({&graph, *iterable}, {&graph, *element});
+        else
+            observe({&graph, *iterable}, id, rt::PortRole::Normal);
+    }
+    // The loop's value hands out its state. A value that delivers a stream hands out its
+    // positions: the state itself, or the field of the tuple those positions make.
+    auto *valueType   = graph.node(id)->dataType();
+    auto *streamValue = valueType && valueType->code() == ty::TypeCode::Stream
+                            ? static_cast<ty::StreamType *>(valueType)
+                            : nullptr;
+    auto *element     = streamValue ? streamValue->elemType() : nullptr;
+    bool wholeState   = element && element->code() == ty::TypeCode::Tuple &&
+                        static_cast<ty::TupleType *>(element)->size() == loop.stateCount();
+    for (size_t i = 0; wholeState && i < loop.stateCount(); ++i)
+        wholeState = static_cast<ty::TupleType *>(element)->typeAt(i)->equals(loop.stateType(i));
+    std::vector<Field> statePlace(loop.stateCount());
+    std::vector<bool> stateCarried(loop.stateCount(), false);
     for (size_t i = 0; i < loop.stateCount(); ++i) {
-        const Field field = loop.valueIsTuple() ? Field(i) : std::nullopt;
+        if (!streamValue) {
+            stateCarried[i] = true;
+            statePlace[i]   = loop.valueIsTuple() ? Field(i) : std::nullopt;
+        } else if (wholeState) {
+            stateCarried[i] = true;
+            statePlace[i]   = i;
+        } else if (element && element->equals(loop.stateType(i))) {
+            stateCarried[i] = true;
+        }
+    }
+    for (size_t i = 0; i < loop.stateCount(); ++i) {
+        const Field stateOfBody = loop.valueIsTuple() ? Field(i) : std::nullopt;
         const Value body{&graph, loop.nextState()};
         const Value initial{&graph, loop.initialState(i)};
         const Value port{&graph, loop.bodyStateParam(i)};
         edge(initial, port);
-        edge(body, port, field);
+        edge(body, port, stateOfBody);
         if (loop.condRegion()) {
             const Value condition{&graph, loop.condStateParam(i)};
             edge(initial, condition);
-            edge(body, condition, field);
+            edge(body, condition, stateOfBody);
         }
-        edge(initial, {&graph, id}, {}, field);
-        edge(body, {&graph, id}, field, field);
+        if (stateCarried[i]) {
+            edge(initial, {&graph, id}, {}, statePlace[i]);
+            edge(body, {&graph, id}, statePlace[i], statePlace[i]);
+        }
     }
-    if (loop.collectionCount())
-        collected_.push_back({&graph, id});
+    // A slot the loop collects holds the elements its rounds gave it, so the array there carries
+    // what those elements carry. A round that hands out a run gives the slot the run, and the
+    // value delivers the run's elements.
+    for (size_t c = 0; c < loop.collectionCount(); ++c) {
+        const Field field = loop.collectionValueIndex(c);
+        if (streamValue)
+            edge({&graph, loop.nextState()}, {&graph, id}, field, std::nullopt);
+        else
+            edge({&graph, loop.nextState()}, {&graph, id}, field, field);
+    }
 }
 
 void Analysis::addNode(const rt::GCGraph &graph, Node id) {
@@ -388,6 +444,7 @@ void Analysis::addNode(const rt::GCGraph &graph, Node id) {
             return;
         }
     }
+    std::vector<Node> carried;
     if (node->kind == Kind::Oper) {
         const auto oper = graph.nodeBodyAs<rt::GCOperBody>(id)->oper;
         const auto uri  = core::OperatorTable::instance().uri(oper);
@@ -420,11 +477,46 @@ void Analysis::addNode(const rt::GCGraph &graph, Node id) {
             edge({&graph, norm.front()}, out);
             return;
         }
+        // A length or the presence of an element reads no element of its operand, and the last
+        // element is the one that is read: what the operand's elements carry goes on to the
+        // value that read gives. A tensor array is one device block: its elements are read on
+        // the host only when the block is read back.
+        if (!norm.empty() && (shape == camel::ops::OperShape::Emptiness ||
+                              shape == camel::ops::OperShape::LengthOnly))
+            return;
+        if (!norm.empty() && shape == camel::ops::OperShape::LastElement) {
+            if (elementTypeOf(graph.node(norm.front())->dataType()))
+                edge({&graph, norm.front()}, out);
+            else
+                observe({&graph, norm.front()}, id, rt::PortRole::Normal);
+            return;
+        }
+        // An operator that builds a sequence out of elements, or out of sequences of those
+        // elements, hands on what those operands' elements carry.
+        if (auto *sequenceElement = elementTypeOf(node->dataType())) {
+            const auto carries = [&](Node input) {
+                auto *inputType = graph.node(input)->dataType();
+                return inputType &&
+                       (inputType->equals(node->dataType()) || inputType->equals(sequenceElement));
+            };
+            for (auto input : norm)
+                if (carries(input)) {
+                    edge({&graph, input}, out);
+                    carried.push_back(input);
+                }
+            for (auto input : with)
+                if (carries(input)) {
+                    edge({&graph, input}, out);
+                    carried.push_back(input);
+                }
+        }
     }
     for (auto input : norm)
-        observe({&graph, input}, id, rt::PortRole::Normal);
+        if (std::ranges::find(carried, input) == carried.end())
+            observe({&graph, input}, id, rt::PortRole::Normal);
     for (auto input : with)
-        observe({&graph, input}, id, rt::PortRole::Context);
+        if (std::ranges::find(carried, input) == carried.end())
+            observe({&graph, input}, id, rt::PortRole::Context);
 }
 
 bool Analysis::propagate(const Edge &edge) {
@@ -487,18 +579,6 @@ std::optional<std::vector<BlockObservation>> Analysis::solve() {
         for (const auto &transfer : edges_)
             changed |= propagate(transfer);
         if (!bounded_)
-            return std::nullopt;
-    }
-    for (const auto value : collected_) {
-        const rt::LoopView loop(*value.graph, value.node);
-        const auto &facts    = at({value.graph, loop.nextState()});
-        const auto collected = [&](const Path &path) {
-            return !path.empty() && path.front() >= loop.stateCount();
-        };
-        if (std::ranges::any_of(facts.arrays, collected) ||
-            std::ranges::any_of(facts.functions, [&](const auto &item) {
-                return collected(item.first);
-            }))
             return std::nullopt;
     }
 
