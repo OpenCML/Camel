@@ -246,3 +246,5 @@ lane-stream-s3-fuse 交回：枝 `lane/C-1216-543-debugger-four-reds` @ `a5a57d0
 ## 2026-12-25T00:57+08:00 关卡 C-1216-646（82ab8f72f1）：快车道落 82ab8f72f1：gelu/layer_norm 两行例外删；softmax 行改真实原因 GpuScopeNoDeviceProgram；marker 改 tiles:exec_block（规则 29 5 条）；C-646 gate 由 seat-2 在落尖做 promote 形单计划读数
 
 ## 2026-12-25T00:57+08:00 关卡 C-1216-647（82ab8f72f1）：快车道落 82ab8f72f1：c2 子进程超时 90→180s、两 entry 180000→360000ms（预算非期望）；8 宽 PASS 119.47s、单跑 91.50s；300 次按 D-166 免；16 宽留下一趟晋级
+
+## 2026-12-25T01:08+08:00 关卡 C-1216-661（bcd9bc5b7d）：快车道落 bcd9bc5b7d（01:07，test-only 1 文件）：gpu_scope.host_effect_synchronises 补 build=[profile]+desc；Release 点名读数为 [SKIP] build 理由 build=[profile]、RUN_EXIT=0；规则 29 两条依据（profile.cpp:538-560、test-plans.md 415-451/457-498）；gates 3/4/11 绿、AST 0 .cml
