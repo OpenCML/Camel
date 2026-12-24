@@ -248,6 +248,7 @@ const PAGES_ONLY_HOST_SKIP =
 // compiler a build makes, and this batch has no build to hand them.
 const UNBUILT_HOST_SKIP =
     'this batch changes nothing a build sees, so it was not built, and the entries whose generator needs the built compiler are left to the next merge that builds'
+const SETTLED_HOST_SKIP = 'only files made in this tree conflicted, and nothing the host entries read arrived'
 
 // Why the whole generated-file step is not run: it regenerates files from the tree, and the part of
 // the tree that decides their content is the generators themselves and what they load.
@@ -1334,7 +1335,7 @@ function formatBatch(baseSha) {
     const started = Date.now()
     try {
         fs.writeFileSync(listFile, changed.map((one) => `${one}\0`).join(''))
-        const done = spawnSync(process.execPath, [path.join('scripts', 'format.js'), '--files-from', listFile], {
+        const done = spawnSync(process.execPath, [path.join('scripts', 'format.js'), '--files-from', listFile, '--base', baseSha], {
             cwd: seat,
             encoding: 'utf8',
             maxBuffer: 256 * 1024 * 1024,
@@ -2449,11 +2450,23 @@ function main() {
             // push is refused as a non-fast-forward. The batch's tip stays named in the summary.
             const settle = () => git(['checkout', '--quiet', '--force', '--detach', arrived])
             const lanes = merged.map((one) => one.lane.branch).join(', ')
+            const title = `Merge the batch built at ${tip.slice(0, 12)}: ${lanes}`
             const merge = git(
-                ['merge', '--no-ff', '--quiet', '-m', `Merge the batch built at ${tip.slice(0, 12)}: ${lanes}`, tip],
+                ['merge', '--no-ff', '--quiet', '-m', title, tip],
                 { allowFailure: true },
             )
+            // Two sides that each regenerated one file conflict in it and in nothing a person wrote: the
+            // arrival's side stands and the generated-file step below makes it the merged tree's.
+            let settled = []
             if (merge.code !== 0) {
+                const both = git(['diff', '--name-only', '--diff-filter=U'], { allowFailure: true }).out.split('\n').filter(Boolean)
+                if (takeIntegrationSide(both)) {
+                    settled = both
+                    git(['commit', '--quiet', '-m', title])
+                    process.stdout.write(`merge-batch: the merge onto ${arrived.slice(0, 12)} conflicts only in generated files (${both.join(', ')}); they are regenerated on the merged tree\n`)
+                }
+            }
+            if (merge.code !== 0 && settled.length === 0) {
                 git(['merge', '--abort'], { allowFailure: true })
                 process.stdout.write(`merge-batch: the batch does not merge onto ${arrived.slice(0, 12)} (${merge.err}); run the batch again from the new tip\n`)
                 break
@@ -2474,7 +2487,8 @@ function main() {
             // when a report did, the plan-field check when a plan did. The rest is not run, and the
             // line below says which.
             const reading = generatorTouch(files, seat)
-            const stepRuns = reading.files.length > 0
+            const stepRuns = reading.files.length > 0 || settled.length > 0
+            const settledHere = reading.files.length === 0 && generated.every((one) => !one.host || !settled.includes(one.file))
             const ran = []
             const skippedSteps = []
             const account = (name, runs) => (runs ? ran : skippedSteps).push(name)
@@ -2483,7 +2497,7 @@ function main() {
                     landed,
                     landed,
                     [],
-                    pagesOnly ? PAGES_ONLY_HOST_SKIP : buildSkipped && !hostInputHit ? UNBUILT_HOST_SKIP : '',
+                    pagesOnly ? PAGES_ONLY_HOST_SKIP : buildSkipped && !hostInputHit ? UNBUILT_HOST_SKIP : settledHere ? SETTLED_HOST_SKIP : '',
                     [],
                     '',
                 )

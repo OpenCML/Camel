@@ -605,13 +605,15 @@ check(
 );
 
 // --- formatting: the batch formats its own paths, before the build and in the landing commit ---
-// The formatter here is a stand-in with the same interface (`--files-from <NUL list>`): it rewrites every
+// The formatter here is a stand-in with the same interface (`--files-from <NUL list>`, and `--base <commit>`,
+// without which a committed tree has no changed line to format): it rewrites every
 // `*.fmt` path it is handed, and logs the list outside the tree so the run can be checked. A tree that
 // carries no formatter is left alone by the tool, so this scenario is the only one that has one.
 const fmtLog = path.join(root, 'format.log');
 const fmtScript =
     `import fs from 'node:fs';\n` +
     `const i = process.argv.indexOf('--files-from');\n` +
+    `if (!/^[0-9a-f]{40}$/.test(process.argv[process.argv.indexOf('--base') + 1] ?? '')) process.exit(0);\n` +
     `const names = fs.readFileSync(process.argv[i + 1], 'utf8').split('\\0').filter(Boolean).sort();\n` +
     `fs.appendFileSync(${JSON.stringify(fmtLog)}, names.join(',') + '\\n');\n` +
     `for (const file of names) if (file.endsWith('.fmt')) fs.writeFileSync(file, 'formatted\\n');\n`;

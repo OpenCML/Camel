@@ -47,6 +47,8 @@ Check 'the kept install goes through the same lock and stamp check as any candid
 $block = [regex]::Match($runScript, '(?s)# >>> plan_from_kept\r?\n(.*?)# <<< plan_from_kept').Groups[1].Value.Replace('`$', '$')
 $reuse = [regex]::Match($runScript, '(?s)# >>> reuse_kept_build\r?\n(.*?)# <<< reuse_kept_build').Groups[1].Value.Replace('`$', '$')
 $block += "`n" + $reuse
+$block += "`n" + [regex]::Match($runScript, '(?s)# >>> clear_own_install\r?\n(.*?)# <<< clear_own_install').Groups[1].Value.Replace('`$', '$')
+Check 'a -NoBuild run makes room for the install it found before it links it' ($runScript -match '(?s)if ! clear_own_install "out/\$verifyTag"; then.{0,400}?exit 4\s+fi\s+ln -s "`\$verify_dir"') 'the link is made without it'
 $slotAt = $runScript.IndexOf('take_slot build 7')
 $firstAsk = $runScript.IndexOf('&& reuse_kept_build "')
 $secondAsk = $runScript.IndexOf('&& reuse_kept_build "', $firstAsk + 1)
@@ -75,6 +77,7 @@ case "$1" in
 esac
 TOOL
 export TOOL_ROOT="$root"
+flock() { [ ! -e "$root/being-read" ]; }
 install_lock_tool="$root/tool.sh"
 ln() { mkdir -p "$3" && echo "$2" > "$3/link"; }
 fresh() {
@@ -95,6 +98,14 @@ where at; say $? AT_CHECKOUT
 [ "$(cat "$root/at/build/compile_commands.json")" = new ] && [ -d "$root/at/build/test-modules" ]; say $? PRODUCTS
 fresh; mkdir -p "$root/at/out/latest"; echo real > "$root/at/out/latest/file"
 plan_from_kept "$root/at" "$root/kept" latest; [ $? = 1 ] && where slot && [ -f "$root/at/out/latest/file" ]; say $? REAL_INSTALL_LEFT
+own_install() {   # an install of the checkout's own, whose stamp check exits with $1
+    fresh; mkdir -p "$root/at/out/latest" "$root/at/scripts"; echo real > "$root/at/out/latest/file"
+    echo "process.exit($1)" > "$root/at/scripts/build-info.js"
+}
+own_install 0; plan_from_kept "$root/at" "$root/kept" latest; [ $? = 1 ] && where slot && [ -f "$root/at/out/latest/file" ]; say $? SAME_SOURCES_LEFT
+own_install 4; plan_from_kept "$root/at" "$root/kept" latest > /dev/null; [ $? = 0 ] && where at && [ ! -e "$root/at/out/latest/file" ] && [ "$(cat "$root/at/out/latest/link")" = "$root/kept" ]; say $? OLD_INSTALL_GOES
+own_install 4; touch "$root/being-read"; plan_from_kept "$root/at" "$root/kept" latest; [ $? = 1 ] && where slot && [ -f "$root/at/out/latest/file" ]; say $? READ_INSTALL_LEFT
+rm -f "$root/being-read"
 fresh; rm -rf "$root/kept.buildtree"
 plan_from_kept "$root/at" "$root/kept" latest; [ $? = 1 ] && where slot; say $? INCOMPLETE_STAYS
 fresh; touch "$root/refuse-lock"
@@ -133,7 +144,10 @@ Remove-Item -LiteralPath $file -Force
 foreach ($one in @(
         @('MOVED', 'a kept install moves the run'), @('AT_CHECKOUT', 'the run continues in its checkout'),
         @('READS_KEPT', 'out/<tag> and the plan name the kept install'), @('PRODUCTS', 'the kept build products replace older ones'),
-        @('REAL_INSTALL_LEFT', 'an install that is really in the checkout is left, and the run stays in the slot'),
+        @('REAL_INSTALL_LEFT', 'an install in the checkout whose stamp gives no answer is left, and the run stays in the slot'),
+        @('SAME_SOURCES_LEFT', 'an install of these sources in the checkout is left'),
+        @('OLD_INSTALL_GOES', 'an install of other sources in the checkout makes way for the kept one'),
+        @('READ_INSTALL_LEFT', 'an install another run is reading is left'),
         @('INCOMPLETE_STAYS', 'a copy without its build products leaves the run in the slot'),
         @('UNLOCKED_STAYS', 'a copy that cannot be locked leaves the run in the slot'),
         @('REUSED', 'a build another tree kept of these sources is read'),
