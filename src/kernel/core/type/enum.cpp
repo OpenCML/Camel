@@ -156,6 +156,9 @@ bool EnumType::pending() const {
 
 const std::vector<EnumVariant> &EnumType::variants() const {
     GUARD(complete(), "The variants of an enum prototype are not those of a value.");
+    if (variantsFixed_) {
+        return variants_;
+    }
     std::call_once(variantsOnce_, [this] {
         type_bindings_t bindings;
         for (size_t i = 0; i < decl_->params().size(); ++i) {
@@ -169,6 +172,41 @@ const std::vector<EnumVariant> &EnumType::variants() const {
         }
     });
     return variants_;
+}
+
+EnumType *EnumType::withVariantFieldTypes(std::span<const std::vector<Type *>> fieldTypes) const {
+    const std::vector<EnumVariant> &source = variants();
+    GUARD(
+        fieldTypes.size() == source.size(),
+        "EnumType::withVariantFieldTypes: one field list per variant.");
+    // A value type keeps the declaration's identity but its variant fields say which resources
+    // its payloads carry; it is not the declaration instance and must not be found under the
+    // declaration's key. It does need a TypeId: a graph records the type of its nodes by id, and
+    // an unregistered object would be read as no type at all when the draft is encoded. The
+    // variant count and the field types therefore enter the key after the declaration and its
+    // arguments, in an Enum entry of their own.
+    std::vector<uintptr_t> key = instanceKey(decl_, std::span<Type *const>(params_, paramCount_));
+    key.push_back(fieldTypes.size());
+    for (const auto &fields : fieldTypes) {
+        key.push_back(fields.size());
+        for (Type *field : fields) {
+            key.push_back(typeKeyWord(field));
+        }
+    }
+    return static_cast<EnumType *>(
+        TypeTable::instance().intern(TypeTable::Shape::Enum, key, [&]() -> Type * {
+            auto *result = new (allocTypeStorage<EnumType>(TypeStorageKind::Enum))
+                EnumType(decl_, std::span<Type *const>(params_, paramCount_));
+            result->variants_      = source;
+            result->variantsFixed_ = true;
+            for (size_t tag = 0; tag < source.size(); ++tag) {
+                GUARD(
+                    fieldTypes[tag].size() == source[tag].fieldTypes.size(),
+                    "EnumType::withVariantFieldTypes: one type per field.");
+                result->variants_[tag].fieldTypes = fieldTypes[tag];
+            }
+            return result;
+        }));
 }
 
 OtherType *EnumType::cloneWithParams(std::span<Type *const> params) const {
@@ -222,7 +260,35 @@ Type *EnumType::unify(Type *other) const {
         return nullptr;
     }
     if (equals(other)) {
-        return const_cast<EnumType *>(this);
+        // The same declaration and arguments can still hold payloads whose fields carry
+        // different resource clauses: the join keeps the enum and unites each variant's field
+        // types, so a callback inside a payload names at the join what either arm reaches.
+        std::vector<std::vector<Type *>> joinedFields;
+        joinedFields.reserve(variantCount());
+        bool changed = false;
+        for (size_t tag = 0; tag < variantCount(); ++tag) {
+            const EnumVariant &mineVariant  = variants()[tag];
+            const EnumVariant &theirVariant = type->variants()[tag];
+            if (mineVariant.fieldTypes.size() != theirVariant.fieldTypes.size()) {
+                return const_cast<EnumType *>(this);
+            }
+            std::vector<Type *> fields = mineVariant.fieldTypes;
+            for (size_t i = 0; i < fields.size(); ++i) {
+                Type *mine   = fields[i];
+                Type *theirs = theirVariant.fieldTypes[i];
+                if (mine == nullptr || theirs == nullptr || mine == theirs) {
+                    continue;
+                }
+                Type *joined = mine->unify(theirs);
+                if (joined == nullptr) {
+                    return nullptr;
+                }
+                changed |= joined != mine;
+                fields[i] = joined;
+            }
+            joinedFields.push_back(std::move(fields));
+        }
+        return changed ? withVariantFieldTypes(joinedFields) : const_cast<EnumType *>(this);
     }
     std::vector<Type *> merged(paramCount_, nullptr);
     bool changed = false;

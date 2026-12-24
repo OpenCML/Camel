@@ -1,0 +1,29 @@
+/**
+ * An array literal whose elements are a writing callback and a quiet one joins their resources in
+ * its element type. The array position takes that joined type, and the call through the writing
+ * element writes the handle it is passed.
+ */
+
+import state
+
+func quiet(c: int&) => int {
+    0
+}
+
+func bump(c: int&) => int {
+    state::set(c, state::get(c) + 1)
+    return 1
+}
+
+func call_array(fs: ((c: int&) => int)[], c: int&) {
+    fs[0](c)
+}
+
+func main() {
+    let counter = state::ref::<int>(1)
+    let before = state::get(counter)
+    let fs = [bump, quiet]
+    call_array(fs, counter)
+    let after = state::get(counter)
+    println(before, after)
+}

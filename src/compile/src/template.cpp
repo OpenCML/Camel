@@ -5,6 +5,7 @@
 
 #include "camel/core/module/module.h"
 #include "camel/core/type/composite/func.h"
+#include "camel/core/type/members.h"
 #include "core/module/entity_internal.h"
 
 #include <utility>
@@ -55,7 +56,7 @@ bool isResourceGenericTemplate(const Template &tmpl) {
         function->hasWithRest()) {
         return false;
     }
-    return camel::core::type::functionTypeHasOpenFunctionSlot(function);
+    return camel::core::type::hasOpenResourceParameter(function);
 }
 
 void TemplateStore::add(TemplatePtr tmpl) {

@@ -48,7 +48,7 @@ bool genericFunctionNode(const gct::Node *func, const gct::Tree *tree) {
     }
     return !func->name().empty() && !func->nativeDeclaration() && !func->ruleBinding() &&
            func->ruleSide() == gct::RuleSide::None &&
-           camel::core::type::functionTypeHasOpenFunctionSlot(signature);
+           camel::core::type::hasOpenResourceParameter(signature);
 }
 
 const gct::Tree::WhenClause *whenOfNode(const gct::Node *node, const Declaration *declaration) {

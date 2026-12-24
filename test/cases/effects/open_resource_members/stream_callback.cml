@@ -1,0 +1,24 @@
+/**
+ * A stream position whose element type is a callback with no resource clause is filled by the
+ * stream the call gives it. The callback writes the handle it is passed, so the call reaches a
+ * write of the caller's handle and the read after it sees the incremented value.
+ */
+
+import state
+
+func bump(c: int&) => int {
+    state::set(c, state::get(c) + 1)
+    return 1
+}
+
+func call_stream(fs: ((c: int&) => int).., c: int&) {
+    let _ = (loop for f in fs do f(c))->collect
+}
+
+func main() {
+    let counter = state::ref::<int>(1)
+    let before = state::get(counter)
+    call_stream(stream([bump]), counter)
+    let after = state::get(counter)
+    println(before, after)
+}

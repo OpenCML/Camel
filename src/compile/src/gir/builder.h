@@ -20,6 +20,7 @@
 #include "camel/compile/expression_depth.h"
 #include "camel/compile/gct/typed_tree.h"
 #include "camel/compile/gir/static_expand.h"
+#include "camel/core/type/members.h"
 #include "camel/runtime/resources.h"
 #include "const_eval_scope.h"
 #include "const_eval_sequence.h"
@@ -2164,6 +2165,13 @@ class Builder {
     std::unordered_set<node_handle_t> blockCommitTargets_;
     std::unordered_set<node_handle_t> referenceWriteTargets_;
     std::unordered_map<node_handle_t, generic_ref_t> genericDrefs_;
+    // A function value made from the empty instance of a resource-generic template, by the node
+    // of the template it was made from. A call through the value is specialized again when the
+    // call's own arguments fix resources the position that made the value left open (a name
+    // annotated `uses f`): the value the name holds is the template's, so the call reaches the
+    // instance its arguments ask for, as a direct call does. Values whose position already fixed
+    // every resource are not recorded and keep the instance they were made from.
+    std::unordered_map<node_handle_t, node_handle_t> genericTemplateValueOrigins_;
     // The templates of functions written in place (anonymousTemplateOf): nothing else owns
     // them.
     std::vector<generic_template_ptr_t> anonymousTemplates_;
@@ -2280,8 +2288,7 @@ class Builder {
             type != nullptr && !camel::core::type::containsTypeVar(type)) {
             FunctionType *function = camel::core::type::asFunctionType(type);
             if (function != nullptr && !function->hasRest() && !function->hasConstas() &&
-                !function->hasWithRest() &&
-                camel::core::type::functionTypeHasOpenFunctionSlot(function)) {
+                !function->hasWithRest() && camel::core::type::hasOpenResourceParameter(function)) {
                 return true;
             }
         }
@@ -3769,6 +3776,11 @@ class Builder {
         std::optional<draft_node_ref_t> regionOwner           = std::nullopt,
         bool withoutOpenCallback                              = false) const;
     void resolveOpenReturnStream(const compile_graph_ptr_t &graph);
+    // A return position whose type leaves a resource open takes it from the value the body
+    // returns: the returned value's type fills every open member of the declared exit, through
+    // the one member recursion. The body does not make an instance; the instance the call's
+    // parameters chose carries the filled result type.
+    void resolveOpenReturnMembers(const compile_graph_ptr_t &graph);
     void resolveRepetitionStreamResources(const compile_graph_ptr_t &graph, bool early = false);
     // Finishes a LOOP, EACH or JOIN's result type: writes it, then settles that node's stream
     // resources so a consumer written after it reads them; the body-end walk fills what is left.

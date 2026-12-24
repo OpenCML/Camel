@@ -642,7 +642,7 @@ void Builder::checkInferredResources() {
         // declaration-check graph reports the direct uses; this instance keeps the measure
         // without them rather than counting the host's callback as a direct write.
         ResourceSignature accessed = measured->second;
-        const bool hasOpenCallback = camel::core::type::functionTypeHasOpenFunctionSlot(type);
+        const bool hasOpenCallback = camel::core::type::hasOpenResourceParameter(type);
         if (hasOpenCallback) {
             const auto own = effects().inferredOwnResources().find(graph.get());
             // The own reach is filled with the measured map, before the callback part joins it;

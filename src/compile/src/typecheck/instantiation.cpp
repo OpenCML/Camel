@@ -8,6 +8,7 @@
 #include "instantiation.h"
 
 #include "camel/core/data/primary.h"
+#include "camel/core/type/members.h"
 
 #include <cstddef>
 #include <memory>
@@ -66,7 +67,11 @@ void instanceArgumentsOf(
         if (name.rfind(kValueBindingPrefix, 0) == 0 || name.rfind(kValueKeyBindingPrefix, 0) == 0) {
             continue;
         }
-        typeArgs.push_back(bound->toString());
+        if (name.rfind("$resources:", 0) == 0) {
+            typeArgs.push_back(camel::core::type::resourceBindingText(bound));
+        } else {
+            typeArgs.push_back(bound->toString());
+        }
     }
     if (constas == nullptr || funcType == nullptr) {
         return;

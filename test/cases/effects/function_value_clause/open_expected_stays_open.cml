@@ -1,7 +1,10 @@
 /**
  * A resource-generic function value stored in a name whose function type leaves its callback's
- * resources open. The position fixes nothing, so the callback slot stays open: the value is not
- * specialized to a callback resource, and the call through the name stays conservative.
+ * resources open. The position fixes nothing, so the stored value keeps the callback slot open
+ * and its call through the callback is conservative. A call through the name is its own position:
+ * the callback it is given fills that call's instance, while the stored value stays open. The
+ * stored value is also handed to `hold`, whose body calls through its open parameter, so the open
+ * instance stays in the graph.
  */
 
 func inc(x: int) => int {
@@ -12,7 +15,12 @@ func keep(f: (x: int) => int, x: int) => int {
     return f(x)
 }
 
+func hold(f: (g: (x: int) => int, x: int) => int, x: int) => int {
+    return f(inc, x)
+}
+
 func main() sync {
     let open_keep: (f: (x: int) => int, x: int) => int = keep
     println(open_keep(inc, 4))
+    println(hold(open_keep, 4))
 }

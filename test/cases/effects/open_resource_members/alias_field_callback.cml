@@ -1,0 +1,27 @@
+/**
+ * A type alias names the callback field's function type. A field whose aliased type leaves its
+ * resources open is filled by the function stored in it, and the call through the field writes
+ * the handle it is passed.
+ */
+
+import state
+
+type Callback = (c: int&) => void
+
+type Holder = { act: Callback }
+
+func bump(c: int&) {
+    state::set(c, state::get(c) + 1)
+}
+
+func use(holder: Holder, c: int&) {
+    holder.act(c)
+}
+
+func main() {
+    let counter = state::ref::<int>(1)
+    let before = state::get(counter)
+    use({ act: bump }, counter)
+    let after = state::get(counter)
+    println(before, after)
+}

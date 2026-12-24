@@ -4,9 +4,9 @@
  * it is passed. Each handle is read before and after its call; both calls must make their read
  * before see `1` and their read after see `2`, and the earlier call must run before the later one.
  * The name's function type writes its callback resources in the type, not in a direct parameter
- * slot; a name and its annotation are the later stage for annotated values, so the effect pass
- * still reads this call's handle access conservatively, as an unknown write that can conflict with
- * any handle. The ordering it imposes is therefore real, though coarser than the callback's own.
+ * slot; the call resolves to the `run` instance for the callback it is given, and the call through
+ * `f` in that instance reaches the handle argument precisely. The handle access is a precise write
+ * and the reads around each call are ordered by the callback's own resources.
  */
 
 import state

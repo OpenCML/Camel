@@ -1,0 +1,24 @@
+/**
+ * A round locks what it touches, and a call through a function value that names no clause touches
+ * anything: the round's footprint is not known, and it is refused instead of guessed. The value
+ * comes from a reference cell whose content is written after it is made, so the field's callback
+ * stays open until a later stage can read the stored value; an atomic round cannot wait for that.
+ */
+
+import state
+
+type Holder = { f: (x: int) => int }
+
+func run_twice(holder: Holder) => int? {
+    (each for round in [0]->stream do atomic {
+        holder.f(1) + holder.f(2)
+    })->first
+}
+
+func main() {
+    let cell = state::ref::<Holder>({ f: func (x: int) => int {
+        x * 2
+    } })
+    let holder = state::get(cell)
+    println(run_twice(holder))
+}

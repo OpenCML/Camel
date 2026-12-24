@@ -19,6 +19,7 @@
 #include "camel/compile/gct/literal_entering.h"
 #include "camel/compile/gir/static_function.h"
 #include "camel/core/data/composite/struct.h"
+#include "camel/core/data/ref.h"
 #include "camel/core/numeric_convert.h"
 #include "camel/core/operator_names.h"
 #include "camel/core/operator_table.h"
@@ -309,6 +310,132 @@ node_handle_t Builder::visitDataNode(const GCT::node_ptr_t &gct) {
                     : (dataType->resolved()
                            ? dataType
                            : tt::as_ptr<CompositeType>(dataType->clone())->resolve(refTypes));
+            // A construction fixes the resources its open members carry from the values it is
+            // built from (design principles 5.1; release evaluation, resources in any position):
+            // `{ act: bump }` is a `Holder` whose `act` writes the handle `bump` writes, and the
+            // later read of the field carries that resource with the value. The position states
+            // the shape, not the callback the construction writes into it; the member types come
+            // from the computed elements (`holeTypeNamed`) and the literals beside them. A join
+            // that has no common type leaves the position open, which is the conservative answer.
+            Type *actualConstruction   = nullptr;
+            const auto holeTypeOfValue = [&](const data_ptr_t &value) -> Type * {
+                if (value == nullptr || value->type()->code() != TypeCode::Ref) {
+                    return nullptr;
+                }
+                const std::string &ref = tt::as_shared<RefData>(value)->ref();
+                for (size_t i = 0; i < refNames.size() && i < refTypes.size(); ++i) {
+                    if (refNames[i] == ref) {
+                        return valueTypeOf(refTypes[i]);
+                    }
+                }
+                return nullptr;
+            };
+            if (isOpenResource(filledType) && asTagged(filledType) == nullptr) {
+                if (filledType->code() == TypeCode::Struct) {
+                    auto *targetStruct = tt::as_ptr<StructType>(filledType);
+                    if (auto object = std::dynamic_pointer_cast<StructData>(data);
+                        object != nullptr && targetStruct != nullptr) {
+                        std::vector<Type *> actualFields;
+                        actualFields.reserve(targetStruct->size());
+                        for (size_t i = 0; i < targetStruct->size(); ++i) {
+                            Type *fieldType = targetStruct->typeAt(i);
+                            Type *have      = nullptr;
+                            const std::string name(targetStruct->fieldName(i));
+                            for (const auto &[fieldName, fieldValue] : object->raw()) {
+                                if (fieldName != name) {
+                                    continue;
+                                }
+                                have = holeTypeOfValue(fieldValue);
+                                if (have == nullptr && fieldValue != nullptr &&
+                                    fieldValue->type()->code() != TypeCode::Ref) {
+                                    have = fieldValue->type();
+                                }
+                                break;
+                            }
+                            actualFields.push_back(have != nullptr ? have : fieldType);
+                        }
+                        actualConstruction = targetStruct->withFieldTypes(actualFields);
+                    }
+                } else if (filledType->code() == TypeCode::Array) {
+                    auto *targetArray = tt::as_ptr<ArrayType>(filledType);
+                    auto arrayData    = std::dynamic_pointer_cast<ArrayData>(data);
+                    if (targetArray != nullptr && arrayData != nullptr) {
+                        Type *element = nullptr;
+                        bool complete = true;
+                        for (size_t i = 0; i < arrayData->raw().size(); ++i) {
+                            Type *have = nullptr;
+                            for (size_t h = 0; h < holes.size() && h < refTypes.size(); ++h) {
+                                if (holes[h] == i) {
+                                    have = valueTypeOf(refTypes[h]);
+                                    break;
+                                }
+                            }
+                            if (have == nullptr && i < arrayData->raw().size() &&
+                                arrayData->raw()[i] != nullptr &&
+                                arrayData->raw()[i]->type()->code() != TypeCode::Ref) {
+                                have = arrayData->raw()[i]->type();
+                            }
+                            if (have == nullptr) {
+                                continue;
+                            }
+                            if (element == nullptr) {
+                                element = have;
+                            } else if (Type *joined = joinTypes(element, have); joined != nullptr) {
+                                element = joined;
+                            } else {
+                                complete = false;
+                                break;
+                            }
+                        }
+                        if (complete && element != nullptr) {
+                            actualConstruction = targetArray->withElementType(element);
+                        }
+                    }
+                } else if (filledType->code() == TypeCode::Tuple) {
+                    auto *targetTuple = tt::as_ptr<TupleType>(filledType);
+                    auto tupleData    = std::dynamic_pointer_cast<TupleData>(data);
+                    if (targetTuple != nullptr && tupleData != nullptr && !targetTuple->isCell() &&
+                        !targetTuple->isTagged()) {
+                        std::vector<Type *> members;
+                        members.reserve(targetTuple->size());
+                        for (size_t i = 0; i < targetTuple->size(); ++i) {
+                            Type *have = nullptr;
+                            for (size_t h = 0; h < holes.size() && h < refTypes.size(); ++h) {
+                                if (holes[h] == i) {
+                                    have = valueTypeOf(refTypes[h]);
+                                    break;
+                                }
+                            }
+                            if (have == nullptr && i < tupleData->raw().size() &&
+                                tupleData->raw()[i] != nullptr &&
+                                tupleData->raw()[i]->type()->code() != TypeCode::Ref) {
+                                have = tupleData->raw()[i]->type();
+                            }
+                            members.push_back(have != nullptr ? have : targetTuple->typeAt(i));
+                        }
+                        actualConstruction = TupleType::create(members);
+                    }
+                }
+            }
+            if (actualConstruction != nullptr) {
+                Type *filled = fillOpenResources(filledType, actualConstruction);
+                if (filled != filledType) {
+                    std::vector<size_t> filledSlots;
+                    if (data_ptr_t repositioned = compositeWithHolesInType(
+                            data,
+                            filled,
+                            gct,
+                            refNames,
+                            refTypes,
+                            holes,
+                            filledSlots);
+                        repositioned != nullptr) {
+                        positioned = repositioned;
+                        holeSlots  = filledSlots;
+                        filledType = filled;
+                    }
+                }
+            }
             // The literal part of the array takes the element type the computed part gave the
             // array: a constant element written as an unnamed struct in another order is copied
             // into the named type it enters (design principles 5.2), so every slot is of the
@@ -1521,7 +1648,14 @@ node_handle_t Builder::visitCastNode(const GCT::node_ptr_t &gct) {
                 carrying = carrying->withResources(adopted);
             }
             if (carrying != nullptr && actual != nullptr && !carrying->equals(actual)) {
+                const node_handle_t entered = node;
                 node = enterNodeOf(node, carrying, gct);
+                // The name's type is an entering of the value, not a second value: a call through
+                // the name still reads the template the value was made from.
+                if (const auto origin = genericTemplateValueOrigins_.find(entered);
+                    origin != genericTemplateValueOrigins_.end()) {
+                    genericTemplateValueOrigins_[node] = origin->second;
+                }
             }
             pendingAnnotationResources_.push_back({gct->origin(), sourceNode, declaredType, true});
         }

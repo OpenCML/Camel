@@ -2414,6 +2414,15 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             }
         }
     }
+    // A call through a value made from the still-open instance of a resource-generic template:
+    // what the value's type left open (`uses f` names the resources of the callback it is called
+    // with) is fixed by this call's arguments, so the call is an instance of the template chosen
+    // by those arguments, the same node a direct call would make. The value itself and the
+    // instance it holds stay as they were for every other use.
+    if (const auto origin = genericTemplateValueOrigins_.find(targetNode);
+        origin != genericTemplateValueOrigins_.end()) {
+        targetNode = origin->second;
+    }
     if (operatorOverload != nullptr) {
         checkIndexAxis();
         negateResult = negatedEqualities_.contains(targetNode);

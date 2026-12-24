@@ -2234,6 +2234,10 @@ void Builder::buildFuncBody(
         // return takes them from the returned stream parameter, call result, or producer node,
         // while the function's own resources stay what its body reaches.
         resolveOpenReturnStream(graph);
+        // Any other open member of the returned type -- a callback in the return position, a
+        // container of callbacks, a struct with a callback field -- takes its resources from the
+        // value the body returns. A value whose own type is still open leaves it open.
+        resolveOpenReturnMembers(graph);
         if (recorder_) {
             recorder_->functionBuilt(
                 gct->origin(),

@@ -686,15 +686,18 @@ Builder::ensureGlobalResourceTemplateInstance(const generic_template_ptr_t &tmpl
     for (size_t i = 0; i < withCount + tmpl->funcType->normTypesCount(); ++i) {
         Type *parameter = i < withCount ? tmpl->funcType->withTypeAt(i)
                                         : tmpl->funcType->normTypeAt(i - withCount);
-        if (!camel::core::type::isOpenFunctionValueType(parameter)) {
+        if (!camel::core::type::isOpenResource(parameter)) {
             continue;
         }
         const std::string name(tmpl->funcType->argNameAt(i));
         if (name.empty()) {
             continue;
         }
-        auto *slot = camel::core::type::asFunctionType(parameter);
-        bindings.emplace_back(std::string("$resources:") + name, slot->withResources(global));
+        Type *filled = camel::core::type::fillOpenResourcesWith(parameter, global);
+        if (filled == parameter) {
+            continue;
+        }
+        bindings.emplace_back(std::string("$resources:") + name, filled);
     }
     compile_graph_ptr_t graph = instantiateGeneric(tmpl, bindings, {}, {}, tmpl->func);
     if (graph != nullptr) {
@@ -837,7 +840,7 @@ bool Builder::bindGenericAs(
         // A resource-generic function value enters the position with the callback resources that
         // position names. The filled slot is also the hidden clause binding a direct call uses, so
         // a stored or passed value and a direct call reach the same instance.
-        FunctionType *filled = fillOpenFunctionParameters(signature, expected);
+        FunctionType *filled = fillOpenResourceParameters(signature, expected);
         if (filled != signature) {
             for (size_t i = 0; i < withCount + normCount; ++i) {
                 Type *before = patternAt(i);
@@ -1640,7 +1643,14 @@ Builder::genericValueFor(node_handle_t node, Type *expected, const GCT::node_ptr
                 fitBindings.front(),
                 why);
             graph != nullptr) {
-            return createFuncDataNode(graph, true, false);
+            node_handle_t value = createFuncDataNode(graph, true, false);
+            if (fits.front()->decl != nullptr &&
+                camel::compile::isResourceGenericTemplate(*fits.front()->decl) &&
+                graph->funcType() != nullptr &&
+                camel::core::type::hasOpenResourceParameter(graph->funcType())) {
+                genericTemplateValueOrigins_[value] = node;
+            }
+            return value;
         }
         rejectGenericValue(fits.front(), origin, why);
     }
@@ -1683,7 +1693,13 @@ Builder::genericValueFor(node_handle_t node, Type *expected, const GCT::node_ptr
     if (graph == nullptr) {
         rejectGenericValue(tmpl, origin, why);
     }
-    return createFuncDataNode(graph, true, false);
+    node_handle_t value = createFuncDataNode(graph, true, false);
+    if (tmpl->decl != nullptr && camel::compile::isResourceGenericTemplate(*tmpl->decl) &&
+        graph->funcType() != nullptr &&
+        camel::core::type::hasOpenResourceParameter(graph->funcType())) {
+        genericTemplateValueOrigins_[value] = node;
+    }
+    return value;
 }
 
 void Builder::takeConstasValues(
@@ -2331,39 +2347,53 @@ constexpr std::string_view kClauseBindingPrefix = "$resources:";
 constexpr std::string_view kValueBindingPrefix    = "$value:";
 constexpr std::string_view kValueKeyBindingPrefix = "$valuekey:";
 
-/// `funcType` with each such parameter's type taking the resources the call's function has, `with`
-/// parameters and ordinary ones alike (release principles 3.3: a parameter's clause is read at the
-/// call, whichever kind of parameter carries it; the rebuild deletes the difference the
-/// `$resources:` binding once stood for). `adopted`, when the caller asks for it, collects the sets
-/// those parameters take: what the instance's body reaches through them, which its own declared
-/// type has to carry (see `instantiateGeneric`). A set that is open says nothing and adds nothing
-/// -- uniting it would open a declaration that closed itself.
+/// `funcType` with each such parameter taking the type the call's actual value fixed, `with`
+/// parameters and ordinary ones alike (release principles 3.3: a parameter's open resources are
+/// read at the call, whichever kind of parameter and whichever member of its type carries them;
+/// the rebuild deletes the difference the `$resources:` binding once stood for). `adopted`, when
+/// the caller asks for it, collects the sets those parameters' own function type takes: what the
+/// instance's body reaches through them, which its own declared type has to carry (see
+/// `instantiateGeneric`). A set that is open says nothing and adds nothing -- uniting it would
+/// open a declaration that closed itself.
 FunctionType *adoptCallbackClauses(
     FunctionType *funcType, const type_bindings_t &bindings,
     camel::core::sem::ResourceSignature *adopted = nullptr) {
     for (const auto &[name, bound] : bindings) {
-        if (name.rfind(kClauseBindingPrefix, 0) != 0 || bound == nullptr ||
-            (bound->code() != TypeCode::Function && bound->code() != TypeCode::Stream)) {
+        if (name.rfind(kClauseBindingPrefix, 0) != 0 || bound == nullptr) {
             continue;
         }
         const std::string_view param = std::string_view(name).substr(kClauseBindingPrefix.size());
+        if (bound->code() != TypeCode::Function && bound->code() != TypeCode::Stream) {
+            // An open function inside a parameter of any other kind (a struct field, an array's
+            // element, a map value, an enum payload): the binding is the parameter's whole type
+            // with the resources the call fixed, and the parameter takes it as it stands.
+            for (size_t i = 0; i < funcType->withTypesCount(); ++i) {
+                if (funcType->argNameAt(i) == param && funcType->withTypeAt(i) != bound) {
+                    funcType = funcType->withWithTypeAt(i, bound);
+                }
+            }
+            for (size_t i = 0; i < funcType->normTypesCount(); ++i) {
+                if (funcType->argNameAt(funcType->withTypesCount() + i) == param &&
+                    funcType->normTypeAt(i) != bound) {
+                    funcType = funcType->withNormTypeAt(i, bound);
+                }
+            }
+            continue;
+        }
         if (bound->code() == TypeCode::Stream) {
             // A stream parameter is read in the position it stands in, exactly as a function
-            // parameter with a clause is: the instance carries the resources the call's stream
-            // names, so the consumer in the body pulls with them (`map`, `filter`, `take`, `scan`,
-            // `collect`). The stream's own type is the only thing adopted here; whether the body
+            // parameter with a clause is: the instance carries the stream the call gives it, its
+            // own resources and the resources of its element alike, so the consumer in the body
+            // pulls with them (`map`, `filter`, `take`, `scan`, `collect`). Whether the body
             // reaches those resources is measured from its nodes, which now read the concrete
             // stream type.
-            const auto *boundStream = tt::as_ptr<StreamType>(bound);
             for (size_t i = 0; i < funcType->withTypesCount(); ++i) {
                 Type *own = funcType->withTypeAt(i);
                 if (funcType->argNameAt(i) != param || own == nullptr ||
                     own->code() != TypeCode::Stream) {
                     continue;
                 }
-                funcType = funcType->withWithTypeAt(
-                    i,
-                    tt::as_ptr<StreamType>(own)->withResources(boundStream->resources()));
+                funcType = funcType->withWithTypeAt(i, bound);
             }
             for (size_t i = 0; i < funcType->normTypesCount(); ++i) {
                 Type *own = funcType->normTypeAt(i);
@@ -2371,9 +2401,7 @@ FunctionType *adoptCallbackClauses(
                     own == nullptr || own->code() != TypeCode::Stream) {
                     continue;
                 }
-                funcType = funcType->withNormTypeAt(
-                    i,
-                    tt::as_ptr<StreamType>(own)->withResources(boundStream->resources()));
+                funcType = funcType->withNormTypeAt(i, bound);
             }
             continue;
         }
@@ -2391,10 +2419,7 @@ FunctionType *adoptCallbackClauses(
                 own->code() != TypeCode::Function) {
                 continue;
             }
-            const auto *ownFn = tt::as_ptr<FunctionType>(own);
-            funcType          = funcType->withWithTypeAt(
-                i,
-                ownFn->withResources(tt::as_ptr<FunctionType>(bound)->resources()));
+            funcType = funcType->withWithTypeAt(i, bound);
         }
         for (size_t i = 0; i < funcType->normTypesCount(); ++i) {
             Type *own = funcType->normTypeAt(i);
@@ -2402,10 +2427,7 @@ FunctionType *adoptCallbackClauses(
                 own->code() != TypeCode::Function) {
                 continue;
             }
-            const auto *ownFn = tt::as_ptr<FunctionType>(own);
-            funcType          = funcType->withNormTypeAt(
-                i,
-                ownFn->withResources(tt::as_ptr<FunctionType>(bound)->resources()));
+            funcType = funcType->withNormTypeAt(i, bound);
         }
     }
     return funcType;
@@ -3119,6 +3141,14 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
             std::string note;
             reject(describe(i, &note) + " leaves a type variable without a type" + note);
         }
+        // A parameter that leaves a resource open anywhere in its type takes it from the
+        // argument here as it does after the instance is made: the position is the member
+        // recursion, so a stream element, an array element, a field or a payload is checked
+        // with the resources the argument carries. The binding the instance gets is added
+        // below with the same fill; this only lets the argument reach that point.
+        if (actualAt(i) != nullptr && isOpenResource(wanted)) {
+            wanted = fillOpenResources(wanted, actualAt(i));
+        }
         if (entersImplicitly(wanted, actualAt(i))) {
             continue;
         }
@@ -3264,115 +3294,36 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
             reportWhenProblem(verdict, tmpl->name, when->condition);
         }
     }
-    // A `with` parameter written as a function type that says nothing about resources takes the
-    // resources of the function the call gives it (design effects plan: `Generic` is instantiated
-    // at the call site by the actual value). The instance is then one per set of resources: its
-    // body reads the calls through that parameter from the real clause, so a callback that touches
-    // nothing lets the rounds of a repetition in the body run unordered, and a callback that writes
-    // makes them a sequence.
-    for (size_t i = 0; i < withCount; ++i) {
-        Type *declared = signature->withTypeAt(runtimeWithIndices[i]);
-        Type *actual   = valueTypeOf(withTypes[i]);
-        if (declared == nullptr || actual == nullptr || declared->code() != TypeCode::Function ||
-            actual->code() != TypeCode::Function) {
-            continue;
+    // Every parameter position, whichever kind carries it: a resource left open inside its type
+    // is read at the call's actual value, exactly as the position's own clause is. One recursion
+    // (`fillOpenResources`) carries the callback/stream clause, the struct field, the array or
+    // tuple element, the map or set element and the enum payload alike; a position whose type
+    // does not change (`pure`, or resources this call does not fix) gets no binding and shares
+    // the instance the position alone chose.
+    const auto addOpenResourceBinding = [&](Type *declared, Type *actual, size_t nameIndex) {
+        if (declared == nullptr || actual == nullptr || !isOpenResource(declared)) {
+            return;
         }
-        const auto *declaredFn = tt::as_ptr<FunctionType>(declared);
-        const auto *actualFn   = tt::as_ptr<FunctionType>(actual);
-        if (declaredFn->resources().mode == camel::core::sem::ResourceSignature::Mode::Generic &&
-            actualFn->resources().mode == camel::core::sem::ResourceSignature::Mode::Concrete) {
-            bindings.emplace_back(
-                std::string(kClauseBindingPrefix) +
-                    std::string(signature->argNameAt(runtimeWithIndices[i])),
-                declaredFn->withResources(actualFn->resources()));
+        Type *filled = fillOpenResources(declared, actual);
+        if (filled == declared) {
+            return;
         }
+        const std::string argName(signature->argNameAt(nameIndex));
+        if (argName.empty()) {
+            return;
+        }
+        bindings.emplace_back(std::string(kClauseBindingPrefix) + argName, filled);
+    };
+    for (size_t i = 0; i < withCount && i < withTypes.size(); ++i) {
+        const size_t at = runtimeWithIndices[i];
+        addOpenResourceBinding(signature->withTypeAt(at), valueTypeOf(withTypes[i]), at);
     }
-    // The same for a parameter that takes a stream: its type's resources are read in the position
-    // the call puts the stream in, so the consumer in the body pulls with the resources the call's
-    // stream names (and one instance is kept per set, like a callback's clause).
-    for (size_t i = 0; i < withCount; ++i) {
-        Type *declared = signature->withTypeAt(runtimeWithIndices[i]);
-        Type *actual   = valueTypeOf(withTypes[i]);
-        if (declared == nullptr || actual == nullptr || declared->code() != TypeCode::Stream ||
-            actual->code() != TypeCode::Stream) {
-            continue;
-        }
-        const auto *declaredStream = tt::as_ptr<StreamType>(declared);
-        const auto *actualStream   = tt::as_ptr<StreamType>(actual);
-        if (declaredStream->resources().mode ==
-                camel::core::sem::ResourceSignature::Mode::Generic &&
-            actualStream->resources().mode == camel::core::sem::ResourceSignature::Mode::Concrete) {
-            bindings.emplace_back(
-                std::string(kClauseBindingPrefix) +
-                    std::string(signature->argNameAt(runtimeWithIndices[i])),
-                declaredStream->withResources(actualStream->resources()));
-        }
-    }
-    // ...and the same for an ordinary parameter that takes a function (`with` parameters and
-    // ordinary ones are one mechanism here; release principles 3.3, and the rebuild removes the
-    // difference). Its clause is read in the position the call puts the value in: `uses S` asks for
-    // *at least* S, so the instance carries the position's set united with the value's own
-    // (`sem::both`); a declaration that writes no clause is open and takes the value's set. A
-    // `pure` parameter bounds the value from above and adopts nothing: the value's writes are
-    // already proved absent there, and its reads are its own body's.
     for (size_t i = 0; i < normCount && i < normTypes.size(); ++i) {
-        Type *declared = signature->normTypeAt(i);
-        Type *actual   = valueTypeOf(normTypes[i]);
-        if (declared == nullptr || actual == nullptr || declared->code() != TypeCode::Function ||
-            actual->code() != TypeCode::Function) {
-            continue;
-        }
-        const auto *declaredFn       = tt::as_ptr<FunctionType>(declared);
-        const auto *actualFn         = tt::as_ptr<FunctionType>(actual);
-        const auto declaredResources = declaredFn->resources();
-        const auto actualResources   = actualFn->resources();
-        if (actualResources.mode != camel::core::sem::ResourceSignature::Mode::Concrete) {
-            continue;
-        }
-        camel::core::sem::ResourceSignature adopted = declaredResources;
-        if (declaredResources.mode == camel::core::sem::ResourceSignature::Mode::Generic) {
-            adopted = actualResources;
-        } else if (!declaredResources.pure()) {
-            adopted = camel::core::sem::both(declaredResources, actualResources);
-        }
-        if (adopted == declaredResources) {
-            continue;
-        }
-        bindings.emplace_back(
-            std::string(kClauseBindingPrefix) +
-                std::string(signature->argNameAt(signature->withTypesCount() + i)),
-            declaredFn->withResources(adopted));
-    }
-    // A stream parameter follows the function parameter's direction: an open `T..` position takes
-    // the stream's own resources, a `uses S` position asks for at least S and takes the union of
-    // the two, and a `pure` position adopts nothing (its promise is checked at the call).
-    for (size_t i = 0; i < normCount && i < normTypes.size(); ++i) {
-        Type *declared = signature->normTypeAt(runtimeIndices[i]);
-        Type *actual   = valueTypeOf(normTypes[i]);
-        if (declared == nullptr || actual == nullptr || declared->code() != TypeCode::Stream ||
-            actual->code() != TypeCode::Stream) {
-            continue;
-        }
-        const auto *declaredStream   = tt::as_ptr<StreamType>(declared);
-        const auto *actualStream     = tt::as_ptr<StreamType>(actual);
-        const auto declaredResources = declaredStream->resources();
-        const auto actualResources   = actualStream->resources();
-        if (actualResources.mode != camel::core::sem::ResourceSignature::Mode::Concrete) {
-            continue;
-        }
-        camel::core::sem::ResourceSignature adopted = declaredResources;
-        if (declaredResources.mode == camel::core::sem::ResourceSignature::Mode::Generic) {
-            adopted = actualResources;
-        } else if (!declaredResources.pure()) {
-            adopted = camel::core::sem::both(declaredResources, actualResources);
-        }
-        if (adopted == declaredResources) {
-            continue;
-        }
-        bindings.emplace_back(
-            std::string(kClauseBindingPrefix) +
-                std::string(signature->argNameAt(declaredWithCount + runtimeIndices[i])),
-            declaredStream->withResources(adopted));
+        const size_t at = runtimeIndices[i];
+        addOpenResourceBinding(
+            signature->normTypeAt(at),
+            valueTypeOf(normTypes[i]),
+            declaredWithCount + at);
     }
     for (auto &entry : valueBindings) {
         bindings.push_back(std::move(entry));
@@ -4115,8 +4066,7 @@ compile_graph_ptr_t Builder::instantiateGeneric(
                name.rfind(kValueKeyBindingPrefix, 0) == 0;
     };
     const auto isResourceBinding = [](const std::string &name, const Type *bound) {
-        return name.rfind(kClauseBindingPrefix, 0) == 0 && bound != nullptr &&
-               (bound->code() == TypeCode::Function || bound->code() == TypeCode::Stream);
+        return name.rfind(kClauseBindingPrefix, 0) == 0 && bound != nullptr;
     };
     std::string typeText, bindingsText;
     for (const auto &[name, bound] : bindings) {
@@ -4136,7 +4086,7 @@ compile_graph_ptr_t Builder::instantiateGeneric(
             if (bound->code() == TypeCode::Stream) {
                 clause =
                     camel::core::sem::toString(static_cast<const StreamType *>(bound)->resources());
-            } else {
+            } else if (bound->code() == TypeCode::Function) {
                 const auto *callback = static_cast<const FunctionType *>(bound);
                 std::vector<std::string_view> argNames;
                 if (callback->hasArgNames()) {
@@ -4149,11 +4099,21 @@ compile_graph_ptr_t Builder::instantiateGeneric(
                 camel::core::sem::SignatureText text;
                 text.argNames = argNames;
                 clause        = camel::core::sem::toString(callback->resources(), text);
+            } else {
+                // A parameter of any other kind carries the resource in its members (a field, an
+                // element, a payload): its spelling with those members is what its instance
+                // argument says, so two values of one named type whose fields reach differently
+                // are two instances.
+                clause = camel::core::type::resourceBindingText(bound);
             }
             if (!clause.empty()) {
                 typeText += (typeText.empty() ? "" : ", ") + clause;
             }
-            bindingsText += (bindingsText.empty() ? "" : ", ") + name + " = " + bound->toString();
+            const std::string boundText =
+                bound->code() == TypeCode::Function || bound->code() == TypeCode::Stream
+                    ? bound->toString()
+                    : camel::core::type::resourceBindingText(bound);
+            bindingsText += (bindingsText.empty() ? "" : ", ") + name + " = " + boundText;
             continue;
         }
         typeText += (typeText.empty() ? "" : ", ") + bound->toString();

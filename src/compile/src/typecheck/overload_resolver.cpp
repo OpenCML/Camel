@@ -26,6 +26,7 @@
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/core/type/members.h"
 #include "camel/core/type/resolver.h"
 #include "camel/core/type/typecall.h"
 #include "camel/core/type/typevar.h"
@@ -175,7 +176,7 @@ bool genericNode(const gct::Node *node, const gct::Tree *tree, FunctionType *sig
          (node->ruleBinding() || node->ruleSide() != gct::RuleSide::None))) {
         return false;
     }
-    return camel::core::type::functionTypeHasOpenFunctionSlot(signature);
+    return camel::core::type::hasOpenResourceParameter(signature);
 }
 
 std::vector<std::string> typeParametersOf(const Candidate &candidate, FunctionType *signature) {
@@ -1797,7 +1798,7 @@ Fit fitValue(
             // enters. The binding name is the one the direct call fills, so the builder specializes
             // the same instance from a stored or passed value.
             FunctionType *filled =
-                camel::core::type::fillOpenFunctionParameters(resolved, expected);
+                camel::core::type::fillOpenResourceParameters(resolved, expected);
             if (filled != resolved) {
                 const size_t count = resolved->withTypesCount() + resolved->normTypesCount();
                 for (size_t i = 0; i < count; ++i) {
