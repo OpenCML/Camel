@@ -8,7 +8,9 @@
 
 #include "camel/core/context/context.h"
 #include "camel/core/mm.h"
+#include "camel/core/mm/gen.h"
 #include "camel/core/operator_table.h"
+#include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/tuple.h"
@@ -137,7 +139,25 @@ Ref stagePullback(
             throwTransposeRefusal(transposed.refusal);
         return rt::kInvalidNodeRef;
     }
-    session.adoptProgram(*transposed.program);
+    {
+        // The transpose is a graph the transform made for this call: the value its graph and the
+        // table of the function it was made for reach is the whole program taken in, so the
+        // drafts can name the graphs the transpose calls.
+        camel::core::mm::NoCollectionScope noCollection;
+        static const camel::core::type::TupleType *noClosure =
+            camel::core::type::TupleType::create();
+        const camel::runtime::EnvTable *table = source->tableForGraph(linear);
+        if (table == nullptr) {
+            table = source->rootTable();
+        }
+        ::Function *base = ::Function::create(
+            transposed.program.get(),
+            transposed.graph,
+            noClosure,
+            camel::core::mm::autoSpace(),
+            table);
+        session.adoptProgram(*base);
+    }
     auto &reverse          = session.edit(transposed.graph).edit();
     const auto transposeOp = transposeOperator();
     const auto ports       = transposed.graph->closureNodes();
@@ -225,7 +245,24 @@ rt::ProgramHold stageSplitPullback(Context &ctx, const SplitGraph &built) {
         linearGroup.emplace(ctx.shared_from_this(), built.program);
         const auto linear = cloneForwardAsLinear(*linearGroup, *built.forward, selfCalls);
         linearGroup->encode();
-        session.adoptProgram(*linearGroup->program());
+        {
+            // The linear half is a graph the pass made for this call: the value its graph and the
+            // table of the forward half reach is the whole program taken in.
+            camel::core::mm::NoCollectionScope noCollection;
+            static const camel::core::type::TupleType *noClosure =
+                camel::core::type::TupleType::create();
+            const camel::runtime::EnvTable *table = built.program->tableForGraph(built.forward);
+            if (table == nullptr) {
+                table = built.program->rootTable();
+            }
+            ::Function *base = ::Function::create(
+                linearGroup->program(),
+                linearGroup->encoded(linear),
+                noClosure,
+                camel::core::mm::autoSpace(),
+                table);
+            session.adoptProgram(*base);
+        }
         for (const Ref call : selfCalls) {
             draft.setCalleeGraph(call, linear);
             draft.addDependency(linear);

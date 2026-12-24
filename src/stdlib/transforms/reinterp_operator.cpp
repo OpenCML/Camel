@@ -142,12 +142,12 @@ slot_t reinterpKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     // caller's `extract`, never this kernel's: a multi-writing input is refused here.
     if (norm.size() > 0) {
         if (auto *function = norm.get<::Function *>(0);
-            function != nullptr && function->program() != nullptr && function->graph() != nullptr) {
+            function != nullptr && function->graph() != nullptr) {
             const std::string &family = host->family;
             const size_t dot          = family.find_last_of('.');
             const std::string reader =
                 "reinterp<" + (dot == std::string::npos ? family : family.substr(dot + 1)) + ">";
-            requireSingleWriting(*function->program(), function->graph(), ctx, reader);
+            camel::runtime::requireSingleWriting(*function, ctx, reader);
         }
     }
     return host->build(with, norm, ctx);

@@ -681,6 +681,9 @@ void GraphDraft::rollbackTo(const Savepoint &mark) {
     // The slots come back with it. The ids do not: `addNode` hands out `nodesById_.size()` and
     // never gives one to a second node, and the id lists that keep erased nodes (`gateIds_`,
     // `pickIds_`, `joinIds_`) skip them rather than forget them, so the id space stays spent.
+    // The slots the run appended go with their values' counts: the draft gives back what it
+    // took for them (`GraphDraft::holdsStaticSlotCounts`).
+    releaseStaticSlotCountsFrom(mark.staticSlots);
     staticSlots_.resize(mark.staticSlots);
     staticSlotTypes_.resize(mark.staticSlots);
     runtimeSlotTypes_.resize(mark.frameSlots);

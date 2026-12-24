@@ -699,10 +699,13 @@ inline compile_graph_ptr_t createCompileGraph(
     // that record it is gone when it dies, and the record then holds nothing of it.
     // The graph's identity is taken by the transaction it is built in: this is the one place a
     // compile graph comes into being, and it comes into being inside a transaction.
-    auto graph = std::make_shared<DraftGraphBuilder>(
-        runtime::GraphTransaction::open(id, funcType ? funcType : FunctionType::create()),
-        sources,
-        owners);
+    std::shared_ptr<runtime::GraphTransaction> transaction =
+        runtime::GraphTransaction::open(id, funcType ? funcType : FunctionType::create());
+    // The compiler's draft holds no count for its static slots: its constants live in static
+    // storage (no count), and a value a rule made in the heap is held by the builder beside its
+    // graph (`GraphDraft::holdsStaticSlotCounts`).
+    transaction->edit().holdStaticSlotCounts(false);
+    auto graph = std::make_shared<DraftGraphBuilder>(std::move(transaction), sources, owners);
     if (name.empty()) {
         name = runtime::generatedGraphName(id);
         // A name the compiler made up is the one case the caller cannot have supplied: no source

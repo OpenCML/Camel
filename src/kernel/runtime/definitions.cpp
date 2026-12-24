@@ -11,13 +11,16 @@
 
 #include "camel/core/context/context.h"
 #include "camel/core/error/diagnostics.h"
+#include "camel/core/mm/gen.h"
 #include "camel/core/module/compiler_service.h"
 #include "camel/core/module/source_loader.h"
 #include "camel/core/module/userdef.h"
 #include "camel/core/node_attrs.h"
 #include "camel/core/rtdata/base.h"
+#include "camel/core/rtdata/func.h"
 #include "camel/core/symbol.h"
 #include "camel/core/type/base.h"
+#include "camel/core/type/composite/tuple.h"
 #include "camel/runtime/core_facts.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/draft_inline.h"
@@ -608,7 +611,20 @@ ExpandResult expandDefinition(
     const camel::core::sem::PermissionMask permissions = draft.nodePermissions(node);
     const uint32_t attrs      = draft.nodeAttrs(node);
     const uint64_t origin     = draft.nodeOrigin(node);
-    session.adoptProgram(*definition->program);
+    {
+        // The definition is one graph of a program of its own: the value the graph and its
+        // module's table make is the whole program the adoption takes in.
+        camel::core::mm::NoCollectionScope noCollection;
+        static const camel::core::type::TupleType *noClosure =
+            camel::core::type::TupleType::create();
+        ::Function *base = ::Function::create(
+            definition->program,
+            definition->graph,
+            noClosure,
+            camel::core::mm::autoSpace(),
+            definition->program->tableForGraph(definition->graph));
+        session.adoptProgram(*base);
+    }
     const gc_node_ref_t call = draft.addFuncNode(definition->graph->id(), resultType);
     draft.setNormInputs(call, arguments);
     draft.setNodeOrigin(call, origin);

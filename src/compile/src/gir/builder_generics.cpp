@@ -12,6 +12,7 @@
 #include "builder_support.h"
 
 #include "src/compile/src/typecheck/instantiation.h"
+#include "typecheck/report.h"
 
 #include "camel/compile/gir/static_function.h"
 #include "camel/core/data/primary.h"
@@ -2090,9 +2091,11 @@ generic_template_ptr_t Builder::chooseGenericOverload(
             argTypes);
     }
     yieldToPipe(call);
-    diags_->of(SemanticDiag::NoMatchingFunction)
-        .atOrigin(call->origin())
-        .commit(written, strutil::join(listed, "; ", [](const std::string &s) { return s; }));
+    camel::compile::typecheck::reportNoMatchingFunction(
+        *diags_,
+        call->origin(),
+        written,
+        strutil::join(listed, "; ", [](const std::string &s) { return s; }));
     throw BuildAbortException();
 }
 
@@ -4241,10 +4244,11 @@ Type *Builder::resolveTypeNode(Type *type, const GCT::node_ptr_t &at) {
     // `typeof e`: the type of the value `e` would have. A build-time tuple is taken without a
     // FILL, as `indices` and `...` take one. The type checker answers for a written type, in the
     // current static expansion round path (`typeofRoundTypes`), or outside any round from the
-    // ordinary record (`typeofTypes`). The old inference remains only for the two operands the
-    // checker cannot type yet (a pending generic call, a call/operator with no matching overload)
-    // and for a static `typeof` over the field `tags` the checker cannot see before the graph
-    // builder registers them; it never reports `TypeOfNotAValue`.
+    // ordinary record (`typeofTypes`). The old inference remains for one case: an operand whose
+    // type waits on a static access key that needs a call, an operator or a static sequence; that
+    // one goes when the evaluator is shared. It never reports `TypeOfNotAValue`. A call or
+    // operator the checker reported as no matching overload aborts silently; any other missing
+    // operand type is the builder's internal error.
     const auto resolvePlaceholder = [&](Type *held) -> Type * {
         GCT::node_ptr_t expression = operandOf(held);
         GUARD(expression != nullptr, "typeof holds the expression it was made with.");
@@ -4297,13 +4301,16 @@ Type *Builder::resolveTypeNode(Type *type, const GCT::node_ptr_t &at) {
                     ") has no type: the checker recorded neither a type nor a refusal for it");
             throw BuildAbortException();
         };
-        const bool pendingGeneric = fallback == Fallback::PendingGeneric;
-        const bool noMatching     = fallback == Fallback::NoMatching;
-        if (pendingGeneric || noMatching) {
-            // A pending generic call's result and a call or operator the checker found no
-            // overload for are the only places the old inference still answers. The graph
-            // builder reports the refusal for a no-matching operand; it never reports
-            // `TypeOfNotAValue` (the checker owns that refusal).
+        if (fallback == Fallback::ReportedNoMatching) {
+            // The checker reported this call or operator's refusal at the operand; the build
+            // aborts without a second report and without inferring a type for it.
+            throw BuildAbortException();
+        }
+        if (fallback == Fallback::StaticKeyNeedsEvaluation) {
+            // The checker recorded no type and reported nothing for a static key it cannot
+            // evaluate (a call, an operator or a static sequence computes it). The builder
+            // settles the operand here; this is the one fallback left until the compile-time
+            // evaluator is shared with the checker.
             Type *valueType = inferTypeOf(expression);
             if (valueType == nullptr || valueType->code() == TypeCode::Void) {
                 reportMissingType();

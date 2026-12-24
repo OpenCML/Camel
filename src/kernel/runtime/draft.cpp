@@ -41,6 +41,35 @@ namespace camel::runtime {
 
 namespace mm = camel::core::mm;
 
+namespace {
+/// Whether a slot of `type` holds a counted heap value: the types a value object has, as the
+/// rest of the runtime reads a slot that holds one (`isGCTraced`, the raw reference aside).
+bool staticSlotValueIsCounted(const camel::core::type::Type *type) {
+    return type != nullptr && type->isGCTraced() &&
+           type->code() != camel::core::type::TypeCode::Ref;
+}
+
+/// Gives back one count of the value in a static slot of `type`; nothing for a slot that holds
+/// no counted value (a primitive, a null slot).
+void dropStaticSlotValue(slot_t value, const camel::core::type::Type *type) {
+    if (value == NullSlot || !staticSlotValueIsCounted(type)) {
+        return;
+    }
+    if (auto *object = camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(value)) {
+        object->releaseCount();
+    }
+}
+} // namespace
+
+void retainStaticSlotValue(slot_t value, camel::core::type::Type *type) {
+    if (value == NullSlot || !staticSlotValueIsCounted(type)) {
+        return;
+    }
+    if (auto *object = camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(value)) {
+        object->retainCount();
+    }
+}
+
 bool GraphDraft::isMacroGraph() const {
     // The declaration's `#macro` fact, recorded on the exit node by tag::markMacro. No flag: the
     // fact has one statement, on the declaration (see GCGraph::isMacro).
@@ -951,6 +980,9 @@ std::unique_ptr<GraphDraft> GraphDraft::decode(const Program &program, const GCG
     } else {
         draft->staticSlotTypes_.clear();
     }
+    // The values the graph's pool holds are the graph's, borrowed here: the draft holds no count
+    // for them (`holdsStaticSlotCounts`).
+    draft->ownedStaticSlots_.assign(draft->staticSlots_.size(), 0);
     // Views of the reference table by role, built once each. A by-name entry holds no graph; its
     // name is kept beside the invalid id and the value index does not take it. A draft names its
     // targets by graph id (a draft is not bound to the graphs it was decoded from), so the held
@@ -2955,10 +2987,27 @@ size_t GraphDraft::appendStaticSlot(slot_t value, camel::core::type::Type *type)
     if (staticSlots_.empty()) {
         staticSlots_.push_back(NullSlot);
         staticSlotTypes_.push_back(camel::core::type::Type::Void());
+        ownedStaticSlots_.push_back(0);
     }
     touchRefs();
+    // The slot holds one count of the value it takes (values-memory, "a holder holds one count of
+    // what it holds now"): the count the maker had, or, when the value is already one of the
+    // draft's, one more, because the draft keeps the count of the slot it was in. The compiler's
+    // draft holds no counts (`holdStaticSlotCounts`).
+    bool held = false;
+    if (holdStaticSlotCounts_ && value != NullSlot && staticSlotValueIsCounted(type)) {
+        const bool alreadyInDraft =
+            std::any_of(staticSlots_.begin(), staticSlots_.end(), [value](slot_t slot) {
+                return slot == value;
+            });
+        if (alreadyInDraft) {
+            retainStaticSlotValue(value, type);
+        }
+        held = true;
+    }
     staticSlots_.push_back(value);
     staticSlotTypes_.push_back(type);
+    ownedStaticSlots_.push_back(held ? 1 : 0);
     return staticSlots_.size() - 1;
 }
 
@@ -2994,8 +3043,64 @@ void GraphDraft::setStaticSlot(size_t index, slot_t value) {
             index,
             staticSlots_.size()));
     touchRefs();
+    if (staticSlots_[index] == value) {
+        return;
+    }
+    if (ownedStaticSlots_.size() < staticSlots_.size()) {
+        ownedStaticSlots_.resize(staticSlots_.size(), 0);
+    }
+    camel::core::type::Type *slotType =
+        index < staticSlotTypes_.size() ? staticSlotTypes_[index] : nullptr;
+    // What the slot held and the draft held a count for is given up with the value it is
+    // replaced by; a slot that held a value of the graph the draft was decoded from gives up
+    // nothing, that value is the graph's.
+    if (ownedStaticSlots_[index] != 0) {
+        dropStaticSlotValue(staticSlots_[index], slotType);
+        ownedStaticSlots_[index] = 0;
+    }
+    // The slot takes the count of the value it now holds; a value the draft already holds for
+    // another slot takes one more count.
+    if (holdStaticSlotCounts_ && value != NullSlot && staticSlotValueIsCounted(slotType)) {
+        const bool alreadyInDraft =
+            std::any_of(staticSlots_.begin(), staticSlots_.end(), [value](slot_t slot) {
+                return slot == value && slot != NullSlot;
+            });
+        if (alreadyInDraft) {
+            retainStaticSlotValue(value, slotType);
+        }
+        ownedStaticSlots_[index] = 1;
+    }
     staticSlots_[index] = value;
 }
+
+void GraphDraft::handOverCarriedStaticSlots(std::span<const slot_t> carried) {
+    const size_t count = std::min({carried.size(), staticSlots_.size(), ownedStaticSlots_.size()});
+    for (size_t i = 0; i < count; ++i) {
+        if (ownedStaticSlots_[i] != 0 && staticSlots_[i] != NullSlot &&
+            carried[i] == staticSlots_[i]) {
+            // The graph holds the value as the draft had it: its pool keeps the one count.
+            ownedStaticSlots_[i] = 0;
+        }
+    }
+}
+
+void GraphDraft::releaseStaticSlotCountsFrom(size_t from) {
+    const size_t count = std::min(staticSlots_.size(), ownedStaticSlots_.size());
+    for (size_t i = std::min(from, count); i < count; ++i) {
+        if (ownedStaticSlots_[i] == 0) {
+            continue;
+        }
+        const camel::core::type::Type *type =
+            i < staticSlotTypes_.size() ? staticSlotTypes_[i] : nullptr;
+        dropStaticSlotValue(staticSlots_[i], type);
+        ownedStaticSlots_[i] = 0;
+    }
+    if (ownedStaticSlots_.size() > from) {
+        ownedStaticSlots_.resize(from);
+    }
+}
+
+void GraphDraft::releaseStaticSlotCounts() { releaseStaticSlotCountsFrom(0); }
 
 void GraphDraft::relocateStaticValues(const camel::core::rtdata::Object::RefRelocator &relocate) {
     for (size_t i = 0; i < staticSlots_.size(); ++i) {
@@ -3268,7 +3373,7 @@ GCGraph *GraphDraft::encode(
     const auto resolveRef                 = [resolveInProgram](GraphId target) {
         return resolveInProgram != nullptr ? resolveInProgram->graph(target) : nullptr;
     };
-    return GCGraphBuildAccess::create(
+    GCGraph *encoded = GCGraphBuildAccess::create(
         id_,
         GCGraphDerivation{typeSpecializationRoot_, flags_},
         debugRecord,
@@ -3282,6 +3387,15 @@ GCGraph *GraphDraft::encode(
         [&](GCGraphPayloadArena &payload) { emitDraftNativePayload(*this, payload); },
         staticSlots_,
         resolveRef);
+    // The graph's static area holds every static slot the draft had, as the draft had it: the
+    // pool of the graph keeps the one count of each value, and the draft gives up the counts it
+    // held for them. A build that failed above gives nothing up here; the draft still holds them.
+    if (encoded != nullptr) {
+        for (auto &owned : ownedStaticSlots_) {
+            owned = 0;
+        }
+    }
+    return encoded;
 }
 
 } // namespace camel::runtime

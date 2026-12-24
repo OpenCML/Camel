@@ -539,17 +539,18 @@ slot_t constantBytesKernel(ArgsView &, ArgsView &norm, Context &) {
         camel::passes::opt::constantBytesOf(*value, type, std::numeric_limits<size_t>::max());
     return toSlot<Int64>(static_cast<Int64>(bytes));
 }
+namespace {
+
 /// Whether a graph is recursive: a call in it reaches the graph itself through the graphs its
-/// calls name. The facts of the graph module (`recursive`), used by the inline rule's condition.
-bool graphIsRecursive(const Program *program, const GCGraph &graph) {
-    if (program == nullptr || graph.id() == kInvalidGraphId) {
+/// calls name, where `calleeOf(graph, ref)` answers the graph a call node names. The facts of the
+/// graph module (`recursive`), used by the inline rule's condition. The walk compares the callees
+/// by the id they name, the way it always has: a graph call graph that runs a different version
+/// of the start graph is a recursion of the same declaration.
+template <typename CalleeOf> bool graphIsRecursiveWith(const GCGraph &graph, CalleeOf &&calleeOf) {
+    if (graph.id() == kInvalidGraphId) {
         return false;
     }
     const GraphId start = graph.id();
-    // Every callee is the graph value the program holds for the call: a by-value reference holds
-    // its target, and a by-name one is answered by the program's environment table. The walk
-    // compares the callees by the id they name, the way it always has: a graph call graph that
-    // runs a different version of the start graph is a recursion of the same declaration.
     std::unordered_set<uint32_t> seen;
     std::function<bool(const GCGraph *)> reachesStart;
     reachesStart = [&](const GCGraph *at) -> bool {
@@ -569,14 +570,14 @@ bool graphIsRecursive(const Program *program, const GCGraph &graph) {
             }
             const GCGraph *callee = nullptr;
             if (node->kind == GCNodeKind::Func || node->kind == GCNodeKind::Bind) {
-                callee = program->calleeOf(program->tableForGraph(*at), *at, ref);
+                callee = calleeOf(*at, ref);
             } else if (node->kind == GCNodeKind::Call) {
                 const auto with = at->withInputsOf(ref);
                 if (!with.empty()) {
                     const GCNode *target = at->node(with[0]);
                     if (target != nullptr &&
                         (target->kind == GCNodeKind::Func || target->kind == GCNodeKind::Bind)) {
-                        callee = program->calleeOf(program->tableForGraph(*at), *at, with[0]);
+                        callee = calleeOf(*at, with[0]);
                     }
                 }
             }
@@ -595,14 +596,14 @@ bool graphIsRecursive(const Program *program, const GCGraph &graph) {
         }
         const GCGraph *callee = nullptr;
         if (node->kind == GCNodeKind::Func || node->kind == GCNodeKind::Bind) {
-            callee = program->calleeOf(program->tableForGraph(graph), graph, ref);
+            callee = calleeOf(graph, ref);
         } else if (node->kind == GCNodeKind::Call) {
             const auto with = graph.withInputsOf(ref);
             if (!with.empty()) {
                 const GCNode *target = graph.node(with[0]);
                 if (target != nullptr &&
                     (target->kind == GCNodeKind::Func || target->kind == GCNodeKind::Bind)) {
-                    callee = program->calleeOf(program->tableForGraph(graph), graph, with[0]);
+                    callee = calleeOf(graph, with[0]);
                 }
             }
         }
@@ -613,6 +614,27 @@ bool graphIsRecursive(const Program *program, const GCGraph &graph) {
     return false;
 }
 
+} // namespace
+
+bool graphIsRecursive(const Program *program, const GCGraph &graph) {
+    if (program == nullptr) {
+        return false;
+    }
+    // Every callee is the graph value the program holds for the call: a by-value reference holds
+    // its target, and a by-name one is answered by the program's environment table.
+    return graphIsRecursiveWith(graph, [&](const GCGraph &at, gc_node_ref_t ref) {
+        return program->calleeOf(program->tableForGraph(at), at, ref);
+    });
+}
+
+/// The same question about a function value, answered from the tables the value carries: a name
+/// is resolved the way the value's own calls resolve it, not through a Program.
+bool graphIsRecursive(const Function &function, const GCGraph &graph) {
+    return graphIsRecursiveWith(graph, [&](const GCGraph &at, gc_node_ref_t ref) {
+        return camel::runtime::calleeOf(function, at, ref);
+    });
+}
+
 slot_t recursiveGraphKernel(ArgsView &, ArgsView &norm, Context &) {
     const auto *handle = norm.get<Handle *>(0);
     return toSlot<Bool>(graphIsRecursive(handle->program(), graphOf(handle, "graph.recursive")));
@@ -621,8 +643,7 @@ slot_t recursiveGraphKernel(ArgsView &, ArgsView &norm, Context &) {
 /// `recursive` of a function value, asked without making the graph a handle.
 slot_t recursiveKernel(ArgsView &, ArgsView &norm, Context &) {
     const auto *function = norm.get<::Function *>(0);
-    return toSlot<Bool>(
-        graphIsRecursive(function->program(), graphOfFunction(function, "graph.recursive")));
+    return toSlot<Bool>(graphIsRecursive(*function, graphOfFunction(function, "graph.recursive")));
 }
 
 /// The bit pattern of a scalar float constant, as an integer: `f64` read as its 64 bits, `f32` as

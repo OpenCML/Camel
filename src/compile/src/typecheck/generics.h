@@ -62,6 +62,16 @@ struct InstanceRecord {
     camel::core::type::type_bindings_t bindings;
     /// The concrete function type of the instance, its declared exit type included.
     camel::core::type::FunctionType *instanceType = nullptr;
+    /// The result type this instance's call settled: a written concrete exit, a `typeof` exit
+    /// resolved on the checked copy, a result type a call's compile-time values selected, or --
+    /// for a signature that leaves its result open -- the type the checked body's direct return
+    /// states, including the arm a value `match type` selected.
+    camel::core::type::Type *resultType = nullptr;
+    /// A static access key in this copy needs a call, an operator or a static sequence to compute
+    /// its value. The checker records no type and reports nothing for that access; the graph
+    /// builder settles the result of a `typeof` over it. This is the one fallback left; it goes
+    /// when the checker shares the compile-time evaluator with the builder.
+    bool staticKeyNeedsEvaluation = false;
     /// The checked copy's root and the declaration tree it was cloned in.
     gct::node_ptr_t body      = nullptr;
     const gct::Tree *bodyTree = nullptr;

@@ -134,9 +134,7 @@ slot_t vmapKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     if (function == nullptr || function->graph() == nullptr) {
         throwRuntimeFault(RuntimeDiag::RuntimeError, "transforms: vmap needs a function value");
     }
-    if (function->program() != nullptr) {
-        requireSingleWriting(*function->program(), function->graph(), ctx, "vmap");
-    }
+    camel::runtime::requireSingleWriting(*function, ctx, "vmap");
     // The captures are the function *value*'s, not its graph's: they are handed to the build as the
     // constants the batched body reads.
     const VmapGraph built =
@@ -157,13 +155,15 @@ slot_t vmapKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
               << " same=" << (lifted == handedBack ? "yes" : "no") << " asked=" << built.asked
               << " found=" << built.found << '\n';
     // The batched graph captures nothing: every capture of the source is a constant of it, so the
-    // value made of it carries an empty closure -- a tuple of a layout the graph does not read would
-    // be a capture the value claims and nothing binds.
+    // value made of it carries an empty closure -- a tuple of a layout the graph does not read
+    // would be a capture the value claims and nothing binds. It keeps the source value's table: the
+    // names its calls use are the ones the source resolved them in.
     auto *result = ::Function::create(
         built.program,
         built.graph,
         camel::core::type::TupleType::create(std::vector<Type *>{}),
-        mm::autoSpace());
+        mm::autoSpace(),
+        function->envTable());
     return toSlot<::Function *>(result);
 }
 

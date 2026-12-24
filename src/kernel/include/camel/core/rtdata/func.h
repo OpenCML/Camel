@@ -142,40 +142,14 @@ class Function : public rtdata::Object {
     /// to trace and release with.
     const type::TupleType *closureType() const { return tupleType_; }
 
-    virtual bool
-    equals(const rtdata::Object *other, const type::Type *type, bool deep = false) const override {
-        if (this == other)
-            return true;
-        if (!isOfSameCls(this, other))
-            return false;
-
-        const Function *fnOther = reinterpret_cast<const Function *>(other);
-
-        if (target_->kind != fnOther->target_->kind) {
-            return false;
-        }
-        if (target_->kind == FunctionTargetKind::Graph) {
-            if (target_->graph.program != fnOther->target_->graph.program ||
-                target_->graph.graph != fnOther->target_->graph.graph) {
-                return false;
-            }
-        } else {
-            if (target_->native.entry != fnOther->target_->native.entry ||
-                target_->native.normalCount != fnOther->target_->native.normalCount ||
-                target_->native.withCount != fnOther->target_->native.withCount ||
-                target_->native.envTable != fnOther->target_->native.envTable) {
-                return false;
-            }
-        }
-
-        const type::TupleType *tupleTypePtr = tupleType();
-        if (!closure_ && !fnOther->closure_)
-            return true;
-        if (!closure_ || !fnOther->closure_)
-            return false;
-
-        return closure_->equals(fnOther->closure_, tupleTypePtr, deep);
-    }
+    /// Two graph function values are equal when they hold the same graph, every name their
+    /// reachable graphs call by name resolves to the same graph on both sides, and their closures
+    /// are equal. Two values over one graph whose tables hold the same bindings for the names the
+    /// graph uses are therefore equal, though the programs and tables they were made in differ; a
+    /// binding the graph does not use is no part of what the value is. Native values compare their
+    /// entry, argument counts and table.
+    bool
+    equals(const rtdata::Object *other, const type::Type *type, bool deep = false) const override;
 
     virtual rtdata::Object *clone(
         camel::core::mm::IAllocator &allocator, const type::Type *type,

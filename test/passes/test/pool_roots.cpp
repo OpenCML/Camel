@@ -162,8 +162,10 @@ void runCapture(
     const std::string graphName =
         G2 != nullptr && G2->graph() != nullptr ? G2->graph()->name() : "?";
 
-    // The construction's own counts: the values made for the draft are the pool's from here on.
-    F->releaseCount();
+    // The draft's slot took the count F was made with (`GraphDraft::holdsStaticSlotCounts`) and
+    // gives it back when the commit settles; the graph the commit delivered holds copies of F
+    // and G. G's own count is the construction's, given back here (its other count is F's
+    // closure's, and goes when the draft gives F back).
     G->releaseCount();
 
     if (external) {
@@ -221,7 +223,9 @@ void runFunctionsInArray(
         keepAliveAtExit(transaction, value);
         made = session.commit();
     }
-    array->releaseCount();
+    // The draft's slot took the array's count when the value was materialized, and the commit's
+    // graph holds a copy: the draft gives that count back when the commit settles, so the
+    // construction does not give it again (`GraphDraft::holdsStaticSlotCounts`).
     context->settleRuntimeGraphs(made);
     GCGraph *delivered         = made != nullptr ? made->graph(site.graph->id()) : nullptr;
     auto *array2               = delivered != nullptr && slot < delivered->staticSlots().size()

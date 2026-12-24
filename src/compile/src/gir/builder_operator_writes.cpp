@@ -10,6 +10,7 @@
 #include "builder.h"
 #include "builder_helpers.h"
 #include "builder_support.h"
+#include "typecheck/report.h"
 
 #include "camel/compile/gir/static_function.h"
 #include "camel/core/data/primary.h"
@@ -425,11 +426,11 @@ node_handle_t Builder::ssaAssignmentOf(const GCT::node_ptr_t &gct) {
         if (entered == nullptr) {
             // What the store refused: a value the variable cannot hold is not a value of the
             // variable, and the assignment is refused where it is written.
-            diags_->of(SemanticDiag::NoMatchingFunction)
-                .atOrigin(gct->origin())
-                .commit(
-                    have != nullptr ? have->toString() : std::string("void"),
-                    "'=' takes a value of the variable's own type: " + held->toString());
+            camel::compile::typecheck::reportNoMatchingFunction(
+                *diags_,
+                gct->origin(),
+                have != nullptr ? have->toString() : std::string("void"),
+                "'=' takes a value of the variable's own type: " + held->toString());
             throw BuildAbortException();
         }
         value = entered;

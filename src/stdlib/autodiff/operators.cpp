@@ -226,13 +226,12 @@ slot_t gradFunction(ArgsView &norm, Context &ctx, bool withValue, bool hasAux) {
     // construct still in the graph is refused with the pass to run first. A loop that delivers
     // only to terminal readers is carried as its final state, so the shared reader question is
     // asked here and in the JVP entry.
-    const camel::runtime::Program *program = function->program();
-    const camel::runtime::GCGraph *graph   = function->graph();
-    if (program != nullptr) {
-        requireSingleWriting(*program, graph, ctx, withValue ? "with_grad" : "grad");
-    }
+    // The value decides what its graphs are: its own graph, the graphs its calls read, and the
+    // tables those calls resolve in -- not every graph the program happens to hold.
+    const camel::runtime::GCGraph *graph = function->graph();
+    camel::runtime::requireSingleWriting(*function, ctx, withValue ? "with_grad" : "grad");
     if (const auto stream =
-            camel::runtime::firstStreamConstructForDerivative(*graph, program, &ctx.factsStore());
+            camel::runtime::firstStreamConstructForDerivative(*graph, *function, &ctx.factsStore());
         stream.found()) {
         throwRuntimeFault(
             RuntimeDiag::RuntimeError,
@@ -241,12 +240,14 @@ slot_t gradFunction(ArgsView &norm, Context &ctx, bool withValue, bool hasAux) {
                 "`std::opt`) first; a derivative reads only fused streams (streams note 2.10/R7)");
     }
     const auto gradient = buildGradientGraph(ctx.shared_from_this(), function, withValue, hasAux);
-    // The gradient graph keeps f's closure: it reads the same captured values.
+    // The gradient graph keeps f's closure: it reads the same captured values. It also keeps f's
+    // table: the names its calls use are the ones the value it was made from resolved them in.
     auto *result = ::Function::create(
         gradient.program,
         gradient.graph,
         function->tupleType(),
-        mm::autoSpace());
+        mm::autoSpace(),
+        function->envTable());
     if (::Tuple *closure = function->tuple()) {
         for (size_t i = 0; i < closure->size(); ++i) {
             result->tuple()->set<slot_t>(i, closure->get<slot_t>(i), function->tupleType());
