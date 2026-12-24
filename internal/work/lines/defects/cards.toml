@@ -25,10 +25,10 @@ done = "51 单位逐个给原因（36/5/graph/7 归格式缺口）；能修的�
 
 [[card]]
 id = "C-1216-616"
-do = "346 新红 8 条改期望/用例（D-1224-127 一）：defun 6 条按实印 pure 改期望；unitcache sha 按 body v9 重录；compile.tagged 改用例仍测隐式可空被拒。tiles×2 待裁（标签少第三泛型实参，非拼写）。规则 29 逐条原/新/依据。"
-done = "8 条全绿；-Changed 末段 [NEW]=0；规则 29 清单；点名读数；guards/AST/traces；单笔交回。"
+do = "346 新红 10 条改期望/用例（D-1224-127 一、130 一）：defun 6 条按实印 pure；unitcache sha 按 body v9；compile.tagged 改用例仍测隐式可空被拒；tiles×2 先做对照（纯回调 vs println 回调两实例、标签不同）成立后期望改 time::timed<int, f32[...]>；规则 29 逐条原/新/依据。"
+done = "10 条全绿；对照读数；-Changed [NEW]=0；规则 29 清单；点名读数；guards/AST/traces；单笔交回。"
 
 [[card]]
 id = "C-1216-617"
-do = "346 新红真缺陷：impl_body_effect.body_within_declaration（JVP 门提升，C-509 第一笔 4ecac6639f 起红）。C-509 父与尖各跑定源；追类型合一/结果脚印。tiles×2 另裁（标签少 (x: T) => R uses var clock）。"
+do = "346 新红真缺陷：impl_body_effect.body_within_declaration（JVP 门提升；C-509 第一笔 4ecac6639f 起红）。线索：jvp 选规则/取 #impl 体时比较函数类型处，查 sqrt_d 左侧函数是否与算子类型相等而提升进规则体；两棵树各打印选中者。tiles 对照不成立才回本卡。"
 done = "定源读数；根因与修处；转绿；-Changed [NEW]=0；guards/AST/traces；单笔交回。"
