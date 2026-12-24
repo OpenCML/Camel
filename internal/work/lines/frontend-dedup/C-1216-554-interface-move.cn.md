@@ -47,7 +47,7 @@ data_ptr_t runClosure(...);
 ```
 
 - scope 只提供查询（词法模块/模板、名字、检查记录、已检查函数体、局部常量覆盖），不含图、Builder、诊断报告或 `std::function` 回调；两端只构造 scope 并给 `type_bindings_t`。
-- `ConstEvalRuntime` 只在算子核用到；核只读 `Context` 与 `OperatorTable::instance()`，不读 Builder。
+- `ConstEvalRuntime` 只在算子核用到；核只读 `Context` 与 `OperatorTable::instance()`，不读 Builder。`Context` 来源：Builder 的 `context_`；检查器的 `module.context()`（已在 `type_checker.cpp:8165` 等处使用）；两端各自构造 runtime，不新建/不跨端传 Context。
 - `EvalDataResolver` / `EvalCallResolver` / `EvalSequenceResolver` / `EvalKernelInvoker` 从 `const_eval.h` 的公开面删除；`ClosureData` 改存 `ConstEvalScope`、绑定、深度与 runtime，不再存四个回调。
 - `whenPredicate`、`runClosure`、`compileTimeExpression`、`constantValueOrNull`、`foldExtentCall`、`tagArgumentConstant` 等现有调用点改用新入口；extent/tag 这类局部值改成 scope 的局部常量覆盖，不再传 `dataResolver` lambda。
 
@@ -55,13 +55,13 @@ data_ptr_t runClosure(...);
 
 | 现在的回调 | 现在在 Builder 里 | 移到 const_eval 后 |
 |---|---|---|
-| 选函数并取函数体 | `Builder::evaluateCallInsideBody` → `evaluateCallAtBuildTime`、`foldNameCallee`、`foldTargetOfGeneric`、`foldTargetOfFunction`、`bindFoldTemplate`、`buildFoldInstance`、`foldRunBody`、`foldCheckPurity` / `foldCheckCondition` / `foldCheckResultType`、`evaluateMapClosure`、`isKnownMapClosure`、`DeclaringScope` 等 | `const_eval_call.{h,cpp}`：读 scope/记录取选中函数与已检查体，执行同一 `ConstantEvaluator`；不再 `buildFirst`，不建图 |
+| 选函数并取函数体（内层回调） | `Builder::evaluateCallInsideBody` → `evaluateCallAtBuildTime`、`foldNameCallee`、`foldTargetOfGeneric`、`foldTargetOfFunction`、`bindFoldTemplate`、`buildFoldInstance`、`foldRunBody`、`foldCheckPurity` / `foldCheckCondition` / `foldCheckResultType`、`evaluateMapClosure`、`isKnownMapClosure`、`DeclaringScope` 等 | `const_eval_call.{h,cpp}`：读 scope/记录取选中函数与已检查体、执行同一 `ConstantEvaluator`；内层不 `buildFirst`、不建图。**外层 `buildFirst=true` 的图 prep 仍归 Builder**（见 1.4）：`ensureFunctionBuilt`/`instantiateGeneric`/图与导入定位不搬 |
 | 调算子核 | `Builder::operatorKernelInvoker`、`Builder::invokeOperatorKernel` | `const_eval_kernel.{h,cpp}`：`invokeOperatorKernel(identity, args, ConstEvalRuntime)`；只读 `Context` + 算子表 |
 | 展开静态序列 | `Builder::staticLoopSequenceOf`、`Builder::staticLoopIntSequenceOf`、`StaticSequence` | `const_eval_sequence.{h,cpp}`：从 scope 读常量与类型绑定；`StaticSequence` 成为共享类型，Builder 不再持有副本 |
 
 - `DraftGraphBuilder::makeStaticSlot` 是静态函数，只需 data + allocator，不读草稿图；核可以直接调它，或把同一实现收成 const_eval 的静态转换 helper。无论哪种，都不需要 Builder/草图对象。
 - Builder 保留图侧入口与诊断：`foldConstantCall`、`foldStaticCall`、`foldKnownCallInStaticExpansion`、`reportFoldRefusal` 等；它们只构造 scope、调用 const_eval、按结果建节点/报原有诊断。
-- 取函数体走检查器已拥有的 `TypedBodySource` / 实例表（`typedInstanceFunction` 现在也只调 `source->instanceFunction` 并请求捕获检查，不建图）；把这段取体机构放到 const_eval/检查器侧，不把 `buildFirst` 搬进 const_eval。
+- 取函数体走检查器已拥有的 `TypedBodySource` / 实例表（`typedInstanceFunction` 现在也只调 `source->instanceFunction` 并请求捕获检查，不建图）；把这段取体机构放到 const_eval/检查器侧，不把 `buildFirst` 搬进 const_eval。取体所需 key/constas 的缺口见 1.3，外层图 prep 的留存见 1.4。
 
 ### 1.3 选函数只读 C-482 落地后的唯一入口
 
@@ -70,8 +70,20 @@ data_ptr_t runClosure(...);
 - 记录缺失、未决、无匹配：与 Builder 同因停止/拒绝，不自己推一份答案，不新增诊断文字。
 - 已核实 C-482 枝尖 `df0d13051c` 的记录形状（`typed_tree.h:70-135`）：`SelectedDecl` 有 kind / declaration / resolvedOperator / signature / nativeUri；`ResolutionRecord` 有 status（NoMatch/Selected/Ambiguous/UnmetCondition/Undecided）、stage、adaptation 标记、ambiguity、unmetConditions、bindings / typeBindings、selectedNode / selectedTemplate / selectedSourceSignature——**没有“已检查函数体”字段**。取体仍须走 `TypedBodySource`/实例表；已列为 C-482 交回核项（lead 已记），C-554 不做 Builder 侧取体回退。
 - 若 C-482 的记录只有选中身份、没有已检查体来源，则先由 C-482 补齐检查器侧取体入口；否则只能把建体留回 Builder，本卡做不到“回调移出 Builder”。
+- 取体的具体缺口：`TypedBodySource::instanceFunction(function, instanceType, bindings, key, constas, enclosingConstas)` 还需要 key（以及 constas/enclosingConstas）；C-482 记录未带 key/constas。key 现由 `Builder::instanceKeyOf` 用 `GenericTemplate` 的 module/qualifiedName/funcType/overload/outerBindings/localDeclaration/localEnclosing 算出（`builder_generics.cpp:3480-3490`）；而 `selectedTemplate` 是 `compile::Template*`，没有 `localDeclaration/localEnclosing`。若 C-554 要自己取体，C-482 记录还须给“已检查体 handle”（function 节点、instanceType、bindings、key、constas/enclosingConstas）或 checker 的 `checkedBodyOf(selected)`；否则仍要回 Builder 查表/算 key，等于保留第四个回调。
 
-### 1.4 键值写进节点记录，构图端只读
+### 1.4 外层折叠的图侧职责不能搬（实现前必须切清）
+
+- `evaluateCallInsideBody` 内层回调传 `buildFirst=false`（`builder_when.cpp:2835`，其内部调用 `evaluateCallAtBuildTime` :2841）；外层调用 `evaluateCallAtBuildTime` 时 `buildFirst=true`（:1254、:1466）。外层图 prep 有：`foldTargetOfFunction` 的 `ensureFunctionBuilt(graph)` :2200、`buildFoldInstance` 的 `instantiateGeneric(target.declaring, ...)` :1998、`foldTargetOfGeneric` 的 `buildFoldInstance` :1969，以及 `brokenBodies_`/`diags_`/图与导入表定位。
+- `fold_calls.once` 期望一个 `label` 实例及其 DATA 节点（两调用点读它），所以这些图 prep 是可观察的，必须留在 Builder；`buildFoldInstance` / `foldTargetOfFunction` 不能整段搬到 const_eval。
+- 建议切成两段，避免重复选函数：
+  1. `const_eval_call::resolveFoldTarget`：只读 C-482 记录与已检查体，得到目标（函数/模板、绑定、签名）；不建图。
+  2. Builder 外层 `prepareFoldGraph`：按目标做图/导入定位、`ensureFunctionBuilt` / `instantiateGeneric`、`brokenBodies_` / 错误检查。
+  3. `const_eval_call::evaluateFoldTarget`：读体并求值；内层 `evaluateCallInsideBody` 只走 1+3，不建图。
+- 纯求值部分可移：`foldNameCallee`（纯 AST，:1669）、`foldBuiltinOperator`（:1695）、`foldCheckPurity`/`foldCheckCondition`/`foldCheckResultType`、`foldRunBody`、`evaluateMapClosure`/`isKnownMapClosure`、`operatorKernelInvoker`/`invokeOperatorKernel`。`isKnownNativeRead`/`foldKnownNativeRead`/`foldKnownRangeRead` 用算子表/Context，随核或共享。
+- 这条切分需要 C-554 实现前和 C-482 落点一起确认；否则 `fold_calls` 的图期望会被当成搬迁代价改掉，违反“期望一条不动”。
+
+### 1.5 键值写进节点记录，构图端只读
 
 - 静态访问键：检查器 `walkStaticAccess` 用同一求值器、当前 scope 与类型实参绑定求键；键值写进 `TypedNode` 的记录（有效键文本，或“检查器已报 `StaticAccessNotConstant`”）。Builder `visitStaticAccessNode` 先读记录，不再求键。
 - 删除/归零：`TypeChecker::staticAccessKeyText`、`staticKeyNeedsEvaluation_`、`staticKeyCalls_`、`staticKeyFallbacks_` 及 `TypeOfFallback::StaticKeyNeedsEvaluation` / `InstanceRecord::staticKeyNeedsEvaluation`；`Builder::inferTypeOf`（声明、定义、唯一调用）删除；`resolvePlaceholder` 只留按记录查 `typeofTypes` / `typeofRoundTypes` 的正路，`StaticKeyNeedsEvaluation` 回退分支删除（方法本身保留）。
@@ -93,7 +105,7 @@ data_ptr_t runClosure(...);
 | 新 `src/compile/src/const_eval_call.{h,cpp}` | 选函数取体、折叠连走；读 C-482 记录；替代 `Builder::evaluateCallInsideBody` 一族 |
 | 新 `src/compile/src/const_eval_sequence.{h,cpp}` | 静态序列读法；替代 `Builder::staticLoopSequenceOf` / `staticLoopIntSequenceOf`；共享 `StaticSequence` |
 | 新 `src/compile/src/const_eval_kernel.{h,cpp}` | 算子核调用；替代 `Builder::operatorKernelInvoker` / `invokeOperatorKernel` |
-| `src/compile/src/gir/builder_when.cpp` | 移出：`evaluateCallInsideBody`、`evaluateCallAtBuildTime`、`foldNameCallee`、`foldBuiltinOperator`、`bindFoldTemplate`、`foldTargetOfGeneric`、`foldTargetOfFunction`、`buildFoldInstance`、`foldCheckPurity`、`foldCheckCondition`、`foldCheckResultType`、`isKnownMapClosure`、`evaluateMapClosure`、`foldRunBody`、`operatorKernelInvoker`、`invokeOperatorKernel`、`DeclaringScope`；`whenPredicate`/map closure/`compileTimeExpression`/`foldExtentCall` 等调用点改 scope |
+| `src/compile/src/gir/builder_when.cpp` | 移出内层/纯求值部分：`evaluateCallInsideBody`、`foldNameCallee`、`foldBuiltinOperator`、`foldCheckPurity`、`foldCheckCondition`、`foldCheckResultType`、`isKnownMapClosure`、`evaluateMapClosure`、`foldRunBody`、`operatorKernelInvoker`、`invokeOperatorKernel`、`DeclaringScope`、`bindFoldTemplate` 的选/绑定部分、`foldTargetOfGeneric` 的选函数部分；**保留外层图 prep**：`evaluateCallAtBuildTime` 外层入口的 `buildFirst`/`ensureFunctionBuilt`（:2200）、`foldTargetOfFunction` 的图/导入表定位、`buildFoldInstance` 的 `instantiateGeneric`（:1998）、`brokenBodies_`/`diags_`；选函数不再由候选循环做，改由 const_eval 的 `resolveFoldTarget` 读 C-482 记录。`whenPredicate`/map closure/`compileTimeExpression`/`foldExtentCall` 等调用点改 scope |
 | `src/compile/src/gir/builder_static.cpp` | `staticLoopSequenceOf` / `staticLoopIntSequenceOf` 移出；`visitStaticAccessNode` 读记录、不再调 `compileTimeKeyData`；`keyTextOfData` 移 const_eval（`compileTimeKeyData` 仅留 enum 路径） |
 | `src/compile/src/gir/builder_generics.cpp` | 删 `inferTypeOf`；`resolvePlaceholder` 删 `StaticKeyNeedsEvaluation` 分支；`typedInstanceFunction` 的取体实现（只调 `TypedBodySource::instanceFunction` 与捕获请求，不建图）移到 const_eval/检查器侧，Builder 建图调用改调新 helper；不碰 C-482 的 `chooseGenericOverload` / `resolveGenericCall` 区域 |
 | `src/compile/src/gir/builder.h` | 删对应声明/参数/成员；`StaticSequence` 移出；`inferTypeOf` 声明删 |
@@ -119,6 +131,7 @@ data_ptr_t runClosure(...);
 - `src/compile/src/gir/builder_generics.cpp`：`typedInstanceFunction` :3510；`inferTypeOf` :4076；`resolvePlaceholder` :4252；`StaticKeyNeedsEvaluation` 分支 :4309-4315。
 - `src/compile/src/gir/builder.h`：`StaticSequence` :1966；`staticLoopSequenceOf` :1984 / `staticLoopIntSequenceOf` :1987；`typedInstanceFunction` :2559；`FoldRefusal` :3071 / `FoldedCall` :3080 / `evaluateCallAtBuildTime` :3121 / `FoldRequest` :3131 / `FoldTarget` :3155；`invokeOperatorKernel` :3173 / `operatorKernelInvoker` :3178；`evaluateCallInsideBody` :3212；`inferTypeOf` :3983；`compileTimeKeyData` :4093 / `keyTextOfData` :4096。
 - `src/compile/src/const_eval.h`：回调别名 :106-127；`ConstantEvaluator` :255；`runFunction` :262 / `runClosure` :304 / `runExpression` :350；回调字段 :1466-1474。
+- 取体/实例键相关：`typed_tree.h:305` `TypedBodySource`、`:314` `instanceFunction`；`type_checker.cpp:8824` `TypeChecker::instanceFunction`；`builder_generics.cpp:3480-3490` `instanceKeyOf`；`builder_types.h:152` `localConstas`、`:157-158` `localDeclaration` / `localEnclosing`（`GenericTemplate`，`selectedTemplate` 的 `compile::Template` 没有后两项）。
 - `src/compile/src/typecheck/type_checker.cpp`：`staticKeyNeedsEvaluation_` :469 / `staticKeyCalls_` :470 / `staticKeyFallbacks_` :474；`staticAccessKeyText` :4321；`walkStaticAccess` :4353（调用 :8634）；`staticKeyNeedsEvaluation_.insert` :4375；`staticKeyFallbacks_` 相关 :2675-2677、:3041-3051；`staticKeyCalls_.insert` :2182。
 - `src/compile/include/camel/compile/gct/typed_tree.h`：`TypedNode` :231；`TypeOfFallback` :267；`src/compile/src/typecheck/generics.h:74` 的 `InstanceRecord::staticKeyNeedsEvaluation`。
 
