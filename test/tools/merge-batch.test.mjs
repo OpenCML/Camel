@@ -125,9 +125,6 @@ const pushFromProbe = (ref, sha) => spawnSync('git', ['-C', probe, 'push', stagi
 execFileSync('git', ['init', '--quiet', '--initial-branch=integration', maker]);
 identity(maker);
 git(maker, ['remote', 'add', 'origin', remote]);
-// The push hook's work-panel check runs the seat's own reader; the fixture has no item tree, and a
-// stub that says nothing is wrong answers it without inventing one.
-write(maker, 'scripts/work.mjs', 'process.exit(0);\n');
 write(maker, 'src/shared.txt', 'line one\nline two\n');
 const root0 = commit(maker, 'the integration tip lanes branched from');
 
@@ -888,7 +885,7 @@ const noiseRecords = addedScenario('noise-records', (work) => {
     write(work, 'src/real.cpp', 'int real() {}\n');
     commit(work, 'the real change');
     write(work, 'internal/reports/reading.md', 'a reading\n');
-    write(work, 'internal/work/x/history.md', 'a record\n');
+    write(work, 'internal/work/lines/x/history.md', 'a record\n');
     commit(work, 'write the reading page');
     git(work, ['checkout', '--quiet', 'integration']);
     return ['lane/records'];
@@ -904,7 +901,7 @@ const recordsBranch = addedScenario('records-branch', (work) => {
     git(work, ['checkout', '--quiet', '-b', 'lane/records', 'integration']);
     write(work, 'src/real.cpp', 'int real() {}\n');
     commit(work, 'the real change');
-    write(work, 'internal/work/x/history.md', 'a record\n');
+    write(work, 'internal/work/lines/x/history.md', 'a record\n');
     commit(work, 'write the item record');
     git(work, ['checkout', '--quiet', 'integration']);
     return ['lane/records'];
@@ -920,7 +917,7 @@ const designPage = addedScenario('design-page', (work) => {
     git(work, ['checkout', '--quiet', '-b', 'lane/design', 'integration']);
     write(work, 'src/real.cpp', 'int real() {}\n');
     commit(work, 'the real change');
-    write(work, 'internal/work/x/design.cn.md', 'a design page\n');
+    write(work, 'internal/work/lines/x/design.cn.md', 'a design page\n');
     commit(work, 'write the design page');
     git(work, ['checkout', '--quiet', 'integration']);
     return ['lane/design'];
@@ -960,7 +957,7 @@ const noiseDocs = addedScenario('noise-docs', (work) => {
     git(work, ['checkout', '--quiet', '-b', 'lane/report', 'integration']);
     write(work, 'internal/reports/page.md', 'a page\n');
     commit(work, 'reports: the page');
-    write(work, 'internal/work/x/history.md', 'a record\n');
+    write(work, 'internal/work/lines/x/history.md', 'a record\n');
     commit(work, 'work: the record of the page');
     git(work, ['checkout', '--quiet', 'integration']);
     return ['lane/report'];
@@ -1049,14 +1046,14 @@ git(guarded.seat, ['checkout', '--', 'base.txt']);
 
 // A record a seat holds but has not committed is the same kind of path: the batch reads the commit,
 // so the records a seat writes before a batch are committed first.
-write(guarded.seat, 'internal/work/item/history.md', 'a record written in the seat\n');
+write(guarded.seat, 'internal/work/lines/item/history.md', 'a record written in the seat\n');
 const dirtyRecord = guarded.run();
 check(
     'a record the seat has not committed stops it too, so the seat commits its records before a batch',
     dirtyRecord.status === 2 &&
         dirtyRecord.builds === 0 &&
         dirtyRecord.out.includes('reads only committed trees') &&
-        dirtyRecord.out.includes('internal/work/item/history.md'),
+        dirtyRecord.out.includes('internal/work/lines/item/history.md'),
     dirtyRecord.out,
 );
 fs.rmSync(path.join(guarded.seat, 'internal'), { recursive: true, force: true });

@@ -154,7 +154,7 @@ try {
     // rule's, and this file measures the header rule.
     fs.cpSync(path.join(treeRoot, 'test', 'selection'), path.join(dir, 'test', 'selection'), { recursive: true });
     // The checks this fixture cannot satisfy are answered by the tree's own relaxed switch.
-    write(dir, 'scripts/hooks/relaxed', 'work-panel\njs-syntax\n');
+    write(dir, 'scripts/hooks/relaxed', 'js-syntax\n');
     write(dir, 'src/base.c', `${header}// The program reads nothing and answers zero.\nint main(void) { return 0; }\n`);
     // The base tree holds the two files the moves start from, one headerless and one with its header.
     // They are seeded with `--no-verify` because a headerless file exists in a published tree for one

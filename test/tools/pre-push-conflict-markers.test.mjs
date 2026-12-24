@@ -76,7 +76,7 @@ commit('base')
 // A file the merge left conflicted, and a trailing space beside it: the refusal is about the first
 // and has to say that the second was not counted.
 fs.writeFileSync(
-    path.join(work, 'item.toml'),
+    path.join(work, 'conflicted.toml'),
     ['title = "x"', '<<<<<<< HEAD', 'branches = []', '||||||| 07b2f7f052', 'branches = []', '=======', 'branches = ["a"]', '>>>>>>> other', ''].join('\n'),
 )
 fs.writeFileSync(path.join(work, 'spaced.txt'), 'a line with a trailing space \n')
@@ -86,10 +86,10 @@ const text = `${refused.stdout}${refused.stderr}`
 check('a push that sends a conflict marker is refused', refused.status !== 0 && /refusing to push HEAD at [0-9a-f]{40}/.test(text), text)
 check(
     'the refusal names each file and its line',
-    /refusing: leftover conflict marker in item\.toml:2$/m.test(text) &&
-        /refusing: leftover conflict marker in item\.toml:4$/m.test(text) &&
-        /refusing: leftover conflict marker in item\.toml:6$/m.test(text) &&
-        /refusing: leftover conflict marker in item\.toml:8$/m.test(text),
+    /refusing: leftover conflict marker in conflicted\.toml:2$/m.test(text) &&
+        /refusing: leftover conflict marker in conflicted\.toml:4$/m.test(text) &&
+        /refusing: leftover conflict marker in conflicted\.toml:6$/m.test(text) &&
+        /refusing: leftover conflict marker in conflicted\.toml:8$/m.test(text),
     text,
 )
 check('the refusal says how many whitespace problems it did not count', /note: [1-9][0-9]* other whitespace problem\(s\) are in the same range/.test(text), text)
@@ -98,7 +98,7 @@ check('the refused push left nothing on the remote', remoteTip.status !== 0, rem
 
 // Resolved, the same push passes -- and the trailing space is still there, so a whitespace problem
 // alone does not stop a push.
-fs.writeFileSync(path.join(work, 'item.toml'), 'title = "x"\nbranches = ["a"]\n')
+fs.writeFileSync(path.join(work, 'conflicted.toml'), 'title = "x"\nbranches = ["a"]\n')
 commit('the merge resolved')
 const allowed = push()
 check('a push whose only problem is a trailing space passes', allowed.status === 0, `${allowed.stdout}${allowed.stderr}`)

@@ -26,16 +26,6 @@ export const stampReading = (text, at) => `${text}（读于 ${readingClock(at)} 
 export const staleAfterMs = (watchSeconds) => 2 * Math.max(60, watchSeconds) * 1000
 export const ageReading = (text, at, now, staleMs) => (now - at > staleMs ? `旧读数：${text}` : text)
 
-// A merge-stage row past its limit whose branches have landed in the integration line: every branch
-// found is in it, and at least one was found or has its merge message in the line (a branch deleted
-// after it landed). A branch nobody here can find says nothing: a decision maker's `dm/` branches stay
-// on its own machine, so "not found" is not "landed".
-const landedInMergeStage = (row) => {
-    if (row.stage !== '合并' || row.overrun.length === 0) return false
-    const branches = row.branches || []
-    return branches.every((branch) => !branch.found || branch.inIntegration === true) && branches.some((branch) => branch.found || branch.mergedByMessage)
-}
-
 // Which development slots are not at work: the ones with no child bound at all, and the bound ones
 // whose child is idle.
 export const emptyAndIdle = (lanes, limits) => {
@@ -45,13 +35,10 @@ export const emptyAndIdle = (lanes, limits) => {
     return `空槽 ${empty} 个${idle.length ? `，闲着的：${idle.join('、')}` : ''}。`
 }
 
-// The work a lane could start on and none has: the lines' cards, or, in a tree that has no lines, the items
-// in design or development without a hand. Null when neither could be read.
-const waitingWork = (lines, items) => {
+// The work a lane could start on and none has: the lines' cards. Null when no lines could be read.
+const waitingWork = (lines) => {
     if (lines && lines.memo) return { what: '没人做的卡', unit: '张', ids: Object.values(lines.memo).flatMap((one) => one.waiting ?? []) }
-    if (!readable(items)) return null
-    const rows = items.rows.filter((row) => (row.stage === '设计' || row.stage === '开发') && !(row.hands && row.hands.length > 0))
-    return { what: '没人经手的设计、开发事项', unit: '件', ids: rows.map((row) => row.id) }
+    return null
 }
 const nameSome = (ids) => `${ids.slice(0, 12).join('、')}${ids.length > 12 ? ' 等' : ''}`
 
@@ -115,7 +102,7 @@ export const RULES = [
         },
     },
     {
-        // A lane's delivery is one item's clean history (rule 31): many commits of its own are the
+        // A lane's delivery is one card's clean history (rule 31): many commits of its own are the
         // intermediate states of the work, which the owner folds before handing back. Only the
         // branch's own commits count (`ahead` is measured against integration and develop, by patch,
         // without merges), so what it merged in from others does not.
@@ -138,18 +125,17 @@ export const RULES = [
         },
     },
     {
-        // The standing slots are not full while an item that is being designed or built has nobody on
-        // it. Judged by the items, not by a head count: a full set of lanes on the wrong things, or an
-        // empty slot with nothing to start, is not what this says. Full slots, or no unattended item,
-        // say nothing.
+        // The standing slots are not full while a card a lane could start on has nobody on it. Judged by
+        // the lines, not by a head count: a full set of lanes on the wrong things, or an empty slot with
+        // nothing to start, is not what this says. Full slots, or no waiting card, say nothing.
         id: 'lanes-below',
         level: 'wake',
         // A lane hands back and its slot should be refilled in the same turn; ten minutes of grace and a
         // half-hour silence let a whole lane-load drain away between reminders.
         hold: 2,
         cooldown: 10,
-        check: ({ m, lanes, lines, items, limits }) => {
-            const work = waitingWork(lines, items)
+        check: ({ m, lanes, lines, limits }) => {
+            const work = waitingWork(lines)
             if (!readable(lanes) || !lanes.slots || !work) return null
             const dev = lanes.slots.dev
             if (dev.running >= limits.devSlots) return null
@@ -178,79 +164,7 @@ export const RULES = [
             const names = loose.map((member) => member.name || member.id)
             return {
                 key: names.slice().sort().join(','),
-                text: `在跑未绑 ${loose.length} 个：${names.slice(0, 8).join('、')}${names.length > 8 ? ' 等' : ''}。它们不计入任何槽，开发槽的数会偏低；用 oversight_bind 补上 slot、lane 与 item。`,
-            }
-        },
-    },
-    {
-        // An item in the merge stage past its limit whose branches are all in the integration line (or
-        // gone, because the branch was deleted after landing) is not stuck on the merge: the stage was
-        // never moved on. That is read from git, so it is not asked of anyone to record twice.
-        id: 'item-landed',
-        level: 'quiet',
-        hold: 0,
-        cooldown: 120,
-        check: ({ items }) => {
-            if (!readable(items)) return null
-            const landed = items.rows.filter(landedInMergeStage)
-            if (landed.length === 0) return null
-            const ids = landed.map((row) => row.id).sort()
-            return {
-                key: ids.join(','),
-                text: `已合入、阶段没转 ${landed.length} 件：${ids.join('、')}。写验收读数后转验收或完成。`,
-            }
-        },
-    },
-    {
-        id: 'item-overrun',
-        level: 'wake',
-        hold: 0,
-        cooldown: 120,
-        check: ({ items }) => {
-            if (!readable(items)) return null
-            const late = items.rows.filter((row) => row.overrun.length > 0 && !landedInMergeStage(row))
-            if (late.length === 0) return null
-            const ids = late.map((row) => row.id).sort()
-            return {
-                // The set of overdue items is the news; the same set stays quiet for the cooldown.
-                key: ids.join(','),
-                text: `事项超过停留上限 ${late.length} 件：${late.map((row) => `${row.id}（${row.stage}：${row.overrun.join('；')}）`).join('、')}。逐件催办或改判：交回了就推合并，没人做就派人，方案变了写进 history.md。`,
-            }
-        },
-    },
-    {
-        // An item in development that the binding table says nobody holds: the lane was never bound (the
-        // row is missing, stale, or has no item), or it finished without patching the item, and either way
-        // the table reads as work in flight with no hand on it. The item table is the only place this is
-        // visible, so it is said here rather than left to whoever reads the panel.
-        id: 'item-unattended',
-        level: 'wake',
-        hold: 0,
-        cooldown: 120,
-        check: ({ items }) => {
-            if (!readable(items)) return null
-            const loose = items.rows.filter((row) => row.stage === '开发' && Array.isArray(row.hands) && row.hands.length === 0)
-            if (loose.length === 0) return null
-            const ids = loose.map((row) => row.id).sort()
-            return {
-                key: ids.join(','),
-                text: `开发中无人经手 ${loose.length} 件：${ids.join('、')}。绑定表里没有车道认领它们（或那一行已过期）：用 oversight_bind 补上 slot、lane 与 item，或把阶段改到实际的样子；没人做的说一句。`,
-            }
-        },
-    },
-    {
-        // A branch named lane/ or dm/ that no card and no item accounts for is work nobody can find from
-        // the lines: either its card was never opened, or the name does not start with the card's number.
-        id: 'branch-orphan',
-        level: 'quiet',
-        hold: 10,
-        cooldown: 240,
-        check: ({ items }) => {
-            if (!readable(items) || !Array.isArray(items.orphans) || items.orphans.length === 0) return null
-            const shown = items.orphans.slice(0, 8).join('、')
-            return {
-                key: items.orphans.join(','),
-                text: `没有归属的 lane/、dm/ 分支 ${items.orphans.length} 条：${shown}${items.orphans.length > 8 ? ' 等' : ''}。为它开卡（node scripts/lines.mjs add），或改名到以卡号开头；没人要的按存档后删的规矩判。`,
+                text: `在跑未绑 ${loose.length} 个：${names.slice(0, 8).join('、')}${names.length > 8 ? ' 等' : ''}。它们不计入任何槽，开发槽的数会偏低；用 oversight_bind 补上 slot、lane 与 card。`,
             }
         },
     },
@@ -296,7 +210,7 @@ export const RULES = [
             const sentence = tail.slice(Math.max(0, tail.lastIndexOf('。', m.index) + 1), Math.min(tail.length, m.index + 60)).replace(/\s+/g, ' ').trim()
             return {
                 key: String(lastTurn.at),
-                text: `你上一轮结束在一句承诺或等待上：「${sentence}」。不要以"我会…/等…再…"结束一轮：能做的这一轮就做；要等读数就起后台任务，写明在等什么、完成时由谁叫醒你；做不了的记进 backlog 一行。不等负责人点头（铁律：不问、不等）。`,
+                text: `你上一轮结束在一句承诺或等待上：「${sentence}」。不要以"我会…/等…再…"结束一轮：能做的这一轮就做；要等读数就起后台任务，写明在等什么、完成时由谁叫醒你；做不了的记进一张卡或一条问题。不等负责人点头（铁律：不问、不等）。`,
             }
         },
     },
@@ -467,33 +381,6 @@ export const RULES = [
             }
             if (found.length === 0) return null
             return { key: found.map((one) => one.key).join(' '), text: found.map((one) => one.text).join('\n'), tells: found }
-        },
-    },
-    {
-        id: 'backlog-stale',
-        level: 'quiet',
-        hold: 0,
-        // The list is long when the backlog is behind, and repeating it hourly says nothing new: the
-        // reminder names the count and the oldest few, and comes back when the count grows or after four
-        // hours.
-        cooldown: 240,
-        check: ({ m, now, limits }) => {
-            if (!readable(m.backlog)) return null
-            // A row recorded under its own id and again under the item it belongs to is named once,
-            // by the id written in the table.
-            const seen = new Set()
-            const stale = [...m.backlog.entries()]
-                .filter(([, row]) => row.doing && row.updated !== null && now - row.updated > limits.staleMinutes * 60_000)
-                .filter(([, row]) => !seen.has(row) && seen.add(row))
-                .sort((a, b) => a[1].updated - b[1].updated)
-            if (stale.length === 0) return null
-            const shown = stale.slice(0, limits.staleShown).map(([id, row]) => `${id}（${Math.round((now - row.updated) / 3_600_000)} 小时）`)
-            const more = stale.length > shown.length ? `等` : ``
-            return {
-                // A bucket of five: a few rows coming and going does not make it news again.
-                key: String(Math.ceil(stale.length / 5)),
-                text: `backlog 里「在做」超过 ${limits.staleMinutes / 60} 小时没更新的有 ${stale.length} 条，最久的是 ${shown.join('、')}${more}。逐条处理：卡住的标卡住并写原因，做完或作废的收掉，还在做的更新时间——backlog 只放手上真有的活。`,
-            }
         },
     },
     {
@@ -683,17 +570,15 @@ export const RULES = [
         // A coordinator idle while its lanes run is waiting on their reports, which is its job. Idle with
         // no lane running and work open -- after a restart, or when the last lane has just finished --
         // nothing moves at all, and nothing else will start it. Only that is woken: after a few
-        // minutes, and again every ten while it lasts, with the items it can start on named. Too few
+        // minutes, and again every ten while it lasts, with the cards it can start on named. Too few
         // lanes while some run is the lanes-below rule's business, not this one's.
         id: 'coordinator-idle',
         level: 'wake',
         hold: 3,
         cooldown: 10,
-        // The work it is pointed at is the lines' cards (internal/work/lines), the one unit of work: the backlog's
-        // rows are cards in tables of several shapes, and a count read from them named cards closed weeks
-        // ago as open.
-        check: ({ target, now, lanes, lines, items, limits }) => {
-            const work = waitingWork(lines, items)
+        // The work it is pointed at is the lines' cards (internal/work/lines), the one unit of work.
+        check: ({ target, now, lanes, lines, limits }) => {
+            const work = waitingWork(lines)
             if (!target || target.status !== 'idle' || !work) return null
             if (readable(lanes) && lanes.slots && lanes.slots.dev.running > 0) return null
             const ids = work.ids
@@ -718,7 +603,7 @@ export const RULES = [
             if (share === null || share < 0.7 || share >= 0.85) return null
             return {
                 key: 'rising',
-                text: `${heapLine(memory, share)}到顶整个 DSH 连同所有会话一起崩。结束已经交回、不再复用的会话，看下一次心跳这个数回不回落：回落就说明结束会话能放内存，记进 backlog；不回落就 oversight_tell 决策者，由负责人找空当重启 DSH。`,
+                text: `${heapLine(memory, share)}到顶整个 DSH 连同所有会话一起崩。结束已经交回、不再复用的会话，看下一次心跳这个数回不回落：回落就说明结束会话能放内存，记进一条卡；不回落就 oversight_tell 决策者，由负责人找空当重启 DSH。`,
             }
         },
     },
@@ -748,7 +633,7 @@ export const RULES = [
             const minutes = Math.round((now - dmLastSeen) / 60_000)
             return {
                 key: 'offline',
-                text: `决策者 ${minutes} 分钟没有连上通道（可能掉线或在重启）。照 backlog 与铁律继续，不等他：回执与 oversight_tell 都记在日志里，他回来会补读；原则问题照写问题页、按默认建议开工。`,
+                text: `决策者 ${minutes} 分钟没有连上通道（可能掉线或在重启）。照线与卡与铁律继续，不等他：回执与 oversight_tell 都记在日志里，他回来会补读；原则问题照写问题页、按默认建议开工。`,
             }
         },
     },
@@ -763,7 +648,7 @@ export const RULES = [
             if (minutes < limits.dayEndMinutes) return null
             return {
                 key: d.toDateString(),
-                text: '收工：在合并后的 develop 上跑一轮 GitHub Actions，读数写进车道的合并说明（论文读数归档到 Camel-Archive；`internal/reports/` 自 2026-12-05 起只存晋级记录）；红的逐条进 backlog。',
+                text: '收工：在合并后的 develop 上跑一轮 GitHub Actions，读数写进车道的合并说明（论文读数归档到 Camel-Archive；`internal/reports/` 自 2026-12-05 起只存晋级记录）；红的逐条进红表或开卡。',
             }
         },
     },

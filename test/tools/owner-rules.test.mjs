@@ -100,11 +100,6 @@ function fixture(name) {
     git(seed, ['config', 'user.email', 't@t'])
     git(seed, ['config', 'user.name', 't'])
     fs.writeFileSync(path.join(seed, 'a.txt'), 'base\n')
-    // The pre-push hook reads `internal/work` through `scripts/work.mjs`; this fixture has no panel,
-    // and that rule belongs to its own test, so the stub is its answer for a tree with nothing in
-    // flight.
-    fs.mkdirSync(path.join(seed, 'scripts'), { recursive: true })
-    fs.writeFileSync(path.join(seed, 'scripts', 'work.mjs'), 'process.exit(0);\n')
     git(seed, ['add', '-A'])
     git(seed, ['commit', '--quiet', '-m', 'base'])
     git(seed, ['branch', '-M', 'integration'])
@@ -254,9 +249,8 @@ function fixture(name) {
         `${unlisted.made.out}\nremote integration tip: ${unlisted.landed}`,
     )
     const listed = attempt('rule-listed', 'Owner-Rule-Change: promotion-reads-release')
-    // The fixture tree is not this repository: the gates behind this one (the work panel reads
-    // `scripts/work.mjs`) refuse it for their own reasons. What is asserted is the owner-rules gate's
-    // answer, which is the one this check owns.
+    // The fixture tree is not this repository: the gates behind this one refuse it for their own
+    // reasons. What is asserted is the owner-rules gate's answer, which is the one this check owns.
     const listedBlocked =
         listed.made.out.includes("changes the owner's rules") ||
         listed.made.out.includes('Owner-Rule-Change') ||

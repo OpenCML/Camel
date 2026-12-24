@@ -21,9 +21,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { plansForChanges } from '../runner.mjs'
 
-const docsOnly = ['internal/backlog.md', 'internal/plans/2026-11-24-daily-review.cn.md']
+const docsOnly = ['internal/plans/2026-11-24-daily-review.cn.md', 'internal/reports/2026-12-23-coordinator.cn.md']
 
-test('a diff of only backlog rows and plan pages selects feat/docs_links', () => {
+test('a diff of only plan pages and reports selects feat/docs_links', () => {
     const selection = plansForChanges(docsOnly)
     assert.ok(selection, 'null here is what becomes the whole fast layer: a docs change must select a plan')
     const selected = [...selection.names, ...selection.targets].join(' ')

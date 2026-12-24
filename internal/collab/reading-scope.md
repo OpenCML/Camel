@@ -36,7 +36,7 @@ difference in counts is not yet a loss; find the field that explains it first.
 ## 4 Take both readings
 
 "I saw the string" and "the tool judges it" are two readings, and one without the other is
-half a check. `scripts/work.mjs:151` contains `docs/a.md` as prose, and
+half a check. A script comment can name `docs/a.md` as prose, and
 `check-doc-links.mjs --citations` answers `3 unverified citation(s)` with `rc=1`: the text is
 there, the checker reads it as a citation. Quote what the tree holds and what the tool says
 about it, both, and treat only the pair as the result.

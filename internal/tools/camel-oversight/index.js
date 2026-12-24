@@ -6,8 +6,8 @@
 //
 //   the channel -- the other side reads the coordinator's state and sends it dispatches; the
 //                   coordinator acknowledges and speaks back, pushed as it happens;
-//   the watch    -- every few minutes the plugin measures the repository, the backlog, the lanes and
-//                   the build host itself (rules.js), and reminds the coordinator only of what is
+//   the watch    -- every few minutes the plugin measures the repository, the lines and cards, the lanes
+//                   and the build host itself (rules.js), and reminds the coordinator only of what is
 //                   off: a healthy hour costs it no context at all. It also re-states the standing
 //                   rules (internal/collab/rules.md) once an hour, against a long context forgetting
 //                   them. This replaces the coordinator's own scheduled prompts;
@@ -18,9 +18,10 @@
 //                        (subagents, running or inactive), every root session, a summary of each recent
 //                        turn, the messages not yet acknowledged, and the build host's load;
 //   GET  /oversee/tail   the last n events of a session, each reduced to one line;
-//   POST /oversee/say    {id, text, mode, item?} queues a user message into the target session;
-//   POST /oversee/bind   {item, agent, lane?, worktree?} registers a helper of the other side on a work
-//                        item (slot dm, outside the development slots); /oversee/unbind {agent} removes it;
+//   POST /oversee/say    {id, text, mode?, about?} queues a user message into the target session, filed
+//                        under a line or card (`about`);
+//   POST /oversee/bind   {card, agent, lane?, worktree?} registers a helper of the other side on a card
+//                        (slot dm, outside the development slots); /oversee/unbind {agent} removes it;
 //   GET  /oversee/acks   what the model said about each message (taken, declined, done), and what it
 //                        sent of its own accord;
 //   GET  /oversee/events a server-sent event stream that pushes each acknowledgement, each message
@@ -47,10 +48,9 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import * as bootMeasure from './measure.js'
 import * as bootRules from './rules.js'
-import * as bootItems from './items.js'
 import * as bootLines from './lines.js'
 import * as bootCleanup from './cleanup.js'
-import { SLOTS, ITEM_SLOTS, EXTERNAL_SLOT, applyEntry, classify } from './slots.js'
+import { SLOTS, EXTERNAL_SLOT, applyEntry, classify } from './slots.js'
 
 // The parts that change most often -- the rules, their limits and texts, and what is measured --
 // are reloaded when they change, at the next beat, without restarting the host: a restart stops
@@ -72,7 +72,6 @@ const HOT_DIR = path.join(os.homedir(), '.camel-oversight', 'hot')
 const hot = {
     rules: { module: bootRules, blob: null, error: null },
     measure: { module: bootMeasure, blob: null, error: null },
-    items: { module: bootItems, blob: null, error: null },
     lines: { module: bootLines, blob: null, error: null },
 }
 // A wait that ends. `execFile`'s own timeout kills the process it started, but its callback waits for the
@@ -90,8 +89,8 @@ const gitIn = (repo, args) =>
         execFile('git', ['-C', repo, ...args], { env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' }, maxBuffer: 16 << 20, timeout: 50_000, killSignal: 'SIGKILL', windowsHide: true },
             (error, stdout) => (error ? reject(error) : resolve(stdout)))))
 // The references every reading stands on (the pushed line, fsh-dev, the branches). Taken once at the
-// start of each beat, before anything reads one: the items' "merged" column, a branch's behind count and
-// the hot-reloaded files all come from them. The measurement is told it happened and does not fetch again. Only references are updated,
+// start of each beat, before anything reads one: a branch's behind count and the hot-reloaded files all
+// come from them. The measurement is told it happened and does not fetch again. Only references are updated,
 // never the working tree, and a fetch still running from the last beat makes this beat skip rather
 // than stack a second one behind it. A failed or timed-out fetch leaves the references as they were
 // and is reported as `refsStale`, so a reading built on them says so.
@@ -139,7 +138,7 @@ async function pushedText(repo, file) {
 async function reloadHot(repo, onChange) {
     if (!repo) return
     const HOT_REF = await hotRef(repo)
-    for (const [name, file] of [['rules', 'rules.js'], ['measure', 'measure.js'], ['items', 'items.js'], ['lines', 'lines.js']]) {
+    for (const [name, file] of [['rules', 'rules.js'], ['measure', 'measure.js'], ['lines', 'lines.js']]) {
         const slot = hot[name]
         const spec = `internal/tools/camel-oversight/${file}`
         let blob
@@ -635,77 +634,10 @@ export function apply(ctx, rawConfig) {
         }
     }
 
-    // ---- work items -------------------------------------------------------------------------------
-    // The item table is items.js's (also used by scripts/work.mjs). What it cannot know is who is on an
-    // item: that is this plugin's binding table, joined in here -- the coordinator's children by the
-    // item they are bound to, and the other side's helpers registered through /oversee/bind.
-    // A hand is a binding row, and the item is the row's own or, for a row written before an item was
-    // required, the item the lane's name belongs to: the rows are one table, so an older row cannot make
-    // an item read as nobody's while a lane works it.
-    const holdersOf = (lanes, ids) => {
-        const rows = []
-        if (lanes && Array.isArray(lanes.lanes)) for (const member of lanes.lanes) rows.push({ item: member.item, lane: member.lane, who: member.name || member.id })
-        if (lanes && Array.isArray(lanes.external)) for (const row of lanes.external) rows.push({ item: row.item, lane: row.lane, who: row.agent })
-        // A row whose child is gone still names who was on the item: the item reads as held by a hand
-        // that has left, not as nobody's, which is what somebody reading the table needs to see.
-        if (lanes && Array.isArray(lanes.stale)) for (const row of lanes.stale) rows.push({ item: row.item, lane: row.lane, who: `${row.agent}（行已过期）` })
-        return hot.items.module.handsFrom(rows, ids || [])
-    }
-    const itemTableOf = (itemsReading, lanes) => {
-        if (!itemsReading || itemsReading.unreadable || itemsReading.unconfigured) return itemsReading || { unconfigured: true }
-        return {
-            ref: itemsReading.ref,
-            orphans: itemsReading.orphans,
-            rows: hot.items.module.attachHands(itemsReading.rows, holdersOf(lanes, itemsReading.ids)),
-        }
-    }
-    const itemsState = () => {
-        const table = itemTableOf(reading && reading.items, lanesNow)
-        if (!table.rows) return table
-        return {
-            ref: table.ref,
-            open: table.rows.length,
-            overrun: table.rows.filter((row) => row.overrun.length > 0).length,
-            orphans: table.orphans,
-            rows: table.rows.map((row) => ({
-                id: row.id,
-                title: row.title,
-                stage: row.stage,
-                owner: row.owner,
-                hands: row.hands,
-                stayMinutes: row.stayMs === null ? null : Math.round(row.stayMs / 60_000),
-                overrun: row.overrun,
-                branches: row.branchTexts,
-            })),
-        }
-    }
-    // An item number a binding may name: a directory under internal/work on the pushed line.
-    const itemIds = async () => {
-        if (!config.repo) return { error: 'no repo in the config, so the item cannot be checked' }
-        const ref = await hotRef(config.repo)
-        const runner = (args) => gitIn(config.repo, args).then((out) => out.trim())
-        return { ref, ids: await hot.items.module.gitSource(runner, ref).ids() }
-    }
-    const knownItem = async (item) => {
-        const known = await itemIds()
-        if (known.error) return known
-        const ids = known.ids
-        return ids.includes(item) ? {} : { error: `no item '${item}' on ${known.ref} (internal/work/${item}/item.toml)` }
-    }
-    // The channel's rule for a dispatch, applied before it is queued: the item it is filed under exists
-    // on the pushed line, and the card's title starts with that item. The rule itself is items.js's, so
-    // what the route refuses and what a test reads are one implementation; the route adds the reading of
-    // the item list and the status (`sayStatus`): 404 the item is not there, 400 the card names none or
-    // another. Nothing reaches a queue before this passes, so no client can go around it.
-    const sayCheck = async (item, text) => {
-        const known = await itemIds()
-        if (known.error) return known.error
-        return hot.items.module.sayProblem({ item, text, ids: known.ids, ref: known.ref })
-    }
     // ---- lines and cards --------------------------------------------------------------------------
     // Everything about them is decided by lines.js, which is loaded again when the pushed line changes
     // it. This file only carries: what git and the live children say goes in, and what comes out is
-    // recorded, told and answered. Where the pushed line holds no lines, the item rules above stand.
+    // recorded, told and answered.
     let linesSeen = null // the last look: { data, hands, halted, memo, trees, error }
     const lookAtLines = async () => {
         const runner = (args) => gitIn(config.repo, args)
@@ -767,23 +699,20 @@ export function apply(ctx, rawConfig) {
     }
 
     // The one way a row enters the table, for the model's tool and the channel's route.
-    const bindRow = async ({ agent, slot, lane, worktree, item, card, blocks, force }) => {
+    const bindRow = async ({ agent, slot, lane, worktree, card, blocks, force }) => {
         if (slot !== EXTERNAL_SLOT) await lookAtLines()
         card = card ? String(card).trim() : null
         // Not a judgement the lines may only watch: a path is no card's id, and a row that holds one names nothing.
         if (card && /[\\/]|\.toml$/.test(card)) return { error: `'${card}' is a file, not a card: give the card's id, such as C-1216-542` }
-        if (linesSeen && linesSeen.data && slot !== EXTERNAL_SLOT) {
+        if (slot !== EXTERNAL_SLOT) {
+            if (!linesSeen || !linesSeen.data) return { error: 'the pushed line carries no lines and cards, so a binding cannot be checked against a card' }
             // A branch is named after its card, so a binding that gives the branch has given the card.
             if (!card && lane) card = hot.lines.module.cardOfBranch(hot.lines.module.cardIds(linesSeen.data.lines), String(lane))
             const asked = { agent: idOf(agent), slot, card, blocks: blocks || '', force: force || '' }
             const judged = gate('绑定', `${agent} → ${asked.card || slot}`, hot.lines.module.judgeBind(linesSeen.data, linesSeen.hands, asked))
             if (judged.verdict === 'refused') return { error: judged.why }
-        } else if (ITEM_SLOTS.includes(slot)) {
-            if (!item || !String(item).trim()) return { error: `a ${slot} row needs the item it works on` }
-            const known = await knownItem(String(item).trim())
-            if (known.error) return known
         }
-        const entry = { kind: 'bind', at: Date.now(), agent: String(agent).trim(), slot, lane: lane ? String(lane) : null, worktree: worktree ? String(worktree) : null, item: item ? String(item).trim() : null, card }
+        const entry = { kind: 'bind', at: Date.now(), agent: String(agent).trim(), slot, lane: lane ? String(lane) : null, worktree: worktree ? String(worktree) : null, card }
         applyEntry(binding, entry)
         record(entry)
         return { entry }
@@ -818,9 +747,6 @@ export function apply(ctx, rawConfig) {
             // A dispatch another one replaced (`supersedes`) is answered by the answer to the replacement.
             .filter((entry) => !acks.has(entry.id) && !superseded.has(entry.id) && Date.now() - entry.at > minutes * 60_000)
             .map((entry) => entry.id)
-    const backlogOpen = () =>
-        reading && reading.backlog instanceof Map ? [...reading.backlog.values()].filter((row) => !row.done).length : 0
-
     // The plugin's own messages never pile up: a reminder or a rules refresh that is still unread when
     // the next one of its kind is sent is replaced by it, since the newer one is computed from fresher
     // readings and says everything the older one did.
@@ -1015,7 +941,7 @@ export function apply(ctx, rawConfig) {
                 id: randomUUID(),
                 role: 'user',
                 source: Object.freeze({ kind: 'user' }),
-                content: Object.freeze([Object.freeze({ type: 'text', text: `[${config.sender} · ${entry.id}${entry.item ? ` · 事项 ${entry.item}` : ''} · 本轮已跑 ${minutes} 分钟，随这一步送达] ${entry.text}` })]),
+                content: Object.freeze([Object.freeze({ type: 'text', text: `[${config.sender} · ${entry.id}${entry.about ? ` · ${entry.about}` : ''} · 本轮已跑 ${minutes} 分钟，随这一步送达] ${entry.text}` })]),
             })
             agent.inject(message)
             entry.messageId = message.id
@@ -1062,7 +988,6 @@ export function apply(ctx, rawConfig) {
                 stateDir: config.stateDir,
                 buildHost: config.buildHost,
                 buildProbe: config.buildProbe,
-                itemsModule: hot.items.module,
                 refsRefreshed: beatRefs.skipped ? null : { at: beatRefs.at, error: beatRefs.stale ? beatRefs.error || 'fetch failed' : null },
             }))
             let cleanupAlert = null
@@ -1088,7 +1013,6 @@ export function apply(ctx, rawConfig) {
                 m: reading,
                 memory: memoryNow(),
                 lanes: lanesNow,
-                items: itemTableOf(reading.items, lanesNow),
                 lines: linesSeen && { halted: linesSeen.halted, strays: linesSeen.strays, memo: linesSeen.memo, error: linesSeen.error },
                 limits,
                 now,
@@ -1098,7 +1022,6 @@ export function apply(ctx, rawConfig) {
                           .filter((entry) => entry.messageId && !superseded.has(entry.id) && stillQueued(agent, entry.messageId))
                           .map((entry) => ({ id: entry.id, minutes: Math.floor((now - entry.at) / 60_000) }))
                     : [],
-                backlogOpen: backlogOpen(),
                 target: agent ? { status: agent.status, since: since.get(String(agent.id)) ?? null } : null,
                 dmLastSeen,
                 lastTurn,
@@ -1229,7 +1152,6 @@ export function apply(ctx, rawConfig) {
     const readingSummary = () => {
         if (!reading) return null
         const value = (v) => (v && v.unreadable ? { unreadable: v.unreadable } : v)
-        const backlog = reading.backlog instanceof Map ? reading.backlog : null
         return {
             at: reading.at,
             readStamp: `读于 ${hot.rules.module.readingClock(reading.at)} UTC`,
@@ -1246,14 +1168,6 @@ export function apply(ctx, rawConfig) {
             merged: reading.merged && !reading.merged.unreadable
                 ? { local: reading.merged.mergedLocal.length, remote: reading.merged.mergedRemote.length }
                 : value(reading.merged),
-            backlog: backlog
-                ? {
-                      rows: backlog.size,
-                      doing: [...backlog.values()].filter((row) => row.doing).length,
-                      blocked: [...backlog.values()].filter((row) => row.blocked).length,
-                      open: [...backlog.values()].filter((row) => !row.done).length,
-                  }
-                : value(reading.backlog),
             panel: value(reading.panel),
             host: value(reading.host),
             // Where the time of the measurement went, in milliseconds.
@@ -1276,7 +1190,6 @@ export function apply(ctx, rawConfig) {
             at: Date.now(),
             target: agent ? { id, cwd: headerOf(agent).cwd ?? null, status: agent.status, since: since.get(id) ?? null } : null,
             lanes: id ? await lanesOf(id) : lanesNow,
-            items: itemsState(),
             lines: linesState(),
             alerts: alertsNow(),
             reminders: reminders.slice(-10).map((entry) => (entry.readAt
@@ -1342,19 +1255,15 @@ export function apply(ctx, rawConfig) {
         const id = typeof body.id === 'string' ? body.id.trim() : ''
         const text = typeof body.text === 'string' ? body.text.trim() : ''
         const mode = body.mode === 'steer' ? 'steer' : 'queue'
-        const item = typeof body.item === 'string' && body.item.trim() ? body.item.trim() : null
-        if (!id || !text) return answer(res, 400, { error: 'body must be {"item": "...", "id": "...", "text": "...", "mode"?: "queue"|"steer"}' })
-        // The item is part of what a dispatch is, not a decoration on it: a message that names none, or
-        // names one the pushed line does not have, is refused here and never queued, whichever client
-        // sent it. A title that starts with another item's number is refused for the same reason -- the
-        // card and the filing have to name one thing.
+        if (!id || !text) return answer(res, 400, { error: 'body must be {"id": "...", "text": "...", "about"?: "<card or line>", "mode"?: "queue"|"steer"}' })
         const field = (name) => (typeof body[name] === 'string' ? body[name].trim() : '')
         const about = field('about')
-        const byLines = Boolean(linesSeen && linesSeen.data)
+        let byLines = Boolean(linesSeen && linesSeen.data)
         if (!byLines) {
-            const problem = await sayCheck(item, text)
-            if (problem) return answer(res, hot.items.module.sayStatus(problem), { error: problem, item })
+            await lookAtLines()
+            byLines = Boolean(linesSeen && linesSeen.data)
         }
+        if (!byLines) return answer(res, 409, { error: 'the pushed line carries no lines and cards, so a dispatch cannot be filed: name a card or line (`about`)', about })
         if (delivered.has(id)) return answer(res, 200, { id, duplicate: true, deliveredAt: delivered.get(id).at })
         const agent = target(typeof body.session === 'string' ? body.session : '')
         if (!agent) return answer(res, 409, { error: 'no session has claimed the channel (oversight_claim), and the request names none', sessions: sessionsNow() })
@@ -1385,11 +1294,9 @@ export function apply(ctx, rawConfig) {
                 queued,
             })
         }
-        if (byLines) {
-            const judged = gate('派工', `${id}（${about || '没写卡或线'}）`, hot.lines.module.judgeSay(linesSeen.data, linesSeen.halted, { about, reply: field('reply'), blocks: field('blocks'), force: field('force') }))
-            if (judged.verdict === 'refused') return answer(res, 409, { refused: judged.why, about })
-        }
-        const subject = byLines ? [about, field('reply') && `答复 ${field('reply')}`, field('blocks') && `挡住 ${field('blocks')}`].filter(Boolean).join(' · ') : item && `事项 ${item}`
+        const judged = gate('派工', `${id}（${about || '没写卡或线'}）`, hot.lines.module.judgeSay(linesSeen.data, linesSeen.halted, { about, reply: field('reply'), blocks: field('blocks'), force: field('force') }))
+        if (judged.verdict === 'refused') return answer(res, 409, { refused: judged.why, about })
+        const subject = [about, field('reply') && `答复 ${field('reply')}`, field('blocks') && `挡住 ${field('blocks')}`].filter(Boolean).join(' · ')
         const message = Object.freeze({
             id: randomUUID(),
             role: 'user',
@@ -1399,12 +1306,12 @@ export function apply(ctx, rawConfig) {
         if (mode === 'steer') agent.steer(message)
         else agent.followup(message)
         const from = req.headers['tailscale-user-login'] || null
-        const entry = { kind: 'say', id, at: Date.now(), mode, text, session: String(agent.id), from, messageId: message.id, supersedes: withdrawn, item, about: about || null, reply: field('reply') || null }
+        const entry = { kind: 'say', id, at: Date.now(), mode, text, session: String(agent.id), from, messageId: message.id, supersedes: withdrawn, about: about || null, reply: field('reply') || null }
         delivered.set(id, entry)
         trimLedger(delivered, 500)
         keepAcksOfDelivered()
         record(entry)
-        answer(res, 202, { id, mode, item, session: String(agent.id), status: agent.status, withdrawn, alreadyRead, queued: queued.length + 1 })
+        answer(res, 202, { id, mode, about: about || null, session: String(agent.id), status: agent.status, withdrawn, alreadyRead, queued: queued.length + 1 })
     })
 
     // ---- reloading the plugin itself ---------------------------------------------------------------
@@ -1497,14 +1404,14 @@ export function apply(ctx, rawConfig) {
         })
     }
 
-    // The other side's helpers register themselves here, so the item table can say who is on what.
+    // The other side's helpers register themselves here, so a card's helpers can be read.
     // They are not the coordinator's children and fill no development slot.
     route('/oversee/bind', 'POST', async (req, res) => {
         const raw = await readBody(req)
         const body = raw === '' ? {} : JSON.parse(raw)
         const agent = typeof body.agent === 'string' ? body.agent.trim() : ''
-        if (!agent) return answer(res, 400, { error: 'body must be {"item": "...", "agent": "...", "lane"?: "...", "worktree"?: "..."}' })
-        const bound = await bindRow({ agent, slot: EXTERNAL_SLOT, lane: body.lane, worktree: body.worktree, item: body.item })
+        if (!agent) return answer(res, 400, { error: 'body must be {"agent": "...", "card"?: "...", "lane"?: "...", "worktree"?: "..."}' })
+        const bound = await bindRow({ agent, slot: EXTERNAL_SLOT, lane: body.lane, worktree: body.worktree, card: body.card })
         if (bound.error) return answer(res, 400, { error: bound.error })
         answer(res, 200, { bound: bound.entry })
     })
@@ -1581,7 +1488,7 @@ export function apply(ctx, rawConfig) {
         const session = String(agent.id)
         const owed = unansweredDispatches(delivered, acks, superseded, session, Date.now(), REDELIVER_HOURS)
         if (owed.length === 0) return 0
-        const body = owed.map((entry) => `[${config.sender} · ${entry.id}${entry.item ? ` · 事项 ${entry.item}` : ''}] ${entry.text}`).join('\n\n')
+        const body = owed.map((entry) => `[${config.sender} · ${entry.id}${entry.about ? ` · ${entry.about}` : ''}] ${entry.text}`).join('\n\n')
         const message = Object.freeze({
             id: randomUUID(),
             role: 'user',
@@ -1652,7 +1559,7 @@ export function apply(ctx, rawConfig) {
                 render: (_args, value) => [{ type: 'text', text: value.result }],
             },
             async execute({ id, status, note }) {
-                const entry = { kind: 'ack', id, at: Date.now(), status, note: note || '', item: (delivered.get(id) || {}).item || null }
+                const entry = { kind: 'ack', id, at: Date.now(), status, note: note || '', about: (delivered.get(id) || {}).about || null }
                 acks.set(id, entry)
                 record(entry)
                 emit(entry)
@@ -1665,7 +1572,7 @@ export function apply(ctx, rawConfig) {
         ctx.tools.register({
             name: 'oversight_bind',
             description:
-                'Bind one of your children to a slot and a lane. This table is the one place a lane is bound: call it when you start a lane, and again to change it (the same agent replaces its row). A child with no row counts as buffer. Slots: merge (merge seats), dev (the standing development slots; the reminders judge "full" against these), misc (the standing chores lane), buffer (not kept full).',
+                'Bind one of your children to a slot, a lane and the card it works on. This table is the one place a lane is bound: call it when you start a lane, and again to change it (the same agent replaces its row). A child with no row counts as buffer. Slots: merge (merge seats), dev (the standing development slots; the reminders judge "full" against these), misc (the standing chores lane), buffer (not kept full). A dev or misc row must name its card (or a branch named after it).',
             parameters: {
                 type: 'object',
                 properties: {
@@ -1673,7 +1580,6 @@ export function apply(ctx, rawConfig) {
                     slot: { type: 'string', enum: SLOTS },
                     lane: { type: 'string', description: 'The lane branch, e.g. lane/arrangeable. Required for dev and misc; optional for merge and buffer.' },
                     worktree: { type: 'string', description: "The lane's worktree path. Optional." },
-                    item: { type: 'string', description: 'The work item the lane works on. Only asked for while internal/work/lines is not on the pushed line.' },
                     card: { type: 'string', description: 'The id of the card the lane works on, such as C-1216-542: the `id` of a [[card]] row, not the file it is in. Required for dev and misc, unless the branch is named after it.' },
                     blocks: { type: 'string', description: 'What a defect card holds up (a publication, a merge). It may then pass the seats of the defect line.' },
                     force: { type: 'string', description: 'Why a refused binding goes through all the same. It is recorded and told to the decision-maker at once.' },
@@ -1685,7 +1591,7 @@ export function apply(ctx, rawConfig) {
                 schema: { type: 'object', properties: { result: { type: 'string' } }, required: ['result'], additionalProperties: false },
                 render: (_args, value) => [{ type: 'text', text: value.result }],
             },
-            async execute({ agent, slot, lane, worktree, item, card, blocks, force }) {
+            async execute({ agent, slot, lane, worktree, card, blocks, force }) {
                 if (!SLOTS.includes(slot)) return { result: `slot must be one of ${SLOTS.join(', ')}` }
                 if (!agent || !String(agent).trim()) {
                     // The caller binds itself: the plugin sees its children by session id, which a name
@@ -1695,12 +1601,12 @@ export function apply(ctx, rawConfig) {
                     agent = String(caller.id)
                 }
                 if ((slot === 'dev' || slot === 'misc') && !lane) return { result: `a ${slot} slot needs the lane (its branch)` }
-                const bound = await bindRow({ agent, slot, lane, worktree, item, card, blocks, force })
+                const bound = await bindRow({ agent, slot, lane, worktree, card, blocks, force })
                 if (bound.error) return { result: bound.error }
                 const entry = bound.entry
                 const seen = await lanesOf(claimed)
                 const live = Array.isArray(seen.lanes) && seen.lanes.some((m) => m.id === entry.agent || m.name === entry.agent)
-                return { result: `bound ${entry.agent} to ${slot}${entry.lane ? ` (${entry.lane})` : ''}${entry.card ? ` on card ${entry.card}` : entry.item ? ` on item ${entry.item}` : ''}${live ? '' : '; no live child has that id or name, so the row shows as stale until one does'}` }
+                return { result: `bound ${entry.agent} to ${slot}${entry.lane ? ` (${entry.lane})` : ''}${entry.card ? ` on card ${entry.card}` : ''}${live ? '' : '; no live child has that id or name, so the row shows as stale until one does'}` }
             },
         }),
     )
@@ -1799,7 +1705,7 @@ export function apply(ctx, rawConfig) {
                 // newer one of the same kind replaces an unread older one) and on the band.
                 const head =
                     `Messages prefixed "[${config.sender} · <id>]" come from the decision-maker through the oversight channel. ` +
-                    'Each is a dispatch: acknowledge it with oversight_ack in the same turn (taken; declined with a reason; or done with the commit). The acknowledgement is the record of the dispatch: it is kept by the channel, so a dispatch takes no row and no commit of its own. internal/backlog.md holds the work items, and its changes go in together, at the report times and at the end of the day. ' +
+                    'Each is a dispatch: acknowledge it with oversight_ack in the same turn (taken; declined with a reason; or done with the commit). The acknowledgement is the record of the dispatch: it is kept by the channel, so a dispatch takes no row and no commit of its own. The work is the lines and cards under internal/work/lines; a card is read from git and the binding table, so keep the card and its history current. ' +
                     'Messages prefixed "[oversight · …]" are the plugin\'s own reminders from its measurements; act on them, no acknowledgement needed. oversight_readings gives the measurements on demand.'
                 return (rulesText ? [rulesText, head] : [head]).join(' ')
             },
@@ -1810,14 +1716,14 @@ export function apply(ctx, rawConfig) {
         ctx.tools.register({
             name: 'oversight_readings',
             description:
-                'The latest measurements of the repository, backlog, lanes and build host, and the open alerts, in one call. Use it instead of running git and shell commands to count lanes, branches or backlog rows.',
+                'The latest measurements of the repository, lines and cards, lanes and build host, and the open alerts, in one call. Use it instead of running git and shell commands to count lanes, branches or cards.',
             parameters: { type: 'object', properties: {}, additionalProperties: false },
             output: {
                 schema: { type: 'object', properties: { result: { type: 'string' } }, required: ['result'], additionalProperties: false },
                 render: (_args, value) => [{ type: 'text', text: value.result }],
             },
             async execute() {
-                return { result: JSON.stringify({ reading: readingSummary(), lanes: lanesNow, alerts: alertsNow(), unacknowledged: pending() }, null, 2) }
+                return { result: JSON.stringify({ reading: readingSummary(), lanes: lanesNow, lines: linesState(), alerts: alertsNow(), unacknowledged: pending() }, null, 2) }
             },
         }),
     )
