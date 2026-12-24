@@ -1,0 +1,27 @@
+/**
+ * A function passed as a parameter writes a handle it takes as a parameter. The callee calls it
+ * with one of its own handle parameters, so the call reaches a write of the handle the caller
+ * reads before and after it. The two reads must see `1` and `2`.
+ */
+
+import state
+
+func bump(c: int&) {
+    state::set(c, state::get(c) + 1)
+}
+
+func run(f: (c: int&) => void, c: int&) {
+    f(c)
+}
+
+func work(counter: int&) {
+    let before = state::get(counter)
+    run(bump, counter)
+    let after = state::get(counter)
+    println(before, after)
+}
+
+func main() sync {
+    let counter = state::ref::<int>(1)
+    work(counter)
+}

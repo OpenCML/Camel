@@ -1,0 +1,26 @@
+/**
+ * The callback is stored in a struct field and called from there. The field's function type
+ * writes no resource clause, so its resources are a resource variable filled by the function
+ * stored in it; the call through the field reaches the write of the handle it is given.
+ */
+
+import state
+
+type Holder = { act: (c: int&) => void }
+
+func bump(c: int&) {
+    state::set(c, state::get(c) + 1)
+}
+
+func work(counter: int&, holder: Holder) {
+    let before = state::get(counter)
+    holder.act(counter)
+    let after = state::get(counter)
+    println(before, after)
+}
+
+func main() sync {
+    let counter = state::ref::<int>(1)
+    let holder: Holder = { act: bump }
+    work(counter, holder)
+}

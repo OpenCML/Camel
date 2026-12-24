@@ -1,0 +1,27 @@
+/**
+ * A callback handed to `run` only reads the handle it is called with. The caller reads the same
+ * handle before and after the call: no write happens, so the three reads conflict with nothing
+ * and no order edge joins them; the value stays `1`.
+ */
+
+import state
+
+func peek(c: int&) => int {
+    return state::get(c)
+}
+
+func run(f: (c: int&) => int, c: int&) => int {
+    return f(c)
+}
+
+func work(counter: int&) {
+    let before = state::get(counter)
+    let seen = run(peek, counter)
+    let after = state::get(counter)
+    println(before, seen, after)
+}
+
+func main() sync {
+    let counter = state::ref::<int>(1)
+    work(counter)
+}
