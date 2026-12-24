@@ -1737,6 +1737,91 @@ const Function *CommitMadeGraphOrderTestPass::apply(const camel::runtime::Progra
     return passResultFunction(current);
 }
 
+namespace {
+
+/// The constant input of an integer binary operator: the first normal input the draft holds as a
+/// data node. The constant is a node of the frozen graph before the edit; the port input is not.
+gc_node_ref_t constantInputOf(GraphDraft &draft, gc_node_ref_t site) {
+    for (const gc_node_ref_t input : draft.normInputsOf(site)) {
+        const DraftNodeHeader *node = draft.header(input);
+        if (node != nullptr && node->kind == GCNodeKind::Data) {
+            return input;
+        }
+    }
+    return kInvalidNodeRef;
+}
+
+/// Replaces the constant of the named operator in `graphName` with `value` and commits. The
+/// returned program is the commit's program; the caller runs it to read whether the edit is the
+/// one the run executes.
+const Function *editCalledGraphConstant(
+    const camel::core::context::context_ptr_t &context,
+    const camel::runtime::Program *program, std::ostream &out, std::string_view graphName,
+    std::string_view operatorUri, int64_t value, const char *label) {
+    if (program == nullptr) {
+        return passResultFunction(program);
+    }
+    const GCGraph *target = nullptr;
+    for (const auto *graph : program->graphs()) {
+        if (graph != nullptr && std::string_view(graph->name()) == graphName) {
+            target = graph;
+            break;
+        }
+    }
+    if (target == nullptr) {
+        out << label << ": no graph '" << graphName << "' in the program\n" << std::flush;
+        return passResultFunction(program);
+    }
+    RuntimeGraphDraftSession session(context, program);
+    auto &draft = session.edit(const_cast<GCGraph *>(target)).edit();
+    gc_node_ref_t site = kInvalidNodeRef;
+    gc_node_ref_t oldConstant = kInvalidNodeRef;
+    const camel::graph::GraphView &face = target->view();
+    for (const gc_node_ref_t ref : face.nodes()) {
+        const camel::core::OperId oper = face.operatorOf(ref);
+        if (oper == camel::core::kNoOper ||
+            camel::core::OperatorTable::instance().uri(oper) != operatorUri) {
+            continue;
+        }
+        const gc_node_ref_t constant = constantInputOf(draft, ref);
+        if (constant != kInvalidNodeRef) {
+            site = ref;
+            oldConstant = constant;
+            break;
+        }
+    }
+    if (site == kInvalidNodeRef) {
+        out << label << ": graph '" << graphName << "' has no '" << operatorUri
+            << "' node with a constant input\n"
+            << std::flush;
+        return passResultFunction(program);
+    }
+    const gc_node_ref_t newConstant = draft.materializeStaticValue(
+        camel::core::rtdata::toSlot<int64_t>(value), camel::core::type::Type::Int());
+    draft.replaceInput(DraftEdgeKind::Data, site, oldConstant, newConstant);
+    out << label << ": graph '" << graphName << "': node " << site << " reads constant " << value
+        << " instead of " << oldConstant << "; committed\n"
+        << std::flush;
+    try {
+        const Program *committed = session.commit();
+        out << label << ": the commit published the edited graph\n" << std::flush;
+        return passResultFunction(committed);
+    } catch (const GraphCommitRefused &refused) {
+        out << label << ": refused, check=" << commitCheckName(refused.violation().check) << ": "
+            << refused.violation().text << '\n'
+            << std::flush;
+        return passResultFunction(program);
+    }
+}
+
+} // namespace
+
+const Function *CommitEditTakesIntTestPass::apply(
+    const camel::runtime::Program *program, std::ostream &out) {
+    return editCalledGraphConstant(
+        context_, program, out, "takes_int", camel::core::uri::AddInt64, 2, "commit_edit_takes_int");
+}
+
 // Retyping one call site twice: the reading that says whether the second `materializeStaticValue`
 // is the type the encoded program carries. A pass that widens a callee's clause widens what its
 // callers declare, round after round, and a value that keeps the type of the round before it is a
@@ -2193,6 +2278,7 @@ CAMEL_PASS_KERNEL(commitLoopBodyReadKernel, kCommitLoopBodyReadTestPass, camel::
 CAMEL_PASS_KERNEL(commitPortTypeKernel, kCommitPortTypeTestPass, camel::execute::makePass<CommitPortTypeTestPass>());
 CAMEL_PASS_KERNEL(commitMadeGraphPortsKernel, kCommitMadeGraphPortsTestPass, camel::execute::makePass<CommitMadeGraphPortsTestPass>());
 CAMEL_PASS_KERNEL(commitMadeGraphOrderKernel, kCommitMadeGraphOrderTestPass, camel::execute::makePass<CommitMadeGraphOrderTestPass>());
+CAMEL_PASS_KERNEL(commitEditTakesIntKernel, kCommitEditTakesIntTestPass, camel::execute::makePass<CommitEditTakesIntTestPass>());
 CAMEL_PASS_KERNEL(commitDanglingInputKernel, kCommitDanglingInputTestPass, camel::execute::makePass<CommitDanglingInputTestPass>());
 CAMEL_PASS_KERNEL(addParamKernel, kAddParamTestPass, camel::execute::makePass<AddParamTestPass>());
 CAMEL_PASS_KERNEL(operSelectionKernel, kOperSelectionTestPass, camel::execute::makePass<OperSelectionTestPass>());

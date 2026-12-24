@@ -32,6 +32,7 @@ void camelRegisterPass_chunksKernel(); // test/passes/test/chunks.cpp
 void camelRegisterPass_commitAncestorKernel(); // test/passes/test/commit_checks.cpp
 void camelRegisterPass_commitCycleKernel(); // test/passes/test/commit_checks.cpp
 void camelRegisterPass_commitDanglingInputKernel(); // test/passes/test/commit_checks.cpp
+void camelRegisterPass_commitEditTakesIntKernel(); // test/passes/test/commit_checks.cpp
 void camelRegisterPass_commitEffectKernel(); // test/passes/test/commit_checks.cpp
 void camelRegisterPass_commitExitRegionKernel(); // test/passes/test/commit_checks.cpp
 void camelRegisterPass_commitInPlaceKernel(); // test/passes/test/commit_checks.cpp
@@ -171,7 +172,7 @@ namespace test {
 /// The number of kernels this table carries.
 /// A kernel the source writes under `#ifndef NDEBUG` is in a debug build only, so a release
 /// build registers one fewer than this counts.
-constexpr std::size_t kernelCount() { return 147; }
+constexpr std::size_t kernelCount() { return 148; }
 
 /// Registers, in one call, every pass kernel this table carries, and returns how many that was.
 /// Called from the test module's load entry (camel_module_create_test()); the kernels register nothing while the library loads.
