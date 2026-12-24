@@ -222,3 +222,20 @@ lane-stream-s3-fuse 交回：枝 `lane/C-1216-543-debugger-four-reds` @ `a5a57d0
 - 6 被拒：`GpuScopeUnsupported` 5 条**不是我们收窄判据**（327/328 已有 unread 6）：plan-only range/helper 2（std:struct/range、sub_l）、loop-result struct 算子 2（append_arr/is_empty_arr/last_arr）、optional/tag 1（tag_is_null/tag_null_value/stol）；`async_native_submissions` `load PTX: CUDA_ERROR_ILLEGAL_ADDRESS` 内存错 **单独优先卡 C-645**。
 - 占卡：17 target 无占卡证据（used 17–278 MiB，失败为编译拒绝/断言/verify/退出码）→ **不往例外表加条目**；现有 3 recorded（softmax/gelu/layer_norm）例外表“卡被别的用户占”原因当前不成立（used 31/47/17 MiB 仍失败，缺 `tiles:run_preferred_resident`、TILES_PLACEMENT 根 host）→ C-646 核 marker/placement，红修、绿删 3 行。c2_training_cpu_cuda：c4e/177ab 红为 `TimeoutExpired`(125–134 s)、848/2e7bc/l6is PASS 67.68 s → C-647 间歇超时。
 - 开卡：C-635（位置期望 3 条）、C-636（scalar_zero_control）、C-637（loop_boundaries）、C-638（nofallback segment）、C-639（private pullback mirror）、C-640（adam residency）、C-641（inspect/source 纯 loop 3）、C-642（plan-only range/helper 2）、C-643（loop-result struct 算子 2）、C-644（optional/tag 1）、C-645（async_native_submissions 优先）、C-646（3 recorded 例外表）、C-647（c2 超时）。C-632 卡关。
+## 2026-12-24T23:28+08:00 关卡 C-1216-632（b3d41a7dae）：GPU 12 未录红+6 被拒归因交回；12 未录红=11 红+c2 超时；344/345 skip、首次红<=327/328；GpuScope 5 非收窄；开 C-635..647；3 recorded 例外原因不成立；无占卡条目
+
+## 2026-12-24T23:28+08:00 关卡 C-1216-642（b3d41a7dae）：并入 C-649（设备范围主机侧运算判据，D-1224-159 四）
+
+## 2026-12-24T23:28+08:00 关卡 C-1216-643（b3d41a7dae）：并入 C-649（D-1224-159 四）
+
+## 2026-12-24T23:28+08:00 关卡 C-1216-644（b3d41a7dae）：并入 C-649（D-1224-159 四）
+
+### 2026-12-24T23:30 D-1224-159：13 张 GPU 卡的裁决与派工；C-642/643/644 并入 C-649
+
+- C-636：**未被用到的除法可以删**（原则 3.1 用到才执行，没人用的结果不算、错也不报）→ 改用例让 q 真被用到再查报错。C-635、C-637 改期望可以，规则 29 单列；C-637 用 `last`、不恢复旧写法。
+- C-640：“只有最后一次把模型取回主机”是这用例存在的理由，**不准放宽成每轮一次**；C-638、C-639 同：先答“上次绿那趟到现在哪笔提交改的”，是回退就修、不准直接改期望；从未绿写明。
+- C-642、C-643、C-644 并一张 **C-649**：设备范围里只服务形状/计划/控制的主机侧运算被要求设备程序——先交半页判据（哪些值留主机、按值流向判，不按算子名列白名单），批复再写码；不许只给 CPU 放行、不许拆用例。C-642/643/644 卡已关（并入 649）。
+- C-641：纯 loop 上 `regions.body.pure()` 为什么假，写出哪个节点带什么效应再修。
+- 次序：C-645 → C-649 → C-641 → C-640 → C-639 → C-638；五小卡 C-635/636/637/646/647 一条车道一枝连做；只占两+一条车道、不为它们加线；C-633 在前；不挡 1224-27/350。
+- 派工：C-645→exec-unify（后接 C-649、C-641）；C-640→C-639→C-638 → fact-layer；五小卡 → prl-each；新卡 C-648（Debug stdlib 断言回归，另线 defects）→ p6-audit。
+- C-632 卡已关（--commit b3d41a7dae）。

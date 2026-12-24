@@ -1,14 +1,9 @@
 [[card]]
-id = "C-1216-603"
-do = "D-1224-114 三：两台机器各做一次系统清理，先盘点后删。D 盘列到二级目录、构建机 ~/camel-work 与 /tmp 里属我们账号的，每项大小、最后改动、谁建、有无活进程或会话、能否重生成；只删同时满足四条者，其余列名与大小报决策者。"
-done = "两台机器清前、清后空闲各多少；删了哪些类、各多大；剩下最大十项与归属。盘点结果先报决策者一次，第 (2) 类不等回复即删；不碰主检出/别项目/refcount-base/在用树/构建机在用安装与暂存库。"
-
-[[card]]
 id = "C-1216-605"
 do = "D-1224-115 四：测试/工具建临时目录统一走脚本库一个函数，退出（含失败）自动删、留现场显式开关；先改该单所点六个 .test.mjs，补全 work、check-process-traces，再查其余 mkdtempSync。"
 done = "统一函数在 scripts/lib 落地、退出（含失败）也删（留现场显式开关）；8 个测试文件切换并各有失败路径自测；其余 mkdtempSync 清点完（改/列）；guards/AST/traces；规则 29 不涉。"
 
 [[card]]
-id = "C-1216-634"
-do = "工作站→GitHub 的 `git fetch` 稳定 22–25 s（三次 rc=0：25.0/22.0/22.7 s），监督 20 s 超时 → 晋级新红读不出。量清慢在哪（DNS/代理/HTTPS/refs 大小），给降时或调超时方案；属元层先报决策者。"
-done = "三次 fetch 读数 + 慢因 + 方案报决策者（元层由他修）。"
+id = "C-1216-650"
+do = "每日清理工具（C-604 那个）加两条只增不删 git 维护，单线程：主仓 `git commit-graph write --reachable --changed-paths`；packs>50 时 `git multi-pack-index write`；不 gc/repack/prune；记前后 for-each-ref 耗时；不并发长扫。"
+done = "两条进每日清理（单线程）；跑一次后 for-each-ref≈1.8s；不 gc/repack/prune；4 项。"

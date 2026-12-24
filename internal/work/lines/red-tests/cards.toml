@@ -39,12 +39,6 @@ do = "基红 `9d7153` 慢层：`perf.mm.gc_collections` 6 条 `std::coll/map_put
 done = "定因（前端对 Map/数组值类型的匹配与转换）并修或归现有卡；该 10 条回绿或按规则 29 说明；changed 对当时红表 new=0；guards/AST。"
 
 [[card]]
-id = "C-1216-632"
-do = "GPU 12 未录红+6 被拒逐条定因，按因归组一因一卡；用 348 前晋级日志定首次变红趟+提交区间收窄（不逐条二分）；GpuScopeUnsupported 5 条查是否收窄判据；async_native_submissions（CUDA_ERROR_ILLEGAL_ADDRESS 内存错）单独卡优先；shape_*/rank_guard 4 查文字/位置；占卡按例外表登记、改坏不准登记。"
-done = "12+6 逐条归因（一因一卡）；seat-2 重读清单用上；例外表登记带证据；async 与文字/位置各开卡；guards/AST；规则 29/30。"
-after = ["C-1216-602"]
-
-[[card]]
 id = "C-1216-635"
 do = "GPU 位置期望过期（3 条）：shape_index_out_of_range(13:45)、rank_guard_fault_at_source(10:10)、shape_metadata_list_division_by_zero(8:46)——c81e726adb 加 #on 两行后期望未跟。按规则 29 把三处期望改到实际行号（非放宽）。"
 done = "三条期望改 13/10/8 行；点名三例绿；-Changed 对当表 new=0；guards/AST/traces；规则 29 单列。"
@@ -68,11 +62,6 @@ done = "定因+修/改齐；该例绿；-Changed new=0；规则 29/30。"
 id = "C-1216-640"
 do = "adam_three_rounds_cuda：verify 期望只 1 个 Model、无 (Model,Model)；实际 N08 (Model,Model)、N5B/N5E/N61 每轮一个 Model、N64 int[1]——每轮 model 下载/residency。核对“仅最终一次 model 下载”并修/改。"
 done = "定因+修/改齐；该例绿；-Changed new=0；规则 29/30。"
-
-[[card]]
-id = "C-1216-644"
-do = "GpuScopeUnsupported optional/tag 算子（one_sgd_update）：std:op/tag_is_null、tag_null_value、stol 无 device program。修 device program 或把该例拆到可上卡部分。"
-done = "该例绿；-Changed new=0；规则 29/30。"
 
 [[card]]
 id = "C-1216-645"
@@ -100,11 +89,6 @@ do = "tiles:inspect/source 拒纯 loop（static_loop_device、multi_state_loop_d
 done = "三例绿；-Changed new=0；guards/AST/traces；规则 29/30。"
 
 [[card]]
-id = "C-1216-642"
-do = "GpuScopeUnsupported（returned_loss_pullback、range_used_only_for_plan）：std:struct/range、std:op/sub_l 在 shape/plan 位置被要求 device program（transpose.cml:1062、range_plan_axes.cml:6）。确认 plan-only 不应要求并修。"
-done = "两例绿；-Changed new=0；规则 29/30。"
-
-[[card]]
-id = "C-1216-643"
-do = "GpuScopeUnsupported（counted_while_device、resident_loop_declares_its_blocks）：std:struct/append_arr、is_empty_arr、last_arr 无 device program（含 CPU device；prelude.cml:1645）。修或只给 CPU 许可。"
-done = "两例绿；-Changed new=0；规则 29/30。"
+id = "C-1216-649"
+do = "设备范围内只服务形状/计划/控制的主机侧运算被要求设备程序（并 C-642/C-643/C-644：plan-only range/helper、loop-result struct 算子、optional/tag 算子）。先交半页判据：哪些值留主机、按值流向判（不按算子名列白名单）；批复后写码；不许只给 CPU 放行、不许拆用例。"
+done = "半页判据获批+修；5 例绿；-Changed new=0；guards/AST/traces；规则 29/30。"

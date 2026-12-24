@@ -4,11 +4,6 @@ do = "动作规则的 edit 块答非节点字面量（`rule retype(x: int) { x +
 done = "该例编译期报类型不符（具名、位置在答案）；运行期守卫只防编译器自错（内部错误、非段错）；机制一处；changed 对当时红表 new=0；guards/AST/traces"
 
 [[card]]
-id = "C-1216-590"
-do = "`modules.graph node_kinds_match_the_graph` 在 5f745 起红（C-570 changed 发现）：归 C-556 `72852f69b3` 的 effect 变化（4075 同测试 pass；C-570 不触 effect/type）。定位并修或按规则 29 改期望并说明。"
-done = "该用例绿（或按规则 29 改期望并说明）；changed 对当时红表 new=0；guards/AST/traces"
-
-[[card]]
 id = "C-1216-594"
 do = "编译期泄漏 76 处（GlobalsBuiltinModule/createCompileGraph，76 allocs 5986B）：ASan 跑默认 LSan detect_leaks 会整组判 FAIL 且 _exit 丢 stdout。低优先。ASan 交回用 -Env ASAN_OPTIONS=detect_leaks=0，不改默认。"
 done = "76 处清零或逐处归因并明确豁免；默认 LSan 下 ASan 组不再因编译期泄漏判 FAIL；changed 对当时红表 new=0；guards/AST/traces。"
@@ -22,3 +17,8 @@ done = "51 单位逐个给原因（36/5/graph/7 归格式缺口）；能修的�
 id = "C-1216-617"
 do = "按 D-1224-133 二（A）：defunctionalize 第(1)步只从根图沿调用与函数值引用可走到的图收集函数值与变体；Program::reachableFrom 会跟 ruleGraphs，不能直接用——给同一遍历加是否跟随规则引用的参数；走不到的图若直引签名会改写的函数也收进（到不动点）；:820/:1031/:1395/:1584 逐处说明；不改 jvp 忽略 PICK 臂。"
 done = "C-509 目标与 346 新红转绿；真捕获 float 的闭包流进 use 的核对（jvp 报无切向量则另开卡）；[NEW]=0；guards/AST/traces；规则29 单列。"
+
+[[card]]
+id = "C-1216-648"
+do = "Debug stdlib 编译断言失败（42784 起；e670 绿）：gct/node.h(845) Node::check(NodeKind) kind_==expected，栈 walkConditionOf←walkLink←checkPreludeDeclarations；47 stdlib 不编译。找引入提交并修；验收 Debug 全 stdlib 过、counts 可跑。"
+done = "根因+修；Debug 全 stdlib 编译过；27 counts 可跑；点名读数；guards/AST/traces；规则 30。"
