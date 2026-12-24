@@ -59,11 +59,6 @@ do = "旧期望行转产品阻断：cc_backward_export.ort 旧 loop 值已正（
 done = "有根因与代码行；该例转绿或立归属；changed 对 338 表 new=0；guards/AST/traces"
 
 [[card]]
-id = "C-1216-570"
-do = "1224-17 后 runtime.held_function_values 新红 4 条（escaped_constant_keeps_program±count_mode、pool_constant_keeps_foreign_program count_mode/mark_sweep.nvm）：定是 C-198-s5b 语义该补期望还是缺陷；真缺陷修到绿。"
-done = "4 条绿，或按规则 29 逐条补期望并写依据行；changed 对 343 表 new=0；guards/AST/traces；来源归属写进交回。"
-
-[[card]]
 id = "C-1216-602"
 do = "基红 `9d7153` 慢层：`perf.mm.gc_collections` 6 条 `std::coll/map_put` 对 `Map<string,int[]>` 无匹配；`perf.collections_fuzz` 4 条 `as Map<int,int[]>` 转换失败；fvm 同红；非 C-544；343/344 快层不含。"
 done = "定因（前端对 Map/数组值类型的匹配与转换）并修或归现有卡；该 10 条回绿或按规则 29 说明；changed 对当时红表 new=0；guards/AST。"

@@ -98,3 +98,4 @@ D-1224-98 五：ASan 跑就带 `-Env ASAN_OPTIONS=detect_leaks=0`、不改默认
 ### 追记（D-1224-112 三 / 四）
 - C-595 那趟 512 计划、全后端（run `20261224_160002_34096_8efg`）**是整快层**：须负责人先同意，卡上“改后耗时”不算同意；读数照实记并注明**未经负责人同意**；以后不再自行跑整快层，耗时只用晋级自带 durations。证据 `D:\Temp\c595probe2\evidence.txt` 已注明该口径。
 - C-598（D-1224-112 一）：DM 读 `d57b58c7a7` 后放行——回退只对 `graph == program->root()`、取根图所属模块表；`lane/C-1216-598-…` 被 pre-push 钩子拒（working branches stay local），改推 `wip/C-1216-598-camel-optimize-unordered-map-at` @ `d57b58c7a740aa139776ef80dcf44e31e78d01ba`（未 force/未 no-verify）；已令在 `d57b58c7a7` 补 changed 对 345 表，new=0 进 1224-22。
+## 2026-12-24T16:37+08:00 关卡 C-1216-576（0a0b718738）：收成一处：walkmachinery.cpp:995-1021 唯一 sumOfCotangents，loop.cpp:403-416 与 memberJoinOf 调同一对 split/add；两例与数值差分绿；changed 45 红 44 在 343 表 + 1 基漂移 node_kinds（→C-1216-590）、本枝 new=0；guards/traces 0；无 .cml/AST
