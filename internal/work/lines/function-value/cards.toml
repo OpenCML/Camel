@@ -51,8 +51,8 @@ done = "三例（fvm/nvm/inline 后接）不崩且结果对；修法=传函数�
 
 [[card]]
 id = "C-1216-674"
-do = "C-557 落尖后 7 条新红（autodiff 3、autodiff_library_reverse 1、graph_facts 1、graph_read_facts 1；逐行见卡表 C-674）：逐条判实例名/诊断符合设计则按规则 29 改期望，不符则修码。"
-done = "7 条逐条归因写明（改期望或修码）；对 347 新红=0；规则 29 每条列原则依据；guards/AST/traces。"
+do = "C-557 落尖后 6 条新红（autodiff 3、autodiff_library_reverse 1、graph_facts 1、graph_read_facts 1；逐行见卡表 C-674；另 1 条 gpu_scope 归 C-672）：逐条判实例名/诊断符合设计则按规则 29 改期望，不符则修码。"
+done = "6 条逐条归因写明（改期望或修码）；对 347 新红=0；规则 29 每条列原则依据；guards/AST/traces。"
 
 [[card]]
 id = "C-1216-675"
