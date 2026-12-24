@@ -25,7 +25,7 @@ done = "51 单位逐个给原因（36/5/graph/7 归格式缺口）；能修的�
 
 [[card]]
 id = "C-1216-616"
-do = "346 新红 10 条改期望/用例（D-1224-127 一、D-1224-130 一）：defun 6 条按实印 pure；unitcache sha 按 body v9；compile.tagged 改用例仍测隐式可空被拒；tiles×2 先做对照（纯回调 vs println 回调两实例、标签不同）成立后期望改 time::timed<int, f32[...]>；规则 29 逐条原/新/依据。"
+do = "346 新红 10 条改期望/用例（D-1224-127 一、130 一）：defun 6 条按实印 pure；unitcache sha 按 body v9；compile.tagged 改用例仍测隐式可空被拒；tiles×2 先做对照（纯回调 vs println 回调两实例、标签不同）成立后期望改 time::timed<int, f32[...]>；规则 29 逐条原/新/依据。"
 done = "10 条全绿；对照读数；-Changed [NEW]=0；规则 29 清单；点名读数；guards/AST/traces；单笔交回。"
 
 [[card]]
