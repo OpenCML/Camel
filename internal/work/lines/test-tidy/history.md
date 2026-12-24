@@ -11,3 +11,4 @@
 - stress 2 份（stress/mm/gc、stress/mm/gc_soak）不跑：合并后 `-Backends all` 展开用 `--list-cases` 比对展开前后用例名、参数、期望逐条相同即关账，不等批号。606 现做 38 份（35 跑读数合并 + 2 stress 只合并 + var 删项）；3 让行落尖后补。
 ## 2026-12-24T18:10+08:00 开 C-1216-613（known_fail 行为改变）
 - C-482 删旧 accepts-any 后 `modules.graph :: view_node_count_builds` 变编译期 `GenericArgumentsMismatch`；用例 `test/cases/modules/graph_view_node_count.cml:11` 的 `nodes(d)->count()` 缺 `with <pred>`；按新语义改调用或改期望，规则 29 单列。C-482 交回在 `fb8fbdbc68`。
+## 2026-12-24T18:13+08:00 不做 C-1216-613：卡面按 D-1224-126 二改一行：用例补 pred、随 C-482 枝进，由 C-1216-618 承接。

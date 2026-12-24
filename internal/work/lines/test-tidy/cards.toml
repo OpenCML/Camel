@@ -29,6 +29,6 @@ do = "C-1216-606 复核：mm.blocks view_escape_aborts_alias 的 desc 说短别�
 done = "根因写进交回；改法按规则 29 列原文/新文/依据；点名读数；guards/AST/traces。"
 
 [[card]]
-id = "C-1216-613"
-do = "known_fail 行为改变：C-482 后 test/cases/modules/graph_view_node_count.cml:11 的 nodes(d)->count() 缺 pred；旧选择把 count(r: Range) 误绑给 Node[] 才跑进运行期 known_fail。改调用补 pred 或改期望为编译期诊断；规则 29 单列。"
-done = "用例/期望按新语义（modules.graph :: view_node_count_builds 转绿或进表），规则 29 原/新/依据；guards/AST/traces。"
+id = "C-1216-618"
+do = "view_node_count_builds：用例补 <func (n: Node) => bool { true }>，这行随 C-482 的枝一起进；补完转绿就去掉 known_fail，不转绿就如实换原因。"
+done = "该条绿且 known_fail 去或换；规则 29 清单；点名读数；guards/AST/traces；单笔交回。"

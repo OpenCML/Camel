@@ -111,3 +111,7 @@ D-1224-98 五：ASan 跑就带 `-Env ASAN_OPTIONS=detect_leaks=0`、不改默认
 ## 2026-12-24T17:39+08:00 关卡 C-1216-598（2d8ac2d73a）：d57b58c7a7（4 文件 +27：func.cpp 根表 inline 后保留、新例 root_value_keeps_its_table、plan 条目、ast_hashes）；changed 20261224_162905_43820_udxc 2377/1031/6/1340，6 红 6/6 在 345 表 new=0；目标 opt.camel_optimize PASS、新例 PASS；guards 0、AST 6274/0、traces 0；落点 2d8ac2d73a（合点 c660a15526）
 
 ## 2026-12-24T17:59+08:00 关卡 C-1216-556（644cbba5c7）：changed 重放（f1fc 新规则）23 红 23/23 在 345 表 new=0；guards 0/AST 6275/0/traces 0；码 644cbba5c7 已在尖。
+
+## 2026-12-24T18:13+08:00 不做 C-1216-614：按 D-1224-127 重新分两枝：8 条期望/用例→C-1216-616，3 条缺陷→C-1216-617；卡未进集成。
+
+## 2026-12-24T18:13+08:00 不做 C-1216-615：按 D-1224-127 重新分两枝：本磁盘 compile.tagged 归 8 条枝 C-1216-616。
