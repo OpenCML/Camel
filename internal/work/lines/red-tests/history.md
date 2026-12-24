@@ -183,3 +183,4 @@ C-1216-511 已随批 35a9ada3ae0b 并于 4976788891（03:28；lane-frontend-typi
 
 ## 2026-12-24T14:52+08:00 C-1216-543 关账（定因基内已修）
 lane-stream-s3-fuse 交回：枝 `lane/C-1216-543-debugger-four-reds` @ `a5a57d0ed3`（= 当时集成尖，**0 笔**，树净）。定因：C-519 `73b4d0d27e` 把顶层 region 执行链按层级排，`explain` 的 `&&` 左式链（行 24）被排到 `pick` arm（18/19）前；修复 **`fb2316dbe7`**（`plan_regions.cpp` +107/−23，只把第二次调用的准备链前移，按计划链号），收尾 `b612937a3d`，均在 `a5a57d0ed3` 内。读数：target 4/4 PASS（`20261224_145121_26096_cjd2`，fresh build `b9e79e68acab`）、`tools.debugger` 18/18 PASS reds 0（`20261224_144037_33584_bhph`）；对 340 表（`4156fd6f5f`，121 行）debugger 2 行 fixed=2/new=0；`ast-hashes` 0、guards 0/0/0/0、traces 0、doc-links 0；无 `.cml`/期望改动（规则 29 无）、规则 30 不涉；0 笔枝已删。**四红是已修待读数（同 C-511/C-516 形态）**。
+## 2026-12-24T16:27+08:00 关卡 C-1216-592（0c3687ec92）：4 条在基 0c3687ec92 全绿（C-559 63118d3275 行为 + 期望 b3a195ad75 同枝落基）；目标 run 20261224_161037_55112_6d2y 4/4、反例 2/2、AST 0 stale、guards/traces 0；0 笔枝。
