@@ -300,3 +300,6 @@ run id `20261224_204859_17020_5369`；`[SUMMARY] total: 41, pass: 39, fail: 2`�
 ## 2026-12-25T01:17+08:00 关卡 C-1216-648（422dcda0d2）：1224-29 落 422dcda0d2：lane/C-1216-648 @d64f8567dd（基 519c801f0a）type_checker.cpp recordedTypeOf(named) +2/−2；Debug 9/9、Release NEW=0；AST/traces/guards 0
 
 ## 2026-12-25T01:41+08:00 关卡 C-1216-665（c1d3c096cf）：perf.modules.onnx 点名绿（e44edb7fc4a 快车道落 c1d3c096cf；perf 条目同步 feat 六例）；对 347 NEW=0。
+
+## 2026-12-25T03:12+08:00 关卡 C-1216-653（1224-32 批，5d1dfa82fe）
+- Windows `stackReserve`：`usable=min(stack/5, 2 MiB)`、`reserve=max(min(15/16·stack, stack−usable), 128 KiB)`；S≥32 MiB 仍 15/16、Unix 分支未动；实测 1 MiB 线程实得 1984 KiB、旧 128 KiB 底在 93 open calls 仍 0xC00000FD、floor 384/768/1280 崩、1408+ 不崩、2048/4096 崩 → 固定底不够；open call 4.2 KiB、SEH 8–10 KiB/帧。`python_stack.one_mib/eight_mib` PASS；规则 29 放宽一条（eight_mib 显示串去掉 “KiB reported”，依据 test-plans.md:1830 + plan desc），语义断言未动；30 一处。**C-653 卡暂不关：DM 令 lane-reds-448 同枝追加文档提交（docs/cli.md:585+余量段、docs/cli.cn.md:353/373），等该提交到。**
