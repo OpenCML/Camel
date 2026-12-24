@@ -291,8 +291,8 @@ export let simplify = [mul_one, add_assoc, fuse_map]
 判据与验收：
 
 1. **身份**：`include`、`src`、`modules` 里不再有以地址为图的身份的容器；图的身份只由 `GCGraph::id()` 给出，运行时与编译期查的是同一张 `GraphId → origin` 表。仍以 `GCGraph*` 为键的容器都是"要那一个版本对象"而不是"要哪张图"：GC 的登记表（`GCGraphManager::graphs_`、`unbound_`）、事务里的草稿表（`DraftSession::drafts_`、`edited_`）、遍内按版本建的计划与偏移表——它们随对象一起消失，不承担身份。
-2. **输出逐字不变**：解释器 `std::nvm` 与另外三个后端（`std::fvm`、`std::jit`、`std::prl`）在同一批语料上的 stdout、退出码、诊断名、行、列不变——`feat/consistency/faults`、`feat/consistency/faults_optimized` 两张计划逐条比对这四个后端并且比位置。
-   **这两张计划不守卫图级查表**（本节初稿曾如此声称，实测不成立，已撤回）：一次全层运行里计数（fast 7,756 条 + `feat/tools/debugger`、`feat/trans/cpp`、`feat/tools/lsp` 三张 slow 计划，11,184 个进程），`makeGraphExecutionSite` 的图级查表被执行 **629,397 次**、命中 629,396 次，而 `resolveOriginFromSite` 的图级兜底执行 **0 次**；把运行时这两处一起删掉，同一批 **7,762 条全绿**（fail 0）。位置由抛错点的 hint 与节点、PC 的源位置决定——两张故障计划里没有任何一条走到图级查表，所以它不是"有守卫的兜底"，而是没有可观测效果的兜底：删掉它不需要守卫，也不可能写出守住它的用例（删掉前后输出逐字相同）。
+2. **输出逐字不变**：解释器 `std::nvm` 与另外三个后端（`std::fvm`、`std::jit`、`std::prl`）在同一批语料上的 stdout、退出码、诊断名、行、列不变——`feat/consistency/faults` 一张计划（含 `std::opt` 组）逐条比对这四个后端并且比位置。
+   **这张计划不守卫图级查表**（本节初稿曾如此声称，实测不成立，已撤回）：一次全层运行里计数（fast 7,756 条 + `feat/tools/debugger`、`feat/trans/cpp`、`feat/tools/lsp` 三张 slow 计划，11,184 个进程），`makeGraphExecutionSite` 的图级查表被执行 **629,397 次**、命中 629,396 次，而 `resolveOriginFromSite` 的图级兜底执行 **0 次**；把运行时这两处一起删掉，同一批 **7,762 条全绿**（fail 0）。位置由抛错点的 hint 与节点、PC 的源位置决定——故障计划里没有任何一条走到图级查表，所以它不是"有守卫的兜底"，而是没有可观测效果的兜底：删掉它不需要守卫，也不可能写出守住它的用例（删掉前后输出逐字相同）。
 3. **那张表本身仍有守卫**：`DebugMap::graphOrigin` 被编译期建图、入口参数诊断与调试器的函数归属读取；把它整体改成返回无效编号时，同一批运行红 **89 条**（`entry_args.*`、`gir.rgir_snapshot`、`boundaries.agir`/`argir`、`camel_passes.*.by_cpp`、`lsp.*`、`debugger.dap_frames`、`rename.*_graph_identity` 等），这些就是它的守卫。
 4. **闸门**：`-Plan all -Tier fast -Jobs 8` 新红 0、`snapshot differs` 0；GIR 金标若变单独一笔重录并说明原因（本轮预期不变：`GraphId` 不进 DOT 文本——`lib/std/gir/dot/graphviz.cpp` 不读它——`gir_canonical` 的 `g0/g1` 由遍历顺序给出）。
 5. **没有过渡态**：不新增格式、不保留地址表、不留"以后再说"的分支；地址表、它的写入点与运行时那两处图级查表都是净删除。

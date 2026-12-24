@@ -4759,7 +4759,7 @@ e8fea59de7da34d4 ok test/cases/modules/rename/process_old.cml
 c45ab6f734e65bc5 ok test/cases/modules/resources/names.cml
 2b8b4e9e8c081d8b ok test/cases/modules/resources/result_alias_summary.cml
 1a74072a385e862b ok test/cases/modules/resources/var_handle_declaration.cml
-0e1662f41595e305 ok test/cases/modules/resources/var_handle_identity.cml
+6e13293a97bf6932 ok test/cases/modules/resources/var_handle_identity.cml
 3a238a3aa901c7a4 ok test/cases/modules/resources/var_handle_identity_clause.cml
 b896a6990d9d16dd ok test/cases/modules/resources/var_handle_object_cell_promise.cml
 7756ff0f04435b7a ok test/cases/modules/resources/var_handle_two_writes.cml
@@ -5840,7 +5840,11 @@ a0b1ed390d7677bd ok test/cases/opt/stream_fuse/fuse_through_call.cml
 41679f64b34e7373 ok test/cases/para/core/asian_option_mc.cml
 5970ef3e336659f6 ok test/cases/para/core/block_sort_merge.cml
 646b0c9d220e9f9f ok test/cases/para/core/bootstrap_medians.cml
-1337e5a74b6ca6bd ok test/cases/para/core/closure_capture_gives_its_box_back.cml
+92428ed4de301502 ok test/cases/para/core/box_of_a_round_gives_each_box_back.cml
+22c156340a387450 ok test/cases/para/core/box_read_after_nested_loops_gives_its_box_back.cml
+28c1d2bd73b2e353 ok test/cases/para/core/call_box_before_loop_gives_its_box_back.cml
+d7fb92a6a681f282 ok test/cases/para/core/call_box_gives_its_boxes_back.cml
+adda206dd73e61ff ok test/cases/para/core/closure_capture_gives_its_box_back.cml
 de76b4c84aef5029 ok test/cases/para/core/concurrent_alloc.cml
 98b043be8e1ae4cf ok test/cases/para/core/concurrent_alloc_fanout.cml
 6c419a396e771236 ok test/cases/para/core/concurrent_calls.cml
@@ -5859,6 +5863,8 @@ dec70c924c9233d9 ok test/cases/para/core/fork_points_loop_bodies.cml
 ed2d2e683c0f822e ok test/cases/para/core/frame_leaf_arenas.cml
 c481ba6ed942d399 ok test/cases/para/core/independent_pair_fork.cml
 bfa9997ea08e6452 ok test/cases/para/core/keep_keeps_every_round.cml
+dd3efaa2bacbaf09 ok test/cases/para/core/loop_exit_gives_its_box_back.cml
+58f0a308adf6478a ok test/cases/para/core/loop_fault_gives_its_box_back.cml
 945083ca418e7d05 ok test/cases/para/core/loop_shared_state.cml
 5467783045874fb2 ok test/cases/para/core/map_chunks.cml
 c5819392a7740c8a ok test/cases/para/core/map_chunks_double.cml
@@ -5869,6 +5875,7 @@ da969897f7686242 ok test/cases/para/core/map_ordered_effects.cml
 d1f7348c1b23d670 ok test/cases/para/core/merge_sort_small.cml
 f967225a9f5faab6 ok test/cases/para/core/monte_carlo_pi.cml
 6a8d5d412e6f2022 ok test/cases/para/core/monte_carlo_pi_small.cml
+9f0998474086eaa8 ok test/cases/para/core/nested_loop_exit_gives_its_box_back_once.cml
 02b7c6a78946062f ok test/cases/para/core/ordered_operators_inline.cml
 c64c71d9b8b3ba68 ok test/cases/para/core/pairwise_fold_sum.cml
 29964fe01b1fa0fb ok test/cases/para/core/plan_counts.cml
@@ -6276,14 +6283,6 @@ eb818a47dfec0664 ok test/plans/feat/modules/golden/with_format.cml
 03fc148ab57d6a5e ok test/probe/gir-milestone/monte_capture_bare.cml
 4b9a43c71029caf0 ok test/probe/gir-milestone/monte_capture_erased.cml
 1ae19d58f35340d3 ok test/probe/gir-milestone/monte_capture_precreated.cml
-d69b00aa47afd5e9 ok test/probe/refleak/box_of_a_round.cml
-561f166d37944f9b ok test/probe/refleak/call_box.cml
-e7fd278f4e88c7ec ok test/probe/refleak/call_box_loop_outer.cml
-73a0d53a9893d1c9 ok test/probe/refleak/fill_carries.cml
-7be98f3fbe7b66b0 ok test/probe/refleak/loop_fault_ref.cml
-3c9d0555db55d4a3 ok test/probe/refleak/loop_nested_after.cml
-059a0958ece15dbc ok test/probe/refleak/loop_nested_outer_ref.cml
-521d97321a4de119 ok test/probe/refleak/loop_outer_ref.cml
 99f845cabddb9c7d ok test/tools/faultshapes/fixtures/arm_write_moved.cml
 97418185878a36cb ok test/tools/faultshapes/fixtures/chain_sees_writing.cml
 867e42c0e83c66ba ok test/tools/faultshapes/fixtures/plus_to_minus.cml

@@ -1,0 +1,23 @@
+import state
+
+// A box read inside an inner loop and by nothing after either loop: its give-back belongs to the
+// outer loop's exit.
+//
+// The inner loop is left once per round of the outer one, so a give-back there would run twice.
+// At the outer exit it runs once, after the last round that can read the value: created=1,
+// released=1, live=0.
+func nested_read_only() => int sync {
+    let box = state::ref(0)
+    loop for i in 0 .. 2 do sync {
+        loop for j in 0 .. 2 do sync {
+            state::set(box, state::get(box) + 1)
+            j + 1
+        }
+        i + 1
+    }
+    return 0
+}
+
+func main() sync {
+    nested_read_only()
+}

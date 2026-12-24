@@ -1,0 +1,22 @@
+import state
+
+// A box a call makes before a loop, read on every round and by nothing after the loop.
+//
+// Its give-back waits at the loop's exit, where no later use can still read it. The three rounds
+// read the box and the count comes home: created=1, released=1, live=0.
+func escaped_box(i: int) => int& {
+    return state::ref(i)
+}
+
+func read_from_a_call() => int sync {
+    let box = escaped_box(0)
+    loop for i in 0 .. 3 do sync {
+        println(`box ${state::get(box)}`)
+        i + 1
+    }
+    return 0
+}
+
+func main() sync {
+    read_from_a_call()
+}
