@@ -4737,6 +4737,7 @@ f0d5ddad324219f9 ok test/cases/modules/rename/process_new.cml
 e8fea59de7da34d4 ok test/cases/modules/rename/process_old.cml
 033a2196e8695e77 ok test/cases/modules/resources/conflict_per_resource.cml
 4cecfe8482fbe129 ok test/cases/modules/resources/effects.cml
+03ddbcf8706bb1d5 ok test/cases/modules/resources/function_value_allocation.cml
 c45ab6f734e65bc5 ok test/cases/modules/resources/names.cml
 2b8b4e9e8c081d8b ok test/cases/modules/resources/result_alias_summary.cml
 1a74072a385e862b ok test/cases/modules/resources/var_handle_declaration.cml
