@@ -6,7 +6,12 @@
 #include "camel/core/rt/make.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program.h"
-#include "camel/runtime/reachable.h"
+
+// The used-binding comparison lives with the runtime's graph walk; this file only needs its
+// declaration, so it does not pull that walk into the core's includes.
+namespace camel::runtime {
+bool sameUsedBindings(const Function &left, const Function &right);
+}
 
 camel::runtime::GCGraph *Function::graph() const {
     return target_->kind == FunctionTargetKind::Graph ? target_->graph.graph : nullptr;
