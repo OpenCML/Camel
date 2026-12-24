@@ -254,3 +254,5 @@ lane-stream-s3-fuse 交回：枝 `lane/C-1216-543-debugger-four-reds` @ `a5a57d0
 ## 2026-12-25T02:51+08:00 关卡 C-1216-640（825288adcb）：adam_three_rounds_cuda: model fetched once at the end, no per-round Model/int[1] residency; -Changed NEW=0; rule 29/30; guards/AST/traces
 
 ## 2026-12-25T02:51+08:00 关卡 C-1216-645（825288adcb）：async_native_submissions: CUDA illegal address root cause fixed, case green and stable on repeats; -Changed NEW=0; rule 30; guards/AST/traces
+
+## 2026-12-25T02:59+08:00 关卡 C-1216-678（89823fe355）：5 reds fixed test-only with ->last / model: Mlp (rule 29: principles log 966/968 + language ref 6.8.6); target 12/12 profile; -Changed fast 120 pass/0 fail/NEW=0; AST 4 lines; guards/traces 0; rule 30 n/a
