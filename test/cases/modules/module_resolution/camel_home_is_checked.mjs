@@ -41,7 +41,7 @@ const missing = path.join(HERE, 'no_such_camel_home_directory')
 
 // The compiled units go to a directory of this run's own: beside the program they would be files the
 // tree does not track.
-const cache = fs.mkdtempSync(path.join(process.env.CAMEL_TEST_TMP || os.tmpdir(), 'camel-home-'))
+const cache = fs.mkdtempSync(path.join(process.env.CAMEL_TEST_TMPDIR || os.tmpdir(), 'camel-home-'))
 process.on('exit', () => fs.rmSync(cache, { recursive: true, force: true }))
 
 const run = (home) =>
