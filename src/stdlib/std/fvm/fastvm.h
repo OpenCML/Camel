@@ -905,6 +905,10 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// Opens one consumption of a region recipe's producer: the activity holds the frame the
     /// rounds run in and the pc they are at, so a pull goes on from where the last one stopped.
     std::unique_ptr<camel::core::exec::StreamActivity> openRegion(const ::Stream &recipe);
+    /// Writes the recipe of a loop that delivers its rounds as a stream into the loop's own slot
+    /// of `frame`: what the interpreter's LBEG writes before it leaves the construct. The rounds
+    /// are not run here; a consumer's activity pulls them from the recipe.
+    void writeDeliveringLoopRecipe(ctx::Frame &frame, const camel::runtime::ExecLoop &construct);
     /// One piece of stream work a worker runs with this pass and its region opener installed, so a
     /// producer's next rounds resume on the worker's own interpreter, not on the one that opened
     /// its activity. The work is a function and a context, not a `std::function`, so a prefetch

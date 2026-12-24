@@ -1050,20 +1050,13 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 // recipe -- running its rounds there instead would leave its slot holding rounds,
                 // and a consumer refuses a value that is not a recipe.
                 if (bc->loopPayload()->delivers && bc->loopPayload() != producing) {
-                    const camel::runtime::ExecLoop &loop  = *bc->loopPayload();
-                    const camel::runtime::ExecPlan &plan  = camel::execute::planOf(*currFrame);
-                    camel::runtime::GCGraph *runtimeGraph = currFrame->runtimeGraph();
-                    camel::execute::writeRegionRecipe(
-                        *currFrame,
-                        plan,
-                        loop,
-                        &programs_.of(runtimeGraph),
-                        runtimeGraph,
-                        parallelChains);
-                    const std::vector<LoopPc> *pcs = loopPcsOf(runtimeGraph);
+                    const camel::runtime::ExecLoop &loop = *bc->loopPayload();
+                    writeDeliveringLoopRecipe(*currFrame, loop);
+                    const std::vector<LoopPc> *pcs = loopPcsOf(currFrame->runtimeGraph());
                     GUARD(
                         pcs != nullptr,
                         "The image this run executes has no places for its loops.");
+                    const camel::runtime::ExecPlan &plan = camel::execute::planOf(*currFrame);
                     const uint32_t loopPosition = static_cast<uint32_t>(&loop - plan.loops.data());
                     size_t afterEnd             = 0;
                     for (const LoopPc &candidate : *pcs) {
