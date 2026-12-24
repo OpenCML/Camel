@@ -6206,15 +6206,23 @@ stage_end checkout
 tree_probe() {
     probe_stage=`$1
     probe_now='$remoteScratch/tree-now'
-    if ! git -C "`$R" status --porcelain --untracked-files=no > "`$probe_now" 2>/dev/null; then
+    probe_read=''
+    # A reading that fails is taken again: the build behind it is long, and one failed read of the
+    # tree says nothing about the tree. Git's own words go out with the last failure.
+    for probe_try in 1 2 3; do
+        if probe_said=`$(git -C "`$R" status --porcelain --untracked-files=no 2>&1 > "`$probe_now"); then probe_read=1; break; fi
+        [ "`$probe_try" = 3 ] || sleep 3
+    done
+    if [ -z "`$probe_read" ]; then
         echo "[TREE] state=unread stage=`$probe_stage: git status could not be read in `$R, so whether this is still the tree the run was given is not known; an unread probe is not a clean tree" >&2
+        printf '%s\n' "`$probe_said" | sed 's/^/[TREE]   git: /' >&2
         echo "TREE_STATE=unread stage=`$probe_stage"
         return 2
     fi
-    grep -vxF -f "`$tree_handover" "`$probe_now" > "`$probe_now.new" 2>/dev/null
+    probe_said=`$(grep -vxF -f "`$tree_handover" "`$probe_now" 2>&1 > "`$probe_now.new")
     probe_grep=`$?
     if [ "`$probe_grep" -gt 1 ]; then
-        echo "[TREE] state=unread stage=`$probe_stage: the hand-over listing could not be compared (grep exit `$probe_grep)" >&2
+        echo "[TREE] state=unread stage=`$probe_stage: the hand-over listing could not be compared (grep exit `$probe_grep: `$probe_said)" >&2
         echo "TREE_STATE=unread stage=`$probe_stage"
         return 2
     fi
