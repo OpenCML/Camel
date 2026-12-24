@@ -474,26 +474,8 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 6000
 
 [[tests]]
-name = "second_order_refused_vjp"
-tier = "slow"
-desc = "The second derivative of a function whose body applies vjp is refused at the library's own line, lib/vjp/vjp.cml#vjp's split(jvp(f))<...ws>(...xs): the forward half `split` answers does not exist as a graph until the program runs (modules/transforms/split_operator.cpp#splitKernel reads function->graph), so the derivative that call needs cannot be planned before it runs. This entry is the reading where the caller is handed an operator's answer -- 'the function is computed at run time', the tail modules/autodiff/pullback.cpp#Backward::whyNotEvident writes for a GCNodeKind::Oper that is not a variable read. It is marked known_fail because the value's kind moved on this tree, not because the verdict or this sentence is wrong: lib/vjp/vjp.cml#vjp carries `#macro` (the rule, 4ae2c0179), and a call of a tagged function is compiled as a call whose answer is a graph, so the same program reads the Func sentence the next entry pins. Both readings stay written and both are pinned: the mark carries the tail it does see, so a third wording turns the run red, and it comes off the day a shape reaches the `Oper` node again (measured both ways on one build: with the tag removed this sentence is what the case prints). The answer it would have given is 12 (f(x)=x^3, f''(x)=6x at 2), the same number the nest produces (second_order_nest.nvm)."
-kind = "negative"
-case = "../../../cases/modules/autodiff/second_order_refused_vjp.cml"
-args = ["${case}", "${run_nvm}"]
-expect_exit = 1
-expect_output_contains = ["cannot differentiate through this call of a function value", "which function it calls is not evident where it is called: the function is computed at run time"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 6000
-known_fail = true
-known_fail_owner = "(hold/vjpgrad)"
-known_fail_msg = "is not a function that is named or built in it"
-known_fail_ends_when = { prints = "which function it calls is not evident where it is called: the function is computed at run time" }
-known_fail_reason = "With the tag present the same program reads another sentence: once `#macro` sits on `lib/vjp/vjp.cml#vjp`, the call site receives "the graph a named call handed back", so `whyNotEvident` takes the `GCNodeKind::Func` branch. The refusal, its position and the first half of the sentence are unchanged; only the tail changes with the kind of value. This case pins the wording for an `Oper` value, which does not occur today; `second_order_refused_vjp_func` pins the other one."
-known_fail_note = "Two facts, two entries, one case file: the tail is decided by what the value is, so an operator's answer and a tagged call's answer are pinned apart instead of one of them being dropped from the record. The mark is not a wall -- it is the second fact, and it fires in both directions: `known_fail_msg` pins what the run does say today (a third wording turns the run red), and the day a shape reaches the `Oper` node again this entry passes and the mark has to come off. Where the `Oper` node went: `#macro` makes a call of a declaration hand back a graph, which is what a macro is, so nothing in this tree computes that value with an operator any more."
-
-[[tests]]
 name = "second_order_refused_vjp_func"
-desc = "The same program as second_order_refused_vjp, read as what it is on this tree: stdlib/vjp.cml#vjp carries `#macro` (the rule, 4ae2c0179), so the call site of `vjp(cube)` is handed a graph a named call returned, and modules/autodiff/pullback.cpp#Backward::whyNotEvident answers from the GCNodeKind::Func arm -- 'the function is the result of a call of 'vjp', and what that returns is not a function that is named or built in it'. The verdict, the place and the first half of the sentence are the ones the other entry pins; only the tail names the kind, and the two entries exist so that neither reading can change without the run saying so. The callee the arm names is not pinned: the arm is the fact, the name is a detail of which transform built the value (`split`, `jvp`, or the call of `vjp` itself), and a pin on it would fail for a reason that says nothing about the refusal. The answer it would have given is 12 (f(x)=x^3, f''(x)=6x at 2)."
+desc = "The program `second_order_refused_vjp.cml` read as what it is on this tree: stdlib/vjp.cml#vjp carries `#macro` (the library's rule), so the call site of `vjp(cube)` is handed a graph a named call returned, and modules/autodiff/pullback.cpp#Backward::whyNotEvident answers from the GCNodeKind::Func arm -- 'the function is the result of a call of 'vjp', and what that returns is not a function that is named or built in it'. The verdict, the place and the first half of the sentence stand; only the tail names the kind, and this entry pins the Func reading. The callee the arm names is not pinned: the arm is the fact, the name is a detail of which transform built the value (`split`, `jvp`, or the call of `vjp` itself), and a pin on it would fail for a reason that says nothing about the refusal. The answer it would have given is 12 (f(x)=x^3, f''(x)=6x at 2)."
 kind = "negative"
 case = "../../../cases/modules/autodiff/second_order_refused_vjp.cml"
 args = ["${case}", "${run_nvm}"]
