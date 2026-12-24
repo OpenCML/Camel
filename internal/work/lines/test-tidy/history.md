@@ -12,3 +12,13 @@
 ## 2026-12-24T18:10+08:00 开 C-1216-613（known_fail 行为改变）
 - C-482 删旧 accepts-any 后 `modules.graph :: view_node_count_builds` 变编译期 `GenericArgumentsMismatch`；用例 `test/cases/modules/graph_view_node_count.cml:11` 的 `nodes(d)->count()` 缺 `with <pred>`；按新语义改调用或改期望，规则 29 单列。C-482 交回在 `fb8fbdbc68`。
 ## 2026-12-24T18:13+08:00 不做 C-1216-613：卡面按 D-1224-126 二改一行：用例补 pred、随 C-482 枝进，由 C-1216-618 承接。
+
+### 2026-12-24T20:20 C-606 交回（s3-fuse，`lane/C-1216-606-backends` @ `f10e7f9792`，基 88b4dc5f31）
+- 36 plan files +514/−3549；对 8250 merge-tree clean。
+- `-Changed` run `20261224_194253_6728_z17i`（树 128e14d，base 130c；host plan 37.8 s 跑完、摘要 seat-1 拷回）：`[SUMMARY] total: 938, pass: 917, fail: 21`；`[NEW] 0 new red(s) against promotion 345, 0 more owned by a standing card`；21 红全为 345 表内同名行；128e14d→f10e7f 只多 8250 的 4 个 internal 文件（vmap 16 行卡表+记录），test/plans 与源码无差异。
+- staging 来源告警原文（启动时 GH 短断）：`the staging's integration was not compared with the repository's: git ls-remote origin failed ...` / `this run still measures the tree it was given; it does not claim the staging is the repository tip.`
+- 展开：raw 1481→1289（−192，142 合并组+删 3）；expanded 1767→1764；合 1224-25 后对 848：1482→1290、1768→1765。
+- 点名/基线：36 计划基 88b4 run `20261224_185153_…03i7` 1729/1675/48/5；后 81d run `…pklf` 1726/1671/49/5（49=48+瞬态 `linear.faults::modulo_by_zero.prl`，点名复跑 45/45 pass）。
+- 规则 29：expect_*/verify_script 改动 0；desc 84 组（83 合并说明 + 1 组 `var.append_in_arm_copies_verdict` 引用更新），清单 `D:\Temp\c1216_606_rule29_desc.md`。
+- guards 0/0/0/0（internal 80102/85000）；AST/doc-links run `20261224_201539_45084_8srm` exit 0；traces 7 commits 0 traces。
+- 卡待落点后关。
