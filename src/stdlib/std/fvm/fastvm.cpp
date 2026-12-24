@@ -37,6 +37,7 @@
 #include "version_state.h"
 
 #include <algorithm>
+#include <atomic>
 #include <limits>
 
 #if ENABLE_FASTVM_JIT
@@ -125,14 +126,24 @@ inline std::optional<size_t> fastVmGraphLengthOf(camel::runtime::GCGraph *graph)
 }
 
 #if ENABLE_FASTVM_JIT
+// A compile on one thread publishes the entry and the flags while a run on another thread reads
+// them (`version_state.h`, `FastVmCodeEntry`): every access to the two words is a `std::atomic_ref`
+// load or store. The shape is published first and the entry second, both with release, and the
+// entry is loaded with acquire before the flags are read, so a reader that sees a JIT entry sees
+// the shape of the code it names.
 inline jit::JitEntryFn fastVmJitEntryOf(camel::runtime::GCGraph *graph) {
-    const auto *entry = fastVmActiveEntry(graph);
-    return entry ? reinterpret_cast<jit::JitEntryFn>(entry->jitEntry) : nullptr;
+    auto *entry = fastVmActiveEntry(graph);
+    if (!entry) {
+        return nullptr;
+    }
+    return reinterpret_cast<jit::JitEntryFn>(
+        std::atomic_ref<uintptr_t>(entry->jitEntry).load(std::memory_order_acquire));
 }
 
 inline void setFastVmJitEntryOf(camel::runtime::GCGraph *graph, jit::JitEntryFn fn) {
     if (auto *entry = fastVmActiveEntry(graph)) {
-        entry->jitEntry = reinterpret_cast<uintptr_t>(fn);
+        std::atomic_ref<uintptr_t>(entry->jitEntry)
+            .store(reinterpret_cast<uintptr_t>(fn), std::memory_order_release);
     }
 }
 
@@ -145,7 +156,8 @@ inline bool fastVmSelectEntryOfJit(camel::runtime::GCGraph *graph, jit::JitEntry
     }
     auto &state = camel::runtime::fastVmStateOf(*graph);
     for (camel::runtime::FastVmCodeEntry &entry : state.entries) {
-        if (entry.jitEntry == reinterpret_cast<uintptr_t>(fn)) {
+        if (std::atomic_ref<uintptr_t>(entry.jitEntry).load(std::memory_order_acquire) ==
+            reinterpret_cast<uintptr_t>(fn)) {
             state.selectEntry(entry);
             return true;
         }
@@ -155,8 +167,8 @@ inline bool fastVmSelectEntryOfJit(camel::runtime::GCGraph *graph, jit::JitEntry
 #endif
 
 inline uintptr_t fastVmFlagsOf(camel::runtime::GCGraph *graph) {
-    const auto *entry = fastVmActiveEntry(graph);
-    return entry ? entry->flags : 0;
+    auto *entry = fastVmActiveEntry(graph);
+    return entry ? std::atomic_ref<uintptr_t>(entry->flags).load(std::memory_order_acquire) : 0;
 }
 
 inline bool fastVmJitCompileFailedOf(camel::runtime::GCGraph *graph) {
@@ -168,9 +180,10 @@ inline void setFastVmJitCompileFailedOf(camel::runtime::GCGraph *graph, bool fai
     if (!entry) {
         return;
     }
-    uintptr_t flags = entry->flags;
+    auto flagsWord  = std::atomic_ref<uintptr_t>(entry->flags);
+    uintptr_t flags = flagsWord.load(std::memory_order_relaxed);
     flags = failed ? (flags | kFastVmFlagCompileFailed) : (flags & ~kFastVmFlagCompileFailed);
-    entry->flags    = flags;
+    flagsWord.store(flags, std::memory_order_release);
 }
 
 inline bool fastVmJitFailureReportedOf(camel::runtime::GCGraph *graph) {
@@ -182,9 +195,10 @@ inline void setFastVmJitFailureReportedOf(camel::runtime::GCGraph *graph, bool r
     if (!entry) {
         return;
     }
-    uintptr_t flags = entry->flags;
+    auto flagsWord  = std::atomic_ref<uintptr_t>(entry->flags);
+    uintptr_t flags = flagsWord.load(std::memory_order_relaxed);
     flags = reported ? (flags | kFastVmFlagFailureReported) : (flags & ~kFastVmFlagFailureReported);
-    entry->flags = flags;
+    flagsWord.store(flags, std::memory_order_release);
 }
 
 #if ENABLE_FASTVM_JIT
@@ -199,9 +213,10 @@ inline void setFastVmJitFramedOf(camel::runtime::GCGraph *graph, bool framed) {
     if (!entry) {
         return;
     }
-    uintptr_t flags = entry->flags;
+    auto flagsWord  = std::atomic_ref<uintptr_t>(entry->flags);
+    uintptr_t flags = flagsWord.load(std::memory_order_relaxed);
     flags           = framed ? (flags | kFastVmFlagJitFramed) : (flags & ~kFastVmFlagJitFramed);
-    entry->flags    = flags;
+    flagsWord.store(flags, std::memory_order_release);
 }
 
 /// Whether the graph runs a loop of regions (`39_loops.md`, section 4; ExecPlan::loops). Such a
@@ -245,12 +260,17 @@ inline uint32_t incFastVmIndirectCallCountOf(camel::runtime::GCGraph *graph) {
     if (!graph) {
         return 0;
     }
-    const uintptr_t raw = camel::runtime::fastVmStateOf(*graph).indirectCallCount;
-    const uint32_t next = raw >= static_cast<uintptr_t>(std::numeric_limits<uint32_t>::max())
-                              ? std::numeric_limits<uint32_t>::max()
-                              : static_cast<uint32_t>(raw) + 1;
-    camel::runtime::fastVmStateOf(*graph).indirectCallCount = static_cast<uintptr_t>(next);
-    return next;
+    constexpr uintptr_t kMax = std::numeric_limits<uint32_t>::max();
+    // A relaxed add: the version is run by several threads when its bytecode is handed over
+    // (`std::prl`), and each indirect call made on any of them counts once for the tier rule. The
+    // saturated form keeps the count at the rule's own ceiling.
+    auto &count         = camel::runtime::fastVmStateOf(*graph).indirectCallCount;
+    const uintptr_t raw = count.fetch_add(1, std::memory_order_relaxed);
+    if (raw >= kMax) {
+        count.store(kMax, std::memory_order_relaxed);
+        return static_cast<uint32_t>(kMax);
+    }
+    return static_cast<uint32_t>(raw + 1);
 }
 
 // Direct-call layouts encode callee port slots during bytecode linking. Most calls move scalar
@@ -688,13 +708,18 @@ constexpr size_t kLateBytecodeReserve = size_t{1} << 22; // 4M bytecodes, 32 MiB
 
 void FastVMSchedPass::dropJitEntry(camel::runtime::FastVmCodeEntry &entry) {
 #if ENABLE_FASTVM_JIT
-    if (entry.jitEntry != 0 && jitCache_) {
+    const uintptr_t oldEntry =
+        std::atomic_ref<uintptr_t>(entry.jitEntry).load(std::memory_order_acquire);
+    if (oldEntry != 0 && jitCache_) {
         std::lock_guard lock(jitCache_->mutex);
-        jitCache_->byFn.erase(reinterpret_cast<JitEntryFn>(entry.jitEntry));
+        jitCache_->byFn.erase(reinterpret_cast<JitEntryFn>(oldEntry));
     }
 #endif
-    entry.jitEntry = 0;
-    entry.flags    = 0;
+    // The entry is cleared first and the flags after it. A drop is made by the pass that owns the
+    // bytecode image, as it replaces the image or the version dies; the words are written as
+    // atomics so a reader of the two on another thread of the process never sees half of one.
+    std::atomic_ref<uintptr_t>(entry.jitEntry).store(0, std::memory_order_release);
+    std::atomic_ref<uintptr_t>(entry.flags).store(0, std::memory_order_release);
 }
 
 void FastVMSchedPass::precompile(
@@ -1173,6 +1198,9 @@ FastVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os)
         }
     }
     JitContext jitCtx{this, bytecodes_.data()};
+    // The pool this run takes its frames from: the compiled code reads the address from the
+    // context it is entered with, so the same code runs on this thread's pool and no other.
+    jitCtx.poolTop = framePool_.topAddr();
     if constexpr (camel::profile::kProfile) {
         jitCtx.inlineRcCounter = &camel::profile::counters::thread().jitInlineRc;
     }
@@ -2242,7 +2270,6 @@ CompilationUnit FastVMSchedPass::jitUnitFor(
         .bytecodes                = std::span<const Bytecode>(bytecodes_.data(), bytecodes_.size()),
         .entryPc                  = entryPc,
         .graphLength              = fastVmGraphLengthOf(graph).value_or(0),
-        .poolTopAddr              = const_cast<ctx::FramePool &>(framePool_).topAddr(),
         .safepointFlagAddr        = &camel::core::mm::detail::autoSpaceSafepointSlowPath,
         .debug                    = debug,
     };
@@ -2255,6 +2282,11 @@ void FastVMSchedPass::compileAndCacheGraph(camel::runtime::GCGraph *graph, size_
     // The caller hand the code range it wants compiled; select the entry that owns it so the JIT
     // cache, flags and lease written below are that entry's.
     fastVmSelectEntryAtPc(graph, entryPc);
+    // One compile of the process at a time (`version_state.h`, `jitCompileMutex`): the code pages
+    // and page table of the backend, the version's entry and the extra words a compile writes on
+    // the bytecode are placed under this lock, so two threads that meet the same graph compile it
+    // once, and the thread that reads what was published reads it whole.
+    std::lock_guard compileLock(camel::runtime::jitCompileMutex());
     std::lock_guard lock(jitCacheMutex_);
     if (jitFnOf(graph) || jitCompileFailedOf(graph)) {
         return;
@@ -2392,9 +2424,12 @@ void FastVMSchedPass::compileAndCacheGraph(camel::runtime::GCGraph *graph, size_
                     // code reads both from the call's own bytecode (bytecode.h,
                     // `getFuncExtraFramed`) rather than asking the graph's version state at every
                     // call -- a plan read from the fact store plus a locked table, three times per
-                    // call on a workload that calls once per iteration.
-                    setFuncExtraFn(&bc, reinterpret_cast<void *>(fn));
+                    // call on a workload that calls once per iteration. The shape goes in first and
+                    // the entry second, both with release: a call site on another thread that reads
+                    // the entry sees the shape it belongs to, and one that reads before this patch
+                    // still finds no entry and runs the call in the interpreter.
                     setFuncExtraFramed(&bc, framed);
+                    setFuncExtraFn(&bc, reinterpret_cast<void *>(fn));
                 }
             }
             pc += bc.opsize;

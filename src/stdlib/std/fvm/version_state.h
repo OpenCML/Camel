@@ -23,9 +23,11 @@
 
 #include "camel/runtime/exec_plan.h"
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <unordered_map>
 #include <vector>
 
@@ -40,7 +42,11 @@ class EnvTableSet;
 /// call through one does not take away the machine code made for the other.
 struct FastVmCodeEntry {
     /// Where this entry's bytecode starts and how long it is, each stored plus one (0 is "not
-    /// compiled"), the JIT entry and the flags.
+    /// compiled"), the JIT entry and the flags. `jitEntry` and `flags` are written while another
+    /// thread of the process may be reading them (a compile publishes them; a run looks them up),
+    /// so every access to those two words goes through a `std::atomic_ref`: the flags (the shape
+    /// of the code among them) are published first and the entry second, both with release, and a
+    /// reader loads the entry with acquire before it reads the flags.
     uintptr_t entryPc     = 0;
     uintptr_t graphLength = 0;
     uintptr_t jitEntry    = 0;
@@ -89,8 +95,12 @@ struct FastVmCodeEntry {
 struct FastVmVersionState {
     /// Every program's code for this version, and the one the last entry lookup selected.
     std::vector<FastVmCodeEntry> entries;
-    size_t activeEntry          = 0;
-    uintptr_t indirectCallCount = 0;
+    size_t activeEntry = 0;
+    /// Calls that left this version through a function value, counted for the tier rule. Several
+    /// threads run one version (handed-over bytecode on `std::prl`), so the count is an atomic and
+    /// every counter takes it with a relaxed add: a count that runs a little high or low is read
+    /// by the tier decision alone, never by the run.
+    std::atomic<uintptr_t> indirectCallCount{0};
 
     /// The entry compiled for this program and table, or null when this program has not compiled
     /// the version yet. The entry is keyed by the program's table and not by the process-wide
@@ -150,6 +160,13 @@ struct FastVmVersionState {
 
 /// The state of `graph`'s version: made on the first ask and kept while the version lives.
 FastVmVersionState &fastVmStateOf(const GCGraph &graph);
+
+/// The one lock a JIT compile of the process holds, for the whole compile: the backend's code
+/// pages and page table, the version's entry, and the entry words a compile writes on the bytecode
+/// are placed under it, so two threads that meet the same graph compile it once and code placed by
+/// one is seen whole by the other (`fastvm.cpp#compileAndCacheGraph`). It is held for a compile
+/// and released before the code runs: a run never takes it.
+std::mutex &jitCompileMutex();
 
 /// The entry a compile of `graph` for `program` writes its anchor tables into. The compiler does
 /// not know whether the entry already exists (a first compile makes it), so this is where it is

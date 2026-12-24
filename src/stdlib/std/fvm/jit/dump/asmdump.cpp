@@ -66,14 +66,12 @@ JitAsmDumpPass::apply(const camel::runtime::Program *program, std::ostream &os) 
             .asmOut           = &os,
             .enableDebugTrace = true,
         };
-        static uint64_t dummyPoolTop = 0;
         CompilationUnit unit{
             .runtimeGraph   = runtimeGraph,
             .bytecodes      = bcSpan,
             .entryPc        = entryPc,
             .graphLength    = graphLengths.contains(runtimeGraph) ? graphLengths.at(runtimeGraph)
                                                                   : static_cast<size_t>(0),
-            .poolTopAddr              = &dummyPoolTop,
             .debug                    = &debugOptions,
         };
 
