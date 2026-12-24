@@ -42,3 +42,8 @@ done = "上述 4 条按原数值/矩阵（hessian g=[21,12]、H=[[12,6],[6,4]]�
 id = "C-1216-669"
 do = "autodiff：函数值调用与宏展开的剩余 4 处，按各自 known_fail_ends_when 收口。条目：compositions.grad_vmap_f、compositions.vmap_grad_f、compositions.grad_vjp_g_zero、compositions.grad_of_grad_quartic。"
 done = "上述 4 条按各自 known_fail_ends_when 转绿、known_fail 摘除即关卡。"
+
+[[card]]
+id = "C-1216-685"
+do = "被求导的流值 loop：pullback 循环计划另收各轮之后的状态，所有读者（返回值、出口、区域结果）改读它包成的流；零轮 ->last 仍报空序列故障；不动 builder；动手前先交涉及面清单。D-1225-36 三情形/两读数照搬；卡内写代价（逐轮增长数组→平方拷贝）与只留最后一轮（原则 3.1，谁也没读前几轮就不产生，不按名字特判）+ N/4N 分配计数。"
+done = "loop_residual_grad 三绿；双读法（->last 与 fold 整条序列）逐位同手算；零轮报空序列故障；N 与 4N 分配次数成比例；-Changed NEW=0；guards/AST/traces；规则 29/30。"
