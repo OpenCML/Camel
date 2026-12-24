@@ -71,37 +71,38 @@ std::vector<GCGraph *> collectReachableGraphs(const Program &program, GCGraph *r
     return graphs;
 }
 
+const EnvTable *enclosingTableOf(const Program &program, const GCGraph *graph) {
+    // A graph a transform made names no module of its own: it takes the table of the graph that
+    // holds it. Walk out through the graphs that contain it; a module table is its home at the
+    // first graph the program maps to one, and the program's root table answers at the root. A
+    // graph no table reaches has no table; no default is guessed for it.
+    const GCGraph *current = graph;
+    for (size_t depth = 0; current != nullptr && depth < 1024; ++depth) {
+        if (const EnvTable *table = program.tableForGraph(current); table != nullptr) {
+            return table;
+        }
+        if (current == program.root()) {
+            return program.rootTable();
+        }
+        const GraphId outer = current->outerGraphId();
+        if (!isValid(outer) || outer == current->id()) {
+            break;
+        }
+        const GCGraph *parent = program.graph(outer);
+        if (parent == nullptr || parent == current) {
+            break;
+        }
+        current = parent;
+    }
+    return nullptr;
+}
+
 const EnvTable *closureRootTable(const Function &function) {
     if (const EnvTable *table = function.envTable(); table != nullptr) {
         return table;
     }
     const Program *owner = function.program();
-    if (owner == nullptr) {
-        return nullptr;
-    }
-    // A value a transform made names no module of its own: it takes the table of the graph that
-    // holds it. Walk out through the graphs that contain its graph; a module table is its home at
-    // the first graph the program maps to one, and the program's root table answers at the root.
-    // A value no table reaches has no table; no default is guessed for it.
-    GCGraph *graph = function.graph();
-    for (size_t depth = 0; graph != nullptr && depth < 1024; ++depth) {
-        if (const EnvTable *table = owner->tableForGraph(graph); table != nullptr) {
-            return table;
-        }
-        if (graph == owner->root()) {
-            return owner->rootTable();
-        }
-        const GraphId outer = graph->outerGraphId();
-        if (!isValid(outer) || outer == graph->id()) {
-            break;
-        }
-        GCGraph *parent = owner->graph(outer);
-        if (parent == nullptr || parent == graph) {
-            break;
-        }
-        graph = parent;
-    }
-    return nullptr;
+    return owner != nullptr ? enclosingTableOf(*owner, function.graph()) : nullptr;
 }
 
 namespace {

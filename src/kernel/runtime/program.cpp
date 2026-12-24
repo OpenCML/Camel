@@ -349,6 +349,14 @@ void rebindFunctionValuesInSlot(
                 if (table == nullptr) {
                     table = enclosingTable;
                 }
+                if (table == nullptr && version == program.root()) {
+                    table = program.rootTable();
+                }
+                GUARD(
+                    table != nullptr,
+                    "Runtime function value names a graph no table reaches: a value a transform "
+                    "made takes the table of the graph that holds it, and this graph is held by "
+                    "none");
                 function->rebind(&program, version, table);
             }
         }
@@ -444,11 +452,9 @@ void rebindProgramFunctionValues(Program &program, std::span<GCGraph *const> gra
         }
         // A value the slot holds whose graph has no table entry of its own resolves its names in
         // the table of the graph that holds the slot: this is the table a lambda defined in that
-        // graph reads its by-name calls through.
-        const EnvTable *enclosingTable = program.tableForGraph(graph);
-        if (enclosingTable == nullptr) {
-            enclosingTable = program.rootTable();
-        }
+        // graph reads its by-name calls through. A graph no table reaches has no table to carry
+        // down, and no default table is guessed for it.
+        const EnvTable *enclosingTable = enclosingTableOf(program, graph);
         // Slot 0 is the reserved place and is never read.
         for (size_t i = 1; i < slots.size() && i < staticType->size(); ++i) {
             rebindFunctionValuesInSlot(

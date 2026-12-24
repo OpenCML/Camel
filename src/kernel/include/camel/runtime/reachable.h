@@ -23,6 +23,10 @@ namespace camel::runtime {
 std::vector<GCGraph *> collectReachableGraphs(const Program &program, GCGraph *root);
 /// The graphs reachable from the root of `program`.
 std::vector<GCGraph *> collectReachableGraphs(const Program &program);
+/// The table a graph's by-name calls resolve in: the table that owns the graph as an entry, else
+/// the table of the graph that holds it, up to the program's root table. A graph no table reaches
+/// has none; no default table is guessed for it.
+const EnvTable *enclosingTableOf(const Program &program, const GCGraph *graph);
 /// The table a function value's names resolve in: the value's own table, else the table of the
 /// graph that holds its graph, up to the program's root table. A value no table reaches has none;
 /// no default table is guessed for it.
