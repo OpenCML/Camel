@@ -114,3 +114,6 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 ## 2026-12-24T16:40+08:00 C-544 Count four：两条新红（stream.unfold/unfold_sequence）疑本枝归属转移提前释放
 - run `20261224_161653_19076_4d3i`（pin `1369bb0e23`、Release、`-Backends '' -Jobs 1 -GcMode count`）：Count four 4/4 FAIL；`each.atomic_round_finishes_region.parallel.prl` SIGABRT、`each.nested_each_marks_from_every_round.prl` SIGSEGV 为 C-345 照旧；`stream.unfold`、`stream.unfold_sequence` exit 1，stderr `prelude.cml:1693:1 [Error]: Host operator 'std:struct/append_arr' cannot access the elements of an array on DLPack device type 457148296 device 30721`（设备类型垃圾值），14:14 ASan pre-bd66 树（run 141452）时还 PASS，bd66(14:18)/d53(15:28)/1369 之后红。
 - DM `D-1224-112` 四：按**提前释放**查，**修在归属转移那一处**，不要靠多留一份引用盖过去；ASan 栈定位中，修掉再交 1224-22（C-544 暂不交）。C-505/C-544 用已有点名读数交、stress 与整树计数层记“未跑”。
+## 2026-12-24T16:38+08:00 关卡 C-1216-505（31602255fb）：value_allocation 2/2 PASS（count_check stderr premature=0 leak=0）；perf.mm.gc_collections 6/6、perf.collections_fuzz 4/4 为 9d7153 基红→C-1216-602；ref.fold 慢层基红→C-1216-601；stress.mm.gc_collections 未跑（D-1224-111 四）
+
+## 2026-12-24T16:38+08:00 关卡 C-1216-578（a4f38f4586）：a4f38f4586；两条 count_mode 红转绿（changed 20261224_130725_1220_2wcg 7 红全在 343 表 new=0）；8 条 pool 入口 8/8；ASan 20261224_140707_3948_mq3x 6/6 无内存错误；guards/AST/traces 0

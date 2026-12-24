@@ -1,9 +1,4 @@
 [[card]]
-id = "C-1216-576"
-do = "C-506 残余（行为无缺口）：整份 cotangent 拆入成员槽的语义现有两段实现——oper/pick 走 `walkmachinery.cpp#joinMemberReadOf`/`memberJoinOf`，`loop.cpp:306-420` 是循环形自有 split；收成一处或指出为何不能共用（规范化保证行）。"
-done = "拆整份→成员槽+`sumOfCotangents` 只有一处（或给出规范化保证并改断言拒绝）；`autodiff.record_whole_and_member`、`loop_gradient.whole_and_member_gradient` 两例与数值差分仍绿；changed 对当时红表 new=0；guards/AST/traces。"
-
-[[card]]
 id = "C-1216-516"
 do = "动作规则的 edit 块答非节点字面量（`rule retype(x: int) { x + 1 => edit { 5 } }`）编译接受、运行 SIGSEGV；答案为块的结果类型（须为节点），字面量 int 应在编译期按类型不符报在答案上；运行期加守卫报内部错误不段错；先引 graph-editing 第 16 节原文，不一致报行号"
 done = "该例编译期报类型不符（具名、位置在答案）；运行期守卫只防编译器自错（内部错误、非段错）；机制一处；changed 对当时红表 new=0；guards/AST/traces"

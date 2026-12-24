@@ -68,3 +68,4 @@ A1（inline `faultSkipAtPc` 快路）、B2（`FramePool::acquireImpl` 的 `activ
 - 写次数（D-1224-105，用写次数；临时探针已撤净）：fib(30) t1 base 2,692,539 → B2 实际 store 3；map_heavy t1 base 5,368,356 → 6（run `20261224_155353_12908_kupb`，原文 `[prl] activity: try=... store=...`）。
 - 墙钟/CPU（pin 0-15、runs=7、正反序、同机；load 正序 8.67/10.12/6.74、反序 8.14/7.05/6.67，均“不可比”）：t2 起墙钟两序降；t16 CPU fib −50%/−47%、map −51%/−57%；t1 不变慢（fib −1.7%/−2.3%、map +0.1%/+1.0%，CPU 在噪声内）；t2/t1 CPU fib 1.19/1.23、map 1.39/1.33；fvm 对照基本不动；等价 fib=same、map=same。
 - 检查：guards 0/0；AST exit 0；traces 0；规则 29 无改；规则 30 `activityTable` 仍单点发布。TSan/changed 不另跑（落点后晋级整层核）。A1 `41718ea69b` 留档不进批（指令数 fib −17,341 −0.00019%、map +91,318 +0.00051%，无稳定下降）；onFork 不批。
+## 2026-12-24T16:38+08:00 关卡 C-1216-581（b442d8c08b）：lane/C-1216-581-stream-segments @ b442d8c08b；changed 20261224_135234_17872_o37x（基 4db9，-Tier fast -Backends all）1605/1566/14/25，11/14 表内、3 表外有卡（C-578/C-390）、P8a 新红 0；规则 29 未改期望；guards/traces 0
