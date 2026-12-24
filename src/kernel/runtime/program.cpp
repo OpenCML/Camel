@@ -350,11 +350,15 @@ void rebindFunctionValuesInSlot(
                     program.envTables() != nullptr) {
                     table = program.envTables()->table(function->envTable()->moduleKey());
                 }
+                // The graph the value names may reach a module table through the graph that
+                // holds it; when that graph was reached before its holder the chain still says
+                // which table its names resolve in. A graph no chain and no holder reaches takes
+                // the holder's table, and a value no table reaches is refused below.
+                if (table == nullptr) {
+                    table = enclosingTableOf(program, version);
+                }
                 if (table == nullptr) {
                     table = enclosingTable;
-                }
-                if (table == nullptr && version == program.root()) {
-                    table = program.rootTable();
                 }
                 GUARD(
                     table != nullptr,
