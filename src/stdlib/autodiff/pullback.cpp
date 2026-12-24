@@ -4279,6 +4279,12 @@ gc_node_ref_t Backward::activeFunctionInput(gc_node_ref_t call) const {
 }
 
 gc_node_ref_t Backward::activeStreamInput(gc_node_ref_t call) const {
+    // Only a direct call names its callee in the graph (`Func`, or a `Bind` closure): the other
+    // call kinds choose it at run time and `calleeOf` has no graph to read for them.
+    const camel::graph::NodeKind kind = kindOf(forwardTransaction_, call);
+    if (kind != camel::graph::NodeKind::Func && kind != camel::graph::NodeKind::Bind) {
+        return kInvalidNodeRef;
+    }
     GCGraph *const callee = calleeOf(forwardTransaction_, call);
     if (callee == nullptr) {
         return kInvalidNodeRef;
