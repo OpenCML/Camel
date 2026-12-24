@@ -36,11 +36,17 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 # re-encodes a single graph (`cases/runtime/commit_check/all_graphs.cml`: the exported step is that
 # commit), against the count of the program the commit started from -- the two come from one run, so
 # they cannot be tables of two different builds.
+#
+# `jit::compile` and `std::fvm` read a program with one writing per value and refuse one whose graphs
+# still carry several writings (`PassNeedsExtraction`, `src/kernel/execute/pass.cpp`); the program
+# after `opt::cse` holds such graphs. The extraction the refusal names, `rewrite::extract` by node
+# cost, is therefore named before the passes that need one writing; the counts line is read at every
+# commit either reading makes.
 [[tests]]
 name = "cost_probes.commit_counts_all_asks_the_whole_program"
 desc = "--commit-check all: every line names a program no narrower than the one the commit started from, and asks every graph of it -- including the commit that re-encodes one graph of a wide program."
 case = "../../../cases/runtime/commit_check/all_graphs.cml"
-args = ["--commit-check", "all", "${case}", "std::profile top=0 hints=false commit_check_counts=true", "opt::cse", "jit::compile", "std::fvm"]
+args = ["--commit-check", "all", "${case}", "std::profile top=0 hints=false commit_check_counts=true", "opt::cse", "rewrite::extract cost=rules::nodes", "jit::compile", "std::fvm"]
 envs = ["COMMIT_CHECK_ONNX_OUT=${test_tmp}/all_graphs.onnx"]
 expect_exit = "script"
 verify_script = """
@@ -67,7 +73,7 @@ assert(widest > 1, `the case reached no programme wider than one graph: ${err}`)
 name = "cost_probes.commit_counts_tiered_asks_fewer"
 desc = "The tiered reading of the same commit names the same program and asks strictly fewer of its graphs."
 case = "../../../cases/runtime/commit_check/all_graphs.cml"
-args = ["--commit-check", "tiered", "${case}", "std::profile top=0 hints=false commit_check_counts=true", "opt::cse", "jit::compile", "std::fvm"]
+args = ["--commit-check", "tiered", "${case}", "std::profile top=0 hints=false commit_check_counts=true", "opt::cse", "rewrite::extract cost=rules::nodes", "jit::compile", "std::fvm"]
 envs = ["COMMIT_CHECK_ONNX_OUT=${test_tmp}/all_graphs_tiered.onnx"]
 expect_exit = "script"
 verify_script = """
