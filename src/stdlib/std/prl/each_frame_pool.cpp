@@ -447,6 +447,10 @@ Frame *EachFramePool::acquire(const camel::runtime::FrameLayout *layout) {
         frame->fillUninitializedSlotsForDebug();
 #endif
         clearGcSlots(frame);
+        // A range frame comes back with the ownership marks of the round it ran. The range that
+        // takes it next starts its own account: no slot is borrowed yet, no loop owns a base, and
+        // no closure capture is held.
+        frame->clearFrameOwnership();
         // Where a count reaching zero releases the value, the frame owns the references its slots
         // carry: the plan's rows give back copies and the frame returns what is left at its end.
         // In the other collector modes the slots are not counted owners, and the plan's rows are

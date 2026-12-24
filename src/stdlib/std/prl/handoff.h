@@ -27,6 +27,7 @@
 
 #pragma once
 
+#include "camel/core/context/frame_return.h"
 #include "camel/execute/atomic_locks.h"
 #include "camel/execute/work_pool.h"
 #include "prl_sched.h"
@@ -248,19 +249,23 @@ class BytecodeHandoff::ChainScope {
     /// inside one cannot run its rounds on other threads: they would wait for locks this thread
     /// holds while this thread waits for them.
     bool atomicHeld() const { return atomic_ != nullptr; }
+    /// Waits for every task still pending and lets whatever error they hold out after all of them
+    /// have finished, so no worker writes a frame the activation is unwinding.
+    void drain();
 
   private:
     static void onFork(
         void *host, size_t entryPc, ctx::Frame *frame, size_t openCalls, uint32_t faultDepth,
-        std::optional<uint32_t> offeredChain);
+        std::optional<uint32_t> offeredChain, uint8_t flags);
     static bool onJoin(void *host, ctx::Frame *frame, uint32_t chain);
     static bool onEnd(void *host, ctx::Frame *frame, uint32_t chain);
     static void onUnwind(void *host);
+    /// Runs when the thread that opened a frame is about to let its held counts go: every chain
+    /// this scope offered on that frame is joined before the frame's values can go back.
+    static void onFrameReturn(void *host, ctx::Frame *frame) noexcept;
+    void waitForFrame(ctx::Frame *frame);
     static void onAtomicLock(void *host, uint32_t block, ctx::Frame *frame);
     static void onAtomicUnlock(void *host);
-    /// Waits for every task still pending and lets whatever error they hold out after all of them
-    /// have finished, so no worker writes a frame the activation is unwinding.
-    void drain();
 
     /// Tasks this activation forks live in its own storage and are reused by later forks: a fork
     /// takes a ready task when one has come back, otherwise the next slot of the inline block,
@@ -301,6 +306,9 @@ class BytecodeHandoff::ChainScope {
     std::size_t forkInlineCount_ = 0;
     std::vector<ChainTask *> forkOverflow_;
 
+    /// First member: the wait is installed before this scope can offer a chain, and stays installed
+    /// until its destructor has drained the chains.
+    ctx::FrameReturnWaitScope frameReturnWait_;
     BytecodeHandoff &owner_;
     GcRegion &region_;
     /// One marker per chain segment this thread runs itself: `entry` for the entry of a taken chain

@@ -4924,6 +4924,7 @@ f8fb164b56029731 ok test/cases/modules/rules/with_rules.cml
 086e0a2b7a852983 ok test/cases/modules/rules/actions/action_residuals.cml
 02c600fc42152e52 ok test/cases/modules/rules/actions/answer_after_let.cml
 15b605173878b99d ok test/cases/modules/rules/actions/answer_literal.cml
+1f7899f32eca7e0d ok test/cases/modules/rules/actions/answer_literal_in_ruleset.cml
 05ee10a952de5c6a ok test/cases/modules/rules/actions/answer_literal_other_type.cml
 389d4a5e4696a257 ok test/cases/modules/rules/actions/answer_node.cml
 2628a452ff8393b4 ok test/cases/modules/rules/actions/effect_denied.cml
