@@ -12,11 +12,11 @@ func subject(x: int) => int sync {
 
 func main() sync {
     let made = edit d from subject {
-        let old = inputs(exit(d))[0]
+        let old = inputs(exit(d)!)[0]
         let before = len(value_users(old))
         let seven = add_constant::<int>(d, 7)
-        replace(exit(d), seven)
-        println(`[edit] old_readers_before=${before} old_readers_after=${len(value_users(old))} forwarded_is_new=${inputs(exit(d))[0] == seven}`)
+        replace(exit(d)!, seven)
+        println(`[edit] old_readers_before=${before} old_readers_after=${len(value_users(old))} forwarded_is_new=${inputs(exit(d)!)[0] == seven}`)
     }
     let edited = made !! subject
     println(edited(3))

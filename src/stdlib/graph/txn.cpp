@@ -334,7 +334,7 @@ slot_t replaceKernel(ArgsView &, ArgsView &norm, Context &) {
     }
     // A node the graph anchors is not deleted by a replacement: which node the graph hands out is a
     // read of the node it hands out, so a replacement re-points that read and leaves both nodes in
-    // the graph -- `replace(exit(d), v)` changes what the function gives without taking the exit
+    // the graph -- `replace(exit(d)!, v)` changes what the function gives without taking the exit
     // away, and a value that was the result before is still a node of the graph. Deleting an anchor
     // is a different question and stays refused; `erase` asks it (`isReplaceable`).
     if (!camel::passes::generic::isReplaceable(transaction, fromRef)) {

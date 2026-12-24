@@ -22,7 +22,7 @@ func main() sync {
             return z
         }
         println('in block')
-        exit(d)
+        exit(d)!
     }
     println('done')
 }

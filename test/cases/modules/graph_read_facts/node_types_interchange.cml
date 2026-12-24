@@ -17,7 +17,7 @@ func keep_int(n: Node<int>) => Node<int> {
 
 func main() sync {
     let made: ((x: int) => int pure)! = edit d from subject {
-        let read: Node = exit(d)
+        let read: Node = exit(d)!
         let typed: Node<int> = read
         let back: Node = typed
         let again: Node<int> = keep_int(back)

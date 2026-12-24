@@ -1,0 +1,10 @@
+// A round of `opt::optimize` commits new graph versions and hands the next stage a function
+// value of the root graph. That value has to carry the table its names now resolve on, so the
+// stage that opens it sees the graphs the root reaches rather than the versions before the commit.
+func inc(x: int) => int {
+    return x + 1
+}
+
+func main() {
+    println(inc(1))
+}

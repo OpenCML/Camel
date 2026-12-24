@@ -11,7 +11,7 @@ func plain(x: float) => float {
 
 func edited(f: (x: float) => float) => ((x: float) => float uses var console)! {
     let g = edit d from f => ((x: float) => float uses var console) {
-        let out = exit(d)
+        let out = exit(d)!
         out
     }
     return g

@@ -1,9 +1,9 @@
-// 负例：交出 `void` 的图上没有出口节点可读 —— `exit` 处产生故障（不是 null，也不是静默通过）。
-import { exit, id } from graph
+// 正例：交出 `void` 的图上没有出口节点，`exit` 读出 `null`（不是故障）。
+import { exit } from graph
 
 func nothing() => void {}
 
 func main() sync {
-    let n = view g = nothing { id(exit(g)) }
-    println(`unreachable`)
+    let isNull = view g = nothing { exit(g) == null }
+    println(isNull)
 }

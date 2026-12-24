@@ -5,7 +5,7 @@
 // it got -- `((x: float) => float)!`, with no `uses` clause, because the head wrote none.
 func no_expected(f: (x: float) => float) => int {
     let g = edit d from f {
-        let out = exit(d)
+        let out = exit(d)!
         let w = inline(out, func (y: float) sync { y }, out)
         replace(out, w)
     }
