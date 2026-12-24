@@ -67,3 +67,8 @@ done = "三例绿；-Changed new=0；guards/AST/traces；规则 29/30。"
 id = "C-1216-649"
 do = "设备范围内只服务形状/计划/控制的主机侧运算被要求设备程序（并 C-642/C-643/C-644：plan-only range/helper、loop-result struct 算子、optional/tag 算子）。先交半页判据：哪些值留主机、按值流向判（不按算子名列白名单）；批复后写码；不许只给 CPU 放行、不许拆用例。"
 done = "半页判据获批+修；5 例绿；-Changed new=0；guards/AST/traces；规则 29/30。"
+
+[[card]]
+id = "C-1216-677"
+do = "C-646 gate 的 6 条 GPU 新红（adam 归 C-640；余 5 见交回）：不重跑，对 349、350b 晋级记录 GPU 段看哪条那时已红；四条循环同根查（先看 C-544 与循环状态行）；仅超时才归负载。"
+done = "6 条各判已红或新；四条循环同根；adam 归 C-640；仅超时认负载；读数 new=0。"
