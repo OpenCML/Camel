@@ -322,9 +322,9 @@
 # instead of a table row. `N run` in the closing summary is the static layer's count (the rows `-Check all` runs), and
 # one more row would have changed a number every lane compares. The number it prints is the
 # runner's own [SUMMARY] reduced to one line, never a second count kept here, and it is `unknown` --
-# not zero -- when the runner printed no summary at all. It runs on the caller's -Jobs, after the
-# checkers, and under the test slot like any plan run: it *is* a plan run and not a reader of one,
-# so it runs under the plan's own slot.
+# not zero -- when the runner printed no summary at all. It runs at the caller's -Jobs, capped at
+# eight, after the checkers, and under the test slot like any plan run: it *is* a plan run and not a
+# reader of one, so it runs under the plan's own slot.
 #
 # Its reading never reaches the run's exit code. The exit code answers the question the gate asked --
 # a build, a plan, and now a check that decides -- and a red of the gpu layer is not that question:
@@ -477,7 +477,7 @@
 #
 #   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree>
 #   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree> `
-#        -Build release -Plan test/plans/feat/modules/graph.plan.toml -Jobs 16
+#        -Build release -Plan test/plans/feat/modules/graph.plan.toml -Jobs 8
 #   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree> `
 #        -Build release -Plan test/plans/smoke/core.plan.toml -Jobs 1 -BuildJobs 6
 #   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree> -Build release -Plan smoke -NoBuild
@@ -819,8 +819,9 @@ param(
     # How long a wait for admission lasts, in seconds. There is one admission: a run holds one slot of
     # one kind at a time (`internal/tools/host-slots.sh`), and when every slot it may take is held it
     # waits, first come first served, for as long as it takes -- the tool reports the wait it had. A
-    # test case never waits for anything of its own: the plan's width is `-Jobs` and its cases start
-    # as the semaphore frees them. The lock of the
+    # test case never waits for anything of its own: the plan's width is `-Jobs` under the plan width
+    # limit (sixteen for a promotion, eight otherwise), and its cases start as the semaphore frees
+    # them. The lock of the
     # run's own checkout -- which two runs on one worktree cannot share -- is waited for with it only
     # when the caller asks to wait (`-QueueOnTreeLock`); otherwise a held checkout stops the run at
     # once. A wait that runs out on the lock is `state=noslot` and names the run that holds it. 300 s
@@ -1333,7 +1334,9 @@ $readingKind = if ($Kind) { $Kind } elseif ($AsMerge) { 'merge' } else { 'lane' 
 $runName = New-CamelRunName
 # 1 for a run the caller declared may not queue behind a lane (see -Reserved).
 $reservedFlag = if ($Reserved) { 1 } else { 0 }
-# The most cases a plan of this run works on at once ("the process budget of a run").
+# The plan width limit for this run: sixteen for a run whose kind is `promote`, eight for every other
+# run (a merge seat in the reserved slot included). A gpu target halves this limit; the separate gpu
+# observation at the end of the plan stage asks for eight at most regardless.
 $planWidthLimit = if ($Kind -eq 'promote') { 16 } else { 8 }
 # Where a `-FromThisRun` fetch lands in this tree: under a directory named after this run, keeping the
 # run's relative path as its tail, so two cases of one run cannot overwrite each other and the path
@@ -2390,7 +2393,9 @@ if ($astProblems.Count -gt 0) {
 # `-Clean` into "You cannot call a method on a null-valued expression".
 $planTargetsText = ''
 # This run's slot class, for the reading's [budget] line: a run in the reserved slot (the merge
-# seat, a promotion) is not narrowed by this tool, and the line has to say which class it was.
+# seat, a promotion) or a lane slot, and the line has to say which class it was. Width is a separate
+# fact: only a `-Kind promote` run may reach sixteen cases; every other run, a merge seat in the
+# reserved slot included, is capped at eight.
 $budgetKind = if ($Reserved) { 'reserved' } else { 'lane' }
 $planIsGpuPlan = $false
 if ($Changed -and $Plan.Count -gt 0) {    # `-Changed` selects the plans the change touches and the plan stage runs that selection, not the
@@ -2399,10 +2404,11 @@ if ($Changed -and $Plan.Count -gt 0) {    # `-Changed` selects the plans the cha
         $Plan.Count, ($Plan -join ', '))
 } elseif (-not $Clean -and $Plan.Count -gt 0) {
     $planTargets = @(Resolve-CamelPlanTarget -Values $Plan -Root $Path)
-# `--jobs` is the width one run works at, and this is the only place it is narrowed. A `gpu`
-# target starts a worker pair per case (a cpu worker and the device side), so its width is counted
-# at two cores a job and is half the plan width; a run in the reserved slot (the merge seat, a
-# promotion) is not narrowed here -- its width is the caller's, and the reading says so.
+# `--jobs` is the width one run works at. A `gpu` target starts a worker pair per case (a cpu
+# worker and the device side), so its width is counted at two cores a job and is half the plan
+# width limit (sixteen for a promotion, eight otherwise; the reserved slot's merge seat is under
+# that limit too). The halving and the limit are applied in the plan stage, and the reading's
+# [budget] line says which class it was.
 # Only a path segment counts: a directory named `gpu` or a file `gpu.plan.toml`. A case or plan whose
 # *name* happens to contain `gpu` (a `gpu_fusion` case that runs on the CPU) is not a gpu plan, and
 # narrowing it would be measuring the wrong tree.
@@ -3720,11 +3726,12 @@ $run = @{
     buildExit       = $null
     done            = 0
     total           = 0
-    # `jobs` is the width the host opened the plan run at (`HOST_JOBS`: the request, capped at 16);
-    # `jobsRequested` is what the caller wrote on the command line. They are two fields because they
-    # are two facts. Neither says how many cases ran at once -- the plan runs at that width from its
-    # first case to its last, and nothing narrows it mid-run. `buildJobs` is the width the build slot
-    # ran at (`HOST_BUILD_JOBS`).
+    # `jobs` is the width the host opened the plan run at (`HOST_JOBS`: the caller's request,
+    # narrowed to the plan width limit -- sixteen for a promotion, eight otherwise -- and halved for
+    # a gpu target); `jobsRequested` is what the caller wrote on the command line. They are two
+    # fields because they are two facts. Neither says how many cases ran at once -- the plan runs at
+    # that width from its first case to its last, and nothing narrows it mid-run. `buildJobs` is the
+    # width the build slot ran at (`HOST_BUILD_JOBS`).
     jobs            = $null
     jobsRequested   = $Jobs
     buildJobs       = $null
@@ -4370,9 +4377,9 @@ $liveTrustedFlag = if ($live.Trusted) { '1' } else { '0' }
     $buildCmd = if ($Config -eq 'Debug') { "npm run debug$buildTail" } elseif ($Config -eq 'RelWithDebInfo') { "npm run profile$buildTail" } else { "npm run build$buildTail" }
 
     # `--jobs "$CAMEL_JOBS"` and never `--jobs $Jobs`: the width the plan runs at is the one the
-    # host script sets from the width this side asks for, so a run written with -Jobs 32 is a 16-wide
-    # plan instead of a 32-wide one that oversubscribes a host whose cores are all spoken for. Width
-    # `$jobsBudget` (below) sets it, between the request and this line.
+    # host script sets from the width this side asks for. A promotion may ask for at most sixteen
+    # cases, every other run is capped at eight, and a gpu target at half of that limit. `$jobsBudget`
+    # (below) sets it, between the request and this line.
     # Starts every plan command: no core file for the shell itself, and the runner is asked to append
     # a backtrace to a case that crashed (test/tools/crash-backtrace.mjs).
     $crashPrefix = 'ulimit -S -c 0 2>/dev/null; export CAMEL_TEST_CRASH_BACKTRACE=1; '
@@ -4580,9 +4587,10 @@ SUMMARYCHECK
 '@.Replace('RUNPLAN', $runPlanExec).Replace('SUMMARYCHECK', $summaryCheck).Replace('TEETMP', "$remoteScratch/plan.out")
     }
 
-    # The width the plan asks for: `$planWidthLimit` processes, narrowed by -Jobs and never widened. `camel-run plan`
-    # runs the plan at that width from its first case to its last and says it as `HOST_JOBS=` (the
-    # number the registry records); nothing narrows it mid-run.
+    # The width the plan asks for: `$planWidthLimit` processes (sixteen for a promotion, eight
+    # otherwise), narrowed by -Jobs and never widened. `camel-run plan` runs the plan at that width
+    # from its first case to its last and says it as `HOST_JOBS=` (the number the registry records);
+    # nothing narrows it mid-run.
     # `-UpdateGolden` rewrites files and runs one test at a time whatever --jobs says (run-tests.mjs),
     # so its width is 1.
     $jobsBudget = if (-not ($planArgs -or $Changed)) {
@@ -4595,8 +4603,9 @@ echo "HOST_JOBS=$CAMEL_JOBS"
     } else {
         @'
 # A gpu plan starts a worker pair per case (a cpu worker and the device side), so its width is
-# counted at two cores a job: half the plan width, never less than one. The class is decided by the
-# target path and printed, so a run that came out at four says why instead of looking narrowed.
+# counted at two cores a job: half the plan width limit, never less than one. The class is decided
+# by the target path and printed, so a run that came out narrower says why instead of looking
+# narrowed.
 plan_class='plain'
 plan_requested=$PLAN_JOBS
 if [ 'GPUCLASSMARK' = 'True' ]; then
@@ -4981,9 +4990,9 @@ echo '__CAMEL_REMOTE_GOLDENS_END__'
     # The shape of a `reportOnly` entry, for a thing that is not a checker: the plan run's output is
     # captured, one machine-readable line is printed, and the exit code never reaches `checkfail`.
     # Three differences are the reading's own, and each is why the line can be trusted:
-    #   * it is a plan run (`scripts/test.js`, on the caller's -Jobs) under this run's test slot --
-    #     it is a second plan run and not a reader of the first one, and a number taken while five
-    #     other lanes are running plans is a different number;
+    #   * it is a plan run (`scripts/test.js`, on the caller's -Jobs, capped at eight) under this
+    #     run's test slot -- it is a second plan run and not a reader of the first one, and a number
+    #     taken while five other lanes are running plans is a different number;
     #   * `--tier all` rather than the caller's `-Tier`: `test/plans/gpu` is a directory, so it is read
     #     at a tier, and the default `fast` layer would leave out the slow cases this observation
     #     exists for (the header states this trap);
@@ -4996,10 +5005,11 @@ echo '__CAMEL_REMOTE_GOLDENS_END__'
     if ($gpuWanted) {
         $gpuReadingFile = "$remoteScratch/$gpuObservationName.out"
         $gpuCompareFile = "$remoteScratch/$gpuObservationName-comparability.json"
-        # A second plan run, under the same test slot the first one holds: it asks for 8 at most
-        # (-Jobs can only narrow it: a gpu case is a pair of workers) and runs at that width. The width asked for is computed here
-        # because the command is also printed in the header, and two different asks in those two
-        # places is how a reading starts lying about itself.
+        # A second plan run, under the same test slot the first one holds: the gpu observation asks
+        # for eight at most (-Jobs can only narrow it: a gpu case is a pair of workers), even for a
+        # promotion whose gating plan may ask for sixteen, and runs at that width. The width is
+        # computed here because the command is also printed in the header, and two different asks
+        # in those two places is how a reading starts lying about itself.
         $gpuJobs = [Math]::Min($Jobs, 8)
         $shownGpu = "node scripts/test.js test/plans/gpu --jobs $gpuJobs --tier fast,slow"
         $gpuBlock = @"
@@ -6467,9 +6477,9 @@ echo "HOST_OVERLAP_START=`$(others_now)"
 # --- the process budget of a run -------------------------------------------
 # How many runs are on the host at once is a slot (`internal/tools/host-slots.sh`), one per kind, taken
 # by `camel-remote` and released by the kernel when the holder dies. Within a run the numbers are
-# fixed and independent of the host's load: a plan runs `-Jobs` cases at once (eight by default, and
-# never more, except a promotion's: one runs at a time and everyone waits for it, so it may ask for
-# sixteen), a
+# fixed and independent of the host's load: a plan runs `-Jobs` cases at once, never more than eight
+# (a merge seat in the reserved slot is under the same limit); a promotion is the exception at
+# sixteen, because one runs at a time and everyone waits for it; a
 # build runs at ten. Neither grows, neither shrinks, and neither asks a pool: the pool that used to
 # hand out a token per worker process is gone.
 PLAN_JOBS=$planWidthLimit
@@ -7683,8 +7693,9 @@ fi
 echo "CAMEL_RUN_AT=`$CAMEL_RUN"
 run_note plan
 stage_end after-build
-# The plan's request: 16, narrowed by -Jobs. ``camel-run plan`` hands the width straight to the runner
-# and takes nothing of its own; the test slot this run holds is what admits it. -UpdateGolden rewrites
+# The plan's width limit: 16 for a promotion, 8 otherwise, narrowed by -Jobs. ``camel-run plan``
+# hands the width straight to the runner and takes nothing of its own; the test slot this run holds
+# is what admits it. -UpdateGolden rewrites
 # files and the runner drops to one test at a time whatever --jobs says (run-tests.mjs), so that run
 # asks for 1.
 $jobsBudget
