@@ -57,3 +57,8 @@ done = "51 单位逐个给原因（36/5/graph/7 归格式缺口）；能修的�
 id = "C-1216-598"
 do = "346 新红（无归属）：`opt.camel_optimize camel_optimize.default_inlines`（cse_after_inline.cml）exit 1：`graph.cml:765` UnhandledError `unordered_map::at`（0x04000051）。1224-20 后首见；二分定因（候选 198-s5c/570/576）。"
 done = "定因到笔并修（或归同因卡）；该例转绿；改期望逐条（如无写无）；changed 对当时红表 new=0；guards/AST/traces。"
+
+[[card]]
+id = "C-1216-599"
+do = "C-482 第二刀（c06c055bba74，选路读记录）对 343 表新红 15：NoMatch/候选 fit 6、internal 3（definitions×2、debug print）、规则结果类型 1、known_fail 消息 1、ONNX/ORT 4（341 红 343 绿，环境类）。逐个定因：本线下一刀修/归因/补规则；随 1224-21 带卡放行。"
+done = "15 红逐个归因并修或归卡；changed 对当时红表 new 归零或全带卡；guards/AST/traces。"
