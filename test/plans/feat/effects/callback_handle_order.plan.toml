@@ -1,0 +1,213 @@
+id = "effects.callback_handle_order"
+order = 992
+tier = "fast"
+tags = ["feat", "effects", "compile", "resources", "handle"]
+
+[defaults]
+kind = "behavior"
+timeout_ms = 20000
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+expect_exit = 0
+
+[[tests]]
+name = "callback_handle_order.write_handle_direct"
+desc = "A callback handed to `run` writes the handle parameter it is called with. The caller's read before the call sees `1`, and its read after the call sees `2`; the call cannot name the handle, so its access is left unknown by class."
+case = "../../../cases/effects/callback_handle_order/write_handle_direct.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_stdout_exact = "1 2\n"
+
+[[tests]]
+name = "callback_handle_order.write_handle_direct.edges"
+desc = "The graph of `work`: the call reaches a handle write of unknown value, and both reads of the handle are joined to the call by an order or sync edge."
+case = "../../../cases/effects/callback_handle_order/write_handle_direct.cml"
+args = ["${case}", "std::jgir", "std::nop"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+    const doc = JSON.parse(input.normalized.stdout)
+    const graph = (doc.graphs || []).find(g => g.name === 'work')
+    assert(graph, 'the graph work is missing')
+    const nodes = graph.nodes || []
+    const edges = graph.edges || []
+    const handles = node => (node.accesses || []).filter(a => a.class === 'handle')
+    const calls = nodes.filter(n => (n.accesses || []).some(a => a.class === 'handle' && a.mode !== 'read' && a.anyValue === true))
+    assert(calls.length === 1, `expected one call, got ${calls.length}: ${JSON.stringify(calls.map(n => n.label))}`)
+    const call = calls[0]
+    const writes = handles(call).filter(a => a.mode !== 'read')
+    assert(writes.some(a => a.anyValue === true),
+        `the call does not reach an unknown handle write: ${JSON.stringify(call.accesses || [])}`)
+    const reads = nodes.filter(n => n.kind === 'OPER' && n.label === 'state:get')
+    assert(reads.length === 2, `expected the two reads of the handle, got ${reads.length}`)
+    const readIds = new Set(reads.map(n => n.id))
+    const ordered = edges.filter(e => (e.kind === 'order' || e.kind === 'sync') &&
+        (e.source === call.id || e.target === call.id))
+    assert(ordered.some(e => e.target === call.id && readIds.has(e.source)),
+        `no read is ordered before the call: ${JSON.stringify(ordered)}`)
+    assert(ordered.some(e => e.source === call.id && readIds.has(e.target)),
+        `no read is ordered after the call: ${JSON.stringify(ordered)}`)
+}
+"""
+
+[[tests]]
+name = "callback_handle_order.write_handle_via_slot"
+desc = "Two calls through a name whose type writes `uses f` each write the handle they are passed. The read before each call sees `1` and the read after each sees `2`."
+case = "../../../cases/effects/callback_handle_order/write_handle_via_slot.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_stdout_exact = "1 2\n1 2\n"
+
+[[tests]]
+name = "callback_handle_order.write_handle_via_slot.edges"
+desc = "The graph of `two`: both calls reach a handle write of unknown value, the first call is ordered before the second, and each call is joined to reads by order or sync edges."
+case = "../../../cases/effects/callback_handle_order/write_handle_via_slot.cml"
+args = ["${case}", "std::jgir", "std::nop"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+    const doc = JSON.parse(input.normalized.stdout)
+    const graph = (doc.graphs || []).find(g => g.name === 'two')
+    assert(graph, 'the graph two is missing')
+    const nodes = graph.nodes || []
+    const edges = graph.edges || []
+    const handles = node => (node.accesses || []).filter(a => a.class === 'handle')
+    const calls = nodes.filter(n => n.kind === 'CALL')
+        .sort((a, b) => Number((a.id.match(/n(\\d+)$/) || [0, 0])[1]) - Number((b.id.match(/n(\\d+)$/) || [0, 0])[1]))
+    assert(calls.length === 2, `expected two calls, got ${calls.length}: ${JSON.stringify(calls.map(n => n.label))}`)
+    for (const call of calls) {
+        const writes = handles(call).filter(a => a.mode !== 'read')
+        assert(writes.some(a => a.anyValue === true),
+            `a call does not reach an unknown handle write: ${JSON.stringify(call.accesses || [])}`)
+    }
+    const reads = nodes.filter(n => n.kind === 'OPER' && n.label === 'state:get')
+    const readIds = new Set(reads.map(n => n.id))
+    for (const call of calls) {
+        const ordered = edges.filter(e => (e.kind === 'order' || e.kind === 'sync') &&
+            (e.source === call.id || e.target === call.id))
+        assert(ordered.some(e => e.target === call.id && readIds.has(e.source)),
+            `no read is ordered before a call: ${JSON.stringify(ordered)}`)
+        assert(ordered.some(e => e.source === call.id && readIds.has(e.target)),
+            `no read is ordered after a call: ${JSON.stringify(ordered)}`)
+    }
+    const between = edges.filter(e => (e.kind === 'order' || e.kind === 'sync') &&
+        e.source === calls[0].id && e.target === calls[1].id)
+    assert(between.length >= 1, `the first call is not ordered before the second: ${JSON.stringify(edges)}`)
+}
+"""
+
+[[tests]]
+name = "callback_handle_order.read_handle_direct"
+desc = "A callback handed to `run` only reads the handle parameter it is called with. All three reads see `1`, and the call's handle access stays a read."
+case = "../../../cases/effects/callback_handle_order/read_handle_direct.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_stdout_exact = "1 1 1\n"
+
+[[tests]]
+name = "callback_handle_order.read_handle_direct.edges"
+desc = "The graph of `work`: the call reaches a handle read of unknown value and no handle write, so a reading callback is not recorded as a writer."
+case = "../../../cases/effects/callback_handle_order/read_handle_direct.cml"
+args = ["${case}", "std::jgir", "std::nop"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+    const doc = JSON.parse(input.normalized.stdout)
+    const graph = (doc.graphs || []).find(g => g.name === 'work')
+    assert(graph, 'the graph work is missing')
+    const nodes = graph.nodes || []
+    const handles = node => (node.accesses || []).filter(a => a.class === 'handle')
+    const calls = nodes.filter(n => (n.accesses || []).some(a => a.class === 'handle' && a.anyValue === true))
+    assert(calls.length === 1, `expected one call, got ${calls.length}: ${JSON.stringify(calls.map(n => n.label))}`)
+    const call = calls[0]
+    const callHandles = handles(call)
+    assert(callHandles.some(a => a.mode === 'read' && a.anyValue === true),
+        `the call does not reach an unknown handle read: ${JSON.stringify(call.accesses || [])}`)
+    assert(callHandles.every(a => a.mode === 'read'),
+        `a reading callback is recorded as a writer: ${JSON.stringify(call.accesses || [])}`)
+    const reads = nodes.filter(n => n.kind === 'OPER' && n.label === 'state:get')
+    assert(reads.length === 2, `expected the two reads of the handle, got ${reads.length}`)
+}
+"""
+
+[[tests]]
+name = "callback_handle_order.two_handles_one_written"
+desc = "The callback writes only its first handle parameter. The second box is not written by the call and reads `10` before and after it, while the first reads `1` and `2`."
+case = "../../../cases/effects/callback_handle_order/two_handles_one_written.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_stdout_exact = "1 2 10 10\n"
+
+[[tests]]
+name = "callback_handle_order.two_handles_one_written.edges"
+desc = "The graph of `work`: the call reaches an unknown handle write, the reads of the written handle are joined to the call by order or sync edges, and the reads of the other handle are not required to be. Extra order edges are allowed; a missing one on the written handle is not."
+case = "../../../cases/effects/callback_handle_order/two_handles_one_written.cml"
+args = ["${case}", "std::jgir", "std::nop"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+    const doc = JSON.parse(input.normalized.stdout)
+    const graph = (doc.graphs || []).find(g => g.name === 'work')
+    assert(graph, 'the graph work is missing')
+    const nodes = graph.nodes || []
+    const edges = graph.edges || []
+    const handles = node => (node.accesses || []).filter(a => a.class === 'handle')
+    const calls = nodes.filter(n => (n.accesses || []).some(a => a.class === 'handle' && a.mode !== 'read' && a.anyValue === true))
+    assert(calls.length === 1, `expected one call, got ${calls.length}: ${JSON.stringify(calls.map(n => n.label))}`)
+    const call = calls[0]
+    assert(handles(call).some(a => a.mode !== 'read' && a.anyValue === true),
+        `the call does not reach an unknown handle write: ${JSON.stringify(call.accesses || [])}`)
+    const reads = nodes.filter(n => n.kind === 'OPER' && n.label === 'state:get')
+    assert(reads.length === 4, `expected four reads of the two handles, got ${reads.length}`)
+    const readIds = new Set(reads.map(n => n.id))
+    const ordered = edges.filter(e => (e.kind === 'order' || e.kind === 'sync') &&
+        (e.source === call.id || e.target === call.id))
+    assert(ordered.some(e => e.target === call.id && readIds.has(e.source)),
+        `no read is ordered before the call: ${JSON.stringify(ordered)}`)
+    assert(ordered.some(e => e.source === call.id && readIds.has(e.target)),
+        `no read is ordered after the call: ${JSON.stringify(ordered)}`)
+}
+"""
+
+[[tests]]
+name = "callback_handle_order.holder_field_write"
+desc = "The callback is stored in a struct field and called from there. The field's function type writes no resource clause, so the call through it keeps the conservative unknown write; the reads before and after it see the callback's write to the handle it is given."
+case = "../../../cases/effects/callback_handle_order/holder_field_write.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_stdout_exact = "1 2\n"
+
+[[tests]]
+name = "callback_handle_order.holder_field_write.edges"
+desc = "The graph of `work`: the call through the struct field reaches an unknown write, and the reads before and after the call are joined to it by order or sync edges."
+case = "../../../cases/effects/callback_handle_order/holder_field_write.cml"
+args = ["${case}", "std::jgir", "std::nop"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+    const doc = JSON.parse(input.normalized.stdout)
+    const graph = (doc.graphs || []).find(g => g.name === 'work')
+    assert(graph, 'the graph work is missing')
+    const nodes = graph.nodes || []
+    const edges = graph.edges || []
+    const handles = node => (node.accesses || []).filter(a => a.class === 'handle')
+    const calls = nodes.filter(n => n.kind === 'CALL')
+    assert(calls.length === 1, `expected one call, got ${calls.length}: ${JSON.stringify(calls.map(n => n.label))}`)
+    const call = calls[0]
+    assert((call.accesses || []).some(a => a.mode !== 'read' && a.anyValue === true),
+        `the call does not reach an unknown write: ${JSON.stringify(call.accesses || [])}`)
+    const reads = nodes.filter(n => n.kind === 'OPER' && n.label === 'state:get')
+    assert(reads.length === 2, `expected the two reads of the handle, got ${reads.length}`)
+    const readIds = new Set(reads.map(n => n.id))
+    const ordered = edges.filter(e => (e.kind === 'order' || e.kind === 'sync') &&
+        (e.source === call.id || e.target === call.id))
+    assert(ordered.some(e => e.target === call.id && readIds.has(e.source)),
+        `no read is ordered before the call: ${JSON.stringify(ordered)}`)
+    assert(ordered.some(e => e.source === call.id && readIds.has(e.target)),
+        `no read is ordered after the call: ${JSON.stringify(ordered)}`)
+}
+"""
