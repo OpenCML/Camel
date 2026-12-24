@@ -1,0 +1,21 @@
+/**
+ * A `with_grad` whose loss calls a library generic over a range (`prelude::map` over
+ * `prelude::range_count`): the pullback split makes a new version of the map graph that holds a
+ * function value naming range_count, and binding that value must carry the map graph's module
+ * table. Without it, `program.cpp`'s function-value guard refuses the graph a transform made
+ * ("Runtime function value in graph ... names graph ... which no table reaches") during
+ * `std::macro`: the library's derivative is staged at compile time, before the device runs.
+ */
+import { softmax_cross_entropy } from nn
+import tensor
+import { with_grad } from vjp
+with <w: f32[...]>
+func logits(x: f32[...]) => f32[...] { return x @ w }
+with <w: f32[...]>
+func loss(x: f32[...], labels: int[...]) => float { return softmax_cross_entropy(logits<w>(x), labels) }
+func main() {
+    let w = [[1.0, 2.0], [-1.0, 1.0]] as f32[2, 2]
+    let x = [[2.0, 1.0], [1.0, 2.0]] as f32[2, 2]
+    let labels = [0, 1] as int[2]
+    println(with_grad(loss)<w>(x, labels))
+}

@@ -3930,3 +3930,17 @@ kind = "behavior"
 case = "../../../cases/compile/transforms/mean_axis_two_lanes.cml"
 args = ["${case}"]
 expect_stdout_exact = "mean_axis_two_lanes down=[2.5, 3.5, 4.5]\nmean_axis_two_lanes across=[2.0, 5.0]\n"
+
+[[tests]]
+name = "transforms.with_grad_through_a_library_map"
+desc = "A `with_grad` of a loss over a library generic (`softmax_cross_entropy` through `logits<w>`): the pullback split copies the library's `prelude::map` instance, whose function value names `prelude::range_count`. The value a transform made carries the module table of the graph that holds it, so the staged pullback during `std::macro` binds that value to the prelude table instead of leaving the graph a table no table reaches; the earlier failure was an abort at `program.cpp:376` before the device ran. The case prints the scalar loss and its gradient with respect to `w` (2x2)."
+kind = "behavior"
+case = "../../../cases/compile/transforms/with_grad_through_a_library_map.cml"
+args = ["${case}", "std::macro", "${backend}"]
+backends = ["nvm"]
+backends_agree = ["exit_code"]
+expect_exit = 0
+expect_stdout_exact = "(2.012432638203464, [[-0.9786673, 0.9786673], [-0.48431402, 0.48431402]])\n"
+expect_output_not_contains = ["Warning", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
