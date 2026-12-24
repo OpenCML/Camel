@@ -2,14 +2,15 @@ id = "benchmarks.smoke"
 order = 905
 tier = "fast"
 tags = ["feat", "benchmarks"]
-desc = "Every benchmark program the paper's numbers come from (benchmarks/rq1, rq2, rq3 and the programs they run) computes the result it computed, at the smallest size the program's own parameters give, on std::fvm. Correctness only: nothing here reads a clock."
+desc = "Every benchmark program the paper's numbers come from (benchmarks/rq1, rq2, rq3 and the programs they run) computes the result it computed, at the check size each entry states, on std::fvm. Correctness only: nothing here reads a clock."
 
 # One entry per program, at the check size the program's page or driver names (benchmarks/rq1/matrix/programs.tsv
 # for the matrix, the size benchmarks/rq1/tools/rq1_readings.mjs uses for the five rq1 programs, the reading mode
 # of benchmarks/rq3/autodiff/check.py for the differentiation programs). The result lines are pinned whole, anchored
 # at both ends, so a line that grows or shrinks fails. The expected values are the ones in
 # benchmarks/rq1/matrix/expected/ and on the pages; this plan holds the same text for the lines it pins and the
-# matrix files stay the owner of the full outputs.
+# matrix files stay the owner of the full outputs. The two matrix mandelbrot rows run at size 64 so a fast-layer
+# reading stays under a second; their matrix check size 500 and its expected 191 stay in benchmarks/rq1/matrix/.
 #
 # benchmarks/rq2 holds no program the interpreter runs (ablation.py and matrix.csv), so it has no entry here; a
 # .cml added there is read by this plan's rule and by the AST record. Timing is the manual perf layer: the
@@ -54,10 +55,10 @@ expect_stdout_matches = ["^8660$"]
 
 [[tests]]
 name = "benchmarks.rq1.b1_mandelbrot"
-desc = "rq1 matrix cell b1 (mandelbrot) at its check size: the output the matrix records as expected/b1-check.txt."
+desc = "rq1 matrix cell b1 (mandelbrot) at the fast-layer size 64: the program prints its checksum 255. The matrix check size 500 prints 191, kept in expected/b1-check.txt; correctness only, so the entry reads the output and not a clock."
 case = "../../../../benchmarks/rq1/matrix/b1_mandelbrot.cml"
-args = ["${case}", "std::fvm", "--arg", "size=500"]
-expect_stdout_matches = ["^191$"]
+args = ["${case}", "std::fvm", "--arg", "size=64"]
+expect_stdout_matches = ["^255$"]
 
 [[tests]]
 name = "benchmarks.rq1.b2_nbody"
@@ -96,10 +97,10 @@ expect_stdout_matches = ["^3156$"]
 
 [[tests]]
 name = "benchmarks.rq1.c2_mandelbrot_rows"
-desc = "rq1 matrix cell c2 (mandelbrot-rows) at its check size: the output the matrix records as expected/c2-check.txt."
+desc = "rq1 matrix cell c2 (mandelbrot-rows) at the fast-layer size 64: the program prints its checksum 255. The matrix check size 500 prints 191, kept in expected/c2-check.txt; correctness only, so the entry reads the output and not a clock."
 case = "../../../../benchmarks/rq1/matrix/c2_mandelbrot_rows.cml"
-args = ["${case}", "std::fvm", "--arg", "size=500"]
-expect_stdout_matches = ["^191$"]
+args = ["${case}", "std::fvm", "--arg", "size=64"]
+expect_stdout_matches = ["^255$"]
 
 [[tests]]
 name = "benchmarks.rq1.c4_pfib"

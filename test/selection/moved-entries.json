@@ -4177,6 +4177,24 @@
           "split": false,
           "derived": true,
           "why": "the parameters are now written as the current prl options (`gc_stats`, `stats`); the old node-path flags are gone"
+        },
+        {
+          "new": "consistency.comprehension/each.race_an_error_value_is_a_value.parallel.large_rounds",
+          "added": true,
+          "plan": "test/plans/feat/consistency/comprehension.plan.toml",
+          "why": "the slow layer keeps the large-round form of the error-value race that the fast-layer entries now read at 300000 rounds: the same program at 4000000 rounds, at eight threads"
+        },
+        {
+          "new": "consistency.comprehension/each.race_with_a_function_value_arm_answers_every_call.large_rounds",
+          "added": true,
+          "plan": "test/plans/feat/consistency/comprehension.plan.toml",
+          "why": "the slow layer keeps the large-round form of the function-value race that the fast-layer entries now read at 120000 rounds: the same program at 1500000 rounds, at eight threads"
+        },
+        {
+          "new": "consistency.comprehension/each.race_with_direct_arms_answers_every_call.large_rounds",
+          "added": true,
+          "plan": "test/plans/feat/consistency/comprehension.plan.toml",
+          "why": "the slow layer keeps the large-round form of the direct-arms control that the fast-layer entry now reads at 120000 rounds: the same program at 1500000 rounds, at eight threads"
         }
       ]
 }

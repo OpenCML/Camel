@@ -1,0 +1,29 @@
+// The same program as `race_with_a_function_value_arm_stays_an_each_fast.cml` with the function
+// value taken out: the arms are written as direct calls (`spin(120000)`, `double(493)`). The wait,
+// the rounds, the join and the repeated calls are all still here; only the indirect call is gone.
+//
+// This is the control of that entry: a defect in the hand-out of a call that runs on a worker shows
+// here too, and a value damaged on the way back from a *function value* does not. This is the
+// fast-layer form; the original file keeps `spin(1500000)` and is read by the slow-layer entry
+// `each.race_with_direct_arms_answers_every_call.large_rounds`.
+
+func spin(n: int) => int {
+    let states = loop s = 0 for i in 0 .. n do s + i
+    return states->last_or<0>
+}
+
+func double(n: int) => int {
+    return n * 2
+}
+
+func run() => int? panic {
+    return (each arrived for x in [0, 1] do if x == 0 then spin(120000) else double(493))->first
+}
+
+func main() sync {
+    println(run())
+    println(run())
+    println(run())
+    println(run())
+    println(run())
+}
