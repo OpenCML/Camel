@@ -1308,7 +1308,8 @@ bool chainEntersGraph(
 /// directly waits for runs before it. That is the only chain moved ahead of the chosen one; every
 /// other ready chain keeps the plan's chain number, and a tail call's chain is the original
 /// thread's own and stays last.
-std::vector<uint32_t> chainsInRunOrder(const ExecPlan &plan, uint32_t regionIndex) {
+std::vector<uint32_t>
+chainsInRunOrder(const ExecPlan &plan, uint32_t regionIndex, std::vector<int8_t> &regionMemo) {
     const ExecPlan::ExecRegion &region = plan.regions[regionIndex];
     const uint32_t chains = region.chainCount == 0 ? 1 : region.chainCount;
     const uint32_t tail   = region.tailChain != ExecPlan::kNoChain && region.tailChain < chains
@@ -1325,7 +1326,6 @@ std::vector<uint32_t> chainsInRunOrder(const ExecPlan &plan, uint32_t regionInde
         successors[from].push_back(to);
         ++waiting[to];
     }
-    std::vector<int8_t> regionMemo(plan.regions.size(), -1);
     std::vector<uint8_t> entersGraph(chains, 0);
     for (uint32_t c = 0; c < chains; ++c) {
         entersGraph[c] = chainEntersGraph(plan, regionIndex, c, regionMemo) ? 1 : 0;
@@ -1414,6 +1414,7 @@ bool chainContiguousOrder(
     };
     std::vector<Step> steps;
     steps.reserve(plan.topo.size());
+    std::vector<int8_t> regionMemo(plan.regions.size(), -1);
     std::function<void(uint32_t)> emitRegion = [&](uint32_t regionIdx) {
         const ExecPlan::ExecRegion &region = plan.regions[regionIdx];
         const auto emitItem                = [&](uint32_t itemIdx) {
@@ -1438,7 +1439,7 @@ bool chainContiguousOrder(
             }
             return;
         }
-        for (const uint32_t c : chainsInRunOrder(plan, regionIdx)) {
+        for (const uint32_t c : chainsInRunOrder(plan, regionIdx, regionMemo)) {
             const uint32_t begin = plan.regionChainStarts[region.chainBegin + c];
             const uint32_t end   = plan.regionChainStarts[region.chainBegin + c + 1];
             for (uint32_t k = begin; k < end; ++k) {
