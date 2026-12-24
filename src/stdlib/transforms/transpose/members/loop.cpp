@@ -353,7 +353,8 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
     // at a place belongs to that place's member. When the loop's value is that member itself --
     // one state, nothing collected -- the whole is the member's cotangent. The whole's members are
     // added to the slots the reads of the loop's value already filed, in each member's own
-    // cotangent space, so a value read both whole and by member has the uses summed. The reads
+    // cotangent space, so a value read both whole and by member has the uses summed, by the same
+    // whole-to-member rule the aggregate join uses (`splitWholeMemberIntoSlot`). The member reads
     // are built in the loop's own region: they are norm inputs of the reverse loop.
     if (ctLoop != rt::kInvalidNodeRef) {
         const bool singleMemberValue = stateCount == 1 && collections == 0;
@@ -370,13 +371,7 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
                   "does-not-answer-its-states-and-its-collected-values\n";
             return false;
         }
-        draft.setInsertRegion(parentRegion);
-        std::vector<gc_node_ref_t> fromWhole(stateCount + collections, rt::kInvalidNodeRef);
-        if (singleMemberValue) {
-            for (const LoopCotangentMember &member : loopCotangent) {
-                fromWhole[member.place] = ctLoop;
-            }
-        } else if (!loopCotangent.empty()) {
+        if (!singleMemberValue && !loopCotangent.empty()) {
             // The whole is the tuple of the loop value's cotangents, one place per state and per
             // collected array. A whole of another shape is not this loop's cotangent tuple: the
             // walk refuses it by name rather than splitting the places it happens to recognize
@@ -399,23 +394,29 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
                        << " why=the-loops-cotangent-has-no-member-at-this-place\n";
                     return false;
                 }
-                const gc_node_ref_t read = draft.addMemberReadNode(readType, member.place);
-                const std::array<gc_node_ref_t, 1> source{ctLoop};
-                draft.setNormInputs(read, std::span<const gc_node_ref_t>(source.data(), 1));
-                fromWhole[member.place] = read;
             }
         }
-        draft.setInsertRegion(newRegion);
         std::vector<gc_node_ref_t> &slots = memberCotangents[ref];
         if (slots.size() < stateCount + collections) {
             slots.resize(stateCount + collections, rt::kInvalidNodeRef);
         }
-        for (const LoopCotangentMember &member : loopCotangent) {
-            gc_node_ref_t &slot = slots[member.place];
-            slot =
-                slot == rt::kInvalidNodeRef
-                    ? fromWhole[member.place]
-                    : sumOfCotangents(walkCtx, member.cotangentType, slot, fromWhole[member.place]);
+        if (singleMemberValue) {
+            for (const LoopCotangentMember &member : loopCotangent) {
+                gc_node_ref_t &slot = slots[member.place];
+                slot = addMemberCotangentToSlot(walkCtx, member.cotangentType, ctLoop, slot);
+            }
+        } else if (!loopCotangent.empty()) {
+            for (const LoopCotangentMember &member : loopCotangent) {
+                gc_node_ref_t &slot = slots[member.place];
+                slot                = splitWholeMemberIntoSlot(
+                    walkCtx,
+                    ctLoop,
+                    wholeType,
+                    member.place,
+                    member.cotangentType,
+                    slot,
+                    parentRegion);
+            }
         }
     }
     // One seed per state: the cotangent of that state's next value. For one state that
