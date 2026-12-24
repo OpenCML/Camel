@@ -80,3 +80,8 @@ id = "C-1216-626"
 do = "counts 的 leak 判据：现在报“未标记且计数>0”，但计数可能由已归 0、只等清扫的值持着。改：检查时另建 对象→剩余计数 旁表（只收未标记受计值），从剩余 0 的逐个减去它持有的引用（从现有标记遍历取），减到 0 入队；队列空后剩余>0 才报 leak；只在 counts 开时；计数/清扫次序/标记不动。"
 done = "pG5/局部数组/捕获形 top leak=0；对照仍红：人为多持照报、它持的子值也报、互引用环仍报；premature 不变；27 条 counts + gru_lite 重读，消失行按种列、无真漏被消；用例只加这几条。"
 after = ["C-1216-548"]
+
+[[card]]
+id = "C-1216-670"
+do = "C-542 后续：applyRefActionsImpl 靠运行期比指针认“循环已交出”“原地更新答回操作数”是过渡；循环几行改写时让计划直接写明谁拿走底数，把 handedOverBase 与 transferredProduced 两参数一起收掉。"
+done = "计划直接写明谁拿走底数（handedOverBase/transferredProduced 两参数删除）；循环改写后读数绿；规则 29/30。"
