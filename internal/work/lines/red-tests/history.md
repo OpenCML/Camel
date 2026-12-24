@@ -210,3 +210,7 @@ lane-stream-s3-fuse 交回：枝 `lane/C-1216-543-debugger-four-reds` @ `a5a57d0
 
 ### 2026-12-24T21:18 C-533 收下；C-608 读数
 - C-533 交回收下（lane/C-1216-533-red-ulp @026370269e，基 34192a3a46；verify_script+ulp、声明值原样保留；定向 4/4、全后端 8/8、-Changed 439/408/31 [NEW] 0 全在 346；边界 desc 推导 tuple 16/varlen 64/residual 16/erf/erfc 4；Windows 实际串 verify 通过；guards/AST/plan-fields/traces/doc-links 齐）→ 1224-27。C-526 收下，host -Changed 不必跑（仅 WIN32 改动）；枝 7252f0f8dc 留本地、树交 prl-each。
+
+## 2026-12-24T21:30+08:00 关卡 C-1216-533（f5f7a3b1ba）：快车道落 integration f5f7a3b1ba（21:35；merge C-533 枝 026370269e）；test-only 3 计划；不编整树
+
+### 2026-12-24T21:36 C-533 快车道落 f5f7a3b1ba（21:35；merge 026370269e）；卡已关；C-527? 无。C-608 快车道在其后（seat-2）。

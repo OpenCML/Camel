@@ -19,11 +19,6 @@ do = "Windows tiles:run_compiled 在 --devices cpu、两平台 GPU none 下报 D
 done = "Windows 4 条 tiles 无 CUDA、--devices cpu 下全绿且无设备被点名；Linux 仍绿；未放宽断言"
 
 [[card]]
-id = "C-1216-533"
-do = "按 D-1127-173 把 exp/tanh/erfc 的精确小数串改成平台 ULP 容差或分平台值（autodiff.tuple_state_while_write.fvm、benchmarks.rq3 两条、math_scalar_gradient_through_the_library.nvm）；保留 fd_agrees/matches=true"
-done = "四条 Windows 通过且都在声明 ULP 内；Linux 数值不变；+,-,*,/,sqrt 与其他算术仍逐位比"
-
-[[card]]
 id = "C-1216-534"
 do = "test/tools/native_from.mjs 的 comparable() 在 Windows 未归一化 DOT 转义路径（只删 path.join 的单反斜杠，DOT 打双反斜杠）：按转义形式归一化或删 srcfile 字段，保留 URI 字符级断言"
 done = "native.from_uri_builds_the_same_graph Windows 通过；plain/native 图一致，URI 不一致仍红"
