@@ -159,6 +159,23 @@ function runSearch(world, options) {
     assert.equal(runSearch(world, { allowStale: false, keptTool }).found, '')
 }
 
+// 1g. `build-info.js find` names the install of the same sources in the same configuration, else none.
+{
+    const tree = fs.mkdtempSync(path.join(os.tmpdir(), 'camel-find-'))
+    const tool = (...args) => spawnSync(process.execPath, [path.join(root, 'scripts', 'build-info.js'), ...args, '--root', tree], { encoding: 'utf8' })
+    fs.mkdirSync(path.join(tree, 'src'))
+    fs.writeFileSync(path.join(tree, 'src', 'a.cpp'), 'int a;\n')
+    for (const [tag, config] of [['one', 'Release'], ['two', 'RelWithDebInfo']]) assert.equal(tool('stamp', '--tag', tag, '--config', config).status, 0)
+    const installs = ['none', 'two', 'one'].map((tag) => path.join(tree, 'out', tag))
+    assert.equal(tool('find', '--config', 'Release', ...installs).stdout.trim(), installs[2])
+    assert.equal(tool('find', '--config', 'RelWithDebInfo', ...installs).stdout.trim(), installs[1])
+    assert.equal(tool('find', '--config', 'Debug', ...installs).status, 4)
+    fs.writeFileSync(path.join(tree, 'src', 'a.cpp'), 'int b;\n')
+    const moved = tool('find', '--config', 'Release', ...installs)
+    assert.equal(moved.status, 4)
+    assert.equal(moved.stdout, '')
+}
+
 // 2. what the runner takes for a crash, and how it starts a case that may crash
 assert.equal(crashSignalOf(null, 'SIGSEGV'), 'SIGSEGV')
 assert.equal(crashSignalOf(139, null), 'SIGSEGV')

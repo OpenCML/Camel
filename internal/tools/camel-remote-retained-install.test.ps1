@@ -45,6 +45,14 @@ Check 'the kept install goes through the same lock and stamp check as any candid
 # tool writes it, on two scratch trees, with the lock tool and `ln` stood in for (Git bash makes copies
 # of links); what it must do is move the run to its checkout, or change nothing the run reads.
 $block = [regex]::Match($runScript, '(?s)# >>> plan_from_kept\r?\n(.*?)# <<< plan_from_kept').Groups[1].Value.Replace('`$', '$')
+$reuse = [regex]::Match($runScript, '(?s)# >>> reuse_kept_build\r?\n(.*?)# <<< reuse_kept_build').Groups[1].Value.Replace('`$', '$')
+$block += "`n" + $reuse
+$slotAt = $runScript.IndexOf('take_slot build 7')
+$firstAsk = $runScript.IndexOf('&& reuse_kept_build "')
+$secondAsk = $runScript.IndexOf('&& reuse_kept_build "', $firstAsk + 1)
+$syncAt = $runScript.IndexOf('# >>> slot_tree_sync')
+Check 'a build is asked for among the kept ones before the slot wait and again once the slot is held' ($firstAsk -ge 0 -and $slotAt -gt $firstAsk -and $secondAsk -gt $slotAt -and $syncAt -gt $secondAsk) "first $firstAsk, slot $slotAt, second $secondAsk, tree $syncAt"
+Check 'a promotion, an instrumented build and a run that reads the build tree are built' ($runScript.Contains('[ "$readingKind" != promote ] && [ -z ''$Sanitize'' ] && [ ''$Generate'' != ''True'' ] && [ -z ''$slotCheckList'' ]')) 'one of them may read another build'
 Check 'the run script carries the move to the kept install' ($block.Contains('plan_from_kept()')) 'the plan_from_kept markers are missing'
 $callAt = $runScript.IndexOf('elif ! plan_from_kept "')
 $releaseAt = $runScript.IndexOf('release_slot 7', [Math]::Max($callAt, 0))
@@ -62,6 +70,7 @@ root=$(mktemp -d)
 cat > "$root/tool.sh" <<'TOOL'
 case "$1" in
     install-lock-path) echo "$TOOL_ROOT/kept.lock" ;;
+    retained-path) echo "$TOOL_ROOT/all/$2/$3" ;;
     install-lock) [ ! -e "$TOOL_ROOT/refuse-lock" ] ;;
 esac
 TOOL
@@ -90,6 +99,30 @@ fresh; rm -rf "$root/kept.buildtree"
 plan_from_kept "$root/at" "$root/kept" latest; [ $? = 1 ] && where slot; say $? INCOMPLETE_STAYS
 fresh; touch "$root/refuse-lock"
 plan_from_kept "$root/at" "$root/kept" latest; [ $? = 1 ] && where slot; say $? UNLOCKED_STAYS
+# one kept install per tree; the stand-in answers the one whose stamp is the checkout's, once per line of `asks`
+kept_of() {
+    mkdir -p "$root/all/$1/latest/bin" "$root/all/$1/latest.buildtree"
+    echo "$2" > "$root/all/$1/latest/build-info.json"
+    echo "binary of $1" > "$root/all/$1/latest/bin/camel"
+    echo "camel 1 $(sha256sum < "$root/all/$1/latest/bin/camel" | cut -d' ' -f1)" > "$root/all/$1/latest/.camel-artefacts"
+}
+reuse_world() {
+    fresh; rm -rf "$root/all" "$root/refuse-lock"; mkdir -p "$root/at/scripts"
+    echo mine > "$root/at/fp"; echo 2 > "$root/at/asks"
+    cat > "$root/at/scripts/build-info.js" <<'JS'
+const fs = require('fs'), a = process.argv.slice(2)
+const root = a[a.indexOf('--root') + 1], left = Number(fs.readFileSync(root + '/asks', 'utf8'))
+fs.writeFileSync(root + '/asks', String(left - 1))
+const hit = left > 0 && a.slice(a.indexOf('--root') + 2).find((one) => fs.readFileSync(one + '/build-info.json', 'utf8') === fs.readFileSync(root + '/fp', 'utf8'))
+if (!hit) process.exit(4)
+console.log(hit)
+JS
+    kept_of other theirs; kept_of same mine; R="$root/at"; cd "$R"; unset CAMEL_PLAN_INSTALL
+}
+reuse_world; reuse_kept_build "$root/at" latest Release > /dev/null; [ $? = 0 ] && [ "$(cat "$CAMEL_PLAN_INSTALL/bin/camel")" = 'binary of same' ]; say $? REUSED
+reuse_world; echo none > "$root/at/fp"; reuse_kept_build "$root/at" latest Release; [ $? = 1 ] && [ ! -e "$root/at/out/latest" ]; say $? NONE_BUILDS
+reuse_world; echo 1 > "$root/at/asks"; reuse_kept_build "$root/at" latest Release; [ $? = 1 ] && [ -z "${CAMEL_PLAN_INSTALL:-}" ]; say $? REPLACED_BUILDS
+reuse_world; echo other > "$root/all/same/latest/bin/camel"; reuse_kept_build "$root/at" latest Release; [ $? = 1 ] && [ -z "${CAMEL_PLAN_INSTALL:-}" ]; say $? DAMAGED_BUILDS
 cd /; rm -rf "$root"
 '@
 $file = [System.IO.Path]::GetTempFileName()
@@ -102,7 +135,11 @@ foreach ($one in @(
         @('READS_KEPT', 'out/<tag> and the plan name the kept install'), @('PRODUCTS', 'the kept build products replace older ones'),
         @('REAL_INSTALL_LEFT', 'an install that is really in the checkout is left, and the run stays in the slot'),
         @('INCOMPLETE_STAYS', 'a copy without its build products leaves the run in the slot'),
-        @('UNLOCKED_STAYS', 'a copy that cannot be locked leaves the run in the slot'))) {
+        @('UNLOCKED_STAYS', 'a copy that cannot be locked leaves the run in the slot'),
+        @('REUSED', 'a build another tree kept of these sources is read'),
+        @('NONE_BUILDS', 'no kept build of these sources: the run builds, and the checkout is as it was'),
+        @('REPLACED_BUILDS', 'a kept build replaced before it was locked is not read'),
+        @('DAMAGED_BUILDS', 'a kept build whose binary is not the recorded one is not read'))) {
     Check $one[1] ($out -match "(?m)^$($one[0])=yes") $out
 }
 

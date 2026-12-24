@@ -13,6 +13,7 @@
  *   node scripts/build-info.js check --install DIR [--config Release|Debug] [--root DIR]
  *   node scripts/build-info.js show  --tag latest [--root DIR]
  *   node scripts/build-info.js show  --install DIR [--root DIR]
+ *   node scripts/build-info.js find  --config Release [--root DIR] INSTALL...
  *   node scripts/build-info.js stamp --tag TAG [--config Release] [--root DIR]
  *
  * `check` and `show` take `--install DIR` instead of `--tag`: they read `DIR/build-info.json` and
@@ -20,6 +21,10 @@
  * describes, so an install outside this tree's `out/` is read by its own path rather than assumed
  * uncomparable; the fingerprint then decides whether it is this tree's build. (`stamp` writes the
  * file a build writes, so it names a tag and takes no `--install`.)
+ *
+ * `find` prints the first INSTALL whose stamp matches these sources, these options and that
+ * configuration, and exits 4 with no output when none does: what a run asks before it builds, so one
+ * tree is hashed once however many installs are kept.
  *
  * `check` is what `camel-remote.ps1 -NoBuild` runs on the host before the plan:
  *
@@ -77,19 +82,19 @@ function usage(message) {
     if (message) {
         console.error(`[build-info] ${message}`)
     }
-    console.error('usage: node scripts/build-info.js check|show|stamp [--tag latest|debug|<tag>] [--install DIR] [--allow-stale] [--config Release|Debug] [--root DIR]')
+    console.error('usage: node scripts/build-info.js check|show|find|stamp [--tag latest|debug|<tag>] [--install DIR] [--allow-stale] [--config Release|Debug] [--root DIR]')
     process.exit(EXIT_USAGE)
 }
 
 function parseArgs(argv) {
-    const options = { command: null, tag: 'latest', allowStale: false, config: null, root: BASEDIR, install: null }
+    const options = { command: null, tag: 'latest', allowStale: false, config: null, root: BASEDIR, install: null, installs: [] }
     for (let i = 0; i < argv.length; i++) {
         const arg = argv[i]
         const next = () => {
             if (i + 1 >= argv.length) usage(`${arg} needs a value`)
             return argv[++i]
         }
-        if (arg === 'check' || arg === 'show' || arg === 'stamp') {
+        if (options.command === null && ['check', 'show', 'find', 'stamp'].includes(arg)) {
             options.command = arg
         } else if (arg === '--tag') {
             options.tag = next()
@@ -111,6 +116,8 @@ function parseArgs(argv) {
             options.allowStale = true
         } else if (arg === '--help' || arg === '-h') {
             usage()
+        } else if (options.command === 'find' && !arg.startsWith('-')) {
+            options.installs.push(path.resolve(arg))
         } else {
             usage(`unknown argument "${arg}"`)
         }
@@ -443,6 +450,27 @@ function commandCheck(options) {
     }
 }
 
+function commandFind(options) {
+    if (!options.config) usage('find needs --config: two configurations of one tree are two installs')
+    let here = null
+    for (const install of options.installs) {
+        let stamp
+        try {
+            stamp = JSON.parse(fs.readFileSync(path.join(install, BUILD_INFO_FILE), 'utf-8'))
+        } catch {
+            continue // no stamp, or one being written: not an install to read
+        }
+        if (stamp?.schema !== BUILD_INFO_SCHEMA || stamp.fingerprint?.version !== FINGERPRINT_VERSION) continue
+        if (stamp.buildOptions?.version !== BUILD_OPTIONS_VERSION || stamp.config !== options.config) continue
+        here ??= { sources: sourceFingerprint(options.root).hash, options: buildOptions(options.root).hash }
+        if (stamp.fingerprint.hash === here.sources && stamp.buildOptions.hash === here.options) {
+            console.log(install)
+            return
+        }
+    }
+    process.exit(EXIT_STALE)
+}
+
 function commandShow(options) {
     const { label, stampPath } = stampTarget(options)
     if (!fs.existsSync(stampPath)) {
@@ -470,6 +498,8 @@ function main() {
         commandCheck(options)
     } else if (options.command === 'show') {
         commandShow(options)
+    } else if (options.command === 'find') {
+        commandFind(options)
     } else {
         // `stamp` writes the same file collect-out writes. It exists for the report's local
         // preflight and for inspecting what a build would record; it is not part of a build.
