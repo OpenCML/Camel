@@ -4110,13 +4110,27 @@ compile_graph_ptr_t Builder::instantiateGeneric(
             // binding adds only the resource the call's position names, in the clause's own text.
             // Function and stream are one branch: both bind by the clause, while `bindingsText` and
             // the instance key keep the whole bound type so instances differing only in resources
-            // stay distinct.
-            const std::string clause =
-                bound->code() == TypeCode::Stream
-                    ? camel::core::sem::toString(
-                          static_cast<const StreamType *>(bound)->resources())
-                    : camel::core::sem::toString(
-                          static_cast<const FunctionType *>(bound)->resources());
+            // stay distinct. A callback's clause names its parameters the way its own type text
+            // does; without the names the clause would print `#0` for `item`, and the name of an
+            // instance would stop being the name its source uses.
+            std::string clause;
+            if (bound->code() == TypeCode::Stream) {
+                clause =
+                    camel::core::sem::toString(static_cast<const StreamType *>(bound)->resources());
+            } else {
+                const auto *callback = static_cast<const FunctionType *>(bound);
+                std::vector<std::string_view> argNames;
+                if (callback->hasArgNames()) {
+                    const size_t count = callback->withTypesCount() + callback->normTypesCount();
+                    argNames.reserve(count);
+                    for (size_t i = 0; i < count; ++i) {
+                        argNames.push_back(callback->argNameAt(i));
+                    }
+                }
+                camel::core::sem::SignatureText text;
+                text.argNames = argNames;
+                clause        = camel::core::sem::toString(callback->resources(), text);
+            }
             if (!clause.empty()) {
                 typeText += (typeText.empty() ? "" : ", ") + clause;
             }
