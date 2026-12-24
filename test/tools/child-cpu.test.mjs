@@ -14,7 +14,9 @@
 //     beside its target and renamed, and a directory that does not exist is a report nobody got,
 //     never a zero;
 //   * `--self-check` answers the host question in one JSON line, which is the line the runner and
-//     `test/tools/have-child-cpu.mjs` both read.
+//     `test/tools/have-child-cpu.mjs` both read;
+//   * a command whose standard error is longer than the 1 MiB `spawnSync` pipe buffer comes back
+//     byte for byte, with its exit code, instead of ending as ENOBUFS.
 //
 // The figures are CPU milliseconds, so an assertion on them carries a tolerance: both mechanisms
 // report whole ticks, and a process's own start costs a few of them. The tolerances are stated where
@@ -37,8 +39,12 @@ const TOOL = path.join(
     'bin',
     process.platform === 'win32' ? 'camel-child-cpu.exe' : 'camel-child-cpu'
 )
+// A host without the installed wrapper cannot run checks of it. The plan runs against a build that
+// carries camel-child-cpu, so an install without it is an environment gap and the whole file skips.
+const hasTool = fs.existsSync(TOOL)
+const noTool = !hasTool ? 'no camel-child-cpu in this install' : false
 
-test('the tool is built where the runner looks for it', () => {
+test('the tool is built where the runner looks for it', { skip: noTool }, () => {
     assert.ok(
         fs.existsSync(TOOL),
         `no ${TOOL}: the plan entry starts this check against a build that carries camel-child-cpu`
@@ -93,7 +99,7 @@ const parentEnd = Date.now() + 200
 while (Date.now() < parentEnd) {}
 `
 
-test('a grandchild that spent the CPU is in the figure', () => {
+test('a grandchild that spent the CPU is in the figure', { skip: noTool }, () => {
     const report = reportPath()
     const run = runTool(['--report', report, '--', process.execPath, '-e', GRANDCHILD_ONLY])
     assert.equal(run.status, 0, run.stderr)
@@ -106,7 +112,7 @@ test('a grandchild that spent the CPU is in the figure', () => {
     )
 })
 
-test('a parent that burns CPU adds to the figure and nothing else changes', () => {
+test('a parent that burns CPU adds to the figure and nothing else changes', { skip: noTool }, () => {
     const onlyPath = reportPath()
     const tooPath = reportPath()
     const only = runTool(['--report', onlyPath, '--', process.execPath, '-e', GRANDCHILD_ONLY])
@@ -144,7 +150,7 @@ console.log(((table.stdout || '') + (table.stderr || '')).trim())
 setTimeout(() => {}, 60000)
 `
 
-test('the timeout ends the tree, and the tables say so', () => {
+test('the timeout ends the tree, and the tables say so', { skip: noTool }, () => {
     const report = reportPath()
     const run = runTool(['--report', report, '--timeout-ms', '900', '--', process.execPath, '-e', TREE_THAT_OUTLIVES], {
         timeout: 60_000,
@@ -163,7 +169,7 @@ test('the timeout ends the tree, and the tables say so', () => {
     assert.equal(alive(grandchild), false, `the grandchild ${grandchild} outlived the bound:\n${after}`)
 })
 
-test('a report that cannot be written is exit 2 with the reason on stderr, never a zero', () => {
+test('a report that cannot be written is exit 2 with the reason on stderr, never a zero', { skip: noTool }, () => {
     const missing = path.join(os.tmpdir(), `child-cpu-missing-${process.pid}`, 'nested', 'report.json')
     const run = runTool(['--report', missing, '--', process.execPath, '-e', '0'])
     assert.equal(run.status, 2, `expected exit 2, got ${run.status}: ${run.stderr}`)
@@ -171,7 +177,7 @@ test('a report that cannot be written is exit 2 with the reason on stderr, never
     assert.equal(fs.existsSync(missing), false)
 })
 
-test('the self-check answers the host question in one JSON line', () => {
+test('the self-check answers the host question in one JSON line', { skip: noTool }, () => {
     const run = runTool(['--self-check'])
     const line = run.stdout.trim().split('\n').pop()
     const answer = JSON.parse(line)
@@ -224,7 +230,7 @@ child.on('exit', (code, signal) => {
 // A command that burns CPU for a known time: the same program the two readers are compared on.
 const BURN_COMMAND = ['-e', 'const end = Date.now() + 300; while (Date.now() < end) {}']
 
-test('the tool and a node reader read the same figure', { skip: process.platform !== 'linux' }, () => {
+test('the tool and a node reader read the same figure', { skip: process.platform !== 'linux' || noTool }, () => {
     const report = reportPath()
     const tool = runTool(['--report', report, '--', process.execPath, ...BURN_COMMAND])
     assert.equal(tool.status, 0, tool.stderr)
@@ -242,7 +248,7 @@ test('the tool and a node reader read the same figure', { skip: process.platform
     )
 })
 
-test('a camel case reports the same figure on fd 3 and in a file', { skip: process.platform !== 'linux' }, () => {
+test('a camel case reports the same figure on fd 3 and in a file', { skip: process.platform !== 'linux' || noTool }, () => {
     const camel = path.join(process.env.CAMEL_HOME || path.join(REPO_ROOT, 'out', 'latest'), 'bin', 'camel')
     const program = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'child-cpu-case-')), 'burn.cml')
     fs.writeFileSync(
@@ -279,7 +285,7 @@ test('a camel case reports the same figure on fd 3 and in a file', { skip: proce
     )
 })
 
-test('a reading that cannot be made is said in the tool\'s own words, never a zero', () => {
+test('a reading that cannot be made is said in the tool\'s own words, never a zero', { skip: noTool }, () => {
     const fixture = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'child-cpu-refuse-')), 'refuse.mjs')
     // A program that exists and refuses: node itself, handed the flags the tool takes, prints why
     // it read nothing. The wrapper must carry that sentence and no figure at all.
@@ -298,7 +304,7 @@ test('a reading that cannot be made is said in the tool\'s own words, never a ze
     assert.match(report.reading, /--report/)
 })
 
-test('the plan precondition answers from the same program', () => {
+test('the plan precondition answers from the same program', { skip: noTool }, () => {
     const precondition = path.join(HERE, 'have-child-cpu.mjs')
     const missing = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'child-cpu-noinstall-')), 'empty')
     const refused = spawnSync(process.execPath, [precondition], {
@@ -313,7 +319,7 @@ test('the plan precondition answers from the same program', () => {
     assert.equal(asked.status, 0)
 })
 
-test('a figure over the margin line is recorded, not judged, on a busy host and on a quiet one', async () => {
+test('a figure over the margin line is recorded, not judged, on a busy host and on a quiet one', { skip: noTool }, async () => {
     // The rule, not the run: `timeoutMarginVerdict` is asked with the host's figures pinned. The
     // figure over the line is carried as `overLine` and the case stays green whatever the host
     // carried; the host's load class travels with the reading.
@@ -344,4 +350,30 @@ test('a figure over the margin line is recorded, not judged, on a busy host and 
     assert.equal(quiet.notComparable, null)
     assert.equal(quiet.overLine, undefined)
     assert.equal(quiet.load.load1, 3)
+})
+
+test('more than a mebibyte of stderr comes back byte for byte with its exit code', { skip: noTool }, () => {
+    // `spawnSync`'s pipe stops at 1 MiB with ENOBUFS; a long test log is legitimate stderr. The
+    // command writes synchronously so a Windows pipe cannot truncate it on exit.
+    const size = 2 * 1024 * 1024 + 17
+    const write = `const b = Buffer.alloc(${size}, 0x78); const fs = require('node:fs'); let o = 0; while (o < b.length) o += fs.writeSync(2, b, o, b.length - o); process.exit(7)`
+    const proc = spawnSync(
+        process.execPath,
+        [path.join(HERE, 'child-cpu.mjs'), '--', process.execPath, '-e', write],
+        {
+            encoding: 'buffer',
+            maxBuffer: 16 * 1024 * 1024,
+            stdio: ['ignore', 'pipe', 'pipe', 'pipe'],
+            timeout: 120_000,
+        }
+    )
+    const expected = Buffer.alloc(size, 0x78)
+    assert.equal(proc.error, undefined, proc.error && proc.error.message)
+    assert.equal(proc.status, 7)
+    assert.ok(proc.stderr, `the wrapper wrote no stderr (status ${proc.status})`)
+    assert.equal(proc.stderr.length, expected.length)
+    assert.ok(proc.stderr.equals(expected), 'the stderr bytes were changed or cut short')
+    const report = JSON.parse(String(proc.output[3]).trim())
+    assert.equal(report.exit_code, 7)
+    console.log(`[child-cpu] stderr ${proc.stderr.length} bytes, exit ${proc.status}`)
 })

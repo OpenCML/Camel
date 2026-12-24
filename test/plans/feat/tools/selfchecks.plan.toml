@@ -1663,7 +1663,7 @@ timeout_ms = 180000
 [[tests]]
 name = "selfchecks.child_cpu"
 tier = "slow"
-desc = "`test/tools/child-cpu.test.mjs`: the reading a case's timeout margin is judged on, and the kill that ends a case's tree -- a grandchild's CPU is in the figure whether or not its parent burned CPU, a timeout leaves no process of the tree behind (the process table before and after the bound are printed as read, and the pid is gone between them), a report that cannot be written is exit 2 with the reason on stderr rather than a zero, and `--self-check` answers the host question in one JSON line with the mechanism named."
+desc = "`test/tools/child-cpu.test.mjs`: the reading a case's timeout margin is judged on, and the kill that ends a case's tree -- a grandchild's CPU is in the figure whether or not its parent burned CPU, a timeout leaves no process of the tree behind (the process table before and after the bound are printed as read, and the pid is gone between them), a report that cannot be written is exit 2 with the reason on stderr rather than a zero, `--self-check` answers the host question in one JSON line with the mechanism named, and a command's standard error longer than one MiB is returned byte for byte with its exit code instead of ending at the wrapper's pipe buffer."
 kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/child-cpu.test.mjs"

@@ -95,6 +95,7 @@ done = "所有权写明并落地；leak 归零或转绿；changed new=0；guards
 id = "C-1216-558"
 do = "多输出区提取出的 Tuple 挂在制作图常量池上，制作图重编码后旧图被丢、池未交还；定旧制作图回收时的交还（graph_values.cpp:87 残留 7 条）"
 done = "旧制作图回收时交还其常量池；该 site 报告归零或转绿；changed new=0；guards/AST/traces"
+after = ["C-1216-545"]
 
 [[card]]
 id = "C-1216-559"
