@@ -321,7 +321,7 @@ void rebindFunctionValuesInSlot(
     const EnvTable *enclosingTable,
     std::unordered_map<const GCGraph *, const EnvTable *> &graphTables,
     std::vector<GCGraph *> &pending, const std::unordered_set<const GCGraph *> &allowed,
-    const std::unordered_set<const GCGraph *> &processed) {
+    const std::unordered_set<const GCGraph *> &processed, const GCGraph *holder) {
     using namespace camel::core;
     if (type == nullptr || slot == NullSlot || !shouldTraverseStaticSlotType(type)) {
         return;
@@ -363,11 +363,17 @@ void rebindFunctionValuesInSlot(
                 // The tables are attached after a cached body's graphs are installed; until then
                 // there is no table to bind and the value keeps the one it carried. Once a table
                 // set exists, a value no table reaches is refused rather than given a default.
+                const auto label = [](const GCGraph *graph) {
+                    return graph == nullptr
+                               ? std::string("<none>")
+                               : graph->name() + "#" + std::to_string(toValue(graph->id()));
+                };
                 GUARD(
                     table != nullptr || program.envTables() == nullptr,
-                    "Runtime function value names a graph no table reaches: a value a transform "
-                    "made takes the table of the graph that holds it, and this graph is held by "
-                    "none");
+                    "Runtime function value in graph '" + label(holder) + "' names graph '" +
+                        label(version) +
+                        "', which no table reaches: a value a transform made takes the table of "
+                        "the graph that holds it, and this graph is held by none");
                 function->rebind(&program, version, table);
                 if (table != nullptr && allowed.contains(version) && !processed.contains(version)) {
                     auto [it, inserted] = graphTables.emplace(version, table);
@@ -395,7 +401,8 @@ void rebindFunctionValuesInSlot(
                 graphTables,
                 pending,
                 allowed,
-                processed);
+                processed,
+                holder);
         }
         return;
     }
@@ -415,7 +422,8 @@ void rebindFunctionValuesInSlot(
                 graphTables,
                 pending,
                 allowed,
-                processed);
+                processed,
+                holder);
         }
         return;
     }
@@ -435,7 +443,8 @@ void rebindFunctionValuesInSlot(
                 graphTables,
                 pending,
                 allowed,
-                processed);
+                processed,
+                holder);
         }
         return;
     }
@@ -455,7 +464,8 @@ void rebindFunctionValuesInSlot(
                 graphTables,
                 pending,
                 allowed,
-                processed);
+                processed,
+                holder);
         }
         return;
     }
@@ -474,7 +484,8 @@ void rebindFunctionValuesInSlot(
                         graphTables,
                         pending,
                         allowed,
-                        processed);
+                        processed,
+                        holder);
                 });
         }
         return;
@@ -551,7 +562,8 @@ void rebindProgramFunctionValues(Program &program, std::span<GCGraph *const> gra
                     graphTables,
                     pending,
                     allowed,
-                    processed);
+                    processed,
+                    graph);
             }
         }
         propagate(graph, home);
