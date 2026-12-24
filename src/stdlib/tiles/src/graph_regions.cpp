@@ -3,7 +3,6 @@
 
 // Partition the dependency DAG using placement facts and the compiler's lowering checks.
 
-#include "camel/core/context/context.h"
 #include "camel/core/operator_semantics.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/func.h"
@@ -15,7 +14,6 @@
 #include "camel/graph/oper_shape.h"
 #include "camel/ops/operator_record.h"
 #include "camel/runtime/control_regions.h"
-#include "camel/runtime/draft_session.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/node_operator_view.h"
@@ -780,16 +778,12 @@ void writeAnalysis(
 }
 } // namespace
 std::string inspectRegions(
-    const ::Function &function, const std::shared_ptr<camel::core::context::Context> &context,
-    camel::facts::Store &facts, std::span<const RegionSegment> segments) {
-    if (function.graph() == nullptr) {
-        return "{\"schema\":1,\"segments\":[]}";
-    }
-    // The table is the compiler's view of the value's closure, so it says the same thing the pass
-    // would: code written in a `#on(tiles::gpu(0))` scope's arm or loop is a segment of that region
+    const rt::Program &graphs, const rt::GCGraph &graph, camel::facts::Store &facts,
+    std::span<const RegionSegment> segments) {
+    // The table is the compiler's view of the program, so it says the same thing the pass would:
+    // code written in a `#on(tiles::gpu(0))` scope's arm or loop is a segment of that region
     // (docs/design/gpu/README.cn.md 2.5).
-    camel::runtime::GraphDraftGroup closure(context, &function);
-    const GpuScopes scopes(*closure.program());
+    const GpuScopes scopes(graphs);
     std::ostringstream out;
     out << "{\"schema\":1";
     std::vector<rt::gc_node_ref_t> cut;
@@ -809,12 +803,11 @@ std::string inspectRegions(
         // The segment's own regions: the code the pass moved into it, cut as the graph it now is.
         // No scope covers a segment's graphs; the analysis a graph with no scope takes is the one
         // the report has always shown.
-        camel::runtime::GraphDraftGroup segmentClosure(context, segment.graph);
-        writeAnalysis(out, *segmentClosure.program(), *segment.graph->graph(), facts, nullptr);
+        writeAnalysis(out, graphs, *segment.graph->graph(), facts, nullptr);
         out << '}';
     }
     out << "],";
-    writeAnalysis(out, *closure.program(), *function.graph(), facts, &scopes, cut);
+    writeAnalysis(out, graphs, graph, facts, &scopes, cut);
     out << '}';
     return out.str();
 }

@@ -32,9 +32,7 @@
 #include "camel/core/tangent_space.h"
 #include "camel/core/type/resolver.h"
 #include "camel/core/type/typecall.h"
-#include "camel/runtime/draft_session.h"
 #include "camel/runtime/program.h"
-#include "camel/runtime/reachable.h"
 #include "camel/runtime/writings.h"
 #include "camel/utils/type.h"
 
@@ -285,16 +283,8 @@ slot_t liftTransposeKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             "transforms: the lift of a transpose needs the lifted function value");
     }
     const camel::runtime::GraphId from = lifted->graph()->lineage();
-    camel::runtime::GCGraph *code      = nullptr;
-    if (camel::runtime::isValid(from)) {
-        for (const auto &[graph, home] : camel::runtime::reachableGraphTables(*lifted)) {
-            (void)home;
-            if (graph != nullptr && graph->id() == from) {
-                code = graph;
-                break;
-            }
-        }
-    }
+    const camel::runtime::GCGraph *code =
+        camel::runtime::isValid(from) ? lifted->program()->graph(from) : nullptr;
     if (code == nullptr) {
         throwRuntimeFault(
             RuntimeDiag::RuntimeError,
@@ -322,14 +312,12 @@ slot_t liftTransposeKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         }
         capturedType = camel::core::type::TupleType::create(members);
     }
-    camel::runtime::GraphDraftGroup closure(ctx.shared_from_this(), lifted);
-    const camel::runtime::Program *closureProgram = closure.program();
-    ::Function *original                          = ::Function::create(
-        closureProgram,
-        code,
+    ::Function *original = ::Function::create(
+        lifted->program(),
+        lifted->program()->graph(from),
         capturedType,
         mm::autoSpace(),
-        closureProgram->tableForGraph(code));
+        lifted->envTable());
     for (size_t i = 0; i < captures; ++i) {
         original->tuple()->set<slot_t>(i, carried->get<slot_t>(i), capturedType);
     }
@@ -341,8 +329,13 @@ slot_t liftTransposeKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     // forward host was registered with, which is the same family a call through `reinterp` names by
     // the type of the value it carries.
     const camel::core::RuleFamily family = ruleFamilyOfCall(nullptr, &jvpKernel);
-    const JvpGraph built =
-        buildJvpGraph(ctx.shared_from_this(), transposed, readings(), family, directions);
+    const JvpGraph built                 = buildJvpGraph(
+        ctx.shared_from_this(),
+        transposed->program(),
+        transposed->graph(),
+        readings(),
+        family,
+        directions);
     if (built.graph == nullptr) {
         raiseRefusal(TransformName::Jvp, built.stop);
     }
