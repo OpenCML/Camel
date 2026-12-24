@@ -42,3 +42,11 @@ D-1224-114 三原文：
 D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的，满足四条且一天以上没动的整类可删，删前存名单；/tmp 里其余的仍只列。
 
 执行注（协调者）：四条里有一条核不出来，就归（3），不删。
+
+### 2026-12-25T23:05 工作站 git 三处慢/超时已定位（D-1224-157）：commit-graph 旧 + C-603 三个孤儿 du 扫 D:；C-634 关
+
+- 工作站（22:54 采）：`git for-each-ref --no-merged=…` rc=0 但 **80.17 s**（不是失败，是慢）；`git fetch` 三次 25.0/22.0/22.7 s（rc=0）；CPU 35%、内存 16.7/63.7 GB 空闲、磁盘队列 0、D: 空闲 35.05 GB（未满）；TOP CPU 是 pwsh/WmiPrvSE/git；TOP IO 是 Code.exe 122 MB/s。
+- 根因① **commit-graph 停在 12/03**（1.8 MB，verify rc=0 但旧）；② **C-603 三条孤儿 `du.exe` 并发扫 `/d/Projects`**（56020 自 22:09:24、32300 自 22:16:42、21268 自 22:41:19，父 shell 已退）压 D: 元数据 IO。
+- 处置：`git -C D:\Projects\Camel commit-graph write --reachable`（106 s，rc=0）→ `for-each-ref` **1.78 s**；`fetch` 17 s；graph-fuse 结束三条 du + Robocopy 53344（其自己记录 PID），改串行单目录扫描。另在跑 git 全是车道 `camel-remote` 的 staging/scratch（正常）。
+- C-603 清理进度：host `/tmp` 旧类（cml* 4.8G、merge* 618M、tmp* 196M、guards* 31M、child* 2.9M 共约 5.6G）+ 旧安装（c300-inst 3.3G + c359_lm_* 5.4G）已删，host `/` 空闲 69.5→85.3 GB、/tmp 38→27G；D:\Temp 旧 camel-remote-* 20,457 项/30.6G 单进程删中（名单 D:\Temp\c603-d-temp-remote-delete-list.txt）；Camel 32.38G、Camel-wt 18.41G 已量。
+- C-1216-634 关（原因见上；非偶发）。

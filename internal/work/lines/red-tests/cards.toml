@@ -43,3 +43,68 @@ id = "C-1216-632"
 do = "GPU 12 未录红+6 被拒逐条定因，按因归组一因一卡；用 348 前晋级日志定首次变红趟+提交区间收窄（不逐条二分）；GpuScopeUnsupported 5 条查是否收窄判据；async_native_submissions（CUDA_ERROR_ILLEGAL_ADDRESS 内存错）单独卡优先；shape_*/rank_guard 4 查文字/位置；占卡按例外表登记、改坏不准登记。"
 done = "12+6 逐条归因（一因一卡）；seat-2 重读清单用上；例外表登记带证据；async 与文字/位置各开卡；guards/AST；规则 29/30。"
 after = ["C-1216-602"]
+
+[[card]]
+id = "C-1216-635"
+do = "GPU 位置期望过期（3 条）：shape_index_out_of_range(13:45)、rank_guard_fault_at_source(10:10)、shape_metadata_list_division_by_zero(8:46)——c81e726adb 加 #on 两行后期望未跟。按规则 29 把三处期望改到实际行号（非放宽）。"
+done = "三条期望改 13/10/8 行；点名三例绿；-Changed 对当表 new=0；guards/AST/traces；规则 29 单列。"
+
+[[card]]
+id = "C-1216-636"
+do = "scalar_zero_control.fvm：期望 exit 1+division by zero at Tiles node，实际 exit 0 输出 []；let q = 1.0 / b 未使用被 DCE。先裁“未使用除法是否允许 DCE”：是则改用例让 q 被用，否则是 Tiles 负数求值语义缺口并修。"
+done = "裁定+修/改齐；该例绿；300/600 次稳定；-Changed new=0；规则 29/30。"
+
+[[card]]
+id = "C-1216-638"
+do = "nofallback.loop_is_a_segment：期望 1 region、无 control_edge，实际 regions:[]、excluded 含 node 8 unsupported_loop_form、node 12 unsupported_operator；loop 未成 segment。查是 segment 功能缺口还是期望过期。"
+done = "定因+修/改齐；该例绿；-Changed new=0；规则 29/30。"
+
+[[card]]
+id = "C-1216-639"
+do = "private_pullback_host_observation：host_mirror.py:28 captures=[] 期望 1；GIR 无 download_block→BIND 的 context 边；私有 pullback host mirror 未产生。查 lowering 回归还是期望过期。"
+done = "定因+修/改齐；该例绿；-Changed new=0；规则 29/30。"
+
+[[card]]
+id = "C-1216-640"
+do = "adam_three_rounds_cuda：verify 期望只 1 个 Model、无 (Model,Model)；实际 N08 (Model,Model)、N5B/N5E/N61 每轮一个 Model、N64 int[1]——每轮 model 下载/residency。核对“仅最终一次 model 下载”并修/改。"
+done = "定因+修/改齐；该例绿；-Changed new=0；规则 29/30。"
+
+[[card]]
+id = "C-1216-644"
+do = "GpuScopeUnsupported optional/tag 算子（one_sgd_update）：std:op/tag_is_null、tag_null_value、stol 无 device program。修 device program 或把该例拆到可上卡部分。"
+done = "该例绿；-Changed new=0；规则 29/30。"
+
+[[card]]
+id = "C-1216-645"
+do = "优先 async_native_submissions：tiles-async-check 输出池检查过，stderr load PTX: CUDA_ERROR_ILLEGAL_ADDRESS、exit 1；原生 async 内存错。查写坏/越界并修；单独卡。"
+done = "根因+修；该例绿且 300 次稳定；-Changed new=0；规则 30。"
+
+[[card]]
+id = "C-1216-646"
+do = "3 条 recorded（softmax/gelu/layer_norm_operators）的例外表原因“卡被别的用户占”在当前读数不成立：used 31/47/17 MiB 仍失败，std::gir 缺 tiles:run_preferred_resident、TILES_PLACEMENT 根为 host。核对 marker/placement；红则修、绿则删例外表 3 行。"
+done = "定因+修或删例外 3 行；-Changed new=0；规则 29/30。"
+
+[[card]]
+id = "C-1216-647"
+do = "c2_training_cpu_cuda 间歇超时：c4e/177ab 红为 subprocess.TimeoutExpired（125–134 s）、848/2e7bc/l6is PASS 67.68 s；负载下 flaky。查超时预算/负载敏感处并修，不开占卡。"
+done = "定因+修；300 次稳定；-Changed new=0。"
+
+[[card]]
+id = "C-1216-637"
+do = "loop_boundaries.cml:34:21 conditional 仍 f32(n) 报 StreamInValuePosition；同文件 effect/crosslane 已用 ->last。把 conditional 迁到 ->last/last_or，或按 loop 新值语义改期望。"
+done = "该例绿；同 plan 复核；-Changed new=0；规则 29/30。"
+
+[[card]]
+id = "C-1216-641"
+do = "tiles:inspect/source 拒纯 loop（static_loop_device、multi_state_loop_device、nested_loop_state）：GraphNoDeviceProgram requires a pure static For loop；compiler.cpp:1061-1070 regions.body.pure() 为假。查因修。"
+done = "三例绿；-Changed new=0；guards/AST/traces；规则 29/30。"
+
+[[card]]
+id = "C-1216-642"
+do = "GpuScopeUnsupported（returned_loss_pullback、range_used_only_for_plan）：std:struct/range、std:op/sub_l 在 shape/plan 位置被要求 device program（transpose.cml:1062、range_plan_axes.cml:6）。确认 plan-only 不应要求并修。"
+done = "两例绿；-Changed new=0；规则 29/30。"
+
+[[card]]
+id = "C-1216-643"
+do = "GpuScopeUnsupported（counted_while_device、resident_loop_declares_its_blocks）：std:struct/append_arr、is_empty_arr、last_arr 无 device program（含 CPU device；prelude.cml:1645）。修或只给 CPU 许可。"
+done = "两例绿；-Changed new=0；规则 29/30。"
