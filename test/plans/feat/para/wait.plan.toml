@@ -415,7 +415,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "wait.p2_blocking.prl_t2.counts"
-desc = "The same two-wait virtual-clock program on `std::prl` with two workers: the stopping wait is only for the single-threaded root, so `std::prl` keeps its blocking wait there, the same bytes print, and no activation stops or falls back. Profile build: the same run, with the wait counters checked."
+desc = "The same two-wait virtual-clock program on `std::prl` with two workers: the stopping wait is only for the single-threaded root, so `std::prl` keeps the blocking wait for the root activation; the same bytes print and no activation suspends. The two root waits that stay blocking are counted as `fallback_other=2` -- `allowWait` is false at P > 1, and a wait that does not stop is a fallback -- and the other counters stay zero. Profile build: the same run, with the wait counters checked."
 kind = "behavior"
 build = ["profile"]
 case = "../../../cases/effects/virtual_clock_reads_its_own_moments.cml"
@@ -423,5 +423,5 @@ args = ["-t", "2", "${case}", "std::prl", "clock=virtual", "wait_stats=true"]
 backends = ["prl"]
 expect_exit = 0
 expect_stdout_exact = "VIRTUAL start=0.000 arrived=2.500 middle=2.500 end=3.000\n"
-expect_stderr_contains = ["[prl-wait] suspends=0 resumes=0 due_now=0 fallback_nested=0 fallback_producer=0 fallback_other=0"]
+expect_stderr_contains = ["[prl-wait] suspends=0 resumes=0 due_now=0 fallback_nested=0 fallback_producer=0 fallback_other=2"]
 timeout_ms = 30000

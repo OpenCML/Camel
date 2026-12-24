@@ -329,6 +329,19 @@ class CommitMadeGraphOrderTestPass : public RuntimeGraphRewritePass {
 };
 
 /**
+ * After a made graph is published, edit a graph the run actually calls and commit the edit. The
+ * reading is the value the returned program runs to: if an unchanged graph keeps a function value
+ * naming the prior program, editing `takes_int` must still be entered through the new program; a
+ * run that prints the old value executed the prior program's copy of the edited graph.
+ */
+inline constexpr const char *kCommitEditTakesIntTestPass = "test:commit_edit_takes_int";
+class CommitEditTakesIntTestPass : public RuntimeGraphRewritePass {
+  public:
+    using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
+};
+
+/**
  * Reads the same defect through the exemption every pass written in Camel has, in one run:
  * the program the fold above makes is handed to a pass written in Camel (`opt::cse`) with the
  * commit checks asked of such a pass exactly as this build asks them, and -- when that answer was
