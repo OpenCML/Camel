@@ -826,14 +826,23 @@ class ProgramScope {
  * dropped with the session, because the graph it was computed from does not outlive it. Nobody
  * else keeps a cache of a fact; a reader that finds its own cache beside this store has it there
  * for a reason that should be a kind of fact instead.
+ *
+ * The owner holds the store by a shared pointer and the registries that reach it from another
+ * thread hold weak ones: a graph's end pins the store before it tells it, so the store cannot be
+ * destroyed underneath the announcer. A store may outlive its owner by the short time a concurrent
+ * graph end holds it; the teardown paths (`~Store`, `graphGone`) use only the owner-free slot
+ * writes, never the owner's graph access.
  */
-class Store {
+class Store : public std::enable_shared_from_this<Store> {
   public:
+    /// The one way to make a store. It is shared because a graph's end can reach the stores that
+    /// were told about it from another thread: the registry keeps a weak reference to every live
+    /// store, and a thread that ends a graph pins the stores it will tell before it lets them go.
     /// `graphs` is how this store reads and versions the graphs its anchors name, which only the
     /// owner can say. `persistent` when the graphs it will be asked about outlive every change of
     /// them (a program's frozen graphs) and the answers are worth keeping; false for a session,
     /// whose answers are dropped with it in any case.
-    explicit Store(GraphAccess graphs, bool persistent = true);
+    static std::shared_ptr<Store> create(GraphAccess graphs, bool persistent = true);
     ~Store();
     Store(const Store &)            = delete;
     Store &operator=(const Store &) = delete;
@@ -946,6 +955,7 @@ class Store {
 
   private:
     friend class ProgramScope;
+    explicit Store(GraphAccess graphs, bool persistent);
     /// One stored fact: what it is about, the value, and what makes it stale.
     struct Entry {
         std::vector<Anchor> anchors;
@@ -1122,7 +1132,8 @@ GraphAccess frozenGraphs(
  *     (`camel/runtime/fact_slots.h`). The store is therefore the only place a fact about a draft
  *     lives, which is why a reader must ask it and cannot keep its own copy.
  *
- * A store over a draft is not persistent: `Store(access, false)`. The answers die with the draft
+ * A store over a draft is not persistent: `Store::create(access, false)`. The answers die with the
+ * draft
  * (`forgetGraph`, told from `~GraphDraft`), which is the lifetime core abstractions section 2 gives
  * them -- a draft's results are dropped with the session.
  */

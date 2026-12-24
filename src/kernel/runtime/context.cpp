@@ -521,7 +521,7 @@ context_ptr_t Context::create(const EntryConfig &entryConf, const DiagsConfig &d
     // which program that is (`programOf`, by identity, not by a representation or an address). The
     // graph space's store cannot answer this itself -- a graph does not know its program -- and a
     // fact that walks calls (`arrangeable`) reads it here.
-    ctx->factsStore_ = std::make_unique<camel::facts::Store>(
+    ctx->factsStore_ = camel::facts::Store::create(
         camel::facts::frozenGraphs(
             [context = ctx.get()](const camel::graph::Graph &graph, camel::facts::NodeId node)
                 -> const camel::graph::Graph * {

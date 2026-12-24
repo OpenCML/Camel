@@ -500,7 +500,8 @@ int runSelfCheck() {
             return it == versions.end() ? std::uint64_t{0} : it->second;
         },
     };
-    facts::Store store(access);
+    const std::shared_ptr<facts::Store> storeOwner = facts::Store::create(access);
+    facts::Store &store = *storeOwner;
     const facts::Anchor node2{&graph, 2};
 
     const auto first = store.obtain<NodeTag>(nodeTag, node2);
@@ -669,7 +670,8 @@ int runSelfCheck() {
         "a kind that states a merge law merges two parts into the value of their union");
 
     // ---- The bulk computation and the dump ---------------------------------------------------
-    facts::Store bulk(access);
+    const std::shared_ptr<facts::Store> bulkOwner = facts::Store::create(access);
+    facts::Store &bulk = *bulkOwner;
     facts::computeAll(bulk, graph, view);
     // The store holds a fact at every anchor a kind names and at no other place. The total is not
     // pinned: it moves when a kind is registered (a graph-scoped kind adds the graph's one anchor,
@@ -756,7 +758,8 @@ int runSelfCheck() {
     versionedAccess.nodeVersion        = [](const g::Graph &, facts::NodeId) {
         return std::uint64_t{7};
     };
-    facts::Store versionedStore(versionedAccess);
+    const std::shared_ptr<facts::Store> versionedOwner = facts::Store::create(versionedAccess);
+    facts::Store &versionedStore = *versionedOwner;
     facts::holdGraph(versionedStore, firstVersion, 1);
     facts::holdGraph(versionedStore, laterVersion, 1);
     const facts::Anchor takenAt{&firstVersion, 1};
@@ -781,7 +784,8 @@ int runSelfCheck() {
     ThreeNodeView lineTwoView;
     CheckGraph    lineOne(lineOneView, /*identity=*/2);
     CheckGraph    lineTwo(lineTwoView, /*identity=*/2);
-    facts::Store  lineage(versionedAccess);
+    const std::shared_ptr<facts::Store> lineageOwner = facts::Store::create(versionedAccess);
+    facts::Store &lineage = *lineageOwner;
     facts::holdGraph(lineage, lineOne, 2);
     facts::holdGraph(lineage, lineTwo, 2);
     lineage.put<std::uint32_t>(reportedKind, facts::Anchor{&lineOne, 0}, std::uint32_t{5});
