@@ -13,3 +13,5 @@
 
 ### 2026-12-24T21:58 已合 develop 枝清理（提醒 28→上限 20）
 - 删了 74 条已合 origin/develop 的本地 docs-*/lane-* 枝（fsh-dev 保留、在用树上的枝保留）；lane/C-1216-482-operator-select-delete 已删，release-0-3-0 item.toml branches 不再列名（内容在 develop 177ab30b5a）。C-533/C-608 已合 integration 但未入 develop（349 钉在 177ab30b5a），下趟发布后再删。
+
+## 2026-12-25T00:44+08:00 关卡 C-1216-658（1949e243cd）：快车道落 1949e243cd（C-650/630/658 同批）：DEFAULT_LAYER 加 -Jobs {jobs}；--jobs 16 随层命令；doc 一致；自测过
