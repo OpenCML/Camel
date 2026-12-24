@@ -95,7 +95,7 @@ const gitIn = (repo, args) =>
 // never the working tree, and a fetch still running from the last beat makes this beat skip rather
 // than stack a second one behind it. A failed or timed-out fetch leaves the references as they were
 // and is reported as `refsStale`, so a reading built on them says so.
-export const REFS_FETCH_SECONDS = 20
+export const REFS_FETCH_SECONDS = 45
 const refsFetch = { running: false, stale: false, at: null, error: null }
 export const refsState = () => ({ ...refsFetch })
 export function refreshPushedRefs(repo, remote = 'origin', seconds = REFS_FETCH_SECONDS) {
