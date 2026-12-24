@@ -2183,7 +2183,7 @@ export async function judgeAndRecord({ config, repo, tree, dir, tip, children, v
     const unreadNote = typeof config.unread === 'string' && config.unread.trim() ? config.unread.trim() : null
     const record = unreadNote
         ? {
-              // The reading was measured and nobody read it: the owner asked for the tip to be
+              // The reading was measured and nobody read it: the tip is to be
               // published before the reading of the layer was read. The record then states what it
               // can -- which promotion, which tip, which layer was run, and what it would have been
               // compared with -- and carries the sentence verbatim. It states no counts: an unread
