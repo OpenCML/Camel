@@ -4,11 +4,6 @@ do = "动作规则的 edit 块答非节点字面量（`rule retype(x: int) { x +
 done = "该例编译期报类型不符（具名、位置在答案）；运行期守卫只防编译器自错（内部错误、非段错）；机制一处；changed 对当时红表 new=0；guards/AST/traces"
 
 [[card]]
-id = "C-1216-522"
-do = "macOS 链接失败：ENABLE_FASTVM_JIT=0 时 x64 代码生成器与 trampoline helper 仍在编，靠空函数凑链接（trampoline.cpp:568-582），每漏一个 helper 就坏一次且空函数被调给零值；关 JIT 时整段不编、删空函数，不补空函数"
-done = "ENABLE_FASTVM_JIT=0：x64 后端与 trampoline helper 不编、空函数整段删；构建机该开关单独构建：基上复现未定义符号、修后链接过、fvm/nvm 冒烟过；guards/AST/traces；下次日终 CI mac 栏绿"
-
-[[card]]
 id = "C-1216-556"
 do = "handle 形参经函数形参传给回调后顺序丢失：`addFunctionArgumentReach`/`addFunctionArgumentAccesses` 里实参对自己形参有访问、调用处说不出哪个句柄时按资源类留 unknown（读写照抄），环境资源回调照旧精确；编译期/运行期与注释同改；只读不得当写"
 done = "644cbba5c7 前后各读一次确认引入；直调与两次调用四后端 `1 2`；只写环境资源的既有用例图与期望一字不变；changed 对当时红表 new=0；guards/AST/traces"
